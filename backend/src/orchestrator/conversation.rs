@@ -4,7 +4,7 @@
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
 use super::actions::{reached_agent, taken_back};
-use super::chat::chat_brief;
+use super::chat::chat_history;
 use super::*;
 use crate::lang::{Lang, tr};
 
@@ -41,7 +41,7 @@ impl App {
     /// regular conversation after the goal; for a chat, the conversation with its one digital
     /// employee, without board, goal or delivery. The session is restored with `session/load`
     /// when the adapter still has it, with the system layer it already has, so it is told nothing
-    /// again; otherwise a new session starts with a compact brief of what was said so far (and,
+    /// again; otherwise a new session starts with a compact account of what was said so far (and,
     /// for a goal, the delivery).
     // @project-doc docs/domains/20261120-chats.md#chat_session
     pub(super) async fn lead_conversation(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
@@ -52,21 +52,23 @@ impl App {
         let channel = lead.runtime.instruction_channel();
         let events = self.db.events(&run.id, 0)?;
         let old_session = last_lead_session(&events);
-        // How to work with Janus (the lead's brief after delivery, a Loop's rules), and for a chat
+        // How to work with Janus (the lead's collaboration text after delivery, a Loop's rules), and for a chat
         // or a Loop opened in a new session, what was said so far.
         // @project-doc docs/domains/20261121-loops.md#loop_session
         let guide = match run.kind {
             RunKind::Goal => format!(
                 "{}{}{}",
-                goal_brief(run, &self.run_merge_target(run)?),
-                conversation_brief(run, &events),
+                goal_collaboration(run, &self.run_merge_target(run)?),
+                conversation_collaboration(run, &events),
                 self.memory_section(run, MemoryAccess::Write)
             ),
-            RunKind::Loop => format!("{}{}", self.loop_brief(run), self.memory_section(run, MemoryAccess::Write)),
-            RunKind::Dream => self.dream_brief(run),
+            RunKind::Loop => {
+                format!("{}{}", self.loop_collaboration(run), self.memory_section(run, MemoryAccess::Write))
+            }
+            RunKind::Dream => self.dream_collaboration(run),
             RunKind::Chat => String::new(),
         };
-        let history = if chat { chat_brief(&events, run.lang) } else { String::new() };
+        let history = if chat { chat_history(&events, run.lang) } else { String::new() };
         let fresh = system_layer(&[&guide, &history, &standing]);
         let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
@@ -439,9 +441,9 @@ pub(super) fn has_controls(controls: &Value) -> bool {
 }
 
 /// Where a delivered goal stands, for a lead whose conversation goes on in a new session: after its
-/// brief (the same as the goal's), the goal, the delivery and the last things said. Used when the
+/// collaboration text (the same as the goal's), the goal, the delivery and the last things said. Used when the
 /// adapter cannot load the original session.
-pub(super) fn conversation_brief(run: &Run, events: &[Event]) -> String {
+pub(super) fn conversation_collaboration(run: &Run, events: &[Event]) -> String {
     let lang = run.lang;
     let summary = delivery_summary(events);
     let summary = if summary.is_empty() {

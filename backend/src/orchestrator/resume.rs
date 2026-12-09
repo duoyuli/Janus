@@ -1,5 +1,5 @@
 //! The lead going back into its goal after a restart or after its session broke off: where its
-//! subtasks stand and what broke it off, in its brief (a new session) or its next prompt (its own
+//! subtasks stand and what broke it off, in its collaboration text (a new session) or its next prompt (its own
 //! session loaded again).
 // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
 
@@ -129,9 +129,9 @@ pub(super) fn board_on_resume(run: &Run, events: &[Event]) -> String {
     lines.join("\n")
 }
 
-/// What a lead in a new session after a restart or a failure is told, in its brief: its old session is gone,
+/// What a lead in a new session after a restart or a failure is told, in its collaboration text: its old session is gone,
 /// so where the board stands and what it and the person last said.
-pub(super) fn resume_brief(board: &str, broke: &BrokeOff, events: &[Event], lang: Lang) -> String {
+pub(super) fn resume_collaboration(board: &str, broke: &BrokeOff, events: &[Event], lang: Lang) -> String {
     let recent = recent_exchanges(events, Speakers::You, lang);
     let recent = if recent.is_empty() { lang.pick("（无）", "(none)").to_string() } else { recent };
     let (why, when) = broke_off(broke, lang);

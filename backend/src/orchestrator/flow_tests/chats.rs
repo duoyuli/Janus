@@ -68,7 +68,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
         log.contains(&format!("chat session {}", dir.display())),
         "the session works in the chat's directory: {log}"
     );
-    assert!(!log.contains("janus-brief"), "Janus adds no instructions of its own to a chat: {log}");
+    assert!(!log.contains("janus-collaboration"), "Janus adds no instructions of its own to a chat: {log}");
     assert!(
         !events(&h.app, &id)
             .iter()
@@ -496,7 +496,7 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
         let channels = recorded_layer(&events(&h.app, &id));
         assert_eq!(channels, vec!["instructions", "history", "instructions"], "{kind}");
         // A chat in English gets its history in English.
-        let english = crate::orchestrator::chat::chat_brief(&events(&h.app, &id), crate::lang::Lang::En);
+        let english = crate::orchestrator::chat::chat_history(&events(&h.app, &id), crate::lang::Lang::En);
         assert!(
             english.starts_with("This conversation with the user continues")
                 && english.contains("Recent conversation:\n"),

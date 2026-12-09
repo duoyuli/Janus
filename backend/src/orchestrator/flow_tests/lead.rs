@@ -4,7 +4,7 @@
 
 use super::*;
 
-/// Goal mode end to end: the lead (a fake Codex) gets the brief and `/goal`; it orchestrates
+/// Goal mode end to end: the lead (a fake Codex) gets the collaboration text and `/goal`; it orchestrates
 /// through the board tools, which validate before anything runs; collaborators report back
 /// on the board, a question goes to the lead and its answer back into the session; the run
 /// is delivered once the lead is done, with the lead's summary.
@@ -33,7 +33,10 @@ async fn goal_mode_orchestrates_through_the_board() {
             events(&h.app, &run).iter().map(|e| format!("{} {}", e.kind, e.text)).collect::<Vec<_>>()
         )
     });
-    assert!(log.contains("brief ok") && log.contains("goal 写一份笔记"), "brief, then /goal: {log}");
+    assert!(
+        log.contains("collaboration ok") && log.contains("goal 写一份笔记"),
+        "collaboration text, then /goal: {log}"
+    );
     let evs = events(&h.app, &run);
     assert!(
         evs.iter().any(|e| {
@@ -41,7 +44,7 @@ async fn goal_mode_orchestrates_through_the_board() {
                 && e.to.as_deref() == Some("lead")
                 && e.data.as_ref().is_some_and(|d| d["channel"] == "system" && d["via"] == "system")
         }),
-        "the brief goes in the system layer"
+        "the collaboration text goes in the system layer"
     );
     assert!(evs.iter().any(|e| {
         e.kind.as_str() == "session.prompt"
@@ -341,7 +344,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
         log.lines().find_map(|l| l.strip_prefix(head.as_str())).map(str::to_owned)
     };
     assert_eq!(layer("load"), layer("new"));
-    assert!(!log.contains("brief ok resumed"), "{log}");
+    assert!(!log.contains("collaboration ok resumed"), "{log}");
     assert_eq!(log.matches("goal 两步完成").count(), 1, "the goal is not set again: {log}");
     let evs = events(&app2, &run);
     let restart = evs.iter().rposition(|e| e.kind.as_str() == "run.recovered").unwrap();
@@ -402,7 +405,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     app2.recover().unwrap();
     app2.resume_run(&run).await.unwrap();
     lead_started(2).await;
-    assert!(h.calls().contains("brief ok resumed"), "the lead is told it continues");
+    assert!(h.calls().contains("collaboration ok resumed"), "the lead is told it continues");
     let evs = events(&app2, &run);
     let restart = evs.iter().rposition(|e| e.kind.as_str() == "run.recovered").unwrap();
     let brief = evs[restart..]

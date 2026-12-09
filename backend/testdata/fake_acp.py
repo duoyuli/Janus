@@ -29,8 +29,8 @@ mid-turn without answering, as an agent that dies.
 session/set_mode is logged ("mode <id>"), and the resource links of each prompt ("links <name>…").
 With a `goal-sticky` file the lead reports its /goal active and never clears it; Janus's ask whether
 it is done is answered "GOAL_DONE" with the lead-go text (the marker alone with a `goal-check-bare` file), and `_session/goal` clear is logged ("goal clear").
-As a goal-mode lead it logs whether its brief arrived in the system layer (`_meta.systemPrompt.append`,
-as Janus gives Claude Code: "brief ok", "brief ok resumed"), then works on "/goal …" until FAKE_DIR/lead-go
+As a goal-mode lead it logs whether its collaboration text arrived in the system layer (`_meta.systemPrompt.append`,
+as Janus gives Claude Code: "collaboration ok", "collaboration ok resumed"), then works on "/goal …" until FAKE_DIR/lead-go
 exists and ends with the text of that file. A lead whose session was loaded after a restart gets Janus's resume
 prompt instead: it logs "lead resumed <sid> <prompt as JSON>", works until lead-go, then reports its goal cleared.
 With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the file is removed), as an agent that dies mid-goal;
@@ -1007,21 +1007,21 @@ def log_layer(method, sid, params):
 
 
 def lead_session(params):
-    """Whether the session opening is a lead's: its brief is in the system layer, Claude Code's
+    """Whether the session opening is a lead's: its collaboration text is in the system layer, Claude Code's
     `_meta.systemPrompt.append`."""
     system = ((params.get("_meta") or {}).get("systemPrompt") or {}).get("append", "")
     return "你是 Janus 团队的负责人" in system or "You are the lead of the Janus team" in system
 
 
-def log_brief(params):
-    """A lead's brief arrives in the system layer: Claude Code's `_meta.systemPrompt.append`. A chat's
+def log_collaboration(params):
+    """A lead's collaboration text arrives in the system layer: Claude Code's `_meta.systemPrompt.append`. A chat's
     session is logged with its working directory ("chat session <cwd>")."""
     system = ((params.get("_meta") or {}).get("systemPrompt") or {}).get("append", "")
     if lead_session(params):
-        log("brief ok" + (" resumed" if "从中断处继续：" in system or "Resuming after an interruption:" in system else ""))
+        log("collaboration ok" + (" resumed" if "从中断处继续：" in system or "Resuming after an interruption:" in system else ""))
     if "/chats/" in params.get("cwd", ""):
         # A chat: Janus adds no instructions of its own; the role's, if any, follow.
-        log("chat session " + params.get("cwd", "") + (" janus-brief" if "There is no team" in system else ""))
+        log("chat session " + params.get("cwd", "") + (" janus-collaboration" if "There is no team" in system else ""))
         return True
     return False
 
@@ -1049,7 +1049,7 @@ for line in STDIN:
                 import time
                 while os.path.exists(os.path.join(DIR, "open-hold")):
                     time.sleep(0.05)
-            chat = log_brief(msg["params"])
+            chat = log_collaboration(msg["params"])
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
             res = {"sessionId": "s-" + str(os.getpid()), "configOptions": config_options()}
             SYSTEM[res["sessionId"]] = system_layer(msg["params"])
@@ -1068,7 +1068,7 @@ for line in STDIN:
             BUNDLE[sid] = bundles(msg["params"])
             remember_janus(sid, msg["params"])
             log_layer("load", sid, msg["params"])
-            if log_brief(msg["params"]):
+            if log_collaboration(msg["params"]):
                 CHATS.add(sid)
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
             if os.path.exists(os.path.join(DIR, "commands")):

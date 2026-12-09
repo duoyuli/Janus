@@ -158,7 +158,7 @@ pub(super) fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
 /// One board event as the lead reads it in `wait`, or nothing if it is not for the lead. Every
 /// entry has one shape: `- [tag] task · who: fact`, then indented detail lines. Entries state
 /// facts, plus the next step only where it needs this entry's ids (the task to rework from, where
-/// the full result is, who lost its context); how the lead works in general is in its brief and
+/// the full result is, who lost its context); how the lead works in general is in its collaboration text and
 /// the tools' descriptions, not repeated here (TA-26).
 // @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {

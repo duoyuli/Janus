@@ -110,7 +110,7 @@ Codex：
 
 一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于任务说明：
 
-1. **Janus 的说明**：负责人会话是负责人说明（`goal_brief`，后面接重启后新开会话时的看板状况 `resume_brief` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_brief`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_brief`），整理团队记忆的会话是整理说明（`dream_brief`）。工作区里能写笔记的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段；对话、值班和整理新开会话时另有最近的对话（`chat_brief`）。
+1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理团队记忆的会话是整理说明（`dream_collaboration`）。工作区里能写笔记的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段；对话、值班和整理新开会话时另有最近的对话（`chat_history`）。
 2. **用户的长期要求**：Provider 的「自定义提示词」和角色的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，角色在后）。
 
 系统层不写 MCP 工具和 Skill 的用法：看板、值班、团队记忆和资源库的工具由 Agent 从 `mcpServers` 自己加载，用法和限制只在各工具的说明里；每个服务器在 `initialize` 的 `instructions` 里介绍自己：看板一个工具一行、只说做什么，`janus-tools` 列出背后的服务器、用途和工具，让 Agent 知道有这些工具、用到时去看说明或用 `find_tools` 找（见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)）；资源库的 Skill 经 `janus-skills` 由 Agent 按自己的 Skill 机制加载，见 [ADR：Janus 只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。
@@ -132,7 +132,7 @@ Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system`
 
 `session/load` 恢复的会话已经有自己的系统层，Janus 原样交回它打开时的那一份，不重新拼：`recorded_system` 从事件日志中取这个会话最近一次记下的各段（带 `via` 的 `session.prompt`），按原顺序拼回。系统层一变，适配器就会把它当作新的指令再交给模型（codex-acp 在 `thread/resume` 时把不同的 `developer_instructions` 当作修改系统提示词），所以恢复时只要有一个字不同，Agent 就会收到第二份指令。恢复成功时 Janus 不记新的 `session.prompt`，会话页不会出现第二份注入。
 
-负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`chat_brief`、`conversation_brief`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_brief`）。Codex 和 Pi 的系统层在适配器启动时就定了（`Runtime::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动适配器去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个适配器，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个适配器新开即可。任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
+负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`chat_history`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex 和 Pi 的系统层在适配器启动时就定了（`Runtime::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动适配器去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个适配器，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个适配器新开即可。任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
 
 Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己的机制生效，系统层不提它们，见[资源库](../domains/20261116-resource_library.md#delivery)。
 

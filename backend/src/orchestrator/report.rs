@@ -1,5 +1,5 @@
 //! The lead's report of a round: its final reply, its conclusion split off under the heading its
-//! brief asks for; what it suggested for the workspace's shared material (`remember`'s `brief`);
+//! collaboration text asks for; what it suggested for the workspace's shared material (`remember`'s `brief`);
 //! and the delivery's text as later sessions are told it.
 //! The split is for showing the report in parts: a section not found stays empty and the whole
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
@@ -33,10 +33,10 @@ pub(super) struct Heading {
     pub en: &'static str,
 }
 
-/// The heading of the lead's conclusion in its final reply, a sentence or two (see `goal_brief`).
+/// The heading of the lead's conclusion in its final reply, a sentence or two (see `goal_collaboration`).
 pub(super) const HEADLINE_HEADING: Heading = Heading { zh: "结论", en: "Conclusion" };
 
-/// The lead's last message taken apart: the conclusion the lead's brief (`goal_brief`) asks it to
+/// The lead's last message taken apart: the conclusion the lead's collaboration text (`goal_collaboration`) asks it to
 /// open with, under its heading, and the rest.
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 #[derive(Debug, Default, PartialEq)]

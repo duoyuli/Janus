@@ -22,7 +22,7 @@ def chats(ctx, c):
     chat = h.id
     c("chat session" in t.fake.calls() and not h.has("agent.message"),
       "点开就通过 ACP 打开了会话，Agent 还没有说话")
-    c("janus-brief" not in t.fake.calls() and not h.has("session.prompt", data__channel="system"),
+    c("janus-collaboration" not in t.fake.calls() and not h.has("session.prompt", data__channel="system"),
       "对话只带数字员工自己的指令，不注入 Janus 的协作说明")
     c(ctx.api("GET", f"/api/runs/{chat}")["run"]["goal"] == "", "第一条消息之前对话没有标题")
     if ctx.app:

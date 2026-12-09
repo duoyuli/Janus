@@ -490,7 +490,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
 
     // Its system layer says the run owns its goal; dispatch's description, said once there, says
     // how to pass on what it knows and that the run's end wakes the Loop.
-    let layer = h.app.loop_brief(&h.app.run(&run).unwrap());
+    let layer = h.app.loop_collaboration(&h.app.run(&run).unwrap());
     assert!(layer.contains("在结束前对自己的目标负责") && !layer.contains("唤醒你"), "{layer}");
     let dispatch = LoopTool::Dispatch.definition(crate::lang::Lang::Zh);
     let dispatch = dispatch["description"].as_str().unwrap();
@@ -508,7 +508,7 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     wait_until(&h.app, &run, "the first wake ends", |e| has(e, "loop.slept")).await;
     let live = h.app.run(&run).unwrap();
     assert_eq!(live.lang, crate::lang::Lang::En);
-    let layer = h.app.loop_brief(&live);
+    let layer = h.app.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the workspace"), "{layer}");
     assert!(Caller::Loop.instructions(live.lang).contains("- next_wake: "));
     assert!(!layer.contains("值班"), "{layer}");

@@ -1,4 +1,4 @@
-//! The lead: its goal session, its brief, the board pushed into it, how a round after delivery
+//! The lead: its goal session, its collaboration text, the board pushed into it, how a round after delivery
 //! ends, and recording what goes into a session.
 
 use super::*;
@@ -7,7 +7,7 @@ use crate::lang::{Lang, tr};
 /// What Janus puts in a session's system layer before the person's standing instructions.
 #[derive(Clone, Copy)]
 pub(super) enum SystemPart {
-    /// How to work with Janus and the team: the lead's brief, a collaborator's rules. Only an
+    /// How to work with Janus and the team: the lead's collaboration text, a collaborator's rules. Only an
     /// Agent Team session gets it; a chat has the digital employee's instructions alone.
     Collaboration,
     /// A chat reopened: its recent exchanges, so the new session knows the conversation.
@@ -368,18 +368,19 @@ impl App {
         // with everything it did and was told; otherwise a new one is told where things stand.
         // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
         let events = if resumed { self.db.events(&run.id, 0)? } else { vec![] };
-        // The brief, with the messages left for the lead, goes in the system layer before the
+        // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the adapter
         // starts; the notes are taken only once the session is open.
         // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
         let (notes, note_ids) = self.peek_notes(run, "lead");
-        let told = resume.as_ref().map(|r| resume_brief(&r.board, &r.broke, &events, run.lang)).unwrap_or_default();
-        let brief = format!(
+        let told =
+            resume.as_ref().map(|r| resume_collaboration(&r.board, &r.broke, &events, run.lang)).unwrap_or_default();
+        let collaboration = format!(
             "{}{told}{}{notes}",
-            goal_brief(run, &self.run_merge_target(run)?),
+            goal_collaboration(run, &self.run_merge_target(run)?),
             self.memory_section(run, MemoryAccess::Write)
         );
-        let system = system_layer(&[&brief, &standing]);
+        let system = system_layer(&[&collaboration, &standing]);
         let old_session = if resumed { last_lead_session(&events) } else { None };
         let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
@@ -425,7 +426,7 @@ impl App {
             let (mut prompt, mut opening) = if let (true, Some(r)) = (loaded, &resume) {
                 (resume_prompt(&r.board, &r.broke, &notes, run.lang), Some(PromptChannel::Resume))
             } else {
-                self.record_system(run, &ctx, &sid, &channel, SystemPart::Collaboration, &brief);
+                self.record_system(run, &ctx, &sid, &channel, SystemPart::Collaboration, &collaboration);
                 self.record_system(run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
                 (format!("/goal {}", goal_condition(&run.goal)), None)
             };
@@ -506,7 +507,7 @@ impl App {
             }
             if !ctl.held_by_person() && ctl.has_queued() {
                 // While pursuing, the person's words come with a word to go on with the goal (the
-                // lead holds it: its /goal and its brief); a slash command goes as typed, and the
+                // lead holds it: its /goal and its collaboration text); a slash command goes as typed, and the
                 // words handing the session back say it.
                 prompt = match self.take_queued(run, ctl, ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
                 {
@@ -615,11 +616,11 @@ impl App {
 /// the collaborators comes from here (and `janus.board`, which repeats it). The recruiter's
 /// instructions (`roles/recruiter.md`) list what it covers, so employees' own don't repeat it.
 // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
-pub(super) fn goal_brief(run: &Run, target: &str) -> String {
+pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
     let lang = run.lang;
     let cwd = run.cwd.display();
     let team = team_lines(run);
-    let (workdir, commit) = (workdir_brief(run, target), commit_rule(run, target));
+    let (workdir, commit) = (workdir_collaboration(run, target), commit_rule(run, target));
     let headline = HEADLINE_HEADING.in_(lang);
     let brief = brief_section(&run.brief, Wins::Goal, lang);
     let mut p = tr!(

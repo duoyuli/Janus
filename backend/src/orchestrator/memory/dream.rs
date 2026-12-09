@@ -233,7 +233,7 @@ impl App {
     /// What Janus adds to a consolidation's system layer: its task, and the notes. How each memory
     /// tool is used is in its description.
     // @project-doc docs/domains/20261123-team_memory.md#dream
-    pub(in crate::orchestrator) fn dream_brief(&self, run: &Run) -> String {
+    pub(in crate::orchestrator) fn dream_collaboration(&self, run: &Run) -> String {
         let mut out = tr!(
             run.lang,
             "你在整理这个工作区的团队记忆：各任务的 Agent 给之后的任务记下的笔记。之后的会话靠搜索标题、钩子（hook）和正文找到它们，所以每条都要好找：标题和钩子用别人搜索时会用的词说出它的主题。这次只动笔记，不改文件。

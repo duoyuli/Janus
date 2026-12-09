@@ -158,7 +158,7 @@ pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> Str
 /// What the lead is told about the run's working directory, after its path: a worktree is the
 /// run's own checkout, which delivery brings back to the user's branch.
 // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
-pub(super) fn workdir_brief(run: &Run, target: &str) -> String {
+pub(super) fn workdir_collaboration(run: &Run, target: &str) -> String {
     let lang = run.lang;
     match &run.worktree {
         Some(w) => {
@@ -337,7 +337,7 @@ pub(super) fn continued_prompt(
 /// How a collaborator works with Janus, for the whole session: reporting against the criteria,
 /// the working directory, questions and handing in. It goes in the system layer (every agent has
 /// one, `InstructionChannel`). The board's tools explain themselves.
-/// Like the lead's brief, it is listed in `roles/recruiter.md`.
+/// Like the lead's collaboration text, it is listed in `roles/recruiter.md`.
 // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
 pub(super) fn collaborator_rules(lang: Lang) -> String {
     lang.pick(
@@ -363,7 +363,7 @@ When you finish: Hand in your result, reporting each acceptance criterion in ord
     .to_string()
 }
 
-/// A session's system layer: Janus's instructions for it (its brief or rules), then the person's
+/// A session's system layer: Janus's instructions for it (its collaboration text or rules), then the person's
 /// standing rules.
 pub(super) fn system_layer(parts: &[&str]) -> String {
     parts.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")

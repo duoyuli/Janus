@@ -16,7 +16,7 @@ struct Brief {
     /// session: the `context.handoff` records.
     handoffs: Vec<Value>,
     last_error: Option<String>,
-    /// The task's own section of its prompt (`task_brief`).
+    /// The task's own section of its prompt (`task_collaboration`).
     team_note: String,
     /// How the lead asked this attempt to start, if it did.
     reopen: Option<Reopen>,
@@ -315,7 +315,7 @@ impl App {
         let mut st = run.st.lock().unwrap();
         let reopen = Run::task_mut(&mut st, id).and_then(|t| t.reopen.take());
         let t = st.tasks.iter().find(|t| t.def.id == id).context("task missing")?;
-        let team_note = task_brief(&st, t, run.lang, &files_since);
+        let team_note = task_collaboration(&st, t, run.lang, &files_since);
         // What an upstream task hands this one: a line for the prompt and the handoff record.
         // A verification whose findings the lead's retry hands over (`from`) is described the
         // same way.
@@ -849,7 +849,7 @@ impl App {
 /// Task `t`'s section of its prompt; for a verification, with what it checks: the verified
 /// task's diff, the files it changed, its trace gaps, weak checks and risks, and whether the files
 /// are still those it handed in (`files_since`).
-fn task_brief(st: &RunState, t: &Task, lang: Lang, files_since: &str) -> String {
+fn task_collaboration(st: &RunState, t: &Task, lang: Lang, files_since: &str) -> String {
     let v_task = t.def.verifies.as_deref().and_then(|v| st.tasks.iter().find(|x| x.def.id == v));
     match v_task {
         Some(vt) => {

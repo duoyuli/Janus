@@ -341,7 +341,7 @@ async fn a_leads_takeover_outlives_a_restart() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Pasted images reach the agent: the goal's are named in the lead's brief, for it to read, and a
+/// Pasted images reach the agent: the goal's are named in the lead's collaboration text, for it to read, and a
 /// message's go into the turn it joins as image blocks, with their paths named in the text. They are stored
 /// with the run, and the events carry the paths, not the bytes.
 #[tokio::test(flavor = "multi_thread")]
@@ -385,7 +385,7 @@ async fn pasted_images_reach_the_agent() {
         .unwrap();
     assert!(
         brief.data.as_ref().unwrap()["prompt"].as_str().unwrap().contains(&format!("[Image 1] {goal_image}")),
-        "the brief in the system layer names the goal's image for the lead to read"
+        "the collaboration text in the system layer names the goal's image for the lead to read"
     );
 
     // A message with an image and no words: queued while the goal turn runs, then its own turn.

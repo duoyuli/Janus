@@ -433,7 +433,7 @@ async fn tasks_work_in_the_runs_own_worktree() {
     let branch = git_branch(&h.repo);
     assert_eq!(created["worktree"]["branch"], json!(branch), "the branch the run started on");
     // The lead commits, pushes or deploys when the user asks, and is told that a delivery brings
-    // the result to the branch and how a push goes from a detached worktree; nothing in its brief
+    // the result to the branch and how a push goes from a detached worktree; nothing in its collaboration text
     // forbids what the user asked for.
     let brief = evs
         .iter()

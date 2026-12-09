@@ -801,7 +801,7 @@ impl App {
     /// What Janus adds to a Loop's system layer: how a wake goes and the workspace's shared
     /// material. How each tool is used is in the tool's description.
     // @project-doc docs/domains/20261121-loops.md#loop_session
-    pub(super) fn loop_brief(&self, run: &Run) -> String {
+    pub(super) fn loop_collaboration(&self, run: &Run) -> String {
         let Some(def) = self.loop_of(&run.id) else { return String::new() };
         let ws = crate::config::logged(self.find_workspace(&def.workspace), "reading a Loop's workspace")
             .flatten()
@@ -1046,7 +1046,7 @@ struct Dispatched {
 
 /// What a wake sends: the person's prompt, as they wrote it, the runs it dispatched that are
 /// still at work, those that ended and the answers the person gave its questions since it last
-/// woke. Everything else it needs is in its system layer (`loop_brief`) or its session.
+/// woke. Everything else it needs is in its system layer (`loop_collaboration`) or its session.
 // @project-doc docs/domains/20261121-loops.md#waking
 fn wake_prompt(
     def: &LoopDef,

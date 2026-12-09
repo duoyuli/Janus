@@ -745,7 +745,7 @@ impl ChatTool {
 /// rules, which are for an Agent Team. Only a chat that goes on in a new session (its old one could
 /// not be loaded) gets what was said so far, so it knows where it left off.
 // @project-doc docs/domains/20261120-chats.md#chat_session
-pub(super) fn chat_brief(events: &[Event], lang: Lang) -> String {
+pub(super) fn chat_history(events: &[Event], lang: Lang) -> String {
     let recent = recent_exchanges(events, Speakers::You, lang);
     if recent.is_empty() {
         return String::new();

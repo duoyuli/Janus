@@ -184,7 +184,7 @@ wire_enum! {
     /// What a prompt Janus records for a session is (`session.prompt`, `data.channel`): a part of
     /// the system layer, or a prompt sent into the session and why.
     pub enum PromptChannel {
-        /// System layer: how to work with Janus and the team (the lead's brief, a collaborator's
+        /// System layer: how to work with Janus and the team (the lead's collaboration text, a collaborator's
         /// rules). Only an Agent Team session gets it.
         System = "system",
         /// System layer: a reopened chat's recent exchanges.

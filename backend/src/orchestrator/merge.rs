@@ -88,8 +88,8 @@ impl App {
             format!("结果改合并回分支 {branch}")
         };
         self.note(run_id, ev(EventKind::RunMergeTarget, "user", text).data(json!({ "branch": branch })))?;
-        // The lead's brief says where the result goes and where to push: an open session hears
-        // of the change now, a new one has it in its brief.
+        // The lead's collaboration text says where the result goes and where to push: an open session hears
+        // of the change now, a new one has it in its collaboration text.
         if let Some(run) = self.run(run_id) {
             let m = self.post_message(&run, Sender::Janus, "lead", "", &merge_target_note(&w, branch, run.lang), &[]);
             if let Err(err) = self.send_steer(&run, "lead", "", Steer::Message(m)) {
