@@ -348,5 +348,8 @@ mod tests {
             (Some("Not reported"), Some("Total Tokens"))
         );
         assert_eq!(plain["headlineDetail"], "No cost reported by agents");
+        let idle = PeriodBill { tokens: Tokens { total: Some(500), ..Default::default() }, ..Default::default() };
+        let idle = receipt(&idle, 0, &TimeZone::UTC, Zh);
+        assert_eq!(idle["stats"].as_array().map(Vec::len), Some(4), "no daily average without an active day");
     }
 }
