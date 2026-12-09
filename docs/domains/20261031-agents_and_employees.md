@@ -243,7 +243,7 @@ lead: false
 
 - 负责人必须是开启了「可以担任负责人」（数字员工的字段 `lead`）并绑定提供 `/goal` 的 Agent（Claude Code 或 Codex）的数字员工，见[能担任负责人的 Agent](#lead_capable) 和[目标模式](20261031-goal_mode.md#lead_role)。
 - 除负责人外至少还要有一名成员。
-- Run 创建时，负责人的成员 id 变为 `lead`；如果某个数字员工的 id 本身是 `lead` 但不是负责人，改为 `lead-role`。
+- Run 创建时，负责人的成员 id 变为 `lead`；如果某个数字员工的 id 本身是 `lead` 但不是负责人，改为 `lead-employee`。
 - 协作者 `clones > 1` 时，`team_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与工作区中已有数字员工 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `employee_id`，统计仍归到原来的数字员工。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
 
 <a id="workspace_shared_context"></a>

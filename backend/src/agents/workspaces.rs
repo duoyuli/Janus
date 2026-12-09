@@ -156,7 +156,7 @@ impl App {
         let mut reserved: std::collections::HashSet<String> = ["lead".to_string()].into_iter().collect();
         for m in &ws.members {
             if m.employee != ws.lead && m.clones() <= 1 {
-                reserved.insert(if m.employee == "lead" { "lead-role".into() } else { m.employee.clone() });
+                reserved.insert(if m.employee == "lead" { "lead-employee".into() } else { m.employee.clone() });
             }
         }
         let mut team = vec![];
@@ -176,7 +176,7 @@ impl App {
             }
             let base = self.employee_member(&employee, &library, lead)?;
             let clones = if lead { 1 } else { m.clones() as usize };
-            let base_id = if employee.id == "lead" { "lead-role" } else { employee.id.as_str() };
+            let base_id = if employee.id == "lead" { "lead-employee" } else { employee.id.as_str() };
             for k in 1..=clones {
                 let (id, name) = if lead {
                     ("lead".to_string(), base.name.clone())
