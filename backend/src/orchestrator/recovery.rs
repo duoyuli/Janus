@@ -77,7 +77,7 @@ impl App {
             goal: row.goal.as_str().to_string(),
             cwd,
             worktree,
-            team,
+            members: team,
             git: config["git"] == true && !base_ref.is_empty(),
             base_ref,
             brief: config["workspace"]["brief"].as_str().unwrap_or("").trim().to_string(),

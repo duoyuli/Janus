@@ -5,7 +5,7 @@ use super::*;
 use crate::lang::Lang;
 
 fn member_with(kind: Runtime, provider: &str, role: &str) -> Member {
-    let mut m = test_run(1).team.remove(0);
+    let mut m = test_run(1).members.remove(0);
     m.name = "Reviewer".into();
     m.runtime = kind;
     m.connection_name = "Codex".into();
@@ -79,7 +79,7 @@ fn task_prompts_carry_the_shared_material() {
         desc: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        assignee: run.team[1].id.clone(),
+        assignee: run.members[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
@@ -250,7 +250,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
         desc: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        assignee: run.team[1].id.clone(),
+        assignee: run.members[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
@@ -480,7 +480,7 @@ fn test_run(team_size: usize) -> Run {
         goal: "测试目标".into(),
         cwd: PathBuf::from("/tmp"),
         worktree: None,
-        team: (0..team_size)
+        members: (0..team_size)
             .map(|i| Member {
                 id: format!("m{i}"),
                 name: format!("成员{i}"),
@@ -516,9 +516,9 @@ fn test_run(team_size: usize) -> Run {
 #[test]
 fn the_lead_is_told_each_collaborator() {
     let mut run = test_run(2);
-    run.team[1].desc = "独立检查变更，寻找风险与反例".into();
-    run.team[1].connection_name = "Codex".into();
-    run.team[1].permission = "Full access".into();
+    run.members[1].desc = "独立检查变更，寻找风险与反例".into();
+    run.members[1].connection_name = "Codex".into();
+    run.members[1].permission = "Full access".into();
     let lines = team_lines(&run);
     assert_eq!(lines, "- m1：成员1 · 职责：独立检查变更，寻找风险与反例", "only who and what for");
     assert!(!lines.contains("m0"), "the lead is not its own collaborator: {lines}");

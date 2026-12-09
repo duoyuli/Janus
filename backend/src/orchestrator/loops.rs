@@ -451,7 +451,7 @@ impl App {
             self.watch_session(&run, &SessionKey::Lead, 0);
             self.watch_wake(&run, id);
             let at_work = self.dispatches_at_work(&def)?;
-            let text = tick_prompt(&def, &answers, &at_work, &ended, run.lang);
+            let text = wake_prompt(&def, &answers, &at_work, &ended, run.lang);
             let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
                 w.msg = m.id.clone();
@@ -1048,7 +1048,7 @@ struct Dispatched {
 /// still at work, those that ended and the answers the person gave its questions since it last
 /// woke. Everything else it needs is in its system layer (`loop_brief`) or its session.
 // @project-doc docs/domains/20261121-loops.md#waking
-fn tick_prompt(
+fn wake_prompt(
     def: &LoopDef,
     answers: &[(String, String, String)],
     at_work: &[Dispatched],
@@ -1226,7 +1226,7 @@ mod tests {
         let answers = [("Which first?".to_string(), "Export".to_string(), "today".to_string())];
         let ended = [Dispatched { run: "r2".into(), key: "k".into(), status: RunStatus::Cancelled, outcome: None }];
         let at_work = [Dispatched { run: "r3".into(), key: "q".into(), status: RunStatus::Queued, outcome: None }];
-        let en = tick_prompt(&def, &answers, &at_work, &ended, Lang::En);
+        let en = wake_prompt(&def, &answers, &at_work, &ended, Lang::En);
         assert!(
             en.starts_with("Watch the queue\n\nRuns you dispatched that are still at work:\n- r3 (key q): queued\n\nRuns you dispatched that ended since your last wake"),
             "{en}"
@@ -1235,14 +1235,14 @@ mod tests {
             en.contains("- r2 (key k): cancelled by the person")
                 && en.contains("Q: Which first?\n  A: Export\n  Note: today")
         );
-        let zh = tick_prompt(&def, &answers, &at_work, &ended, Lang::Zh);
+        let zh = wake_prompt(&def, &answers, &at_work, &ended, Lang::Zh);
         assert!(
             zh.contains("- r3（key q）：排队中")
                 && zh.contains("- r2（key k）：被用户取消")
                 && zh.contains("问：Which first?\n  答：Export\n  备注：today"),
             "{zh}"
         );
-        assert_eq!(tick_prompt(&def, &[], &[], &[], Lang::En), "Watch the queue", "nothing new: the prompt as it is");
+        assert_eq!(wake_prompt(&def, &[], &[], &[], Lang::En), "Watch the queue", "nothing new: the prompt as it is");
         for tool in LoopTool::ALL {
             let (zh, en) = (tool.definition(Lang::Zh), tool.definition(Lang::En));
             assert_eq!(

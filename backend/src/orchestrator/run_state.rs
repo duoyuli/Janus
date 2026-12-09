@@ -938,7 +938,7 @@ pub(super) struct RunRecord {
     pub(super) goal: String,
     pub(super) cwd: PathBuf,
     pub(super) worktree: Option<WorktreeOf>,
-    pub(super) team: Vec<Member>,
+    pub(super) members: Vec<Member>,
     pub(super) git: bool,
     pub(super) base_ref: String,
     pub(super) brief: String,
@@ -960,7 +960,8 @@ pub struct Run {
     /// workspace directory.
     pub cwd: PathBuf,
     pub(super) worktree: Option<WorktreeOf>,
-    pub team: Vec<Member>,
+    /// The members as the run was created with them (`runs.config["team"]`), the lead among them.
+    pub members: Vec<Member>,
     /// Who this opening of the run is for: its lead's agent waits for a seat in that order (`seats`).
     pub(super) asker: Asker,
     pub(super) git: bool,
@@ -1123,7 +1124,7 @@ impl Run {
             goal: r.goal,
             cwd: r.cwd,
             worktree: r.worktree,
-            team: r.team,
+            members: r.members,
             asker: r.asker,
             git: r.git,
             base_ref: r.base_ref,
@@ -1152,12 +1153,12 @@ impl Run {
     }
 
     pub(super) fn member(&self, id: &str) -> Option<&Member> {
-        self.team.iter().find(|m| m.id == id)
+        self.members.iter().find(|m| m.id == id)
     }
 
     /// The member who leads the run; every run has one.
     pub(super) fn lead(&self) -> Result<&Member> {
-        self.team.iter().find(|m| m.lead).context("no lead")
+        self.members.iter().find(|m| m.lead).context("no lead")
     }
 
     /// What the person calls member `id`: its name, or the id itself when no member has it.

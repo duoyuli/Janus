@@ -32,7 +32,7 @@ impl App {
         let place = ChatPlace { with, dir };
         // Titled by its first message, once there is one (`title_chat`).
         let run = self.single_member_run(RunKind::Chat, &id, member, cwd, "", json!({ "chat": place }))?;
-        let name = run.team[0].name.clone();
+        let name = run.members[0].name.clone();
         let mut data = created(&run, &role.id);
         data["chat"] = json!(place);
         if with == ChatWith::Agent {
@@ -171,7 +171,7 @@ impl App {
             goal: goal.to_string(),
             cwd,
             worktree: None,
-            team,
+            members: team,
             git: false,
             base_ref: String::new(),
             brief: String::new(),
@@ -760,6 +760,6 @@ pub(super) fn chat_brief(events: &[Event], lang: Lang) -> String {
 /// What `run.created` says of a single-member run: its kind, directory and the role it is.
 pub(super) fn created(run: &Run, role: &str) -> Value {
     json!({
-        "kind": run.kind, "cwd": run.cwd, "git": false, "role": { "id": role, "name": run.team[0].name },
+        "kind": run.kind, "cwd": run.cwd, "git": false, "role": { "id": role, "name": run.members[0].name },
     })
 }

@@ -719,7 +719,7 @@ impl std::error::Error for GoalRefused {}
 /// for. The lead picks assignees by responsibility alone; agent, model and permission mode stay out.
 pub(super) fn team_lines(run: &Run) -> String {
     let lines: Vec<String> = run
-        .team
+        .members
         .iter()
         .filter(|m| !m.lead)
         .map(|m| {

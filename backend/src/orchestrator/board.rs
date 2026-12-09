@@ -51,7 +51,7 @@ impl Caller {
 
     /// The caller of one of `run`'s sessions.
     pub(super) fn of_run(run: &Run, seat: &SessionKey) -> Caller {
-        Caller::of(run.kind, seat, run.team.first().is_some_and(|m| m.hires))
+        Caller::of(run.kind, seat, run.members.first().is_some_and(|m| m.hires))
     }
 
     /// Whether the caller publishes artifacts: every one but a consolidation, which only tidies
@@ -319,6 +319,6 @@ impl App {
 
     /// Agent ids to display names, for the usage text. Empty when the run is gone (history).
     pub(super) fn usage_names(run: &Run) -> crate::usage::Names {
-        run.team.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
+        run.members.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
     }
 }

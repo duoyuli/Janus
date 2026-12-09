@@ -375,7 +375,7 @@ impl App {
             goal: row.goal.as_str().to_string(),
             cwd,
             worktree,
-            team,
+            members: team,
             git: is_git && !base_ref.is_empty(),
             base_ref,
             brief: ws.brief.trim().to_string(),

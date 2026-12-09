@@ -392,7 +392,7 @@ pub(super) fn validate_orchestration(
     let Some(items) = args["tasks"].as_array().filter(|a| !a.is_empty()) else {
         return Err(vec![tr!(lang, "tasks 必须是非空数组", "tasks must be a non-empty array")]);
     };
-    let members: Vec<&str> = run.team.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
+    let members: Vec<&str> = run.members.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
     let mut ids: Vec<String> = vec![];
     let mut defs = vec![];
     for (i, t) in items.iter().enumerate() {
