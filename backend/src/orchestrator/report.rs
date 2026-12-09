@@ -1,6 +1,6 @@
-//! The lead's report of a round: its final reply, split into the conclusion and what it suggests
-//! adding to the workspace's shared material, under the headings its brief asks for; and the
-//! delivery's text as later sessions are told it.
+//! The lead's report of a round: its final reply, its conclusion split off under the heading its
+//! brief asks for; what it suggested for the workspace's shared material (`remember`'s `brief`);
+//! and the delivery's text as later sessions are told it.
 //! The split is for showing the report in parts: a section not found stays empty and the whole
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
@@ -33,24 +33,18 @@ pub(super) struct Heading {
     pub en: &'static str,
 }
 
-/// The heading the lead puts its suggested additions to the shared material under (see `goal_brief`).
-pub(super) const BRIEF_HEADING: Heading =
-    Heading { zh: "建议更新共享资料", en: "Suggested Updates to Shared Context" };
-
 /// The heading of the lead's conclusion in its final reply, a sentence or two (see `goal_brief`).
 pub(super) const HEADLINE_HEADING: Heading = Heading { zh: "结论", en: "Conclusion" };
 
-/// The lead's last message taken apart: the sections it ends with by the lead's brief
-/// (`goal_brief`), each under its own heading, and the rest.
+/// The lead's last message taken apart: the conclusion the lead's brief (`goal_brief`) asks it to
+/// open with, under its heading, and the rest.
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct LeadReport {
-    /// The message without the sections below.
+    /// The message without the conclusion.
     pub summary: String,
     /// The conclusion in a sentence or two (`HEADLINE_HEADING`); empty when the lead left none.
     pub headline: String,
-    /// Lines to add to the workspace's shared material (`BRIEF_HEADING`).
-    pub brief: Vec<String>,
 }
 
 /// The first section of `text` under a heading spelled one of `names` (any level, bold or not, a
@@ -112,6 +106,21 @@ pub(super) fn replies_from_last(events: &[Event]) -> Vec<String> {
     replies
 }
 
+/// The lines the lead suggested this round for the workspace's shared material (`remember` with a
+/// `brief`, events after `since`), each once, in the order it suggested them.
+// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_brief
+pub(super) fn brief_suggestions(events: &[Event], since: i64) -> Vec<String> {
+    let mut lines: Vec<String> = vec![];
+    for e in events.iter().filter(|e| e.seq > since && e.kind() == EventKind::MemorySaved && e.actor == "lead") {
+        if let Some(line) = e.data.as_ref().and_then(|d| d["brief"].as_str()).filter(|l| !l.is_empty())
+            && !lines.iter().any(|l| l == line)
+        {
+            lines.push(line.to_string());
+        }
+    }
+    lines
+}
+
 /// The last delivery in the event log as one text (`delivery_text`).
 pub(super) fn delivery_summary(events: &[Event]) -> String {
     events
@@ -160,7 +169,6 @@ impl LeadReport {
     pub(super) fn of(text: &str) -> LeadReport {
         let names = |h: &Heading| [h.zh, h.en];
         let (rest, headline) = take_section(text, &names(&HEADLINE_HEADING));
-        let (rest, brief) = take_section(&rest, &names(&BRIEF_HEADING));
-        LeadReport { summary: rest.trim().to_string(), headline: headline.join("\n"), brief }
+        LeadReport { summary: rest.trim().to_string(), headline: headline.join("\n") }
     }
 }

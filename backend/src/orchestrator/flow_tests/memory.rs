@@ -498,7 +498,7 @@ async fn a_run_in_english_hears_about_its_notes_in_english() {
         tool(&h.app, &run, "lead", "remember", json!({ "kind": "rumor", "title": "t", "hook": "h", "body": "b" }))
             .await;
     assert!(err && text == "kind is one of fact, decision, pitfall, howto or preference", "{text}");
-    let recall = MemoryTool::Recall.definition(live.lang);
+    let recall = MemoryTool::Recall.definition(live.lang, false);
     assert!(recall["description"].as_str().unwrap().contains("before you start"), "{recall}");
 
     std::fs::write(h.dir.join("fake/go"), "").unwrap();

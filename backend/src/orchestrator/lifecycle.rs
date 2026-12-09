@@ -584,7 +584,7 @@ impl App {
                 "headline": report.headline,
                 "summary": report.summary,
                 "decisions": decisions,
-                "briefSuggestions": report.brief,
+                "briefSuggestions": brief_suggestions(&events, since),
                 "deliverables": deliverables,
                 "evidence": evidence,
                 "acceptance": acceptance,

@@ -3,8 +3,9 @@
 
 use super::*;
 
-/// The workspace's shared material reaches the lead (tasks: `task_prompts_carry_the_shared_material`), and the lead's suggested
-/// additions come back with the delivery, apart from its summary.
+/// The workspace's shared material reaches the lead (tasks: `task_prompts_carry_the_shared_material`), and the lines the lead
+/// suggests for it with `remember` this round come back with the delivery, each once. A collaborator
+/// has no such field.
 #[tokio::test(flavor = "multi_thread")]
 async fn shared_material_reaches_everyone_and_suggestions_come_back() {
     let h = harness("brief", &[("lead", false), ("m1", false)], json!({}));
@@ -12,12 +13,21 @@ async fn shared_material_reaches_everyone_and_suggestions_come_back() {
     ws["brief"] = json!("目标用户是独立开发者");
     h.app.db.put_config(ConfigKind::Workspace, "ws", &ws, now_ms()).unwrap();
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let note = |title: &str, brief: &str| json!({ "kind": "fact", "title": title, "hook": title, "body": title, "brief": brief });
+    for (title, brief) in [
+        ("定价页", "定价页在 docs/pricing.md"),
+        ("免费版", "免费版限 3 个项目"),
+        ("定价页的位置", "定价页在 docs/pricing.md"),
+    ] {
+        let (said, err) = tool(&h.app, &run, "lead", "remember", note(title, brief)).await;
+        assert!(!err && said.contains("随交付列给用户"), "{said}");
+    }
+    let (said, err) = tool(&h.app, &run, "lead", "remember", note("两行", "一行\n两行")).await;
+    assert!(err && said.contains("一行"), "{said}");
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
-    std::fs::write(
-        h.dir.join("fake/lead-go"),
-        "做完了。\n\n## Suggested Updates to Shared Context\n- 定价页在 docs/pricing.md\n- 免费版限 3 个项目",
-    )
-    .unwrap();
+    let (said, err) = tool(&h.app, &run, "T1", "remember", note("组员的", "组员建议的")).await;
+    assert!(!err && !said.contains("随交付列给用户"), "{said}");
+    finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     let prompts: Vec<String> = evs
@@ -31,11 +41,15 @@ async fn shared_material_reaches_everyone_and_suggestions_come_back() {
     );
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert_eq!(d["briefSuggestions"], json!(["定价页在 docs/pricing.md", "免费版限 3 个项目"]));
-    assert!(
-        d["summary"].as_str().unwrap().starts_with("做完了。")
-            && !d["summary"].as_str().unwrap().contains(BRIEF_HEADING.zh),
-        "{d}"
-    );
+    let lead = Caller::Lead.tools(crate::lang::Lang::Zh);
+    let member = Caller::Member.tools(crate::lang::Lang::Zh);
+    let brief = |tools: &[Value]| {
+        tools
+            .iter()
+            .find(|t| t["name"] == "remember")
+            .is_some_and(|t| t["inputSchema"]["properties"]["brief"].is_object())
+    };
+    assert!(brief(&lead) && !brief(&member), "only the lead's remember suggests for the shared material");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

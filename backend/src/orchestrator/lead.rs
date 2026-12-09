@@ -641,7 +641,7 @@ pub(super) fn goal_brief(run: &Run, target: &str) -> String {
     let cwd = run.cwd.display();
     let team = team_lines(run);
     let (workdir, commit) = (workdir_brief(run, target), commit_rule(run, target));
-    let (heading, headline) = (BRIEF_HEADING.in_(lang), HEADLINE_HEADING.in_(lang));
+    let headline = HEADLINE_HEADING.in_(lang);
     let brief = brief_section(&run.brief, Wins::Goal, lang);
     let mut p = tr!(
         lang,
@@ -669,9 +669,8 @@ pub(super) fn goal_brief(run: &Run, target: &str) -> String {
 - 最终回复以「## {headline}」开头，一两句话说目标是否达成、最重要的结果是什么。
 - 要用户对结果做的决定，包括协作者的风险里要用户处理的，用 janus.ask_user 交给用户，一次一个问题；交付时还没回答的会随交付列给用户，回答会再发给你。
 - 然后写改了什么、怎样核对的、还有什么没做，写结果不写过程。交付会标出改了文件却没有独立验证的子任务，逐个说明是否核对过、怎样核对的。
-- 交付的是给用户读的报告（调研、分析、方案这类）时，用 janus.publish_artifact 把它发布成一页 HTML，表格和图表放在页面里，怎样核对的、还有什么没做也写在页面里；交付卡片用它代替结论。最终回复只有「## {headline}」（一句话，提到报告的标题；做完了什么、没做什么都写在页面里）和需要时的「## {heading}」，不再重复报告的正文。
-- 这次确定或修正了值得长期保留的事实时，在末尾加「## {heading}」，一行一条完整的陈述，只写新增或修正的；保留哪些由用户决定。
-- 交付后用户再找你、你又改了东西时，那一轮的回复也这样结尾。
+- 交付的是给用户读的报告（调研、分析、方案这类）时，用 janus.publish_artifact 把它发布成一页 HTML，表格和图表放在页面里，怎样核对的、还有什么没做也写在页面里；交付卡片用它代替结论。最终回复只有「## {headline}」（一句话，提到报告的标题；做完了什么、没做什么都写在页面里），不再重复报告的正文。
+- 交付后用户再找你、你又改了东西时，那一轮的回复也这样写。
 - {commit}
 
 谁来做决定：
@@ -701,9 +700,8 @@ Delivery (finish only when the goal is achieved):
 - Begin your final reply with '## {headline}' and one or two sentences: whether the goal is achieved and the result that matters most.
 - Hand each decision the user has to make about the result, collaborators' risks the user must act on included, to the user with janus.ask_user, one question at a time; those still unanswered at delivery are listed with it, and the answers are sent to you.
 - Then report what changed, how it was checked, and what is not done: results, not the steps you took. The delivery marks each subtask that changed files without an independent verification; say for each whether and how it was checked.
-- When what you deliver is a report for the user to read (research, analysis, a proposal), publish it with janus.publish_artifact as an HTML page, with its tables and charts, and how it was checked and what is not done, on the page; the delivery card shows it in place of your conclusion. Your final reply then holds only '## {headline}' (one sentence naming the report; what is done and what is not go on the page) and '## {heading}' when needed, and does not repeat the report.
-- If you established or corrected facts worth keeping, end with '## {heading}' and one complete statement per line, new or corrected ones only; the user decides what to keep.
-- When the user writes to you after a delivery and you change something, end that turn's reply the same way.
+- When what you deliver is a report for the user to read (research, analysis, a proposal), publish it with janus.publish_artifact as an HTML page, with its tables and charts, and how it was checked and what is not done, on the page; the delivery card shows it in place of your conclusion. Your final reply then holds only '## {headline}' (one sentence naming the report; what is done and what is not go on the page), and does not repeat the report.
+- When the user writes to you after a delivery and you change something, write that turn's reply the same way.
 - {commit}
 
 Decisions:

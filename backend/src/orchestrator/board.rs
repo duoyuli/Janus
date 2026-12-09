@@ -82,7 +82,7 @@ impl Caller {
         let memory = MemoryTool::ALL
             .iter()
             .filter(|t| self.memory().is_some_and(|access| t.allowed(access)))
-            .map(|t| t.definition(lang));
+            .map(|t| t.definition(lang, self == Caller::Lead));
         let artifacts = ArtifactTool::ALL.iter().filter(|_| self.artifacts()).map(|t| t.definition(lang));
         own.into_iter().chain(memory).chain(artifacts).collect()
     }

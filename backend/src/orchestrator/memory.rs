@@ -24,6 +24,8 @@ mod tools;
 const TITLE_MAX: usize = 80;
 const HOOK_MAX: usize = 150;
 const BODY_MAX: usize = 4000;
+/// The longest line the lead suggests for the workspace's shared material (`remember`'s `brief`).
+const BRIEF_LINE_MAX: usize = 200;
 /// How many notes a workspace keeps; past it a session updates notes or the lead consolidates.
 const NOTES_MAX: usize = 300;
 

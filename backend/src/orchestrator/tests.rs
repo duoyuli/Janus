@@ -100,16 +100,9 @@ fn task_prompts_carry_the_shared_material() {
 }
 
 #[test]
-fn the_leads_suggestions_for_the_shared_material_are_split_off() {
-    for heading in ["### **Suggested Updates to Shared Context:**", "### 建议更新共享资料："] {
-        let r = LeadReport::of(&format!(
-            "完成了。\n\n{heading}\n1. 定价页在 docs/pricing.md\n* 免费版限 3 个项目\n\n## 风险\n无"
-        ));
-        assert_eq!(r.brief, vec!["定价页在 docs/pricing.md", "免费版限 3 个项目"]);
-        assert_eq!(r.summary, "完成了。\n\n## 风险\n无");
-    }
+fn a_report_without_a_conclusion_is_all_summary() {
     let r = LeadReport::of("完成了，没有新的事实。");
-    assert!(r.brief.is_empty() && r.headline.is_empty());
+    assert!(r.headline.is_empty());
     assert_eq!(r.summary, "完成了，没有新的事实。");
 }
 
