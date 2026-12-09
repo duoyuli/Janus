@@ -448,7 +448,7 @@ pub async fn folder(path: &std::path::Path, l: Lang) -> Value {
                 tr!(
                     l,
                     "⚠ 有 {dirty} 个未提交改动（不会带进任务）",
-                    "⚠ Uncommitted changes: {dirty}. Tasks start without them."
+                    "⚠ Uncommitted changes: {dirty}. Runs start without them."
                 )
             } else {
                 l.pick("工作区干净", "Clean working tree").to_string()

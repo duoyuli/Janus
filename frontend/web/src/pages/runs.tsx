@@ -8,11 +8,11 @@ import { runs, waiting } from "../lib/live.ts";
 import { link } from "../lib/router.ts";
 import { Empty, Pill, ago } from "../ui.tsx";
 
-export function Tasks() {
+export function Runs() {
   const list = runs.value;
   // While something in a run waits on the person, its row says so instead of its own state.
   const label = (r: Json) => waiting.value[r.id]?.label ?? r.label;
-  useDrawn("tasks", () => list.map((r) => ({ id: r.id, title: r.title, label: label(r)?.text ?? "", workspace: r.workspaceName ?? "" })));
+  useDrawn("runs", () => list.map((r) => ({ id: r.id, title: r.title, label: label(r)?.text ?? "", workspace: r.workspaceName ?? "" })));
   if (!list.length) return <Empty>{t`还没有任务。`}</Empty>;
   return (
     <ul class="list">

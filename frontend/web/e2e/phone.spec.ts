@@ -101,25 +101,25 @@ test("a run page shows the service's view, approves, fills a form and talks to t
     .toBe(true);
 });
 
-test("the tasks tab lists the newest goals as the service names them", async ({ page, request }, info) => {
-  await page.goto("/tasks");
+test("the runs tab lists the newest goals as the service names them", async ({ page, request }, info) => {
+  await page.goto("/runs");
   const runs = (await service(request, "/api/runs?kind=goal&limit=30&lang=zh")).runs;
-  await expect.poll(async () => (await drawn(page)).pages.tasks?.map((r: any) => r.id)).toEqual(runs.map((r: any) => r.id));
+  await expect.poll(async () => (await drawn(page)).pages.runs?.map((r: any) => r.id)).toEqual(runs.map((r: any) => r.id));
   // Each row says what the service says: its state, or what waits in it while something does, and
   // its workspace by the name the service gives.
   const served = async () => {
     const waits = (await service(request, "/api/inbox?lang=zh")).byRun;
     return runs.map((r: any) => [r.title, (waits[r.id]?.label ?? r.label).text, r.workspaceName ?? ""]);
   };
-  await expect.poll(async () => JSON.stringify((await drawn(page)).pages.tasks.map((r: any) => [r.title, r.label, r.workspace])) === JSON.stringify(await served())).toBe(true);
+  await expect.poll(async () => JSON.stringify((await drawn(page)).pages.runs.map((r: any) => [r.title, r.label, r.workspace])) === JSON.stringify(await served())).toBe(true);
   expect(runs.some((r: any) => r.workspaceName), "the goals name their workspace").toBe(true);
   // Dates past a day are written in Janus's time zone, as the Mac app writes them.
   const using = (await service(request, "/api/time-zone")).using;
   await expect.poll(async () => (await drawn(page)).zone).toBe(using);
-  const delivered = (await drawn(page)).pages.tasks.find((r: any) => r.id === data.delivered);
+  const delivered = (await drawn(page)).pages.runs.find((r: any) => r.id === data.delivered);
   expect(delivered.label, "a delivered goal waiting for acceptance says something waits in it").toMatch(/件待处理$/);
   await fits(page);
-  await shot(page, info, "tasks");
+  await shot(page, info, "runs");
   await page.locator(`a[href="/runs/${data.delivered}"]`).click();
   const view = await service(request, `/api/runs/${data.delivered}/view?lang=zh&session=agent:lead`);
   await expect(page.locator(".reply")).toHaveText(view.leadReply.text);

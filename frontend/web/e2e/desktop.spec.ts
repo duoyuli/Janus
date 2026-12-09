@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { data, drawn, fits, shot } from "./helpers.ts";
 
-for (const [name, path] of [["inbox", "/"], ["tasks", "/tasks"], ["run", `/runs/${data.goal}`]] as const) {
+for (const [name, path] of [["inbox", "/"], ["runs", "/runs"], ["run", `/runs/${data.goal}`]] as const) {
   test(`${name} in a wide window`, async ({ page }, info) => {
     await page.goto(path);
     await expect.poll(async () => (await drawn(page)).pages[name]).toBeTruthy();

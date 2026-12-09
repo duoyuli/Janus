@@ -10,8 +10,8 @@ const { match } = await import("../src/lib/router.ts");
 test("each page has its path", () => {
   assert.deepEqual(match("/"), { page: "inbox" });
   assert.deepEqual(match(""), { page: "inbox" });
-  assert.deepEqual(match("/tasks"), { page: "tasks" });
-  assert.deepEqual(match("/tasks/"), { page: "tasks" });
+  assert.deepEqual(match("/runs"), { page: "runs" });
+  assert.deepEqual(match("/runs/"), { page: "runs" });
   assert.deepEqual(match("/new"), { page: "new" });
   assert.deepEqual(match("/runs/r1"), { page: "run", id: "r1" });
   assert.deepEqual(match("/pair/ABC-123"), { page: "pair", code: "ABC-123" });
@@ -22,7 +22,7 @@ test("a run's id and a pairing code are read decoded", () => {
 });
 
 test("any other path is missing", () => {
-  for (const path of ["/runs", "/pair", "/tasks/x", "/new/x", "/runs/r1/more", "/settings"]) {
+  for (const path of ["/tasks", "/pair", "/new/x", "/runs/r1/more", "/settings"]) {
     assert.deepEqual(match(path), { page: "missing" }, path);
   }
 });

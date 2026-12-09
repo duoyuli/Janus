@@ -13,7 +13,7 @@ import { Inbox } from "./pages/inbox.tsx";
 import { New } from "./pages/new.tsx";
 import { Pair, Unpaired } from "./pages/pair.tsx";
 import { Run } from "./pages/run.tsx";
-import { Tasks } from "./pages/tasks.tsx";
+import { Runs } from "./pages/runs.tsx";
 import { Empty } from "./ui.tsx";
 import "./styles.css";
 
@@ -22,8 +22,8 @@ function Page() {
   switch (r.page) {
     case "inbox":
       return <Inbox />;
-    case "tasks":
-      return <Tasks />;
+    case "runs":
+      return <Runs />;
     case "run":
       return <Run id={r.id} />;
     case "new":
@@ -38,7 +38,7 @@ function App() {
   if (r.page === "pair") return <Pair code={r.code} />;
   if (unpaired.value) return <Unpaired />;
   const count = inbox.value.length;
-  const tab = r.page === "inbox" || r.page === "tasks" ? r.page : "";
+  const tab = r.page === "inbox" || r.page === "runs" ? r.page : "";
   return (
     <>
       <header class="top">
@@ -58,7 +58,7 @@ function App() {
           {t`收件箱`}
           {count > 0 && <b>{count}</b>}
         </a>
-        <a class={tab === "tasks" ? "on" : ""} {...link("/tasks")}>
+        <a class={tab === "runs" ? "on" : ""} {...link("/runs")}>
           {t`任务`}
         </a>
       </nav>
