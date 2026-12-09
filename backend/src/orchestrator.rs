@@ -5,8 +5,8 @@
 //! This file holds the `App` core (events, the changes the app follows, waiters, status);
 //! `run_state` holds what it keeps of each run. Each other child module adds one part of `App`:
 //! `queue` hands goal runs their slots, `lifecycle` drives and deletes runs, `lead` runs the main
-//! session (a goal's lead, a chat, a Loop, a consolidation), `chat`, `loops` and `memory` are those kinds of run, `board` and
-//! `board_tools` serve the `janus` MCP server, `mcp_server`, `mcp_router` and `mcp_client` the
+//! session (a goal's lead, a chat, a Loop, a consolidation), `chat`, `loops` and `memory` are those kinds of run, `board`,
+//! `board_tools` and `board_entries` serve the `janus` MCP server, `mcp_server`, `mcp_router` and `mcp_client` the
 //! library's servers, `messages` routes messages, `attempts` runs a task's attempts, `turn` streams
 //! one prompt turn, `session` opens ACP sessions and `parking` closes idle ones, `prompts` writes
 //! what sessions are told and reads their results, `merge` brings a worktree's result back, and
@@ -42,6 +42,7 @@ use tokio::sync::{Notify, broadcast, mpsc, oneshot};
 mod actions;
 mod attempts;
 mod board;
+mod board_entries;
 mod board_tools;
 mod board_views;
 mod calls;
@@ -85,6 +86,7 @@ use actions::Decision;
 pub use actions::{ActionReply, ActionRequest, InputAction, Refused, RunAction, SessionTarget};
 use attempts::*;
 use board::*;
+use board_entries::*;
 use board_tools::*;
 use conversation::*;
 use lead::*;
