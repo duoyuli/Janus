@@ -352,5 +352,13 @@ mod tests {
         let idle = PeriodBill { tokens: Tokens { total: Some(500), ..Default::default() }, ..Default::default() };
         let idle = receipt(&idle, 0, &TimeZone::UTC, Zh);
         assert_eq!(idle["stats"].as_array().map(Vec::len), Some(4), "no daily average without an active day");
+        let priced =
+            PeriodBill { estimate: Some(Estimate { amount: 1.0, ..Default::default() }), ..Default::default() };
+        let notes = receipt(&priced, 0, &TimeZone::UTC, Zh)["notes"].as_array().map(Vec::len);
+        assert_eq!(
+            notes,
+            Some(2),
+            "every turn priced and every session reported: only the estimate's and the total's notes"
+        );
     }
 }
