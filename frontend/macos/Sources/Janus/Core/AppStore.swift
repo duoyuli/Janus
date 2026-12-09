@@ -62,9 +62,6 @@ final class AppStore {
     var loops: [JSON] = []
     /// Loop sessions that may ask the person something (`GET /api/runs?kind=loop&attention=1`).
     var loopAttention: [JSON] = []
-    /// Consolidations of a workspace's team memory that are running or that the person has not
-    /// looked at yet (`GET /api/runs?kind=consolidation&attention=1`).
-    var consolidationAttention: [JSON] = []
     /// Each workspace's team memory whose page has shown (`loadMemories`): its notes and its
     /// consolidation, read again when the global stream says it changed.
     var memories: [String: JSON] = [:]
@@ -290,7 +287,6 @@ final class AppStore {
         if let r = try? await api.get("/api/runs?attention=1&limit=500"), r["runs"].array != attention { attention = r["runs"].array }
         if let r = try? await api.get("/api/runs?kind=\(RunKind.chat.rawValue)&attention=1&limit=500"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
         if let r = try? await api.get("/api/runs?kind=\(RunKind.loop.rawValue)&attention=1&limit=500"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RunKind.consolidation.rawValue)&attention=1&limit=500"), r["runs"].array != consolidationAttention { consolidationAttention = r["runs"].array }
         if let r = try? await api.get("/api/runs/workspaces") {
             if r["workspaces"].array != runWorkspaces { runWorkspaces = r["workspaces"].array }
             let working = Set(r["working"].strings)
