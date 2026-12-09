@@ -82,8 +82,8 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
         .as_array()
         .unwrap()
         .iter()
+        .filter(|e| e["task"] == "T1")
         .filter_map(|e| e["text"].as_str())
-        .filter(|t| t.starts_with("T1："))
         .collect();
     assert_eq!(texts.len(), 3, "{texts:?}");
     let _ = std::fs::remove_dir_all(&h.dir);

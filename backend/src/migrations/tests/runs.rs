@@ -338,7 +338,7 @@ fn artifacts_of_attempts_become_outputs() {
     conn.pragma_update(None, "user_version", 76).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(77, 0), (78, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(77, 0), (78, 0), (79, 0)]);
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
 
@@ -370,4 +370,36 @@ fn board_blockers_become_notes() {
             .unwrap()
     };
     assert_eq!((kind(1), kind(2), kind(3)), ("note".into(), "progress".into(), "note".into()));
+}
+
+/// Version 79: a delivery's evidence written with its task in front gets the task in its field; a
+/// piece without one stays as it was.
+#[test]
+fn delivery_evidence_names_its_task_apart() {
+    let path = temp_path("delivery-evidence");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
+        [],
+    )
+    .unwrap();
+    let data = json!({ "summary": "完成", "evidence": [
+        { "text": "T1：cargo test 通过：12 个", "seq": 3 },
+        { "text": "整体：没有子任务", "seq": 4 },
+    ] })
+    .to_string();
+    conn.execute(
+        "INSERT INTO events (run_id, seq, ts, type, actor, text, data) VALUES ('r', 1, 0, 'run.delivered', 'lead', 't', ?1)",
+        params![data],
+    )
+    .unwrap();
+    rewind(&conn, 78);
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let data: String = conn.query_row("SELECT data FROM events WHERE seq = 1", [], |r| r.get(0)).unwrap();
+    let e = serde_json::from_str::<serde_json::Value>(&data).unwrap()["evidence"].clone();
+    assert_eq!(e[0], json!({ "task": "T1", "text": "cargo test 通过：12 个", "seq": 3 }));
+    assert_eq!(e[1], json!({ "text": "整体：没有子任务", "seq": 4 }));
 }

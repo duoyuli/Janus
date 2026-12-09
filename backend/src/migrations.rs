@@ -506,6 +506,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "协作者写到看板上的消息不再有「阻塞」：要等负责人决定的用提问，已有的阻塞改记为备注",
         steps: &[Step::Sql(steps::runs::BOARD_POSTS_HAVE_NO_BLOCKER)],
     },
+    Migration {
+        version: 79,
+        name: "交付的每条证据把所属子任务写进单独的字段（task），不再写在文字前面：已有交付里「T1：…」开头的证据，把子任务移到字段里",
+        steps: &[Step::Custom(steps::runs::delivery_evidence_names_its_task)],
+    },
 ];
 
 /// The data version this build reads and writes.

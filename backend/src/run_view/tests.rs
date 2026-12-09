@@ -532,20 +532,6 @@ fn new_work_after_a_delivery_runs_again() {
 
 /// Each piece of a delivery's evidence comes with its task apart from its text; a piece that names
 /// no task stays whole.
-#[test]
-fn a_deliverys_evidence_names_its_task_apart() {
-    let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "cwd": "/tmp/x" })));
-    log.add(ev("run.delivered").data(json!({ "evidence": [
-        { "text": "T1：cargo test 通过：12 个", "seq": 3 },
-        { "text": "整体：没有 task", "seq": 4 },
-    ] })));
-    let st = log.state();
-    let e = &st.deliveries[0].d["evidence"];
-    assert_eq!((e[0]["task"].as_str(), e[0]["text"].as_str()), (Some("T1"), Some("cargo test 通过：12 个")));
-    assert_eq!((e[1]["task"].as_str(), e[1]["text"].as_str()), (None, Some("整体：没有 task")));
-}
-
 /// Rework that revises the criteria shows the new ones, and a run resumed after a restart is no
 /// longer paused; replaying to before the rework still shows the old criteria.
 #[test]

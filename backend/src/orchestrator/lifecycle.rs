@@ -486,7 +486,7 @@ impl App {
                 }
                 // Every piece of evidence the task reported, not only the first.
                 for e in &r.evidence {
-                    evidence.push(json!({ "text": format!("{}：{}", t.def.id, e), "seq": t.last_success_seq }));
+                    evidence.push(json!({ "task": t.def.id, "text": e, "seq": t.last_success_seq }));
                 }
                 // Who checked this task independently, and how that went. Completing a review
                 // (`Succeeded`) and confirming the work (`Verdict::Approved`) are distinct: a

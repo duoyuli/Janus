@@ -183,6 +183,8 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 75 | 管家分前台和后台：删掉主动判断用的表（`steward_grant`、`steward_events`、`steward_batches`、`steward_batch_members`、`steward_attempts`、`steward_decisions`、`steward_tells`、`steward_digests`、`steward_digest_members`）和通知的证据、缺口（`steward_evidence`、`steward_gaps`），对话里的 `tell`、`digest` 消息和日志里的 `judged`、`digest` 行删掉，`inspected` 改名 `reviewed`；设置去掉 `proactive`、`quietFrom`、`quietTo`，团队的 `auto` 改成 `ask`；通知信息源的 `apps` 改成收集的应用名的列表（原来 `off` 的去掉）；连接器去掉 `reads`、`titlesOnly`、`both`，外部账号按界面语言填上预设原来的说法作为 `want`；`steward_skipped` 换成 `steward_skips`（旧记录不留）；`steward_items` 加 `summary`（空），`steward_follow_ups` 加 `reminded_due`（已过截止时间的算提醒过），`steward_delegations` 去掉 `why`，`steward_notice_cursors` 去掉 `high_rec`。见 [ADR：管家去掉主动判断](../decisions/20261208-steward_no_judging.md)、[ADR：管家派活只起草](../decisions/20261208-steward_drafts_only.md)、[ADR：管家的前台、后台和收集的 Agent](../decisions/20261208-steward_lanes_and_collector.md) |
 | 76 | `run.failed` 分开存原因（`data.reason`：`session_ended`、`not_started`、`failed`），由各端按自己的语言写；已有的按它写下的文字补上原因，没存出错原因的从文字里取出 `data.error` |
 | 77 | 每次尝试留下的报告和 diff 改叫「输出」：`artifacts` 表改名 `outputs`，事件 `artifact.created` 改为 `output.created`，每个 Run 的 `artifacts/` 目录改名 `outputs/`，表和这个 Run 的事件里记在它下面的路径跟着改（`artifacts_become_outputs`）。Artifacts 这个名字留给 Agent 发布的网页 |
+| 78 | 协作者写到看板上的消息不再有「阻塞」（`board.posted` 的 `kind` 只剩 `progress` 和 `note`），要等决定的用 `janus.ask`；已有的 `blocker` 改为 `note` |
+| 79 | 交付的每条证据把所属子任务写进 `task` 字段，`text` 只留证据本身；已有交付里以「任务 id：」开头的证据把 id 移进字段，没有 id 的保持原样（`delivery_evidence_names_its_task`） |
 
 <a id="snapshots"></a>
 ## Run 快照

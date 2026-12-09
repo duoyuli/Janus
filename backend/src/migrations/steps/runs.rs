@@ -1,5 +1,6 @@
 //! Runs' data versions: the branch a worktree run goes back to (10), who a goal run is for (19),
-//! and what an attempt leaves called its outputs (77).
+//! what an attempt leaves called its outputs (77), and the task of each piece of a delivery's
+//! evidence (79).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -182,6 +183,37 @@ pub(crate) fn artifacts_become_outputs(tx: &Transaction, home: Option<&Path>) ->
         if old.is_dir() && !new.exists() {
             std::fs::rename(&old, &new).with_context(|| format!("没能把 {} 改名为 outputs", old.display()))?;
             changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+/// Data version 79: each piece of a delivery's evidence names its task in a field (`task`), as its
+/// risks do. Deliveries from before wrote the task in front of the text (「T1：…」, in any
+/// language); the id is moved out of the text, and a piece with no id in front stays as it was.
+pub(crate) fn delivery_evidence_names_its_task(tx: &Transaction) -> Result<usize> {
+    let rows: Vec<(i64, String)> = tx
+        .prepare("SELECT rowid, data FROM events WHERE type = 'run.delivered' AND data IS NOT NULL")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (rowid, data) in rows {
+        let Ok(mut d) = serde_json::from_str::<serde_json::Value>(&data) else { continue };
+        let mut moved = false;
+        for e in d["evidence"].as_array_mut().into_iter().flatten().filter(|e| e.get("task").is_none()) {
+            let piece = e["text"].as_str().unwrap_or_default().to_string();
+            let Some((task, rest)) = piece.split_once('：') else { continue };
+            let mut chars = task.chars();
+            let is_id = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+                && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '-');
+            if is_id {
+                e["task"] = serde_json::json!(task);
+                e["text"] = serde_json::json!(rest);
+                moved = true;
+            }
+        }
+        if moved {
+            changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
         }
     }
     Ok(changed)
