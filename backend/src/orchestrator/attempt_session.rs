@@ -1,0 +1,175 @@
+//! The session an attempt works in: back in the one a restart or a failure broke off, in the one
+//! a follow-up continues, or a new one, with how a continuation that was asked for went.
+
+use super::*;
+use crate::lang::Lang;
+
+/// A session whose context is fuller than this is not continued: a follow-up task, a retry into
+/// the task's own session or a re-verification opens a new one instead.
+pub(super) const CONTINUE_CONTEXT_LIMIT: f64 = 0.75;
+
+wire_enum! {
+    /// Why an attempt asked to continue an earlier session opened a new one
+    /// (`attempt.started` `data.continuation.fallback`).
+    pub(super) enum Fallback {
+        /// The session's context is over `CONTINUE_CONTEXT_LIMIT`.
+        ContextOverLimit = "context_over_75pct",
+        /// The agent does not declare `loadSession`.
+        Unsupported = "unsupported",
+        /// `session/load` returned an error.
+        LoadFailed = "load_failed",
+        /// The task to continue never opened a session (for example cancelled before it started).
+        NoSession = "no_session",
+    }
+}
+
+/// How an attempt asked to continue an earlier session started (`attempt.started`
+/// `data.continuation`): which task's session, whether it was loaded, and if not why.
+#[derive(Serialize)]
+pub(super) struct Continuation {
+    from: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session: Option<String>,
+    loaded: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fallback: Option<Fallback>,
+}
+
+impl Continuation {
+    fn loaded(from: &str, session: &str) -> Continuation {
+        Continuation { from: from.into(), session: Some(session.into()), loaded: true, fallback: None }
+    }
+
+    fn new_session(from: &str, session: Option<&str>, why: Fallback) -> Continuation {
+        Continuation { from: from.into(), session: session.map(str::to_owned), loaded: false, fallback: Some(why) }
+    }
+}
+
+impl Fallback {
+    /// The reason in the lead's words, on the board.
+    pub(super) fn reason(self, lang: Lang) -> &'static str {
+        match self {
+            Fallback::ContextOverLimit => lang.pick("上下文已经超过 75%", "its context is over 75%"),
+            Fallback::Unsupported => lang.pick("这个 Agent 不支持加载会话", "this agent cannot load sessions"),
+            Fallback::LoadFailed => lang.pick("加载失败", "loading failed"),
+            Fallback::NoSession => lang.pick("它从来没开过会话", "it never opened a session"),
+        }
+    }
+}
+
+/// Why an attempt tries `session/load` instead of opening a fresh ACP session.
+pub(super) enum SessionResume {
+    /// Going back into the session a restart or a failure broke off.
+    BrokeOff(Reload),
+    /// Continuing a finished upstream task's session (`continues`), the task's own last session
+    /// (a retry with `session: "continue"`, or a verification checking reworked work).
+    Followup { from: String, session: String },
+    /// A continuation was asked for, but the task it names never opened a session (for example
+    /// one cancelled before it started): a new session, with the reason on record.
+    Missing { from: String },
+}
+
+/// The session an attempt opened (`App::attempt_session`).
+pub(super) struct Opened {
+    pub(super) session: Value,
+    /// What broke off the session it went back into, when it did.
+    pub(super) resumed: Option<BrokeOff>,
+    /// The task whose session it continues, when that session loaded.
+    pub(super) followup_from: Option<String>,
+    /// How a continuation asked for went: loaded, or a new session and why.
+    pub(super) continuation: Option<Continuation>,
+}
+
+impl App {
+    /// The session attempt `id` works in: back in the one a restart or a failure broke off, or in
+    /// the one a follow-up continues, when the agent can load it and it has room left; else a new
+    /// one, with the reason a continuation fell back on record.
+    pub(super) async fn attempt_session(
+        &self,
+        run: &Run,
+        id: &str,
+        conn: &AcpConn,
+        rx: &mut mpsc::UnboundedReceiver<Incoming>,
+        opening: &Opening,
+        resume: Option<SessionResume>,
+    ) -> Result<Opened> {
+        let workspace = run.cwd.as_path();
+        let mut resumed: Option<BrokeOff> = None;
+        let mut followup_from: Option<String> = None;
+        let mut continuation: Option<Continuation> = None;
+        let session = match resume {
+            // A session a failure broke off is only worth going back to with room left in it;
+            // one a restart broke off was working fine and goes on whatever its size.
+            Some(SessionResume::BrokeOff(Reload { session: old, broke }))
+                if matches!(broke, BrokeOff::Failure(_)) && self.session_too_full(run, &old).is_some() =>
+            {
+                continuation = Some(Continuation::new_session(id, Some(&old), Fallback::ContextOverLimit));
+                new_session(conn, rx, workspace, opening).await?
+            }
+            Some(SessionResume::BrokeOff(Reload { session: old, broke }))
+                if conn.capabilities["loadSession"] == true =>
+            {
+                // The reload replays history as updates; it is already in the event log.
+                match load_session(conn, rx, opening.load_params(&old, workspace), &old).await {
+                    Ok(r) => {
+                        resumed = Some(broke);
+                        r
+                    }
+                    Err(_) => new_session(conn, rx, workspace, opening).await?,
+                }
+            }
+            Some(SessionResume::Followup { from, session: old }) => {
+                let unloaded = if self.session_too_full(run, &old).is_some() {
+                    Some(Fallback::ContextOverLimit)
+                } else if conn.capabilities["loadSession"] != true {
+                    Some(Fallback::Unsupported)
+                } else {
+                    None
+                };
+                match unloaded {
+                    Some(why) => {
+                        continuation = Some(Continuation::new_session(&from, Some(&old), why));
+                        new_session(conn, rx, workspace, opening).await?
+                    }
+                    None => match load_session(conn, rx, opening.load_params(&old, workspace), &old).await {
+                        Ok(r) => {
+                            followup_from = Some(from.clone());
+                            continuation = Some(Continuation::loaded(&from, &old));
+                            r
+                        }
+                        Err(_) => {
+                            continuation = Some(Continuation::new_session(&from, Some(&old), Fallback::LoadFailed));
+                            new_session(conn, rx, workspace, opening).await?
+                        }
+                    },
+                }
+            }
+            Some(SessionResume::Missing { from }) => {
+                continuation = Some(Continuation::new_session(&from, None, Fallback::NoSession));
+                new_session(conn, rx, workspace, opening).await?
+            }
+            _ => new_session(conn, rx, workspace, opening).await?,
+        };
+        Ok(Opened { session, resumed, followup_from, continuation })
+    }
+
+    /// Last non-empty ACP `sessionId` opened for `task` in this run.
+    pub(super) fn last_task_session(&self, run_id: &str, task: &str) -> Option<String> {
+        crate::config::logged(self.db.events_of(run_id, EventKind::AttemptStarted, 0), "reading a task's last session")?
+            .into_iter()
+            .rev()
+            .filter(|e| e.task.as_deref() == Some(task))
+            .find_map(|e| e.data?["session"].as_str().filter(|s| !s.is_empty()).map(str::to_owned))
+    }
+
+    /// Latest `used / size` context ratio reported for ACP session `sid` in the run, if any.
+    pub(super) fn session_context_ratio(&self, run: &Run, sid: &str) -> Option<f64> {
+        self.usage(run).sessions_of(sid).rev().find_map(|s| s.context.ratio())
+    }
+
+    /// The context ratio of session `sid` when it is too full to continue in (over
+    /// `CONTINUE_CONTEXT_LIMIT`): a follow-up there would start with little room left.
+    pub(super) fn session_too_full(&self, run: &Run, sid: &str) -> Option<f64> {
+        self.session_context_ratio(run, sid).filter(|r| *r > CONTINUE_CONTEXT_LIMIT)
+    }
+}
