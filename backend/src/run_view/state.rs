@@ -638,7 +638,8 @@ impl RunState {
                 self.inbox.clear();
                 for x in &mut self.tasks {
                     x.session = None;
-                    if x.status != TaskShown::Succeeded {
+                    // Only what was still to do is cancelled; a failed or dropped task stays as it ended.
+                    if !x.status.is_ended() {
                         x.status = TaskShown::Cancelled;
                     }
                     if let Some(at) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
@@ -693,6 +694,13 @@ impl RunState {
                 if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id)) {
                     t.status = TaskShown::Blocked;
                     t.blocked_by = text(&d["dependency"]);
+                }
+            }
+            EventKind::TaskUnblocked => {
+                if let Some(t) =
+                    t.as_deref().and_then(|id| self.task_mut(id)).filter(|t| t.status == TaskShown::Blocked)
+                {
+                    t.status = TaskShown::Pending;
                 }
             }
             EventKind::TaskSkippedByDecision => {
@@ -851,7 +859,13 @@ impl RunState {
                         at.status = AttemptShown::Failed;
                         at.error = Some(text(&d["error"]));
                     }
-                    x.status = TaskShown::Ready;
+                    // The scheduler says what follows: another attempt, or the task failed (its
+                    // `task.failed` comes next, and until then it is not shown as waiting to start).
+                    if d["next"].as_str().and_then(crate::events::AfterAttempt::parse)
+                        != Some(crate::events::AfterAttempt::Failed)
+                    {
+                        x.status = TaskShown::Ready;
+                    }
                     let agent = x.agent.clone();
                     let a = self.agent(&agent);
                     a.phase = AgentPhase::Error;

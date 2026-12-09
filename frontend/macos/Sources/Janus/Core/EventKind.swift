@@ -62,6 +62,7 @@ enum EventKind: String {
     case taskSucceeded = "task.succeeded"
     case taskFailed = "task.failed"
     case taskBlocked = "task.blocked"
+    case taskUnblocked = "task.unblocked"
     case taskStalled = "task.stalled"
     case taskConflict = "task.conflict"
     case taskSplitRequested = "task.split_requested"

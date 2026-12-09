@@ -339,7 +339,9 @@ fn restored_task(
     if mine(EventKind::AttemptStarted).iter().any(|e| e.seq > last_reopen_seq) {
         reopen = None;
     }
-    let attempts = mine(EventKind::AttemptStarted).len() as i64;
+    // Counted as the scheduler counts them, when it hands each one out: an attempt whose session
+    // never opened has a number too, so the next one does not take it again.
+    let attempts = mine(EventKind::AttemptLaunchRequested).len() as i64;
     // The current retry budget starts at the last user retry.
     let retry_base = events
         .iter()
@@ -347,7 +349,7 @@ fn restored_task(
         .map(|j| {
             events[..j]
                 .iter()
-                .filter(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(id.as_str()))
+                .filter(|e| e.kind() == EventKind::AttemptLaunchRequested && e.task.as_deref() == Some(id.as_str()))
                 .count() as i64
         })
         .unwrap_or(0);
@@ -400,6 +402,7 @@ fn restored_task(
                 EventKind::TaskSucceeded
                     | EventKind::TaskFailed
                     | EventKind::TaskBlocked
+                    | EventKind::TaskUnblocked
                     | EventKind::TaskSkippedByDecision
                     | EventKind::TaskReopened
             )

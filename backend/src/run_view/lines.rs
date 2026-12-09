@@ -362,6 +362,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::RunMerged => "✓",
         K::TaskFailed => "✕",
         K::TaskBlocked => "⊘",
+        K::TaskUnblocked => "↺",
         K::TaskSkippedByDecision => "→",
         K::VerificationStarted => "◌",
         K::VerificationFailed => "✕",

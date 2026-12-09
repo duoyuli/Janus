@@ -171,6 +171,44 @@ async fn verifiers_check_others_work_and_cannot_be_waved_through() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A task blocked on a rejecting verification is freed when the lead has it checked again, and the
+/// event log says so: a restart restores it as freed and does not mark it blocked once more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_freed_task_stays_freed_across_a_restart() {
+    let h = harness(
+        "unblocked",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "V1": ["unmet", "ok"], "D1": ["hold:d1"] }),
+    );
+    let run = start(
+        &h,
+        json!([
+            task("T1", "m1", json!({ "accept": ["src 里有新函数"] })),
+            task("V1", "m2", json!({ "verifies": "T1", "accept": ["测试通过"] })),
+            task("D1", "m1", json!({ "deps": ["V1"] }))
+        ]),
+    )
+    .await;
+    wait_until(&h.app, &run, "D1 blocked", |e| task_event(e, "task.blocked", "D1")).await;
+    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "task": "V1", "session": "new" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "D1 at work", |e| task_event(e, "attempt.started", "D1")).await;
+    let evs = events(&h.app, &run);
+    let at = |kind: &str| evs.iter().rposition(|e| e.kind == kind && e.task.as_deref() == Some("D1")).unwrap();
+    assert!(at("task.blocked") < at("task.unblocked") && at("task.unblocked") < at("attempt.started"));
+
+    stop(&h.app).await;
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    app2.resume_run(&run).await.unwrap();
+    let recovered = events(&app2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.recovered").unwrap();
+    let d1 = recovered.data.unwrap()["tasks"].as_array().unwrap().iter().find(|t| t["id"] == "D1").unwrap().clone();
+    assert_ne!(d1["status"], "blocked", "{d1}");
+    assert!(d1["blockedBy"].is_null(), "{d1}");
+    app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Two tasks running at once edit the same file: the lead reads a conflict on the board, both
 /// collaborators that take steering get a notice, and the files stay recallable per task.
 #[tokio::test(flavor = "multi_thread")]

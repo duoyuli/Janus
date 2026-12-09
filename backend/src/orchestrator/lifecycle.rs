@@ -168,12 +168,13 @@ impl App {
                 return Err(Cancelled.into());
             }
             let cap = self.cfg.max_concurrent_attempts.max(1);
-            let (starts, blocked, outcome) = {
+            let (starts, blocked, unblocked, outcome) = {
                 let mut st = run.st.lock().unwrap();
                 let gate = DepGate::of(&st.tasks);
                 let succeeded: HashSet<String> =
                     st.tasks.iter().filter(|t| t.status() == TaskStatus::Succeeded).map(|t| t.def.id.clone()).collect();
                 let mut blocked = vec![];
+                let mut unblocked = vec![];
                 for t in st.tasks.iter_mut().filter(|t| t.status() == TaskStatus::Pending) {
                     if let Some((dep, vd)) = gate.holds(t) {
                         t.set_phase(TaskPhase::Blocked { by: dep.clone() });
@@ -184,7 +185,10 @@ impl App {
                 // lead retried or accepted them); one still failed keeps it blocked, and is named.
                 for t in st.tasks.iter_mut().filter(|t| t.status() == TaskStatus::Blocked) {
                     match gate.holds(t) {
-                        None => t.set_phase(TaskPhase::Pending),
+                        None => {
+                            t.set_phase(TaskPhase::Pending);
+                            unblocked.push(t.def.id.clone());
+                        }
                         Some((dep, vd)) if t.blocked_by() != Some(dep.as_str()) => {
                             // Still blocked, now on another failed dependency.
                             t.restore(TaskPhase::Blocked { by: dep.clone() });
@@ -235,8 +239,14 @@ impl App {
                     _ if !active && starts.is_empty() && st.paused() => Outcome::Paused,
                     _ => Outcome::Running,
                 };
-                (starts, blocked, outcome)
+                (starts, blocked, unblocked, outcome)
             };
+            for id in unblocked {
+                self.emit(
+                    run,
+                    ev(EventKind::TaskUnblocked, "janus", format!("{id} 的依赖不再失败，重新等待开始")).task(&id),
+                );
+            }
             for (id, dep, vd) in blocked {
                 let mut data = json!({ "dependency": dep, "kind": "hard" });
                 let text = match vd {

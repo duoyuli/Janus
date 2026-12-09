@@ -267,6 +267,30 @@ fn a_reopened_task_drops_its_amendments() {
     assert_eq!(t1.status, TaskShown::Ready);
 }
 
+/// A task shows what the scheduler decided: an attempt whose failure ends the task is not shown as
+/// waiting to start again, a dependency no longer failing frees its dependant, and a cancel leaves
+/// a task that already failed as it ended.
+#[test]
+fn a_task_shows_what_the_scheduler_decided() {
+    let mut log = goal_run();
+    log.add(ev("attempt.failed").task("T1").attempt(1).data(json!({ "error": "超时", "next": "retry" })));
+    assert_eq!(status(&log.state(), "T1"), TaskShown::Ready);
+    log.add(ev("attempt.started").to("researcher").task("T1").attempt(2).data(json!({ "session": "s2" })));
+    log.add(ev("attempt.failed").task("T1").attempt(2).data(json!({ "error": "超时", "next": "failed" })));
+    assert_eq!(status(&log.state(), "T1"), TaskShown::Running, "not shown as about to start again");
+    log.add(ev("task.failed").task("T1").data(json!({ "error": "用完重试次数" })));
+    log.add(ev("task.blocked").task("T2").data(json!({ "dependency": "T1", "kind": "hard" })));
+    assert_eq!(status(&log.state(), "T2"), TaskShown::Blocked);
+
+    log.add(ev("task.unblocked").task("T2"));
+    assert_eq!(status(&log.state(), "T2"), TaskShown::Pending);
+
+    log.add(ev("run.cancelled").actor("user"));
+    let s = log.state();
+    assert_eq!(status(&s, "T1"), TaskShown::Failed, "a failed task stays failed");
+    assert_eq!(status(&s, "T2"), TaskShown::Cancelled);
+}
+
 /// An attempt records when it ends: when it fails, or when the run stops under it.
 #[test]
 fn attempts_record_when_they_end() {

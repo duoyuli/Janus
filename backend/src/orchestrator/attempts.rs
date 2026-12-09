@@ -125,7 +125,10 @@ impl App {
             ev(EventKind::AttemptFailed, "janus", format!("{id} 第 {n} 次尝试失败"))
                 .task(id)
                 .attempt(n)
-                .data(json!({ "error": msg })),
+                .data(json!({
+                    "error": msg,
+                    "next": if matches!(next, AfterFailure::Retry) { crate::events::AfterAttempt::Retry } else { crate::events::AfterAttempt::Failed },
+                })),
         );
         if matches!(next, AfterFailure::Retry) {
             self.emit(

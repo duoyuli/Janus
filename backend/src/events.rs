@@ -70,6 +70,8 @@ wire_enum! {
         TaskSucceeded = "task.succeeded",
         TaskFailed = "task.failed",
         TaskBlocked = "task.blocked",
+        /// A blocked task waits again: none of its dependencies is failed any more.
+        TaskUnblocked = "task.unblocked",
         TaskStalled = "task.stalled",
         TaskConflict = "task.conflict",
         TaskSplitRequested = "task.split_requested",
@@ -151,6 +153,17 @@ impl OutputKind {
     /// A diff, of a task's attempt or of the whole run, as opposed to a report.
     pub fn is_diff(self) -> bool {
         matches!(self, OutputKind::GitDiff | OutputKind::RunDiff)
+    }
+}
+
+wire_enum! {
+    /// What the scheduler does after a failed attempt (`attempt.failed` `data.next`), decided with
+    /// the task's state so that readers of the log need not guess.
+    pub enum AfterAttempt {
+        /// Another attempt follows.
+        Retry = "retry",
+        /// The task failed: no attempts are left, or its result did not pass; the lead decides.
+        Failed = "failed",
     }
 }
 
