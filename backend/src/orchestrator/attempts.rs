@@ -1,210 +1,175 @@
 //! One attempt of a task: its prompt, its turns until it hands in a result, and the result check.
 //! The session it works in is opened in `attempt_session`; what it changed is kept in `changes`.
 
-use super::hand_in::Handed;
+use super::hand_in::{Handed, Question};
 use super::messages::Taken;
 use super::*;
 use crate::lang::{Lang, tr};
 
+/// What an attempt starts from, read from the run's state before its session opens.
+struct Brief {
+    def: TaskDef,
+    agent: String,
+    /// One line per upstream task, for the prompt.
+    upstream: Vec<String>,
+    /// What each upstream task, and a verification whose findings a retry hands over, gives this
+    /// session: the `context.handoff` records.
+    handoffs: Vec<Value>,
+    last_error: Option<String>,
+    /// The task's own section of its prompt (`task_brief`).
+    team_note: String,
+    /// How the lead asked this attempt to start, if it did.
+    reopen: Option<Reopen>,
+    review: Option<Review>,
+    /// The other tasks running now, one line each.
+    peers: Vec<String>,
+}
+
+/// What an attempt's session ended with: the result it handed in, checked, and the session's id.
+struct Finished {
+    result: TaskResult,
+    sid: String,
+}
+
+/// Where the task of an attempt that failed goes, decided under the lock that settles it.
+enum AfterFailure {
+    /// The lead cancelled or retried the task while this attempt was ending: it is not this
+    /// attempt's any more.
+    Late,
+    Cancelled,
+    Retry,
+    Failed,
+}
+
 impl App {
     pub(super) async fn run_attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) {
-        let result = self.attempt(run, id, n, attempt_id).await;
-        if let Err(err) = result {
-            let msg = format!("{err:#}");
-            let verification = err.downcast_ref::<VerificationFailed>().is_some();
-            // An attempt that will be tried again waits a moment first, still holding its task: a
-            // cancel or retry by the lead meanwhile is seen below as usual (AT-10).
-            let retrying = !verification && {
-                let st = run.st.lock().unwrap();
-                !st.cancelled()
-                    && st.tasks.iter().any(|t| {
-                        t.def.id == id && t.on_attempt(attempt_id) && t.attempts - t.retry_base < t.def.max_attempts
-                    })
-            };
-            if retrying && !self.cfg.retry_after.is_zero() {
-                tokio::time::sleep(self.cfg.retry_after).await;
-            }
-            // Decide under one lock whether this attempt still owns its task, and settle the task
-            // in the same step: a cancel or retry by the lead in between must not be overwritten.
-            enum Next {
-                Late,
-                Cancelled,
-                Retry,
-                Failed,
-            }
-            let (next, max_attempts) = {
-                let mut st = run.st.lock().unwrap();
-                let cancelled = st.cancelled();
-                match Run::task_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
-                    None => (Next::Late, 0),
-                    Some(t) => {
-                        let next = if cancelled {
-                            Next::Cancelled
-                        } else if !verification && t.attempts - t.retry_base < t.def.max_attempts {
-                            Next::Retry
-                        } else {
-                            Next::Failed
-                        };
-                        match next {
-                            Next::Cancelled if t.status() == TaskStatus::Running => t.set_phase(TaskPhase::Cancelled),
-                            Next::Retry => t.set_phase(TaskPhase::Pending),
-                            Next::Failed => t.set_phase(TaskPhase::Failed),
-                            _ => {}
-                        }
-                        let max_attempts = t.def.max_attempts;
-                        // The next attempt goes back into the session this one broke off from: what
-                        // the agent read and did is still there, so it picks up instead of starting
-                        // over. A task that never opened a session starts a new one.
-                        if matches!(next, Next::Retry)
-                            && let Some(session) = self.last_task_session(&run.id, id)
-                        {
-                            st.resume_session
-                                .insert(id.to_string(), Reload { session, broke: BrokeOff::Failure(msg.clone()) });
-                        }
-                        (next, max_attempts)
-                    }
-                }
-            };
-            if matches!(next, Next::Late) {
-                // The lead cancelled or retried the task while this attempt was ending.
-                crate::config::logged(
-                    self.db.update_attempt(
-                        &run.id,
-                        id,
-                        n,
-                        AttemptStatus::Cancelled,
-                        AttemptUpdate { error: Some(&msg), ended: Some(now_ms()), ..Default::default() },
-                    ),
-                    "storing how an attempt ended",
-                );
-                self.emit(
-                    run,
-                    ev(EventKind::AttemptLateResult, "janus", format!("忽略已过期 Attempt {attempt_id} 的结果"))
-                        .task(id)
-                        .attempt(n)
-                        .data(json!({ "attemptId": attempt_id, "error": msg })),
-                );
-                return;
-            }
-            // Only a cancelled run counts as cancellation. Anything else, including an agent
-            // ending its own turn as cancelled, is a failed attempt.
-            let cancelled = matches!(next, Next::Cancelled);
-            crate::config::logged(
-                self.db.update_attempt(
-                    &run.id,
-                    id,
-                    n,
-                    if cancelled { AttemptStatus::Cancelled } else { AttemptStatus::Failed },
-                    AttemptUpdate { error: Some(&msg), ended: Some(now_ms()), ..Default::default() },
-                ),
-                "storing how an attempt ended",
-            );
-            if !cancelled {
-                self.emit(
-                    run,
-                    ev(EventKind::AttemptFailed, "janus", format!("{id} 第 {n} 次尝试失败"))
-                        .task(id)
-                        .attempt(n)
-                        .data(json!({ "error": msg })),
-                );
-                if matches!(next, Next::Retry) {
-                    self.emit(
-                        run,
-                        ev(
-                            EventKind::TaskRetryScheduled,
-                            "janus",
-                            format!("按重试策略为 {id} 创建第 {} 次尝试", n + 1),
-                        )
-                        .task(id)
-                        .data(json!({
-                            "next": n + 1, "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务说明、上游结果和上次失败原因"
-                        })),
-                    );
-                } else {
-                    self.emit(
-                        run,
-                        ev(
-                            EventKind::TaskFailed,
-                            "janus",
-                            if verification { format!("{id} 验证没有通过，交给负责人决定") } else { format!("{id} 已用完尝试次数，交给负责人处理") },
-                        )
-                        .task(id)
-                        .data(json!({ "error": msg, "maxAttempts": max_attempts, "reason": if verification { "verification" } else { "attempts" } })),
-                    );
-                }
-            }
+        if let Err(err) = self.attempt(run, id, n, attempt_id).await {
+            self.attempt_failed(run, id, n, attempt_id, &err).await;
         }
         run.wake.notify_one();
     }
 
-    pub(super) async fn attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) -> Result<()> {
-        // A verification hears whether the files are still those the task it checks handed in.
-        let files_since = self.files_note(run, id);
-        let (def, agent, upstream, handoffs, last_error, team_note, reopen, review) = {
-            let mut st = run.st.lock().unwrap();
-            // How this attempt was asked to start, once: a later automatic retry starts afresh.
-            let reopen = Run::task_mut(&mut st, id).and_then(|t| t.reopen.take());
-            let t = st.tasks.iter().find(|t| t.def.id == id).context("task missing")?;
-            let team_note = task_brief(&st, t, run.lang, &files_since);
-            // What an upstream task hands this one: a line for the prompt and the handoff record.
-            // A verification whose findings the lead's retry hands over (`from`) is described the
-            // same way.
-            let lang = run.lang;
-            let describe = |u: &Task| upstream_entry(&st, u, lang);
-            let from = match &reopen {
-                Some(Reopen::Retry { from: Some(v), .. }) => st.tasks.iter().find(|x| &x.def.id == v),
-                _ => None,
-            };
-            let (upstream, mut handoffs): (Vec<String>, Vec<Value>) =
-                t.def.deps.iter().filter_map(|d| st.tasks.iter().find(|x| &x.def.id == d)).map(describe).unzip();
-            // The findings reach this session too: the record of who used whose result says so.
-            // `retry` refuses a `from` this task depends on, so it is never among the upstream.
-            handoffs.extend(from.map(|v| describe(v).1));
-            let review = match &reopen {
-                Some(Reopen::Retry { .. }) => from.map(|v| describe(v).0).map(Review::Findings),
-                Some(Reopen::Reverify { target }) => {
-                    st.tasks.iter().find(|x| &x.def.id == target).map(|vt| Review::Recheck {
-                        own: previous_verdict(&t.def, t.result.as_ref(), run.lang),
-                        target: describe(vt).0,
-                        diffs: vt
-                            .artifacts
-                            .iter()
-                            .rev()
-                            .filter(|a| a.kind == ArtifactKind::GitDiff)
-                            .map(|a| a.path.clone())
-                            .take(2)
-                            .collect(),
-                    })
-                }
-                None => None,
-            };
-            (
-                t.def.clone(),
-                t.agent.clone(),
-                upstream,
-                handoffs,
-                self.db_last_error(&run.id, id),
-                team_note,
-                reopen,
-                review,
-            )
-        };
-        let peers: Vec<String> = {
+    /// Settle the task of an attempt that ended in `err`: tried again, failed, or cancelled with the
+    /// run; left alone when the lead cancelled or retried it meanwhile.
+    async fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, err: &anyhow::Error) {
+        let msg = format!("{err:#}");
+        let verification = err.downcast_ref::<VerificationFailed>().is_some();
+        // An attempt that will be tried again waits a moment first, still holding its task: a
+        // cancel or retry by the lead meanwhile is seen below as usual (AT-10).
+        let retrying = !verification && {
             let st = run.st.lock().unwrap();
-            st.tasks
-                .iter()
-                .filter(|t| t.status() == TaskStatus::Running && t.def.id != id)
-                .map(|t| {
-                    format!(
-                        "- {}「{}」· {}",
-                        t.def.id,
-                        t.def.title,
-                        run.member(&t.agent).map(|m| m.name.as_str()).unwrap_or(&t.agent)
-                    )
+            !st.cancelled()
+                && st.tasks.iter().any(|t| {
+                    t.def.id == id && t.on_attempt(attempt_id) && t.attempts - t.retry_base < t.def.max_attempts
                 })
-                .collect()
         };
-        let member = run.member(&agent).context("member missing")?.clone();
+        if retrying && !self.cfg.retry_after.is_zero() {
+            tokio::time::sleep(self.cfg.retry_after).await;
+        }
+        // Decide under one lock whether this attempt still owns its task, and settle the task
+        // in the same step: a cancel or retry by the lead in between must not be overwritten.
+        let (next, max_attempts) = {
+            let mut st = run.st.lock().unwrap();
+            let cancelled = st.cancelled();
+            match Run::task_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
+                None => (AfterFailure::Late, 0),
+                Some(t) => {
+                    let next = if cancelled {
+                        AfterFailure::Cancelled
+                    } else if !verification && t.attempts - t.retry_base < t.def.max_attempts {
+                        AfterFailure::Retry
+                    } else {
+                        AfterFailure::Failed
+                    };
+                    match next {
+                        AfterFailure::Cancelled if t.status() == TaskStatus::Running => {
+                            t.set_phase(TaskPhase::Cancelled)
+                        }
+                        AfterFailure::Retry => t.set_phase(TaskPhase::Pending),
+                        AfterFailure::Failed => t.set_phase(TaskPhase::Failed),
+                        _ => {}
+                    }
+                    let max_attempts = t.def.max_attempts;
+                    // The next attempt goes back into the session this one broke off from: what
+                    // the agent read and did is still there, so it picks up instead of starting
+                    // over. A task that never opened a session starts a new one.
+                    if matches!(next, AfterFailure::Retry)
+                        && let Some(session) = self.last_task_session(&run.id, id)
+                    {
+                        st.resume_session
+                            .insert(id.to_string(), Reload { session, broke: BrokeOff::Failure(msg.clone()) });
+                    }
+                    (next, max_attempts)
+                }
+            }
+        };
+        if matches!(next, AfterFailure::Late) {
+            self.store_attempt_end(run, id, n, AttemptStatus::Cancelled, Some(&msg));
+            self.emit(
+                run,
+                ev(EventKind::AttemptLateResult, "janus", format!("忽略已过期 Attempt {attempt_id} 的结果"))
+                    .task(id)
+                    .attempt(n)
+                    .data(json!({ "attemptId": attempt_id, "error": msg })),
+            );
+            return;
+        }
+        // Only a cancelled run counts as cancellation. Anything else, including an agent
+        // ending its own turn as cancelled, is a failed attempt.
+        if matches!(next, AfterFailure::Cancelled) {
+            self.store_attempt_end(run, id, n, AttemptStatus::Cancelled, Some(&msg));
+            return;
+        }
+        self.store_attempt_end(run, id, n, AttemptStatus::Failed, Some(&msg));
+        self.emit(
+            run,
+            ev(EventKind::AttemptFailed, "janus", format!("{id} 第 {n} 次尝试失败"))
+                .task(id)
+                .attempt(n)
+                .data(json!({ "error": msg })),
+        );
+        if matches!(next, AfterFailure::Retry) {
+            self.emit(
+                run,
+                ev(EventKind::TaskRetryScheduled, "janus", format!("按重试策略为 {id} 创建第 {} 次尝试", n + 1))
+                    .task(id)
+                    .data(json!({
+                        "next": n + 1, "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务说明、上游结果和上次失败原因"
+                    })),
+            );
+        } else {
+            self.emit(
+                run,
+                ev(
+                    EventKind::TaskFailed,
+                    "janus",
+                    if verification { format!("{id} 验证没有通过，交给负责人决定") } else { format!("{id} 已用完尝试次数，交给负责人处理") },
+                )
+                .task(id)
+                .data(json!({ "error": msg, "maxAttempts": max_attempts, "reason": if verification { "verification" } else { "attempts" } })),
+            );
+        }
+    }
+
+    /// Store how attempt `n` of `id` ended. The events are the record: a failed write here is
+    /// logged, never turned into another outcome.
+    fn store_attempt_end(&self, run: &Run, id: &str, n: i64, status: AttemptStatus, error: Option<&str>) {
+        crate::config::logged(
+            self.db.update_attempt(
+                &run.id,
+                id,
+                n,
+                status,
+                AttemptUpdate { error, ended: Some(now_ms()), ..Default::default() },
+            ),
+            "storing how an attempt ended",
+        );
+    }
+
+    pub(super) async fn attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) -> Result<()> {
+        let brief = self.attempt_brief(run, id)?;
+        let agent = brief.agent.as_str();
+        let member = run.member(agent).context("member missing")?.clone();
         let standing = standing_instructions(&member, run.lang);
         let channel = member.runtime.instruction_channel();
         // The collaborator rules, then the person's standing rules, in the system layer. Codex and
@@ -222,150 +187,188 @@ impl App {
             spec = opening().at_launch(member.runtime, spec);
         }
         let started_ms = now_ms();
-        self.db.start_attempt(&run.id, id, n, &agent, &spec.id, started_ms)?;
+        self.db.start_attempt(&run.id, id, n, agent, &spec.id, started_ms)?;
 
         let workspace = run.cwd.clone();
         let log = self.dirs(run).log(&format!("{id}-a{n}.log"));
         let owner = Owner { session: SessionKey::task(id), attempt: n };
-        let (conn, mut rx, mut ctl) = self.open_session(run, &owner, &agent, &spec, &log, "Agent ").await?;
+        let (conn, mut rx, mut ctl) = self.open_session(run, &owner, agent, &spec, &log, "Agent ").await?;
+        let ctx = Ctx { agent, task: Some(id), attempt: Some(n), goal: false };
         let outcome = async {
-        // A task interrupted by a restart reopens its old session; a follow-up task (`continues`),
-        // a retry the lead sent back into its own session (`session: "continue"`) and a
-        // verification checking reworked work load the earlier session when context headroom allows.
-        let resume = {
-            let mut st = run.st.lock().unwrap();
-            if let Some(reload) = st.resume_session.remove(id) {
-                Some(SessionResume::BrokeOff(reload))
-            } else {
-                drop(st);
-                let follow = |from: &str| match self.last_task_session(&run.id, from) {
-                    Some(session) => SessionResume::Followup { from: from.to_string(), session },
-                    None => SessionResume::Missing { from: from.to_string() },
-                };
-                if reopen.as_ref().is_some_and(Reopen::continues_own_session) {
-                    Some(follow(id))
-                } else if n == 1 {
-                    def.continues.as_deref().map(follow)
-                } else {
-                    None
+            let resume = self.session_resume(run, id, n, brief.reopen.as_ref(), brief.def.continues.as_deref());
+            let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
+                if !member.runtime.takes_http_mcp(&conn.capabilities) {
+                    bail!("{agent} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
                 }
+                let opening = opening();
+                let opened = self.attempt_session(run, id, &conn, &mut rx, &opening, resume).await?;
+                let mut applied = configure_session(&conn, &opened.session, &member).await?;
+                applied["resources"] = json!(opening.resources);
+                Ok::<_, anyhow::Error>((opened, applied))
+            })
+            .await
+            .map_err(|_| anyhow!("打开 ACP 会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
+            let (Opened { session, resumed, followup_from, continuation }, applied) = opened;
+            let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
+            let notes = self.take_notes(run, agent, Some(id));
+            let prompt = first_prompt(run, id, n, &brief, resumed.as_ref(), followup_from.as_deref(), &notes);
+            self.db.update_attempt(
+                &run.id,
+                id,
+                n,
+                AttemptStatus::Running,
+                AttemptUpdate { session: Some(&sid), workspace: Some(&workspace.to_string_lossy()), ..Default::default() },
+            )?;
+            let mut started_data = json!({
+                "attemptId": attempt_id, "session": sid, "workspace": format!("工作目录 {}", workspace.display()), "path": workspace, "runtime": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,
+                "config": applied, "enforcement": enforcement(&applied), "prompt": prompt, "resumed": resumed.is_some()
+            });
+            if let Some(broke) = &resumed {
+                started_data["brokeOff"] = json!(broke.record());
             }
-        };
-        let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
-            if !member.runtime.takes_http_mcp(&conn.capabilities) {
-                bail!("{agent} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
+            if let Some(cont) = continuation {
+                started_data["continuation"] = json!(cont);
             }
-            let opening = opening();
-            let Opened { session, resumed, followup_from, continuation } =
-                self.attempt_session(run, id, &conn, &mut rx, &opening, resume).await?;
-            let mut applied = configure_session(&conn, &session, &member).await?;
-            applied["resources"] = json!(opening.resources);
-            Ok::<_, anyhow::Error>((session, applied, resumed, followup_from, continuation))
-        })
-        .await
-        .map_err(|_| anyhow!("打开 ACP 会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
-        let (session, applied, resumed, followup_from, continuation) = opened;
-        let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
-        let lang = run.lang;
-        let prompt = if let Some(broke) = &resumed {
-            let why = match broke {
-                BrokeOff::Restart => {
-                    lang.pick("Janus 重启过，这个会话已经恢复。", "Janus restarted, and this session was restored. ").to_string()
-                }
-                BrokeOff::Failure(err) => {
-                    let err = clip(err, 300);
-                    tr!(
-                        lang,
-                        "上一次尝试因为「{err}」中断，这个会话已经恢复，之前做过和读过的都还在。",
-                        "The last attempt broke off ({err}); this session was restored, and what you did and read before is still here. "
-                    )
-                }
-            };
-            let notes = self.take_notes(run, &agent, Some(id));
-            tr!(
-                lang,
-                "{why}请从中断的地方继续完成原来的子任务，不要重做已经完成的部分。{notes}",
-                "{why}Carry on with your subtask from where it stopped; do not redo finished parts.{notes}"
-            )
-        } else {
-            let notes = self.take_notes(run, &agent, Some(id));
-            match (&followup_from, &reopen) {
-                // Back in its own session, the agent has the task and what it did: only what is
-                // new goes in.
-                (Some(from), Some(reopen)) if from == id => {
-                    continued_prompt(&def, n, reopen, review.as_ref(), last_error.as_deref(), &notes, run.lang)
-                }
-                (Some(from), _) => {
-                    let task = task_prompt(run, &def, &team_note, &upstream, &peers, last_error.as_deref());
-                    tr!(
-                        lang,
-                        "你在子任务 {from} 的原会话中继续工作，之前的上下文和读过的文件都还在。请按下面新的子任务要求和验收标准执行。\n\n{task}{notes}",
-                        "You go on working in the session of subtask {from}; its context and the files you read are still here. Do the new subtask below to its acceptance criteria.\n\n{task}{notes}"
-                    )
-                }
-                (None, _) => format!(
-                    "{}{}{notes}",
-                    task_prompt(run, &def, &team_note, &upstream, &peers, last_error.as_deref()),
-                    reopen.as_ref().map(|r| reopen_section(r, review.as_ref(), run.lang)).unwrap_or_default(),
-                ),
+            if let Some(r) = &brief.reopen {
+                started_data["reopen"] = r.record();
             }
-        };
-        self.db.update_attempt(
-            &run.id,
-            id,
-            n,
-            AttemptStatus::Running,
-            AttemptUpdate { session: Some(&sid), workspace: Some(&workspace.to_string_lossy()), ..Default::default() },
-        )?;
-        let mut started_data = json!({
-            "attemptId": attempt_id, "session": sid, "workspace": format!("工作目录 {}", workspace.display()), "path": workspace, "runtime": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,
-            "config": applied, "enforcement": enforcement(&applied), "prompt": prompt, "resumed": resumed.is_some()
-        });
-        if let Some(broke) = &resumed {
-            started_data["brokeOff"] = json!(broke.record());
-        }
-        if let Some(cont) = continuation {
-            started_data["continuation"] = json!(cont);
-        }
-        if let Some(r) = &reopen {
-            started_data["reopen"] = r.record();
-        }
-        if let Some(g) = run.git_facts().await {
-            started_data["git"] = g;
-        }
-        self.emit(
-            run,
-            ev(EventKind::AttemptStarted, "janus", format!("启动 {id} 第 {n} 次尝试 · {}", spec.name))
-                .task(id)
-                .attempt(n)
-                .to(&agent)
-                .data(started_data),
-        );
-        // What each upstream task handed to this session: the fact behind "who used whose result".
-        if resumed.is_none() {
-            for h in handoffs {
-                let from = h["from"].as_str().unwrap_or_default().to_string();
-                let actor = h["fromAgent"].as_str().unwrap_or("janus").to_string();
-                self.emit(
-                    run,
-                    ev(EventKind::ContextHandoff, &actor, format!("{from} 的结果交给 {id}"))
-                        .task(id)
-                        .attempt(n)
-                        .to(&agent)
-                        .data(h),
-                );
+            if let Some(g) = run.git_facts().await {
+                started_data["git"] = g;
             }
+            self.emit(
+                run,
+                ev(EventKind::AttemptStarted, "janus", format!("启动 {id} 第 {n} 次尝试 · {}", spec.name))
+                    .task(id)
+                    .attempt(n)
+                    .to(agent)
+                    .data(started_data),
+            );
+            // What each upstream task handed to this session: the fact behind "who used whose result".
+            if resumed.is_none() {
+                self.record_handoffs(run, &ctx, &brief.handoffs);
+            }
+            self.show(run, (EventKind::SessionControls, "会话选项".into(), crate::acp_view::controls(&session, &applied)), &ctx);
+            // A loaded session is the same member's, so its system layer is the same as when it opened:
+            // nothing new went in, so nothing new is recorded.
+            if resumed.is_none() && followup_from.is_none() {
+                self.record_system(run, &ctx, &sid, &channel, SystemPart::Collaboration, &rules);
+                self.record_system(run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
+            }
+            self.watch_session(run, &owner.session, n);
+            let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
+            let mut result = self.work_until_result(run, &mut session, &mut ctl, &ctx, attempt_id, prompt).await?;
+            // An abort that arrived between turns (or a cancel) must not end up as a success.
+            self.check_aborted(run, id, &mut ctl)?;
+            self.hand_in_result(run, &ctx, attempt_id, &brief.def, &mut result).await?;
+            Ok::<_, anyhow::Error>(Finished { result, sid })
         }
+        .await;
+        // The agent stops before its changes are recorded, so nothing moves under the record.
+        self.close_session(run, &owner, Some(&conn), &format!("{id} 的这次尝试已经结束，撤回待处理的请求")).await;
+        let finished = outcome?;
+        self.check_aborted(run, id, &mut ctl)?;
+        self.record_changes(run, id, n, agent, &workspace)?;
+        self.attempt_succeeded(run, &ctx, attempt_id, &brief.def, finished, started_ms);
+        Ok(())
+    }
 
-        let ctx = Ctx { agent: &agent, task: Some(id), attempt: Some(n), goal: false };
-        self.show(run, (EventKind::SessionControls, "会话选项".into(), crate::acp_view::controls(&session, &applied)), &ctx);
-        // A loaded session is the same member's, so its system layer is the same as when it opened:
-        // nothing new went in, so nothing new is recorded.
-        if resumed.is_none() && followup_from.is_none() {
-            self.record_system(run, &ctx, &sid, &channel, SystemPart::Collaboration, &rules);
-            self.record_system(run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
+    /// What attempt `id` starts from, read under one lock; takes the way the lead asked it to
+    /// start (`reopen`) off the task, so a later automatic retry starts afresh.
+    fn attempt_brief(&self, run: &Run, id: &str) -> Result<Brief> {
+        // A verification hears whether the files are still those the task it checks handed in.
+        let files_since = self.files_note(run, id);
+        let mut st = run.st.lock().unwrap();
+        let reopen = Run::task_mut(&mut st, id).and_then(|t| t.reopen.take());
+        let t = st.tasks.iter().find(|t| t.def.id == id).context("task missing")?;
+        let team_note = task_brief(&st, t, run.lang, &files_since);
+        // What an upstream task hands this one: a line for the prompt and the handoff record.
+        // A verification whose findings the lead's retry hands over (`from`) is described the
+        // same way.
+        let lang = run.lang;
+        let describe = |u: &Task| upstream_entry(&st, u, lang);
+        let from = match &reopen {
+            Some(Reopen::Retry { from: Some(v), .. }) => st.tasks.iter().find(|x| &x.def.id == v),
+            _ => None,
+        };
+        let (upstream, mut handoffs): (Vec<String>, Vec<Value>) =
+            t.def.deps.iter().filter_map(|d| st.tasks.iter().find(|x| &x.def.id == d)).map(describe).unzip();
+        // The findings reach this session too: the record of who used whose result says so.
+        // `retry` refuses a `from` this task depends on, so it is never among the upstream.
+        handoffs.extend(from.map(|v| describe(v).1));
+        let review = match &reopen {
+            Some(Reopen::Retry { .. }) => from.map(|v| describe(v).0).map(Review::Findings),
+            Some(Reopen::Reverify { target }) => {
+                st.tasks.iter().find(|x| &x.def.id == target).map(|vt| Review::Recheck {
+                    own: previous_verdict(&t.def, t.result.as_ref(), lang),
+                    target: describe(vt).0,
+                    diffs: vt
+                        .artifacts
+                        .iter()
+                        .rev()
+                        .filter(|a| a.kind == ArtifactKind::GitDiff)
+                        .map(|a| a.path.clone())
+                        .take(2)
+                        .collect(),
+                })
+            }
+            None => None,
+        };
+        let peers = st
+            .tasks
+            .iter()
+            .filter(|t| t.status() == TaskStatus::Running && t.def.id != id)
+            .map(|t| {
+                format!(
+                    "- {}「{}」· {}",
+                    t.def.id,
+                    t.def.title,
+                    run.member(&t.agent).map(|m| m.name.as_str()).unwrap_or(&t.agent)
+                )
+            })
+            .collect();
+        Ok(Brief {
+            def: t.def.clone(),
+            agent: t.agent.clone(),
+            upstream,
+            handoffs,
+            last_error: self.db_last_error(&run.id, id),
+            team_note,
+            reopen,
+            review,
+            peers,
+        })
+    }
+
+    /// One `context.handoff` per upstream result handed to this attempt's session.
+    fn record_handoffs(&self, run: &Run, ctx: &Ctx<'_>, handoffs: &[Value]) {
+        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        for h in handoffs {
+            let from = h["from"].as_str().unwrap_or_default();
+            let actor = h["fromAgent"].as_str().unwrap_or("janus");
+            self.emit(
+                run,
+                ev(EventKind::ContextHandoff, actor, format!("{from} 的结果交给 {id}"))
+                    .task(id)
+                    .attempt(n)
+                    .to(ctx.agent)
+                    .data(h.clone()),
+            );
         }
-        self.watch_session(run, &owner.session, n);
+    }
+
+    /// Prompt the session turn by turn until it hands in its result. Queued messages, a takeover
+    /// and the collaborator's questions to the lead take turns of their own; a turn that hands in
+    /// nothing is reminded once.
+    async fn work_until_result(
+        &self,
+        run: &Run,
+        session: &mut PromptSession<'_>,
+        ctl: &mut Control,
+        ctx: &Ctx<'_>,
+        attempt_id: &str,
+        prompt: String,
+    ) -> Result<TaskResult> {
+        let (id, n, agent, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.agent, run.lang);
         let mut next = Some(prompt);
         let mut text = String::new();
         let mut round = 0;
@@ -374,197 +377,224 @@ impl App {
         let mut last_question_seq = 0i64;
         // A turn that ends without handing anything in is reminded once.
         let mut reminded = false;
-        let result = {
-            let mut result = loop {
-                if let Some(p) = next.take() {
-                    text = self
-                        .stream_prompt(
-                            run,
-                            &mut PromptSession { conn: &conn, rx: &mut rx, sid: &sid },
-                            &p,
-                            &ctx,
-                            Some(&mut ctl),
+        loop {
+            if let Some(p) = next.take() {
+                text = self.stream_prompt(run, session, &p, ctx, Some(&mut *ctl)).await?;
+                self.save_report(run, ctx, round, &text)?;
+                round += 1;
+            }
+            if ctl.finishing() {
+                let handed = match self.take_handed(run, id, attempt_id) {
+                    Some(Handed::Result { result, .. }) => Some(result),
+                    _ => None,
+                };
+                return Ok(finished_by_user(&text, handed));
+            }
+            // Under takeover the agent waits for the person; queued messages wait with it.
+            if !ctl.held_by_person() && ctl.has_queued() {
+                let batch = self.take_queued(run, ctl, ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {agent}"));
+                next = Some(batch.into_text());
+                continue;
+            }
+            if ctl.held_by_person() {
+                next = self.wait_for_person(run, session, ctl, ctx, release_prompt(lang)).await?;
+                continue;
+            }
+            // What the session handed in with its tools this turn: the result, a question for
+            // the lead, or nothing yet (reminded once).
+            let q = match self.take_handed(run, id, attempt_id) {
+                Some(Handed::Result { result, .. }) => return Ok(result),
+                Some(Handed::Question { question, .. }) => question,
+                None if !reminded => {
+                    reminded = true;
+                    let prompt = lang
+                        .pick(
+                            "这一轮结束了，但你还没有交结果。做完了就用 janus.submit 交结果；需要负责人决定就用 janus.ask 提问。然后结束这一轮。",
+                            "Your turn ended, but you have not handed in a result. If you are done, hand it in with janus.submit; if you need the lead's decision, ask with janus.ask. Then end your turn.",
                         )
-                        .await?;
-                    let suffix = if round == 0 { String::new() } else { format!("-r{round}") };
-                    round += 1;
-                    // A turn stopped before it said anything (an interrupt) leaves no report.
-                    if !text.trim().is_empty() {
-                        self.save_artifact(
-                            run,
-                            NewArtifact {
-                                task: Some(id),
-                                attempt: n,
-                                agent: &agent,
-                                name: &format!("{id}-a{n}-report{suffix}.md"),
-                                kind: ArtifactKind::Report,
-                                bytes: text.as_bytes(),
-                                desc: "Agent 这一轮的最终回复",
-                            },
-                        )?;
-                    }
+                        .to_string();
+                    self.record_session_prompt(run, ctx, session.sid, PromptChannel::Fix, &prompt);
+                    next = Some(prompt);
+                    continue;
                 }
-                if ctl.finishing() {
-                    let handed = match self.take_handed(run, id, attempt_id) {
-                        Some(Handed::Result { result, .. }) => Some(result),
-                        _ => None,
+                None => bail!("{agent} 没有用 janus.submit 交结果"),
+            };
+            total_pauses += 1;
+            if !self.has_split_request_since(&run.id, id, last_question_seq) {
+                asked += 1;
+            }
+            if asked > 4 || total_pauses > 8 {
+                bail!("连续 4 轮仍在提问，没有完成子任务");
+            }
+            let key = format!("q-{id}-{n}-{round}");
+            let (seq, reply) = self.ask_lead(run, ctl, ctx, &key, &q).await?;
+            last_question_seq = seq;
+            next = reply;
+        }
+    }
+
+    /// Keep the agent's final reply of turn `round` as a report; a turn stopped before it said
+    /// anything (an interrupt) leaves none.
+    fn save_report(&self, run: &Run, ctx: &Ctx<'_>, round: u32, text: &str) -> Result<()> {
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let suffix = if round == 0 { String::new() } else { format!("-r{round}") };
+        self.save_artifact(
+            run,
+            NewArtifact {
+                task: Some(id),
+                attempt: n,
+                agent: ctx.agent,
+                name: &format!("{id}-a{n}-report{suffix}.md"),
+                kind: ArtifactKind::Report,
+                bytes: text.as_bytes(),
+                desc: "Agent 这一轮的最终回复",
+            },
+        )?;
+        Ok(())
+    }
+
+    /// Put the collaborator's question `q` on the board under `key` and wait for its answer, from
+    /// the lead or from the person on its card, or for what the person does in the session
+    /// meanwhile, whichever comes first. Returns the question's seq and the next prompt, if any.
+    async fn ask_lead(
+        &self,
+        run: &Run,
+        ctl: &mut Control,
+        ctx: &Ctx<'_>,
+        key: &str,
+        q: &Question,
+    ) -> Result<(i64, Option<String>)> {
+        let (id, n, agent, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.agent, run.lang);
+        let answer = self.wait_for(run, key, ctx.owner(), Ask::Question)?;
+        let seq = self.emit(
+            run,
+            ev(EventKind::QuestionAsked, agent, clip(&q.text, 60)).task(id).attempt(n).to("lead").data(json!({
+                "key": key, "question": q.text, "options": q.options, "recommend": q.recommend, "blocking": true
+            })),
+        );
+        // The lead answers questions on the board (it reads them with `wait` or has them
+        // pushed); while it is not there, they go to the person.
+        if !run.st.lock().unwrap().lead.on_duty() {
+            self.escalate_open_questions(run);
+        }
+        // The question card and the session both reach the same agent; whichever you use first wins.
+        let _held = run.held(&ctx.session(), n);
+        tokio::pin!(answer);
+        loop {
+            tokio::select! {
+                answer = &mut answer => {
+                    let (answer, note) = match answer? {
+                        Decision::Answer { answer, note } => (answer, note),
+                        other => bail!("提问收到的不是回答：{other:?}"),
                     };
-                    break finished_by_user(&text, handed);
+                    let note = if note.is_empty() { String::new() } else {
+                        tr!(lang, "\n补充说明：{note}", "\nNote: {note}")
+                    };
+                    return Ok((seq, Some(tr!(
+                        lang,
+                        "你的问题已得到回答：{answer}{note}\n请据此继续完成子任务。",
+                        "Your question has been answered: {answer}{note}\nGo on with the subtask accordingly."
+                    ))));
                 }
-                // Under takeover the agent waits for the person; queued messages wait with it.
-                if !ctl.held_by_person() && ctl.has_queued() {
-                    let batch = self.take_queued(run, &mut ctl, &ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {agent}"));
-                    next = Some(batch.into_text());
-                    continue;
-                }
-                if ctl.held_by_person() {
-                    let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-                    next = self.wait_for_person(run, &session, &mut ctl, &ctx, release_prompt(run.lang)).await?;
-                    continue;
-                }
-                // What the session handed in with its tools this turn: the result, a question for
-                // the lead, or nothing yet (reminded once).
-                let q = match self.take_handed(run, id, attempt_id) {
-                    Some(Handed::Result { result, .. }) => break result,
-                    Some(Handed::Question { question, .. }) => question,
-                    None if !reminded => {
-                        reminded = true;
-                        let prompt = lang
-                            .pick(
-                                "这一轮结束了，但你还没有交结果。做完了就用 janus.submit 交结果；需要负责人决定就用 janus.ask 提问。然后结束这一轮。",
-                                "Your turn ended, but you have not handed in a result. If you are done, hand it in with janus.submit; if you need the lead's decision, ask with janus.ask. Then end your turn.",
-                            )
-                            .to_string();
-                        self.record_session_prompt(run, &ctx, &sid, PromptChannel::Fix, &prompt);
-                        next = Some(prompt);
+                cmd = ctl.rx.recv() => {
+                    // Taking back a message the agent already read leaves the question open.
+                    if let Some(Steer::Retract(m)) = &cmd {
+                        self.retract_between_turns(run, ctl, ctx, m);
                         continue;
                     }
-                    None => bail!("{agent} 没有用 janus.submit 交结果"),
-                };
-                total_pauses += 1;
-                if !self.has_split_request_since(&run.id, id, last_question_seq) {
-                    asked += 1;
-                }
-                if asked > 4 || total_pauses > 8 {
-                    bail!("连续 4 轮仍在提问，没有完成子任务");
-                }
-                let key = format!("q-{id}-{n}-{round}");
-                let answer = self.wait_for(run, &key, owner.clone(), Ask::Question)?;
-                last_question_seq = self.emit(
-                    run,
-                    ev(EventKind::QuestionAsked, &agent, clip(&q.text, 60)).task(id).attempt(n).to("lead").data(json!({
-                        "key": key, "question": q.text, "options": q.options, "recommend": q.recommend, "blocking": true
-                    })),
-                );
-                // The lead answers questions on the board (it reads them with `wait` or has them
-                // pushed); while it is not there, they go to the person.
-                if !run.st.lock().unwrap().lead.on_duty() {
-                    self.escalate_open_questions(run);
-                }
-                // The question card and the session both reach the same agent; whichever you use first wins.
-                let _held = run.held(&owner.session, n);
-                tokio::pin!(answer);
-                loop {
-                    tokio::select! {
-                        answer = &mut answer => {
-                            let (answer, note) = match answer? {
-                                Decision::Answer { answer, note } => (answer, note),
-                                other => bail!("提问收到的不是回答：{other:?}"),
-                            };
-                            let note = if note.is_empty() { String::new() } else {
-                                tr!(lang, "\n补充说明：{note}", "\nNote: {note}")
-                            };
-                            next = Some(tr!(
-                                lang,
-                                "你的问题已得到回答：{answer}{note}\n请据此继续完成子任务。",
-                                "Your question has been answered: {answer}{note}\nGo on with the subtask accordingly."
-                            ));
-                            break;
+                    run.st.lock().unwrap().pending.remove(key);
+                    let mut next = None;
+                    let reply = match cmd {
+                        None => return Err(Cancelled.into()),
+                        Some(Steer::Message(m) | Steer::Redirect(m)) => {
+                            self.route_message(run, agent, id, n, &m.id, Delivery::Prompt);
+                            next = Some(m.text.clone());
+                            m.text
                         }
-                        cmd = ctl.rx.recv() => {
-                            // Taking back a message the agent already read leaves the question open.
-                            if let Some(Steer::Retract(m)) = &cmd {
-                                self.retract_between_turns(run, &mut ctl, &ctx, m);
-                                continue;
-                            }
-                            run.st.lock().unwrap().pending.remove(&key);
-                            let reply = match cmd {
-                                None => return Err(Cancelled.into()),
-                                Some(Steer::Message(m) | Steer::Redirect(m)) => {
-                                    self.route_message(run, &agent, id, n, &m.id, Delivery::Prompt);
-                                    next = Some(m.text.clone());
-                                    m.text
-                                }
-                                Some(Steer::Finish) => {
-                                    ctl.set_hold(run, Hold::Finish);
-                                    self.record_finish(run, &ctx);
-                                    "（直接以当前结果完成）".into()
-                                }
-                                Some(_) => {
-                                    ctl.set_hold(run, Hold::Person);
-                                    self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member(&agent).map(|m| m.name.as_str()).unwrap_or(&agent))).task(id).attempt(n).to(&agent));
-                                    "（转为人工接管，在会话中继续）".into()
-                                }
-                            };
-                            self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).task(id).to(&agent).data(json!({ "key": key, "answer": reply, "via": "session" })));
-                            break;
+                        Some(Steer::Finish) => {
+                            ctl.set_hold(run, Hold::Finish);
+                            self.record_finish(run, ctx);
+                            "（直接以当前结果完成）".into()
                         }
-                    }
+                        Some(_) => {
+                            ctl.set_hold(run, Hold::Person);
+                            self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent))).task(id).attempt(n).to(agent));
+                            "（转为人工接管，在会话中继续）".into()
+                        }
+                    };
+                    self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).task(id).to(agent).data(json!({ "key": key, "answer": reply, "via": "session" })));
+                    return Ok((seq, next));
                 }
-            };
-            // An abort that arrived between turns (or a cancel) must not end up as a success.
-            self.check_aborted(run, id, &mut ctl)?;
-            if result.evidence.is_empty() {
-                result.evidence.push(format!("最终回复：{id}-a{n}-report.md"));
             }
-            // The files its checks were made on: a verifier, the lead and a later check compare
-            // against this to know whether those checks still hold.
-            if run.git {
-                result.files = crate::git::FilesState::of(&run.cwd);
-            }
-            let mut submitted_data = json!({
-                "attemptId": attempt_id,
-                "summary": result.summary, "evidence": result.evidence, "risks": result.risks, "checks": result.checks
-            });
-            if let Some(files) = &result.files {
-                submitted_data["files"] = json!(files);
-            }
-            if let Some(h) = &result.handoff {
-                submitted_data["handoff"] = json!(h);
-            }
-            if let Some(vd) = result.verdict.map(Verdict::as_str).or(result.verdict_error.as_deref()) {
-                submitted_data["verdict"] = json!(vd);
-            }
-            self.emit(
-                run,
-                ev(
-                    EventKind::ResultSubmitted,
-                    &agent,
-                    format!("提交结构化结果：{}", clip(&result.summary, 60)),
-                )
+        }
+    }
+
+    /// Record the result the session handed in, completed with what Janus knows (the report as
+    /// evidence when it gave none, the files its checks were made on), then check it.
+    async fn hand_in_result(
+        &self,
+        run: &Run,
+        ctx: &Ctx<'_>,
+        attempt_id: &str,
+        def: &TaskDef,
+        result: &mut TaskResult,
+    ) -> Result<()> {
+        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        if result.evidence.is_empty() {
+            result.evidence.push(format!("最终回复：{id}-a{n}-report.md"));
+        }
+        // The files its checks were made on: a verifier, the lead and a later check compare
+        // against this to know whether those checks still hold.
+        if run.git {
+            result.files = crate::git::FilesState::of(&run.cwd);
+        }
+        let mut submitted_data = json!({
+            "attemptId": attempt_id,
+            "summary": result.summary, "evidence": result.evidence, "risks": result.risks, "checks": result.checks
+        });
+        if let Some(files) = &result.files {
+            submitted_data["files"] = json!(files);
+        }
+        if let Some(h) = &result.handoff {
+            submitted_data["handoff"] = json!(h);
+        }
+        if let Some(vd) = result.verdict.map(Verdict::as_str).or(result.verdict_error.as_deref()) {
+            submitted_data["verdict"] = json!(vd);
+        }
+        self.emit(
+            run,
+            ev(EventKind::ResultSubmitted, ctx.agent, format!("提交结构化结果：{}", clip(&result.summary, 60)))
                 .task(id)
                 .attempt(n)
                 .data(submitted_data),
-            );
-            // A result is taken only in good form; one still short of a criterion it reported unmet
-            // was offered a second hand-in as it came in, so now it goes to the lead.
-            self.verify_result(run, id, n, attempt_id, &def, &mut result).await?;
-            result
-        };
-        Ok::<_, anyhow::Error>((result, sid))
-        }
-        .await;
-        // The agent stops before its changes are recorded, so nothing moves under the record.
-        self.close_session(run, &owner, Some(&conn), &format!("{id} 的这次尝试已经结束，撤回待处理的请求")).await;
-        let (result, sid) = outcome?;
-        self.check_aborted(run, id, &mut ctl)?;
-        self.record_changes(run, id, n, &agent, &workspace)?;
+        );
+        // A result is taken only in good form; one still short of a criterion it reported unmet
+        // was offered a second hand-in as it came in, so now it goes to the lead.
+        self.verify_result(run, id, n, attempt_id, def, result).await
+    }
+
+    /// Settle the task with the attempt's result, unless the lead cancelled or retried it
+    /// meanwhile, and put the result on the board with what the attempt cost.
+    fn attempt_succeeded(
+        self: &Arc<Self>,
+        run: &Arc<Run>,
+        ctx: &Ctx<'_>,
+        attempt_id: &str,
+        def: &TaskDef,
+        finished: Finished,
+        started_ms: i64,
+    ) {
+        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let Finished { result, sid } = finished;
         // The result against what the task left in the workspace: the lead sees where they differ.
         let gaps = {
             let changed = run.git.then(|| {
                 crate::traces::changed_files(
-                    &crate::git::output(&workspace, &["diff-index", "--name-only", "HEAD"]),
-                    &crate::git::output(&workspace, &["ls-files", "--others", "--exclude-standard"]),
+                    &crate::git::output(&run.cwd, &["diff-index", "--name-only", "HEAD"]),
+                    &crate::git::output(&run.cwd, &["ls-files", "--others", "--exclude-standard"]),
                 )
             });
             let st = run.st.lock().unwrap();
@@ -574,7 +604,6 @@ impl App {
                 .map(|t| crate::traces::gaps(&t.def, &st.traces.files(id), changed.as_ref(), run.lang))
                 .unwrap_or_default()
         };
-
         // Settle the task in the same step as checking that this attempt still owns it, so a cancel
         // by the lead in between is not overwritten by a success.
         let current = {
@@ -590,23 +619,14 @@ impl App {
             }
         };
         if !current {
-            crate::config::logged(
-                self.db.update_attempt(
-                    &run.id,
-                    id,
-                    n,
-                    AttemptStatus::Cancelled,
-                    AttemptUpdate { ended: Some(now_ms()), ..Default::default() },
-                ),
-                "storing how an attempt ended",
-            );
+            self.store_attempt_end(run, id, n, AttemptStatus::Cancelled, None);
             self.emit(
                 run,
                 ev(EventKind::AttemptLateResult, "janus", format!("忽略已过期 Attempt {attempt_id} 的成功结果"))
                     .task(id)
                     .attempt(n),
             );
-            return Ok(());
+            return;
         }
         let mut succeeded_data = json!({
             "attemptId": attempt_id,
@@ -643,16 +663,7 @@ impl App {
         }
         self.recheck_verifications(run, id, n, seq);
         // The event above is the fact; a failed bookkeeping write must not turn it into a retry.
-        if let Err(err) = self.db.update_attempt(
-            &run.id,
-            id,
-            n,
-            AttemptStatus::Succeeded,
-            AttemptUpdate { ended: Some(now_ms()), ..Default::default() },
-        ) {
-            crate::config::log(format!("failed to record attempt {id}#{n}: {err:#}"));
-        }
-        Ok(())
+        self.store_attempt_end(run, id, n, AttemptStatus::Succeeded, None);
     }
 
     /// Stop an attempt whose run was cancelled, even if the cancel reached it while it was not
@@ -920,4 +931,60 @@ fn upstream_entry(st: &RunState, u: &Task, lang: Lang) -> (String, Value) {
         handoff["checks"] = json!(r.checks);
     }
     (line, handoff)
+}
+
+/// The first prompt of attempt `n` of `id`. Back in a session a restart or a failure broke off, it
+/// says so and asks to carry on; back in the task's own session, it holds only what is new; in
+/// another task's session it is the new task, saying whose session it is; else the whole task
+/// prompt. `notes` are the messages kept for the agent since its last session.
+fn first_prompt(
+    run: &Run,
+    id: &str,
+    n: i64,
+    brief: &Brief,
+    resumed: Option<&BrokeOff>,
+    followup_from: Option<&str>,
+    notes: &str,
+) -> String {
+    let lang = run.lang;
+    let Brief { def, team_note, upstream, peers, last_error, reopen, review, .. } = brief;
+    if let Some(broke) = resumed {
+        let why = match broke {
+            BrokeOff::Restart => lang
+                .pick("Janus 重启过，这个会话已经恢复。", "Janus restarted, and this session was restored. ")
+                .to_string(),
+            BrokeOff::Failure(err) => {
+                let err = clip(err, 300);
+                tr!(
+                    lang,
+                    "上一次尝试因为「{err}」中断，这个会话已经恢复，之前做过和读过的都还在。",
+                    "The last attempt broke off ({err}); this session was restored, and what you did and read before is still here. "
+                )
+            }
+        };
+        return tr!(
+            lang,
+            "{why}请从中断的地方继续完成原来的子任务，不要重做已经完成的部分。{notes}",
+            "{why}Carry on with your subtask from where it stopped; do not redo finished parts.{notes}"
+        );
+    }
+    match (followup_from, reopen) {
+        // Back in its own session, the agent has the task and what it did: only what is new goes in.
+        (Some(from), Some(reopen)) if from == id => {
+            continued_prompt(def, n, reopen, review.as_ref(), last_error.as_deref(), notes, lang)
+        }
+        (Some(from), _) => {
+            let task = task_prompt(run, def, team_note, upstream, peers, last_error.as_deref());
+            tr!(
+                lang,
+                "你在子任务 {from} 的原会话中继续工作，之前的上下文和读过的文件都还在。请按下面新的子任务要求和验收标准执行。\n\n{task}{notes}",
+                "You go on working in the session of subtask {from}; its context and the files you read are still here. Do the new subtask below to its acceptance criteria.\n\n{task}{notes}"
+            )
+        }
+        (None, _) => format!(
+            "{}{}{notes}",
+            task_prompt(run, def, team_note, upstream, peers, last_error.as_deref()),
+            reopen.as_ref().map(|r| reopen_section(r, review.as_ref(), lang)).unwrap_or_default(),
+        ),
+    }
 }

@@ -81,6 +81,35 @@ pub(super) struct Opened {
 }
 
 impl App {
+    /// The earlier session attempt `n` of `id` asks to go back into: the one a restart or a failure
+    /// broke off; else, for a retry the lead sent back into the task's own session (`session:
+    /// "continue"`) or a verification checking reworked work, the task's last one; else, for the
+    /// first attempt of a follow-up task (`continues`), the session of the task it continues.
+    pub(super) fn session_resume(
+        &self,
+        run: &Run,
+        id: &str,
+        n: i64,
+        reopen: Option<&Reopen>,
+        continues: Option<&str>,
+    ) -> Option<SessionResume> {
+        let reload = run.st.lock().unwrap().resume_session.remove(id);
+        if let Some(reload) = reload {
+            return Some(SessionResume::BrokeOff(reload));
+        }
+        let follow = |from: &str| match self.last_task_session(&run.id, from) {
+            Some(session) => SessionResume::Followup { from: from.to_string(), session },
+            None => SessionResume::Missing { from: from.to_string() },
+        };
+        if reopen.is_some_and(Reopen::continues_own_session) {
+            Some(follow(id))
+        } else if n == 1 {
+            continues.map(follow)
+        } else {
+            None
+        }
+    }
+
     /// The session attempt `id` works in: back in the one a restart or a failure broke off, or in
     /// the one a follow-up continues, when the agent can load it and it has room left; else a new
     /// one, with the reason a continuation fell back on record.
