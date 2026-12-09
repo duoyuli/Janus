@@ -91,7 +91,7 @@ pub fn period(db: &Db, from: i64, to: i64, zone: &TimeZone, prices: Option<&Tabl
 /// The Agent a run's member runs on, from the run's team snapshot: its connection id and name.
 /// Every session's actor is a member of its run's team.
 fn agent_of(config: &Value, actor: &str) -> (String, String) {
-    let member = config["team"].as_array().into_iter().flatten().find(|m| m["id"] == actor);
+    let member = config["members"].as_array().into_iter().flatten().find(|m| m["id"] == actor);
     match member {
         Some(m) => (
             m["connection"].as_str().unwrap_or_default().into(),
@@ -126,7 +126,7 @@ mod tests {
     }
 
     fn team() -> Value {
-        json!({ "team": [
+        json!({ "members": [
             { "id": "lead", "connection": "codex", "connection_name": "Codex" },
             { "id": "m1", "connection": "claude", "connection_name": "Claude Code" },
             { "id": "m2", "connection": "codex", "connection_name": "Codex" }

@@ -160,7 +160,7 @@ impl App {
         let team = vec![member];
         let lang = self.language();
         self.bundle_team(&self.cfg.layout.run(kind, id), &team, lang)?;
-        let mut config = json!({ "team": team, "git": false, "baseRef": "", "lang": lang });
+        let mut config = json!({ "members": team, "git": false, "baseRef": "", "lang": lang });
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }

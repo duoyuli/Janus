@@ -320,7 +320,7 @@ fn notes_carry_their_mark() {
     let mut log = goal_run();
     log.add(ev("lead.edited").actor("lead").data(json!({ "paths": ["a.rs", "b.rs"] })));
     log.add(ev("task.succeeded").task("T1").actor("researcher").text("完成"));
-    let v = log.view_in(Lang::En, true, &json!({ "team": [{ "id": "researcher", "name": "Ada" }] }));
+    let v = log.view_in(Lang::En, true, &json!({ "members": [{ "id": "researcher", "name": "Ada" }] }));
     assert_eq!(
         note_of(&v, 5),
         "⚠ Edited files after handing out subtasks: a.rs, b.rs · listed on their own in the delivery"

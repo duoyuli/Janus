@@ -543,7 +543,7 @@ final class AppStore {
     /// A chat goes with its directory; one still talking is stopped, there is nothing to stop first.
     private func deleteChat(_ row: JSON) async {
         let id = row["id"].str
-        guard confirmDeleteChat(row["title"].str, role: row["config"]["team"][0]["name"].str, folder: row["folder"].string) else { return }
+        guard confirmDeleteChat(row["title"].str, role: row["config"]["members"][0]["name"].str, folder: row["folder"].string) else { return }
         await removeRun(id, done: L.text("已删除对话"))
     }
 

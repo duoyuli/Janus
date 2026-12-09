@@ -53,8 +53,8 @@ def folder_chats(ctx, c):
     c(os.path.realpath(row["cwd"]) == os.path.realpath(project) and row["config"]["chat"] == {"with": "agent", "dir": "project"},
       f"对话直接在项目文件夹里，快照记下和 Agent、在项目里（{row['cwd']}，{row['config']['chat']}）")
     c(not os.path.exists(os.path.join(ctx.home, "work", "chats", chat)), "在项目里的对话不另建自己的目录")
-    c(row["config"]["team"][0]["session"].get("mode") == "read-only" and 'set mode "read-only"' in t.fake.calls(),
-      f"会话一开就用开始前选的模式（{row['config']['team'][0]['session']}）")
+    c(row["config"]["members"][0]["session"].get("mode") == "read-only" and 'set mode "read-only"' in t.fake.calls(),
+      f"会话一开就用开始前选的模式（{row['config']['members'][0]['session']}）")
     listed = next(r for r in ctx.api("GET", "/api/runs?kind=chat")["runs"] if r["id"] == chat)
     c(listed["folder"] == "notes", f"对话列表带着项目名（{listed['folder']}）")
     folders = [f["name"] for f in ctx.api("GET", "/api/chats/folders")["folders"]]
@@ -73,7 +73,7 @@ def folder_chats(ctx, c):
         role = t.member("m1")
         ctx.app.do("open settings:workers", f"try-chat {role}")
         tried = wait(lambda: next((r for r in ctx.api("GET", "/api/runs?kind=chat")["runs"]
-                                   if r["config"]["team"][0]["role_id"] == role and r["id"] != chat), None), "试聊开了和数字员工的对话", 30)
+                                   if r["config"]["members"][0]["role_id"] == role and r["id"] != chat), None), "试聊开了和数字员工的对话", 30)
         ctx.wait_open(tried["id"])
         st = ctx.app.until(lambda s: tried["id"] in s["screen"], "应用打开试聊的对话")
         c(st["settings"] is False, "应用：从设置 › 数字员工试聊，跳到对话时设置浮层关上了")

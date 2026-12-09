@@ -764,7 +764,7 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "T1 在调研。" })));
     log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
     let team =
-        json!({ "team": [{ "id": "lead", "name": "林黛", "lead": true }, { "id": "researcher", "name": "王研" }] });
+        json!({ "members": [{ "id": "lead", "name": "林黛", "lead": true }, { "id": "researcher", "name": "王研" }] });
     let v = log.view_in(Lang::Zh, true, &team);
     let reply = v.state.lead_reply.as_ref().unwrap();
     assert_eq!((reply.text.as_str(), reply.seq), ("T1 在调研。", log.events[log.events.len() - 2].seq));
@@ -778,7 +778,7 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
 #[test]
 fn each_member_has_its_initials_and_how_it_runs() {
     let log = goal_run();
-    let team = json!({ "team": [
+    let team = json!({ "members": [
         { "id": "lead", "name": "dev ops", "lead": true, "connection_name": "Codex", "model": "gpt-5", "init": "" },
         { "id": "researcher", "name": "何嘉言", "init": "财", "connection_name": "Claude", "effort": "high",
           "permission": "Bypass permissions" },

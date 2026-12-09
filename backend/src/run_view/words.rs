@@ -38,7 +38,7 @@ pub struct Words {
 impl Words {
     /// For a run whose snapshot is `config` (its `team`), read in `zone`.
     pub fn of(lang: Lang, config: &Value, zone: jiff::tz::TimeZone) -> Words {
-        let members = super::list(&config["team"]);
+        let members = super::list(&config["members"]);
         let names = members.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
         let runtimes = members.iter().map(|m| (text(&m["id"]), text(&m["connection_name"]))).collect();
         let team = members.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();

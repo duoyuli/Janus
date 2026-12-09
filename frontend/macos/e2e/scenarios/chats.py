@@ -42,7 +42,7 @@ def chats(ctx, c):
     cwd = row["cwd"]
     home = os.path.realpath(ctx.home)
     c(os.path.isdir(cwd) and os.path.realpath(cwd) == os.path.join(home, "work", "chats", chat), f"对话在 Janus home 下自己的目录里，和任务分开：{cwd}")
-    c([m["role_id"] for m in row["config"]["team"]] == [role], "团队只有选中的数字员工")
+    c([m["role_id"] for m in row["config"]["members"]] == [role], "团队只有选中的数字员工")
     servers = [line for line in t.fake.calls().splitlines() if line.startswith("mcp ")]
     c(servers and '"name": "janus"' in servers[-1], "对话的会话连着 janus 服务器（只有 Artifacts 的工具，没有看板）")
     c(f"chat session {os.path.realpath(cwd)}" in t.fake.calls() or f"chat session {cwd}" in t.fake.calls(), "会话在对话自己的目录里")

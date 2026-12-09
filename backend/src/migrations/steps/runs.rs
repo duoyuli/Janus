@@ -284,3 +284,27 @@ pub(crate) fn verifications_record_their_verdict(tx: &Transaction) -> Result<usi
     }
     Ok(changed)
 }
+
+/// Data version 81: a run's snapshot of its members is `members`, as the glossary and the code
+/// call them (成员); it was `team`, a word the screens use for a workspace. A config that has
+/// `members` already is left as it is.
+pub(crate) fn snapshot_members_are_members(tx: &Transaction) -> Result<usize> {
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, config FROM runs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, config) in rows {
+        let Ok(serde_json::Value::Object(mut c)) = serde_json::from_str::<serde_json::Value>(&config) else { continue };
+        if c.contains_key("members") {
+            continue;
+        }
+        let Some(members) = c.remove("team") else { continue };
+        c.insert("members".into(), members);
+        changed += tx.execute(
+            "UPDATE runs SET config = ?1 WHERE id = ?2",
+            params![serde_json::Value::Object(c).to_string(), id],
+        )?;
+    }
+    Ok(changed)
+}

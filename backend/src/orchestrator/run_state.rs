@@ -960,7 +960,7 @@ pub struct Run {
     /// workspace directory.
     pub cwd: PathBuf,
     pub(super) worktree: Option<WorktreeOf>,
-    /// The members as the run was created with them (`runs.config["team"]`), the lead among them.
+    /// The members as the run was created with them (`runs.config["members"]`), the lead among them.
     pub members: Vec<Member>,
     /// Who this opening of the run is for: its lead's agent waits for a seat in that order (`seats`).
     pub(super) asker: Asker,

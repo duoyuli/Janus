@@ -360,7 +360,7 @@ impl App {
         let goal_images = queued["goalImages"].as_array().cloned().unwrap_or_default();
         let lang = crate::lang::Lang::of_config(queued);
         let mut config = json!({
-            "team": team, "git": is_git, "baseRef": base_ref, "workspace": ws, "goalImages": goal_images, "lang": lang,
+            "members": team, "git": is_git, "baseRef": base_ref, "workspace": ws, "goalImages": goal_images, "lang": lang,
         });
         if let Some(limit) = queued.get("tokenLimit") {
             config["tokenLimit"] = limit.clone();

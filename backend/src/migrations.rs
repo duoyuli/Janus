@@ -55,7 +55,8 @@ pub enum Target {
     /// migration was written (`role`, `assistant`, ...): a migration is history, and a kind may be
     /// renamed by a later one.
     Config(&'static str),
-    /// Each member in a run's snapshot (`runs.config.team`), read back when a run resumes.
+    /// Each member in a run's snapshot, read back when a run resumes: `runs.config.team` for the
+    /// migrations that edit members, all written before data version 81 named the list `members`.
     RunMember,
 }
 
@@ -516,6 +517,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "每个完成的独立验证都在结论里记下判定（verdict），应用只读不再自己判断：以前没记的，按当时的规则补上（验收标准里有没达到的或检查少于标准时为「需要修改」，否则为「通过」）",
         steps: &[Step::Custom(steps::runs::verifications_record_their_verdict)],
     },
+    Migration {
+        version: 81,
+        name: "Run 快照里的成员改叫 members，和词汇表、代码里的「成员」一致：已有 Run 的 config.team 改名 config.members",
+        steps: &[Step::Custom(steps::runs::snapshot_members_are_members)],
+    },
 ];
 
 /// The data version this build reads and writes.
@@ -718,6 +724,8 @@ pub(crate) fn edit(tx: &Transaction, at: Target, mut f: impl FnMut(&mut Map<Stri
                     continue;
                 };
                 let mut any = false;
+                // The key the members had for every migration that edits them: they were renamed
+                // `members` only at data version 81.
                 for m in config["team"].as_array_mut().into_iter().flatten() {
                     if let Some(o) = m.as_object_mut()
                         && f(o)
@@ -847,7 +855,7 @@ pub fn problems(conn: &Connection) -> Result<Vec<String>> {
         .collect::<rusqlite::Result<_>>()?;
     for (id, config) in runs {
         let config: Value = serde_json::from_str(&config).unwrap_or(Value::Null);
-        for m in config["team"].as_array().into_iter().flatten() {
+        for m in config["members"].as_array().into_iter().flatten() {
             out.extend(
                 crate::data_shape::check_member(m)
                     .into_iter()

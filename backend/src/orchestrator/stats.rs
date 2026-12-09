@@ -13,7 +13,7 @@ impl App {
         let runs = self.db.runs(RunKind::Goal)?;
         for r in &runs {
             let run_id = r.id.as_str();
-            let role_of: HashMap<String, String> = r.config["team"]
+            let role_of: HashMap<String, String> = r.config["members"]
                 .as_array()
                 .into_iter()
                 .flatten()

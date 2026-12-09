@@ -37,7 +37,7 @@ async fn an_agent_itself_works_in_a_project_folder() {
     assert_eq!(row.cwd, folder.to_string_lossy(), "the chat works in the person's folder");
     assert_eq!(row.goal, "你好", "the first message titles it");
     assert_eq!(row.config["chat"], json!({ "with": "agent", "dir": "project" }));
-    let member = &row.config["team"][0];
+    let member = &row.config["members"][0];
     assert_eq!((member["name"].as_str(), member["role_id"].as_str()), (Some("Fake"), Some("")));
     assert_eq!(member["role_prompt"], "", "no employee's instructions");
     let log = h.calls();
@@ -129,7 +129,7 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
     mode_only.remove("model");
     let id = h.app.create_chat(NewChat { role: "m1".into(), controls: mode_only, ..NewChat::default() }).await.unwrap();
     let row = h.app.db.run(&id).unwrap().unwrap();
-    assert_eq!(row.config["team"][0]["session"]["mode"], "full", "the session opens with the pick");
+    assert_eq!(row.config["members"][0]["session"]["mode"], "full", "the session opens with the pick");
     let role = h.app.db.get_config(ConfigKind::Role, "m1").unwrap().unwrap();
     assert_eq!(role["session"], json!({ "mode": "read-only" }), "the employee keeps its own");
     let _ = std::fs::remove_dir_all(&h.dir);

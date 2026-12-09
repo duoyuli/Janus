@@ -562,7 +562,7 @@ impl Db {
                 &format!(
                     "SELECT e.data FROM events e JOIN runs r ON r.id = e.run_id
                      WHERE e.type IN ({said}) AND EXISTS (
-                         SELECT 1 FROM json_each(r.config, '$.team') m
+                         SELECT 1 FROM json_each(r.config, '$.members') m
                           WHERE json_extract(m.value, '$.id') = e.actor
                             AND json_extract(m.value, '$.connection') = ?1)
                      ORDER BY e.ts DESC, e.seq DESC LIMIT 1"

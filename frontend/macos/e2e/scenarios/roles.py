@@ -87,7 +87,7 @@ def roles(ctx, c):
         chat = st["run"]["id"]
     else:
         chat = ctx.open_chat("recruiter", opened=False).id
-    c([m["role_id"] for m in ctx.api("GET", f"/api/runs/{chat}")["run"]["config"]["team"]] == ["recruiter"], "对话的数字员工是招聘顾问")
+    c([m["role_id"] for m in ctx.api("GET", f"/api/runs/{chat}")["run"]["config"]["members"]] == ["recruiter"], "对话的数字员工是招聘顾问")
     ctx.wait_open(chat, "招聘顾问的会话打开")
     ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "开一家网店 [team]"})
     proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal"), "招聘顾问用工具交出三位数字员工", 60)

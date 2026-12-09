@@ -348,12 +348,12 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         stored = [{k: v for k, v in w.items() if k not in served} for w in setup["workspaces"]]
         check(stored == renamed, "工作区除了默认数字员工的新 id 外不变")
         db = sqlite3.connect(home_db(home))
-        team = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-old'").fetchone()[0])["team"]
+        members = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
         worktree = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]
         db.close()
         branch = subprocess.run(["git", "-C", ws, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
         check(worktree == {"repo": ws, "branch": branch}, f"worktree 中的旧 Run 记下验收时合并回的分支 {branch}：{worktree}")
-        check(all("role" not in m and "model_label" not in m for m in team) and team[0]["role_id"] == "zhang-yiming",
+        check(all("role" not in m and "model_label" not in m for m in members) and members[0]["role_id"] == "zhang-yiming",
               "Run 快照的成员去掉了定位和模型标签，其余不变")
         kept = api("POST", "/api/roles/lei-jun/seed", {"field": "prompt", "adopt": False})
         check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["roles"]}["lei-jun"],

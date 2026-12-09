@@ -209,16 +209,16 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
         expected,
         "the rest of the workspace is left alone"
     );
-    let team: Value = serde_json::from_str(
+    let snapshot: Value = serde_json::from_str(
         &conn.query_row("SELECT config FROM runs WHERE id = 'run-old'", [], |r| r.get::<_, String>(0)).unwrap(),
     )
     .unwrap();
-    for m in team["team"].as_array().unwrap() {
+    for m in snapshot["members"].as_array().unwrap() {
         assert!(m.get("role").is_none() && m.get("model_label").is_none() && m["role_id"].is_string(), "{m}");
         assert_eq!(m["runtime"], "claude", "a member that ran on a custom command reads as Claude Code: {m}");
     }
-    let members: Vec<crate::orchestrator::Member> =
-        serde_json::from_value(team["team"].clone()).unwrap_or_else(|e| panic!("the past run's team reads: {e}"));
+    let members: Vec<crate::orchestrator::Member> = serde_json::from_value(snapshot["members"].clone())
+        .unwrap_or_else(|e| panic!("the past run's team reads: {e}"));
     assert!(!members.is_empty());
     for id in ["zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"] {
         assert_eq!(config(&conn, "role", id)["seed"]["id"], id, "{id} knows its origin");

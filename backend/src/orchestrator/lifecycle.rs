@@ -669,7 +669,7 @@ impl App {
         // The files go before the rows: the row is what lets a second request find the run, so a
         // file that could not be removed is removed by trying again.
         let agents: HashSet<&str> =
-            row.config["team"].as_array().into_iter().flatten().filter_map(|m| m["connection"].as_str()).collect();
+            row.config["members"].as_array().into_iter().flatten().filter_map(|m| m["connection"].as_str()).collect();
         let sessions = self.db.run_sessions(run_id)?;
         for agent in agents {
             self.forget_sessions(agent, &sessions)?;

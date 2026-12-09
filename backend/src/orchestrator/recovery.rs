@@ -47,7 +47,7 @@ impl App {
         let events = self.db.events(run_id, 0)?;
         let config = &row.config;
         let mut team: Vec<Member> =
-            serde_json::from_value(config["team"].clone()).context("这个子任务的团队记录无法读取")?;
+            serde_json::from_value(config["members"].clone()).context("这个子任务的团队记录无法读取")?;
         for m in team.iter_mut() {
             // A conversation only needs the lead. A collaborator's adapter may have changed or
             // been removed since the run; its task will report that if new work uses it.

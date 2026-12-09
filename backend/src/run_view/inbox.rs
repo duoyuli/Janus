@@ -122,7 +122,7 @@ impl Alert {
     /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
     pub fn reply(row: &RunRow, asks: &Asks, lang: Lang) -> Option<Alert> {
         let reply = asks.reply.as_ref().filter(|_| row.kind == RunKind::Chat)?;
-        let name = super::text(&row.config["team"][0]["name"]);
+        let name = super::text(&row.config["members"][0]["name"]);
         let said = crate::text::first_line(&super::plain(&reply.text));
         Some(Alert {
             key: format!("{}/reply-{}", row.id, reply.seq),

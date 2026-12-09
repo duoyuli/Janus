@@ -24,7 +24,7 @@ fn row(id: &str, kind: RunKind, status: RunStatus) -> RunRow {
 }
 
 fn team() -> Value {
-    json!({ "team": [{ "id": "m1", "name": "实现者" }], "workspace": { "id": "w1", "name": "商城" } })
+    json!({ "members": [{ "id": "m1", "name": "实现者" }], "workspace": { "id": "w1", "name": "商城" } })
 }
 
 /// A run's entries, its events read as a live run's.
@@ -344,7 +344,7 @@ fn the_inbox_says_what_to_notify_of() {
     let db = &app.db;
     db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &team(), 1_000_000).unwrap();
     db.set_run_status("r1", RunStatus::Running).unwrap();
-    let chat = json!({ "team": [{ "id": "lead", "name": "小林" }] });
+    let chat = json!({ "members": [{ "id": "lead", "name": "小林" }] });
     db.insert_run("c1", RunKind::Chat, "看看日志", "/tmp/y", &chat, 2_000_000).unwrap();
     db.set_run_status("c1", RunStatus::Running).unwrap();
     let mut log = start();

@@ -196,7 +196,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
 /// there is one by who it is with.
 pub fn row_title(row: &RunRow, lang: Lang) -> String {
     if row.kind == RunKind::Chat && row.goal.trim().is_empty() {
-        let name = super::text(&row.config["team"][0]["name"]);
+        let name = super::text(&row.config["members"][0]["name"]);
         return tr!(lang, "和 {name} 的新对话", "New chat with {name}");
     }
     goal_title(&row.goal)

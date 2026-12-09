@@ -110,8 +110,8 @@ fn runs_lose_their_budget_ceilings() {
         })
         .unwrap();
     assert_eq!((seq, kind.as_str()), (2, "run.interrupted"));
-    assert_eq!(config, json!({ "team": [], "tokenLimit": 1000, "lang": "zh" }), "only the cost ceiling goes");
-    assert_eq!(row("done"), ("delivered".to_string(), json!({ "team": [], "lang": "zh" })));
+    assert_eq!(config, json!({ "members": [], "tokenLimit": 1000, "lang": "zh" }), "only the cost ceiling goes");
+    assert_eq!(row("done"), ("delivered".to_string(), json!({ "members": [], "lang": "zh" })));
 }
 
 /// Runs made before Loops were the person's own; a Loop's dispatch key is unique in its workspace.
@@ -338,7 +338,10 @@ fn artifacts_of_attempts_become_outputs() {
     conn.pragma_update(None, "user_version", 76).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(77, 0), (78, 0), (79, 0), (80, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0)]
+    );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
 
@@ -453,4 +456,30 @@ fn verifications_from_before_get_their_verdict() {
     assert_eq!(verdict(4).as_deref(), Some("rejected"));
     assert_eq!(verdict(6).as_deref(), Some("rejected"), "fewer checks than the revised criteria");
     assert_eq!(verdict(7).as_deref(), Some("inconclusive"), "a recorded verdict stays");
+}
+
+/// Version 81: a run's snapshot keeps its members under `members`, as the code calls them; a
+/// config that has them there already stays.
+#[test]
+fn a_snapshots_team_becomes_its_members() {
+    let path = temp_path("snapshot-members");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    for (id, config) in [("old", r#"{"team":[{"id":"lead"}],"git":false}"#), ("new", r#"{"members":[{"id":"m"}]}"#)] {
+        conn.execute(
+            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'running', 0)",
+            params![id, config],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 80);
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let config = |id: &str| -> serde_json::Value {
+        let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        serde_json::from_str(&c).unwrap()
+    };
+    assert_eq!(config("old"), json!({ "members": [{ "id": "lead" }], "git": false }));
+    assert_eq!(config("new"), json!({ "members": [{ "id": "m" }] }));
 }

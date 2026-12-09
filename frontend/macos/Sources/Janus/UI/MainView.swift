@@ -190,7 +190,7 @@ struct Sidebar: View {
     /// of them: scrolling to the last reads the next page.
     @ViewBuilder private func chatRows() -> some View {
         ForEach(store.chats, id: \.self) { c in
-            let member = c["config"]["team"][0]
+            let member = c["config"]["members"][0]
             let waiting = store.inbox.waiting(run: c["id"].str)
             let (label, _) = runLabel(c)
             let folder = c["folder"].string

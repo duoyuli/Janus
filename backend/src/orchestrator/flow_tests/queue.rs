@@ -39,7 +39,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(queued.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), ["run.queued"]);
     assert_eq!(queued[0].data.as_ref().unwrap()["goal"], "第二个");
     assert!(
-        serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap()["config"]["team"].is_null(),
+        serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap()["config"]["members"].is_null(),
         "no team snapshot while queued"
     );
     assert_eq!(app.db.queued_runs().unwrap(), [second.clone(), third.clone()], "oldest first");
@@ -63,10 +63,10 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     let named = app.workspaces().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].workspace.as_ref());
     assert_eq!(listed[0].workspace_name, named.map(|w| w.name), "the row names its workspace for the web client");
     assert!(listed[0].workspace_name.as_deref().is_some_and(|n| !n.is_empty()));
-    assert_eq!(shown["team"].as_array().map(Vec::len), full["team"].as_array().map(Vec::len));
-    let keys: Vec<&String> = shown["team"][0].as_object().unwrap().keys().collect();
+    assert_eq!(shown["members"].as_array().map(Vec::len), full["members"].as_array().map(Vec::len));
+    let keys: Vec<&String> = shown["members"][0].as_object().unwrap().keys().collect();
     assert!(keys.iter().all(|k| ["id", "name", "role_id", "color", "init", "lead"].contains(&k.as_str())), "{keys:?}");
-    assert!(full["team"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
+    assert!(full["members"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
     let queued = app.listed(vec![app.db.run(&second).unwrap().unwrap()], Lang::En).unwrap();
     assert_eq!((queued[0].title.as_str(), queued[0].label.text.as_str()), ("第二个", "Queued · #1"));
     assert_eq!(app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text, "干活中");
@@ -85,7 +85,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     act_on(&app, &first, json!({ "type": "pause" }));
     wait_live(&app, &second).await;
     let started = serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap();
-    assert!(started["config"]["team"].is_array(), "the team is taken when the run starts");
+    assert!(started["config"]["members"].is_array(), "the team is taken when the run starts");
     let log: Vec<String> = events(&app, &second).into_iter().map(|e| e.kind).collect();
     assert_eq!(log[..2], ["run.queued", "run.starting"], "leaving the queue is on record before the setup");
     assert!(log.contains(&"run.created".to_string()));

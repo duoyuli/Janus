@@ -350,7 +350,7 @@ final class RunModel {
         self.store = store
     }
 
-    var team: [JSON] { runJSON["config"]["team"].array }
+    var members: [JSON] { runJSON["config"]["members"].array }
     var workspaceId: String { runJSON["config"]["workspace"]["id"].str }
     /// Its place in the dispatch queue (1 is next), while it waits: an open queued run is read
     /// again whenever any run's status changes (`AppStore.loadRuns`), so it follows runs ahead of it.
@@ -589,7 +589,7 @@ final class RunModel {
             return Who(id: id, name: name, initials: String(name.prefix(1)), color: "#0f766e", runtime: "", model: "", lead: false, m: .null)
         }
         if id == "janus" { return Who(id: id, name: "Janus", initials: "JN", color: "#8a94a6", runtime: "", model: "", lead: false, m: .null) }
-        guard let m = team.first(where: { $0["id"].str == id }) else {
+        guard let m = members.first(where: { $0["id"].str == id }) else {
             return Who(id: id, name: id, initials: "?", color: "#94a3b8", runtime: "", model: "", lead: false, m: .null)
         }
         let name = m["name"].str

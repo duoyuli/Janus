@@ -678,7 +678,7 @@ impl App {
             kind: row.kind,
             live: false,
             delivered: self.last_delivery_seq(&row.id) > 0,
-            // A goal run that left the queue but never got its snapshot (`config.team`).
+            // A goal run that left the queue but never got its snapshot (`config.members`).
             never_started: never_started(row),
             lead_busy: false,
             asking: false,
@@ -747,7 +747,7 @@ impl From<run_ops::Why> for Refused {
 /// (`config`, team included) in one update once the worktree and the team's bundle are ready
 /// (`Db::start_run`), so a goal run's config without a team is one whose setup did not finish.
 pub(super) fn never_started(row: &RunRow) -> bool {
-    row.kind.delivers() && row.config["team"].is_null()
+    row.kind.delivers() && row.config["members"].is_null()
 }
 
 /// The ids of the messages the person took back (`message.retracted`).

@@ -35,7 +35,7 @@ import Testing
 
     let store = testStore
     let run = RunModel(id: "render", store: store)
-    run.runJSON = ["config": ["team": [
+    run.runJSON = ["config": ["members": [
         ["id": "lead", "name": "负责人", "lead": true],
         ["id": "researcher", "name": "调研者", "color": "#6a42d6"],
         ["id": "implementer", "name": "实现者"],

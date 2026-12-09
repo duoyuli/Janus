@@ -4,7 +4,7 @@ use super::*;
 use crate::status::{Pill, Tone};
 
 fn team() -> Value {
-    json!({ "team": [
+    json!({ "members": [
         { "id": "lead", "name": "负责人", "lead": true },
         { "id": "researcher", "name": "研究员" },
         { "id": "implementer", "name": "实现者" },

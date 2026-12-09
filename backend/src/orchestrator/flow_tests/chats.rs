@@ -60,7 +60,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let dir = h.app.cfg.layout.run(RunKind::Chat, &id).work.canonicalize().unwrap();
     assert_eq!(row["cwd"], json!(dir), "the chat works in its own directory under Janus home");
     assert!(dir.starts_with(h.app.cfg.layout.home().join("work/chats").canonicalize().unwrap()), "apart from the runs");
-    let team = row["config"]["team"].as_array().unwrap();
+    let team = row["config"]["members"].as_array().unwrap();
     assert_eq!(team.len(), 1, "the employee is the only member");
     assert_eq!(team[0]["role_id"], "m1");
     let log = h.calls();

@@ -77,9 +77,10 @@ fn default_roles_take_ids_that_name_what_they_do() {
     assert_eq!(ws["lead"], "coordinator");
     let members: Vec<&str> = ws["members"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
     assert_eq!(&members[..3], ["coordinator", "qiu-bojun", "lei-jun"]);
-    let team: String = conn.query_row("SELECT config FROM runs WHERE id = 'run-old'", [], |r| r.get(0)).unwrap();
-    let team: Value = serde_json::from_str(&team).unwrap();
-    let roles: Vec<&str> = team["team"].as_array().unwrap().iter().map(|m| m["role_id"].as_str().unwrap()).collect();
+    let snapshot: String = conn.query_row("SELECT config FROM runs WHERE id = 'run-old'", [], |r| r.get(0)).unwrap();
+    let snapshot: Value = serde_json::from_str(&snapshot).unwrap();
+    let roles: Vec<&str> =
+        snapshot["members"].as_array().unwrap().iter().map(|m| m["role_id"].as_str().unwrap()).collect();
     assert_eq!(roles, ["coordinator", "qiu-bojun"], "past runs show the roles they came from");
     assert!(!picture.exists() && home.join("data/roles/qiu-bojun/avatar.png").exists(), "the picture follows its role");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -229,16 +230,16 @@ fn only_the_recruiter_proposes_employees() {
     for (id, hires) in [("recruiter", true), ("zhang-yiming", false), ("rmwm60uas", false)] {
         assert_eq!(config(&conn, "role", id)["hires"], hires, "{id}");
     }
-    let teams: Vec<String> = conn
+    let snapshots: Vec<String> = conn
         .prepare("SELECT config FROM runs")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
         .collect::<rusqlite::Result<_>>()
         .unwrap();
-    let members: Vec<Value> = teams
+    let members: Vec<Value> = snapshots
         .iter()
-        .flat_map(|c| serde_json::from_str::<Value>(c).unwrap()["team"].as_array().cloned().unwrap_or_default())
+        .flat_map(|c| serde_json::from_str::<Value>(c).unwrap()["members"].as_array().cloned().unwrap_or_default())
         .collect();
     assert!(!members.is_empty() && members.iter().all(|m| m["hires"] == false), "{members:?}");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());

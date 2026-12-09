@@ -33,14 +33,14 @@ fn every_item_is_for_everyone() {
     for id in ["i-skill", "i-mcp"] {
         assert!(config(&conn, "library_item", id).get("reach").is_none(), "{id}");
     }
-    let team: Value = serde_json::from_str(
+    let snapshot: Value = serde_json::from_str(
         &conn.query_row("SELECT config FROM runs WHERE id = 'run-old'", [], |r| r.get::<_, String>(0)).unwrap(),
     )
     .unwrap();
-    assert!(team["team"][0]["resources"][0].get("reach").is_none());
+    assert!(snapshot["members"][0]["resources"][0].get("reach").is_none());
     // Version 29: every server runs once per run; none says how.
     assert!(config(&conn, "library_item", "i-mcp")["server"].get("process").is_none());
-    assert!(team["team"][0]["resources"][0]["server"].get("process").is_none());
+    assert!(snapshot["members"][0]["resources"][0]["server"].get("process").is_none());
     assert!(config(&conn, "role", "zhang-yiming").get("resources").is_none(), "roles no longer pick items");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
