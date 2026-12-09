@@ -1,24 +1,24 @@
 import AppKit
 import SwiftUI
 
-/// Settings › 数字员工: the digital workers, apart from the Agents they run on.
+/// Settings › 数字员工: the digital employees, apart from the Agents they run on.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
-struct WorkersSettingsView: View {
+struct EmployeesSettingsView: View {
     let store: AppStore
 
     var body: some View {
         ScrollView {
-            RolesSection(store: store)
+            EmployeesSection(store: store)
                 .padding(20)
         }
     }
 }
 
-/// Digital workers: who uses which model, with which instructions and tools, listed by group.
-/// A group's menu renames it, puts it on one Agent or exports it as role files; 招聘顾问 designs
+/// Digital employees: who uses which model, with which instructions and tools, listed by group.
+/// A group's menu renames it, puts it on one Agent or exports it as employee files; 招聘顾问 designs
 /// a group in a chat.
-// @project-doc docs/domains/20261031-agents_and_roles.md#role_groups
-struct RolesSection: View {
+// @project-doc docs/domains/20261031-agents_and_employees.md#employee_groups
+struct EmployeesSection: View {
     let store: AppStore
     /// The group being renamed, and its new name.
     @Local private var renaming: String?
@@ -27,34 +27,34 @@ struct RolesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(title: L.text("数字员工"), subtitle: L.text("给每位数字员工配 Agent、模型和指令；资源库全员可用。")) {
-                if store.role(AppStore.recruiter) != nil {
+                if store.employee(AppStore.recruiter) != nil {
                     Button(L.text("找招聘顾问…")) { Task { await store.chatWithRecruiter() } }
                         .help(L.text("和招聘顾问聊聊你要做的事，它为你设计一组数字员工，聊完在对话里确认创建"))
                 }
-                Button(L.text("新建数字员工")) { store.newRole() }.buttonStyle(.primary)
+                Button(L.text("新建数字员工")) { store.newEmployee() }.buttonStyle(.primary)
             }
             if store.okConnections.isEmpty && !store.connections.isEmpty {
                 Note(text: L.text("还没有通过检查的 Agent。可以先编辑数字员工，Agent 通过检查后才能运行。"), tone: .amber)
             }
-            if store.roles.isEmpty {
+            if store.employees.isEmpty {
                 EmptyState(title: L.text("还没有数字员工"), detail: L.text("先建一个负责人，再加几位协作者，团队就能开工。")) {
-                    Button(L.text("新建数字员工")) { store.newRole() }.buttonStyle(.primary)
+                    Button(L.text("新建数字员工")) { store.newEmployee() }.buttonStyle(.primary)
                 }
             } else {
-                ForEach(store.roleSections, id: \.group) { section in group(section.group, section.roles) }
+                ForEach(store.employeeSections, id: \.group) { section in group(section.group, section.employees) }
             }
         }
         .alert(L.text("重命名分组"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(L.text("分组名"), text: $newName)
             Button(L.text("取消"), role: .cancel) { renaming = nil }
             Button(L.text("重命名")) {
-                if let from = renaming { Task { await store.renameRoleGroup(from, to: newName) } }
+                if let from = renaming { Task { await store.renameEmployeeGroup(from, to: newName) } }
                 renaming = nil
             }
         }
     }
 
-    private func group(_ g: String, _ members: [Role]) -> some View {
+    private func group(_ g: String, _ members: [Employee]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(AppStore.groupTitle(g)).font(.headline)
@@ -63,13 +63,13 @@ struct RolesSection: View {
                 MoreMenu(label: L.text("\(AppStore.groupTitle(g)) 的整组操作")) {
                     Menu(L.text("整组改用 Agent")) {
                         ForEach(store.connections, id: \.self) { c in
-                            Button(c["name"].str) { Task { await store.bindRoleGroup(g, connection: c["id"].str) } }
+                            Button(c["name"].str) { Task { await store.bindEmployeeGroup(g, connection: c["id"].str) } }
                         }
                     }
                     .disabled(store.connections.isEmpty)
                     if !g.isEmpty {
                         Button(L.text("重命名…")) { newName = g; renaming = g }
-                        Button(L.text("导出为文件…")) { Task { await store.exportRoleGroup(g) } }
+                        Button(L.text("导出为文件…")) { Task { await store.exportEmployeeGroup(g) } }
                     }
                 }
             }
@@ -80,22 +80,22 @@ struct RolesSection: View {
         .padding(.top, 4)
     }
 
-    private func row(_ r: Role) -> some View {
+    private func row(_ r: Employee) -> some View {
         let c = store.connection(r.connection)
         let k = c.flatMap { store.kind($0["kind"].str) }
         return HStack(spacing: 0) {
             edit(r, c, k)
-            Button(L.text("试聊")) { Task { await store.tryChat(role: r.id) } }
+            Button(L.text("试聊")) { Task { await store.tryChat(employee: r.id) } }
                 .disabled(r.unavailable != nil)
                 .help(r.unavailable ?? L.text("和 \(r.name) 开一个对话试试"))
                 .padding(.trailing, 12)
         }
     }
 
-    private func edit(_ r: Role, _ c: JSON?, _ k: JSON?) -> some View {
-        Button { store.editRole(r.json) } label: {
+    private func edit(_ r: Employee, _ c: JSON?, _ k: JSON?) -> some View {
+        Button { store.editEmployee(r.json) } label: {
             HStack(spacing: 12) {
-                Avatar(initials: r.displayInitials, color: r.color, size: 30, role: r.id)
+                Avatar(initials: r.displayInitials, color: r.color, size: 30, employee: r.id)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) { Text(r.name).fontWeight(.semibold); if r.lead { Pill(L.text("负责人"), .violet) } }
                     Text(r.line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -125,8 +125,8 @@ struct RolesSection: View {
 
 }
 
-/// One column, top to bottom, the way the role is read.
-struct RoleEditor: View {
+/// One column, top to bottom, the way the employee is read.
+struct EmployeeEditor: View {
     let store: AppStore
     let original: JSON
     @Environment(\.dismiss) private var dismiss
@@ -134,9 +134,9 @@ struct RoleEditor: View {
     @Local private var saving = false
     @Local private var colors = false
     /// What the service says of the draft: whether it may lead, and its Agent's controls with the
-    /// draft's values and its tile's initials (`POST /api/roles/draft`).
+    /// draft's values and its tile's initials (`POST /api/employees/draft`).
     @Local private var judged: JSON = .null
-    /// The picture chosen here, saved with the role.
+    /// The picture chosen here, saved with the employee.
     @Local private var picture = PictureChange.unchanged
 
     enum PictureChange: Equatable {
@@ -149,11 +149,11 @@ struct RoleEditor: View {
         let c = store.connection(r["connection"].str)
         let opt = c?["options"] ?? .null
         SheetLayout(title: r["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
-                    subtitle: store.roleStats["roles"][r["id"].str]["line"].str) {
+                    subtitle: store.employeeStats["employees"][r["id"].str]["line"].str) {
             // The picture and the color in one place: a click opens both, an image dropped on it is taken.
             Button { colors.toggle() } label: {
                 Avatar(initials: judged["displayInit"].str, color: r["color"].str, size: 40,
-                       role: picture == .remove ? "" : r["id"].str, picture: chosen)
+                       employee: picture == .remove ? "" : r["id"].str, picture: chosen)
             }
             .buttonStyle(.plain).hoverable(12).help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
             .dropDestination(for: URL.self) { urls, _ in choose(urls.first) }
@@ -161,7 +161,7 @@ struct RoleEditor: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L.text("头像")).font(.headline)
                     HStack(spacing: 8) {
-                        ForEach(AppStore.roleColors, id: \.self) { col in
+                        ForEach(AppStore.employeeColors, id: \.self) { col in
                             Button { r["color"] = JSON(col); colors = false } label: {
                                 Circle().fill(Color(hex: col)).frame(width: 22, height: 22)
                                     .overlay(Circle().strokeBorder(Color.primary, lineWidth: r["color"].str == col ? 2 : 0).padding(-3))
@@ -184,10 +184,10 @@ struct RoleEditor: View {
             }
         } content: {
                 VStack(alignment: .leading, spacing: 14) {
-                    if store.offersRecruiter(r), let recruiter = store.role(AppStore.recruiter) {
+                    if store.offersRecruiter(r), let recruiter = store.employee(AppStore.recruiter) {
                         // The shortcut from adding someone by hand to having them designed in a chat.
                         HStack(spacing: 10) {
-                            Avatar(initials: recruiter.displayInitials, color: recruiter.color, size: 26, role: recruiter.id)
+                            Avatar(initials: recruiter.displayInitials, color: recruiter.color, size: 26, employee: recruiter.id)
                             Text(L.text("不知道怎么写职责和指令？和招聘顾问聊聊你要做的事，它帮你设计好，你确认后创建。"))
                                 .font(.callout).fixedSize(horizontal: false, vertical: true)
                             Spacer()
@@ -206,10 +206,10 @@ struct RoleEditor: View {
                         HStack(spacing: 6) {
                             TextField(L.text("不分组"), text: bind("group")).textFieldStyle(.roundedBorder)
                             Menu {
-                                ForEach(store.roleGroups.filter { !$0.isEmpty }, id: \.self) { g in Button(g) { r["group"] = JSON(g) } }
+                                ForEach(store.employeeGroups.filter { !$0.isEmpty }, id: \.self) { g in Button(g) { r["group"] = JSON(g) } }
                             } label: { Image(systemName: "chevron.down").foregroundStyle(.secondary) }
                             .quietMenu(hover: 5)
-                            .disabled(store.roleGroups.allSatisfy(\.isEmpty))
+                            .disabled(store.employeeGroups.allSatisfy(\.isEmpty))
                             .help(L.text("选一个已有的分组"))
                             .accessibilityLabel(L.text("选一个已有的分组"))
                         }
@@ -280,10 +280,10 @@ struct RoleEditor: View {
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { r = original }
         .task(id: "\(r["connection"].str)|\(r["session"])|\(c?["options"] ?? .null)|\(r["name"].str)|\(r["init"].str)") {
-            if let j = await store.judgeRoleDraft(r) { judged = j }
+            if let j = await store.judgeEmployeeDraft(r) { judged = j }
         }
         .task { await store.loadLibrary() }
-        .onDisappear { store.roleEditorJudged = nil }
+        .onDisappear { store.employeeEditorJudged = nil }
     }
 
     private func bind(_ k: String) -> Binding<String> {
@@ -398,7 +398,7 @@ struct RoleEditor: View {
         }
     }
 
-    /// Choosing the default drops the key, so the role follows the default if it changes.
+    /// Choosing the default drops the key, so the employee follows the default if it changes.
     private func setCtrl(_ x: JSON, _ v: JSON) {
         var s = r["session"].isNull ? [:] : r["session"]
         if v == x["default"] { var o = s.object; o[x["id"].str] = nil; s = .object(o) } else { s[x["id"].str] = v }
@@ -415,7 +415,7 @@ struct RoleEditor: View {
         switch picture {
         case .set: true
         case .remove: false
-        case .unchanged: store.role(r["id"].str).map { !$0.avatar.isEmpty } == true
+        case .unchanged: store.employee(r["id"].str).map { !$0.avatar.isEmpty } == true
         }
     }
 
@@ -427,7 +427,7 @@ struct RoleEditor: View {
         if panel.runModal() == .OK { _ = choose(panel.url) }
     }
 
-    /// Take an image file as the picture, saved with the role; the service crops it square.
+    /// Take an image file as the picture, saved with the employee; the service crops it square.
     @discardableResult
     private func choose(_ url: URL?) -> Bool {
         guard let url, let data = try? Data(contentsOf: url), NSImage(data: data) != nil else {
@@ -442,7 +442,7 @@ struct RoleEditor: View {
         saving = true
         Task {
             do {
-                let saved = try await store.save(.roles, r)
+                let saved = try await store.save(.employees, r)
                 switch picture {
                 case .set(let image): try await store.setAvatar(saved["id"].str, image: image)
                 case .remove: try await store.setAvatar(saved["id"].str, image: nil)
@@ -464,7 +464,7 @@ struct RoleEditor: View {
     private func remove() {
         guard confirm(L.text("删除数字员工「\(r["name"].str)」？"), ok: L.text("删除")) else { return }
         Task {
-            do { try await store.delete(.roles, r["id"].str); dismiss() } catch { store.fail(error) }
+            do { try await store.delete(.employees, r["id"].str); dismiss() } catch { store.fail(error) }
         }
     }
 }

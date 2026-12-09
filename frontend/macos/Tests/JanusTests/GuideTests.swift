@@ -5,11 +5,11 @@ import Testing
 /// their id (docs/architecture/20261206-macos_screens.md#guide).
 @Test func theGuideOpensByItselfOnlyWhenAFirstStepIsLeft() {
     let steps: [JSON] = [["id": "agent", "text": "接入一个 Agent", "done": true],
-                         ["id": "team", "text": "定义数字员工", "done": false],
+                         ["id": "employees", "text": "定义数字员工", "done": false],
                          ["id": "workspace", "text": "新建工作区", "done": false],
                          ["id": "later", "text": "以后的步骤", "done": false]]
     let progress = steps.compactMap(SetupProgress.init)
-    #expect(progress.map(\.step) == [.agent, .team, .workspace], "a step the app does not know is left out")
+    #expect(progress.map(\.step) == [.agent, .employees, .workspace], "a step the app does not know is left out")
     #expect(progress.map(\.done) == [true, false, false])
     #expect(Guide.opensByItself(seen: false, steps: progress))
     #expect(!Guide.opensByItself(seen: true, steps: progress), "seen once, it opens only when asked")

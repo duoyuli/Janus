@@ -379,11 +379,11 @@ impl App {
                 .members
                 .iter()
                 .map(|m| {
-                    let (name, desc) = match self.role(&m.role) {
+                    let (name, desc) = match self.employee(&m.employee) {
                         Ok(r) => (r.name, r.desc),
-                        Err(_) => (m.role.clone(), String::new()),
+                        Err(_) => (m.employee.clone(), String::new()),
                     };
-                    let lead = if m.role == w.lead { tr!(l, "（负责人）", " (lead)") } else { String::new() };
+                    let lead = if m.employee == w.lead { tr!(l, "（负责人）", " (lead)") } else { String::new() };
                     format!("  - {name}{lead}：{}", crate::text::one_line(&desc, 120))
                 })
                 .collect();

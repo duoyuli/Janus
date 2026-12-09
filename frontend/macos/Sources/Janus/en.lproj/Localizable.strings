@@ -1009,7 +1009,7 @@
 "放在数字员工指令前面一起注入（Claude Code 和 Pi 走系统提示，Codex 走开发者指令）。" = "Goes in ahead of the digital employee's instructions (a system prompt for Claude Code and Pi, developer instructions for Codex).";
 "负责人「%@」还没有绑定 Agent" = "The lead %@ isn't bound to an Agent yet";
 
-/* Every library item for every digital worker, only through the routers. */
+/* Every library item for every digital employee, only through the routers. */
 "还没有 Skill。加进来就全员可用。" = "No skills yet. Anything you add is available to everyone.";
 "%lld 个 Skill 全员可用，经 janus-skills 按关键词搜索。" = "%lld skills, available to everyone through janus-skills, found by keyword.";
 "%lld 个 Skill 全员可用，经 janus-skills 直接列出。" = "%lld skills, available to everyone through janus-skills, listed in full.";
@@ -1369,7 +1369,7 @@
 "按时间表" = "on schedule";
 "Janus 的界面语言。打开文件夹等系统对话框在重新打开 Janus 后换成这个语言" = "The language Janus uses. System dialogs, such as choosing a folder, switch to it after you reopen Janus";
 
-/* Digital employees by group, role files, 招聘顾问 */
+/* Digital employees by group, employee files, 招聘顾问 */
 "找招聘顾问…" = "Ask the Recruiter…";
 "和招聘顾问聊聊你要做的事，它为你设计一组数字员工，聊完在对话里确认创建" = "Tell the Recruiter what you need done; it designs a set of digital employees that you create from the chat";
 "创建 %@" = "Create %@";

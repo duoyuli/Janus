@@ -19,7 +19,7 @@ struct HomeView: View {
     ]
 
     var body: some View {
-        let members = ws.members.map { m in (m, store.role(m.role)) }
+        let members = ws.members.map { m in (m, store.employee(m.employee)) }
         let problems = ws.problems
         let runs = store.runs(of: ws)
         // What waits on the person, the same as the inbox and the count in the sidebar; those runs
@@ -138,7 +138,7 @@ struct HomeView: View {
 
     /// The workspace's shared context, in the popover of its tile. It is edited in its own sheet
     /// (`SharedContextEditor`), apart from the team.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#workspace_shared_context
+    // @project-doc docs/domains/20261031-agents_and_employees.md#workspace_shared_context
     private func sharedContext(_ text: String, leave: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -168,7 +168,7 @@ struct HomeView: View {
 
     /// The name, the folder and the team, one under the other; models, permissions and tools are in the
     /// workspace settings, reached from the 「工作区操作」 menu beside the name (one way in, not two).
-    private func identity(_ members: [(Workspace.Member, Role?)]) -> some View {
+    private func identity(_ members: [(Workspace.Member, Employee?)]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             PageHeader(title: ws.name, subtitle: L.tilde(ws.path)) {
                 MoreMenu(label: L.text("工作区操作")) {
@@ -182,12 +182,12 @@ struct HomeView: View {
         }
     }
 
-    private func team(_ members: [(Workspace.Member, Role?)]) -> some View {
+    private func team(_ members: [(Workspace.Member, Employee?)]) -> some View {
         HStack(spacing: 10) {
             HStack(spacing: -4) {
                 ForEach(members.indices, id: \.self) { i in
                     let r = members[i].1
-                    Avatar(initials: r?.initials ?? "?", color: r?.color ?? "#64748b", size: 22, role: r?.id ?? "")
+                    Avatar(initials: r?.initials ?? "?", color: r?.color ?? "#64748b", size: 22, employee: r?.id ?? "")
                         .overlay(RoundedRectangle(cornerRadius: 22 * 0.28).strokeBorder(Color.page, lineWidth: 1.5))
                         .help(r?.name ?? L.text("已删除的数字员工"))
                 }
@@ -424,7 +424,7 @@ struct RunRows: View {
     }
 }
 
-/// New or existing workspace: which directory, which roles, who leads. The shared context is
+/// New or existing workspace: which directory, which employees, who leads. The shared context is
 /// edited apart from it (`SharedContextEditor`); saving here keeps what is saved there.
 struct WorkspaceEditor: View {
     let store: AppStore
@@ -453,15 +453,15 @@ struct WorkspaceEditor: View {
                     TextField(L.text("可选，默认用目录名"), text: $name).textFieldStyle(.roundedBorder)
                 }
                 FormField(label: L.text("启用的数字员工"), accessory: {
-                    if store.roleGroups.count > 1 {
+                    if store.employeeGroups.count > 1 {
                         Menu(L.text("按分组选…")) {
-                            ForEach(store.roleGroups, id: \.self) { g in Button(AppStore.groupTitle(g)) { useGroup(g) } }
+                            ForEach(store.employeeGroups, id: \.self) { g in Button(AppStore.groupTitle(g)) { useGroup(g) } }
                         }
                         .fixedSize()
                         .help(L.text("只启用这个分组里绑定了 Agent 的数字员工，其中能担任负责人的当负责人"))
                     }
                 }) {
-                    roles
+                    employees
                 }
             }
         } footer: {
@@ -481,12 +481,12 @@ struct WorkspaceEditor: View {
 
     /// The digital employees to take into the workspace, by group, each group headed by its name
     /// when there is more than one.
-    @ViewBuilder private var roles: some View {
-        if store.roles.isEmpty { Note(text: L.text("还没有数字员工，先去「设置 › 数字员工」建一个。")) }
-        let ordered = store.roleSections.flatMap(\.roles)
+    @ViewBuilder private var employees: some View {
+        if store.employees.isEmpty { Note(text: L.text("还没有数字员工，先去「设置 › 数字员工」建一个。")) }
+        let ordered = store.employeeSections.flatMap(\.employees)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(ordered.enumerated()), id: \.element) { i, r in
-                if store.roleGroups.count > 1, i == 0 || ordered[i - 1].group != r.group {
+                if store.employeeGroups.count > 1, i == 0 || ordered[i - 1].group != r.group {
                     Text(AppStore.groupTitle(r.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
                 }
                 let id = r.id
@@ -494,7 +494,7 @@ struct WorkspaceEditor: View {
                 HStack(spacing: 10) {
                     Toggle(L.text("启用 \(r.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
                         .labelsHidden().disabled(c == nil)
-                    Avatar(initials: r.displayInitials, color: r.color, size: 24, role: r.id)
+                    Avatar(initials: r.displayInitials, color: r.color, size: 24, employee: r.id)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(r.name).font(.body.weight(.medium))
                         Text(c.map { "\($0["name"].str) · \(r.modelLine ?? "")" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
@@ -547,9 +547,9 @@ struct WorkspaceEditor: View {
         name = original["name"].str
         path = original["path"].str
         let rawMembers = original["members"].array
-        let members = rawMembers.map { $0["role"].str }
+        let members = rawMembers.map { $0["employee"].str }
         // Saved as the server keeps them: within the limit, the lead with one.
-        clones = Dictionary(rawMembers.map { ($0["role"].str, $0["clones"].int ?? 1) }) { a, _ in a }
+        clones = Dictionary(rawMembers.map { ($0["employee"].str, $0["clones"].int ?? 1) }) { a, _ in a }
         // A new workspace starts with the team the server proposes (the lead's group).
         lead = original["lead"].truthy ? original["lead"].str : store.defaultTeam["lead"].str
         on = Set(isNew ? store.defaultTeam["members"].strings : members)
@@ -572,9 +572,9 @@ struct WorkspaceEditor: View {
     private func save() {
         saving = true
         // The server keeps the lead to one instance (`agents/workspaces.rs`).
-        let members = store.roles.map(\.id).filter { on.contains($0) }.map { id -> JSON in
+        let members = store.employees.map(\.id).filter { on.contains($0) }.map { id -> JSON in
             let n = clones[id] ?? 1
-            return n > 1 ? JSON.object(["role": JSON(id), "clones": JSON(n)]) : JSON.object(["role": JSON(id)])
+            return n > 1 ? JSON.object(["employee": JSON(id), "clones": JSON(n)]) : JSON.object(["employee": JSON(id)])
         }
         // The workspace is saved whole: keep its shared context as saved now.
         let sharedContext = store.workspace(original["id"].str).map { JSON($0.sharedContext) } ?? original["sharedContext"]
@@ -605,7 +605,7 @@ struct WorkspaceEditor: View {
 /// A workspace's shared context, on its own: what every goal and Loop of the workspace is given.
 /// Opened from the workspace page, or from a delivered run with the lead's suggested lines added
 /// (those count as unsaved). The team stays in the workspace settings.
-// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_shared_context
+// @project-doc docs/domains/20261031-agents_and_employees.md#workspace_shared_context
 struct SharedContextEditor: View {
     let store: AppStore
     let original: JSON

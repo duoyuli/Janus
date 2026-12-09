@@ -1,5 +1,5 @@
 {
-  "dataVersion": 85,
+  "dataVersion": 86,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
@@ -46,7 +46,7 @@
     "CREATE TABLE verifications ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, attempt INTEGER NOT NULL, attempt_id TEXT NOT NULL, status TEXT NOT NULL, details TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (run_id, task, attempt, attempt_id) )"
   ],
   "kinds": {
-    "role": {
+    "employee": {
       "required": [
         "id",
         "name",
@@ -241,7 +241,7 @@
   ],
   "workspaceMembers": {
     "required": [
-      "role"
+      "employee"
     ],
     "optional": [
       "clones"

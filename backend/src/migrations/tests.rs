@@ -8,7 +8,7 @@ use serde_json::json;
 // helpers and the checks of the whole: versions, backups, the data shape. A new migration's test
 // goes into its area's file, or a new one.
 mod agents;
-mod roles;
+mod employees;
 mod runs;
 mod steward;
 mod workspaces;
@@ -86,6 +86,9 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 86 {
+        before_employees(conn);
+    }
     if version < 77 {
         conn.execute_batch("ALTER TABLE outputs RENAME TO artifacts;").unwrap();
     }
@@ -100,6 +103,59 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
     }
     conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// Undo version 86 on a database at the latest version, for a test of an earlier migration: a
+/// digital employee is a `role` again, in its records, the members of workspaces and of runs, and
+/// the events that name one. The pictures' folder is the test's to place.
+fn before_employees(conn: &Connection) {
+    let rename = |o: &mut Map<String, Value>, new: &str, old: &str| {
+        if let Some(v) = o.remove(new) {
+            o.insert(old.into(), v);
+        }
+    };
+    let roles = |ws: &mut Value| {
+        for m in ws.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(m) = m.as_object_mut() {
+                rename(m, "employee", "role");
+            }
+        }
+    };
+    conn.execute("UPDATE configs SET kind = 'role' WHERE kind = 'employee'", []).unwrap();
+    let rows = |sql: &str| -> Vec<(String, String)> {
+        conn.prepare(sql).unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+    };
+    for (id, data) in rows("SELECT id, data FROM configs WHERE kind = 'workspace'") {
+        let mut ws: Value = serde_json::from_str(&data).unwrap();
+        roles(&mut ws);
+        conn.execute("UPDATE configs SET data = ?1 WHERE kind = 'workspace' AND id = ?2", params![ws.to_string(), id])
+            .unwrap();
+    }
+    for (id, config) in rows("SELECT id, config FROM runs") {
+        let mut config: Value = serde_json::from_str(&config).unwrap();
+        if let Some(ws) = config.get_mut("workspace") {
+            roles(ws);
+        }
+        for m in config.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+            let Some(m) = m.as_object_mut() else { continue };
+            rename(m, "employee_id", "role_id");
+            rename(m, "employee_prompt", "role_prompt");
+        }
+        if config["chat"]["with"] == "employee" {
+            config["chat"]["with"] = json!("role");
+        }
+        conn.execute("UPDATE runs SET config = ?1 WHERE id = ?2", params![config.to_string(), id]).unwrap();
+    }
+    conn.execute_batch(
+        "UPDATE events SET type = 'roles.' || substr(type, length('employees.') + 1) WHERE type LIKE 'employees.%';
+         UPDATE events SET data = json_remove(json_set(data, '$.roles', json_extract(data, '$.employees')), '$.employees')
+           WHERE type = 'roles.created' AND json_type(data, '$.employees') IS NOT NULL;
+         UPDATE events SET data = json_remove(json_set(data, '$.role', json_extract(data, '$.employee')), '$.employee')
+           WHERE type = 'run.created' AND json_type(data, '$.employee') IS NOT NULL;
+         UPDATE events SET data = json_set(data, '$.chat.with', 'role')
+           WHERE type = 'run.created' AND json_extract(data, '$.chat.with') = 'employee';",
+    )
+    .unwrap();
 }
 
 /// Undo version 53 on a database at the latest version, for a test of an earlier migration: the
@@ -182,9 +238,9 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     let conn = Connection::open(&path).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new(), "every object has the latest shape");
     let custom: String = conn
-        .query_row("SELECT id FROM configs WHERE kind = 'role' AND data LIKE '%测试员%'", [], |r| r.get(0))
+        .query_row("SELECT id FROM configs WHERE kind = 'employee' AND data LIKE '%测试员%'", [], |r| r.get(0))
         .unwrap();
-    let custom = config(&conn, "role", &custom);
+    let custom = config(&conn, "employee", &custom);
     assert!(custom.get("role").is_none() && custom.get("seed").is_none() && custom["prompt"] == "只写测试");
     // Version 9: the custom command agent is gone, and the role bound to it is unbound.
     assert_eq!(custom["connection"], "", "the role is left without an agent");
@@ -199,12 +255,15 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     let workspace_after: String =
         conn.query_row("SELECT data FROM configs WHERE kind = 'workspace'", [], |r| r.get(0)).unwrap();
     // Version 17 renames the default roles it names, version 82 a collaborator's `slots` to
-    // `clones` and version 85 its `brief` to `sharedContext`; nothing else in it changes.
+    // `clones`, version 85 its `brief` to `sharedContext` and version 86 each member's `role` to
+    // `employee`; nothing else in it changes.
     let mut expected: Value = serde_json::from_str(&workspace_before).unwrap();
     expected["lead"] = json!("zhang-yiming");
-    for (m, now) in expected["members"].as_array_mut().unwrap().iter_mut().zip(["zhang-yiming", "qiu-bojun", "lei-jun"])
-    {
-        m["role"] = json!(now);
+    for (i, m) in expected["members"].as_array_mut().unwrap().iter_mut().enumerate() {
+        let m = m.as_object_mut().unwrap();
+        let then = m.remove("role").expect("the old data names each member's role");
+        let now = ["zhang-yiming", "qiu-bojun", "lei-jun"].get(i).map_or(then, |now| json!(now));
+        m.insert("employee".into(), now);
     }
     let tester = expected["members"][3].as_object_mut().unwrap();
     let clones = tester.remove("slots").expect("the old data gives its tester two slots");
@@ -222,14 +281,14 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     )
     .unwrap();
     for m in snapshot["members"].as_array().unwrap() {
-        assert!(m.get("role").is_none() && m.get("model_label").is_none() && m["role_id"].is_string(), "{m}");
+        assert!(m.get("role").is_none() && m.get("model_label").is_none() && m["employee_id"].is_string(), "{m}");
         assert_eq!(m["runtime"], "claude", "a member that ran on a custom command reads as Claude Code: {m}");
     }
     let members: Vec<crate::orchestrator::Member> = serde_json::from_value(snapshot["members"].clone())
         .unwrap_or_else(|e| panic!("the past run's team reads: {e}"));
     assert!(!members.is_empty());
     for id in ["zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"] {
-        assert_eq!(config(&conn, "role", id)["seed"]["id"], id, "{id} knows its origin");
+        assert_eq!(config(&conn, "employee", id)["seed"]["id"], id, "{id} knows its origin");
     }
     drop(conn);
 

@@ -80,20 +80,20 @@ pub enum Line {
     Thought {
         label: String,
     },
-    /// Digital employees a chat proposed (`roles.proposed`), new ones and changes to saved ones,
+    /// Digital employees a chat proposed (`employees.proposed`), new ones and changes to saved ones,
     /// as a card in the conversation: who they are, and whether the person still has them to save
     /// (`state`) or what became of them (`status`, with those created and those changed).
     Proposal {
         proposal: i64,
         title: String,
-        roles: Vec<ProposedLine>,
+        employees: Vec<ProposedLine>,
         state: ProposalState,
         #[serde(skip_serializing_if = "String::is_empty")]
         status: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
-        created: Vec<CreatedRole>,
+        created: Vec<CreatedEmployee>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
-        updated: Vec<CreatedRole>,
+        updated: Vec<CreatedEmployee>,
     },
     /// A page an agent published.
     Artifact(ArtifactLine),
@@ -137,7 +137,7 @@ pub struct ProposedLine {
 
 /// An employee made or changed from a proposal.
 #[derive(Clone, Debug, Serialize)]
-pub struct CreatedRole {
+pub struct CreatedEmployee {
     pub id: String,
     pub name: String,
 }
@@ -615,7 +615,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(format!("{icon} {}", e.text), tone)
         }
         // One line in the conversation; each criterion is a click away (and on the task page).
-        EventKind::RolesProposed => Some(proposal(e, d, st, w)),
+        EventKind::EmployeesProposed => Some(proposal(e, d, st, w)),
         EventKind::ArtifactPublished => Some(artifact(d, st, l)),
         EventKind::ResultSubmitted => result_line(c, e, d),
         // What Janus said in the reader's language; an agent's own words as it wrote them.
@@ -700,7 +700,7 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
             let chat = ChatPlace::of(d);
             let name = match chat.map(|c| c.with) {
                 Some(ChatWith::Agent) => text(&d["agent"]["name"]),
-                _ => text(&d["role"]["name"]),
+                _ => text(&d["employee"]["name"]),
             };
             let at = when(e.ts);
             let cwd = super::docs::tilde(&text(&d["cwd"]));
@@ -782,7 +782,7 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 tr!(l, "团队协作指令 · {via}", "Team Instructions · {via}"),
                 l.pick(
                     "团队任务专属：分工、看板、派工和验证规则。",
-                    "Team runs only: roles, the board, dispatching, and verification rules.",
+                    "Team runs only: employees, the board, dispatching, and verification rules.",
                 ),
             ),
         },
@@ -1251,7 +1251,7 @@ fn artifact(d: &Value, st: &RunState, l: Lang) -> Line {
 // @project-doc docs/domains/20261120-chats.md#proposed_employees
 fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
     let l = w.lang;
-    let roles: Vec<ProposedLine> = list(&d["employees"])
+    let employees: Vec<ProposedLine> = list(&d["employees"])
         .iter()
         .enumerate()
         .map(|(i, r)| ProposedLine {
@@ -1265,10 +1265,10 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
             change: r["changes"].is_string(),
         })
         .collect();
-    let m = roles.iter().filter(|r| r.change).count();
-    let n = roles.len() - m;
-    let saved = |people: &[(String, String)]| -> Vec<CreatedRole> {
-        people.iter().map(|(id, name)| CreatedRole { id: id.clone(), name: name.clone() }).collect()
+    let m = employees.iter().filter(|r| r.change).count();
+    let n = employees.len() - m;
+    let saved = |people: &[(String, String)]| -> Vec<CreatedEmployee> {
+        people.iter().map(|(id, name)| CreatedEmployee { id: id.clone(), name: name.clone() }).collect()
     };
     let (state, created, updated) = match st.proposals.settled.get(&e.seq) {
         Some(super::Settled::Created { made, updated }) => (ProposalState::Created, saved(made), saved(updated)),
@@ -1276,7 +1276,7 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
         None if st.proposals.newest == e.seq => (ProposalState::Open, vec![], vec![]),
         None => (ProposalState::Replaced, vec![], vec![]),
     };
-    let names = |people: &[CreatedRole]| people.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(w.and());
+    let names = |people: &[CreatedEmployee]| people.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(w.and());
     let status = match state {
         ProposalState::Open => String::new(),
         ProposalState::Created => {
@@ -1301,5 +1301,5 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
             tr!(l, "提议了 {n} 位新的数字员工，修改 {m} 位", "Proposed {n} new digital employees and changes to {m}")
         }
     };
-    Line::Proposal { proposal: e.seq, title, roles, state, status, created, updated }
+    Line::Proposal { proposal: e.seq, title, employees, state, status, created, updated }
 }

@@ -74,12 +74,12 @@ def real(ctx, c):
             api("POST", "/api/library/skills", {"name": name, "description": f"端到端测试用的 Skill {name}", "content": "只在被要求时使用。"})
         conventions = api("POST", "/api/library/skills", CONVENTIONS)
 
-        roles = {r["id"]: r for r in api("GET", "/api/setup")["roles"]}
-        api("POST", "/api/setup/roles", dict(roles["zhang-yiming"], connection=ids[lead], lead=True))
-        api("POST", "/api/setup/roles", dict(roles["qiu-bojun"], connection=ids["claude"]))
-        api("POST", "/api/setup/roles", dict(roles["lei-jun"], connection=ids["claude"]))
+        employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
+        api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], connection=ids[lead], lead=True))
+        api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], connection=ids["claude"]))
+        api("POST", "/api/setup/employees", dict(employees["lei-jun"], connection=ids["claude"]))
         api("POST", "/api/setup/workspaces", {"id": "calc", "name": "calc", "path": repo, "lead": "zhang-yiming",
-                                              "members": [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "lei-jun"}]})
+                                              "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
         # Outside the workspace and the agent's own temp dir: a sandboxed lead would have to ask.
         mark = os.path.join(ctx.path("real", "outside"), "lead-ran")
         run = api("POST", "/api/runs", {"goal": GOAL.format(mark=mark), "workspace": "calc"})["id"]
@@ -148,13 +148,13 @@ DERIVED = {"agentInfo", "base", "check", "checkedAt", "createdAt", "elapsedMs", 
 
 def _lead_kind(src_home):
     """The kind of agent (codex or claude) the person's own lead runs on: the base of the lead
-    role's connection in their Janus home."""
+    employee's connection in their Janus home."""
     db = sqlite3.connect(f"file:{home_db(src_home)}?mode=ro", uri=True)
     try:
-        configs = {(k, i): json.loads(d) for k, i, d in db.execute("SELECT kind, id, data FROM configs WHERE kind IN ('role', 'connection')")}
+        configs = {(k, i): json.loads(d) for k, i, d in db.execute("SELECT kind, id, data FROM configs WHERE kind IN ('employee', 'connection')")}
     finally:
         db.close()
-    lead = next((r for (k, _), r in configs.items() if k == "role" and r.get("lead")), None)
+    lead = next((r for (k, _), r in configs.items() if k == "employee" and r.get("lead")), None)
     conn = configs.get(("connection", (lead or {}).get("connection", "")), {})
     if conn.get("base") not in ("codex", "claude"):
         raise Failure(f"{src_home} 中找不到负责人用的 Codex 或 Claude Code 连接，先在 Janus 中设好负责人")

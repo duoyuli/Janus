@@ -4,7 +4,7 @@
 use anyhow::Result;
 use serde_json::Value;
 
-/// Data version 11: every item is for every digital worker, so items, and the items pinned in
+/// Data version 11: every item is for every digital employee, so items, and the items pinned in
 /// runs' member snapshots, no longer say who may use them.
 pub(crate) fn drop_reach(tx: &rusqlite::Transaction) -> Result<usize> {
     edit_items(tx, |o| o.remove("reach").is_some())

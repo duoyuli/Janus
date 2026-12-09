@@ -41,40 +41,42 @@ from lib import ADDR, ROOT, ApiError, Checks, Server, build_server, foreign, hom
 check = Checks("升级")
 
 
-# Default roles whose id changed in data version 17 (`RENAMED` in backend/src/agents/roles.rs),
+# Default digital employees whose id changed in data version 17 (`RENAMED`, then in
+# backend/src/agents/roles.rs),
 # the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`) and the one that took
 # another person's name in data version 33 (`RENAMED_PEOPLE`).
 RENAMED = {"coordinator": "pmo", "researcher": "marketing", "implementer": "developer", "reviewer": "qa", "inner-grill": "friend"}
 PEOPLE = {"pmo": "zhang-yiming", "marketing": "li-yanhong", "product-manager": "zhang-xiaolong", "developer": "qiu-bojun", "qa": "zhang-ruimin", "zhang-ruimin": "lei-jun"}
 
 
-def current_id(role_id):
-    """The id a default role has after upgrading."""
+def current_id(employee_id):
+    """The id a default digital employee has after upgrading."""
     while True:
-        nxt = RENAMED.get(role_id) or PEOPLE.get(role_id)
+        nxt = RENAMED.get(employee_id) or PEOPLE.get(employee_id)
         if not nxt:
-            return role_id
-        role_id = nxt
+            return employee_id
+        employee_id = nxt
 
 
-def release_id(role_id, roles):
-    """The id a default role has in a release whose roles are `roles`."""
-    while role_id not in roles:
-        role_id = RENAMED.get(role_id) or PEOPLE.get(role_id)
-    return role_id
+def release_id(employee_id, employees):
+    """The id a default digital employee has in a release whose digital employees are `employees`."""
+    while employee_id not in employees:
+        employee_id = RENAMED.get(employee_id) or PEOPLE.get(employee_id)
+    return employee_id
 
 
 def seeds_in(backend):
-    """The default roles' id → (desc, prompt) in a version's `backend/`: one Markdown file each in
-    `roles/` (metadata between `---` lines, then the instructions), or, in releases before that,
-    the `SEEDS` of `src/agents/roles.rs`."""
-    roles = os.path.join(backend, "roles")
-    if os.path.isdir(roles):
+    """The default digital employees' id → (desc, prompt) in a version's `backend/`: one Markdown
+    file each in `employees/` (`roles/` in releases before data version 86; metadata between `---`
+    lines, then the instructions), or, in releases before that, the `SEEDS` of
+    `src/agents/roles.rs`."""
+    files = next((d for d in (os.path.join(backend, n) for n in ("employees", "roles")) if os.path.isdir(d)), None)
+    if files:
         out = {}
-        for name in sorted(os.listdir(roles)):
+        for name in sorted(os.listdir(files)):
             if not name.endswith(".md"):
                 continue
-            with open(os.path.join(roles, name)) as f:
+            with open(os.path.join(files, name)) as f:
                 head, body = f.read()[len("---\n"):].split("\n---\n", 1)
             meta = dict(line.split(":", 1) for line in head.splitlines())
             out[meta["id"].strip()] = (meta["name"].strip().strip('"'), meta["desc"].strip().strip('"'), body.strip())
@@ -130,16 +132,18 @@ def build_old(tag, tmp):
     return binary, seeds_in(os.path.join(src, "backend"))
 
 
-def old_member(id_, name, runtime, lead, role_id, version):
+def old_member(id_, name, runtime, lead, employee_id, version):
     """A run member as a release at data `version` wrote it. Before data version 23 the agent
     connection was `runtime` and the runtime was `kind`; from 23 on they are `connection`,
     `connection_name` and `runtime` (migration `rename_member_connection`). From 27 on a member
-    says whether it proposes digital employees (`hires`). Data version 0 still had the role label
+    says whether it proposes digital employees (`hires`). Before 86 its digital employee is its
+    `role_id` and their instructions its `role_prompt`. Data version 0 still had the role label
     and the model label."""
+    was = "employee" if version >= 86 else "role"
     m = {
         "id": id_, "name": name, "desc": "旧职责", "lead": lead, "color": "#5452e8",
         "init": "LD", "model": "", "effort": "", "session": {}, "permission": "Auto",
-        "prompt": "", "role_prompt": "", "resources": [], "role_id": role_id,
+        "prompt": "", f"{was}_prompt": "", "resources": [], f"{was}_id": employee_id,
     }
     if version >= 23:
         m.update({"connection": runtime, "connection_name": "Claude", "runtime": "claude"})
@@ -240,7 +244,7 @@ def backups(home):
 def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     say(f"\n== 从 {tag} 升级")
     old_bin, old_seeds = build_old(tag, tmp)
-    # Compared by the ids the roles have after upgrading.
+    # Compared by the ids the digital employees have after upgrading.
     old_seeds = {current_id(k): v for k, v in old_seeds.items()}
     home, ws = os.path.join(tmp, "home-" + tag), os.path.join(tmp, "ws-" + tag)
     os.makedirs(ws)
@@ -285,34 +289,34 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         check(not foreign(home) and os.path.exists(os.path.join(home, "data", "janus.db")),
               f"Janus home 按类别整理：顶层只有布局声明过的名字（{sorted(os.listdir(home))}）")
         check(os.path.isdir(os.path.join(home, "data", "agents", "claude", "config")), "Agent 的配置目录移到 data/agents/<id>/config/")
-        roles = {r["id"]: r for r in setup["roles"]}
-        check(all("role" not in r for r in setup["roles"]), "数字员工不再带「定位」字段")
+        employees = {r["id"]: r for r in setup["employees"]}
+        check(all("role" not in r for r in setup["employees"]), "数字员工不再带「定位」字段")
         for then in ("coordinator", "researcher", "implementer"):
-            check(then not in roles, f"默认数字员工 {then} 现在是 {current_id(then)}")
+            check(then not in employees, f"默认数字员工 {then} 现在是 {current_id(then)}")
         for rid in ("zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun"):
-            r = roles[rid]
+            r = employees[rid]
             check((r["name"], r["desc"], r["prompt"]) == current_seeds[rid] and "seedUpdates" not in r,
                   f"没改过的默认数字员工 {rid} 换成当前的名字和文本" + ("" if old_seeds[rid] != current_seeds[rid] else "（这个版本的默认文本没变）"))
             check(r.get("seed", {}).get("id") == rid, f"{rid} 记录了来源")
-        friend = roles.get("friend") or {}
+        friend = employees.get("friend") or {}
         check(friend.get("name") == "老友" and friend.get("seed", {}).get("id") == "friend"
               and (friend.get("desc"), friend.get("prompt")) == current_seeds["friend"][1:], "升级后有默认的数字员工「老友」，文本是当前版本的")
-        check(all(roles[r].get("avatar") for r in current_seeds), "升级后每位默认数字员工都有默认头像")
-        recruiter = roles.get("recruiter") or {}
+        check(all(employees[r].get("avatar") for r in current_seeds), "升级后每位默认数字员工都有默认头像")
+        recruiter = employees.get("recruiter") or {}
         check(recruiter.get("seed", {}).get("id") == "recruiter" and (recruiter.get("desc"), recruiter.get("prompt")) == current_seeds["recruiter"][1:],
               "升级后有默认的数字员工「招聘顾问」，文本是当前版本的")
-        groups = {rid: roles[rid].get("group") for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", tester["id"])}
+        groups = {rid: employees[rid].get("group") for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", tester["id"])}
         check(groups == {"zhang-yiming": "产品研发", "lei-jun": "产品研发", "friend": "对话", "recruiter": "对话", tester["id"]: ""},
               f"升级后默认数字员工只在「产品研发」和「对话」两个组，自己建的不分组（{groups}）")
-        # The general digital worker left the defaults: gone when nothing used it, else the person's own.
-        general = roles.get("generalist")
-        used = any(m["role"] == "generalist" or w["lead"] == "generalist" for w in setup["workspaces"] for m in w["members"])
+        # The general digital employee left the defaults: gone when nothing used it, else the person's own.
+        general = employees.get("generalist")
+        used = any(m["employee"] == "generalist" or w["lead"] == "generalist" for w in setup["workspaces"] for m in w["members"])
         check(general is None and not used or general is not None and "seed" not in general and general.get("group") != "通用",
               f"通用数字员工不再是默认：没人用就删掉，工作区在用的留给用户（{'保留' if general else '删除'}，工作区{'在用' if used else '没用'}）")
-        hires = {rid: r.get("hires") for rid, r in roles.items()}
+        hires = {rid: r.get("hires") for rid, r in employees.items()}
         check(hires.get("recruiter") is True and not any(v for rid, v in hires.items() if rid != "recruiter"),
               f"升级后只有招聘顾问能在对话里提议数字员工（{hires}）")
-        rv = roles["lei-jun"]
+        rv = employees["lei-jun"]
         check(rv["prompt"] == "我自己写的质量要求：先跑全部测试。", "改过指令的 reviewer 保留用户的文本")
         check(rv["desc"] == current_seeds["lei-jun"][1], "reviewer 没改过的职责换成当前默认文本")
         # Data from before data version 2 does not say which default an edited field started from,
@@ -321,7 +325,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             check(rv.get("seedUpdates", {}).get("prompt") == current_seeds["lei-jun"][2], "reviewer 提示有新版默认指令")
         else:
             check("seedUpdates" not in rv, "默认指令没有新版本时 reviewer 不提示")
-        t = roles[tester["id"]]
+        t = employees[tester["id"]]
         b = {r["id"]: r for r in before["roles"]}[tester["id"]]
         # Version 1 dropped `role`, version 9 may unbind a custom-command agent, version 11 dropped
         # `resources`, version 16 added `avatar` (empty: no picture), version 25 `group` and version
@@ -347,7 +351,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         for w in renamed:
             w["lead"] = current_id(w["lead"])
             for m in w["members"]:
-                m["role"] = current_id(m["role"])
+                m["employee"] = current_id(m.pop("role"))  # Data version 86 calls it `employee`.
                 if "slots" in m:  # Data version 82 calls a collaborator's clones `clones`.
                     m["clones"] = m.pop("slots")
             if "brief" in w:  # Data version 85 calls the shared context `sharedContext`.
@@ -360,10 +364,10 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         db.close()
         branch = subprocess.run(["git", "-C", ws, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
         check(worktree == {"repo": ws, "branch": branch}, f"worktree 中的旧 Run 记下验收时合并回的分支 {branch}：{worktree}")
-        check(all("role" not in m and "model_label" not in m for m in members) and members[0]["role_id"] == "zhang-yiming",
+        check(all("role" not in m and "model_label" not in m for m in members) and members[0]["employee_id"] == "zhang-yiming",
               "Run 快照的成员去掉了定位和模型标签，其余不变")
-        kept = api("POST", "/api/roles/lei-jun/seed", {"field": "prompt", "adopt": False})
-        check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["roles"]}["lei-jun"],
+        kept = api("POST", "/api/employees/lei-jun/seed", {"field": "prompt", "adopt": False})
+        check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["employees"]}["lei-jun"],
               "选择「保留我的」后不再提示")
     finally:
         new.stop()

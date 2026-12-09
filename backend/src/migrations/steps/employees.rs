@@ -1,10 +1,11 @@
-//! The default roles' data versions: where a default came from (2), defaults added after the
-//! person's data was seeded (15, 26), the defaults' new ids (17), groups (25), who proposes digital
-//! employees (27), the general digital worker leaving the defaults (28, which undoes 6) and the
-//! defaults named after people (32, 33). Defaults are named as they
-//! were at each version and get today's text (`seed_once_named`).
+//! Digital employees' data versions, called roles until data version 86: where a default came
+//! from (2), defaults added after the person's data was seeded (15, 26), the defaults' new ids
+//! (17), groups (25), who proposes digital employees (27), the general digital employee leaving the
+//! defaults (28, which undoes 6), the defaults named after people (32, 33) and `role` becoming
+//! `employee` everywhere (86). Defaults are named as they were at each version and get today's
+//! text (`seed_once_named`).
 
-use crate::agents::{RoleSeed, SEEDS};
+use crate::agents::{EmployeeSeed, SEEDS};
 use anyhow::Result;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
@@ -97,7 +98,7 @@ const RENAMED_PEOPLE: &[(&str, &str, &str, &str)] = &[("zhang-ruimin", "张瑞�
 /// text at the next start anyway (`sync_seeds`), so an older migration writing today's text only
 /// gets there first. Comparing with today's text also means a role that is the text shipped
 /// then but not now is taken for the person's own (`add_seed`), which keeps their copy theirs.
-pub(crate) fn seed_once_named(id: &str) -> Option<&'static RoleSeed> {
+pub(crate) fn seed_once_named(id: &str) -> Option<&'static EmployeeSeed> {
     let next = |id: &str| -> Option<&'static str> {
         RENAMED
             .iter()
@@ -176,7 +177,7 @@ pub(crate) fn rename_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> 
 
 /// Give a default role the default's name, and its initials too, when it still carries the old
 /// ones it shipped with; a name the person chose stays.
-fn take_name(role: &mut Value, old_name: &str, old_init: &str, r: &RoleSeed) {
+fn take_name(role: &mut Value, old_name: &str, old_init: &str, r: &EmployeeSeed) {
     if role["name"] == old_name {
         role["name"] = json!(r.file.name);
         if role["init"] == old_init {
@@ -310,7 +311,7 @@ pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
 }
 
 /// Data version 28: the defaults keep two groups. 「产品上线」 is now 「产品研发」 (everyone in it
-/// moves along, so the group stays whole). The general digital worker is no longer a default: one
+/// moves along, so the group stays whole). The general digital employee is no longer a default: one
 /// no workspace uses and the person never edited goes, with its picture; one in use or edited
 /// stays as the person's own, out of the 「通用」 group.
 // @project-doc docs/architecture/20261031-data_model.md#migrations
@@ -345,7 +346,7 @@ pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>)
         } else {
             tx.execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", ID])?;
             if let Some(home) = home {
-                // Where its picture is kept (`Layout::role`).
+                // Where its picture was kept then.
                 crate::layout::remove(&home.join("data/roles").join(ID));
             }
         }
@@ -358,5 +359,90 @@ pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>)
         role.insert("group".into(), json!("产品研发"));
         true
     })?;
+    Ok(changed)
+}
+
+/// Rename the key `old` of object `o` to `new`, keeping a value already under `new`; whether it
+/// changed.
+fn rename_key(o: &mut serde_json::Map<String, Value>, old: &str, new: &str) -> bool {
+    let Some(v) = o.remove(old) else { return false };
+    o.entry(new).or_insert(v);
+    true
+}
+
+/// Every member of the workspace `ws` names its digital employee under `employee`; whether any
+/// changed.
+fn members_name_their_employee(ws: &mut serde_json::Map<String, Value>) -> bool {
+    let mut any = false;
+    for m in ws.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+        any |= m.as_object_mut().is_some_and(|m| rename_key(m, "role", "employee"));
+    }
+    any
+}
+
+/// Data version 86: a digital employee is an `employee` everywhere, as the screens call it
+/// (数字员工, Digital Employee); it was a `role`. Its records (`configs` kind `role`), the
+/// members of workspaces and of the copy of its workspace each run keeps (`{role}`), the members
+/// of each run's snapshot (`role_id`, `role_prompt`), whom a chat is with (`chat.with` `role`), the
+/// events a chat's proposals are recorded as (`roles.*`, and the `roles` the person created), the
+/// employee a single-member run was created with (`run.created`'s `role`) and the folder of their
+/// pictures (`data/roles/`) all change. A record already under the new kind is left alone, so it
+/// can run again.
+// @project-doc docs/architecture/20261031-data_model.md#migrations
+pub(crate) fn roles_become_employees(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    let mut changed = tx.execute(
+        "UPDATE configs SET kind = 'employee' WHERE kind = 'role'
+           AND NOT EXISTS (SELECT 1 FROM configs e WHERE e.kind = 'employee' AND e.id = configs.id)",
+        [],
+    )?;
+    changed += super::super::edit_configs(tx, "workspace", |_, ws| members_name_their_employee(ws))?;
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, config FROM runs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, config) in rows {
+        let Ok(mut config) = serde_json::from_str::<Value>(&config) else { continue };
+        let mut any = false;
+        if let Some(ws) = config.get_mut("workspace").and_then(Value::as_object_mut) {
+            any |= members_name_their_employee(ws);
+        }
+        for m in config.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+            let Some(m) = m.as_object_mut() else { continue };
+            any |= rename_key(m, "role_id", "employee_id");
+            any |= rename_key(m, "role_prompt", "employee_prompt");
+        }
+        if config["chat"]["with"] == "role" {
+            config["chat"]["with"] = json!("employee");
+            any = true;
+        }
+        if any {
+            changed +=
+                tx.execute("UPDATE runs SET config = ?1 WHERE id = ?2", rusqlite::params![config.to_string(), id])?;
+        }
+    }
+    for kind in ["proposed", "created", "declined"] {
+        changed += tx.execute(
+            "UPDATE events SET type = ?1 WHERE type = ?2",
+            rusqlite::params![format!("employees.{kind}"), format!("roles.{kind}")],
+        )?;
+    }
+    changed += tx.execute(
+        "UPDATE events SET data = json_remove(json_set(data, '$.employees', json_extract(data, '$.roles')), '$.roles')
+         WHERE type = 'employees.created' AND json_valid(data) AND json_type(data, '$.roles') IS NOT NULL",
+        [],
+    )?;
+    changed += tx.execute(
+        "UPDATE events SET data = json_remove(json_set(data, '$.employee', json_extract(data, '$.role')), '$.role')
+         WHERE type = 'run.created' AND json_valid(data) AND json_type(data, '$.role') IS NOT NULL",
+        [],
+    )?;
+    changed += tx.execute(
+        "UPDATE events SET data = json_set(data, '$.chat.with', 'employee')
+         WHERE type = 'run.created' AND json_valid(data) AND json_extract(data, '$.chat.with') = 'role'",
+        [],
+    )?;
+    let Some(home) = home else { return Ok(changed) };
+    // The files last: a failure above leaves the pictures where the database still says they are.
+    changed += super::runs::move_folder(&home.join("data/roles"), &home.join("data/employees"))?;
     Ok(changed)
 }

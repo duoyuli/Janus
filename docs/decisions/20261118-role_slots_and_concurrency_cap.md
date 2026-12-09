@@ -1,7 +1,7 @@
 # ADR：工作区角色并发槽位与 Run 级并发上限
 
 - 状态：已采纳（accepted），记录于 2026-11-18。
-- 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_roles.md#workspaces)、[Run 生命周期](../domains/20261031-run_lifecycle.md#scheduling)、[配置](../interfaces/20261031-configuration.md#settings)、[ADR：任务直接在工作目录中运行](20261031-in_place_workspaces.md)。
+- 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_employees.md#workspaces)、[Run 生命周期](../domains/20261031-run_lifecycle.md#scheduling)、[配置](../interfaces/20261031-configuration.md#settings)、[ADR：任务直接在工作目录中运行](20261031-in_place_workspaces.md)。
 
 ## 背景
 
@@ -30,4 +30,4 @@
 ## 后果
 
 - 工作区设置界面允许为已启用的协作者数字员工设置并发槽位数（`1` 至 `8`）。
-- `App.cfg` 与 `config.rs` 新增 `max_concurrent_attempts` 配置读取；[Run 生命周期](../domains/20261031-run_lifecycle.md#scheduling)、[Agent、角色与工作区](../domains/20261031-agents_and_roles.md#workspaces) 与 [配置](../interfaces/20261031-configuration.md#settings) 同步更新。
+- `App.cfg` 与 `config.rs` 新增 `max_concurrent_attempts` 配置读取；[Run 生命周期](../domains/20261031-run_lifecycle.md#scheduling)、[Agent、角色与工作区](../domains/20261031-agents_and_employees.md#workspaces) 与 [配置](../interfaces/20261031-configuration.md#settings) 同步更新。

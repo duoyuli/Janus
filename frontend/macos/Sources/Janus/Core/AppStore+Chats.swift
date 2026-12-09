@@ -1,22 +1,22 @@
 import Foundation
 
 /// Who a new chat is with: an Agent itself (a connection's id) or a digital employee. Kept in the
-/// app's settings as `agent:<id>` or `role:<id>`.
+/// app's settings as `agent:<id>` or `employee:<id>`.
 enum ChatWith: Equatable {
     case agent(String)
-    case role(String)
+    case employee(String)
     case none
 
     init(_ stored: String) {
         if stored.hasPrefix("agent:") { self = .agent(String(stored.dropFirst(6))) }
-        else if stored.hasPrefix("role:") { self = .role(String(stored.dropFirst(5))) }
+        else if stored.hasPrefix("employee:") { self = .employee(String(stored.dropFirst(9))) }
         else { self = .none }
     }
 
     var stored: String {
         switch self {
         case .agent(let id): "agent:\(id)"
-        case .role(let id): "role:\(id)"
+        case .employee(let id): "employee:\(id)"
         case .none: ""
         }
     }
@@ -30,11 +30,11 @@ extension AppStore {
     var chatPick: ChatWith {
         switch chatWith {
         case .agent(let id) where connections.contains(where: { $0["id"].str == id && $0["unavailable"].string == nil }): return chatWith
-        case .role(let id) where role(id)?.unavailable == nil && role(id) != nil: return chatWith
+        case .employee(let id) where employee(id)?.unavailable == nil && employee(id) != nil: return chatWith
         default: break
         }
         if let c = connections.first(where: { $0["unavailable"].string == nil }) { return .agent(c["id"].str) }
-        if let r = roles.first(where: { $0.unavailable == nil }) { return .role(r.id) }
+        if let r = employees.first(where: { $0.unavailable == nil }) { return .employee(r.id) }
         return .none
     }
 
@@ -44,8 +44,8 @@ extension AppStore {
         case .agent(let id):
             let c = connections.first { $0["id"].str == id }
             return (c?["name"].str ?? "", c?["permLabel"].str ?? "")
-        case .role(let id):
-            let r = role(id)
+        case .employee(let id):
+            let r = employee(id)
             return (r?.name ?? "", r?.json["permLabel"].str ?? "")
         case .none:
             return ("", "")
@@ -107,16 +107,16 @@ extension AppStore {
         var body: JSON = ["controls": .object(chatPicks.mapValues { JSON($0) })]
         switch chatPick {
         case .agent(let id): body["agent"] = JSON(id)
-        case .role(let id): body["role"] = JSON(id)
+        case .employee(let id): body["employee"] = JSON(id)
         case .none: return nil
         }
         return body
     }
 
-    /// Try digital employee `role` in a chat of its own: open it at once, the person writes first.
-    func tryChat(role: String) async {
-        chatWith = .role(role)
-        if let id = await postChat(["role": JSON(role)], images: false) { open(.run(id)) }
+    /// Try digital employee `employee` in a chat of its own: open it at once, the person writes first.
+    func tryChat(employee: String) async {
+        chatWith = .employee(employee)
+        if let id = await postChat(["employee": JSON(employee)], images: false) { open(.run(id)) }
     }
 
     private func postChat(_ body: JSON, images: Bool) async -> String? {

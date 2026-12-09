@@ -117,8 +117,8 @@
 
 | # | 结论 | 证据 | 类型 |
 | --- | --- | --- | --- |
-| 1 | 工作区成员是固定角色，保存时只保存 `{role: id}` 和负责人 | `backend/src/agents/workspaces.rs:15-65`；`docs/domains/20261031-agents_and_roles.md#workspaces` | F（代码、文档） |
-| 2 | Run 创建时 `team_for` 把角色展开成成员，快照角色、连接、模型、推理强度、会话控制项、权限标签、角色指令和资源 | `backend/src/agents/workspaces.rs:72-133`，其中资源固定在 `:93-99`，成员字段在 `:100-127`；`docs/domains/20261031-agents_and_roles.md#member_snapshot` | F（代码、文档） |
+| 1 | 工作区成员是固定角色，保存时只保存 `{role: id}` 和负责人 | `backend/src/agents/workspaces.rs:15-65`；`docs/domains/20261031-agents_and_employees.md#workspaces` | F（代码、文档） |
+| 2 | Run 创建时 `team_for` 把角色展开成成员，快照角色、连接、模型、推理强度、会话控制项、权限标签、角色指令和资源 | `backend/src/agents/workspaces.rs:72-133`，其中资源固定在 `:93-99`，成员字段在 `:100-127`；`docs/domains/20261031-agents_and_employees.md#member_snapshot` | F（代码、文档） |
 | 3 | 编排校验的 `assignee` 只能来自 `run.team` 中的协作者 | `backend/src/orchestrator/board_tools.rs:183`、`:203-208`；`docs/interfaces/20261031-board_mcp.md#orchestration_validation` | F（代码、文档） |
 | 4 | 资源在 Run 创建时固定，Skill 复制到每个成员的资源包 | `backend/src/orchestrator/lifecycle.rs:13`、`:34`、`:111-116`；`docs/domains/20261116-resource_library.md#delivery`；`docs/architecture/20261031-data_model.md#snapshots` | F（代码、文档） |
 | 5 | 会话启动时 `App::opening` 调用 `library::launch`，把资源放进 `mcpServers` 和 `_meta`；`session/new` 与 `session/load` 用同一组参数 | `backend/src/orchestrator/session.rs:137-161`；`docs/interfaces/20261031-acp_integration.md:60` | F（代码、文档） |
@@ -488,7 +488,7 @@ ADR 的决策是：Janus 读取 Agent 在 ACP 会话中声明的控制项，角�
 
 | 风险 | 来源 | 影响 | 缓解 | 剩余风险 |
 | --- | --- | --- | --- | --- |
-| 权限模式被误解为 Janus 的强制限制 | ADR 原生权限；`docs/domains/20261031-agents_and_roles.md#permission_modes` | 用户以为选了「只读」就不会写文件；动态成员可能继承过宽模式 | 显示 Agent 自己的模式名；默认保守；用户确认；不把模式名翻译成 Janus 的读写开关 | Agent 实际能做什么仍由 Agent 决定；无法完全缓解 |
+| 权限模式被误解为 Janus 的强制限制 | ADR 原生权限；`docs/domains/20261031-agents_and_employees.md#permission_modes` | 用户以为选了「只读」就不会写文件；动态成员可能继承过宽模式 | 显示 Agent 自己的模式名；默认保守；用户确认；不把模式名翻译成 Janus 的读写开关 | Agent 实际能做什么仍由 Agent 决定；无法完全缓解 |
 | 凭据被错误绑定或泄露 | `docs/operations/20261031-security.md#secrets`、`#library` | MCP 的值进入不该进入的会话；恶意服务器拿到凭据 | 负责人只能引用资源 id，不能传值；值只在会话打开时读取；不写入快照、事件、日志；含凭据资源单独确认 | 被批准的服务器仍会拿到值；无法完全缓解 |
 | 第三方 Skill / MCP 内容不可信 | `security.md#library`（用户导入和给角色选择时判断信任） | 恶意指令、任意命令、数据外泄 | 导入审查；来源和 revision 可见；策略白名单；不自动安装；资源描述不作为系统指令 | 上游内容可能变化；用户可能不审查；无法完全缓解 |
 | prompt injection 或外部内容冒充授权 | Skill 描述、`SKILL.md` 正文、MCP 描述 | 生成岗位说明或会话把第三方文字当成用户要求 | 生成内容只进任务提示的标注块；`role_prompt` 只保留用户文本；明确冲突时以用户长期要求为准；描述标记为不可信 | 模型仍可能被诱导；无法完全消除 |
@@ -545,7 +545,7 @@ ADR 的决策是：Janus 读取 Agent 在 ACP 会话中声明的控制项，角�
 **需要同步更新的现状文档**：
 
 - `docs/domains/20261116-resource_library.md`：资源选择、Run 固定、动态成员和撤销；
-- `docs/domains/20261031-agents_and_roles.md`：角色、成员快照、生成成员来源；
+- `docs/domains/20261031-agents_and_employees.md`：角色、成员快照、生成成员来源；
 - `docs/domains/20261031-run_lifecycle.md`：Run 中成员、恢复、失败；
 - `docs/interfaces/20261031-events.md`：`team.proposed`、`team.approved`、`team.member_added`、`team.member_failed`、撤销事件；
 - `docs/interfaces/20261031-board_mcp.md`：负责人工具、`team` 资源摘要、`wait` 条目；

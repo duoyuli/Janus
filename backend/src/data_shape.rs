@@ -17,7 +17,7 @@ pub struct Shape {
 
 pub const SHAPES: &[Shape] = &[
     Shape {
-        kind: ConfigKind::Role,
+        kind: ConfigKind::Employee,
         required: &[
             "id",
             "name",
@@ -34,10 +34,10 @@ pub const SHAPES: &[Shape] = &[
             "hires",
             "color",
             "init",
-            // The hash of its picture (`data/roles/<id>/avatar.png`); empty shows the initials.
+            // The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
             "avatar",
         ],
-        // Default roles remember which default they came from (see `agents::sync_seeds`).
+        // Default employees remember which default they came from (see `agents::sync_seeds`).
         optional: &["seed"],
     },
     Shape {
@@ -78,7 +78,7 @@ pub const SHAPES: &[Shape] = &[
 ];
 
 /// Fields of a workspace's member entries.
-const MEMBER_ENTRY: (&[&str], &[&str]) = (&["role"], &["clones"]);
+const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
 
 /// The plain fields the agent catalog lets a connection store (e.g. `source`, `baseUrl`).
 fn connection_fields() -> Vec<String> {
@@ -105,7 +105,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         // The steward (`steward`).
         ConfigKind::Steward => round_trip::<crate::steward::Settings>(data),
         ConfigKind::StewardSource => round_trip::<crate::steward::Source>(data),
-        ConfigKind::Role
+        ConfigKind::Employee
         | ConfigKind::Workspace
         | ConfigKind::HostEnv
         | ConfigKind::Language

@@ -614,7 +614,7 @@ impl App {
 
 /// What the lead knows about its team and how to work with it. Everything it learns about
 /// the collaborators comes from here (and `janus.board`, which repeats it). The recruiter's
-/// instructions (`roles/recruiter.md`) list what it covers, so employees' own don't repeat it.
+/// instructions (`employees/recruiter.md`) list what it covers, so employees' own don't repeat it.
 // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
 pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
     let lang = run.lang;
@@ -789,7 +789,7 @@ impl App {
 
 /// The workspace's shared context as a section of a prompt; nothing when the workspace has none.
 /// `wins` names what takes precedence when the two disagree.
-// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_shared_context
+// @project-doc docs/domains/20261031-agents_and_employees.md#workspace_shared_context
 pub(super) fn shared_context_section(shared_context: &str, wins: Wins, lang: Lang) -> String {
     let shared_context = shared_context.trim();
     if shared_context.is_empty() {

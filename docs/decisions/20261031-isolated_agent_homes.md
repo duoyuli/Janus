@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-10-30，决策早于本记录。
 - 补充：[ADR：Agent 的用户目录镜像用户自己的，只挡列出的路径](20261122-mirror_host_home.md)，隔离的 HOME 镜像用户自己的目录，只挡列出的路径（它取代了最初逐项共享的 [ADR：用户自己选择共享给 Agent 的本机登录和工具配置](20261122-share_host_env.md)）。
-- 相关文档：[安全边界](../operations/20261031-security.md#agent_isolation)、[配置](../interfaces/20261031-configuration.md#agent_env)、[Agent、角色与工作区](../domains/20261031-agents_and_roles.md#providers)。
+- 相关文档：[安全边界](../operations/20261031-security.md#agent_isolation)、[配置](../interfaces/20261031-configuration.md#agent_env)、[Agent、角色与工作区](../domains/20261031-agents_and_employees.md#providers)。
 
 ## 背景
 

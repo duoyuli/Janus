@@ -66,12 +66,12 @@ def cli(ctx, c):
         permission = claude["permissions"][0]
         allowed = permission["options"][-1]["value"]
         bind = ["--control", f"{permission['id']}={allowed}"]
-        code, lead, said = janus("role", "bind", "zhang-yiming", "--agent", "cli-claude", "--lead", *bind)
+        code, lead, said = janus("employee", "bind", "zhang-yiming", "--agent", "cli-claude", "--lead", *bind)
         c(code == 0 and lead["agent"] == "cli-claude" and lead["lead"] and lead["session"].get(permission["id"]) == allowed
-          and not lead["unavailable"], f"janus role bind 把负责人绑到 Claude Code，权限是 {allowed}（{said[-160:] if code else lead['setupLine']}）")
-        code, recruiter, said = janus("role", "bind", "recruiter", "--agent", "cli-codex")
+          and not lead["unavailable"], f"janus employee bind 把负责人绑到 Claude Code，权限是 {allowed}（{said[-160:] if code else lead['setupLine']}）")
+        code, recruiter, said = janus("employee", "bind", "recruiter", "--agent", "cli-codex")
         c(code == 0 and recruiter["agent"] == "cli-codex", "招聘顾问绑到 Codex")
-        code, _, said = janus("role", "bind", "nobody", "--agent", "cli-codex")
+        code, _, said = janus("employee", "bind", "nobody", "--agent", "cli-codex")
         c(code == 1 and "没有数字员工「nobody」" in said, "没有的数字员工说清楚，退出码 1")
 
         # The steward's model, its key piped in; only the person consents.

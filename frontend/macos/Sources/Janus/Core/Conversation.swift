@@ -561,10 +561,10 @@ struct ProposalLine {
         let change: Bool
         var id: String { n }
     }
-    /// The `roles.proposed` event: creating or declining names it.
+    /// The `employees.proposed` event: creating or declining names it.
     let proposal: Int
     let title: String
-    let roles: [Employee]
+    let employees: [Employee]
     let state: State
     let status: String
     /// Those made from it and those changed, `(id, name)`.
@@ -574,7 +574,7 @@ struct ProposalLine {
     init(_ j: JSON) {
         proposal = j["proposal"].int ?? 0
         title = j["title"].str
-        roles = j["roles"].array.map {
+        employees = j["employees"].array.map {
             Employee(n: $0["n"].str, name: $0["name"].str, desc: $0["desc"].str, initials: $0["displayInit"].str,
                      color: $0["color"].truthy ? $0["color"].str : "#64748b", lead: $0["lead"].truthy, change: $0["change"].truthy)
         }

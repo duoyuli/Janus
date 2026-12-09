@@ -188,7 +188,7 @@ struct ConsolidationView: View {
         let info = st.session(.agent("lead"))
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
-                Avatar(initials: me.initials, color: me.color, size: 34, role: me.role)
+                Avatar(initials: me.initials, color: me.color, size: 34, employee: me.employee)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L.text("整理团队记忆")).font(.display(.title3))
                     Text(L.text("\(me.name) · \(run.runJSON["config"]["workspace"]["name"].str)")).font(.caption).foregroundStyle(.secondary)

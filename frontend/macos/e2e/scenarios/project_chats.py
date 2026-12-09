@@ -26,7 +26,7 @@ def project_chats(ctx, c):
       f"选了项目：服务端说明直接改、分支和没提交的文件数（{note['line']}）")
     code, _ = ctx.api_error("POST", "/api/chats", {"agent": agent, "project": os.path.join(project, "nowhere")})
     c(code == 400, f"不存在的文件夹不能开对话（{code}）")
-    code, _ = ctx.api_error("POST", "/api/chats", {"agent": agent, "role": t.member("m1")})
+    code, _ = ctx.api_error("POST", "/api/chats", {"agent": agent, "employee": t.member("m1")})
     c(code == 400, f"只能选一个聊天对象（{code}）")
 
     drafted = ctx.api("POST", "/api/chats/draft", {"agent": agent, "controls": {"mode": "read-only"}})["controls"]
@@ -70,14 +70,14 @@ def project_chats(ctx, c):
         c("分支" in st["newChat"]["line"], f"应用：从工作区进来时项目已选好，输入框下是它的说明（{st['newChat']['line']}）")
         ctx.app.do("chat-project ")
         # 试聊 in Settings › 数字员工: straight into a chat with the employee, in a directory of its own.
-        role = t.member("m1")
-        ctx.app.do("open settings:workers", f"try-chat {role}")
+        employee = t.member("m1")
+        ctx.app.do("open settings:employees", f"try-chat {employee}")
         tried = wait(lambda: next((r for r in ctx.api("GET", "/api/runs?kind=chat")["runs"]
-                                   if r["config"]["members"][0]["role_id"] == role and r["id"] != chat), None), "试聊开了和数字员工的对话", 30)
+                                   if r["config"]["members"][0]["employee_id"] == employee and r["id"] != chat), None), "试聊开了和数字员工的对话", 30)
         ctx.wait_open(tried["id"])
         st = ctx.app.until(lambda s: tried["id"] in s["screen"], "应用打开试聊的对话")
         c(st["settings"] is False, "应用：从设置 › 数字员工试聊，跳到对话时设置浮层关上了")
-        c(tried["config"]["chat"] == {"with": "role", "dir": "own"} and tried["project"] is None and tried["title"] != text,
+        c(tried["config"]["chat"] == {"with": "employee", "dir": "own"} and tried["project"] is None and tried["title"] != text,
           f"应用：试聊直接开了和数字员工的对话，在它自己的目录里，等用户先说（{tried['config']['chat']}）")
         ctx.api("DELETE", f"/api/runs/{tried['id']}")
 

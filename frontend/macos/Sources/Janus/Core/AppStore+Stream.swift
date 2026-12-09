@@ -43,7 +43,7 @@ extension AppStore {
                             if self.library != nil { await self.loadLibrary() }
                         case .named("connection", let c): await self.connectionChanged(c["connection"].str)
                         // A digital employee changed elsewhere (another client, the `janus` command).
-                        case .named("roles", _): await self.loadSetup()
+                        case .named("employees", _): await self.loadSetup()
                         case .named("adapters", _): if self.adapters != .null { await self.loadAdapters(quiet: true) }
                         // Another client put an inbox entry off, brought it back or ignored it.
                         case .named("inbox", _): await self.inbox.refresh(self)

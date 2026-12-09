@@ -71,7 +71,7 @@ wire_enum! {
 wire_enum! {
     /// Who a chat is with: a digital employee, or an Agent itself, with no employee's instructions.
     pub enum ChatWith {
-        Role = "role",
+        Employee = "employee",
         Agent = "agent",
     }
 }

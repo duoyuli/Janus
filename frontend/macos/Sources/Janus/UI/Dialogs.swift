@@ -56,10 +56,10 @@ func confirmDeleteRun(_ title: String) -> Bool {
 
 /// Asks before a chat goes: its record and its scratch directory, files the agent left there included.
 @MainActor
-func confirmDeleteChat(_ title: String, role: String, project: String?) -> Bool {
+func confirmDeleteChat(_ title: String, employee: String, project: String?) -> Bool {
     let name = title.isEmpty ? L.text("这个对话") : L.text("「\(title)」")
     let what = project.map { L.text("\(name)的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 \($0) 里的文件不受影响。") }
-        ?? L.text("\(name)的聊天记录、日志和专属工作目录（含\(role.isEmpty ? L.text("这名数字员工") : role)留下的文件）都会删除，找不回来；进行中的会话会停止。")
+        ?? L.text("\(name)的聊天记录、日志和专属工作目录（含\(employee.isEmpty ? L.text("这名数字员工") : employee)留下的文件）都会删除，找不回来；进行中的会话会停止。")
     return confirm(L.text("删除对话？"), what, ok: L.text("删除"))
 }
 

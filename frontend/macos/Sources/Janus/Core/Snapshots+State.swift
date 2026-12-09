@@ -58,7 +58,7 @@ extension Snapshots {
                              "shown": f.hunks.map { JSON($0.reduce(0) { $0 + $1.lines.count }) } ?? .null]
                         })]
             } ?? .null,
-            "connections": ids(store.connections), "roles": ids(store.roles.map(\.json)), "workspaces": ids(store.workspaces.map(\.json)), "runs": ids(store.runs),
+            "connections": ids(store.connections), "employees": ids(store.employees.map(\.json)), "workspaces": ids(store.workspaces.map(\.json)), "runs": ids(store.runs),
             "claudeEnvironments": .object(Dictionary(uniqueKeysWithValues: store.connections.filter {
                 store.envAuth($0["kind"].str, $0["auth"].str)
             }.map { ($0["id"].str, $0["envText"]) })),
@@ -126,13 +126,13 @@ extension Snapshots {
             // Settings › 数字员工 as listed: each group's title and its employees, in order.
             // The digital employee being edited, whether its editor offers 招聘顾问 (a new one), and
             // what it shows of leading: whether it may and the line under the switch.
-            "editingRole": store.editingRole.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0)),
-                                                    "canLead": store.roleEditorJudged?["canLead"] ?? .null,
-                                                    "leadNote": store.roleEditorJudged?["leadNote"] ?? .null] } ?? .null,
+            "editingEmployee": store.editingEmployee.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0)),
+                                                    "canLead": store.employeeEditorJudged?["canLead"] ?? .null,
+                                                    "leadNote": store.employeeEditorJudged?["leadNote"] ?? .null] } ?? .null,
             // The new-chat page and the workspace editor list them the same way.
             "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
-            "roleGroups": JSON.array(store.servedRoleGroups.map { g in
-                ["group": g["group"], "title": g["title"], "roles": g["roles"]]
+            "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
+                ["group": g["group"], "title": g["title"], "employees": g["employees"]]
             }),
             // The proposal sheet as shown: whose chat, each employee (number, name, lead, whether
             // the name is taken), the groups they are listed under and which are ticked.
@@ -140,9 +140,9 @@ extension Snapshots {
                 ["chat": JSON(p.chat), "error": p.error.map(JSON.init) ?? .null, "connection": JSON(p.connection),
                  "picked": JSON.array(p.picked.sorted().map(JSON.init)), "focus": p.focus.map(JSON.init) ?? .null,
                  "edits": .object(p.edits.mapValues(\.json)),
-                 "roles": JSON.array(p.roles.map { r -> JSON in ["n": JSON(r.n), "name": JSON(r.name), "lead": JSON(r.lead), "existing": JSON(r.existing),
+                 "employees": JSON.array(p.employees.map { r -> JSON in ["n": JSON(r.n), "name": JSON(r.name), "lead": JSON(r.lead), "existing": JSON(r.existing),
                                                                  "change": r.change.map { JSON($0.summary) } ?? .null] }),
-                 "groups": JSON.array(p.proposal.groups.map { g -> JSON in ["title": JSON(g.title), "roles": JSON.array(g.roles.map(JSON.init))] })]
+                 "groups": JSON.array(p.proposal.groups.map { g -> JSON in ["title": JSON(g.title), "employees": JSON.array(g.employees.map(JSON.init))] })]
             } ?? .null,
             // The digital employees whose own picture the app has loaded, with its size in pixels.
             "avatars": .object(AvatarImages.shared.images.mapValues { img in
@@ -240,8 +240,8 @@ extension Snapshots {
             let proposals = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
                 guard case .item(let e, _) = row, case .proposal(let p)? = r.shown.lines[e.seq] else { return nil }
                 return ["proposal": JSON(p.proposal), "title": JSON(p.title), "state": JSON(p.state.rawValue), "status": JSON(p.status),
-                        "roles": JSON.array(p.roles.map { JSON($0.name) }), "created": JSON.array(p.created.map { JSON($0.name) }),
-                        "changes": JSON.array(p.roles.filter(\.change).map { JSON($0.name) }), "updated": JSON.array(p.updated.map { JSON($0.name) })]
+                        "employees": JSON.array(p.employees.map { JSON($0.name) }), "created": JSON.array(p.created.map { JSON($0.name) }),
+                        "changes": JSON.array(p.employees.filter(\.change).map { JSON($0.name) }), "updated": JSON.array(p.updated.map { JSON($0.name) })]
             })
             // The artifacts drawn in the lead's conversation, as their cards read.
             let artifacts = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in

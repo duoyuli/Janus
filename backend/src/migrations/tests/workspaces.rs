@@ -39,11 +39,13 @@ fn workspace_members_slots_become_clones() {
         let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&c).unwrap()
     };
-    // Since version 85 the shared context is `sharedContext`.
+    // Since version 85 the shared context is `sharedContext`, and since 86 a member names its
+    // `employee`.
     let upgraded = |id: &str| {
         let mut ws = workspace(id, "clones");
         let text = ws.as_object_mut().unwrap().remove("brief").unwrap();
         ws["sharedContext"] = text;
+        ws["members"] = json!([{ "employee": "pm" }, { "employee": "dev", "clones": 3 }]);
         ws
     };
     for id in ["old", "new"] {
@@ -66,21 +68,22 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     let path = temp_path("workspace-shared-context");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
-    let workspace = |id: &str, key: &str| {
-        let mut ws = json!({ "id": id, "name": id, "path": "/tmp/w", "lead": "pm", "members": [{ "role": "pm" }] });
+    // A member names its `role` before version 86, its `employee` after.
+    let workspace = |id: &str, key: &str, member: &str| {
+        let mut ws = json!({ "id": id, "name": id, "path": "/tmp/w", "lead": "pm", "members": [{ member: "pm" }] });
         ws[key] = json!("用 pnpm");
         ws
     };
     for (id, key) in [("old", "brief"), ("new", "sharedContext")] {
         conn.execute(
             "INSERT INTO configs (kind, id, data, updated_at) VALUES ('workspace', ?1, ?2, 0)",
-            params![id, workspace(id, key).to_string()],
+            params![id, workspace(id, key, "role").to_string()],
         )
         .unwrap();
     }
     let runs = [
-        ("old", json!({ "members": [], "workspace": workspace("old", "brief") })),
-        ("new", json!({ "members": [], "workspace": workspace("new", "sharedContext") })),
+        ("old", json!({ "members": [], "workspace": workspace("old", "brief", "role") })),
+        ("new", json!({ "members": [], "workspace": workspace("new", "sharedContext", "role") })),
         ("named", json!({ "members": [], "workspace": "e2e" })),
     ];
     for (id, config) in &runs {
@@ -113,8 +116,8 @@ fn a_workspaces_brief_becomes_its_shared_context() {
         serde_json::from_str(&c).unwrap()
     };
     for id in ["old", "new"] {
-        assert_eq!(config(&conn, "workspace", id), workspace(id, "sharedContext"), "workspace {id}");
-        assert_eq!(run(&conn, id)["workspace"], workspace(id, "sharedContext"), "run {id}");
+        assert_eq!(config(&conn, "workspace", id), workspace(id, "sharedContext", "employee"), "workspace {id}");
+        assert_eq!(run(&conn, id)["workspace"], workspace(id, "sharedContext", "employee"), "run {id}");
     }
     assert_eq!(run(&conn, "named"), runs[2].1, "a workspace kept by name has no shared context to rename");
     let data: Vec<Value> = conn

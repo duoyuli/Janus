@@ -2,7 +2,7 @@
 //! translate between HTTP and `App`: they read the request, call one `App` method and shape its
 //! answer. Every failure is an `ApiError`, a status with a message meant to be shown as it is.
 //!
-//! The routes are grouped by what they serve: `setup` (agents, roles, workspaces, adapters),
+//! The routes are grouped by what they serve: `setup` (agents, employees, workspaces, adapters),
 //! `library`, `runs` (runs, chats, usage, files) and `streams` (event streams and MCP).
 
 use crate::lang::Lang;
@@ -381,7 +381,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/library/sources/{id}/update", post(library::update_source))
         .route("/api/agent-id", get(setup::suggest_id))
         .route("/api/agent-env/template", post(setup::env_template))
-        .route("/api/roles/draft", post(setup::role_draft))
+        .route("/api/employees/draft", post(setup::employee_draft))
         .route(
             "/api/host-env",
             get(setup::host_env).put(setup::save_host_env).route_layer(from_fn_with_state("本机环境", app_only)),
@@ -393,18 +393,18 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
         .route("/api/setup/{kind}", post(setup::save))
         .route("/api/setup/{kind}/{id}", delete(setup::remove))
-        .route("/api/roles/{id}/seed", post(setup::seed_choice))
-        .route("/api/roles/{id}/file", get(setup::role_file))
-        .route("/api/role-groups/rename", post(setup::rename_role_group))
-        .route("/api/role-groups/bind", post(setup::bind_role_group))
+        .route("/api/employees/{id}/seed", post(setup::seed_choice))
+        .route("/api/employees/{id}/file", get(setup::employee_file))
+        .route("/api/employee-groups/rename", post(setup::rename_employee_group))
+        .route("/api/employee-groups/bind", post(setup::bind_employee_group))
         .route("/api/connections/{id}/test", post(setup::test_connection))
         .route("/api/connections/{id}/env", get(setup::connection_env))
         .route(
-            "/api/roles/{id}/avatar",
-            get(setup::role_avatar).put(setup::set_role_avatar).delete(setup::remove_role_avatar),
+            "/api/employees/{id}/avatar",
+            get(setup::employee_avatar).put(setup::set_employee_avatar).delete(setup::remove_employee_avatar),
         )
         .route("/api/connections/{id}/login", post(setup::login_connection))
-        .route("/api/stats/roles", get(setup::role_stats))
+        .route("/api/stats/employees", get(setup::employee_stats))
         .route("/api/usage/receipt", get(runs::usage_receipt))
         .route("/api/prices/sync", post(runs::sync_prices))
         .route("/api/runs", get(runs::list).post(runs::create))

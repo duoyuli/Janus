@@ -12,7 +12,7 @@ fn parked(evs: &[Event], why: &str) -> bool {
 }
 
 async fn chat(h: &Harness, text: &str) -> String {
-    let id = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     act(h, &id, json!({ "type": "message", "agent": "lead", "text": text }));
     wait_until(&h.app, &id, "the reply", |e| replied(e, text)).await;
     id
@@ -101,7 +101,7 @@ async fn a_busy_chat_stays_open_over_the_limit() {
     let h = harness_with("seats-busy", &[("lead", false), ("m1", true)], json!({}), |c| {
         c.max_open_chats = 1;
     });
-    let busy = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let busy = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     act(&h, &busy, json!({ "type": "message", "agent": "lead", "text": "[slow] 想一想" }));
     wait_until(&h.app, &busy, "the slow turn under way", |e| e.iter().any(|x| x.kind.as_str() == "message.routed"))
         .await;

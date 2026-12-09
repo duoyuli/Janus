@@ -132,7 +132,7 @@ impl Kind {
 }
 
 /// The kind of agent that runs on `base`.
-// @project-doc docs/domains/20261031-agents_and_roles.md#providers
+// @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub(crate) fn kind_of(base: Runtime) -> Kind {
     let api_key = || Field::new(FieldKey::ApiKey, "API Key", FieldType::Secret).required().placeholder("sk-...");
     match base {
@@ -241,7 +241,7 @@ pub(crate) fn kind_of(base: Runtime) -> Kind {
 }
 
 /// Provider types for the "New provider" dialog: Codex, Claude Code and Pi.
-// @project-doc docs/domains/20261031-agents_and_roles.md#providers
+// @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub fn kinds() -> Value {
     Value::Array(Runtime::ALL.iter().map(|base| kind_of(*base).to_json()).collect())
 }

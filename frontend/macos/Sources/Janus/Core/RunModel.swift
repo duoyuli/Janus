@@ -574,7 +574,7 @@ final class RunModel {
     struct Who {
         let id, name, initials, color, runtime, model: String; let lead: Bool; let m: JSON
         /// The digital employee it was made from, whose picture it shows; none for the person and Janus.
-        var role = ""
+        var employee = ""
         /// How it runs: the agent, the model, the effort and the permission mode, as the view
         /// words it (`MemberLine.setup`); empty for the person and Janus.
         var setup = ""
@@ -593,15 +593,15 @@ final class RunModel {
             return Who(id: id, name: id, initials: "?", color: "#94a3b8", runtime: "", model: "", lead: false, m: .null)
         }
         let name = m["name"].str
-        // A chat's one member holds the main session but leads nobody: it looks like its role.
+        // A chat's one member holds the main session but leads nobody: it looks like its employee.
         let lead = m["lead"].truthy && !isChat
         let line = state.members.first { $0.id == id }
-        // A role without a color of its own is slate; the lead's is the one colored tile.
+        // An employee without a color of its own is slate; the lead's is the one colored tile.
         let own = m["color"].str
         let color = Avatar.neutral.contains(own.lowercased()) ? (lead ? Avatar.lead : Avatar.slate) : own
         let rt = m["connection_name"].str
         return Who(id: id, name: name, initials: line?.initials ?? "", color: color, runtime: rt, model: m["model"].str, lead: lead, m: m,
-                   role: m["role_id"].str, setup: line?.setup ?? "")
+                   employee: m["employee_id"].str, setup: line?.setup ?? "")
     }
 }
 

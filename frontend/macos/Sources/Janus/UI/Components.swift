@@ -151,18 +151,18 @@ struct Avatar: View {
     let color: String
     var size: CGFloat = 22
     /// The digital employee shown: its own picture replaces the initials when it has one.
-    var role = ""
+    var employee = ""
     /// A picture to show instead, such as one chosen in the editor and not saved yet.
     var picture: NSImage?
 
-    /// The slate a role gets when it has no color of its own.
+    /// The slate an employee gets when it has no color of its own.
     static let neutral: Set<String> = ["", "#64748b", "#94a3b8"]
     static let slate = "#5b6675"
-    /// The lead's tile when its role has no color: the one colored member of a team.
+    /// The lead's tile when its employee has no color: the one colored member of a team.
     static let lead = "#0b6bcb"
 
     var body: some View {
-        if let picture = picture ?? AvatarImages.shared.image(role) {
+        if let picture = picture ?? AvatarImages.shared.image(employee) {
             Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.3))

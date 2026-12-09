@@ -102,7 +102,7 @@ struct TaskList: View {
                     }
                     HStack(spacing: 6) {
                         HStack(spacing: 6) {
-                            Avatar(initials: w.initials, color: w.color, size: 14, role: w.role)
+                            Avatar(initials: w.initials, color: w.color, size: 14, employee: w.employee)
                             Text(w.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .padding(.vertical, 3).padding(.trailing, 6)
@@ -227,7 +227,7 @@ struct TopicView: View {
                     let (label, tone) = t.pill
                     HStack(spacing: 6) {
                         HStack(spacing: 6) {
-                            Avatar(initials: w.initials, color: w.color, size: 16, role: w.role)
+                            Avatar(initials: w.initials, color: w.color, size: 16, employee: w.employee)
                             Text(w.name).font(.caption).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 3).padding(.trailing, 6)
@@ -261,7 +261,7 @@ struct TopicView: View {
         let structure = st.page.tasks[t.id]?.structure ?? ""
         return Card(padding: 10, spacing: 6) {
             HStack(spacing: 6) {
-                Avatar(initials: lead.initials, color: lead.color, size: 16, role: lead.role)
+                Avatar(initials: lead.initials, color: lead.color, size: 16, employee: lead.employee)
                 Text(verbatim: L.text("\(lead.name) 派的活")).font(.caption.weight(.semibold))
             }
             if !t.desc.isEmpty { MarkdownText(text: t.desc) }

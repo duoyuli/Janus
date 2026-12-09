@@ -5,17 +5,17 @@
 
 use super::*;
 
-/// `role` runs on a Pi connection with the scripted agent behind it.
-fn on_pi(h: &Harness, role: &str) {
+/// `employee` runs on a Pi connection with the scripted agent behind it.
+fn on_pi(h: &Harness, employee: &str) {
     let pi = crate::agents::test_connection(
         "pi",
         "pi",
         json!({ "name": "Pi", "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),
     );
     h.app.db.put_config(ConfigKind::Connection, "pi", &pi, now_ms()).unwrap();
-    let mut r = h.app.db.get_config(ConfigKind::Role, role).unwrap().unwrap();
+    let mut r = h.app.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
     r["connection"] = json!("pi");
-    h.app.db.put_config(ConfigKind::Role, role, &r, now_ms()).unwrap();
+    h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
 /// Nothing the person sees carries the adapter's startup banner.

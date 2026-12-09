@@ -172,7 +172,7 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
 /// Saving the shared context on its own keeps the workspace's team, lead, name and folder.
 @MainActor @Test func savingTheSharedContextKeepsTheTeam() {
     let ws: JSON = ["id": "w", "name": "商城", "path": "/tmp/shop", "lead": "pmo", "sharedContext": "旧的",
-                    "members": [["role": "pmo"], ["role": "generalist", "clones": 3]]]
+                    "members": [["employee": "pmo"], ["employee": "generalist", "clones": 3]]]
     let body = SharedContextEditor.body(ws, sharedContext: "新的")
     #expect(body["sharedContext"] == "新的")
     for k in ["id", "name", "path", "lead", "members"] { #expect(body[k] == ws[k], "\(k)") }

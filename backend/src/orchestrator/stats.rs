@@ -1,29 +1,29 @@
-//! How each role's tasks went in recent runs, for choosing its agent and model or rewriting its
+//! How each employee's tasks went in recent runs, for choosing its agent and model or rewriting its
 //! instructions.
 
 use super::*;
 
 impl App {
-    /// How each role's tasks went in recent runs (the ones `runs()` lists): how many finished,
+    /// How each employee's tasks went in recent runs (the ones `runs()` lists): how many finished,
     /// passed on their first attempt, failed verification, and how long a success took. The
-    /// numbers behind choosing a role's agent and model, or rewriting its instructions.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#role_stats
-    pub fn role_stats(&self) -> Result<Value> {
-        let mut out: HashMap<String, RoleStat> = HashMap::new();
+    /// numbers behind choosing an employee's agent and model, or rewriting its instructions.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_stats
+    pub fn employee_stats(&self) -> Result<Value> {
+        let mut out: HashMap<String, EmployeeStat> = HashMap::new();
         let runs = self.db.runs(RunKind::Goal)?;
         for r in &runs {
             let run_id = r.id.as_str();
-            let role_of: HashMap<String, String> = r.config["members"]
+            let employee_of: HashMap<String, String> = r.config["members"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter(|m| m["lead"] != true)
-                .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["role_id"].as_str()?.to_string())))
+                .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["employee_id"].as_str()?.to_string())))
                 .collect();
             let events = self.db.events_of_kinds(run_id, OUTCOME_EVENTS)?;
             for stat in task_outcomes(&events).into_values() {
-                let Some(role) = stat.agent.as_ref().and_then(|a| role_of.get(a)) else { continue };
-                let s = out.entry(role.clone()).or_default();
+                let Some(employee) = stat.agent.as_ref().and_then(|a| employee_of.get(a)) else { continue };
+                let s = out.entry(employee.clone()).or_default();
                 match stat.outcome {
                     Some(true) => {
                         s.succeeded += 1;
@@ -42,7 +42,7 @@ impl App {
                 }
             }
         }
-        let roles: serde_json::Map<String, Value> = out
+        let employees: serde_json::Map<String, Value> = out
             .into_iter()
             .map(|(k, s)| {
                 let done = s.succeeded + s.failed;
@@ -53,12 +53,12 @@ impl App {
                 }))
             })
             .collect();
-        Ok(json!({ "runs": runs.len(), "roles": roles }))
+        Ok(json!({ "runs": runs.len(), "employees": employees }))
     }
 }
 
 #[derive(Default)]
-pub(super) struct RoleStat {
+pub(super) struct EmployeeStat {
     succeeded: i64,
     failed: i64,
     first_pass: i64,

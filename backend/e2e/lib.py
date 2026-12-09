@@ -499,10 +499,10 @@ class Ctx:
         """Run `run_id`, made elsewhere (a Loop's, a consolidation's), seen through the API."""
         return RunH(self, run_id)
 
-    def open_chat(self, role, opened=True, what="会话打开后等用户先说"):
-        """A new conversation with `role`, as a click on it opens one; with `opened`, once its
+    def open_chat(self, employee, opened=True, what="会话打开后等用户先说"):
+        """A new conversation with `employee`, as a click on it opens one; with `opened`, once its
         session is open and waits for the person to speak first."""
-        chat = self.run(self.api("POST", "/api/chats", {"role": role})["id"])
+        chat = self.run(self.api("POST", "/api/chats", {"employee": employee})["id"])
         if opened:
             self.wait_open(chat.id, what)
         return chat
@@ -514,7 +514,7 @@ class Ctx:
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude"):
         """A workspace with a lead on a stand-in `lead` adapter (codex or claude) and collaborators
         on the stand-in `member_kind` adapter (Claude Code unless told), all the scripted agent
-        sharing one FAKE_DIR. Role ids are `<name>-<member>`."""
+        sharing one FAKE_DIR. Employee ids are `<name>-<member>`."""
         fake = Fake(self.path(name, "fake"), script)
         for f in fake_files:
             fake.touch(f)
@@ -529,26 +529,26 @@ class Ctx:
                                                                "name": f"{name} {suffix}", **auth})
         lead_conn = connection(lead, lead)
         member_conn = connection("fake", member_kind)
-        lead_role = self.api("POST", "/api/setup/roles", {
+        lead_employee = self.api("POST", "/api/setup/employees", {
             "id": f"{name}-lead", "name": f"{name} 负责人", "desc": "负责人", "connection": lead_conn["id"], "lead": True})
-        roles = {}
+        employees = {}
         for m in members:
-            roles[m] = self.api("POST", "/api/setup/roles", {
+            employees[m] = self.api("POST", "/api/setup/employees", {
                 "id": f"{name}-{m}", "name": f"{name} {m}", "desc": f"{m} 的职责", "connection": member_conn["id"]})["id"]
         ws = self.api("POST", "/api/setup/workspaces", {
-            "id": name, "name": name, "path": repo, "lead": lead_role["id"], "sharedContext": shared_context,
-            "members": [{"role": lead_role["id"]}] + [{"role": r} for r in roles.values()]})
-        return Team(self, name, fake, repo, ws, roles, lead_conn, member_conn)
+            "id": name, "name": name, "path": repo, "lead": lead_employee["id"], "sharedContext": shared_context,
+            "members": [{"employee": lead_employee["id"]}] + [{"employee": r} for r in employees.values()]})
+        return Team(self, name, fake, repo, ws, employees, lead_conn, member_conn)
 
 
 class Team:
-    def __init__(self, ctx, name, fake, repo, ws, roles, lead_conn, member_conn):
+    def __init__(self, ctx, name, fake, repo, ws, employees, lead_conn, member_conn):
         self.ctx, self.name, self.fake, self.repo, self.ws = ctx, name, fake, repo, ws
-        self.roles, self.lead_conn, self.member_conn = roles, lead_conn, member_conn
+        self.employees, self.lead_conn, self.member_conn = employees, lead_conn, member_conn
 
     def member(self, m):
         """The member id (and orchestration assignee) of collaborator `m`."""
-        return self.roles[m]
+        return self.employees[m]
 
     def run(self, goal, **extra):
         r = self.ctx.api("POST", "/api/runs", dict({"goal": goal, "workspace": self.ws["id"]}, **extra))

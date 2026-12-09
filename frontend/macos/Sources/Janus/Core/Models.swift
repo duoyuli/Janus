@@ -4,8 +4,8 @@ import Foundation
 // name here instead of by key, so a renamed field is a compile error, not an empty string. The
 // editors work on a JSON draft (`json`) and send it back as the server reads it.
 
-/// A digital employee (`backend/src/agents/roles.rs`, `Role`).
-struct Role: Hashable, Identifiable {
+/// A digital employee (`backend/src/agents/employees.rs`, `Employee`).
+struct Employee: Hashable, Identifiable {
     let id: String
     let name: String
     /// What it is responsible for.
@@ -25,7 +25,7 @@ struct Role: Hashable, Identifiable {
     let initials: String
     /// The hash of its picture; empty shows the initials.
     let avatar: String
-    /// Whether it is one of Janus's default roles.
+    /// Whether it is one of Janus's default employees.
     let isDefault: Bool
     /// The record as the server sent it, the editor's starting draft.
     let json: JSON
@@ -59,15 +59,15 @@ struct Role: Hashable, Identifiable {
 
 /// A workspace: a folder, its shared context and its team (`backend/src/agents/workspaces.rs`).
 struct Workspace: Hashable, Identifiable {
-    /// A role in the team.
+    /// An employee in the team.
     struct Member: Hashable {
-        let role: String
+        let employee: String
     }
 
     let id: String
     let name: String
     let path: String
-    /// The role that leads its runs.
+    /// The employee that leads its runs.
     let lead: String
     let members: [Member]
     /// The shared context every session of it reads.
@@ -85,7 +85,7 @@ struct Workspace: Hashable, Identifiable {
         name = j["name"].str
         path = j["path"].str
         lead = j["lead"].str
-        members = j["members"].array.map { Member(role: $0["role"].str) }
+        members = j["members"].array.map { Member(employee: $0["employee"].str) }
         sharedContext = j["sharedContext"].str
     }
 }

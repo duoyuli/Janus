@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The resource library (Settings › 资源库), a tab each for skills and MCP servers. Everything in it
-/// is for every digital worker, reached only through the tab's router, which the top of the tab
+/// is for every digital employee, reached only through the tab's router, which the top of the tab
 /// explains with a short animation: the Skill router (one `janus-skills` that lists them all) and
 /// the MCP router (`janus-tools`, which reaches every server on demand). Skills come from GitHub
 /// links (dragged or pasted), folders or the editor, and are listed in folding groups by where they

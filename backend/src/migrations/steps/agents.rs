@@ -103,7 +103,7 @@ fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, secrets: &mut 
 /// person had not set or unset them), its endpoint choice dropped, and left to be checked again.
 /// Its key stays where the preset kept it, outside the database, so the person enters it once more
 /// as the API key.
-// @project-doc docs/domains/20261031-agents_and_roles.md#providers
+// @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
     let rows: Vec<(String, String)> = {
         let mut stmt = tx.prepare("SELECT id, data FROM configs WHERE kind = ?1")?;
@@ -277,7 +277,7 @@ const PI_VENDORS: &[(&str, &str, &str)] = &[
 /// OpenAI, gets that provider's endpoint and format, the key moved to the custom API's. Any other
 /// agent gets the most common format and keeps its variables, which Pi still reads; its check asks
 /// for the Base URL. Each is checked again.
-// @project-doc docs/domains/20261031-agents_and_roles.md#providers
+// @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     super::super::try_edit_configs(tx, "connection", |id, c| {
         if c.get("kind").and_then(Value::as_str) != Some("pi")

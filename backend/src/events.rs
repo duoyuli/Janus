@@ -119,9 +119,9 @@ wire_enum! {
         InputAnswered = "input.answered",
         DecisionWithdrawn = "decision.withdrawn",
         // Digital employees a chat proposes (`propose_employees`) and what the person did with them
-        RolesProposed = "roles.proposed",
-        RolesCreated = "roles.created",
-        RolesDeclined = "roles.declined",
+        EmployeesProposed = "employees.proposed",
+        EmployeesCreated = "employees.created",
+        EmployeesDeclined = "employees.declined",
         // Pages an agent published for the person (`publish_artifact`)
         ArtifactPublished = "artifact.published",
     }

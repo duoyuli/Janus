@@ -526,7 +526,7 @@ Agent 一侧：
   - 协作者已经有自己的会话卡片，不改。
   - 适配器在 v1 下是否真的发 `subagent_update`，未确认，先用替身 Agent 验证。
 - **U20 回到某条消息重来**：`claude-agent-acp` 的 `sessionRewind`、标准草案的 `session/fork` 成熟后，评估「从这条消息重新开始」。这和副本里已经改了的文件怎样回退有关，要先写 ADR。
-- **U21 登录状态**：升级 schema 到 1.23 以后，设置 › Agent 用 `auth/status` 在建会话之前显示登录状态和账号；没登录时就地给出登录方式。这会改变「检查」的流程，先读 [Agent 配置检查](../domains/20261031-agents_and_roles.md)。
+- **U21 登录状态**：升级 schema 到 1.23 以后，设置 › Agent 用 `auth/status` 在建会话之前显示登录状态和账号；没登录时就地给出登录方式。这会改变「检查」的流程，先读 [Agent 配置检查](../domains/20261031-agents_and_employees.md)。
 - **U22 斜杠命令发送前校验**：以 `/` 开头但不是 Agent 的命令，也不是 Skill 时，输入框下方提示「没有这个命令，想发普通消息就在 / 前加空格」。和 [U25–U27](#p_slash) 一起做：Janus 的命令和缓存的命令都算已知命令；会话没起来、也没有缓存时不校验。
 - **U23 为 ACP v2 做准备**：
   - 工具调用状态预留 `paused`、`cancelled`。

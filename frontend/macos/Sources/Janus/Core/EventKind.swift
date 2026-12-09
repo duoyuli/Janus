@@ -104,9 +104,9 @@ enum EventKind: String {
     case inputRequested = "input.requested"
     case inputAnswered = "input.answered"
     case decisionWithdrawn = "decision.withdrawn"
-    case rolesProposed = "roles.proposed"
-    case rolesCreated = "roles.created"
-    case rolesDeclined = "roles.declined"
+    case employeesProposed = "employees.proposed"
+    case employeesCreated = "employees.created"
+    case employeesDeclined = "employees.declined"
     /// A kind this build does not know.
     case unknown
 

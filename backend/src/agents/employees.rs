@@ -1,13 +1,13 @@
-//! Roles: saving and deleting them, the library items they use, and the default roles a first
-//! start creates.
+//! Digital employees: saving and deleting them, the library items they use, and the default
+//! employees a first start creates.
 
 use super::*;
 use crate::db::Setting;
 use serde::{Deserialize, Serialize};
 
-/// A digital employee, as stored (`configs` kind `role`).
+/// A digital employee, as stored (`configs` kind `employee`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct Role {
+pub struct Employee {
     pub id: String,
     pub name: String,
     /// What it is responsible for, shown to the lead.
@@ -26,41 +26,41 @@ pub struct Role {
     /// Whether it may lead a workspace.
     pub lead: bool,
     /// Whether, in a chat, it may propose new digital employees for the person to create
-    /// (`propose_employees`). Only the person turns it on, in the editor: a role file never does.
+    /// (`propose_employees`). Only the person turns it on, in the editor: an employee file never does.
     pub hires: bool,
     pub color: String,
     pub init: String,
-    /// The hash of its picture (`data/roles/<id>/avatar.png`); empty shows the initials.
+    /// The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
     pub avatar: String,
-    /// The default it came from and the text it was given, for a default role.
+    /// The default it came from and the text it was given, for a default employee.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<SeedMark>,
 }
 
-impl Setting for Role {
-    const KIND: ConfigKind = ConfigKind::Role;
+impl Setting for Employee {
+    const KIND: ConfigKind = ConfigKind::Employee;
     fn id(&self) -> &str {
         &self.id
     }
 }
 
-/// Which default a role came from, and the hashes of the text and picture it was given, so a
+/// Which default an employee came from, and the hashes of the text and picture it was given, so a
 /// later build can tell what the person changed (`sync_seeds`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct SeedMark {
     pub id: String,
     pub desc: String,
     pub prompt: String,
-    /// Default roles have shipped pictures since data version 16; one given none has no hash.
+    /// Default employees have shipped pictures since data version 16; one given none has no hash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
 }
 
-/// A role as the editor sends it (`POST /api/setup/roles`): what the person sets. Where a default
-/// role came from and its picture are Janus's records, not something the editor sends.
+/// An employee as the editor sends it (`POST /api/setup/employees`): what the person sets. Where a default
+/// employee came from and its picture are Janus's records, not something the editor sends.
 #[derive(Deserialize, Default)]
 #[serde(default)]
-pub struct RoleInput {
+pub struct EmployeeInput {
     pub id: String,
     pub name: String,
     pub desc: String,
@@ -76,10 +76,10 @@ pub struct RoleInput {
     pub init: String,
 }
 
-impl From<&Role> for RoleInput {
-    /// The role as its editor would send it back unchanged.
-    fn from(r: &Role) -> RoleInput {
-        RoleInput {
+impl From<&Employee> for EmployeeInput {
+    /// The employee as its editor would send it back unchanged.
+    fn from(r: &Employee) -> EmployeeInput {
+        EmployeeInput {
             id: r.id.clone(),
             name: r.name.clone(),
             desc: r.desc.clone(),
@@ -97,7 +97,7 @@ impl From<&Role> for RoleInput {
     }
 }
 
-/// The texts of a default role that follow the build's defaults until the person edits them.
+/// The texts of a default employee that follow the build's defaults until the person edits them.
 #[derive(Clone, Copy)]
 enum SeedText {
     Desc,
@@ -119,7 +119,7 @@ impl SeedText {
         SeedText::ALL.into_iter().find(|f| f.name() == name)
     }
 
-    fn of(self, f: &RoleFile) -> &str {
+    fn of(self, f: &EmployeeFile) -> &str {
         match self {
             SeedText::Desc => &f.desc,
             SeedText::Prompt => &f.prompt,
@@ -133,14 +133,14 @@ impl SeedText {
         }
     }
 
-    fn role(self, r: &Role) -> &str {
+    fn employee(self, r: &Employee) -> &str {
         match self {
             SeedText::Desc => &r.desc,
             SeedText::Prompt => &r.prompt,
         }
     }
 
-    fn in_role(self, r: &mut Role) -> &mut String {
+    fn in_employee(self, r: &mut Employee) -> &mut String {
         match self {
             SeedText::Desc => &mut r.desc,
             SeedText::Prompt => &mut r.prompt,
@@ -155,10 +155,10 @@ impl SeedText {
     }
 }
 
-impl From<&RoleFile> for RoleInput {
-    /// A role file as the editor would send it, with no agent bound yet.
-    fn from(f: &RoleFile) -> RoleInput {
-        RoleInput {
+impl From<&EmployeeFile> for EmployeeInput {
+    /// An employee file as the editor would send it, with no agent bound yet.
+    fn from(f: &EmployeeFile) -> EmployeeInput {
+        EmployeeInput {
             id: f.id.clone(),
             name: f.name.clone(),
             desc: f.desc.clone(),
@@ -173,11 +173,11 @@ impl From<&RoleFile> for RoleInput {
 }
 
 impl App {
-    /// Roles as the app sees them: a default role the person edited also carries `seedUpdates`,
+    /// Employees as the app sees them: a default employee the person edited also carries `seedUpdates`,
     /// the newer default text of the edited fields.
-    pub fn roles(&self) -> Result<Vec<Value>> {
+    pub fn employees(&self) -> Result<Vec<Value>> {
         let mut out = vec![];
-        for r in self.db.list::<Role>()? {
+        for r in self.db.list::<Employee>()? {
             let updates = seed_updates(&r);
             let mut v = serde_json::to_value(&r)?;
             if !updates.is_empty() {
@@ -188,20 +188,20 @@ impl App {
         Ok(out)
     }
 
-    /// Write a role's record and tell the app it changed: the `janus` command saves roles too,
+    /// Write an employee's record and tell the app it changed: the `janus` command saves employees too,
     /// and the app shows each one's agent and model from what it last read.
-    pub(super) fn put_role(&self, role: &Role) -> Result<()> {
-        self.db.put(role, now_ms())?;
-        let _ = self.changes.send(crate::orchestrator::Change::Roles);
+    pub(super) fn put_employee(&self, employee: &Employee) -> Result<()> {
+        self.db.put(employee, now_ms())?;
+        let _ = self.changes.send(crate::orchestrator::Change::Employees);
         Ok(())
     }
 
-    /// The role `id`.
-    pub fn role(&self, id: &str) -> Result<Role> {
-        self.db.get::<Role>(id)?.ok_or_else(|| anyhow!("数字员工 {id} 不存在"))
+    /// The employee `id`.
+    pub fn employee(&self, id: &str) -> Result<Employee> {
+        self.db.get::<Employee>(id)?.ok_or_else(|| anyhow!("数字员工 {id} 不存在"))
     }
 
-    pub fn save_role(&self, input: &RoleInput) -> Result<Role> {
+    pub fn save_employee(&self, input: &EmployeeInput) -> Result<Employee> {
         let name = input.name.trim();
         if name.is_empty() {
             bail!("数字员工需要一个名字");
@@ -216,21 +216,21 @@ impl App {
         if input.lead {
             self.check_lead_runtime(name, &input.connection)?;
         }
-        // The session controls this role chose, checked against what its agent declares.
+        // The session controls this employee chose, checked against what its agent declares.
         let session = match input.connection.as_str() {
             "" => json!({}),
-            c => role_session(&input.session, self.connection(c)?.controls()),
+            c => employee_session(&input.session, self.connection(c)?.controls()),
         };
         let init = match input.init.as_str() {
             "" => name.chars().filter(|c| !c.is_whitespace()).take(2).collect::<String>().to_uppercase(),
             i => i.to_string(),
         };
-        let prev = self.db.get::<Role>(&id)?;
-        let role = Role {
+        let prev = self.db.get::<Employee>(&id)?;
+        let employee = Employee {
             id: id.clone(),
             name: name.to_string(),
             desc: input.desc.clone(),
-            group: super::role_files::group_name(&input.group)?,
+            group: super::employee_files::group_name(&input.group)?,
             prompt: input.prompt.trim().to_string(),
             connection: input.connection.clone(),
             model: input.model.clone(),
@@ -240,17 +240,17 @@ impl App {
             hires: input.hires,
             color: if input.color.is_empty() { "#64748b".into() } else { input.color.clone() },
             init,
-            // The picture changes through `set_role_avatar`.
+            // The picture changes through `set_employee_avatar`.
             avatar: prev.as_ref().map(|p| p.avatar.clone()).unwrap_or_default(),
             seed: prev.and_then(|p| p.seed),
         };
-        self.put_role(&role)?;
-        Ok(role)
+        self.put_employee(&employee)?;
+        Ok(employee)
     }
 
     /// A digital employee may lead only on an Agent that runs `/goal` (`Runtime::can_lead`); one
     /// bound to nothing yet is checked once it is bound.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#lead_capable
+    // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub(crate) fn check_lead_runtime(&self, name: &str, connection: &str) -> Result<()> {
         if connection.is_empty() {
             return Ok(());
@@ -262,16 +262,16 @@ impl App {
         Ok(())
     }
 
-    pub fn delete_role(&self, id: &str) -> Result<()> {
-        if let Some(ws) = self.workspaces()?.into_iter().find(|w| w.members.iter().any(|m| m.role == id)) {
-            bail!("工作区「{}」正在使用这个角色，请先移除", ws.name);
+    pub fn delete_employee(&self, id: &str) -> Result<()> {
+        if let Some(ws) = self.workspaces()?.into_iter().find(|w| w.members.iter().any(|m| m.employee == id)) {
+            bail!("工作区「{}」正在使用这名数字员工，请先移除", ws.name);
         }
         check_id(id)?;
-        self.db.delete_config(ConfigKind::Role, id)?;
-        for path in self.cfg.layout.role_paths(id) {
+        self.db.delete_config(ConfigKind::Employee, id)?;
+        for path in self.cfg.layout.employee_paths(id) {
             crate::layout::remove(&path);
         }
-        let _ = self.changes.send(crate::orchestrator::Change::Roles);
+        let _ = self.changes.send(crate::orchestrator::Change::Employees);
         Ok(())
     }
 
@@ -280,12 +280,12 @@ impl App {
     /// scaled down here, so every client sends the file as it is; or take it back to its initials
     /// (`None`). The record keeps the picture's hash, so a client knows there is one and when it
     /// changed.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#avatars
-    pub fn set_role_avatar(&self, id: &str, image: Option<&str>) -> Result<Role> {
+    // @project-doc docs/domains/20261031-agents_and_employees.md#avatars
+    pub fn set_employee_avatar(&self, id: &str, image: Option<&str>) -> Result<Employee> {
         use base64::Engine;
         check_id(id)?;
-        let mut role = self.role(id)?;
-        let file = self.cfg.layout.role_avatar(id);
+        let mut employee = self.employee(id)?;
+        let file = self.cfg.layout.employee_avatar(id);
         match image {
             Some(data) => {
                 let data = data.split_once(";base64,").map_or(data, |(_, d)| d).trim();
@@ -295,23 +295,23 @@ impl App {
                 }
                 let bytes = square_png(&bytes)?;
                 crate::util::write_whole(&file, &bytes)?;
-                role.avatar = avatar_hash(&bytes);
-                self.put_role(&role)?;
-                Ok(role)
+                employee.avatar = avatar_hash(&bytes);
+                self.put_employee(&employee)?;
+                Ok(employee)
             }
             None => {
                 crate::layout::remove(&file);
-                role.avatar = String::new();
-                self.put_role(&role)?;
-                Ok(role)
+                employee.avatar = String::new();
+                self.put_employee(&employee)?;
+                Ok(employee)
             }
         }
     }
 
     /// The digital employee's picture, if it has one.
-    pub fn role_avatar(&self, id: &str) -> Result<Option<Vec<u8>>> {
+    pub fn employee_avatar(&self, id: &str) -> Result<Option<Vec<u8>>> {
         check_id(id)?;
-        match std::fs::read(self.cfg.layout.role_avatar(id)) {
+        match std::fs::read(self.cfg.layout.employee_avatar(id)) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
@@ -345,109 +345,110 @@ impl App {
         Ok(())
     }
 
-    /// The default roles. A first start creates them, each remembering in `seed` which default
-    /// it came from and the hash of the text it was given. On later starts a role's `desc` or
+    /// The default employees. A first start creates them, each remembering in `seed` which default
+    /// it came from and the hash of the text it was given. On later starts an employee's `desc` or
     /// `prompt` the person never edited moves to the text this build ships; an edited one stays as
-    /// it is, and the app offers the new text (`seed_updates`). A default role the person deleted
+    /// it is, and the app offers the new text (`seed_updates`). A default employee the person deleted
     /// stays deleted.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#product_launch_roles
+    // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
     pub fn sync_seeds(&self) -> Result<()> {
         if self.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
             for r in SEEDS.iter() {
-                let mut role = self.save_role(&RoleInput { hires: r.hires, ..RoleInput::from(&r.file) })?;
-                role.seed = Some(SeedMark {
+                let mut employee =
+                    self.save_employee(&EmployeeInput { hires: r.hires, ..EmployeeInput::from(&r.file) })?;
+                employee.seed = Some(SeedMark {
                     id: r.file.id.clone(),
                     desc: text_hash(&r.file.desc),
                     prompt: text_hash(&r.file.prompt),
                     avatar: None,
                 });
-                self.ship_avatar(r, &mut role)?;
-                self.put_role(&role)?;
+                self.ship_avatar(r, &mut employee)?;
+                self.put_employee(&employee)?;
             }
             return self.db.put_config(ConfigKind::Meta, "seeded", &json!(true), now_ms());
         }
-        for (r, mut role) in self.seeded_roles()? {
+        for (r, mut employee) in self.seeded_employees()? {
             let mut changed = false;
             for field in SeedText::ALL {
                 let text = field.of(&r.file);
                 let shipped = text_hash(text);
-                let given = field.mark(role.seed.as_ref().expect("a seeded role")).to_string();
+                let given = field.mark(employee.seed.as_ref().expect("a seeded employee")).to_string();
                 if given == shipped {
                     continue;
                 }
-                let now = text_hash(field.role(&role));
+                let now = text_hash(field.employee(&employee));
                 if now == given || now == shipped {
-                    *field.in_role(&mut role) = text.to_string();
-                    *field.in_mark(role.seed.as_mut().expect("a seeded role")) = shipped;
+                    *field.in_employee(&mut employee) = text.to_string();
+                    *field.in_mark(employee.seed.as_mut().expect("a seeded employee")) = shipped;
                     changed = true;
                 }
             }
             // The picture follows the same rule: one the person never changed (or one from before
-            // default roles had pictures) becomes this build's; one they chose or removed stays.
+            // default employees had pictures) becomes this build's; one they chose or removed stays.
             let shipped = avatar_hash(r.avatar);
-            let given = role.seed.as_ref().and_then(|s| s.avatar.clone()).unwrap_or_default();
-            if given != shipped && (role.avatar == given || role.avatar == shipped) {
-                self.ship_avatar(r, &mut role)?;
+            let given = employee.seed.as_ref().and_then(|s| s.avatar.clone()).unwrap_or_default();
+            if given != shipped && (employee.avatar == given || employee.avatar == shipped) {
+                self.ship_avatar(r, &mut employee)?;
                 changed = true;
             }
             if changed {
-                self.put_role(&role)?;
+                self.put_employee(&employee)?;
             }
         }
         Ok(())
     }
 
-    /// Give a default role the picture this build ships, recording it as the one it was given.
-    fn ship_avatar(&self, r: &RoleSeed, role: &mut Role) -> Result<()> {
-        crate::util::write_whole(&self.cfg.layout.role_avatar(&r.file.id), r.avatar)?;
+    /// Give a default employee the picture this build ships, recording it as the one it was given.
+    fn ship_avatar(&self, r: &EmployeeSeed, employee: &mut Employee) -> Result<()> {
+        crate::util::write_whole(&self.cfg.layout.employee_avatar(&r.file.id), r.avatar)?;
         let hash = avatar_hash(r.avatar);
-        role.avatar = hash.clone();
-        if let Some(seed) = role.seed.as_mut() {
+        employee.avatar = hash.clone();
+        if let Some(seed) = employee.seed.as_mut() {
             seed.avatar = Some(hash);
         }
         Ok(())
     }
 
-    /// The default roles that still exist, each with the default it came from.
-    fn seeded_roles(&self) -> Result<Vec<(&'static RoleSeed, Role)>> {
+    /// The default employees that still exist, each with the default it came from.
+    fn seeded_employees(&self) -> Result<Vec<(&'static EmployeeSeed, Employee)>> {
         Ok(SEEDS
             .iter()
             .filter_map(|r| {
-                let role = self.db.get::<Role>(&r.file.id).ok().flatten()?;
-                role.seed.as_ref().is_some_and(|s| s.id == r.file.id).then_some((r, role))
+                let employee = self.db.get::<Employee>(&r.file.id).ok().flatten()?;
+                employee.seed.as_ref().is_some_and(|s| s.id == r.file.id).then_some((r, employee))
             })
             .collect())
     }
 
-    /// Adopt (`adopt: true`) or decline the newer default text of one field of a default role the
-    /// person edited. Either way the role stops offering it until a later build ships another.
-    pub fn seed_choice(&self, id: &str, field: &str, adopt: bool) -> Result<Role> {
-        let (r, mut role) = self
-            .seeded_roles()?
+    /// Adopt (`adopt: true`) or decline the newer default text of one field of a default employee the
+    /// person edited. Either way the employee stops offering it until a later build ships another.
+    pub fn seed_choice(&self, id: &str, field: &str, adopt: bool) -> Result<Employee> {
+        let (r, mut employee) = self
+            .seeded_employees()?
             .into_iter()
             .find(|(r, _)| r.file.id == id)
             .ok_or_else(|| anyhow!("{id} 不是默认数字员工"))?;
         let field = SeedText::parse(field).context("只能更新职责（desc）或指令（prompt）")?;
         let text = field.of(&r.file);
         if adopt {
-            *field.in_role(&mut role) = text.to_string();
+            *field.in_employee(&mut employee) = text.to_string();
         }
-        *field.in_mark(role.seed.as_mut().expect("a seeded role")) = text_hash(text);
-        self.put_role(&role)?;
-        Ok(role)
+        *field.in_mark(employee.seed.as_mut().expect("a seeded employee")) = text_hash(text);
+        self.put_employee(&employee)?;
+        Ok(employee)
     }
 }
 
-/// The newer default text a default role's edited fields could take, `{field: text}`; empty when
-/// there is none. Shown in the role editor.
-fn seed_updates(role: &Role) -> serde_json::Map<String, Value> {
+/// The newer default text a default employee's edited fields could take, `{field: text}`; empty when
+/// there is none. Shown in the employee editor.
+fn seed_updates(employee: &Employee) -> serde_json::Map<String, Value> {
     let mut out = serde_json::Map::new();
-    let Some(seed) = &role.seed else { return out };
+    let Some(seed) = &employee.seed else { return out };
     if let Some(r) = SEEDS.iter().find(|r| seed.id == r.file.id) {
         for field in SeedText::ALL {
             let text = field.of(&r.file);
             let shipped = text_hash(text);
-            if field.mark(seed) != shipped && text_hash(field.role(role)) != shipped {
+            if field.mark(seed) != shipped && text_hash(field.employee(employee)) != shipped {
                 out.insert(field.name().into(), json!(text));
             }
         }
@@ -486,56 +487,64 @@ pub(crate) fn text_hash(text: &str) -> String {
     crate::util::hex(&Sha256::digest(text.as_bytes())[..8])
 }
 
-/// A default role, created on a first start with no agent bound yet.
-pub(crate) struct RoleSeed {
+/// A default employee, created on a first start with no agent bound yet.
+pub(crate) struct EmployeeSeed {
     /// What its file says, every field filled in.
-    pub(crate) file: RoleFile,
-    /// Whether it proposes digital employees in a chat; a default role's file says so with
-    /// `hires: true`, which only default roles are read for.
+    pub(crate) file: EmployeeFile,
+    /// Whether it proposes digital employees in a chat; a default employee's file says so with
+    /// `hires: true`, which only default employees are read for.
     pub(crate) hires: bool,
     /// Its picture, a square PNG.
     pub(crate) avatar: &'static [u8],
 }
 
-/// The default roles, two files each in `backend/roles/`: `<id>.md` with the metadata in a `---`
-/// header and the role's instructions as the body, and `<id>.png`, its picture (256×256). They
+/// The default employees, two files each in `backend/employees/`: `<id>.md` with the metadata in a `---`
+/// header and the employee's instructions as the body, and `<id>.png`, its picture (256×256). They
 /// are built into Janus,
 /// in this order: the 产品研发 group, a lead and the specialists (research and market, PRD,
 /// engineering, QA) a default workspace starts with, each named after the Chinese entrepreneur it
 /// stands for; then the 对话 group, 老友 to talk something through with in a chat and 招聘顾问,
 /// who designs digital employees in one.
-const ROLE_FILES: &[(&str, &str, &[u8])] = &[
-    ("zhang-yiming", include_str!("../../roles/zhang-yiming.md"), include_bytes!("../../roles/zhang-yiming.png")),
-    ("li-yanhong", include_str!("../../roles/li-yanhong.md"), include_bytes!("../../roles/li-yanhong.png")),
-    ("zhang-xiaolong", include_str!("../../roles/zhang-xiaolong.md"), include_bytes!("../../roles/zhang-xiaolong.png")),
-    ("qiu-bojun", include_str!("../../roles/qiu-bojun.md"), include_bytes!("../../roles/qiu-bojun.png")),
-    ("lei-jun", include_str!("../../roles/lei-jun.md"), include_bytes!("../../roles/lei-jun.png")),
-    ("friend", include_str!("../../roles/friend.md"), include_bytes!("../../roles/friend.png")),
-    ("recruiter", include_str!("../../roles/recruiter.md"), include_bytes!("../../roles/recruiter.png")),
+const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
+    (
+        "zhang-yiming",
+        include_str!("../../employees/zhang-yiming.md"),
+        include_bytes!("../../employees/zhang-yiming.png"),
+    ),
+    ("li-yanhong", include_str!("../../employees/li-yanhong.md"), include_bytes!("../../employees/li-yanhong.png")),
+    (
+        "zhang-xiaolong",
+        include_str!("../../employees/zhang-xiaolong.md"),
+        include_bytes!("../../employees/zhang-xiaolong.png"),
+    ),
+    ("qiu-bojun", include_str!("../../employees/qiu-bojun.md"), include_bytes!("../../employees/qiu-bojun.png")),
+    ("lei-jun", include_str!("../../employees/lei-jun.md"), include_bytes!("../../employees/lei-jun.png")),
+    ("friend", include_str!("../../employees/friend.md"), include_bytes!("../../employees/friend.png")),
+    ("recruiter", include_str!("../../employees/recruiter.md"), include_bytes!("../../employees/recruiter.png")),
 ];
 
-// @project-doc docs/domains/20261031-agents_and_roles.md#product_launch_roles
-pub(crate) static SEEDS: std::sync::LazyLock<Vec<RoleSeed>> = std::sync::LazyLock::new(|| {
-    ROLE_FILES
+// @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
+pub(crate) static SEEDS: std::sync::LazyLock<Vec<EmployeeSeed>> = std::sync::LazyLock::new(|| {
+    EMPLOYEE_FILES
         .iter()
         .map(|(file, text, avatar)| {
-            RoleSeed::parse(text, avatar).unwrap_or_else(|err| panic!("backend/roles/{file}.md：{err}"))
+            EmployeeSeed::parse(text, avatar).unwrap_or_else(|err| panic!("backend/employees/{file}.md：{err}"))
         })
         .collect()
 });
 
-impl RoleSeed {
-    /// A role file (`RoleFile`) that also names its `id`, `desc`, `color` and `init`: a default
-    /// role leaves nothing to fill in.
-    fn parse(text: &str, avatar: &'static [u8]) -> Result<RoleSeed, String> {
-        let file = RoleFile::parse(text)?;
+impl EmployeeSeed {
+    /// An employee file (`EmployeeFile`) that also names its `id`, `desc`, `color` and `init`: a default
+    /// employee leaves nothing to fill in.
+    fn parse(text: &str, avatar: &'static [u8]) -> Result<EmployeeSeed, String> {
+        let file = EmployeeFile::parse(text)?;
         for (key, value) in [("id", &file.id), ("desc", &file.desc), ("color", &file.color), ("init", &file.init)] {
             if value.is_empty() {
                 return Err(format!("缺少 {key}"));
             }
         }
         let hires = crate::front_matter::field(text, "hires").is_some_and(|v| v == "true");
-        Ok(RoleSeed { file, hires, avatar })
+        Ok(EmployeeSeed { file, hires, avatar })
     }
 }
 
@@ -550,8 +559,8 @@ mod seed_tests {
         (test_app(&dir), dir)
     }
 
-    fn role(app: &App, id: &str) -> Option<Value> {
-        app.db.get_config(ConfigKind::Role, id).unwrap()
+    fn employee(app: &App, id: &str) -> Option<Value> {
+        app.db.get_config(ConfigKind::Employee, id).unwrap()
     }
 
     /// An image file of `w`×`h` pixels in `format`: the left half red, the rest blue.
@@ -568,29 +577,29 @@ mod seed_tests {
     }
 
     /// A digital employee's picture: any still image file is taken and cropped to its centered
-    /// square on the server; it survives editing the role, goes back to the initials when removed,
-    /// and goes with the role.
+    /// square on the server; it survives editing the employee, goes back to the initials when removed,
+    /// and goes with the employee.
     #[test]
-    fn a_role_keeps_its_own_picture() {
+    fn a_employee_keeps_its_own_picture() {
         use base64::Engine;
         let (app, dir) = app("avatar");
         let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
-        app.save_role(&crate::agents::input(json!({ "id": "pic", "name": "画像" }))).unwrap();
-        assert_eq!(role(&app, "pic").unwrap()["avatar"], "", "a new role shows its initials");
-        assert!(app.role_avatar("pic").unwrap().is_none());
+        app.save_employee(&crate::agents::input(json!({ "id": "pic", "name": "画像" }))).unwrap();
+        assert_eq!(employee(&app, "pic").unwrap()["avatar"], "", "a new employee shows its initials");
+        assert!(app.employee_avatar("pic").unwrap().is_none());
 
         let wide = picture(400, 100, image::ImageFormat::Jpeg);
-        assert!(app.set_role_avatar("pic", Some(&b64(b"GIF89a not a picture"))).is_err(), "only an image");
+        assert!(app.set_employee_avatar("pic", Some(&b64(b"GIF89a not a picture"))).is_err(), "only an image");
         assert!(
-            app.set_role_avatar("pic", Some(&b64(&vec![0xff; MAX_AVATAR_SOURCE_BYTES + 1]))).is_err(),
+            app.set_employee_avatar("pic", Some(&b64(&vec![0xff; MAX_AVATAR_SOURCE_BYTES + 1]))).is_err(),
             "not too large"
         );
-        assert!(app.set_role_avatar("nobody", Some(&b64(&wide))).is_err(), "only an existing role");
-        assert!(app.set_role_avatar("../x", Some(&b64(&wide))).is_err(), "an id that leaves its folder");
+        assert!(app.set_employee_avatar("nobody", Some(&b64(&wide))).is_err(), "only an existing employee");
+        assert!(app.set_employee_avatar("../x", Some(&b64(&wide))).is_err(), "an id that leaves its folder");
 
         // A wide JPEG becomes a square PNG of its middle: both halves, red on the left.
-        let saved = app.set_role_avatar("pic", Some(&format!("data:image/jpeg;base64,{}", b64(&wide)))).unwrap();
-        let png = app.role_avatar("pic").unwrap().unwrap();
+        let saved = app.set_employee_avatar("pic", Some(&format!("data:image/jpeg;base64,{}", b64(&wide)))).unwrap();
+        let png = app.employee_avatar("pic").unwrap().unwrap();
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
         assert_eq!(saved.avatar, avatar_hash(&png));
         let shown = image::load_from_memory(&png).unwrap().to_rgb8();
@@ -600,61 +609,62 @@ mod seed_tests {
             "the centered square"
         );
         for format in [image::ImageFormat::Png, image::ImageFormat::Gif, image::ImageFormat::WebP] {
-            assert!(app.set_role_avatar("pic", Some(&b64(&picture(30, 60, format)))).is_ok(), "{format:?}");
+            assert!(app.set_employee_avatar("pic", Some(&b64(&picture(30, 60, format)))).is_ok(), "{format:?}");
         }
-        app.set_role_avatar("pic", Some(&b64(&wide))).unwrap();
-        app.save_role(&crate::agents::input(json!({ "id": "pic", "name": "改了名", "avatar": "" }))).unwrap();
-        assert_eq!(role(&app, "pic").unwrap()["avatar"], json!(saved.avatar), "editing keeps the picture");
+        app.set_employee_avatar("pic", Some(&b64(&wide))).unwrap();
+        app.save_employee(&crate::agents::input(json!({ "id": "pic", "name": "改了名", "avatar": "" }))).unwrap();
+        assert_eq!(employee(&app, "pic").unwrap()["avatar"], json!(saved.avatar), "editing keeps the picture");
 
-        assert_eq!(app.set_role_avatar("pic", None).unwrap().avatar, "");
-        assert!(app.role_avatar("pic").unwrap().is_none() && !app.cfg.layout.role_avatar("pic").exists());
-        app.set_role_avatar("pic", Some(&b64(&wide))).unwrap();
-        app.delete_role("pic").unwrap();
-        assert!(app.cfg.layout.role_paths("pic").iter().all(|p| !p.exists()), "the picture goes with the role");
+        assert_eq!(app.set_employee_avatar("pic", None).unwrap().avatar, "");
+        assert!(app.employee_avatar("pic").unwrap().is_none() && !app.cfg.layout.employee_avatar("pic").exists());
+        app.set_employee_avatar("pic", Some(&b64(&wide))).unwrap();
+        app.delete_employee("pic").unwrap();
+        assert!(app.cfg.layout.employee_paths("pic").iter().all(|p| !p.exists()), "the picture goes with the employee");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Default roles come with their pictures. A later build's picture replaces one the person never
-    /// changed (and is given to roles seeded before pictures existed); one they removed or replaced
+    /// Default employees come with their pictures. A later build's picture replaces one the person never
+    /// changed (and is given to employees seeded before pictures existed); one they removed or replaced
     /// with their own stays as they left it.
     #[test]
-    fn default_roles_follow_their_shipped_pictures() {
+    fn default_employees_follow_their_shipped_pictures() {
         use base64::Engine;
         let (app, dir) = app("seed-avatars");
         app.sync_seeds().unwrap();
         for r in SEEDS.iter() {
-            assert_eq!(role(&app, &r.file.id).unwrap()["avatar"], json!(avatar_hash(r.avatar)), "{}", r.file.id);
-            assert_eq!(app.role_avatar(&r.file.id).unwrap().as_deref(), Some(r.avatar));
+            assert_eq!(employee(&app, &r.file.id).unwrap()["avatar"], json!(avatar_hash(r.avatar)), "{}", r.file.id);
+            assert_eq!(app.employee_avatar(&r.file.id).unwrap().as_deref(), Some(r.avatar));
         }
         // As if seeded before pictures: no picture, nothing recorded as given.
-        let mut old = role(&app, "qiu-bojun").unwrap();
+        let mut old = employee(&app, "qiu-bojun").unwrap();
         old["avatar"] = json!("");
         old["seed"].as_object_mut().unwrap().remove("avatar");
-        app.db.put_config(ConfigKind::Role, "qiu-bojun", &old, 1).unwrap();
-        std::fs::remove_file(app.cfg.layout.role_avatar("qiu-bojun")).unwrap();
+        app.db.put_config(ConfigKind::Employee, "qiu-bojun", &old, 1).unwrap();
+        std::fs::remove_file(app.cfg.layout.employee_avatar("qiu-bojun")).unwrap();
         // One the person took back to initials, one they gave their own picture.
-        app.set_role_avatar("lei-jun", None).unwrap();
+        app.set_employee_avatar("lei-jun", None).unwrap();
         let mine = picture(64, 64, image::ImageFormat::Png);
-        app.set_role_avatar("zhang-yiming", Some(&base64::engine::general_purpose::STANDARD.encode(&mine))).unwrap();
-        let mine = app.role_avatar("zhang-yiming").unwrap();
+        app.set_employee_avatar("zhang-yiming", Some(&base64::engine::general_purpose::STANDARD.encode(&mine)))
+            .unwrap();
+        let mine = app.employee_avatar("zhang-yiming").unwrap();
 
         app.sync_seeds().unwrap();
         let shipped = |id: &str| avatar_hash(SEEDS.iter().find(|r| r.file.id == id).unwrap().avatar);
         assert_eq!(
-            role(&app, "qiu-bojun").unwrap()["avatar"],
+            employee(&app, "qiu-bojun").unwrap()["avatar"],
             json!(shipped("qiu-bojun")),
-            "an older role gets its picture"
+            "an older employee gets its picture"
         );
-        assert_eq!(role(&app, "lei-jun").unwrap()["avatar"], "", "a removed picture stays removed");
-        assert_eq!(app.role_avatar("zhang-yiming").unwrap(), mine, "the person's own picture stays");
+        assert_eq!(employee(&app, "lei-jun").unwrap()["avatar"], "", "a removed picture stays removed");
+        assert_eq!(app.employee_avatar("zhang-yiming").unwrap(), mine, "the person's own picture stays");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Every role file in `backend/roles/` is built in and reads: its id is its file name, ids
+    /// Every employee file in `backend/employees/` is built in and reads: its id is its file name, ids
     /// are unique, and a file that breaks the format says what is wrong.
     #[test]
-    fn every_role_file_is_built_in() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("roles");
+    fn every_employee_file_is_built_in() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("employees");
         let mut files: Vec<String> = std::fs::read_dir(&dir)
             .unwrap()
             .flatten()
@@ -662,52 +672,52 @@ mod seed_tests {
             .filter(|n| n.ends_with(".md"))
             .collect();
         files.sort();
-        let mut listed: Vec<String> = ROLE_FILES.iter().map(|(id, _, _)| format!("{id}.md")).collect();
+        let mut listed: Vec<String> = EMPLOYEE_FILES.iter().map(|(id, _, _)| format!("{id}.md")).collect();
         listed.sort();
-        assert_eq!(files, listed, "add each new file to ROLE_FILES in roles.rs");
-        for ((file, _, _), r) in ROLE_FILES.iter().zip(SEEDS.iter()) {
+        assert_eq!(files, listed, "add each new file to EMPLOYEE_FILES in employees.rs");
+        for ((file, _, _), r) in EMPLOYEE_FILES.iter().zip(SEEDS.iter()) {
             assert_eq!(r.file.id, *file, "the id is the file's name");
             check_id(&r.file.id).unwrap();
         }
         let ids: std::collections::HashSet<_> = SEEDS.iter().map(|r| r.file.id.as_str()).collect();
         assert_eq!(ids.len(), SEEDS.len());
-        assert!(RoleSeed::parse("---\nid: x\n---\n\n指令", b"").err().is_some_and(|e| e.contains("name")));
+        assert!(EmployeeSeed::parse("---\nid: x\n---\n\n指令", b"").err().is_some_and(|e| e.contains("name")));
         assert!(
-            RoleSeed::parse("---\nid: x\nname: n\n---\n\n指令", b"").err().is_some_and(|e| e.contains("缺少 desc"))
+            EmployeeSeed::parse("---\nid: x\nname: n\n---\n\n指令", b"").err().is_some_and(|e| e.contains("缺少 desc"))
         );
-        assert!(RoleSeed::parse("id: x", b"").is_err());
+        assert!(EmployeeSeed::parse("id: x", b"").is_err());
         for r in SEEDS.iter() {
             assert!(r.avatar.starts_with(b"\x89PNG\r\n\x1a\n") && r.avatar.len() <= 1024 * 1024, "{}.png", r.file.id);
         }
     }
 
     #[test]
-    fn a_first_start_seeds_every_default_role() {
+    fn a_first_start_seeds_every_default_employee() {
         let (app, dir) = app("fresh");
         app.sync_seeds().unwrap();
         for r in SEEDS.iter() {
-            let role = role(&app, &r.file.id).unwrap();
+            let employee = employee(&app, &r.file.id).unwrap();
             assert_eq!(
-                (role["prompt"].as_str().unwrap(), role["seed"]["prompt"].as_str().unwrap()),
+                (employee["prompt"].as_str().unwrap(), employee["seed"]["prompt"].as_str().unwrap()),
                 (r.file.prompt.as_str(), text_hash(&r.file.prompt).as_str())
             );
-            assert_eq!(role["hires"], r.file.id == "recruiter", "only 招聘顾问 proposes employees: {}", r.file.id);
+            assert_eq!(employee["hires"], r.file.id == "recruiter", "only 招聘顾问 proposes employees: {}", r.file.id);
         }
-        // A deleted default role stays deleted on the next start.
-        app.db.delete_config(ConfigKind::Role, "lei-jun").unwrap();
+        // A deleted default employee stays deleted on the next start.
+        app.db.delete_config(ConfigKind::Employee, "lei-jun").unwrap();
         app.sync_seeds().unwrap();
-        assert!(role(&app, "lei-jun").is_none());
+        assert!(employee(&app, "lei-jun").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A default role as an earlier build left it: given `old` for both texts.
+    /// A default employee as an earlier build left it: given `old` for both texts.
     fn given(app: &App, id: &str, desc: &str, prompt: &str) {
-        let mut r = role(app, id).unwrap();
+        let mut r = employee(app, id).unwrap();
         r["desc"] = json!(desc);
         r["prompt"] = json!(prompt);
         r["seed"]["desc"] = json!(text_hash("旧职责"));
         r["seed"]["prompt"] = json!(text_hash("旧指令"));
-        app.db.put_config(ConfigKind::Role, id, &r, 1).unwrap();
+        app.db.put_config(ConfigKind::Employee, id, &r, 1).unwrap();
     }
 
     /// A newer build moves untouched default text forward and leaves edited text alone, offering
@@ -721,31 +731,31 @@ mod seed_tests {
         given(&app, "lei-jun", "旧职责", "我改过的指令");
         app.sync_seeds().unwrap();
 
-        let r = role(&app, "qiu-bojun").unwrap();
+        let r = employee(&app, "qiu-bojun").unwrap();
         assert_eq!(
             (r["desc"].as_str().unwrap(), r["prompt"].as_str().unwrap()),
             (developer.file.desc.as_str(), developer.file.prompt.as_str())
         );
         assert!(seed_updates(&crate::agents::input(r.clone())).is_empty());
         let qa = SEEDS.iter().find(|r| r.file.id == "lei-jun").unwrap();
-        let r = role(&app, "lei-jun").unwrap();
+        let r = employee(&app, "lei-jun").unwrap();
         assert_eq!(r["prompt"], "我改过的指令", "edited text is the person's");
         assert_eq!(r["desc"], qa.file.desc, "the untouched field still moves");
         assert_eq!(Value::Object(seed_updates(&crate::agents::input(r.clone()))), json!({ "prompt": qa.file.prompt }));
-        let listed = app.roles().unwrap().into_iter().find(|r| r["id"] == "lei-jun").unwrap();
+        let listed = app.employees().unwrap().into_iter().find(|r| r["id"] == "lei-jun").unwrap();
         assert_eq!(listed["seedUpdates"]["prompt"], qa.file.prompt, "the app is offered the new text");
 
         // Saving from the editor keeps the origin; the editor cannot set it.
         let mut body = r.clone();
         body["seed"] = json!({ "id": "qiu-bojun" });
-        app.save_role(&crate::agents::input(body)).unwrap();
-        assert_eq!(role(&app, "lei-jun").unwrap()["seed"], r["seed"]);
+        app.save_employee(&crate::agents::input(body)).unwrap();
+        assert_eq!(employee(&app, "lei-jun").unwrap()["seed"], r["seed"]);
 
         // Keeping the person's text stops the offer; a later start leaves it alone.
         let kept = app.seed_choice("lei-jun", "prompt", false).unwrap();
         assert_eq!(kept.prompt, "我改过的指令");
         app.sync_seeds().unwrap();
-        let r = role(&app, "lei-jun").unwrap();
+        let r = employee(&app, "lei-jun").unwrap();
         assert_eq!(r["prompt"], "我改过的指令");
         assert!(seed_updates(&crate::agents::input(r.clone())).is_empty());
 
@@ -763,8 +773,8 @@ mod id_tests {
     use super::*;
     use crate::orchestrator::test_app;
 
-    /// Ids name files under Janus home: one that could leave its folder is refused when a role or a
-    /// workspace is saved, and deleting a role by such an id touches nothing outside.
+    /// Ids name files under Janus home: one that could leave its folder is refused when an employee or a
+    /// workspace is saved, and deleting an employee by such an id touches nothing outside.
     #[test]
     fn ids_that_could_leave_their_folder_are_refused() {
         let dir = crate::scratch::dir("ids");
@@ -773,15 +783,16 @@ mod id_tests {
         let outside = dir.join("outside.json");
         std::fs::write(&outside, "keep").unwrap();
         for bad in ["../../outside", "a/b", "Upper", "-lead", "x".repeat(41).as_str()] {
-            let err = app.save_role(&crate::agents::input(json!({ "id": bad, "name": "R" }))).unwrap_err().to_string();
-            assert!(err.contains("不合法"), "role id {bad}: {err}");
+            let err =
+                app.save_employee(&crate::agents::input(json!({ "id": bad, "name": "R" }))).unwrap_err().to_string();
+            assert!(err.contains("不合法"), "employee id {bad}: {err}");
             let err = app
                 .save_workspace(&crate::agents::input(json!({ "id": bad, "name": "W", "path": dir.to_string_lossy() })))
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("不合法"), "workspace id {bad}: {err}");
         }
-        assert!(app.delete_role("../../outside").is_err());
+        assert!(app.delete_employee("../../outside").is_err());
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep", "nothing outside Janus home is removed");
         // An agent's id names the folder its deletion removes.
         let err = app
@@ -793,25 +804,25 @@ mod id_tests {
         assert!(err.contains("不合法"), "{err}");
         assert!(app.delete_connection("..").is_err());
         assert!(outside.exists(), "deleting an agent never leaves the agents folder");
-        // Deleting an agent unbinds its roles completely, as if saved without one.
-        let bound = crate::agents::test_role(
+        // Deleting an agent unbinds its employees completely, as if saved without one.
+        let bound = crate::agents::test_employee(
             "bound",
             json!({ "connection": "gone", "model": "m", "effort": "high", "session": { "mode": "full" } }),
         );
-        app.db.put_config(ConfigKind::Role, "bound", &bound, 1).unwrap();
+        app.db.put_config(ConfigKind::Employee, "bound", &bound, 1).unwrap();
         app.db
             .put_config(ConfigKind::Connection, "gone", &crate::agents::test_connection("gone", "claude", json!({})), 1)
             .unwrap();
         app.delete_connection("gone").unwrap();
-        let role = app.db.get_config(ConfigKind::Role, "bound").unwrap().unwrap();
+        let employee = app.db.get_config(ConfigKind::Employee, "bound").unwrap().unwrap();
         assert_eq!(
-            [&role["connection"], &role["model"], &role["effort"], &role["session"]],
+            [&employee["connection"], &employee["model"], &employee["effort"], &employee["session"]],
             [&json!(""), &json!(""), &json!(""), &json!({})]
         );
         // A valid id is kept as given.
         assert_eq!(
-            app.save_role(&crate::agents::input(json!({ "id": "my-role", "name": "R" }))).unwrap().id,
-            "my-role"
+            app.save_employee(&crate::agents::input(json!({ "id": "my-employee", "name": "R" }))).unwrap().id,
+            "my-employee"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

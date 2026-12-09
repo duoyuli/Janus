@@ -14,7 +14,7 @@ struct AgentView: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Avatar(initials: w.initials, color: w.color, size: 34, role: w.role)
+                Avatar(initials: w.initials, color: w.color, size: 34, employee: w.employee)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(w.name).font(.display(.title2))
                     Text([w.runtime, w.model].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(.secondary)

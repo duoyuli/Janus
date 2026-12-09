@@ -458,7 +458,7 @@ fn a_task_named_lead_keeps_its_own_inbox_entry() {
 pub(super) fn chat_opened() -> Log {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({
-        "kind": "chat", "cwd": "/Users/me/.janus/chats/r1", "git": false, "role": { "id": "m1", "name": "研究员" },
+        "kind": "chat", "cwd": "/Users/me/.janus/chats/r1", "git": false, "employee": { "id": "m1", "name": "研究员" },
     })));
     log.add(
         ev("user.message")
@@ -829,18 +829,18 @@ fn a_proposal_is_a_card_in_the_conversation() {
         );
         json!(v.lines[&seq])
     };
-    log.add(ev("roles.proposed").actor("lead").data(json!({ "employees": [employee] })));
+    log.add(ev("employees.proposed").actor("lead").data(json!({ "employees": [employee] })));
     let first = log.events.last().unwrap().seq;
     let open = card(&log, first);
     assert_eq!((open["kind"].as_str(), open["state"].as_str()), (Some("proposal"), Some("open")));
-    assert_eq!(open["roles"][0]["n"], "1");
-    log.add(ev("roles.proposed").actor("lead").data(json!({ "employees": [employee, employee] })));
+    assert_eq!(open["employees"][0]["n"], "1");
+    log.add(ev("employees.proposed").actor("lead").data(json!({ "employees": [employee, employee] })));
     let second = log.events.last().unwrap().seq;
     assert_eq!(card(&log, first)["state"], "replaced");
     log.add(
-        ev("roles.created")
+        ev("employees.created")
             .actor("user")
-            .data(json!({ "proposal": second, "roles": [{ "id": "lawyer", "name": "律师" }] })),
+            .data(json!({ "proposal": second, "employees": [{ "id": "lawyer", "name": "律师" }] })),
     );
     let made = card(&log, second);
     assert_eq!((made["state"].as_str(), made["status"].as_str()), (Some("created"), Some("已创建 1 位：律师")));

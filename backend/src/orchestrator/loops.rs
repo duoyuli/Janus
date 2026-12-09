@@ -219,8 +219,8 @@ impl App {
     pub async fn create_loop(self: &Arc<Self>, workspace: &str, body: &Value) -> Result<Value> {
         let (name, prompt, schedule) = loop_fields(body, &self.time_zone())?;
         let ws = self.workspace(workspace)?;
-        let role = self.db.get::<Role>(&ws.lead)?.context("工作区没有负责人，先在工作区设置里选一名负责人")?;
-        let member = self.single_member(&role)?;
+        let employee = self.db.get::<Employee>(&ws.lead)?.context("工作区没有负责人，先在工作区设置里选一名负责人")?;
+        let member = self.single_member(&employee)?;
         let cwd = PathBuf::from(&ws.path);
         if !cwd.is_dir() {
             bail!("工作目录不存在：{}", cwd.display());
@@ -244,7 +244,7 @@ impl App {
             &run_id,
             ev(EventKind::RunCreated, "user", format!("新建值班：{title}")).data(json!({
                 "kind": RunKind::Loop, "cwd": cwd, "git": false, "loop": { "id": id, "name": title },
-                "role": { "id": role.id, "name": role.name },
+                "employee": { "id": employee.id, "name": employee.name },
             })),
         )?;
         {

@@ -38,8 +38,8 @@ async fn an_agent_itself_works_in_a_project() {
     assert_eq!(row.goal, "你好", "the first message titles it");
     assert_eq!(row.config["chat"], json!({ "with": "agent", "dir": "project" }));
     let member = &row.config["members"][0];
-    assert_eq!((member["name"].as_str(), member["role_id"].as_str()), (Some("Fake"), Some("")));
-    assert_eq!(member["role_prompt"], "", "no employee's instructions");
+    assert_eq!((member["name"].as_str(), member["employee_id"].as_str()), (Some("Fake"), Some("")));
+    assert_eq!(member["employee_prompt"], "", "no employee's instructions");
     let log = h.calls();
     assert!(log.contains(&format!("chat session {}", project.display())), "the session opens in the project: {log}");
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
@@ -47,7 +47,7 @@ async fn an_agent_itself_works_in_a_project() {
     assert!(!h.app.cfg.layout.run(RunKind::Chat, &id).work.exists(), "no directory of its own is made");
     let created = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "run.created").unwrap();
     let data = created.data.unwrap();
-    assert_eq!((data["agent"]["id"].as_str(), data["role"].is_null()), (Some("fake"), true));
+    assert_eq!((data["agent"]["id"].as_str(), data["employee"].is_null()), (Some("fake"), true));
 
     let listed = h.app.listed(vec![h.app.db.run(&id).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!(listed[0].project.as_deref(), Some("notes"), "the lists name the project");
@@ -77,7 +77,7 @@ async fn a_chat_with_an_employee_says_it_has_its_own_directory() {
     let h = harness("chat-own", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "你好").await;
     let row = h.app.db.run(&id).unwrap().unwrap();
-    assert_eq!(row.config["chat"], json!({ "with": "role", "dir": "own" }));
+    assert_eq!(row.config["chat"], json!({ "with": "employee", "dir": "own" }));
     let listed = h.app.listed(vec![row], Lang::Zh).unwrap();
     assert_eq!(listed[0].project, None);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -88,7 +88,7 @@ async fn a_chat_with_an_employee_says_it_has_its_own_directory() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_needs_one_to_talk_with_and_a_project_that_is_there() {
     let h = harness("chat-refused", &[("lead", false), ("m1", true)], json!({}));
-    let both = NewChat { role: "m1".into(), agent: "fake".into(), ..NewChat::default() };
+    let both = NewChat { employee: "m1".into(), agent: "fake".into(), ..NewChat::default() };
     let none = NewChat::default();
     let gone =
         NewChat { agent: "fake".into(), project: h.dir.join("gone").to_string_lossy().into(), ..NewChat::default() };
@@ -115,11 +115,11 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
         let options = h.app.chat_options(req).unwrap();
         crate::run_view::session_controls(&options, Lang::Zh).into_iter().map(|c| c.label).collect()
     };
-    let employee = NewChat { role: "m1".into(), ..NewChat::default() };
+    let employee = NewChat { employee: "m1".into(), ..NewChat::default() };
     assert_eq!(labels(&employee), ["模型：M-A", "模式：read-only"], "the employee's own choices");
     let picks: serde_json::Map<String, Value> =
         serde_json::from_value(json!({ "model": "m-b", "mode": "full" })).unwrap();
-    let picked = NewChat { role: "m1".into(), controls: picks.clone(), ..NewChat::default() };
+    let picked = NewChat { employee: "m1".into(), controls: picks.clone(), ..NewChat::default() };
     assert_eq!(labels(&picked), ["模型：M-B", "模式：full"], "the picks over them");
     let unknown: serde_json::Map<String, Value> = serde_json::from_value(json!({ "model": "m-z" })).unwrap();
     let bare = NewChat { agent: "fake".into(), controls: unknown, ..NewChat::default() };
@@ -127,10 +127,11 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
 
     let mut mode_only = picks;
     mode_only.remove("model");
-    let id = h.app.create_chat(NewChat { role: "m1".into(), controls: mode_only, ..NewChat::default() }).await.unwrap();
+    let id =
+        h.app.create_chat(NewChat { employee: "m1".into(), controls: mode_only, ..NewChat::default() }).await.unwrap();
     let row = h.app.db.run(&id).unwrap().unwrap();
     assert_eq!(row.config["members"][0]["session"]["mode"], "full", "the session opens with the pick");
-    let role = h.app.db.get_config(ConfigKind::Role, "m1").unwrap().unwrap();
-    assert_eq!(role["session"], json!({ "mode": "read-only" }), "the employee keeps its own");
+    let employee = h.app.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+    assert_eq!(employee["session"], json!({ "mode": "read-only" }), "the employee keeps its own");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

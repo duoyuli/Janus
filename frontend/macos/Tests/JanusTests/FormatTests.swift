@@ -30,12 +30,12 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
     #expect(L.dateTime(ms(now.addingTimeInterval(-400 * 86400)), now: now).contains("2025"))
 }
 
-/// A workspace's problems and a role's reason it cannot run read as the server wrote them.
-@Test func workspaceProblemsAndRoleReasonsReadAsServed() {
-    let ws = Workspace(["id": "w", "problems": [["text": "还没绑 Agent：文档", "action": "打开数字员工设置", "tab": "workers"]]])
-    #expect(ws.problems.map(\.text) == ["还没绑 Agent：文档"] && ws.problems.first?.tab == .workers)
-    #expect(Role(["id": "r", "unavailable": "还没有绑定 Agent"]).unavailable == "还没有绑定 Agent")
-    #expect(Role(["id": "r", "unavailable": .null]).unavailable == nil)
+/// A workspace's problems and an employee's reason it cannot run read as the server wrote them.
+@Test func workspaceProblemsAndEmployeeReasonsReadAsServed() {
+    let ws = Workspace(["id": "w", "problems": [["text": "还没绑 Agent：文档", "action": "打开数字员工设置", "tab": "employees"]]])
+    #expect(ws.problems.map(\.text) == ["还没绑 Agent：文档"] && ws.problems.first?.tab == .employees)
+    #expect(Employee(["id": "r", "unavailable": "还没有绑定 Agent"]).unavailable == "还没有绑定 Agent")
+    #expect(Employee(["id": "r", "unavailable": .null]).unavailable == nil)
 }
 
 @Test func appLanguageSwitchesResourcesAndPersistsTheChoice() throws {

@@ -4,18 +4,18 @@ import Foundation
 /// (`GET /api/runs/{id}/proposal`).
 // @project-doc docs/domains/20261120-chats.md#proposed_employees
 struct Proposal: Equatable {
-    /// Which proposal it is: the `roles.proposed` event that made it. Creating or declining names it,
+    /// Which proposal it is: the `employees.proposed` event that made it. Creating or declining names it,
     /// so a newer proposal is never acted on by mistake.
     let id: JSON
-    let roles: [ProposedRole]
+    let employees: [NumberedEmployee]
     /// The employees in groups, in the server's order (as the settings list digital employees):
     /// each group's title and its employees' numbers.
-    let groups: [(title: String, roles: [String])]
+    let groups: [(title: String, employees: [String])]
     /// As the server answered, for the end-to-end checks that compare it.
     let json: JSON
     /// Whether it changes saved digital employees, and whether it has new ones to create.
-    var changes: Bool { roles.contains { $0.change != nil } }
-    var creates: Bool { roles.contains { $0.change == nil } }
+    var changes: Bool { employees.contains { $0.change != nil } }
+    var creates: Bool { employees.contains { $0.change == nil } }
 
     static func == (a: Proposal, b: Proposal) -> Bool { a.json == b.json }
 
@@ -24,14 +24,14 @@ struct Proposal: Equatable {
     init?(_ j: JSON) {
         guard !j.isNull else { return nil }
         id = j["proposal"]
-        roles = j["roles"].array.map(ProposedRole.init)
-        groups = j["groups"].array.map { (title: $0["title"].str, roles: $0["roles"].strings) }
+        employees = j["employees"].array.map(NumberedEmployee.init)
+        groups = j["groups"].array.map { (title: $0["title"].str, employees: $0["employees"].strings) }
         json = j
     }
 }
 
 /// One proposed digital employee: a new one, or a change to a saved one (`change`).
-struct ProposedRole: Hashable {
+struct NumberedEmployee: Hashable {
     /// Its number in the proposal: what the person ticks.
     let n: String
     let name: String
@@ -46,7 +46,7 @@ struct ProposedRole: Hashable {
     /// What it changes on a saved digital employee; `nil` for a new one.
     let change: ProposedChange?
     /// As proposed, for the person to change before creating it.
-    let draft: RoleDraft
+    let draft: EmployeeDraft
 
     init(_ j: JSON) {
         n = j["n"].str
@@ -59,7 +59,7 @@ struct ProposedRole: Hashable {
         lead = j["lead"].truthy
         existing = j["existing"].truthy
         change = j["change"].isNull ? nil : ProposedChange(j["change"])
-        draft = RoleDraft(name: name, desc: desc, group: group, lead: lead, prompt: prompt, color: j["color"].str, initial: j["init"].str)
+        draft = EmployeeDraft(name: name, desc: desc, group: group, lead: lead, prompt: prompt, color: j["color"].str, initial: j["init"].str)
     }
 }
 
@@ -83,7 +83,7 @@ struct ProposedChange: Hashable {
 /// A proposed employee as the person changes it in the sheet: what goes back with Create
 /// (`POST /api/runs/{id}/proposal`, `edits`), whole, for the server to check as it checked the
 /// proposal. Its color and avatar letter stay as proposed.
-struct RoleDraft: Hashable {
+struct EmployeeDraft: Hashable {
     var name: String
     var desc: String
     var group: String

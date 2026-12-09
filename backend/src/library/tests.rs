@@ -408,7 +408,7 @@ fn items_read_back_as_written() {
     };
     let v = serde_json::to_value(&item).unwrap();
     assert_eq!(v["kind"], "mcp");
-    assert!(v.get("reach").is_none(), "every item is for every digital worker");
+    assert!(v.get("reach").is_none(), "every item is for every digital employee");
     assert_eq!(v["origin"], json!({ "type": "git", "source": "s1", "path": "mcp.json#docs" }));
     assert_eq!(v["server"]["transport"], "http");
     assert_eq!(serde_json::from_value::<Item>(v).unwrap(), item);

@@ -147,15 +147,15 @@ impl App {
         if self.db.memories(workspace)?.is_empty() {
             return Err(anyhow!("这个工作区还没有团队记忆，没有可整理的").into());
         }
-        let role = self.db.get::<Role>(&ws.lead)?.ok_or_else(|| anyhow!("工作区的负责人已被删除"))?;
-        let member = self.single_member(&role)?;
+        let employee = self.db.get::<Employee>(&ws.lead)?.ok_or_else(|| anyhow!("工作区的负责人已被删除"))?;
+        let member = self.single_member(&employee)?;
         let runs = self.delivered_runs_since(workspace, consolidations.first())?;
         let deleted = self.db.user_deleted_memories(workspace)?;
         let id = crate::util::new_id("r");
         let cwd = self.own_workdir(RunKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "workspace": { "id": ws.id, "name": ws.name } });
         let run = self.single_member_run(RunKind::Consolidation, &id, member, cwd, "整理团队记忆", config)?;
-        let mut data = super::chat::created(&run, &role.id);
+        let mut data = super::chat::created(&run, &employee.id);
         data["runs"] = json!(runs.len());
         self.emit(&run, ev(EventKind::RunCreated, "janus", "开始整理团队记忆").data(data));
         self.open_single_member_run(run.clone());

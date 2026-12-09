@@ -28,7 +28,7 @@
 ├── janus.pid                        # 单实例锁，内容是正在运行的 Janus 的进程号
 ├── bin/janus                        # 安装的 Janus 二进制（just install）
 ├── data/                            # 无法再有：备份 Janus 只需备份它
-│   ├── janus.db                     # SQLite：Agent、角色、工作区、Run、事件
+│   ├── janus.db                     # SQLite：Agent、数字员工、工作区、Run、事件
 │   ├── secrets/                     # 0700，Janus 保存的全部凭据，文件 0600
 │   │   ├── agents/<agent>.json      # Agent 的凭据字段和环境变量中的私有值
 │   │   ├── steward/key.json       # 管家的模型密钥，保存时写、清空或删除管家的数据时删
@@ -36,7 +36,7 @@
 │   │   ├── devices/<设备>.json      # 配对的浏览器和手机：名字、时间和设备令牌的 SHA-256，取消配对时删除
 │   │   ├── local-token              # 本机令牌：Mac 应用和 janus 命令进本机接口用，第一次启动时生成，之后沿用
 │   │   └── library/<资源>.json      # 资源库 MCP 服务器的环境变量和 HTTP header 值
-│   ├── roles/<数字员工>/avatar.png  # 数字员工的头像，256×256 PNG，删除数字员工时一起删
+│   ├── employees/<数字员工>/avatar.png  # 数字员工的头像，256×256 PNG，删除数字员工时一起删
 │   ├── steward/images/<消息>/     # 用户在管家的对话里（应用或微信）发的图片，清空对话或删除管家的数据时删
 │   ├── agents/<agent>/
 │   │   ├── config/                  # Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR、PI_CODING_AGENT_DIR）：登录状态、设置、会话记录
@@ -208,7 +208,7 @@ just install
 - 标准输出和错误写入 `~/.janus/logs/janus.out.log`；Janus 自己的日志在 `~/.janus/logs/janus.log`。
 - `just plist` 只打印将要写入的配置，不安装。
 
-启动后打开 Janus 应用（安装包中的 Janus.app，或从源码 `just mac`），它会连接这个服务，然后按顺序配置 Agent、角色和工作区。第一次检查某个 Agent 时，它需要的 ACP 适配器会自动下载安装，之后由 Janus 在后台保持最新。
+启动后打开 Janus 应用（安装包中的 Janus.app，或从源码 `just mac`），它会连接这个服务，然后按顺序配置 Agent、数字员工和工作区。第一次检查某个 Agent 时，它需要的 ACP 适配器会自动下载安装，之后由 Janus 在后台保持最新。
 
 其他系统没有 launchd：用 `just run`，或者把 `~/.janus/bin/janus` 交给 systemd 用户服务等进程管理器，并给它设置包含 `node` 和 Agent CLI 的 `PATH`。
 

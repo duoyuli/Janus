@@ -4,13 +4,13 @@ use super::lead_tools::wait_limit;
 use super::*;
 use crate::lang::Lang;
 
-fn member_with(kind: Runtime, provider: &str, role: &str) -> Member {
+fn member_with(kind: Runtime, provider: &str, employee: &str) -> Member {
     let mut m = test_run(1).members.remove(0);
     m.name = "Reviewer".into();
     m.runtime = kind;
     m.connection_name = "Codex".into();
     m.prompt = provider.into();
-    m.role_prompt = role.into();
+    m.employee_prompt = employee.into();
     m
 }
 
@@ -135,7 +135,7 @@ fn standing_instructions_go_in_the_system_layer() {
     assert_eq!(
         standing_instructions(&m, Lang::En),
         "The following standing instructions from the user apply throughout the session.\n\n\
-         Agent settings (Codex):\n用中文回答\n\nRole instructions (Reviewer):\n只报有依据的问题"
+         Agent settings (Codex):\n用中文回答\n\nEmployee instructions (Reviewer):\n只报有依据的问题"
     );
     assert_eq!(
         standing_instructions(&m, Lang::Zh),
@@ -224,7 +224,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
     let standing = standing_instructions(&member_with(Runtime::Codex, "", "先运行现有测试"), Lang::En);
     let text = system_layer(&[&rules, "", &standing]);
     assert!(text.starts_with("You are a collaborator on the Janus team:"));
-    assert!(text.ends_with("Role instructions (Reviewer):\n先运行现有测试"));
+    assert!(text.ends_with("Employee instructions (Reviewer):\n先运行现有测试"));
     assert_eq!(system_layer(&[" ", ""]), "");
     let spec = || crate::acp::RuntimeSpec {
         id: "c".into(),
@@ -496,9 +496,9 @@ fn test_run(team_size: usize) -> Run {
                 permission: String::new(),
                 runtime: Runtime::Claude,
                 prompt: String::new(),
-                role_prompt: String::new(),
+                employee_prompt: String::new(),
                 resources: vec![],
-                role_id: String::new(),
+                employee_id: String::new(),
                 hires: false,
             })
             .collect(),

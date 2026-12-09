@@ -108,7 +108,7 @@ fn listed_config(config: &Value) -> Value {
         out.insert("workspace".into(), pick(&config["workspace"], &["id", "name", "path"]));
     }
     if let Some(team) = config["members"].as_array() {
-        let members = team.iter().map(|m| pick(m, &["id", "name", "role_id", "color", "init", "lead"])).collect();
+        let members = team.iter().map(|m| pick(m, &["id", "name", "employee_id", "color", "init", "lead"])).collect();
         out.insert("members".into(), Value::Array(members));
     }
     if let Some(chat) = config.get("chat") {

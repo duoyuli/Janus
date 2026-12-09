@@ -163,21 +163,21 @@ impl Layout {
         vec![self.agent(id), self.agent_secrets(id), self.agent_tmp(id), self.agent_logs(id)]
     }
 
-    // ---- Digital employees (roles)
+    // ---- Digital employees (employees)
 
     /// What Janus keeps for one digital employee besides its record: `avatar.png`.
-    pub fn role(&self, id: &str) -> PathBuf {
-        self.data().join("roles").join(id)
+    pub fn employee(&self, id: &str) -> PathBuf {
+        self.data().join("employees").join(id)
     }
 
     /// The digital employee's own picture, a square PNG; none means its initials are shown.
-    pub fn role_avatar(&self, id: &str) -> PathBuf {
-        self.role(id).join("avatar.png")
+    pub fn employee_avatar(&self, id: &str) -> PathBuf {
+        self.employee(id).join("avatar.png")
     }
 
     /// Everything one digital employee owns besides its record, removed with it.
-    pub fn role_paths(&self, id: &str) -> Vec<PathBuf> {
-        vec![self.role(id)]
+    pub fn employee_paths(&self, id: &str) -> Vec<PathBuf> {
+        vec![self.employee(id)]
     }
 
     // ---- Library

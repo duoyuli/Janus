@@ -7,7 +7,7 @@
 // @project-doc docs/domains/20261120-chats.md#chat_model
 
 use super::*;
-use crate::agents::RoleFile;
+use crate::agents::EmployeeFile;
 use crate::lang::{Lang, tr};
 
 impl App {
@@ -18,12 +18,12 @@ impl App {
     /// same way as an employee.
     // @project-doc docs/domains/20261120-chats.md#chat_model
     pub async fn create_chat(self: &Arc<Self>, req: NewChat) -> Result<String> {
-        let (with, role) = self.chat_with(&req)?;
+        let (with, employee) = self.chat_with(&req)?;
         let project = match req.project.trim() {
             "" => None,
             typed => Some(self.existing_folder(typed)?),
         };
-        let member = self.single_member(&role)?;
+        let member = self.single_member(&employee)?;
         let id = crate::util::new_id("r");
         let (dir, cwd) = match project {
             Some(project) => (ChatDir::Project, project),
@@ -33,11 +33,11 @@ impl App {
         // Titled by its first message, once there is one (`title_chat`).
         let run = self.single_member_run(RunKind::Chat, &id, member, cwd, "", json!({ "chat": place }))?;
         let name = run.members[0].name.clone();
-        let mut data = created(&run, &role.id);
+        let mut data = created(&run, &employee.id);
         data["chat"] = json!(place);
         if with == ChatWith::Agent {
-            data["agent"] = json!({ "id": role.connection, "name": name });
-            data.as_object_mut().map(|d| d.remove("role"));
+            data["agent"] = json!({ "id": employee.connection, "name": name });
+            data.as_object_mut().map(|d| d.remove("employee"));
         }
         self.emit(&run, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(data));
         self.open_single_member_run(run);
@@ -58,14 +58,14 @@ impl App {
 
     /// Who chat `req` is with: the employee or the Agent itself, with the controls picked for
     /// this chat over its own (`with_picks`).
-    fn chat_with(&self, req: &NewChat) -> Result<(ChatWith, Role)> {
-        let (with, role) = match (req.role.trim(), req.agent.trim()) {
-            (role, "") if !role.is_empty() => (ChatWith::Role, self.role(role)?),
+    fn chat_with(&self, req: &NewChat) -> Result<(ChatWith, Employee)> {
+        let (with, employee) = match (req.employee.trim(), req.agent.trim()) {
+            (employee, "") if !employee.is_empty() => (ChatWith::Employee, self.employee(employee)?),
             ("", agent) if !agent.is_empty() => (ChatWith::Agent, self.bare_agent(agent)?),
             _ => bail!("选一名数字员工或一个 Agent，只选一个"),
         };
-        let options = self.connection(&role.connection).ok().and_then(|c| c.options).unwrap_or_default();
-        Ok((with, with_picks(role, &req.controls, &options)))
+        let options = self.connection(&employee.connection).ok().and_then(|c| c.options).unwrap_or_default();
+        Ok((with, with_picks(employee, &req.controls, &options)))
     }
 
     /// The session options chat `req` would open with (`POST /api/chats/draft`): its Agent's,
@@ -73,15 +73,15 @@ impl App {
     /// default). Null before the Agent's first passing check.
     // @project-doc docs/domains/20261120-chats.md#chat_app
     pub fn chat_options(&self, req: &NewChat) -> Result<Value> {
-        let (_, role) = self.chat_with(req)?;
-        let Ok(conn) = self.connection(&role.connection) else { return Ok(Value::Null) };
+        let (_, employee) = self.chat_with(req)?;
+        let Ok(conn) = self.connection(&employee.connection) else { return Ok(Value::Null) };
         let Some(mut options) = conn.options.clone() else { return Ok(Value::Null) };
-        for (cat, chosen) in [("model", &role.model), ("effort", &role.effort)] {
+        for (cat, chosen) in [("model", &employee.model), ("effort", &employee.effort)] {
             if !chosen.is_empty() && options[cat].is_object() {
                 options[cat]["current"] = json!(chosen);
             }
         }
-        let session = crate::agents::member_session(&role.session, &conn);
+        let session = crate::agents::member_session(&employee.session, &conn);
         for c in options["controls"].as_array_mut().into_iter().flatten() {
             if let Some(v) = session.get(c["id"].as_str().unwrap_or_default()) {
                 c["current"] = v.clone();
@@ -92,9 +92,9 @@ impl App {
 
     /// An Agent itself, as a chat is with it: a digital employee named after it with no
     /// instructions, model or controls of its own, so it runs on the Agent's defaults.
-    fn bare_agent(&self, connection: &str) -> Result<Role> {
+    fn bare_agent(&self, connection: &str) -> Result<Employee> {
         let conn = self.connection(connection)?;
-        Ok(Role { name: conn.name, connection: conn.id, session: json!({}), ..Role::default() })
+        Ok(Employee { name: conn.name, connection: conn.id, session: json!({}), ..Employee::default() })
     }
 
     /// The person opened chat `run_id` in the app. A closed session opens again (`resume_run`),
@@ -140,8 +140,8 @@ impl App {
     /// consolidation),
     /// with the library as it is now, pinned like for a run's team; its agent must be able to run.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
-    pub(super) fn single_member(&self, role: &Role) -> Result<Member> {
-        let member = self.role_member(role, &self.items()?, true)?;
+    pub(super) fn single_member(&self, employee: &Employee) -> Result<Member> {
+        let member = self.employee_member(employee, &self.items()?, true)?;
         self.spec_for(&member.connection)?;
         Ok(member)
     }
@@ -282,30 +282,30 @@ impl App {
     }
 }
 
-/// `role` with the controls picked for one chat over its own choices: the model and the effort
+/// `employee` with the controls picked for one chat over its own choices: the model and the effort
 /// when the Agent offers the picked value, everything else into its session controls (where
-/// `role_session` keeps only what the Agent offers).
-fn with_picks(mut role: Role, picks: &serde_json::Map<String, Value>, options: &Value) -> Role {
+/// `employee_session` keeps only what the Agent offers).
+fn with_picks(mut employee: Employee, picks: &serde_json::Map<String, Value>, options: &Value) -> Employee {
     for (id, v) in picks {
         let is = |cat: &str| options[cat]["id"].as_str() == Some(id.as_str());
         let offers = |cat: &str| options[cat]["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == *v));
         let value = v.as_str().unwrap_or_default().to_string();
         if is("model") {
             if offers("model") {
-                role.model = value;
+                employee.model = value;
             }
         } else if is("effort") {
             if offers("effort") {
-                role.effort = value;
+                employee.effort = value;
             }
         } else {
-            if !role.session.is_object() {
-                role.session = json!({});
+            if !employee.session.is_object() {
+                employee.session = json!({});
             }
-            role.session[id] = v.clone();
+            employee.session[id] = v.clone();
         }
     }
-    role
+    employee
 }
 
 /// The last part of a project's path, what it is called in the lists.
@@ -316,12 +316,12 @@ pub(super) fn project_name(path: &Path) -> String {
 /// The most digital employees one proposal holds.
 const MAX_PROPOSED: usize = 20;
 
-/// One employee of a proposal as the chat put it on record (`roles.proposed`), whole, as it would
+/// One employee of a proposal as the chat put it on record (`employees.proposed`), whole, as it would
 /// be saved: a new digital employee, or a change to the saved one `changes` names.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProposedEmployee {
     #[serde(flatten)]
-    pub role: RoleFile,
+    pub employee: EmployeeFile,
     /// The id of the saved digital employee this changes; `None` for a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<String>,
@@ -332,15 +332,16 @@ pub struct ProposedEmployee {
 #[derive(Serialize)]
 pub struct Proposal {
     pub proposal: i64,
-    pub roles: Vec<ProposedRole>,
+    pub employees: Vec<NumberedEmployee>,
 }
 
 impl Proposal {
     /// Its employees in groups, listed as the settings list digital employees
-    /// (`readiness::role_groups`): each group with its employees' numbers.
-    pub fn groups(&self, lang: Lang) -> Vec<crate::agents::readiness::RoleGroup> {
-        let numbered: Vec<Value> = self.roles.iter().map(|r| json!({ "id": r.n, "group": r.role.group })).collect();
-        crate::agents::readiness::role_groups(&numbered, lang)
+    /// (`readiness::employee_groups`): each group with its employees' numbers.
+    pub fn groups(&self, lang: Lang) -> Vec<crate::agents::readiness::EmployeeGroup> {
+        let numbered: Vec<Value> =
+            self.employees.iter().map(|r| json!({ "id": r.n, "group": r.employee.group })).collect();
+        crate::agents::readiness::employee_groups(&numbered, lang)
     }
 }
 
@@ -348,25 +349,25 @@ impl Proposal {
 /// saved digital employee of the same name, if any, which the app leaves unticked; a change carries
 /// the employee it changes as saved now and what it changes there.
 #[derive(Serialize)]
-pub struct ProposedRole {
+pub struct NumberedEmployee {
     pub n: String,
     #[serde(flatten)]
-    pub role: RoleFile,
+    pub employee: EmployeeFile,
     pub existing: Option<String>,
-    pub change: Option<RoleChange>,
+    pub change: Option<EmployeeChange>,
 }
 
 /// A proposed change to the saved digital employee `id`.
 #[derive(Serialize)]
-pub struct RoleChange {
+pub struct EmployeeChange {
     pub id: String,
     /// It as saved now; `None` when it was deleted since.
-    pub was: Option<RoleFile>,
+    pub was: Option<EmployeeFile>,
     /// What the change gives it that differs from now.
-    pub fields: Vec<RoleField>,
+    pub fields: Vec<EmployeeField>,
 }
 
-impl RoleChange {
+impl EmployeeChange {
     /// The change in one line for the person, in `lang`: what it changes (a new name says the old
     /// one), or that the employee is gone.
     pub fn summary(&self, lang: Lang) -> String {
@@ -382,7 +383,7 @@ impl RoleChange {
             .fields
             .iter()
             .map(|f| match f {
-                RoleField::Name => tr!(lang, "名字（原来叫「{}」）", "name (was “{}”)", was.name),
+                EmployeeField::Name => tr!(lang, "名字（原来叫「{}」）", "name (was “{}”)", was.name),
                 f => f.label(lang).to_string(),
             })
             .collect();
@@ -392,7 +393,7 @@ impl RoleChange {
 
 wire_enum! {
     /// What a proposed change sets on a digital employee, as the person reads it.
-    pub enum RoleField {
+    pub enum EmployeeField {
         Name = "name",
         Desc = "desc",
         Group = "group",
@@ -402,38 +403,38 @@ wire_enum! {
     }
 }
 
-impl RoleField {
+impl EmployeeField {
     fn label(self, lang: Lang) -> &'static str {
         match self {
-            RoleField::Name => lang.pick("名字", "name"),
-            RoleField::Desc => lang.pick("职责", "duty"),
-            RoleField::Group => lang.pick("分组", "group"),
-            RoleField::Look => lang.pick("头像", "picture"),
-            RoleField::Lead => lang.pick("能否担任负责人", "whether it may lead"),
-            RoleField::Instructions => lang.pick("指令", "instructions"),
+            EmployeeField::Name => lang.pick("名字", "name"),
+            EmployeeField::Desc => lang.pick("职责", "duty"),
+            EmployeeField::Group => lang.pick("分组", "group"),
+            EmployeeField::Look => lang.pick("头像", "picture"),
+            EmployeeField::Lead => lang.pick("能否担任负责人", "whether it may lead"),
+            EmployeeField::Instructions => lang.pick("指令", "instructions"),
         }
     }
 
     /// The fields `to` sets differently from `from`.
-    pub fn changed(from: &RoleFile, to: &RoleFile) -> Vec<RoleField> {
-        RoleField::ALL
+    pub fn changed(from: &EmployeeFile, to: &EmployeeFile) -> Vec<EmployeeField> {
+        EmployeeField::ALL
             .iter()
             .copied()
             .filter(|f| match f {
-                RoleField::Name => from.name != to.name,
-                RoleField::Desc => from.desc != to.desc,
-                RoleField::Group => from.group != to.group,
-                RoleField::Look => from.color != to.color || from.init != to.init,
-                RoleField::Lead => from.lead != to.lead,
-                RoleField::Instructions => from.prompt != to.prompt,
+                EmployeeField::Name => from.name != to.name,
+                EmployeeField::Desc => from.desc != to.desc,
+                EmployeeField::Group => from.group != to.group,
+                EmployeeField::Look => from.color != to.color || from.init != to.init,
+                EmployeeField::Lead => from.lead != to.lead,
+                EmployeeField::Instructions => from.prompt != to.prompt,
             })
             .collect()
     }
 }
 
 /// A saved digital employee as a proposal reads it: its fields, without its id.
-fn as_proposed(role: &Role) -> RoleFile {
-    RoleFile { id: String::new(), ..RoleFile::of(role) }
+fn as_proposed(employee: &Employee) -> EmployeeFile {
+    EmployeeFile { id: String::new(), ..EmployeeFile::of(employee) }
 }
 
 impl App {
@@ -450,16 +451,16 @@ impl App {
         if list.len() > MAX_PROPOSED {
             return Err(tr!(lang, "一次最多 {MAX_PROPOSED} 位", "At most {MAX_PROPOSED} at a time"));
         }
-        let saved = self.db.list::<Role>().map_err(|e| e.to_string())?;
+        let saved = self.db.list::<Employee>().map_err(|e| e.to_string())?;
         let mut employees: Vec<ProposedEmployee> = vec![];
         for (i, e) in list.iter().enumerate() {
             let n = i + 1;
             let at = |why: String| tr!(lang, "第 {n} 位：{why}", "Employee {n}: {why}");
             let changes = e["id"].as_str().map(str::trim).filter(|id| !id.is_empty());
             let was = match changes {
-                None => RoleFile::default(),
+                None => EmployeeFile::default(),
                 Some(id) => {
-                    let Some(role) = saved.iter().find(|r| r.id == id) else {
+                    let Some(employee) = saved.iter().find(|r| r.id == id) else {
                         return Err(at(tr!(
                             lang,
                             "没有 id 为 {id} 的数字员工，用 list_employees 看看现有的",
@@ -469,12 +470,12 @@ impl App {
                     if employees.iter().any(|p| p.changes.as_deref() == Some(id)) {
                         return Err(at(tr!(lang, "{id} 在这一批里出现了两次", "{id} is in this set twice")));
                     }
-                    as_proposed(role)
+                    as_proposed(employee)
                 }
             };
             // A change keeps what it does not give; a new one starts from nothing.
             let text = |k: &str, now: &str| e[k].as_str().unwrap_or(now).to_string();
-            let role = RoleFile {
+            let employee = EmployeeFile {
                 id: String::new(),
                 name: text("name", &was.name),
                 desc: text("desc", &was.desc),
@@ -486,21 +487,21 @@ impl App {
             }
             .checked()
             .map_err(at)?;
-            if changes.is_none() && role.desc.is_empty() {
+            if changes.is_none() && employee.desc.is_empty() {
                 return Err(at(lang.pick("没有职责", "It has no duty").into()));
             }
-            if changes.is_some() && role == was {
+            if changes.is_some() && employee == was {
                 return Err(at(lang
                     .pick("和现在一模一样，没有要改的", "It is the same as now: nothing to change")
                     .into()));
             }
-            employees.push(ProposedEmployee { role, changes: changes.map(str::to_string) });
+            employees.push(ProposedEmployee { employee, changes: changes.map(str::to_string) });
         }
         let names = |changes: bool| {
             employees
                 .iter()
                 .filter(|e| e.changes.is_some() == changes)
-                .map(|e| e.role.name.as_str())
+                .map(|e| e.employee.name.as_str())
                 .collect::<Vec<_>>()
         };
         let (new, changed) = (names(false), names(true));
@@ -518,7 +519,7 @@ impl App {
             ));
         }
         let what = parts.join(list_sep(lang));
-        let e = ev(EventKind::RolesProposed, "lead", format!("提议了数字员工：{what}"))
+        let e = ev(EventKind::EmployeesProposed, "lead", format!("提议了数字员工：{what}"))
             .data(json!({ "employees": employees }));
         self.emit_kept(run, e).ok_or_else(|| tr!(lang, "没能记下这一批", "Could not record them"))?;
         Ok(tr!(
@@ -533,8 +534,8 @@ impl App {
     // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
     pub(super) fn list_employees(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
-        let saved = self.db.list::<Role>().map_err(|e| e.to_string())?;
-        let one = |r: &Role, full: bool| {
+        let saved = self.db.list::<Employee>().map_err(|e| e.to_string())?;
+        let one = |r: &Employee, full: bool| {
             let mut v = json!({
                 "id": r.id, "name": r.name, "desc": r.desc, "group": r.group, "color": r.color, "init": r.init, "lead": r.lead,
             });
@@ -562,9 +563,9 @@ impl App {
     /// The chat's open proposal, if any (`Proposal`).
     // @project-doc docs/domains/20261120-chats.md#proposed_employees
     pub fn open_proposal(&self, run_id: &str) -> Result<Option<Proposal>> {
-        let Some(asked) = self.db.latest_event(run_id, EventKind::RolesProposed)? else { return Ok(None) };
+        let Some(asked) = self.db.latest_event(run_id, EventKind::EmployeesProposed)? else { return Ok(None) };
         let settled =
-            [EventKind::RolesCreated, EventKind::RolesDeclined].into_iter().try_fold(false, |done, kind| {
+            [EventKind::EmployeesCreated, EventKind::EmployeesDeclined].into_iter().try_fold(false, |done, kind| {
                 Ok::<_, anyhow::Error>(
                     done || self
                         .db
@@ -578,23 +579,23 @@ impl App {
         }
         let employees: Vec<ProposedEmployee> =
             asked.data.as_ref().and_then(|d| serde_json::from_value(d["employees"].clone()).ok()).unwrap_or_default();
-        let saved = self.db.list::<Role>()?;
-        let roles = employees
+        let saved = self.db.list::<Employee>()?;
+        let employees = employees
             .into_iter()
             .enumerate()
-            .map(|(i, ProposedEmployee { role, changes })| {
+            .map(|(i, ProposedEmployee { employee, changes })| {
                 let (existing, change) = match changes {
-                    None => (saved.iter().find(|r| r.name == role.name).map(|r| r.id.clone()), None),
+                    None => (saved.iter().find(|r| r.name == employee.name).map(|r| r.id.clone()), None),
                     Some(id) => {
                         let was = saved.iter().find(|r| r.id == id).map(as_proposed);
-                        let fields = was.as_ref().map(|w| RoleField::changed(w, &role)).unwrap_or_default();
-                        (None, Some(RoleChange { id, was, fields }))
+                        let fields = was.as_ref().map(|w| EmployeeField::changed(w, &employee)).unwrap_or_default();
+                        (None, Some(EmployeeChange { id, was, fields }))
                     }
                 };
-                ProposedRole { n: (i + 1).to_string(), role, existing, change }
+                NumberedEmployee { n: (i + 1).to_string(), employee, existing, change }
             })
             .collect();
-        Ok(Some(Proposal { proposal: asked.seq, roles }))
+        Ok(Some(Proposal { proposal: asked.seq, employees }))
     }
 
     /// The person saves the employees `picks` (their numbers) of the chat's open proposal
@@ -609,14 +610,14 @@ impl App {
         run_id: &str,
         proposal: i64,
         picks: &[String],
-        edits: &HashMap<String, RoleFile>,
+        edits: &HashMap<String, EmployeeFile>,
         connection: &str,
-    ) -> Result<Vec<Role>> {
+    ) -> Result<Vec<Employee>> {
         if picks.is_empty() {
             bail!("没有勾选要保存的数字员工；一个也不要时选「不用了」");
         }
         let _one = self.settling.lock().unwrap_or_else(|e| e.into_inner());
-        let mut open = self.still_open(run_id, proposal)?.roles;
+        let mut open = self.still_open(run_id, proposal)?.employees;
         // Every change is checked, also one to someone left unticked: one that does not pass
         // saves nobody.
         let mut changed = HashMap::new();
@@ -624,38 +625,41 @@ impl App {
             if !open.iter().any(|r| &r.n == n) {
                 bail!("这一批里没有第 {n} 位");
             }
-            let role =
-                RoleFile { id: String::new(), ..edit.clone() }.checked().map_err(|why| anyhow!("第 {n} 位：{why}"))?;
-            changed.insert(n.as_str(), role);
+            let employee = EmployeeFile { id: String::new(), ..edit.clone() }
+                .checked()
+                .map_err(|why| anyhow!("第 {n} 位：{why}"))?;
+            changed.insert(n.as_str(), employee);
         }
         let mut edited = vec![];
         let (mut new, mut updates) = (vec![], vec![]);
         for n in picks {
             let at = open.iter().position(|r| &r.n == n).ok_or_else(|| anyhow!("这一批里没有第 {n} 位"))?;
-            let ProposedRole { role: proposed, change, .. } = open.swap_remove(at);
-            let role = match changed.remove(n.as_str()) {
-                Some(role) if role != proposed => {
+            let NumberedEmployee { employee: proposed, change, .. } = open.swap_remove(at);
+            let employee = match changed.remove(n.as_str()) {
+                Some(employee) if employee != proposed => {
                     edited.push(n.clone());
-                    role
+                    employee
                 }
                 _ => proposed,
             };
             match change {
-                None => new.push(role),
-                Some(RoleChange { id, .. }) => {
+                None => new.push(employee),
+                Some(EmployeeChange { id, .. }) => {
                     let saved =
-                        self.db.get::<Role>(&id)?.ok_or_else(|| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
-                    if role.lead {
-                        self.check_lead_runtime(&role.name, &saved.connection)?;
+                        self.db.get::<Employee>(&id)?.ok_or_else(|| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
+                    if employee.lead {
+                        self.check_lead_runtime(&employee.name, &saved.connection)?;
                     }
-                    updates.push((saved, role));
+                    updates.push((saved, employee));
                 }
             }
         }
-        let made = self.make_roles(new, connection)?;
-        let updated =
-            updates.into_iter().map(|(saved, role)| self.change_role(&saved, role)).collect::<Result<Vec<_>>>()?;
-        let list = |roles: &[Role]| roles.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join("、");
+        let made = self.make_employees(new, connection)?;
+        let updated = updates
+            .into_iter()
+            .map(|(saved, employee)| self.change_employee(&saved, employee))
+            .collect::<Result<Vec<_>>>()?;
+        let list = |employees: &[Employee]| employees.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join("、");
         let mut what = vec![];
         if !made.is_empty() {
             what.push(format!("创建了 {} 位数字员工：{}", made.len(), list(&made)));
@@ -663,9 +667,11 @@ impl App {
         if !updated.is_empty() {
             what.push(format!("修改了 {} 位数字员工：{}", updated.len(), list(&updated)));
         }
-        let ids = |roles: &[Role]| roles.iter().map(|r| json!({ "id": r.id, "name": r.name })).collect::<Vec<_>>();
-        let e = ev(EventKind::RolesCreated, "user", what.join("；"))
-            .data(json!({ "proposal": proposal, "roles": ids(&made), "updated": ids(&updated), "edited": edited }));
+        let ids = |employees: &[Employee]| {
+            employees.iter().map(|r| json!({ "id": r.id, "name": r.name })).collect::<Vec<_>>()
+        };
+        let e = ev(EventKind::EmployeesCreated, "user", what.join("；"))
+            .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
         self.note(run_id, e)?;
         Ok(made.into_iter().chain(updated).collect())
     }
@@ -676,7 +682,7 @@ impl App {
         self.still_open(run_id, proposal)?;
         self.note(
             run_id,
-            ev(EventKind::RolesDeclined, "user", "不要这一批数字员工").data(json!({ "proposal": proposal })),
+            ev(EventKind::EmployeesDeclined, "user", "不要这一批数字员工").data(json!({ "proposal": proposal })),
         )?;
         Ok(())
     }
@@ -757,9 +763,9 @@ pub(super) fn chat_history(events: &[Event], lang: Lang) -> String {
     )
 }
 
-/// What `run.created` says of a single-member run: its kind, directory and the role it is.
-pub(super) fn created(run: &Run, role: &str) -> Value {
+/// What `run.created` says of a single-member run: its kind, directory and the employee it is.
+pub(super) fn created(run: &Run, employee: &str) -> Value {
     json!({
-        "kind": run.kind, "cwd": run.cwd, "git": false, "role": { "id": role, "name": run.members[0].name },
+        "kind": run.kind, "cwd": run.cwd, "git": false, "employee": { "id": employee, "name": run.members[0].name },
     })
 }

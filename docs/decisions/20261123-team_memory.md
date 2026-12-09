@@ -3,7 +3,7 @@
 - 状态：已采纳（accepted），记录于 2026-11-23。
 - 部分取代：第 4 条「索引常驻、正文按需」被 [ADR：团队记忆按需检索，不放进会话的说明](20261123-memory_on_demand.md) 取代：会话的说明里不再放索引，Agent 需要时检索。
 - 补充：[ADR：团队记忆记下依据和每个版本，整理可以撤销](20261130-memory_sources_and_versions.md)：来源从「最后写它的人」扩成最初和最后两层，整理的删除改为移进历史、30 天内可以恢复，整理不能改写或删除用户改过的笔记。
-- 相关文档：[团队记忆](../domains/20261123-team_memory.md)、[工作区共享资料](../domains/20261031-agents_and_roles.md#workspace_shared_context)、[看板 MCP 工具：团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)、[HTTP API：团队记忆](../interfaces/20261206-http_api_runs.md#memories)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)、[ADR：工作区值班派发独立的 Run](20261121-workspace_loops.md)。
+- 相关文档：[团队记忆](../domains/20261123-team_memory.md)、[工作区共享资料](../domains/20261031-agents_and_employees.md#workspace_shared_context)、[看板 MCP 工具：团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)、[HTTP API：团队记忆](../interfaces/20261206-http_api_runs.md#memories)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)、[ADR：工作区值班派发独立的 Run](20261121-workspace_loops.md)。
 
 ## 背景
 
@@ -24,7 +24,7 @@ GitHub issue #4 提出：一个工作区里的 Agent 团队本该复用记忆，
 ## 取舍
 
 - **存在 Janus 的 SQLite 里，经工具读写，而不是一个让 Agent 直接改的目录**：工具调用能校验工作区、记来源、拒绝凭据、按角色限制删除，并记成事件；直接写文件做不到这些，还要把一个 Janus home 里的目录开放给 Agent 的沙箱。
-- **不放进共享资料**：共享资料会进入每个会话、被当作事实，[只让用户写入](../domains/20261031-agents_and_roles.md#workspace_shared_context)的理由没有变；团队记忆明确是可以推翻的笔记，用户把认可的升级进共享资料。
+- **不放进共享资料**：共享资料会进入每个会话、被当作事实，[只让用户写入](../domains/20261031-agents_and_employees.md#workspace_shared_context)的理由没有变；团队记忆明确是可以推翻的笔记，用户把认可的升级进共享资料。
 - **不让 Agent 逐条等批准**：每条都等用户会让记忆积累不起来；靠来源、只能经工具写、整理和用户事后审查来控制错误的笔记。
 - **整理在空目录里，不看代码**：Claude 的 dream 会对照代码找过时的记忆，但那要把整理会话放进工作区（或一个副本）里，按负责人的权限它就能改文件；先只凭笔记和交付摘要整理，写笔记的会话本身被要求用之前先核对代码。
 - **不做**：向量检索、Mem0 或 Zep 这类外部记忆服务、同步 Agent 自带的记忆目录、按角色的私有记忆、重要度和衰减打分、跨工作区的记忆。

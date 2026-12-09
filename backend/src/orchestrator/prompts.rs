@@ -1,10 +1,10 @@
-//! What sessions are told and what they answer: role instructions, the task prompt, and the
+//! What sessions are told and what they answer: employee instructions, the task prompt, and the
 //! result it hands in.
 
 use super::*;
 use crate::lang::{Lang, tr};
 
-/// The person's standing rules for this member: the provider's prompt, then the role's.
+/// The person's standing rules for this member: the provider's prompt, then the employee's.
 /// Skills and MCP are not here: they reach the agent through its own mechanisms.
 pub(super) fn standing_instructions(m: &Member, lang: Lang) -> String {
     let mut parts = vec![];
@@ -13,9 +13,9 @@ pub(super) fn standing_instructions(m: &Member, lang: Lang) -> String {
         let prompt = m.prompt.trim();
         parts.push(tr!(lang, "Agent 设置（{from}）：\n{prompt}", "Agent settings ({from}):\n{prompt}"));
     }
-    if !m.role_prompt.trim().is_empty() {
-        let (name, prompt) = (&m.name, m.role_prompt.trim());
-        parts.push(tr!(lang, "数字员工的指令（{name}）：\n{prompt}", "Role instructions ({name}):\n{prompt}"));
+    if !m.employee_prompt.trim().is_empty() {
+        let (name, prompt) = (&m.name, m.employee_prompt.trim());
+        parts.push(tr!(lang, "数字员工的指令（{name}）：\n{prompt}", "Employee instructions ({name}):\n{prompt}"));
     }
     if parts.is_empty() {
         return String::new();
@@ -337,7 +337,7 @@ pub(super) fn continued_prompt(
 /// How a collaborator works with Janus, for the whole session: reporting against the criteria,
 /// the working directory, questions and handing in. It goes in the system layer (every agent has
 /// one, `InstructionChannel`). The board's tools explain themselves.
-/// Like the lead's collaboration text, it is listed in `roles/recruiter.md`.
+/// Like the lead's collaboration text, it is listed in `employees/recruiter.md`.
 // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
 pub(super) fn collaborator_rules(lang: Lang) -> String {
     lang.pick(

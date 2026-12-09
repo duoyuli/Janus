@@ -46,9 +46,9 @@ Content-Type: application/json
 | `cursor` | 上一页返回的 `next`，读它后面的一页；格式不对返回 400 |
 | `lang` | `zh` 或 `en`，服务写给每行的文字用的语言；不带时用应用最近告诉服务的语言 |
 
-每行的 `config` 只是快照的精简版：`workspace` 的 `id`、`name`、`path`，`members` 每个成员的 `id`、`name`、`role_id`、`color`、`init`、`lead`，对话的 `chat`（`{with, dir}`，见[对话的模型](../domains/20261120-chats.md#chat_model)）；完整快照在 `GET /api/runs/{id}` 的 `run.config`（一页 30 个 Run 带完整快照约 600 KB）。每行另有按 `lang` 写好的 `title`（列表里怎样称呼它：目标的第一行、去掉 Markdown 标记；对话是第一条消息，还没有时是「和 … 的新对话」）和 `label`（状态胶囊 `{text, tone}`：对话是「会话中」或「已结束」，排队中的写第几位），`workspace`：它属于哪个工作区（记录里的工作区；没有记录工作区的按工作目录对上工作区的目录；对话、找不到的为 `null`，`orchestrator/views.rs` 的 `workspace_of`，`byWorkspace` 用同一条规则），`workspaceName`：那个工作区现在的名字（工作区已删除时用快照里的名字；没有工作区时为 `null`），`project`：在用户项目文件夹里的对话是那个文件夹的名字，侧栏写在行尾（其他为 `null`），`delete`：现在能不能删除它（`{ok, why}`，和 [Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions.delete` 是同一条规则），`active`：它在干活（负责人正在开始或在进行，`RunStatus::is_active`；排队中的不算），侧栏的进行中标记和收件箱「干活中」一组都按它，客户端不自己按状态判断，`origin`（`user`、`loop` 或 `steward`）、`loopId`（派出它的值班，或这个值班会话的值班）、`dispatchKey`（值班派发时给的，管家派的是 `steward:<用户消息>`）和 `sourceUrl`（值班派发时给的）。排队中的 Run 另有 `queuePosition`（1 是下一个），和状态在同一条查询里算出，按全局队列计，不受 `workspace` 过滤和分页影响；`GET /api/runs/{id}` 的 `run` 也带它，其余 Run 为 `null`。
+每行的 `config` 只是快照的精简版：`workspace` 的 `id`、`name`、`path`，`members` 每个成员的 `id`、`name`、`employee_id`、`color`、`init`、`lead`，对话的 `chat`（`{with, dir}`，见[对话的模型](../domains/20261120-chats.md#chat_model)）；完整快照在 `GET /api/runs/{id}` 的 `run.config`（一页 30 个 Run 带完整快照约 600 KB）。每行另有按 `lang` 写好的 `title`（列表里怎样称呼它：目标的第一行、去掉 Markdown 标记；对话是第一条消息，还没有时是「和 … 的新对话」）和 `label`（状态胶囊 `{text, tone}`：对话是「会话中」或「已结束」，排队中的写第几位），`workspace`：它属于哪个工作区（记录里的工作区；没有记录工作区的按工作目录对上工作区的目录；对话、找不到的为 `null`，`orchestrator/views.rs` 的 `workspace_of`，`byWorkspace` 用同一条规则），`workspaceName`：那个工作区现在的名字（工作区已删除时用快照里的名字；没有工作区时为 `null`），`project`：在用户项目文件夹里的对话是那个文件夹的名字，侧栏写在行尾（其他为 `null`），`delete`：现在能不能删除它（`{ok, why}`，和 [Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions.delete` 是同一条规则），`active`：它在干活（负责人正在开始或在进行，`RunStatus::is_active`；排队中的不算），侧栏的进行中标记和收件箱「干活中」一组都按它，客户端不自己按状态判断，`origin`（`user`、`loop` 或 `steward`）、`loopId`（派出它的值班，或这个值班会话的值班）、`dispatchKey`（值班派发时给的，管家派的是 `steward:<用户消息>`）和 `sourceUrl`（值班派发时给的）。排队中的 Run 另有 `queuePosition`（1 是下一个），和状态在同一条查询里算出，按全局队列计，不受 `workspace` 过滤和分页影响；`GET /api/runs/{id}` 的 `run` 也带它，其余 Run 为 `null`。
 
-`next` 为 `null` 时已经是最后一页。排序按创建时间再按 `id`，翻页不会漏掉或重复同一毫秒创建的 Run。应用的侧栏对话和工作区页的任务记录滚动到底时读下一页，所以无论有多少都能看到；收件箱读 `attention=1`，等用户处理的 Run 不会因为有了更新的 Run 而消失；角色统计只看最近的 50 个。
+`next` 为 `null` 时已经是最后一页。排序按创建时间再按 `id`，翻页不会漏掉或重复同一毫秒创建的 Run。应用的侧栏对话和工作区页的任务记录滚动到底时读下一页，所以无论有多少都能看到；收件箱读 `attention=1`，等用户处理的 Run 不会因为有了更新的 Run 而消失；数字员工统计只看最近的 50 个。
 
 <a id="global_stream"></a>
 ### 全局事件流
@@ -64,7 +64,7 @@ Content-Type: application/json
 | `memory` | `{"workspace"}` | 某个工作区的[团队记忆](#memories)变了（写、改、删笔记，整理开始或结束）；应用只在读过这个工作区的团队记忆时重读它 |
 | `library` | `{}` | 资源库在应用之外变了：Agent 用 MCP 路由 `run_code` 的 `save_as` 存下了一个 Skill，一个 MCP 服务器准备完（成功或失败），或 Git 来源的检查有了结果；应用只在读过资源库时重读它（`GET /api/library`） |
 | `connection` | `{"connection"}` | 某个 Agent 连接的记录变了：配置检查走到下一步或结束、登录开始或结束；应用重读设置（`GET /api/setup`），检查结束时提示结果 |
-| `roles` | `{}` | 有数字员工保存、换组、绑定 Agent 或删除了，不论来自哪个客户端还是 [`janus` 命令](20261205-cli.md)；应用重读设置（`GET /api/setup`） |
+| `employees` | `{}` | 有数字员工保存、换组、绑定 Agent 或删除了，不论来自哪个客户端还是 [`janus` 命令](20261205-cli.md)；应用重读设置（`GET /api/setup`） |
 | `adapters` | `{}` | 某个运行组件开始或结束安装、升级，切换了版本，或查到了更新的版本；应用只在读过运行组件时重读它们（`GET /api/adapters`） |
 | `inbox` | `{}` | 用户在某个客户端推迟、拿回或忽略了收件箱的一条；各客户端重读收件箱 |
 | `steward` | `{}` | [管家](20261206-http_api_steward.md#steward)变了：设置、信息源、收集的结果（收进了新内容、出错或恢复，以及没收进新内容但页面上写的收集时刻换了一分钟）、唤醒开始或结束、消息、Wiki、跟进、日志；应用只在打开过管家页时重读它（`GET /api/steward`）。不带内容，配对的设备也收得到这一条 |
@@ -142,9 +142,9 @@ Content-Type: application/json
 { "agent": "codex", "project": "~/code/notes", "controls": { "model": "gpt-5.5", "mode": "full-access" }, "text": "把 README 改短", "images": [] }
 ```
 
-和谁聊二选一：`agent` 是连接 id（Agent 本身，不带数字员工的指令），`role` 是数字员工 id（必须绑定了 Agent）；两个都给或都不给返回 400。`project` 是用户的项目文件夹（`~` 开头按用户主目录展开），对话直接在里面干活，不另建副本；不给时对话在自己的目录里。`controls` 是新对话页上选的会话选项，按选项 id（模型和推理强度也按 Agent 给它们的 id）：会话一打开就用它们，盖过数字员工自己的选择，只对这个对话有效，不改数字员工；Agent 不提供的值不用。`text` 和 `images`（同 `message` 操作）是可选的第一条消息，给了就在会话打开后发出，成为对话的标题（`run.goal`，之前为空）；不给时用户之后用 `message` 操作发送。返回 `{"id": "<run id>"}`，这时会话已经开始打开。对话是 `kind` 为 `chat` 的 Run：`GET /api/runs/{id}`、事件流、`message` 等操作、用量账本、[读文件](20261031-http_api.md#run_files_read)和删除都和目标 Run 用同一组接口。规则见[对话](../domains/20261120-chats.md)。数字员工或连接不存在、没有绑定 Agent、Agent 的运行环境不完整、`project` 不是已有的目录时返回 400，不创建任何东西；对话建好了而第一条消息没有发出时也返回 400，说明对话已经开始。
+和谁聊二选一：`agent` 是连接 id（Agent 本身，不带数字员工的指令），`employee` 是数字员工 id（必须绑定了 Agent）；两个都给或都不给返回 400。`project` 是用户的项目文件夹（`~` 开头按用户主目录展开），对话直接在里面干活，不另建副本；不给时对话在自己的目录里。`controls` 是新对话页上选的会话选项，按选项 id（模型和推理强度也按 Agent 给它们的 id）：会话一打开就用它们，盖过数字员工自己的选择，只对这个对话有效，不改数字员工；Agent 不提供的值不用。`text` 和 `images`（同 `message` 操作）是可选的第一条消息，给了就在会话打开后发出，成为对话的标题（`run.goal`，之前为空）；不给时用户之后用 `message` 操作发送。返回 `{"id": "<run id>"}`，这时会话已经开始打开。对话是 `kind` 为 `chat` 的 Run：`GET /api/runs/{id}`、事件流、`message` 等操作、用量账本、[读文件](20261031-http_api.md#run_files_read)和删除都和目标 Run 用同一组接口。规则见[对话](../domains/20261120-chats.md)。数字员工或连接不存在、没有绑定 Agent、Agent 的运行环境不完整、`project` 不是已有的目录时返回 400，不创建任何东西；对话建好了而第一条消息没有发出时也返回 400，说明对话已经开始。
 
-`POST /api/chats/draft` 收和 `POST /api/chats` 一样的 `role`、`agent` 和 `controls`，返回 `{"controls": [{id, name, via, current, options, value, label}]}`：这个对话开始时的模型、推理强度、模式等会话选项，和对话里输入框下的控件同一个形状，`current` 是开始时会用的值（选了的、否则数字员工自己的、否则 Agent 的默认值），`value` 是当前选项的名字，`label` 按应用的语言写好（「模型：GPT-5」）。只有一个可选值的选项不列；Agent 还没通过检查时是空列表。
+`POST /api/chats/draft` 收和 `POST /api/chats` 一样的 `employee`、`agent` 和 `controls`，返回 `{"controls": [{id, name, via, current, options, value, label}]}`：这个对话开始时的模型、推理强度、模式等会话选项，和对话里输入框下的控件同一个形状，`current` 是开始时会用的值（选了的、否则数字员工自己的、否则 Agent 的默认值），`value` 是当前选项的名字，`label` 按应用的语言写好（「模型：GPT-5」）。只有一个可选值的选项不列；Agent 还没通过检查时是空列表。
 
 `GET /api/chats/projects` 返回 `{"projects": [{path, name}]}`：新对话页「选项目」菜单里的项目文件夹，先是最近开过对话的项目文件夹（新的在前），再是工作区的目录，去掉重复和已经不存在的，最多 6 个；`name` 是同目录工作区的名字，没有时是文件夹名。
 

@@ -1,6 +1,6 @@
 //! End-to-end tests for the multi-agent collaboration improvements (`C-01`..`C-13`): event-driven
 //! `wait` + live task pulse, structured `handoff`, multi-step loop detection, Lead edit
-//! conflict/stale tracking, role `clones` + concurrency cap, observational token budget, collaborator
+//! conflict/stale tracking, employee `clones` + concurrency cap, observational token budget, collaborator
 //! split proposals, and abnormal-session usage capture. Verification and rework (verdicts,
 //! targeted context, warm session continuation) are in `rework.rs`.
 
@@ -167,7 +167,7 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn role_clones_and_concurrency_cap_schedule_parallel_work_safely() {
+async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     // Cap concurrent attempts at 2 while 3 tasks (`dev-1`, `dev-2`, `qa`) are ready at once.
     let h = harness_with(
         "collab-clones-cap",
@@ -183,9 +183,9 @@ async fn role_clones_and_concurrency_cap_schedule_parallel_work_safely() {
             "path": h.repo.canonicalize().unwrap(),
             "lead": "lead",
             "members": [
-                { "role": "lead" },
-                { "role": "dev", "clones": 2 },
-                { "role": "qa", "clones": 1 }
+                { "employee": "lead" },
+                { "employee": "dev", "clones": 2 },
+                { "employee": "qa", "clones": 1 }
             ]
         })))
         .unwrap();
@@ -222,10 +222,10 @@ async fn role_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
-    let stats = h.app.role_stats().unwrap();
-    assert_eq!(stats["roles"]["dev"]["tasks"], 2, "{stats}");
-    assert_eq!(stats["roles"]["dev"]["succeeded"], 2, "{stats}");
-    assert_eq!(stats["roles"]["qa"]["tasks"], 1, "{stats}");
+    let stats = h.app.employee_stats().unwrap();
+    assert_eq!(stats["employees"]["dev"]["tasks"], 2, "{stats}");
+    assert_eq!(stats["employees"]["dev"]["succeeded"], 2, "{stats}");
+    assert_eq!(stats["employees"]["qa"]["tasks"], 1, "{stats}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

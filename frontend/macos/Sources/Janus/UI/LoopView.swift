@@ -127,7 +127,7 @@ struct LoopEditor: View {
     var body: some View {
         let isNew = original["id"].str.isEmpty
         let ws = store.workspace(original["workspace"].str)
-        let lead = ws.flatMap { store.role($0.lead) }
+        let lead = ws.flatMap { store.employee($0.lead) }
         // Where it runs and how a Loop works, under the title: read before writing what it should do.
         let place = ws.map { w in
             let who = lead?.name ?? ""

@@ -3,7 +3,7 @@ import SwiftUI
 /// Adding or editing an MCP server. The server is a form or, switched at the top, the same server
 /// as JSON in Claude Code's `.mcp.json` shape: a valid edit there is the form's at once, and one
 /// that isn't keeps the editor from going back to the form or saving. What the server is for stays
-/// below either. Every server is for every digital worker, through the MCP router. A new server's JSON may hold several servers (a README's
+/// below either. Every server is for every digital employee, through the MCP router. A new server's JSON may hold several servers (a README's
 /// `mcpServers`); saving adds them all. Values show and change like the rest of the server: they
 /// are read when the editor opens and sent as they stand.
 // @project-doc docs/domains/20261116-resource_library.md#mcp

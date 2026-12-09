@@ -46,10 +46,10 @@ impl Runtime {
         Runtime::parse(base).ok_or_else(|| anyhow!("不支持的 Agent 类型：{base}"))
     }
 
-    /// The permission mode a session starts in when its role leaves the mode open: Codex's Full
+    /// The permission mode a session starts in when its employee leaves the mode open: Codex's Full
     /// access and Claude Code's Bypass permissions, so goals run without stopping for approvals.
     /// Pi has no permission modes: it never asks.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#permission_modes
+    // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
     pub fn default_mode(self) -> &'static str {
         match self {
             Runtime::Codex => "agent-full-access",
@@ -61,7 +61,7 @@ impl Runtime {
     /// Whether a member on this runtime can lead a goal: the lead drives a goal with the agent's
     /// own `/goal`, which only Codex and Claude Code run. Any other runtime only collaborates and
     /// chats.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#lead_capable
+    // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub fn can_lead(self) -> bool {
         matches!(self, Runtime::Codex | Runtime::Claude)
     }
@@ -73,7 +73,7 @@ impl Runtime {
     /// and otherwise default to asking and to a workspace sandbox. So the thread starts with the
     /// settings of the member's mode, one of the presets Codex's adapter declares. Claude Code
     /// applies its mode to the whole session and needs none.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#permission_modes
+    // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
     pub fn mode_settings(self, mode: &str) -> &'static [(&'static str, &'static str)] {
         match (self, mode) {
             (Runtime::Codex, "read-only") => &[("approval_policy", "on-request"), ("sandbox_mode", "read-only")],
@@ -305,7 +305,7 @@ impl Runtime {
         // Janus's own board tools only read and write this run's board; in its default mode
         // Claude Code would ask the person every time a collaborator posts progress. Codex reads
         // the tools' read-only annotations for the same effect. Nothing else changes what the
-        // role's mode allows.
+        // employee's mode allows.
         meta["claudeCode"]["options"]["settings"] = json!({ "permissions": { "allow": ["mcp__janus"] } });
         if let Some(text) = system {
             // Appended to Claude Code's own system prompt, never replacing it.

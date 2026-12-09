@@ -26,11 +26,11 @@ def setup(ctx, c):
     c(all(adapters[i]["current"] == STAND_IN_VERSION for i in ADAPTER_PACKAGES), "Codex 和 Claude Code 的适配器是替身版本，不联网安装")
 
     setup_ = ctx.api("GET", "/api/setup")
-    seeded = {r["id"] for r in setup_["roles"]}
+    seeded = {r["id"] for r in setup_["employees"]}
     c({"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"} <= seeded
       and "generalist" not in seeded,
       "首次启动写入 7 个默认数字员工：产品研发组的负责人和 4 个专职角色，对话组的「老友」和「招聘顾问」；没有通用数字员工")
-    default_groups = {r["group"] for r in setup_["roles"] if r.get("seed")}
+    default_groups = {r["group"] for r in setup_["employees"] if r.get("seed")}
     c(default_groups == {"产品研发", "对话"}, f"默认数字员工只在两个组里（{sorted(default_groups)}）")
 
     # Agents of every built-in kind, checked the way Settings → Digital Employees does.
@@ -61,7 +61,7 @@ def setup(ctx, c):
         c(x.get("phase") == "ok", f"配置检查通过：{body['name']}（{x.get('phase')} {x.get('error') or ''}）")
         controls = [o["id"] for o in (x.get("options") or {}).get("controls", [])]
         c("mode" in controls, f"{body['name']} 的会话控制项读进来了：{controls}")
-        draft = ctx.api("POST", "/api/roles/draft?lang=zh", {"connection": body["id"], "session": {}})
+        draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"connection": body["id"], "session": {}})
         shown = [o["id"] for o in draft["permissions"] + draft["others"]]
         c("collaboration_mode" in controls and "collaboration_mode" not in shown and "mode" in shown,
           f"{body['name']}：去掉 Plan 后只剩 Default 的 Collaboration mode 不出现在数字员工编辑器里：{shown}")
@@ -69,12 +69,12 @@ def setup(ctx, c):
     c("unknown ok" in fake.calls(), "配置检查发出了试运行消息")
 
     # A lead needs an agent.
-    ctx.api("POST", "/api/setup/roles", {"id": "setup-unbound-lead", "name": "没绑定的负责人", "desc": "x", "connection": "", "lead": True})
+    ctx.api("POST", "/api/setup/employees", {"id": "setup-unbound-lead", "name": "没绑定的负责人", "desc": "x", "connection": "", "lead": True})
     repo = git_repo(ctx.path("setup", "repo"))
     code, text = ctx.api_error("POST", "/api/setup/workspaces", {
-        "id": "setup-bad", "name": "bad", "path": repo, "lead": "setup-unbound-lead", "members": [{"role": "setup-unbound-lead"}, {"role": "qiu-bojun"}]})
+        "id": "setup-bad", "name": "bad", "path": repo, "lead": "setup-unbound-lead", "members": [{"employee": "setup-unbound-lead"}, {"employee": "qiu-bojun"}]})
     c(code == 400, f"没有绑定 Agent 的数字员工不能担任负责人（{code} {text.strip()[:80]}）")
-    code, _ = ctx.api_error("POST", "/api/setup/workspaces", {"id": "setup-bad", "name": "bad", "path": repo + "/missing", "lead": "zhang-yiming", "members": [{"role": "zhang-yiming"}]})
+    code, _ = ctx.api_error("POST", "/api/setup/workspaces", {"id": "setup-bad", "name": "bad", "path": repo + "/missing", "lead": "zhang-yiming", "members": [{"employee": "zhang-yiming"}]})
     c(code == 400, "不存在的工作目录被拒绝")
 
     # The library: a Skill and an MCP server with a secret value, both for every digital employee.
@@ -104,7 +104,7 @@ def setup(ctx, c):
     routed = ctx.api("POST", "/api/library/mcp", {"name": "e2e-route", "description": "路由测试", "transport": "stdio",
                                                   "command": f"{ctx.python} {os.path.join(ROOT, 'backend', 'testdata', 'fake_mcp.py')}",
                                                   "vars": [{"name": "FAKE_MCP_LOG", "value": starts}]})
-    for path, body in (("reach", {"reach": "picked"}), ("roles", {"roles": ["qiu-bojun"]})):
+    for path, body in (("reach", {"reach": "picked"}), ("employees", {"employees": ["qiu-bojun"]})):
         code, _ = ctx.api_error("POST", f"/api/library/items/{routed['id']}/{path}", body)
         c(code in (404, 405), f"不能再把资源收口或勾给个别数字员工（{path}：{code}）")
     # A Streamable HTTP server with a credential header: Janus reaches it, the agent never sees it.
@@ -128,20 +128,20 @@ def setup(ctx, c):
     c("Bearer good" not in json.dumps(item), "资源库返回的服务器不带 Header 的值")
 
     # The default team, bound to the agents: the lead on Codex, the engineer and the qa on Claude Code.
-    roles = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}
-    ctx.api("POST", "/api/setup/roles", dict(roles["zhang-yiming"], connection="setup-codex", lead=True))
-    ctx.api("POST", "/api/setup/roles", dict(roles["qiu-bojun"], connection="setup-claude"))
-    ctx.api("POST", "/api/setup/roles", dict(roles["lei-jun"], connection="setup-claude"))
-    roles = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}
-    c(not any("resources" in r for r in roles.values()), "数字员工不再选资源")
+    employees = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
+    ctx.api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], connection="setup-codex", lead=True))
+    ctx.api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], connection="setup-claude"))
+    ctx.api("POST", "/api/setup/employees", dict(employees["lei-jun"], connection="setup-claude"))
+    employees = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
+    c(not any("resources" in r for r in employees.values()), "数字员工不再选资源")
     ws = ctx.api("POST", "/api/setup/workspaces", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。",
-                                                   "members": [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "lei-jun"}]})
+                                                   "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
     c(ws["path"] == repo, "工作区保存规范化的绝对路径")
     insp = ctx.api("GET", f"/api/inspect?path={repo}&lang=zh")
     c(insp.get("git") is True and insp.get("text", "").startswith("✓ Git 仓库 · 当前分支 "), f"检查目录识别出 Git 仓库，并写好一行说明：{insp}")
     gone = ctx.api("GET", "/api/inspect?path=/no/such/dir&lang=en")
     c(gone.get("exists") is False and gone.get("text") == "Directory does not exist", f"不存在的目录按语言说明：{gone}")
-    code, _ = ctx.api_error("DELETE", "/api/setup/roles/qiu-bojun")
+    code, _ = ctx.api_error("DELETE", "/api/setup/employees/qiu-bojun")
     c(code == 400, "被工作区使用的数字员工不能删除")
 
     team = Team(ctx, "setup", fake, repo, ws, {"qiu-bojun": "qiu-bojun", "lei-jun": "lei-jun"}, cs["setup-codex"], cs["setup-claude"])
@@ -213,8 +213,8 @@ def setup_settings(ctx, c):
     pill = {x["id"]: x["pill"] for x in st["connections"]}.get("setup-codex")
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["connections"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
-    c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["roles"]}, "应用：读到默认数字员工")
-    for tab in ("general", "permissions", "devices", "agents", "workers", "library:skill", "library:mcp", "usage", "steward", "about", "feedback", "updates"):
+    c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["employees"]}, "应用：读到默认数字员工")
+    for tab in ("general", "permissions", "devices", "agents", "employees", "library:skill", "library:mcp", "usage", "steward", "about", "feedback", "updates"):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")
@@ -292,15 +292,15 @@ def setup_editors(ctx, c):
     defaults = {"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"}
     st = ctx.app.until(lambda s: defaults <= set(s.get("avatars") or {}), "应用读到默认数字员工的头像", "reload")
     c(all(st["avatars"][r] == 256 for r in defaults), f"应用：7 位默认数字员工都带着 256 像素的头像（{st['avatars']}）")
-    code, _ = ctx.api_error("PUT", "/api/roles/qiu-bojun/avatar", {"data": base64.b64encode(b"GIF89a not a png").decode()})
+    code, _ = ctx.api_error("PUT", "/api/employees/qiu-bojun/avatar", {"data": base64.b64encode(b"GIF89a not a png").decode()})
     c(code == 400, f"不是 PNG 的头像被拒绝（{code}）")
-    before = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}["qiu-bojun"]["avatar"]
-    ctx.app.do(f"avatar qiu-bojun {os.path.join(ROOT, 'backend', 'roles', 'friend.png')}")
-    after = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}["qiu-bojun"]["avatar"]
-    status, png, _ = ctx.api("GET", "/api/roles/qiu-bojun/avatar", raw=True)
+    before = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}["qiu-bojun"]["avatar"]
+    ctx.app.do(f"avatar qiu-bojun {os.path.join(ROOT, 'backend', 'employees', 'friend.png')}")
+    after = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}["qiu-bojun"]["avatar"]
+    status, png, _ = ctx.api("GET", "/api/employees/qiu-bojun/avatar", raw=True)
     side = int.from_bytes(png[16:20], "big") if png.startswith(b"\x89PNG") else 0
     c(after and after != before and status == 200 and side == 256, f"应用：换上自己的图后，数字员工的头像是裁好的 256 像素 PNG（{side}）")
-    ctx.app.do("close-sheet", "role qiu-bojun", "shot role-editor", "close-sheet", "workspace setup", "shot workspace-editor", "close-sheet")
+    ctx.app.do("close-sheet", "employee qiu-bojun", "shot employee-editor", "close-sheet", "workspace setup", "shot workspace-editor", "close-sheet")
     # The shared context has a sheet of its own, apart from the team's.
     st = ctx.app.do("shared-context setup", "shot shared-context-editor")
     served = ctx.api("GET", "/api/setup")["limits"]
@@ -309,9 +309,9 @@ def setup_editors(ctx, c):
     c(st.get("editingSharedContext") == "setup" and st.get("editingWorkspace") is None and _drawn(ctx, "shared-context-editor"),
       "应用：共享资料在单独的表单里编辑，不打开工作区设置（shared-context-editor.png）")
     ctx.app.do("close-sheet")
-    c(_drawn(ctx, "role-editor"), "应用：数字员工编辑器画出来了")
+    c(_drawn(ctx, "employee-editor"), "应用：数字员工编辑器画出来了")
     st = ctx.app.do("avatar qiu-bojun none")
-    code, _ = ctx.api_error("GET", "/api/roles/qiu-bojun/avatar")
+    code, _ = ctx.api_error("GET", "/api/employees/qiu-bojun/avatar")
     c(code == 404 and "qiu-bojun" not in (st.get("avatars") or {}), f"移除头像后回到文字头像（{code}）")
     c(_drawn(ctx, "workspace-editor"), "应用：工作区编辑器画出来了")
 

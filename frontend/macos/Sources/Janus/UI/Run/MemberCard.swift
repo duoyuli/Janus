@@ -12,7 +12,7 @@ struct MemberCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Avatar(initials: who.initials, color: who.color, size: 28, role: who.role)
+                Avatar(initials: who.initials, color: who.color, size: 28, employee: who.employee)
                 Text(who.name).font(.headline)
                 if who.lead { Tag(text: L.text("负责人"), tone: .blue) }
             }

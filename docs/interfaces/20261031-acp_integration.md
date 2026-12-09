@@ -1,6 +1,6 @@
 # ACP 集成
 
-本文说明 Janus 作为 ACP 客户端，怎样与适配器子进程通信：传输方式、使用的方法、`_meta` 扩展、会话设置和用户请求的回复格式。Agent 类型和权限模式的业务规则见 [Agent、角色与工作区](../domains/20261031-agents_and_roles.md)。
+本文说明 Janus 作为 ACP 客户端，怎样与适配器子进程通信：传输方式、使用的方法、`_meta` 扩展、会话设置和用户请求的回复格式。Agent 类型和权限模式的业务规则见 [Agent、数字员工与工作区](../domains/20261031-agents_and_employees.md)。
 
 ## 导航
 
@@ -93,7 +93,7 @@ Claude Code：
 }
 ```
 
-- `claudeCode.options` 原样交给官方 Claude Code 适配器，适配器把它展开进 SDK 的选项。`settings.permissions.allow` 让 Janus 自己的看板工具（只读写这个 Run 的看板）不用审批；没有它时，Claude Code 在默认模式下每次协作者写进展都会请用户批准（真实运行中发现）。Codex 通过工具的只读标注得到同样的效果。角色选择的权限模式对其他所有工具照常生效。
+- `claudeCode.options` 原样交给官方 Claude Code 适配器，适配器把它展开进 SDK 的选项。`settings.permissions.allow` 让 Janus 自己的看板工具（只读写这个 Run 的看板）不用审批；没有它时，Claude Code 在默认模式下每次协作者写进展都会请用户批准（真实运行中发现）。Codex 通过工具的只读标注得到同样的效果。数字员工选择的权限模式对其他所有工具照常生效。
 - `plugins`：资源库里有 Skill 时才有。资源包作为本地插件加载，只在这个会话中有效，不写进配置目录；插件里只有一个 Skill `janus-skills`，在会话中显示为 `janus:janus-skills`，见[资源库](../domains/20261116-resource_library.md#delivery)。
 - `systemPrompt.append`：负责人会话放负责人说明和用户的长期要求，协作者会话放协作约定和用户的长期要求（见下一节）。只追加，不替换 Claude Code 自带的系统提示。
 
@@ -111,7 +111,7 @@ Codex：
 一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于任务说明：
 
 1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理团队记忆的会话是整理说明（`consolidation_collaboration`）。工作区里能写笔记的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段；对话、值班和整理新开会话时另有最近的对话（`chat_history`）。
-2. **用户的长期要求**：Provider 的「自定义提示词」和角色的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，角色在后）。
+2. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。
 
 系统层不写 MCP 工具和 Skill 的用法：看板、值班、团队记忆和资源库的工具由 Agent 从 `mcpServers` 自己加载，用法和限制只在各工具的说明里；每个服务器在 `initialize` 的 `instructions` 里介绍自己：看板一个工具一行、只说做什么，`janus-tools` 列出背后的服务器、用途和工具，让 Agent 知道有这些工具、用到时去看说明或用 `find_tools` 找（见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)）；资源库的 Skill 经 `janus-skills` 由 Agent 按自己的 Skill 机制加载，见 [ADR：Janus 只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。
 
@@ -123,7 +123,7 @@ Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语
 | --- | --- | --- |
 | Claude Code | 系统提示 | `session/new`、`session/load` 的 `_meta.systemPrompt.append` |
 | Pi | 系统提示 | Janus 的启动器给 Pi 加上 `--append-system-prompt`，见 [Pi 的启动](#pi_launch) |
-| Codex | 开发者指令 | 适配器启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个适配器进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_roles.md#permission_modes)） |
+| Codex | 开发者指令 | 适配器启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个适配器进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)） |
 
 Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作指令（`channel` 为 `system`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作指令」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。
 
@@ -139,11 +139,11 @@ Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己�
 <a id="session_setup"></a>
 ## 会话设置
 
-打开会话后，`configure_session` 按以下顺序应用角色的选择：
+打开会话后，`configure_session` 按以下顺序应用数字员工的选择：
 
-1. 模型和推理强度：角色指定的值与当前值不同时，调用 `session/set_config_option`。Agent 不提供角色指定的模型时，会话以错误结束，提示重新选择模型；不提供指定的推理强度时，沿用当前值。改变模型后重新读取选项，因为可选的推理强度可能随模型变化。
-2. 会话控制项：对成员 `session` 中的每个值（角色的选择，加上角色没有选择时 Codex 的 Full access 或 Claude Code 的 Bypass permissions，见[会话控制项与权限模式](../domains/20261031-agents_and_roles.md#permission_modes)），按控制项的来源调用 `session/set_config_option`（`configId` + `value`）或 `session/set_mode`（`modeId`）。
-3. Plan 模式：开启着的 Plan 控制项设为关闭值（布尔为 `false`，Codex 的下拉为 `off`）；当前值为 `plan` 的下拉控制项改为第一个其他选项。规则见 [不使用 Plan 模式](../domains/20261031-agents_and_roles.md#no_plan_mode)。
+1. 模型和推理强度：数字员工指定的值与当前值不同时，调用 `session/set_config_option`。Agent 不提供数字员工指定的模型时，会话以错误结束，提示重新选择模型；不提供指定的推理强度时，沿用当前值。改变模型后重新读取选项，因为可选的推理强度可能随模型变化。
+2. 会话控制项：对成员 `session` 中的每个值（数字员工的选择，加上数字员工没有选择时 Codex 的 Full access 或 Claude Code 的 Bypass permissions，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)），按控制项的来源调用 `session/set_config_option`（`configId` + `value`）或 `session/set_mode`（`modeId`）。
+3. Plan 模式：开启着的 Plan 控制项设为关闭值（布尔为 `false`，Codex 的下拉为 `off`）；当前值为 `plan` 的下拉控制项改为第一个其他选项。规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。
 
 实际生效的设置记录在 `data.config` 中：主会话（负责人、对话、值班、整理）在打开时的 `agent.status`，协作者在 `attempt.started`。
 
@@ -169,7 +169,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 | `session/prompt` 返回的 `stopReason` 是 `max_tokens`、`max_turn_requests` 或 `refusal` | `turn.stopped` | 这一轮没做完就停了，`data.reason` 是原因（`StopReason`）；会话里由 Run 视图按读者的语言写一行旁注，带下一步建议：回复停在半截可以让它接着写，步数到了上限可以让它接着做，拒绝了可以换个说法或新开会话。`end_turn` 和 `cancelled` 不记 |
 | 不经 ACP：Agent 自己的会话记录 | `session.usage`（`data.source: "records"`） | 会话到目前为止按模型的累计 token，这一轮进行中每 20 秒读一次、有变化才记，这一轮结束时（包括出错、超时和被打断）再记一次，见[用量口径](20261031-events.md#usage_accounting) |
 
-会话打开时，Janus 还把它提供的选项（模型、推理强度、其他下拉控制项，按 `agents::session_options` 整理，当前值是应用角色设置之后的值）记为一条 `session.controls`。
+会话打开时，Janus 还把它提供的选项（模型、推理强度、其他下拉控制项，按 `agents::session_options` 整理，当前值是应用数字员工设置之后的值）记为一条 `session.controls`。
 
 ### 用量字段的口径
 
@@ -206,7 +206,7 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 <a id="session_controls"></a>
 ## 会话中切换控制项
 
-会话打开期间，用户可以在会话卡片中切换 Agent 提供的模型、推理强度和模式（`control` 操作，见 [Run 操作](20261206-http_api_runs.md#run_actions)）。Janus 把它交给这个会话（`Steer::Control`），无论 Agent 正在执行一轮、还是在人工接管中等待消息：来源是 session modes 的调用 `session/set_mode`，其他调用 `session/set_config_option`。成功后记一条 `session.control`（`data.by` 为 `user`）；返回了新的选项时，再记一条 `session.controls`。失败时 `session.control` 的 `data.failed` 为 `true`，会话照常继续。Plan 类的选项和值不在可选范围内，规则见 [不使用 Plan 模式](../domains/20261031-agents_and_roles.md#no_plan_mode)。恢复的历史会话沿用事件中最后一次 `session.controls`；重新打开的会话返回了选项时以新的为准。
+会话打开期间，用户可以在会话卡片中切换 Agent 提供的模型、推理强度和模式（`control` 操作，见 [Run 操作](20261206-http_api_runs.md#run_actions)）。Janus 把它交给这个会话（`Steer::Control`），无论 Agent 正在执行一轮、还是在人工接管中等待消息：来源是 session modes 的调用 `session/set_mode`，其他调用 `session/set_config_option`。成功后记一条 `session.control`（`data.by` 为 `user`）；返回了新的选项时，再记一条 `session.controls`。失败时 `session.control` 的 `data.failed` 为 `true`，会话照常继续。Plan 类的选项和值不在可选范围内，规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。恢复的历史会话沿用事件中最后一次 `session.controls`；重新打开的会话返回了选项时以新的为准。
 
 <a id="goal_status"></a>
 ## 目标状态
@@ -255,7 +255,7 @@ Pi 自己只认各厂商的 Key 变量，不读 `ANTHROPIC_BASE_URL` 这类地�
 1. 启动 Pi 的会话时，`Runtime::launch_env` 把接口格式、Base URL、API Key 和默认模型写成 JSON，放进 `JANUS_PI_PROVIDER`。启动器读出并删除它，Pi 和它运行的命令看不到。
 2. 扩展（`janus-pi-gateway.mjs`）请求模型列表：OpenAI 的两种格式是 `<Base URL>/models`，带 `Authorization: Bearer`；Anthropic Messages 去掉地址末尾的 `/v1` 后请求 `/v1/models`，带 `x-api-key`。超时 20 秒。
 3. 列表里的对话模型注册成 Pi 的模型来源 `janus`（`registerProvider`，Key 按原文传入，`$` 和开头的 `!` 转义）。每个模型的上下文窗口、最大输出、图片输入、推理和价格先取接口返回的字段（`context_window`、`context_length`、`max_output_tokens`、`modalities`、`reasoning`、`pricing` 等），再取 Pi 自带目录里同名模型的，最后用 Pi 的默认值；推理强度的映射取自 Pi 的目录。名字或类型是 embedding、rerank、语音、审核、图像生成的去掉，接口写明了服务端点（`native_endpoints`）的只留所选格式能用的。
-4. 默认模型排在第一个；列表里没有它也照样加上。新会话（`session_start` 的 `startup`、`new`）的模型不是 `janus` 的时，扩展把它换成第一个。之后 Janus 的模型选项（[会话控制项](../domains/20261031-agents_and_roles.md#permission_modes)）照常切换。
+4. 默认模型排在第一个；列表里没有它也照样加上。新会话（`session_start` 的 `startup`、`new`）的模型不是 `janus` 的时，扩展把它换成第一个。之后 Janus 的模型选项（[会话控制项](../domains/20261031-agents_and_employees.md#permission_modes)）照常切换。
 
 拉列表失败（地址错、401、不是 JSON）或列表里没有对话模型时，扩展只在标准错误写一行原因（`Janus: could not read the model list: …`），Pi 照常启动但没有 `janus` 的模型，配置检查在打开会话或试运行一步失败，日志里能看到这行。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
 
@@ -266,7 +266,7 @@ Janus 为 Claude Code 设置 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`：Janus �
 
 Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memory 按工作目录保存，而 Janus 里每个 Run 和对话都有自己的目录，下一个 Run 读不到；工作区的知识放在[团队记忆](../domains/20261123-team_memory.md#native_memory)里。
 
-官方 Claude Code 适配器不提供 `dontAsk` 权限模式。选了这个模式的角色会以 Agent 当前的模式运行（实际生效的模式记在 `agent.status` 的 `data.config` 中），需要在角色设置中重新选择。
+官方 Claude Code 适配器不提供 `dontAsk` 权限模式。选了这个模式的数字员工会以 Agent 当前的模式运行（实际生效的模式记在 `agent.status` 的 `data.config` 中），需要在数字员工设置中重新选择。
 
 <a id="request_timeout"></a>
 ### 模型请求的超时

@@ -34,7 +34,7 @@ crate::wire::wire_enum! {
         Memory = "memory",
         Library = "library",
         Connection = "connection",
-        Roles = "roles",
+        Employees = "employees",
         Adapters = "adapters",
         Inbox = "inbox",
         Devices = "devices",
@@ -188,7 +188,7 @@ pub(super) async fn all(
         Ok(Change::Connection(connection)) => {
             message(StreamEvent::Connection, json!(ConnectionNotice { connection }).to_string())
         }
-        Ok(Change::Roles) => message(StreamEvent::Roles, "{}"),
+        Ok(Change::Employees) => message(StreamEvent::Employees, "{}"),
         Ok(Change::Adapters) => message(StreamEvent::Adapters, "{}"),
         Ok(Change::Inbox) => message(StreamEvent::Inbox, "{}"),
         Ok(Change::Devices) => message(StreamEvent::Devices, "{}"),

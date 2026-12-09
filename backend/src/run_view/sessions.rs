@@ -55,7 +55,7 @@ const SHOWN: &[EventKind] = &[
     EventKind::LeadEdited,
     EventKind::LeadRouted,
     // Digital employees a chat proposed: a card where it proposed them.
-    EventKind::RolesProposed,
+    EventKind::EmployeesProposed,
     // A page an agent published: a card where it published it.
     EventKind::ArtifactPublished,
 ];

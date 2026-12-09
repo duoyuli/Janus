@@ -380,7 +380,7 @@ impl Drawn {
     }
 }
 
-/// What became of a chat's proposals of digital employees (`roles.proposed`): the newest one, and
+/// What became of a chat's proposals of digital employees (`employees.proposed`): the newest one, and
 /// each one the person created from or declined, by its seq. Only the newest one still open can be
 /// acted on (`App::open_proposal`); an older one open was replaced.
 #[derive(Clone, Debug, Default)]
@@ -404,12 +404,12 @@ impl Proposals {
     fn apply(&mut self, e: &Event, d: &Value) {
         let of = d["proposal"].as_i64().unwrap_or_default();
         match e.kind() {
-            EventKind::RolesProposed => self.newest = e.seq,
-            EventKind::RolesCreated => {
+            EventKind::EmployeesProposed => self.newest = e.seq,
+            EventKind::EmployeesCreated => {
                 let people = |k: &str| list(&d[k]).iter().map(|r| (text(&r["id"]), text(&r["name"]))).collect();
-                self.settled.insert(of, Settled::Created { made: people("roles"), updated: people("updated") });
+                self.settled.insert(of, Settled::Created { made: people("employees"), updated: people("updated") });
             }
-            EventKind::RolesDeclined => {
+            EventKind::EmployeesDeclined => {
                 self.settled.insert(of, Settled::Declined);
             }
             _ => {}

@@ -43,7 +43,7 @@ crate::wire::wire_enum! {
 /// `testStartedAt`, `error` and `errorLog`), read and written only through `Connection::check`
 /// and `set_check`, so a check never reads as running without its start or as failed without its
 /// reason, and a passing check leaves no old error behind.
-// @project-doc docs/domains/20261031-agents_and_roles.md#connection_check
+// @project-doc docs/domains/20261031-agents_and_employees.md#connection_check
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ConnCheck {
     Untested,
@@ -134,7 +134,7 @@ pub struct Connection {
     /// What the agent said it is in the last passing check's ACP handshake.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_info: Option<Value>,
-    /// The session options the last passing check read (`session_options`): what roles choose from.
+    /// The session options the last passing check read (`session_options`): what employees choose from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Value>,
     /// The last passing check's reply to its trial prompt, clipped and redacted.
@@ -566,7 +566,7 @@ impl App {
         Ok(Some(env))
     }
 
-    /// Deleting a provider unbinds the roles that used it; only a running task keeps it alive.
+    /// Deleting a provider unbinds the employees that used it; only a running task keeps it alive.
     /// `codex`, then `codex-magpie` (from the name) or `codex-2`: short, readable, unique.
     pub fn suggest_agent_id(&self, kind: &str, name: &str) -> Result<String> {
         let taken = |id: &str| -> Result<bool> {
@@ -599,16 +599,16 @@ impl App {
         if busy {
             bail!("有正在运行的子任务在使用这个 Provider，请等它结束或取消后再删除");
         }
-        // The roles bound to it come out as a role saved without an agent: nothing chosen for one.
-        for role in self.db.list::<Role>()?.into_iter().filter(|r| r.connection == id) {
-            let unbound = Role {
+        // The employees bound to it come out as an employee saved without an agent: nothing chosen for one.
+        for employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.connection == id) {
+            let unbound = Employee {
                 connection: String::new(),
                 model: String::new(),
                 effort: String::new(),
                 session: json!({}),
-                ..role
+                ..employee
             };
-            self.put_role(&unbound)?;
+            self.put_employee(&unbound)?;
         }
         self.db.delete_config(ConfigKind::Connection, id)?;
         for path in self.cfg.layout.agent_paths(id) {
@@ -628,7 +628,7 @@ impl App {
         // Sandbox first, then the runtime's defaults and the variables configured on this agent
         // (an empty value unsets one), then its isolation and credentials, so nothing the user
         // typed can point the agent back at the host's own directories.
-        // @project-doc docs/domains/20261031-agents_and_roles.md#agent_env
+        // @project-doc docs/domains/20261031-agents_and_employees.md#agent_env
         let runtime = c.base;
         let mut env = self.sandbox_env(id)?;
         env.extend(runtime.default_env().into_iter().map(|(k, v)| (k.to_string(), v.to_string())));

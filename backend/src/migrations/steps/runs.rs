@@ -388,7 +388,7 @@ pub(crate) fn dreams_become_consolidations(tx: &Transaction, home: Option<&Path>
 
 /// Move folder `old` to `new`: whole when `new` is not there, otherwise each entry that `new` does
 /// not have yet; `old` goes once it is empty. Returns how many moved.
-fn move_folder(old: &Path, new: &Path) -> Result<usize> {
+pub(super) fn move_folder(old: &Path, new: &Path) -> Result<usize> {
     if !old.is_dir() {
         return Ok(0);
     }

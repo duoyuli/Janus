@@ -45,11 +45,11 @@ extension AppStore {
         try await api.post("/api/agent-env/template", ["text": text, "kind": kind, "auth": auth])["text"]
     }
 
-    /// What the digital employee editor shows of draft `r` (`POST /api/roles/draft`), kept for the
+    /// What the digital employee editor shows of draft `r` (`POST /api/employees/draft`), kept for the
     /// end-to-end state too; nil when it could not be read.
-    func judgeRoleDraft(_ r: JSON) async -> JSON? {
-        guard let j = try? await api.post("/api/roles/draft", r) else { return nil }
-        roleEditorJudged = j
+    func judgeEmployeeDraft(_ r: JSON) async -> JSON? {
+        guard let j = try? await api.post("/api/employees/draft", r) else { return nil }
+        employeeEditorJudged = j
         return j
     }
 

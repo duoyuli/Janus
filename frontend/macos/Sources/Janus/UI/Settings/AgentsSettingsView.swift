@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › Agent: the Agents that chats and digital workers run on, each card with its login,
+/// Settings › Agent: the Agents that chats and digital employees run on, each card with its login,
 /// check and ACP adapter version.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct AgentsSettingsView: View {
@@ -46,7 +46,7 @@ struct AgentsSection: View {
             } else {
                 ForEach(store.connections, id: \.self) { c in
                     Card(padding: 0, spacing: 0) {
-                        ConnectionRow(store: store, c: c) { editing = c } newRole: { store.newRole(connection: c["id"].str) }
+                        ConnectionRow(store: store, c: c) { editing = c } newEmployee: { store.newEmployee(connection: c["id"].str) }
                         if let a = store.adapters["adapters"].array.first(where: { $0["id"].str == c["base"].str }) {
                             Divider().padding(.horizontal, 12)
                             AdapterLine(store: store, a: a)
@@ -84,12 +84,12 @@ struct ConnectionRow: View {
     let store: AppStore
     let c: JSON
     let edit: () -> Void
-    let newRole: () -> Void
+    let newEmployee: () -> Void
 
     var body: some View {
         let k = store.kind(c["kind"].str)
         let (label, tone) = status
-        let roles = store.roles.filter { $0.connection == c["id"].str }
+        let employees = store.employees.filter { $0.connection == c["id"].str }
         let login = c["loginLabel"].string
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
@@ -110,17 +110,17 @@ struct ConnectionRow: View {
                 .buttonStyle(.plain)
                 .help(L.text("编辑 \(c["name"].str)"))
                 Spacer()
-                if roles.isEmpty { Button(L.text("新建数字员工"), action: newRole).buttonStyle(.link) }
+                if employees.isEmpty { Button(L.text("新建数字员工"), action: newEmployee).buttonStyle(.link) }
                 else {
-                    HStack(spacing: -4) { ForEach(roles.prefix(4), id: \.self) { r in Avatar(initials: r.initials, color: r.color, size: 20, role: r.id) } }
-                    Text(verbatim: L.text("\(roles.count) 个数字员工")).font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: -4) { ForEach(employees.prefix(4), id: \.self) { r in Avatar(initials: r.initials, color: r.color, size: 20, employee: r.id) } }
+                    Text(verbatim: L.text("\(employees.count) 个数字员工")).font(.caption).foregroundStyle(.secondary)
                 }
                 Dot(tone: tone, text: label).frame(width: 90, alignment: .leading).accessibilityElement(children: .combine)
                 MoreMenu {
                     if let login { Button(String("\(c["loggedIn"].truthy ? L.text("重新登录") : L.text("登录")) \(login)")) { Task { await store.login(c["id"].str) } } }
                     Button(L.text("检查配置")) { Task { await store.testConnection(c["id"].str) } }
                     Button(L.text("编辑…"), action: edit)
-                    Button(L.text("在这个 Agent 上新建数字员工…"), action: newRole)
+                    Button(L.text("在这个 Agent 上新建数字员工…"), action: newEmployee)
                     Divider()
                     Button(L.text("删除…"), role: .destructive) { remove() }
                 }
@@ -163,7 +163,7 @@ struct ConnectionRow: View {
     private var status: (String, Tone) { servedPill(c["pill"]) }
 
     private func remove() {
-        let used = store.roles.filter { $0.connection == c["id"].str }.map(\.name)
+        let used = store.employees.filter { $0.connection == c["id"].str }.map(\.name)
         let msg = used.isEmpty ? "" : L.text("这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：\(used.joined(separator: L.text("、")))")
         guard confirm(L.text("删除「\(c["name"].str)」和它的独立目录（包括登录凭据）？"), msg, ok: L.text("删除")) else { return }
         Task {

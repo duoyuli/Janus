@@ -1,7 +1,7 @@
 # ADR：不做从文件导入数字员工
 
 - 状态：已采纳（accepted），记录于 2026-11-26。取代 [ADR：数字员工按分组管理，用文件导入导出](20261125-role_files.md) 的第 3 条（导入）和它带来的取舍、接口；取代 [ADR：招聘顾问在对话里用工具交出数字员工](20261126-propose_employees_in_chat.md) 中「确认用导入表单」「从文件导入仍在设置里」的说法。
-- 相关文档：[数字员工文件](../domains/20261031-agents_and_roles.md#role_files)、[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)、[安全边界](../operations/20261031-security.md#role_files)。
+- 相关文档：[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files)、[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)、[安全边界](../operations/20261031-security.md#role_files)。
 
 ## 背景
 

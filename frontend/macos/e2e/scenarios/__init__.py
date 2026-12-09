@@ -97,9 +97,9 @@ class Ctx(lib.Ctx):
         evs = self.api("GET", f"/api/runs/{run_id}")["events"]
         return [e for e in evs if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
 
-    def chat(self, role, text):
-        """A new conversation with `role`, `text` said in it and answered; its run id."""
-        chat = self.open_chat(role, opened=False)
+    def chat(self, employee, text):
+        """A new conversation with `employee`, `text` said in it and answered; its run id."""
+        chat = self.open_chat(employee, opened=False)
         chat.act("message", agent="lead", text=text)
         lib.wait(lambda: self.replied(chat.id, text), f"对话回复「{text}」", 60)
         return chat.id
@@ -132,4 +132,4 @@ def same_actions(ctx, c, st, run_id, what):
 
 
 # The scenario modules register themselves on import, in this order.
-from scenarios import setup, cli, journeys, review, decisions, failures, controls, sessions, chats, project_chats, retract, artifacts, roles, skills, adapters, worktrees, queue, seats, chat_pool, pi, loops, memory, host_env, devices, restart, app_server, language, time_zone, navigation, feedback, problems, guide, steward, steward_teams, steward_tidy, steward_wiki_sync, weixin, connectors, apple_apps, real, real_pi, real_steward  # noqa: E402,F401
+from scenarios import setup, cli, journeys, review, decisions, failures, controls, sessions, chats, project_chats, retract, artifacts, employees, skills, adapters, worktrees, queue, seats, chat_pool, pi, loops, memory, host_env, devices, restart, app_server, language, time_zone, navigation, feedback, problems, guide, steward, steward_teams, steward_tidy, steward_wiki_sync, weixin, connectors, apple_apps, real, real_pi, real_steward  # noqa: E402,F401

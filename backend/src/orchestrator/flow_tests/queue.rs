@@ -65,7 +65,10 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert!(listed[0].workspace_name.as_deref().is_some_and(|n| !n.is_empty()));
     assert_eq!(shown["members"].as_array().map(Vec::len), full["members"].as_array().map(Vec::len));
     let keys: Vec<&String> = shown["members"][0].as_object().unwrap().keys().collect();
-    assert!(keys.iter().all(|k| ["id", "name", "role_id", "color", "init", "lead"].contains(&k.as_str())), "{keys:?}");
+    assert!(
+        keys.iter().all(|k| ["id", "name", "employee_id", "color", "init", "lead"].contains(&k.as_str())),
+        "{keys:?}"
+    );
     assert!(full["members"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
     let queued = app.listed(vec![app.db.run(&second).unwrap().unwrap()], Lang::En).unwrap();
     assert_eq!((queued[0].title.as_str(), queued[0].label.text.as_str()), ("第二个", "Queued · #1"));

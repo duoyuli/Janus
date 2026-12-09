@@ -11,14 +11,14 @@ def seats(ctx, c):
     # A server of its own with two seats (one working goal run plus one).
     with ctx.private("seats", JANUS_MAX_RUNNING_RUNS="1", JANUS_MAX_AGENT_SESSIONS="2") as ctx:
         t = ctx.team("seats", members=("m1",))
-        role = t.member("m1")
+        employee = t.member("m1")
 
         def events(run):
             return ctx.run(run).events()
 
-        first = ctx.chat(role, "一")
-        second = ctx.chat(role, "二")
-        third = ctx.chat(role, "三")
+        first = ctx.chat(employee, "一")
+        second = ctx.chat(employee, "二")
+        third = ctx.chat(employee, "三")
         parked = [e for e in events(first) if e["type"] == "session.parked"]
         c(parked and parked[0]["data"]["reason"] == "full", "两个位置都占着时，闲得最久的第一个对话让出位置")
         c(not [e for e in events(second) if e["type"] == "session.parked"], "只让出需要的那一个")
@@ -41,7 +41,7 @@ def seats(ctx, c):
         made = ctx.api("POST", f"/api/workspaces/{t.ws['id']}/loops", {"prompt": "巡检", "schedule": None, "wakeNow": True})
         loop_id, loop_run = made["id"], made["run"]
         wait(lambda: [e for e in events(loop_run) if e["type"] == "loop.slept"], "值班醒来一次", 60)
-        fourth, fifth = ctx.chat(role, "四"), ctx.chat(role, "五")
+        fourth, fifth = ctx.chat(employee, "四"), ctx.chat(employee, "五")
         wait(lambda: ctx.api("GET", f"/api/runs/{loop_run}")["run"]["status"] == "interrupted", "值班的会话让出位置，记为已关闭", 30)
         c([e for e in events(loop_run) if e["type"] == "session.parked"], "两个位置都占着时，闲着的值班让出位置")
         if ctx.app:

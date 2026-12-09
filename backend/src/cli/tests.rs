@@ -122,19 +122,20 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert!(agent["envText"].as_str().unwrap().contains("FAKE_DIR=/x"), "{agent}");
     assert_eq!(agent["prompt"], "Answer in French.", "a field the command does not name is kept");
 
-    // Bound, as a lead: Codex can lead. The app hears of it and reads the roles again.
+    // Bound, as a lead: Codex can lead. The app hears of it and reads the employees again.
     let mut heard = app.changes.subscribe();
-    let (role, code) = janus(j(), "role bind recruiter --agent cx --model gpt-x --lead", "", &no_env).await.unwrap();
+    let (employee, code) =
+        janus(j(), "employee bind recruiter --agent cx --model gpt-x --lead", "", &no_env).await.unwrap();
     assert_eq!(code, 0);
     assert!(
-        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::orchestrator::Change::Roles)),
-        "a role bound from the command reaches the app"
+        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::orchestrator::Change::Employees)),
+        "an employee bound from the command reaches the app"
     );
     assert_eq!(
-        (role["agent"].as_str(), role["model"].as_str(), role["lead"].as_bool()),
+        (employee["agent"].as_str(), employee["model"].as_str(), employee["lead"].as_bool()),
         (Some("cx"), Some("gpt-x"), Some(true))
     );
-    let refused = janus(j(), "role bind recruiter --permission x", "", &no_env).await.unwrap_err();
+    let refused = janus(j(), "employee bind recruiter --permission x", "", &no_env).await.unwrap_err();
     assert!(refused.to_string().contains("--control"), "an agent without one permission control: {refused}");
 
     // The steward's model, its key piped in.
@@ -158,7 +159,7 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
 #[tokio::test]
 async fn usage_and_a_wrong_token_are_told_apart() {
     let (_app, j) = served("refused").await;
-    for line in ["agent add codex", "agent frob", "role bind", "steward set"] {
+    for line in ["agent add codex", "agent frob", "employee bind", "steward set"] {
         let err = janus(j(), line, "", &no_env).await.unwrap_err();
         assert!(err.is::<Usage>(), "{line}: {err}");
     }

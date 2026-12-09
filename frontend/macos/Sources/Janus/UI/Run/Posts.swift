@@ -44,7 +44,7 @@ struct PostRow: View {
         let w = run.who(post.by)
         let size: CGFloat = inTopic ? 24 : 28
         return HStack(alignment: .top, spacing: 10) {
-            Avatar(initials: w.initials, color: w.color, size: size, role: w.role).memberHover(w)
+            Avatar(initials: w.initials, color: w.color, size: size, employee: w.employee).memberHover(w)
             VStack(alignment: .leading, spacing: 5) {
                 head(w)
                 content
@@ -60,7 +60,7 @@ struct PostRow: View {
         .frame(maxWidth: ChatRhythm.reading + 40, alignment: .leading)
     }
 
-    /// Who, their role in the run, when, what kind of post, and the topic it came from.
+    /// Who, their employee in the run, when, what kind of post, and the topic it came from.
     private func head(_ w: RunModel.Who) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(w.name).font(.callout.weight(.semibold)).memberHover(w)
@@ -139,7 +139,7 @@ struct PostRow: View {
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 5) {
-                    Avatar(initials: w.initials, color: w.color, size: 16, role: w.role)
+                    Avatar(initials: w.initials, color: w.color, size: 16, employee: w.employee)
                     Text(w.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Pill(label, tone)

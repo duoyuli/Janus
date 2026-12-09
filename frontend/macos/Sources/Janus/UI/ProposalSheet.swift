@@ -15,7 +15,7 @@ struct ProposalSheetView: View {
     var body: some View {
         // Opened from an employee on the card: at that employee, being changed (the first one is
         // there already, under its group's title).
-        let first = sheet?.proposal.groups.first?.roles.first
+        let first = sheet?.proposal.groups.first?.employees.first
         let changes = sheet?.proposal.changes == true
         SheetLayout(title: changes ? L.text("创建或修改数字员工") : L.text("创建数字员工"),
                     subtitle: changes ? L.text("对话里提议的新数字员工和对已有的人的修改。看过指令，需要时改一改，勾选要的人；修改不动它原来的 Agent、模型和权限。")
@@ -30,17 +30,17 @@ struct ProposalSheetView: View {
 
     @ViewBuilder private var list: some View {
         if let error = sheet?.error { ProblemNote(problem: error, store: store) }
-        let roles = sheet?.roles ?? []
+        let employees = sheet?.employees ?? []
         // The server's groups, in its order, each with its employees' numbers.
         ForEach(Array((sheet?.proposal.groups ?? []).enumerated()), id: \.offset) { _, g in
             VStack(alignment: .leading, spacing: 0) {
                 Text(g.title).font(.headline).padding(.bottom, 6)
-                ForEach(g.roles.compactMap { n in roles.first { $0.n == n } }, id: \.self) { r in row(r); Divider() }
+                ForEach(g.employees.compactMap { n in employees.first { $0.n == n } }, id: \.self) { r in row(r); Divider() }
             }
         }
     }
 
-    private func row(_ r: ProposedRole) -> some View {
+    private func row(_ r: NumberedEmployee) -> some View {
         let n = r.n
         let edit = sheet?.edits[n]
         let name = edit?.name ?? r.name
@@ -56,7 +56,7 @@ struct ProposalSheetView: View {
                         if edit?.lead ?? r.lead { Pill(L.text("负责人"), .violet) }
                         if r.change != nil {
                             Pill(L.text("修改已有"), .green)
-                        } else if edit == nil ? r.existing : store.roles.contains(where: { $0.name == name.trimmingCharacters(in: .whitespaces) }) {
+                        } else if edit == nil ? r.existing : store.employees.contains(where: { $0.name == name.trimmingCharacters(in: .whitespaces) }) {
                             // The server marks the proposed name; a name the person typed is looked up as they type it.
                             Pill(L.text("已有同名"), .amber)
                         }
@@ -113,7 +113,7 @@ struct ProposalSheetView: View {
 
     /// The fields of employee `n` as the person changes them; the server checks them on Create.
     private func editor(_ n: String) -> some View {
-        func field(_ key: WritableKeyPath<RoleDraft, String>) -> Binding<String> {
+        func field(_ key: WritableKeyPath<EmployeeDraft, String>) -> Binding<String> {
             Binding(get: { store.proposalSheet?.edits[n]?[keyPath: key] ?? "" }, set: { store.proposalSheet?.edits[n]?[keyPath: key] = $0 })
         }
         return VStack(alignment: .leading, spacing: 8) {
@@ -193,7 +193,7 @@ struct ProposalCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(card.roles) { r in
+                ForEach(card.employees) { r in
                     Button { Task { await run.store.openProposal(run, card.proposal, edit: r.n) } } label: { employee(r, open: open) }
                         .buttonStyle(.plain)
                         .hoverable()
@@ -205,7 +205,7 @@ struct ProposalCard: View {
                 HStack(spacing: 10) {
                     Spacer()
                     Button(L.text("不用了")) { Task { await run.store.declineProposal(run, proposal: card.proposal) } }
-                    Button(card.roles.contains(where: \.change) ? L.text("查看并保存…") : L.text("查看并创建…")) {
+                    Button(card.employees.contains(where: \.change) ? L.text("查看并保存…") : L.text("查看并创建…")) {
                         Task { await run.store.openProposal(run, card.proposal) }
                     }
                     .buttonStyle(.primary)
@@ -214,7 +214,7 @@ struct ProposalCard: View {
                 HStack(spacing: 10) {
                     Text(L.text("在设置里打开")).font(.caption).foregroundStyle(.secondary)
                     ForEach(card.created + card.updated, id: \.id) { r in
-                        Button(r.name) { Task { await run.store.editRole(id: r.id) } }
+                        Button(r.name) { Task { await run.store.editEmployee(id: r.id) } }
                             .buttonStyle(.link).font(.caption)
                     }
                 }

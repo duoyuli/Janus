@@ -1,5 +1,5 @@
 //! Markdown files that start with YAML front matter: a skill's `SKILL.md` and a digital
-//! employee's role file. Only what those files use is read: top-level `key: value` lines, quoted
+//! employee's employee file. Only what those files use is read: top-level `key: value` lines, quoted
 //! or not, and block scalars folded into one line.
 
 /// The YAML between the opening `---` and the next `---` line.

@@ -34,9 +34,9 @@ def pi(ctx, c):
     conn, member = t.member_conn["id"], t.member("m1")
 
     # It may not lead: the editor says why, and saving one as a lead is refused.
-    draft = ctx.api("POST", "/api/roles/draft?lang=zh", {"connection": conn, "session": {}})
+    draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"connection": conn, "session": {}})
     c(draft["canLead"] is False and "/goal" in draft["leadNote"], f"Pi 的数字员工不能担任负责人，并写明原因（{draft['leadNote']}）")
-    code, text = ctx.api_error("POST", "/api/setup/roles", {"id": "pi-lead", "name": "Pi 负责人", "desc": "x", "connection": conn, "lead": True})
+    code, text = ctx.api_error("POST", "/api/setup/employees", {"id": "pi-lead", "name": "Pi 负责人", "desc": "x", "connection": conn, "lead": True})
     c(code == 400 and "/goal" in text, f"把 Pi 的数字员工存为负责人被拒绝（{code} {text.strip()[:60]}）")
 
     # A collaborator on Pi: its board comes with the launch, and it hands its result in on it.
@@ -66,12 +66,12 @@ def pi(ctx, c):
     c(st["agentEditorEnv"] == "", "应用：新建 Pi 的自定义 API 不带环境变量模板")
     ctx.app.do("close-sheet")
     # The employee on Pi in its editor: the lead switch off, with the server's reason under it.
-    st = ctx.app.until(lambda s: (s.get("editingRole") or {}).get("canLead") is not None, "数字员工编辑器读到负责人判断",
-                       f"role {member}")
-    shown = st["editingRole"]
+    st = ctx.app.until(lambda s: (s.get("editingEmployee") or {}).get("canLead") is not None, "数字员工编辑器读到负责人判断",
+                       f"employee {member}")
+    shown = st["editingEmployee"]
     c(shown["canLead"] is False and shown["leadNote"] == draft["leadNote"],
       f"应用：Pi 的数字员工不能担任负责人，开关下的说明和服务端一致（{shown['leadNote']}）")
-    ctx.app.do("shot pi-role-editor", "close-sheet")
+    ctx.app.do("shot pi-employee-editor", "close-sheet")
     # Its runtime line: the fixed version, with no versions to switch to.
     st = ctx.app.until(lambda s: any(a["id"] == "pi" for a in s.get("adapters", [])), "设置页读到 Pi 的运行组件",
                        "reload", "open settings:agents")

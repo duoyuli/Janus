@@ -134,17 +134,17 @@ fn a_digital_employees_lines_say_what_it_does_and_runs_on() {
         },
     })];
     let mut r = json!({ "id": "dev", "name": "dev ops", "init": "", "connection": "cx", "session": { "plan": true }, "prompt": "do" });
-    dress_role(&mut r, &conns, Zh);
+    dress_employee(&mut r, &conns, Zh);
     assert_eq!(r["displayInit"], "DE");
     assert_eq!(r["line"], "还没有填写职责 · Auto · Plan 开启 · 提示词");
     assert_eq!(r["modelLine"], "gpt-5");
     let mut r = json!({ "id": "x", "name": "评审", "init": "评", "desc": "看代码", "connection": "cx", "model": "o3", "effort": "high", "session": { "mode": "ro" } });
-    dress_role(&mut r, &conns, En);
+    dress_employee(&mut r, &conns, En);
     assert_eq!(r["displayInit"], "评");
     assert_eq!(r["line"], "看代码 · Read · Plan Off");
     assert_eq!(r["modelLine"], "o3, high");
     let mut unbound = json!({ "id": "y", "name": "y", "connection": "" });
-    dress_role(&mut unbound, &conns, Zh);
+    dress_employee(&mut unbound, &conns, Zh);
     assert!(unbound["modelLine"].is_null());
     assert_eq!(unbound["line"], "还没有填写职责");
 }
@@ -177,33 +177,33 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
         { "id": "collaboration_mode", "type": "select", "permission": false, "current": "default",
           "options": [{ "value": "default" }] },
     ] } })];
-    let open = role_draft(&json!({ "connection": "cx", "session": {} }), &conns, Zh);
+    let open = employee_draft(&json!({ "connection": "cx", "session": {} }), &conns, Zh);
     assert_eq!(open["canLead"].as_bool(), Some(true));
     assert_eq!(open["permissions"][0]["value"], "agent-full-access");
     assert_eq!(open["others"][0]["id"], "verbose");
     assert_eq!(open["others"].as_array().map(Vec::len), Some(1), "a select with one option offers no choice");
     let chosen =
-        role_draft(&json!({ "connection": "cx", "session": { "mode": "agent", "verbose": true } }), &conns, En);
+        employee_draft(&json!({ "connection": "cx", "session": { "mode": "agent", "verbose": true } }), &conns, En);
     assert_eq!(
         (chosen["permissions"][0]["value"].as_str(), chosen["others"][0]["value"].as_bool()),
         (Some("agent"), Some(true))
     );
     // Pi has no /goal: bound to it, the employee only collaborates and chats.
     let pi = [json!({ "id": "pi", "base": "pi", "options": { "controls": [] } })];
-    let on_pi = role_draft(&json!({ "connection": "pi" }), &pi, Zh);
+    let on_pi = employee_draft(&json!({ "connection": "pi" }), &pi, Zh);
     assert_eq!(
         (on_pi["canLead"].as_bool(), on_pi["leadNote"].as_str()),
         (Some(false), Some("这个 Agent 不支持 /goal，不能担任负责人，只做协作者和对话"))
     );
-    let unbound = role_draft(&json!({ "connection": "" }), &conns, Zh);
+    let unbound = employee_draft(&json!({ "connection": "" }), &conns, Zh);
     assert_eq!(
         (unbound["canLead"].as_bool(), unbound["leadNote"].as_str()),
         (Some(false), Some("绑定 Agent 后才能担任负责人"))
     );
     assert!(unbound["permissions"].as_array().unwrap().is_empty());
     // The tile of the draft being typed: its initials, or the first letters of its name.
-    let named = role_draft(&json!({ "connection": "", "name": "data eng", "init": "" }), &conns, Zh);
-    let given = role_draft(&json!({ "connection": "", "name": "data eng", "init": "数" }), &conns, Zh);
+    let named = employee_draft(&json!({ "connection": "", "name": "data eng", "init": "" }), &conns, Zh);
+    let given = employee_draft(&json!({ "connection": "", "name": "data eng", "init": "数" }), &conns, Zh);
     assert_eq!((named["displayInit"].as_str(), given["displayInit"].as_str()), (Some("DA"), Some("数")));
 }
 

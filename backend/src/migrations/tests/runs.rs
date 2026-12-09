@@ -207,7 +207,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
         let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", params![id], |r| r.get(0)).unwrap();
         serde_json::from_str::<Value>(&c).unwrap()["chat"].clone()
     };
-    assert_eq!(chat("c1"), json!({ "with": "role", "dir": "own" }));
+    assert_eq!(chat("c1"), json!({ "with": "employee", "dir": "own" }), "a role until version 86");
     assert_eq!(chat("c2"), project["chat"]);
     assert_eq!(chat("g1"), Value::Null);
 }
@@ -340,7 +340,7 @@ fn artifacts_of_attempts_become_outputs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (85, 0)]
+        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (85, 0), (86, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
@@ -554,6 +554,6 @@ fn dreams_become_consolidations() {
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(84, 0), (85, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(84, 0), (85, 0), (86, 0)]);
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }

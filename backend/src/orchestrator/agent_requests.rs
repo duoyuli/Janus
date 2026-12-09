@@ -8,7 +8,7 @@ impl App {
     /// Put an agent's request in front of the person and answer it in the request's own terms:
     /// a permission request with the option they pick (every option the agent offered, not just
     /// allow/deny), an elicitation with the form they fill in or the link they finish. What an
-    /// agent may do without asking is its permission mode, chosen on the role; whatever it does
+    /// agent may do without asking is its permission mode, chosen on the employee; whatever it does
     /// ask lands here. While waiting, the session stays responsive: an interrupt or finish
     /// withdraws the request, an abort ends the attempt, and messages queue for the end of the turn.
     // @project-doc docs/interfaces/20261031-acp_integration.md#user_request_replies

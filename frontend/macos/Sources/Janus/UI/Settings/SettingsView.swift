@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The settings panel (⌘,): a floating card in the middle of the window. Its sidebar groups the panes by what they
 /// serve: the app (general preferences, permissions, phone access), chats and teams (the Agents with their ACP
-/// adapters, the digital workers, the resource library, the usage bill), the steward (what is set about it as a
+/// adapters, the digital employees, the resource library, the usage bill), the steward (what is set about it as a
 /// whole), and 关于 at the foot (updates, the guide again, feedback). A setting that belongs to one feature stays on
 /// that feature's page. Clicking the dimmed area or pressing Esc closes it and shows the screen underneath unchanged;
 /// the last pane opened comes back next time. Language and appearance are local preferences.
@@ -22,8 +22,8 @@ struct SettingsView: View {
                 .padding(28)
         }
         .onExitCommand { store.showingSettings = false }
-        .sheet(isPresented: Binding(get: { store.editingRole != nil }, set: { if !$0 { store.closeRoleEditor() } })) {
-            if let r = store.editingRole { RoleEditor(store: store, original: r) }
+        .sheet(isPresented: Binding(get: { store.editingEmployee != nil }, set: { if !$0 { store.closeEmployeeEditor() } })) {
+            if let r = store.editingEmployee { EmployeeEditor(store: store, original: r) }
         }
     }
 
@@ -58,7 +58,7 @@ struct SettingsView: View {
                 nav(.devices, L.text("手机访问"), "iphone")
                 group(L.text("对话与团队"))
                 nav(.agents, L.text("Agent"), "cpu")
-                nav(.workers, L.text("数字员工"), "person.2")
+                nav(.employees, L.text("数字员工"), "person.2")
                 nav(.library, L.text("资源库"), "books.vertical", updates: store.sourceUpdates.count)
                 nav(.usage, L.text("用量"), "list.bullet.rectangle")
                 group(L.text("管家"))
@@ -96,7 +96,7 @@ struct SettingsView: View {
         case .permissions: PermissionsSettingsView(store: store)
         case .devices: MobileAccessView(store: store)
         case .agents: AgentsSettingsView(store: store)
-        case .workers: WorkersSettingsView(store: store)
+        case .employees: EmployeesSettingsView(store: store)
         case .library: LibraryView(store: store)
         case .usage: UsageBillView(store: store)
         case .steward: StewardSettingsView(store: store)

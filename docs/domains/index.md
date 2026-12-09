@@ -4,7 +4,7 @@
 
 ## 范围
 
-本分类记录 Janus 的业务规则和状态机：Run 与任务怎样推进，负责人与协作者怎样协作，Agent、角色、工作区和权限模式之间的规则，以及对话、工作区值班、团队记忆和管家各自的规则。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
+本分类记录 Janus 的业务规则和状态机：Run 与任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、工作区和权限模式之间的规则，以及对话、工作区值班、团队记忆和管家各自的规则。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
 
 ## 文档列表
 
@@ -12,12 +12,12 @@
 - [Run 生命周期](20261031-run_lifecycle.md)：创建、派发队列、Agent 进程的上限、任务调度、尝试、结构化结果、验证、重试、交付条件、Run 状态、用户操作和恢复。阅读时机：修改 `create_run`、`execute`、`attempt`、`verify_result`、`deliver`、`action`、`resume_run`，或涉及任何 Run / 任务状态。
 - [Run 的工作目录](20261206-run_workspace.md)：Git 仓库上的 Run 在自己的 worktree 里工作：worktree 里有什么、合并目标、交付时合并回分支、合并不下去时交给负责人、提交和推送、整个 Run 的 diff、删除，以及非 Git 目录上的 Run。阅读时机：修改 `backend/src/worktrees.rs`、`backend/src/orchestrator/merge.rs`、`run_diff` 事件，或涉及任务在哪里读写、diff 和 Git。
 - [目标模式与共享看板](20261031-goal_mode.md)：负责人的职责与会话、负责人说明的内容、看板的信息流（含看板推送、同时改同一个文件、负责的文件、拆分提议和独立验证、工作目录里的痕迹）、协作者接入条件、提问转交、审批归属、失败处理和交付。阅读时机：修改 `goal`、`lead_goal`、`goal_collaboration`、`board_*`、`push_board`、`record_edits`、`task_detail`、`escalate_open_questions`、`record_changes`、`backend/src/teamwork.rs`、`backend/src/traces.rs`，或调整负责人与协作者之间的信息流。
-- [Agent、角色与工作区](20261031-agents_and_roles.md)：Agent 类型、配置检查、会话控制项与权限模式、角色和工作区规则、分组与数字员工文件（默认和导出）、提议数字员工的开关、成员快照。阅读时机：修改 `backend/src/agents.rs` 或 `backend/src/agents/`、角色编辑器或工作区设置，或新增一种 Agent。
+- [Agent、数字员工与工作区](20261031-agents_and_employees.md)：Agent 类型、配置检查、会话控制项与权限模式、数字员工和工作区规则、分组与数字员工文件（默认和导出）、提议数字员工的开关、成员快照。阅读时机：修改 `backend/src/agents.rs` 或 `backend/src/agents/`、数字员工编辑器或工作区设置，或新增一种 Agent。
 - [对话](20261120-chats.md)：和一个 Agent 或一名数字员工一对一对话：对话是 `kind` 为 `chat` 的 Run，在新建的工作目录或用户的项目文件夹里，没有看板和交付，会话没了由下一条消息重新打开；应用的对话页。阅读时机：修改 `create_chat`、`lead_conversation`、`chat_history`、Run 的 `kind`，或应用的对话页和对话的输入框。
 - [Artifacts](20261209-artifacts.md)：Agent 用 `publish_artifact` 交给用户的 HTML 页面：谁能发布、版本怎样存（不可变、在哪一版上改、随调用传文件）、四个工具、对话里的卡片、浏览器里的外壳（评论、表单、`window.janus`），以及评论和表单怎样回到发布它的会话。阅读时机：修改 `artifacts.rs`、`orchestrator/artifacts.rs`、`http/artifacts.rs`、`http/artifact_frame/`、`artifact.published`，或应用的 Artifact 卡片。
 - [工作区值班](20261121-loops.md)：按时间表（cron）醒来的负责人会话：一次醒来一轮，看、判断，要改的派成独立的目标 Run（按 key 只派一次，Run 结束前自己闭环、结束时唤醒值班），提问进收件箱、回答唤醒它；下次醒来的时刻记在 `loop.scheduled`；问题不随会话撤回；值班的会话是 `kind` 为 `loop` 的 Run。阅读时机：修改 `loops.rs`、值班的工具或系统层、`RunKind::Loop`、`runs.origin`，或应用的值班页和表单。
 - [团队记忆](20261123-team_memory.md)：工作区里 Agent 记下、之后的 Run 读到的笔记：只经 `janus` 工具写、记来源和依据的文件、标出写的时候读过外部内容、不跨工作区，会话按需检索、交出去的有记录；每个版本留在历史里，整理删掉的 30 天内可恢复；交付 5 个 Run 或手动时由负责人整理（`kind` 为 `consolidation` 的 Run），读得到 Run 里用户说的话，可以逐条查看、整次撤销；Claude Code 自带的 auto memory 关闭。阅读时机：修改 `memory.rs` 及其子模块、`memories` 和 `memory_revisions` 表、记忆工具、注入会话的团队记忆一节、整理和撤销，或应用的团队记忆一节和整理页。
-- [资源库](20261116-resource_library.md)：Skill 和 MCP 服务器的资源模型、内容存储、凭据、Git 来源与更新、Run 的资源包，以及会话怎样只经 Skill 路由和 MCP 路由拿到全部资源。阅读时机：修改 `backend/src/library.rs` 或 `backend/src/library/`、`team_for` 中的资源、会话的 `_meta` 和 `mcpServers`，或应用的资源库页面和角色的资源选择。
+- [资源库](20261116-resource_library.md)：Skill 和 MCP 服务器的资源模型、内容存储、凭据、Git 来源与更新、Run 的资源包，以及会话怎样只经 Skill 路由和 MCP 路由拿到全部资源。阅读时机：修改 `backend/src/library.rs` 或 `backend/src/library/`、`team_for` 中的资源、会话的 `_meta` 和 `mcpServers`，或应用的资源库页面和数字员工的资源选择。
 - [Janus 的时区](20261202-time_zone.md)：设置 › 通用里选的时区（默认跟随系统），值班按时间表开工、管家写简报、界面上的时刻都按它；换时区时值班重排下次开工。阅读时机：修改 `prefs.rs` 的时区、`schedule.rs`、`text::Clock`，或任何按钟点算时间的地方。
 - [管家](20261202-steward.md)：用户自己的 Agent，和团队、对话分开：由哪几部分组成、设置的三步、pi SDK 的 sidecar、只有管家自己的工具和由代码判定的自主等级、前台的常驻 Agent（回答消息和每日简报，新消息插进进行中的一轮）和它整理成的摘要、后台做完就退出的 Agent（整理、夜里回看、收集外部账号、合并冲突）、不让管家开口的团队消息和到期提醒、简报的请求和回顾；各部分的细节链接到下面几篇。阅读时机：第一次修改 `backend/src/steward/` 或 `backend/steward/`，修改管家的设置、sidecar、工具、前台和后台做什么、简报，或回答带多少对话、上下文怎样压缩。
 - [管家的存储](20261206-steward_storage.md)：管家的 `steward_*` 表各存什么、读写在哪个文件，日志每种 `kind` 的数据和能不能撤销。阅读时机：修改 `backend/src/db/steward*.rs` 或管家的其他表，新增一种日志。

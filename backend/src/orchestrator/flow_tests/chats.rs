@@ -2,7 +2,7 @@
 //! docs/domains/20261120-chats.md).
 
 use super::*;
-use crate::agents::RoleFile;
+use crate::agents::EmployeeFile;
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "agent.message" && e.text.contains(&format!("回复：{text}")))
@@ -15,9 +15,9 @@ pub(super) async fn with_library_server(h: &Harness) {
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
 }
 
-/// Start a chat with `role` and send it `text` once its session is open, as the app does.
-pub(super) async fn chat(h: &Harness, role: &str, text: &str) -> String {
-    let id = h.app.create_chat(NewChat { role: role.into(), ..NewChat::default() }).await.unwrap();
+/// Start a chat with `employee` and send it `text` once its session is open, as the app does.
+pub(super) async fn chat(h: &Harness, employee: &str, text: &str) -> String {
+    let id = h.app.create_chat(NewChat { employee: employee.into(), ..NewChat::default() }).await.unwrap();
     act(h, &id, json!({ "type": "message", "agent": "lead", "text": text }));
     id
 }
@@ -30,7 +30,7 @@ pub(super) async fn chat(h: &Harness, role: &str, text: &str) -> String {
 async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let h = harness("chat", &[("lead", false), ("m1", true)], json!({}));
     with_library_server(&h).await;
-    let id = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the session waiting for the person", |evs| {
         evs.iter().any(|e| {
             e.kind.as_str() == "agent.status" && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")
@@ -62,7 +62,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert!(dir.starts_with(h.app.cfg.layout.home().join("work/chats").canonicalize().unwrap()), "apart from the runs");
     let team = row["config"]["members"].as_array().unwrap();
     assert_eq!(team.len(), 1, "the employee is the only member");
-    assert_eq!(team[0]["role_id"], "m1");
+    assert_eq!(team[0]["employee_id"], "m1");
     let log = h.calls();
     assert!(
         log.contains(&format!("chat session {}", dir.display())),
@@ -155,9 +155,9 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         call("propose_employees", json!({ "employees": [employee("合伙人", true), employee("m1", false)] })).await;
     assert!(!err && text.contains("已交给用户：新建 2 位"), "{text}");
     let open = h.app.open_proposal(&id).unwrap().unwrap();
-    let numbers: Vec<&str> = open.roles.iter().map(|r| r.n.as_str()).collect();
+    let numbers: Vec<&str> = open.employees.iter().map(|r| r.n.as_str()).collect();
     assert_eq!(numbers, ["1", "2"]);
-    assert_eq!(open.roles[1].existing.as_deref(), Some("m1"), "a taken name is marked");
+    assert_eq!(open.employees[1].existing.as_deref(), Some("m1"), "a taken name is marked");
 
     // Replaced before the person acts: the earlier one can no longer be acted on.
     let (_, err) =
@@ -167,7 +167,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(newer.proposal > open.proposal);
     // Listed in groups as the settings list digital employees, by number.
     let groups: Vec<(String, String, Vec<String>)> =
-        newer.groups(crate::lang::Lang::Zh).into_iter().map(|g| (g.group, g.title, g.roles)).collect();
+        newer.groups(crate::lang::Lang::Zh).into_iter().map(|g| (g.group, g.title, g.employees)).collect();
     assert_eq!(groups, [("律所".to_string(), "律所".to_string(), vec!["1".to_string(), "2".to_string()])]);
     let none = HashMap::new();
     assert!(h.app.create_proposed(&id, open.proposal, &["1".into()], &none, "fake").is_err(), "a replaced proposal");
@@ -175,35 +175,35 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
 
     // The person's changes are checked as the proposal was: one that does not pass, or one to an
     // employee not in it, creates nobody.
-    let proposed = |n: usize| newer.roles[n].role.clone();
-    let blank = HashMap::from([("1".to_string(), RoleFile { prompt: " ".into(), ..proposed(0) })]);
+    let proposed = |n: usize| newer.employees[n].employee.clone();
+    let blank = HashMap::from([("1".to_string(), EmployeeFile { prompt: " ".into(), ..proposed(0) })]);
     let err = h.app.create_proposed(&id, newer.proposal, &["1".into()], &blank, "fake").unwrap_err().to_string();
     assert!(err.contains("第 1 位：没有指令正文"), "{err}");
     let stray = HashMap::from([("7".to_string(), proposed(0))]);
     assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], &stray, "fake").is_err(), "no seventh employee");
-    let unticked = HashMap::from([("2".to_string(), RoleFile { prompt: String::new(), ..proposed(1) })]);
+    let unticked = HashMap::from([("2".to_string(), EmployeeFile { prompt: String::new(), ..proposed(1) })]);
     let err = h.app.create_proposed(&id, newer.proposal, &["1".into()], &unticked, "fake").unwrap_err().to_string();
     assert!(err.contains("第 2 位：没有指令正文"), "a change to someone left unticked is checked too: {err}");
     let err = h.app.create_proposed(&id, newer.proposal, &[], &none, "fake").unwrap_err().to_string();
     assert!(err.contains("没有勾选"), "creating nobody is declining: {err}");
     assert!(
-        h.app.open_proposal(&id).unwrap().is_some() && !h.app.roles().unwrap().iter().any(|r| r["group"] == "律所")
+        h.app.open_proposal(&id).unwrap().is_some() && !h.app.employees().unwrap().iter().any(|r| r["group"] == "律所")
     );
 
     // The partner renamed and told otherwise; the lawyer's form sent back as it was.
     let edits = HashMap::from([
-        ("1".to_string(), RoleFile { name: "主办合伙人".into(), prompt: "你是主办合伙人。".into(), ..proposed(0) }),
+        ("1".to_string(), EmployeeFile { name: "主办合伙人".into(), prompt: "你是主办合伙人。".into(), ..proposed(0) }),
         ("2".to_string(), proposed(1)),
     ]);
     let made = h.app.create_proposed(&id, newer.proposal, &["2".into(), "1".into()], &edits, "fake").unwrap();
     let names: Vec<&str> = made.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["律师", "主办合伙人"]);
-    let partner = h.app.role(&made[1].id).unwrap();
+    let partner = h.app.employee(&made[1].id).unwrap();
     assert!(partner.lead && !partner.hires && partner.group == "律所" && partner.connection == "fake");
     assert_eq!(partner.prompt, "你是主办合伙人。");
     assert!(h.app.open_proposal(&id).unwrap().is_none(), "acted on");
     assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], &none, "fake").is_err(), "created once");
-    let created = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "roles.created").unwrap();
+    let created = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "employees.created").unwrap();
     let data = created.data.unwrap();
     assert_eq!(data["proposal"], newer.proposal);
     assert_eq!(data["edited"], json!(["1"]), "only what the person changed");
@@ -214,7 +214,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     h.app.decline_proposed(&id, third.proposal).unwrap();
     assert!(h.app.open_proposal(&id).unwrap().is_none());
     assert!(h.app.decline_proposed(&id, third.proposal).is_err(), "declined once");
-    assert!(!h.app.roles().unwrap().iter().any(|r| r["name"] == "管家"));
+    assert!(!h.app.employees().unwrap().iter().any(|r| r["name"] == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
     let layout = crate::run_view::Layout { session: Some("agent:lead".into()), ..Default::default() };
@@ -238,7 +238,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         ]
     );
     assert_eq!(cards[0]["title"], "提议了 2 位数字员工");
-    assert_eq!(cards[1]["roles"][0]["name"], "合伙人", "the card shows what was proposed");
+    assert_eq!(cards[1]["employees"][0]["name"], "合伙人", "the card shows what was proposed");
     assert_eq!(cards[1]["created"][1], json!({ "id": made[1].id, "name": "主办合伙人" }));
 
     // Created and declined at the same moment (two devices): it is settled once.
@@ -254,7 +254,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let settled = events(&h.app, &id)
         .into_iter()
         .filter(|e| {
-            matches!(e.kind.as_str(), "roles.created" | "roles.declined")
+            matches!(e.kind.as_str(), "employees.created" | "employees.declined")
                 && e.data.as_ref().unwrap()["proposal"] == fourth
         })
         .count();
@@ -274,8 +274,8 @@ pub(super) struct ToolChat<'a> {
 }
 
 pub(super) async fn tool_chat(h: &Harness, hires: bool) -> ToolChat<'_> {
-    let r = crate::agents::test_role("m1", json!({ "connection": "fake", "hires": hires }));
-    h.app.db.put_config(ConfigKind::Role, "m1", &r, now_ms()).unwrap();
+    let r = crate::agents::test_employee("m1", json!({ "connection": "fake", "hires": hires }));
+    h.app.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
     let id = chat(h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     let log = h.calls();
@@ -307,7 +307,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let call = |name: &'static str, args: Value| hc.call(name, args);
     for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {
         let r = json!({ "connection": "fake", "name": name, "desc": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
-        h.app.db.put_config(ConfigKind::Role, rid, &crate::agents::test_role(rid, r), now_ms()).unwrap();
+        h.app.db.put_config(ConfigKind::Employee, rid, &crate::agents::test_employee(rid, r), now_ms()).unwrap();
     }
 
     let (text, err) = call("list_employees", json!({})).await;
@@ -345,26 +345,27 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let (text, err) = call("propose_employees", json!({ "employees": [new, change] })).await;
     assert!(!err && text.contains("新建 1 位（助理）") && text.contains("修改 1 位（法务）"), "{text}");
     let open = h.app.open_proposal(&id).unwrap().unwrap();
-    let changed = &open.roles[1];
-    assert!(open.roles[0].change.is_none());
+    let changed = &open.employees[1];
+    assert!(open.employees[0].change.is_none());
     let c = changed.change.as_ref().unwrap();
     assert_eq!(c.id, "counsel");
-    assert_eq!(c.fields, [chat::RoleField::Desc, chat::RoleField::Instructions]);
-    assert_eq!(changed.role.name, "法务", "what it does not give stays");
+    assert_eq!(c.fields, [chat::EmployeeField::Desc, chat::EmployeeField::Instructions]);
+    assert_eq!(changed.employee.name, "法务", "what it does not give stays");
     assert_eq!(c.summary(crate::lang::Lang::Zh), "改动：职责、指令");
     assert!(changed.existing.is_none(), "a change is not a taken name");
 
     // The person renames counsel too; it is saved over counsel, which keeps its agent and model.
     let none = HashMap::new();
-    let edits = HashMap::from([("2".to_string(), RoleFile { name: "首席法务".into(), ..changed.role.clone() })]);
+    let edits =
+        HashMap::from([("2".to_string(), EmployeeFile { name: "首席法务".into(), ..changed.employee.clone() })]);
     let saved = h.app.create_proposed(&id, open.proposal, &["1".into(), "2".into()], &edits, "fake").unwrap();
     assert_eq!(saved.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["助理", "首席法务"]);
     assert_eq!(saved[1].id, "counsel");
-    let counsel = h.app.role("counsel").unwrap();
+    let counsel = h.app.employee("counsel").unwrap();
     assert_eq!((counsel.name.as_str(), counsel.desc.as_str()), ("首席法务", "审合同，标出风险"));
     assert_eq!(counsel.prompt, "你是法务，逐条审合同。");
     assert!(counsel.connection == "fake" && counsel.model == "m-x" && counsel.group == "律所");
-    let data = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "roles.created").unwrap().data.unwrap();
+    let data = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "employees.created").unwrap().data.unwrap();
     assert_eq!(data["updated"], json!([{ "id": "counsel", "name": "首席法务" }]));
     assert_eq!(data["edited"], json!(["2"]));
 
@@ -372,9 +373,9 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let (_, err) = call("propose_employees", json!({ "employees": [{ "id": "clerk", "lead": true }] })).await;
     assert!(!err);
     let only = h.app.open_proposal(&id).unwrap().unwrap();
-    h.app.db.delete_config(ConfigKind::Role, "clerk").unwrap();
+    h.app.db.delete_config(ConfigKind::Employee, "clerk").unwrap();
     let gone = h.app.open_proposal(&id).unwrap().unwrap();
-    let c = gone.roles[0].change.as_ref().unwrap();
+    let c = gone.employees[0].change.as_ref().unwrap();
     assert!(c.was.is_none() && c.summary(crate::lang::Lang::Zh).contains("已经删除"));
     let err = h.app.create_proposed(&id, only.proposal, &["1".into()], &none, "").unwrap_err().to_string();
     assert!(err.contains("第 1 位要修改的数字员工已经删除了"), "{err}");
@@ -393,15 +394,15 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
             ("提议修改 1 位数字员工", "没有保存这一批")
         ]
     );
-    assert_eq!(cards[0]["roles"][1]["change"], true);
+    assert_eq!(cards[0]["employees"][1]["change"], true);
     assert_eq!(cards[0]["updated"], json!([{ "id": "counsel", "name": "首席法务" }]));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Give `role` standing instructions, so its sessions have a system layer of the person's own.
-fn with_instructions(h: &Harness, role: &str) {
-    let r = crate::agents::test_role(role, json!({ "connection": "fake", "prompt": "像朋友一样聊" }));
-    h.app.db.put_config(ConfigKind::Role, role, &r, now_ms()).unwrap();
+/// Give `employee` standing instructions, so its sessions have a system layer of the person's own.
+fn with_instructions(h: &Harness, employee: &str) {
+    let r = crate::agents::test_employee(employee, json!({ "connection": "fake", "prompt": "像朋友一样聊" }));
+    h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
 /// Lose the chat's live session the way a restart does: only the event log survives.
@@ -507,7 +508,7 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
 }
 
 /// Deleting a chat stops its session and removes its directory with everything Janus kept; a
-/// role without an agent cannot be chatted with.
+/// employee without an agent cannot be chatted with.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_is_deleted_with_its_directory() {
     let h = harness("chat-delete", &[("lead", false), ("m1", true)], json!({}));
@@ -543,12 +544,12 @@ async fn a_chat_is_deleted_with_its_directory() {
     assert!(h.app.db.run(&id).unwrap().is_none());
     assert!(h.app.run(&id).is_none());
 
-    let mut unbound = crate::agents::test_role("m2", json!({ "connection": "" }));
+    let mut unbound = crate::agents::test_employee("m2", json!({ "connection": "" }));
     unbound["connection"] = json!("");
-    h.app.db.put_config(ConfigKind::Role, "m2", &unbound, now_ms()).unwrap();
-    let refused = h.app.create_chat(NewChat { role: "m2".into(), ..NewChat::default() }).await;
+    h.app.db.put_config(ConfigKind::Employee, "m2", &unbound, now_ms()).unwrap();
+    let refused = h.app.create_chat(NewChat { employee: "m2".into(), ..NewChat::default() }).await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("还没有绑定 Agent"));
-    let missing = h.app.create_chat(NewChat { role: "nobody".into(), ..NewChat::default() }).await;
+    let missing = h.app.create_chat(NewChat { employee: "nobody".into(), ..NewChat::default() }).await;
     assert!(missing.is_err());
     assert_eq!(h.app.db.runs(RunKind::Chat).unwrap().len(), 0, "nothing was created for a refused chat");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -594,7 +595,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_message_does_not_title_a_chat() {
     let h = harness("chat-title", &[("lead", false), ("m1", true)], json!({}));
-    let id = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let r = h.app.run(&id).unwrap();
     let bad = json!({ "type": "message", "agent": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
     assert!(h.app.action(&r, &action_of(bad)).is_err());
@@ -807,7 +808,7 @@ fn command_lists(h: &Harness, run: &str) -> Vec<Vec<String>> {
 async fn a_chat_keeps_the_commands_its_session_offers() {
     let h = harness("chat-commands", &[("lead", false), ("m1", true)], json!({}));
     std::fs::write(h.dir.join("fake/commands"), "").unwrap();
-    let id = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the commands of the session just opened", |e| has(e, "session.commands")).await;
     act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "你好" }));
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -829,7 +830,7 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
 
     // A second chat whose session offers nothing: its composer borrows the Agent's newest list.
     std::fs::remove_file(h.dir.join("fake/commands")).unwrap();
-    let other = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let other = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let borrowed = menu(&other);
     let newest = command_lists(&h, &id).pop().unwrap();
     let agents = borrowed.rows.iter().filter(|r| r.source != Some(crate::run_view::suggest::Source::Janus));

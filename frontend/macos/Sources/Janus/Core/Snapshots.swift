@@ -7,7 +7,7 @@ import SwiftUI
 ///
 ///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|task:<id>|agent:<id>
 ///     workspace <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
-///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
+///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
@@ -194,11 +194,11 @@ enum Snapshots {
                 if let e = NSEvent(cgEvent: cg) { chat.scrollWheel(with: e) }
                 try? await Task.sleep(nanoseconds: 16_000_000)
             }
-        // The new-chat page as the person uses it: who with (`chat-with agent:<id>` or `role:<id>`),
+        // The new-chat page as the person uses it: who with (`chat-with agent:<id>` or `employee:<id>`),
         // a project (`chat-project <path>`, empty for none), a control to start with
         // (`chat-control <id> <value>`), what is written (`chat-draft`)
         // and 发送 (`chat-send`); 在这里对话 on a folder (`chat-in <path>`), and 试聊 in Settings ›
-        // 数字员工 (`try-chat <role>`).
+        // 数字员工 (`try-chat <employee>`).
         case "chat-with": store.chatWith = ChatWith(arg)
         case "chat-project": await store.useChatProject(arg)
         case "chat-control":
@@ -208,20 +208,20 @@ enum Snapshots {
         case "chat-draft": store.chatDraft = arg
         case "steward-draft": store.stewardDraft = arg
         case "chat-send": await store.startChat()
-        case "try-chat": await store.tryChat(role: arg)
+        case "try-chat": await store.tryChat(employee: arg)
         // Read settings, the library and the run list again, as a fresh launch would: what a test
         // wrote through the API (instead of the app's own editors) shows up.
         case "reload":
             await store.loadSetup(); await store.loadLibrary(); await store.loadLoops(); await store.loadRuns(); await store.loadAdapters(quiet: true)
         // The editor is a sheet of the settings panel, as when a person opens it from there.
-        case "role":
+        case "employee":
             // Asked for while another sheet was still closing on a loaded Mac, the editor never
-            // showed, and asking again for the same role changes nothing: take it down first.
-            if store.editingRole != nil, sheets == 0 {
-                store.closeRoleEditor()
+            // showed, and asking again for the same employee changes nothing: take it down first.
+            if store.editingEmployee != nil, sheets == 0 {
+                store.closeEmployeeEditor()
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
-            if arg == "new" { store.newRole() } else if let r = store.role(arg) { store.editRole(r.json) }
+            if arg == "new" { store.newEmployee() } else if let r = store.employee(arg) { store.editEmployee(r.json) }
         case "workspace": store.editingWorkspace = store.workspace(arg)?.json
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
@@ -254,7 +254,7 @@ enum Snapshots {
                 store.editAgent(.new(kind: args.dropFirst().first ?? "codex", auth: args.dropFirst(2).first, template: args.dropFirst(3).first == "template"))
             } else { store.editAgent(.existing(arg)) }
         // A digital employee's picture from an image file, cropped and saved the way the editor
-        // does: `avatar <role> <path>`, or `avatar <role> none` to take it back to the initials.
+        // does: `avatar <employee> <path>`, or `avatar <employee> none` to take it back to the initials.
         case "avatar":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2 {
@@ -283,9 +283,9 @@ enum Snapshots {
         case "proposal-edit": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open, edit: arg) }
         case "proposal-set":
             let p = arg.split(separator: " ", maxSplits: 2).map(String.init)
-            let keys: [String: WritableKeyPath<RoleDraft, String>] = ["name": \.name, "desc": \.desc, "group": \.group, "prompt": \.prompt]
+            let keys: [String: WritableKeyPath<EmployeeDraft, String>] = ["name": \.name, "desc": \.desc, "group": \.group, "prompt": \.prompt]
             if p.count == 3, let key = keys[p[1]] {
-                if store.proposalSheet?.edits[p[0]] == nil, let r = store.proposalSheet?.roles.first(where: { $0.n == p[0] }) { store.proposalSheet?.edits[p[0]] = r.draft }
+                if store.proposalSheet?.edits[p[0]] == nil, let r = store.proposalSheet?.employees.first(where: { $0.n == p[0] }) { store.proposalSheet?.edits[p[0]] = r.draft }
                 store.proposalSheet?.edits[p[0]]?[keyPath: key] = p[2]
             }
         case "proposal-revert": store.proposalSheet?.edits[arg] = nil
@@ -297,17 +297,17 @@ enum Snapshots {
         // A group's menu: `group-bind <group>|<agent>`, `group-rename <from>|<to>`.
         case "group-bind":
             let p = arg.components(separatedBy: "|")
-            if p.count == 2 { await store.bindRoleGroup(p[0], connection: p[1]) }
+            if p.count == 2 { await store.bindEmployeeGroup(p[0], connection: p[1]) }
         case "group-rename":
             let p = arg.components(separatedBy: "|")
-            if p.count == 2 { await store.renameRoleGroup(p[0], to: p[1]) }
+            if p.count == 2 { await store.renameEmployeeGroup(p[0], to: p[1]) }
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
         case "close-sheet":
-            store.guide.shown = false; store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingSharedContext = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
+            store.guide.shown = false; store.closeEmployeeEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingSharedContext = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
             model.permissions.dismissReview()
             // Done once the sheets are off the windows: a window shows one sheet at a time, and the
-            // next command (`role <id>` above all) opened its own while the last one was still
+            // next command (`employee <id>` above all) opened its own while the last one was still
             // closing on a loaded Mac, and it never showed. A sheet whose view went with the
             // settings (the agent editor) closes only once the settings are gone.
             let end = Date().addingTimeInterval(10)

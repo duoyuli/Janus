@@ -16,7 +16,7 @@
 //! and `recovery` resumes runs and recovers them after a restart.
 
 use crate::acp::{AcpConn, Incoming};
-use crate::agents::{InstructionChannel, Role, Runtime, Workspace};
+use crate::agents::{Employee, InstructionChannel, Runtime, Workspace};
 use crate::db::ConfigKind;
 use crate::db::{AttemptUpdate, Db, Event, OutputRow, RunRow, VerificationRow};
 use crate::events::{BoardPostKind, Delivery, EventKind, FailReason, OutputKind, PromptChannel, ReopenReason};
@@ -283,7 +283,7 @@ pub enum Change {
     Connection(String),
     /// A digital employee was saved, renamed into a group, bound or deleted, by any client or the
     /// `janus` command.
-    Roles,
+    Employees,
     /// An adapter's install or update started or ended, or a newer version became known.
     Adapters,
     /// The person put an inbox entry off, brought it back or ignored it, from some client.

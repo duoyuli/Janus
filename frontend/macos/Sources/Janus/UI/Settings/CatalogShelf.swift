@@ -3,7 +3,7 @@ import SwiftUI
 /// The community's picks of a library tab, as the service lists them (`setup_view/picks.rs`), last on the tab: tiles of community skills or MCP servers, each added in
 /// one click. A skill is imported from its GitHub repository, through the library's source for
 /// that repository when there is one. A server that needs nothing is added at once (kept for the
-/// workers that pick it, as every new server is); one that needs a key opens the MCP editor with
+/// employees that pick it, as every new server is); one that needs a key opens the MCP editor with
 /// it filled in but for the key. What the library already has says so.
 // @project-doc docs/domains/20261116-resource_library.md#catalog
 struct CatalogShelf: View {

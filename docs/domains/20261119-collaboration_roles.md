@@ -4,7 +4,7 @@
 
 本文列出一次 Run 中三方各自能做什么：负责人和协作者通过看板 MCP 调用的工具，以及编排器（Janus 自己）在后台自动做的事。它是一张总览，每一项只写一句用途，参数和校验规则见[看板 MCP 工具](../interfaces/20261031-board_mcp.md)，流程细节见 [Run 生命周期](20261031-run_lifecycle.md)和[目标模式与共享看板](20261031-goal_mode.md)。
 
-负责人和协作者在看板工具之外，还有团队记忆的 `recall` 和 `remember`（见[团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)），以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见 [Agent、角色与工作区](20261031-agents_and_roles.md#permission_modes)。用户自己的操作（暂停、停止、接管、发消息、审批、验收）见[用户操作](20261031-run_lifecycle.md#user_actions)。
+负责人和协作者在看板工具之外，还有团队记忆的 `recall` 和 `remember`（见[团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)），以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见 [Agent、数字员工与工作区](20261031-agents_and_employees.md#permission_modes)。用户自己的操作（暂停、停止、接管、发消息、审批、验收）见[用户操作](20261031-run_lifecycle.md#user_actions)。
 
 <a id="division"></a>
 ## 分工
@@ -27,7 +27,7 @@
 <a id="lead"></a>
 ## 负责人
 
-负责人用 `/goal` 推进目标（见[负责人会话](20261031-goal_mode.md#lead_session)），所以只有提供 `/goal` 的 Agent（Codex 和 Claude Code）能担任，见[能担任负责人的 Agent](20261031-agents_and_roles.md#lead_capable)。它通过 8 个看板工具管理团队。
+负责人用 `/goal` 推进目标（见[负责人会话](20261031-goal_mode.md#lead_session)），所以只有提供 `/goal` 的 Agent（Codex 和 Claude Code）能担任，见[能担任负责人的 Agent](20261031-agents_and_employees.md#lead_capable)。它通过 8 个看板工具管理团队。
 
 | 用途 | 工具 | 做什么 |
 | --- | --- | --- |

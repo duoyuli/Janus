@@ -127,7 +127,7 @@ struct GroupHeader: View {
         HStack(spacing: -6) {
             ForEach(st.members, id: \.id) { m in
                 let w = run.who(m.id)
-                Avatar(initials: w.initials, color: w.color, size: 26, role: w.role)
+                Avatar(initials: w.initials, color: w.color, size: 26, employee: w.employee)
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.page, lineWidth: 2))
                     .overlay(alignment: .bottomTrailing) {
                         Circle().fill(m.pill.1 == .gray ? Color.secondary : m.pill.1.color)
@@ -255,7 +255,7 @@ struct SessionTabs: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 tab(selected: run.focus == nil, help: L.text("你和负责人 \(lead.name) 的对话：派工、交结果、返工和等你处理的事都在这里")) {
-                    Avatar(initials: lead.initials, color: lead.color, size: 18, role: lead.role)
+                    Avatar(initials: lead.initials, color: lead.color, size: 18, employee: lead.employee)
                     Text(lead.name).font(.callout.weight(.medium)).lineLimit(1)
                     Text(L.text("负责人")).font(.caption).foregroundStyle(.secondary)
                     Dot(tone: leadPhase.1)
@@ -268,7 +268,7 @@ struct SessionTabs: View {
                     let w = run.who(t.agent)
                     let (label, tone) = t.pill
                     tab(selected: run.focus == t.id, help: L.text("\(w.name) 的工作记录 · \(t.id) \(t.title) · \(label)")) {
-                        Avatar(initials: w.initials, color: w.color, size: 18, role: w.role)
+                        Avatar(initials: w.initials, color: w.color, size: 18, employee: w.employee)
                         TaskTag(id: t.id)
                         Text(w.name).font(.callout).lineLimit(1)
                         Dot(tone: tone)
@@ -343,7 +343,7 @@ struct WorkLogBar: View {
         let t = st.tasks[taskId]
         let w = run.who(t?.agent ?? "")
         HStack(spacing: 10) {
-            Avatar(initials: w.initials, color: w.color, size: 18, role: w.role)
+            Avatar(initials: w.initials, color: w.color, size: 18, employee: w.employee)
                 .memberHover(w)
             Text(verbatim: L.text("\(w.name) 的工作记录")).font(.callout.weight(.semibold)).lineLimit(1)
             TaskTag(id: taskId)

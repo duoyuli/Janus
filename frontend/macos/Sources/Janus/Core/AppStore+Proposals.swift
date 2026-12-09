@@ -10,11 +10,11 @@ extension AppStore {
         var proposal: Proposal
         var connection: String
         var picked: Set<String> = []
-        var edits: [String: RoleDraft] = [:]
+        var edits: [String: EmployeeDraft] = [:]
         /// The employee the person clicked on its card: the sheet opens on it, being changed.
         var focus: String?
         var error: Problem?
-        var roles: [ProposedRole] { proposal.roles }
+        var employees: [NumberedEmployee] { proposal.employees }
     }
 
     /// Open the sheet on proposal `proposal` (its event's seq) of chat `run`, as the server has it
@@ -35,11 +35,11 @@ extension AppStore {
         let kept = proposalDrafts[run.id].flatMap { $0.proposal.id == p.id ? $0 : nil }
         var sheet = kept
             ?? ProposalSheet(chat: run.id, proposal: p, connection: okConnections.first?["id"].str ?? "",
-                             picked: Set(p.roles.filter { !$0.existing && $0.change?.gone != true }.map(\.n)))
+                             picked: Set(p.employees.filter { !$0.existing && $0.change?.gone != true }.map(\.n)))
         sheet.proposal = p
         sheet.error = nil
         sheet.focus = edit
-        if let edit, sheet.edits[edit] == nil, let r = p.roles.first(where: { $0.n == edit }) { sheet.edits[edit] = r.draft }
+        if let edit, sheet.edits[edit] == nil, let r = p.employees.first(where: { $0.n == edit }) { sheet.edits[edit] = r.draft }
         proposalSheet = sheet
     }
 
@@ -65,7 +65,7 @@ extension AppStore {
     /// worked. They stay out of the way: the person is in the chat.
     func createProposed() async {
         guard let sheet = proposalSheet else { return }
-        let picks = JSON.array(sheet.roles.map(\.n).filter { sheet.picked.contains($0) }.map { JSON($0) })
+        let picks = JSON.array(sheet.employees.map(\.n).filter { sheet.picked.contains($0) }.map { JSON($0) })
         let edits = JSON.object(sheet.edits.mapValues(\.json))
         do {
             let made = try await api.post("/api/runs/\(API.q(sheet.chat))/proposal",
@@ -90,31 +90,31 @@ extension AppStore {
 
     /// Open digital employee `id` in its editor, reading the settings first when this app has not
     /// seen it yet (made from another device's confirmation).
-    func editRole(id: String) async {
-        if role(id) == nil { await loadSetup() }
-        if let r = role(id) { editRole(r.json) } else { show(L.text("找不到这位数字员工，可能已经删除")) }
+    func editEmployee(id: String) async {
+        if employee(id) == nil { await loadSetup() }
+        if let r = employee(id) { editEmployee(r.json) } else { show(L.text("找不到这位数字员工，可能已经删除")) }
     }
 
-    /// The default digital employee who designs teams in a chat (`backend/roles/recruiter.md`).
+    /// The default digital employee who designs teams in a chat (`backend/employees/recruiter.md`).
     static let recruiter = "recruiter"
 
     /// Talk with 招聘顾问 about the team to build; it proposes the digital employees it designs,
     /// which the chat shows for the person to create. Without an agent it opens the employee to
     /// pick one.
     func chatWithRecruiter() async {
-        guard let r = role(Self.recruiter) else { return }
+        guard let r = employee(Self.recruiter) else { return }
         if let why = r.unavailable {
             show(why)
-            editRole(r.json)
+            editEmployee(r.json)
             return
         }
-        closeRoleEditor()
-        await tryChat(role: r.id)
+        closeEmployeeEditor()
+        await tryChat(employee: r.id)
     }
 
     /// Whether adding a digital employee by hand (`draft`, the editor's) offers 招聘顾问 instead:
     /// only for a new one, while 招聘顾问 is still around.
     func offersRecruiter(_ draft: JSON) -> Bool {
-        !draft["id"].truthy && role(Self.recruiter) != nil
+        !draft["id"].truthy && employee(Self.recruiter) != nil
     }
 }

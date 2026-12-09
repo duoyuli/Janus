@@ -11,7 +11,7 @@ def chat_pool(ctx, c):
     # A server of its own that keeps one chat open at a time.
     with ctx.private("chat-pool", JANUS_MAX_OPEN_CHATS="1") as ctx:
         t = ctx.team("chat-pool", members=("m1",))
-        role = t.member("m1")
+        employee = t.member("m1")
 
         def run(r):
             return ctx.api("GET", f"/api/runs/{r}")
@@ -22,8 +22,8 @@ def chat_pool(ctx, c):
         def lead(r):
             return ctx.api("GET", f"/api/runs/{r}/view?session=agent:lead")["sessions"]["agent:lead"]
 
-        first = ctx.chat(role, "一")
-        second = ctx.chat(role, "二")
+        first = ctx.chat(employee, "一")
+        second = ctx.chat(employee, "二")
         wait(lambda: run(first)["run"]["status"] == "interrupted", "超过上限时第一个对话关掉 Agent 进程", 30)
         c(parked(first) == ["chats"] and parked(second) == [], f"只关掉最久没用的那一个（{parked(first)} / {parked(second)}）")
         closed = lead(first)

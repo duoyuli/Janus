@@ -73,7 +73,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 2,
         name: "默认数字员工记录来源，之后可以更新没改过的职责和指令",
-        steps: &[Step::Custom(steps::roles::record_seed_origins)],
+        steps: &[Step::Custom(steps::employees::record_seed_origins)],
     },
     Migration {
         version: 3,
@@ -137,7 +137,9 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Home(relocate::move_to_categories)],
     },
     Migration {
-        version: 15, name: "新增默认的数字员工「老友」", steps: &[Step::Custom(steps::roles::add_old_friend)]
+        version: 15,
+        name: "新增默认的数字员工「老友」",
+        steps: &[Step::Custom(steps::employees::add_old_friend)],
     },
     Migration {
         version: 16,
@@ -147,7 +149,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 17,
         name: "默认数字员工的 id 改为它的职能：pmo、marketing、developer、qa、friend",
-        steps: &[Step::Home(steps::roles::rename_default_roles)],
+        steps: &[Step::Home(steps::employees::rename_default_roles)],
     },
     Migration {
         version: 18,
@@ -188,26 +190,26 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 25,
         name: "数字员工分组：默认数字员工归入各自的组（产品上线、通用、对话），其余不分组",
-        steps: &[Step::Custom(steps::roles::add_role_groups)],
+        steps: &[Step::Custom(steps::employees::add_role_groups)],
     },
     Migration {
         version: 26,
         name: "默认数字员工加上招聘顾问：在对话里为你设计一组数字员工，写成可以导入的文件",
-        steps: &[Step::Custom(steps::roles::add_recruiter)],
+        steps: &[Step::Custom(steps::employees::add_recruiter)],
     },
     Migration {
         version: 27,
         name: "数字员工多一个「可以在对话里提议数字员工」（hires）：只有招聘顾问打开，Run 快照的成员记下它",
         steps: &[
             Step::Add { at: Target::Config("role"), field: "hires", default: || serde_json::json!(false) },
-            Step::Custom(steps::roles::recruiter_hires),
+            Step::Custom(steps::employees::recruiter_hires),
             Step::Add { at: Target::RunMember, field: "hires", default: || serde_json::json!(false) },
         ],
     },
     Migration {
         version: 28,
         name: "默认数字员工只留两个组：「产品上线」改名「产品研发」，去掉通用数字员工和「通用」组（工作区在用或改过的留给用户）",
-        steps: &[Step::Home(steps::roles::retire_generalist)],
+        steps: &[Step::Home(steps::employees::retire_generalist)],
     },
     Migration {
         version: 29,
@@ -227,12 +229,12 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 32,
         name: "默认数字员工按中国企业家命名：产品研发组的 5 位换成新名字和拼音 id，没改过名字的跟着换",
-        steps: &[Step::Home(steps::roles::name_default_roles_after_people)],
+        steps: &[Step::Home(steps::employees::name_default_roles_after_people)],
     },
     Migration {
         version: 33,
         name: "默认的质量工程师改名雷军：id 换成 lei-jun，名字还是张瑞敏的跟着换",
-        steps: &[Step::Home(steps::roles::rename_people)],
+        steps: &[Step::Home(steps::employees::rename_people)],
     },
     Migration {
         version: 34,
@@ -541,6 +543,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 85,
         name: "工作区的共享资料改叫 sharedContext，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报（brief）同名：工作区和 Run 快照里工作区的 brief 改名 sharedContext，负责人用 remember 建议写进共享资料的那一行（memory.saved 的 brief）改名 sharedContext，交付列出的这些建议（run.delivered 的 briefSuggestions）改名 sharedContextSuggestions",
         steps: &[Step::Custom(steps::workspaces::workspaces_have_shared_context)],
+    },
+    Migration {
+        version: 86,
+        name: "数字员工在代码和存储里改叫 employee，和界面上的「数字员工」（Digital Employee）一致：设置对象的种类 role 改为 employee，工作区和 Run 快照里工作区成员的 role 改名 employee，Run 快照成员的 role_id、role_prompt 改名 employee_id、employee_prompt，对话的 chat.with 的 role 改为 employee，对话提议数字员工的事件 roles.proposed、roles.created、roles.declined 改为 employees.*（roles.created 里的 roles 改名 employees），单成员 Run 的 run.created 里的 role 改名 employee，Janus home 里放头像的 data/roles/ 目录改名 data/employees/",
+        steps: &[Step::Home(steps::employees::roles_become_employees)],
     },
 ];
 

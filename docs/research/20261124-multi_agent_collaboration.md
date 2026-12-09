@@ -267,7 +267,7 @@
 | REPA 错误传播模型 | F：局部响应到系统错误，0.84 vs 0.47 相关 | 验证、重试、痕迹 | `traceGaps`（[工作目录里的痕迹](../domains/20261031-goal_mode.md#traces)）、验证者逐条证据、`retry` 的 `from`（[重试](../domains/20261031-run_lifecycle.md#retry)） | **不引入**：定位能力已够；可作为验证者提示的一句话 |
 | Agent Hive | F 产品行为，U 采用信号：本地、worktree、最后合并、触发、每日预算、无遥测 | 工作区、worktree、值班 | 本地、worktree（[工作目录](../domains/20261206-run_workspace.md#workspace_model)）、交付合并、工作区值班（[值班](../domains/20261121-loops.md)）；没有事件触发和每日预算 | **已有方向，不追功能**：29 star，信任边界变化需要单独决定 |
 | TalkTo | F：Agent 消息板，频道和直接聊天都对有权限的人可见，Agent 间聊天人类只读 | 看板 | 看板是唯一通道，没有私聊（[ADR](../decisions/20261031-board_over_mcp.md)） | **不引入**：不增加私有通道；「不私密」这一点与 Janus 一致 |
-| Shirudo | F：Linux eBPF 运行时，Agent 生成临时防护，需操作者批准 | 权限、沙箱 | 权限归 Agent 原生模式（[权限模式](../domains/20261031-agents_and_roles.md#permission_modes)）；macOS 本地 | **不引入**：不在同一层 |
+| Shirudo | F：Linux eBPF 运行时，Agent 生成临时防护，需操作者批准 | 权限、沙箱 | 权限归 Agent 原生模式（[权限模式](../domains/20261031-agents_and_employees.md#permission_modes)）；macOS 本地 | **不引入**：不在同一层 |
 | Anthropic 企业安全指南 | F：deny / ask / allow、托管 deny、沙箱严格模式、出口白名单、高 stakes 人工批准 | 权限模式、应用说明 | 权限由 Agent 原生模式决定（[ADR](../decisions/20261031-agent_native_permissions.md)） | **不引入**：不复制权限层；可作为说明文字 |
 
 <a id="worth_doing"></a>

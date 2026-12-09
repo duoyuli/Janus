@@ -1,4 +1,4 @@
-//! `janus guide|status|agent|role|steward`: setting Janus up from a terminal, for the person's
+//! `janus guide|status|agent|employee|steward`: setting Janus up from a terminal, for the person's
 //! own agent (Claude Code, Codex) to run on their word. The command is one more client of the
 //! running service: it asks the API as the app does, with the local token read from Janus home,
 //! and prints what the service answers as JSON. It changes nothing on disk itself, and it never
@@ -17,7 +17,7 @@ use std::time::Duration;
 mod tests;
 
 /// The subcommands, as `main` tells them from starting the service.
-pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "role", "steward"];
+pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "employee", "steward"];
 
 /// How long a check or a sign-in link is waited for.
 const WAIT: Duration = Duration::from_secs(300);
@@ -32,7 +32,7 @@ const USAGE: &str = "用法（说明见 janus guide）：
   janus agent set <agent> [--name 名字] [--auth 方式] [字段…] [凭据…] [--no-check]
   janus agent check <agent>
   janus agent login <agent>
-  janus role bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
+  janus employee bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
   janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--key-env 变量 | --key-stdin]
   janus steward test
 字段：--source 目录、--base-url 地址、--api 接口格式、--model 默认模型
@@ -236,9 +236,9 @@ async fn run(
         }
         ["agent", "check", id] => found?.check(id).await,
         ["agent", "login", id] => found?.login(id).await,
-        ["role", "bind", rest @ ..] => {
+        ["employee", "bind", rest @ ..] => {
             let allowed = ["--agent", "--model", "--effort", "--permission", "--control", "--lead", "--no-lead"];
-            found?.bind_role(&Line::parse(&own(rest), &allowed)?).await
+            found?.bind_employee(&Line::parse(&own(rest), &allowed)?).await
         }
         ["steward", "set", rest @ ..] => {
             let allowed = ["--api", "--base-url", "--model", "--key-env", "--key-stdin"];
@@ -494,13 +494,13 @@ impl Janus {
         self.save_agent(&input, line).await
     }
 
-    async fn bind_role(&self, line: &Line) -> Result<(String, i32)> {
-        let [id] = line.words.as_slice() else { return Err(usage("janus role bind 后面写数字员工的 id")) };
+    async fn bind_employee(&self, line: &Line) -> Result<(String, i32)> {
+        let [id] = line.words.as_slice() else { return Err(usage("janus employee bind 后面写数字员工的 id")) };
         if line.has("--lead") && line.has("--no-lead") {
             return Err(usage("--lead 和 --no-lead 只能用一个"));
         }
         let setup = self.get("/api/setup").await?;
-        let mut role = setup["roles"]
+        let mut employee = setup["employees"]
             .as_array()
             .into_iter()
             .flatten()
@@ -508,26 +508,26 @@ impl Janus {
             .cloned()
             .with_context(|| format!("没有数字员工「{id}」，janus status 列出已有的"))?;
         if let Some(agent) = line.one("--agent")
-            && role["connection"] != agent
+            && employee["connection"] != agent
         {
             // Another agent offers other models and controls: what was chosen for the old one goes.
-            role["connection"] = json!(agent);
-            role["model"] = json!("");
-            role["effort"] = json!("");
-            role["session"] = json!({});
+            employee["connection"] = json!(agent);
+            employee["model"] = json!("");
+            employee["effort"] = json!("");
+            employee["session"] = json!({});
         }
-        let agent_id = role["connection"].as_str().unwrap_or_default().to_string();
+        let agent_id = employee["connection"].as_str().unwrap_or_default().to_string();
         if agent_id.is_empty() {
             return Err(usage(format!("数字员工「{id}」还没有 Agent：用 --agent 指定")));
         }
         let agent = self.agent(&agent_id).await?;
         for (option, field) in [("--model", "model"), ("--effort", "effort")] {
             if let Some(v) = line.one(option) {
-                role[field] = json!(v);
+                employee[field] = json!(v);
             }
         }
-        if !role["session"].is_object() {
-            role["session"] = json!({});
+        if !employee["session"].is_object() {
+            employee["session"] = json!({});
         }
         if let Some(value) = line.one("--permission") {
             let permissions = agent["permissions"].as_array().cloned().unwrap_or_default();
@@ -538,23 +538,23 @@ impl Janus {
                     if ids.is_empty() { "没有".to_string() } else { ids.join("、") }
                 );
             };
-            role["session"][control["id"].as_str().unwrap_or_default()] = json!(value);
+            employee["session"][control["id"].as_str().unwrap_or_default()] = json!(value);
         }
         for pair in line.options.get("--control").into_iter().flatten() {
             let Some((k, v)) = pair.split_once('=') else {
                 return Err(usage(format!("--control 要写成 ID=值：{pair}")));
             };
-            role["session"][k.trim()] = json!(v.trim());
+            employee["session"][k.trim()] = json!(v.trim());
         }
         if line.has("--lead") {
-            role["lead"] = json!(true);
+            employee["lead"] = json!(true);
         }
         if line.has("--no-lead") {
-            role["lead"] = json!(false);
+            employee["lead"] = json!(false);
         }
-        self.send("POST", "/api/setup/roles", &role).await?;
+        self.send("POST", "/api/setup/employees", &employee).await?;
         let status = self.status().await?;
-        let shown = status["roles"].as_array().into_iter().flatten().find(|r| r["id"] == id.as_str()).cloned();
+        let shown = status["employees"].as_array().into_iter().flatten().find(|r| r["id"] == id.as_str()).cloned();
         Ok((pretty(&shown.unwrap_or(Value::Null)), 0))
     }
 

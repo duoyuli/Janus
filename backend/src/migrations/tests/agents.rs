@@ -3,7 +3,7 @@
 use super::*;
 
 /// Version 5 said who may use each library item and version 11 takes it back out: every item is
-/// for every digital worker, in the library and in the runs, and roles no longer pick items.
+/// for every digital employee, in the library and in the runs, and roles no longer pick items.
 /// Version 29: a command server no longer says how the MCP router runs it (`process`): every
 /// server runs once per run.
 #[test]
@@ -41,7 +41,7 @@ fn every_item_is_for_everyone() {
     // Version 29: every server runs once per run; none says how.
     assert!(config(&conn, "library_item", "i-mcp")["server"].get("process").is_none());
     assert!(snapshot["members"][0]["resources"][0]["server"].get("process").is_none());
-    assert!(config(&conn, "role", "zhang-yiming").get("resources").is_none(), "roles no longer pick items");
+    assert!(config(&conn, "employee", "zhang-yiming").get("resources").is_none(), "roles no longer pick items");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 

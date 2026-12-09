@@ -14,11 +14,11 @@ from scenarios import scenario
 def chats(ctx, c):
     """单 Agent 对话：点一名数字员工就打开会话（只带数字员工的指令，等用户先说），在自己新建的工作目录里来回发消息，第一条消息作为标题；没有看板，不进任务列表，删除时目录一起删除"""
     t = ctx.team("chats", members=("m1",))
-    role = t.member("m1")
-    code, _ = ctx.api_error("POST", "/api/chats", {"role": "chats-nobody"})
+    employee = t.member("m1")
+    code, _ = ctx.api_error("POST", "/api/chats", {"employee": "chats-nobody"})
     c(code == 400, f"不存在的数字员工不能对话（{code}）")
 
-    h = ctx.open_chat(role)
+    h = ctx.open_chat(employee)
     chat = h.id
     c("chat session" in t.fake.calls() and not h.has("agent.message"),
       "点开就通过 ACP 打开了会话，Agent 还没有说话")
@@ -42,7 +42,7 @@ def chats(ctx, c):
     cwd = row["cwd"]
     home = os.path.realpath(ctx.home)
     c(os.path.isdir(cwd) and os.path.realpath(cwd) == os.path.join(home, "work", "chats", chat), f"对话在 Janus home 下自己的目录里，和任务分开：{cwd}")
-    c([m["role_id"] for m in row["config"]["members"]] == [role], "团队只有选中的数字员工")
+    c([m["employee_id"] for m in row["config"]["members"]] == [employee], "团队只有选中的数字员工")
     servers = [line for line in t.fake.calls().splitlines() if line.startswith("mcp ")]
     c(servers and '"name": "janus"' in servers[-1], "对话的会话连着 janus 服务器（只有 Artifacts 的工具，没有看板）")
     c(f"chat session {os.path.realpath(cwd)}" in t.fake.calls() or f"chat session {cwd}" in t.fake.calls(), "会话在对话自己的目录里")
@@ -54,7 +54,7 @@ def chats(ctx, c):
     c(code == 400, f"未知的类型被拒绝（{code}）")
     # Lists come a page at a time, so every chat can be reached however many there are.
     # Other scenarios open chats meanwhile, so the pages are walked to the end, not counted.
-    other = ctx.open_chat(role, opened=False).id
+    other = ctx.open_chat(employee, opened=False).id
     page, pages = ctx.api("GET", "/api/runs?kind=chat&limit=1"), []
     while True:
         pages.append([r["id"] for r in page["runs"]])

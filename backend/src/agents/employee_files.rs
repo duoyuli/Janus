@@ -1,18 +1,18 @@
-//! A digital employee as a file: what the default roles ship as and what export writes. One
+//! A digital employee as a file: what the default employees ship as and what export writes. One
 //! Markdown file per employee, `<id>.md`: front matter with its name, duty, group and look, then
-//! its instructions. The same checks hold for the employees a chat proposes (`RoleFile::checked`),
-//! and those are made the same way (`make_roles`).
-// @project-doc docs/domains/20261031-agents_and_roles.md#role_files
+//! its instructions. The same checks hold for the employees a chat proposes (`EmployeeFile::checked`),
+//! and those are made the same way (`make_employees`).
+// @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
 
 use super::*;
 use crate::front_matter;
-use roles::{Role, RoleInput};
+use employees::{Employee, EmployeeInput};
 use serde::{Deserialize, Serialize};
 
-/// What a role file says about one digital employee.
+/// What an employee file says about one digital employee.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct RoleFile {
+pub struct EmployeeFile {
     /// Empty for a proposed employee: making it takes one from its name.
     pub id: String,
     pub name: String,
@@ -28,10 +28,10 @@ pub struct RoleFile {
 /// The longest group name: it heads a list and names an export's folder.
 pub const MAX_GROUP: usize = 40;
 
-impl RoleFile {
-    /// Read a role file: `---`, `key: value` lines (`name` and the instructions after the closing
+impl EmployeeFile {
+    /// Read an employee file: `---`, `key: value` lines (`name` and the instructions after the closing
     /// `---` are required), `---`, then the instructions.
-    pub fn parse(text: &str) -> Result<RoleFile, String> {
+    pub fn parse(text: &str) -> Result<EmployeeFile, String> {
         let text = text.replace("\r\n", "\n");
         if front_matter::yaml(&text).is_none() {
             return Err("开头没有 --- 包起来的元数据".into());
@@ -48,7 +48,7 @@ impl RoleFile {
             other => return Err(format!("lead 应当是 true 或 false，而不是 {other}")),
         };
         let prompt = front_matter::body(&text).to_string();
-        RoleFile {
+        EmployeeFile {
             id: get("id"),
             name,
             desc,
@@ -63,7 +63,7 @@ impl RoleFile {
 
     /// The same, checked the way every source of digital employees is (a file, a chat's
     /// proposal): a name and instructions, a `#rrggbb` color or none, a group name that fits.
-    pub fn checked(self) -> Result<RoleFile, String> {
+    pub fn checked(self) -> Result<EmployeeFile, String> {
         let name = self.name.trim().to_string();
         if name.is_empty() {
             return Err("没有名字".into());
@@ -77,7 +77,7 @@ impl RoleFile {
         }
         let color = Some(self.color).filter(|c| is_hex_color(c)).unwrap_or_default();
         let group = group_name(&self.group).map_err(|e| e.to_string())?;
-        Ok(RoleFile {
+        Ok(EmployeeFile {
             name,
             prompt,
             color,
@@ -89,16 +89,16 @@ impl RoleFile {
     }
 
     /// The file for a saved digital employee; `parse` reads it back the same.
-    pub fn of(role: &Role) -> RoleFile {
-        RoleFile {
-            id: role.id.clone(),
-            name: role.name.clone(),
-            desc: role.desc.clone(),
-            group: role.group.clone(),
-            color: role.color.clone(),
-            init: role.init.clone(),
-            lead: role.lead,
-            prompt: role.prompt.clone(),
+    pub fn of(employee: &Employee) -> EmployeeFile {
+        EmployeeFile {
+            id: employee.id.clone(),
+            name: employee.name.clone(),
+            desc: employee.desc.clone(),
+            group: employee.group.clone(),
+            color: employee.color.clone(),
+            init: employee.init.clone(),
+            lead: employee.lead,
+            prompt: employee.prompt.clone(),
         }
     }
 
@@ -126,34 +126,41 @@ fn is_hex_color(c: &str) -> bool {
 const MAX_PROMPT_BYTES: usize = 256 * 1024;
 
 impl App {
-    /// Save each of `roles` as a new digital employee on the agent `connection` (empty: none
+    /// Save each of `employees` as a new digital employee on the agent `connection` (empty: none
     /// yet). Its id is the one it names, or one made from its name; an id already taken gets
     /// `-2`, `-3`, …: making never replaces anyone. What it may do beyond its instructions
     /// (`hires`) is never taken from it.
-    pub fn make_roles(&self, roles: impl IntoIterator<Item = RoleFile>, connection: &str) -> Result<Vec<Role>> {
+    pub fn make_employees(
+        &self,
+        employees: impl IntoIterator<Item = EmployeeFile>,
+        connection: &str,
+    ) -> Result<Vec<Employee>> {
         if !connection.is_empty() {
             self.connection(connection)?;
         }
         let mut made = vec![];
-        for r in roles {
+        for r in employees {
             let base = [r.id.as_str(), r.name.as_str()]
                 .into_iter()
                 .find_map(|raw| crate::text::slug(raw, 36))
                 .unwrap_or_else(|| new_id("r"));
-            let input =
-                RoleInput { id: self.free_role_id(&base)?, connection: connection.into(), ..RoleInput::from(&r) };
-            made.push(self.save_role(&input)?);
+            let input = EmployeeInput {
+                id: self.free_employee_id(&base)?,
+                connection: connection.into(),
+                ..EmployeeInput::from(&r)
+            };
+            made.push(self.save_employee(&input)?);
         }
         Ok(made)
     }
 
-    /// Save the digital employee `role` with what `file` says of it (name, duty, group, look,
+    /// Save the digital employee `employee` with what `file` says of it (name, duty, group, look,
     /// whether it may lead, instructions); its agent, model, options and what it may do beyond its
     /// instructions (`hires`) stay as they are.
-    pub fn change_role(&self, role: &Role, file: RoleFile) -> Result<Role> {
-        let kept = RoleInput::from(role);
-        let file = RoleInput::from(&file);
-        self.save_role(&RoleInput {
+    pub fn change_employee(&self, employee: &Employee, file: EmployeeFile) -> Result<Employee> {
+        let kept = EmployeeInput::from(employee);
+        let file = EmployeeInput::from(&file);
+        self.save_employee(&EmployeeInput {
             name: file.name,
             desc: file.desc,
             group: file.group,
@@ -166,10 +173,10 @@ impl App {
     }
 
     /// `base`, or `base-2`, `base-3`, … when a digital employee already has it.
-    fn free_role_id(&self, base: &str) -> Result<String> {
+    fn free_employee_id(&self, base: &str) -> Result<String> {
         for n in 1.. {
             let id = if n == 1 { base.to_string() } else { format!("{base}-{n}") };
-            if self.db.get::<Role>(&id)?.is_none() {
+            if self.db.get::<Employee>(&id)?.is_none() {
                 return Ok(id);
             }
         }
@@ -177,20 +184,20 @@ impl App {
     }
 
     /// The file for digital employee `id` (`<id>.md`), as export writes it.
-    pub fn role_file(&self, id: &str) -> Result<String> {
-        Ok(RoleFile::of(&self.role(id)?).render())
+    pub fn employee_file(&self, id: &str) -> Result<String> {
+        Ok(EmployeeFile::of(&self.employee(id)?).render())
     }
 
     /// Give every digital employee of group `from` the name `to`. Returns how many moved.
-    pub fn rename_role_group(&self, from: &str, to: &str) -> Result<usize> {
+    pub fn rename_employee_group(&self, from: &str, to: &str) -> Result<usize> {
         let to = group_name(to)?;
         if from.is_empty() || to.is_empty() {
             bail!("分组需要一个名字");
         }
         let mut moved = 0;
-        for mut role in self.db.list::<Role>()?.into_iter().filter(|r| r.group == from) {
-            role.group = to.clone();
-            self.put_role(&role)?;
+        for mut employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.group == from) {
+            employee.group = to.clone();
+            self.put_employee(&employee)?;
             moved += 1;
         }
         Ok(moved)
@@ -199,19 +206,19 @@ impl App {
     /// Put every digital employee of `group` (empty: those in no group) on the agent
     /// `connection`, as if each were saved with it: one already on it keeps its model and
     /// options, the others take the agent's defaults.
-    pub fn bind_role_group(&self, group: &str, connection: &str) -> Result<Vec<Role>> {
+    pub fn bind_employee_group(&self, group: &str, connection: &str) -> Result<Vec<Employee>> {
         self.connection(connection)?;
         let mut out = vec![];
-        for role in self.db.list::<Role>()?.into_iter().filter(|r| r.group == group) {
-            let same = role.connection == connection;
-            let input = RoleInput {
+        for employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.group == group) {
+            let same = employee.connection == connection;
+            let input = EmployeeInput {
                 connection: connection.into(),
-                model: if same { role.model.clone() } else { String::new() },
-                effort: if same { role.effort.clone() } else { String::new() },
-                session: if same { role.session.clone() } else { json!({}) },
-                ..RoleInput::from(&role)
+                model: if same { employee.model.clone() } else { String::new() },
+                effort: if same { employee.effort.clone() } else { String::new() },
+                session: if same { employee.session.clone() } else { json!({}) },
+                ..EmployeeInput::from(&employee)
             };
-            out.push(self.save_role(&input)?);
+            out.push(self.save_employee(&input)?);
         }
         Ok(out)
     }
@@ -232,12 +239,12 @@ mod tests {
     use crate::orchestrator::test_app;
 
     fn dir(name: &str) -> PathBuf {
-        crate::scratch::dir(&format!("role-files-{name}"))
+        crate::scratch::dir(&format!("employee-files-{name}"))
     }
 
     #[test]
-    fn a_role_file_reads_back_as_written() {
-        let file = RoleFile {
+    fn a_employee_file_reads_back_as_written() {
+        let file = EmployeeFile {
             id: "counsel".into(),
             name: "法务 \"顾问\"".into(),
             desc: "审合同: 找风险".into(),
@@ -247,13 +254,13 @@ mod tests {
             lead: true,
             prompt: "逐条读合同。\n\n- 标出风险".into(),
         };
-        assert_eq!(RoleFile::parse(&file.render()).unwrap(), file);
-        assert!(RoleFile::parse("no front matter").is_err());
-        assert!(RoleFile::parse("---\ndesc: d\n---\nbody").unwrap_err().contains("name"));
-        assert!(RoleFile::parse("---\nname: n\n---\n\n").unwrap_err().contains("指令"));
-        assert!(RoleFile::parse("---\nname: n\nlead: yes\n---\nbody").unwrap_err().contains("lead"));
+        assert_eq!(EmployeeFile::parse(&file.render()).unwrap(), file);
+        assert!(EmployeeFile::parse("no front matter").is_err());
+        assert!(EmployeeFile::parse("---\ndesc: d\n---\nbody").unwrap_err().contains("name"));
+        assert!(EmployeeFile::parse("---\nname: n\n---\n\n").unwrap_err().contains("指令"));
+        assert!(EmployeeFile::parse("---\nname: n\nlead: yes\n---\nbody").unwrap_err().contains("lead"));
         let long = format!("---\nname: n\ngroup: {}\n---\nbody", "组".repeat(41));
-        assert!(RoleFile::parse(&long).unwrap_err().contains("分组"), "a group too long to save is refused");
+        assert!(EmployeeFile::parse(&long).unwrap_err().contains("分组"), "a group too long to save is refused");
     }
 
     #[test]
@@ -261,20 +268,20 @@ mod tests {
         let home = dir("groups");
         let app = test_app(&home);
         for (id, group) in [("a", "旧组"), ("b", "旧组"), ("c", "")] {
-            app.save_role(&crate::agents::input(json!({ "id": id, "name": id, "group": group }))).unwrap();
+            app.save_employee(&crate::agents::input(json!({ "id": id, "name": id, "group": group }))).unwrap();
         }
-        assert!(app.save_role(&crate::agents::input(json!({ "name": "x", "group": "长".repeat(41) }))).is_err());
-        assert_eq!(app.rename_role_group("旧组", "  新\n组 ").unwrap(), 2);
-        assert_eq!(app.role("a").unwrap().group, "新 组");
-        assert!(app.rename_role_group("新 组", " ").is_err(), "a group keeps a name");
-        assert!(app.bind_role_group("新 组", "missing").is_err());
+        assert!(app.save_employee(&crate::agents::input(json!({ "name": "x", "group": "长".repeat(41) }))).is_err());
+        assert_eq!(app.rename_employee_group("旧组", "  新\n组 ").unwrap(), 2);
+        assert_eq!(app.employee("a").unwrap().group, "新 组");
+        assert!(app.rename_employee_group("新 组", " ").is_err(), "a group keeps a name");
+        assert!(app.bind_employee_group("新 组", "missing").is_err());
         app.db
             .put_config(ConfigKind::Connection, "cc", &crate::agents::test_connection("cc", "claude", json!({})), 1)
             .unwrap();
-        let bound = app.bind_role_group("新 组", "cc").unwrap();
+        let bound = app.bind_employee_group("新 组", "cc").unwrap();
         assert_eq!(bound.len(), 2);
         assert!(bound.iter().all(|r| r.connection == "cc"));
-        assert_eq!(app.role("c").unwrap().connection, "", "other groups are left alone");
+        assert_eq!(app.employee("c").unwrap().connection, "", "other groups are left alone");
         let _ = std::fs::remove_dir_all(&home);
     }
 }

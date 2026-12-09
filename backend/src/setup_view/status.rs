@@ -83,7 +83,7 @@ fn kinds(lang: Lang) -> Value {
 /// What is left of the three, first to last: an agent that passed its check, the digital
 /// employees on agents (one of them able to lead), the steward's model; and what only the
 /// person can do in the app.
-fn left(connections: &[Value], roles: &[Value], steward: &Value, workspaces: usize, lang: Lang) -> Vec<String> {
+fn left(connections: &[Value], employees: &[Value], steward: &Value, workspaces: usize, lang: Lang) -> Vec<String> {
     let mut out = vec![];
     if !connections.iter().any(|c| c["phase"] == "ok") {
         out.push(tr!(lang, "还没有通过检查的 Agent：先接入一个", "No agent has passed its check yet: add one first"));
@@ -108,7 +108,8 @@ fn left(connections: &[Value], roles: &[Value], steward: &Value, workspaces: usi
             _ => {}
         }
     }
-    let unbound: Vec<&str> = roles.iter().filter(|r| s(&r["connection"]).is_empty()).map(|r| s(&r["name"])).collect();
+    let unbound: Vec<&str> =
+        employees.iter().filter(|r| s(&r["connection"]).is_empty()).map(|r| s(&r["name"])).collect();
     if !unbound.is_empty() {
         let names = unbound.join(lang.pick("、", ", "));
         out.push(tr!(
@@ -117,7 +118,7 @@ fn left(connections: &[Value], roles: &[Value], steward: &Value, workspaces: usi
             "These digital employees have no agent yet: {names}"
         ));
     }
-    for r in roles.iter().filter(|r| !s(&r["connection"]).is_empty()) {
+    for r in employees.iter().filter(|r| !s(&r["connection"]).is_empty()) {
         if let Some(why) = readiness::unavailable(r, connections, lang) {
             out.push(tr!(
                 lang,
@@ -127,7 +128,7 @@ fn left(connections: &[Value], roles: &[Value], steward: &Value, workspaces: usi
             ));
         }
     }
-    if !roles.iter().any(|r| r["lead"] == true && readiness::lead_choice(r, connections)) {
+    if !employees.iter().any(|r| r["lead"] == true && readiness::lead_choice(r, connections)) {
         out.push(tr!(
             lang,
             "还没有能当负责人的数字员工：给一名数字员工绑定 Codex 或 Claude Code，并让它可以担任负责人",
@@ -189,15 +190,21 @@ pub fn by_agent(lang: Lang) -> Value {
     })
 }
 
-/// The answer of `GET /api/setup-status`. `connections` and `roles` are as `App` lists them;
+/// The answer of `GET /api/setup-status`. `connections` and `employees` are as `App` lists them;
 /// `steward` is the `setup` part of the steward's view.
-pub fn status(mut connections: Vec<Value>, roles: Vec<Value>, steward: &Value, workspaces: usize, lang: Lang) -> Value {
+pub fn status(
+    mut connections: Vec<Value>,
+    employees: Vec<Value>,
+    steward: &Value,
+    workspaces: usize,
+    lang: Lang,
+) -> Value {
     let catalog = crate::agents::kinds();
     for c in connections.iter_mut() {
         dress_connection(c, &catalog, lang);
     }
-    let left = left(&connections, &roles, steward, workspaces, lang);
-    let roles: Vec<Value> = roles
+    let left = left(&connections, &employees, steward, workspaces, lang);
+    let employees: Vec<Value> = employees
         .iter()
         .map(|r| {
             json!({
@@ -212,7 +219,7 @@ pub fn status(mut connections: Vec<Value>, roles: Vec<Value>, steward: &Value, w
     json!({
         "agents": connections.iter().map(agent).collect::<Vec<_>>(),
         "kinds": kinds(lang),
-        "roles": roles,
+        "employees": employees,
         "steward": {
             "step": steward["step"], "api": steward["api"], "apis": steward["apis"],
             "baseUrl": steward["baseUrl"], "model": steward["model"], "keySet": steward["keySet"],

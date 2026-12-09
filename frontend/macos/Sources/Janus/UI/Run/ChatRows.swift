@@ -29,7 +29,7 @@ struct TurnHead: View {
         let w = run.who(turn.agent)
         VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 8) {
-            Avatar(initials: w.initials, color: w.color, size: 20, role: w.role)
+            Avatar(initials: w.initials, color: w.color, size: 20, employee: w.employee)
             Text([w.name, w.model].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 0)
         }

@@ -13,7 +13,7 @@ pub struct Workspace {
     pub name: String,
     /// The folder, resolved.
     pub path: String,
-    /// The role that leads its runs; one of `members`.
+    /// The employee that leads its runs; one of `members`.
     pub lead: String,
     pub members: Vec<WorkspaceMember>,
     /// The shared context (`shared_context_section`).
@@ -27,10 +27,10 @@ impl Setting for Workspace {
     }
 }
 
-/// A role in a workspace's team, and how many instances of it a run gets (the lead has one).
+/// An employee in a workspace's team, and how many instances of it a run gets (the lead has one).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct WorkspaceMember {
-    pub role: String,
+    pub employee: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clones: Option<i64>,
 }
@@ -85,7 +85,7 @@ impl App {
         Ok(path.canonicalize()?)
     }
 
-    // @project-doc docs/domains/20261031-agents_and_roles.md#workspaces
+    // @project-doc docs/domains/20261031-agents_and_employees.md#workspaces
     pub fn save_workspace(&self, input: &WorkspaceInput) -> Result<Workspace> {
         let path = self.existing_folder(&input.path)?;
         let id = match input.id.as_str() {
@@ -98,22 +98,22 @@ impl App {
         let lead = input.lead.as_str();
         let mut members = vec![];
         for m in &input.members {
-            let role = self.role(&m.role)?;
-            let clones = if role.id == lead { 1 } else { m.clones() };
-            members.push(WorkspaceMember { role: role.id, clones: (clones > 1).then_some(clones) });
+            let employee = self.employee(&m.employee)?;
+            let clones = if employee.id == lead { 1 } else { m.clones() };
+            members.push(WorkspaceMember { employee: employee.id, clones: (clones > 1).then_some(clones) });
         }
-        if !members.iter().any(|m| m.role == lead) {
+        if !members.iter().any(|m| m.employee == lead) {
             bail!("请从成员中选择一个负责人");
         }
-        let lead_role = self.db.get::<Role>(lead)?.unwrap_or_default();
-        if !lead_role.lead {
-            bail!("数字员工「{}」没有开启「可以担任负责人」", lead_role.name);
+        let lead_employee = self.db.get::<Employee>(lead)?.unwrap_or_default();
+        if !lead_employee.lead {
+            bail!("数字员工「{}」没有开启「可以担任负责人」", lead_employee.name);
         }
-        let bound = self.connection(&lead_role.connection).is_ok();
+        let bound = self.connection(&lead_employee.connection).is_ok();
         if !bound {
-            bail!("负责人「{}」还没有绑定 Agent", lead_role.name);
+            bail!("负责人「{}」还没有绑定 Agent", lead_employee.name);
         }
-        self.check_lead_runtime(&lead_role.name, &lead_role.connection)?;
+        self.check_lead_runtime(&lead_employee.name, &lead_employee.connection)?;
         if members.len() < 2 {
             bail!("除了负责人，至少还需要一名成员");
         }
@@ -149,33 +149,34 @@ impl App {
     }
 
     /// Snapshot the environment into the run's team. The lead keeps the fixed member id "lead";
-    /// a collaborator role with `clones > 1` expands into multiple independent members that all
-    /// record the same `role_id`.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#member_snapshot
+    /// a collaborator employee with `clones > 1` expands into multiple independent members that all
+    /// record the same `employee_id`.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
     pub fn team_for(&self, ws: &Workspace) -> Result<(PathBuf, Vec<Member>)> {
         let mut reserved: std::collections::HashSet<String> = ["lead".to_string()].into_iter().collect();
         for m in &ws.members {
-            if m.role != ws.lead && m.clones() <= 1 {
-                reserved.insert(if m.role == "lead" { "lead-role".into() } else { m.role.clone() });
+            if m.employee != ws.lead && m.clones() <= 1 {
+                reserved.insert(if m.employee == "lead" { "lead-role".into() } else { m.employee.clone() });
             }
         }
         let mut team = vec![];
         // The library as it is now, pinned for every member: every item is for every digital
-        // worker. Values are read when a session opens.
+        // employee. Values are read when a session opens.
         // @project-doc docs/domains/20261116-resource_library.md#delivery
         let library = self.items()?;
         for m in &ws.members {
-            let role = self.db.get::<Role>(&m.role)?.ok_or_else(|| anyhow!("数字员工 {} 已被删除", m.role))?;
-            let lead = m.role == ws.lead;
-            if lead && !role.lead {
-                bail!("数字员工「{}」没有开启「可以担任负责人」，请在工作区里换一个负责人", role.name);
+            let employee =
+                self.db.get::<Employee>(&m.employee)?.ok_or_else(|| anyhow!("数字员工 {} 已被删除", m.employee))?;
+            let lead = m.employee == ws.lead;
+            if lead && !employee.lead {
+                bail!("数字员工「{}」没有开启「可以担任负责人」，请在工作区里换一个负责人", employee.name);
             }
             if lead {
-                self.check_lead_runtime(&role.name, &role.connection)?;
+                self.check_lead_runtime(&employee.name, &employee.connection)?;
             }
-            let base = self.role_member(&role, &library, lead)?;
+            let base = self.employee_member(&employee, &library, lead)?;
             let clones = if lead { 1 } else { m.clones() as usize };
-            let base_id = if role.id == "lead" { "lead-role" } else { role.id.as_str() };
+            let base_id = if employee.id == "lead" { "lead-role" } else { employee.id.as_str() };
             for k in 1..=clones {
                 let (id, name) = if lead {
                     ("lead".to_string(), base.name.clone())
@@ -201,37 +202,37 @@ impl App {
 }
 
 impl App {
-    /// A role as a run member: its agent, model, controls, standing instructions and the library
+    /// An employee as a run member: its agent, model, controls, standing instructions and the library
     /// pinned for the run. The id is the lead's fixed `lead` when `lead` is set, otherwise the
-    /// role's id; a workspace team renames the instances of a role with several clones.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#member_snapshot
-    pub fn role_member(&self, role: &Role, library: &[crate::library::Item], lead: bool) -> Result<Member> {
-        let conn_id = role.connection.as_str();
+    /// employee's id; a workspace team renames the instances of an employee with several clones.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
+    pub fn employee_member(&self, employee: &Employee, library: &[crate::library::Item], lead: bool) -> Result<Member> {
+        let conn_id = employee.connection.as_str();
         if conn_id.is_empty() {
-            bail!("数字员工「{}」还没有绑定 Agent 连接", role.name);
+            bail!("数字员工「{}」还没有绑定 Agent 连接", employee.name);
         }
         let conn = self.connection(conn_id)?;
-        let session = member_session(&role.session, &conn);
+        let session = member_session(&employee.session, &conn);
         let permission = session_label(&session, conn.controls());
         Ok(Member {
-            id: if lead { "lead".into() } else { role.id.clone() },
-            name: role.name.clone(),
-            desc: role.desc.clone(),
+            id: if lead { "lead".into() } else { employee.id.clone() },
+            name: employee.name.clone(),
+            desc: employee.desc.clone(),
             connection: conn_id.into(),
             lead,
-            color: role.color.clone(),
-            init: role.init.clone(),
-            model: role.model.clone(),
-            effort: role.effort.clone(),
+            color: employee.color.clone(),
+            init: employee.init.clone(),
+            model: employee.model.clone(),
+            effort: employee.effort.clone(),
             session,
             permission,
             runtime: conn.base,
             prompt: conn.prompt.clone(),
-            role_prompt: role.prompt.clone(),
+            employee_prompt: employee.prompt.clone(),
             resources: library.to_vec(),
-            role_id: role.id.clone(),
+            employee_id: employee.id.clone(),
             connection_name: conn.name,
-            hires: role.hires,
+            hires: employee.hires,
         })
     }
 }
@@ -282,9 +283,9 @@ mod workspace_tests {
         );
     }
 
-    /// The runtime alone is not enough: the role must also allow being the lead.
+    /// The runtime alone is not enough: the employee must also allow being the lead.
     #[test]
-    fn only_a_role_that_may_lead_can_be_the_workspace_lead() {
+    fn only_a_employee_that_may_lead_can_be_the_workspace_lead() {
         let dir = crate::scratch::dir("workspace-lead");
         let app = test_app(&dir);
         // A connection written directly: copying the user's own agent config is not the subject.
@@ -298,16 +299,16 @@ mod workspace_tests {
             .unwrap();
         let c = json!({ "id": "codex-1" });
         let can = app
-            .save_role(&crate::agents::input(
+            .save_employee(&crate::agents::input(
                 json!({ "id": "can-lead", "name": "负责人", "connection": c["id"], "lead": true }),
             ))
             .unwrap();
         let cannot = app
-            .save_role(&crate::agents::input(
+            .save_employee(&crate::agents::input(
                 json!({ "id": "cannot-lead", "name": "成员", "connection": c["id"], "lead": false }),
             ))
             .unwrap();
-        let members = json!([{ "role": can.id }, { "role": cannot.id }]);
+        let members = json!([{ "employee": can.id }, { "employee": cannot.id }]);
         let saved = app
             .save_workspace(&crate::agents::input(
                 json!({ "name": "W", "path": dir.to_string_lossy(), "members": members, "lead": can.id }),
@@ -321,33 +322,33 @@ mod workspace_tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
-        // A workspace whose lead role loses the flag cannot start a run either.
-        app.save_role(&crate::agents::input(
+        // A workspace whose lead employee loses the flag cannot start a run either.
+        app.save_employee(&crate::agents::input(
             json!({ "id": "can-lead", "name": "负责人", "connection": c["id"], "lead": false }),
         ))
         .unwrap();
         let err = app.team_for(&saved).unwrap_err().to_string();
         assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
 
-        // An Agent without /goal (Pi) never leads: the editor refuses the switch, and a role
+        // An Agent without /goal (Pi) never leads: the editor refuses the switch, and an employee
         // recorded with it anyway (written straight to the database) leads neither a workspace
         // nor a run.
         let pi = test_connection("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
         app.db.put_config(ConfigKind::Connection, "pi-1", &pi, now_ms()).unwrap();
         let err = app
-            .save_role(&crate::agents::input(
+            .save_employee(&crate::agents::input(
                 json!({ "id": "pi-lead", "name": "派", "connection": "pi-1", "lead": true }),
             ))
             .unwrap_err()
             .to_string();
         assert!(err.contains("不支持 /goal"), "{err}");
         let member = app
-            .save_role(&crate::agents::input(
+            .save_employee(&crate::agents::input(
                 json!({ "id": "pi-lead", "name": "派", "connection": "pi-1", "lead": false }),
             ))
             .unwrap();
-        app.db.put(&crate::agents::Role { lead: true, ..member }, now_ms()).unwrap();
-        let members = json!([{ "role": "pi-lead" }, { "role": cannot.id }]);
+        app.db.put(&crate::agents::Employee { lead: true, ..member }, now_ms()).unwrap();
+        let members = json!([{ "employee": "pi-lead" }, { "employee": cannot.id }]);
         let err = app
             .save_workspace(&crate::agents::input(
                 json!({ "name": "W3", "path": dir.to_string_lossy(), "members": members, "lead": "pi-lead" }),
@@ -358,8 +359,8 @@ mod workspace_tests {
         let ws = Workspace {
             lead: "pi-lead".into(),
             members: vec![
-                WorkspaceMember { role: "pi-lead".into(), clones: None },
-                WorkspaceMember { role: cannot.id.clone(), clones: None },
+                WorkspaceMember { employee: "pi-lead".into(), clones: None },
+                WorkspaceMember { employee: cannot.id.clone(), clones: None },
             ],
             ..saved
         };
@@ -369,7 +370,7 @@ mod workspace_tests {
     }
 
     #[test]
-    fn collaborator_clones_expand_with_shared_role_id_and_avoid_id_collisions() {
+    fn collaborator_clones_expand_with_shared_employee_id_and_avoid_id_collisions() {
         let dir = crate::scratch::dir("workspace-clones");
         let app = test_app(&dir);
         app.db
@@ -380,17 +381,18 @@ mod workspace_tests {
                 now_ms(),
             )
             .unwrap();
-        app.save_role(&crate::agents::input(
+        app.save_employee(&crate::agents::input(
             json!({ "id": "lead-r", "name": "PMO", "connection": "codex-1", "lead": true }),
         ))
         .unwrap();
-        app.save_role(&crate::agents::input(json!({ "id": "dev", "name": "研发", "connection": "codex-1" }))).unwrap();
-        app.save_role(&crate::agents::input(json!({ "id": "dev-1", "name": "专员", "connection": "codex-1" })))
+        app.save_employee(&crate::agents::input(json!({ "id": "dev", "name": "研发", "connection": "codex-1" })))
+            .unwrap();
+        app.save_employee(&crate::agents::input(json!({ "id": "dev-1", "name": "专员", "connection": "codex-1" })))
             .unwrap();
         let ws = app
             .save_workspace(&crate::agents::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "lead": "lead-r",
-                "members": [{ "role": "lead-r", "clones": 4 }, { "role": "dev", "clones": 3 }, { "role": "dev-1" }]
+                "members": [{ "employee": "lead-r", "clones": 4 }, { "employee": "dev", "clones": 3 }, { "employee": "dev-1" }]
             })))
             .unwrap();
         assert!(ws.members[0].clones.is_none(), "lead never stores >1 clones");
@@ -398,7 +400,7 @@ mod workspace_tests {
         let (_, team) = app.team_for(&ws).unwrap();
         let ids: Vec<&str> = team.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, vec!["lead", "dev-1-2", "dev-2", "dev-3", "dev-1"]);
-        let devs: Vec<&Member> = team.iter().filter(|m| m.role_id == "dev").collect();
+        let devs: Vec<&Member> = team.iter().filter(|m| m.employee_id == "dev").collect();
         assert_eq!(devs.len(), 3);
         assert_eq!(devs[0].name, "研发 #1");
         let _ = std::fs::remove_dir_all(&dir);

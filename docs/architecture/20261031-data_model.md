@@ -26,7 +26,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   │   ├── devices/<device-id>.json      # 配对的浏览器和手机：名字、时间和令牌的 SHA-256，权限 0600
 │   │   ├── local-token                   # 本机令牌，Mac 应用和 janus 命令进本机接口用，权限 0600
 │   │   └── library/<item-id>.json        # 资源库 MCP 服务器的环境变量和 HTTP header 值，权限 0600
-│   ├── roles/<role-id>/avatar.png        # 数字员工的头像，256×256 PNG
+│   ├── employees/<employee-id>/avatar.png        # 数字员工的头像，256×256 PNG
 │   ├── agents/<agent-id>/
 │   │   ├── config/                       # 交给 Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR、PI_CODING_AGENT_DIR）
 │   │   └── home/                         # Agent 进程的 HOME 和 XDG 目录
@@ -71,7 +71,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `events` | `(run_id, seq)` | 事件日志，Run 的唯一事实来源 |
 | `attempts` | `(run_id, task, n)` | 每次尝试的执行者、运行时、会话、工作目录、状态、错误、起止时间 |
 | `outputs` | 无 | 输出的路径、类型、SHA-256、大小 |
-| `configs` | `(kind, id)` | 设置对象，种类是 `db.rs` 的枚举 `ConfigKind`；Agent 连接（`Connection`）、数字员工（`Role`）、工作区（`Workspace`）、值班（`LoopDef`）、资源库的资源和来源、应用的语言、时区和 MCP 路由的设置按结构体读写（`Setting`：`Db::get`、`list`、`put`）。Agent 连接的登录方式（`AuthMethod`）和基础运行时（`Runtime`）是枚举，配置检查的状态只经 `Connection::set_check` 写入，登录方式的普通字段（`source`、`baseUrl`）是它的可选字段；Agent 在配置检查中声明的会话选项（`options`）和握手信息（`agentInfo`）照 Agent 给的 JSON 保存。种类有：`connection`、`role`、`workspace`、`loop`（[工作区值班](../domains/20261121-loops.md#loop_model)，按 `LoopDef` 读写），资源库的 `library_item`、`library_source`，应用的语言 `language`（一行，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)），Janus 的时区 `time_zone`（一行 `{"zone"}`，空为跟随系统，见 [Janus 的时区](../domains/20261202-time_zone.md)），MCP 路由的设置 `mcp_router`（一行 `{"code"}`，代码模式是否打开；没有这一行时为打开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)），资源库的设置 `library_settings`（一行 `{"autoUpdate"}`，Git 来源有更新时是否自动更新；没有这一行时为打开，见 [Git 来源](../domains/20261116-resource_library.md#sources)），本机环境里挡住的路径 `host_env`（见[本机环境](20261206-macos_screens.md#host_env)），手机访问的开关 `lan_access`（一行 `{"enabled"}`；没有这一行时为关，见[配对的设备](../operations/20261206-security_network.md#paired_devices)），管家的设置 `steward`（一行，`steward::Settings`）和信息源 `steward_source`（`steward::Source`，见[管家](../domains/20261202-steward.md#model)），以及 `meta` 中的标记（例如默认角色已经写入过的标记 `seeded`）；各类的字段登记在 `data_shape.rs` |
+| `configs` | `(kind, id)` | 设置对象，种类是 `db.rs` 的枚举 `ConfigKind`；Agent 连接（`Connection`）、数字员工（`Employee`）、工作区（`Workspace`）、值班（`LoopDef`）、资源库的资源和来源、应用的语言、时区和 MCP 路由的设置按结构体读写（`Setting`：`Db::get`、`list`、`put`）。Agent 连接的登录方式（`AuthMethod`）和基础运行时（`Runtime`）是枚举，配置检查的状态只经 `Connection::set_check` 写入，登录方式的普通字段（`source`、`baseUrl`）是它的可选字段；Agent 在配置检查中声明的会话选项（`options`）和握手信息（`agentInfo`）照 Agent 给的 JSON 保存。种类有：`connection`、`employee`、`workspace`、`loop`（[工作区值班](../domains/20261121-loops.md#loop_model)，按 `LoopDef` 读写），资源库的 `library_item`、`library_source`，应用的语言 `language`（一行，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)），Janus 的时区 `time_zone`（一行 `{"zone"}`，空为跟随系统，见 [Janus 的时区](../domains/20261202-time_zone.md)），MCP 路由的设置 `mcp_router`（一行 `{"code"}`，代码模式是否打开；没有这一行时为打开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)），资源库的设置 `library_settings`（一行 `{"autoUpdate"}`，Git 来源有更新时是否自动更新；没有这一行时为打开，见 [Git 来源](../domains/20261116-resource_library.md#sources)），本机环境里挡住的路径 `host_env`（见[本机环境](20261206-macos_screens.md#host_env)），手机访问的开关 `lan_access`（一行 `{"enabled"}`；没有这一行时为关，见[配对的设备](../operations/20261206-security_network.md#paired_devices)），管家的设置 `steward`（一行，`steward::Settings`）和信息源 `steward_source`（`steward::Source`，见[管家](../domains/20261202-steward.md#model)），以及 `meta` 中的标记（例如默认数字员工已经写入过的标记 `seeded`）；各类的字段登记在 `data_shape.rs` |
 | `verifications` | `(run_id, task, attempt, attempt_id)` | 每次验证的结果和细节 |
 | `memories` | `id` | 工作区的[团队记忆](../domains/20261123-team_memory.md#memory_model)：`workspace`、`kind`（`fact`、`decision`、`pitfall`、`howto`、`preference`）、`title`、`hook`、`body`、`refs`（依据的文件和内容哈希，JSON）、`external`（写的时候读过外部内容），这一版的 `run_id`、`who`（成员 id，用户是 `user`）和 `author`，`created_at`、`updated_at`；删除工作区时一并删除 |
 | `memory_revisions` | `seq` | 笔记的[历史版本](../domains/20261123-team_memory.md#memory_history)：每次改写前的版本和整理删掉的笔记（`memory_id`、`workspace` 和这一版的全部字段，`written_at` 是它的修改时间），以及结束它的 `change`（`rewritten`、`merged`、`removed`、`restored`、`user_deleted`）、`changed_at`、`changed_in`（哪个 Run，用户为空）、`reason`、`into_id`；用户删除的笔记只留一行标题，整理开始时清掉；整理删掉 30 天后连同历史清掉；删除工作区时一并删除 |
@@ -98,7 +98,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - **执行时机**：服务启动时 `Db::open` 对数据版本 0 的库（新库或有迁移之前的库）先建出版本 0 的表（`BASELINE`），再按顺序执行版本号大于当前版本的迁移（`migrations::upgrade`）。版本 0 以后的库不再执行 `BASELINE`，否则迁移删掉的表会被重新建出来。每条迁移在一个事务中执行并写入自己的版本号，失败时回滚，服务不启动。新数据库同样从 0 执行到最新，不需要备份。
 - **备份**：库里已有数据时，升级前用 `VACUUM INTO` 复制到 `<Janus home>/backups/janus-v<旧版本>-<毫秒时间>.db`，只保留最近 5 份。日志写明从哪个版本升到哪个版本、每条迁移改了几处和备份位置。
 - **更新的数据**：数据版本高于当前版本时拒绝打开，提示升级 Janus 或从 `backups/` 恢复。
-- **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数；`Sql` 的语句和 `Custom` 函数都写在 `backend/src/migrations/steps/` 中它所改的那部分的文件里（`roles`、`agents`、`library`、`memories`、`runs`、`settings`、`steward`、`workspaces`），业务模块只保留当前的逻辑。步骤要用到的旧格式和旧规则（页放在哪、提交怎样写）抄进步骤自己的文件，不调用业务模块：业务代码以后改了，已有的迁移做的事也不变；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件记录发生了什么，迁移只给它改名：移动目录时把事件里的旧路径改成新路径（`backend/src/migrations/relocate.rs` 的 `Relocation`，以及版本 77），事件类型、字段或取值改名时跟着改（版本 53 的管家、版本 77 的 `output.created`），读取代码只认现在的名字。
+- **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数；`Sql` 的语句和 `Custom` 函数都写在 `backend/src/migrations/steps/` 中它所改的那部分的文件里（`employees`、`agents`、`library`、`memories`、`runs`、`settings`、`steward`、`workspaces`），业务模块只保留当前的逻辑。步骤要用到的旧格式和旧规则（页放在哪、提交怎样写）抄进步骤自己的文件，不调用业务模块：业务代码以后改了，已有的迁移做的事也不变；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件记录发生了什么，迁移只给它改名：移动目录时把事件里的旧路径改成新路径（`backend/src/migrations/relocate.rs` 的 `Relocation`，以及版本 77），事件类型、字段或取值改名时跟着改（版本 53 的管家、版本 77 的 `output.created`），读取代码只认现在的名字。
 - **登记的结构**：`data_shape.rs` 登记每类设置对象的必填和可选字段（`connection` 另外允许 Agent 类型目录中登录方式的普通字段），资源库对象和 Run 快照成员按读回再写出必须不变检查。Agent 连接改成结构体之前写下的记录留作样本（`backend/testdata/connections.json`，各种类型的每种登录方式、私有变量、检查中、失败和通过、登录中和已登录），测试它们经 `Connection` 读回再写出不变，设置接口返回的仍是原来的字段。测试中每次 `put_config` 都按它检查；`janus migrate --dry-run` 在库的副本上执行升级，列出每条迁移改了几处和仍不符合当前结构的对象，不修改原库。
 - **快照**：表结构和登记的字段记在 `backend/testdata/data_shape.json`（`janus migrate --shape` 生成，`just data-shape` 写入）。按结构体读写的种类（`steward`、`steward_source`、`loop`、`library_item`、`library_source`）没有登记的字段，快照记它们样本的字段路径（`typedKinds`）：`data_shape.rs` 为每种写一份样本（可选的部分都填上，枚举的每个变体各一份），按结构体读回再写出，记下得到的全部字段路径，所以加、删、改名字段都会改变快照。样本读不出来（结构体多了必填字段）时快照失败，按新结构补上样本。结构变了但数据版本没变时测试失败，提示先加迁移。
 
@@ -107,12 +107,12 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 版本 | 内容 |
 | --- | --- |
 | 1 | 删除数字员工的「定位」（`role`），删除 Run 快照成员的 `role` 和 `model_label` |
-| 2 | 默认数字员工记录来源（`seed`），见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
+| 2 | 默认数字员工记录来源（`seed`），见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
 | 3 | `commands` 表加 `state` 列（`running`、`done`、`interrupted`），已有的行取 `done` |
 | 4 | 删除 `leases` 表：Run 租约和目录锁重复，持有者按进程号判断存活，旧进程号被其他进程复用时会误拒恢复 |
 | 5 | 原来给资源和 Run 快照中的资源加 `reach`，版本 11 又整个删掉，中间的迁移都不读它，所以这一版不再做任何改动，只保留编号 |
 | 6 | 已经创建过默认数字员工的数据加上通用数字员工（`generalist`）；已被版本 28 撤销（`UndoneBy(28)`），旧数据不再得到它 |
-| 7 | 去掉预设的 Agent 类型：`deepseek-claude`、`minimax-claude`、`glm-claude` 的 Agent 改为用 API Key 登录的 `claude`，预设的变量写进它的 `env`，去掉 `endpoint`，状态改为未检查，见 [Agent 类型](../domains/20261031-agents_and_roles.md#providers) |
+| 7 | 去掉预设的 Agent 类型：`deepseek-claude`、`minimax-claude`、`glm-claude` 的 Agent 改为用 API Key 登录的 `claude`，预设的变量写进它的 `env`，去掉 `endpoint`，状态改为未检查，见 [Agent 类型](../domains/20261031-agents_and_employees.md#providers) |
 | 8 | 命令启动的 MCP 服务器（资源和 Run 快照中的资源）加 `server.process`，已有的取 `perRun`（同一个 Run 共用一个进程）。已被数据版本 29 撤回，迁移里只留编号和名字 |
 | 9 | 去掉「自定义命令」的 Agent：删除 `base` 为 `custom` 的 Agent，绑定它的数字员工改为没有绑定 Agent，Run 快照中用它的成员记为 `claude`（只能查看，不能继续），见 [ADR](../decisions/20261120-codex_and_claude_code_only.md) |
 | 10 | worktree 中的 Run 的快照加 `worktree.branch`：取升级时工作目录检出的分支，这个分支的历史不含 Run 的起点（`baseRef`）时取 `null`，见 [ADR：验收时把结果合并回任务开始时的分支](../decisions/20261120-merge_back_on_accept.md) |
@@ -120,9 +120,9 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 12 | `runs` 表加 `kind` 列（`goal`、`chat`），已有的 Run 都取 `goal`，见[对话](../domains/20261120-chats.md) |
 | 13 | Claude 连接的自定义 API（`apikey`）改用环境变量：原来单独保存的密钥作为 `ANTHROPIC_API_KEY` 继续使用。手动填写的私有变量移入 Agent 的凭据文件（当时是 `agents/<id>/secrets.json`，版本 14 移到 `data/secrets/agents/<id>.json`），连接的 `env` 将对应值记为 `null`，见[凭据保存](../operations/20261031-security.md#secrets) |
 | 14 | Janus home 按类别整理（这一步除了数据库还移动文件，`Step::Home`）：服务打开数据库前先把顶层的 `janus.db` 移到 `data/`；再把旧布局的每个目录移到新位置（Agent 的 `home/` 改名 `config/`、`root/` 改名 `home/`，凭据移到 `data/secrets/`，适配器、价格表、工具列表和应用更新移到 `cache/`，Agent 和服务器的 `tmp/` 删除），数据库（`runs`、`attempts`、`artifacts`、事件）和 `data/agents/`、`data/library/servers/` 下进程自己写的文本文件和符号链接中记下的旧路径按完整前缀改成新路径，Claude Code 的项目目录随工作目录改名，worktree 用 `git worktree repair` 告诉原仓库新位置，见 [ADR：Janus home 按「丢了能不能再有」分类](../decisions/20261121-home_layout.md) |
-| 15 | 已经写入过默认角色的数据加上默认的「老友」（当时的 id 是 `inner-grill`，版本 17 改为 `friend`），没有绑定 Agent；用户已有同 id 的角色时保留用户的，文本和默认完全一样时只补上 `seed`。数据版本 2 的迁移只认当时就有的默认角色（`SEED_HISTORY` 中的），不再把用户自己用了之后默认角色 id 的角色当作默认角色，见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
-| 16 | 数字员工可以有自己的头像：角色加 `avatar`（图片的哈希），已有的取空字符串（显示文字），见[头像](../domains/20261031-agents_and_roles.md#avatars) |
-| 17 | 默认数字员工的 id 改为它的职能：`coordinator`→`pmo`、`researcher`→`marketing`、`implementer`→`developer`、`reviewer`→`qa`、`inner-grill`→`friend`（`RENAMED`）。默认数字员工（`seed.id` 是旧 id 的）的记录、工作区的负责人和成员、历史任务和对话的成员（`role_id`）、头像目录一起改；用户自己用旧 id 建的角色、新 id 已被占用的不改。更早的迁移按当时的 id 写入，所以从任何旧版本升级都先得到旧 id，再由这一版改名 |
+| 15 | 已经写入过默认数字员工的数据加上默认的「老友」（当时的 id 是 `inner-grill`，版本 17 改为 `friend`），没有绑定 Agent；用户已有同 id 的数字员工时保留用户的，文本和默认完全一样时只补上 `seed`。数据版本 2 的迁移只认当时就有的默认数字员工（`SEED_HISTORY` 中的），不再把用户自己用了之后默认数字员工 id 的数字员工当作默认数字员工，见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
+| 16 | 数字员工可以有自己的头像：数字员工加 `avatar`（图片的哈希），已有的取空字符串（显示文字），见[头像](../domains/20261031-agents_and_employees.md#avatars) |
+| 17 | 默认数字员工的 id 改为它的职能：`coordinator`→`pmo`、`researcher`→`marketing`、`implementer`→`developer`、`reviewer`→`qa`、`inner-grill`→`friend`（`RENAMED`）。默认数字员工（`seed.id` 是旧 id 的）的记录、工作区的负责人和成员、历史任务和对话的成员（`role_id`）、头像目录一起改；用户自己用旧 id 建的数字员工、新 id 已被占用的不改。更早的迁移按当时的 id 写入，所以从任何旧版本升级都先得到旧 id，再由这一版改名 |
 | 18 | 去掉任务的时间和费用上限：等你追加预算的 Run（`waiting_input`）改为已中断并记一条 `run.interrupted`，快照去掉 `costLimitUsd`，见 [ADR：工作不设时间和费用上限](../decisions/20261121-no_work_limits.md) |
 | 19 | `runs` 表加 `origin`（已有的取 `user`）、`loop_id`、`dispatch_key`、`source_url`，同一工作区的 `dispatch_key` 唯一（`runs_dispatch_key`），见[工作区值班](../domains/20261121-loops.md) |
 | 20 | 值班的 `rhythm` 改为 `schedule`（cron 加服务所在机器的时区）：固定间隔换成对应的 cron，自己决定的换成每 30 分钟，只手动的为 `null`，见[时间表](../domains/20261121-loops.md#schedule) |
@@ -130,15 +130,15 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 22 | 新增 `memories` 表（工作区的团队记忆：类型、标题、摘要、正文，最后写它的 Run、成员和名字，创建和修改时间）和索引 `memories_workspace`，见[团队记忆](../domains/20261123-team_memory.md) |
 | 23 | Run 快照的成员按意思命名字段：`runtime`（存的是 Agent 连接的 id）改名 `connection`，`runtime_name` 改名 `connection_name`，`kind`（Codex 或 Claude Code）改名 `runtime` |
 | 24 | Run 快照记下给 Agent 的文字用的语言（`config.lang`），以前的 Run 记为 `zh`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language) |
-| 25 | 数字员工加分组（`group`）：默认数字员工归入各自的组（产品上线、通用、对话），其余为空，见[分组](../domains/20261031-agents_and_roles.md#role_groups) |
-| 26 | 默认数字员工加上招聘顾问（`add_seed`），见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
-| 27 | 数字员工加 `hires`（能不能在对话里提议数字员工），默认的招聘顾问（`seed.id` 为 `recruiter`）为 `true`，其余为 `false`（`recruiter_hires`）；Run 快照的成员加 `hires`，已有的为 `false`。见[角色](../domains/20261031-agents_and_roles.md#roles) |
-| 28 | 默认数字员工只留两个组：「产品上线」改名「产品研发」（组里所有人）；通用数字员工移出默认，没有工作区在用、用户也没改过时删除（连同 `data/roles/generalist/` 头像），否则去掉 `seed`、移出「通用」组留给用户（`retire_generalist`）。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
+| 25 | 数字员工加分组（`group`）：默认数字员工归入各自的组（产品上线、通用、对话），其余为空，见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
+| 26 | 默认数字员工加上招聘顾问（`add_seed`），见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
+| 27 | 数字员工加 `hires`（能不能在对话里提议数字员工），默认的招聘顾问（`seed.id` 为 `recruiter`）为 `true`，其余为 `false`（`recruiter_hires`）；Run 快照的成员加 `hires`，已有的为 `false`。见[数字员工](../domains/20261031-agents_and_employees.md#employees) |
+| 28 | 默认数字员工只留两个组：「产品上线」改名「产品研发」（组里所有人）；通用数字员工移出默认，没有工作区在用、用户也没改过时删除（连同 `data/roles/generalist/` 头像），否则去掉 `seed`、移出「通用」组留给用户（`retire_generalist`）。见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
 | 29 | 资源和 Run 快照里命令启动的 MCP 服务器去掉 `process`（`drop_mcp_process`）：MCP 路由同一个 Run 只运行每个服务器一次，见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)。数据版本 8 加上的这个字段由它撤回 |
 | 30 | 值班自己的会话 Run 不再记 `loop_id`，这一列只表示派出这个目标 Run 的值班；会话的值班由 `LoopDef.run` 找到（`loop_of`） |
 | 31 | 新表 `inbox_marks`：收件箱的推迟和忽略记在服务端，每个客户端看到同一个收件箱。以前记在应用本机设置（`janus.inbox.snoozed`、`janus.inbox.ignored`）里的不搬过来，升级后推迟过的条目回到「待处理」 |
-| 32 | 产品研发组的 5 个默认数字员工以中国企业家的名字命名，id 改为名字的拼音：`pmo`→`zhang-yiming`、`marketing`→`li-yanhong`、`product-manager`→`zhang-xiaolong`、`developer`→`qiu-bojun`、`qa`→`zhang-ruimin`（`NAMED_AFTER_PEOPLE`）。名字和头像字仍是旧默认值的默认角色一起换，用户改过名字的保留；新 id 像数据版本 17 一样改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
-| 33 | 默认的质量工程师从张瑞敏改名雷军，id `zhang-ruimin`→`lei-jun`（`RENAMED_PEOPLE`），做法和数据版本 32 相同：名字和头像字仍是「张瑞敏」「瑞敏」的一起换成「雷军」，用户改过名字的保留；新 id 改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。数据版本 32 直接取今天的名字，从更早版本升级的不会经过「张瑞敏」。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
+| 32 | 产品研发组的 5 个默认数字员工以中国企业家的名字命名，id 改为名字的拼音：`pmo`→`zhang-yiming`、`marketing`→`li-yanhong`、`product-manager`→`zhang-xiaolong`、`developer`→`qiu-bojun`、`qa`→`zhang-ruimin`（`NAMED_AFTER_PEOPLE`）。名字和头像字仍是旧默认值的默认数字员工一起换，用户改过名字的保留；新 id 像数据版本 17 一样改到数字员工记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
+| 33 | 默认的质量工程师从张瑞敏改名雷军，id `zhang-ruimin`→`lei-jun`（`RENAMED_PEOPLE`），做法和数据版本 32 相同：名字和头像字仍是「张瑞敏」「瑞敏」的一起换成「雷军」，用户改过名字的保留；新 id 改到数字员工记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。数据版本 32 直接取今天的名字，从更早版本升级的不会经过「张瑞敏」。见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
 | 34 | 团队记忆：`memories` 加 `refs`（已有的为 `[]`）和 `external`（已有的为 `0`），新表 `memory_revisions` 和它的索引（`add_note_history`）；已有的笔记没有更早的版本。见 [ADR：团队记忆记下依据和每个版本](../decisions/20261130-memory_sources_and_versions.md) |
 | 35 | `runs` 加索引 `runs_listed`（类型、创建时间、id：列表按类型和创建时间读）和 `runs_queue`（状态、创建时间、id：排队名次）。已有的数据不变 |
 | 36 | 个人助理：新表 `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` 和它们的索引；`configs` 多两种类型 `assistant`、`assistant_source`。已有的数据不变。见 [ADR：个人助理](../decisions/20261202-personal_steward.md) |
@@ -173,7 +173,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 65 | 管家在密钥有版本之前存的模型密钥补上版本：Janus home 里的 `key.json` 和管家设置的 `keyVersion` 写同一个新版本；文件读不懂的不动，用户重新填一次。之后版本为空的密钥不再使用 |
 | 66 | 管家的信息源只存用户起的名字：存成默认名的（「Agent 会话」「系统通知」和英文的，文件夹自己的名字，预设连接器的服务名）清空，由视图按界面语言写 |
 | 67 | 管家发到微信的结果并成一个发件箱 `steward_weixin_outbox`（`message`、`kind`：`answer`、`brief`、`team`，`reply`、`outcome`、`at`）：`steward_weixin_replies`、`steward_weixin_briefs` 的行和团队消息的 `weixin`、`weixin_at` 列搬进去，旧表和旧列删掉；团队消息没有结果时刻的取消息的时刻 |
-| 68 | Agent 的记录去掉 `kind`：它总和 `base` 一样（Agent 的类型就是它的基础运行时），读到的 Agent 上的 `kind` 由 `base` 得出。见 [Agent 类型](../domains/20261031-agents_and_roles.md#providers) |
+| 68 | Agent 的记录去掉 `kind`：它总和 `base` 一样（Agent 的类型就是它的基础运行时），读到的 Agent 上的 `kind` 由 `base` 得出。见 [Agent 类型](../domains/20261031-agents_and_employees.md#providers) |
 | 69 | 管家的日志按种类读成各自的结构，读不成的是错误：改名「管家」之前以助理身份（`assistant@janus.local`）写进 Wiki 的行记成用户写的（和 Wiki 里这些提交一样），种类已经没有、`data` 不是 JSON 或缺了该种类的字段的行删掉。见[管家：存储](../domains/20261206-steward_storage.md#storage) |
 | 70 | 微信回答写好、还没发出单独记为 `sending`：`steward_weixin_outbox` 里 `answer` 已有 `reply`、仍为 `pending` 的行改成 `sending`，服务启动时在 24 小时内补发，过了记为 `interrupted`。见[管家：微信](../domains/20261206-steward_weixin.md#weixin) |
 | 71 | 管家去掉「永远不读」：设置去掉 `neverOff`、`never`，`steward_skipped` 里原因是 `never` 的行删掉。见 [ADR：管家去掉「永远不读」](../decisions/20261207-steward_no_never_read.md) |
@@ -190,18 +190,19 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 82 | 工作区成员的分身数从 `slots` 改名 `clones`，和界面上的「分身」一致；工作区和 Run 快照里的工作区（`config.workspace.members`）一起改（`workspace_members_have_clones`） |
 | 83 | 管家读系统通知的游标表从 `steward_notice_cursors` 改名 `steward_notification_cursors`，和信息源的名字 `notifications` 一致，行不变（`notification_cursors_are_named_so`）。见[读通知](../domains/20261206-steward_sources.md#reading_notifications) |
 | 84 | 团队记忆的整理从 `dream` 改叫 `consolidation`，和界面上的「整理」（Consolidate）、路由和事件一致：`runs.kind` 和宣布它的 `run.created` 里的 `kind` 改为 `consolidation`；收件箱里推迟或忽略过的条目，键 `<run>/dream`、`<run>/dream_failed` 改为 `<run>/consolidated`、`<run>/consolidation_failed`；`data/`、`work/`、`logs/` 下的 `dreams/` 改名 `consolidations/`（新目录已经存在时逐个移进去），会话日志 `dream.log` 改名 `consolidation.log`，这些 Run 记下的路径跟着改（`dreams_become_consolidations`）。见[团队记忆：整理](../domains/20261123-team_memory.md#consolidation) |
-| 85 | 工作区的共享资料从 `brief` 改名 `sharedContext`，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报同名：工作区和 Run 快照里的工作区（`config.workspace`）一起改；负责人用 `remember` 建议写进共享资料的一行（`memory.saved` 的 `data.brief`）改为 `data.sharedContext`，交付列出的这些建议（`run.delivered` 的 `briefSuggestions`）改为 `sharedContextSuggestions`（`workspaces_have_shared_context`）。见[工作区共享资料](../domains/20261031-agents_and_roles.md#workspace_shared_context) |
+| 85 | 工作区的共享资料从 `brief` 改名 `sharedContext`，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报同名：工作区和 Run 快照里的工作区（`config.workspace`）一起改；负责人用 `remember` 建议写进共享资料的一行（`memory.saved` 的 `data.brief`）改为 `data.sharedContext`，交付列出的这些建议（`run.delivered` 的 `briefSuggestions`）改为 `sharedContextSuggestions`（`workspaces_have_shared_context`）。见[工作区共享资料](../domains/20261031-agents_and_employees.md#workspace_shared_context) |
+| 86 | 数字员工从 `role` 改叫 `employee`，和界面上的「数字员工」（Digital Employee）一致：`configs.kind` 的 `role` 改为 `employee`；工作区和 Run 快照里的工作区（`config.workspace.members`）的成员 `{role}` 改为 `{employee}`；Run 快照成员的 `role_id`、`role_prompt` 改为 `employee_id`、`employee_prompt`；对话的 `config.chat.with` 和宣布它的 `run.created` 里的 `role` 改为 `employee`，单成员 Run 的 `run.created` 的 `data.role` 改为 `data.employee`；对话提议数字员工的事件 `roles.proposed`、`roles.created`、`roles.declined` 改为 `employees.*`，`employees.created` 的 `data.roles` 改为 `data.employees`；Janus home 里的 `data/roles/` 改名 `data/employees/`，新位置已有的条目保留（`roles_become_employees`） |
 
 <a id="snapshots"></a>
 ## Run 快照
 
 目标 Run 开始后（离开[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)时）不再读取最新的设置对象。排队中的 Run 的 `runs.config` 只有工作区、`goalImages`、`lang` 和 `tokenLimit`，`runs.cwd` 是工作区目录；开始时才写入下面的完整快照：
 
-- 团队成员（角色、模型、会话控制项、权限摘要和资源）写入 `runs.config.members`，工作区（含[共享资料](../domains/20261031-agents_and_roles.md#workspace_shared_context)）写入 `runs.config.workspace`。对话的快照只有一名成员（`members`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有工作区。
+- 团队成员（数字员工、模型、会话控制项、权限摘要和资源）写入 `runs.config.members`，工作区（含[共享资料](../domains/20261031-agents_and_employees.md#workspace_shared_context)）写入 `runs.config.workspace`。对话的快照只有一名成员（`members`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有工作区。
 - 成员的资源（`resources`）是整个资源库当时的完整记录，Skill 复制到成员的资源包 `data/runs/<run>/bundle/<member>/`（对话在 `data/chats/<run>/` 下），之后修改资源库不影响已有 Run，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
 - Git 仓库上的 Run 在自己的 worktree 中运行：`runs.cwd` 是 worktree 的路径，`runs.config.worktree.repo` 是原仓库，`runs.config.worktree.branch` 是开始时检出的分支（结果默认合并回这里；detached HEAD 时为 `null`，结果放到新分支 `janus/<run>`），没有 `worktree` 的 Run 直接在工作区目录中运行（非 Git 目录，或者这个功能之前创建的 Run）。见[工作目录](../domains/20261206-run_workspace.md#workspace_model)。
 - 随目标粘贴的图片保存在 `data/runs/<run>/attachments/`，路径列表写入 `runs.config.goalImages`，从中断处继续时负责人说明里仍有这些图片，见[图片附件](../domains/20261031-run_lifecycle.md#attachments)。
-- 怎样连上 Agent（启动命令、凭据、环境变量、适配器版本）不进快照，属于 Agent 的设置：每次打开会话时按当前设置读取（`spec_for`），凭据也因此不会写进 `runs.config`。快照冻结的是角色要求的东西。
+- 怎样连上 Agent（启动命令、凭据、环境变量、适配器版本）不进快照，属于 Agent 的设置：每次打开会话时按当前设置读取（`spec_for`），凭据也因此不会写进 `runs.config`。快照冻结的是数字员工要求的东西。
 - MCP 服务器的快照只有名称、命令、地址和 `envKeys` / `headerKeys`；值在会话启动时从 `data/secrets/library/` 读取，直接放进会话参数，所以 `runs.config` 和事件中没有值。
 
 恢复 Run 时，团队从 `runs.config` 重建，任务状态从事件日志重建，见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。

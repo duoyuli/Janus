@@ -35,7 +35,7 @@ struct AskShell<Body: View, Controls: View>: View {
         Card(tint: tone.color) {
             HStack(spacing: 8) {
                 Pill(card.pill.0, tone)
-                Avatar(initials: w.initials, color: w.color, size: 20, role: w.role)
+                Avatar(initials: w.initials, color: w.color, size: 20, employee: w.employee)
                 Text(card.title).font(.headline).lineLimit(3)
                 Spacer()
                 Text(L.clock(card.ts)).font(.caption).foregroundStyle(.secondary)
@@ -310,7 +310,7 @@ struct SessionAsk: View {
         Card(tint: Tone.amber.color) {
             HStack(spacing: 8) {
                 Pill(card.pill.0, .amber)
-                Avatar(initials: w.initials, color: w.color, size: 20, role: w.role)
+                Avatar(initials: w.initials, color: w.color, size: 20, employee: w.employee)
                 Text(card.title).font(.headline)
                 Spacer()
                 Text(L.clock(card.ts)).font(.caption).foregroundStyle(.secondary)

@@ -51,11 +51,11 @@ def app_server(ctx, c):
     app = own_app(ctx, "app-server", home, ADDR)
     try:
         st = app.ready("应用连上自己启动的服务")
-        # The roles load apart from the connections: wait for them, without taking their arrival for a check.
-        st = app.until(lambda s: {"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in s.get("roles") or []}, "应用读到新 home 的数字员工", timeout=30)
+        # The employees load apart from the connections: wait for them, without taking their arrival for a check.
+        st = app.until(lambda s: {"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in s.get("employees") or []}, "应用读到新 home 的数字员工", timeout=30)
         meta = http(ADDR, "GET", "/api/meta")
         c(os.path.realpath(meta["home"]) == os.path.realpath(home), f"应用在 {ADDR} 上为这个 Janus home 启动了服务")
-        c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["roles"]}, "应用读到新 home 的默认数字员工")
+        c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["employees"]}, "应用读到新 home 的默认数字员工")
         c(os.path.exists(os.path.join(home, "data", "janus.db")), "数据写进这个 Janus home 的 data/")
         c(other.poll() is None, "janus.pid 里留下的进程号属于别的进程时，应用不把它当成 Janus，也不去停它")
         app.do("shot first-launch")

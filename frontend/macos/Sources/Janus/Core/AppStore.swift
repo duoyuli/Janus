@@ -35,7 +35,7 @@ enum SettingsSection: String, Hashable {
     }
 }
 
-/// Global state: setup objects (Agents, roles, workspaces), runs, adapters and the resource library.
+/// Global state: setup objects (Agents, employees, workspaces), runs, adapters and the resource library.
 /// Everything is read from the orchestrator; nothing here is the source of truth.
 @Observable @MainActor
 final class AppStore {
@@ -43,7 +43,7 @@ final class AppStore {
     let permissions: MacPermissions
     var meta: JSON = .null
     var connections: [JSON] = []
-    var roles: [Role] = []
+    var employees: [Employee] = []
     var workspaces: [Workspace] = []
     var runs: [JSON] = []
     /// Chats with one digital employee, newest first, read a page at a time (`GET /api/runs?kind=chat`);
@@ -116,7 +116,7 @@ final class AppStore {
     var pastWorkspaces: [JSON] { runWorkspaces.filter { $0["deleted"].bool == true } }
     /// The workspaces with something at work now (`working` of `GET /api/runs/workspaces`).
     var workingWorkspaces: Set<String> = []
-    var roleStats: JSON = .null
+    var employeeStats: JSON = .null
     var adapters: JSON = .null
     /// The resource library (Settings › 资源库): `items` (skills and MCP servers) and `sources`.
     var library: JSON?
@@ -201,9 +201,9 @@ final class AppStore {
     /// Automatic updates already shown: leaving the settings page and coming back does not show
     /// "已自动更新" again (docs/architecture/20261031-adapters.md#update_check).
     var autoUpdateSeen: Set<String> = []
-    /// Role edited in the sheet (empty id for a new one). The sheet belongs to the settings panel,
-    /// so it opens only through `editRole`, which opens the panel too.
-    private(set) var editingRole: JSON?
+    /// Employee edited in the sheet (empty id for a new one). The sheet belongs to the settings panel,
+    /// so it opens only through `editEmployee`, which opens the panel too.
+    private(set) var editingEmployee: JSON?
     private(set) var run: RunModel?
     /// What every run is waiting on the person for, across workspaces.
     let inbox = InboxModel()
@@ -314,9 +314,9 @@ final class AppStore {
     /// The team a new workspace starts with, and each group's (`team` of `GET /api/setup`).
     var defaultTeam: JSON = .null
     /// The steps a first goal still needs (`onboarding`) and the digital employees by group
-    /// (`roleGroups`), as `GET /api/setup` says.
+    /// (`employeeGroups`), as `GET /api/setup` says.
     var setupSteps: [JSON] = []
-    var servedRoleGroups: [JSON] = []
+    var servedEmployeeGroups: [JSON] = []
     /// The server's limits on a workspace (`GET /api/setup` `limits`): how many of one digital
     /// employee its team runs at once, and how long its shared context may be.
     var setupLimits: JSON = .null
@@ -332,17 +332,17 @@ final class AppStore {
         do {
             let s = try await api.get("/api/setup")
             connections = s["connections"].array
-            roles = s["roles"].array.map(Role.init)
+            employees = s["employees"].array.map(Employee.init)
             workspaces = s["workspaces"].array.map(Workspace.init)
             defaultTeam = s["team"]
             setupSteps = s["onboarding"].array
-            servedRoleGroups = s["roleGroups"].array
+            servedEmployeeGroups = s["employeeGroups"].array
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
         } catch { fail(error, context: L.text("读取设置失败")) }
-        await AvatarImages.shared.sync(roles, api: api)
-        // How each role's tasks went in recent runs; the list works without it.
-        roleStats = (try? await api.get("/api/stats/roles")) ?? .null
+        await AvatarImages.shared.sync(employees, api: api)
+        // How each employee's tasks went in recent runs; the list works without it.
+        employeeStats = (try? await api.get("/api/stats/employees")) ?? .null
     }
 
     // MARK: Navigation state
@@ -355,10 +355,10 @@ final class AppStore {
     var forwardStack: [Screen] = []
 
     /// The settings panel's panes, in the sidebar's order: the app's (general, permissions,
-    /// phone access), what chats and teams run on (the Agents, the digital workers, the resource
+    /// phone access), what chats and teams run on (the Agents, the digital employees, the resource
     /// library, usage), the steward, and 关于 at the foot.
     enum SettingsTab: String, CaseIterable {
-        case general, permissions, devices, agents, workers, library, usage, steward, about
+        case general, permissions, devices, agents, employees, library, usage, steward, about
     }
 
     /// The settings page's pane. The last one opened comes back.
@@ -388,8 +388,8 @@ final class AppStore {
     /// The environment text of the agent editor while it is open, for the end-to-end state.
     var agentEditorEnv: String?
     /// What the server said of the draft in the digital employee editor while it is open
-    /// (`POST /api/roles/draft`), for the end-to-end state.
-    var roleEditorJudged: JSON?
+    /// (`POST /api/employees/draft`), for the end-to-end state.
+    var employeeEditorJudged: JSON?
 
     var editingMcp: McpEditing?
 
@@ -430,7 +430,7 @@ final class AppStore {
     /// Whether the agent is set up by its environment lines (Claude's custom API).
     func envAuth(_ kind: String, _ auth: String) -> Bool { self.auth(kind, auth)?["env"].truthy == true }
     func connection(_ id: String) -> JSON? { connections.first { $0["id"].str == id } }
-    func role(_ id: String) -> Role? { roles.first { $0.id == id } }
+    func employee(_ id: String) -> Employee? { employees.first { $0.id == id } }
     func workspace(_ id: String) -> Workspace? { workspaces.first { $0.id == id } }
     var okConnections: [JSON] { connections.filter { $0["phase"].str == "ok" } }
     /// The newest goals of workspace `ws`, by the workspace the server says each is one of.
@@ -447,24 +447,24 @@ final class AppStore {
 
     // MARK: Setup objects
 
-    static let roleColors = ["#c96442", "#7b6cc2", "#3f7d5b", "#b5852b", "#2f7f8c", "#b04d6d", "#5f6b7a", "#8a6a4f"]
+    static let employeeColors = ["#c96442", "#7b6cc2", "#3f7d5b", "#b5852b", "#2f7f8c", "#b04d6d", "#5f6b7a", "#8a6a4f"]
 
-    func newRole(connection: String = "") {
-        editRole(["id": "", "name": JSON(L.text("新数字员工")), "desc": "", "group": "", "connection": JSON(connection.isEmpty ? okConnections.first?["id"].str ?? "" : connection), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.roleColors[roles.count % Self.roleColors.count]), "init": "", "prompt": "", "resources": []])
+    func newEmployee(connection: String = "") {
+        editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "desc": "", "group": "", "connection": JSON(connection.isEmpty ? okConnections.first?["id"].str ?? "" : connection), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.employeeColors[employees.count % Self.employeeColors.count]), "init": "", "prompt": "", "resources": []])
     }
 
-    /// Opens a role in the editor, over the settings pane it belongs to.
-    func editRole(_ role: JSON) {
-        openSettings(.workers)
-        editingRole = role
+    /// Opens an employee in the editor, over the settings pane it belongs to.
+    func editEmployee(_ employee: JSON) {
+        openSettings(.employees)
+        editingEmployee = employee
     }
 
-    func closeRoleEditor() {
-        editingRole = nil
+    func closeEmployeeEditor() {
+        editingEmployee = nil
     }
 
     /// The kinds of setup object `/api/setup/{kind}` saves and deletes.
-    enum SetupKind: String { case connections, roles, workspaces }
+    enum SetupKind: String { case connections, employees, workspaces }
 
     @discardableResult
     func save(_ kind: SetupKind, _ body: JSON) async throws -> JSON {
@@ -475,16 +475,16 @@ final class AppStore {
 
     /// Give a digital employee its own picture (the image file as chosen; the service crops it
     /// square), or take it back to its initials.
-    func setAvatar(_ role: String, image: Data?) async throws {
-        let path = "/api/roles/\(API.q(role))/avatar"
+    func setAvatar(_ employee: String, image: Data?) async throws {
+        let path = "/api/employees/\(API.q(employee))/avatar"
         if let image { _ = try await api.put(path, ["data": JSON(image.base64EncodedString())]) } else { try await api.delete(path) }
         await loadSetup()
     }
 
     /// Take (`adopt`) or decline the newer default text of a field the person edited on a default
-    /// digital employee. Returns the role as saved.
-    func seedChoice(_ role: String, _ field: String, adopt: Bool) async throws -> JSON {
-        let saved = try await api.post("/api/roles/\(role)/seed", ["field": JSON(field), "adopt": JSON(adopt)])
+    /// digital employee. Returns the employee as saved.
+    func seedChoice(_ employee: String, _ field: String, adopt: Bool) async throws -> JSON {
+        let saved = try await api.post("/api/employees/\(employee)/seed", ["field": JSON(field), "adopt": JSON(adopt)])
         await loadSetup()
         return saved
     }
@@ -539,7 +539,7 @@ final class AppStore {
     /// A chat goes with its directory; one still talking is stopped, there is nothing to stop first.
     private func deleteChat(_ row: JSON) async {
         let id = row["id"].str
-        guard confirmDeleteChat(row["title"].str, role: row["config"]["members"][0]["name"].str, project: row["project"].string) else { return }
+        guard confirmDeleteChat(row["title"].str, employee: row["config"]["members"][0]["name"].str, project: row["project"].string) else { return }
         await removeRun(id, done: L.text("已删除对话"))
     }
 

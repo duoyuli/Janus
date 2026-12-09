@@ -1,4 +1,4 @@
-//! Opening an ACP session for a member: MCP servers, the system prompt, and the controls the role
+//! Opening an ACP session for a member: MCP servers, the system prompt, and the controls the employee
 //! asks for.
 
 use super::*;
@@ -243,7 +243,7 @@ impl App {
     }
 }
 
-/// The control values a session of this member opens with: exactly what its role chose. Read
+/// The control values a session of this member opens with: exactly what its employee chose. Read
 /// tasks get no override; they run in a disposable snapshot whatever the mode.
 pub(super) fn session_values(m: &Member) -> Value {
     match &m.session {
@@ -252,7 +252,7 @@ pub(super) fn session_values(m: &Member) -> Value {
     }
 }
 
-/// Apply the role's model, effort and session controls (permission mode and whatever else its
+/// Apply the employee's model, effort and session controls (permission mode and whatever else its
 /// agent declares). Returns what was applied, so the attempt records the exact settings it ran with.
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
 pub(super) async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> Result<Value> {

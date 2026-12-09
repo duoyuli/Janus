@@ -1,4 +1,4 @@
-//! The resource library: skills and MCP servers, kept once and given to every digital worker.
+//! The resource library: skills and MCP servers, kept once and given to every digital employee.
 //!
 //! An item has an opaque id; its kind, origin and revision are fields. A skill's files are stored
 //! by content hash (`store`); an MCP server's definition is in the item and its values in

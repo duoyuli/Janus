@@ -112,10 +112,10 @@ pub struct Member {
     pub lead: bool,
     pub color: String,
     pub init: String,
-    /// Model and reasoning effort chosen on the role; applied with session/set_config_option.
+    /// Model and reasoning effort chosen on the employee; applied with session/set_config_option.
     pub model: String,
     pub effort: String,
-    /// Session controls the role chose from what its agent declares (permission mode, plan, ...),
+    /// Session controls the employee chose from what its agent declares (permission mode, plan, ...),
     /// by control id. Applied to every session this member opens.
     pub session: Value,
     /// The permission mode in the agent's own words, e.g. "Full access", shown in the run's audit
@@ -125,14 +125,14 @@ pub struct Member {
     pub runtime: Runtime,
     /// The provider's custom prompt, appended to every prompt this member receives.
     pub prompt: String,
-    /// The role's instructions.
-    pub role_prompt: String,
-    /// The library items the role uses, as they were when the run started. Skills are copied into
+    /// The employee's instructions.
+    pub employee_prompt: String,
+    /// The library items the employee uses, as they were when the run started. Skills are copied into
     /// the member's bundle (`RunDirs::bundle`); MCP values are read when a session opens and never
     /// appear here.
     pub resources: Vec<crate::library::Item>,
-    pub role_id: String,
-    /// Whether the role may propose digital employees, as it was when the run started: a chat
+    pub employee_id: String,
+    /// Whether the employee may propose digital employees, as it was when the run started: a chat
     /// with such a member gets `propose_employees`.
     pub hires: bool,
 }
@@ -166,7 +166,7 @@ pub struct Preflight {
     pub uncommitted: Vec<String>,
 }
 
-/// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`role`)
+/// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`employee`)
 /// or an Agent itself (`agent`, a connection's id), exactly one of the two; the project it works
 /// in (`project`, none for a directory of its own); and its first message, if the person
 /// wrote one before it started (`text`, `images`), which goes to it as soon as its session is open.
@@ -175,7 +175,7 @@ pub struct Preflight {
 #[serde(deny_unknown_fields)]
 pub struct NewChat {
     #[serde(default)]
-    pub role: String,
+    pub employee: String,
     #[serde(default)]
     pub agent: String,
     #[serde(default)]

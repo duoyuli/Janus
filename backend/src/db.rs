@@ -75,7 +75,7 @@ wire_enum! {
     /// sources, workspace Loops, the hidden paths of the person's home, and Janus's own marks.
     pub enum ConfigKind {
         Connection = "connection",
-        Role = "role",
+        Employee = "employee",
         Workspace = "workspace",
         Loop = "loop",
         LibraryItem = "library_item",
@@ -98,7 +98,7 @@ wire_enum! {
         Steward = "steward",
         /// A source of the steward (`steward::Source`).
         StewardSource = "steward_source",
-        /// Janus's own marks, such as `seeded` once the default roles were written.
+        /// Janus's own marks, such as `seeded` once the default employees were written.
         Meta = "meta",
     }
 }
@@ -473,7 +473,7 @@ impl Db {
     }
 
     /// A run's events of the types `kinds`, oldest first: what a summary over many runs reads
-    /// (`role_stats`), without their conversations.
+    /// (`employee_stats`), without their conversations.
     pub fn events_of_kinds(&self, run_id: &str, kinds: &[EventKind]) -> Result<Vec<Event>> {
         let kinds = serde_json::to_string(&kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>())?;
         self.read_events("type IN (SELECT value FROM json_each(?2))", params![run_id, kinds])
@@ -617,7 +617,7 @@ impl Db {
         )?)
     }
 
-    /// The newest 50 runs of one kind, for the role statistics. Goals and chats are counted apart.
+    /// The newest 50 runs of one kind, for the employee statistics. Goals and chats are counted apart.
     pub fn runs(&self, kind: RunKind) -> Result<Vec<RunRow>> {
         Ok(self
             .runs_page(&RunsPage { kind, workspace: None, statuses: None, loop_id: None, before: None, limit: 50 })?

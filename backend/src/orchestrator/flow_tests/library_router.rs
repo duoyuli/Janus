@@ -1,4 +1,4 @@
-//! The library reaches every digital worker through the MCP router (`janus-tools`): no server is
+//! The library reaches every digital employee through the MCP router (`janus-tools`): no server is
 //! handed to a session; the run's router serves them behind `find_tools` and `call_tool`, and its
 //! instructions name each server and its tools. A command server starts on use, shared by the
 //! run's sessions, in the run's working directory and a sandbox of its own, found without starting
@@ -553,7 +553,7 @@ async fn a_server_deleted_from_the_library_is_gone_from_running_runs() {
 }
 
 /// End to end through a run: the library holds servers pasted in and added by hand, of every
-/// transport, and a skill, all for every digital worker. The agent's `session/new` carries none of them: only the run's MCP
+/// transport, and a skill, all for every digital employee. The agent's `session/new` carries none of them: only the run's MCP
 /// router and the board, so the session's tool list does not grow with the library, and no value
 /// reaches the agent. The run record and its events hold none of the values either. Skills reach
 /// Claude Code as a plugin with the one `janus-skills`.

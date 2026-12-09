@@ -562,8 +562,8 @@ const STEPS_MAY_USE: &[(&str, &str)] = &[
 
 /// Business code a step names on purpose: `(file under steps/, path, reason)`.
 const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[
-    ("roles.rs", "agents::RoleSeed", "older versions give a default today's text (`seed_once_named`)"),
-    ("roles.rs", "agents::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
+    ("employees.rs", "agents::EmployeeSeed", "older versions give a default today's text (`seed_once_named`)"),
+    ("employees.rs", "agents::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
 ];
 
 /// The paths a piece of Rust names through `crate::`, without the `crate::`, each item of a

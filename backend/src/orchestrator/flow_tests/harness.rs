@@ -36,7 +36,7 @@ pub(super) fn sh(cwd: &Path, args: &[&str]) {
     crate::testkit::git(cwd, args);
 }
 
-/// `members`: (role id, writable). The first one leads.
+/// `members`: (employee id, writable). The first one leads.
 // @project-doc docs/operations/20261031-testing.md#harness
 pub(super) fn harness(name: &str, members: &[(&str, bool)], script: Value) -> Harness {
     harness_with(name, members, script, |_| {})
@@ -110,9 +110,9 @@ pub(super) fn harness_with(
     for (i, (id, writable)) in members.iter().enumerate() {
         app.db
             .put_config(
-                ConfigKind::Role,
+                ConfigKind::Employee,
                 id,
-                &crate::agents::test_role(
+                &crate::agents::test_employee(
                     id,
                     json!({
                         "connection": "fake",
@@ -124,7 +124,7 @@ pub(super) fn harness_with(
             )
             .unwrap();
     }
-    let ms: Vec<Value> = members.iter().map(|(id, _)| json!({ "role": id })).collect();
+    let ms: Vec<Value> = members.iter().map(|(id, _)| json!({ "employee": id })).collect();
     app.db
         .put_config(
             ConfigKind::Workspace,

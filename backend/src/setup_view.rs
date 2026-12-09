@@ -288,7 +288,7 @@ pub fn initials(given: &str, name: &str) -> String {
 /// Add what the lists show of a digital employee (`r`): its initials, its line (what it does, its
 /// permission choices as `readiness::perm_label` words them, whether it has instructions) and the
 /// line of its model.
-pub fn dress_role(r: &mut Value, connections: &[Value], lang: Lang) {
+pub fn dress_employee(r: &mut Value, connections: &[Value], lang: Lang) {
     let c = connections.iter().find(|c| c["id"] == r["connection"] && !s(&r["connection"]).is_empty());
     r["displayInit"] = json!(initials(s(&r["init"]), s(&r["name"])));
     let desc = s(&r["desc"]);
@@ -343,13 +343,13 @@ pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
     Some(tr!(lang, "最近 {runs} 个任务：{parts}", "Last {runs} runs: {parts}"))
 }
 
-/// What the digital employee editor shows of the draft being edited (`POST /api/roles/draft`):
+/// What the digital employee editor shows of the draft being edited (`POST /api/employees/draft`):
 /// what its tile shows without a picture, whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
 /// Code, not Pi, `Runtime::can_lead`) and the line under that switch, and its Agent's session controls split into permission
 /// modes and other options, each with the value the draft gives it (the control's default when the
 /// draft leaves it open). A select left with one option (Codex's Collaboration mode once Plan is
 /// taken out) offers no choice and is not shown, as in a session's controls.
-pub fn role_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
+pub fn employee_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
     let c = connections.iter().find(|c| c["id"] == draft["connection"] && !s(&draft["connection"]).is_empty());
     let with_value = |x: &&Value| {
         let mut x = (*x).clone();
@@ -384,28 +384,28 @@ pub fn role_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
     })
 }
 
-/// Everything the setup screens need in one answer (`GET /api/setup`): each role with why it
+/// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
 /// cannot run, each workspace with what keeps its team from running, the team a new workspace
-/// starts with, the first steps still to take and the role groups.
+/// starts with, the first steps still to take and the employee groups.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
-pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces: Vec<Value>, lang: Lang) -> Value {
+pub fn setup(mut connections: Vec<Value>, mut employees: Vec<Value>, mut workspaces: Vec<Value>, lang: Lang) -> Value {
     use crate::agents::{self, readiness};
-    for r in roles.iter_mut() {
+    for r in employees.iter_mut() {
         r["unavailable"] = json!(readiness::unavailable(r, &connections, lang));
         r["permLabel"] = json!(readiness::perm_label(r, &connections, lang));
         r["setupLine"] = json!(readiness::setup_line(r, &connections, lang));
         r["leadChoice"] = json!(readiness::lead_choice(r, &connections));
     }
     for w in workspaces.iter_mut() {
-        w["problems"] = json!(readiness::problems(w, &roles, &connections, lang));
-        w["teamLine"] = json!(readiness::team_line(w, &roles, lang));
+        w["problems"] = json!(readiness::problems(w, &employees, &connections, lang));
+        w["teamLine"] = json!(readiness::team_line(w, &employees, lang));
         w["sharedContextStatus"] = json!(readiness::shared_context_status(w, lang));
     }
-    let team = readiness::default_team(&roles, &connections);
-    let onboarding = readiness::onboarding(&connections, &roles, workspaces.len(), lang);
-    let role_groups = readiness::role_groups(&roles, lang);
-    for r in roles.iter_mut() {
-        dress_role(r, &connections, lang);
+    let team = readiness::default_team(&employees, &connections);
+    let onboarding = readiness::onboarding(&connections, &employees, workspaces.len(), lang);
+    let employee_groups = readiness::employee_groups(&employees, lang);
+    for r in employees.iter_mut() {
+        dress_employee(r, &connections, lang);
     }
     // An Agent itself, as a chat with it runs: on its default permission mode, if it can run.
     let itself: Vec<(Option<String>, String)> = connections
@@ -422,8 +422,8 @@ pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces:
         c["permLabel"] = json!(perm);
     }
     json!({
-        "connections": connections, "roles": roles, "workspaces": workspaces, "team": team,
-        "onboarding": onboarding, "roleGroups": role_groups,
+        "connections": connections, "employees": employees, "workspaces": workspaces, "team": team,
+        "onboarding": onboarding, "employeeGroups": employee_groups,
         "limits": { "clones": agents::MAX_CLONES, "sharedContext": agents::SHARED_CONTEXT_LIMIT },
     })
 }

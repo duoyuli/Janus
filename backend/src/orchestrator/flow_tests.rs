@@ -37,7 +37,7 @@ mod teamwork;
 mod usage;
 mod worktrees;
 
-/// A role's session controls reach the agent (seeded at session/new and set per session), a
+/// An employee's session controls reach the agent (seeded at session/new and set per session), a
 /// plan mode never runs, and the agent's own permission options and forms come back to the
 /// person and are answered in the agent's terms.
 #[tokio::test(flavor = "multi_thread")]
@@ -46,11 +46,11 @@ async fn agent_requests_reach_the_person() {
     let mut conn = h.app.db.get_config(ConfigKind::Connection, "fake").unwrap().unwrap();
     conn["options"]["controls"].as_array_mut().unwrap().push(json!({ "id": "plan_mode", "name": "Plan", "type": "boolean", "via": "config", "current": false, "permission": true, "options": [] }));
     h.app.db.put_config(ConfigKind::Connection, "fake", &conn, now_ms()).unwrap();
-    // The agent starts in Plan mode and the role asks for it: Janus switches it off.
+    // The agent starts in Plan mode and the employee asks for it: Janus switches it off.
     std::fs::write(h.dir.join("fake/plan-on"), "").unwrap();
-    let mut role = h.app.db.get_config(ConfigKind::Role, "m1").unwrap().unwrap();
-    role["session"] = json!({ "mode": "full", "plan_mode": true });
-    h.app.db.put_config(ConfigKind::Role, "m1", &role, now_ms()).unwrap();
+    let mut employee = h.app.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+    employee["session"] = json!({ "mode": "full", "plan_mode": true });
+    h.app.db.put_config(ConfigKind::Employee, "m1", &employee, now_ms()).unwrap();
     let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m1", json!({ "deps": ["T1"] }))])).await;
 
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
@@ -94,7 +94,7 @@ async fn agent_requests_reach_the_person() {
     assert_eq!(started.data.as_ref().unwrap()["config"]["controls"]["mode"], "full");
     assert!(
         started.data.as_ref().unwrap()["config"]["controls"].get("plan_mode").is_none(),
-        "plan mode is not a role choice"
+        "plan mode is not an employee choice"
     );
     let calls = h.calls();
     assert!(calls.contains("set mode \"full\"") && calls.contains("set plan_mode false"), "{calls}");
@@ -336,13 +336,13 @@ async fn an_unmet_criterion_may_be_handed_in_once_more() {
     let failed = evs.iter().find(|e| e.kind.as_str() == "task.failed" && e.task.as_deref() == Some("T2")).unwrap();
     assert_eq!(failed.data.as_ref().unwrap()["reason"], "verification");
 
-    // The numbers per role: T1 succeeded but not on first pass, T2 failed.
+    // The numbers per employee: T1 succeeded but not on first pass, T2 failed.
     finish_lead(&h);
     wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
-    let stats = h.app.role_stats().unwrap();
-    assert_eq!(stats["roles"]["m1"]["succeeded"], 1);
-    assert_eq!(stats["roles"]["m1"]["firstPass"], 1, "its result passed the first check");
-    assert_eq!(stats["roles"]["m2"]["failed"], 1);
+    let stats = h.app.employee_stats().unwrap();
+    assert_eq!(stats["employees"]["m1"]["succeeded"], 1);
+    assert_eq!(stats["employees"]["m1"]["firstPass"], 1, "its result passed the first check");
+    assert_eq!(stats["employees"]["m2"]["failed"], 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

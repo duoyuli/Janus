@@ -146,7 +146,7 @@ TEXTS = {
     "en": {
         "language": "en",
         # The default digital employees are named after Chinese entrepreneurs: the English pictures use pinyin names.
-        "roles": {
+        "employees": {
             "zhang-yiming": ("Zhang Yiming", "Lead: breaks the goal down, sequences and assigns the work, tracks progress and risk, delivers"),
             "qiu-bojun": ("Qiu Bojun", "Designs, writes code, fixes bugs and adds tests; code and configuration changes go here"),
             "lei-jun": ("Lei Jun", "Designs and runs tests and independently verifies others' changes; reads, never edits, while verifying"),
@@ -265,7 +265,7 @@ TEXTS = {
     },
     "zh": {
         "language": "zh-Hans",
-        "roles": {},
+        "employees": {},
         "shared_context": "Python 3.12，测试用 pytest。金额一律用 Decimal，不用 float。对外接口有变化时，在 docs/api.md 里补上说明。",
         "old_goal": "修复税额合计的舍入",
         "old_report": "## 结论\n税额现在逐行四舍五入后再求和，缺陷报告里的三张发票都算对了。",
@@ -471,13 +471,13 @@ def stage(lang, server_bin, app_bin, node, raw):
         for c in ("codex", "claude"):
             api("POST", f"/api/connections/{c}/test")
         wait(lambda: all(c.get("phase") == "ok" for c in api("GET", "/api/setup")["connections"]), "两个 Agent 的配置检查通过", 90)
-        roles = {r["id"]: r for r in api("GET", "/api/setup")["roles"]}
+        employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
         for rid, conn in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "claude")):
-            r = dict(roles[rid], connection=conn, lead=rid == "zhang-yiming")
-            if rid in t["roles"]:
-                r["name"], r["desc"] = t["roles"][rid]
-            api("POST", "/api/setup/roles", r)
-        members = [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "lei-jun"}]
+            r = dict(employees[rid], connection=conn, lead=rid == "zhang-yiming")
+            if rid in t["employees"]:
+                r["name"], r["desc"] = t["employees"][rid]
+            api("POST", "/api/setup/employees", r)
+        members = [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]
         for name, files, shared_context in (("ledger", LEDGER_FILES, t["shared_context"]),
                                             ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
                                             ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):

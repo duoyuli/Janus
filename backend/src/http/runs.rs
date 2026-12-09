@@ -235,10 +235,10 @@ pub(super) async fn proposal(
     let Some(open) = app.open_proposal(&id)? else { return reply(Value::Null) };
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
-    for (r, role) in out["roles"].as_array_mut().into_iter().flatten().zip(&open.roles) {
+    for (r, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
         r["displayInit"] =
             json!(crate::setup_view::initials(r["init"].as_str().unwrap_or(""), r["name"].as_str().unwrap_or("")));
-        if let Some(change) = &role.change {
+        if let Some(change) = &employee.change {
             r["change"]["summary"] = json!(change.summary(lang));
         }
     }
@@ -254,7 +254,7 @@ pub(super) struct Proposed {
     connection: String,
     /// The person's changes to some of them, by number: each one whole, as the proposal reads.
     #[serde(default)]
-    edits: std::collections::HashMap<String, crate::agents::RoleFile>,
+    edits: std::collections::HashMap<String, crate::agents::EmployeeFile>,
 }
 
 /// Save the picked employees (`picks`, their numbers) of the chat's open proposal, with the

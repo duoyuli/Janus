@@ -1,4 +1,4 @@
-//! Setup: agents (connections), roles, workspaces, the ACP adapters, and what the setup screens
+//! Setup: agents (connections), employees, workspaces, the ACP adapters, and what the setup screens
 //! read about this machine.
 
 use super::Wording;
@@ -18,7 +18,7 @@ wire_enum! {
     /// The kinds of setup object `/api/setup/{kind}` saves and deletes.
     enum SetupKind {
         Connections = "connections",
-        Roles = "roles",
+        Employees = "employees",
         Workspaces = "workspaces",
     }
 }
@@ -59,7 +59,7 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
     }))
 }
 
-/// Take or decline the newer default text of an edited default role: `{field, adopt}`.
+/// Take or decline the newer default text of an edited default employee: `{field, adopt}`.
 #[derive(Deserialize)]
 pub(super) struct SeedChoice {
     #[serde(default)]
@@ -79,7 +79,7 @@ pub(super) async fn seed_choice(
 /// Everything the setup screens need in one request (`setup_view::setup`).
 pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let workspaces = app.workspaces()?.into_iter().map(|w| json!(w)).collect();
-    let mut view = crate::setup_view::setup(app.connections()?, app.roles()?, workspaces, lang);
+    let mut view = crate::setup_view::setup(app.connections()?, app.employees()?, workspaces, lang);
     view["byAgent"] = crate::setup_view::status::by_agent(lang);
     reply(view)
 }
@@ -90,7 +90,7 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let steward = app.steward_view(lang, None)?;
     let workspaces = app.workspaces()?.len();
-    reply(crate::setup_view::status::status(app.connections()?, app.roles()?, &steward["setup"], workspaces, lang))
+    reply(crate::setup_view::status::status(app.connections()?, app.employees()?, &steward["setup"], workspaces, lang))
 }
 
 /// What of the person's home agents do not see. It names what is in the home folder and decides
@@ -142,7 +142,7 @@ pub(super) async fn save(
 ) -> ApiResult {
     reply(match SetupKind::of(&kind)? {
         SetupKind::Connections => json!(app.save_connection(&input(body)?)?),
-        SetupKind::Roles => json!(app.save_role(&input(body)?)?),
+        SetupKind::Employees => json!(app.save_employee(&input(body)?)?),
         SetupKind::Workspaces => json!(app.save_workspace(&input(body)?)?),
     })
 }
@@ -155,7 +155,7 @@ fn input<T: serde::de::DeserializeOwned>(body: Value) -> Result<T, ApiError> {
 pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath((kind, id)): UrlPath<(String, String)>) -> ApiResult {
     match SetupKind::of(&kind)? {
         SetupKind::Connections => app.delete_connection(&id),
-        SetupKind::Roles => app.delete_role(&id),
+        SetupKind::Employees => app.delete_employee(&id),
         SetupKind::Workspaces => app.delete_workspace(&id).await,
     }?;
     ok()
@@ -180,8 +180,8 @@ pub(super) async fn connection_env(State(app): State<Arc<App>>, UrlPath(id): Url
 }
 
 /// A digital employee's picture, PNG; 404 when it shows its initials.
-pub(super) async fn role_avatar(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    match app.role_avatar(&id)? {
+pub(super) async fn employee_avatar(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    match app.employee_avatar(&id)? {
         Some(png) => Ok(([(header::CONTENT_TYPE, "image/png")], png).into_response()),
         None => Err(ApiError::not_found("这个数字员工没有头像")),
     }
@@ -193,23 +193,23 @@ pub(super) struct Avatar {
     data: String,
 }
 
-/// Set a digital employee's picture, cropped square here. Returns the role.
-pub(super) async fn set_role_avatar(
+/// Set a digital employee's picture, cropped square here. Returns the employee.
+pub(super) async fn set_employee_avatar(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Body(a): Body<Avatar>,
 ) -> ApiResult {
-    reply(app.set_role_avatar(&id, Some(&a.data))?)
+    reply(app.set_employee_avatar(&id, Some(&a.data))?)
 }
 
-/// Take a digital employee back to its initials. Returns the role.
-pub(super) async fn remove_role_avatar(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.set_role_avatar(&id, None)?)
+/// Take a digital employee back to its initials. Returns the employee.
+pub(super) async fn remove_employee_avatar(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.set_employee_avatar(&id, None)?)
 }
 
-/// A digital employee as a role file, `text/markdown`, for export.
-pub(super) async fn role_file(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    Ok(([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], app.role_file(&id)?).into_response())
+/// A digital employee as an employee file, `text/markdown`, for export.
+pub(super) async fn employee_file(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    Ok(([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], app.employee_file(&id)?).into_response())
 }
 
 /// Rename a group of digital employees: `{from, to}`.
@@ -221,8 +221,8 @@ pub(super) struct GroupRename {
     to: String,
 }
 
-pub(super) async fn rename_role_group(State(app): State<Arc<App>>, Body(r): Body<GroupRename>) -> ApiResult {
-    reply(json!({ "moved": app.rename_role_group(&r.from, &r.to)? }))
+pub(super) async fn rename_employee_group(State(app): State<Arc<App>>, Body(r): Body<GroupRename>) -> ApiResult {
+    reply(json!({ "moved": app.rename_employee_group(&r.from, &r.to)? }))
 }
 
 /// What workspace `id`'s shared context editor opens with when the person takes up `{lines}`
@@ -250,8 +250,8 @@ pub(super) struct GroupBinding {
     connection: String,
 }
 
-pub(super) async fn bind_role_group(State(app): State<Arc<App>>, Body(b): Body<GroupBinding>) -> ApiResult {
-    reply(app.bind_role_group(&b.group, &b.connection)?)
+pub(super) async fn bind_employee_group(State(app): State<Arc<App>>, Body(b): Body<GroupBinding>) -> ApiResult {
+    reply(app.bind_employee_group(&b.group, &b.connection)?)
 }
 
 #[derive(Deserialize)]
@@ -329,24 +329,24 @@ pub(super) async fn inspect(
     reply(crate::setup_view::folder(&expand_home(q.path.trim(), &app.cfg.host_home), lang).await)
 }
 
-/// How each role's subtasks went in recent runs, with the line its editor shows (`line`).
-pub(super) async fn role_stats(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let mut stats = app.role_stats()?;
+/// How each employee's subtasks went in recent runs, with the line its editor shows (`line`).
+pub(super) async fn employee_stats(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
+    let mut stats = app.employee_stats()?;
     let runs = stats["runs"].as_i64().unwrap_or(0);
-    for x in stats["roles"].as_object_mut().into_iter().flatten().map(|(_, x)| x) {
+    for x in stats["employees"].as_object_mut().into_iter().flatten().map(|(_, x)| x) {
         x["line"] = json!(crate::setup_view::stat_line(x, runs, lang));
     }
     reply(stats)
 }
 
 /// What the digital employee editor shows of the draft it edits: whether it may lead, and its
-/// Agent's controls with the draft's values (`setup_view::role_draft`).
-pub(super) async fn role_draft(
+/// Agent's controls with the draft's values (`setup_view::employee_draft`).
+pub(super) async fn employee_draft(
     State(app): State<Arc<App>>,
     Wording(lang): Wording,
     Body(draft): Body<Value>,
 ) -> ApiResult {
-    reply(crate::setup_view::role_draft(&draft, &app.connections()?, lang))
+    reply(crate::setup_view::employee_draft(&draft, &app.connections()?, lang))
 }
 
 /// An agent's environment text and the auth whose template to bring in: `{text, kind, auth}`.

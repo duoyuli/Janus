@@ -123,10 +123,10 @@ struct ChatsView: View {
                             .help(c["unavailable"].str)
                     }
                 }
-                ForEach(store.roleSections, id: \.group) { section in
+                ForEach(store.employeeSections, id: \.group) { section in
                     Section(section.group.isEmpty ? L.text("数字员工") : L.text("数字员工 · \(AppStore.groupTitle(section.group))")) {
-                        ForEach(section.roles, id: \.id) { r in
-                            Button { store.chatWith = .role(r.id) } label: { choice(r.name, on: pick == .role(r.id)) }
+                        ForEach(section.employees, id: \.id) { r in
+                            Button { store.chatWith = .employee(r.id) } label: { choice(r.name, on: pick == .employee(r.id)) }
                                 .disabled(r.unavailable != nil)
                                 .help(r.unavailable ?? r.desc)
                         }
@@ -234,7 +234,7 @@ struct ChatView: View {
                 if chat["with"].str == "agent" {
                     AgentMark(size: 34)
                 } else {
-                    Avatar(initials: me.initials, color: me.color, size: 34, role: me.role)
+                    Avatar(initials: me.initials, color: me.color, size: 34, employee: me.employee)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(me.name).font(.display(.title3))

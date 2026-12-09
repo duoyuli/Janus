@@ -264,7 +264,7 @@ pub fn diffs(entry: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// The session's controls as it opened, with what Janus applied for the role: the model, the
+/// The session's controls as it opened, with what Janus applied for the employee: the model, the
 /// reasoning effort and the other selects (a permission mode among them), each with its current
 /// value. The app offers them for switching while the session is open.
 pub fn controls(session: &Value, applied: &Value) -> Value {

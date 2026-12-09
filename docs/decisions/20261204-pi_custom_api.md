@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-04。方案经用户在 HTML 草图上确认。
 - 取代：[ADR：加入 Pi](20261202-pi_runtime.md) 第 1 条中的「API Key（环境变量，Pi 自动选用有 Key 的厂商）」。
-- 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_roles.md#providers)、[ACP 集成](../interfaces/20261031-acp_integration.md#pi_gateway)、[安全边界](../operations/20261031-security.md#pi_runtime)。
+- 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_employees.md#providers)、[ACP 集成](../interfaces/20261031-acp_integration.md#pi_gateway)、[安全边界](../operations/20261031-security.md#pi_runtime)。
 
 ## 背景
 

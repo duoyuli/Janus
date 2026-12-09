@@ -1,4 +1,4 @@
-//! Setup objects: agent connections → roles → workspaces.
+//! Setup objects: agent connections → employees → workspaces.
 //!
 //! A connection is one coding agent: Codex or Claude Code, through its ACP adapter. Each
 //! connection owns an isolated home under
@@ -8,9 +8,9 @@
 //!
 //! The child modules each add one part: `catalog` (agent kinds), `connections`
 //! (saving agents, their homes and the sandboxed launch), `checks` (connection checks and
-//! sign-in), `roles`, `workspaces`, `session_options` (a session's controls and the no-plan
+//! sign-in), `employees`, `workspaces`, `session_options` (a session's controls and the no-plan
 //! rule) and `local_config` (copying this machine's agent setup). The skills and MCP servers a
-//! role uses are the library's (`crate::library`).
+//! employee uses are the library's (`crate::library`).
 
 use crate::acp::{AcpConn, Incoming, RuntimeSpec};
 use crate::db::ConfigKind;
@@ -27,11 +27,11 @@ use std::time::Duration;
 mod catalog;
 mod checks;
 mod connections;
+mod employee_files;
+mod employees;
 mod environment;
 mod local_config;
 pub mod readiness;
-mod role_files;
-mod roles;
 mod runtime;
 mod session_options;
 mod workspaces;
@@ -43,12 +43,12 @@ pub use checks::CheckState;
 pub(crate) use connections::{
     AuthMethod, CheckStep, ConnCheck, Connection, ConnectionInput, LoginState, ModelApi, is_sandbox_var, sandbox_vars,
 };
+pub(crate) use employee_files::EmployeeFile;
+pub use employees::Employee;
+pub(crate) use employees::{EmployeeSeed, SEEDS};
 pub(crate) use environment::write_secrets;
 pub use local_config::local_preview;
 use local_config::*;
-pub(crate) use role_files::RoleFile;
-pub use roles::Role;
-pub(crate) use roles::{RoleSeed, SEEDS};
 pub use runtime::{Fit, InstructionChannel, Runtime};
 use session_options::*;
 pub use session_options::{is_plan_value, member_session, plan_off_value, session_label, session_options};
@@ -117,7 +117,7 @@ impl ConnPhase {
     }
 }
 
-/// The ids of agents, roles and workspaces: they name folders and files under Janus home, so only
+/// The ids of agents, employees and workspaces: they name folders and files under Janus home, so only
 /// lowercase letters, digits and `-`, starting with a letter or digit.
 pub fn check_id(id: &str) -> Result<()> {
     let ok = !id.is_empty()
@@ -147,9 +147,9 @@ pub(crate) fn test_connection(id: &str, base: &str, extra: Value) -> Value {
     c
 }
 
-/// A role with every field a saved one has, plus `extra`, for tests that write one directly.
+/// An employee with every field a saved one has, plus `extra`, for tests that write one directly.
 #[cfg(test)]
-pub(crate) fn test_role(id: &str, extra: Value) -> Value {
+pub(crate) fn test_employee(id: &str, extra: Value) -> Value {
     let mut r = json!({
         "id": id, "name": id, "desc": "", "group": "", "prompt": "", "connection": "", "model": "", "effort": "",
         "session": {}, "lead": false, "hires": false, "color": "#64748b", "init": "", "avatar": "",
