@@ -49,7 +49,7 @@
 | 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45) | [只注入协作规则](docs/decisions/20261125-collaboration_only_injection.md)、[用工具交结果](docs/decisions/20261125-hand_in_with_tools.md)、[交付报告是文字](docs/decisions/20261126-lead_report_in_prose.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
 | 客户端只展示；用事件流不轮询；Web 客户端只做跟进和解卡 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47)、[L-51](#l51) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream)、[最小的 Web 客户端](docs/decisions/20261129-minimal_web_client.md) |
-| 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
+| 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35)、[L-63](#l63) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
 | 指令只有一份 | [L-14](#l14) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261031-security.md#local_runner) |
 | 提交由用户决定 | [L-20](#l20) | |
@@ -492,6 +492,13 @@ Web 版在 iPhone 上点「发送」没有反应：手机打开的是明文 HTTP
 管家改成常驻会话后，方案仍让写简报的那一轮只带简报用得上的工具，并给简报单开一个 `write_brief` 工具交回正文。用户指出：常驻的会话一开始就有这些工具，中途去不掉；简报本来就是一条回答，不需要另一个工具交回。
 
 教训：常驻会话的工具集只随用户的授权变，不随这一轮做什么变；要限制的事放到另起进程的后台任务里。回答本身就是产出时，不为它另加交回工具，「要结构化结果才给工具」只用在真要解析的地方。
+
+<a id="l63"></a>
+### L-63：以「用户看不见」为由不改存储里的名字
+
+2026-12-09 全仓重构统一术语时，Agent 只改了内部标识符，建议存储里的 `workers`、`dream` 和 consolidation 两种叫法不改，理由是用户看不见、改了要迁移。用户指出：改了以后页面和代码对得上，以后写代码的认知成本低。
+
+教训：统一术语以界面上的叫法为准，类型、字段、路由、事件、表、列和目录名一起改，旧数据用迁移换名（第 11 条），不留兼容层（L-16）。界面叫法本身要不要换仍先问（L-31）；叫法定了，代码和存储跟着改不必再问。
 
 <a id="cleanup_log"></a>
 ## 清理记录
