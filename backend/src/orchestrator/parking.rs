@@ -27,7 +27,7 @@ impl App {
     /// needs it (a goal's lead works until its goal ends, and answers its team while they work).
     pub(super) fn parkable(&self, run: &Run) -> bool {
         let st = run.st.lock().unwrap();
-        if st.lead.in_turn || st.lead.parked || st.cancelled() || st.lead.session.is_none() {
+        if st.lead.idle_since().is_none() || st.cancelled() {
             return false;
         }
         run.kind.parks_when_idle(!st.lead.phase.ended() || run.driving.active())
@@ -37,7 +37,7 @@ impl App {
     /// interrupted, as after a restart; a goal run keeps its status. Until it leaves memory the run
     /// is marked parked, so the next message waits for it to go and opens it anew (`resume_run_by`).
     pub(super) fn park(&self, run: &Run, why: Parked) {
-        run.st.lock().unwrap().lead.parked = true;
+        run.st.lock().unwrap().lead.park();
         let text = match why {
             Parked::Idle => {
                 format!(
@@ -64,7 +64,7 @@ impl App {
     /// Ask the idlest parkable session to close, to free a seat.
     fn park_idlest(&self) {
         let runs: Vec<Arc<Run>> = self.runs.lock().unwrap().values().cloned().collect();
-        let idlest = runs.iter().filter(|r| self.parkable(r)).min_by_key(|r| r.st.lock().unwrap().lead.idle_since);
+        let idlest = runs.iter().filter(|r| self.parkable(r)).min_by_key(|r| r.st.lock().unwrap().lead.idle_since());
         if let Some(run) = idlest {
             let _ = self.send_steer(run, "lead", "", Steer::Park(Parked::Full));
         }
@@ -81,14 +81,14 @@ impl App {
             .iter()
             .filter(|r| {
                 let st = r.st.lock().unwrap();
-                st.lead.session.is_some() && !st.lead.parked
+                st.lead.sid().is_some()
             })
             .count();
         let over = open.saturating_sub(self.cfg.max_open_chats);
         let mut idle: Vec<(i64, &Arc<Run>)> = chats
             .iter()
             .filter(|r| !std::ptr::eq(r.as_ref(), used) && self.parkable(r))
-            .map(|r| (r.st.lock().unwrap().lead.idle_since, r))
+            .filter_map(|r| Some((r.st.lock().unwrap().lead.idle_since()?, r)))
             .collect();
         idle.sort_by_key(|(since, _)| *since);
         for (_, run) in idle.into_iter().take(over) {

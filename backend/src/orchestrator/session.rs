@@ -114,7 +114,8 @@ impl App {
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                if !run.st.lock().unwrap().lead.in_turn || !run.watch.lock().unwrap().contains_key(&SessionKey::Lead) {
+                if !run.st.lock().unwrap().lead.in_turn() || !run.watch.lock().unwrap().contains_key(&SessionKey::Lead)
+                {
                     return;
                 }
                 if !run.driving.active() {

@@ -793,17 +793,23 @@ pub(super) struct LeadState {
     pub(super) cursor: i64,
     /// The lead is inside `wait`, which hands it the board itself.
     pub(super) waiting: bool,
-    /// The lead's open session id, for recording what Janus pushes into it.
-    pub(super) session: Option<String>,
-    /// The lead is working on a message (a follow-up goal included), not idle waiting for the
-    /// person. Only matters after delivery: see `on_duty`.
-    pub(super) in_turn: bool,
-    /// Since when its session waits for the next message (ms): the longest idle is closed first
-    /// when every seat is taken.
-    pub(super) idle_since: i64,
-    /// Its session is closing to free its seat (`park`): the run leaves memory soon, and the next
+    /// Its main session; changed only through the methods below.
+    session: LeadSession,
+}
+
+/// The run's main session: the lead's, a chat's or a Loop's.
+#[derive(Default)]
+enum LeadSession {
+    /// None open: before it opens, and after it ended.
+    #[default]
+    Closed,
+    /// Open: `in_turn` while it works on a prompt (a follow-up goal included), else it waits for
+    /// the next message; `used` is when it was last used (ms), and the longest unused closes first
+    /// when every seat is taken or too many chats are open.
+    Open { sid: String, in_turn: bool, used: i64 },
+    /// Closing to free its seat (`park`), and closed: the run leaves memory soon, and the next
     /// message opens it anew.
-    pub(super) parked: bool,
+    Parking,
 }
 
 impl LeadState {
@@ -811,7 +817,62 @@ impl LeadState {
     /// a message. Otherwise nobody does, so questions go to the person and nothing is pushed.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(super) fn on_duty(&self) -> bool {
-        !self.phase.ended() || self.in_turn
+        !self.phase.ended() || self.in_turn()
+    }
+
+    /// Its session `sid` opened, waiting for its first prompt.
+    pub(super) fn opened(&mut self, sid: &str) {
+        self.session = LeadSession::Open { sid: sid.to_string(), in_turn: false, used: now_ms() };
+    }
+
+    /// A prompt went in (`true`), or the turn it started ended (`false`).
+    pub(super) fn set_in_turn(&mut self, on: bool) {
+        if let LeadSession::Open { in_turn, .. } = &mut self.session {
+            *in_turn = on;
+        }
+    }
+
+    /// The session is used now: it waits for the next message, or the person opened its chat.
+    pub(super) fn used_now(&mut self) {
+        if let LeadSession::Open { used, .. } = &mut self.session {
+            *used = now_ms();
+        }
+    }
+
+    /// The session closes to free its seat.
+    pub(super) fn park(&mut self) {
+        self.session = LeadSession::Parking;
+    }
+
+    /// The session ended; one parked stays so until the run leaves memory.
+    pub(super) fn closed(&mut self) {
+        if !self.parking() {
+            self.session = LeadSession::Closed;
+        }
+    }
+
+    pub(super) fn in_turn(&self) -> bool {
+        matches!(self.session, LeadSession::Open { in_turn: true, .. })
+    }
+
+    pub(super) fn parking(&self) -> bool {
+        matches!(self.session, LeadSession::Parking)
+    }
+
+    /// The open session's id.
+    pub(super) fn sid(&self) -> Option<&str> {
+        match &self.session {
+            LeadSession::Open { sid, .. } => Some(sid),
+            _ => None,
+        }
+    }
+
+    /// Open and between turns, since when it was last used.
+    pub(super) fn idle_since(&self) -> Option<i64> {
+        match self.session {
+            LeadSession::Open { in_turn: false, used, .. } => Some(used),
+            _ => None,
+        }
     }
 }
 

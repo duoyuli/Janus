@@ -225,7 +225,7 @@ impl App {
             let mut st = run.st.lock().unwrap();
             // A session closing to free its seat (`park`) is between turns: nothing to stop, and
             // it may close before it reads the command.
-            let closing = st.lead.parked && to.task.is_empty() && to.agent == "lead";
+            let closing = st.lead.parking() && to.task.is_empty() && to.agent == "lead";
             match st.session_for(&to.agent, &to.task).filter(|_| !closing) {
                 Some(tx) => {
                     tx.send(Steer::Retract(id.to_string())).map_err(|_| anyhow!("这个会话已经结束"))?;

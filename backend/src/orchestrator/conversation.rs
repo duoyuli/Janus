@@ -99,7 +99,7 @@ impl App {
             );
             {
                 let mut st = run.st.lock().unwrap();
-                st.lead.session = Some(sid.clone());
+                st.lead.opened(&sid);
                 if !chat && !st.lead.phase.ended() {
                     st.lead.phase = LeadPhase::Delivered(delivery_summary(&events));
                 }
@@ -201,7 +201,7 @@ impl App {
     ) -> Result<(String, bool)> {
         let goal_turn = {
             let mut st = run.st.lock().unwrap();
-            st.lead.in_turn = true;
+            st.lead.set_in_turn(true);
             starts_goal(prompt) || st.lead.goal_active
         };
         if run.kind == RunKind::Goal {
@@ -216,7 +216,7 @@ impl App {
     /// A run's main session ended, however it did: nothing is in it any more, what it waited for
     /// is withdrawn, its agent stops, and whoever waits on the lead hears.
     pub(super) async fn end_main_session(&self, run: &Run, owner: &Owner, conn: &Arc<AcpConn>) {
-        run.st.lock().unwrap().lead.session = None;
+        run.st.lock().unwrap().lead.closed();
         self.close_session(run, owner, Some(conn), "负责人的会话已结束，撤回这个请求").await;
         self.lead_off_turn(run);
         run.lead_nudge.notify_one();
@@ -363,7 +363,7 @@ impl App {
         ctl: &mut Control,
         ctx: &Ctx<'_>,
     ) -> Result<Option<String>> {
-        run.st.lock().unwrap().lead.idle_since = now_ms();
+        run.st.lock().unwrap().lead.used_now();
         // A chat that has just opened or answered is the one used last: one beyond the limit closes.
         if run.kind == RunKind::Chat {
             self.trim_chats(run);

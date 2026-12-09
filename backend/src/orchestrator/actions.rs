@@ -722,7 +722,7 @@ fn facts_in(run: &Run, st: &RunState, delivered: bool) -> OpFacts {
         live: true,
         delivered,
         never_started: false,
-        lead_busy: st.lead.in_turn,
+        lead_busy: st.lead.in_turn(),
         asking: !st.pending.is_empty(),
         paused: st.paused(),
     }

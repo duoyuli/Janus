@@ -110,8 +110,8 @@ impl App {
         if let Some(run) = self.run(run_id) {
             let mut st = run.st.lock().unwrap();
             // One closing to free its place opens anew once it has gone (`resume_run`).
-            if !st.lead.parked {
-                st.lead.idle_since = now_ms();
+            if !st.lead.parking() {
+                st.lead.used_now();
                 return Ok(());
             }
         }

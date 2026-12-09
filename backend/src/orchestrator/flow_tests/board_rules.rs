@@ -150,7 +150,7 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     let r = h.app.run(&run).unwrap();
     let ready = || {
         let st = r.st.lock().unwrap();
-        st.steerable.contains(&SessionKey::Lead) && st.lead.session.is_some()
+        st.steerable.contains(&SessionKey::Lead) && st.lead.sid().is_some()
     };
     for _ in 0..100 {
         if ready() {

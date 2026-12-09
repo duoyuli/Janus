@@ -235,7 +235,7 @@ impl App {
                 let outcome = match (&st.lead.phase, finished) {
                     (LeadPhase::Failed(err), true) => Outcome::LeadFailed(err.clone()),
                     (LeadPhase::Ready(_), true) => Outcome::Deliver,
-                    (LeadPhase::Delivered(_), true) if !st.lead.in_turn => Outcome::Settled,
+                    (LeadPhase::Delivered(_), true) if !st.lead.in_turn() => Outcome::Settled,
                     _ if !active && starts.is_empty() && st.paused() => Outcome::Paused,
                     _ => Outcome::Running,
                 };

@@ -968,3 +968,27 @@ fn a_reloaded_goal_is_followed_as_it_last_stood() {
     assert!(!super::lead::goal_was_active(&[active, delivered]), "delivered since");
     assert!(!super::lead::goal_was_active(&[]), "never said");
 }
+
+/// The lead's session is closed, open (in a turn or idle since it was last used) or parking, one
+/// at a time: a parked session stays parked once it closes, and only an idle one may close.
+#[test]
+fn the_leads_session_is_in_one_state() {
+    let mut lead = LeadState::default();
+    assert!(lead.sid().is_none() && !lead.in_turn() && lead.idle_since().is_none());
+    lead.set_in_turn(true);
+    assert!(!lead.in_turn(), "no turn without a session");
+    lead.opened("s1");
+    assert_eq!(lead.sid(), Some("s1"));
+    assert!(lead.idle_since().is_some(), "waits for its first prompt");
+    lead.set_in_turn(true);
+    assert!(lead.in_turn() && lead.idle_since().is_none(), "at work it is not idle");
+    lead.set_in_turn(false);
+    lead.park();
+    assert!(lead.parking() && lead.sid().is_none() && lead.idle_since().is_none());
+    lead.closed();
+    assert!(lead.parking(), "parked until the run leaves memory");
+    let mut ended = LeadState::default();
+    ended.opened("s2");
+    ended.closed();
+    assert!(ended.sid().is_none() && !ended.parking());
+}

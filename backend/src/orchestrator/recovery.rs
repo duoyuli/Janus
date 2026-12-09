@@ -22,7 +22,9 @@ impl App {
         // memory, then open it anew, so nothing sent now goes to the closing session.
         for _ in 0..600 {
             match self.run(run_id) {
-                Some(run) if run.st.lock().unwrap().lead.parked => tokio::time::sleep(Duration::from_millis(50)).await,
+                Some(run) if run.st.lock().unwrap().lead.parking() => {
+                    tokio::time::sleep(Duration::from_millis(50)).await
+                }
                 _ => break,
             }
         }

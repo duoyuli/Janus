@@ -229,7 +229,7 @@ impl App {
     pub(super) fn lead_off_turn(&self, run: &Run) {
         let off_duty = {
             let mut st = run.st.lock().unwrap();
-            st.lead.in_turn = false;
+            st.lead.set_in_turn(false);
             !st.lead.on_duty()
         };
         if run.kind == RunKind::Goal {
@@ -274,7 +274,7 @@ impl App {
                 let st = run.st.lock().unwrap();
                 // A session that ended after its goal ends the pushes; before the goal ends the
                 // session may not be open yet.
-                if st.cancelled() || (st.lead.phase.ended() && st.lead.session.is_none()) {
+                if st.cancelled() || (st.lead.phase.ended() && st.lead.sid().is_none()) {
                     return;
                 }
             }
@@ -297,7 +297,7 @@ impl App {
             if st.lead.waiting || !st.lead.on_duty() || !st.steerable.contains(&SessionKey::Lead) {
                 return;
             }
-            (st.live.get(&SessionKey::Lead).cloned(), st.lead.cursor, st.lead.session.clone())
+            (st.live.get(&SessionKey::Lead).cloned(), st.lead.cursor, st.lead.sid().map(str::to_owned))
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
         let Some(events) = crate::config::logged(self.db.events(&run.id, cursor), "reading the board to push") else {
@@ -447,7 +447,7 @@ impl App {
             );
             {
                 let mut st = run.st.lock().unwrap();
-                st.lead.session = Some(sid.clone());
+                st.lead.opened(&sid);
                 // The agent keeps its goal with the session (Claude Code restores it from the
                 // transcript): follow it as before when it was active when Janus stopped.
                 if loaded {

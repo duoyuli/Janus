@@ -445,7 +445,7 @@ impl App {
             .iter()
             .filter(|r| {
                 let st = r.st.lock().unwrap();
-                st.lead.in_turn
+                st.lead.in_turn()
                     || st.tasks.iter().any(|t| t.status() == TaskStatus::Running)
                     || (!r.kind.single_session() && matches!(st.status, RunStatus::Planning | RunStatus::Running))
             })
