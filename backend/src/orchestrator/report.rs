@@ -13,11 +13,17 @@ impl App {
     /// narrated the work, without the marker a lead that confirmed its goal to Janus starts with.
     /// The whole turn's text only when no reply was recorded.
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
+    /// A confirmation with nothing after the marker points back at the reply before Janus's ask,
+    /// which was the report.
     pub(super) fn lead_report(&self, run: &Run, text: &str) -> String {
-        crate::config::logged(self.db.events(&run.id, 0), "reading the lead's last reply")
-            .and_then(|events| last_reply(&events))
-            .map(|t| crate::goal_settle::confirmed(&t).filter(|s| !s.is_empty()).unwrap_or(t))
-            .unwrap_or_else(|| text.to_string())
+        let events = crate::config::logged(self.db.events(&run.id, 0), "reading the lead's last reply");
+        let mut replies = events.as_deref().map(replies_from_last).unwrap_or_default().into_iter();
+        let Some(last) = replies.next() else { return text.to_string() };
+        match crate::goal_settle::confirmed(&last) {
+            Some(rest) if !rest.is_empty() => rest,
+            Some(_) => replies.next().unwrap_or(last),
+            None => last,
+        }
     }
 }
 
@@ -84,10 +90,9 @@ pub(super) fn take_section(text: &str, names: &[&str]) -> (String, Vec<String>) 
     (rest.trim().to_string(), items)
 }
 
-/// The lead's last reply: its trailing run of `agent.message` pieces (nothing else of the lead's
-/// between them), joined back together.
-pub(super) fn last_reply(events: &[Event]) -> Option<String> {
-    // The lead's own steps, and what reached it (a prompt from Janus, a message): each ends a reply.
+/// The lead's replies, newest first: each run of its messages that nothing else of its session
+/// (a tool call, a prompt from Janus, a message) interrupts.
+pub(super) fn replies_from_last(events: &[Event]) -> Vec<String> {
     let lead = |e: &&Event| {
         e.in_lead_session()
             && !matches!(
@@ -95,21 +100,21 @@ pub(super) fn last_reply(events: &[Event]) -> Option<String> {
                 EventKind::AgentStatus | EventKind::SessionUsage | EventKind::AgentThought | EventKind::MessageRouted
             )
     };
-    let mine: Vec<&Event> = events.iter().filter(lead).collect();
-    let tail: Vec<&str> = mine
-        .iter()
-        .rev()
-        .skip_while(|e| e.kind() != EventKind::AgentMessage)
-        .take_while(|e| e.kind() == EventKind::AgentMessage)
-        .filter_map(|e| e.data.as_ref()?["text"].as_str())
-        .collect();
-    (!tail.is_empty()).then(|| tail.into_iter().rev().collect::<String>().trim().to_string())
-}
-
-/// The lead's last message, kept whole: the app folds a long one, and the conclusion the person
-/// reads first is its own section (`LeadReport`).
-pub(super) fn lead_summary(text: &str) -> String {
-    text.trim().to_string()
+    let mut replies = vec![];
+    let mut part: Vec<&str> = vec![];
+    for e in events.iter().filter(lead).rev() {
+        match e.kind() {
+            EventKind::AgentMessage => part.extend(e.data.as_ref().and_then(|d| d["text"].as_str())),
+            _ if !part.is_empty() => {
+                replies.push(part.drain(..).rev().collect::<String>().trim().to_string());
+            }
+            _ => {}
+        }
+    }
+    if !part.is_empty() {
+        replies.push(part.into_iter().rev().collect::<String>().trim().to_string());
+    }
+    replies
 }
 
 /// The last delivery in the event log as one text (`delivery_text`).
@@ -162,6 +167,6 @@ impl LeadReport {
         let (rest, headline) = take_section(text, &names(&HEADLINE_HEADING));
         let (rest, decisions) = take_section(&rest, &names(&DECISIONS_HEADING));
         let (rest, brief) = take_section(&rest, &names(&BRIEF_HEADING));
-        LeadReport { summary: lead_summary(&rest), headline: headline.join("\n"), decisions, brief }
+        LeadReport { summary: rest.trim().to_string(), headline: headline.join("\n"), decisions, brief }
     }
 }

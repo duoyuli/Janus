@@ -620,3 +620,23 @@ async fn a_lead_silent_in_a_round_after_delivery_is_reported() {
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A lead whose last reply already was its report confirms with the marker alone: the delivery
+/// keeps that report, not the bare marker (TA-05).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bare_confirmation_keeps_the_report_before_it() {
+    let h = harness_with("goalsettle-bare", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.goal_settle = Duration::from_secs(1)
+    });
+    std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
+    std::fs::write(h.dir.join("fake/goal-check-bare"), "").unwrap();
+    std::fs::write(h.dir.join("fake/lead-go"), "## 结论\n目标已完成，报告在这里").unwrap();
+    let run =
+        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_delivered(&h.app, &run).await;
+    let evs = events(&h.app, &run);
+    let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
+    assert_eq!(d["headline"], "目标已完成，报告在这里", "{d}");
+    assert!(!d.to_string().contains("GOAL_DONE"), "{d}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

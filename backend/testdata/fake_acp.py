@@ -27,7 +27,7 @@ hands in and returns a prompt response claiming 1500 tokens, which must not coun
 mid-turn without answering, as an agent that dies.
 session/set_mode is logged ("mode <id>"), and the resource links of each prompt ("links <name>…").
 With a `goal-sticky` file the lead reports its /goal active and never clears it; Janus's ask whether
-it is done is answered "GOAL_DONE" with the lead-go text, and `_session/goal` clear is logged ("goal clear").
+it is done is answered "GOAL_DONE" with the lead-go text (the marker alone with a `goal-check-bare` file), and `_session/goal` clear is logged ("goal clear").
 As a goal-mode lead it logs whether its brief arrived in the system layer (`_meta.systemPrompt.append`,
 as Janus gives Claude Code: "brief ok", "brief ok resumed"), then works on "/goal …" until FAKE_DIR/lead-go
 exists and ends with the text of that file. A lead whose session was loaded after a restart gets Janus's resume
@@ -598,7 +598,9 @@ def prompt(msg):
     if text.startswith(("[Janus] 你的这一轮已经结束", "[Janus] Your turn has ended")):
         # Janus asks whether a goal that never settled is done.
         log("goal check")
-        say(sid, "GOAL_DONE\n" + open(os.path.join(DIR, "lead-go")).read())
+        # With `goal-check-bare` its last reply already was the report: it confirms with the marker alone.
+        bare = os.path.exists(os.path.join(DIR, "goal-check-bare"))
+        say(sid, "GOAL_DONE" if bare else "GOAL_DONE\n" + open(os.path.join(DIR, "lead-go")).read())
         return {"stopReason": "end_turn"}
     if os.path.exists(os.path.join(DIR, "lead-dies")) and (text.startswith("/goal ") or text.startswith("[Janus] ")):
         # A lead whose agent dies whenever it starts on its goal.

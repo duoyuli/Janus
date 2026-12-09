@@ -24,10 +24,10 @@ pub fn ask(lang: crate::lang::Lang) -> String {
     crate::lang::tr!(
         lang,
         "[Janus] 你的这一轮已经结束，但目标仍然标记为进行中，会话也已经安静了一段时间。\n\
-         如果目标已经全部完成并且你核对过结果，请在回复的第一行只写 {DONE}，然后给出最终总结（它会作为这个任务的交付摘要）。\n\
+         如果目标已经全部完成并且你核对过结果：上一条回复已经是交付报告时，只回复 {DONE}；否则第一行只写 {DONE}，接着按负责人说明里交付的格式写最终回复（它就是交付报告）。\n\
          如果还没有完成，说明还差什么，然后继续推进。",
         "[Janus] Your turn has ended, but the goal is still marked active and the session has been quiet for a while.\n\
-         If the goal is fully done and you have checked the result, write only {DONE} on the first line of your reply, then your final summary (it becomes the run's delivery summary).\n\
+         If the goal is fully done and you have checked the result: when your last reply already is the delivery report, reply with {DONE} alone; otherwise write only {DONE} on the first line, then your final reply in the delivery format of your brief (it becomes the delivery report).\n\
          If it is not done yet, say what is missing, then carry on."
     )
 }

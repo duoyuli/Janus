@@ -301,10 +301,17 @@ fn the_lead_summary_joins_the_last_reply_back_together() {
     let mut asked = evs.clone();
     asked.push(Event { actor: "janus".into(), to: Some("lead".into()), ..e(6, "session.prompt", "[Janus] …") });
     asked.push(e(7, "agent.message", "GOAL_DONE\n好了"));
-    assert_eq!(last_reply(&asked).as_deref(), Some("GOAL_DONE\n好了"));
-    assert_eq!(last_reply(&evs).as_deref(), Some("已完成：\n```console\n$ python3 -m unittest\nOK\n```"));
-    assert!(last_reply(&evs[..2]).is_some_and(|t| t == "先看看代码。"));
-    assert!(last_reply(&[]).is_none());
+    assert_eq!(replies_from_last(&asked).first().map(String::as_str), Some("GOAL_DONE\n好了"));
+    assert_eq!(
+        replies_from_last(&evs).first().map(String::as_str),
+        Some("已完成：\n```console\n$ python3 -m unittest\nOK\n```")
+    );
+    assert!(replies_from_last(&evs[..2]).first().is_some_and(|t| t == "先看看代码。"));
+    assert!(replies_from_last(&[]).is_empty());
+    // Newest first: a bare confirmation points back at the report before Janus's ask (TA-05).
+    let all = replies_from_last(&asked);
+    assert_eq!(all.len(), 3);
+    assert_eq!((all[0].as_str(), all[2].as_str()), ("GOAL_DONE\n好了", "先看看代码。"));
 }
 
 /// Both official adapters report /goal under `_meta.jetbrains.air`.
