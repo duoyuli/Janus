@@ -4,6 +4,126 @@ import Foundation
 /// the pages only say what to do and show what came back.
 // @project-doc docs/domains/20261116-resource_library.md#sources
 extension AppStore {
+    var libraryItems: [JSON] { library?["items"].array ?? [] }
+    var librarySources: [JSON] { library?["sources"].array ?? [] }
+
+    func loadLibrary() async {
+        if let l = try? await api.get("/api/library") { library = l }
+        else if library == nil { library = ["items": [], "sources": []] }
+        picks = (try? await api.get("/api/library/picks")) ?? picks
+    }
+
+    /// One request of the library's, then the library read again; a refusal shows as a toast. The
+    /// server's answer, or nil when it refused.
+    @discardableResult
+    private func libraryDo(_ request: () async throws -> JSON) async -> JSON? {
+        do {
+            let r = try await request()
+            await loadLibrary()
+            return r
+        } catch {
+            fail(error)
+            return nil
+        }
+    }
+
+    /// Prepares a server again: a command started once in its sandbox, a URL reached; its tools counted.
+    func warmMcp(_ id: String) async {
+        do { _ = try await api.post("/api/library/mcp/\(API.q(id))/warm") } catch { fail(error) }
+        await loadLibrary()
+    }
+
+    /// Sources whose remote moved on since the last fetch (the server checks every few hours).
+    var sourceUpdates: [JSON] { librarySources.filter { $0["updateAvailable"].truthy } }
+
+    /// Whether the MCP router gives agents `run_code` (code mode); on unless turned off.
+    var codeMode: Bool { library?["mcpRouter"]["code"].bool ?? true }
+
+    /// Turn code mode on or off for the sessions that start from now on.
+    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
+    func setCodeMode(_ on: Bool) async {
+        await saveLibrarySetting("/api/library/router", ["code": JSON(on)]) { r in self.library?["mcpRouter"] = ["code": r["code"]] }
+    }
+
+    /// Whether a GitHub source with new commits is updated on its own; on unless turned off.
+    var autoUpdateSources: Bool { library?["autoUpdate"].bool ?? true }
+
+    /// Turn auto-update on or off; turned on, the server updates the sources already waiting.
+    // @project-doc docs/domains/20261116-resource_library.md#sources
+    func setAutoUpdateSources(_ on: Bool) async {
+        await saveLibrarySetting("/api/library/settings", ["autoUpdate": JSON(on)]) { r in self.library?["autoUpdate"] = r["autoUpdate"] }
+    }
+
+    /// Save one of the library's settings and keep what the server answered.
+    private func saveLibrarySetting(_ path: String, _ body: JSON, keep: (JSON) -> Void) async {
+        do { keep(try await api.put(path, body)) } catch { fail(error) }
+    }
+
+    /// Ask every remote now, instead of waiting for the server's next round.
+    func checkSources() async {
+        // With auto-update on, the check fetches what moved on: as long as a few clones.
+        if let r = await libraryDo({ try await api.post("/api/library/sources/check", timeout: 600) }) { show(r["text"].str) }
+    }
+
+    /// Fetch the given sources again (all with updates when nil); items imported from them follow.
+    /// Each source's answer says what changed (`text`); they show one after another.
+    func updateSources(_ ids: [String]? = nil) async {
+        let ids = ids ?? sourceUpdates.map { $0["id"].str }
+        guard !ids.isEmpty else { return }
+        updatingSources.formUnion(ids)
+        var said: [String] = []
+        for id in ids {
+            do {
+                let r = try await api.post("/api/library/sources/\(API.q(id))/update", timeout: 240)
+                said.append(r["text"].str)
+            } catch { said.append(L.text("更新失败：\(Problem.of(error).line)")) }
+            updatingSources.remove(id)
+        }
+        await loadLibrary()
+        show(said.joined(separator: "\n"))
+    }
+
+    /// An MCP server open in the library's editor: what the editor starts from, the server as the
+    /// library lists it (nil for a new one), whether it opens on the form or the JSON, and what to
+    /// fill in (a pick from the catalog that needs a key).
+    struct McpEditing: Identifiable {
+        /// The server the editor opens on, as the service wrote it out.
+        let edit: McpEdit
+        let item: JSON?
+        var json = false
+        var note = ""
+        var id: String { edit.draft.id }
+    }
+
+    /// Opens the MCP editor on a new server, or on a saved one read whole first, values included.
+    func editMcp(_ item: JSON?, json: Bool = false) async {
+        do {
+            guard let item else {
+                editingMcp = McpEditing(edit: try await mcpEdit(McpDraft()), item: nil, json: json)
+                return
+            }
+            let start = try await api.get("/api/library/mcp/\(API.q(item["id"].str))/draft")
+            editingMcp = McpEditing(edit: McpEdit(start), item: item, json: json)
+        } catch { fail(error) }
+    }
+
+    /// Adds a pick (`kind`: skill or mcp): the service imports or adds it, or hands back the editor
+    /// for a server that needs a key.
+    func addPick(_ kind: String, _ id: String) async {
+        do {
+            let r = try await api.post("/api/library/picks/add", ["kind": JSON(kind), "id": JSON(id)], timeout: 240)
+            if r["editor"].exists {
+                editingMcp = McpEditing(edit: McpEdit(r["editor"]), item: nil, note: r["editor"]["note"].str)
+                return
+            }
+            await loadLibrary()
+            show(r["message"].str)
+        } catch {
+            await loadLibrary()
+            fail(error)
+        }
+    }
+
     /// A skill read whole, for its editor.
     func librarySkill(_ id: String) async throws -> JSON {
         try await api.get("/api/library/items/\(API.q(id))")
@@ -11,18 +131,11 @@ extension AppStore {
 
     /// Copy a folder skill again; the server says whether it changed.
     func refreshLibraryItem(_ id: String) async {
-        do {
-            let r = try await api.post("/api/library/items/\(API.q(id))/refresh")
-            await loadLibrary()
-            show(r["text"].str)
-        } catch { fail(error) }
+        if let r = await libraryDo({ try await api.post("/api/library/items/\(API.q(id))/refresh") }) { show(r["text"].str) }
     }
 
     func deleteLibraryItem(_ id: String) async {
-        do {
-            try await api.delete("/api/library/items/\(API.q(id))")
-            await loadLibrary()
-        } catch { fail(error) }
+        await libraryDo { try await api.delete("/api/library/items/\(API.q(id))"); return [:] }
     }
 
     /// The skills a folder on this Mac holds, and which of them are imported already.
@@ -52,10 +165,7 @@ extension AppStore {
     }
 
     func deleteLibrarySource(_ id: String) async {
-        do {
-            try await api.delete("/api/library/sources/\(API.q(id))")
-            await loadLibrary()
-        } catch { fail(error) }
+        await libraryDo { try await api.delete("/api/library/sources/\(API.q(id))"); return [:] }
     }
 
     /// Save a skill from its editor (`id` empty: a new one): the skill saved.

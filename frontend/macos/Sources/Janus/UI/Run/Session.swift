@@ -83,7 +83,7 @@ struct SessionInfo {
         git = j["git"].string
         notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Conversation.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
         pending = j["pending"].array.map { Conversation.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str,
-                                                       tone: Tone(rawValue: $0["tone"].str) ?? .gray) }
+                                                       tone: $0.tone()) }
         requests = j["requests"].array.map { (key: $0["key"].str, row: $0["row"].int) }
         retract = Conversation.Retract(j["retract"])
         mode = Conversation.Mode(j["mode"])

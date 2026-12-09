@@ -37,8 +37,6 @@ struct Delivery {
     var mergeNote: String { d["merge"]["note"].str }
     /// The files this round changed.
     var changed: [String] { d["changed"].strings }
-    /// The files the lead changed itself this round: no subtask's acceptance covers them.
-    var leadEdits: [String] { d["leadEdits"].strings }
     /// What Janus found: unfinished tasks, independent verifications that did not confirm a task,
     /// library tools the lead called after delegating; each with the task it is about, if any.
     var risks: [(task: String?, text: String)] { d["risks"].array.map { ($0["task"].string, $0["text"].str) }.filter { !$0.text.isEmpty } }
@@ -91,7 +89,7 @@ struct ServedReview {
     init(_ j: JSON) {
         stage = ReviewStage(served: j["stage"].str, conflict: j["conflict"].bool ?? false)
         full = j["full"].bool ?? false
-        tone = Tone(rawValue: j["tone"].str) ?? .gray
+        tone = j.tone()
         mergeWaits = j["mergeWaits"].bool ?? false
         signals = j["signals"].array.map(ReviewSignal.init)
         requests = j["requests"].array.map { (seq: $0["seq"].int ?? 0, text: $0["text"].str) }

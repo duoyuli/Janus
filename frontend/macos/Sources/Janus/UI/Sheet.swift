@@ -215,12 +215,20 @@ struct MoreMenu<Items: View>: View {
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .hoverable(5)
+        .quietMenu(hover: 5)
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+extension View {
+    /// A `Menu` drawn as its label alone: no button chrome, no indicator, its own size, lit under
+    /// the pointer with corners of `hover`.
+    func quietMenu(hover: CGFloat) -> some View {
+        menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .hoverable(hover)
     }
 }

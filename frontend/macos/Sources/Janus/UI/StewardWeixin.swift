@@ -34,7 +34,7 @@ struct StewardWeixin: View {
     }
 
     /// The state's colour, as the server gives it.
-    private var dot: Tone { Tone(rawValue: w["tone"].str) ?? .gray }
+    private var dot: Tone { w.tone() }
 
     /// Not connected: what connecting means, then the button that says the person read it.
     private var off: some View {

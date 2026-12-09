@@ -48,7 +48,7 @@ struct StewardTeamsPage: View {
                             Text(verbatim: "\(r["team"].str) · \(r["via"].str) · \(r["at"].str)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 8)
-                        Pill(r["state"].str, Tone(rawValue: r["tone"].str) ?? .gray)
+                        Pill(r["state"].str, r.tone())
                     }
                     .contentShape(Rectangle())
                 }

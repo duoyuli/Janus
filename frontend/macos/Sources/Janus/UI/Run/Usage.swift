@@ -26,17 +26,9 @@ struct UsageSection: View {
             HStack(spacing: 8) {
                 Text(verbatim: u.words.sessions).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button { detail.toggle() } label: {
-                    HStack(spacing: 6) {
-                        DisclosureChevron(open: detail)
-                        Text(detail ? L.text("收起明细") : L.text("子任务与成员明细")).font(.callout)
-                    }
-                    .foregroundStyle(Color.accent)
-                    .padding(.vertical, 2).padding(.trailing, 6)
-                    .contentShape(Rectangle())
-                    .hoverable(6)
+                FoldButton(open: detail, accent: true) { detail.toggle() } label: {
+                    Text(detail ? L.text("收起明细") : L.text("子任务与成员明细")).font(.callout)
                 }
-                .buttonStyle(.plain)
                 .help(L.text("按子任务和成员拆开看用量"))
                 .accessibilityLabel(detail ? L.text("收起子任务与成员明细") : L.text("展开子任务与成员明细"))
             }

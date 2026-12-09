@@ -368,22 +368,15 @@ struct LibraryView: View {
         let footer = footer()
         return Card(padding: 0, spacing: 0) {
             HStack(spacing: 8) {
-                Button {
-                    groupsOpen[key] = !open
-                } label: {
-                    HStack(spacing: Self.headerGap) {
-                        DisclosureChevron(open: open)
-                        IconTile(symbol: icon, size: Self.tile)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        .padding(.leading, 2)
-                        Spacer(minLength: 8)
+                FoldButton(open: open, spacing: Self.headerGap, hoverable: false) { groupsOpen[key] = !open } label: {
+                    IconTile(symbol: icon, size: Self.tile)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                        Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    .contentShape(Rectangle())
+                    .padding(.leading, 2)
+                    Spacer(minLength: 8)
                 }
-                .buttonStyle(.plain)
                 .help(open ? L.text("收起") : L.text("展开"))
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
                 trailing()
@@ -673,7 +666,7 @@ struct WarmLine: View {
     let rewarm: () -> Void
 
     var body: some View {
-        let tone = Tone(rawValue: status["tone"].str) ?? .gray
+        let tone = status.tone()
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(status["text"].str).font(.caption).foregroundStyle(tone == .gray ? Color.secondary : tone.color).textSelection(.enabled)
             if status["rewarm"].truthy { Button(L.text("重新准备"), action: rewarm).buttonStyle(.link).font(.caption) }
@@ -691,14 +684,9 @@ struct McpToolList: View {
     var body: some View {
         if !tools.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
-                Button { open.toggle() } label: {
-                    HStack(spacing: 4) {
-                        DisclosureChevron(open: open)
-                        Text(title).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
+                FoldButton(open: open, spacing: 4, hoverable: false) { open.toggle() } label: {
+                    Text(title).font(.caption).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
                 if open {
                     ForEach(Array(tools.enumerated()), id: \.offset) { _, t in

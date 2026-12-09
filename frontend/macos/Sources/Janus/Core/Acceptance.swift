@@ -48,7 +48,7 @@ struct CheckView: Equatable {
 
 extension CheckView.Method {
     /// A method as `checkMethods` writes it once for every line it names.
-    init(_ j: JSON) { self.init(text: j["text"].str, tone: Tone(rawValue: j["tone"].str) ?? .gray, icon: j["icon"].str, help: j["help"].str) }
+    init(_ j: JSON) { self.init(text: j["text"].str, tone: j.tone(), icon: j["icon"].str, help: j["help"].str) }
 }
 
 /// A criterion with the check that answered it, as the server pairs them: every criterion has a
@@ -166,8 +166,6 @@ struct DeliveryAcceptance: Identifiable {
     let needsAttention: Bool
     let checks: [CheckView]
     let verifications: [VerificationRecord]
-    /// It changed files and no independent verification checks it.
-    let unverified: Bool
     let traceGaps: [String]
     let risks: [String]
     var id: String { task }
@@ -186,7 +184,6 @@ struct DeliveryAcceptance: Identifiable {
         needsAttention = j["needsAttention"].bool ?? false
         checks = CheckView.list(j["lines"], in: lines)
         verifications = j["verifications"].array.map { VerificationRecord($0, lines: lines) }
-        unverified = j["unverified"].truthy
         traceGaps = j["traceGaps"].strings
         risks = j["risks"].strings
     }

@@ -208,7 +208,7 @@ struct RoleEditor: View {
                             Menu {
                                 ForEach(store.roleGroups.filter { !$0.isEmpty }, id: \.self) { g in Button(g) { r["group"] = JSON(g) } }
                             } label: { Image(systemName: "chevron.down").foregroundStyle(.secondary) }
-                            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().hoverable(5)
+                            .quietMenu(hover: 5)
                             .disabled(store.roleGroups.allSatisfy(\.isEmpty))
                             .help(L.text("选一个已有的分组"))
                             .accessibilityLabel(L.text("选一个已有的分组"))
@@ -570,11 +570,7 @@ struct AdapterLine: View {
             .padding(.horizontal, 4).padding(.vertical, 2)
             .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .hoverable(4)
+        .quietMenu(hover: 4)
         .disabled(running)
         .help(L.text("切到装过的版本。同一类 Agent 共用这个组件，切换后从下个会话开始用。"))
         .accessibilityLabel(L.text("切回历史版本"))

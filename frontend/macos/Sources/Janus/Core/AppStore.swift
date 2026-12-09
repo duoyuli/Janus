@@ -123,6 +123,10 @@ final class AppStore {
     var adapters: JSON = .null
     /// The resource library (Settings › 资源库): `items` (skills and MCP servers) and `sources`.
     var library: JSON?
+    /// Sources being fetched, so every screen shows the same progress.
+    var updatingSources: Set<String> = []
+    /// The community's picks on the library's shelves, as the service lists them.
+    var picks: JSON = .null
     var screen: Screen?
     /// The run the window shows, if it shows one.
     var shownRun: String? {
@@ -209,7 +213,11 @@ final class AppStore {
 
     /// The background tasks in flight, by name, so a second start replaces the first: the global
     /// stream and the adapters' one wake (`wake`).
-    @ObservationIgnored private var polls: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var polls: [String: Task<Void, Never>] = [:]
+    /// Whether the lists changed since the last batch of news from the global stream, gathered
+    /// for one read a moment later.
+    @ObservationIgnored var listsChanged = false
+    @ObservationIgnored var batch: Task<Void, Never>?
 
     /// Do `work` once at `ms` (epoch milliseconds), replacing what was set for `key`; nil sets nothing.
     /// For what the server words until a moment passes, so one wake serves every row.
@@ -341,339 +349,14 @@ final class AppStore {
         roleStats = (try? await api.get("/api/stats/roles")) ?? .null
     }
 
-    // MARK: Resource library
-
-    var libraryItems: [JSON] { library?["items"].array ?? [] }
-    var librarySources: [JSON] { library?["sources"].array ?? [] }
-
-    func loadLibrary() async {
-        if let l = try? await api.get("/api/library") { library = l }
-        else if library == nil { library = ["items": [], "sources": []] }
-        picks = (try? await api.get("/api/library/picks")) ?? picks
-    }
-
-    /// Sources whose remote moved on since the last fetch (the server checks every few hours).
-    /// Prepares a server again: a command started once in its sandbox, a URL reached; its tools counted.
-    func warmMcp(_ id: String) async {
-        do { _ = try await api.post("/api/library/mcp/\(API.q(id))/warm") } catch { fail(error) }
-        await loadLibrary()
-    }
-
-    var sourceUpdates: [JSON] { librarySources.filter { $0["updateAvailable"].truthy } }
-
-    /// Whether the MCP router gives agents `run_code` (code mode); on unless turned off.
-    var codeMode: Bool { library?["mcpRouter"]["code"].bool ?? true }
-
-    /// Turn code mode on or off for the sessions that start from now on.
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-    func setCodeMode(_ on: Bool) async {
-        await saveLibrarySetting("/api/library/router", ["code": JSON(on)]) { r in self.library?["mcpRouter"] = ["code": r["code"]] }
-    }
-
-    /// Whether a GitHub source with new commits is updated on its own; on unless turned off.
-    var autoUpdateSources: Bool { library?["autoUpdate"].bool ?? true }
-
-    /// Turn auto-update on or off; turned on, the server updates the sources already waiting.
-    // @project-doc docs/domains/20261116-resource_library.md#sources
-    func setAutoUpdateSources(_ on: Bool) async {
-        await saveLibrarySetting("/api/library/settings", ["autoUpdate": JSON(on)]) { r in self.library?["autoUpdate"] = r["autoUpdate"] }
-    }
-
-    /// Save one of the library's settings and keep what the server answered.
-    private func saveLibrarySetting(_ path: String, _ body: JSON, keep: (JSON) -> Void) async {
-        do { keep(try await api.put(path, body)) } catch { fail(error) }
-    }
-
-    /// Sources being fetched, so every screen shows the same progress.
-    var updatingSources: Set<String> = []
-
-    /// Ask every remote now, instead of waiting for the server's next round.
-    func checkSources() async {
-        do {
-            // With auto-update on, the check fetches what moved on: as long as a few clones.
-            let r = try await api.post("/api/library/sources/check", timeout: 600)
-            await loadLibrary()
-            show(r["text"].str)
-        } catch { fail(error) }
-    }
-
-    /// Fetch the given sources again (all with updates when nil); items imported from them follow.
-    /// Each source's answer says what changed (`text`); they show one after another.
-    func updateSources(_ ids: [String]? = nil) async {
-        let ids = ids ?? sourceUpdates.map { $0["id"].str }
-        guard !ids.isEmpty else { return }
-        updatingSources.formUnion(ids)
-        var said: [String] = []
-        for id in ids {
-            do {
-                let r = try await api.post("/api/library/sources/\(API.q(id))/update", timeout: 240)
-                said.append(r["text"].str)
-            } catch { said.append(L.text("更新失败：\(Problem.of(error).line)")) }
-            updatingSources.remove(id)
-        }
-        await loadLibrary()
-        show(said.joined(separator: "\n"))
-    }
-
-    /// Whether the lists changed since the last batch of news from the global stream, gathered
-    /// for one read a moment later.
-    @ObservationIgnored private var listsChanged = false
-    @ObservationIgnored private var batch: Task<Void, Never>?
-
-    /// Follows every run through the server's global stream (`GET /api/stream`) instead of polling:
-    /// news of any run reads the inbox again (the server brings only that run up to date), and the
-    /// lists are read again when a run is created, changes status or a chat gets its title. When
-    /// the stream opens, lags or ends, everything is read once; then it reconnects. The inbox asks
-    /// again when the next entry put off comes back (`InboxModel.refresh`).
-    // @project-doc docs/architecture/20261031-frontend.md#server_sync
-    private func followEvents() {
-        polls["events"]?.cancel()
-        polls["events"] = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let stream = self?.api.streamAll() else { return }
-                do {
-                    for try await item in stream {
-                        guard let self else { return }
-                        switch item {
-                        case .named("ready", _):
-                            self.serviceLostAt = nil
-                            // What failed only because the service was gone is past.
-                            self.problems.filter { $0.title == Problem.unreachable("").title }.forEach { self.dismissProblem($0.id) }
-                            await self.sendLanguage()
-                            await self.loadTimeZone()
-                            await self.readAll()
-                        case .lagged: await self.readAll()
-                        case .named("run", let c):
-                            Updater.shared.runNews()
-                            self.note(lists: true)
-                            // A run a Loop dispatched changed: that Loop's counts and list did too.
-                            if let loop = c["loop"].string, !loop.isEmpty { await self.loadLoops() }
-                        case .named("loop", _): await self.loadLoops()
-                        // A workspace's team memory changed: read it again if its page has shown.
-                        case .named("memory", let c):
-                            if self.memories[c["workspace"].str] != nil { await self.loadMemories(c["workspace"].str) }
-                            for run in self.dreamChanges.keys { await self.loadDreamChanges(run) }
-                        // The library moved on by itself (a skill an agent saved, a server prepared,
-                        // the sources checked): read it again if it has shown.
-                        case .named("library", _):
-                            self.libraryChanges += 1
-                            if self.library != nil { await self.loadLibrary() }
-                        case .named("connection", let c): await self.connectionChanged(c["connection"].str)
-                        // A digital employee changed elsewhere (another client, the `janus` command).
-                        case .named("roles", _): await self.loadSetup()
-                        case .named("adapters", _): if self.adapters != .null { await self.loadAdapters(quiet: true) }
-                        // Another client put an inbox entry off, brought it back or ignored it.
-                        case .named("inbox", _): await self.inbox.refresh(self)
-                        case .named("devices", _): if self.lanAccess != nil { _ = await self.loadDevices() }
-                        case .named("steward", _): if self.steward != nil { await self.loadSteward() }
-                        case .named("timeZone", _): await self.timeZoneChanged()
-                        case .named("event", let n):
-                            Updater.shared.runNews()
-                            // A page an agent just published opens in the browser.
-                            if EventKind(wire: n["type"].str) == .artifactPublished, let version = n["version"].int {
-                                await self.openArtifact(run: n["run"].str, artifact: n["artifact"].str, version: version)
-                            }
-                            self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
-                        default: break
-                        }
-                    }
-                } catch {}
-                // The stream ended (the server restarted, or is gone for a moment): read once, retry.
-                if self?.serviceLostAt == nil { self?.serviceLostAt = Date() }
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
-                if Task.isCancelled { return }
-                await self?.readAll()
-            }
-        }
-    }
-
-    /// Whether an event changes what the lists show: a run they do not have yet, or a chat's first
-    /// message (its title), which goes again when the person takes it back. Status changes come as
-    /// their own notices.
-    static func listChanges(_ type: EventKind, run: String, store: AppStore) -> Bool {
-        if type == .runCreated { return true }
-        if type == .userMessage, let chat = store.chats.first(where: { $0["id"].str == run }) { return chat["goal"].str.isEmpty }
-        if type == .messageRetracted, let chat = store.chats.first(where: { $0["id"].str == run }) { return !chat["goal"].str.isEmpty }
-        return !store.attention.contains { $0["id"].str == run } && !store.chats.contains { $0["id"].str == run } && !store.runs.contains { $0["id"].str == run }
-            && !store.loops.contains { $0["run"].str == run }
-    }
-
-    /// Tell the service the language the app is used in (`PUT /api/language`): what it tells agents
-    /// in the runs created from now on is in this language. Sent whenever the stream opens (the
-    /// service may have restarted or be new) and when the person picks another language.
-    // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
-    func sendLanguage() async {
-        _ = try? await api.put("/api/language", ["language": .string(L.serverLanguage)])
-    }
-
-    /// The interface language changed: tell the server, and read again what it writes in that
-    /// language (the setup, the lists, the inbox, the Loops and the team memory shown).
-    /// A language chosen where it is offered outside Settings (the guide's switch).
-    func chooseLanguage(_ language: AppLanguage) async {
-        LanguageSettings.shared.selection = language
-        await languageChanged()
-    }
-
-    func languageChanged() async {
-        await sendLanguage()
-        await loadSetup()
-        await readAll()
-        for ws in memories.keys { await loadMemories(ws) }
-        for run in dreamChanges.keys { await loadDreamChanges(run) }
-    }
-
-    /// Read the time zone Janus keeps time in and make it the app's own (`NSTimeZone.default`), so
-    /// the dates the app writes itself are in that zone too, like the ones the server writes.
-    /// `DateFormatter` and `Calendar.current` follow it; `TimeZone.current` and `Date.FormatStyle`
-    /// stay on the system's, so the app reads `NSTimeZone.default` instead of them.
-    // @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
-    func loadTimeZone() async {
-        guard let j = try? await api.get("/api/time-zone") else { return }
-        timeZone = j
-        if let zone = TimeZone(identifier: j["using"].str) { NSTimeZone.default = zone }
-    }
-
-    /// Choose the zone (`""` follows the system). Whether the server took it; the stream's
-    /// `timeZone` notice then reads everything again in it.
-    @discardableResult
-    func setTimeZone(_ zone: String) async -> Bool {
-        do {
-            _ = try await api.put("/api/time-zone", ["zone": .string(zone)])
-            return true
-        } catch {
-            fail(error, context: L.text("改时区失败"))
-            return false
-        }
-    }
-
-    /// The zone changed (here or from another client): read again what has times in it.
-    private func timeZoneChanged() async {
-        await loadTimeZone()
-        await readAll()
-        for ws in memories.keys { await loadMemories(ws) }
-    }
-
-    private func readAll() async {
-        await loadLoops()
-        await loadRuns()
-        await inbox.refresh(self)
-        if steward != nil { await loadSteward() }
-        // An `adapters` notice sent while the stream was away is gone: what the settings page
-        // shows is read again, or a version installed just after a restart stays unseen.
-        if adapters != .null { await loadAdapters(quiet: true) }
-    }
-
-    private func note(lists: Bool) {
-        listsChanged = listsChanged || lists
-        guard batch == nil else { return }
-        batch = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            guard let self else { return }
-            let lists = self.listsChanged
-            self.listsChanged = false
-            self.batch = nil
-            if lists { await self.loadRuns() }
-            await self.inbox.refresh(self)
-        }
-    }
-
-    // MARK: Navigation
+    // MARK: Navigation state
 
     /// Where the person came from and went back from, for 返回 and 前进 (⌘[ and ⌘], and the arrows in
     /// the toolbar): every way of going to a page (the sidebar, a row, the inbox, a notification)
     /// is one step, the same way back.
     // @project-doc docs/architecture/20261206-macos_ui_conventions.md#navigation
-    private(set) var backStack: [Screen] = []
-    private(set) var forwardStack: [Screen] = []
-    /// Steps kept each way: enough for a session, never a growing list.
-    static let historyLimit = 50
-
-    func open(_ s: Screen) {
-        // Settings float over the window: going to a page shows it, so they close.
-        showingSettings = false
-        if let from = screen, from != s {
-            backStack.append(from)
-            if backStack.count > Self.historyLimit { backStack.removeFirst() }
-            forwardStack.removeAll()
-        }
-        present(s)
-    }
-
-    /// Whether 返回 first steps out of the open run's inner page: a task's or an agent's page, or a
-    /// collaborator's session in the group's place.
-    private var runStepsBack: Bool {
-        guard case .run = screen, let r = run, !r.isChat, !r.isLoop else { return false }
-        return r.page.isDetail || r.focus != nil
-    }
-
-    var canGoBack: Bool { runStepsBack || !backStack.isEmpty }
-
-    /// 返回 (⌘[ and the toolbar's arrow): out of the run's inner page, otherwise to the page before.
-    func back() {
-        if runStepsBack, let r = run {
-            if r.focus != nil && !r.page.isDetail { r.focus = nil } else { r.show(.board) }
-            return
-        }
-        goBack()
-    }
-
-    /// One step back through the pages; nothing when there is nowhere to go back to.
-    func goBack() {
-        guard let to = backStack.popLast() else { return }
-        if let from = screen { forwardStack.append(from) }
-        present(to)
-    }
-
-    func goForward() {
-        guard let to = forwardStack.popLast() else { return }
-        if let from = screen { backStack.append(from) }
-        present(to)
-    }
-
-    /// A page that is gone (a deleted run, chat or workspace) leaves the history both ways; shown
-    /// now, the window goes back a step, or to the workspace's page (the inbox without one).
-    func leave(_ s: Screen) {
-        // Two steps to the same page in a row are one.
-        let squeeze = { (xs: [Screen]) in xs.filter { $0 != s }.reduce(into: [Screen]()) { acc, x in if acc.last != x { acc.append(x) } } }
-        backStack = squeeze(backStack)
-        forwardStack = squeeze(forwardStack)
-        // A step to the page already shown goes nowhere.
-        if backStack.last == screen { backStack.removeLast() }
-        if forwardStack.last == screen { forwardStack.removeLast() }
-        guard screen == s else { return }
-        if let to = backStack.popLast() { present(to) }
-        else if let ws = currentWorkspace { present(.home(ws.id)) }
-        else { present(.inbox) }
-    }
-
-    /// Shows a page without touching the history.
-    private func present(_ s: Screen) {
-        if case .run(let id) = s {
-            Notifier.shared.withdraw(run: id)
-            // The sidebar follows: a run opened from the inbox, a notification or another
-            // workspace's page shows its own workspace's runs around it.
-            if let ws = runs.first(where: { $0["id"].str == id })?["config"]["workspace"]["id"].string, !ws.isEmpty, ws != currentWorkspaceId {
-                rememberWorkspace(ws)
-            }
-            if run?.id != id {
-                run?.close()
-                let m = RunModel(id: id, store: self)
-                run = m
-                Task { await m.read() }
-            } else if screen != s, let m = run {
-                // Coming back to the open run: read it again rather than trust a stream that may have stopped.
-                Task { await m.read() }
-            }
-        } else if case .home(let ws) = s {
-            rememberWorkspace(ws)
-        }
-        screen = s
-    }
-
-    var currentWorkspaceId: String {
-        get { UserDefaults.janus.string(forKey: "janus.ws") ?? "" }
-    }
-    func rememberWorkspace(_ id: String) { UserDefaults.janus.set(id, forKey: "janus.ws") }
+    var backStack: [Screen] = []
+    var forwardStack: [Screen] = []
 
     /// The settings panel's panes, in the sidebar's order: the app's (general, permissions,
     /// phone access), what chats and teams run on (the Agents, the digital workers, the resource
@@ -712,94 +395,36 @@ final class AppStore {
     /// (`POST /api/roles/draft`), for the end-to-end state.
     var roleEditorJudged: JSON?
 
-    func editAgent(_ request: AgentEditorRequest) {
-        agentEditorRequest = request
-        openSettings(.agents)
-    }
-
-    func openLibrary(_ kind: LibraryKind) {
-        libraryKind = kind
-        openSettings(.library)
-    }
-
-    /// An MCP server open in the library's editor: what the editor starts from, the server as the
-    /// library lists it (nil for a new one), whether it opens on the form or the JSON, and what to
-    /// fill in (a pick from the catalog that needs a key).
-    struct McpEditing: Identifiable {
-        /// The server the editor opens on, as the service wrote it out.
-        let edit: McpEdit
-        let item: JSON?
-        var json = false
-        var note = ""
-        var id: String { edit.draft.id }
-    }
-
     var editingMcp: McpEditing?
-
-    /// Opens the MCP editor on a new server, or on a saved one read whole first, values included.
-    func editMcp(_ item: JSON?, json: Bool = false) async {
-        do {
-            guard let item else {
-                editingMcp = McpEditing(edit: try await mcpEdit(McpDraft()), item: nil, json: json)
-                return
-            }
-            let start = try await api.get("/api/library/mcp/\(API.q(item["id"].str))/draft")
-            editingMcp = McpEditing(edit: McpEdit(start), item: item, json: json)
-        } catch { fail(error) }
-    }
-
-    /// What the service makes of folder `path` for a workspace (`GET /api/inspect`); nil when it
-    /// cannot say.
-    func inspectFolder(_ path: String) async -> JSON? {
-        try? await api.get("/api/inspect?path=\(API.q(path))")
-    }
-
-    /// The community's picks on the library's shelves, as the service lists them.
-    var picks: JSON = .null
-
-    /// Adds a pick (`kind`: skill or mcp): the service imports or adds it, or hands back the editor
-    /// for a server that needs a key.
-    func addPick(_ kind: String, _ id: String) async {
-        do {
-            let r = try await api.post("/api/library/picks/add", ["kind": JSON(kind), "id": JSON(id)], timeout: 240)
-            if r["editor"].exists {
-                editingMcp = McpEditing(edit: McpEdit(r["editor"]), item: nil, note: r["editor"]["note"].str)
-                return
-            }
-            await loadLibrary()
-            show(r["message"].str)
-        } catch {
-            await loadLibrary()
-            fail(error)
-        }
-    }
 
     /// The settings page covers the main window; closing it shows the screen underneath again.
     var showingSettings = false
     /// A section of a pane to scroll to once it shows; the pane clears it after scrolling.
     var settingsSection: SettingsSection?
 
-    func openSettings(_ tab: SettingsTab) {
-        settingsTab = tab
-        showingSettings = true
+    /// Shows a page without touching the history.
+    func present(_ s: Screen) {
+        if case .run(let id) = s {
+            Notifier.shared.withdraw(run: id)
+            // The sidebar follows: a run opened from the inbox, a notification or another
+            // workspace's page shows its own workspace's runs around it.
+            if let ws = runs.first(where: { $0["id"].str == id })?["config"]["workspace"]["id"].string, !ws.isEmpty, ws != currentWorkspaceId {
+                rememberWorkspace(ws)
+            }
+            if run?.id != id {
+                run?.close()
+                let m = RunModel(id: id, store: self)
+                run = m
+                Task { await m.read() }
+            } else if screen != s, let m = run {
+                // Coming back to the open run: read it again rather than trust a stream that may have stopped.
+                Task { await m.read() }
+            }
+        } else if case .home(let ws) = s {
+            rememberWorkspace(ws)
+        }
+        screen = s
     }
-
-    /// Opens a role in the editor, over the settings pane it belongs to.
-    func editRole(_ role: JSON) {
-        openSettings(.workers)
-        editingRole = role
-    }
-
-    func closeRoleEditor() {
-        editingRole = nil
-    }
-
-    /// Opens a pane scrolled to one of its sections.
-    func openSettings(_ section: SettingsSection) {
-        settingsSection = section
-        openSettings(section.tab)
-    }
-    var currentWorkspace: Workspace? { workspace(currentWorkspaceId) ?? workspaces.first }
 
     // MARK: Lookups
 
@@ -818,12 +443,28 @@ final class AppStore {
     /// What a first task needs, in order, and what of it is done (`take` goes where each is done).
     var onboarding: [SetupProgress] { setupSteps.compactMap(SetupProgress.init) }
 
+    /// What the service makes of folder `path` for a workspace (`GET /api/inspect`); nil when it
+    /// cannot say.
+    func inspectFolder(_ path: String) async -> JSON? {
+        try? await api.get("/api/inspect?path=\(API.q(path))")
+    }
+
     // MARK: Setup objects
 
     static let roleColors = ["#c96442", "#7b6cc2", "#3f7d5b", "#b5852b", "#2f7f8c", "#b04d6d", "#5f6b7a", "#8a6a4f"]
 
     func newRole(connection: String = "") {
         editRole(["id": "", "name": JSON(L.text("新数字员工")), "desc": "", "group": "", "connection": JSON(connection.isEmpty ? okConnections.first?["id"].str ?? "" : connection), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.roleColors[roles.count % Self.roleColors.count]), "init": "", "prompt": "", "resources": []])
+    }
+
+    /// Opens a role in the editor, over the settings pane it belongs to.
+    func editRole(_ role: JSON) {
+        openSettings(.workers)
+        editingRole = role
+    }
+
+    func closeRoleEditor() {
+        editingRole = nil
     }
 
     /// The kinds of setup object `/api/setup/{kind}` saves and deletes.
@@ -896,26 +537,19 @@ final class AppStore {
         }
         let title = row?["title"].string ?? (run?.id == id ? run?.state.title ?? "" : "")
         guard confirmDeleteRun(title) else { return }
-        do {
-            try await api.delete("/api/runs/\(id)")
-        } catch {
-            fail(error, context: L.text("删除失败"))
-            return
-        }
-        if run?.id == id {
-            run?.close()
-            run = nil
-        }
-        await loadRuns()
-        await inbox.refresh(self)
-        leave(.run(id))
-        show(L.text("已删除任务"))
+        await removeRun(id, done: L.text("已删除任务"))
     }
 
     /// A chat goes with its directory; one still talking is stopped, there is nothing to stop first.
     private func deleteChat(_ row: JSON) async {
         let id = row["id"].str
         guard confirmDeleteChat(row["title"].str, role: row["config"]["team"][0]["name"].str, folder: row["folder"].string) else { return }
+        await removeRun(id, done: L.text("已删除对话"))
+    }
+
+    /// Delete run `id` on the server, then let it go everywhere: the open run closes, the lists and
+    /// the inbox are read again and the history forgets it; `done` says so.
+    private func removeRun(_ id: String, done: String) async {
         do {
             try await api.delete("/api/runs/\(id)")
         } catch {
@@ -929,7 +563,7 @@ final class AppStore {
         await loadRuns()
         await inbox.refresh(self)
         leave(.run(id))
-        show(L.text("已删除对话"))
+        show(done)
     }
 
     // MARK: Toast

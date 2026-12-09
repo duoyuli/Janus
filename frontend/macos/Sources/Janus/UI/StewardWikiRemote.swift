@@ -60,7 +60,7 @@ struct StewardWikiRemote: View {
 
     private func checkRow(_ c: JSON) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Circle().fill((Tone(rawValue: c["tone"].str) ?? .gray).color).frame(width: 7, height: 7).accessibilityHidden(true)
+            Circle().fill(c.tone().color).frame(width: 7, height: 7).accessibilityHidden(true)
             Text(c["line"].str)
             if !c["detail"].str.isEmpty {
                 Text(c["detail"].str).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -71,7 +71,7 @@ struct StewardWikiRemote: View {
     }
 
     private var connected: some View {
-        let tone = Tone(rawValue: remote["tone"].str) ?? .gray
+        let tone = remote.tone()
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Circle().fill(tone.color).frame(width: 7, height: 7).accessibilityHidden(true)

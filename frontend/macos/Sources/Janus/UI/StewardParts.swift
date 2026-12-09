@@ -295,7 +295,7 @@ struct StewardSourceCard: View {
 
     /// A connector's status in the server's colour; another source is red when it failed.
     private var statusTone: Tone {
-        Tone(rawValue: connector["status"]["tone"].str) ?? (failed ? .red : .gray)
+        connector["status"].tone(failed ? .red : .gray)
     }
 
     /// A source not read the last time (a folder, sessions or notifications: `problem`).

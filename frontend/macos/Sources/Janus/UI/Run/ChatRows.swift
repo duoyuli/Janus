@@ -34,22 +34,16 @@ struct TurnHead: View {
             Spacer(minLength: 0)
         }
         if let open {
-            Button(action: toggle) {
-                HStack(spacing: 6) {
-                    DisclosureChevron(open: open)
-                    if turn.running {
-                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                            Shimmer(text: summary(now: ctx.date.timeIntervalSince1970 * 1000))
-                        }
-                    } else {
-                        Text(verbatim: summary(now: 0)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            FoldButton(open: open, action: toggle) {
+                if turn.running {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Shimmer(text: summary(now: ctx.date.timeIntervalSince1970 * 1000))
                     }
-                    Spacer(minLength: 0)
+                } else {
+                    Text(verbatim: summary(now: 0)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .contentShape(Rectangle())
-                .hoverable(6)
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
             .accessibilityLabel(open ? L.text("收起这一轮的工作过程") : L.text("展开这一轮的工作过程"))
             .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
         }
@@ -215,16 +209,10 @@ struct ActivityRow: View {
         } else {
             let open = open ?? true
             VStack(alignment: .leading, spacing: ChatRhythm.line) {
-                Button(action: toggle) {
-                    HStack(spacing: 6) {
-                        DisclosureChevron(open: open)
-                        Text(verbatim: summary).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                    .hoverable(6)
+                FoldButton(open: open, action: toggle) {
+                    Text(verbatim: summary).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
                 if open {
                     VStack(alignment: .leading, spacing: ChatRhythm.line) { calls }
@@ -272,16 +260,10 @@ struct ThoughtLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button { withAnimation(Motion.quick(reduceMotion)) { open.toggle() } } label: {
-                HStack(spacing: 6) {
-                    DisclosureChevron(open: open)
-                    Text(verbatim: label).font(.callout).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-                .hoverable(6)
+            FoldButton(open: open) { withAnimation(Motion.quick(reduceMotion)) { open.toggle() } } label: {
+                Text(verbatim: label).font(.callout).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
             .help(open ? L.text("收起思考") : L.text("展开思考"))
             .accessibilityLabel(L.text("思考"))
             .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))

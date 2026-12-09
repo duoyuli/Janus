@@ -19,6 +19,33 @@ struct DisclosureChevron: View {
     }
 }
 
+/// A button that folds what follows it: the chevron, then `label`, on one row that is clickable as
+/// a whole. `accent` draws it like a link (the accent colour, a little room around it); a row that
+/// is `hoverable` lights up under the pointer. The help and what VoiceOver reads are the caller's.
+struct FoldButton<Label: View>: View {
+    let open: Bool
+    var spacing: CGFloat = 6
+    var accent = false
+    var hoverable = true
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        Button(action: action) {
+            if hoverable { row.contentShape(Rectangle()).hoverable(6) } else { row.contentShape(Rectangle()) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var row: some View {
+        let row = HStack(spacing: spacing) {
+            DisclosureChevron(open: open)
+            label()
+        }
+        if accent { row.foregroundStyle(Color.accent).padding(.vertical, 2).padding(.trailing, 6) } else { row }
+    }
+}
+
 /// Every `DisclosureGroup` in the app: the whole label row folds and unfolds, not only the
 /// system's small triangle, and it lights up under the pointer like other clickable rows.
 struct RowDisclosureStyle: DisclosureGroupStyle {

@@ -184,7 +184,7 @@ enum Conversation {
 
         init(_ j: JSON) {
             percent = j["percent"].int; meter = j["meter"].str; labels = j["labels"].str; help = j["help"].str
-            tone = Tone(rawValue: j["tone"].str) ?? .gray
+            tone = j.tone()
         }
     }
 
@@ -381,14 +381,14 @@ enum ServedLine {
         case "prompt": self = .prompt(label: j["label"].str, hint: j["hint"].str)
         case "bubbles": self = .bubbles(j["items"].array.map { Bubble(text: $0["text"].str, images: $0["images"].strings, via: $0["via"].str, insert: $0["insert"].bool ?? false) })
         case "result":
-            self = .result(title: j["title"].str, pills: j["pills"].array.map { ($0["text"].str, Tone(rawValue: $0["tone"].str) ?? .gray) },
+            self = .result(title: j["title"].str, pills: j["pills"].array.map { ($0["text"].str, $0.tone()) },
                            evidence: j["evidence"].string, risks: j["risks"].string)
         case "request": self = .request(key: j["key"].str, open: j["open"].bool ?? false, text: j["text"].str, tone: tone, docked: j["docked"].str)
         case "thought": self = .thought(label: j["label"].str)
         case "tool":
             self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
                               state: Tool.State(rawValue: j["state"].str) ?? .done,
-                              badge: j["badge"].isNull ? nil : (j["badge"]["text"].str, Tone(rawValue: j["badge"]["tone"].str) ?? .gray),
+                              badge: j["badge"].isNull ? nil : (j["badge"]["text"].str, j["badge"].tone()),
                               summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str, cut: j["cut"].strings,
                               icon: j["icon"].str, took: j["took"].str, about: j["about"].str,
                               open: j["open"].array.map { CallFile(path: $0["path"].str, name: $0["name"].str, line: $0["line"].int) },
@@ -496,7 +496,7 @@ struct ServedCard {
         key = j["key"].str
         seq = j["seq"].int ?? 0
         ts = j["ts"].double ?? 0
-        pill = (j["pill"]["text"].str, Tone(rawValue: j["pill"]["tone"].str) ?? .amber)
+        pill = (j["pill"]["text"].str, j["pill"].tone(.amber))
         agent = j["agent"].str
         title = j["title"].str
         text = j["text"].str
@@ -533,7 +533,7 @@ extension Conversation {
 
         init(_ j: JSON) {
             state = j["state"].str
-            tone = Tone(rawValue: j["tone"].str) ?? .gray
+            tone = j.tone()
             buttons = j["buttons"].array.compactMap { b in
                 Act(rawValue: b["act"].str).map { Button(act: $0, label: b["label"].str, primary: b["primary"].bool ?? false, danger: b["danger"].bool ?? false) }
             }

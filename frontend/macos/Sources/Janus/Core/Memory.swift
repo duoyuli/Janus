@@ -111,5 +111,5 @@ enum MemoryText {
     static func tone(_ m: JSON) -> Tone { Tone(rawValue: m["kindTone"].str) ?? .gray }
 
     /// The colour of what a consolidation did to note change `c`, as the server picks it (`tone`).
-    static func didTone(_ c: JSON) -> Tone { Tone(rawValue: c["tone"].str) ?? .blue }
+    static func didTone(_ c: JSON) -> Tone { c.tone(.blue) }
 }

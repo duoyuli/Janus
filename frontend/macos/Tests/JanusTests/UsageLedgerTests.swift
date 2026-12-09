@@ -25,6 +25,7 @@ let serverLedger: JSON = [
     "attempts": [["task": "T1", "n": 1, "actor": "researcher", "state": "succeeded", "startedMs": 1000, "endedMs": 59000, "durationMs": 58000],
                  ["task": "T2", "n": 1, "actor": "implementer", "state": "verificationFailed", "note": "没有测试", "startedMs": 2000]],
     "sessions": [["key": "s1", "actor": "researcher", "task": "T1", "attempt": 1, "tokens": ["total": 15400], "turns": 1, "context": ["used": 52000, "size": 200000, "reports": 2], "cost": [], "firstMs": 1000, "lastMs": 59000]],
+    "time": ["workMs": 58000, "verifyMs": 0, "reworkMs": 0, "spanMs": 58000],
     "reminders": [["kind": "oneTask", "task": "T1", "total": 16900, "share": 0.91], ["kind": "costUnknown"]],
     "words": ["hasUsage": true, "card": ["用量 16.9K tokens（部分上报）", "费用 0.25 USD", "耗时 59 秒（总时长）", "上下文 26%"],
               "voice": ["用量 16,900 tokens（部分上报）", "费用 0.25 USD", "耗时 59 秒（总时长）", "上下文 52,000 / 200,000（26%） · 峰值 61,000"],
@@ -33,16 +34,13 @@ let serverLedger: JSON = [
               "tasks": [["id": "T1", "text": "15,400 tokens（完整） · 58 秒", "help": "t"]], "members": []],
 ]
 
-/// The server's ledger reads into every range, with missing numbers kept missing.
+/// The server's ledger reads into the run's range, the collaborators' time and the words, with
+/// missing numbers kept missing.
 @Test func theServersLedgerReadsIntoEveryRange() {
     let l = UsageLedger.server(serverLedger)
-    #expect(l.run.tokens.total == 16900 && l.run.tokens.cachedRead == nil, "a count nobody reported stays unreported")
-    #expect(l.run.completeness == .partial && l.run.waitMs == 30000 && l.run.context.peak == 61000)
-    #expect(l.run.cost.lines == [UsageCostLine(currency: "USD", amount: 0.25, sessions: 1)])
-    #expect(l.lead.tokens.total == 1500 && l.collaborators.tokens.total == 15400)
-    #expect(l.task("T2")?.sessions == 0 && l.task("T2")?.tokens.total == nil)
-    #expect(l.attempts.map(\.state) == [.succeeded, .verificationFailed] && l.attempts[1].note == "没有测试" && l.attempts[1].durationMs == nil)
-    #expect(l.sessions.first?.context.used == 52000 && l.sessions.first?.context.size == 200000)
+    #expect(l.run.tokens.total == 16900 && l.run.durationMs == 59000)
+    #expect(UsageLedger.server(["run": ["tokens": [:]]]).run.tokens.total == nil, "a count nobody reported stays unreported")
+    #expect(l.time == UsageTime(workMs: 58000, verifyMs: 0, reworkMs: 0))
     #expect(l.words.hasUsage && l.words.elapsed == 2 && l.words.reminders?.contains("91%") == true)
     #expect(l.words.rows.first?.label == "Token" && l.words.tasks.first?.id == "T1" && l.words.sessions == "3 个会话")
 }

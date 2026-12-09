@@ -138,11 +138,7 @@ struct InboxView: View {
                 .contentShape(Rectangle())
         }
         // A plain menu: the glyph keeps its gray, as the ignore glyph beside it.
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .hoverable(5)
+        .quietMenu(hover: 5)
         .help(L.text("稍后：先放一放，到点再提醒。没人在等，推迟不会卡住任务"))
         .accessibilityLabel(L.text("稍后"))
     }

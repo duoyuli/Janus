@@ -11,18 +11,12 @@ struct PlanStrip: View {
         if !steps.isEmpty {
             let done = steps.filter { $0.status == .completed }.count
             VStack(alignment: .leading, spacing: 4) {
-                Button { open.toggle() } label: {
-                    HStack(spacing: 6) {
-                        DisclosureChevron(open: open)
-                        Text(L.text("计划")).font(.caption.weight(.semibold))
-                        Text(verbatim: "\(done)/\(steps.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        if !open, let now = steps.first(where: { $0.status == .inProgress }) { Text(now.content).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                    .hoverable(6)
+                FoldButton(open: open) { open.toggle() } label: {
+                    Text(L.text("计划")).font(.caption.weight(.semibold))
+                    Text(verbatim: "\(done)/\(steps.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    if !open, let now = steps.first(where: { $0.status == .inProgress }) { Text(now.content).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    Spacer()
                 }
-                .buttonStyle(.plain)
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
                 // A long plan scrolls in its place, below the conversation's share of the card.
                 if open {

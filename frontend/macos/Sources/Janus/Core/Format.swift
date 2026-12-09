@@ -24,8 +24,13 @@ extension NSRegularExpression {
 /// Display tones shared by pills, dots and event icons.
 enum Tone: String { case gray, blue, green, amber, red, violet }
 
+extension JSON {
+    /// The `tone` the server picked for this object, or `fallback` when it named none the app knows.
+    func tone(_ fallback: Tone = .gray) -> Tone { Tone(rawValue: self["tone"].str) ?? fallback }
+}
+
 /// A status as the server words it (`{text, tone}`, `backend/src/run_view/card.rs`, `Pill`).
-func servedPill(_ j: JSON) -> (String, Tone) { (j["text"].str, Tone(rawValue: j["tone"].str) ?? .gray) }
+func servedPill(_ j: JSON) -> (String, Tone) { (j["text"].str, j.tone()) }
 
 /// Labels and small formatting helpers.
 enum L {

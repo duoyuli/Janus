@@ -17,7 +17,6 @@ struct Role: Hashable, Identifiable {
     /// The agent connection it runs on; empty until one is bound.
     let connection: String
     let model: String
-    let effort: String
     /// The session controls it chose, by control id.
     let session: JSON
     /// Whether it may lead a workspace.
@@ -28,8 +27,6 @@ struct Role: Hashable, Identifiable {
     let avatar: String
     /// Whether it is one of Janus's default roles.
     let isDefault: Bool
-    /// The newer default text of the fields of a default role the person edited, by field.
-    let seedUpdates: [String: String]
     /// The record as the server sent it, the editor's starting draft.
     let json: JSON
     /// Why it cannot run now (no Agent, or its Agent not checked), as the server says; nil when it can.
@@ -44,14 +41,12 @@ struct Role: Hashable, Identifiable {
         prompt = j["prompt"].str
         connection = j["connection"].str
         model = j["model"].str
-        effort = j["effort"].str
         session = j["session"]
         lead = j["lead"].truthy
         color = j["color"].str
         initials = j["init"].str
         avatar = j["avatar"].str
         isDefault = !j["seed"].isNull
-        seedUpdates = j["seedUpdates"].object.mapValues(\.str)
     }
 
     /// What its tile shows without a picture, as the service writes it (`displayInit`).

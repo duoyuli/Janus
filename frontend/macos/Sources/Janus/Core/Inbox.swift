@@ -41,7 +41,7 @@ struct InboxEntry: Identifiable, Equatable {
         sub = j["sub"].str
         ts = j["ts"].double ?? 0
         canWait = j["canWait"].bool ?? false
-        tone = Tone(rawValue: j["tone"].str) ?? .amber
+        tone = j.tone(.amber)
         actions = j["actions"].array.map(QuickAction.init)
         kind = j["kind"].str
         label = j["label"].str
@@ -199,7 +199,7 @@ extension AppStore {
             let run = w["run"].str
             return WaitingRow(id: run, run: attention.first { $0["id"].str == run } ?? .null,
                               loop: w["loop"].string.flatMap { id in loops.first { $0["id"].str == id } },
-                              title: w["title"].str, label: w["label"].str, tone: Tone(rawValue: w["tone"].str) ?? .amber,
+                              title: w["title"].str, label: w["label"].str, tone: w.tone(.amber),
                               entries: w["entries"].strings.compactMap { k in inbox.open.first { $0.key == k } })
         }
     }

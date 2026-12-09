@@ -90,14 +90,12 @@ struct Question {
     let key: String
     let question: String
     let options: [String]
-    let blocking: Bool
     let seq: Int
     let from: String
     let answer: String?
 
     init(_ j: JSON) {
         key = j["key"].str; question = j["question"].str; options = j["options"].strings
-        blocking = j["blocking"].bool ?? false
         seq = j["seq"].int ?? 0
         from = j["from"].str
         answer = j["answer"].string
@@ -142,21 +140,16 @@ struct TaskState {
     var human: Bool { session?.human ?? false }
     /// The session's turn has ended and it waits for a message.
     var idle: Bool { session?.idle ?? false }
-    let blockedBy: String
     /// The checks of its result, as the agent handed them in.
     let checks: [JSON]
     let verificationFailures: [String]
     let error: String
     let question: Question?
-    let amendments: [String]
     let summary: String
     let evidence: [String]
     /// The risks the executor reported with its result.
     let risks: [String]
-    /// Files the task owns, as its orchestration gave them.
-    let owns: [String]
     let verifies: String
-    let continues: String
     let handoff: String
     let verdict: Verdict?
     /// Where the finished result disagrees with what the task left in the workspace.
@@ -172,18 +165,14 @@ struct TaskState {
         progress = j["progress"].double ?? 0
         outputs = j["outputs"].array.map(Output.init)
         session = j["session"].isNull ? nil : SessionTurn(j["session"])
-        blockedBy = j["blockedBy"].str
         checks = j["checks"].array
         verificationFailures = j["verificationFailures"].strings
         error = j["error"].str
         question = j["question"].isNull ? nil : Question(j["question"])
-        amendments = j["amendments"].strings
         summary = j["summary"].str
         evidence = j["evidence"].strings
         risks = j["risks"].strings
-        owns = j["owns"].strings
         verifies = j["verifies"].str
-        continues = j["continues"].str
         handoff = j["handoff"].str
         verdict = j["verdict"].string.flatMap(Verdict.init(rawValue:))
         traceGaps = j["traceGaps"].strings
@@ -201,9 +190,6 @@ struct Msg {
     /// Stored paths of the images sent with it; the server takes the lines naming them out of `text`.
     let images: [String]
     let delivery: MessageDelivery
-    let routedTask: String?
-    let routedSeq: Int?
-    let deliveredSeq: Int?
 
     init(_ j: JSON) {
         id = j["id"].str; text = j["text"].str; by = j["by"].str; to = j["to"].str
@@ -211,9 +197,6 @@ struct Msg {
         seq = j["seq"].int ?? 0
         images = j["images"].strings
         delivery = MessageDelivery(j["delivery"].str) ?? .pending
-        routedTask = j["routedTask"].string
-        routedSeq = j["routedSeq"].int
-        deliveredSeq = j["deliveredSeq"].int
     }
 }
 
@@ -270,7 +253,6 @@ struct RunInfo {
     /// Set once an acceptance merged a result back.
     var merged = false
     var git = false
-    var baseRef = ""
     var workspace = ""
     var error = ""
     /// What `error` means and what to do, as the server read it.
@@ -298,7 +280,6 @@ struct RunInfo {
         branch = j["branch"].str
         merged = j["merged"].bool ?? false
         git = j["git"].bool ?? false
-        baseRef = j["baseRef"].str
         workspace = j["workspace"].str
         error = j["error"].str
         problem = Problem(j["problem"])
@@ -660,7 +641,7 @@ struct TraceRow: Identifiable {
         who = j["who"].str
         text = j["text"].str
         let d = j["detail"]
-        detail = d.isNull ? nil : Detail(kind: d["kind"].str, text: d["text"].str, tone: Tone(rawValue: d["tone"].str) ?? .gray)
+        detail = d.isNull ? nil : Detail(kind: d["kind"].str, text: d["text"].str, tone: d.tone())
     }
 }
 

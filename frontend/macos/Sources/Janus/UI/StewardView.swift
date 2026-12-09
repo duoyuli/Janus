@@ -129,7 +129,7 @@ struct StewardIdentity: View {
             if linked {
                 Button { store.openSettings(.weixin) } label: {
                     HStack(spacing: 5) {
-                        Circle().fill((Tone(rawValue: w["tone"].str) ?? .gray).color).frame(width: 7, height: 7)
+                        Circle().fill(w.tone().color).frame(width: 7, height: 7)
                         Text(L.text("微信 · \(w["title"].str)"))
                     }
                 }

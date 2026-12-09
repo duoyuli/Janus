@@ -52,8 +52,7 @@ import Testing
                   ["id": "T2", "title": "补充测试", "agent": "implementer", "status": "running", "deps": ["T1"], "accept": ["测试通过"], "session": ["person": false, "idle": false]]],
         "sessions": ["task:T1": ["events": .array(t1), "composer": "replay"]],
     ], events: events)
-    #expect(run.usage.run.completeness == .partial, "the rendered card says partial")
-    #expect(run.usage.words.rows.first?.value.contains("部分上报") == true)
+    #expect(run.usage.words.rows.first?.value.contains("部分上报") == true, "the rendered card says partial")
 
     let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("janus-usage", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
