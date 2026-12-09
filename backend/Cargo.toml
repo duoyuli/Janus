@@ -48,3 +48,11 @@ mail-parser = "=1.0.4"
 # Moving a file to the Trash the way the Finder does, so it can be put back (`steward::tidy::trash`):
 # NSFileManager alone, without the rest of Foundation (docs/decisions/20261207-steward_tidies_folders.md).
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
+
+# Local builds: keep line tables for panics and backtraces, drop full debug info; dependencies get none.
+# For a debugger with full locals, override once: CARGO_PROFILE_DEV_DEBUG=full cargo build
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
