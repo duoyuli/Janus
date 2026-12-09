@@ -595,7 +595,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) 
             if live {
                 l.pick("接下来做什么？也可以用 /goal 换个目标", "What's next? Or use /goal to set a new goal")
             } else {
-                l.pick("写下任务，发送后恢复负责人会话", "Send a task to reopen the lead’s session")
+                l.pick("写下接下来做什么，发送后恢复负责人会话", "Say what’s next to reopen the lead’s session")
             }
             .into(),
             false,
