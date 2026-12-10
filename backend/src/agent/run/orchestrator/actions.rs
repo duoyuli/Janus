@@ -438,7 +438,7 @@ impl App {
                 let goal = run.kind == RunKind::Goal
                     && recipient == "lead"
                     && to.subtask.is_empty()
-                    && lead::starts_goal(&text);
+                    && crate::agent::session::goal_settle::starts_goal(&text);
                 self.send_steer(run, &to.member, &to.subtask, if goal { Steer::Goal(m) } else { Steer::Message(m) })
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running

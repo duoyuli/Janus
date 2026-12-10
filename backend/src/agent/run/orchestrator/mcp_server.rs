@@ -12,19 +12,6 @@ pub(crate) const METHOD_NOT_FOUND: i64 = -32601;
 /// JSON-RPC: the params are wrong; MCP uses it for a tool no server has.
 pub(crate) const INVALID_PARAMS: i64 = -32602;
 
-/// The token in one session's MCP URL: derived from the run's secret and the session's key, so
-/// it only opens the board as that member.
-pub(super) fn session_token(run_token: &str, seat: &SessionKey) -> String {
-    let seat = seat.path();
-    crate::base::util::hex(&Sha256::digest(format!("{run_token}\0{seat}").as_bytes())[..16])
-}
-
-/// The run's board secret, from the system's random source. Without one there is no secret
-/// worth the name, so the session does not start (AT-18).
-pub(crate) fn random_token() -> Result<String> {
-    Ok(crate::base::util::hex(&crate::base::util::random_bytes::<16>().context("无法生成看板令牌")?))
-}
-
 /// The answer to `initialize`: the protocol version both sides speak, tools only, and what the
 /// server says of itself (`instructions`): which tools it has and what each is for. Agents show
 /// those words to the model before any tool is loaded (Claude Code under "MCP Server
@@ -52,14 +39,6 @@ pub(crate) fn rpc_error(id: Value, code: i64, message: impl Into<String>) -> Val
 pub(super) use crate::library::mcp::code_mode::tool_text;
 
 impl App {
-    /// The entry a session in `seat` is given for one of the run's servers: `name` as the agent
-    /// lists it, at `/mcp/<run>/<token>/<seat><path>`.
-    pub(crate) fn session_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey, name: &str, path: &str) -> Value {
-        let token = session_token(&h.hub().st.lock().unwrap().mcp_token, seat);
-        let url = format!("http://{}/mcp/{}/{}/{}{path}", self.cfg.addr, h.hub().id, token, seat.path());
-        json!({ "type": "http", "name": name, "url": url, "headers": [] })
-    }
-
     /// The live run a request to its MCP servers comes from, when the URL's token is the one Janus
     /// gave the session in `seat`. The token is bound to its seat, so a collaborator cannot make
     /// itself the lead or another subtask: only the session Janus started holds the token for it.

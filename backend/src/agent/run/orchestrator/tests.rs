@@ -5,7 +5,6 @@ use crate::agent::agent_kind::AgentKind;
 use crate::agent::session::hub::Driving;
 use crate::agent::session::state::MainSession;
 use crate::base::lang::Lang;
-use crate::team::goal::lead;
 use crate::team::goal::lead_tools::wait_limit;
 
 fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
@@ -1040,7 +1039,7 @@ fn the_leads_session_is_in_one_state() {
 #[test]
 fn only_a_goal_prompt_can_be_refused() {
     let refusal = "/goal is only available in trusted workspaces";
-    assert!(lead::goal_refused("/goal 加上 divide", refusal).is_some());
-    assert!(lead::goal_refused("帮我看看这句报错", refusal).is_none());
-    assert!(lead::goal_refused("/goal 加上 divide", "好的，开始做").is_none());
+    assert!(crate::agent::session::goal_settle::goal_refused("/goal 加上 divide", refusal).is_some());
+    assert!(crate::agent::session::goal_settle::goal_refused("帮我看看这句报错", refusal).is_none());
+    assert!(crate::agent::session::goal_settle::goal_refused("/goal 加上 divide", "好的，开始做").is_none());
 }

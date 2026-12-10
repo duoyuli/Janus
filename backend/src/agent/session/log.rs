@@ -2,6 +2,7 @@
 //! only then broadcast, so the app never shows what a reload would not find.
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 
+use crate::agent::session::Holder;
 use crate::agent::session::events::EventKind;
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::app::App;
@@ -138,4 +139,20 @@ impl Ev {
 pub(crate) fn status_ev(member: &str, status: MemberStatus, note: StatusNote, seats: u64) -> Ev {
     ev(EventKind::MemberStatus, member, note.text(crate::base::lang::Lang::Zh, seats))
         .data(json!({ "status": status, "note": note }))
+}
+
+impl App {
+    // @project-doc docs/interfaces/20261031-events.md#event_shape
+    pub(crate) fn emit<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> i64 {
+        self.emit_kept(h, e).unwrap_or(0)
+    }
+
+    /// `emit` for an event that what follows depends on: `None` when it could not be stored (nor
+    /// broadcast), so the caller does not act as if it were on record.
+    pub(crate) fn emit_kept<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> Option<i64> {
+        let hub = h.hub();
+        let event = self.write(&hub.id, &hub.log, e)?;
+        h.written(&event);
+        Some(event.seq)
+    }
 }

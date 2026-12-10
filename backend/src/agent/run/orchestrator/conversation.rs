@@ -188,7 +188,7 @@ impl App {
         let goal_turn = {
             let mut st = run.hub.st.lock().unwrap();
             st.main.set_in_turn(true);
-            starts_goal(prompt) || st.goal_active
+            crate::agent::session::goal_settle::starts_goal(prompt) || st.goal_active
         };
         // A goal's lead is watched for stalls through each turn.
         if run.kind == RunKind::Goal {

@@ -346,6 +346,32 @@ impl EventKind {
     }
 }
 
+impl PromptChannel {
+    /// A prompt in the lead's session: a slash command starts a goal, anything else follows up.
+    pub(crate) fn of_lead_prompt(prompt: &str) -> PromptChannel {
+        if crate::agent::session::goal_settle::starts_goal(prompt) {
+            PromptChannel::Goal
+        } else {
+            PromptChannel::Followup
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            PromptChannel::Goal => "向负责人发送目标提示",
+            PromptChannel::Followup => "向负责人发送继续提示",
+            PromptChannel::Board => "把看板上需要处理的消息推给负责人",
+            PromptChannel::GoalCheck => "问负责人目标是否已经完成",
+            PromptChannel::Resume => "告诉负责人编排器重启过，接着推进目标",
+            PromptChannel::Fix => "提醒 Agent 交结果",
+            // Recorded by `record_system`, which names them by what it put in.
+            PromptChannel::Collaboration | PromptChannel::History | PromptChannel::Instructions => {
+                "向 Agent 注入系统层"
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

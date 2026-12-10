@@ -3,7 +3,9 @@
 
 use crate::agent::acp::client::{AcpConn, Incoming};
 use crate::agent::acp::seats::Asker;
+use crate::agent::acp::seats::Seat;
 use crate::agent::agent_kind::AgentKind;
+use crate::agent::session::events::{EventKind, PromptChannel};
 use crate::agent::session::status::*;
 use crate::agent::session::*;
 use crate::app::App;
@@ -355,3 +357,70 @@ pub(crate) fn enforcement(applied: &Value) -> String {
     };
     format!("{mode}：直接在工作目录中执行，能做什么由 Agent 的权限模式决定")
 }
+
+impl App {
+    /// The places of a run or chat (`Layout::run`).
+    pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> crate::base::layout::RunDirs {
+        h.dirs(&self.cfg.layout)
+    }
+
+    /// A seat for an agent of `run` (`owner`'s session), waiting in line as `asker` when every
+    /// seat is taken: the idlest session is asked to close, and the agent's status says it waits.
+    /// A run cancelled or deleted meanwhile stops waiting.
+    pub(crate) async fn take_seat<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        owner: &Owner,
+        member: &str,
+        asker: Asker,
+    ) -> Result<Seat> {
+        let mut line = match self.seats.take(asker) {
+            Ok(seat) => return Ok(seat),
+            Err(line) => line,
+        };
+        let subtask = match &owner.session {
+            SessionKey::Subtask(t) => t.as_str(),
+            SessionKey::Lead => "",
+        };
+        let seats = self.seats.cap() as u64;
+        let mut e = status_ev(member, MemberStatus::WaitingForSeat, StatusNote::SeatsFull, seats)
+            .subtask(subtask)
+            .also(json!({ "seats": seats }));
+        e.attempt = (owner.attempt > 0).then_some(owner.attempt);
+        self.emit(h, e);
+        self.park_idlest();
+        loop {
+            tokio::select! {
+                seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
+                () = tokio::time::sleep(SEAT_RETRY) => {
+                    let gone = h.hub().st.lock().unwrap().stopped() || h.hub().log.closed();
+                    if gone {
+                        return Err(Cancelled.into());
+                    }
+                    // A session may have gone idle since.
+                    self.park_idlest();
+                }
+            }
+        }
+    }
+
+    pub(crate) fn record_session_prompt<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        ctx: &Ctx<'_>,
+        sid: &str,
+        channel: PromptChannel,
+        prompt: &str,
+    ) {
+        self.emit(
+            h,
+            ev(EventKind::SessionPrompt, "janus", channel.label())
+                .to(ctx.member)
+                .scope(ctx)
+                .data(json!({ "channel": channel, "session": sid, "prompt": prompt })),
+        );
+    }
+}
+
+/// How often one waiting for a seat looks again for an idle session to close.
+const SEAT_RETRY: Duration = Duration::from_secs(10);

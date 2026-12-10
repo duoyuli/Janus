@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, mpsc};
 
 pub(crate) mod actions;
 pub(crate) mod board;
@@ -91,9 +91,10 @@ pub use crate::agent::session::requests::cancelled_reply;
 use crate::agent::session::turn::*;
 pub use run_state::*;
 
+pub(crate) use crate::agent::session::mcp::{random_token, session_token};
 pub(crate) use crate::agent::session::{
-    Ask, Awaited, Control, Ctx, Decision, Ev, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own,
-    Owner, Parked, Pending, PromptSession, STARTUP_TIMEOUT, ev, status_ev,
+    Ask, Control, Ctx, Decision, Ev, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own, Owner,
+    Parked, PromptSession, STARTUP_TIMEOUT, ev, status_ev,
 };
 pub use crate::agent::session::{
     Cancelled, ControlVia, InputAction, Msg, STEER_TIMEOUT, Sender, SessionControl, SessionKey, Steer,
@@ -148,20 +149,6 @@ impl App {
             .collect();
         ids.sort();
         ids
-    }
-
-    // @project-doc docs/interfaces/20261031-events.md#event_shape
-    pub(crate) fn emit<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> i64 {
-        self.emit_kept(h, e).unwrap_or(0)
-    }
-
-    /// `emit` for an event that what follows depends on: `None` when it could not be stored (nor
-    /// broadcast), so the caller does not act as if it were on record.
-    pub(crate) fn emit_kept<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> Option<i64> {
-        let hub = h.hub();
-        let event = self.write(&hub.id, &hub.log, e)?;
-        h.written(&event);
-        Some(event.seq)
     }
 
     /// Write an event to run `run_id`, live or not.
@@ -248,78 +235,6 @@ impl App {
             self.run_delivered(&run.hub.id, status);
             // A run that stops working frees its slot for the next queued one.
             self.pump();
-        }
-    }
-
-    /// Register the decision `key`, which `owner` asks for, and what waits for it. Called before
-    /// the event that asks is written: whoever reads that event can answer at once.
-    pub(crate) fn wait_for<H: Holder + ?Sized>(&self, h: &H, key: &str, owner: Owner, ask: Ask) -> Result<Awaited> {
-        Ok(Awaited(self.add_pending(h, key, owner, ask)?))
-    }
-
-    /// Register a pending decision; its answer arrives on the returned receiver.
-    pub(crate) fn add_pending<H: Holder + ?Sized>(
-        &self,
-        h: &H,
-        key: &str,
-        owner: Owner,
-        ask: Ask,
-    ) -> Result<oneshot::Receiver<Decision>> {
-        let (tx, rx) = oneshot::channel();
-        let mut st = h.hub().st.lock().unwrap();
-        // Cancelling clears the pending decisions; one added afterwards would never be resolved.
-        if st.stopped() {
-            return Err(Cancelled.into());
-        }
-        st.pending.insert(key.into(), Pending { owner, ask, tx });
-        Ok(rx)
-    }
-
-    /// Who is waiting on `key`. Checked before a decision is logged, so the audit trail never
-    /// records an answer nobody was waiting for.
-    fn pending_owner<H: Holder + ?Sized>(&self, h: &H, key: &str) -> Result<Owner> {
-        match h.hub().st.lock().unwrap().pending.get(key) {
-            Some(p) => Ok(p.owner.clone()),
-            None => bail!("没有等待中的决定：{key}"),
-        }
-    }
-
-    pub(crate) fn resolve<H: Holder + ?Sized>(&self, h: &H, key: &str, decision: Decision) -> Result<()> {
-        let pending =
-            h.hub().st.lock().unwrap().pending.remove(key).ok_or_else(|| anyhow!("没有等待中的决定：{key}"))?;
-        let _ = pending.tx.send(decision);
-        Ok(())
-    }
-
-    /// Withdraw every decision `owner` was waiting on: its session ended, so nobody can act on
-    /// them any more, and the app removes their cards.
-    pub(crate) fn withdraw_owned<H: Holder + ?Sized>(&self, h: &H, owner: &Owner, text: &str) {
-        // The lead's questions to the person are not about its session (`Pending::outlives_session`).
-        let keys: Vec<String> = {
-            let mut st = h.hub().st.lock().unwrap();
-            let keys: Vec<String> = st
-                .pending
-                .iter()
-                .filter(|(_, p)| &p.owner == owner && !p.outlives_session())
-                .map(|(k, _)| k.clone())
-                .collect();
-            for k in &keys {
-                st.pending.remove(k);
-            }
-            keys
-        };
-        let subtask = match &owner.session {
-            SessionKey::Subtask(t) => t.as_str(),
-            SessionKey::Lead => "",
-        };
-        for key in keys {
-            self.emit(
-                h,
-                ev(EventKind::DecisionWithdrawn, "janus", text)
-                    .subtask(subtask)
-                    .attempt(owner.attempt)
-                    .data(json!({ "key": key })),
-            );
         }
     }
 }

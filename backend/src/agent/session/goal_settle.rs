@@ -11,6 +11,7 @@
 //! and a reply without it only keeps Janus waiting (docs/decisions/20261126-lead_report_in_prose.md).
 // @project-doc docs/domains/20261031-goal_mode.md#goal_settle
 
+use crate::base::text::clip;
 use std::time::Duration;
 
 /// How long a lead's session must be quiet, after its turn returned, before Janus asks.
@@ -37,6 +38,30 @@ pub fn confirmed(reply: &str) -> Option<String> {
     let t = reply.trim_start();
     let rest = t.strip_prefix(DONE)?;
     Some(rest.trim().to_string())
+}
+
+/// Whether a prompt to the lead is a `/goal` command, which starts a goal.
+pub(crate) fn starts_goal(prompt: &str) -> bool {
+    prompt.trim_start().starts_with("/goal ")
+}
+
+/// The agent turned `/goal` down instead of starting on it: the reply to a `/goal` prompt is one
+/// of the agent's own refusals. Neither runtime gives an error code or a stop reason for it, only
+/// the CLI's words, so they are matched; any other turn's reply may quote them freely (TA-25).
+// @project-doc docs/domains/20261031-goal_mode.md#goal_refused
+pub(crate) fn goal_refused(prompt: &str, text: &str) -> Option<String> {
+    if !starts_goal(prompt) {
+        return None;
+    }
+    [
+        "only available in trusted workspaces",
+        "can't run while hooks are restricted",
+        "Goal condition is limited to",
+        "requires goal text of at most",
+    ]
+    .iter()
+    .find(|m| text.contains(**m))
+    .map(|_| clip(text.trim(), 200))
 }
 
 #[cfg(test)]

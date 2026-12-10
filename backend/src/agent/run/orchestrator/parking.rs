@@ -7,7 +7,6 @@
 // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
 
 use super::*;
-use crate::agent::acp::seats::Seat;
 
 impl App {
     /// Whether run `run`'s lead session may close now: between turns, and nothing in the run
@@ -49,7 +48,7 @@ impl App {
     }
 
     /// Ask the idlest parkable session to close, to free a seat.
-    fn park_idlest(&self) {
+    pub(crate) fn park_idlest(&self) {
         let runs = self.runs.all();
         let idlest =
             runs.iter().filter(|r| self.parkable(r)).min_by_key(|r| r.hub.st.lock().unwrap().main.idle_since());
@@ -82,47 +81,4 @@ impl App {
             let _ = self.send_steer(run, "lead", "", Steer::Park(Parked::Chats));
         }
     }
-
-    /// A seat for an agent of `run` (`owner`'s session), waiting in line as `asker` when every
-    /// seat is taken: the idlest session is asked to close, and the agent's status says it waits.
-    /// A run cancelled or deleted meanwhile stops waiting.
-    pub(crate) async fn take_seat<H: Holder + ?Sized>(
-        &self,
-        h: &H,
-        owner: &Owner,
-        member: &str,
-        asker: Asker,
-    ) -> Result<Seat> {
-        let mut line = match self.seats.take(asker) {
-            Ok(seat) => return Ok(seat),
-            Err(line) => line,
-        };
-        let subtask = match &owner.session {
-            SessionKey::Subtask(t) => t.as_str(),
-            SessionKey::Lead => "",
-        };
-        let seats = self.seats.cap() as u64;
-        let mut e = status_ev(member, MemberStatus::WaitingForSeat, StatusNote::SeatsFull, seats)
-            .subtask(subtask)
-            .also(json!({ "seats": seats }));
-        e.attempt = (owner.attempt > 0).then_some(owner.attempt);
-        self.emit(h, e);
-        self.park_idlest();
-        loop {
-            tokio::select! {
-                seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
-                () = tokio::time::sleep(SEAT_RETRY) => {
-                    let gone = h.hub().st.lock().unwrap().stopped() || h.hub().log.closed();
-                    if gone {
-                        return Err(Cancelled.into());
-                    }
-                    // A session may have gone idle since.
-                    self.park_idlest();
-                }
-            }
-        }
-    }
 }
-
-/// How often one waiting for a seat looks again for an idle session to close.
-const SEAT_RETRY: Duration = Duration::from_secs(10);

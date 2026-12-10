@@ -12,6 +12,7 @@ pub(crate) mod holder;
 pub(crate) mod hub;
 pub(crate) mod live;
 pub(crate) mod log;
+pub(crate) mod mcp;
 pub(crate) mod member;
 pub(crate) mod messages;
 pub(crate) mod open;
@@ -24,7 +25,7 @@ pub(crate) mod steering;
 pub(crate) mod turn;
 pub(crate) mod watch;
 
-pub(crate) use ask::{Ask, Awaited, Decision, Owner, Pending};
+pub(crate) use ask::{Ask, Decision, Owner, Pending};
 pub use ask::{InputAction, SessionKey};
 pub(crate) use ctx::{Ctx, PromptSession};
 pub use holder::Cancelled;

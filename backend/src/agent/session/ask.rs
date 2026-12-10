@@ -2,8 +2,13 @@
 //! an agent's request (an approval or a form).
 
 use super::holder::Cancelled;
+use super::{Holder, Own, ev};
+use crate::agent::session::events::EventKind;
+use crate::app::App;
 use crate::base::wire::wire_enum;
+use anyhow::{Result, anyhow, bail};
 use serde_json::Value;
+use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -102,5 +107,79 @@ impl Future for Awaited {
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         Pin::new(&mut self.0).poll(cx).map(|r| r.map_err(|_| anyhow::Error::new(Cancelled)))
+    }
+}
+
+impl App {
+    /// Register the decision `key`, which `owner` asks for, and what waits for it. Called before
+    /// the event that asks is written: whoever reads that event can answer at once.
+    pub(crate) fn wait_for<H: Holder + ?Sized>(&self, h: &H, key: &str, owner: Owner, ask: Ask) -> Result<Awaited> {
+        Ok(Awaited(self.add_pending(h, key, owner, ask)?))
+    }
+
+    /// Register a pending decision; its answer arrives on the returned receiver.
+    pub(crate) fn add_pending<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        key: &str,
+        owner: Owner,
+        ask: Ask,
+    ) -> Result<oneshot::Receiver<Decision>> {
+        let (tx, rx) = oneshot::channel();
+        let mut st = h.hub().st.lock().unwrap();
+        // Cancelling clears the pending decisions; one added afterwards would never be resolved.
+        if st.stopped() {
+            return Err(Cancelled.into());
+        }
+        st.pending.insert(key.into(), Pending { owner, ask, tx });
+        Ok(rx)
+    }
+
+    /// Who is waiting on `key`. Checked before a decision is logged, so the audit trail never
+    /// records an answer nobody was waiting for.
+    pub(crate) fn pending_owner<H: Holder + ?Sized>(&self, h: &H, key: &str) -> Result<Owner> {
+        match h.hub().st.lock().unwrap().pending.get(key) {
+            Some(p) => Ok(p.owner.clone()),
+            None => bail!("没有等待中的决定：{key}"),
+        }
+    }
+
+    pub(crate) fn resolve<H: Holder + ?Sized>(&self, h: &H, key: &str, decision: Decision) -> Result<()> {
+        let pending =
+            h.hub().st.lock().unwrap().pending.remove(key).ok_or_else(|| anyhow!("没有等待中的决定：{key}"))?;
+        let _ = pending.tx.send(decision);
+        Ok(())
+    }
+
+    /// Withdraw every decision `owner` was waiting on: its session ended, so nobody can act on
+    /// them any more, and the app removes their cards.
+    pub(crate) fn withdraw_owned<H: Holder + ?Sized>(&self, h: &H, owner: &Owner, text: &str) {
+        // The lead's questions to the person are not about its session (`Pending::outlives_session`).
+        let keys: Vec<String> = {
+            let mut st = h.hub().st.lock().unwrap();
+            let keys: Vec<String> = st
+                .pending
+                .iter()
+                .filter(|(_, p)| &p.owner == owner && !p.outlives_session())
+                .map(|(k, _)| k.clone())
+                .collect();
+            for k in &keys {
+                st.pending.remove(k);
+            }
+            keys
+        };
+        let subtask = match &owner.session {
+            SessionKey::Subtask(t) => t.as_str(),
+            SessionKey::Lead => "",
+        };
+        for key in keys {
+            self.emit(
+                h,
+                ev(EventKind::DecisionWithdrawn, "janus", text)
+                    .subtask(subtask)
+                    .attempt(owner.attempt)
+                    .data(json!({ "key": key })),
+            );
+        }
     }
 }

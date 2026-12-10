@@ -7,7 +7,6 @@ use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::changes::*;
 use crate::agent::run::orchestrator::conversation::*;
-use crate::agent::run::orchestrator::mcp_server::*;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
@@ -47,28 +46,6 @@ impl SystemPart {
             SystemPart::Collaboration => PromptChannel::Collaboration,
             SystemPart::History => PromptChannel::History,
             SystemPart::Instructions => PromptChannel::Instructions,
-        }
-    }
-}
-
-impl PromptChannel {
-    /// A prompt in the lead's session: a slash command starts a goal, anything else follows up.
-    pub(crate) fn of_lead_prompt(prompt: &str) -> PromptChannel {
-        if starts_goal(prompt) { PromptChannel::Goal } else { PromptChannel::Followup }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            PromptChannel::Goal => "向负责人发送目标提示",
-            PromptChannel::Followup => "向负责人发送继续提示",
-            PromptChannel::Board => "把看板上需要处理的消息推给负责人",
-            PromptChannel::GoalCheck => "问负责人目标是否已经完成",
-            PromptChannel::Resume => "告诉负责人编排器重启过，接着推进目标",
-            PromptChannel::Fix => "提醒 Agent 交结果",
-            // Recorded by `record_system`, which names them by what it put in.
-            PromptChannel::Collaboration | PromptChannel::History | PromptChannel::Instructions => {
-                "向 Agent 注入系统层"
-            }
         }
     }
 }
@@ -532,7 +509,7 @@ impl App {
             }
             // Still pursuing the goal the run was started with, before its first delivery.
             let pursuing = !chat && !run.hub.st.lock().unwrap().lead.phase.ended();
-            if let Some(reason) = goal_refused(&prompt, &text) {
+            if let Some(reason) = crate::agent::session::goal_settle::goal_refused(&prompt, &text) {
                 if pursuing {
                     let name = &run.hub.lead()?.agent_name;
                     return Err(GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
@@ -637,23 +614,6 @@ impl App {
                 .data(json!({ "channel": part.channel(), "via": via, "session": sid, "prompt": text })),
         );
     }
-
-    pub(crate) fn record_session_prompt<H: Holder + ?Sized>(
-        &self,
-        h: &H,
-        ctx: &Ctx<'_>,
-        sid: &str,
-        channel: PromptChannel,
-        prompt: &str,
-    ) {
-        self.emit(
-            h,
-            ev(EventKind::SessionPrompt, "janus", channel.label())
-                .to(ctx.member)
-                .scope(ctx)
-                .data(json!({ "channel": channel, "session": sid, "prompt": prompt })),
-        );
-    }
 }
 
 /// What the lead knows about its collaborators and how to work with them. Everything it learns about
@@ -743,11 +703,6 @@ Decisions:
     p
 }
 
-/// Whether a prompt to the lead is a `/goal` command, which starts a goal.
-pub(crate) fn starts_goal(prompt: &str) -> bool {
-    prompt.trim_start().starts_with("/goal ")
-}
-
 /// The lead's agent turned `/goal` down: going back into the session would only hear it again.
 #[derive(Debug)]
 struct GoalRefused(String);
@@ -787,25 +742,6 @@ pub(crate) fn member_lines(run: &Run) -> String {
 pub(crate) fn goal_condition(goal: &str) -> String {
     let goal = goal.trim().replace('\n', " ");
     goal.chars().take(3800).collect()
-}
-
-/// The agent turned `/goal` down instead of starting on it: the reply to a `/goal` prompt is one
-/// of the agent's own refusals. Neither runtime gives an error code or a stop reason for it, only
-/// the CLI's words, so they are matched; any other turn's reply may quote them freely (TA-25).
-// @project-doc docs/domains/20261031-goal_mode.md#goal_refused
-pub(crate) fn goal_refused(prompt: &str, text: &str) -> Option<String> {
-    if !starts_goal(prompt) {
-        return None;
-    }
-    [
-        "only available in trusted workspaces",
-        "can't run while hooks are restricted",
-        "Goal condition is limited to",
-        "requires goal text of at most",
-    ]
-    .iter()
-    .find(|m| text.contains(**m))
-    .map(|_| clip(text.trim(), 200))
 }
 
 impl App {

@@ -116,11 +116,6 @@ impl App {
         dir.canonicalize().unwrap_or(dir)
     }
 
-    /// The places of a run or chat (`Layout::run`).
-    pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> crate::base::layout::RunDirs {
-        h.dirs(&self.cfg.layout)
-    }
-
     /// Copy each member's skills into its bundle, so later edits to the library do not change
     /// the run and no agent reads the library itself.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
