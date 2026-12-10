@@ -66,7 +66,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
                             .served(["type": "input"]), .message(lead, text: "hi", images: []),
                             .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeover(lead), .release(lead), .finish(lead),
                             .pause, .resume, .start, .cancel, .accept, .resumeRun, .open,
-                            // Where the result goes: the body the server writes (`page.team.git`).
+                            // Where the result goes: the body the server writes (`page.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"])]
     #expect(Set(all.map(\.name)) == names)
     #expect(RunAction.message(.subtask("T1"), text: "hi", images: []).body == ["type": "message", "subtask": "T1", "member": "", "text": "hi"])

@@ -41,8 +41,8 @@ pub struct Page {
     pub inspector: Inspector,
     /// Each subtask's page, by its id.
     pub subtasks: BTreeMap<String, SubtaskPage>,
-    /// The team page's notes on the team and, for a run in its own worktree, the branch.
-    pub team: TeamNotes,
+    /// For a run in its own worktree: where its code came from and where it goes back.
+    pub git: Option<GitPlace>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -245,13 +245,6 @@ pub struct Line {
     pub value: String,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TeamNotes {
-    /// For a run in its own worktree: where its code came from and where it goes back.
-    pub git: Option<GitPlace>,
-}
-
 /// Where a run's worktree was made from and where its result goes, for the person to read, with
 /// the places it can go instead.
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
@@ -331,7 +324,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: 
                 (t.id.clone(), subtask_page(st, traces, notes, &t.id, only.is_none_or(|k| k == key), w))
             })
             .collect(),
-        team: team(st, w),
+        git: (!st.run.repo.is_empty()).then(|| git_place(&st.run, w)),
     }
 }
 
@@ -613,11 +606,6 @@ fn subtask_page(
             ),
         ],
     }
-}
-
-fn team(st: &RunState, w: &Words) -> TeamNotes {
-    let r = &st.run;
-    TeamNotes { git: (!r.repo.is_empty()).then(|| git_place(r, w)) }
 }
 
 fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {

@@ -572,7 +572,7 @@ struct ServedPage {
     /// Markdown files the agents wrote, not delivered yet, outside Git (`inspector.written`).
     var written: [RunDoc] = []
     var subtasks: [String: SubtaskPage] = [:]
-    /// Where a run in its own worktree was made from and where its result goes (`team.git`).
+    /// Where a run in its own worktree was made from and where its result goes (`git`).
     var git: GitPlace?
 
     /// A report the lead published in a round: what opens it and what it is called.
@@ -604,7 +604,7 @@ struct ServedPage {
             SubtaskPage(trace: t["trace"].array.map(TraceRow.init), downstream: t["downstream"].strings, structure: t["structure"].str,
                      env: t["env"].array.map { ($0["label"].str, $0["value"].str) })
         }
-        let g = j["team"]["git"]
+        let g = j["git"]
         git = g.isNull ? nil : GitPlace(from: g["from"].str, to: g["to"].str, targets: g["targets"].array.map {
             GitPlace.Target(label: $0["label"].str, chosen: $0["chosen"].bool ?? false, body: $0["body"])
         })

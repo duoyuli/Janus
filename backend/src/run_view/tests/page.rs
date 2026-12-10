@@ -120,7 +120,7 @@ fn a_delivery_folds_to_a_line_once_the_person_wrote_and_copies_as_text() {
 #[test]
 fn a_run_working_in_place_has_no_branch_of_its_own() {
     let p = page_of(&goal_run(), Lang::Zh);
-    assert!(p.team.git.is_none());
+    assert!(p.git.is_none());
 }
 
 /// A run in its own worktree says what it was made from (with the uncommitted changes it brought)
@@ -133,7 +133,7 @@ fn the_team_page_says_where_the_code_comes_from_and_goes() {
         "goal": "g", "cwd": "/h/work/runs/r1", "git": true, "baseRef": "af85866d1234",
         "worktree": { "repo": "/code/app", "branch": "main", "carried": ["a.md", "b.md"] },
     })));
-    let git = |log: &Log| page_of(log, Lang::Zh).team.git.expect("in a worktree");
+    let git = |log: &Log| page_of(log, Lang::Zh).git.expect("in a worktree");
     let g = git(&log);
     assert_eq!(g.from, "从分支 main 的 af85866d 切出，带上了 2 个没提交的文件");
     assert_eq!(g.to, "交付时合并回 main");
@@ -148,7 +148,7 @@ fn the_team_page_says_where_the_code_comes_from_and_goes() {
     assert_eq!(g.to, "交付时放到新分支 janus/r1", "the last merge-back went elsewhere");
     assert!(g.targets[1].chosen && !g.targets[0].chosen);
     assert_eq!(
-        page_of(&log, Lang::En).team.git.unwrap().from,
+        page_of(&log, Lang::En).git.unwrap().from,
         "Made from af85866d on branch main, with 2 uncommitted files"
     );
 }
