@@ -589,6 +589,44 @@ mod tests {
         assert_eq!(breakdown(&scope(Tokens::default()), Lang::Zh), None, "nothing reported, no makeup");
     }
 
+    /// Each reminder says what it noticed, with its numbers as the card writes them.
+    #[test]
+    fn each_reminder_says_what_it_noticed() {
+        let say = |r: Reminder| (reminder(&r, Lang::En), reminder(&r, Lang::Zh));
+        let (en, zh) = say(Reminder::Tokens { total: 2_500_000, threshold: 2_000_000 });
+        assert_eq!(en, "High token usage: 2,500,000 tokens reported, reaching the default threshold of 2,000,000");
+        assert_eq!(zh, "Token 用量偏高：已上报 2,500,000 tokens，达到默认提醒阈值 2,000,000");
+        let (en, _) = say(Reminder::OneSubtask { subtask: "T2".into(), total: 1000, share: 0.8 });
+        assert_eq!(en, "Most usage is concentrated in one subtask: T2 accounts for 80% of 1,000");
+        let (en, zh) = say(Reminder::IdleTeam { collaborators: 4, minutes: 30 });
+        assert_eq!(en, "No subtasks completed in 30 minutes with 4 collaborators");
+        assert_eq!(zh, "协作者多但没有有效产出：4 个协作者，30 分钟内没有任何子任务成功");
+        assert_eq!(say(Reminder::CostUnknown).0, "Cost unknown: tokens were reported, but no session reported a cost");
+    }
+
+    /// The subtasks' time splits into work, verification and rework, the parts that took none
+    /// left out; a subtask not started says so, one started its tokens and how long it took.
+    #[test]
+    fn a_subtasks_time_and_detail_name_only_what_happened() {
+        let split = |work_ms, verify_ms, rework_ms| TimeSplit { work_ms, verify_ms, rework_ms, span_ms: 0 };
+        assert_eq!(time_value(&split(0, 0, 0), Lang::En), None);
+        assert_eq!(time_value(&split(60_000, 0, 0), Lang::En).as_deref(), Some("1 min 00 sec: work 1 min 00 sec"));
+        assert_eq!(
+            time_value(&split(120_000, 60_000, 60_000), Lang::Zh).as_deref(),
+            Some("4 分 00 秒：执行 2 分 00 秒 · 验证 1 分 00 秒 · 返工 1 分 00 秒")
+        );
+        assert_eq!(subtask_detail(&Scope::default(), Lang::En), "Not started");
+        let started = Scope { sessions: 1, duration_ms: Some(90_000), ..Default::default() };
+        assert_eq!(subtask_detail(&started, Lang::En), "Not reported · 1 min 30 sec");
+        let reported = Scope {
+            sessions: 1,
+            tokens: Tokens { total: Some(1500), ..Default::default() },
+            completeness: Completeness::Complete,
+            ..Default::default()
+        };
+        assert_eq!(subtask_detail(&reported, Lang::Zh), "1,500 tokens（完整）");
+    }
+
     #[test]
     fn no_cost_reads_as_not_reported() {
         assert_eq!(cost_amounts(&Cost::default(), true, Lang::En), None);
