@@ -49,7 +49,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             tr!(
                 l,
                 "列出用户允许你把事交给的团队：名字、目录、共享资料的开头、成员和职责、派出前要不要用户确认，以及最近的目标。",
-                "List the teams the person lets you pass work to: name, folder, the start of their shared material, members and their duties, whether a goal waits for the person's go, and their latest goals."
+                "List the teams the person lets you pass work to: name, folder, the start of their shared context, members and their duties, whether a goal waits for the person's go, and their latest goals."
             ),
             json!({}),
             &[],
@@ -404,7 +404,7 @@ impl App {
             out.push(tr!(
                 l,
                 "{}（{}）· 目录 {}\n成员：\n{}\n共享资料：{}\n最近的目标：\n{}",
-                "{} ({}) · folder {}\nMembers:\n{}\nShared material: {}\nLatest goals:\n{}",
+                "{} ({}) · folder {}\nMembers:\n{}\nShared context: {}\nLatest goals:\n{}",
                 w.name,
                 w.id,
                 folder.unwrap_or_default(),

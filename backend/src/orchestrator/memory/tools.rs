@@ -304,7 +304,7 @@ impl App {
         } else {
             lang.pick(
                 "建议写进共享资料的这一行随交付列给用户。",
-                " The line suggested for the shared material is listed with the delivery.",
+                " The line suggested for the shared context is listed with the delivery.",
             )
         };
         if !created {
@@ -442,7 +442,7 @@ impl MemoryTool {
         if suggests && self == MemoryTool::Remember {
             d["inputSchema"]["properties"]["shared_context"] = json!({ "type": "string", "maxLength": SHARED_CONTEXT_LINE_MAX, "description": t(
                 "这件事每个任务开工时都该知道时，再建议写进团队的共享资料：一行完整的陈述。共享资料由用户维护，每个任务开工时都会读到；交付时这些建议列给用户，由用户决定写不写。团队记忆由团队维护，要用时再搜。",
-                "When every run should know this from the start, also suggest it for the team's shared material: one complete statement on one line. The shared material is the person's, and every run reads it when it starts; the delivery lists these suggestions for the person to take or leave. Team memory is the team's, searched when needed."
+                "When every run should know this from the start, also suggest it for the team's shared context: one complete statement on one line. The shared context is the person's, and every run reads it when it starts; the delivery lists these suggestions for the person to take or leave. Team memory is the team's, searched when needed."
             ) });
         }
         d["name"] = json!(self.as_str());
