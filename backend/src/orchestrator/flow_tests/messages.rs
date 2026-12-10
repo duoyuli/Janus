@@ -319,6 +319,12 @@ async fn a_leads_takeover_outlives_a_restart() {
     let h = harness("lead-held-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
+    // Only an open session can be taken over. The board is up before the lead's agent has
+    // started, so T1 may start first: the lead's session is open once its goal went in.
+    wait_until(&h.app, &run, "the lead's goal", |e| {
+        e.iter().any(|x| x.kind.as_str() == "session.prompt" && x.to.as_deref() == Some("lead"))
+    })
+    .await;
     act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &run, "the lead waiting for the person", |e| {
         e.iter().any(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("人工接管"))
