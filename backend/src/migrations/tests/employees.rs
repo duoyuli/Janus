@@ -20,7 +20,7 @@ fn old_friend_joins_the_default_roles() {
     let mine = |name: &str, prompt: &str, id: &str| {
         let path = old_database(name);
         let conn = Connection::open(&path).unwrap();
-        let role = json!({ "id": "inner-grill", "name": "老友", "desc": shipped["desc"], "prompt": prompt,
+        let role = json!({ "id": "inner-grill", "name": "老友", "desc": shipped["duty"], "prompt": prompt,
             "connection": "", "model": "opus", "effort": "max", "session": {}, "lead": false, "color": "#be185d", "init": "老友" });
         conn.execute(
             "INSERT INTO configs (kind, id, data, updated_at) VALUES ('role', 'inner-grill', ?1, 0)",
@@ -140,7 +140,7 @@ fn default_roles_take_the_names_of_their_people() {
         ("qiu-bojun", "求伯君", "伯君"),
     ] {
         let role = config(&conn, "employee", id);
-        assert_eq!((role["name"].as_str(), role["init"].as_str()), (Some(name), Some(init)), "{id}");
+        assert_eq!((role["name"].as_str(), role["initials"].as_str()), (Some(name), Some(init)), "{id}");
         assert_eq!(role["seed"]["id"], id, "{id} knows its origin");
     }
     for then in ["pmo", "marketing", "product-manager", "developer"] {
@@ -186,7 +186,7 @@ fn zhang_ruimin_becomes_lei_jun() {
 
         let conn = Connection::open(&path).unwrap();
         let role = config(&conn, "employee", "lei-jun");
-        assert_eq!((role["name"].as_str(), role["init"].as_str()), (Some(now.0), Some(now.1)), "{name}");
+        assert_eq!((role["name"].as_str(), role["initials"].as_str()), (Some(now.0), Some(now.1)), "{name}");
         assert_eq!(role["seed"]["id"], "lei-jun");
         assert!(
             conn.query_row("SELECT 1 FROM configs WHERE kind = 'employee' AND id = 'zhang-ruimin'", [], |_| Ok(()))
@@ -232,7 +232,7 @@ fn only_the_recruiter_proposes_employees() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     for (id, hires) in [("recruiter", true), ("zhang-yiming", false), ("rmwm60uas", false)] {
-        assert_eq!(config(&conn, "employee", id)["hires"], hires, "{id}");
+        assert_eq!(config(&conn, "employee", id)["proposeEmployees"], hires, "{id}");
     }
     let snapshots: Vec<String> = conn
         .prepare("SELECT snapshot FROM runs")
@@ -245,7 +245,7 @@ fn only_the_recruiter_proposes_employees() {
         .iter()
         .flat_map(|c| serde_json::from_str::<Value>(c).unwrap()["members"].as_array().cloned().unwrap_or_default())
         .collect();
-    assert!(!members.is_empty() && members.iter().all(|m| m["hires"] == false), "{members:?}");
+    assert!(!members.is_empty() && members.iter().all(|m| m["proposeEmployees"] == false), "{members:?}");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
@@ -432,6 +432,6 @@ fn roles_become_employees() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0), (95, 2)]
+        [(86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0), (92, 0), (93, 0), (94, 0), (95, 2), (96, 0)]
     );
 }

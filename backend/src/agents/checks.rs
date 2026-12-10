@@ -493,7 +493,7 @@ mod tests {
             changed.push(id);
         }
         changed.sort();
-        assert_eq!(changed, ["logging-in", "checking"], "the app hears of each agent that changed");
+        assert_eq!(changed, ["checking", "logging-in"], "the app hears of each agent that changed");
 
         let all = app.agents().unwrap();
         let get = |id: &str| all.iter().find(|c| c["id"] == id).unwrap().clone();

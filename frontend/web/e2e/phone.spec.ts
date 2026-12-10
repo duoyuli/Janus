@@ -6,7 +6,7 @@ import { data, drawn, fits, service, shot } from "./helpers.ts";
 
 test("the inbox lists what waits on the person and answers a plain choice in place", async ({ page, request }, info) => {
   await page.goto("/");
-  const open = (await service(request, "/api/inbox?lang=zh")).open;
+  const open = (await service(request, "/api/inbox?lang=zh")).pending;
   await expect.poll(async () => (await drawn(page)).pages.inbox?.map((e: any) => e.key)).toEqual(open.map((e: any) => e.key));
   const shown = (await drawn(page)).pages.inbox;
   for (const e of open) {
@@ -135,8 +135,9 @@ test("a new goal in one sentence goes to the lead", async ({ page, request }, in
   await fits(page);
   await shot(page, info, "new-run");
   await page.getByRole("button", { name: "交给负责人" }).click();
-  await expect(page).toHaveURL(/\/runs\/[^/]+$/);
+  // The run's page, not the new-run page it was sent from (`/runs/new`).
+  await expect(page).toHaveURL(/\/runs\/(?!new$)[^/]+$/);
   const id = decodeURIComponent(new URL(page.url()).pathname.split("/").pop()!);
   const run = (await service(request, `/api/runs/${id}`)).run;
-  expect([run.goal, run.config.team.id]).toEqual(["网页上提的目标", data.newTeam]);
+  expect([run.goal, run.snapshot.team.id]).toEqual(["网页上提的目标", data.newTeam]);
 });

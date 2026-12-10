@@ -186,15 +186,15 @@ async fn janus_is_found_where_it_wrote_its_address() {
     assert_eq!(found.base, j().base);
 }
 
-/// Only an `agent` message naming the agent, or a `lagged`, sends the command to read it
+/// Only an `agents` message naming the agent, or a `lagged`, sends the command to read it
 /// again; the same words inside another message do not.
 #[test]
 fn a_stream_message_is_read_by_its_event_and_data() {
     let about = |event: &str, data: &str| format!("event: {event}\ndata: {data}\n\n");
-    assert!(names_agent(&about("agent", r#"{"agent":"cx"}"#), "cx"));
-    assert!(!names_agent(&about("agent", r#"{"agent":"cx2"}"#), "cx"));
+    assert!(names_agent(&about("agents", r#"{"agent":"cx"}"#), "cx"));
+    assert!(!names_agent(&about("agents", r#"{"agent":"cx2"}"#), "cx"));
     assert!(names_agent(&about("lagged", "{}"), "cx"));
     assert!(!names_agent(&about("run", r#"{"agent":"cx"}"#), "cx"), "another kind of message");
-    assert!(!names_agent(&about("agent", "not json"), "cx"));
+    assert!(!names_agent(&about("agents", "not json"), "cx"));
     assert!(!names_agent(": keep-alive\n\n", "cx"));
 }

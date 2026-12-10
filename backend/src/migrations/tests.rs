@@ -86,6 +86,9 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 96 {
+        before_employee_fields(conn);
+    }
     if version < 95 {
         before_run_records(conn);
     }
@@ -128,6 +131,42 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
     }
     conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// The fields version 96 renamed in each digital employee and in the members of each run's
+/// snapshot, under their names of before: `desc`, `init` and `hires`.
+fn before_employee_fields(conn: &Connection) {
+    let back = |o: &mut Map<String, Value>| {
+        for (new, old) in [("duty", "desc"), ("initials", "init"), ("proposeEmployees", "hires")] {
+            if let Some(v) = o.remove(new) {
+                o.insert(old.into(), v);
+            }
+        }
+    };
+    let rows = |sql: &str| -> Vec<(String, String)> {
+        conn.prepare(sql).unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+    };
+    for (id, data) in rows("SELECT id, data FROM configs WHERE kind = 'employee'") {
+        let mut e: Value = serde_json::from_str(&data).unwrap();
+        let Some(o) = e.as_object_mut() else { continue };
+        back(o);
+        if let Some(seed) = o.get_mut("seed").and_then(Value::as_object_mut)
+            && let Some(v) = seed.remove("duty")
+        {
+            seed.insert("desc".into(), v);
+        }
+        conn.execute("UPDATE configs SET data = ?1 WHERE kind = 'employee' AND id = ?2", params![e.to_string(), id])
+            .unwrap();
+    }
+    for (id, snapshot) in rows("SELECT id, snapshot FROM runs") {
+        let mut snapshot: Value = serde_json::from_str(&snapshot).unwrap();
+        for m in snapshot.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(m) = m.as_object_mut() {
+                back(m);
+            }
+        }
+        conn.execute("UPDATE runs SET snapshot = ?1 WHERE id = ?2", params![snapshot.to_string(), id]).unwrap();
+    }
 }
 
 /// The columns version 95 renamed in `runs`, under their names of before, `cwd` and `config`, with

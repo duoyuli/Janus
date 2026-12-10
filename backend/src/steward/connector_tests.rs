@@ -172,7 +172,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     let rows = c["today"]["skipped"].as_array().unwrap().clone();
     let release = rows.iter().find(|r| r["title"] == "Release v2.3").unwrap();
     assert_eq!(
-        (release["reason"].as_str(), release["allow"].as_str()),
+        (release["reason"].as_str(), release["collectKind"].as_str()),
         (Some("只是关注的仓库发版"), Some("以后收这类"))
     );
     let key = release["key"].as_str().unwrap();

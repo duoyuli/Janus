@@ -1521,8 +1521,10 @@
 "连接中…" = "Connecting…";
 "新任务" = "New Run";
 "回复" = "Reply";
+"没有等你处理的事。" = "Nothing is waiting for you.";
 "还没有团队，先在 Mac 上建一个。" = "No teams yet. Create one on the Mac first.";
 "正在配对…" = "Pairing…";
+"等你处理" = "Waiting for You";
 "还没有任务。" = "No runs yet.";
 "收回到开头一段" = "Back to the opening";
 "显示完整内容" = "Show all of it";

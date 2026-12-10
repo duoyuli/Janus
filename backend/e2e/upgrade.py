@@ -348,9 +348,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         was = setup_names(before)
         b = dict({r["id"]: r for r in before[was["employees"]]}[tester["id"]])
         # Data version 96 named the duty, the initials and proposing employees as the screens do.
-        for old, new in (("desc", "duty"), ("init", "initials")):
-            if old in b:
-                b[new] = b.pop(old)
+        for was_key, key in (("desc", "duty"), ("init", "initials")):
+            if was_key in b:
+                b[key] = b.pop(was_key)
         # Version 1 dropped `role`, version 9 may unbind a custom-command agent, version 11 dropped
         # `resources`, version 16 added `avatar` (empty: no picture), version 25 `group` and version
         # 27 `hires` (both checked above; `proposeEmployees` from 96), and version 90 named the bound agent

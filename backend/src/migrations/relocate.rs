@@ -8,7 +8,7 @@
 //! only knows `Layout`.
 
 // @project-doc docs/architecture/20261031-data_model.md#migrations
-use crate::layout::Layout;
+use crate::layout::{Layout, RunDirs};
 use crate::status::RunKind;
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -147,7 +147,17 @@ pub(crate) fn move_to_categories(tx: &Transaction, home: Option<&Path>) -> Resul
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?;
     for (id, kind, config) in &runs {
-        let dirs = new.run(RunKind::parse(kind).unwrap_or_default(), id);
+        // The folders of then, not of today's layout: a goal run's were `runs/` until version 95
+        // named them `goals/`, and versions 77 and 95 look for them there.
+        let group = match RunKind::parse(kind).unwrap_or_default() {
+            RunKind::Goal => "runs",
+            other => other.dir(),
+        };
+        let dirs = RunDirs {
+            data: new.home().join("data").join(group).join(id),
+            work: new.home().join("work").join(group).join(id),
+            logs: new.home().join("logs").join(group).join(id),
+        };
         let run = old("runs").join(id);
         plan.mv(old("artifacts").join(id), dirs.data.join("artifacts"));
         plan.mv(run.join("attachments"), dirs.attachments());

@@ -320,7 +320,7 @@ fn agents_and_runtimes_take_the_screens_words() {
             "check": [step("运行组件", json!(true)), step("启动命令", Value::Null)] })
     );
     let snapshot: Value = serde_json::from_str(
-        &conn.query_row("SELECT config FROM runs WHERE id = 'r'", [], |r| r.get::<_, String>(0)).unwrap(),
+        &conn.query_row("SELECT snapshot FROM runs WHERE id = 'r'", [], |r| r.get::<_, String>(0)).unwrap(),
     )
     .unwrap();
     assert_eq!(
@@ -342,7 +342,9 @@ fn agents_and_runtimes_take_the_screens_words() {
         assert!(!home.join(old).exists() && home.join(new).is_file(), "{old} → {new}");
     }
 
+    // Again, on the columns of `runs` named as they were then.
     let mut conn = Connection::open(&path).unwrap();
+    super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     for step in MIGRATIONS.iter().find(|m| m.version == 92).unwrap().steps {
         assert_eq!(apply(&tx, step, Some(&home)).unwrap(), 0, "a second run changes nothing");

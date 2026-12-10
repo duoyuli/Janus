@@ -59,6 +59,8 @@ fn workspace_members_slots_become_clones() {
         "a workspace kept by name has no members to rename"
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    // Again, on the columns of `runs` named as they were then.
+    super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::teams::workspace_members_have_clones);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
@@ -147,6 +149,8 @@ fn a_workspaces_brief_becomes_its_shared_context() {
         ]
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    // Again, on the columns of `runs` named as they were then.
+    super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::teams::workspaces_have_shared_context);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
@@ -246,6 +250,8 @@ fn workspaces_become_teams() {
         [json!({ "goal": "g", "team": { "id": "w", "name": "W" } }), json!({ "goal": "g", "team": { "id": "t" } })]
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    // Again, on the columns of `runs` named as they were then.
+    super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::teams::workspaces_become_teams);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");

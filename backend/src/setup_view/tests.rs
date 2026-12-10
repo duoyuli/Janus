@@ -37,7 +37,7 @@ fn a_check_lists_its_steps_and_while_it_runs_the_ones_to_come() {
         states,
         [
             ("Runtime", "ok"),
-            ("Runtime", "pending"),
+            ("Launch Command", "pending"),
             ("Credentials", "running"),
             ("Start Agent", "pending"),
             ("Open Session", "pending"),
@@ -169,7 +169,7 @@ fn a_stat_line_counts_what_went_well_and_what_did_not() {
 /// agent's current mode.
 #[test]
 fn a_draft_shows_its_controls_and_whether_it_may_lead() {
-    let agents = vec![json!({ "id": "cx", "options": { "controls": [
+    let agents = vec![json!({ "id": "cx", "kind": "codex", "options": { "controls": [
         { "id": "mode", "type": "select", "permission": true, "current": "agent", "default": "agent-full-access",
           "options": [{ "value": "agent" }, { "value": "agent-full-access" }] },
         { "id": "verbose", "type": "boolean", "permission": false, "default": false },
@@ -189,7 +189,7 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
         (Some("agent"), Some(true))
     );
     // Pi has no /goal: bound to it, the employee only collaborates and chats.
-    let pi = [json!({ "id": "pi", "options": { "controls": [] } })];
+    let pi = [json!({ "id": "pi", "kind": "pi", "options": { "controls": [] } })];
     let on_pi = employee_draft(&json!({ "agent": "pi" }), &pi, Zh);
     assert_eq!(
         (on_pi["canLead"].as_bool(), on_pi["leadNote"].as_str()),

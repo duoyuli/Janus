@@ -389,7 +389,7 @@ async fn pasted_images_reach_the_agent() {
     let evs = events(&h.app, &run);
     let created = evs.iter().find(|e| e.kind.as_str() == "run.created").unwrap().data.clone().unwrap();
     let goal_image = created["images"][0]["path"].as_str().unwrap().to_string();
-    assert!(goal_image.contains(&format!("/runs/{run}/attachments/")), "{goal_image}");
+    assert!(goal_image.contains(&format!("/goals/{run}/attachments/")), "{goal_image}");
     assert_eq!(std::fs::read(&goal_image).unwrap(), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-goal");
     let brief = evs
         .iter()

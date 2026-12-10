@@ -337,7 +337,8 @@ fn only_text_rs_writes_numbers_for_people() {
 }
 
 /// An event's kind is `EventKind` everywhere but where it is declared: a kind matched as a string
-/// would quietly stop matching when it is renamed or misspelt, as a variant cannot.
+/// would quietly stop matching when it is renamed or misspelt, as a variant cannot. Migrations are
+/// history and name the kinds of their time.
 #[test]
 fn event_kinds_are_matched_as_eventkind() {
     let declared = fs::read_to_string(root().join("backend/src/events.rs")).unwrap();
@@ -349,7 +350,7 @@ fn event_kinds_are_matched_as_eventkind() {
     assert!(kinds.len() > 50, "read the kinds from events.rs: {kinds:?}");
     let mut strings = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/events.rs" {
+        if rel(&path) == "backend/src/events.rs" || rel(&path).starts_with("backend/src/migrations") {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -820,7 +821,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("resume_brief", "resume_collaboration", false),
     ("conversation_brief", "conversation_collaboration", false),
     ("workdir_brief", "workdir_collaboration", false),
-    ("chat_brief", "chat_history", false),
+    ("chat_brief", "chat_history", true),
     // A digital employee.
     ("/api/roles", "/api/employees", false),
     ("/api/role-groups", "/api/employee-groups", false),

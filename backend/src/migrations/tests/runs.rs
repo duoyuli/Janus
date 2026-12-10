@@ -367,7 +367,11 @@ fn artifacts_of_attempts_become_outputs() {
             // Set back to version 76, the columns are named as they were then (`task`, `cwd` and
             // `config`).
             (91, 4),
-            (95, 2)
+            (92, 0),
+            (93, 0),
+            (94, 0),
+            (95, 2),
+            (96, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -586,7 +590,21 @@ fn dreams_become_consolidations() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0), (95, 2)]
+        [
+            (84, 0),
+            (85, 0),
+            (86, 0),
+            (87, 0),
+            (88, 0),
+            (89, 0),
+            (90, 0),
+            (91, 0),
+            (92, 0),
+            (93, 0),
+            (94, 0),
+            (95, 2),
+            (96, 0)
+        ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }

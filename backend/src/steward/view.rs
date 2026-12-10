@@ -762,7 +762,7 @@ mod tests {
                     team: s("Site"),
                     goal: s("ship"),
                 }),
-                "Passed to the Site team: ship",
+                "Dispatched to the Site team: ship",
             ),
             (
                 ActivityData::Drafted(DraftedLog { dispatch: s("d"), team: s("Site"), goal: s("ship"), code: 3 }),

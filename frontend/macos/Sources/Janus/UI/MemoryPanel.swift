@@ -124,7 +124,7 @@ struct MemoryEditor: View {
                 ForEach(MemoryText.facts(original), id: \.self) { line in
                     Text(line).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(L.text("这是 Agent 记的记忆，之后的任务读到后会先核对再用。要团队必须遵守，加入共享资料。"))
+                Text(L.text("这是 Agent 记下的记忆，之后的任务读到后会先核对再用。要团队必须遵守，加入共享资料。"))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         } footer: {
