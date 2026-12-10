@@ -248,7 +248,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 | `failed` | Run 失败，例如负责人会话异常结束 |
 | `interrupted` | 编排器重启时 Run 还未结束 |
 
-状态是 `RunStatus`（`backend/src/agent/run/model/status.rs`），合法转移集中在 `RunStatus::can_transition_to`。`paused` 不是独立状态：暂停时状态保持 `running`，只有 `starting` 和 `running` 可以暂停和继续，已暂停的不能再暂停，没暂停的不能继续；Run 离开这两个状态（交付、失败、取消、中断）时暂停随之结束，之后再回到 `running`（交付后继续对话、从中断处继续）不是暂停的。服务内存（`App::move_status`）、Run 的视图（事件回放）和重启后的判断（`goes_on_after_restart` 读视图）都按 `RunStatus::holds_pause` 这一条规则；只有 `delivered` 可以验收；交付过的（包括之后又回到运行中的）、已验收、已取消的 Run 不能再停止；已验收的 Run 在会话里继续工作或再次交付时重新打开；取消直接由 `status == RunStatus::Cancelled` 表示，不另存布尔标记。已取消的 Run 不再改变状态：调度循环、交付、失败处理在放开锁之后才改状态，用户的取消落在这中间时，这些晚到的改动在 `set_status` 里被丢弃，取消保持有效；它们可能已经写下的 `run.failed`、`run.delivered`、`run.interrupted` 事件，在事件折叠（`RunState::apply`）里同样不改变已取消的状态。用户的停止反过来也不会落在驱动方的改动中间：`cancel` 在同一次持有 Run 状态锁时按规则（`run_ops::allowed`）检查、写 `run.cancelled` 并改状态，驱动方先改成失败、中断或交付的，规则看到后拒绝停止。
+状态是 `RunStatus`（`backend/src/agent/record/status.rs`，Solo 也用它），合法转移集中在 `RunStatus::can_transition_to`。`paused` 不是独立状态：暂停时状态保持 `running`，只有 `starting` 和 `running` 可以暂停和继续，已暂停的不能再暂停，没暂停的不能继续；Run 离开这两个状态（交付、失败、取消、中断）时暂停随之结束，之后再回到 `running`（交付后继续对话、从中断处继续）不是暂停的。服务内存（`App::move_status`）、Run 的视图（事件回放）和重启后的判断（`goes_on_after_restart` 读视图）都按 `RunStatus::holds_pause` 这一条规则；只有 `delivered` 可以验收；交付过的（包括之后又回到运行中的）、已验收、已取消的 Run 不能再停止；已验收的 Run 在会话里继续工作或再次交付时重新打开；取消直接由 `status == RunStatus::Cancelled` 表示，不另存布尔标记。已取消的 Run 不再改变状态：调度循环、交付、失败处理在放开锁之后才改状态，用户的取消落在这中间时，这些晚到的改动在 `set_status` 里被丢弃，取消保持有效；它们可能已经写下的 `run.failed`、`run.delivered`、`run.interrupted` 事件，在事件折叠（`RunState::apply`）里同样不改变已取消的状态。用户的停止反过来也不会落在驱动方的改动中间：`cancel` 在同一次持有 Run 状态锁时按规则（`record::ops::allowed`）检查、写 `run.cancelled` 并改状态，驱动方先改成失败、中断或交付的，规则看到后拒绝停止。
 
 <a id="user_actions"></a>
 ## 用户操作

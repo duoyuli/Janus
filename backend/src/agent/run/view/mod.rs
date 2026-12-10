@@ -35,8 +35,8 @@ mod tests;
 mod turns;
 mod words;
 
+use crate::agent::record::status::RunStatus;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::RunStatus;
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, PromptChannel};
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::base::lang::Lang;
@@ -452,7 +452,7 @@ pub struct RunView {
     #[serde(skip)]
     pub docs: Vec<docs::Doc>,
     /// The run card's status.
-    pub capsule: crate::agent::run::model::status::Pill,
+    pub capsule: crate::base::pill::Pill,
     /// The members panel: each member's row.
     pub members: Vec<card::MemberLine>,
     /// The audit page's system rules over the log, each kept or not.
@@ -468,9 +468,9 @@ pub struct RunView {
     /// At work at this position (`RunStatus::is_active`: its lead starting, or running): its
     /// elapsed time ticks and the lists mark it live.
     pub at_work: bool,
-    /// What can be done to the whole run now, by `RunOp` (`run_ops::answers`); filled in by the
+    /// What can be done to the whole run now, by `RunOp` (`ops::answers`); filled in by the
     /// service, which knows its memory of the run.
-    pub actions: BTreeMap<&'static str, crate::agent::run::model::run_ops::OpAnswer>,
+    pub actions: BTreeMap<&'static str, crate::agent::record::ops::OpAnswer>,
     /// What the run is called, as the lists call it (`card::row_title`); filled in by the service,
     /// which has its record.
     pub title: String,

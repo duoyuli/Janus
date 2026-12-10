@@ -1,11 +1,16 @@
 //! What a stored record is: a goal run (`runs`) or a Solo of one kind (`solos`). Both keep their
 //! events in the one `events` table, whose `owner` says which (`LogOwner`); the ids are unique
 //! across both. What a Solo's kind does lives with the Solo (`agent::solo::kind`); here is only
-//! what storage, the layout and the views read about a record.
+//! what storage, the layout and the views read about a record: its kind, where it stands
+//! (`status`), what the person may do to it now (`ops`) and what a chat's record keeps (`chat`).
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 
-use crate::agent::run::model::status::RunStatus;
+pub(crate) mod chat;
+pub(crate) mod ops;
+pub(crate) mod status;
+
 use crate::base::wire::wire_enum;
+use status::RunStatus;
 
 wire_enum! {
     /// Whose log an event is in (`events.owner`): a goal run's or a Solo's.

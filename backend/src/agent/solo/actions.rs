@@ -6,8 +6,9 @@
 use super::{Solo, SoloKind};
 use crate::agent::acp::client::AcpConn;
 use crate::agent::record::RecordKind;
-use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
-use crate::agent::run::model::status::RunStatus;
+use crate::agent::record::ops;
+use crate::agent::record::ops::{OpFacts, RunOp};
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::orchestrator::actions::{Refused, RunAction};
 use crate::agent::session::ev;
 use crate::agent::session::events::EventKind;
@@ -22,7 +23,7 @@ impl App {
     pub(crate) fn solo_action(self: &Arc<Self>, solo: &Arc<Solo>, action: &RunAction) -> Result<()> {
         // Stopping asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {
-            run_ops::allowed(&self.solo_facts(solo, &solo.hub.st.lock().unwrap()), op)?;
+            ops::allowed(&self.solo_facts(solo, &solo.hub.st.lock().unwrap()), op)?;
         }
         match action {
             RunAction::Answer { key, subtask, answer, note } => {
@@ -67,21 +68,21 @@ impl App {
     ) -> Result<(), Refused> {
         let facts = self.stored_facts(row);
         if let Some(op) = action.op() {
-            run_ops::allowed(&facts, op)?;
+            ops::allowed(&facts, op)?;
         }
         let solo = match action {
             RunAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),
             RunAction::Retract { id, to } => {
-                run_ops::gate(&facts)?;
+                ops::gate(&facts)?;
                 return Ok(self.retract_stored(&row.id, id, to).await?);
             }
             RunAction::Message { .. } | RunAction::Answer { .. } => {
-                run_ops::gate(&facts)?;
+                ops::gate(&facts)?;
                 self.resume_solo(&row.id).await?
             }
             _ => {
-                run_ops::gate(&facts)?;
-                return Err(run_ops::not_going(&facts).into());
+                ops::gate(&facts)?;
+                return Err(ops::not_going(&facts).into());
             }
         };
         Ok(self.solo_action(&solo, action)?)
@@ -94,7 +95,7 @@ impl App {
             // Asked and changed under one lock: a move of its own (failed, interrupted) comes
             // wholly before, and the rule sees it, or after, and is dropped.
             let mut st = solo.hub.st.lock().unwrap();
-            run_ops::allowed(&self.solo_facts(solo, &st), RunOp::Cancel)?;
+            ops::allowed(&self.solo_facts(solo, &st), RunOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(solo, ev(EventKind::RunCancelled, "user", "取消这个目标"));

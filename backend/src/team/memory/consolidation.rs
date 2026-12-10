@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::Tone;
+use crate::base::pill::Tone;
 use crate::base::turn::Turns;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 

@@ -21,7 +21,8 @@
 | `frontend/web/tests/` | Web 客户端的单元测试（`node:test`）：读 Mac 应用的翻译表、按 Swift 插值的规则拼键、填值，Web 用到的每个中文键都有英文，以及源码不用只在安全上下文里有的浏览器接口；请求卡片的回答按服务端的 `reply` 填：选的项是回答、写的字是补充说明，只收文字的回答在没选项时文字就是回答，表单发出填好的值、必填项没填时不能发（`reply.test.ts`） |
 | `backend/src/setup/view/tests.rs`、`setup_view/library.rs`、`mcp_draft.rs`、`recommended.rs`、`runtimes.rs`、`usage.rs` 的 `tests` | 设置页的文字按语言写好：Agent 卡片的副标题、配置检查的步骤（检查进行中列出还没到的）、环境变量文本和「填入模板」只加缺的变量、权限选项的图标、登录输出去掉颜色并取出链接、数字员工的一行说明和模型一行（不写的权限取默认值）、分组按名字（数字按大小）排、统计行；资源库条目的来源、地址、值设了几个、改进提示（英文的数字带千位分隔）和行尾警告，来源的名字和还没导入的 Skill；MCP 编辑器的表单和 JSON 来回是同一个服务器、命令行按输入拆开（没闭合的引号保留已输入的）、贴进来的 JSON（多个服务器、结尾逗号、VS Code 的 `servers`、命令写成数组）、读进 JSON 时保留表单的变量顺序；推荐每项各不相同、资源库已有的标出并排在后面、需要 key 的服务器交回编辑器草稿；运行组件一行的状态、菜单、失败弹层的最近日志只取 Janus 自己写的步骤；用量账单的金额写法、时间段按 Janus 时区的整天划分、账单先写估算再列出谁付的 |
 | `backend/src/base/wire.rs` 的 `tests` | 每个值的字符串在 `as_str`、`parse`、`Display` 和 serde 中一致，不认识的字符串解析不出值 |
-| `backend/src/agent/run/model/status.rs` 的 `tests` | 每个状态的线上名字不变，Run 和子任务的状态只按生命周期和调度器允许的方向转移 |
+| `backend/src/agent/record/status.rs` 的 `tests` | 每个记录状态的线上名字不变，只按生命周期允许的方向转移；失败按原因写成文字 |
+| `backend/src/agent/run/model/status.rs` 的 `tests` | 子任务状态的线上名字不变，只按调度器允许的方向转移 |
 | `backend/src/base/util.rs` 的 `tests` | 同时生成的 id 互不相同；`write_whole`、`write_private` 写出的文件只有所有者能读写（`0600`，`write_private` 的目录是 `0700`） |
 | `backend/src/agent/mod.rs` 的 `tests` | 改成结构体之前写下的 Agent（`backend/tests/fixtures/agents.json`）经 `Agent` 读回再写出不变；设置接口返回的 Agent 带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和 Agent 记录里都有位置 |
 | `backend/src/agent/checks.rs` 的 `tests` | 重启后留下的检查和登录不再卡在进行中；检查进行中再次发起返回正在跑的这一次，不在跑的重新开始；被保存或新检查取代的旧检查不写结果 |
@@ -47,7 +48,7 @@
 | `backend/src/base/text.rs`、`lang.rs`、`prefs.rs`、`front_matter.rs` 的 `tests` | 写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；时区偏移写成 GMT；front matter 的字段读回和写出的一样 |
 | `backend/src/team/loops/model/schedule.rs` 的 `tests` | 时间表按所在时区的钟点到点，夏令时前后钟点不变，不是时间表的写法被拒 |
 | `backend/src/agent/acp/seats.rs` 的 `tests` | Agent 进程的座位满时，空出的座位依次给用户、时间表、团队，不再等的跳过，交出的座位不重复计数 |
-| `backend/src/agent/run/model/run_ops.rs` 的 `tests` | 各状态下 Run 能做的操作和原因：排队的 Run 只能马上开始、取消或删除；不在运行的已结束目标按服务允许的方式继续；在运行的 Run 只在第一次交付前能停止、空闲时才能验收；在做的目标先停再删，对话在说话时也能删；回放的位置什么都不能做，并用客户端的语言写明原因 |
+| `backend/src/agent/record/ops.rs` 的 `tests` | 各状态下 Run 能做的操作和原因：排队的 Run 只能马上开始、取消或删除；不在运行的已结束目标按服务允许的方式继续；在运行的 Run 只在第一次交付前能停止、空闲时才能验收；在做的目标先停再删，对话在说话时也能删；回放的位置什么都不能做，并用客户端的语言写明原因 |
 | `backend/src/agent/run/orchestrator/lifecycle.rs` 的 `loop_tests`、`delete_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次；还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
 | `backend/src/agent/session/live.rs` 的 `tests` | 工具调用的实时预览保留最后几行，一帧要等到间隔才发出 |
 | `backend/src/team/loops/mod.rs`、`loops/words.rs` 的 `tests` | 值班自己约的醒来时刻只在时间表的下一次之前才算；醒来的提示用 Run 的语言；值班列表把需要用户处理的排在前面；时间表按表单的样子读出，值班写明自己的状态和下次醒来的时刻 |

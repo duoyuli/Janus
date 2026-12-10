@@ -8,8 +8,8 @@
 // @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 
 use super::text;
-use crate::agent::run::model::status::Tone;
 use crate::base::lang::{Lang, tr};
+use crate::base::pill::Tone;
 use crate::team::goal::model::evidence::Method;
 use serde::Serialize;
 use serde_json::Value;

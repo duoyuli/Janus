@@ -4,7 +4,8 @@
 
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::{Pill, SubtaskStatus};
+use crate::agent::run::model::status::SubtaskStatus;
+use crate::base::pill::Pill;
 use crate::base::problem::Problem;
 
 wire_enum! {

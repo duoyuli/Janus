@@ -7,10 +7,10 @@ use super::Asks;
 use super::board::{PendingKind, QuickAction};
 use super::review::ReviewStage;
 use super::words::Words;
+use crate::agent::record::status::RunStatus;
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
-use crate::agent::run::model::status::RunStatus;
-use crate::agent::run::model::status::Tone;
 use crate::base::lang::{Lang, tr};
+use crate::base::pill::Tone;
 use crate::store::db::RecordRow;
 use serde::Serialize;
 

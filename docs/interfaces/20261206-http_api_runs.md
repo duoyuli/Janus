@@ -250,6 +250,6 @@ Content-Type: application/json
 
 排队的 Run 只接受 `start` 和 `cancel`，其余操作返回 409；刚离开队列、还在准备的 Run 也返回 409，稍后再试。
 
-`pause`、`resume`、`cancel`、`start`、`accept`、`resumeRun` 和删除（`DELETE /api/runs/{id}`）能不能做由同一条规则决定（`backend/src/agent/run/model/run_ops.rs` 的 `allowed`）：执行时用它拒绝，[Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions` 和[列表](#run_list) 每行的 `delete` 也用它回答，所以客户端显示能做的操作和服务端接受的一致。它拒绝时，Run 的状态不允许（排队、没能开始、正在开始、已经中断或不在进行、正在进行却要求继续、目标还在干活却要求删除）返回 409，其余（对话、值班和整理的暂停、继续和验收（只有目标 Run 有），值班的停止、交付过后停止、状态不对的暂停和验收、已暂停时暂停、没暂停时继续、负责人还在这一轮或还有请求时验收）返回 400。
+`pause`、`resume`、`cancel`、`start`、`accept`、`resumeRun` 和删除（`DELETE /api/runs/{id}`）能不能做由同一条规则决定（`backend/src/agent/record/ops.rs` 的 `allowed`）：执行时用它拒绝，[Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions` 和[列表](#run_list) 每行的 `delete` 也用它回答，所以客户端显示能做的操作和服务端接受的一致。它拒绝时，Run 的状态不允许（排队、没能开始、正在开始、已经中断或不在进行、正在进行却要求继续、目标还在干活却要求删除）返回 409，其余（对话、值班和整理的暂停、继续和验收（只有目标 Run 有），值班的停止、交付过后停止、状态不对的暂停和验收、已暂停时暂停、没暂停时继续、负责人还在这一轮或还有请求时验收）返回 400。
 
 `answer`、`approve`、`input` 回答的请求已经了结时不再执行，返回成功和一句按 `lang` 写的说明：已经在别处（另一个客户端、管家、负责人）回答过时是 `{"ok": true, "settled": "answered", "note": "这个请求已经在别处回答了"}`，已经撤回（负责人不再等这个回答、Agent 取消了请求）时 `settled` 是 `withdrawn`。客户端把 `note` 显示给用户，不当作失败（`ActionReply::Settled`）。`key` 从来没有出现过时仍返回 400「没有等待中的决定」。

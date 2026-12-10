@@ -16,10 +16,10 @@ pub(crate) use session::chat_history;
 
 use crate::agent::acp::seats::Asker;
 use crate::agent::record::RecordKind;
-use crate::agent::run::model::status::ChatDir;
-use crate::agent::run::model::status::ChatPlace;
-use crate::agent::run::model::status::ChatWith;
-use crate::agent::run::model::status::RunStatus;
+use crate::agent::record::chat::ChatDir;
+use crate::agent::record::chat::ChatPlace;
+use crate::agent::record::chat::ChatWith;
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::orchestrator::actions::ActionRequest;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::actions::RunAction;

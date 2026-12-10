@@ -7,9 +7,9 @@
 
 use super::turns::Row;
 use super::{MsgView, RunState, data, list, text, truthy};
-use crate::agent::run::model::status::Tone;
 use crate::agent::session::events::{Delivery, EventKind, ReopenReason};
 use crate::base::lang::{Lang, tr};
+use crate::base::pill::Tone;
 use crate::base::text::{compact, num};
 use crate::store::db::Event;
 use serde::Serialize;

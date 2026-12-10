@@ -85,7 +85,7 @@ impl ApiError {
     /// the error was made as kept, anything else read by `Problem::of_error`.
     fn of(status: StatusCode, err: anyhow::Error) -> ApiError {
         let err = Arc::new(err);
-        ApiError::worded(status, move |l| match err.downcast_ref::<crate::agent::run::model::run_ops::Why>() {
+        ApiError::worded(status, move |l| match err.downcast_ref::<crate::agent::record::ops::Why>() {
             Some(why) => Problem::refusal(why.text(l)),
             None => Problem::of_error(&err, l),
         })
@@ -658,10 +658,10 @@ mod tests {
         assert_eq!(answer(Refused::NotFound, Lang::En), (StatusCode::NOT_FOUND, "The run does not exist".into()));
         let busy = Refused::Conflict(anyhow::anyhow!("还在进行"));
         assert_eq!(answer(busy, Lang::Zh), (StatusCode::CONFLICT, "还在进行".into()));
-        let why = Refused::from(crate::agent::run::model::run_ops::Why::Queued);
+        let why = Refused::from(crate::agent::record::ops::Why::Queued);
         let (status, title) = answer(why, Lang::En);
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(title, crate::agent::run::model::run_ops::Why::Queued.text(Lang::En));
+        assert_eq!(title, crate::agent::record::ops::Why::Queued.text(Lang::En));
         let invalid = Refused::Invalid(anyhow::anyhow!("没有这个子任务").context("重试失败"));
         let e = ApiError::from(invalid);
         let p = e.problem(Lang::Zh);

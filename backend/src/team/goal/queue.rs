@@ -7,8 +7,8 @@
 use crate::agent::acp::seats::Asker;
 use crate::agent::record::LogOwner;
 use crate::agent::record::RecordKind;
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::model::status::RunOrigin;
-use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
@@ -355,7 +355,7 @@ impl App {
             crate::base::config::logged(
                 self.record(
                     id,
-                    failed_event(crate::agent::run::model::status::RunFailure::NotStarted, &format!("{err:#}")),
+                    failed_event(crate::agent::record::status::RunFailure::NotStarted, &format!("{err:#}")),
                 ),
                 "recording that a run could not start",
             );

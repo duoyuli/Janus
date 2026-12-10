@@ -5,8 +5,8 @@
 
 pub mod recommended;
 
-use crate::agent::run::model::status::{Pill, Tone};
 use crate::base::lang::{Lang, tr};
+use crate::base::pill::{Pill, Tone};
 use crate::library::{ResourceKind, Warm};
 use crate::setup::view::{resource_kind, s};
 use serde::Serialize;

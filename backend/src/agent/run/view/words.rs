@@ -7,11 +7,11 @@
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{Signal, SignalKind};
 use super::{PermissionKind, RunState, text};
-use crate::agent::run::model::status::RunFailure;
-use crate::agent::run::model::status::{Pill, Tone};
+use crate::agent::record::status::RunFailure;
 use crate::agent::session::events::EventKind;
 use crate::agent::session::status::MemberStatus;
 use crate::base::lang::{Lang, tr};
+use crate::base::pill::{Pill, Tone};
 use crate::base::problem::Problem;
 use crate::base::text::{clip, show_hidden};
 use crate::store::db::Event;
@@ -170,7 +170,7 @@ impl Words {
     /// read from the failure's own words (`problem::agent`, then git or the network).
     pub fn problems(&self, st: &mut RunState) {
         let lead = self.lang.pick("负责人", "The lead");
-        if st.run.status == Some(crate::agent::run::model::status::RunStatus::Failed) && !st.run.error.is_empty() {
+        if st.run.status == Some(crate::agent::record::status::RunStatus::Failed) && !st.run.error.is_empty() {
             st.run.problem = Some(self.failure(&st.run.error, lead));
         }
         for t in &mut st.subtasks {

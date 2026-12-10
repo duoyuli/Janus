@@ -125,7 +125,7 @@ impl SessionTarget {
 }
 
 impl RunAction {
-    /// The action on the whole run it is, which `run_ops::allowed` answers.
+    /// The action on the whole run it is, which `ops::allowed` answers.
     pub(crate) fn op(&self) -> Option<RunOp> {
         match self {
             RunAction::Pause => Some(RunOp::Pause),
@@ -303,7 +303,7 @@ impl App {
                 }
                 let facts = self.stored_facts(&row);
                 if let Some(op) = action.op() {
-                    run_ops::allowed(&facts, op)?;
+                    ops::allowed(&facts, op)?;
                 }
                 match action {
                     RunAction::Start => return self.start_now(run_id),
@@ -322,7 +322,7 @@ impl App {
                         Some(run) => run,
                     },
                     _ => {
-                        run_ops::gate(&facts)?;
+                        ops::gate(&facts)?;
                         match action {
                             // Nothing has to run to take a message back: on record, it never
                             // reaches the agent, or its next message says to go by the new one.
@@ -333,7 +333,7 @@ impl App {
                             RunAction::Message { .. } | RunAction::Goal { .. } | RunAction::Answer { .. } => {
                                 self.resume_run(run_id).await?
                             }
-                            _ => return Err(run_ops::not_going(&facts).into()),
+                            _ => return Err(ops::not_going(&facts).into()),
                         }
                     }
                 }
@@ -380,7 +380,7 @@ impl App {
     pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RunAction) -> Result<()> {
         // Cancelling asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {
-            run_ops::allowed(&self.live_facts(run), op)?;
+            ops::allowed(&self.live_facts(run), op)?;
         }
         match action {
             RunAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
@@ -643,14 +643,14 @@ impl App {
         Ok(())
     }
 
-    /// Stop a live run the rule lets stop (`run_ops::allowed`).
+    /// Stop a live run the rule lets stop (`ops::allowed`).
     fn cancel(&self, run: &Run) -> Result<()> {
         let delivered = self.last_delivery_seq(&run.hub.id) > 0;
         let (conns, moved) = {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
             let mut st = run.hub.st.lock().unwrap();
-            run_ops::allowed(&facts_in(&st, delivered), RunOp::Cancel)?;
+            ops::allowed(&facts_in(&st, delivered), RunOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
@@ -667,7 +667,7 @@ impl App {
     }
 
     /// The person accepts a run that is live (its lead's conversation open).
-    /// Accept a live run the rule lets accept (`run_ops::allowed`): delivered, its lead resting
+    /// Accept a live run the rule lets accept (`ops::allowed`): delivered, its lead resting
     /// and nothing waiting on the person.
     fn accept_live(&self, run: &Run) -> Result<()> {
         // The lead's conversation stays open and works in the worktree, so it stays; the next
@@ -795,15 +795,15 @@ impl From<anyhow::Error> for Refused {
     /// A refusal of the run-action rule keeps its kind: the run's state refuses (409), or the
     /// request does (400).
     fn from(err: anyhow::Error) -> Refused {
-        match err.downcast_ref::<run_ops::Why>() {
+        match err.downcast_ref::<ops::Why>() {
             Some(why) if why.conflict() => Refused::Conflict(err),
             _ => Refused::Invalid(err),
         }
     }
 }
 
-impl From<run_ops::Why> for Refused {
-    fn from(why: run_ops::Why) -> Refused {
+impl From<ops::Why> for Refused {
+    fn from(why: ops::Why) -> Refused {
         anyhow::Error::new(why).into()
     }
 }

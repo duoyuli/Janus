@@ -8,7 +8,7 @@
 
 use crate::agent::acp::seats::Asker;
 use crate::agent::record::RecordKind;
-use crate::agent::run::model::status::RunStatus;
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;

@@ -8,6 +8,7 @@ pub(crate) mod front_matter;
 pub(crate) mod git;
 pub(crate) mod lang;
 pub(crate) mod layout;
+pub(crate) mod pill;
 pub(crate) mod problem;
 #[cfg(test)]
 pub(crate) mod scratch;

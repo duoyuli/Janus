@@ -7,11 +7,11 @@
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text, turn_over};
+use crate::agent::record::status::RunStatus;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::RunStatus;
-use crate::agent::run::model::status::Tone;
 use crate::agent::session::events::{EventKind, PromptChannel};
 use crate::base::lang::{Lang, tr};
+use crate::base::pill::Tone;
 use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::Value;

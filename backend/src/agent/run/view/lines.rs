@@ -7,12 +7,12 @@
 
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
+use crate::agent::record::chat::{ChatDir, ChatPlace, ChatWith};
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::{ChatDir, ChatPlace, ChatWith};
-use crate::agent::run::model::status::{Pill, Tone};
 use crate::agent::session::events::{Delivery, EventKind, PromptChannel};
 use crate::agent::session::status::{StatusNote, StopReason};
 use crate::base::lang::{Lang, tr};
+use crate::base::pill::{Pill, Tone};
 use crate::base::text::{Clock, clip, duration};
 use crate::store::db::Event;
 use serde::Serialize;

@@ -17,8 +17,10 @@ use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
 use crate::agent::holding::{Holding, on_holding};
 use crate::agent::record::LogOwner;
-use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
-use crate::agent::run::model::status::{AttemptStatus, CommandState, RunOrigin, RunStatus, SubtaskStatus};
+use crate::agent::record::ops;
+use crate::agent::record::ops::{OpFacts, RunOp};
+use crate::agent::record::status::{CommandState, RunStatus};
+use crate::agent::run::model::status::{AttemptStatus, RunOrigin, SubtaskStatus};
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, ReopenReason};
 use crate::agent::session::status::StatusNote;
 use crate::app::{App, Change};
@@ -97,7 +99,7 @@ pub use crate::agent::session::{
 
 /// A run failing for `reason` with `error`: the reason is kept apart, so each reader words it in
 /// their own language (`RunFailure::text`); the event's text is the log's.
-pub(crate) fn failed_event(reason: crate::agent::run::model::status::RunFailure, error: &str) -> Ev {
+pub(crate) fn failed_event(reason: crate::agent::record::status::RunFailure, error: &str) -> Ev {
     ev(EventKind::RunFailed, "janus", reason.text(crate::base::lang::Lang::Zh, error))
         .data(json!({ "error": error, "reason": reason }))
 }

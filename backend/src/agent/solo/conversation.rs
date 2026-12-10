@@ -5,7 +5,7 @@
 
 use super::{Solo, SoloKind, SoloRecord, SoloState};
 use crate::agent::acp::seats::Asker;
-use crate::agent::run::model::status::{RunFailure, RunStatus};
+use crate::agent::record::status::{RunFailure, RunStatus};
 use crate::agent::run::orchestrator::failed_event;
 use crate::agent::run::orchestrator::recovery::{open_lead_questions, restore_notes};
 use crate::agent::session::converse::{Conversant, Next};

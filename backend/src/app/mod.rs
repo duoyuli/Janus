@@ -9,7 +9,7 @@ pub(crate) mod testkit;
 pub(crate) use testkit::{test_app, test_app_with};
 
 use crate::agent::record::LogOwner;
-use crate::agent::run::model::status::RunStatus;
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::orchestrator::Run;
 use crate::store::db::{Db, Event};
 use std::path::PathBuf;

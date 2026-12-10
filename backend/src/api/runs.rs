@@ -3,8 +3,8 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
+use crate::agent::record::status::RunStatus;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::{ActionReply, ActionRequest, NewChat, NewRun};
 use crate::app::App;
 use crate::store::db;

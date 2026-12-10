@@ -8,8 +8,8 @@
 use super::checks::CheckTable;
 use super::words::Words;
 use super::{RunState, SubtaskShown, SubtaskView, list, text, texts, truthy};
-use crate::agent::run::model::status::{Pill, Tone};
 use crate::base::lang::{Lang, tr};
+use crate::base::pill::{Pill, Tone};
 use crate::team::goal::model::evidence::{Check, Method, MethodCount, Summary, Verdict};
 use serde::Serialize;
 use serde_json::Value;

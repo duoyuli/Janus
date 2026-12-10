@@ -1,8 +1,9 @@
 //! SQLite fact store. Events are the source of truth; `runs`, `solos`, `attempts` and `outputs`
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
+use crate::agent::record::status::{CommandState, RunStatus};
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
-use crate::agent::run::model::status::{AttemptStatus, CommandState, RunOrigin, RunStatus};
+use crate::agent::run::model::status::{AttemptStatus, RunOrigin};
 use crate::agent::session::events::EventKind;
 use crate::base::wire::wire_enum;
 use anyhow::{Context, Result};

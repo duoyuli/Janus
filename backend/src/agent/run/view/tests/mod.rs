@@ -17,8 +17,8 @@ mod turns;
 
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::Tone;
 use crate::base::lang::Lang;
+use crate::base::pill::Tone;
 use serde_json::json;
 
 /// An event under construction, as the orchestrator records one; `Janus` speaks unless `actor`.

@@ -5,11 +5,12 @@
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{RunState, SubtaskShown, goal_title};
+use crate::agent::record::status::RunStatus;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::{Pill, RunStatus, Tone};
 use crate::agent::session::status::MemberStatus;
 use crate::base::lang::Lang;
 use crate::base::lang::tr;
+use crate::base::pill::{Pill, Tone};
 use crate::store::db::RecordRow;
 use serde::Serialize;
 use std::collections::BTreeMap;

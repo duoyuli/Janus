@@ -13,8 +13,8 @@ pub(crate) mod kind;
 pub(crate) use kind::SoloKind;
 
 use crate::agent::acp::seats::Asker;
+use crate::agent::record::status::RunStatus;
 use crate::agent::record::{LogOwner, RecordKind};
-use crate::agent::run::model::status::RunStatus;
 use crate::agent::session::{Ctx, Holder, Hub, Log, Member, Own, SessionKey};
 use crate::app::App;
 use crate::base::lang::Lang;

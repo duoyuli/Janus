@@ -3,8 +3,9 @@
 // @project-doc docs/architecture/20261206-macos_run_page.md#review
 
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
-use crate::agent::run::model::status::Tone;
-use crate::agent::run::model::status::{MergeState, RunStatus};
+use crate::agent::record::status::RunStatus;
+use crate::agent::run::model::status::MergeState;
+use crate::base::pill::Tone;
 use serde::Serialize;
 
 crate::base::wire::wire_enum! {

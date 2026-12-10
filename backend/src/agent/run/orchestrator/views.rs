@@ -2,11 +2,11 @@
 //! its log, and the inbox across every run, with what the person did with its entries.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
+use crate::agent::record::chat::{ChatDir, ChatPlace};
+use crate::agent::record::ops;
+use crate::agent::record::ops::RunOp;
+use crate::agent::record::status::RunStatus;
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
-use crate::agent::run::model::run_ops;
-use crate::agent::run::model::run_ops::RunOp;
-use crate::agent::run::model::status::Pill;
-use crate::agent::run::model::status::{ChatDir, ChatPlace, RunStatus};
 use crate::agent::run::view::{
     Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, RunView, Words, fold, inbox_entries, pending, row_label,
     row_title,
@@ -15,6 +15,7 @@ use crate::agent::run::view::{resources, suggest};
 use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::Lang;
+use crate::base::pill::Pill;
 use crate::store::db::{Event, InboxMark, RecordRow, RecordsPage};
 use anyhow::Result;
 use serde::Serialize;
@@ -68,7 +69,7 @@ pub struct Waiting {
     /// What it waits on at a glance: the one thing by name, or how many.
     pub label: String,
     /// Red when an agent is held up until the person answers, amber when every entry can wait.
-    pub tone: crate::agent::run::model::status::Tone,
+    pub tone: crate::base::pill::Tone,
     /// Its entries in `pending`, by key.
     pub entries: Vec<String>,
 }
@@ -85,7 +86,7 @@ pub struct ListedRun {
     pub title: String,
     /// Its state in a word or two.
     pub label: Pill,
-    pub delete: run_ops::OpAnswer,
+    pub delete: ops::OpAnswer,
     /// At work now (`RunStatus::is_active`: its lead starting, or running): the lists mark it live
     /// and the inbox counts it among those at work.
     pub at_work: bool,
@@ -163,7 +164,7 @@ impl App {
             .into_iter()
             .map(|row| {
                 let facts = self.facts(&row);
-                let delete = run_ops::answer(&facts, RunOp::Delete, lang);
+                let delete = ops::answer(&facts, RunOp::Delete, lang);
                 let team = team_of(&row, &teams);
                 let team_name = team.as_ref().map(|id| {
                     let now = teams.iter().find(|team| &team.id == id).map(|team| team.name.clone());
@@ -230,7 +231,7 @@ impl App {
             Some(until) => show(&self.fold_until(id, until)?, true),
             None => self.views.current(id, |after| self.db.events(id, after), |f| show(f, false))?,
         };
-        view.actions = run_ops::answers(&facts, until.is_some(), lang);
+        view.actions = ops::answers(&facts, until.is_some(), lang);
         Ok(Some(view))
     }
 
@@ -473,7 +474,7 @@ impl App {
                     r#loop,
                     title,
                     label: String::new(),
-                    tone: crate::agent::run::model::status::Tone::Amber,
+                    tone: crate::base::pill::Tone::Amber,
                     entries: vec![e.key.clone()],
                 }),
             }
@@ -481,7 +482,7 @@ impl App {
         for w in out.values_mut().flatten() {
             // The most pressing of its entries' colours, in the inbox's own words.
             let tones = w.entries.iter().filter_map(|k| pending.iter().find(|e| &e.key == k)).map(|e| e.tone);
-            w.tone = tones.max_by_key(|t| pressing(*t)).unwrap_or(crate::agent::run::model::status::Tone::Amber);
+            w.tone = tones.max_by_key(|t| pressing(*t)).unwrap_or(crate::base::pill::Tone::Amber);
             w.label = match w.entries.as_slice() {
                 [one] => pending.iter().find(|e| &e.key == one).map(|e| e.label.clone()).unwrap_or_default(),
                 many => {
@@ -503,8 +504,8 @@ impl App {
 }
 
 /// How pressing a colour of the inbox is, to pick a team row's from its entries'.
-fn pressing(t: crate::agent::run::model::status::Tone) -> u8 {
-    use crate::agent::run::model::status::Tone::*;
+fn pressing(t: crate::base::pill::Tone) -> u8 {
+    use crate::base::pill::Tone::*;
     match t {
         Red => 4,
         Amber => 3,

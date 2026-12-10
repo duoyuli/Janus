@@ -7,7 +7,7 @@
 
 use super::TeamAccess;
 use super::work::Wake;
-use crate::agent::run::model::status::RunStatus;
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::view::{goal_title, row_label};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};

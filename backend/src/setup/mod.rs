@@ -79,8 +79,8 @@ crate::base::wire::wire_enum! {
 
 impl AgentPhase {
     /// The agent card's status pill.
-    pub(crate) fn pill(self, l: Lang) -> crate::agent::run::model::status::Pill {
-        use crate::agent::run::model::status::Tone;
+    pub(crate) fn pill(self, l: Lang) -> crate::base::pill::Pill {
+        use crate::base::pill::Tone;
         let (zh, en, tone) = match self {
             AgentPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
             AgentPhase::LoggedOut => ("未登录", "Signed out", Tone::Amber),
@@ -89,7 +89,7 @@ impl AgentPhase {
             AgentPhase::Ok => ("可用", "Ready", Tone::Green),
             AgentPhase::Error => ("失败", "Failed", Tone::Red),
         };
-        crate::agent::run::model::status::Pill { text: l.pick(zh, en).into(), tone }
+        crate::base::pill::Pill { text: l.pick(zh, en).into(), tone }
     }
 }
 

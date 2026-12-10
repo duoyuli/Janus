@@ -1,7 +1,7 @@
 //! The lead: its goal session, its collaboration text, the board pushed into it, how a round after delivery
 //! ends, and recording what goes into a session.
 
-use crate::agent::run::model::status::RunStatus;
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::changes::*;
 use crate::agent::run::orchestrator::conversation::*;

@@ -12,7 +12,7 @@ use super::tools::{log, log_by, tool};
 use super::work::Wake;
 use super::{Settings, TeamAccess};
 use crate::agent::record::RecordKind;
-use crate::agent::run::model::status::RunStatus;
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::orchestrator::{ActionRequest, Refused, RunAction, SessionTarget};
 use crate::agent::run::view::{goal_title, row_label, row_title};
 use crate::agent::session::InputAction;

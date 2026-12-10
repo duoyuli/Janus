@@ -3,7 +3,7 @@
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
-use crate::agent::run::model::status::RunStatus;
+use crate::agent::record::status::RunStatus;
 use crate::base::wire::wire_enum;
 use crate::store::db::Db;
 use anyhow::{Result, bail};
