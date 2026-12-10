@@ -406,7 +406,7 @@ fn with_instructions(h: &Harness, employee: &str) {
 
 /// Lose the chat's live session the way a restart does: only the event log survives.
 pub(super) async fn restart(h: &Harness, id: &str) {
-    let old = h.app.runs.lock().unwrap().remove(id).unwrap();
+    let old = h.app.runs.remove(id).unwrap();
     let conns: Vec<_> = old.st.lock().unwrap().conns.values().cloned().collect();
     for c in conns {
         c.kill().await;

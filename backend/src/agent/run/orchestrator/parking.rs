@@ -62,7 +62,7 @@ impl App {
 
     /// Ask the idlest parkable session to close, to free a seat.
     fn park_idlest(&self) {
-        let runs: Vec<Arc<Run>> = self.runs.lock().unwrap().values().cloned().collect();
+        let runs = self.runs.all();
         let idlest = runs.iter().filter(|r| self.parkable(r)).min_by_key(|r| r.st.lock().unwrap().lead.idle_since());
         if let Some(run) = idlest {
             let _ = self.send_steer(run, "lead", "", Steer::Park(Parked::Full));
@@ -74,8 +74,7 @@ impl App {
     /// waiting on the person. When every other one is busy it stays over the limit until one of
     /// them ends its turn and comes here.
     pub(super) fn trim_chats(&self, used: &Run) {
-        let chats: Vec<Arc<Run>> =
-            self.runs.lock().unwrap().values().filter(|r| r.kind == RunKind::Chat).cloned().collect();
+        let chats: Vec<Arc<Run>> = self.runs.all().into_iter().filter(|r| r.kind == RunKind::Chat).collect();
         let open = chats
             .iter()
             .filter(|r| {

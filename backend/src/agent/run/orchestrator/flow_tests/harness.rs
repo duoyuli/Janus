@@ -69,7 +69,7 @@ pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<App> 
 /// only then, so a restart in these tests stops the old `App` before making the new one.
 pub(super) async fn stop(app: &App) {
     app.db.detach();
-    let runs: Vec<Arc<Run>> = app.runs.lock().unwrap().drain().map(|(_, r)| r).collect();
+    let runs = app.runs.drain();
     for run in runs {
         let conns: Vec<_> = run.st.lock().unwrap().conns.drain().map(|(_, c)| c).collect();
         for c in conns {

@@ -12,6 +12,7 @@ use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::*;
 use crate::app::App;
+use crate::base::turn::Turns;
 use crate::team::Team;
 use anyhow::Context;
 use anyhow::Result;
@@ -20,7 +21,51 @@ use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+/// What the dispatch queue keeps in memory besides its queued rows.
+#[derive(Default)]
+pub(crate) struct DispatchQueue {
+    /// Held while slots are handed out or a queued run leaves the queue, so a run is started,
+    /// cancelled or deleted once.
+    turns: Turns,
+    /// Runs whose own create request has not yet had its turn at the slots; no other pump hands
+    /// them out meanwhile, so that request can wait for its run to be set up.
+    fresh: Mutex<HashSet<String>>,
+    /// Goal runs a restart broke off that go on by themselves once the service listens
+    /// (`continue_after_restart`). Until each is working again it holds its slot, so the queue
+    /// does not hand that slot to a newer run first.
+    continuing: Mutex<HashSet<String>>,
+}
+
+impl DispatchQueue {
+    /// Keep run `id` from other pumps until its own request has its turn (`release`).
+    fn hold(&self, id: &str) {
+        self.fresh.lock().unwrap().insert(id.to_string());
+    }
+
+    fn release(&self, id: &str) {
+        self.fresh.lock().unwrap().remove(id);
+    }
+
+    /// Goal run `id` goes on by itself after the restart, holding its slot meanwhile.
+    pub(crate) fn continue_later(&self, id: String) {
+        self.continuing.lock().unwrap().insert(id);
+    }
+
+    /// Goal run `id` is working again, or waits for the person: it no longer holds a slot as one
+    /// going on after the restart.
+    pub(crate) fn continued(&self, id: &str) {
+        self.continuing.lock().unwrap().remove(id);
+    }
+
+    /// The goal runs going on after the restart, in id order.
+    pub(crate) fn continuing(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.continuing.lock().unwrap().iter().cloned().collect();
+        ids.sort();
+        ids
+    }
+}
 
 /// Who asked for a goal run (`runs.origin` and what goes with it).
 pub(crate) enum Origin {
@@ -109,7 +154,7 @@ impl App {
             self.spawn_start(other);
             mine
         });
-        self.fresh.lock().unwrap().remove(&id);
+        self.queue.release(&id);
         if mine {
             self.start_queued(&id).await;
         } else {
@@ -129,7 +174,7 @@ impl App {
     }
 
     /// Check what can be checked now (the team, its members, their agents) and write the queued
-    /// run with its first event. `hold` keeps it out of other pumps (`fresh`) until the caller
+    /// run with its first event. `hold` keeps it out of other pumps (`DispatchQueue::hold`) until the caller
     /// takes its own turn at the slots.
     #[allow(clippy::too_many_arguments)] // the goal's parts and who asked, each its own
     fn queue_goal(
@@ -165,11 +210,11 @@ impl App {
             }))
             .into_event(&id);
         if hold {
-            self.fresh.lock().unwrap().insert(id.clone());
+            self.queue.hold(&id);
         }
         let queued = self.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin.row(), &first);
         if let Err(err) = queued {
-            self.fresh.lock().unwrap().remove(&id);
+            self.queue.release(&id);
             crate::base::layout::remove(&dirs.data);
             return Err(err);
         }
@@ -205,7 +250,7 @@ impl App {
     /// request is left to that request (`own`). Nothing is handed out when the slots cannot be
     /// counted.
     fn take_slots(&self, own: Option<&str>) -> Vec<String> {
-        let _queue = self.gates.queue.lock().unwrap_or_else(|p| p.into_inner());
+        let _turn = self.queue.turns.take();
         let counted = self.db.queued_runs().and_then(|q| Ok((q, self.db.working_goal_runs()?)));
         let (queued, working) = match counted {
             Ok(c) => c,
@@ -219,7 +264,7 @@ impl App {
         }
         // A slot is held by a starting or running goal run that is not paused, and by a run
         // continuing after a restart while it is set up again (still `interrupted` in the table).
-        let continuing = self.continuing.lock().unwrap().clone();
+        let continuing = self.queue.continuing();
         let held: HashSet<&str> = working
             .iter()
             .filter(|id| !self.run(id).is_some_and(|r| r.st.lock().unwrap().paused()))
@@ -227,7 +272,7 @@ impl App {
             .map(String::as_str)
             .collect();
         let mut free = self.cfg.max_running_runs.max(1).saturating_sub(held.len());
-        let fresh = self.fresh.lock().unwrap().clone();
+        let fresh = self.queue.fresh.lock().unwrap().clone();
         let mut starting = vec![];
         for id in queued {
             if free == 0 {
@@ -268,7 +313,7 @@ impl App {
 
     /// Start queued run `id` now, past the slots: the person decided it should not wait.
     pub(crate) fn start_now(&self, id: &str) -> Result<(), Refused> {
-        let _queue = self.gates.queue.lock().unwrap_or_else(|p| p.into_inner());
+        let _turn = self.queue.turns.take();
         if !self.claim(id, RunStatus::Starting, ev(EventKind::RunStarting, "user", "立即开始，不等名额"))? {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
@@ -278,7 +323,7 @@ impl App {
 
     /// Cancel queued run `id`: it never starts.
     pub(crate) fn cancel_queued(&self, id: &str) -> Result<(), Refused> {
-        let _queue = self.gates.queue.lock().unwrap_or_else(|p| p.into_inner());
+        let _turn = self.queue.turns.take();
         if !self.claim(id, RunStatus::Cancelled, ev(EventKind::RunCancelled, "user", "取消这个排队中的任务"))?
         {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
@@ -289,7 +334,7 @@ impl App {
     /// Take a queued run off the queue before it is deleted, so it cannot start meanwhile:
     /// `false` when it just started.
     pub(crate) fn leave_queue_for_delete(&self, id: &str) -> Result<bool> {
-        let _queue = self.gates.queue.lock().unwrap_or_else(|p| p.into_inner());
+        let _turn = self.queue.turns.take();
         self.claim(id, RunStatus::Cancelled, ev(EventKind::RunCancelled, "user", "删除这个排队中的任务"))
     }
 
@@ -339,7 +384,7 @@ impl App {
             let path = self.worktree_dir(id);
             let branch = crate::agent::run::model::worktrees::current_branch(&top);
             let (included, carried) = {
-                let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+                let _writing = self.worktree_writes.take();
                 // A start the service did not finish (it stopped) left its worktree: begin again
                 // from a clean one.
                 if path.exists() {
@@ -379,7 +424,7 @@ impl App {
         if let Err(err) = self.bundle_members(&dirs, &members, crate::base::lang::Lang::of_snapshot(queued)) {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();
-                let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+                let _writing = self.worktree_writes.take();
                 if let Err(e) = crate::agent::run::model::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id)
                 {
                     crate::base::config::log(format!("could not take back the worktree of {id}: {e:#}"));
@@ -415,7 +460,7 @@ impl App {
             status: RunStatus::Starting,
             asker: Asker::Schedule,
         }));
-        self.runs.lock().unwrap().insert(id.to_string(), run.clone());
+        self.runs.insert(run.clone());
         self.launch(run, Phase::Start);
         Ok(())
     }

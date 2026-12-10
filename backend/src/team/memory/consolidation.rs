@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::agent::run::model::status::Tone;
+use crate::base::turn::Turns;
 use crate::store::db::Event;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 
@@ -52,6 +53,11 @@ struct ConsolidationChange {
     after: Option<Memory>,
     still: bool,
 }
+
+/// Held while a team's consolidation is checked for and started, so two delivered runs (or two
+/// clicks) start one consolidation, not two.
+#[derive(Default)]
+pub(crate) struct ConsolidationStarts(Turns);
 
 impl App {
     /// A team's consolidation runs, newest first.
@@ -134,7 +140,7 @@ impl App {
     pub async fn consolidate(self: &Arc<Self>, team_id: &str) -> std::result::Result<String, Refused> {
         // Checking that none is running and starting one happen under one lock, so two delivered
         // runs (or two clicks) start one consolidation, not two.
-        let _one = self.gates.consolidation_starts.lock().unwrap_or_else(|p| p.into_inner());
+        let _one = self.consolidation_starts.0.take();
         let team = self.team(team_id)?;
         let consolidations = self.consolidations(team_id)?;
         if let Some(d) = consolidations.iter().find(|d| working(d)) {

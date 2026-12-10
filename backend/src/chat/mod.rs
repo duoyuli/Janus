@@ -174,7 +174,7 @@ impl App {
 
     /// A new single-member run goes live: its session opens and waits for its first message.
     pub(crate) fn open_single_member_run(self: &Arc<Self>, run: Arc<Run>) {
-        self.runs.lock().unwrap().insert(run.id.clone(), run.clone());
+        self.runs.insert(run.clone());
         self.spawn_conversation(run);
     }
 

@@ -1,7 +1,7 @@
 //! The app: everything Janus holds while it runs (`App`), what it reads about where it lives and
-//! how it runs (`Config`), the locks that keep changes apart (`Gates`) and what the app's global
-//! stream tells clients besides each new event (`Change`). Each part of Janus adds its own
-//! `impl App` in its own module.
+//! how it runs (`Config`) and what the app's global stream tells clients besides each new event
+//! (`Change`). Each part of Janus keeps its state in a type of its own and adds its own `impl App`
+//! in its own module.
 
 mod kinds;
 #[cfg(test)]
@@ -12,9 +12,8 @@ pub(crate) use testkit::{test_app, test_app_with};
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::Run;
 use crate::store::db::{Db, Event};
-use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast;
 
@@ -90,30 +89,9 @@ impl Config {
     }
 }
 
-/// Locks that each let one kind of change happen at a time, held by `App`. Each says what it
-/// keeps apart.
-#[derive(Default)]
-pub struct Gates {
-    /// Taken while a run that is not live is brought back, accepted from the archive or deleted,
-    /// so two requests for it (two messages sent quickly, a message and a delete) take turns and
-    /// the second finds what the first did.
-    pub revival: tokio::sync::Mutex<()>,
-    /// Taken around every write to worktrees and the repositories they belong to (adding,
-    /// rebuilding, accepting, removing, repairing, a Loop's worktree moving to the latest commit):
-    /// adding one reads every worktree the repository has, and one being added at the same moment
-    /// is half written (two runs created together failed with `failed to read
-    /// .git/worktrees/<run>/commondir`); two acceptances into one branch would race for its tip.
-    pub worktree_writes: StdMutex<()>,
-    /// Held while a sandbox mirrors the person's home folder (`host_env`), so a launch and a
-    /// change of the hidden list do not move the same entries at once.
-    pub host_mirror: StdMutex<()>,
-    /// Held while the dispatch queue hands out slots or a queued run leaves it, so a run is started,
-    /// cancelled or deleted once (`queue.rs`).
-    pub queue: StdMutex<()>,
-    /// Held while a team's consolidation is checked for and started (`memory.rs`).
-    pub consolidation_starts: StdMutex<()>,
-}
-
+/// What Janus holds while it runs. Each part's state is a type of that part, which alone reaches
+/// inside it (its maps, its locks); `App` only puts them together, and each part adds its own
+/// `impl App` for what it does across the others.
 pub struct App {
     pub db: Db,
     pub cfg: Config,
@@ -123,40 +101,46 @@ pub struct App {
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record (`live`).
     pub live: broadcast::Sender<crate::agent::run::orchestrator::live::Live>,
-    pub runs: StdMutex<HashMap<String, Arc<Run>>>,
-    /// What each run's log comes to for the person, kept at the newest event read (`run_view`).
-    pub views: crate::agent::run::view::Views,
-    /// The working directories' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
-    pub files: crate::agent::acp::updates::FileIndex,
-    /// Held while a chat's proposal is acted on: checking it is still open, making its digital
-    /// employees (each id found free) and recording what became of it go one at a time, so two
-    /// clicks never settle it twice nor give two employees one id.
-    pub settling: std::sync::Mutex<()>,
-    /// Browsers and phones paired with Janus, and the network listener (`devices`).
-    pub devices: crate::devices::DeviceState,
-    /// One change of a kind at a time (`Gates`).
-    pub gates: Gates,
-    pub runtime_state: crate::agent::runtimes::RuntimeState,
-    /// Configuration checks running now, see `start_check`.
-    pub checks: crate::agent::checks::CheckState,
-    pub prices: crate::usage::prices::PriceBook,
-    pub library: crate::library::LibraryState,
-    /// The places for agent processes (`seats`): every ACP session holds one while it is open.
-    pub seats: Arc<crate::agent::acp::seats::Seats>,
-    /// Runs whose own create request has not yet had its turn at the slots; no other pump hands
-    /// them out meanwhile, so that request can wait for its run to be set up.
-    pub(crate) fresh: StdMutex<HashSet<String>>,
-    /// Goal runs a restart broke off that go on by themselves once the service listens
-    /// (`continue_after_restart`). Until each is working again it holds its slot, so the queue
-    /// does not hand that slot to a newer run first.
-    pub(crate) continuing: StdMutex<HashSet<String>>,
     /// The `Arc` this `App` lives in, for work a status change starts in the background (the next
     /// queued run, a Loop's wake).
     pub(crate) me: std::sync::Weak<App>,
-    /// When each team Loop wakes next (`loops.rs`).
+
+    // Runs.
+    /// The runs in memory, and the turns of bringing one back (`registry`).
+    pub(crate) runs: crate::agent::run::orchestrator::registry::Runs,
+    /// What each run's log comes to for the person, kept at the newest event read (`run_view`).
+    pub views: crate::agent::run::view::Views,
+    /// Goal runs' turns at the slots (`queue`).
+    pub(crate) queue: crate::team::goal::queue::DispatchQueue,
+    /// One write to worktrees and their repositories at a time (`worktrees`).
+    pub(crate) worktree_writes: crate::agent::run::model::worktrees::WorktreeWrites,
+    /// The places for agent processes (`seats`): every ACP session holds one while it is open.
+    pub seats: Arc<crate::agent::acp::seats::Seats>,
+    /// The working directories' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
+    pub files: crate::agent::acp::updates::FileIndex,
+
+    // Agents.
+    pub runtime_state: crate::agent::runtimes::RuntimeState,
+    /// Configuration checks running now, see `start_check`.
+    pub checks: crate::agent::checks::CheckState,
+    /// One mirror of the person's home into a sandbox at a time (`host_env`).
+    pub(crate) host_mirror: crate::agent::host_env::HostMirror,
+
+    // Chats, teams and the steward.
+    /// One chat proposal acted on at a time (`propose`).
+    pub(crate) settling: crate::chat::Settling,
+    /// When each team Loop wakes next (`loops`).
     pub(crate) loops: crate::team::loops::LoopClock,
+    /// One team consolidation started at a time (`consolidation`).
+    pub(crate) consolidation_starts: crate::team::memory::consolidation::ConsolidationStarts,
     /// What the steward is doing and how its sources last went (`steward`).
     pub steward: crate::steward::StewardState,
+
+    // The rest of the app.
+    pub library: crate::library::LibraryState,
+    pub prices: crate::usage::prices::PriceBook,
+    /// Browsers and phones paired with Janus, and the network listener (`devices`).
+    pub devices: crate::devices::DeviceState,
 }
 
 /// Something the app lists changed, as the global stream tells it (`GET /api/stream`) besides each
@@ -200,31 +184,32 @@ impl App {
         // Working leads hold their seats while their collaborators need some: never all of them.
         let seats = crate::agent::acp::seats::Seats::new(cfg.max_agent_sessions.max(cfg.max_running_runs + 1));
         Arc::new_cyclic(|me| App {
-            seats,
             db,
             cfg,
             tx,
             changes,
             live,
+            me: me.clone(),
             runs: Default::default(),
             views: Default::default(),
+            queue: Default::default(),
+            worktree_writes: Default::default(),
+            seats,
             files: Default::default(),
-            settling: Default::default(),
-            devices: Default::default(),
-            gates: Default::default(),
             runtime_state: Default::default(),
             checks: Default::default(),
-            prices: Default::default(),
-            library: Default::default(),
-            fresh: Default::default(),
-            continuing: Default::default(),
-            me: me.clone(),
+            host_mirror: Default::default(),
+            settling: Default::default(),
             loops: Default::default(),
+            consolidation_starts: Default::default(),
             steward: Default::default(),
+            library: Default::default(),
+            prices: Default::default(),
+            devices: Default::default(),
         })
     }
 
     pub fn run(&self, id: &str) -> Option<Arc<Run>> {
-        self.runs.lock().unwrap().get(id).cloned()
+        self.runs.get(id)
     }
 }

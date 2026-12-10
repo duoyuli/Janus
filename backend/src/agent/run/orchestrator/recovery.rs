@@ -28,7 +28,7 @@ impl App {
                 _ => break,
             }
         }
-        let _turn = self.gates.revival.lock().await;
+        let _turn = self.runs.revival().await;
         if let Some(run) = self.run(run_id) {
             return Ok(run);
         }
@@ -63,7 +63,7 @@ impl App {
         let worktree = WorktreeOf::of_snapshot(config);
         if let Some(w) = &worktree {
             let merged = self.last_merged(run_id)?;
-            let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+            let _writing = self.worktree_writes.take();
             crate::agent::run::model::worktrees::ensure(
                 &w.repo,
                 &self.worktree_root(run_id),
@@ -128,7 +128,7 @@ impl App {
         if conversation && !kind.single_session() {
             run.st.lock().unwrap().lead.phase = LeadPhase::Delivered(delivery_summary(&events));
         }
-        self.runs.lock().unwrap().insert(run_id.to_string(), run.clone());
+        self.runs.insert(run.clone());
         if conversation {
             // No scheduler and no automatic goal: the lead session comes back for a regular
             // conversation, and the message that asked for it is queued as a note.
@@ -193,14 +193,13 @@ impl App {
     /// schedule started it: they take their slots back before the queue hands out new ones.
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub fn continue_after_restart(self: &Arc<Self>) {
-        let mut ids: Vec<String> = self.continuing.lock().unwrap().iter().cloned().collect();
-        ids.sort();
+        let ids = self.queue.continuing();
         let app = self.clone();
         tokio::spawn(async move {
             for id in ids {
                 let resumed = app.resume_run_by(&id, Asker::Schedule).await;
                 // Working again (it holds its slot as a running run now), or waiting for the person.
-                app.continuing.lock().unwrap().remove(&id);
+                app.queue.continued(&id);
                 if let Err(err) = resumed {
                     crate::base::config::logged(
                         app.record(
@@ -273,7 +272,7 @@ impl App {
             self.record(&run_id, ev(EventKind::RunInterrupted, "janus", text).data(json!({ "after": goes_on })))?;
             self.db.set_run_status(&run_id, RunStatus::Interrupted)?;
             if goes_on == AfterRestart::GoesOn {
-                self.continuing.lock().unwrap().insert(run_id);
+                self.queue.continue_later(run_id);
             }
         }
         self.withdraw_stale_requests()?;
@@ -292,7 +291,7 @@ impl App {
                 }
                 continue;
             }
-            let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+            let _writing = self.worktree_writes.take();
             if row.status != RunStatus::Accepted {
                 crate::agent::run::model::worktrees::heal(Path::new(repo), &self.worktree_root(id));
                 continue;

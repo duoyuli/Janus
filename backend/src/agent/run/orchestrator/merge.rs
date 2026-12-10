@@ -121,7 +121,7 @@ impl App {
         message: &str,
         remove: bool,
     ) -> Result<MergedBack> {
-        let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+        let _writing = self.worktree_writes.take();
         let mut branch = self.merge_target(run_id, w)?;
         let own = own_branch(run_id);
         if branch != own && !crate::agent::run::model::worktrees::has_branch(&w.repo, &branch) {

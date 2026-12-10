@@ -2,6 +2,7 @@
 //! saving or declining them, and the tools it does it with.
 
 use super::*;
+use crate::base::turn::Turns;
 
 /// The most digital employees one proposal holds.
 const MAX_PROPOSED: usize = 20;
@@ -129,6 +130,12 @@ impl EmployeeField {
 fn as_proposed(employee: &Employee) -> EmployeeFile {
     EmployeeFile { id: String::new(), ..EmployeeFile::of(employee) }
 }
+
+/// Held while a chat's proposal is acted on: checking it is still open, making its digital
+/// employees (each id found free) and recording what became of it go one at a time, so two clicks
+/// never settle it twice nor give two employees one id.
+#[derive(Default)]
+pub(crate) struct Settling(Turns);
 
 impl App {
     /// `propose_employees`: check the employees the chat's digital employee designed, new ones and
@@ -311,7 +318,7 @@ impl App {
         if picks.is_empty() {
             bail!("没有勾选要保存的数字员工；一个也不要时选「不用了」");
         }
-        let _one = self.settling.lock().unwrap_or_else(|e| e.into_inner());
+        let _one = self.settling.0.take();
         let mut open = self.still_open(run_id, proposal)?.employees;
         // Every change is checked, also one to someone left unticked: one that does not pass
         // saves nobody.
@@ -376,7 +383,7 @@ impl App {
 
     /// The person saves none of the chat's open proposal `proposal`.
     pub fn decline_proposed(&self, run_id: &str, proposal: i64) -> Result<()> {
-        let _one = self.settling.lock().unwrap_or_else(|e| e.into_inner());
+        let _one = self.settling.0.take();
         self.still_open(run_id, proposal)?;
         self.note(
             run_id,

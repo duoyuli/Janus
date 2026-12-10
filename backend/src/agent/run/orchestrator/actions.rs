@@ -658,7 +658,7 @@ impl App {
     }
 
     pub async fn accept_archived(&self, run_id: &str) -> Result<Option<Arc<Run>>> {
-        let _turn = self.gates.revival.lock().await;
+        let _turn = self.runs.revival().await;
         if let Some(run) = self.run(run_id) {
             return Ok(Some(run));
         }

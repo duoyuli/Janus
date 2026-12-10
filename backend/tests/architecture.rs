@@ -551,6 +551,7 @@ const FOUNDATION: &[&str] = &[
     "base::layout",
     "base::problem",
     "base::text",
+    "base::turn",
     "base::util",
     "base::wire",
     "library::mcp::code_mode",
@@ -751,6 +752,22 @@ fn running_state_is_held_by_app() {
         }
     }
     assert!(found.is_empty(), "keep running state on App (rule 10):\n{}", found.join("\n"));
+}
+
+/// `App` only puts the parts' state together: a lock, a map or a counter belongs to the part that
+/// keeps it, in a type of its own whose insides only that part reaches (`Runs`, `DispatchQueue`,
+/// `WorktreeWrites`). A bare one on `App` would let any module take it.
+#[test]
+fn app_holds_each_parts_state_in_its_own_type() {
+    let path = root().join("backend/src/app/mod.rs");
+    let text = fs::read_to_string(&path).unwrap();
+    let code = production(&path, &text);
+    let start = code.find("pub struct App {").expect("App is defined in app/mod.rs");
+    let body = &code[start..start + code[start..].find("\n}").unwrap()];
+    let bare = ["Mutex<", "RwLock<", "HashMap<", "HashSet<", "BTreeMap<", "Atomic", "Notify", "Cell<"];
+    let found: Vec<&str> =
+        body.lines().map(str::trim).filter(|l| !l.starts_with("//") && bare.iter().any(|b| l.contains(b))).collect();
+    assert!(found.is_empty(), "give this state a type in the part that keeps it:\n{}", found.join("\n"));
 }
 
 /// The convention 「开发和生产分开」: what the installed app says names only what its own screens

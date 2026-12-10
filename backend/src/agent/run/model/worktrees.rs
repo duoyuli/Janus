@@ -13,8 +13,24 @@
 
 use crate::base::git::{read, write};
 use crate::base::text::short_sha;
+use crate::base::turn::Turns;
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
+use std::sync::MutexGuard;
+
+/// Taken around every write to worktrees and the repositories they belong to (adding, rebuilding,
+/// accepting, removing, repairing, a Loop's worktree moving to the latest commit): adding one
+/// reads every worktree the repository has, and one being added at the same moment is half
+/// written (two runs created together failed with `failed to read
+/// .git/worktrees/<run>/commondir`); two acceptances into one branch would race for its tip.
+#[derive(Default)]
+pub(crate) struct WorktreeWrites(Turns);
+
+impl WorktreeWrites {
+    pub(crate) fn take(&self) -> MutexGuard<'_, ()> {
+        self.0.take()
+    }
+}
 
 /// Where a team directory stands in git, read before a worktree is made of it.
 pub struct Checkout {

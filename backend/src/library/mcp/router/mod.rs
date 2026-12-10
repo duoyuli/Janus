@@ -315,7 +315,7 @@ impl App {
     /// A library item changed or was deleted: every run stops its server, so the next use starts
     /// it as it is now (or not at all).
     pub(crate) fn stop_item_servers(&self, id: &str) {
-        for run in self.runs.lock().unwrap().values() {
+        for run in self.runs.all() {
             run.router.stop_item(id);
         }
     }

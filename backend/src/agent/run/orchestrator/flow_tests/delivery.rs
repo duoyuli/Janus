@@ -125,7 +125,7 @@ async fn a_run_delivered_before_a_restart_is_accepted() {
     let h = harness("deliver-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = delivered(&h).await;
     // Only the stored run is left, as after a restart.
-    let old = h.app.runs.lock().unwrap().remove(&run).unwrap();
+    let old = h.app.runs.remove(&run).unwrap();
     let conns: Vec<Arc<AcpConn>> = old.st.lock().unwrap().conns.drain().map(|(_, c)| c).collect();
     for c in conns {
         c.kill().await;

@@ -141,7 +141,7 @@ async fn a_historical_delivered_run_reopens_for_chat() {
     wait_delivered(&h.app, &run).await;
 
     // Only the event log survives: the live Run is gone.
-    h.app.runs.lock().unwrap().remove(&run);
+    h.app.runs.remove(&run);
     let reopened = h.app.resume_run(&run).await.expect("a delivered run reopens");
     h.app
         .action(&reopened, &action_of(json!({ "type": "message", "member": "lead", "text": "历史子任务继续" })))

@@ -23,7 +23,7 @@ impl App {
                 app.loop_session_ended(&run, &format!("{err:#}"));
             }
             if run.kind.single_session() && !run.driving.active() {
-                app.runs.lock().unwrap().remove(&run.id);
+                app.runs.remove(&run.id);
                 app.emit(
                     &run,
                     failed_event(crate::agent::run::model::status::RunFailure::SessionEnded, &format!("{err:#}")),
@@ -38,7 +38,7 @@ impl App {
     /// next message reopens it.
     pub(crate) async fn forget_once_idle(&self, run: &Run) {
         run.driving.idle().await;
-        self.runs.lock().unwrap().remove(&run.id);
+        self.runs.remove(&run.id);
     }
 
     /// A conversation in the run's main session. For a delivered or accepted run it is the lead's
@@ -78,7 +78,7 @@ impl App {
         let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = match opened {
             Ok(opened) => opened,
             Err(err) => {
-                self.runs.lock().unwrap().remove(&run.id);
+                self.runs.remove(&run.id);
                 return Err(err);
             }
         };
@@ -168,7 +168,7 @@ impl App {
             let (app, r) = (self.clone(), run.clone());
             tokio::spawn(async move { app.forget_once_idle(&r).await });
         } else {
-            self.runs.lock().unwrap().remove(&run.id);
+            self.runs.remove(&run.id);
         }
         result
     }

@@ -87,7 +87,7 @@ impl App {
             self.emit(run, failed_event(crate::agent::run::model::status::RunFailure::Failed, &format!("{err:#}")));
             self.set_status(run, RunStatus::Failed);
             // A failed run is rebuilt from its event log when the person continues it.
-            self.runs.lock().unwrap().remove(&run.id);
+            self.runs.remove(&run.id);
         }
     }
 
@@ -621,7 +621,7 @@ impl App {
     /// files are not touched.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_run(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
-        let _turn = self.gates.revival.lock().await;
+        let _turn = self.runs.revival().await;
         let row = self.db.run(run_id)?;
         let Some(row) = row else { return Err(Refused::NotFound) };
         run_ops::allowed(&self.stored_facts(&row), RunOp::Delete)?;
@@ -631,7 +631,7 @@ impl App {
         }
         // A delivered run keeps its lead conversation open for more work; take the run out of the
         // live map first, then stop those sessions before the rows they could still write to are gone.
-        let live = self.runs.lock().unwrap().remove(run_id);
+        let live = self.runs.remove(run_id);
         self.views.forget(run_id);
         if let Some(run) = live {
             *run.emitting.lock().unwrap_or_else(|p| p.into_inner()) = true;
@@ -654,7 +654,7 @@ impl App {
         if let Some(repo) = row.snapshot["worktree"]["repo"].as_str() {
             let kept = self.cfg.layout.deleted_runs();
             let removed = {
-                let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+                let _writing = self.worktree_writes.take();
                 crate::agent::run::model::worktrees::remove(Path::new(repo), &self.worktree_root(run_id), &kept, run_id)
             };
             match removed {

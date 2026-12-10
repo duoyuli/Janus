@@ -9,6 +9,7 @@
 
 use crate::app::App;
 use crate::base::layout::Sandbox;
+use crate::base::turn::Turns;
 use crate::base::util::now_ms;
 use crate::store::db::ConfigKind;
 use anyhow::{Result, bail};
@@ -269,6 +270,11 @@ async fn run(command: &str, env: Option<&[(String, String)]>, cwd: &Path) -> Val
 /// How long a command tried from the settings may run.
 const TRY_FOR: Duration = Duration::from_secs(20);
 
+/// Held while a sandbox mirrors the person's home folder, so a launch and a change of the hidden
+/// list do not move the same entries at once.
+#[derive(Default)]
+pub(crate) struct HostMirror(Turns);
+
 impl App {
     /// The paths hidden from every sandbox: the person's list (the defaults until they change it),
     /// and Janus home when it is in the home folder.
@@ -311,7 +317,7 @@ impl App {
     /// written to the log; the process starts without them.
     pub fn link_host(&self, sandbox: &Sandbox) -> Result<()> {
         let hidden = self.host_hidden()?;
-        let _one = self.gates.host_mirror.lock().unwrap_or_else(|p| p.into_inner());
+        let _one = self.host_mirror.0.take();
         for p in mirror(&sandbox.home, &self.cfg.host_home, hidden) {
             crate::base::config::log(format!("没能把 {p} 链接进 {}", sandbox.home.display()));
         }

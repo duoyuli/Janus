@@ -514,7 +514,7 @@ impl App {
         let path = self.cfg.layout.run(RunKind::Loop, &def.run).work;
         let talking = self.run(&def.run).is_some_and(|r| r.st.lock().unwrap().lead.in_turn());
         {
-            let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+            let _writing = self.worktree_writes.take();
             // Its team may be another repository now: its old worktree goes first.
             if path.exists() && crate::agent::run::model::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top))
             {
@@ -551,7 +551,7 @@ impl App {
             // Neither names a repository: nothing of git to clean, the directory goes with the run.
             return Ok(());
         };
-        let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+        let _writing = self.worktree_writes.take();
         crate::agent::run::model::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.run)?;
         Ok(())
     }

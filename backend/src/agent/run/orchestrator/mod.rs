@@ -3,17 +3,18 @@
 //! and every change is written to SQLite as an event before anything else happens.
 //!
 //! This file holds the run side of `App` (events, waiters, status; `App` itself is `crate::app`);
-//! `run_state` holds what it keeps of each run. Each other child module adds one part of `App`:
-//! `queue` hands goal runs their slots, `lifecycle` drives and deletes runs, `lead` runs the main
-//! session (a goal's lead, a chat, a Loop, a consolidation), `chat`, `loops` and `memory` are those
-//! kinds of run, `board`, `board_tools` and `board_entries` serve the `janus` MCP server,
-//! `mcp_server`, `mcp_router` and `mcp_client` the library's servers, `messages` routes messages,
-//! `attempts` runs a subtask's attempts (in the session `attempt_session` opens, with `changes`
-//! keeping what they changed), `turn` streams one prompt turn (`steer` is what the person does to
-//! it, `agent_requests` what the agent asks, `edits` the files it changed), `session` opens ACP
-//! sessions and `parking` closes idle ones, `prompts` writes what sessions are told and reads their
-//! results, `merge` brings a worktree's result back, `actions` applies what the person does,
-//! and `recovery` resumes runs and recovers them after a restart.
+//! `run_state` holds what it keeps of each run and `registry` the runs in memory. Each other child
+//! module adds one part of `App`: `lifecycle` drives and deletes runs, `conversation` is a run's
+//! main session as a conversation (a chat, a Loop, a consolidation, the lead after delivery),
+//! `session` opens ACP sessions and `parking` closes idle ones, `turn` streams one prompt turn
+//! (`steer` is what the person does to it, `agent_requests` what the agent asks, `edits` the files
+//! it changed, `calls` the tool calls it left, `records` its tokens, `live` what it is writing
+//! now), `prompts` writes what sessions are told and reads their results, `messages` routes
+//! messages, `changes` keeps what the work changed, `merge` brings a worktree's result back,
+//! `board` and `mcp_server` serve the `janus` MCP server, `actions` applies what the person does,
+//! `views` is what clients read, and `recovery` resumes runs and recovers them after a restart.
+//! What each kind of run does lives with that kind (`team::goal`, `chat`, `team::loops`,
+//! `team::memory`; see `kind`).
 
 use crate::agent::acp::client::{AcpConn, Incoming};
 use crate::agent::acp::seats::Asker;
@@ -61,6 +62,7 @@ pub(crate) mod mcp_server;
 pub(crate) mod merge;
 mod records;
 pub(crate) mod recovery;
+pub(crate) mod registry;
 pub(crate) mod run_state;
 use crate::chat::ChatTool;
 use crate::library::artifacts::tool::ArtifactTool;
@@ -224,7 +226,7 @@ impl App {
     /// session open but waiting for the person is not at work.
     // @project-doc docs/architecture/20261031-frontend.md#auto_update
     pub fn at_work(&self) -> Vec<String> {
-        let runs: Vec<Arc<Run>> = self.runs.lock().unwrap().values().cloned().collect();
+        let runs = self.runs.all();
         let mut ids: Vec<String> = runs
             .iter()
             .filter(|r| {
