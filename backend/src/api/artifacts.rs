@@ -7,6 +7,7 @@
 
 use super::runs::stored_run;
 use super::{ApiError, ApiResult, Body, ok, same_secret};
+use crate::agent::record::LogOwner;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::library::artifacts::tool::PageComment;
@@ -35,25 +36,26 @@ fn page_token(local: &str, run: &str, artifact: &str, version: u32) -> String {
     crate::base::util::hex(&Sha256::digest(said.as_bytes())[..16])
 }
 
-/// The run of a version's address, when the address is right; a wrong one is a 404 like a missing
-/// file, so it tells nothing of what exists.
+/// The run or Solo of a version's address, when the address is right (its owner too); a wrong
+/// one is a 404 like a missing file, so it tells nothing of what exists.
 fn opened(
     app: &App,
+    owner: LogOwner,
     run: &str,
     artifact: &str,
     version: u32,
     token: &str,
 ) -> Result<crate::store::db::RecordRow, ApiError> {
     let missing = || ApiError::not_found("没有这个页面");
-    let row = stored_run(app, run).map_err(|_| missing())?;
+    let row = stored_run(app, run).ok().filter(|r| r.kind.owner() == owner).ok_or_else(missing)?;
     if !same_secret(token, &page_token(&app.local_token()?, &row.id, artifact, version)) {
         return Err(missing());
     }
     Ok(row)
 }
 
-/// The address of a version's frame (`/artifact/<run>/<artifact>/<version>/<token>/`), for the app
-/// to open in the browser.
+/// The address of a version's frame (`/artifact/<owner>/<id>/<artifact>/<version>/<token>/`), for
+/// the app to open in the browser.
 // @project-doc docs/interfaces/20261031-http_api.md#artifacts
 pub(super) async fn link(
     State(app): State<Arc<App>>,
@@ -63,7 +65,7 @@ pub(super) async fn link(
     let root = app.cfg.layout.run(row.kind, &row.id).artifacts();
     store::file(&root, &artifact, version, ENTRY).ok_or_else(|| ApiError::not_found("没有这个版本的 Artifact"))?;
     let token = page_token(&app.local_token()?, &row.id, &artifact, version);
-    let path = format!("/artifact/{}/{artifact}/{version}/{token}/", row.id);
+    let path = format!("/artifact/{}/{}/{artifact}/{version}/{token}/", row.kind.owner(), row.id);
     Ok(axum::Json(json!({ "path": path })).into_response())
 }
 
@@ -73,9 +75,9 @@ pub(super) async fn link(
 // @project-doc docs/domains/20261209-artifacts.md#page_frame
 pub(super) async fn shell(
     State(app): State<Arc<App>>,
-    UrlPath((id, artifact, version, token)): UrlPath<(String, String, u32, String)>,
+    UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
 ) -> ApiResult {
-    let row = opened(&app, &id, &artifact, version, &token)?;
+    let row = opened(&app, owner, &id, &artifact, version, &token)?;
     let root = app.cfg.layout.run(row.kind, &row.id).artifacts();
     let versions = store::versions(&root, &artifact);
     let v = versions.iter().find(|v| v.version == version).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
@@ -171,9 +173,9 @@ fn with_bridge(html: &[u8]) -> Vec<u8> {
 /// script put in.
 pub(super) async fn page(
     State(app): State<Arc<App>>,
-    UrlPath((id, artifact, version, token, path)): UrlPath<(String, String, u32, String, String)>,
+    UrlPath((owner, id, artifact, version, token, path)): UrlPath<(LogOwner, String, String, u32, String, String)>,
 ) -> ApiResult {
-    let row = opened(&app, &id, &artifact, version, &token)?;
+    let row = opened(&app, owner, &id, &artifact, version, &token)?;
     let root = app.cfg.layout.run(row.kind, &row.id).artifacts();
     let real = store::file(&root, &artifact, version, &path).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
     let mut bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
@@ -211,11 +213,11 @@ fn from_the_frame(headers: &HeaderMap) -> bool {
 // @project-doc docs/interfaces/20261031-http_api.md#artifacts
 pub(super) async fn comments(
     State(app): State<Arc<App>>,
-    UrlPath((id, artifact, version, token)): UrlPath<(String, String, u32, String)>,
+    UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
     headers: HeaderMap,
     Body(c): Body<Comments>,
 ) -> ApiResult {
-    let row = opened(&app, &id, &artifact, version, &token)?;
+    let row = opened(&app, owner, &id, &artifact, version, &token)?;
     if !from_the_frame(&headers) {
         return Err(ApiError::forbidden("只能从 Janus 打开的页面发送"));
     }

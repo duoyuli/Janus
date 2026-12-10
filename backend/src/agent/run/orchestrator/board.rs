@@ -106,12 +106,13 @@ impl App {
     // @project-doc docs/interfaces/20261031-board_mcp.md#transport
     pub async fn mcp(
         self: &Arc<Self>,
+        owner: LogOwner,
         run_id: &str,
         token: &str,
         seat: &SessionKey,
         req: Value,
     ) -> Result<Option<Value>> {
-        let holding = self.session_holder(run_id, token, seat)?;
+        let holding = self.session_holder(owner, run_id, token, seat)?;
         // A chat's token reaches only the tools of its caller: never a board, which a chat does
         // not have, nor a tool its digital employee lacks.
         // @project-doc docs/domains/20261120-chats.md#chat_model

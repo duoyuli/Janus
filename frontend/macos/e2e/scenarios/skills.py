@@ -47,7 +47,7 @@ def skills(ctx, c):
     c(lib["skillRouter"]["catalog"] == "list", "Skill 不多时，目录直接列出每个 Skill")
     run.finish("整理好了")
     # `/janus:skills` reads what reached T1's session: each skill, where it came from, how often it read it.
-    given = ctx.api("GET", f"/api/runs/{run.id}/resources?key=subtask:T1&lang=zh")["skills"]["rows"]
+    given = ctx.api("GET", f"{ctx.at(run.id)}/resources?key=subtask:T1&lang=zh")["skills"]["rows"]
     minutes = next((r for r in given if r["name"] == "e2e-minutes"), None)
     c(minutes and minutes["used"] == "本会话用过 1 次" and minutes["origin"] == "在 Janus 中新建" and minutes["item"] == good["id"],
       f"会话的资源列出拿到的 Skill、来源和本会话用过几次：{given}")
@@ -80,10 +80,10 @@ def skills(ctx, c):
         # nothing goes to the Agent.
         conv = lambda s: ((s.get("run") or {}).get("conversations") or {}).get("member:lead") or {}  # noqa: E731
         prompts = len(run.has("session.prompt"))
-        ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:skills 的建议", f"open run:{run.id}", "session-tab", "draft member:lead /janus:skills")
+        ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:skills 的建议", f"open {ctx.owner(run.id)}:{run.id}", "session-tab", "draft member:lead /janus:skills")
         ctx.app.do("press return")
         st = ctx.app.until(lambda s: conv(s).get("janus") == "skills" and conv(s).get("resources"), "/janus:skills 打开会话的资源")
-        served = ctx.api("GET", f"/api/runs/{run.id}/resources?key=member:lead&lang=zh")["skills"]["rows"]
+        served = ctx.api("GET", f"{ctx.at(run.id)}/resources?key=member:lead&lang=zh")["skills"]["rows"]
         rows = conv(st)["resources"]["rows"]
         c([(r["name"], r["used"]) for r in rows] == [(r["name"], r["used"]) for r in served] and "e2e-minutes" in [r["name"] for r in rows],
           f"应用：/janus:skills 在输入框上方列出负责人会话拿到的 Skill 和用过几次，和服务端一致：{[(r['name'], r['used']) for r in rows]}")
@@ -95,7 +95,7 @@ def skills(ctx, c):
         ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:mcp 的建议", "draft member:lead /janus:mcp")
         ctx.app.do("press return")
         st = ctx.app.until(lambda s: conv(s).get("janus") == "mcp" and conv(s).get("resources"), "/janus:mcp 打开会话的资源")
-        served = ctx.api("GET", f"/api/runs/{run.id}/resources?key=member:lead&lang=zh")["mcp"]
+        served = ctx.api("GET", f"{ctx.at(run.id)}/resources?key=member:lead&lang=zh")["mcp"]
         shown = conv(st)["resources"]
         c(shown["title"] == served["title"] and [r["name"] for r in shown["rows"]] == [r["name"] for r in served["rows"]]
           and shown["empty"] == served["empty"], f"应用：/janus:mcp 列出这个会话经 Janus 接入的 MCP 服务器，和服务端一致：{shown['empty'] or [r['name'] for r in shown['rows']]}")

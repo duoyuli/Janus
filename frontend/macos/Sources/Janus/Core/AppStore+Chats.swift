@@ -98,7 +98,7 @@ extension AppStore {
         chatProject = ""
         chatProjectNote = nil
         chatPicks = [:]
-        open(.run(id))
+        open(.solo(id))
     }
 
     /// Who the new chat is with and the controls picked for it, as `POST /api/chats` and its
@@ -116,7 +116,7 @@ extension AppStore {
     /// Try digital employee `employee` in a chat of its own: open it at once, the person writes first.
     func tryChat(employee: String) async {
         chatWith = .employee(employee)
-        if let id = await postChat(["employee": JSON(employee)], images: false) { open(.run(id)) }
+        if let id = await postChat(["employee": JSON(employee)], images: false) { open(.solo(id)) }
     }
 
     private func postChat(_ body: JSON, images: Bool) async -> String? {

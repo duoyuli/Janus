@@ -42,7 +42,7 @@ def restart(ctx, c):
         # The person paused this one: it waits for them, and nothing that needs a running run works.
         paused.wait_status("interrupted")
         c(paused.has("run.interrupted")[-1]["data"].get("after") == "paused", "重启前暂停的 Run 不自动继续，等你决定")
-        c(not ctx.api("GET", f"/api/runs/{paused.id}")["live"], "等你继续的 Run 不在内存中运行")
+        c(not ctx.api("GET", ctx.at(paused.id))["live"], "等你继续的 Run 不在内存中运行")
         code, _ = paused.act_error("pause")
         c(code == 409, "中断的 Run 不能执行要求它正在运行的操作（409）")
         st = ctx.ui(c, paused.id, lambda r, s: r["status"] == "interrupted", "应用重新连上服务，显示暂停的 Run 已中断", pages=("workbench",))
@@ -101,7 +101,7 @@ def restart(ctx, c):
               "重启前交付的 Run 能验收、能继续（服务端允许交付过的 Run 继续），不能停止，可以删除")
             # Replaying it shows the lead's session read-only: a draft typed there stays and is not sent.
             shot = f"{done.id}-replay-draft"
-            ctx.app.do(f"open run:{done.id}", "page replay:3", "draft member:lead 回放时写的草稿", f"shot {shot}")
+            ctx.app.do(f"open {ctx.owner(done.id)}:{done.id}", "page replay:3", "draft member:lead 回放时写的草稿", f"shot {shot}")
             c(drawn(ctx.app.picture(shot)), f"应用：回放中负责人会话显示「回放中」、输入框只读、草稿保留（{shot}.png）")
             ctx.app.do("page workbench")
             c(not done.has("user.message"), "回放中写的草稿没有发出去")
@@ -130,11 +130,11 @@ def restart(ctx, c):
           "恢复的负责人会话没有再注入任何系统层内容（没有交付摘要、之前的对话和第二份指令）")
 
         # A chat opened before the restart: the next message loads its session, which hears nothing again.
-        before = max(e["seq"] for e in ctx.api("GET", f"/api/runs/{chat}")["events"])
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "member": "lead", "text": "重启后还在吗"})
+        before = max(e["seq"] for e in ctx.api("GET", ctx.at(chat))["events"])
+        ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": "重启后还在吗"})
         wait(lambda: ctx.replied(chat, "重启后还在吗"), "重新打开的对话回复", 60)
         kept_layer(c, h.fake.calls(), "重启前的对话")
-        c(not [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["seq"] > before and e["type"] == "session.prompt" and e["data"].get("via")],
+        c(not [e for e in ctx.api("GET", ctx.at(chat))["events"] if e["seq"] > before and e["type"] == "session.prompt" and e["data"].get("via")],
           "恢复的对话没有注入之前的对话，也没有第二份数字员工的指令")
         ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running", "重启后重新打开的对话", pages=("density detail",))
         ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and all(x["status"] == "succeeded" for x in r["subtasks"]),

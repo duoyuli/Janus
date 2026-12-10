@@ -1,15 +1,16 @@
 import Foundation
 import Observation
 
-/// A run list read from the server a page at a time, newest first (`GET /api/runs`, see
-/// docs/interfaces/20261206-http_api_runs.md#run_list): the sidebar's chats, a team's run records.
+/// A list of runs or Solos read from the server a page at a time, newest first (`GET /api/runs`,
+/// `GET /api/solos`, see docs/interfaces/20261206-http_api_runs.md#run_list): the sidebar's chats,
+/// a team's run records.
 /// Scrolling to the end reads the next page (`loadMore`), until there is none, so every run can be
 /// reached however many there are. `refresh` reads again what is already shown, in one request, so
 /// statuses stay current and new runs appear at the top.
 @Observable @MainActor
 final class RunPager {
-    /// The query of the list, e.g. `kind=chat` or `team=w1`.
-    let query: String
+    /// The list and its query, e.g. `/api/solos?kind=chat` or `/api/runs?team=w1`.
+    let list: String
     let pageSize: Int
     private(set) var runs: [JSON] = []
     /// The cursor of the next page; nil once the last page is in.
@@ -18,14 +19,14 @@ final class RunPager {
     @ObservationIgnored private let fetch: (String) async throws -> JSON
     @ObservationIgnored private var loading = false
 
-    init(query: String, pageSize: Int = 50, fetch: @escaping (String) async throws -> JSON) {
-        self.query = query
+    init(list: String, pageSize: Int = 50, fetch: @escaping (String) async throws -> JSON) {
+        self.list = list
         self.pageSize = pageSize
         self.fetch = fetch
     }
 
-    convenience init(query: String, api: API) {
-        self.init(query: query) { try await api.get($0) }
+    convenience init(list: String, api: API) {
+        self.init(list: list) { try await api.get($0) }
     }
 
     var more: Bool { next != nil }
@@ -62,7 +63,7 @@ final class RunPager {
     }
 
     private func path(limit: Int, cursor: String?) -> String {
-        var p = "/api/runs?\(query)&limit=\(min(limit, 500))"
+        var p = "\(list)&limit=\(min(limit, 500))"
         if let cursor { p += "&cursor=\(cursor.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? cursor)" }
         return p
     }

@@ -87,16 +87,16 @@ def employees(ctx, c):
         chat = st["run"]["id"]
     else:
         chat = ctx.open_chat("recruiter", opened=False).id
-    c([m["employee"] for m in ctx.api("GET", f"/api/runs/{chat}")["run"]["snapshot"]["members"]] == ["recruiter"], "对话的数字员工是招聘顾问")
+    c([m["employee"] for m in ctx.api("GET", ctx.at(chat))["run"]["snapshot"]["members"]] == ["recruiter"], "对话的数字员工是招聘顾问")
     ctx.wait_open(chat, "招聘顾问的会话打开")
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "member": "lead", "text": "开一家网店 [team]"})
-    proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal"), "招聘顾问用工具交出三位数字员工", 60)
+    ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": "开一家网店 [team]"})
+    proposal = wait(lambda: ctx.api("GET", f"/api/chats/{chat}/proposal"), "招聘顾问用工具交出三位数字员工", 60)
     c([r["name"] for r in proposal["employees"]] == ["店铺负责人", "文案", "客服"] and [r["n"] for r in proposal["employees"]] == ["1", "2", "3"],
       "服务端记下这一批，按顺序编号")
     c(not any(r["group"] == "电商运营" for r in ctx.api("GET", "/api/setup")["employees"]), "用户确认之前一个也没有创建")
     def card():
         """The proposal's card in the conversation, as the server words it."""
-        return ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")["lines"][str(proposal["proposal"])]
+        return ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead")["lines"][str(proposal["proposal"])]
 
     def drawn_card(r):
         return next((p for p in r.get("proposals", []) if p["proposal"] == proposal["proposal"]), None)
@@ -121,7 +121,7 @@ def employees(ctx, c):
         mine = sheet["edits"].get("1", {})
         c(mine.get("name") == edited["name"] and mine.get("prompt") == edited["prompt"] and mine.get("group") == "电商运营" and mine.get("lead") is True,
           f"应用：改了名字和指令，分组和负责人照旧（{mine}）")
-        groups = ctx.api("GET", f"/api/runs/{chat}/proposal?lang=zh")["groups"]
+        groups = ctx.api("GET", f"/api/chats/{chat}/proposal?lang=zh")["groups"]
         c(sheet["groups"] == [{"title": g["title"], "employees": g["employees"]} for g in groups],
           "应用：确认表单按服务端给的分组列出")
         c(drawn(ctx.app.picture("proposal-sheet")), "应用：确认表单画出来了（proposal-sheet.png）")
@@ -142,9 +142,9 @@ def employees(ctx, c):
     else:
         lead = next(r for r in proposal["employees"] if r["n"] == "1")
         change = {k: lead[k] for k in ("name", "duty", "group", "color", "initials", "lead", "prompt")} | edited
-        ctx.api("POST", f"/api/runs/{chat}/proposal",
+        ctx.api("POST", f"/api/chats/{chat}/proposal",
                 {"proposal": proposal["proposal"], "picks": ["1", "2"], "edits": {"1": change}, "agent": t.member_agent["id"]})
-    made = [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["type"] == "employees.created"]
+    made = [e for e in ctx.api("GET", ctx.at(chat))["events"] if e["type"] == "employees.created"]
     c(len(made) == 1 and made[0]["data"]["edited"] == ["1"], "服务端记下用户改过哪一位")
     c(card()["state"] == "created", "对话里的卡片写明已经创建")
     shop = [r for r in ctx.api("GET", "/api/setup")["employees"] if r["group"] == "电商运营"]
@@ -152,15 +152,15 @@ def employees(ctx, c):
     c(next(r for r in shop if r["name"] == "店长")["prompt"] == edited["prompt"], "店铺负责人按改过的名字和指令创建")
     c(all(r["agent"] == t.member_agent["id"] and not r["proposeEmployees"] for r in shop) and any(r["lead"] for r in shop),
       "创建的人用选定的 Agent，负责人保留，没有提议数字员工的能力")
-    code, text = ctx.api_error("POST", f"/api/runs/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["3"], "agent": t.member_agent["id"]})
+    code, text = ctx.api_error("POST", f"/api/chats/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["3"], "agent": t.member_agent["id"]})
     c(code == 400 and "已经处理过" in text, "同一批不能再创建一次")
     # 招聘顾问 also changes someone it made: 文案 writes live-stream scripts too, and a new 主播 joins.
     copy = next(r for r in shop if r["name"] == "文案")
     with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
         json.dump([{"name": "主播", "duty": "按脚本直播带货", "group": "电商运营", "color": "#7c3aed", "initials": "播", "instructions": "你做直播。"},
                    {"id": copy["id"], "duty": "写商品详情、活动文案和直播脚本"}], f, ensure_ascii=False)
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "member": "lead", "text": "再加个主播，文案也写直播脚本 [team]"})
-    proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal?lang=zh"), "招聘顾问交出一位新人和一处修改", 60)
+    ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": "再加个主播，文案也写直播脚本 [team]"})
+    proposal = wait(lambda: ctx.api("GET", f"/api/chats/{chat}/proposal?lang=zh"), "招聘顾问交出一位新人和一处修改", 60)
     change = proposal["employees"][1]["change"]
     c([r["name"] for r in proposal["employees"]] == ["主播", "文案"] and proposal["employees"][0]["change"] is None
       and change["id"] == copy["id"] and change["summary"] == "改动：职责" and proposal["employees"][1]["prompt"] == copy["prompt"],
@@ -184,7 +184,7 @@ def employees(ctx, c):
             c(drawn_card(st["run"])["updated"] == ["文案"] and drawn_card(st["run"])["status"] == card()["status"],
               f"应用：卡片的结果和服务端一致（{card()['status']}）")
     else:
-        ctx.api("POST", f"/api/runs/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["1", "2"], "agent": t.member_agent["id"]})
+        ctx.api("POST", f"/api/chats/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["1", "2"], "agent": t.member_agent["id"]})
     c(card()["status"] == "已创建 1 位：主播；已修改 1 位：文案", f"对话里的卡片写明创建了主播、修改了文案（{card()['status']}）")
     after = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     mine = after[copy["id"]]
@@ -194,6 +194,6 @@ def employees(ctx, c):
       "修改没有多出一位文案，主播创建了")
     # A chat with someone who may not propose has no such tool.
     other = ctx.open_chat(t.member("m1"), what="别的数字员工的对话打开").id
-    ctx.api("POST", f"/api/runs/{other}/actions", {"type": "message", "member": "lead", "text": "也开一家网店 [team]"})
-    wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{other}")["events"] if e["type"] == "member.message"], "它回复了", 60)
-    c(ctx.api("GET", f"/api/runs/{other}/proposal") is None, "不能提议数字员工的对话交不出这一批")
+    ctx.api("POST", f"{ctx.at(other)}/actions", {"type": "message", "member": "lead", "text": "也开一家网店 [team]"})
+    wait(lambda: [e for e in ctx.api("GET", ctx.at(other))["events"] if e["type"] == "member.message"], "它回复了", 60)
+    c(ctx.api("GET", f"/api/chats/{other}/proposal") is None, "不能提议数字员工的对话交不出这一批")

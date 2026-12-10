@@ -16,7 +16,7 @@ def artifacts(ctx, c):
         return h.has("artifact.published")
 
     def cards():
-        view = ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")
+        view = ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead")
         rows = view["sessions"]["member:lead"]["rows"]
         return [view["lines"][str(r["seq"])] for r in rows if r["kind"] == "item" and view["lines"].get(str(r["seq"]), {}).get("kind") == "artifact"]
 
@@ -31,9 +31,9 @@ def artifacts(ctx, c):
       and "status" not in served[0], f"服务端：对话里在发布处有一张卡片（{served}）")
 
     # Only the app gets a version's address; whoever holds it opens that version, and nothing else.
-    base = f"/api/runs/{chat}/artifacts/{artifact}"
+    base = f"{ctx.at(chat)}/artifacts/{artifact}"
     link = ctx.api("GET", f"{base}/1/link")["path"]
-    c(link.startswith(f"/artifact/{chat}/{artifact}/1/") and link.endswith("/"), f"应用拿到 v1 外壳的地址（{link}）")
+    c(link.startswith(f"/artifact/solo/{chat}/{artifact}/1/") and link.endswith("/"), f"应用拿到 v1 外壳的地址（{link}）")
     status, body, headers = http(ctx.addr, "GET", link, raw=True, local=False)
     lower = {k.lower(): v for k, v in headers.items()}
     shell = body.decode()
@@ -64,7 +64,7 @@ def artifacts(ctx, c):
                "对话里的卡片和服务端一致")
         st = ctx.app.until(lambda s: any(u.endswith(link) for u in s.get("artifactsOpened", [])), "发布后应用在浏览器里打开 v1")
         c(st["artifactsOpened"][0].endswith(link), f"应用：发布后自动在浏览器里打开 v1（{st['artifactsOpened']}）")
-        st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) == 2, "点「打开」再在浏览器里打开", f"open run:{chat}", "artifact-open")
+        st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) == 2, "点「打开」再在浏览器里打开", f"open {ctx.owner(chat)}:{chat}", "artifact-open")
         c(st["artifactsOpened"][1].endswith(link), "应用：卡片的「打开」在浏览器里打开这一版")
 
     h.act("message", member="lead", text="[artifact] 改一下")
@@ -81,7 +81,7 @@ def artifacts(ctx, c):
 
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: [a["status"] for a in r["artifacts"]] == ["已有新版本 v2", ""], "v1 的卡片写着已有新版本，和服务端一致")
-        ctx.app.do(f"open run:{chat}", f"shot {chat}-cards")
+        ctx.app.do(f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-cards")
         c(drawn(ctx.app.picture(f"{chat}-cards")), f"应用：对话里的两张卡片画出来了（{chat}-cards.png）")
 
     # What the person leaves on v1's page goes from its frame, as one message to the agent.
@@ -100,7 +100,7 @@ def artifacts(ctx, c):
             f"评论 1 · 在 `#t` 上\n元素：`<h1 id=\"t\">季度报告 v1</h1>`\n标题再大一点\n\n表单「确认」\n```json\n{{\n  \"owner\": \"王五\"\n}}\n```")
     wait(lambda: ctx.replied(chat, said.split("\n")[0]), "Agent 收到评论并回复", 60)
     c(any(e["data"].get("text") == said for e in h.has("user.message")), "外壳发来的评论和表单作为一条用户消息发给发布它的 Agent，写明是哪一页的哪一版、评论在哪里")
-    ctx.api("DELETE", f"/api/runs/{chat}")
+    ctx.api("DELETE", ctx.at(chat))
 
     # A team's lead whose delivery is a report publishes it; the delivery card lists and opens it.
     run = t.run("写一份季度报告")
@@ -108,18 +108,18 @@ def artifacts(ctx, c):
     delivered = run.finish("## 结论\n季度报告写好了，见报告「季度报告」。 [artifact]")["data"]
     report = next(e for e in run.has("artifact.published"))["data"]
     c(report["version"] == 1 and "季度报告" in delivered["headline"], f"负责人把报告发布成 Artifact，回复只写结论（{delivered['headline']}）")
-    changes = ctx.api("GET", f"/api/runs/{run.id}/view")["page"]["changes"]
+    changes = ctx.api("GET", f"{ctx.at(run.id)}/view")["page"]["changes"]
     served = changes["reports"]
     c(served == [{"artifact": report["artifact"], "version": 1, "title": "季度报告"}], f"服务端：交付列出负责人这一轮发布的报告（{served}）")
     c(changes["reportOnly"], "服务端：这一轮只交付了报告，卡片用报告呈现结果")
     if ctx.app:
-        link = ctx.api("GET", f"/api/runs/{run.id}/artifacts/{report['artifact']}/1/link")["path"]
+        link = ctx.api("GET", f"{ctx.at(run.id)}/artifacts/{report['artifact']}/1/link")["path"]
         ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == served and r["review"].get("reportOnly"), "交付卡片用报告代替结论，列出的报告和服务端一致", pages=("page workbench",))
         st = ctx.app.until(lambda s: any(u.endswith(link) for u in s.get("artifactsOpened", [])), "负责人发布报告后应用在浏览器里打开它")
         c(True, "应用：负责人发布的报告也自动在浏览器里打开")
         before = len(st["artifactsOpened"])
-        st = ctx.app.do(f"open run:{run.id}", "report-open")
+        st = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "report-open")
         st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) > before, "点交付卡片上报告的「打开」")
         c(st["artifactsOpened"][-1].endswith(link), "应用：交付卡片上报告的「打开」在浏览器里打开它")
-        ctx.app.do(f"open run:{run.id}", "page workbench", f"shot {run.id}-report")
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"shot {run.id}-report")
         c(drawn(ctx.app.picture(f"{run.id}-report")), f"应用：带报告的交付卡片画出来了（{run.id}-report.png）")

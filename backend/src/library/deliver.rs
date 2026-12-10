@@ -151,7 +151,7 @@ mod tests {
     }
 
     fn router() -> Value {
-        json!({ "type": "http", "name": MCP_ROUTER, "url": "http://h/mcp/r/t/T1/tools", "headers": [] })
+        json!({ "type": "http", "name": MCP_ROUTER, "url": "http://h/mcp/run/r/t/T1/tools", "headers": [] })
     }
 
     /// Every MCP server, whatever its transport, goes through the router:

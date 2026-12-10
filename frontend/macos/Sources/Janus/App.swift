@@ -55,10 +55,10 @@ struct MenuBarLabel: View {
         // The label lives as long as the app, so it is where a notification click finds a way
         // to open the window.
         .onAppear {
-            Notifier.shared.onOpen = { run in
+            Notifier.shared.onOpen = { screen in
                 openWindow(id: "main")
                 QuietWindows.activate()
-                model.store?.open(.run(run))
+                model.store?.open(screen)
             }
             Notifier.shared.shown = { model.store?.shownRun }
         }
@@ -141,7 +141,7 @@ struct JanusCommands: Commands {
     var body: some Commands {
         let store = model.store
         let run = store?.run
-        let onRun: Bool = { if case .run = store?.screen { return run != nil } else { return false } }()
+        let onRun = store?.screen?.record != nil && run != nil
         // A chat's or a Loop's page has no workbench, audit or member views, and nothing to pause or
         // stop as a goal run: a Loop is paused on its own page.
         let onGoal = onRun && run?.isChat != true && run?.isLoop != true

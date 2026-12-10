@@ -12,6 +12,7 @@
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
 use crate::agent::holding::Holding;
+use crate::agent::record::LogOwner;
 use crate::agent::run::orchestrator::mcp_server::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
@@ -613,12 +614,13 @@ impl App {
     /// One MCP request to the router from a session of a run or a Solo (`seat` as for the board).
     pub async fn mcp_tools(
         self: &Arc<Self>,
+        owner: LogOwner,
         run_id: &str,
         token: &str,
         seat: &SessionKey,
         req: Value,
     ) -> Result<Option<Value>> {
-        match self.session_holder(run_id, token, seat)? {
+        match self.session_holder(owner, run_id, token, seat)? {
             Holding::Run(run) => self.router_request(&run, seat, req).await,
             Holding::Solo(solo) => self.router_request(&solo, seat, req).await,
         }

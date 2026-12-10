@@ -3,14 +3,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Where a document window reads its file. A run's documents and what they link to, and an
-/// runtime's log, come from the service (`GET /api/runs/{id}/doc`, `/doc/asset`,
+/// runtime's log, come from the service (`GET /api/runs/{id}/doc` or `/api/solos/{id}/doc`, `/doc/asset`,
 /// `/api/runtimes/{id}/log`), as any client reads them; only a file the person picked on this Mac
 /// is read from the disk.
 enum DocSource {
-    /// One of the run's Markdown documents or outputs.
-    case run(API, run: String)
+    /// One of the run's Markdown documents or outputs (`base`: the run's or Solo's API path).
+    case run(API, base: String)
     /// A file a run's document links to (`doc`).
-    case linked(API, run: String, doc: String)
+    case linked(API, base: String, doc: String)
     /// A runtime's install log (`path` is only its name for the window).
     case runtimeLog(API, id: String)
     /// A skill's SKILL.md in the resource library, read only (`id` is the item's).
@@ -21,8 +21,8 @@ enum DocSource {
     /// What reads `path` from this source.
     func read(_ path: String) async throws -> String {
         switch self {
-        case .run(let api, let run): return try await api.text("/api/runs/\(run)/doc?path=\(API.q(path))")
-        case .linked(let api, let run, let doc): return try await api.text("/api/runs/\(run)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))")
+        case .run(let api, let base): return try await api.text("\(base)/doc?path=\(API.q(path))")
+        case .linked(let api, let base, let doc): return try await api.text("\(base)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))")
         case .runtimeLog(let api, let id): return try await api.text("/api/runtimes/\(API.q(id))/log")
         case .skill(let api, let id): return try await Library.skillText(api, id: id)
         case .local: return try String(contentsOfFile: path, encoding: .utf8)
@@ -32,7 +32,7 @@ enum DocSource {
     /// Where a link in document `doc` read from here leads: the same run, through the document.
     func linked(from doc: String) -> DocSource {
         switch self {
-        case .run(let api, let run), .linked(let api, let run, _): return .linked(api, run: run, doc: doc)
+        case .run(let api, let base), .linked(let api, let base, _): return .linked(api, base: base, doc: doc)
         case .runtimeLog, .skill, .local: return .local
         }
     }
@@ -40,8 +40,8 @@ enum DocSource {
     /// The pictures a document read from here shows, by their path, read the same way.
     func image(doc: String) -> (@Sendable (String) async -> Data?)? {
         switch self {
-        case .run(let api, let run), .linked(let api, let run, _):
-            return { path in try? await api.data("/api/runs/\(run)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))") }
+        case .run(let api, let base), .linked(let api, let base, _):
+            return { path in try? await api.data("\(base)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))") }
         case .runtimeLog, .skill, .local: return nil
         }
     }
@@ -55,7 +55,7 @@ enum DocumentWindow {
     @MainActor private static var windows: [String: NSWindow] = [:]
 
     @MainActor
-    static func open(run: RunModel, path: String, title: String) { open(path: path, title: title, source: .run(run.api, run: run.id)) }
+    static func open(run: RunModel, path: String, title: String) { open(path: path, title: title, source: .run(run.api, base: run.base)) }
 
     /// A library skill's SKILL.md, read only.
     @MainActor

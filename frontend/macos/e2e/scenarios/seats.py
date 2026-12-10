@@ -24,17 +24,17 @@ def seats(ctx, c):
         c(not [e for e in events(second) if e["type"] == "session.parked"], "只让出需要的那一个")
         c([e for e in events(third) if e["type"] == "member.status" and e["data"].get("status") == "waiting_for_seat"],
           "第三个对话先等空位，并写明在等")
-        wait(lambda: ctx.api("GET", f"/api/runs/{first}")["run"]["status"] == "interrupted", "第一个对话记为已关闭", 30)
+        wait(lambda: ctx.api("GET", ctx.at(first))["run"]["status"] == "interrupted", "第一个对话记为已关闭", 30)
         if ctx.app:
             st = ctx.app.until(lambda s: next((r["status"] for r in s.get("chats", []) if r["id"] == first), None) == "interrupted",
                                "应用里第一个对话显示已关闭", "reload")
             ctx.app.do("open new-chat", "shot seats-chats")
             c(True, "应用：让出位置的对话在列表里是已关闭（seats-chats.png）")
-        ctx.api("POST", f"/api/runs/{first}/actions", {"type": "message", "member": "lead", "text": "回来"})
+        ctx.api("POST", f"{ctx.at(first)}/actions", {"type": "message", "member": "lead", "text": "回来"})
         wait(lambda: ctx.replied(first, "回来"), "让出位置的对话再收到消息时重新打开并回复", 60)
-        c(ctx.api("GET", f"/api/runs/{first}")["run"]["status"] == "running", "重新打开的对话又在会话中")
+        c(ctx.api("GET", ctx.at(first))["run"]["status"] == "running", "重新打开的对话又在会话中")
         for run in (first, second, third):
-            ctx.api("DELETE", f"/api/runs/{run}")
+            ctx.api("DELETE", ctx.at(run))
 
         # A Loop between wakes gives its seat back the same way; that is how it rests, not a
         # stopped run waiting on the person.
@@ -42,7 +42,7 @@ def seats(ctx, c):
         loop_id, loop_run = made["id"], made["solo"]
         wait(lambda: [e for e in events(loop_run) if e["type"] == "loop.slept"], "值班醒来一次", 60)
         fourth, fifth = ctx.chat(employee, "四"), ctx.chat(employee, "五")
-        wait(lambda: ctx.api("GET", f"/api/runs/{loop_run}")["run"]["status"] == "interrupted", "值班的会话让出位置，记为已关闭", 30)
+        wait(lambda: ctx.api("GET", ctx.at(loop_run))["run"]["status"] == "interrupted", "值班的会话让出位置，记为已关闭", 30)
         c([e for e in events(loop_run) if e["type"] == "session.parked"], "两个位置都占着时，闲着的值班让出位置")
         if ctx.app:
             st = ctx.app.until(lambda s: any(l["id"] == loop_id for l in s.get("loops", [])), "应用读到值班", "reload", f"open home:{t.ws['id']}")
@@ -50,4 +50,4 @@ def seats(ctx, c):
             c(not mine, f"应用：让出位置的值班不在收件箱里（{[e['kind'] for e in mine]}）")
         ctx.api("DELETE", f"/api/loops/{loop_id}")
         for run in (fourth, fifth):
-            ctx.api("DELETE", f"/api/runs/{run}")
+            ctx.api("DELETE", ctx.at(run))

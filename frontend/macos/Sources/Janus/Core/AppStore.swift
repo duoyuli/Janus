@@ -9,8 +9,23 @@ enum Screen: Hashable {
     case newChat               // start a chat with an Agent or a digital employee
     case steward             // the steward, apart from teams and chats
     case home(String)          // team id
-    case run(String)           // run id
+    case run(String)           // goal run id
+    case solo(String)          // Solo id: a chat, a Loop's session, a consolidation
     case newTeam
+}
+
+extension Screen {
+    /// The page of record `id`, a goal run's or a Solo's.
+    static func record(_ id: String, _ owner: Owner) -> Screen { owner == .solo ? .solo(id) : .run(id) }
+
+    /// The record the screen shows, if it shows one.
+    var record: (id: String, owner: Owner)? {
+        switch self {
+        case .run(let id): (id, .run)
+        case .solo(let id): (id, .solo)
+        default: nil
+        }
+    }
 }
 
 /// The sections of settings panes that other places link to directly, each in its pane.
@@ -46,7 +61,7 @@ final class AppStore {
     var employees: [Employee] = []
     var teams: [Team] = []
     var runs: [JSON] = []
-    /// Chats with one digital employee, newest first, read a page at a time (`GET /api/runs?kind=chat`);
+    /// Chats with one digital employee, newest first, read a page at a time (`GET /api/solos?kind=chat`);
     /// not part of any team.
     let chatList: RunPager
     var chats: [JSON] { chatList.runs }
@@ -60,7 +75,7 @@ final class AppStore {
     /// Every team's Loops with what each is doing now (`GET /api/loops`), read again when the
     /// global stream says one changed.
     var loops: [JSON] = []
-    /// Loop sessions that may ask the person something (`GET /api/runs?kind=loop&attention=1`).
+    /// Loop sessions that may ask the person something (`GET /api/solos?kind=loop&attention=1`).
     var loopAttention: [JSON] = []
     /// Each team memory whose page has shown (`loadMemories`): its memories and its
     /// consolidation, read again when the global stream says it changed.
@@ -126,10 +141,7 @@ final class AppStore {
     var recommended: JSON = .null
     var screen: Screen?
     /// The run the window shows, if it shows one.
-    var shownRun: String? {
-        if case .run(let id) = screen { return id }
-        return nil
-    }
+    var shownRun: String? { screen?.record?.id }
     var toast: String?
     /// Why the server is not on its configured address (a taken port), if it is not.
     var serverNotice: String?
@@ -246,7 +258,7 @@ final class AppStore {
     init(api: API, permissions: MacPermissions? = nil) {
         self.api = api
         self.permissions = permissions ?? .unavailable()
-        self.chatList = RunPager(query: "kind=\(RecordKind.chat.rawValue)", api: api)
+        self.chatList = RunPager(list: "/api/solos?kind=\(RecordKind.chat.rawValue)", api: api)
     }
 
     // MARK: Loading
@@ -279,7 +291,7 @@ final class AppStore {
     /// Read a team's run records the first time its page shows; later reads come with `loadRuns`.
     func loadHistory(_ team: String) async {
         guard histories[team] == nil else { return }
-        let pager = RunPager(query: "team=\(team.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")", api: api)
+        let pager = RunPager(list: "/api/runs?team=\(team.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")", api: api)
         histories[team] = pager
         await pager.refresh()
     }
@@ -290,8 +302,8 @@ final class AppStore {
         await chatList.refresh()
         for pager in histories.values { await pager.refresh() }
         if let r = try? await api.get("/api/runs?attention=1&limit=500"), r["runs"].array != attention { attention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
+        if let r = try? await api.get("/api/solos?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
+        if let r = try? await api.get("/api/solos?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
         if let r = try? await api.get("/api/runs/teams") {
             if r["teams"].array != runTeams { runTeams = r["teams"].array }
             let working = Set(r["working"].strings)
@@ -405,7 +417,7 @@ final class AppStore {
 
     /// Shows a page without touching the history.
     func present(_ s: Screen) {
-        if case .run(let id) = s {
+        if let (id, owner) = s.record {
             Notifier.shared.withdraw(run: id)
             // The sidebar follows: a run opened from the inbox, a notification or another
             // team's page shows its own team's runs around it.
@@ -414,7 +426,7 @@ final class AppStore {
             }
             if run?.id != id {
                 run?.close()
-                let m = RunModel(id: id, store: self)
+                let m = RunModel(id: id, owner: owner, store: self)
                 run = m
                 Task { await m.read() }
             } else if screen != s, let m = run {
@@ -542,21 +554,22 @@ final class AppStore {
         }
         let title = row?["title"].string ?? (run?.id == id ? run?.state.title ?? "" : "")
         guard confirmDeleteRun(title) else { return }
-        await removeRun(id, done: L.text("已删除任务"))
+        // A run's page or a consolidation's: deleted where it lives; from a list, a goal.
+        await removeRun(id, run?.id == id ? run?.owner ?? .run : .run, done: L.text("已删除任务"))
     }
 
     /// A chat goes with its directory; one still talking is stopped, there is nothing to stop first.
     private func deleteChat(_ row: JSON) async {
         let id = row["id"].str
         guard confirmDeleteChat(row["title"].str, employee: row["snapshot"]["members"][0]["name"].str, project: row["project"].string) else { return }
-        await removeRun(id, done: L.text("已删除对话"))
+        await removeRun(id, .solo, done: L.text("已删除对话"))
     }
 
-    /// Delete run `id` on the server, then let it go everywhere: the open run closes, the lists and
-    /// the inbox are read again and the history forgets it; `done` says so.
-    private func removeRun(_ id: String, done: String) async {
+    /// Delete run or Solo `id` on the server, then let it go everywhere: the open page closes, the
+    /// lists and the inbox are read again and the history forgets it; `done` says so.
+    private func removeRun(_ id: String, _ owner: Owner, done: String) async {
         do {
-            try await api.delete("/api/runs/\(id)")
+            try await api.delete(owner.path(id))
         } catch {
             fail(error, context: L.text("删除失败"))
             return
@@ -567,7 +580,7 @@ final class AppStore {
         }
         await loadRuns()
         await inbox.refresh(self)
-        leave(.run(id))
+        leave(.record(id, owner))
         show(done)
     }
 

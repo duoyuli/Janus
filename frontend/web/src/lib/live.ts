@@ -31,7 +31,7 @@ export async function loadInbox() {
 }
 
 export async function loadRuns() {
-  runs.value = (await get("/api/runs?kind=goal&limit=30")).runs;
+  runs.value = (await get("/api/runs?limit=30")).runs;
 }
 
 export async function loadTeams() {

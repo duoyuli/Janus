@@ -32,7 +32,7 @@ def review(ctx, c):
                 and all(x["source"] == "janus" for x in r["review"]["signals"]),
                 "交付卡片的结论、改的文件和子任务与服务端一致，要看的事只有 Janus 查出来的", pages=("page workbench",))
     if st:
-        view = ctx.api("GET", f"/api/runs/{run.id}/view")
+        view = ctx.api("GET", f"{ctx.at(run.id)}/view")
 
         def post(p):
             return {"seq": p["seq"], "kind": p["kind"], "by": p["by"], "subtask": p.get("subtask"), "title": p.get("title", ""),
@@ -44,13 +44,13 @@ def review(ctx, c):
           f"应用：团队动态（派工、开工、交结果、等你验收的交付）和服务端排的一致，按事件顺序插在负责人的对话里（{kinds}）")
         # The run page reads its record and the view, which brings the events its conversation is
         # drawn from; the whole log only for the audit page.
-        record = ctx.api("GET", f"/api/runs/{run.id}?events=0")
-        log = ctx.api("GET", f"/api/runs/{run.id}")["events"]
-        drawn_view = ctx.api("GET", f"/api/runs/{run.id}/view?session=member:lead&events=1")
+        record = ctx.api("GET", f"{ctx.at(run.id)}?events=0")
+        log = ctx.api("GET", ctx.at(run.id))["events"]
+        drawn_view = ctx.api("GET", f"{ctx.at(run.id)}/view?session=member:lead&events=1")
         c(record["events"] == [] and record["seq"] == log[-1]["seq"] and st["run"]["log"] is None
           and 0 < len(drawn_view["events"]) < len(log),
           f"打开 Run 不读整份日志：记录只带最新序号 {record['seq']}，视图带上会话用到的 {len(drawn_view['events'])} 条事件（共 {len(log)} 条），应用没读日志")
-        audit = ctx.app.until(lambda s: s["run"]["log"] is not None, "审计页读到整份日志", f"open run:{run.id}", "page audit")["run"]
+        audit = ctx.app.until(lambda s: s["run"]["log"] is not None, "审计页读到整份日志", f"open {ctx.owner(run.id)}:{run.id}", "page audit")["run"]
         c(audit["log"] >= len(log), f"应用：审计页读到整份日志（{audit['log']} 条，服务端 {len(log)} 条）")
         ctx.app.do("page workbench")
         # The summary shows a result in brief, its checks and handoffs a click away, as the server says.
@@ -64,7 +64,7 @@ def review(ctx, c):
         c(st["run"]["topics"] == topics and [p["kind"] for p in topics["T1"]] == ["start", "result"],
           f"应用：T1 的话题和服务端一致：开工、交结果（{[p['kind'] for p in st['run']['topics'].get('T1', [])]}）")
         c(st["run"]["mentions"] == len(view["feed"]["mentions"]) == 1, "应用：「@你」只有等你验收的这一件")
-        side = ctx.app.do(f"open run:{run.id}", "page workbench", "inspector topic:T1", "mention", f"shot {run.id}-group")["run"]
+        side = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "inspector topic:T1", "mention", f"shot {run.id}-group")["run"]
         c(side["inspector"] == "subtasks" and side["jump"] == view["feed"]["mentions"][0] and drawn(ctx.app.picture(f"{run.id}-group")),
           f"应用：点「@你」跳到等你处理的消息，右栏回到子任务列表，和负责人的对话画出来了（{side['inspector']}，{run.id}-group.png）")
         # The session tabs: T1's tab shows its session with its topic beside it, the lead's tab the
@@ -93,7 +93,7 @@ def review(ctx, c):
         # Each check line is written once in the view, its method once too, and named by place where
         # it shows: the app holds the same lines in the result card, the audit page and the subtask's
         # trace (by event), on the subtask page (its rows and verifications) and in each delivery row.
-        view = ctx.api("GET", f"/api/runs/{run.id}/view")
+        view = ctx.api("GET", f"{ctx.at(run.id)}/view")
         table, methods = view["checkLines"], view["checkMethods"]
 
         def line(i):
@@ -109,14 +109,14 @@ def review(ctx, c):
         shown = sum(len(x) for x in want["byEvent"].values()) + sum(len(e["rows"]) for e in want["evidence"].values()) \
             + sum(len(x) for x in want["delivery"].values())
         lines = ctx.app.until(lambda s: s["run"]["loaded"] and s["run"]["checkLines"] == want, "应用的验收行和服务端一致",
-                              f"open run:{run.id}", "page workbench")["run"]["checkLines"]
+                              f"open {ctx.owner(run.id)}:{run.id}", "page workbench")["run"]["checkLines"]
         c(lines == want and len(want["byEvent"]) >= 2 and want["evidence"]["T1"]["rows"] and want["delivery"]["T1"]
           and len(table) < shown and len(methods) <= len(table),
           f"应用：交结果的卡片、审计页、子任务页和交付每一行的验收与服务端逐条一致；视图里每行只写一次（{len(table)} 行，显示在 {shown} 处，方法 {len(methods)} 种）")
         # Wide enough for the subtask page's acceptance card to sit beside its conversation.
         for page in ("subtask:T1", "audit"):
             name = f"{run.id}-checks-{page.replace(':', '-')}"
-            ctx.app.do("size 1500x1000", f"open run:{run.id}", f"page {page}", f"shot {name}", "size 1000x800")
+            ctx.app.do("size 1500x1000", f"open {ctx.owner(run.id)}:{run.id}", f"page {page}", f"shot {name}", "size 1000x800")
             c(drawn(ctx.app.picture(name)), f"应用：{page} 页画出来了（{name}.png）")
 
     code, text = run.act_error("cancel")
@@ -142,10 +142,10 @@ def review(ctx, c):
     # shows it as the goal now.
     if ctx.app:
         goal = "只把笔记写成提纲"
-        ctx.app.do(f"open run:{run.id}", "page workbench", f"goal {goal}")
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"goal {goal}")
         wait(lambda: any(e["data"].get("text") == f"/goal {goal}" for e in run.has("user.message")), "新目标发给负责人")
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("goalNow") == goal, "应用：目标换成新目标", "goal", f"shot {run.id}-goal")
-        served = ctx.api("GET", f"/api/runs/{run.id}/view")["run"]
+        served = ctx.api("GET", f"{ctx.at(run.id)}/view")["run"]
         c(served["goalNow"] == goal and served["goal"] == "写一份笔记" and st["run"]["goalOpen"]
           and drawn(ctx.app.picture(f"{run.id}-goal")),
           f"应用：新目标以 /goal 发给负责人，目标面板显示它，最初的目标还在（{served['goalNow']}，{run.id}-goal.png）")
@@ -160,7 +160,7 @@ def big_diff(ctx, c):
     run.read_board(lambda b: "[完成] T1" in b)
     art = wait(lambda: [a for a in run.has("output.created", subtask="T1") if a["data"]["kind"] == "subtask_changes"], "T1 的 diff 输出")[0]
     path = art["data"]["path"]
-    url = f"/api/runs/{run.id}/diff?path={quote(path)}"
+    url = f"{ctx.at(run.id)}/diff?path={quote(path)}"
     served = ctx.api("GET", url)
     files = served["files"]
     big = files[0]
@@ -175,7 +175,7 @@ def big_diff(ctx, c):
     one = ctx.api("GET", url + f"&file={later[0]['id']}")["file"]
     c(sum(len(h["lines"]) for h in one["hunks"]) == 10, f"单独读一个文件带上它的改动（{one['path']}）")
     line = one["hunks"][0]["lines"][0]["id"]
-    text = ctx.api("POST", f"/api/runs/{run.id}/diff/message", {"path": path, "comments": [{"line": line, "text": "这个不要提交"}]})["text"]
+    text = ctx.api("POST", f"{ctx.at(run.id)}/diff/message", {"path": path, "comments": [{"line": line, "text": "这个不要提交"}]})["text"]
     c(f"{one['path']} 第 1 行" in text and "这个不要提交" in text, "审阅意见能落在列表以外的文件上")
 
     if ctx.app:
@@ -183,7 +183,7 @@ def big_diff(ctx, c):
             return [(f["id"], f["shown"], f["cut"]) for f in s["review"]["files"]]
         served_shown = [(f["id"], None if f["hunks"] is None else sum(len(h["lines"]) for h in f["hunks"]), f["cut"]) for f in files]
         st = ctx.app.until(lambda s: (s.get("review") or {}).get("path") == path and s["review"].get("files"),
-                           "审阅窗口读到 diff", f"open run:{run.id}", "review T1")
+                           "审阅窗口读到 diff", f"open {ctx.owner(run.id)}:{run.id}", "review T1")
         r = st["review"]
         c(shown(st) == served_shown and r["searchable"] and (r["total"], r["matched"]) == (3001, 3001) and "500" in r["heading"],
           f"应用：审阅窗口列出的文件、每个文件显示的行数和服务端一致，可以搜索（{r['heading']}）")

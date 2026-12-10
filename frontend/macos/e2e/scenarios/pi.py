@@ -84,7 +84,7 @@ def pi(ctx, c):
         return ((s.get("run") or {}).get("conversations") or {}).get("subtask:T1") or {"rows": []}
 
     st = ctx.app.until(lambda s: any(r.get("type") == "result.submitted" for r in conv(s)["rows"]), "Pi 协作者的会话",
-                       f"open run:{run.id}", "page workbench", "session-tab T1", "shot pi-collaborator")
+                       f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "session-tab T1", "shot pi-collaborator")
     c(BANNER not in json.dumps(conv(st)["rows"], ensure_ascii=False), "应用：Pi 协作者的会话里有交回的结果，没有启动横幅")
     ctx.ui(c, chat.id, lambda r, s: "回复：你好" in json.dumps(r, ensure_ascii=False) and BANNER not in json.dumps(r, ensure_ascii=False),
            "Pi 对话显示回复，没有启动横幅", pages=("member:lead",))

@@ -34,7 +34,7 @@ import Testing
     add("attempt.started", actor: "implementer", subtask: "T2", attempt: 1, data: ["session": "s2"])
 
     let store = testStore
-    let run = RunModel(id: "render", store: store)
+    let run = RunModel(id: "render", owner: .run, store: store)
     run.runJSON = ["snapshot": ["members": [
         ["id": "lead", "name": "负责人", "lead": true],
         ["id": "researcher", "name": "调研者", "color": "#6a42d6"],

@@ -277,7 +277,7 @@ impl App {
             "kinds": KINDS.iter().map(|k| json!({ "id": k, "label": kind_label(*k, lang) })).collect::<Vec<_>>(),
             "consolidation": {
                 "running": running.map(|d| d.id.clone()),
-                "last": last.map(|d| json!({ "run": d.id, "at": d.created_at, "status": d.status })),
+                "last": last.map(|d| json!({ "solo": d.id, "at": d.created_at, "status": d.status })),
                 "deliveredSince": self.delivered_runs_since(team, consolidations.first())?.len(),
             },
         }))

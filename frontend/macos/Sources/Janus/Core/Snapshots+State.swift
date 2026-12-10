@@ -158,7 +158,7 @@ extension Snapshots {
                      "facts": JSON.array(MemoryText.facts($0).map(JSON.init))]
                  }),
                  "takenOut": JSON.array(m["takenOut"].array.map { $0["id"] }),
-                 "running": m["consolidation"]["running"], "last": m["consolidation"]["last"]["run"]]
+                 "running": m["consolidation"]["running"], "last": m["consolidation"]["last"]["solo"]]
             }),
             // What each consolidation page shown lists: the memories it changed (what it did,
             // whether still so), whether it can be undone and what undoing it did.

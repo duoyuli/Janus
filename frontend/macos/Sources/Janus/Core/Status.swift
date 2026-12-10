@@ -42,6 +42,18 @@ enum RecordKind: String, CaseIterable {
     init(_ raw: String) { self = RecordKind(rawValue: raw) ?? .goal }
 }
 
+/// Whose a record is (`backend/src/agent/record.rs`, `LogOwner`, `events.owner`): a goal run's or
+/// a Solo's. It says where the record is read and acted on: `/api/runs/{id}` or `/api/solos/{id}`.
+/// A value this app does not know reads as a run.
+enum Owner: String, CaseIterable {
+    case run, solo
+
+    init(_ raw: String) { self = Owner(rawValue: raw) ?? .run }
+
+    /// Where record `id` is read and acted on.
+    func path(_ id: String) -> String { "/api/\(self == .solo ? "solos" : "runs")/\(API.q(id))" }
+}
+
 /// Who asked for a goal run (`backend/src/agent/run/model/status.rs`, `RunOrigin`, `runs.origin`): the person,
 /// a Loop that dispatched it, or the steward passing on what the person asked of it.
 enum RunOrigin: String, CaseIterable {

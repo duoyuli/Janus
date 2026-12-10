@@ -74,7 +74,7 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 <a id="viewer"></a>
 ## 打开页面
 
-每个版本有一个地址 `/artifact/<run>/<artifact>/<version>/<token>/`，打开的是这一版的外壳，不要令牌，只开这一版，只在本机的浏览器里打得开。应用用 `GET /api/runs/{id}/artifacts/{artifact}/{version}/link` 拿到它，接在自己的服务地址后面。地址怎样派生、为什么只开这一版，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
+每个版本有一个地址 `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`（`owner` 是 `run` 或 `solo`），打开的是这一版的外壳，不要令牌，只开这一版，只在本机的浏览器里打得开。应用用 `GET /api/runs/{id}/artifacts/{artifact}/{version}/link`（对话的在 `/api/solos/{id}/…`，按全局事件流通知里的 `owner`）拿到它，接在自己的服务地址后面。地址怎样派生、为什么只开这一版，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
 
 - **发布后自动打开**：Agent 发布后，全局事件流的 `event` 通知带着 `artifact` 和 `version`，应用（`AppStore.openArtifact`）拿到地址就在系统浏览器里打开，每发布一版打开一次。应用没在运行时不打开，重新连上时不补开。
 - **卡片的「打开」**：同样在浏览器里打开那一版。应用里没有内嵌的网页视图。

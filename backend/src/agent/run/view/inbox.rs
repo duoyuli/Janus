@@ -7,7 +7,7 @@ use super::Asks;
 use super::board::{PendingKind, QuickAction};
 use super::review::ReviewStage;
 use super::words::Words;
-use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::record::{LogOwner, RecordKind, SoloKind};
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::model::status::Tone;
 use crate::base::lang::{Lang, tr};
@@ -74,6 +74,8 @@ pub struct InboxEntry {
     pub key: String,
     pub run: String,
     pub run_kind: RecordKind,
+    /// Whose it is, so a client opens it where it lives (`/api/runs/…` or `/api/solos/…`).
+    pub owner: LogOwner,
     pub goal: String,
     /// What the run is called in the lists (`card::row_title`).
     pub run_title: String,
@@ -109,6 +111,8 @@ pub struct InboxEntry {
 pub struct Alert {
     pub key: String,
     pub run: String,
+    /// Whose it is: where the app opens it.
+    pub owner: LogOwner,
     pub title: String,
     pub body: String,
 }
@@ -117,7 +121,9 @@ impl Alert {
     /// Inbox entry `e`, which the person has not put off or ignored.
     pub fn of(e: &InboxEntry) -> Alert {
         let body = [e.run_title.as_str(), e.text.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>();
-        Alert { key: e.key.clone(), run: e.run.clone(), title: e.title.clone(), body: body.join(" · ") }
+        Alert {
+            key: e.key.clone(), run: e.run.clone(), owner: e.owner, title: e.title.clone(), body: body.join(" · ")
+        }
     }
 
     /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
@@ -128,6 +134,7 @@ impl Alert {
         Some(Alert {
             key: format!("{}/reply-{}", row.id, reply.seq),
             run: row.id.clone(),
+            owner: row.kind.owner(),
             title: tr!(lang, "{name} 回复了", "{name} replied"),
             body: format!("{} · {said}", super::row_title(row, lang)),
         })
@@ -161,6 +168,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             key: format!("{}/{what}", row.id),
             run: row.id.clone(),
             run_kind: row.kind,
+            owner: row.kind.owner(),
             goal: row.goal.clone(),
             run_title: super::row_title(row, words.lang),
             team: super::text(&row.snapshot["team"]["id"]),

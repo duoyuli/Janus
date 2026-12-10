@@ -7,7 +7,7 @@ import Testing
     let api = API(base: URL(string: "http://127.0.0.1:7878")!)
     let lang = L.serverLanguage
     #expect(api.url("/api/setup").absoluteString == "http://127.0.0.1:7878/api/setup?lang=\(lang)")
-    #expect(api.url("/api/runs?kind=chat&limit=50").absoluteString == "http://127.0.0.1:7878/api/runs?kind=chat&limit=50&lang=\(lang)")
+    #expect(api.url("/api/solos?kind=chat&limit=50").absoluteString == "http://127.0.0.1:7878/api/solos?kind=chat&limit=50&lang=\(lang)")
 }
 
 /// `API.url` is the one place a request names its language: no screen writes `lang=` itself, so

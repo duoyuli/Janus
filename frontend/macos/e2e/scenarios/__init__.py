@@ -94,7 +94,7 @@ class Ctx(lib.Ctx):
     def replied(self, run_id, text):
         """The stand-in agent's replies to `text` in run `run_id` (it answers 「回复：<text>」). An
         event's own text is a summary of a long message; the whole of it is in `data.text`."""
-        evs = self.api("GET", f"/api/runs/{run_id}")["events"]
+        evs = self.api("GET", self.at(run_id))["events"]
         return [e for e in evs if e["type"] == "member.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
 
     def chat(self, employee, text):
@@ -111,12 +111,12 @@ class Ctx(lib.Ctx):
         if not self.app:
             return None
         st = self.app.until(lambda s: (s.get("run") or {}).get("id") == run_id and s["run"]["loaded"] and pred(s["run"], s),
-                            what, f"open run:{run_id}", *on, timeout=timeout)
+                            what, f"open {self.owner(run_id)}:{run_id}", *on, timeout=timeout)
         c(True, f"应用：{what}")
         for page in pages:
             name = run_id + "-" + "".join(ch if ch.isalnum() else "-" for ch in page).strip("-")
             cmd = page if " " in page else f"page {page}"
-            self.app.do(f"open run:{run_id}", cmd, f"shot {name}")
+            self.app.do(f"open {self.owner(run_id)}:{run_id}", cmd, f"shot {name}")
             c(drawn(self.app.picture(name)), f"应用：{page} 页画出来了（{name}.png）")
         return st
 
@@ -124,7 +124,7 @@ class Ctx(lib.Ctx):
 def same_actions(ctx, c, st, run_id, what):
     """The run menu and card offer what the server's view allows (`actions`), and the note above
     the card is the server's, item by item."""
-    view = ctx.api("GET", f"/api/runs/{run_id}/view")
+    view = ctx.api("GET", f"{ctx.at(run_id)}/view")
     served = {k: v["ok"] for k, v in view["actions"].items()}
     c(st["run"]["allowed"] == served and st["run"]["resumeNote"] == view.get("resumeNote"),
       f"应用：{what}能做的操作和任务标题下的提示与服务端一致（应用 {st['run']['allowed']}，服务端 {served}）")

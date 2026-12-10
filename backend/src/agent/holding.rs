@@ -2,6 +2,7 @@
 //! `Holder`; the HTTP API and the MCP servers reach one by its id, which names either, and act on
 //! it with a `match` over the two (`on_holding!` for what both do the same way).
 
+use crate::agent::record::LogOwner;
 use crate::agent::run::orchestrator::Run;
 use crate::agent::run::orchestrator::board::Tools;
 use crate::agent::session::{Ev, Holder, SessionKey};
@@ -32,6 +33,14 @@ pub(crate) use on_holding;
 impl Holding {
     pub(crate) fn id(&self) -> &str {
         on_holding!(self, h => &h.hub.id)
+    }
+
+    /// Whose log its events are in: a run's or a Solo's.
+    pub(crate) fn owner(&self) -> LogOwner {
+        match self {
+            Holding::Run(_) => LogOwner::Run,
+            Holding::Solo(_) => LogOwner::Solo,
+        }
     }
 
     pub(crate) fn lang(&self) -> crate::base::lang::Lang {

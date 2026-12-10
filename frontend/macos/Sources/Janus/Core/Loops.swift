@@ -42,7 +42,7 @@ extension AppStore {
                 let made = try await api.post("/api/teams/\(API.q(original["team"].str))/loops", body)
                 await loadLoops()
                 await loadRuns()
-                open(.run(made["solo"].str))
+                open(.solo(made["solo"].str))
             } else {
                 _ = try await api.put("/api/loops/\(API.q(original["id"].str))", body)
                 await loadLoops()
@@ -67,7 +67,7 @@ extension AppStore {
         guard confirm(L.text("删除值班「\(loop["title"].str)」？"), L.text("它的会话和记录一起删掉，找不回来；派出的任务保留。"), ok: L.text("删除")) else { return }
         do {
             try await api.delete("/api/loops/\(API.q(loop["id"].str))")
-            leave(.run(loop["solo"].str))
+            leave(.solo(loop["solo"].str))
             await loadLoops()
             await loadRuns()
         } catch { fail(error) }

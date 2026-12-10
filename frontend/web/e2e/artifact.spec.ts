@@ -21,7 +21,7 @@ async function frame(page: Page): Promise<Frame> {
 }
 
 test("comment on a published page, fill its form and send it all to the agent", async ({ page, request }, info) => {
-  const { path } = await service(request, `/api/runs/${data.artifactChat}/artifacts/${data.artifact}/1/link`);
+  const { path } = await service(request, `/api/solos/${data.artifactChat}/artifacts/${data.artifact}/1/link`);
   expect(path).toMatch(/\/$/);
   await page.goto(path);
   await expect(page).toHaveTitle("季度报告 · v1");
@@ -89,7 +89,7 @@ test("comment on a published page, fill its form and send it all to the agent", 
   f = await frame(page);
   expect([f.ready, f.comments.length, f.whole]).toEqual([0, 0, ""]);
 
-  const said = (await service(request, `/api/runs/${data.artifactChat}`)).events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "");
+  const said = (await service(request, `/api/solos/${data.artifactChat}`)).events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "");
   const message = said.find((t: string) => t.includes("的页面上发来")) ?? "";
   expect(message).toContain(`用户在你发布的 Artifact「季度报告」（${data.artifact} v1）的页面上发来 3 条评论和 1 份表单：`);
   expect(message).toContain("评论 1 · 在 `#t` 上\n元素：`<h1 id=\"t\">季度报告 v1</h1>`\n标题再大一点");

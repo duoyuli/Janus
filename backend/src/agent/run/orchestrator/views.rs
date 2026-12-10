@@ -2,7 +2,7 @@
 //! its log, and the inbox across every run, with what the person did with its entries.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
-use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::record::{LogOwner, RecordKind, SoloKind};
 use crate::agent::run::model::run_ops;
 use crate::agent::run::model::run_ops::RunOp;
 use crate::agent::run::model::status::Pill;
@@ -58,6 +58,8 @@ pub struct RunWaiting {
 pub struct Waiting {
     /// The run that waits: a goal, or the Loop's session.
     pub run: String,
+    /// Whose it is: where it opens.
+    pub owner: LogOwner,
     /// The Loop whose session it is; `None` for a goal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r#loop: Option<String>,
@@ -77,6 +79,8 @@ pub struct Waiting {
 pub struct ListedRun {
     #[serde(flatten)]
     pub row: RecordRow,
+    /// Whose it is: where it opens and is acted on.
+    pub owner: LogOwner,
     /// What it is called in the lists.
     pub title: String,
     /// Its state in a word or two.
@@ -169,7 +173,7 @@ impl App {
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
                 let project = chat_project(&row);
                 let row = RecordRow { snapshot: listed_snapshot(&row.snapshot), ..row };
-                ListedRun { title, label, row, delete, at_work, team, team_name, project }
+                ListedRun { owner: row.kind.owner(), title, label, row, delete, at_work, team, team_name, project }
             })
             .collect();
         Ok(listed)
@@ -465,6 +469,7 @@ impl App {
                 Some(w) => w.entries.push(e.key.clone()),
                 None => list.push(Waiting {
                     run: e.run.clone(),
+                    owner: e.owner,
                     r#loop,
                     title,
                     label: String::new(),

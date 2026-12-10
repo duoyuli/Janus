@@ -32,6 +32,10 @@ impl Log {
         Log { owner, last_seq: AtomicI64::new(last_seq), closed: Mutex::new(false) }
     }
 
+    pub(crate) fn owner(&self) -> LogOwner {
+        self.owner
+    }
+
     pub(crate) fn last_seq(&self) -> i64 {
         self.last_seq.load(Ordering::SeqCst)
     }

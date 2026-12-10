@@ -152,7 +152,7 @@ def setup(ctx, c):
     run.orchestrate(subtask("T1", "qiu-bojun", owns=["hello.py"]), subtask("V1", "lei-jun", verifies="T1"))
     board = run.read_board(lambda b: "[完成] V1" in b)
     c("[完成] T1" in board and "[完成] V1" in board, "研发完成，质量工程师（Claude 替身）独立验证完成")
-    sessions = [line for line in fake.calls().splitlines() if line.startswith("mcp ") and f"/mcp/{run.id}/" in line and '/T1"' in line]
+    sessions = [line for line in fake.calls().splitlines() if line.startswith("mcp ") and f"/mcp/run/{run.id}/" in line and '/T1"' in line]
     servers = json.loads(sessions[-1][len("mcp "):]) if sessions else []
     c(sorted(x["name"] for x in servers) == ["janus", "janus-tools"], f"T1 的 session/new 只有看板和 janus-tools：{[x['name'] for x in servers]}")
     c(SECRET not in sessions[-1] and "Bearer good" not in sessions[-1] and http_base not in sessions[-1], "MCP 的地址和值都不进 session/new")
@@ -192,7 +192,7 @@ def setup(ctx, c):
     near = rpc("tools/call", {"name": "call_tool", "arguments": {"name": "e2e-route__ecko"}})
     c(near.get("isError") and "e2e-route__echo" in near["content"][0]["text"], f"call_tool 给错名字时列出相近的工具：{near}")
     detail = json.dumps(run.detail(), ensure_ascii=False)
-    c(SECRET not in detail and SECRET not in ctx.api("GET", f"/api/runs/{run.id}/export", raw=True)[1].decode(), "Run 记录和导出中没有 MCP 的值")
+    c(SECRET not in detail and SECRET not in ctx.api("GET", f"{ctx.at(run.id)}/export", raw=True)[1].decode(), "Run 记录和导出中没有 MCP 的值")
     c("共享资料：用 Python 3。" in detail, "团队共享资料进入负责人说明")
     run.finish("hello.py 写好了")
     c(run.status() == "delivered", "负责人结束后 Run 交付")

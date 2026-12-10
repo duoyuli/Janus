@@ -28,6 +28,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
 
 @Test func runAndAgentStatesMatchTheBackend() throws {
     #expect(Set(RecordKind.allCases.map(\.rawValue)) == (try backendEnum("SoloKind")).union(["goal"]))
+    #expect(Set(Owner.allCases.map(\.rawValue)) == (try backendEnum("LogOwner")))
     #expect(Set(RunOrigin.allCases.map(\.rawValue)) == (try backendEnum("RunOrigin")))
     #expect(Set(MemberStatus.allCases.map(\.rawValue)) == (try backendEnum("MemberStatus")))
 }

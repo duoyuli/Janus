@@ -115,8 +115,11 @@ async fn a_chat_agent_cannot_reach_a_board() {
     with_library_server(&h).await;
     let c = tool_chat(&h, false).await;
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
-    assert!(h.app.mcp_tools(&c.id, &c.token, &c.seat, list.clone()).await.is_ok(), "the router takes its own token");
-    let tools = h.app.mcp(&c.id, &c.token, &c.seat, list).await.unwrap().unwrap();
+    assert!(
+        h.app.mcp_tools(LogOwner::Solo, &c.id, &c.token, &c.seat, list.clone()).await.is_ok(),
+        "the router takes its own token"
+    );
+    let tools = h.app.mcp(LogOwner::Solo, &c.id, &c.token, &c.seat, list).await.unwrap().unwrap();
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"]);
@@ -139,7 +142,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let (id, token, seat) = (hc.id.clone(), hc.token.clone(), hc.seat.clone());
     let call = |name: &'static str, args: Value| hc.call(name, args);
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
-    let tools = h.app.mcp(&id, &token, &seat, list).await.unwrap().unwrap();
+    let tools = h.app.mcp(LogOwner::Solo, &id, &token, &seat, list).await.unwrap().unwrap();
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(
@@ -285,7 +288,8 @@ pub(super) async fn tool_chat(h: &Harness, proposes: bool) -> ToolChat<'_> {
     let log = h.calls();
     let mcp: Value = serde_json::from_str(log.lines().find(|l| l.starts_with("mcp ")).unwrap()[4..].trim()).unwrap();
     let url = mcp.as_array().unwrap().iter().find_map(|s| s["url"].as_str().filter(|u| u.ends_with("/lead"))).unwrap();
-    let (_, token, seat) = mcp_credential(url).unwrap();
+    let (owner, _, token, seat) = mcp_credential(url).unwrap();
+    assert_eq!(owner, LogOwner::Solo, "a chat's servers are a Solo's");
     ToolChat { h, id, token, seat }
 }
 
@@ -294,7 +298,7 @@ impl ToolChat<'_> {
     pub(super) async fn call(&self, name: &str, args: Value) -> (String, bool) {
         let req =
             json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
-        let res = self.h.app.mcp(&self.id, &self.token, &self.seat, req).await.unwrap().unwrap();
+        let res = self.h.app.mcp(LogOwner::Solo, &self.id, &self.token, &self.seat, req).await.unwrap().unwrap();
         (res["result"]["content"][0]["text"].as_str().unwrap_or("").to_string(), res["result"]["isError"] == true)
     }
 }

@@ -14,6 +14,10 @@ enum RunPage: Hashable {
 @Observable @MainActor
 final class RunModel {
     let id: String
+    /// Whose it is: where it is read and acted on (`base`).
+    let owner: Owner
+    /// `/api/runs/{id}` or `/api/solos/{id}`.
+    var base: String { owner.path(id) }
     unowned let store: AppStore
     var api: API { store.api }
 
@@ -140,7 +144,7 @@ final class RunModel {
         usageTask?.cancel()
         usageTask = Task { [weak self] in
             guard let self, last > 0 else { return }
-            guard let j = try? await self.api.get("/api/runs/\(self.id)/usage?until=\(last)"),
+            guard let j = try? await self.api.get("\(self.base)/usage?until=\(last)"),
                   !Task.isCancelled, self.replayedSeq == until else { return }
             self.usage = UsageLedger.server(j)
         }
@@ -154,7 +158,7 @@ final class RunModel {
         let detail = SessionDensity.current == .detail ? "&detail=1" : ""
         let opened = Self.opened(sessionOpen[shownSession]).map(String.init).joined(separator: ",")
         let open = opened.isEmpty ? "" : "&open=\(opened)"
-        return "/api/runs/\(id)/view?session=\(API.q(shownSession.label))&events=1\(at)\(detail)\(open)"
+        return "\(base)/view?session=\(API.q(shownSession.label))&events=1\(at)\(detail)\(open)"
     }
 
     var page: RunPage = .workbench {
@@ -345,7 +349,8 @@ final class RunModel {
     @ObservationIgnored private var logTask: Task<Void, Never>?
     @ObservationIgnored private var usageTask: Task<Void, Never>?
 
-    init(id: String, store: AppStore) {
+    init(id: String, owner: Owner, store: AppStore) {
+        self.owner = owner
         self.id = id
         self.store = store
     }
@@ -373,7 +378,7 @@ final class RunModel {
         let path = viewPath(until: nil)
         let early = replay == nil ? (path: path, view: Task { [api] in try? await api.get(path) }) : nil
         do {
-            let data = try await api.get("/api/runs/\(id)?events=0")
+            let data = try await api.get("\(base)?events=0")
             runJSON = data["run"]
             lastSeq = data["seq"].int ?? 0
             // A log read before may have missed events: read it again for the page that shows it.
@@ -417,11 +422,11 @@ final class RunModel {
         logTask = Task { [weak self] in
             guard let self else { return }
             defer { self.logTask = nil }
-            guard var all = try? await self.api.get("/api/runs/\(self.id)")["events"].array.map(Event.init) else { return }
+            guard var all = try? await self.api.get("\(self.base)")["events"].array.map(Event.init) else { return }
             // Events that streamed in while it was read are appended to it from here on; read the
             // ones before that.
             let read = all.last?.seq ?? 0
-            if read < self.lastSeq, let more = try? await self.api.get("/api/runs/\(self.id)?after=\(read)")["events"].array {
+            if read < self.lastSeq, let more = try? await self.api.get("\(self.base)?after=\(read)")["events"].array {
                 all += more.map(Event.init).filter { $0.seq > read && $0.seq <= self.lastSeq }
             }
             guard !Task.isCancelled else { return }
@@ -432,7 +437,7 @@ final class RunModel {
     }
 
     private func subscribe() {
-        let stream = api.stream(run: id, after: lastSeq)
+        let stream = api.stream(record: base, after: lastSeq)
         streamTask = Task { [weak self] in
             do {
                 for try await item in stream {
@@ -484,7 +489,7 @@ final class RunModel {
 
     /// Read what reached the session of `target` from the resource library again.
     func loadResources(_ target: SessionTarget) async {
-        if let j = try? await api.get("/api/runs/\(id)/resources?key=\(API.q(target.label))") { sessionResources[target] = j }
+        if let j = try? await api.get("\(base)/resources?key=\(API.q(target.label))") { sessionResources[target] = j }
     }
 
     /// What the composer of `target` offers for `draft` right now: the answer already here for
@@ -495,7 +500,7 @@ final class RunModel {
     }
 
     private func fetchSuggestions(_ target: SessionTarget, draft: String) async -> Conversation.Suggestions? {
-        guard let j = try? await api.get("/api/runs/\(id)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))") else { return nil }
+        guard let j = try? await api.get("\(base)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))") else { return nil }
         return Conversation.Suggestions(j, draft: draft)
     }
 
@@ -550,7 +555,7 @@ final class RunModel {
             body["expectedSequence"] = JSON(lastSeq)
             do {
                 // An answer to a request settled elsewhere meanwhile: the server says so, in words.
-                if let note = try await api.post("/api/runs/\(id)/actions", body)["note"].string { store.show(note) }
+                if let note = try await api.post("\(base)/actions", body)["note"].string { store.show(note) }
                 // Resuming (or messaging an interrupted run) makes it live again: reconnect.
                 if !live, action.reopens {
                     await read()
@@ -640,17 +645,17 @@ extension RunModel {
     /// Comments on a diff as one message, written by the server in the run's language
     /// (`POST /api/runs/{id}/diff/message`).
     func diffMessage(_ body: JSON) async throws -> String {
-        try await api.post("/api/runs/\(id)/diff/message", body)["text"].str
+        try await api.post("\(base)/diff/message", body)["text"].str
     }
 
     /// The diff at `path`, file by file, as the server reads it (`GET /api/runs/{id}/diff`): its
     /// first files, or the first whose path holds `query`.
     func diff(_ path: String, query: String) async throws -> DiffList {
-        DiffList(try await api.get("/api/runs/\(id)/diff?path=\(API.q(path))&q=\(API.q(query))"))
+        DiffList(try await api.get("\(base)/diff?path=\(API.q(path))&q=\(API.q(query))"))
     }
 
     /// One file of the diff at `path` with its hunks.
     func diffFile(_ path: String, id file: Int) async throws -> DiffFile {
-        DiffFile(try await api.get("/api/runs/\(id)/diff?path=\(API.q(path))&file=\(file)")["file"])
+        DiffFile(try await api.get("\(base)/diff?path=\(API.q(path))&file=\(file)")["file"])
     }
 }

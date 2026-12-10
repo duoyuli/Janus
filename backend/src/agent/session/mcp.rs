@@ -23,11 +23,12 @@ pub(crate) fn random_token() -> Result<String> {
 }
 
 impl App {
-    /// The entry a session in `seat` is given for one of the run's servers: `name` as the agent
-    /// lists it, at `/mcp/<run>/<token>/<seat><path>`.
+    /// The entry a session in `seat` is given for one of its holder's servers: `name` as the
+    /// agent lists it, at `/mcp/<owner>/<id>/<token>/<seat><path>`.
     pub(crate) fn session_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey, name: &str, path: &str) -> Value {
         let token = session_token(&h.hub().st.lock().unwrap().mcp_token, seat);
-        let url = format!("http://{}/mcp/{}/{}/{}{path}", self.cfg.addr, h.hub().id, token, seat.path());
+        let hub = h.hub();
+        let url = format!("http://{}/mcp/{}/{}/{token}/{}{path}", self.cfg.addr, hub.log.owner(), hub.id, seat.path());
         json!({ "type": "http", "name": name, "url": url, "headers": [] })
     }
 

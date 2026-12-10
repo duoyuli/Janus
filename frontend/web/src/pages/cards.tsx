@@ -1,7 +1,7 @@
 // A request waiting on the person, answered on the run page: the same cards (`view.cards`) the
 // Mac app's run page shows under 待处理. What a card says, an approval's buttons and diff, and how
 // an answer is sent (`card.reply`) come from the service; the page only collects the values and
-// sends them (`POST /api/runs/{id}/actions`). An answer to a request settled elsewhere meanwhile
+// sends them (`POST {at}/actions`, `at` being the run's or Solo's path). An answer to a request settled elsewhere meanwhile
 // comes back with the service's words for it (`note`), handed to `done`.
 
 import { useState } from "preact/hooks";
@@ -12,10 +12,10 @@ import { Act, Pill } from "../ui.tsx";
 
 /** `diffs`: the edits an approval asks about (`view.diffs` at the card's seq). `done` takes what
  * the service said of an answer that came second. */
-type Props = { run: string; card: Json; live: boolean; diffs?: Json[]; done: (note?: string) => void };
+type Props = { at: string; card: Json; live: boolean; diffs?: Json[]; done: (note?: string) => void };
 
 /** Send an answer; the service's word on one that came second goes to `done`. */
-const send = (p: Props, body: Json) => act(p.run, body).then((r) => p.done(r?.note));
+const send = (p: Props, body: Json) => act(p.at, body).then((r) => p.done(r?.note));
 
 export function Card(p: Props) {
   const { card } = p;
@@ -191,14 +191,14 @@ function Form(p: Props) {
 }
 
 /** A session waiting for the person's reply: write it back to that session. */
-function Reply({ run, card, done }: Props) {
+function Reply({ at, card, done }: Props) {
   const [text, setText] = useState("");
   const reply = fill(card.reply, { text });
   return (
     <>
       <textarea rows={2} value={text} placeholder={t`回复`} onInput={(e) => setText(e.currentTarget.value)} />
       <div class="buttons">
-        <Act kind="primary" disabled={!reply.ok} work={() => act(run, reply.body).then(() => (setText(""), done()))}>
+        <Act kind="primary" disabled={!reply.ok} work={() => act(at, reply.body).then(() => (setText(""), done()))}>
           {t`发送`}
         </Act>
       </div>

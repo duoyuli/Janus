@@ -181,3 +181,33 @@ async fn a_stream_whose_backlog_cannot_be_read_is_refused() {
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A goal run is read under `/api/runs/{id}` and a chat, a Solo, under `/api/solos/{id}`: each
+/// prefix answers only for its own records (the other's are not found there, to read or to
+/// delete), a chat's proposal is under `/api/chats/{id}`, and each list has only its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_and_solos_are_each_reached_under_their_own_prefix() {
+    let h = harness("owners", &[("lead", false), ("m1", true)], json!({}));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    let chat = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    for (path, code) in [
+        (format!("/api/runs/{run}/view"), 200),
+        (format!("/api/solos/{run}/view"), 404),
+        (format!("/api/solos/{chat}/view"), 200),
+        (format!("/api/runs/{chat}/view"), 404),
+        (format!("/api/runs/{chat}/stream"), 404),
+        (format!("/api/chats/{chat}/proposal"), 200),
+        (format!("/api/chats/{run}/proposal"), 404),
+    ] {
+        assert_eq!(get(&h.app, &path).await.0, code, "{path}");
+    }
+    let deleted = mac(&h.app).delete(format!("http://{}/api/runs/{chat}", h.app.cfg.addr)).send().await.unwrap();
+    assert_eq!(deleted.status(), 404, "a chat is not deleted as a run");
+    assert!(h.app.db.record(&chat).unwrap().is_some());
+    let (_, goals) = get(&h.app, "/api/runs").await;
+    let (_, chats) = get(&h.app, "/api/solos?kind=chat").await;
+    assert!(goals.contains(&run) && !goals.contains(&chat), "{goals}");
+    assert!(chats.contains(&chat) && !chats.contains(&run), "{chats}");
+    assert_eq!(get(&h.app, "/api/solos").await.0, 400, "a Solo list names its kind");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

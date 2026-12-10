@@ -39,7 +39,7 @@ import Testing
         InboxEntry(["key": JSON(key), "run": "g", "title": JSON(key), "ts": 0, "canWait": JSON(wait), "kind": JSON(kind)])
     }
     func row(_ entries: [InboxEntry], tone: Tone = .amber) -> WaitingRow {
-        WaitingRow(id: "g", run: .null, loop: nil, title: "上线", label: "", tone: tone, entries: entries)
+        WaitingRow(id: "g", owner: .run, run: .null, loop: nil, title: "上线", label: "", tone: tone, entries: entries)
     }
     #expect(row([e("q", "question")]).symbol == "questionmark.bubble.fill")
     #expect(row([e("d", "delivered")]).symbol == "checkmark.seal.fill")

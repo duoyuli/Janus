@@ -96,6 +96,7 @@ enum Snapshots {
         case "open":
             switch kv.first {
             case "run": store.open(.run(kv.last ?? ""))
+            case "solo": store.open(.solo(kv.last ?? ""))
             case "inbox": store.open(.inbox)
             case "new-chat": store.open(.newChat)
             // The settings panel covers the window: the person closes it before going elsewhere.
@@ -279,10 +280,10 @@ enum Snapshots {
                 return a
             }
             guard let card = cards.first(where: { arg.isEmpty || String($0.version) == arg }) else { break }
-            await store.openArtifact(run: r.id, artifact: card.artifact, version: card.version)
+            await store.openArtifact(run: r.id, owner: r.owner, artifact: card.artifact, version: card.version)
         case "report-open":
             if let r = store.run, let report = r.state.page.reports.first {
-                await store.openArtifact(run: r.id, artifact: report.artifact, version: report.version)
+                await store.openArtifact(run: r.id, owner: r.owner, artifact: report.artifact, version: report.version)
             }
         case "proposal-open": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open) }
         case "proposal-edit": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open, edit: arg) }

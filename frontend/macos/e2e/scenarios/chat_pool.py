@@ -14,13 +14,13 @@ def chat_pool(ctx, c):
         employee = t.member("m1")
 
         def run(r):
-            return ctx.api("GET", f"/api/runs/{r}")
+            return ctx.api("GET", ctx.at(r))
 
         def parked(r):
             return [e["data"]["reason"] for e in run(r)["events"] if e["type"] == "session.parked"]
 
         def lead(r):
-            return ctx.api("GET", f"/api/runs/{r}/view?session=member:lead")["sessions"]["member:lead"]
+            return ctx.api("GET", f"{ctx.at(r)}/view?session=member:lead")["sessions"]["member:lead"]
 
         first = ctx.chat(employee, "一")
         second = ctx.chat(employee, "二")
@@ -45,13 +45,13 @@ def chat_pool(ctx, c):
           f"应用：输入框下的控件和服务端一致：{conv(st)['controls']}")
         c(len([e for e in run(first)["events"] if e["type"] == "user.message"]) == said, "点开对话没有替你发任何消息")
         wait(lambda: parked(second) == ["chats"], "点开的对话占了位置，另一个对话关掉", 30)
-        ctx.app.do(f"open run:{first}", "shot chat-pool-open")
+        ctx.app.do(f"open {ctx.owner(first)}:{first}", "shot chat-pool-open")
         c(True, "应用：重新打开的对话带着控件，侧栏对话行尾没有绿点（chat-pool-open.png）")
 
         # The other one, closed now, shows its controls greyed until it opens again.
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == second and conv(s).get("controls") and conv(s).get("controlsState") in ("opening", "ready"),
-                           "点开另一个对话也看得到控件", f"open run:{second}", timeout=90)
+                           "点开另一个对话也看得到控件", f"open {ctx.owner(second)}:{second}", timeout=90)
         c(conv(st)["controls"] == [x["label"] for x in lead(second)["controls"]], f"应用：另一个对话的控件和服务端一致：{conv(st)['controls']}")
         wait(lambda: run(second)["run"]["status"] == "running", "另一个对话也重新打开", 60)
         for r in (first, second):
-            ctx.api("DELETE", f"/api/runs/{r}")
+            ctx.api("DELETE", ctx.at(r))

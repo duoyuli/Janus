@@ -355,7 +355,7 @@ struct WaitingRows: View {
     var body: some View {
         Card(padding: 4) {
             ForEach(rows) { w in
-                Button { store.open(.run(w.id)) } label: {
+                Button { store.open(.record(w.id, w.owner)) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: w.symbol).foregroundStyle(w.tone.color).frame(width: 18).accessibilityHidden(true)
                         if w.loop != nil {

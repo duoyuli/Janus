@@ -30,7 +30,7 @@ struct StoredImages: View {
         if !paths.isEmpty {
             HStack(spacing: 6) {
                 ForEach(paths, id: \.self) { p in
-                    ServedImage(api: run.api, url: "/api/runs/\(run.id)/image?path=\(API.q(p))", size: size,
+                    ServedImage(api: run.api, url: "\(run.base)/image?path=\(API.q(p))", size: size,
                                 label: L.text("图片 \((p as NSString).lastPathComponent)"), click: .preview(p))
                 }
             }

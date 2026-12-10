@@ -90,9 +90,9 @@ def loops(ctx, c):
     text, err = janus.call("dispatch", {"goal": "再修一次", "key": "github:o/r#7"})
     c(not err and dispatched in text and len(ctx.api("GET", f"/api/runs?loop={loop_id}")["runs"]) == 1, "同一个 key 不再派发，告诉值班已有的任务")
     # While the run works, what the Loop knows goes to its lead; only to its own runs.
-    wait(lambda: ctx.api("GET", f"/api/runs/{dispatched}")["run"]["status"] == "running", "派出的任务开始干活", 60)
+    wait(lambda: ctx.api("GET", ctx.at(dispatched))["run"]["status"] == "running", "派出的任务开始干活", 60)
     text, err = janus.call("dispatch", {"goal": "文件名里可能有全角空格", "key": "github:o/r#7"})
-    told = [e for e in ctx.api("GET", f"/api/runs/{dispatched}")["events"] if e["type"] == "user.message" and e["actor"] == "janus"]
+    told = [e for e in ctx.api("GET", ctx.at(dispatched))["events"] if e["type"] == "user.message" and e["actor"] == "janus"]
     c(not err and told and "来自团队的值班" in told[-1]["data"]["text"] and "全角空格" in told[-1]["data"]["text"],
       f"同一个 key 再派时，值班的补充转给进行中的派出任务的负责人，写明来自值班（{text[:40]}）")
     if ctx.app:
@@ -109,7 +109,7 @@ def loops(ctx, c):
         # Its page lists what it dispatched as the server has it, with the count in its header.
         listed = [{"id": r["id"], "key": r["dispatchKey"], "status": r["status"]} for r in ctx.api("GET", f"/api/runs?loop={loop_id}")["runs"]]
         page = ctx.app.until(lambda s: ((s.get("run") or {}).get("loop") or {}).get("dispatched") == listed
-                             and s["run"]["loop"]["dispatchedCount"] == len(listed), "值班页列出派出的任务", f"open run:{run}")
+                             and s["run"]["loop"]["dispatchedCount"] == len(listed), "值班页列出派出的任务", f"open {ctx.owner(run)}:{run}")
         c(page["run"]["loop"]["title"] == v["title"], "应用：值班页的派出任务、数量和名字与服务端一致")
         # Each wake is marked in its session where the server recorded it: which one, when and why it
         # started; when it ended, how long it took and when the next one is.
@@ -117,10 +117,10 @@ def loops(ctx, c):
             server = [e for e in events() if e["type"] in ("loop.woke", "loop.slept")]
             got = ((s.get("run") or {}).get("loop") or {}).get("marks") or []
             return [(m["seq"], m["type"]) for m in got] == [(e["seq"], e["type"]) for e in server] and (server, got)
-        page = ctx.app.until(marked, "值班页的会话标出每次开工和收工", f"open run:{run}")
+        page = ctx.app.until(marked, "值班页的会话标出每次开工和收工", f"open {ctx.owner(run)}:{run}")
         server, got = marked(page)
         woke, slept = server[0], server[1]
-        lines = ctx.api("GET", f"/api/runs/{run}/view")["lines"]
+        lines = ctx.api("GET", f"{ctx.at(run)}/view")["lines"]
         c(got[0]["text"].startswith((f"第 {woke['data']['n']} 次开工 · ", f"Wake {woke['data']['n']} · "))
           and got[0]["text"].endswith(("· 你让它开工", "· you woke it")),
           f"应用：开工的分隔线写第几次、几点、为什么开工（{got[0]['text']}）")
@@ -152,14 +152,14 @@ def loops(ctx, c):
         c(not {x["run"] for x in home["home"]["waiting"]} & set(home["home"]["records"]), "应用：待处理的任务不在任务记录里重复列出")
         ctx.app.do("shot loops-waiting")
         ctx.app.until(lambda s: any(i["key"] == asked["data"]["key"] for i in (s.get("run") or {}).get("inbox", [])),
-                      "值班页也能回答这个问题", f"open run:{run}")
+                      "值班页也能回答这个问题", f"open {ctx.owner(run)}:{run}")
         c(True, "应用：值班页列出待回答的问题")
         # Answer with the inbox's first quick answer, as the person would.
         s = ctx.app.do("open inbox")
         key = next(e["key"] for e in s["pending"] if e["run"] == run and e["kind"] == "question")
         ctx.app.do(f"inbox-act {key}:0")
     else:
-        ctx.api("POST", f"/api/runs/{run}/actions", {"type": "answer", "key": asked["data"]["key"], "answer": "导出"})
+        ctx.api("POST", f"{ctx.at(run)}/actions", {"type": "answer", "key": asked["data"]["key"], "answer": "导出"})
     # Two steps, so a timeout says which one failed: the answer reaching the server, or it waking the Loop.
     answered = wait(lambda: kinds("question.answered"), "回答到达服务", 30)[0]
     wake_for("answer", answered["seq"], "回答唤醒值班")
@@ -181,7 +181,7 @@ def loops(ctx, c):
 
     # The run it dispatched ends: the Loop wakes to judge it, told how it ended.
     mark = last_seq()
-    ctx.api("POST", f"/api/runs/{dispatched}/actions", {"type": "cancel"})
+    ctx.api("POST", f"{ctx.at(dispatched)}/actions", {"type": "cancel"})
     wake_for("dispatch", mark, "派出的任务结束唤醒值班")
     ended = kinds("loop.dispatch_ended")
     c(ended and ended[-1]["data"]["run"] == dispatched and ended[-1]["data"]["status"] == "cancelled",
@@ -191,6 +191,6 @@ def loops(ctx, c):
     # Deleting it removes its session; the run it dispatched stays.
     ctx.api("DELETE", f"/api/loops/{loop_id}")
     c(not ctx.api("GET", f"/api/loops?team={ws}")["loops"], "删除值班")
-    code, _ = ctx.api_error("GET", f"/api/runs/{run}")
+    code, _ = ctx.api_error("GET", ctx.at(run))
     c(code == 404, "值班的会话一起删除")
-    c(ctx.api("GET", f"/api/runs/{dispatched}")["run"]["origin"] == "loop", "它派出的任务保留")
+    c(ctx.api("GET", ctx.at(dispatched))["run"]["origin"] == "loop", "它派出的任务保留")

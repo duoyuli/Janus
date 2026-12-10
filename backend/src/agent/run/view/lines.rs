@@ -121,7 +121,7 @@ pub struct ArtifactLine {
 }
 
 /// One proposed employee on its card, by its number in the proposal (`n`); the instructions are
-/// read with the proposal (`GET /api/runs/{id}/proposal`).
+/// read with the proposal (`GET /api/chats/{id}/proposal`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProposedLine {

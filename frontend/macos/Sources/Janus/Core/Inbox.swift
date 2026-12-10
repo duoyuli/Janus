@@ -7,6 +7,8 @@ struct InboxEntry: Identifiable, Equatable {
     /// `<run id>/<what>`: stable while the request is open, so a snooze sticks to it.
     let key: String
     let run: String
+    /// Whose it is: where it opens and is answered.
+    let owner: Owner
     /// What its run is called in the lists.
     let runTitle: String
     /// The name of its run's team now.
@@ -35,6 +37,7 @@ struct InboxEntry: Identifiable, Equatable {
     init(_ j: JSON) {
         key = j["key"].str
         run = j["run"].str
+        owner = Owner(j["owner"].str)
         runTitle = j["runTitle"].str
         teamName = j["teamName"].str
         title = j["title"].str
@@ -128,7 +131,7 @@ final class InboxModel {
         body["commandId"] = JSON(UUID().uuidString)
         do {
             // Answered elsewhere meanwhile (a phone, the steward): the server says so, in words.
-            if let note = try await store.api.post("/api/runs/\(e.run)/actions", body)["note"].string { store.show(note) }
+            if let note = try await store.api.post("\(e.owner.path(e.run))/actions", body)["note"].string { store.show(note) }
         } catch {
             store.fail(error)
         }
@@ -159,6 +162,8 @@ final class InboxModel {
 struct WaitingRow: Identifiable, Equatable {
     /// The run that waits: a goal, or the Loop's session.
     let id: String
+    /// Whose it is: a goal's, or a Solo's for a Loop.
+    let owner: Owner
     /// The goal's run row; null for a Loop.
     let run: JSON
     /// The Loop whose session waits; nil for a goal.
@@ -198,7 +203,7 @@ extension AppStore {
     func waiting(in team: Team) -> [WaitingRow] {
         (inbox.byTeam[team.id]?.array ?? []).map { w in
             let run = w["run"].str
-            return WaitingRow(id: run, run: attention.first { $0["id"].str == run } ?? .null,
+            return WaitingRow(id: run, owner: Owner(w["owner"].str), run: attention.first { $0["id"].str == run } ?? .null,
                               loop: w["loop"].string.flatMap { id in loops.first { $0["id"].str == id } },
                               title: w["title"].str, label: w["label"].str, tone: w.tone(.amber),
                               entries: w["entries"].strings.compactMap { k in inbox.pending.first { $0.key == k } })

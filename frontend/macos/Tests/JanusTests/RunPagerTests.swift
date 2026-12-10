@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Janus
 
-/// A stand-in for `GET /api/runs`: `total` runs newest first, paged by the cursor the server gives.
+/// A stand-in for `GET /api/solos?kind=chat`: `total` runs newest first, paged by the cursor the server gives.
 @MainActor private final class FakeRuns {
     var ids: [String]
     var asked: [String] = []
@@ -23,7 +23,7 @@ import Testing
 /// refresh reads the shown ones again in one request and puts a new run on top.
 @MainActor @Test func everyRunIsReachedByScrolling() async {
     let fake = FakeRuns(120)
-    let pager = RunPager(query: "kind=chat", pageSize: 50) { try await fake.get($0) }
+    let pager = RunPager(list: "/api/solos?kind=chat", pageSize: 50) { try await fake.get($0) }
     await pager.refresh()
     #expect(pager.runs.count == 50 && pager.more)
     await pager.loadMore()
@@ -43,7 +43,7 @@ import Testing
 /// shrink, and scrolling on still reaches the end (FL-20).
 @MainActor @Test func aRefreshKeepsWhatWasReadPast500() async {
     let fake = FakeRuns(600)
-    let pager = RunPager(query: "kind=chat", pageSize: 50) { try await fake.get($0) }
+    let pager = RunPager(list: "/api/solos?kind=chat", pageSize: 50) { try await fake.get($0) }
     await pager.refresh()
     for _ in 0..<10 { await pager.loadMore() }
     #expect(pager.runs.count == 550)

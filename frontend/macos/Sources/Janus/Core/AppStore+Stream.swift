@@ -54,7 +54,7 @@ extension AppStore {
                             Updater.shared.runNews()
                             // A page an agent just published opens in the browser.
                             if EventKind(wire: n["type"].str) == .artifactPublished, let version = n["version"].int {
-                                await self.openArtifact(run: n["run"].str, artifact: n["artifact"].str, version: version)
+                                await self.openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str, version: version)
                             }
                             self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
                         default: break

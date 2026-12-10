@@ -185,8 +185,8 @@ async fn status_changes_reach_the_global_stream() {
     act(&h, &run, json!({ "type": "accept" }));
     let mut seen = vec![];
     while let Ok(c) = rx.try_recv() {
-        let Change::Run { run: changed, status, loop_id } = c else { continue };
-        assert_eq!((changed.as_str(), loop_id), (run.as_str(), None));
+        let Change::Run { run: changed, owner, status, loop_id } = c else { continue };
+        assert_eq!((changed.as_str(), owner, loop_id), (run.as_str(), LogOwner::Run, None));
         seen.push(status.as_str());
     }
     assert_eq!(seen, ["queued", "starting", "running", "delivered", "accepted"]);

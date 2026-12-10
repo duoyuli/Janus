@@ -1,28 +1,30 @@
-// One goal as far as the phone follows it: how it stands, what waits on the person, what the lead
-// last said, each subtask, and a word to the lead or a stop. Everything drawn is the service's
-// view (`GET /api/runs/{id}/view`, only the lead's session); it is read again when the run changes.
+// One goal (or a chat or Loop, a Solo) as far as the phone follows it: how it stands, what waits on
+// the person, what the lead last said, each subtask, and a word to the lead or a stop. Everything
+// drawn is the service's view (`GET /api/runs/{id}/view` or `/api/solos/{id}/view`, only the lead's
+// session); it is read again when the run changes.
 // Acceptance, the run's diffs, conversations and the board stay in the Mac app; an approval shows
 // only the change it asks about.
 
 import { useEffect, useState } from "preact/hooks";
-import { type Json, act, get } from "../lib/api.ts";
+import { type Json, type Owner, act, get, record } from "../lib/api.ts";
 import { useDrawn } from "../lib/drawn.ts";
 import { t } from "../lib/i18n.ts";
 import { loadInbox, touched } from "../lib/live.ts";
 import { Act, Empty, Pill, ago } from "../ui.tsx";
 import { Card } from "./cards.tsx";
 
-export function Run({ id }: { id: string }) {
+export function Run({ id, owner }: { id: string; owner: Owner }) {
+  const at = record(owner, id);
   const [view, setView] = useState<Json>(null);
   const [error, setError] = useState("");
   // What the service said of an answer that came second (answered on the Mac meanwhile).
   const [notice, setNotice] = useState("");
   const load = () =>
-    get(`/api/runs/${encodeURIComponent(id)}/view?session=member:lead`).then(
+    get(`${at}/view?session=member:lead`).then(
       (v) => (setView(v), setError("")),
       (e: Error) => setError(e.message),
     );
-  useEffect(() => void load(), [id]);
+  useEffect(() => void load(), [at]);
   const change = touched.value;
   useEffect(() => {
     if (change.run === id) void load();
@@ -60,7 +62,7 @@ export function Run({ id }: { id: string }) {
         <section class="stack">
           <h2>{t`待处理`}</h2>
           {view.cards.map((c: Json) => (
-            <Card key={c.key} run={id} card={c} live={view.live} diffs={view.diffs?.[c.seq]} done={done} />
+            <Card key={c.key} at={at} card={c} live={view.live} diffs={view.diffs?.[c.seq]} done={done} />
           ))}
         </section>
       )}
@@ -73,7 +75,7 @@ export function Run({ id }: { id: string }) {
             <p class="meta">{ago(view.leadReply.ts)}</p>
           </>
         )}
-        <Composer run={id} mode={view.sessions["member:lead"]?.mode} done={() => done()} />
+        <Composer at={at} mode={view.sessions["member:lead"]?.mode} done={() => done()} />
       </section>
       {view.subtasks.length > 0 && (
         <section class="card">
@@ -96,7 +98,7 @@ export function Run({ id }: { id: string }) {
 }
 
 /** A word to the lead, and a stop when it is working: what the lead's input box offers now. */
-function Composer({ run, mode, done }: { run: string; mode: Json; done: () => void }) {
+function Composer({ at, mode, done }: { at: string; mode: Json; done: () => void }) {
   const [text, setText] = useState("");
   if (!mode) return null;
   const interrupt = mode.buttons?.find((b: Json) => b.act === "interrupt");
@@ -105,11 +107,11 @@ function Composer({ run, mode, done }: { run: string; mode: Json; done: () => vo
       <textarea rows={2} value={text} disabled={!mode.enabled} placeholder={mode.placeholder} onInput={(e) => setText(e.currentTarget.value)} />
       <div class="buttons">
         {interrupt && (
-          <Act kind="danger" work={() => act(run, { type: "interrupt", member: "lead" }).then(done)}>
+          <Act kind="danger" work={() => act(at, { type: "interrupt", member: "lead" }).then(done)}>
             {interrupt.label}
           </Act>
         )}
-        <Act kind="primary" disabled={!mode.enabled || !text.trim()} work={() => act(run, { type: "message", member: "lead", text: text.trim() }).then(() => (setText(""), done()))}>
+        <Act kind="primary" disabled={!mode.enabled || !text.trim()} work={() => act(at, { type: "message", member: "lead", text: text.trim() }).then(() => (setText(""), done()))}>
           {t`发给负责人`}
         </Act>
       </div>

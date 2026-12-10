@@ -166,10 +166,10 @@ def memory(ctx, c):
         ctx.app.do(f"consolidate {ws}")
         consolidation = wait(lambda: ctx.api("GET", f"/api/teams/{ws}/memories")["consolidation"]["running"], "整理开始", 30)
     else:
-        consolidation = ctx.api("POST", f"/api/teams/{ws}/memories/consolidate")["run"]
+        consolidation = ctx.api("POST", f"/api/teams/{ws}/memories/consolidate")["solo"]
     code, why = ctx.api_error("POST", f"/api/teams/{ws}/memories/consolidate")
     c(code == 409 and "正在整理" in str(why), f"同一时间只有一次整理（{code}）")
-    row = ctx.api("GET", f"/api/runs/{consolidation}")["run"]
+    row = ctx.api("GET", ctx.at(consolidation))["run"]
     c(row["kind"] == "consolidation" and row["snapshot"]["team"]["id"] == ws, "整理是这个团队的一个整理会话")
     keeper = t.fake.board(consolidation, "lead")
     names = sorted(keeper.tools())
@@ -185,12 +185,12 @@ def memory(ctx, c):
     c(not err and len(memories()) == 2, f"整理把一条并进另一条（{text[:30]}）")
     t.fake.wait_call("consolidation prompt")
     t.fake.touch("consolidation-go", "合并 1 条：清缓存并进怎么跑测试")
-    done = wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{consolidation}")["events"] if e["type"] == "memory.consolidated"], "整理结束", 60)[0]["data"]
+    done = wait(lambda: [e for e in ctx.api("GET", ctx.at(consolidation))["events"] if e["type"] == "memory.consolidated"], "整理结束", 60)[0]["data"]
     c(done["forgotten"] == 1 and done["saved"] == 2 and done["summary"] == "合并 1 条：清缓存并进怎么跑测试", "整理记下改了什么")
-    wait(lambda: ctx.api("GET", f"/api/runs/{consolidation}")["run"]["status"] == "delivered", "整理已交付", 30)
+    wait(lambda: ctx.api("GET", ctx.at(consolidation))["run"]["status"] == "delivered", "整理已交付", 30)
     full = zh()
     view = full["consolidation"]
-    c(view["running"] is None and view["last"]["run"] == consolidation, "团队记下上一次整理")
+    c(view["running"] is None and view["last"]["solo"] == consolidation, "团队记下上一次整理")
     c(by_id(full["memories"], howto["id"])["origin"].startswith("最初由 ") and "整理时并入了 1 条" in by_id(full["memories"], howto["id"])["origin"]
       and [m["id"] for m in full["takenOut"]] == [extra], "并进去的记忆算到留下的那条上，被并的那条 30 天内可以恢复")
     changes = ctx.api("GET", f"/api/memories/consolidations/{consolidation}?lang=zh")
@@ -204,11 +204,11 @@ def memory(ctx, c):
         entry = next(e for e in st["pending"] if e["run"] == consolidation)
         c(entry["canWait"] and entry["title"] in ("团队记忆整理好了", "Team memory consolidated"), "应用：收件箱里是「团队记忆整理好了」，可以推迟，看过可以忽略")
         st = ctx.ui(c, consolidation, lambda run, s: run["consolidation"] and (run.get("consolidated") or {}).get("forgotten") == 1, "整理页显示整理的结果")
-        ctx.app.do(f"open run:{consolidation}", "shot memory-consolidation")
+        ctx.app.do(f"open {ctx.owner(consolidation)}:{consolidation}", "shot memory-consolidation")
         c(drawn(ctx.app.picture("memory-consolidation")), "应用：整理页画出来了（memory-consolidation.png）")
         st = ctx.app.until(lambda s: [x["id"] for x in ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("changes", [])] == [howto["id"], extra]
                            and ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("canUndo") is True,
-                           "整理页列出改了的记忆", f"open run:{consolidation}")
+                           "整理页列出改了的记忆", f"open {ctx.owner(consolidation)}:{consolidation}")
         drawn_tones = [x["tone"] for x in st["consolidationChanges"][consolidation]["changes"]]
         c(drawn_tones == [x["tone"] for x in changes["changes"]] == ["blue", "red"],
           f"应用：整理页逐条列出改了的记忆，可以撤销，与服务端一致；改写是蓝色、并掉的是红色（{drawn_tones}）")
@@ -228,6 +228,6 @@ def memory(ctx, c):
     if ctx.app:
         ctx.app.until(lambda s: ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("canUndo") is False
                       and (((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("undone") or "").startswith(("撤销了这次整理", "撤销")),
-                      "整理页跟上撤销", f"open run:{consolidation}")
-        ctx.app.do(f"open run:{consolidation}", "shot memory-undone")
+                      "整理页跟上撤销", f"open {ctx.owner(consolidation)}:{consolidation}")
+        ctx.app.do(f"open {ctx.owner(consolidation)}:{consolidation}", "shot memory-undone")
         c(drawn(ctx.app.picture("memory-undone")), "应用：整理页写着撤销了这次整理（memory-undone.png）")

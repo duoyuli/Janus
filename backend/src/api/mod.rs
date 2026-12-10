@@ -3,14 +3,15 @@
 //! answer. Every failure is an `ApiError`, a status with a message meant to be shown as it is.
 //!
 //! The routes are grouped by what they serve: `setup` (agents, employees, teams, runtimes),
-//! `library`, `runs` (runs, chats, their usage, files), `usage` (usage across runs) and `streams`
+//! `library`, `runs` (runs and Solos, their usage; chats), `usage` (usage across runs) and `streams`
 //! (event streams and MCP).
 
+use crate::agent::record::LogOwner;
 use crate::agent::run::orchestrator::Refused;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::problem::Problem;
-use axum::extract::{Extension, Request, State};
+use axum::extract::{Extension, RawPathParams, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
@@ -338,6 +339,73 @@ async fn app_only(
     }
 }
 
+/// A record's routes answer only under its owner's prefix: a Solo's id under `/api/runs/` (and
+/// a goal run's under `/api/solos/`) is not found there, as an id that does not exist.
+// @project-doc docs/interfaces/20261031-http_api.md#routes
+async fn owned_by(
+    State((app, owner)): State<(Arc<App>, LogOwner)>,
+    params: RawPathParams,
+    req: Request,
+    next: Next,
+) -> Response {
+    let id = params.iter().find(|(name, _)| *name == "id").map_or("", |(_, v)| v);
+    match app.db.record(id) {
+        Ok(Some(r)) if r.kind.owner() == owner => next.run(req).await,
+        Ok(_) => ApiError::from(Refused::NotFound).into_response(),
+        Err(e) => ApiError::from(e).into_response(),
+    }
+}
+
+/// The pages of a goal run (`/api/runs/{id}/…`) and of a Solo (`/api/solos/{id}/…`): one
+/// implementation, each prefix serving only its own records (`owned_by`). A chat's proposals are
+/// a Solo's too. (The MCP servers and the Artifact pages name the owner in their path, `{owner}`,
+/// and check it against the session or the record they open.)
+fn records(app: &Arc<App>) -> Router<Arc<App>> {
+    let owned = |owner| from_fn_with_state((app.clone(), owner), owned_by);
+    // Only the app asks for a page's address: refused to anyone else before the owner is checked,
+    // so whether the record exists is not told either.
+    let link = |owner| {
+        get(artifacts::link).route_layer(owned(owner)).route_layer(from_fn_with_state("Artifact 的地址", app_only))
+    };
+    let runs = Router::new()
+        .route("/api/runs/{id}", get(runs::get).delete(runs::remove))
+        .route("/api/runs/{id}/stream", get(streams::run))
+        .route("/api/runs/{id}/suggest", get(views::suggest))
+        .route("/api/runs/{id}/resources", get(views::resources))
+        .route("/api/runs/{id}/doc", get(files::doc))
+        .route("/api/runs/{id}/doc/asset", get(files::doc_asset))
+        .route("/api/runs/{id}/image", get(files::image))
+        .route("/api/runs/{id}/diff", get(files::diff))
+        .route("/api/runs/{id}/diff/message", post(files::review_message))
+        .route("/api/runs/{id}/actions", post(runs::action))
+        .route("/api/runs/{id}/export", get(runs::export))
+        .route("/api/runs/{id}/usage", get(runs::usage))
+        .route("/api/runs/{id}/view", get(views::run))
+        .route("/api/runs/{id}/drawn", get(views::drawn))
+        .route_layer(owned(LogOwner::Run));
+    let solos = Router::new()
+        .route("/api/solos/{id}", get(runs::get).delete(runs::remove))
+        .route("/api/solos/{id}/stream", get(streams::run))
+        .route("/api/solos/{id}/suggest", get(views::suggest))
+        .route("/api/solos/{id}/resources", get(views::resources))
+        .route("/api/solos/{id}/doc", get(files::doc))
+        .route("/api/solos/{id}/doc/asset", get(files::doc_asset))
+        .route("/api/solos/{id}/image", get(files::image))
+        .route("/api/solos/{id}/diff", get(files::diff))
+        .route("/api/solos/{id}/diff/message", post(files::review_message))
+        .route("/api/solos/{id}/actions", post(runs::action))
+        .route("/api/solos/{id}/export", get(runs::export))
+        .route("/api/solos/{id}/usage", get(runs::usage))
+        .route("/api/solos/{id}/view", get(views::run))
+        .route("/api/solos/{id}/drawn", get(views::drawn))
+        .route("/api/chats/{id}/proposal", get(runs::proposal).post(runs::create_proposed))
+        .route("/api/chats/{id}/proposal/decline", post(runs::decline_proposed))
+        .route_layer(owned(LogOwner::Solo));
+    runs.merge(solos)
+        .route("/api/runs/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Run))
+        .route("/api/solos/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Solo))
+}
+
 /// Every route Janus serves on listener `via`, each request through `devices::guard`.
 // @project-doc docs/interfaces/20261031-http_api.md#routes
 pub fn router(app: Arc<App>, via: Via) -> Router {
@@ -414,6 +482,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/usage", get(usage::usage))
         .route("/api/prices/sync", post(usage::sync_prices))
         .route("/api/runs", get(runs::list).post(runs::create))
+        .route("/api/solos", get(runs::list_solos))
         .route("/api/chats", post(runs::create_chat))
         .route("/api/chats/draft", post(runs::chat_draft))
         .route("/api/chats/projects", get(runs::chat_projects))
@@ -429,39 +498,23 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/memories/{id}", put(memory::update).delete(memory::remove))
         .route("/api/memories/{id}/history", get(memory::history))
         .route("/api/memories/{id}/restore", post(memory::restore))
-        .route("/api/memories/consolidations/{run}", get(memory::changes))
-        .route("/api/memories/consolidations/{run}/undo", post(memory::undo))
+        .route("/api/memories/consolidations/{solo}", get(memory::changes))
+        .route("/api/memories/consolidations/{solo}/undo", post(memory::undo))
         .route("/api/runs/preflight", get(runs::preflight))
         .route("/api/runs/teams", get(runs::teams))
-        .route("/api/runs/{id}", get(runs::get).delete(runs::remove))
-        .route("/api/runs/{id}/stream", get(streams::run))
-        .route("/api/runs/{id}/suggest", get(views::suggest))
-        .route("/api/runs/{id}/resources", get(views::resources))
-        .route("/api/runs/{id}/doc", get(files::doc))
-        .route("/api/runs/{id}/doc/asset", get(files::doc_asset))
-        .route("/api/runs/{id}/image", get(files::image))
-        .route("/api/runs/{id}/diff", get(files::diff))
-        .route("/api/runs/{id}/diff/message", post(files::review_message))
         .route("/api/stream", get(streams::all))
-        .route("/api/runs/{id}/actions", post(runs::action))
-        .route("/api/runs/{id}/export", get(runs::export))
-        .route("/api/runs/{id}/usage", get(runs::usage))
-        .route("/api/runs/{id}/view", get(views::run))
-        .route("/api/runs/{id}/drawn", get(views::drawn))
         .route("/api/inbox", get(views::inbox))
         .route("/api/inbox/marks", post(views::mark))
-        .route("/api/runs/{id}/proposal", get(runs::proposal).post(runs::create_proposed))
-        .route("/api/runs/{id}/proposal/decline", post(runs::decline_proposed))
+        .merge(records(&app))
+        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
+        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
+        .route("/mcp/{owner}/{id}/{token}/lead", post(streams::lead_board).get(streams::no_stream))
+        .route("/mcp/{owner}/{id}/{token}/subtask/{subtask}", post(streams::subtask_board).get(streams::no_stream))
+        .route("/mcp/{owner}/{id}/{token}/lead/tools", post(streams::lead_tools).get(streams::no_stream))
         .route(
-            "/api/runs/{id}/artifacts/{artifact}/{version}/link",
-            get(artifacts::link).route_layer(from_fn_with_state("Artifact 的地址", app_only)),
+            "/mcp/{owner}/{id}/{token}/subtask/{subtask}/tools",
+            post(streams::subtask_tools).get(streams::no_stream),
         )
-        .route("/artifact/{run}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
-        .route("/artifact/{run}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
-        .route("/mcp/{run}/{token}/lead", post(streams::lead_board).get(streams::no_stream))
-        .route("/mcp/{run}/{token}/subtask/{subtask}", post(streams::subtask_board).get(streams::no_stream))
-        .route("/mcp/{run}/{token}/lead/tools", post(streams::lead_tools).get(streams::no_stream))
-        .route("/mcp/{run}/{token}/subtask/{subtask}/tools", post(streams::subtask_tools).get(streams::no_stream))
         // Every other path is the web client: its files, or its page.
         .fallback(web::serve)
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).

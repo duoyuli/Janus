@@ -156,7 +156,7 @@ struct ReviewBody: View {
                 Text(verbatim: r.title).font(.title3).selectable().fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: "v\(r.version)").font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
-                Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, artifact: r.artifact, version: r.version) } }
+                Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, owner: run.owner, artifact: r.artifact, version: r.version) } }
             }
         }
     }

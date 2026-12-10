@@ -279,9 +279,12 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
     let inbox = format!("{lan}/api/inbox");
     assert_eq!(status(mac(&app).get(&inbox).header("host", "127.0.0.1")).await, StatusCode::UNAUTHORIZED);
     assert_eq!(status(mac(&app).post(format!("{lan}/api/devices/pairing"))).await, StatusCode::UNAUTHORIZED);
-    assert_eq!(status(http().post(format!("{lan}/mcp/r1/t/lead")).json_body(&json!({}))).await, StatusCode::NOT_FOUND);
+    assert_eq!(
+        status(http().post(format!("{lan}/mcp/run/r1/t/lead")).json_body(&json!({}))).await,
+        StatusCode::NOT_FOUND
+    );
     // A published page's address opens in a browser on this Mac only.
-    let published = format!("{lan}/artifact/r1/a0000000000000000/1/{}/", "0".repeat(32));
+    let published = format!("{lan}/artifact/run/r1/a0000000000000000/1/{}/", "0".repeat(32));
     assert_eq!(status(http().get(format!("{published}index.html"))).await, StatusCode::NOT_FOUND);
     assert_eq!(status(http().get(&published)).await, StatusCode::NOT_FOUND);
     assert_eq!(status(http().post(&published).json_body(&json!({ "comments": [] }))).await, StatusCode::NOT_FOUND);
@@ -535,6 +538,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         ("PUT", "/api/host-env", json!({ "hidden": [] })),
         ("POST", "/api/host-env/try", json!({ "command": "true" })),
         ("GET", "/api/runs/r1/artifacts/a0000000000000000/1/link", json!({})),
+        ("GET", "/api/solos/c1/artifacts/a0000000000000000/1/link", json!({})),
         ("POST", "/api/feedback/logs", json!({ "of": { "kind": "steward" } })),
     ] {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();

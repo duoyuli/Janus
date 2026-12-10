@@ -3,11 +3,11 @@
 // run, where its card is. Putting off and ignoring stay in the Mac app.
 
 import { useState } from "preact/hooks";
-import { type Json, act } from "../lib/api.ts";
+import { type Json, act, record } from "../lib/api.ts";
 import { useDrawn } from "../lib/drawn.ts";
 import { t } from "../lib/i18n.ts";
 import { inbox, loadInbox } from "../lib/live.ts";
-import { link } from "../lib/router.ts";
+import { link, recordPage } from "../lib/router.ts";
 import { Act, Empty, ago } from "../ui.tsx";
 
 export function Inbox() {
@@ -15,7 +15,7 @@ export function Inbox() {
   // What the service said of an answer that came second (answered on the Mac meanwhile).
   const [notice, setNotice] = useState("");
   useDrawn("inbox", () => entries.map((e) => ({ key: e.key, title: e.title, buttons: e.actions.length ? e.actions.map((a: Json) => a.label) : [t`去处理`] })));
-  const answer = (run: string, body: Json) => act(run, body).then((r) => (setNotice(r?.note ?? ""), loadInbox()));
+  const answer = (e: Json, body: Json) => act(record(e.owner, e.run), body).then((r) => (setNotice(r?.note ?? ""), loadInbox()));
   return (
     <>
       {notice && <p class="notice">{notice}</p>}
@@ -23,7 +23,7 @@ export function Inbox() {
         <ul class="list">
           {entries.map((e) => (
             <li class="card" key={e.key} data-key={e.key} data-run={e.run}>
-              <a class="card-body" {...link(`/runs/${encodeURIComponent(e.run)}`)}>
+              <a class="card-body" {...link(recordPage(e.owner, e.run))}>
                 <strong>{e.title}</strong>
                 {e.text && <span class="text">{e.text}</span>}
                 <span class="meta">{[e.teamName, e.runTitle, e.sub, e.ts ? ago(e.ts) : ""].filter(Boolean).join(" · ")}</span>
@@ -31,12 +31,12 @@ export function Inbox() {
               <div class="buttons">
                 {e.actions.length ? (
                   e.actions.map((a: Json) => (
-                    <Act key={a.label} kind={a.prominent ? "primary" : "plain"} title={a.help} disabled={a.disabled} work={() => answer(e.run, a.body)}>
+                    <Act key={a.label} kind={a.prominent ? "primary" : "plain"} title={a.help} disabled={a.disabled} work={() => answer(e, a.body)}>
                       {a.label}
                     </Act>
                   ))
                 ) : (
-                  <a class="btn primary" {...link(`/runs/${encodeURIComponent(e.run)}`)}>
+                  <a class="btn primary" {...link(recordPage(e.owner, e.run))}>
                     {t`去处理`}
                   </a>
                 )}

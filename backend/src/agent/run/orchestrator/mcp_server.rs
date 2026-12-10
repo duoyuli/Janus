@@ -43,8 +43,8 @@ impl App {
     /// one Janus gave the session in `seat`. The token is bound to its seat, so a collaborator
     /// cannot make itself the lead or another subtask: only the session Janus started holds the
     /// token for it.
-    pub(crate) fn session_holder(&self, id: &str, token: &str, seat: &SessionKey) -> Result<Holding> {
-        let holding = self.holding(id).context("这个任务不在运行")?;
+    pub(crate) fn session_holder(&self, owner: LogOwner, id: &str, token: &str, seat: &SessionKey) -> Result<Holding> {
+        let holding = self.holding(id).filter(|h| h.owner() == owner).context("这个任务不在运行")?;
         let secret = on_holding!(&holding, h => h.hub.st.lock().unwrap().mcp_token.clone());
         if secret.is_empty() || token != session_token(&secret, seat) {
             bail!("token 不对");

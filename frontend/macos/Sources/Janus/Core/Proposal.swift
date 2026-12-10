@@ -1,7 +1,7 @@
 import Foundation
 
 /// The digital employees a chat proposed and nobody has acted on yet, as the server has them
-/// (`GET /api/runs/{id}/proposal`).
+/// (`GET /api/chats/{id}/proposal`).
 // @project-doc docs/domains/20261120-chats.md#proposed_employees
 struct Proposal: Equatable {
     /// Which proposal it is: the `employees.proposed` event that made it. Creating or declining names it,
@@ -81,7 +81,7 @@ struct ProposedChange: Hashable {
 }
 
 /// A proposed employee as the person changes it in the sheet: what goes back with Create
-/// (`POST /api/runs/{id}/proposal`, `edits`), whole, for the server to check as it checked the
+/// (`POST /api/chats/{id}/proposal`, `edits`), whole, for the server to check as it checked the
 /// proposal. Its color and initials stay as proposed.
 struct EmployeeDraft: Hashable {
     var name: String

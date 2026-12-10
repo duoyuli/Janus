@@ -68,7 +68,7 @@ extension AppStore {
     }
 
     /// What consolidation `run` changed, memory by memory, and whether it can be undone
-    /// (`GET /api/memories/consolidations/{run}`); read when its page shows, and again when the team
+    /// (`GET /api/memories/consolidations/{solo}`); read when its page shows, and again when the team
     /// memory changes.
     func loadConsolidationChanges(_ run: String) async {
         if let r = try? await api.get("/api/memories/consolidations/\(API.q(run))"), consolidationChanges[run] != r { consolidationChanges[run] = r }
@@ -90,7 +90,7 @@ extension AppStore {
             let r = try await api.post("/api/teams/\(API.q(team))/memories/consolidate", [:])
             await loadMemories(team)
             await loadRuns()
-            open(.run(r["run"].str))
+            open(.solo(r["solo"].str))
         } catch { fail(error) }
     }
 }

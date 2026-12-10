@@ -372,7 +372,7 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     assert!(ids.contains(&"m-a".to_string()) && !ids.contains(&"m-b".to_string()) && ids.len() == 3);
     let view = h.app.memories("ws", Lang::Zh).unwrap();
     assert!(view["consolidation"]["running"].is_null());
-    assert_eq!(view["consolidation"]["last"]["run"], consolidation.as_str());
+    assert_eq!(view["consolidation"]["last"]["solo"], consolidation.as_str());
     // What the clients show of the memories is written here: where each first came from, the memories
     // merged into it, and the memories taken out that can still come back.
     assert_eq!(view["status"], "3 条记忆");

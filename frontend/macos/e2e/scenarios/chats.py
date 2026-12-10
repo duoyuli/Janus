@@ -24,10 +24,10 @@ def chats(ctx, c):
       "点开就通过 ACP 打开了会话，Agent 还没有说话")
     c("janus-collaboration" not in t.fake.calls() and not h.has("session.prompt", data__channel="collaboration"),
       "对话只带数字员工自己的指令，不注入 Janus 的协作说明")
-    c(ctx.api("GET", f"/api/runs/{chat}")["run"]["goal"] == "", "第一条消息之前对话没有标题")
+    c(ctx.api("GET", ctx.at(chat))["run"]["goal"] == "", "第一条消息之前对话没有标题")
     if ctx.app:
         st = ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running", "新对话打开，输入框等用户先说", pages=("density detail",))
-        c(ctx.api("GET", f"/api/runs/{chat}/proposal") is None and st["run"]["proposals"] == [],
+        c(ctx.api("GET", f"/api/chats/{chat}/proposal") is None and st["run"]["proposals"] == [],
           f"没有提议数字员工的对话里没有提议卡片（{st['run']['proposals']}）")
     h.act("message", member="lead", text="你好")
 
@@ -35,7 +35,7 @@ def chats(ctx, c):
         return ctx.replied(chat, text)
 
     wait(lambda: replied("你好"), "数字员工回复第一条消息", 60)
-    detail = ctx.api("GET", f"/api/runs/{chat}")
+    detail = ctx.api("GET", ctx.at(chat))
     row = detail["run"]
     c(row["kind"] == "chat" and row["status"] == "running", f"对话是 chat 类型的 Run，会话打开着（{row['kind']} / {row['status']}）")
     c(row["goal"] == "你好", "第一条消息成为对话的标题")
@@ -48,26 +48,26 @@ def chats(ctx, c):
     c(f"chat session {os.path.realpath(cwd)}" in t.fake.calls() or f"chat session {cwd}" in t.fake.calls(), "会话在对话自己的目录里")
 
     goals = [r["id"] for r in ctx.api("GET", "/api/runs")["runs"]]
-    chats_ = [r["id"] for r in ctx.api("GET", "/api/runs?kind=chat")["runs"]]
+    chats_ = [r["id"] for r in ctx.api("GET", "/api/solos?kind=chat")["runs"]]
     c(chat not in goals and chat in chats_, "对话不在任务列表里，在对话列表里")
-    code, _ = ctx.api_error("GET", "/api/runs?kind=bogus")
+    code, _ = ctx.api_error("GET", "/api/solos?kind=bogus")
     c(code == 400, f"未知的类型被拒绝（{code}）")
     # Lists come a page at a time, so every chat can be reached however many there are.
     # Other scenarios open chats meanwhile, so the pages are walked to the end, not counted.
     other = ctx.open_chat(employee, opened=False).id
-    page, pages = ctx.api("GET", "/api/runs?kind=chat&limit=1"), []
+    page, pages = ctx.api("GET", "/api/solos?kind=chat&limit=1"), []
     while True:
         pages.append([r["id"] for r in page["runs"]])
         if page["next"] is None or len(pages) > 200:
             break
-        page = ctx.api("GET", f"/api/runs?kind=chat&limit=1&cursor={page['next']}")
+        page = ctx.api("GET", f"/api/solos?kind=chat&limit=1&cursor={page['next']}")
     ids = [i for p in pages for i in p]
     c(all(len(p) == 1 for p in pages) and len(ids) == len(set(ids)) and other in ids and chat in ids
       and ids.index(other) < ids.index(chat) and page["next"] is None,
       f"对话列表按页读取：一页一个，下一页接着上一页，新的在前，最后一页没有 next（{len(pages)} 页）")
-    code, _ = ctx.api_error("GET", "/api/runs?kind=chat&cursor=nonsense")
+    code, _ = ctx.api_error("GET", "/api/solos?kind=chat&cursor=nonsense")
     c(code == 400, f"不对的 cursor 被拒绝（{code}）")
-    ctx.api("DELETE", f"/api/runs/{other}")
+    ctx.api("DELETE", ctx.at(other))
 
     h.act("message", member="lead", text="第二条")
     wait(lambda: replied("第二条"), "同一个会话回复第二条消息", 60)
@@ -82,7 +82,7 @@ def chats(ctx, c):
     if ctx.app:
         want = ["para", "table:仓库,分支", "code:bash"]
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("lastReply") == want, "应用把 Markdown 回复画成表格和代码块",
-                           f"open run:{chat}", f"shot {chat}-markdown")
+                           f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-markdown")
         c(st["run"]["lastReply"] == want, f"应用：回复里的表格和代码块按块显示（{st['run']['lastReply']}）")
         c(drawn(ctx.app.picture(f"{chat}-markdown")), f"应用：带表格的回复画出来了（{chat}-markdown.png）")
 
@@ -90,7 +90,7 @@ def chats(ctx, c):
     short = "[notice] [stop:max_tokens] 写长一点"
     h.act("message", member="lead", text=short)
     wait(lambda: replied(short) and h.has("turn.stopped"), "数字员工提醒了一句、这一轮停在长度上限", 60)
-    view = ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")
+    view = ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead")
     lines = [view["lines"].get(str(r["seq"]), {}) for r in view["sessions"]["member:lead"]["rows"] if r["kind"] == "item"]
     notes = [{"text": l["text"], "tone": l.get("tone")} for l in lines if l.get("kind") == "note"]
     said = [n for n in notes if "MCP server unavailable" in n["text"] or "长度上限" in n["text"]]
@@ -110,7 +110,7 @@ def chats(ctx, c):
         ctx.app.do("size 1000x800")
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and "table:编号,名称,地址,请求,结论" in s["run"]["lastReply"]
                            and _settled(s["run"]["conversation"]), "长回复画完，停在最新一行",
-                           f"open run:{chat}", f"shot {chat}-long-reply")
+                           f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-long-reply")
         cv = st["run"]["conversation"]
         rows = cv["rows"]
         # The reply and the status line under it, the newest two rows.
@@ -137,7 +137,7 @@ def chats(ctx, c):
         start = int(time.time() * 1000)
         h.act("message", member="lead", text="[work] 一步一步干")
         time.sleep(2.5)
-        ctx.app.do(f"open run:{chat}", f"shot {chat}-working")
+        ctx.app.do(f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-working")
         end = wait(lambda: replied("[work] 一步一步干"), "数字员工一步一步干完活", 60)[0]["ts"]
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "干完活，停在最新一行")
         trail = [p for p in st["run"]["conversation"]["trail"] if start <= p[0] < end]
@@ -153,7 +153,7 @@ def chats(ctx, c):
         h.act("message", member="lead", text="[ask-diff] 写个长文件")
         asked = wait(lambda: h.has("approval.requested"), "数字员工请求批准写一个长文件", 60)[-1]
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and any(i["kind"] == "approval" for i in s["run"]["inbox"]) and s["run"]["conversation"]["height"] >= 200,
-                           "长审批停在输入框上方，会话仍有地方显示", f"open run:{chat}", f"shot {chat}-long-approval")
+                           "长审批停在输入框上方，会话仍有地方显示", f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-long-approval")
         c(st["run"]["conversation"]["height"] >= 200 and drawn(ctx.app.picture(f"{chat}-long-approval")),
           f"应用：带长 diff 的审批在输入框上方自己滚动，会话可见高度 {st['run']['conversation']['height']}（{chat}-long-approval.png）")
         # The sidebar's number beside the chat is the server's count of what waits in it.
@@ -163,7 +163,7 @@ def chats(ctx, c):
             return served > 0 and mine == served
         ctx.app.until(counted, "侧栏对话旁的数字是服务端算的待处理件数")
         c(True, "应用：侧栏里对话旁的待处理件数和服务端的 byRun 一致")
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "approve", "key": asked["data"]["key"], "member": "lead", "allow": True,
+        ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "approve", "key": asked["data"]["key"], "member": "lead", "allow": True,
                                                       "option": "a1", "label": "Allow once"})
         wait(lambda: replied("[ask-diff] 写个长文件"), "批准后数字员工回复", 60)
 
@@ -172,27 +172,27 @@ def chats(ctx, c):
 
     if ctx.app:
         # The send key from Settings › 通用, pressed in the chat's composer: ↩ sends by default.
-        st = ctx.app.do(f"open run:{chat}", "draft member:lead 第三条", "press shift-return")
+        st = ctx.app.do(f"open {ctx.owner(chat)}:{chat}", "draft member:lead 第三条", "press shift-return")
         c(st["sendKey"] == "return" and _new_line(st) and not replied("第三条"),
           f"应用：默认 ↩ 发送，⇧↩ 换行不发送（{st['sendKey']} / {st['run']['drafts']}）")
         st = ctx.app.do("send-key commandReturn", "open settings:general", "shot settings-send-key", "close-sheet",
-                        f"open run:{chat}", "draft member:lead 第三条", "press return")
+                        f"open {ctx.owner(chat)}:{chat}", "draft member:lead 第三条", "press return")
         c(st["sendKey"] == "commandReturn" and _new_line(st) and not replied("第三条"),
           f"应用：改成 ⌘↩ 发送后，↩ 只换行（{st['run']['drafts']}）")
         c(drawn(ctx.app.picture("settings-send-key")), "应用：设置 › 通用里的「发送消息」画出来了（settings-send-key.png）")
         # Scenarios share the app: each batch opens the chat itself, since another one may have
         # opened its own run between batches.
-        ctx.app.do("send-key return", f"open run:{chat}", "draft member:lead 第三条", "press return")
+        ctx.app.do("send-key return", f"open {ctx.owner(chat)}:{chat}", "draft member:lead 第三条", "press return")
         wait(lambda: replied("第三条"), "按 ↩ 发出的消息得到回复", 60)
-        st = ctx.app.do(f"open run:{chat}")
+        st = ctx.app.do(f"open {ctx.owner(chat)}:{chat}")
         c(st["run"]["drafts"].get("member:lead", "") == "", "应用：按 ↩ 把第三条发给了数字员工，输入框清空")
 
     with open(os.path.join(cwd, "notes.md"), "w") as f:
         f.write("scratch\n")
-    ctx.api("DELETE", f"/api/runs/{chat}")
+    ctx.api("DELETE", ctx.at(chat))
     left = paths_with(ctx.home, chat)
     c(not os.path.exists(cwd) and not left, f"删除对话时它的工作目录、资源包和日志都删除：{left}")
-    code, _ = ctx.api_error("GET", f"/api/runs/{chat}")
+    code, _ = ctx.api_error("GET", ctx.at(chat))
     c(code == 404, f"删除后对话不存在（{code}）")
 
 
@@ -215,8 +215,8 @@ def long_chats(ctx, c):
         h.act("message", member="lead", text=f"第 {i + 1} 条\n{body}")
         wait(lambda: replied(f"第 {i + 1} 条"), f"数字员工回复第 {i + 1} 条", 60)
     st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "长对话打开，停在最新一行",
-                       "size 1000x800", "density summary", f"open run:{chat}")
-    served = len(ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")["sessions"]["member:lead"]["rows"])
+                       "size 1000x800", "density summary", f"open {ctx.owner(chat)}:{chat}")
+    served = len(ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead")["sessions"]["member:lead"]["rows"])
     built = len(st["run"]["conversation"]["rows"])
     c(served > 60 and built <= 60, f"应用：长对话只建最新的一批行（建了 {built} 行，会话共 {served} 行）")
 
@@ -227,7 +227,7 @@ def long_chats(ctx, c):
         # A locked screen gives windows no display cycles: a scroll never runs (as in ChatScrollTests).
         c(True, "屏幕已锁定或显示器睡着，窗口不滚动：跳过「打开后马上往上滑」，解锁后重跑 long-chats")
     else:
-        ctx.app.do("open inbox", f"open run:{chat}")
+        ctx.app.do("open inbox", f"open {ctx.owner(chat)}:{chat}")
         # Tall enough to go up, and down at its newest already: the swipe starts from there.
         before = ctx.app.until(lambda s: (lambda cv: cv["content"] > cv["height"] + 400
                                           and cv["offset"] + cv["height"] >= cv["content"] - 50)(s["run"]["conversation"]),
@@ -240,11 +240,11 @@ def long_chats(ctx, c):
           f"应用：打开后马上往上滑，停在滑到的位置，上方不再自动加行（{len(moved['rows'])} 行，位置 {before['offset']} → {moved['offset']} → {later['offset']}，"
           f"跟随 {moved['following']} → {later['following']}，内容高 {moved['content']}，可见高 {moved['height']}）")
         # Opened afresh, the conversation starts at its newest again for what follows.
-    ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "重新打开后回到最新一行", "open inbox", f"open run:{chat}")
+    ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "重新打开后回到最新一行", "open inbox", f"open {ctx.owner(chat)}:{chat}")
 
     # The summary shows each earlier long reply in brief: the opening the server cut, closed; the
     # newest reply whole. A click opens one whole and leaves the others as they were.
-    view = ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")["sessions"]["member:lead"]["rows"]
+    view = ctx.api("GET", f"{ctx.at(chat)}/view?session=member:lead")["sessions"]["member:lead"]["rows"]
     served = {r["id"]: r.get("summary") for r in view if r["kind"] == "text" and r.get("reply")}
     replies = [r for r in st["run"]["conversations"]["member:lead"]["rows"] if r["kind"] == "reply"]
     shown = [(r["folded"] or {}).get("summary") for r in replies]
@@ -274,7 +274,7 @@ def long_chats(ctx, c):
       f"应用：命令输出期间会话只往上长、视图只往下走（{len(trail)} 个位置，变矮 {len(shrank)} 次 {shrank[:2]}，往回 {len(back)} 次 {back[:2]}）")
 
     # 「显示更早的」 builds a batch more above; at the end, the view stays there.
-    st = ctx.app.until(lambda s: len(s["run"]["conversation"]["rows"]) > built, "加上更早的一批行", "earlier", f"open run:{chat}")
+    st = ctx.app.until(lambda s: len(s["run"]["conversation"]["rows"]) > built, "加上更早的一批行", "earlier", f"open {ctx.owner(chat)}:{chat}")
     st = ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "加上更早的行之后仍停在最新一行", f"shot {chat}-earlier")
     cv = st["run"]["conversation"]
     c(len(cv["rows"]) > built and cv["following"] and drawn(ctx.app.picture(f"{chat}-earlier")),

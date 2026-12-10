@@ -68,7 +68,7 @@ struct LoopSection: View {
         let wakes = l["wakes"].string
         let schedule = [LoopText.schedule(l), wakes].compactMap { $0 }.joined(separator: " · ")
         let last = l["status"]["lastSummary"].str
-        return Button { store.open(.run(l["solo"].str)) } label: {
+        return Button { store.open(.solo(l["solo"].str)) } label: {
             HStack(alignment: .top, spacing: 8) {
                 LoopBadge(size: 20)
                 VStack(alignment: .leading, spacing: 2) {

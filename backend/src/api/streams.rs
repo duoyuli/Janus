@@ -4,6 +4,7 @@
 use super::Wording;
 use super::runs::After;
 use super::{ApiError, ApiResult, Body, Params, reply};
+use crate::agent::record::LogOwner;
 use crate::agent::run::view::preview::Previews;
 use crate::agent::session::SessionKey;
 use crate::app::{App, Change};
@@ -150,7 +151,7 @@ fn run_events(
 /// The global stream's notice of a run's new event: which run, which event, what kind; a
 /// published artifact names itself and its version too, for the app to open it.
 fn event_notice(e: &db::Event) -> Value {
-    let mut notice = json!({ "run": e.run_id, "seq": e.seq, "type": e.kind });
+    let mut notice = json!({ "run": e.run_id, "owner": e.owner, "seq": e.seq, "type": e.kind });
     if e.kind() == crate::agent::session::events::EventKind::ArtifactPublished
         && let Some(d) = &e.data
     {
@@ -160,9 +161,10 @@ fn event_notice(e: &db::Event) -> Value {
     notice
 }
 
-/// Everything the app follows across runs, as it happens: a short notice for each new event of any
-/// run (`event`: run, seq, type; `artifact` and `version` too for a published one), each change of a run's status (`run`: run, status, and `loop` for
-/// a run a Loop dispatched), each change of a team Loop (`loop`: loop) and of a team's
+/// Everything the app follows across runs and Solos, as it happens: a short notice for each new
+/// event of any of them (`event`: run (the record's id), owner, seq, type; `artifact` and
+/// `version` too for a published one), each change of a status (`run`: run, owner, status, and
+/// `loop` for a run a Loop dispatched), each change of a team Loop (`loop`: loop) and of a team's
 /// team memory (`memory`: team). The app
 /// reads what it needs about a run only when that run has news, instead of polling every run.
 /// `ready` opens the stream (the app reads its lists once then), `lagged` asks it to read again.
@@ -175,8 +177,8 @@ pub(super) async fn all(
         Err(_) => lagged(),
     });
     let changes = BroadcastStream::new(app.changes.subscribe()).map(move |msg| match msg {
-        Ok(Change::Run { run, status, loop_id }) => {
-            let mut notice = json!({ "run": run, "status": status });
+        Ok(Change::Run { run, owner, status, loop_id }) => {
+            let mut notice = json!({ "run": run, "owner": owner, "status": status });
             // A run a Loop dispatched names its Loop, whose page counts and lists it.
             if let Some(l) = loop_id {
                 notice["loop"] = json!(l);
@@ -214,36 +216,36 @@ fn mcp_reply(answer: anyhow::Result<Option<Value>>) -> ApiResult {
 /// other local processes out; the path says whose session it is (`SessionKey`).
 pub(super) async fn lead_board(
     State(app): State<Arc<App>>,
-    UrlPath((run, token)): UrlPath<(String, String)>,
+    UrlPath((owner, id, token)): UrlPath<(LogOwner, String, String)>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    mcp_reply(app.mcp(&run, &token, &SessionKey::Lead, body).await)
+    mcp_reply(app.mcp(owner, &id, &token, &SessionKey::Lead, body).await)
 }
 
 pub(super) async fn subtask_board(
     State(app): State<Arc<App>>,
-    UrlPath((run, token, subtask)): UrlPath<(String, String, String)>,
+    UrlPath((owner, id, token, subtask)): UrlPath<(LogOwner, String, String, String)>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    mcp_reply(app.mcp(&run, &token, &SessionKey::Subtask(subtask), body).await)
+    mcp_reply(app.mcp(owner, &id, &token, &SessionKey::Subtask(subtask), body).await)
 }
 
 /// The run's MCP router (`janus-tools`): the library's servers for everyone.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 pub(super) async fn lead_tools(
     State(app): State<Arc<App>>,
-    UrlPath((run, token)): UrlPath<(String, String)>,
+    UrlPath((owner, id, token)): UrlPath<(LogOwner, String, String)>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    mcp_reply(app.mcp_tools(&run, &token, &SessionKey::Lead, body).await)
+    mcp_reply(app.mcp_tools(owner, &id, &token, &SessionKey::Lead, body).await)
 }
 
 pub(super) async fn subtask_tools(
     State(app): State<Arc<App>>,
-    UrlPath((run, token, subtask)): UrlPath<(String, String, String)>,
+    UrlPath((owner, id, token, subtask)): UrlPath<(LogOwner, String, String, String)>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    mcp_reply(app.mcp_tools(&run, &token, &SessionKey::Subtask(subtask), body).await)
+    mcp_reply(app.mcp_tools(owner, &id, &token, &SessionKey::Subtask(subtask), body).await)
 }
 
 /// No server-initiated stream: every response comes back on its POST.

@@ -19,9 +19,9 @@ pub(super) async fn list(
     reply(app.memories(&team, lang)?)
 }
 
-/// Consolidate a team's memories now; the consolidation's run comes back.
+/// Consolidate a team's memories now; the consolidation's Solo comes back.
 pub(super) async fn consolidate(State(app): State<Arc<App>>, UrlPath(team): UrlPath<String>) -> ApiResult {
-    reply(json!({ "run": app.consolidate(&team).await? }))
+    reply(json!({ "solo": app.consolidate(&team).await? }))
 }
 
 /// The person rewrites a memory: any of `kind`, `title`, `hook` and `body`.
@@ -70,15 +70,15 @@ pub(super) async fn restore(
 /// What a consolidation changed, memory by memory, and whether it can be undone.
 pub(super) async fn changes(
     State(app): State<Arc<App>>,
-    UrlPath(run): UrlPath<String>,
+    UrlPath(solo): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    reply(app.consolidation_changes(&run, lang)?)
+    reply(app.consolidation_changes(&solo, lang)?)
 }
 
 /// Undo a consolidation: the memories it changed that nobody changed since go back.
-pub(super) async fn undo(State(app): State<Arc<App>>, UrlPath(run): UrlPath<String>) -> ApiResult {
-    reply(app.undo_consolidation(&run)?)
+pub(super) async fn undo(State(app): State<Arc<App>>, UrlPath(solo): UrlPath<String>) -> ApiResult {
+    reply(app.undo_consolidation(&solo)?)
 }
 
 pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {

@@ -8,6 +8,7 @@ pub(crate) mod testkit;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
+use crate::agent::record::LogOwner;
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::Run;
 use crate::store::db::{Db, Event};
@@ -148,9 +149,9 @@ pub struct App {
 /// new event; the app then reads just that one.
 #[derive(Clone, Debug)]
 pub enum Change {
-    /// A run's new status; `loop_id` names the Loop that dispatched a goal run, whose page counts
-    /// and lists it.
-    Run { run: String, status: RunStatus, loop_id: Option<String> },
+    /// A run's or a Solo's new status (`owner` says which); `loop_id` names the Loop that
+    /// dispatched a goal run, whose page counts and lists it.
+    Run { run: String, owner: LogOwner, status: RunStatus, loop_id: Option<String> },
     /// A Loop: its settings, its clock, what it dispatched.
     Loop(String),
     /// A team memory: one of its memories, its consolidation.

@@ -25,7 +25,7 @@ function Page() {
     case "runs":
       return <Runs />;
     case "run":
-      return <Run id={r.id} />;
+      return <Run id={r.id} owner={r.owner} />;
     case "newRun":
       return <NewRun />;
     default:

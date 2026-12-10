@@ -79,18 +79,18 @@ def goal_codex(ctx, c):
     diff = next((a for a in arts if a["data"]["kind"] == "subtask_changes"), None)
     c(diff, "T1 保存了 diff 输出")
     if diff:
-        status, body, _ = ctx.api("GET", f"/api/runs/{run.id}/doc?path={quote(diff['data']['path'])}", raw=True)
+        status, body, _ = ctx.api("GET", f"{ctx.at(run.id)}/doc?path={quote(diff['data']['path'])}", raw=True)
         c(status == 200 and b"notes.md" in body, "输出可以经这个任务的文档接口读取")
-        files = ctx.api("GET", f"/api/runs/{run.id}/diff?path={quote(diff['data']['path'])}")["files"]
+        files = ctx.api("GET", f"{ctx.at(run.id)}/diff?path={quote(diff['data']['path'])}")["files"]
         c(any(f["path"] == "notes.md" for f in files), f"diff 输出由服务端按文件解析好：{[f['path'] for f in files]}")
-    code, _ = ctx.api_error("GET", f"/api/runs/{run.id}/doc?path={quote(ctx.home + '/data/janus.db')}")
+    code, _ = ctx.api_error("GET", f"{ctx.at(run.id)}/doc?path={quote(ctx.home + '/data/janus.db')}")
     c(code == 403, "任务的文档接口不能读 Janus home 中这个任务以外的文件")
     before = [e["seq"] for e in run.events()]
-    status, body, headers = ctx.api("GET", f"/api/runs/{run.id}/export", raw=True)
+    status, body, headers = ctx.api("GET", f"{ctx.at(run.id)}/export", raw=True)
     seqs = [e["seq"] for e in jsonl(body.decode())]
     c(seqs[:len(before)] == before and "ndjson" in {k.lower(): v for k, v in headers.items()}.get("content-type", ""), f"导出的 NDJSON 与 Run 详情的事件一致（{len(seqs)} 条）")
     c(_sse(ctx, run.id), "SSE 事件流先发送历史事件")
-    usage = ctx.api("GET", f"/api/runs/{run.id}/usage")
+    usage = ctx.api("GET", f"{ctx.at(run.id)}/usage")
     c(usage["run"]["sessions"] >= 3 and "total" in usage["run"]["tokens"], f"用量账本：{usage['run']}")
 
     code, _ = run.act_error("accept", expectedSequence=1)
@@ -100,7 +100,7 @@ def goal_codex(ctx, c):
     c(dup.get("duplicate") is True, "同一个 commandId 只执行一次")
     run.wait_status("accepted")
     c(True, "验收后 Run 是已验收")
-    code, _ = ctx.api_error("DELETE", f"/api/runs/{run.id}x")
+    code, _ = ctx.api_error("DELETE", f"{ctx.at(run.id)}x")
     c(code == 404, "删除不存在的 Run 返回 404")
 
     # An accepted goal still takes instructions: the lead's session answers.
@@ -212,7 +212,7 @@ def usage(ctx, c):
             lead.call("reply", {"subtask": "T3", "text": "alpha"})
     run.read_board(lambda b: all(f"[完成] {x}" in b for x in ("T1", "T2", "T3")), on=answer)
     run.finish("用量都记下了")
-    ledger = ctx.api("GET", f"/api/runs/{run.id}/usage")
+    ledger = ctx.api("GET", f"{ctx.at(run.id)}/usage")
     by_subtask = {x.get("id") or x.get("subtask"): x for x in ledger["subtasks"]}
     total = lambda x: (x.get("tokens") or {}).get("total")
     c(total(by_subtask.get("T1", {})) == 2000, f"T1 按模型上报：主模型 1500 加子 Agent 500（{total(by_subtask.get('T1', {}))}）")

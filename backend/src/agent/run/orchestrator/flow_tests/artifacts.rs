@@ -91,7 +91,7 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     let (text, _) = c.call("publish_artifact", page).await;
     let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
 
-    let base = format!("http://{}/api/runs/{}/artifacts/{artifact}", h.app.cfg.addr, c.id);
+    let base = format!("http://{}/api/solos/{}/artifacts/{artifact}", h.app.cfg.addr, c.id);
     let mac = crate::api::as_this_mac(&h.app.cfg.layout);
     let link = |v: u32| {
         let mac = mac.clone();
@@ -103,9 +103,14 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
         }
     };
     let v1 = link(1).await;
-    assert!(v1.starts_with(&format!("/artifact/{}/{artifact}/1/", c.id)) && v1.ends_with('/'), "{v1}");
+    assert!(v1.starts_with(&format!("/artifact/solo/{}/{artifact}/1/", c.id)) && v1.ends_with('/'), "{v1}");
     let browser = reqwest::Client::builder().no_proxy().build().unwrap();
     let at = |path: &str| format!("http://{}{path}", h.app.cfg.addr);
+    // A chat is a Solo: under a run's prefix neither its page's address nor its page is there.
+    let as_run = format!("http://{}/api/runs/{}/artifacts/{artifact}/1/link", h.app.cfg.addr, c.id);
+    assert_eq!(mac.get(as_run).send().await.unwrap().status(), 404);
+    let swapped = v1.replacen("/artifact/solo/", "/artifact/run/", 1);
+    assert_eq!(browser.get(at(&swapped)).send().await.unwrap().status(), 404);
     let header = |r: &reqwest::Response, name: &str| r.headers()[name].to_str().unwrap().to_string();
 
     let frame = browser.get(at(&v1)).send().await.unwrap();

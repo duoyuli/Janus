@@ -14,7 +14,7 @@ struct ArtifactCard: View {
                 Image(systemName: "macwindow").foregroundStyle(.secondary)
                 Text(verbatim: card.title).font(.callout.weight(.semibold)).lineLimit(2)
                 Spacer(minLength: 8)
-                Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, artifact: card.artifact, version: card.version) } }
+                Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, owner: run.owner, artifact: card.artifact, version: card.version) } }
                     .buttonStyle(.primary)
             }
             if !card.description.isEmpty {

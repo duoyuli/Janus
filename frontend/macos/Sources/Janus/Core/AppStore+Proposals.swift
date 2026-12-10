@@ -26,7 +26,7 @@ extension AppStore {
     func openProposal(_ run: RunModel, _ proposal: Int, edit: String? = nil) async {
         proposalAsks += 1
         let ask = proposalAsks
-        let j = try? await api.get("/api/runs/\(API.q(run.id))/proposal")
+        let j = try? await api.get("/api/chats/\(API.q(run.id))/proposal")
         guard ask == proposalAsks, self.run?.id == run.id else { return }
         guard let p = j.flatMap(Proposal.init), p.id.int == proposal else {
             show(L.text("这一批数字员工已经处理过，或者被新的一批替换了"))
@@ -68,7 +68,7 @@ extension AppStore {
         let picks = JSON.array(sheet.employees.map(\.n).filter { sheet.picked.contains($0) }.map { JSON($0) })
         let edits = JSON.object(sheet.edits.mapValues(\.json))
         do {
-            let made = try await api.post("/api/runs/\(API.q(sheet.chat))/proposal",
+            let made = try await api.post("/api/chats/\(API.q(sheet.chat))/proposal",
                                           ["proposal": sheet.proposal.id, "picks": picks, "edits": edits, "agent": JSON(sheet.agent)])
             forget(sheet.chat, sheet.proposal.id)
             if showing(sheet) { proposalSheet = nil }
@@ -83,7 +83,7 @@ extension AppStore {
     /// Create none of proposal `proposal` (its event's seq) of chat `run`.
     func declineProposal(_ run: RunModel, proposal: Int) async {
         do {
-            _ = try await api.post("/api/runs/\(API.q(run.id))/proposal/decline", ["proposal": JSON(proposal)])
+            _ = try await api.post("/api/chats/\(API.q(run.id))/proposal/decline", ["proposal": JSON(proposal)])
             forget(run.id, JSON(proposal))
         } catch { fail(error) }
     }

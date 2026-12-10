@@ -30,7 +30,7 @@ def problems(ctx, c):
     run = t.run("会因为没登录失败的目标")
     run.orchestrate(subtask("T1", t.member("m1")))
     run.wait_event("subtask.failed", subtask="T1", timeout=60)
-    view = ctx.api("GET", f"/api/runs/{run.id}/view")
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view")
     t1 = next(x for x in view["subtasks"] if x["id"] == "T1")
     p = t1["attempts"][-1].get("problem") or {}
     c(p.get("title", "").startswith("problems m1 没有登录") and "设置 › Agent" in p.get("fix", "")

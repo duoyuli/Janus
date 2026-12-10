@@ -8,16 +8,19 @@
 use super::*;
 use crate::agent::record::RecordKind;
 
+/// Where a session reaches the router, as its URL says: owner, id, token, seat.
+type Credential = (LogOwner, String, String, SessionKey);
+
 /// The router's address as a session got it in `session/new` (`mcp [...]` in `calls.log`): the
 /// credential a real client holds, never read from the run's state (AGENTS.md rule 1).
-async fn router_url(h: &Harness, who: &str) -> (String, String, SessionKey) {
+async fn router_url(h: &Harness, who: &str) -> Credential {
     for _ in 0..200 {
         let content = h.calls();
         for line in content.lines().rev().filter_map(|l| l.strip_prefix("mcp ")) {
             let servers: Vec<Value> = serde_json::from_str(line).unwrap_or_default();
             for s in servers.iter().filter(|s| s["name"] == crate::library::MCP_ROUTER) {
                 if let Some(at) =
-                    mcp_credential(s["url"].as_str().unwrap_or_default()).filter(|(_, _, seat)| seat.who() == who)
+                    mcp_credential(s["url"].as_str().unwrap_or_default()).filter(|(_, _, _, seat)| seat.who() == who)
                 {
                     return at;
                 }
@@ -28,40 +31,40 @@ async fn router_url(h: &Harness, who: &str) -> (String, String, SessionKey) {
     panic!("no router for {who} in {}", h.calls());
 }
 
-async fn call(h: &Harness, at: &(String, String, SessionKey), method: &str, params: Value) -> Result<Value> {
+async fn call(h: &Harness, at: &Credential, method: &str, params: Value) -> Result<Value> {
     Ok(reply(h, at, json!(1), method, params).await?["result"].clone())
 }
 
 /// The whole JSON-RPC reply to request `id`, error and all.
 async fn reply(
     h: &Harness,
-    (run, token, seat): &(String, String, SessionKey),
+    (owner, run, token, seat): &Credential,
     id: Value,
     method: &str,
     params: Value,
 ) -> Result<Value> {
     let req = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-    Ok(h.app.mcp_tools(run, token, seat, req).await?.unwrap())
+    Ok(h.app.mcp_tools(*owner, run, token, seat, req).await?.unwrap())
 }
 
 /// A name no server has is answered as MCP says for an unknown tool: a protocol error, -32602.
-async fn unknown(h: &Harness, at: &(String, String, SessionKey), name: &str) {
+async fn unknown(h: &Harness, at: &Credential, name: &str) {
     let r = reply(h, at, json!(1), "tools/call", json!({ "name": name, "arguments": {} })).await.unwrap();
     assert!(r["error"]["code"] == -32602 && r["error"]["message"].as_str().unwrap().contains("没有叫"), "{r}");
 }
 
-async fn tool(h: &Harness, at: &(String, String, SessionKey), name: &str, args: Value) -> Value {
+async fn tool(h: &Harness, at: &Credential, name: &str, args: Value) -> Value {
     call(h, at, "tools/call", json!({ "name": name, "arguments": args })).await.unwrap()
 }
 
 /// The tools the session is given: the router's own, never the servers'.
-async fn listed(h: &Harness, at: &(String, String, SessionKey)) -> Vec<String> {
+async fn listed(h: &Harness, at: &Credential) -> Vec<String> {
     let r = call(h, at, "tools/list", json!({})).await.unwrap();
     r["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()
 }
 
 /// Every tool behind the router, as `find_tools` with no query names them.
-async fn found(h: &Harness, at: &(String, String, SessionKey)) -> Vec<String> {
+async fn found(h: &Harness, at: &Credential) -> Vec<String> {
     let said = text(&tool(h, at, "find_tools", json!({})).await);
     said.lines()
         .filter_map(|l| l.strip_prefix("- "))
@@ -176,12 +179,12 @@ async fn command_servers_are_served_by_the_runs_router() {
     let pending = tokio::spawn(async move {
         let req = json!({ "jsonrpc": "2.0", "id": "c-7", "method": "tools/call",
             "params": { "name": "probe__hang", "arguments": {} } });
-        app.mcp_tools(&hung.0, &hung.1, &hung.2, req).await.unwrap().unwrap()
+        app.mcp_tools(hung.0, &hung.1, &hung.2, &hung.3, req).await.unwrap().unwrap()
     });
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!pending.is_finished(), "the call waits for the server");
     let cancel = json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": "c-7" } });
-    assert!(h.app.mcp_tools(&at.0, &at.1, &at.2, cancel).await.unwrap().is_none());
+    assert!(h.app.mcp_tools(at.0, &at.1, &at.2, &at.3, cancel).await.unwrap().is_none());
     let ended = tokio::time::timeout(Duration::from_secs(5), pending).await.unwrap().unwrap();
     assert!(ended["result"]["isError"] == true && text(&ended["result"]).contains("取消"), "{ended}");
     eventually("the server is told", || {
@@ -222,10 +225,16 @@ async fn command_servers_are_served_by_the_runs_router() {
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "mcp.routed").filter_map(|e| e.data).collect();
     assert_eq!(routed[0]["server"], "probe");
     assert!(routed.iter().all(|d| d.get("arguments").is_none() && d.get("args").is_none()), "never the arguments");
-    let (r, token, _) = &at;
+    let (owner, r, token, _) = &at;
     assert!(
         h.app
-            .mcp_tools(r, token, &SessionKey::Lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+            .mcp_tools(
+                *owner,
+                r,
+                token,
+                &SessionKey::Lead,
+                json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })
+            )
             .await
             .is_err()
     );

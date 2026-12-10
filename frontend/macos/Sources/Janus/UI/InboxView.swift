@@ -55,7 +55,7 @@ struct InboxView: View {
                         if working.isEmpty { EmptyNote(L.text("没有在干活的任务")).padding(10) }
                         ForEach(working, id: \.self) { r in
                             let (label, tone) = runLabel(r)
-                            Button { store.open(.run(r["id"].str)) } label: {
+                            Button { store.open(.record(r["id"].str, Owner(r["owner"].str))) } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(r["title"].str).lineLimit(1)
@@ -111,10 +111,10 @@ struct InboxView: View {
             ZStack(alignment: .trailing) {
                 Button(L.text("去处理")) {}.buttonStyle(.primary).hidden().accessibilityHidden(true)
                 if e.actions.isEmpty {
-                    Button(L.text("去处理")) { store.open(.run(e.run)) }.buttonStyle(.primary)
+                    Button(L.text("去处理")) { store.open(.record(e.run, e.owner)) }.buttonStyle(.primary)
                 } else {
                     // The quick answers below are the way forward; this only opens the run.
-                    Button(L.text("详情")) { store.open(.run(e.run)) }.help(L.text("打开这个任务，看完整的请求"))
+                    Button(L.text("详情")) { store.open(.record(e.run, e.owner)) }.help(L.text("打开这个任务，看完整的请求"))
                 }
             }
         }

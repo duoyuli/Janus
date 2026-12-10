@@ -16,6 +16,7 @@
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
 use crate::agent::holding::{Holding, on_holding};
+use crate::agent::record::LogOwner;
 use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
 use crate::agent::run::model::status::{AttemptStatus, CommandState, RunOrigin, RunStatus, SubtaskStatus};
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, ReopenReason};
@@ -166,11 +167,16 @@ impl App {
     /// Tell the global stream a run's status changed, with the Loop that dispatched it; a run the
     /// steward dispatched changes the steward's view too (its teams page lists how it stands).
     pub(crate) fn run_changed(&self, run_id: &str, status: RunStatus) {
-        let row = self.db.record(run_id).ok().flatten();
-        let from_steward = row.as_ref().is_some_and(|r| r.origin == RunOrigin::Steward);
-        let loop_id = row.and_then(|r| r.loop_id);
-        let _ = self.changes.send(Change::Run { run: run_id.into(), status, loop_id });
-        if from_steward {
+        if let Some(row) = self.db.record(run_id).ok().flatten() {
+            self.status_told(&row, status);
+        }
+    }
+
+    /// Tell the global stream record `row` is now `status` (or gone, after its deletion).
+    pub(crate) fn status_told(&self, row: &RecordRow, status: RunStatus) {
+        let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.loop_id.clone());
+        let _ = self.changes.send(Change::Run { run, owner, status, loop_id });
+        if row.origin == RunOrigin::Steward {
             self.steward_changed();
         }
     }

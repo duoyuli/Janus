@@ -30,10 +30,10 @@ def decisions(ctx, c):
         # The run's record comes before its view and ledger: the first reading is taken once the
         # page shows it live and running with its elapsed time, which only those bring.
         opened = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == run.id and s["run"]["live"] and s["run"]["status"] == "running"
-                               and s["run"].get("elapsedMs") is not None, "应用打开这个 Run，任务标题下有耗时", f"open run:{run.id}")
+                               and s["run"].get("elapsedMs") is not None, "应用打开这个 Run，任务标题下有耗时", f"open {ctx.owner(run.id)}:{run.id}")
         first = opened["run"]
         time.sleep(3)
-        second = ctx.app.do(f"open run:{run.id}", "page workbench", f"shot {run.id}-elapsed")["run"]
+        second = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"shot {run.id}-elapsed")["run"]
         c(first["live"] and second["live"] and first["status"] == second["status"] == "running",
           "按秒推进：等待用户时两次读取都是实时、执行中的 Run")
         c(first["events"] == second["events"],
@@ -133,11 +133,11 @@ def approve_docked(ctx, c, run, key):
     """T1's approval above its composer, as the run page shows it: worded with the agent's title
     and description, its tool call saying it waits for approval, and answered with ⌘↩, which sends
     the option the server suggests."""
-    view = ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh&session=subtask:T1")
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh&session=subtask:T1")
     served = next(x for x in view["cards"] if x["key"] == key)
     prominent = next(a for a in served["actions"] if a.get("prominent"))
     st = ctx.app.until(lambda s: ((s.get("run") or {}).get("dock") or {}).get("key") == key,
-                       "T1 的输入框上方停着它的审批", f"open run:{run.id}", "page subtask:T1")
+                       "T1 的输入框上方停着它的审批", f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T1")
     r = st["run"]
     shown = next(x for x in r["cards"] if x["key"] == key)
     c(shown["title"] == served["title"] and "删除构建目录" in shown["title"] and shown["text"] == "会删掉 build/ 下的所有文件",
@@ -160,12 +160,12 @@ def answer_in_app(ctx, c, run, fk, ak):
     """T2's form and the lead's decision answered on the run page as the person fills them: each
     card's answer is the one the server laid out (`reply`), the app only puts the values in, and
     its submit stays off while a need is unfilled."""
-    view = ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh")
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
     served = {x["key"]: x["reply"] for x in view["cards"] if x["key"] in (fk, ak)}
 
     def cards(s):
         return {x["key"]: x for x in (s.get("run") or {}).get("cards", [])}
-    st = ctx.app.until(lambda s: {fk, ak} <= cards(s).keys(), "应用的任务页列出表单和负责人的提问", f"open run:{run.id}")
+    st = ctx.app.until(lambda s: {fk, ak} <= cards(s).keys(), "应用的任务页列出表单和负责人的提问", f"open {ctx.owner(run.id)}:{run.id}")
     shown = cards(st)
     for k in (fk, ak):
         c(shown[k]["body"] == served[k]["body"] and shown[k]["missing"] == [n["title"] for n in served[k]["needs"]],
@@ -174,7 +174,7 @@ def answer_in_app(ctx, c, run, fk, ak):
                "page workbench", f"shot {run.id}-cards")
     c(drawn(ctx.app.picture(f"{run.id}-cards")), f"应用：填好的卡片画出来了（{run.id}-cards.png）")
     # The drafts stay with the app while the run's view is read again; the cards come back with it.
-    shown = cards(ctx.app.until(lambda s: {fk, ak} <= cards(s).keys(), "应用的任务页仍列出填好的两张卡片", f"open run:{run.id}"))
+    shown = cards(ctx.app.until(lambda s: {fk, ak} <= cards(s).keys(), "应用的任务页仍列出填好的两张卡片", f"open {ctx.owner(run.id)}:{run.id}"))
     c(shown[fk]["missing"] == [] and shown[fk]["body"]["content"] == {"name": "e2e-name"},
       "应用：填了必填项，表单可以提交，内容放在服务端指定的字段")
     c(shown[ak]["missing"] == [] and (shown[ak]["body"]["answer"], shown[ak]["body"]["note"]) == ("测试", "先在测试环境试"),
@@ -189,10 +189,10 @@ def answer_in_words(ctx, c, run, key):
     text is the answer (the server's `reply.free`), and its submit is on without an option."""
     def card(s):
         return next((x for x in (s.get("run") or {}).get("cards", []) if x["key"] == key), None)
-    shown = card(ctx.app.until(card, "应用的任务页列出 T3 的提问", f"open run:{run.id}"))
+    shown = card(ctx.app.until(card, "应用的任务页列出 T3 的提问", f"open {ctx.owner(run.id)}:{run.id}"))
     c(shown["kind"] == "question" and shown["missing"], f"应用：没选选项也没写字时，提问不能提交（{shown['missing']}）")
     shown = card(ctx.app.until(lambda s: card(s) and not card(s)["missing"], "应用：只写了回答，提问可以提交",
-                               f"card-note {key} gamma", f"open run:{run.id}"))
+                               f"card-note {key} gamma", f"open {ctx.owner(run.id)}:{run.id}"))
     c((shown["body"]["answer"], shown["body"]["note"]) == ("gamma", ""), "应用：不选选项时写的字就是回答，不是补充说明")
     ctx.app.do("page workbench", f"shot {run.id}-words")
     c(drawn(ctx.app.picture(f"{run.id}-words")), f"应用：只写了字的提问卡片画出来了（{run.id}-words.png）")

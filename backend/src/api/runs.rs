@@ -1,8 +1,9 @@
-//! Runs and chats: listing, creating, acting on and deleting them, their usage and files.
+//! Runs and Solos: listing, creating, acting on and deleting them, their usage; a chat's
+//! proposals.
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
-use crate::agent::record::RecordKind;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::{ActionReply, ActionRequest, NewChat, NewRun};
 use crate::app::App;
@@ -15,32 +16,68 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-#[derive(Deserialize)]
-pub(super) struct RunsQuery {
-    kind: Option<String>,
-    team: Option<String>,
-    /// `1`: only runs that may need the person (working, delivered, stopped part-way), however old.
+/// Where a list page starts and how long it is. (Each query names these fields itself: a
+/// flattened struct reads every value of a query as a string.)
+pub(super) struct Paging {
+    /// `1`: only what may need the person (working, delivered, stopped part-way), however old.
     attention: Option<u8>,
-    /// Only the runs this Loop dispatched.
-    r#loop: Option<String>,
     /// `next` of the previous page.
     cursor: Option<String>,
     limit: Option<usize>,
 }
 
-/// Runs of one kind, newest first, a page at a time: goals (the default), chats (`?kind=chat`) or
-/// Loop sessions (`?kind=loop`), of one team with `?team=`, dispatched by one Loop with `?loop=`. A page has `limit` runs (50 by default, at most 500) and
-/// `next`, the cursor of the page after it (`null` on the last page).
+#[derive(Deserialize)]
+pub(super) struct RunsQuery {
+    team: Option<String>,
+    /// Only the runs this Loop dispatched.
+    r#loop: Option<String>,
+    attention: Option<u8>,
+    cursor: Option<String>,
+    limit: Option<usize>,
+}
+
+/// Goal runs, newest first, a page at a time: of one team with `?team=`, dispatched by one Loop
+/// with `?loop=`. A page has `limit` runs (50 by default, at most 500) and `next`, the cursor of
+/// the page after it (`null` on the last page).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
 pub(super) async fn list(
     State(app): State<Arc<App>>,
     Params(q): Params<RunsQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let kind = match q.kind.as_deref() {
-        None => RecordKind::Goal,
-        Some(k) => RecordKind::parse(k).ok_or_else(|| ApiError::bad_request(format!("未知的类型：{k}")))?,
-    };
+    let paging = Paging { attention: q.attention, cursor: q.cursor, limit: q.limit };
+    listed(&app, RecordKind::Goal, q.team, q.r#loop, paging, lang)
+}
+
+#[derive(Deserialize)]
+pub(super) struct SolosQuery {
+    kind: SoloKind,
+    attention: Option<u8>,
+    cursor: Option<String>,
+    limit: Option<usize>,
+}
+
+/// Solos of one kind (`?kind=chat`, `loop` or `consolidation`), newest first, paged as the runs
+/// are.
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
+pub(super) async fn list_solos(
+    State(app): State<Arc<App>>,
+    Params(q): Params<SolosQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    let paging = Paging { attention: q.attention, cursor: q.cursor, limit: q.limit };
+    listed(&app, RecordKind::Solo(q.kind), None, None, paging, lang)
+}
+
+/// One page of the records of `kind`, as the lists show them.
+fn listed(
+    app: &App,
+    kind: RecordKind,
+    team: Option<String>,
+    loop_id: Option<String>,
+    q: Paging,
+    lang: crate::base::lang::Lang,
+) -> ApiResult {
     let before = match q.cursor.as_deref() {
         None => None,
         Some(c) => Some(
@@ -51,14 +88,7 @@ pub(super) async fn list(
     };
     use RunStatus::*;
     let statuses = (q.attention == Some(1)).then(|| vec![Starting, Running, Delivered, Interrupted, Failed]);
-    let page = db::RecordsPage {
-        kind,
-        team: q.team,
-        statuses,
-        loop_id: q.r#loop,
-        before,
-        limit: q.limit.unwrap_or(50).clamp(1, 500),
-    };
+    let page = db::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
     let (runs, more) = app.db.records_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
     reply(json!({ "runs": app.listed(runs, lang)?, "next": next }))

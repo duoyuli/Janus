@@ -96,7 +96,7 @@ struct MainView: View {
             if let team = store.team(id) { HomeView(store: store, team: team).id(id) }
             else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, team: past) }
             else { NoTeamView(store: store) }
-        case .run:
+        case .run, .solo:
             if let run = store.run { RunView(run: run) }
         case .newTeam:
             NoTeamView(store: store)
@@ -198,7 +198,7 @@ struct Sidebar: View {
             SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting, trailing: project,
                         help: "\(member["name"].str)\(place) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
                         accessibility: L.text("和 \(member["name"].str) 的对话\(place)，\(label)"),
-                        action: { store.open(.run(c["id"].str)) }) {
+                        action: { store.open(.solo(c["id"].str)) }) {
                 if c["snapshot"]["chat"]["with"].str == "agent" {
                     AgentMark(selected: shown(c["id"].str))
                 } else {
@@ -460,8 +460,8 @@ struct TeamRow: View {
         guard current else { return false }
         switch store.screen {
         case .home(let id): return id == team.id
-        case .run(let id):
-            return store.runs(of: team).contains { $0["id"].str == id } || store.loops(of: team.id).contains { $0["solo"].str == id }
+        case .run(let id): return store.runs(of: team).contains { $0["id"].str == id }
+        case .solo(let id): return store.loops(of: team.id).contains { $0["solo"].str == id }
         default: return false
         }
     }

@@ -405,7 +405,7 @@ class Fake:
         for line in self.calls().splitlines():
             if line.startswith("mcp "):
                 for s in json.loads(line[4:]):
-                    if s.get("name") == "janus" and f"/mcp/{run}/" in s.get("url", ""):
+                    if s.get("name") == "janus" and re.search(rf"/mcp/(run|solo)/{re.escape(run)}/", s.get("url", "")):
                         out.append(s["url"])
         return out
 
@@ -484,6 +484,24 @@ class Ctx:
 
     def api(self, method, path, body=None, **kw):
         return http(self.addr, method, path, body, **kw)
+
+    def owner(self, id_):
+        """Whose record `id_` is, `run` or `solo`, as the service answers for it: a goal run is
+        found under `/api/runs/`, a Solo (a chat, a Loop's session, a consolidation) only under
+        `/api/solos/`."""
+        owners = self.__dict__.setdefault("owners", {})
+        if id_ not in owners:
+            if self.api_error("GET", f"/api/runs/{id_}?events=0")[0] == 200:
+                owners[id_] = "run"
+            elif self.api_error("GET", f"/api/solos/{id_}?events=0")[0] == 200:
+                owners[id_] = "solo"
+            else:
+                return "run"
+        return owners[id_]
+
+    def at(self, id_):
+        """Where record `id_` is read and acted on: `/api/runs/{id}` or `/api/solos/{id}`."""
+        return f"/api/{'solos' if self.owner(id_) == 'solo' else 'runs'}/{id_}"
 
     def api_error(self, method, path, body=None, **kw):
         """The HTTP status of a request that must fail."""
@@ -566,7 +584,7 @@ class RunH:
         self.ctx, self.id, self.fake = ctx, id_, fake
 
     def detail(self):
-        return self.ctx.api("GET", f"/api/runs/{self.id}")
+        return self.ctx.api("GET", self.ctx.at(self.id))
 
     def workdir(self):
         """Where the run works: its own worktree on a git repository, otherwise the directory."""
@@ -589,10 +607,10 @@ class RunH:
         return wait(lambda: self.status() == status, f"{self.id} 进入 {status}（现在是 {self.status()}）", timeout)
 
     def act(self, type_, **fields):
-        return self.ctx.api("POST", f"/api/runs/{self.id}/actions", dict({"type": type_}, **fields))
+        return self.ctx.api("POST", f"{self.ctx.at(self.id)}/actions", dict({"type": type_}, **fields))
 
     def act_error(self, type_, **fields):
-        return self.ctx.api_error("POST", f"/api/runs/{self.id}/actions", dict({"type": type_}, **fields))
+        return self.ctx.api_error("POST", f"{self.ctx.at(self.id)}/actions", dict({"type": type_}, **fields))
 
     def lead(self, timeout=60):
         """The lead's board endpoint (a new one after every restart of its session)."""

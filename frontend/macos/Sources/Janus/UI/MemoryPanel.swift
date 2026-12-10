@@ -35,7 +35,7 @@ struct MemoryPanel: View {
                 ])
                 Spacer()
                 if let running = c["running"].string {
-                    Button { leave(); store.open(.run(running)) } label: { Pill(L.text("整理中"), .blue) }.buttonStyle(.plain).help(L.text("打开这次整理"))
+                    Button { leave(); store.open(.solo(running)) } label: { Pill(L.text("整理中"), .blue) }.buttonStyle(.plain).help(L.text("打开这次整理"))
                 } else if !memories.isEmpty {
                     IconButton(symbol: "arrow.triangle.2.circlepath", label: L.text("现在整理"),
                                help: L.text("现在整理：由负责人合并重复的、改正过时的、删掉没用的记忆")) { Task { await store.consolidate(id) } }
@@ -79,8 +79,8 @@ struct MemoryPanel: View {
                             .help(L.text("整理删掉的记忆，30 天内可以恢复"))
                     }
                     Spacer()
-                    if c["running"].string == nil, let last = c["last"]["run"].string {
-                        Button(L.text("上次整理：\(L.dateTime(c["last"]["at"].double ?? 0))")) { leave(); store.open(.run(last)) }.buttonStyle(.link)
+                    if c["running"].string == nil, let last = c["last"]["solo"].string {
+                        Button(L.text("上次整理：\(L.dateTime(c["last"]["at"].double ?? 0))")) { leave(); store.open(.solo(last)) }.buttonStyle(.link)
                     }
                 }
                 .font(.caption)

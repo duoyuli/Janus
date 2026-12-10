@@ -69,7 +69,7 @@ struct RunView: View {
             }
         }
         // Links to local Markdown files in agent prose open in Janus.
-        .environment(\.openURL, OpenURLAction { DocLinks.handle($0, source: .run(run.api, run: run.id)) })
+        .environment(\.openURL, OpenURLAction { DocLinks.handle($0, source: .run(run.api, base: run.base)) })
         .onExitCommand {
             // Esc leaves replay first, then a subtask or member page.
             if run.isChat { return }
@@ -171,7 +171,7 @@ extension RunModel {
         guard p.runModal() == .OK, let url = p.url else { return }
         Task {
             do {
-                let text = try await api.text("/api/runs/\(id)/export")
+                let text = try await api.text("\(base)/export")
                 try text.write(to: url, atomically: true, encoding: .utf8)
                 store.show(L.text("已导出 \(url.lastPathComponent)"))
             } catch { store.fail(error) }

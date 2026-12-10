@@ -80,7 +80,7 @@ import Testing
     // A run that just started: one created event, so its duration is under a second.
     var fresh: [Event] = []
     fresh.append(Event(["seq": 1, "ts": 1_000_000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "刚创建的目标"]]))
-    let freshRun = RunModel(id: "fresh", store: testStore)
+    let freshRun = RunModel(id: "fresh", owner: .run, store: testStore)
     freshRun.replay = fresh.count
     let freshState = RunState(["run": ["status": "running", "goal": "刚创建的目标", "start": 1_000_000, "now": 1_000_000]], events: fresh)
     try render("workbench-header-fresh-light", dark: false, width: 1100, WorkbenchHeader(run: freshRun, st: freshState))
@@ -138,7 +138,7 @@ import Testing
         "acceptance": [accept1, accept2],
     ]
     add("run.delivered", actor: "lead", ts: 1_200_000, data: deliveredData)
-    let run = RunModel(id: "delivery", store: testStore)
+    let run = RunModel(id: "delivery", owner: .run, store: testStore)
     run.replay = events.count
     // The view the server serves for these events: the delivery awaits review, with what to look at.
     let st = RunState([

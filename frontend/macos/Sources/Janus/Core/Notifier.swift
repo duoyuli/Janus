@@ -7,12 +7,15 @@ struct InboxAlert: Equatable {
     /// Stable while it stands; it leaves `alerts` once handled on any client.
     let key: String
     let run: String
+    /// Whose it is: where a click opens it.
+    let owner: Owner
     let title: String
     let body: String
 
     init(_ j: JSON) {
         key = j["key"].str
         run = j["run"].str
+        owner = Owner(j["owner"].str)
         title = j["title"].str
         body = j["body"].str
     }
@@ -27,8 +30,8 @@ struct InboxAlert: Equatable {
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifier()
 
-    /// Opens a run in the main window; set by the menu bar item, which can open windows.
-    var onOpen: ((String) -> Void)?
+    /// Opens a run or a Solo in the main window; set by the menu bar item, which can open windows.
+    var onOpen: ((Screen) -> Void)?
     /// The run the main window shows; set by the menu bar item.
     var shown: (() -> String?)?
     /// Keys seen so far; nil until the first look, which only takes note.
@@ -65,7 +68,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             c.title = a.title
             c.body = a.body
             c.sound = .default
-            c.userInfo = ["run": a.run]
+            c.userInfo = ["run": a.run, "owner": a.owner.rawValue]
             return UNNotificationRequest(identifier: a.key, content: c, trigger: nil)
         }
         Task {
@@ -100,7 +103,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let run = response.notification.request.content.userInfo["run"] as? String else { return }
-        await MainActor.run { onOpen?(run) }
+        let info = response.notification.request.content.userInfo
+        guard let run = info["run"] as? String else { return }
+        let owner = Owner(info["owner"] as? String ?? "")
+        await MainActor.run { onOpen?(.record(run, owner)) }
     }
 }

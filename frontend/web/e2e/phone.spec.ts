@@ -103,7 +103,7 @@ test("a run page shows the service's view, approves, fills a form and talks to t
 
 test("the runs tab lists the newest goals as the service names them", async ({ page, request }, info) => {
   await page.goto("/runs");
-  const runs = (await service(request, "/api/runs?kind=goal&limit=30&lang=zh")).runs;
+  const runs = (await service(request, "/api/runs?limit=30&lang=zh")).runs;
   await expect.poll(async () => (await drawn(page)).pages.runs?.map((r: any) => r.id)).toEqual(runs.map((r: any) => r.id));
   // Each row says what the service says: its state, or what waits in it while something does, and
   // its team by the name the service gives.

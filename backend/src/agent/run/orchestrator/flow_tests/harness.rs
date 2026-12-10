@@ -259,18 +259,18 @@ pub(super) fn subtask_event(evs: &[Event], kind: &str, subtask: &str) -> bool {
     evs.iter().any(|e| e.kind == kind && e.subtask.as_deref() == Some(subtask))
 }
 
-/// The run, token and seat in a session's MCP URL (`…/mcp/<run>/<token>/lead[/tools]` or
-/// `…/mcp/<run>/<token>/subtask/<id>[/tools]`): the credential a real client holds.
-pub(super) fn mcp_credential(url: &str) -> Option<(String, String, SessionKey)> {
+/// The owner, id, token and seat in a session's MCP URL (`…/mcp/<owner>/<id>/<token>/lead[/tools]`
+/// or `…/mcp/run/<run>/<token>/subtask/<id>[/tools]`): the credential a real client holds.
+pub(super) fn mcp_credential(url: &str) -> Option<(LogOwner, String, String, SessionKey)> {
     let rest = url.split("/mcp/").nth(1)?;
     let rest = rest.strip_suffix("/tools").unwrap_or(rest);
-    let mut parts = rest.splitn(3, '/');
-    let (run, token, seat) = (parts.next()?, parts.next()?, parts.next()?);
+    let mut parts = rest.splitn(4, '/');
+    let (owner, run, token, seat) = (LogOwner::parse(parts.next()?)?, parts.next()?, parts.next()?, parts.next()?);
     let seat = match seat {
         "lead" => SessionKey::Lead,
         subtask => SessionKey::Subtask(subtask.strip_prefix("subtask/")?.to_string()),
     };
-    Some((run.to_string(), token.to_string(), seat))
+    Some((owner, run.to_string(), token.to_string(), seat))
 }
 
 /// Call a board tool from the session in `seat`.
@@ -282,7 +282,8 @@ pub(super) async fn tool_as(app: &Arc<App>, run: &str, seat: &SessionKey, name: 
     let token = session_token(&secret(), seat);
     let req =
         json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
-    let r = app.mcp(run, &token, seat, req).await.unwrap().unwrap();
+    let owner = r.owner();
+    let r = app.mcp(owner, run, &token, seat, req).await.unwrap().unwrap();
     (r["result"]["content"][0]["text"].as_str().unwrap_or("").to_string(), r["result"]["isError"] == true)
 }
 
@@ -301,7 +302,7 @@ pub(super) async fn client_mcp_cred(h: &Harness, expected_who: &str) -> (String,
             let Some(rest) = line.strip_prefix("mcp ") else { continue };
             let Ok(servers) = serde_json::from_str::<Vec<Value>>(rest) else { continue };
             for s in servers.iter().filter(|s| s["name"] == "janus") {
-                let Some((_, token, seat)) = mcp_credential(s["url"].as_str().unwrap_or_default()) else { continue };
+                let Some((_, _, token, seat)) = mcp_credential(s["url"].as_str().unwrap_or_default()) else { continue };
                 if seat.who() == expected_who {
                     return (token, seat);
                 }
@@ -326,6 +327,6 @@ pub(super) async fn call_with_cred(
         "method": "tools/call",
         "params": { "name": name, "arguments": args }
     });
-    let r = app.mcp(run, token, seat, req).await?.unwrap();
+    let r = app.mcp(LogOwner::Run, run, token, seat, req).await?.unwrap();
     Ok((r["result"]["content"][0]["text"].as_str().unwrap_or("").to_string(), r["result"]["isError"] == true))
 }

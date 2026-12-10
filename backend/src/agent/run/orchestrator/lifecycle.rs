@@ -677,7 +677,7 @@ impl App {
         }
         self.db.delete_record(run_id, row.kind.owner())?;
         // Other clients drop it from their lists (and the runs queued behind it move up).
-        self.run_changed(run_id, row.status);
+        self.status_told(&row, row.status);
         Ok(())
     }
 }

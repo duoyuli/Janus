@@ -41,7 +41,7 @@ def sessions(ctx, c):
     c(gaps, f"subtask.succeeded 记下 traceGaps：{gaps}")
     # Where T1 worked: the setting's line is labelled in the reader's language and has the path alone.
     for lang, label in (("zh", "工作目录"), ("en", "Working Directory")):
-        env = ctx.api("GET", f"/api/runs/{run.id}/view?session=subtask:T1&lang={lang}")["page"]["subtasks"]["T1"]["env"]
+        env = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T1&lang={lang}")["page"]["subtasks"]["T1"]["env"]
         c(env[-1] == {"label": label, "value": run.workdir()}, f"子任务页的设置按 {lang} 写工作目录一行，值只是路径：{env[-1]}")
     lead.call("cancel", {"subtasks": ["T4"], "reason": "按拆分重新安排"})
     run.wait_event("subtask.skipped_by_decision", subtask="T4")
@@ -49,7 +49,7 @@ def sessions(ctx, c):
     run.finish("会话都看过了")
 
     # `@path` references a working-directory file; the run's file search finds it.
-    files = [r["label"] for r in ctx.api("GET", f"/api/runs/{run.id}/suggest?key=member:lead&draft=%40READ")["rows"]]
+    files = [r["label"] for r in ctx.api("GET", f"{ctx.at(run.id)}/suggest?key=member:lead&draft=%40READ")["rows"]]
     c(files and files[0] == "@README.md", f"输入框的 @ 菜单能搜到工作目录里的文件：{files}")
     run.act("message", member="lead", text="看看 @README.md 和 @missing.md")
     t.fake.wait_call("links README.md")
@@ -81,7 +81,7 @@ def conversation_in_turns(ctx, c, run):
 
     # T1's session as the person reads it: opened in the middle of the workbench (the view is
     # read for the session on screen only).
-    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open run:{run.id}", "page workbench", "session-tab T1", "density summary", "draft subtask:T1 /")
+    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "session-tab T1", "density summary", "draft subtask:T1 /")
     rows = conv(st)["rows"]
     kinds = [r["kind"] for r in rows]
     c(kinds[0] == "section" and "collaboration" in rows[0]["injected"],
@@ -101,7 +101,7 @@ def conversation_in_turns(ctx, c, run):
     # The view brings the calls of a folded turn's groups only once they are opened: the turn's
     # groups show their lines, a group opened shows every call the server has in it.
     if replied:
-        served = ctx.api("GET", f"/api/runs/{run.id}/view?session=subtask:T1&events=1")
+        served = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T1&events=1")
         st = ctx.app.until(lambda s: any(r["kind"] == "activity" for r in conv(s)["rows"]), "点开收起的一轮", f"fold row:{head['id']} open")
         group = next(r for r in conv(st)["rows"] if r["kind"] == "activity")
         want = len(next(r for r in served["sessions"]["subtask:T1"]["rows"] if r.get("id") == group["id"])["events"])
@@ -135,11 +135,11 @@ def conversation_in_turns(ctx, c, run):
     # A draft starting with `/` that names no command cannot go; the server says why.
     st = ctx.app.until(lambda s: conv(s).get("blocked"), "不是命令的 / 开头草稿", "draft subtask:T1 /nosuch 看看")
     c(conv(st)["blocked"] == "没有这个命令，想发普通消息就在 / 前加空格", f"输入框下说明没有这个命令：{conv(st)['blocked']}")
-    path = ctx.api("GET", f"/api/runs/{run.id}/suggest?key=subtask:T1&draft=%2FUsers%2Fme%2Fa.txt%20%E7%9C%8B")
+    path = ctx.api("GET", f"{ctx.at(run.id)}/suggest?key=subtask:T1&draft=%2FUsers%2Fme%2Fa.txt%20%E7%9C%8B")
     c(path["blocked"] is None, f"以 /Users/ 开头的路径不当成命令：{path}")
     # The context meter gives the share and the window it is of (issue #11): as the server words it,
     # from the agent's last snapshot (52,000 of 200,000).
-    usage = ctx.api("GET", f"/api/runs/{run.id}/view?session=subtask:T1")["sessions"]["subtask:T1"]["usage"]
+    usage = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T1")["sessions"]["subtask:T1"]["usage"]
     c(usage["meter"] == "26% · 52K / 200K" and conv(st)["meter"] == usage["meter"],
       f"输入框下的上下文用量写出比例、已用和上限，和服务端一致：{conv(st)['meter']}")
     c(usage["tone"] == "gray" and conv(st)["meterTone"] == usage["tone"],

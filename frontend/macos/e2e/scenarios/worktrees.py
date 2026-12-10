@@ -116,7 +116,7 @@ def worktrees(ctx, c):
     # Where the code came from and where it goes, as the server words it, beside the run's lists;
     # then the person sends the result to the run's own new branch instead.
     def place(run):
-        g = ctx.api("GET", f"/api/runs/{run.id}/view")["page"]["git"]
+        g = ctx.api("GET", f"{ctx.at(run.id)}/view")["page"]["git"]
         return {"from": g["from"], "to": g["to"], "targets": [{"label": t["label"], "chosen": t["chosen"]} for t in g["targets"]]}
     served = place(won)
     c(served["from"].startswith(f"从分支 {branch} 的 {start[:8]} 切出") and served["to"].startswith(f"结果已合并到 {branch}")

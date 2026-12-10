@@ -65,7 +65,7 @@ let serverLedger: JSON = [
         Event(["seq": 1, "ts": 1_000_000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "g"]]),
         Event(["seq": 2, "ts": 1_001_000, "type": "member.status", "actor": "lead", "text": "", "data": ["status": "thinking", "session": "lead-1"]]),
     ]
-    let run = RunModel(id: "usage-display", store: testStore)
+    let run = RunModel(id: "usage-display", owner: .run, store: testStore)
     run.load = .loaded(live: true)
     run.replay = events.count
     run.usage = UsageLedger.server(serverLedger)

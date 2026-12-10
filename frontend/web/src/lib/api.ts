@@ -45,7 +45,16 @@ export function randomId(): string {
   return [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** Do something to a run (`POST /api/runs/{id}/actions`): answer, approve, fill in, message, interrupt. */
-export function act(run: string, body: Json): Promise<Json> {
-  return post(`/api/runs/${encodeURIComponent(run)}/actions`, { ...body, commandId: randomId() });
+/** Whose a record is (`owner` in the service's answers): a goal run's or a Solo's (a chat, a Loop). */
+export type Owner = "run" | "solo";
+
+/** Where record `id` is read and acted on: `/api/runs/{id}` or `/api/solos/{id}`. */
+export function record(owner: Owner, id: string): string {
+  return `/api/${owner === "solo" ? "solos" : "runs"}/${encodeURIComponent(id)}`;
+}
+
+/** Do something to a run or a Solo (`POST /api/runs/{id}/actions`, `/api/solos/{id}/actions`; `at`
+ * is the record's path, `record`): answer, approve, fill in, message, interrupt. */
+export function act(at: string, body: Json): Promise<Json> {
+  return post(`${at}/actions`, { ...body, commandId: randomId() });
 }

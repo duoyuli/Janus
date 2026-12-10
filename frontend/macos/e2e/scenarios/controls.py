@@ -58,7 +58,7 @@ def controls(ctx, c):
     code, _ = run.act_error("extendBudget", minutes=30)
     c(code == 400 and run.status() == "running", "任务没有时间和费用上限：不能追加预算，任务照常执行")
 
-    code, _ = ctx.api_error("DELETE", f"/api/runs/{run.id}")
+    code, _ = ctx.api_error("DELETE", ctx.at(run.id))
     c(code == 409, "进行中的 Run 不能删除（409）")
     if ctx.app:
         ctx.ui(c, run.id, lambda r, s: r["status"] == "running" and next(x for x in r["subtasks"] if x["id"] == "T2")["status"] == "running",
@@ -66,14 +66,14 @@ def controls(ctx, c):
     run.act("cancel")
     run.wait_status("cancelled")
     c(True, "取消 Run，终止所有会话")
-    ledger = ctx.api("GET", f"/api/runs/{run.id}/usage")
+    ledger = ctx.api("GET", f"{ctx.at(run.id)}/usage")
     t2 = [a for a in ledger["attempts"] if a.get("subtask") == "T2"]
     c(t2 and t2[-1]["state"] == "cancelled", f"用量账本把进行中的 T2 尝试记为已取消：{[a['state'] for a in t2]}")
     code, _ = run.act_error("cancel")
     c(code in (400, 409), "已取消的 Run 不能再取消")
     ctx.ui(c, run.id, lambda r, s: r["status"] == "cancelled", "Run 显示已停止", pages=("workbench",))
-    ctx.api("DELETE", f"/api/runs/{run.id}")
-    code, _ = ctx.api_error("GET", f"/api/runs/{run.id}")
+    ctx.api("DELETE", ctx.at(run.id))
+    code, _ = ctx.api_error("GET", ctx.at(run.id))
     c(code == 404, "删除后 Run 不存在（404）")
     c(run.id not in [r["id"] for r in ctx.api("GET", "/api/runs")["runs"]], "删除后不在 Run 列表中")
     # Uncommitted changes of a deleted worktree are kept on purpose, as `data/deleted-runs/<run>.patch`.
@@ -92,7 +92,7 @@ def controls(ctx, c):
     code, _ = held.act_error("pause")
     c(code == 400, "已暂停的 Run 不能再暂停（400）")
     held.finish("暂停中完成")
-    view = ctx.api("GET", f"/api/runs/{held.id}/view")
+    view = ctx.api("GET", f"{ctx.at(held.id)}/view")
     ok = {k: v["ok"] for k, v in view["actions"].items()}
     c(view["capsule"]["text"] in ("已交付 · 等你验收", "Delivered · Awaiting acceptance") and not view["run"]["paused"]
       and not ok["pause"] and not ok["resume"] and ok["accept"],
