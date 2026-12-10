@@ -11,28 +11,58 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 <a id="glossary"></a>
 ## 核心术语
 
-| 术语 | 含义 | 代码中的名字 |
-| --- | --- | --- |
-| Agent | 一个可启动的编码 Agent，带独立配置目录和凭据 | `agent`（`configs.kind`）、`RuntimeSpec` |
-| 基础运行时 | Agent 的底层类型：`codex`、`claude` 或 `pi`（Pi 只做协作者和对话） | Agent 的 `base` 字段、`Runtime` |
-| 数字员工 | 绑定一个 Agent，指定名字、职责、模型、推理强度、会话控制项和指令；资源库的 Skill 和 MCP 给所有数字员工，不按数字员工选择 | `employee`、`Employee`（`configs.kind` 为 `employee`，接口 `/api/employees`、`/api/setup/employees`，命令行 `janus employee`，Janus home 的 `data/employees/`） |
-| 会话控制项 | Agent 在 ACP 会话中声明的可选项，例如 Codex 的沙箱预设、Claude Code 的权限模式 | `controls`、数字员工的 `session` |
-| 权限模式 | 会话控制项中决定 Agent 能做什么的那些，数字员工编辑器的「权限」只显示它们 | `permission: true` 的控制项 |
-| 团队 | 一个本机目录加一组数字员工，其中一名是负责人 | `team`、`Team` |
-| 共享资料 | 团队里用户写给每个任务的背景，创建 Run 时写进快照 | `Team.shared_context`（存储和接口里的键是 `sharedContext`） |
-| 分身 | 一名协作者在一个团队里能同时开的会话数 | 团队成员的 `clones` |
-| Run | `runs` 表中的一条记录，按类型（`kind`）分四种：在团队中提交的一个目标（`goal`），从创建到验收的全过程，应用界面中叫「任务」；和一个 Agent 或一名数字员工的[对话](domains/20261120-chats.md)（`chat`），没有团队和验收；[团队值班](domains/20261121-loops.md)的会话（`loop`）；[团队记忆](domains/20261123-team_memory.md)的整理（`consolidation`，路由和事件也这样叫：`/api/memories/consolidations`、`memory.consolidated`）。各类型的差异集中在 `RunKind` | `Run`、`runs` 表、`RunKind` |
-| 项目 | [对话](domains/20261120-chats.md)选的用户自己的文件夹：对话直接在里面改，不建副本，删除对话不影响它；不选时对话在自己的目录里 | `project`（`NewChat.project`、`/api/chats/projects`、快照的 `chat.dir` 为 `project`，即 `ChatDir::Project`） |
-| 成员 | Run 创建时数字员工的快照；负责人的 id 固定为 `lead` | `Member`、`Run.members`、快照里的 `runs.config["members"]` |
-| 说明 | Janus 在会话开始时注入的协作机制（团队名单、看板、工作目录），和数字员工自己的「指令」分开 | `*_collaboration` 函数（`goal_collaboration`、`subtask_collaboration`、`loop_collaboration` …）；指令是 `standing_instructions` |
-| 负责人 | 用 `/goal` 推进目标的 Agent（Claude Code 或 Codex） | 成员的 `lead` |
-| 协作者 | 负责人以外的成员 | |
-| 编排 | 负责人提交的一组子任务 | `orchestrate` 工具、`orchestration.*` 事件 |
-| 共享看板 | 负责人和协作者交换任务、进展、阻塞、提问的通道，底层是事件日志 | `board_*` 函数 |
-| 子任务 / 尝试 | 子任务是看板上的一项工作，「任务」留给 Run；每次执行是一次尝试，对应一个新的 ACP 会话 | `subtask`（`SubtaskDef`、`subtask.*` 事件、各表的 `subtask` 列）、`attempts` 表 |
-| 输出 | 尝试结束时保存的回复和 diff | `outputs` 表 |
-| Artifact | Agent 用 `publish_artifact` 交给用户看的 HTML 页面，每次发布一个不可变的版本 | `artifact.published`、`RunDirs::artifacts` |
-| 管家 | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[管家](domains/20261202-steward.md) | `steward` |
+这张表是 Janus 领域名字的唯一来源：新的代码、存储、路由、文档和界面文字都用这里的名字，界面上叫什么，代码和存储里就叫什么。一个概念只有一个名字；要改名时先改这张表，再全仓库跟着改。
+
+| 中文界面 | 英文界面 | 代码、存储、路由 | 含义 |
+| --- | --- | --- | --- |
+| Agent | Agent | `agent`、`Agent`（`configs.kind` 为 `agent`），接口 `/api/agents`，命令行 `janus agent`，Janus home 的 `data/agents/<id>/`；数字员工和成员的 `agent` 字段指向它 | 一个可启动的编码 Agent，带独立配置目录和凭据 |
+| — | — | Agent 的 `base` 字段、`Runtime` | 基础运行时：Agent 的底层类型 `codex`、`claude` 或 `pi`（Pi 只做协作者和对话） |
+| 运行组件 | Runtime | ACP 适配器：`adapters.rs`、接口 `/api/adapters`、Janus home 的 `cache/adapters/` | Agent 启动用的组件及其版本；界面不说「适配器」 |
+| 数字员工 | Digital Employee | `employee`、`Employee`（`configs.kind` 为 `employee`），接口 `/api/employees`、`/api/employee-groups`、`/api/setup/employees`，命令行 `janus employee`，Janus home 的 `data/employees/` | 绑定一个 Agent，指定名字、职责、模型、推理强度、会话控制项和指令；资源库的 Skill 和 MCP 给所有数字员工，不按数字员工选择 |
+| 指令 | Instructions | 数字员工的 `prompt`，成员的 `employee_prompt`，注入时由 `standing_instructions` 拼出 | 数字员工自己的做事方法 |
+| 会话控制项 | — | `controls`、数字员工的 `session` | Agent 在 ACP 会话中声明的可选项，例如 Codex 的沙箱预设、Claude Code 的权限模式 |
+| 权限 | Permissions | `permission: true` 的控制项 | 会话控制项中决定 Agent 能做什么的那些，数字员工编辑器的「权限」只显示它们 |
+| 团队 | Team | `team`、`Team`、`TeamMember`（`configs.kind` 为 `team`），接口 `/api/teams`，Run 快照的 `runs.config["team"]` | 一个本机目录加一组数字员工，其中一名是负责人 |
+| 共享资料 | Shared Context | `Team.shared_context`（存储和接口里的键是 `sharedContext`），接口 `/api/teams/{id}/shared-context/draft` | 团队里用户写给每个任务的背景，创建 Run 时写进快照 |
+| 分身 | Clones | 团队成员的 `clones`（`TeamMember.clones`，上限 `MAX_CLONES`） | 一名协作者在一个团队里能同时开的会话数 |
+| 任务 | Run | `run`、`Run`、`runs` 表、`RunKind`，接口 `/api/runs`，Web 地址 `/runs` | `runs` 表中的一条记录，按类型（`kind`）分四种：在团队中提交的一个目标（`goal`），从创建到验收的全过程，界面上的「任务」就是它；[对话](domains/20261120-chats.md)（`chat`）；[团队值班](domains/20261121-loops.md)的会话（`loop`）；[团队记忆](domains/20261123-team_memory.md)的整理（`consolidation`）。各类型的差异集中在 `RunKind` |
+| 对话 | Chat | `RunKind::Chat`，接口 `/api/chats`，快照的 `chat`（`{with, dir}`） | 和一个 Agent 或一名数字员工的一对一对话，没有团队和验收 |
+| 项目 | Project | `project`（`NewChat.project`、`/api/chats/projects`、快照的 `chat.dir` 为 `project`，即 `ChatDir::Project`） | 对话选的用户自己的文件夹：对话直接在里面改，不建副本，删除对话不影响它；不选时对话在自己的目录里 |
+| 值班 | Loop | `RunKind::Loop`、`LoopDef`（`configs.kind` 为 `loop`），接口 `/api/loops` | 团队里按时间表开工的负责人会话 |
+| 团队记忆 | Team Memory | `memories` 表、`Memory`，接口 `/api/memories` | 负责人和协作者写下、之后的 Run 读到的笔记 |
+| 整理 | Consolidate | `consolidation`（`RunKind::Consolidation`、`/api/memories/consolidations`、`memory.consolidated`，Janus home 的 `consolidations/` 目录） | 负责人合并、改正、删掉团队记忆的一次 Run |
+| 成员 | — | `member`、`Member`、`Run.members`、快照里的 `runs.config["members"]`、`member.status` 事件、`attempts.member` 列 | Run 创建时数字员工的快照；负责人的 id 固定为 `lead` |
+| 负责人 | Lead | 成员的 `lead` | 用 `/goal` 推进目标的 Agent（Claude Code 或 Codex） |
+| 协作者 | Collaborator | 负责人以外的成员 | 做子任务的成员 |
+| 说明 | — | `*_collaboration` 函数（`goal_collaboration`、`subtask_collaboration`、`loop_collaboration` …）、`SystemPart::Collaboration` | Janus 在会话开始时注入的协作机制（团队名单、看板、工作目录） |
+| 编排 | — | `orchestrate` 工具、`orchestration.*` 事件 | 负责人提交的一组子任务 |
+| 看板 | Board | `board_*` 函数、看板 MCP 工具，底层是事件日志 | 负责人和协作者交换子任务、进展、阻塞、提问的通道 |
+| 子任务 | Subtask | `subtask`（`SubtaskDef`、`subtask.*` 事件、各表的 `subtask` 列） | 看板上的一项工作 |
+| 尝试 | Attempts | `attempts` 表、`attempt.*` 事件 | 子任务的一次执行，对应一个新的 ACP 会话 |
+| 工作目录 | Working Directory | `workdir`（`attempts.workdir` 列） | Run 或尝试实际修改文件的目录，见 [Run 的工作目录](domains/20261206-run_workdir.md) |
+| 输出 | Output | `outputs` 表 | 尝试结束时保存的回复和 diff |
+| 交付物 | Delivery | `run.delivered` 事件 | 负责人最后交给用户的结果 |
+| Artifact | Artifact | `publish_artifact` 工具、`artifact.published` 事件、`RunDirs::artifacts` | Agent 交给用户看的 HTML 页面，每次发布一个不可变的版本 |
+| 排队 | Queued | 派发队列：`max_running_runs`，状态 `queued`，`orchestrator/queue.rs` | 目标 Run 等派发队列的槽位（同时在做的目标数） |
+| 等空位 | Waiting for a Seat | 座位：`max_agent_sessions`，`member.status` 的 `waiting_for_seat` | 会话等 Agent 进程的座位 |
+| 管家 | Steward | `steward`，接口 `/api/steward/*` | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[管家](domains/20261202-steward.md) |
+| 简报 | Briefs | 管家的 `brief`（`steward/briefs.rs`、`/api/steward/brief`、`/api/steward/briefs`） | 管家每天写给用户的简报 |
+| 系统通知 | — | 管家信息源的 `notifications`（`steward_notification_cursors` 表） | 管家的一种信息源：从 macOS 通知中心读到的通知，见[系统通知](domains/20261206-steward_sources.md#notifications) |
+
+<a id="homonyms"></a>
+### 容易混的名字
+
+下面这些名字字面相近，指的是不同的东西，写的时候按左边的意思选词：
+
+- **任务 / 子任务**：「任务」只指 Run（英文 Run，代码 `run`）；看板上的一项工作是「子任务」（Subtask，`subtask`）。代码里还有别人的 task：Swift 的 `Task` 和 `.task`、tokio 的 task、MCP 的 task 方式调用，它们不是 Janus 的概念。
+- **说明 / 指令 / 简报 / 共享资料**：说明是 Janus 注入的协作机制（`*_collaboration`）；指令是数字员工自己的做事方法（`Employee.prompt`）；简报是管家写给用户的（`brief`）；共享资料是用户写给团队每个任务的背景（`sharedContext`）。Agent 级的「自定义提示词」（`Agent.prompt`）又是另一样。
+- **工作目录 / 团队**：工作目录（`workdir`）是 Run 或尝试实际修改文件的目录；团队（`team`）是一个本机目录加一组数字员工，团队的目录是 `Team.path`。
+- **槽位 / 座位 / 分身**：槽位是派发队列同时在做的目标数（`max_running_runs`）；座位是同时开着的 Agent 进程数（`max_agent_sessions`）；分身是一名协作者在一个团队里能同时开的会话数（`clones`）。代码里不把分身叫 slot。
+- **Agent / 成员 / 运行组件**：Agent 是用户配置的编码 Agent（`agent`）；成员是 Run 里数字员工的快照（`member`），成员的 `agent` 字段指向它用的 Agent；运行组件是启动 Agent 用的 ACP 适配器（adapter）。代码里的 `Connection` 只指数据库、网络和 ACP 连接。
+- **对话 / 会话**：对话是一种 Run（`chat`）；会话是和 Agent 的一次 ACP 连接（session），任何 Run 都有会话。
+- **整理（团队记忆）/ 整理（管家）**：团队记忆的整理是 `consolidation`；管家整理下载等文件夹是 `tidy`。
+- **输出 / 交付物 / Artifact**：输出是每次尝试留下的回复和 diff；交付物是负责人最后交给用户的；Artifact 是 Agent 发布给用户看的 HTML 页面。
+- **项目 / 团队目录**：项目是对话选的文件夹（`project`）；团队目录是团队的 `path`。
 
 ## 仓库结构
 
