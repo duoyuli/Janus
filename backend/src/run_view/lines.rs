@@ -1262,18 +1262,18 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
     let employees: Vec<ProposedLine> = list(&d["employees"])
         .iter()
         .enumerate()
-        .map(|(i, r)| ProposedLine {
+        .map(|(i, employee)| ProposedLine {
             n: (i + 1).to_string(),
-            name: text(&r["name"]),
-            desc: text(&r["desc"]),
-            group: text(&r["group"]),
-            color: text(&r["color"]),
-            display_init: crate::setup_view::initials(&text(&r["init"]), &text(&r["name"])),
-            lead: truthy(&r["lead"]),
-            change: r["changes"].is_string(),
+            name: text(&employee["name"]),
+            desc: text(&employee["desc"]),
+            group: text(&employee["group"]),
+            color: text(&employee["color"]),
+            display_init: crate::setup_view::initials(&text(&employee["init"]), &text(&employee["name"])),
+            lead: truthy(&employee["lead"]),
+            change: employee["changes"].is_string(),
         })
         .collect();
-    let m = employees.iter().filter(|r| r.change).count();
+    let m = employees.iter().filter(|employee| employee.change).count();
     let n = employees.len() - m;
     let saved = |people: &[(String, String)]| -> Vec<CreatedEmployee> {
         people.iter().map(|(id, name)| CreatedEmployee { id: id.clone(), name: name.clone() }).collect()
@@ -1284,7 +1284,9 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
         None if st.proposals.newest == e.seq => (ProposalState::Open, vec![], vec![]),
         None => (ProposalState::Replaced, vec![], vec![]),
     };
-    let names = |people: &[CreatedEmployee]| people.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(w.and());
+    let names = |people: &[CreatedEmployee]| {
+        people.iter().map(|employee| employee.name.as_str()).collect::<Vec<_>>().join(w.and())
+    };
     let status = match state {
         ProposalState::Open => String::new(),
         ProposalState::Created => {

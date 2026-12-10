@@ -263,7 +263,7 @@ final class AppStore {
     func land() {
         guard screen == nil else { return }
         if !inbox.open.isEmpty || attention.contains(where: { $0["active"].truthy }) { present(.inbox) }
-        else if let ws = currentTeam { present(.home(ws.id)) }
+        else if let team = currentTeam { present(.home(team.id)) }
         else { present(.newTeam) }
     }
 
@@ -404,8 +404,8 @@ final class AppStore {
             Notifier.shared.withdraw(run: id)
             // The sidebar follows: a run opened from the inbox, a notification or another
             // team's page shows its own team's runs around it.
-            if let ws = runs.first(where: { $0["id"].str == id })?["config"]["team"]["id"].string, !ws.isEmpty, ws != currentTeamId {
-                rememberTeam(ws)
+            if let teamId = runs.first(where: { $0["id"].str == id })?["config"]["team"]["id"].string, !teamId.isEmpty, teamId != currentTeamId {
+                rememberTeam(teamId)
             }
             if run?.id != id {
                 run?.close()
@@ -416,8 +416,8 @@ final class AppStore {
                 // Coming back to the open run: read it again rather than trust a stream that may have stopped.
                 Task { await m.read() }
             }
-        } else if case .home(let ws) = s {
-            rememberTeam(ws)
+        } else if case .home(let id) = s {
+            rememberTeam(id)
         }
         screen = s
     }
@@ -433,8 +433,8 @@ final class AppStore {
     func employee(_ id: String) -> Employee? { employees.first { $0.id == id } }
     func team(_ id: String) -> Team? { teams.first { $0.id == id } }
     var okAgents: [JSON] { agents.filter { $0["phase"].str == "ok" } }
-    /// The newest goals of team `ws`, by the team the server says each is one of.
-    func runs(of ws: Team) -> [JSON] { runs.filter { $0["team"].str == ws.id } }
+    /// The newest goals of team `team`, by the team the server says each is one of.
+    func runs(of team: Team) -> [JSON] { runs.filter { $0["team"].str == team.id } }
 
     /// What a first run needs, in order, and what of it is done (`take` goes where each is done).
     var onboarding: [SetupProgress] { setupSteps.compactMap(SetupProgress.init) }

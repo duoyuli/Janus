@@ -112,7 +112,7 @@ struct AgentRow: View {
                 Spacer()
                 if employees.isEmpty { Button(L.text("新建数字员工"), action: newEmployee).buttonStyle(.link) }
                 else {
-                    HStack(spacing: -4) { ForEach(employees.prefix(4), id: \.self) { r in Avatar(initials: r.initials, color: r.color, size: 20, employee: r.id) } }
+                    HStack(spacing: -4) { ForEach(employees.prefix(4), id: \.self) { employee in Avatar(initials: employee.initials, color: employee.color, size: 20, employee: employee.id) } }
                     Text(verbatim: L.text("\(employees.count) 个数字员工")).font(.caption).foregroundStyle(.secondary)
                 }
                 Dot(tone: tone, text: label).frame(width: 90, alignment: .leading).accessibilityElement(children: .combine)

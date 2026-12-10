@@ -595,7 +595,7 @@ impl App {
             bail!("有正在运行的子任务在使用这个 Provider，请等它结束或取消后再删除");
         }
         // The employees bound to it come out as an employee saved without an agent: nothing chosen for one.
-        for employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.agent == id) {
+        for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.agent == id) {
             let unbound = Employee {
                 agent: String::new(),
                 model: String::new(),

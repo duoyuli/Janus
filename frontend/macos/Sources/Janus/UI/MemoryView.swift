@@ -11,14 +11,14 @@ import SwiftUI
 /// a page opens.
 struct MemoryPanel: View {
     let store: AppStore
-    let ws: Team
+    let team: Team
     var leave: () -> Void = {}
     @Local private var all = false
     @Local private var showTaken = false
     private static let shown = 5
 
     var body: some View {
-        let id = ws.id
+        let id = team.id
         let notes = store.notes(of: id)
         let c = store.memories[id]?["consolidation"] ?? .null
         VStack(alignment: .leading, spacing: 10) {
@@ -162,18 +162,18 @@ struct MemoryEditor: View {
     /// Close this sheet, then open the shared context with the note added as a line (as the
     /// server writes it, `sharedContextLine`); it counts as unsaved there. Changes made here are saved first.
     private func addToSharedContext() {
-        let team = original["team"].str
-        guard let ws = store.team(team) else { return }
+        let teamId = original["team"].str
+        guard let team = store.team(teamId) else { return }
         Task {
             if dirty {
                 guard valid else { return }
                 let body: JSON = ["kind": JSON(kind), "title": JSON(title), "hook": JSON(hook), "body": JSON(text)]
                 guard await store.saveMemory(original, body) else { return }
             }
-            let line = store.notes(of: team).first { $0["id"] == original["id"] }?["sharedContextLine"].str ?? original["sharedContextLine"].str
+            let line = store.notes(of: teamId).first { $0["id"] == original["id"] }?["sharedContextLine"].str ?? original["sharedContextLine"].str
             dismiss()
             try? await Task.sleep(nanoseconds: 400_000_000)
-            await store.editSharedContext(ws.json, adding: [line])
+            await store.editSharedContext(team.json, adding: [line])
         }
     }
 }

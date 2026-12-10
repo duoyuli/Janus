@@ -12,8 +12,8 @@ impl App {
     /// same files.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
     pub async fn preflight(&self, team: &str) -> Result<Preflight> {
-        let ws = self.team(team)?;
-        let (cwd, _) = self.members_for(&ws)?;
+        let team = self.team(team)?;
+        let (cwd, _) = self.members_for(&team)?;
         if crate::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
             let uncommitted = crate::worktrees::uncommitted(&cwd);
             if uncommitted.is_empty() {

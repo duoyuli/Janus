@@ -75,12 +75,12 @@ impl App {
             "" => None,
             name => {
                 let settings = self.steward_settings()?;
-                let (w, _) = self
+                let (team, _) = self
                     .steward_teams(&settings)?
                     .into_iter()
-                    .find(|(w, _)| w.id == name || w.name == name)
+                    .find(|(team, _)| team.id == name || team.name == name)
                     .context("没有这个团队：只能写用户允许你看的团队，认不出就不写")?;
-                Some(w.id)
+                Some(team.id)
             }
         };
         // The page by its title, when there is one by that name.
@@ -239,8 +239,8 @@ impl App {
                 if let Some(due) = f.due {
                     line.push_str(&tr!(l, "，截止 {}", ", due {}", c.format(due, "%Y-%m-%d %H:%M")));
                 }
-                if let Some(w) = f.team.as_deref().and_then(|t| teams.iter().find(|w| w.id == t)) {
-                    line.push_str(&tr!(l, "，{} 团队的事", ", the {} team's", w.name));
+                if let Some(team) = f.team.as_deref().and_then(|t| teams.iter().find(|team| team.id == t)) {
+                    line.push_str(&tr!(l, "，{} 团队的事", ", the {} team's", team.name));
                 }
                 if self.follow_up_out(f).unwrap_or(false) {
                     line.push_str(&tr!(l, "，已派给团队", ", passed to the team"));
@@ -305,12 +305,12 @@ impl App {
         }
         let lines: Vec<String> = teams
             .iter()
-            .map(|(w, _)| {
-                let shared_context = crate::text::one_line(w.shared_context.trim(), 80);
+            .map(|(team, _)| {
+                let shared_context = crate::text::one_line(team.shared_context.trim(), 80);
                 if shared_context.is_empty() {
-                    format!("- {}", w.name)
+                    format!("- {}", team.name)
                 } else {
-                    format!("- {}：{shared_context}", w.name)
+                    format!("- {}：{shared_context}", team.name)
                 }
             })
             .collect();
@@ -349,7 +349,7 @@ impl App {
         if self.follow_up_out(&f)? {
             bail!("这条跟进已经派出去了");
         }
-        let ws = self.team(&ask.team).context("没有这个团队")?;
+        let team = self.team(&ask.team).context("没有这个团队")?;
         let goal = ask.goal.trim();
         if goal.is_empty() {
             bail!("目标是空的");
@@ -362,20 +362,20 @@ impl App {
             None => format!("follow-up:{}", f.id),
             Some(was) => format!("follow-up:{}:{was}", f.id),
         };
-        if self.db.dispatched(&ws.id, &key)?.is_some() {
+        if self.db.dispatched(&team.id, &key)?.is_some() {
             bail!("这条跟进已经派给这个团队了");
         }
-        let run = self.enqueue_now(&ws.id, goal, &[], Origin::Steward { key })?;
+        let run = self.enqueue_now(&team.id, goal, &[], Origin::Steward { key })?;
         if !self.db.follow_up_sent(&f.id, &run, f.run.as_deref())? {
             bail!("这条跟进已经派出去了");
         }
         let mut sent = self.db.follow_up(&f.id)?.context("这条跟进刚被删了")?;
-        sent.team = Some(ws.id.clone());
+        sent.team = Some(team.id.clone());
         self.db.put_follow_up(&sent)?;
         let delegated = DelegatedLog {
             from: DelegatedFrom::FollowUp(f.id.clone()),
             run: run.clone(),
-            team: ws.name.clone(),
+            team: team.name.clone(),
             goal: goal_title(goal),
         };
         super::tools::log_by(self, LogData::Delegated(delegated), None)?;
@@ -431,7 +431,7 @@ impl App {
             .follow_ups(now - DAY_MS)?
             .iter()
             .map(|f| {
-                let team = f.team.as_deref().and_then(|t| teams.iter().find(|w| w.id == t));
+                let team = f.team.as_deref().and_then(|t| teams.iter().find(|team| team.id == t));
                 let run = match &f.run {
                     Some(r) => self.db.run(r)?.map(|row| json!({ "id": r, "line": row_label(&row, l).text })),
                     None => None,
@@ -446,7 +446,7 @@ impl App {
                     "overdue": f.done_at.is_none() && f.due.is_some_and(|d| d < now),
                     "page": f.page,
                     // The team it is for, while the person lets the steward see it.
-                    "team": team.filter(|w| settings.team(&w.id) != TeamAccess::Off).map(|w| json!({ "id": w.id, "name": w.name })),
+                    "team": team.filter(|team| settings.team(&team.id) != TeamAccess::Off).map(|team| json!({ "id": team.id, "name": team.name })),
                     "run": run,
                     // Not done and not out with a team: never sent, or its run stopped or failed.
                     "sendable": f.done_at.is_none() && !self.follow_up_out(f)?,
@@ -463,6 +463,6 @@ impl App {
 
     /// The teams a follow-up can go to: every team, as the person sends it themselves.
     pub(super) fn follow_up_targets(&self) -> Result<Vec<Value>> {
-        Ok(self.teams()?.iter().map(|w| json!({ "id": w.id, "name": w.name })).collect())
+        Ok(self.teams()?.iter().map(|team| json!({ "id": team.id, "name": team.name })).collect())
     }
 }

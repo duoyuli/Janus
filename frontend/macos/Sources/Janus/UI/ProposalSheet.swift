@@ -35,42 +35,42 @@ struct ProposalSheetView: View {
         ForEach(Array((sheet?.proposal.groups ?? []).enumerated()), id: \.offset) { _, g in
             VStack(alignment: .leading, spacing: 0) {
                 Text(g.title).font(.headline).padding(.bottom, 6)
-                ForEach(g.employees.compactMap { n in employees.first { $0.n == n } }, id: \.self) { r in row(r); Divider() }
+                ForEach(g.employees.compactMap { n in employees.first { $0.n == n } }, id: \.self) { proposed in row(proposed); Divider() }
             }
         }
     }
 
-    private func row(_ r: NumberedEmployee) -> some View {
-        let n = r.n
+    private func row(_ proposed: NumberedEmployee) -> some View {
+        let n = proposed.n
         let edit = sheet?.edits[n]
-        let name = edit?.name ?? r.name
-        let changed = edit.map { $0 != r.draft } ?? false
+        let name = edit?.name ?? proposed.name
+        let changed = edit.map { $0 != proposed.draft } ?? false
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 10) {
-                Toggle(r.change == nil ? L.text("创建 \(name)") : L.text("修改 \(name)"), isOn: Binding(get: { sheet?.picked.contains(n) == true }, set: { if $0 { store.proposalSheet?.picked.insert(n) } else { store.proposalSheet?.picked.remove(n) } }))
+                Toggle(proposed.change == nil ? L.text("创建 \(name)") : L.text("修改 \(name)"), isOn: Binding(get: { sheet?.picked.contains(n) == true }, set: { if $0 { store.proposalSheet?.picked.insert(n) } else { store.proposalSheet?.picked.remove(n) } }))
                     .labelsHidden()
-                Avatar(initials: r.initials, color: r.color, size: 26)
+                Avatar(initials: proposed.initials, color: proposed.color, size: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(name).fontWeight(.semibold)
-                        if edit?.lead ?? r.lead { Pill(L.text("负责人"), .violet) }
-                        if r.change != nil {
+                        if edit?.lead ?? proposed.lead { Pill(L.text("负责人"), .violet) }
+                        if proposed.change != nil {
                             Pill(L.text("修改已有"), .green)
-                        } else if edit == nil ? r.existing : store.employees.contains(where: { $0.name == name.trimmingCharacters(in: .whitespaces) }) {
+                        } else if edit == nil ? proposed.existing : store.employees.contains(where: { $0.name == name.trimmingCharacters(in: .whitespaces) }) {
                             // The server marks the proposed name; a name the person typed is looked up as they type it.
                             Pill(L.text("已有同名"), .amber)
                         }
                         if changed { Pill(L.text("已修改"), .blue) }
                     }
-                    let desc = edit?.desc ?? r.desc
+                    let desc = edit?.desc ?? proposed.desc
                     Text(desc.isEmpty ? L.text("没有写职责") : desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    if let c = r.change {
+                    if let c = proposed.change {
                         Text(verbatim: c.summary).font(.caption).foregroundStyle(c.gone ? Tone.red.color : .secondary)
                     }
                 }
                 Spacer()
                 if edit == nil {
-                    Button(L.text("修改")) { store.proposalSheet?.edits[n] = r.draft }
+                    Button(L.text("修改")) { store.proposalSheet?.edits[n] = proposed.draft }
                         .buttonStyle(.borderless)
                         .help(L.text("保存前改它的名字、职责、分组或指令"))
                     Button { if open.contains(n) { open.remove(n) } else { open.insert(n) } } label: {
@@ -88,13 +88,13 @@ struct ProposalSheetView: View {
                 editor(n)
             } else if open.contains(n) {
                 // A change that gives other instructions shows them next to the ones it replaces.
-                if let was = r.change?.wasPrompt {
+                if let was = proposed.change?.wasPrompt {
                     Text(L.text("改成")).font(.caption).foregroundStyle(.secondary)
-                    instructions(r.prompt)
+                    instructions(proposed.prompt)
                     Text(L.text("原来的指令")).font(.caption).foregroundStyle(.secondary)
                     instructions(was)
                 } else {
-                    instructions(r.prompt)
+                    instructions(proposed.prompt)
                 }
             }
         }
@@ -193,12 +193,12 @@ struct ProposalCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(card.employees) { r in
-                    Button { Task { await run.store.openProposal(run, card.proposal, edit: r.n) } } label: { employee(r, open: open) }
+                ForEach(card.employees) { proposed in
+                    Button { Task { await run.store.openProposal(run, card.proposal, edit: proposed.n) } } label: { employee(proposed, open: open) }
                         .buttonStyle(.plain)
                         .hoverable()
                         .disabled(!open)
-                        .help(open ? L.text("点开修改 \(r.name)") : "")
+                        .help(open ? L.text("点开修改 \(proposed.name)") : "")
                 }
             }
             if open {
@@ -213,8 +213,8 @@ struct ProposalCard: View {
             } else if !(card.created + card.updated).isEmpty {
                 HStack(spacing: 10) {
                     Text(L.text("在设置里打开")).font(.caption).foregroundStyle(.secondary)
-                    ForEach(card.created + card.updated, id: \.id) { r in
-                        Button(r.name) { Task { await run.store.editEmployee(id: r.id) } }
+                    ForEach(card.created + card.updated, id: \.id) { employee in
+                        Button(employee.name) { Task { await run.store.editEmployee(id: employee.id) } }
                             .buttonStyle(.link).font(.caption)
                     }
                 }
@@ -226,16 +226,16 @@ struct ProposalCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(open ? Color.accent.opacity(0.35) : Color.line))
     }
 
-    private func employee(_ r: ProposalLine.Employee, open: Bool) -> some View {
+    private func employee(_ proposed: ProposalLine.Employee, open: Bool) -> some View {
         HStack(spacing: 10) {
-            Avatar(initials: r.initials, color: r.color, size: 24)
+            Avatar(initials: proposed.initials, color: proposed.color, size: 24)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(verbatim: r.name).fontWeight(.medium)
-                    if r.lead { Pill(L.text("负责人"), .violet) }
-                    if r.change { Pill(L.text("修改已有"), .green) }
+                    Text(verbatim: proposed.name).fontWeight(.medium)
+                    if proposed.lead { Pill(L.text("负责人"), .violet) }
+                    if proposed.change { Pill(L.text("修改已有"), .green) }
                 }
-                if !r.desc.isEmpty { Text(verbatim: r.desc).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !proposed.desc.isEmpty { Text(verbatim: proposed.desc).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
             if open { Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary) }

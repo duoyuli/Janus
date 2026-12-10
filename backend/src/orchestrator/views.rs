@@ -126,7 +126,7 @@ pub fn team_of(row: &RunRow, teams: &[crate::agents::Team]) -> Option<String> {
         return None;
     }
     let id = crate::run_view::text(&row.config["team"]["id"]);
-    if id.is_empty() { teams.iter().find(|w| w.path == row.cwd).map(|w| w.id.clone()) } else { Some(id) }
+    if id.is_empty() { teams.iter().find(|team| team.path == row.cwd).map(|team| team.id.clone()) } else { Some(id) }
 }
 
 /// The name of the project chat `row` works in, if it works in one of the person's.
@@ -160,7 +160,7 @@ impl App {
                 let delete = run_ops::answer(&facts, RunOp::Delete, lang);
                 let team = team_of(&row, &teams);
                 let team_name = team.as_ref().map(|id| {
-                    let now = teams.iter().find(|w| &w.id == id).map(|w| w.name.clone());
+                    let now = teams.iter().find(|team| &team.id == id).map(|team| team.name.clone());
                     now.unwrap_or_else(|| crate::run_view::text(&row.config["team"]["name"]))
                 });
                 let active = row.status.is_active();
@@ -373,16 +373,16 @@ impl App {
         candidates.extend(rows(RunKind::Loop)?);
         candidates.extend(rows(RunKind::Consolidation)?);
         let teams = self.teams()?;
-        let names: HashMap<String, String> = teams.iter().map(|w| (w.id.clone(), w.name.clone())).collect();
+        let names: HashMap<String, String> = teams.iter().map(|team| (team.id.clone(), team.name.clone())).collect();
         let mut all = vec![];
         let mut replies = vec![];
         let mut read = HashSet::new();
         for row in &candidates {
-            let ws = crate::run_view::text(&row.config["team"]["id"]);
+            let team_id = crate::run_view::text(&row.config["team"]["id"]);
             let team_name = if row.kind == RunKind::Chat {
                 lang.pick("对话", "Chat").to_string()
             } else {
-                names.get(&ws).cloned().unwrap_or_else(|| crate::run_view::text(&row.config["team"]["name"]))
+                names.get(&team_id).cloned().unwrap_or_else(|| crate::run_view::text(&row.config["team"]["name"]))
             };
             let c = Candidate { row, team_name };
             let words = Words::of(lang, &row.config, self.time_zone());
@@ -418,7 +418,7 @@ impl App {
         let next_wake = later.first().and_then(|e| e.snoozed_until);
         let by_team = self.waiting_by_team(&open, &candidates, &teams, lang)?;
         let team_counts =
-            by_team.iter().map(|(ws, rows)| (ws.clone(), rows.iter().map(|w| w.entries.len()).sum())).collect();
+            by_team.iter().map(|(team, rows)| (team.clone(), rows.iter().map(|w| w.entries.len()).sum())).collect();
         let by_run = waiting_by_run(&open, lang);
         let alerts = open.iter().map(Alert::of).chain(replies).collect();
         Ok(Inbox { open, later, next_wake, by_team, team_counts, by_run, alerts })
@@ -444,15 +444,15 @@ impl App {
                     .iter()
                     .find(|r| r.id == e.run)
                     .and_then(|r| team_of(r, teams))
-                    .map(|ws| (ws, None, e.run_title.clone())),
+                    .map(|team| (team, None, e.run_title.clone())),
                 RunKind::Loop => loops.iter().find(|l| l["run"] == e.run.as_str()).map(|l| {
                     let text = |k: &str| crate::run_view::text(&l[k]);
                     (text("team"), Some(text("id")), text("title"))
                 }),
                 RunKind::Chat | RunKind::Consolidation => None,
             };
-            let Some((ws, r#loop, title)) = place else { continue };
-            let list = out.entry(ws).or_default();
+            let Some((team, r#loop, title)) = place else { continue };
+            let list = out.entry(team).or_default();
             match list.iter_mut().find(|w| w.run == e.run) {
                 Some(w) => w.entries.push(e.key.clone()),
                 None => list.push(Waiting {

@@ -78,21 +78,21 @@ pub struct EmployeeInput {
 
 impl From<&Employee> for EmployeeInput {
     /// The employee as its editor would send it back unchanged.
-    fn from(r: &Employee) -> EmployeeInput {
+    fn from(employee: &Employee) -> EmployeeInput {
         EmployeeInput {
-            id: r.id.clone(),
-            name: r.name.clone(),
-            desc: r.desc.clone(),
-            group: r.group.clone(),
-            prompt: r.prompt.clone(),
-            agent: r.agent.clone(),
-            model: r.model.clone(),
-            effort: r.effort.clone(),
-            session: r.session.clone(),
-            lead: r.lead,
-            hires: r.hires,
-            color: r.color.clone(),
-            init: r.init.clone(),
+            id: employee.id.clone(),
+            name: employee.name.clone(),
+            desc: employee.desc.clone(),
+            group: employee.group.clone(),
+            prompt: employee.prompt.clone(),
+            agent: employee.agent.clone(),
+            model: employee.model.clone(),
+            effort: employee.effort.clone(),
+            session: employee.session.clone(),
+            lead: employee.lead,
+            hires: employee.hires,
+            color: employee.color.clone(),
+            init: employee.init.clone(),
         }
     }
 }
@@ -133,17 +133,17 @@ impl SeedText {
         }
     }
 
-    fn employee(self, r: &Employee) -> &str {
+    fn employee(self, employee: &Employee) -> &str {
         match self {
-            SeedText::Desc => &r.desc,
-            SeedText::Prompt => &r.prompt,
+            SeedText::Desc => &employee.desc,
+            SeedText::Prompt => &employee.prompt,
         }
     }
 
-    fn in_employee(self, r: &mut Employee) -> &mut String {
+    fn in_employee(self, employee: &mut Employee) -> &mut String {
         match self {
-            SeedText::Desc => &mut r.desc,
-            SeedText::Prompt => &mut r.prompt,
+            SeedText::Desc => &mut employee.desc,
+            SeedText::Prompt => &mut employee.prompt,
         }
     }
 
@@ -177,9 +177,9 @@ impl App {
     /// the newer default text of the edited fields.
     pub fn employees(&self) -> Result<Vec<Value>> {
         let mut out = vec![];
-        for r in self.db.list::<Employee>()? {
-            let updates = seed_updates(&r);
-            let mut v = serde_json::to_value(&r)?;
+        for employee in self.db.list::<Employee>()? {
+            let updates = seed_updates(&employee);
+            let mut v = serde_json::to_value(&employee)?;
             if !updates.is_empty() {
                 v["seedUpdates"] = Value::Object(updates);
             }
@@ -263,8 +263,8 @@ impl App {
     }
 
     pub fn delete_employee(&self, id: &str) -> Result<()> {
-        if let Some(ws) = self.teams()?.into_iter().find(|w| w.members.iter().any(|m| m.employee == id)) {
-            bail!("团队「{}」正在使用这名数字员工，请先移除", ws.name);
+        if let Some(team) = self.teams()?.into_iter().find(|team| team.members.iter().any(|m| m.employee == id)) {
+            bail!("团队「{}」正在使用这名数字员工，请先移除", team.name);
         }
         check_id(id)?;
         self.db.delete_config(ConfigKind::Employee, id)?;
@@ -353,24 +353,24 @@ impl App {
     // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
     pub fn sync_seeds(&self) -> Result<()> {
         if self.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
-            for r in SEEDS.iter() {
+            for default in SEEDS.iter() {
                 let mut employee =
-                    self.save_employee(&EmployeeInput { hires: r.hires, ..EmployeeInput::from(&r.file) })?;
+                    self.save_employee(&EmployeeInput { hires: default.hires, ..EmployeeInput::from(&default.file) })?;
                 employee.seed = Some(SeedMark {
-                    id: r.file.id.clone(),
-                    desc: text_hash(&r.file.desc),
-                    prompt: text_hash(&r.file.prompt),
+                    id: default.file.id.clone(),
+                    desc: text_hash(&default.file.desc),
+                    prompt: text_hash(&default.file.prompt),
                     avatar: None,
                 });
-                self.ship_avatar(r, &mut employee)?;
+                self.ship_avatar(default, &mut employee)?;
                 self.put_employee(&employee)?;
             }
             return self.db.put_config(ConfigKind::Meta, "seeded", &json!(true), now_ms());
         }
-        for (r, mut employee) in self.seeded_employees()? {
+        for (default, mut employee) in self.seeded_employees()? {
             let mut changed = false;
             for field in SeedText::ALL {
-                let text = field.of(&r.file);
+                let text = field.of(&default.file);
                 let shipped = text_hash(text);
                 let given = field.mark(employee.seed.as_ref().expect("a seeded employee")).to_string();
                 if given == shipped {
@@ -385,10 +385,10 @@ impl App {
             }
             // The picture follows the same rule: one the person never changed (or one from before
             // default employees had pictures) becomes this build's; one they chose or removed stays.
-            let shipped = avatar_hash(r.avatar);
+            let shipped = avatar_hash(default.avatar);
             let given = employee.seed.as_ref().and_then(|s| s.avatar.clone()).unwrap_or_default();
             if given != shipped && (employee.avatar == given || employee.avatar == shipped) {
-                self.ship_avatar(r, &mut employee)?;
+                self.ship_avatar(default, &mut employee)?;
                 changed = true;
             }
             if changed {
@@ -399,9 +399,9 @@ impl App {
     }
 
     /// Give a default employee the picture this build ships, recording it as the one it was given.
-    fn ship_avatar(&self, r: &EmployeeSeed, employee: &mut Employee) -> Result<()> {
-        crate::util::write_whole(&self.cfg.layout.employee_avatar(&r.file.id), r.avatar)?;
-        let hash = avatar_hash(r.avatar);
+    fn ship_avatar(&self, default: &EmployeeSeed, employee: &mut Employee) -> Result<()> {
+        crate::util::write_whole(&self.cfg.layout.employee_avatar(&default.file.id), default.avatar)?;
+        let hash = avatar_hash(default.avatar);
         employee.avatar = hash.clone();
         if let Some(seed) = employee.seed.as_mut() {
             seed.avatar = Some(hash);
@@ -413,9 +413,9 @@ impl App {
     fn seeded_employees(&self) -> Result<Vec<(&'static EmployeeSeed, Employee)>> {
         Ok(SEEDS
             .iter()
-            .filter_map(|r| {
-                let employee = self.db.get::<Employee>(&r.file.id).ok().flatten()?;
-                employee.seed.as_ref().is_some_and(|s| s.id == r.file.id).then_some((r, employee))
+            .filter_map(|default| {
+                let employee = self.db.get::<Employee>(&default.file.id).ok().flatten()?;
+                employee.seed.as_ref().is_some_and(|s| s.id == default.file.id).then_some((default, employee))
             })
             .collect())
     }
@@ -423,13 +423,13 @@ impl App {
     /// Adopt (`adopt: true`) or decline the newer default text of one field of a default employee the
     /// person edited. Either way the employee stops offering it until a later build ships another.
     pub fn seed_choice(&self, id: &str, field: &str, adopt: bool) -> Result<Employee> {
-        let (r, mut employee) = self
+        let (default, mut employee) = self
             .seeded_employees()?
             .into_iter()
-            .find(|(r, _)| r.file.id == id)
+            .find(|(default, _)| default.file.id == id)
             .ok_or_else(|| anyhow!("{id} 不是默认数字员工"))?;
         let field = SeedText::parse(field).context("只能更新职责（desc）或指令（prompt）")?;
-        let text = field.of(&r.file);
+        let text = field.of(&default.file);
         if adopt {
             *field.in_employee(&mut employee) = text.to_string();
         }
@@ -444,9 +444,9 @@ impl App {
 fn seed_updates(employee: &Employee) -> serde_json::Map<String, Value> {
     let mut out = serde_json::Map::new();
     let Some(seed) = &employee.seed else { return out };
-    if let Some(r) = SEEDS.iter().find(|r| seed.id == r.file.id) {
+    if let Some(default) = SEEDS.iter().find(|default| seed.id == default.file.id) {
         for field in SeedText::ALL {
-            let text = field.of(&r.file);
+            let text = field.of(&default.file);
             let shipped = text_hash(text);
             if field.mark(seed) != shipped && text_hash(field.employee(employee)) != shipped {
                 out.insert(field.name().into(), json!(text));
@@ -631,9 +631,14 @@ mod seed_tests {
         use base64::Engine;
         let (app, dir) = app("seed-avatars");
         app.sync_seeds().unwrap();
-        for r in SEEDS.iter() {
-            assert_eq!(employee(&app, &r.file.id).unwrap()["avatar"], json!(avatar_hash(r.avatar)), "{}", r.file.id);
-            assert_eq!(app.employee_avatar(&r.file.id).unwrap().as_deref(), Some(r.avatar));
+        for default in SEEDS.iter() {
+            assert_eq!(
+                employee(&app, &default.file.id).unwrap()["avatar"],
+                json!(avatar_hash(default.avatar)),
+                "{}",
+                default.file.id
+            );
+            assert_eq!(app.employee_avatar(&default.file.id).unwrap().as_deref(), Some(default.avatar));
         }
         // As if seeded before pictures: no picture, nothing recorded as given.
         let mut old = employee(&app, "qiu-bojun").unwrap();
@@ -649,7 +654,7 @@ mod seed_tests {
         let mine = app.employee_avatar("zhang-yiming").unwrap();
 
         app.sync_seeds().unwrap();
-        let shipped = |id: &str| avatar_hash(SEEDS.iter().find(|r| r.file.id == id).unwrap().avatar);
+        let shipped = |id: &str| avatar_hash(SEEDS.iter().find(|default| default.file.id == id).unwrap().avatar);
         assert_eq!(
             employee(&app, "qiu-bojun").unwrap()["avatar"],
             json!(shipped("qiu-bojun")),
@@ -675,19 +680,23 @@ mod seed_tests {
         let mut listed: Vec<String> = EMPLOYEE_FILES.iter().map(|(id, _, _)| format!("{id}.md")).collect();
         listed.sort();
         assert_eq!(files, listed, "add each new file to EMPLOYEE_FILES in employees.rs");
-        for ((file, _, _), r) in EMPLOYEE_FILES.iter().zip(SEEDS.iter()) {
-            assert_eq!(r.file.id, *file, "the id is the file's name");
-            check_id(&r.file.id).unwrap();
+        for ((file, _, _), default) in EMPLOYEE_FILES.iter().zip(SEEDS.iter()) {
+            assert_eq!(default.file.id, *file, "the id is the file's name");
+            check_id(&default.file.id).unwrap();
         }
-        let ids: std::collections::HashSet<_> = SEEDS.iter().map(|r| r.file.id.as_str()).collect();
+        let ids: std::collections::HashSet<_> = SEEDS.iter().map(|default| default.file.id.as_str()).collect();
         assert_eq!(ids.len(), SEEDS.len());
         assert!(EmployeeSeed::parse("---\nid: x\n---\n\n指令", b"").err().is_some_and(|e| e.contains("name")));
         assert!(
             EmployeeSeed::parse("---\nid: x\nname: n\n---\n\n指令", b"").err().is_some_and(|e| e.contains("缺少 desc"))
         );
         assert!(EmployeeSeed::parse("id: x", b"").is_err());
-        for r in SEEDS.iter() {
-            assert!(r.avatar.starts_with(b"\x89PNG\r\n\x1a\n") && r.avatar.len() <= 1024 * 1024, "{}.png", r.file.id);
+        for default in SEEDS.iter() {
+            assert!(
+                default.avatar.starts_with(b"\x89PNG\r\n\x1a\n") && default.avatar.len() <= 1024 * 1024,
+                "{}.png",
+                default.file.id
+            );
         }
     }
 
@@ -695,13 +704,18 @@ mod seed_tests {
     fn a_first_start_seeds_every_default_employee() {
         let (app, dir) = app("fresh");
         app.sync_seeds().unwrap();
-        for r in SEEDS.iter() {
-            let employee = employee(&app, &r.file.id).unwrap();
+        for default in SEEDS.iter() {
+            let employee = employee(&app, &default.file.id).unwrap();
             assert_eq!(
                 (employee["prompt"].as_str().unwrap(), employee["seed"]["prompt"].as_str().unwrap()),
-                (r.file.prompt.as_str(), text_hash(&r.file.prompt).as_str())
+                (default.file.prompt.as_str(), text_hash(&default.file.prompt).as_str())
             );
-            assert_eq!(employee["hires"], r.file.id == "recruiter", "only 招聘顾问 proposes employees: {}", r.file.id);
+            assert_eq!(
+                employee["hires"],
+                default.file.id == "recruiter",
+                "only 招聘顾问 proposes employees: {}",
+                default.file.id
+            );
         }
         // A deleted default employee stays deleted on the next start.
         app.db.delete_config(ConfigKind::Employee, "lei-jun").unwrap();
@@ -712,12 +726,12 @@ mod seed_tests {
 
     /// A default employee as an earlier build left it: given `old` for both texts.
     fn given(app: &App, id: &str, desc: &str, prompt: &str) {
-        let mut r = employee(app, id).unwrap();
-        r["desc"] = json!(desc);
-        r["prompt"] = json!(prompt);
-        r["seed"]["desc"] = json!(text_hash("旧职责"));
-        r["seed"]["prompt"] = json!(text_hash("旧指令"));
-        app.db.put_config(ConfigKind::Employee, id, &r, 1).unwrap();
+        let mut stored = employee(app, id).unwrap();
+        stored["desc"] = json!(desc);
+        stored["prompt"] = json!(prompt);
+        stored["seed"]["desc"] = json!(text_hash("旧职责"));
+        stored["seed"]["prompt"] = json!(text_hash("旧指令"));
+        app.db.put_config(ConfigKind::Employee, id, &stored, 1).unwrap();
     }
 
     /// A newer build moves untouched default text forward and leaves edited text alone, offering
@@ -726,38 +740,41 @@ mod seed_tests {
     fn new_default_text_replaces_only_what_the_person_never_edited() {
         let (app, dir) = app("sync");
         app.sync_seeds().unwrap();
-        let developer = SEEDS.iter().find(|r| r.file.id == "qiu-bojun").unwrap();
+        let developer = SEEDS.iter().find(|default| default.file.id == "qiu-bojun").unwrap();
         given(&app, "qiu-bojun", "旧职责", "旧指令");
         given(&app, "lei-jun", "旧职责", "我改过的指令");
         app.sync_seeds().unwrap();
 
-        let r = employee(&app, "qiu-bojun").unwrap();
+        let stored = employee(&app, "qiu-bojun").unwrap();
         assert_eq!(
-            (r["desc"].as_str().unwrap(), r["prompt"].as_str().unwrap()),
+            (stored["desc"].as_str().unwrap(), stored["prompt"].as_str().unwrap()),
             (developer.file.desc.as_str(), developer.file.prompt.as_str())
         );
-        assert!(seed_updates(&crate::agents::input(r.clone())).is_empty());
-        let qa = SEEDS.iter().find(|r| r.file.id == "lei-jun").unwrap();
-        let r = employee(&app, "lei-jun").unwrap();
-        assert_eq!(r["prompt"], "我改过的指令", "edited text is the person's");
-        assert_eq!(r["desc"], qa.file.desc, "the untouched field still moves");
-        assert_eq!(Value::Object(seed_updates(&crate::agents::input(r.clone()))), json!({ "prompt": qa.file.prompt }));
-        let listed = app.employees().unwrap().into_iter().find(|r| r["id"] == "lei-jun").unwrap();
+        assert!(seed_updates(&crate::agents::input(stored.clone())).is_empty());
+        let qa = SEEDS.iter().find(|default| default.file.id == "lei-jun").unwrap();
+        let stored = employee(&app, "lei-jun").unwrap();
+        assert_eq!(stored["prompt"], "我改过的指令", "edited text is the person's");
+        assert_eq!(stored["desc"], qa.file.desc, "the untouched field still moves");
+        assert_eq!(
+            Value::Object(seed_updates(&crate::agents::input(stored.clone()))),
+            json!({ "prompt": qa.file.prompt })
+        );
+        let listed = app.employees().unwrap().into_iter().find(|listed| listed["id"] == "lei-jun").unwrap();
         assert_eq!(listed["seedUpdates"]["prompt"], qa.file.prompt, "the app is offered the new text");
 
         // Saving from the editor keeps the origin; the editor cannot set it.
-        let mut body = r.clone();
+        let mut body = stored.clone();
         body["seed"] = json!({ "id": "qiu-bojun" });
         app.save_employee(&crate::agents::input(body)).unwrap();
-        assert_eq!(employee(&app, "lei-jun").unwrap()["seed"], r["seed"]);
+        assert_eq!(employee(&app, "lei-jun").unwrap()["seed"], stored["seed"]);
 
         // Keeping the person's text stops the offer; a later start leaves it alone.
         let kept = app.seed_choice("lei-jun", "prompt", false).unwrap();
         assert_eq!(kept.prompt, "我改过的指令");
         app.sync_seeds().unwrap();
-        let r = employee(&app, "lei-jun").unwrap();
-        assert_eq!(r["prompt"], "我改过的指令");
-        assert!(seed_updates(&crate::agents::input(r.clone())).is_empty());
+        let stored = employee(&app, "lei-jun").unwrap();
+        assert_eq!(stored["prompt"], "我改过的指令");
+        assert!(seed_updates(&crate::agents::input(stored.clone())).is_empty());
 
         // Taking the new text replaces it.
         given(&app, "lei-jun", &qa.file.desc, "又改了一次");

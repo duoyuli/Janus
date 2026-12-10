@@ -658,9 +658,9 @@ impl Db {
     pub fn run_teams(&self) -> Result<Vec<Value>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT json_extract(config, '$.team.id') AS ws, json_extract(config, '$.team.name'),
+            "SELECT json_extract(config, '$.team.id') AS team_id, json_extract(config, '$.team.name'),
                     json_extract(config, '$.team.path'), COUNT(*), MAX(created_at)
-             FROM runs WHERE kind = 'goal' AND ws IS NOT NULL GROUP BY ws ORDER BY MAX(created_at) DESC",
+             FROM runs WHERE kind = 'goal' AND team_id IS NOT NULL GROUP BY team_id ORDER BY MAX(created_at) DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(serde_json::json!({
@@ -955,9 +955,9 @@ mod tests {
     fn pages_list_every_run_once() {
         let (db, path) = temp_db("pages");
         for i in 0..130 {
-            let ws = if i % 2 == 0 { "w1" } else { "w2" };
+            let team = if i % 2 == 0 { "w1" } else { "w2" };
             // Three runs share each millisecond.
-            db.insert_run(&format!("r{i:03}"), RunKind::Goal, "g", "/tmp", &json!({ "team": { "id": ws } }), i / 3)
+            db.insert_run(&format!("r{i:03}"), RunKind::Goal, "g", "/tmp", &json!({ "team": { "id": team } }), i / 3)
                 .unwrap();
         }
         db.insert_run("c1", RunKind::Chat, "", "/tmp", &json!({}), 5).unwrap();
@@ -1009,10 +1009,10 @@ mod tests {
     #[test]
     fn teams_of_runs_outlive_the_team() {
         let (db, path) = temp_db("run-teams");
-        let ws = |id: &str| json!({ "team": { "id": id, "name": format!("{id} 名"), "path": "/tmp/x" } });
-        db.insert_run("a", RunKind::Goal, "g", "/tmp", &ws("w1"), 1).unwrap();
-        db.insert_run("b", RunKind::Goal, "g", "/tmp", &ws("w1"), 3).unwrap();
-        db.insert_run("c", RunKind::Goal, "g", "/tmp", &ws("w2"), 2).unwrap();
+        let in_team = |id: &str| json!({ "team": { "id": id, "name": format!("{id} 名"), "path": "/tmp/x" } });
+        db.insert_run("a", RunKind::Goal, "g", "/tmp", &in_team("w1"), 1).unwrap();
+        db.insert_run("b", RunKind::Goal, "g", "/tmp", &in_team("w1"), 3).unwrap();
+        db.insert_run("c", RunKind::Goal, "g", "/tmp", &in_team("w2"), 2).unwrap();
         db.insert_run("d", RunKind::Chat, "", "/tmp", &json!({}), 4).unwrap();
         let listed = db.run_teams().unwrap();
         assert_eq!(listed.len(), 2, "chats have no team");

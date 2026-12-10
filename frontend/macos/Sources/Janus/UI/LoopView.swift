@@ -29,15 +29,15 @@ enum LoopText {
 // @project-doc docs/architecture/20261206-macos_screens.md#loops
 struct LoopSection: View {
     let store: AppStore
-    let ws: Team
+    let team: Team
     @Local private var all = false
     static let shown = 4
 
     var body: some View {
-        let loops = store.loops(of: ws.id)
+        let loops = store.loops(of: team.id)
         VStack(alignment: .leading, spacing: 6) {
             SectionTitle(title: L.text("值班")) {
-                IconButton(symbol: "plus", label: L.text("新建值班")) { store.editingLoop = AppStore.blankLoop(ws.id) }
+                IconButton(symbol: "plus", label: L.text("新建值班")) { store.editingLoop = AppStore.blankLoop(team.id) }
             }
             // What a Loop is, until there is one to show it.
             if loops.isEmpty {
@@ -126,12 +126,12 @@ struct LoopEditor: View {
 
     var body: some View {
         let isNew = original["id"].str.isEmpty
-        let ws = store.team(original["team"].str)
-        let lead = ws.flatMap { store.employee($0.lead) }
+        let team = store.team(original["team"].str)
+        let lead = team.flatMap { store.employee($0.lead) }
         // Where it runs and how a Loop works, under the title: read before writing what it should do.
-        let place = ws.map { w in
+        let place = team.map { team in
             let who = lead?.name ?? ""
-            return who.isEmpty ? L.text("在「\(w.name)」值班") : L.text("在「\(w.name)」值班，由负责人「\(who)」来跑")
+            return who.isEmpty ? L.text("在「\(team.name)」值班") : L.text("在「\(team.name)」值班，由负责人「\(who)」来跑")
         }
         SheetLayout(title: isNew ? L.text("新建值班") : L.text("编辑值班"),
                     subtitle: [place, L.text("它自己不改文件，要改的事派成任务，结果到收件箱。")].compactMap { $0 }.joined(separator: "\n")) {

@@ -64,7 +64,7 @@ pub(super) fn subtask_prompt(
     let lang = run.lang;
     let (goal, id, title, desc) = (&run.goal, &def.id, &def.title, &def.desc);
     let accept = criteria(&def.accept);
-    let ws = run.cwd.display();
+    let workdir = run.cwd.display();
     let note = workdir_note(run, def.verifies.is_some());
     let shared_context = shared_context_section(&run.shared_context, Wins::Subtask, lang);
     let mut p = tr!(
@@ -76,7 +76,7 @@ pub(super) fn subtask_prompt(
 {accept}{collaboration}
 
 总目标：{goal}
-工作目录：{ws}{note}{shared_context}",
+工作目录：{workdir}{note}{shared_context}",
         "Your subtask {id}: {title}
 Instructions: {desc}
 
@@ -84,7 +84,7 @@ Acceptance criteria:
 {accept}{collaboration}
 
 Overall goal: {goal}
-Working directory: {ws}{note}{shared_context}"
+Working directory: {workdir}{note}{shared_context}"
     );
     if !upstream.is_empty() {
         let lines = upstream.join("\n");

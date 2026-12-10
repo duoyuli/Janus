@@ -124,8 +124,8 @@ impl App {
         origin: Origin,
         hold: bool,
     ) -> Result<String> {
-        let ws = self.team(team)?;
-        let (cwd, _) = self.startable_members(&ws)?;
+        let team = self.team(team)?;
+        let (cwd, _) = self.startable_members(&team)?;
         // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
         let id = crate::util::new_id("r");
         let dirs = self.cfg.layout.run(RunKind::Goal, &id);
@@ -133,7 +133,7 @@ impl App {
             crate::layout::remove(&dirs.data);
         })?;
         let token_limit = max_tokens.filter(|&n| n > 0).or(self.cfg.run_token_budget).unwrap_or(0);
-        let mut config = json!({ "team": ws, "goalImages": goal_images, "lang": self.language() });
+        let mut config = json!({ "team": team, "goalImages": goal_images, "lang": self.language() });
         if token_limit > 0 {
             config["tokenLimit"] = json!(token_limit);
         }
@@ -142,7 +142,7 @@ impl App {
         }
         let first = ev(EventKind::RunQueued, origin.actor(), format!("排队：{goal}"))
             .data(json!({
-                "goal": goal, "team": { "id": ws.id, "name": ws.name }, "images": goal_images,
+                "goal": goal, "team": { "id": team.id, "name": team.name }, "images": goal_images,
                 "origin": origin.view(),
             }))
             .into_event(&id);
@@ -162,8 +162,8 @@ impl App {
 
     /// The team's directory and members, when a run could start there now: the directory exists
     /// and every member's agent can run.
-    fn startable_members(&self, ws: &Team) -> Result<(PathBuf, Vec<Member>)> {
-        let (cwd, members) = self.members_for(ws)?;
+    fn startable_members(&self, team: &Team) -> Result<(PathBuf, Vec<Member>)> {
+        let (cwd, members) = self.members_for(team)?;
         if !cwd.is_dir() {
             bail!("工作目录不存在：{}", cwd.display());
         }
@@ -304,8 +304,8 @@ impl App {
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.db.run(id)?.context("任务不存在")?;
         let queued = &row.config;
-        let ws = self.team(queued["team"]["id"].as_str().unwrap_or(""))?;
-        let (cwd, members) = self.startable_members(&ws)?;
+        let team = self.team(queued["team"]["id"].as_str().unwrap_or(""))?;
+        let (cwd, members) = self.startable_members(&team)?;
         let checkout = crate::worktrees::Checkout::of(&cwd).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
@@ -360,7 +360,7 @@ impl App {
         let goal_images = queued["goalImages"].as_array().cloned().unwrap_or_default();
         let lang = crate::lang::Lang::of_config(queued);
         let mut config = json!({
-            "members": members, "git": is_git, "baseRef": base_ref, "team": ws, "goalImages": goal_images, "lang": lang,
+            "members": members, "git": is_git, "baseRef": base_ref, "team": team, "goalImages": goal_images, "lang": lang,
         });
         if let Some(limit) = queued.get("tokenLimit") {
             config["tokenLimit"] = limit.clone();
@@ -378,7 +378,7 @@ impl App {
             members,
             git: is_git && !base_ref.is_empty(),
             base_ref,
-            shared_context: ws.shared_context.trim().to_string(),
+            shared_context: team.shared_context.trim().to_string(),
             goal_images,
             lang,
             last_seq: self.db.max_seq(id)?,

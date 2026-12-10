@@ -285,35 +285,35 @@ pub fn initials(given: &str, name: &str) -> String {
     name.chars().filter(|c| *c != ' ').take(2).collect::<String>().to_uppercase()
 }
 
-/// Add what the lists show of a digital employee (`r`): its initials, its line (what it does, its
+/// Add what the lists show of digital employee `employee`: its initials, its line (what it does, its
 /// permission choices as `readiness::perm_label` words them, whether it has instructions) and the
 /// line of its model.
-pub fn dress_employee(r: &mut Value, agents: &[Value], lang: Lang) {
-    let c = agents.iter().find(|c| c["id"] == r["agent"] && !s(&r["agent"]).is_empty());
-    r["displayInit"] = json!(initials(s(&r["init"]), s(&r["name"])));
-    let desc = s(&r["desc"]);
-    let permissions = crate::agents::readiness::perm_label(r, agents, lang);
+pub fn dress_employee(employee: &mut Value, agents: &[Value], lang: Lang) {
+    let c = agents.iter().find(|c| c["id"] == employee["agent"] && !s(&employee["agent"]).is_empty());
+    employee["displayInit"] = json!(initials(s(&employee["init"]), s(&employee["name"])));
+    let desc = s(&employee["desc"]);
+    let permissions = crate::agents::readiness::perm_label(employee, agents, lang);
     let mut line = vec![if desc.is_empty() {
         lang.pick("还没有填写职责", "No responsibilities specified").to_string()
     } else {
         desc.to_string()
     }];
     line.push(permissions);
-    if !s(&r["prompt"]).is_empty() {
+    if !s(&employee["prompt"]).is_empty() {
         line.push(lang.pick("提示词", "Prompt").into());
     }
     line.retain(|t| !t.is_empty());
-    r["line"] = json!(line.join(" · "));
-    r["modelLine"] = match c {
+    employee["line"] = json!(line.join(" · "));
+    employee["modelLine"] = match c {
         None => Value::Null,
         Some(c) => {
             let current = s(&c["options"]["model"]["current"]);
-            let model = match (s(&r["model"]), current) {
+            let model = match (s(&employee["model"]), current) {
                 (m, _) if !m.is_empty() => m.to_string(),
                 (_, cur) if !cur.is_empty() => cur.to_string(),
                 _ => lang.pick("默认模型", "Default Model").to_string(),
             };
-            let effort = s(&r["effort"]);
+            let effort = s(&employee["effort"]);
             json!(if effort.is_empty() { model } else { format!("{model}{}", tr!(lang, "，{effort}", ", {effort}")) })
         }
     };
@@ -390,22 +390,22 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<Value>, lang: Lang) -> Value {
     use crate::agents::{self, readiness};
-    for r in employees.iter_mut() {
-        r["unavailable"] = json!(readiness::unavailable(r, &agents, lang));
-        r["permLabel"] = json!(readiness::perm_label(r, &agents, lang));
-        r["setupLine"] = json!(readiness::setup_line(r, &agents, lang));
-        r["leadChoice"] = json!(readiness::lead_choice(r, &agents));
+    for employee in employees.iter_mut() {
+        employee["unavailable"] = json!(readiness::unavailable(employee, &agents, lang));
+        employee["permLabel"] = json!(readiness::perm_label(employee, &agents, lang));
+        employee["setupLine"] = json!(readiness::setup_line(employee, &agents, lang));
+        employee["leadChoice"] = json!(readiness::lead_choice(employee, &agents));
     }
-    for w in teams.iter_mut() {
-        w["problems"] = json!(readiness::problems(w, &employees, &agents, lang));
-        w["teamLine"] = json!(readiness::team_line(w, &employees, lang));
-        w["sharedContextStatus"] = json!(readiness::shared_context_status(w, lang));
+    for team in teams.iter_mut() {
+        team["problems"] = json!(readiness::problems(team, &employees, &agents, lang));
+        team["teamLine"] = json!(readiness::team_line(team, &employees, lang));
+        team["sharedContextStatus"] = json!(readiness::shared_context_status(team, lang));
     }
     let new_team = readiness::new_team(&employees, &agents);
     let onboarding = readiness::onboarding(&agents, &employees, teams.len(), lang);
     let employee_groups = readiness::employee_groups(&employees, lang);
-    for r in employees.iter_mut() {
-        dress_employee(r, &agents, lang);
+    for employee in employees.iter_mut() {
+        dress_employee(employee, &agents, lang);
     }
     // An Agent itself, as a chat with it runs: on its default permission mode, if it can run.
     let itself: Vec<(Option<String>, String)> = agents

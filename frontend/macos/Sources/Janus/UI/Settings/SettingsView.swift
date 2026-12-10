@@ -23,7 +23,7 @@ struct SettingsView: View {
         }
         .onExitCommand { store.showingSettings = false }
         .sheet(isPresented: Binding(get: { store.editingEmployee != nil }, set: { if !$0 { store.closeEmployeeEditor() } })) {
-            if let r = store.editingEmployee { EmployeeEditor(store: store, original: r) }
+            if let employee = store.editingEmployee { EmployeeEditor(store: store, original: employee) }
         }
     }
 

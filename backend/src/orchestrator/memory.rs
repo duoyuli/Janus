@@ -215,12 +215,12 @@ impl App {
     /// running now, the last one, and how many delivered runs came since.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
     pub fn memories(&self, team: &str, lang: Lang) -> Result<Value> {
-        let ws = self.team(team)?;
+        let path = self.team(team)?.path;
         let consolidations = self.consolidations(team)?;
         let running = consolidations.iter().find(|d| working(d));
         let last = consolidations.iter().find(|d| !working(d));
         let facts = self.note_facts(team)?;
-        let root = Path::new(&ws.path);
+        let root = Path::new(&path);
         let outside = lang.pick("写的时候读过外部内容", "Written after reading outside content");
         let notes: Vec<Value> = self
             .db

@@ -235,11 +235,11 @@ pub(super) async fn proposal(
     let Some(open) = app.open_proposal(&id)? else { return reply(Value::Null) };
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
-    for (r, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
-        r["displayInit"] =
-            json!(crate::setup_view::initials(r["init"].as_str().unwrap_or(""), r["name"].as_str().unwrap_or("")));
+    for (row, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
+        row["displayInit"] =
+            json!(crate::setup_view::initials(row["init"].as_str().unwrap_or(""), row["name"].as_str().unwrap_or("")));
         if let Some(change) = &employee.change {
-            r["change"]["summary"] = json!(change.summary(lang));
+            row["change"]["summary"] = json!(change.summary(lang));
         }
     }
     reply(out)

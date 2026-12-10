@@ -60,7 +60,7 @@ extension AppStore {
         if forwardStack.last == screen { forwardStack.removeLast() }
         guard screen == s else { return }
         if let to = backStack.popLast() { present(to) }
-        else if let ws = currentTeam { present(.home(ws.id)) }
+        else if let team = currentTeam { present(.home(team.id)) }
         else { present(.inbox) }
     }
 

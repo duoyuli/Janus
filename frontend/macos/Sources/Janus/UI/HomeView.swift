@@ -9,7 +9,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct HomeView: View {
     let store: AppStore
-    let ws: Team
+    let team: Team
     private var sendKey: SendKey { SendKeySetting.shared.value }
 
     private let suggestions = [
@@ -19,12 +19,12 @@ struct HomeView: View {
     ]
 
     var body: some View {
-        let members = ws.members.map { m in (m, store.employee(m.employee)) }
-        let problems = ws.problems
-        let runs = store.runs(of: ws)
+        let members = team.members.map { m in (m, store.employee(m.employee)) }
+        let problems = team.problems
+        let runs = store.runs(of: team)
         // What waits on the person, the same as the inbox and the count in the sidebar; those runs
         // are listed there only, not again in the run records.
-        let waiting = store.waiting(in: ws)
+        let waiting = store.waiting(in: team)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // The team's own problems below say the same, more precisely.
@@ -53,15 +53,15 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 20) {
                             waitingBlock(waiting)
-                            TeamHistory(store: store, team: ws.id, hiding: Set(waiting.map(\.id)))
+                            TeamHistory(store: store, team: team.id, hiding: Set(waiting.map(\.id)))
                         }
                         .frame(minWidth: 0, idealWidth: 480, maxWidth: .infinity, alignment: .leading)
-                        LoopSection(store: store, ws: ws).frame(width: 270)
+                        LoopSection(store: store, team: team).frame(width: 270)
                     }
                     VStack(alignment: .leading, spacing: 20) {
                         waitingBlock(waiting)
-                        LoopSection(store: store, ws: ws)
-                        TeamHistory(store: store, team: ws.id, hiding: Set(waiting.map(\.id)))
+                        LoopSection(store: store, team: team)
+                        TeamHistory(store: store, team: team.id, hiding: Set(waiting.map(\.id)))
                     }
                 }
             }
@@ -71,7 +71,7 @@ struct HomeView: View {
             // Something that comes to wait on the person, or is dealt with, moves in place.
             .animation(Motion.quick, value: waiting.map(\.id))
         }
-        .navigationTitle(ws.name)
+        .navigationTitle(team.name)
     }
 
     /// What waits on the person here, the same as the inbox and the count in the sidebar; those
@@ -79,7 +79,7 @@ struct HomeView: View {
     @ViewBuilder private func waitingBlock(_ waiting: [WaitingRow]) -> some View {
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                SectionTitle(title: L.text("待处理"), waiting: store.inbox.waiting(team: ws.id))
+                SectionTitle(title: L.text("待处理"), waiting: store.inbox.waiting(team: team.id))
                 WaitingRows(store: store, rows: waiting)
             }
         }
@@ -116,14 +116,14 @@ struct HomeView: View {
     /// when they need it. Each says whether there is anything and how it reaches the agents; a
     /// click shows it.
     private var knowledge: some View {
-        let id = ws.id
-        let status = Self.knowledge(ws, store: store)
+        let id = team.id
+        let status = Self.knowledge(team, store: store)
         return HStack(spacing: 10) {
             KnowledgeTile(symbol: "doc.text", tint: .accent, title: L.text("共享资料"), status: status.sharedContext, way: L.text("每个任务都带上")) { leave in
-                sharedContext(ws.sharedContext.trimmingCharacters(in: .whitespacesAndNewlines), leave: leave)
+                sharedContext(team.sharedContext.trimmingCharacters(in: .whitespacesAndNewlines), leave: leave)
             }
             KnowledgeTile(symbol: "brain", tint: .memory, title: L.text("团队记忆"), status: status.memory, way: L.text("需要时检索")) { leave in
-                MemoryPanel(store: store, ws: ws, leave: leave)
+                MemoryPanel(store: store, team: team, leave: leave)
             }
         }
         .fixedSize()
@@ -132,8 +132,8 @@ struct HomeView: View {
 
     /// What the two tiles say there is: how long the shared context is, how many notes the team
     /// memory holds (or that it is being consolidated).
-    static func knowledge(_ ws: Team, store: AppStore) -> (sharedContext: String, memory: String) {
-        (ws.json["sharedContextStatus"].str, store.memories[ws.id]?["status"].str ?? "")
+    static func knowledge(_ team: Team, store: AppStore) -> (sharedContext: String, memory: String) {
+        (team.json["sharedContextStatus"].str, store.memories[team.id]?["status"].str ?? "")
     }
 
     /// The team's shared context, in the popover of its tile. It is edited in its own sheet
@@ -152,7 +152,7 @@ struct HomeView: View {
                 Spacer()
                 IconButton(symbol: text.isEmpty ? "plus" : "square.and.pencil",
                            label: text.isEmpty ? L.text("添加共享资料") : L.text("编辑共享资料"),
-                           help: L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")) { leave(); store.editingSharedContext = ws.json }
+                           help: L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")) { leave(); store.editingSharedContext = team.json }
             }
             if text.isEmpty {
                 Text(L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")).font(.callout).foregroundStyle(.secondary)
@@ -170,14 +170,14 @@ struct HomeView: View {
     /// team settings, reached from the 「团队操作」 menu beside the name (one way in, not two).
     private func identity(_ members: [(Team.Member, Employee?)]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            PageHeader(title: ws.name, subtitle: L.tilde(ws.path)) {
+            PageHeader(title: team.name, subtitle: L.tilde(team.path)) {
                 MoreMenu(label: L.text("团队操作")) {
-                    Button(L.text("在这里对话")) { store.chatIn(ws.path) }
-                    Button(L.text("团队设置…")) { store.editingTeam = ws.json }
-                    Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
+                    Button(L.text("在这里对话")) { store.chatIn(team.path) }
+                    Button(L.text("团队设置…")) { store.editingTeam = team.json }
+                    Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: team.path)) }
                 }
             } actions: {}
-            .help(ws.path)
+            .help(team.path)
             team(members)
         }
     }
@@ -186,15 +186,15 @@ struct HomeView: View {
         HStack(spacing: 10) {
             HStack(spacing: -4) {
                 ForEach(members.indices, id: \.self) { i in
-                    let r = members[i].1
-                    Avatar(initials: r?.initials ?? "?", color: r?.color ?? "#64748b", size: 22, employee: r?.id ?? "")
+                    let employee = members[i].1
+                    Avatar(initials: employee?.initials ?? "?", color: employee?.color ?? "#64748b", size: 22, employee: employee?.id ?? "")
                         .overlay(RoundedRectangle(cornerRadius: 22 * 0.28).strokeBorder(Color.page, lineWidth: 1.5))
-                        .help(r?.name ?? L.text("已删除的数字员工"))
+                        .help(employee?.name ?? L.text("已删除的数字员工"))
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(members.compactMap { $0.1?.name }.joined(separator: L.text("、")))
-            Text(verbatim: ws.json["teamLine"].str)
+            Text(verbatim: team.json["teamLine"].str)
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -203,7 +203,7 @@ struct HomeView: View {
         let goal = store.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = store.goalImages
         guard !goal.isEmpty || !images.isEmpty, problems.isEmpty else { return }
-        Task { await store.createRun(goal: goal, team: ws.id, images: images) }
+        Task { await store.createRun(goal: goal, team: team.id, images: images) }
     }
 }
 
@@ -283,20 +283,20 @@ struct TeamHistory: View {
 /// and every one of its run records, to open, review or delete.
 struct PastTeamView: View {
     let store: AppStore
-    let ws: JSON
+    let team: JSON
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                PageHeader(title: ws["name"].str.isEmpty ? L.text("已删除的团队") : ws["name"].str, subtitle: L.tilde(ws["path"].str))
+                PageHeader(title: team["name"].str.isEmpty ? L.text("已删除的团队") : team["name"].str, subtitle: L.tilde(team["path"].str))
                 Note(text: L.text("团队已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个团队。"))
-                TeamHistory(store: store, team: ws["id"].str)
+                TeamHistory(store: store, team: team["id"].str)
             }
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle(ws["name"].str.isEmpty ? L.text("已删除的团队") : ws["name"].str)
+        .navigationTitle(team["name"].str.isEmpty ? L.text("已删除的团队") : team["name"].str)
     }
 }
 
@@ -485,22 +485,22 @@ struct TeamEditor: View {
         if store.employees.isEmpty { Note(text: L.text("还没有数字员工，先去「设置 › 数字员工」建一个。")) }
         let ordered = store.employeeSections.flatMap(\.employees)
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(ordered.enumerated()), id: \.element) { i, r in
-                if store.employeeGroups.count > 1, i == 0 || ordered[i - 1].group != r.group {
-                    Text(AppStore.groupTitle(r.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
+            ForEach(Array(ordered.enumerated()), id: \.element) { i, employee in
+                if store.employeeGroups.count > 1, i == 0 || ordered[i - 1].group != employee.group {
+                    Text(AppStore.groupTitle(employee.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
                 }
-                let id = r.id
-                let c = store.agent(r.agent)
+                let id = employee.id
+                let c = store.agent(employee.agent)
                 HStack(spacing: 10) {
-                    Toggle(L.text("启用 \(r.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
+                    Toggle(L.text("启用 \(employee.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
                         .labelsHidden().disabled(c == nil)
-                    Avatar(initials: r.displayInitials, color: r.color, size: 24, employee: r.id)
+                    Avatar(initials: employee.displayInitials, color: employee.color, size: 24, employee: employee.id)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(r.name).font(.body.weight(.medium))
-                        Text(c.map { "\($0["name"].str) · \(r.modelLine ?? "")" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
+                        Text(employee.name).font(.body.weight(.medium))
+                        Text(c.map { "\($0["name"].str) · \(employee.modelLine ?? "")" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(r.json["permLabel"].str.isEmpty ? "—" : r.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
+                    Text(employee.json["permLabel"].str.isEmpty ? "—" : employee.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
                     if on.contains(id) && lead != id {
                         let count = clones[id] ?? 1
                         Stepper(value: Binding(get: { count }, set: { clones[id] = $0 }), in: 1...store.maxClones) {
@@ -509,14 +509,14 @@ struct TeamEditor: View {
                         .controlSize(.small)
                         .help(L.text("分身数：大于 1 时可以同时接多个子任务"))
                     }
-                    if r.json["leadChoice"].bool == true {
+                    if employee.json["leadChoice"].bool == true {
                         Button { lead = id } label: {
                             Label(L.text("负责人"), systemImage: lead == id ? "largecircle.fill.circle" : "circle")
                         }
                         .buttonStyle(.borderless)
                         .disabled(!on.contains(id))
                         .help(!on.contains(id) ? L.text("先启用这个数字员工") : L.text("设为负责人"))
-                        .accessibilityLabel(L.text("\(r.name) 担任负责人"))
+                        .accessibilityLabel(L.text("\(employee.name) 担任负责人"))
                         .accessibilityAddTraits(lead == id ? .isSelected : [])
                     }
                 }
@@ -581,10 +581,10 @@ struct TeamEditor: View {
         let body: JSON = ["id": original["id"], "name": JSON(name), "path": JSON(path), "lead": JSON(lead), "members": .array(members), "sharedContext": sharedContext]
         Task {
             do {
-                let ws = try await store.save(.teams, body)
-                store.show(L.text("已保存团队 \(ws["name"].str)"))
+                let saved = try await store.save(.teams, body)
+                store.show(L.text("已保存团队 \(saved["name"].str)"))
                 dismiss()
-                store.open(.home(ws["id"].str))
+                store.open(.home(saved["id"].str))
             } catch { store.fail(error) }
             saving = false
         }
@@ -596,7 +596,7 @@ struct TeamEditor: View {
             do {
                 try await store.delete(.teams, original["id"].str)
                 dismiss()
-                if let w = store.teams.first { store.open(.home(w.id)) } else { store.open(.newTeam) }
+                if let first = store.teams.first { store.open(.home(first.id)) } else { store.open(.newTeam) }
             } catch { store.fail(error) }
         }
     }
@@ -637,8 +637,8 @@ struct SharedContextEditor: View {
     }
 
     /// The team is saved whole: everything but the shared context as it is saved now.
-    static func body(_ ws: JSON, sharedContext: String) -> JSON {
-        ["id": ws["id"], "name": ws["name"], "path": ws["path"], "lead": ws["lead"], "members": ws["members"], "sharedContext": JSON(sharedContext)]
+    static func body(_ team: JSON, sharedContext: String) -> JSON {
+        ["id": team["id"], "name": team["name"], "path": team["path"], "lead": team["lead"], "members": team["members"], "sharedContext": JSON(sharedContext)]
     }
 
     private func save() {

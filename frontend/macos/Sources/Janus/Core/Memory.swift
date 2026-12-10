@@ -13,12 +13,12 @@ extension AppStore {
     func notes(of team: String) -> [JSON] { memories[team]?["memories"].array ?? [] }
 
     /// The person rewrites a note; `false` when the server refused.
-    /// Open team `ws`'s shared context with `lines` (a note, a lead's suggestions) added at
+    /// Open team `team`'s shared context with `lines` (a note, a lead's suggestions) added at
     /// the end, unsaved: the service writes the draft (`POST /api/teams/{id}/shared-context/draft`).
-    func editSharedContext(_ ws: JSON, adding lines: [String]) async {
+    func editSharedContext(_ team: JSON, adding lines: [String]) async {
         do {
-            let draft = try await api.post("/api/teams/\(API.q(ws["id"].str))/shared-context/draft", ["lines": .array(lines.map { JSON($0) })])
-            var opened = ws
+            let draft = try await api.post("/api/teams/\(API.q(team["id"].str))/shared-context/draft", ["lines": .array(lines.map { JSON($0) })])
+            var opened = team
             opened["sharedContext"] = draft["text"]
             editingSharedContext = opened
         } catch {

@@ -68,13 +68,13 @@ struct MainView: View {
             }
         }
         .sheet(isPresented: Binding(get: { store.editingTeam != nil }, set: { if !$0 { store.editingTeam = nil } })) {
-            if let ws = store.editingTeam { TeamEditor(store: store, original: ws) }
+            if let team = store.editingTeam { TeamEditor(store: store, original: team) }
         }
         .sheet(isPresented: Binding(get: { store.guide.shown }, set: { if !$0 { store.guide.close() } })) {
             GuideSheet(store: store)
         }
         .sheet(isPresented: Binding(get: { store.editingSharedContext != nil }, set: { if !$0 { store.editingSharedContext = nil } })) {
-            if let ws = store.editingSharedContext { SharedContextEditor(store: store, original: ws) }
+            if let team = store.editingSharedContext { SharedContextEditor(store: store, original: team) }
         }
         .sheet(isPresented: Binding(get: { store.editingLoop != nil }, set: { if !$0 { store.editingLoop = nil } })) {
             if let l = store.editingLoop { LoopEditor(store: store, original: l) }
@@ -93,8 +93,8 @@ struct MainView: View {
         case .steward:
             StewardView(store: store)
         case .home(let id):
-            if let ws = store.team(id) { HomeView(store: store, ws: ws).id(id) }
-            else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, ws: past) }
+            if let team = store.team(id) { HomeView(store: store, team: team).id(id) }
+            else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, team: past) }
             else { NoTeamView(store: store) }
         case .run:
             if let run = store.run { RunView(run: run) }
@@ -115,7 +115,7 @@ struct Sidebar: View {
     let store: AppStore
 
     var body: some View {
-        let ws = store.currentTeam
+        let current = store.currentTeam
         // The inbox stays in sight; the two histories follow one another and scroll together, so a
         // short run list leaves no gap above the chats. Laid out by hand rather than in a List, so
         // headings, cards and records line up with the inbox.
@@ -133,15 +133,15 @@ struct Sidebar: View {
                     SidebarHeading(title: L.text("团队"), plus: L.text("新建团队…")) {
                         store.editingTeam = AppStore.blankTeam
                     }
-                    ForEach(store.teams, id: \.self) { w in
-                        TeamRow(store: store, ws: w, current: w.id == ws?.id)
+                    ForEach(store.teams, id: \.self) { team in
+                        TeamRow(store: store, team: team, current: team.id == current?.id)
                     }
                     // Deleted teams whose runs stay, so those runs are still found.
-                    ForEach(store.pastTeams, id: \.self) { w in
-                        let open: Bool = { if case .home(let id) = store.screen { return id == w["id"].str } else { return false } }()
-                        SidebarItem(title: L.text("\(w["name"].str)（已删除）"), selected: open, help: L.text("已删除的团队，留下 \(w["runs"].int ?? 0) 个任务记录"),
-                                    action: { store.open(.home(w["id"].str)) }) {
-                            InitialMark(text: w["name"].str, selected: open).opacity(0.6)
+                    ForEach(store.pastTeams, id: \.self) { team in
+                        let open: Bool = { if case .home(let id) = store.screen { return id == team["id"].str } else { return false } }()
+                        SidebarItem(title: L.text("\(team["name"].str)（已删除）"), selected: open, help: L.text("已删除的团队，留下 \(team["runs"].int ?? 0) 个任务记录"),
+                                    action: { store.open(.home(team["id"].str)) }) {
+                            InitialMark(text: team["name"].str, selected: open).opacity(0.6)
                         }
                         .foregroundStyle(.secondary)
                     }
@@ -453,32 +453,32 @@ struct StewardButton: View {
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct TeamRow: View {
     let store: AppStore
-    let ws: Team
+    let team: Team
     let current: Bool
 
     private var shown: Bool {
         guard current else { return false }
         switch store.screen {
-        case .home(let id): return id == ws.id
+        case .home(let id): return id == team.id
         case .run(let id):
-            return store.runs(of: ws).contains { $0["id"].str == id } || store.loops(of: ws.id).contains { $0["run"].str == id }
+            return store.runs(of: team).contains { $0["id"].str == id } || store.loops(of: team.id).contains { $0["run"].str == id }
         default: return false
         }
     }
 
     // The sidebar lists teams only: a team's Loops are on its page, and count here.
     var body: some View {
-        let waiting = store.inbox.waiting(team: ws.id)
-        let working = store.workingTeams.contains(ws.id)
-        SidebarItem(title: ws.name, selected: shown, waiting: waiting, live: working, help: L.tilde(ws.path),
+        let waiting = store.inbox.waiting(team: team.id)
+        let working = store.workingTeams.contains(team.id)
+        SidebarItem(title: team.name, selected: shown, waiting: waiting, live: working, help: L.tilde(team.path),
                     accessibility: waiting == 0 ? "" : L.text("\(waiting) 件待处理"),
-                    action: { store.open(.home(ws.id)) }) {
-            InitialMark(text: ws.name, selected: shown)
+                    action: { store.open(.home(team.id)) }) {
+            InitialMark(text: team.name, selected: shown)
         }
         .contextMenu {
-            Button(L.text("在这里对话")) { store.chatIn(ws.path) }
-            Button(L.text("团队设置…")) { store.editingTeam = ws.json }
-            Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
+            Button(L.text("在这里对话")) { store.chatIn(team.path) }
+            Button(L.text("团队设置…")) { store.editingTeam = team.json }
+            Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: team.path)) }
         }
     }
 }

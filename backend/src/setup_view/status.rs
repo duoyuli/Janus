@@ -108,7 +108,11 @@ fn left(agents: &[Value], employees: &[Value], steward: &Value, teams: usize, la
             _ => {}
         }
     }
-    let unbound: Vec<&str> = employees.iter().filter(|r| s(&r["agent"]).is_empty()).map(|r| s(&r["name"])).collect();
+    let unbound: Vec<&str> = employees
+        .iter()
+        .filter(|employee| s(&employee["agent"]).is_empty())
+        .map(|employee| s(&employee["name"]))
+        .collect();
     if !unbound.is_empty() {
         let names = unbound.join(lang.pick("、", ", "));
         out.push(tr!(
@@ -117,17 +121,17 @@ fn left(agents: &[Value], employees: &[Value], steward: &Value, teams: usize, la
             "These digital employees have no agent yet: {names}"
         ));
     }
-    for r in employees.iter().filter(|r| !s(&r["agent"]).is_empty()) {
-        if let Some(why) = readiness::unavailable(r, agents, lang) {
+    for employee in employees.iter().filter(|employee| !s(&employee["agent"]).is_empty()) {
+        if let Some(why) = readiness::unavailable(employee, agents, lang) {
             out.push(tr!(
                 lang,
                 "数字员工「{name}」：{why}",
                 "Digital employee \"{name}\": {why}",
-                name = s(&r["name"])
+                name = s(&employee["name"])
             ));
         }
     }
-    if !employees.iter().any(|r| r["lead"] == true && readiness::lead_choice(r, agents)) {
+    if !employees.iter().any(|employee| employee["lead"] == true && readiness::lead_choice(employee, agents)) {
         out.push(tr!(
             lang,
             "还没有能当负责人的数字员工：给一名数字员工绑定 Codex 或 Claude Code，并让它可以担任负责人",
@@ -199,13 +203,13 @@ pub fn status(mut agents: Vec<Value>, employees: Vec<Value>, steward: &Value, te
     let left = left(&agents, &employees, steward, teams, lang);
     let employees: Vec<Value> = employees
         .iter()
-        .map(|r| {
+        .map(|employee| {
             json!({
-                "id": r["id"], "name": r["name"], "desc": r["desc"], "group": r["group"],
-                "agent": r["agent"], "model": r["model"], "effort": r["effort"], "session": r["session"],
-                "lead": r["lead"], "canLead": readiness::lead_choice(r, &agents),
-                "setupLine": readiness::setup_line(r, &agents, lang),
-                "unavailable": readiness::unavailable(r, &agents, lang),
+                "id": employee["id"], "name": employee["name"], "desc": employee["desc"], "group": employee["group"],
+                "agent": employee["agent"], "model": employee["model"], "effort": employee["effort"], "session": employee["session"],
+                "lead": employee["lead"], "canLead": readiness::lead_choice(employee, &agents),
+                "setupLine": readiness::setup_line(employee, &agents, lang),
+                "unavailable": readiness::unavailable(employee, &agents, lang),
             })
         })
         .collect();

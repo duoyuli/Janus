@@ -39,7 +39,7 @@ extension AppStore {
         sheet.proposal = p
         sheet.error = nil
         sheet.focus = edit
-        if let edit, sheet.edits[edit] == nil, let r = p.employees.first(where: { $0.n == edit }) { sheet.edits[edit] = r.draft }
+        if let edit, sheet.edits[edit] == nil, let proposed = p.employees.first(where: { $0.n == edit }) { sheet.edits[edit] = proposed.draft }
         proposalSheet = sheet
     }
 
@@ -92,7 +92,7 @@ extension AppStore {
     /// seen it yet (made from another device's confirmation).
     func editEmployee(id: String) async {
         if employee(id) == nil { await loadSetup() }
-        if let r = employee(id) { editEmployee(r.json) } else { show(L.text("找不到这位数字员工，可能已经删除")) }
+        if let found = employee(id) { editEmployee(found.json) } else { show(L.text("找不到这位数字员工，可能已经删除")) }
     }
 
     /// The default digital employee who designs teams in a chat (`backend/employees/recruiter.md`).
@@ -102,14 +102,14 @@ extension AppStore {
     /// which the chat shows for the person to create. Without an agent it opens the employee to
     /// pick one.
     func chatWithRecruiter() async {
-        guard let r = employee(Self.recruiter) else { return }
-        if let why = r.unavailable {
+        guard let recruiter = employee(Self.recruiter) else { return }
+        if let why = recruiter.unavailable {
             show(why)
-            editEmployee(r.json)
+            editEmployee(recruiter.json)
             return
         }
         closeEmployeeEditor()
-        await tryChat(employee: r.id)
+        await tryChat(employee: recruiter.id)
     }
 
     /// Whether adding a digital employee by hand (`draft`, the editor's) offers 招聘顾问 instead:

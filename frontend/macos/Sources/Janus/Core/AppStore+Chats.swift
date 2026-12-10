@@ -34,7 +34,7 @@ extension AppStore {
         default: break
         }
         if let c = agents.first(where: { $0["unavailable"].string == nil }) { return .agent(c["id"].str) }
-        if let r = employees.first(where: { $0.unavailable == nil }) { return .employee(r.id) }
+        if let employee = employees.first(where: { $0.unavailable == nil }) { return .employee(employee.id) }
         return .none
     }
 
@@ -45,8 +45,8 @@ extension AppStore {
             let c = agents.first { $0["id"].str == id }
             return (c?["name"].str ?? "", c?["permLabel"].str ?? "")
         case .employee(let id):
-            let r = employee(id)
-            return (r?.name ?? "", r?.json["permLabel"].str ?? "")
+            let found = employee(id)
+            return (found?.name ?? "", found?.json["permLabel"].str ?? "")
         case .none:
             return ("", "")
         }

@@ -503,7 +503,7 @@ impl Janus {
             .as_array()
             .into_iter()
             .flatten()
-            .find(|r| r["id"] == id.as_str())
+            .find(|employee| employee["id"] == id.as_str())
             .cloned()
             .with_context(|| format!("没有数字员工「{id}」，janus status 列出已有的"))?;
         if let Some(agent) = line.one("--agent")
@@ -553,7 +553,12 @@ impl Janus {
         }
         self.send("POST", "/api/setup/employees", &employee).await?;
         let status = self.status().await?;
-        let shown = status["employees"].as_array().into_iter().flatten().find(|r| r["id"] == id.as_str()).cloned();
+        let shown = status["employees"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|employee| employee["id"] == id.as_str())
+            .cloned();
         Ok((pretty(&shown.unwrap_or(Value::Null)), 0))
     }
 

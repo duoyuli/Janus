@@ -74,31 +74,31 @@ struct EmployeesSection: View {
                 }
             }
             Card(padding: 0, spacing: 0) {
-                ForEach(members, id: \.self) { r in row(r); if r != members.last { Divider() } }
+                ForEach(members, id: \.self) { employee in row(employee); if employee != members.last { Divider() } }
             }
         }
         .padding(.top, 4)
     }
 
-    private func row(_ r: Employee) -> some View {
-        let c = store.agent(r.agent)
+    private func row(_ employee: Employee) -> some View {
+        let c = store.agent(employee.agent)
         let k = c.flatMap { store.kind($0["kind"].str) }
         return HStack(spacing: 0) {
-            edit(r, c, k)
-            Button(L.text("试聊")) { Task { await store.tryChat(employee: r.id) } }
-                .disabled(r.unavailable != nil)
-                .help(r.unavailable ?? L.text("和 \(r.name) 开一个对话试试"))
+            edit(employee, c, k)
+            Button(L.text("试聊")) { Task { await store.tryChat(employee: employee.id) } }
+                .disabled(employee.unavailable != nil)
+                .help(employee.unavailable ?? L.text("和 \(employee.name) 开一个对话试试"))
                 .padding(.trailing, 12)
         }
     }
 
-    private func edit(_ r: Employee, _ c: JSON?, _ k: JSON?) -> some View {
-        Button { store.editEmployee(r.json) } label: {
+    private func edit(_ employee: Employee, _ c: JSON?, _ k: JSON?) -> some View {
+        Button { store.editEmployee(employee.json) } label: {
             HStack(spacing: 12) {
-                Avatar(initials: r.displayInitials, color: r.color, size: 30, employee: r.id)
+                Avatar(initials: employee.displayInitials, color: employee.color, size: 30, employee: employee.id)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) { Text(r.name).fontWeight(.semibold); if r.lead { Pill(L.text("负责人"), .violet) } }
-                    Text(r.line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(spacing: 6) { Text(employee.name).fontWeight(.semibold); if employee.lead { Pill(L.text("负责人"), .violet) } }
+                    Text(employee.line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if let c {
@@ -106,7 +106,7 @@ struct EmployeesSection: View {
                         Avatar(initials: k?["init"].str ?? "?", color: k?["color"].str ?? "#64748b", size: 18)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(c["name"].str).font(.callout.weight(.medium))
-                            Text(verbatim: r.modelLine ?? "").font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: employee.modelLine ?? "").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .frame(width: 200, alignment: .leading)
@@ -120,7 +120,7 @@ struct EmployeesSection: View {
             .hoverable(0)
         }
         .buttonStyle(.plain)
-        .help(L.text("编辑 \(r.name)"))
+        .help(L.text("编辑 \(employee.name)"))
     }
 
 }
@@ -130,7 +130,7 @@ struct EmployeeEditor: View {
     let store: AppStore
     let original: JSON
     @Environment(\.dismiss) private var dismiss
-    @Local private var r: JSON = [:]
+    @Local private var draft: JSON = [:]
     @Local private var saving = false
     @Local private var colors = false
     /// What the service says of the draft: whether it may lead, and its Agent's controls with the
@@ -146,14 +146,14 @@ struct EmployeeEditor: View {
     }
 
     var body: some View {
-        let c = store.agent(r["agent"].str)
+        let c = store.agent(draft["agent"].str)
         let opt = c?["options"] ?? .null
-        SheetLayout(title: r["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
-                    subtitle: store.employeeStats["employees"][r["id"].str]["line"].str) {
+        SheetLayout(title: draft["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
+                    subtitle: store.employeeStats["employees"][draft["id"].str]["line"].str) {
             // The picture and the color in one place: a click opens both, an image dropped on it is taken.
             Button { colors.toggle() } label: {
-                Avatar(initials: judged["displayInit"].str, color: r["color"].str, size: 40,
-                       employee: picture == .remove ? "" : r["id"].str, picture: chosen)
+                Avatar(initials: judged["displayInit"].str, color: draft["color"].str, size: 40,
+                       employee: picture == .remove ? "" : draft["id"].str, picture: chosen)
             }
             .buttonStyle(.plain).hoverable(12).help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
             .dropDestination(for: URL.self) { urls, _ in choose(urls.first) }
@@ -162,14 +162,14 @@ struct EmployeeEditor: View {
                     Text(L.text("头像")).font(.headline)
                     HStack(spacing: 8) {
                         ForEach(AppStore.employeeColors, id: \.self) { col in
-                            Button { r["color"] = JSON(col); colors = false } label: {
+                            Button { draft["color"] = JSON(col); colors = false } label: {
                                 Circle().fill(Color(hex: col)).frame(width: 22, height: 22)
-                                    .overlay(Circle().strokeBorder(Color.primary, lineWidth: r["color"].str == col ? 2 : 0).padding(-3))
+                                    .overlay(Circle().strokeBorder(Color.primary, lineWidth: draft["color"].str == col ? 2 : 0).padding(-3))
                                     .padding(3)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(col)
-                            .accessibilityAddTraits(r["color"].str == col ? .isSelected : [])
+                            .accessibilityAddTraits(draft["color"].str == col ? .isSelected : [])
                         }
                     }
                     Text(L.text("没有头像图片时，显示这个颜色和文字。")).font(.caption).foregroundStyle(.secondary)
@@ -184,7 +184,7 @@ struct EmployeeEditor: View {
             }
         } content: {
                 VStack(alignment: .leading, spacing: 14) {
-                    if store.offersRecruiter(r), let recruiter = store.employee(AppStore.recruiter) {
+                    if store.offersRecruiter(draft), let recruiter = store.employee(AppStore.recruiter) {
                         // The shortcut from adding someone by hand to having them designed in a chat.
                         HStack(spacing: 10) {
                             Avatar(initials: recruiter.displayInitials, color: recruiter.color, size: 26, employee: recruiter.id)
@@ -206,7 +206,7 @@ struct EmployeeEditor: View {
                         HStack(spacing: 6) {
                             TextField(L.text("不分组"), text: bind("group")).textFieldStyle(.roundedBorder)
                             Menu {
-                                ForEach(store.employeeGroups.filter { !$0.isEmpty }, id: \.self) { g in Button(g) { r["group"] = JSON(g) } }
+                                ForEach(store.employeeGroups.filter { !$0.isEmpty }, id: \.self) { g in Button(g) { draft["group"] = JSON(g) } }
                             } label: { Image(systemName: "chevron.down").foregroundStyle(.secondary) }
                             .quietMenu(hover: 5)
                             .disabled(store.employeeGroups.allSatisfy(\.isEmpty))
@@ -217,13 +217,13 @@ struct EmployeeEditor: View {
                     }
                     // Switches line up at the trailing edge, as on the settings panes.
                     SettingRow(title: L.text("可以担任负责人"), detail: judged["leadNote"].str, font: .body) {
-                        Toggle(L.text("可以担任负责人"), isOn: Binding(get: { r["lead"].truthy }, set: { r["lead"] = JSON($0) }))
+                        Toggle(L.text("可以担任负责人"), isOn: Binding(get: { draft["lead"].truthy }, set: { draft["lead"] = JSON($0) }))
                             .labelsHidden().toggleStyle(.switch)
                             // One that may no longer lead (its Agent changed) can still be switched off.
-                            .disabled(!judged["canLead"].truthy && !r["lead"].truthy)
+                            .disabled(!judged["canLead"].truthy && !draft["lead"].truthy)
                     }
                     SettingRow(title: L.text("可以在对话里提议数字员工"), detail: L.text("在对话里为你设计数字员工，你看过、勾选后才创建"), font: .body) {
-                        Toggle(L.text("可以在对话里提议数字员工"), isOn: Binding(get: { r["hires"].truthy }, set: { r["hires"] = JSON($0) }))
+                        Toggle(L.text("可以在对话里提议数字员工"), isOn: Binding(get: { draft["hires"].truthy }, set: { draft["hires"] = JSON($0) }))
                             .labelsHidden().toggleStyle(.switch)
                     }
 
@@ -236,7 +236,7 @@ struct EmployeeEditor: View {
                     section(L.text("由谁来做"))
                     HStack(alignment: .top, spacing: 12) {
                         FormField("Agent") {
-                            Picker("Agent", selection: Binding(get: { r["agent"].str }, set: { r["agent"] = JSON($0); r["model"] = ""; r["effort"] = ""; r["session"] = [:] })) {
+                            Picker("Agent", selection: Binding(get: { draft["agent"].str }, set: { draft["agent"] = JSON($0); draft["model"] = ""; draft["effort"] = ""; draft["session"] = [:] })) {
                                 Text(L.text("选择 Agent")).tag("")
                                 ForEach(store.agents, id: \.self) { x in Text(x["name"].str).tag(x["id"].str) }
                             }
@@ -272,28 +272,28 @@ struct EmployeeEditor: View {
                     otherControls(c)
                 }
         } footer: {
-            if r["id"].truthy { SheetDelete(title: L.text("删除…")) { remove() } }
-            let unnamed = r["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
-            SheetActions(primary: r["id"].truthy ? L.text("保存") : L.text("创建"), dirty: r != original || picture != .unchanged, busy: saving,
+            if draft["id"].truthy { SheetDelete(title: L.text("删除…")) { remove() } }
+            let unnamed = draft["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
+            SheetActions(primary: draft["id"].truthy ? L.text("保存") : L.text("创建"), dirty: draft != original || picture != .unchanged, busy: saving,
                          disabled: unnamed, help: unnamed ? L.text("先填写名称") : "") { save() }
         }
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
-        .onAppear { r = original }
-        .task(id: "\(r["agent"].str)|\(r["session"])|\(c?["options"] ?? .null)|\(r["name"].str)|\(r["init"].str)") {
-            if let j = await store.judgeEmployeeDraft(r) { judged = j }
+        .onAppear { draft = original }
+        .task(id: "\(draft["agent"].str)|\(draft["session"])|\(c?["options"] ?? .null)|\(draft["name"].str)|\(draft["init"].str)") {
+            if let j = await store.judgeEmployeeDraft(draft) { judged = j }
         }
         .task { await store.loadLibrary() }
         .onDisappear { store.employeeEditorJudged = nil }
     }
 
     private func bind(_ k: String) -> Binding<String> {
-        Binding(get: { r[k].str }, set: { v in r[k] = JSON(v); if k == "name" && !r["id"].truthy { r["init"] = "" } })
+        Binding(get: { draft[k].str }, set: { v in draft[k] = JSON(v); if k == "name" && !draft["id"].truthy { draft["init"] = "" } })
     }
 
     /// A default digital employee whose `field` the person edited, when Janus ships newer default
     /// text for it: show the new text and let them take it or keep theirs.
     @ViewBuilder private func seedUpdate(_ field: String, _ note: String) -> some View {
-        if r["id"].truthy, let text = r["seedUpdates"][field].string {
+        if draft["id"].truthy, let text = draft["seedUpdates"][field].string {
             Note(text: note, tone: .blue) {
                 DisclosureGroup(L.text("查看新版")) {
                     Text(text).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
@@ -311,12 +311,12 @@ struct EmployeeEditor: View {
     private func chooseSeed(_ field: String, adopt: Bool) {
         Task {
             do {
-                let saved = try await store.seedChoice(r["id"].str, field, adopt: adopt)
-                r[field] = saved[field]
-                r["seed"] = saved["seed"]
-                var updates = r["seedUpdates"].object
+                let saved = try await store.seedChoice(draft["id"].str, field, adopt: adopt)
+                draft[field] = saved[field]
+                draft["seed"] = saved["seed"]
+                var updates = draft["seedUpdates"].object
                 updates[field] = nil
-                r["seedUpdates"] = .object(updates)
+                draft["seedUpdates"] = .object(updates)
                 store.show(adopt ? L.text("已采用新版") : L.text("已保留你的版本"))
             } catch {
                 store.fail(error)
@@ -400,9 +400,9 @@ struct EmployeeEditor: View {
 
     /// Choosing the default drops the key, so the employee follows the default if it changes.
     private func setCtrl(_ x: JSON, _ v: JSON) {
-        var s = r["session"].isNull ? [:] : r["session"]
+        var s = draft["session"].isNull ? [:] : draft["session"]
         if v == x["default"] { var o = s.object; o[x["id"].str] = nil; s = .object(o) } else { s[x["id"].str] = v }
-        r["session"] = s
+        draft["session"] = s
     }
 
     /// The picture chosen here and not saved yet.
@@ -415,7 +415,7 @@ struct EmployeeEditor: View {
         switch picture {
         case .set: true
         case .remove: false
-        case .unchanged: store.employee(r["id"].str).map { !$0.avatar.isEmpty } == true
+        case .unchanged: store.employee(draft["id"].str).map { !$0.avatar.isEmpty } == true
         }
     }
 
@@ -442,7 +442,7 @@ struct EmployeeEditor: View {
         saving = true
         Task {
             do {
-                let saved = try await store.save(.employees, r)
+                let saved = try await store.save(.employees, draft)
                 switch picture {
                 case .set(let image): try await store.setAvatar(saved["id"].str, image: image)
                 case .remove: try await store.setAvatar(saved["id"].str, image: nil)
@@ -457,14 +457,14 @@ struct EmployeeEditor: View {
 
     /// Leave the new employee for a chat with 招聘顾问, asking first if something was typed.
     private func recruit() {
-        guard r == original || confirmDiscard() else { return }
+        guard draft == original || confirmDiscard() else { return }
         Task { await store.chatWithRecruiter() }
     }
 
     private func remove() {
-        guard confirm(L.text("删除数字员工「\(r["name"].str)」？"), ok: L.text("删除")) else { return }
+        guard confirm(L.text("删除数字员工「\(draft["name"].str)」？"), ok: L.text("删除")) else { return }
         Task {
-            do { try await store.delete(.employees, r["id"].str); dismiss() } catch { store.fail(error) }
+            do { try await store.delete(.employees, draft["id"].str); dismiss() } catch { store.fail(error) }
         }
     }
 }

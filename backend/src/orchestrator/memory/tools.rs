@@ -51,7 +51,7 @@ impl App {
         match run.kind {
             RunKind::Consolidation => crate::config::logged(self.find_team(team), "reading a consolidation's team")
                 .flatten()
-                .map(|w| PathBuf::from(w.path))
+                .map(|team| PathBuf::from(team.path))
                 .unwrap_or_default(),
             _ => run.cwd.clone(),
         }

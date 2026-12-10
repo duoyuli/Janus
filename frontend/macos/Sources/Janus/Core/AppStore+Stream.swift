@@ -101,7 +101,7 @@ extension AppStore {
         await sendLanguage()
         await loadSetup()
         await readAll()
-        for ws in memories.keys { await loadMemories(ws) }
+        for team in memories.keys { await loadMemories(team) }
         for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
     }
 
@@ -133,7 +133,7 @@ extension AppStore {
     private func timeZoneChanged() async {
         await loadTimeZone()
         await readAll()
-        for ws in memories.keys { await loadMemories(ws) }
+        for team in memories.keys { await loadMemories(team) }
     }
 
     private func readAll() async {

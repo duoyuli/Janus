@@ -42,11 +42,11 @@ extension AppStore {
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let members = employees.filter { $0.group == group }
-            for r in members {
-                let text = try await api.text("/api/employees/\(API.q(r.id))/file")
-                try text.write(to: dir.appendingPathComponent("\(r.id).md"), atomically: true, encoding: .utf8)
-                if !r.avatar.isEmpty, let png = try? await api.data("/api/employees/\(API.q(r.id))/avatar") {
-                    try png.write(to: dir.appendingPathComponent("\(r.id).png"))
+            for employee in members {
+                let text = try await api.text("/api/employees/\(API.q(employee.id))/file")
+                try text.write(to: dir.appendingPathComponent("\(employee.id).md"), atomically: true, encoding: .utf8)
+                if !employee.avatar.isEmpty, let png = try? await api.data("/api/employees/\(API.q(employee.id))/avatar") {
+                    try png.write(to: dir.appendingPathComponent("\(employee.id).png"))
                 }
             }
             show(L.text("已导出 \(members.count) 位数字员工到 \(L.tilde(dir.path))"))

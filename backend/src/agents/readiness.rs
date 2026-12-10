@@ -72,10 +72,10 @@ pub fn problems(team: &Value, employees: &[Value], agents: &[Value], lang: Lang)
         .as_array()
         .into_iter()
         .flatten()
-        .map(|m| employees.iter().find(|r| s(&r["id"]) == s(&m["employee"])))
+        .map(|m| employees.iter().find(|employee| s(&employee["id"]) == s(&m["employee"])))
         .collect();
     let mut out = vec![];
-    let deleted = members.iter().filter(|r| r.is_none()).count();
+    let deleted = members.iter().filter(|employee| employee.is_none()).count();
     let settings = l.pick("打开数字员工设置", "Open Digital Employee Settings");
     if deleted > 0 {
         out.push(fix(
@@ -89,22 +89,25 @@ pub fn problems(team: &Value, employees: &[Value], agents: &[Value], lang: Lang)
         ));
     }
     let present: Vec<&Value> = members.into_iter().flatten().collect();
-    let unbound: Vec<&str> =
-        present.iter().filter(|r| agent(agents, s(&r["agent"])).is_none()).map(|r| s(&r["name"])).collect();
+    let unbound: Vec<&str> = present
+        .iter()
+        .filter(|employee| agent(agents, s(&employee["agent"])).is_none())
+        .map(|employee| s(&employee["name"]))
+        .collect();
     if !unbound.is_empty() {
         let names = unbound.join(and);
         out.push(fix(tr!(l, "还没绑 Agent：{names}", "No Agent yet: {names}"), settings, FixAt::Employees));
     }
     let mut untested: Vec<(&str, Vec<&str>)> = vec![];
-    for r in &present {
-        let Some(c) = agent(agents, s(&r["agent"])) else { continue };
+    for employee in &present {
+        let Some(c) = agent(agents, s(&employee["agent"])) else { continue };
         if s(&c["phase"]) == "ok" {
             continue;
         }
         let name = s(&c["name"]);
         match untested.iter_mut().find(|(n, _)| *n == name) {
-            Some((_, employees)) => employees.push(s(&r["name"])),
-            None => untested.push((name, vec![s(&r["name"])])),
+            Some((_, employees)) => employees.push(s(&employee["name"])),
+            None => untested.push((name, vec![s(&employee["name"])])),
         }
     }
     for (agent, names) in untested {
@@ -125,23 +128,31 @@ pub fn problems(team: &Value, employees: &[Value], agents: &[Value], lang: Lang)
 /// The lead and members a new team starts with, from the employees and the Agents they are bound to.
 // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
 pub fn new_team(employees: &[Value], agents: &[Value]) -> NewTeam {
-    let bound = |r: &&Value| agent(agents, s(&r["agent"])).is_some();
-    let lead = employees.iter().find(|r| lead_choice(r, agents)).map(|r| s(&r["id"]).to_string()).unwrap_or_default();
-    let has_agent: Vec<&Value> = employees.iter().filter(|r| !s(&r["agent"]).is_empty()).collect();
-    let group = employees.iter().find(|r| s(&r["id"]) == lead).map(|r| s(&r["group"])).filter(|g| !g.is_empty());
+    let bound = |employee: &&Value| agent(agents, s(&employee["agent"])).is_some();
+    let lead = employees
+        .iter()
+        .find(|employee| lead_choice(employee, agents))
+        .map(|employee| s(&employee["id"]).to_string())
+        .unwrap_or_default();
+    let has_agent: Vec<&Value> = employees.iter().filter(|employee| !s(&employee["agent"]).is_empty()).collect();
+    let group = employees
+        .iter()
+        .find(|employee| s(&employee["id"]) == lead)
+        .map(|employee| s(&employee["group"]))
+        .filter(|g| !g.is_empty());
     let members = has_agent
         .iter()
-        .filter(|r| group.is_none_or(|g| s(&r["group"]) == g || s(&r["id"]) == lead))
-        .map(|r| s(&r["id"]).to_string())
+        .filter(|employee| group.is_none_or(|g| s(&employee["group"]) == g || s(&employee["id"]) == lead))
+        .map(|employee| s(&employee["id"]).to_string())
         .collect();
     let mut groups: BTreeMap<String, GroupTeam> = BTreeMap::new();
-    for r in employees.iter().filter(|r| !s(&r["group"]).is_empty()) {
-        let g = groups.entry(s(&r["group"]).to_string()).or_default();
-        if bound(&r) {
-            g.members.push(s(&r["id"]).to_string());
+    for employee in employees.iter().filter(|employee| !s(&employee["group"]).is_empty()) {
+        let g = groups.entry(s(&employee["group"]).to_string()).or_default();
+        if bound(&employee) {
+            g.members.push(s(&employee["id"]).to_string());
         }
-        if lead_choice(r, agents) {
-            g.leads.push(s(&r["id"]).to_string());
+        if lead_choice(employee, agents) {
+            g.leads.push(s(&employee["id"]).to_string());
         }
     }
     NewTeam { lead, members, groups }
@@ -218,7 +229,8 @@ pub struct Step {
 /// an Agent (at least two, one of them able to lead), a team.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 pub fn onboarding(agents: &[Value], employees: &[Value], teams: usize, lang: Lang) -> Vec<Step> {
-    let bound: Vec<&Value> = employees.iter().filter(|r| agent(agents, s(&r["agent"])).is_some()).collect();
+    let bound: Vec<&Value> =
+        employees.iter().filter(|employee| agent(agents, s(&employee["agent"])).is_some()).collect();
     let l = lang;
     vec![
         Step {
@@ -229,7 +241,7 @@ pub fn onboarding(agents: &[Value], employees: &[Value], teams: usize, lang: Lan
         Step {
             id: StepId::Employees,
             text: l.pick("定义数字员工（含一个负责人）", "Create Digital Employees, Including a Lead").into(),
-            done: bound.iter().any(|r| r["lead"].as_bool().unwrap_or(false)) && bound.len() >= 2,
+            done: bound.iter().any(|employee| employee["lead"].as_bool().unwrap_or(false)) && bound.len() >= 2,
         },
         Step { id: StepId::Team, text: l.pick("新建团队", "New Team").into(), done: teams > 0 },
     ]
@@ -251,10 +263,11 @@ pub struct EmployeeGroup {
 /// list them this way.
 // @project-doc docs/domains/20261031-agents_and_employees.md#employee_groups
 pub fn employee_groups(employees: &[Value], lang: Lang) -> Vec<EmployeeGroup> {
-    let mut named: Vec<&str> = employees.iter().map(|r| s(&r["group"])).filter(|g| !g.is_empty()).collect();
+    let mut named: Vec<&str> =
+        employees.iter().map(|employee| s(&employee["group"])).filter(|g| !g.is_empty()).collect();
     named.sort_by(|a, b| natural(a, b));
     named.dedup();
-    if employees.iter().any(|r| s(&r["group"]).is_empty()) {
+    if employees.iter().any(|employee| s(&employee["group"]).is_empty()) {
         named.push("");
     }
     named
@@ -262,7 +275,11 @@ pub fn employee_groups(employees: &[Value], lang: Lang) -> Vec<EmployeeGroup> {
         .map(|g| EmployeeGroup {
             group: g.into(),
             title: if g.is_empty() { lang.pick("未分组", "No Group").into() } else { g.into() },
-            employees: employees.iter().filter(|r| s(&r["group"]) == g).map(|r| s(&r["id"]).to_string()).collect(),
+            employees: employees
+                .iter()
+                .filter(|employee| s(&employee["group"]) == g)
+                .map(|employee| s(&employee["id"]).to_string())
+                .collect(),
         })
         .collect()
 }
@@ -312,7 +329,11 @@ pub fn team_line(team: &Value, employees: &[Value], lang: Lang) -> String {
     } else {
         tr!(l, "{n} 个数字员工", "Digital employees: {n}")
     };
-    let lead = match employees.iter().find(|r| !lead.is_empty() && s(&r["id"]) == lead).map(|r| s(&r["name"])) {
+    let lead = match employees
+        .iter()
+        .find(|employee| !lead.is_empty() && s(&employee["id"]) == lead)
+        .map(|employee| s(&employee["name"]))
+    {
         None => String::new(),
         Some(name) if name == l.pick("负责人", "Lead") => l.pick(" · 有负责人", " · Lead assigned").into(),
         Some(name) => tr!(l, " · 负责人：{name}", " · Lead: {name}"),
@@ -347,11 +368,11 @@ mod tests {
         let names: Vec<(&str, &str)> = groups.iter().map(|g| (g.group.as_str(), g.title.as_str())).collect();
         assert_eq!(names, [("组9", "组9"), ("组10", "组10"), ("", "No Group")]);
         assert_eq!(groups[2].employees, ["x"]);
-        let ws = json!({ "lead": "pm", "members": [{ "employee": "pm" }, { "employee": "dev", "clones": 3 }], "sharedContext": " 两个字 " });
-        assert_eq!(team_line(&ws, &employees, Lang::Zh), "2 个数字员工（共 4 个分身） · 有负责人");
+        let team = json!({ "lead": "pm", "members": [{ "employee": "pm" }, { "employee": "dev", "clones": 3 }], "sharedContext": " 两个字 " });
+        assert_eq!(team_line(&team, &employees, Lang::Zh), "2 个数字员工（共 4 个分身） · 有负责人");
         let ws1 = json!({ "lead": "dev", "members": [{ "employee": "dev" }] });
         assert_eq!(team_line(&ws1, &employees, Lang::En), "Digital employees: 1 · Lead: 开发");
-        assert_eq!(shared_context_status(&ws, Lang::Zh), "3 字");
+        assert_eq!(shared_context_status(&team, Lang::Zh), "3 字");
         assert_eq!(shared_context_status(&ws1, Lang::En), "Empty");
     }
 
@@ -390,8 +411,8 @@ mod tests {
             json!({ "id": "c", "name": "丙", "agent": "" }),
             json!({ "id": "d", "name": "丁", "agent": "c1" }),
         ];
-        let ws = json!({ "members": [{ "employee": "a" }, { "employee": "b" }, { "employee": "c" }, { "employee": "d" }, { "employee": "gone" }] });
-        let p = problems(&ws, &employees, &agents(), Lang::Zh);
+        let team = json!({ "members": [{ "employee": "a" }, { "employee": "b" }, { "employee": "c" }, { "employee": "d" }, { "employee": "gone" }] });
+        let p = problems(&team, &employees, &agents(), Lang::Zh);
         let texts: Vec<&str> = p.iter().map(|p| p.text.as_str()).collect();
         assert_eq!(
             texts,

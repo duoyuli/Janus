@@ -133,16 +133,16 @@ fn a_digital_employees_lines_say_what_it_does_and_runs_on() {
             ],
         },
     })];
-    let mut r = json!({ "id": "dev", "name": "dev ops", "init": "", "agent": "cx", "session": { "plan": true }, "prompt": "do" });
-    dress_employee(&mut r, &agents, Zh);
-    assert_eq!(r["displayInit"], "DE");
-    assert_eq!(r["line"], "还没有填写职责 · Auto · Plan 开启 · 提示词");
-    assert_eq!(r["modelLine"], "gpt-5");
-    let mut r = json!({ "id": "x", "name": "评审", "init": "评", "desc": "看代码", "agent": "cx", "model": "o3", "effort": "high", "session": { "mode": "ro" } });
-    dress_employee(&mut r, &agents, En);
-    assert_eq!(r["displayInit"], "评");
-    assert_eq!(r["line"], "看代码 · Read · Plan Off");
-    assert_eq!(r["modelLine"], "o3, high");
+    let mut employee = json!({ "id": "dev", "name": "dev ops", "init": "", "agent": "cx", "session": { "plan": true }, "prompt": "do" });
+    dress_employee(&mut employee, &agents, Zh);
+    assert_eq!(employee["displayInit"], "DE");
+    assert_eq!(employee["line"], "还没有填写职责 · Auto · Plan 开启 · 提示词");
+    assert_eq!(employee["modelLine"], "gpt-5");
+    let mut employee = json!({ "id": "x", "name": "评审", "init": "评", "desc": "看代码", "agent": "cx", "model": "o3", "effort": "high", "session": { "mode": "ro" } });
+    dress_employee(&mut employee, &agents, En);
+    assert_eq!(employee["displayInit"], "评");
+    assert_eq!(employee["line"], "看代码 · Read · Plan Off");
+    assert_eq!(employee["modelLine"], "o3, high");
     let mut unbound = json!({ "id": "y", "name": "y", "agent": "" });
     dress_employee(&mut unbound, &agents, Zh);
     assert!(unbound["modelLine"].is_null());

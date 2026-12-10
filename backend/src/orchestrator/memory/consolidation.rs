@@ -130,25 +130,25 @@ impl App {
     /// person deleted since (those titles are then let go). Refused while one is running or with no
     /// notes.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
-    pub async fn consolidate(self: &Arc<Self>, team: &str) -> std::result::Result<String, Refused> {
+    pub async fn consolidate(self: &Arc<Self>, team_id: &str) -> std::result::Result<String, Refused> {
         // Checking that none is running and starting one happen under one lock, so two delivered
         // runs (or two clicks) start one consolidation, not two.
         let _one = self.gates.consolidation_starts.lock().unwrap_or_else(|p| p.into_inner());
-        let ws = self.team(team)?;
-        let consolidations = self.consolidations(team)?;
+        let team = self.team(team_id)?;
+        let consolidations = self.consolidations(team_id)?;
         if let Some(d) = consolidations.iter().find(|d| working(d)) {
             return Err(Refused::Conflict(anyhow::anyhow!("团队记忆正在整理（{}）", d.id)));
         }
-        if self.db.memories(team)?.is_empty() {
+        if self.db.memories(team_id)?.is_empty() {
             return Err(anyhow!("还没有团队记忆，没有可整理的").into());
         }
-        let employee = self.db.get::<Employee>(&ws.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
+        let employee = self.db.get::<Employee>(&team.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
         let member = self.single_member(&employee)?;
-        let runs = self.delivered_runs_since(team, consolidations.first())?;
-        let deleted = self.db.user_deleted_memories(team)?;
+        let runs = self.delivered_runs_since(team_id, consolidations.first())?;
+        let deleted = self.db.user_deleted_memories(team_id)?;
         let id = crate::util::new_id("r");
         let cwd = self.own_workdir(RunKind::Consolidation, &id).map_err(Refused::from)?;
-        let config = json!({ "team": { "id": ws.id, "name": ws.name } });
+        let config = json!({ "team": { "id": team.id, "name": team.name } });
         let run = self.single_member_run(RunKind::Consolidation, &id, member, cwd, "整理团队记忆", config)?;
         let mut data = super::chat::created(&run, &employee.id);
         data["runs"] = json!(runs.len());
@@ -169,8 +169,8 @@ impl App {
             &[],
         );
         self.send_steer(&run, "lead", "", Steer::Message(m))?;
-        self.db.forget_user_deleted_memories(team)?;
-        let _ = self.changes.send(Change::Memory { team: team.to_string() });
+        self.db.forget_user_deleted_memories(team_id)?;
+        let _ = self.changes.send(Change::Memory { team: team_id.to_string() });
         Ok(id)
     }
 

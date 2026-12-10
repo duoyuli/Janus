@@ -32,8 +32,8 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
 
 /// A team's problems and an employee's reason it cannot run read as the server wrote them.
 @Test func teamProblemsAndEmployeeReasonsReadAsServed() {
-    let ws = Team(["id": "w", "problems": [["text": "还没绑 Agent：文档", "action": "打开数字员工设置", "tab": "employees"]]])
-    #expect(ws.problems.map(\.text) == ["还没绑 Agent：文档"] && ws.problems.first?.tab == .employees)
+    let team = Team(["id": "w", "problems": [["text": "还没绑 Agent：文档", "action": "打开数字员工设置", "tab": "employees"]]])
+    #expect(team.problems.map(\.text) == ["还没绑 Agent：文档"] && team.problems.first?.tab == .employees)
     #expect(Employee(["id": "r", "unavailable": "还没有绑定 Agent"]).unavailable == "还没有绑定 Agent")
     #expect(Employee(["id": "r", "unavailable": .null]).unavailable == nil)
 }

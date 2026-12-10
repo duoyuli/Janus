@@ -125,10 +125,10 @@ struct ChatsView: View {
                 }
                 ForEach(store.employeeSections, id: \.group) { section in
                     Section(section.group.isEmpty ? L.text("数字员工") : L.text("数字员工 · \(AppStore.groupTitle(section.group))")) {
-                        ForEach(section.employees, id: \.id) { r in
-                            Button { store.chatWith = .employee(r.id) } label: { choice(r.name, on: pick == .employee(r.id)) }
-                                .disabled(r.unavailable != nil)
-                                .help(r.unavailable ?? r.desc)
+                        ForEach(section.employees, id: \.id) { employee in
+                            Button { store.chatWith = .employee(employee.id) } label: { choice(employee.name, on: pick == .employee(employee.id)) }
+                                .disabled(employee.unavailable != nil)
+                                .help(employee.unavailable ?? employee.desc)
                         }
                     }
                 }

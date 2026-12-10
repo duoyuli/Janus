@@ -5,7 +5,7 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261206-test_layout.md#macos_app).
 ///
-///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|subtask:<id>|member:<id>
+///     open inbox | open steward | open run:<id> | open home:<team> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|subtask:<id>|member:<id>
 ///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
@@ -221,7 +221,7 @@ enum Snapshots {
                 store.closeEmployeeEditor()
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
-            if arg == "new" { store.newEmployee() } else if let r = store.employee(arg) { store.editEmployee(r.json) }
+            if arg == "new" { store.newEmployee() } else if let employee = store.employee(arg) { store.editEmployee(employee.json) }
         case "team": store.editingTeam = store.team(arg)?.json
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
@@ -285,7 +285,7 @@ enum Snapshots {
             let p = arg.split(separator: " ", maxSplits: 2).map(String.init)
             let keys: [String: WritableKeyPath<EmployeeDraft, String>] = ["name": \.name, "desc": \.desc, "group": \.group, "prompt": \.prompt]
             if p.count == 3, let key = keys[p[1]] {
-                if store.proposalSheet?.edits[p[0]] == nil, let r = store.proposalSheet?.employees.first(where: { $0.n == p[0] }) { store.proposalSheet?.edits[p[0]] = r.draft }
+                if store.proposalSheet?.edits[p[0]] == nil, let proposed = store.proposalSheet?.employees.first(where: { $0.n == p[0] }) { store.proposalSheet?.edits[p[0]] = proposed.draft }
                 store.proposalSheet?.edits[p[0]]?[keyPath: key] = p[2]
             }
         case "proposal-revert": store.proposalSheet?.edits[arg] = nil

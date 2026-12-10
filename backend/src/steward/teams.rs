@@ -275,7 +275,7 @@ impl App {
         if teams.is_empty() {
             return Ok(());
         }
-        let known: Vec<String> = self.teams()?.into_iter().map(|w| w.id).collect();
+        let known: Vec<String> = self.teams()?.into_iter().map(|team| team.id).collect();
         for (id, &access) in teams {
             if access != TeamAccess::Off && !known.contains(id) {
                 bail!("团队 {id} 不存在");
@@ -300,9 +300,9 @@ impl App {
         Ok(self
             .teams()?
             .into_iter()
-            .filter_map(|w| {
-                let a = s.team(&w.id);
-                (a != TeamAccess::Off).then_some((w, a))
+            .filter_map(|team| {
+                let a = s.team(&team.id);
+                (a != TeamAccess::Off).then_some((team, a))
             })
             .collect())
     }
@@ -312,7 +312,7 @@ impl App {
         let name = name.trim();
         self.steward_teams(s)?
             .into_iter()
-            .find(|(w, _)| w.id == name || w.name == name)
+            .find(|(team, _)| team.id == name || team.name == name)
             .context("没有这个团队：用 list_teams 看能交给哪些团队")
     }
 
@@ -320,10 +320,13 @@ impl App {
     /// it, the team, the run's record.
     fn passed_on(&self, s: &Settings, run: &str) -> Result<(Delegation, Team, RunRow)> {
         let d = self.db.delegation_of_run(run.trim())?.context("这不是你派出的任务")?;
-        let (ws, _) =
-            self.steward_teams(s)?.into_iter().find(|(w, _)| w.id == d.team).context("用户不再让你管这个团队的事")?;
+        let (team, _) = self
+            .steward_teams(s)?
+            .into_iter()
+            .find(|(team, _)| team.id == d.team)
+            .context("用户不再让你管这个团队的事")?;
         let row = self.db.run(run.trim())?.context("这个任务已经删了")?;
-        Ok((d, ws, row))
+        Ok((d, team, row))
     }
 
     /// Call team tool `name` for the wake answering the person.
@@ -339,8 +342,8 @@ impl App {
         match name {
             "list_teams" => self.list_teams(&settings, l),
             "team_status" => {
-                let (_, ws, row) = self.passed_on(&settings, &s("run"))?;
-                self.team_status(&ws, &row, l)
+                let (_, team, row) = self.passed_on(&settings, &s("run"))?;
+                self.team_status(&team, &row, l)
             }
             "delegate" => self.delegate(wake, &settings, &s("team"), &s("goal"), &s("context"), l),
             "tell_team" => self.tell_team(wake, &settings, &s("run"), &s("text"), l).await,
@@ -355,9 +358,9 @@ impl App {
                 self.answer_team(wake, &settings, &reply, l).await
             }
             "stop_team" => {
-                let (_, ws, row) = self.passed_on(&settings, &s("run"))?;
+                let (_, team, row) = self.passed_on(&settings, &s("run"))?;
                 self.stop_passed_on(&row).await?;
-                log(self, wake, LogData::Stopped(StoppedLog { run: row.id, team: ws.name }))?;
+                log(self, wake, LogData::Stopped(StoppedLog { run: row.id, team: team.name }))?;
                 Ok(tr!(l, "已停止。", "Stopped."))
             }
             other => bail!("没有这个工具：{other}"),
@@ -370,23 +373,24 @@ impl App {
             return Ok(tr!(l, "用户还没有让你把事交给任何团队。", "The person lets you pass work to no team yet."));
         }
         let mut out = vec![];
-        for (w, _) in &teams {
-            let folder = std::path::Path::new(&w.path).file_name().map(|f| f.to_string_lossy().to_string());
-            let members: Vec<String> = w
+        for (team, _) in &teams {
+            let folder = std::path::Path::new(&team.path).file_name().map(|f| f.to_string_lossy().to_string());
+            let members: Vec<String> = team
                 .members
                 .iter()
                 .map(|m| {
                     let (name, desc) = match self.employee(&m.employee) {
-                        Ok(r) => (r.name, r.desc),
+                        Ok(employee) => (employee.name, employee.desc),
                         Err(_) => (m.employee.clone(), String::new()),
                     };
-                    let lead = if m.employee == w.lead { tr!(l, "（负责人）", " (lead)") } else { String::new() };
+                    let lead =
+                        if m.employee == team.lead { tr!(l, "（负责人）", " (lead)") } else { String::new() };
                     format!("  - {name}{lead}：{}", crate::text::one_line(&desc, 120))
                 })
                 .collect();
             let page = RunsPage {
                 kind: RunKind::Goal,
-                team: Some(w.id.clone()),
+                team: Some(team.id.clone()),
                 statuses: None,
                 loop_id: None,
                 before: None,
@@ -399,14 +403,14 @@ impl App {
                 .iter()
                 .map(|r| format!("  - {} · {}", row_title(r, l), state_line(r, l)))
                 .collect();
-            let shared_context = clip(w.shared_context.trim(), SHARED_CONTEXT_MAX);
+            let shared_context = clip(team.shared_context.trim(), SHARED_CONTEXT_MAX);
             let none = tr!(l, "  （没有）", "  (none)");
             out.push(tr!(
                 l,
                 "{}（{}）· 目录 {}\n成员：\n{}\n共享资料：{}\n最近的目标：\n{}",
                 "{} ({}) · folder {}\nMembers:\n{}\nShared context: {}\nLatest goals:\n{}",
-                w.name,
-                w.id,
+                team.name,
+                team.id,
                 folder.unwrap_or_default(),
                 if members.is_empty() { none.clone() } else { members.join("\n") },
                 if shared_context.is_empty() { tr!(l, "（没有）", "(none)") } else { shared_context },
@@ -418,10 +422,10 @@ impl App {
 
     /// Where a run it passed on stands, from what the run's page shows: its state, what waits on
     /// the person, the latest delivery.
-    fn team_status(&self, ws: &Team, row: &RunRow, l: Lang) -> Result<String> {
+    fn team_status(&self, team: &Team, row: &RunRow, l: Lang) -> Result<String> {
         let asks = self.run_asks(row, l)?;
         let mut out =
-            vec![tr!(l, "「{}」团队 · {} · {}", "{} team · {} · {}", ws.name, row_title(row, l), state_line(row, l))];
+            vec![tr!(l, "「{}」团队 · {} · {}", "{} team · {} · {}", team.name, row_title(row, l), state_line(row, l))];
         for o in &asks.open {
             out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
             out.extend(
@@ -445,19 +449,19 @@ impl App {
     ) -> Result<String> {
         let _one = self.steward.delegating.lock().unwrap();
         let said = answering(wake)?;
-        let (ws, _) = self.steward_team(s, team)?;
+        let (team, _) = self.steward_team(s, team)?;
         if goal.is_empty() {
             bail!("goal 要写");
         }
         if goal.chars().count() > GOAL_MAX || context.chars().count() > CONTEXT_MAX {
             bail!("goal 最多 {GOAL_MAX} 字，context 最多 {CONTEXT_MAX} 字：只写用得上的");
         }
-        if let Some(d) = self.db.delegation_for(&said.id, &ws.id)? {
+        if let Some(d) = self.db.delegation_for(&said.id, &team.id)? {
             return Ok(tr!(
                 l,
                 "这条消息已经交给过这个团队了。{}",
                 "This message went to this team already. {}",
-                self.delegation_line(&d, &ws, l)?
+                self.delegation_line(&d, &team, l)?
             ));
         }
         // One past the drafts still open, so the numbers stay short.
@@ -469,7 +473,7 @@ impl App {
             via: said.via,
             said_at: said.at,
             words: said.text.clone(),
-            team: ws.id.clone(),
+            team: team.id.clone(),
             goal: goal.to_string(),
             context: context.to_string(),
             state: DelegationState::Draft,
@@ -479,10 +483,10 @@ impl App {
             decided_at: None,
         };
         self.db.put_delegation(&d)?;
-        let drafted = DraftedLog { delegation: d.id.clone(), team: ws.name.clone(), goal: goal_title(goal), code };
+        let drafted = DraftedLog { delegation: d.id.clone(), team: team.name.clone(), goal: goal_title(goal), code };
         log(self, wake, LogData::Drafted(drafted))?;
         self.steward_changed();
-        self.delegation_line(&d, &ws, l)
+        self.delegation_line(&d, &team, l)
     }
 
     /// Put the goal of `d` on its team's queue, with the pictures of the person's message `said`
@@ -498,8 +502,8 @@ impl App {
     }
 
     /// What became of `d`, for the model to tell the person.
-    fn delegation_line(&self, d: &Delegation, ws: &Team, l: Lang) -> Result<String> {
-        let name = &ws.name;
+    fn delegation_line(&self, d: &Delegation, team: &Team, l: Lang) -> Result<String> {
+        let name = &team.name;
         Ok(match (d.state, &d.run, d.code) {
             (DelegationState::Dispatched, Some(run), _) => {
                 let state = self.db.run(run)?.map(|r| state_line(&r, l)).unwrap_or_default();
@@ -560,7 +564,7 @@ impl App {
         if !self.db.decide_draft(&d.id, Some(&run), &d.goal, now_ms())? {
             bail!("这个草稿已经处理过了");
         }
-        let team = self.team(&d.team).map(|w| w.name).unwrap_or_default();
+        let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
         let goal = goal_title(&d.goal);
         let delegated = DelegatedLog { from: DelegatedFrom::Delegation(d.id), run: run.clone(), team, goal };
         log_by(self, LogData::Delegated(delegated), by)?;
@@ -632,13 +636,13 @@ impl App {
                 let code = d.code.unwrap_or_default();
                 match self.send_draft(&d, None, Some(id.clone())) {
                     Ok(run) => {
-                        let ws = self.team(&d.team)?;
+                        let team = self.team(&d.team)?;
                         let state = self.db.run(&run)?.map(|r| state_line(&r, l)).unwrap_or_default();
                         tr!(
                             l,
                             "已派出草稿 {code}：交给「{}」团队，{state}。",
                             "Draft {code} sent to the {} team: {state}.",
-                            ws.name
+                            team.name
                         )
                     }
                     Err(e) => tr!(l, "草稿 {code} 没派出：{e:#}", "Draft {code} was not sent: {e:#}"),
@@ -664,7 +668,7 @@ impl App {
 
     async fn tell_team(self: &Arc<Self>, wake: &Wake, s: &Settings, run: &str, text: &str, l: Lang) -> Result<String> {
         let said = answering(wake)?;
-        let (_, ws, row) = self.passed_on(s, run)?;
+        let (_, team, row) = self.passed_on(s, run)?;
         if text.is_empty() {
             bail!("text 要写");
         }
@@ -679,8 +683,8 @@ impl App {
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
-        log(self, wake, LogData::Relayed(RelayedLog { run: row.id, team: ws.name.clone(), text: clip(text, 300) }))?;
-        Ok(tr!(l, "已转给「{}」团队的负责人。", "Passed on to the {} team's lead.", ws.name))
+        log(self, wake, LogData::Relayed(RelayedLog { run: row.id, team: team.name.clone(), text: clip(text, 300) }))?;
+        Ok(tr!(l, "已转给「{}」团队的负责人。", "Passed on to the {} team's lead.", team.name))
     }
 
     /// Act on #N of the conversation as the person replied: answer a question, decide an
@@ -708,7 +712,7 @@ impl App {
         if !seen {
             bail!("用户写这条消息时还没看到 #{n}");
         }
-        let (_, ws, row) = self.passed_on(s, &note.run)?;
+        let (_, team, row) = self.passed_on(s, &note.run)?;
         let key = note.key.clone().unwrap_or_default();
         let asks = self.run_asks(&row, l)?;
         let o = asks
@@ -801,9 +805,9 @@ impl App {
                 .await
                 .map_err(refused)?;
         }
-        let answered = AnsweredLog { run: row.id, team: ws.name.clone(), n, answer: clip(&done, 300) };
+        let answered = AnsweredLog { run: row.id, team: team.name.clone(), n, answer: clip(&done, 300) };
         log(self, wake, LogData::Answered(answered))?;
-        Ok(tr!(l, "已把 #{n} 的回复转给「{}」团队：{done}", "Passed #{n}'s reply on to the {} team: {done}", ws.name))
+        Ok(tr!(l, "已把 #{n} 的回复转给「{}」团队：{done}", "Passed #{n}'s reply on to the {} team: {done}", team.name))
     }
 
     /// Why run `row` the steward passed on cannot be stopped: it delivered or ended. None while
@@ -846,7 +850,7 @@ impl App {
         if teams.is_empty() {
             return Ok(None);
         }
-        let list: Vec<String> = teams.iter().map(|(w, _)| format!("- {}（{}）", w.name, w.id)).collect();
+        let list: Vec<String> = teams.iter().map(|(team, _)| format!("- {}（{}）", team.name, team.id)).collect();
         let list = list.join("\n");
         Ok(Some(tr!(
             l,
@@ -880,11 +884,11 @@ impl App {
             if matches!(row.status, Accepted | Cancelled | Failed) || s.team(&d.team) == TeamAccess::Off {
                 continue;
             }
-            let team = self.team(&d.team).map(|w| w.name).unwrap_or_default();
+            let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
             lines.push(format!("- {} · {team} · {} · {}", row.id, row_title(&row, l), state_line(&row, l)));
         }
         for d in self.open_drafts(s)? {
-            let team = self.team(&d.team).map(|w| w.name).unwrap_or_default();
+            let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
             let code = d.code.unwrap_or_default();
             lines.push(tr!(
                 l,
@@ -912,12 +916,12 @@ impl App {
         let rows: Vec<Value> = self
             .teams()?
             .iter()
-            .map(|w| json!({ "id": w.id, "name": w.name, "path": w.path, "access": s.team(&w.id) }))
+            .map(|team| json!({ "id": team.id, "name": team.name, "path": team.path, "access": s.team(&team.id) }))
             .collect();
         let choice =
             |a: TeamAccess, label: String, detail: String| json!({ "access": a, "label": label, "detail": detail });
         let step = |title: String, detail: String| json!({ "title": title, "detail": detail });
-        let team = |id: &str| self.team(id).map(|w| w.name).unwrap_or_default();
+        let team = |id: &str| self.team(id).map(|team| team.name).unwrap_or_default();
         let drafts: Vec<Value> = self
             .open_drafts(s)?
             .iter()

@@ -125,7 +125,7 @@ impl App {
         if shared_context.chars().count() > SHARED_CONTEXT_LIMIT {
             bail!("共享资料最多 {SHARED_CONTEXT_LIMIT} 个字符，现在有 {} 个，请精简", shared_context.chars().count());
         }
-        let ws = Team {
+        let team = Team {
             id,
             name,
             path: path.to_string_lossy().into(),
@@ -133,8 +133,8 @@ impl App {
             members,
             shared_context: shared_context.to_string(),
         };
-        self.db.put(&ws, now_ms())?;
-        Ok(ws)
+        self.db.put(&team, now_ms())?;
+        Ok(team)
     }
 
     /// Delete a team with its Loops and its team memory. Its runs stay, with the name and
@@ -152,10 +152,10 @@ impl App {
     /// a collaborator employee with `clones > 1` expands into multiple independent members that all
     /// record the same `employee_id`.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
-    pub fn members_for(&self, ws: &Team) -> Result<(PathBuf, Vec<Member>)> {
+    pub fn members_for(&self, team: &Team) -> Result<(PathBuf, Vec<Member>)> {
         let mut reserved: std::collections::HashSet<String> = ["lead".to_string()].into_iter().collect();
-        for m in &ws.members {
-            if m.employee != ws.lead && m.clones() <= 1 {
+        for m in &team.members {
+            if m.employee != team.lead && m.clones() <= 1 {
                 reserved.insert(if m.employee == "lead" { "lead-employee".into() } else { m.employee.clone() });
             }
         }
@@ -164,10 +164,10 @@ impl App {
         // employee. Values are read when a session opens.
         // @project-doc docs/domains/20261116-resource_library.md#delivery
         let library = self.items()?;
-        for m in &ws.members {
+        for m in &team.members {
             let employee =
                 self.db.get::<Employee>(&m.employee)?.ok_or_else(|| anyhow!("数字员工 {} 已被删除", m.employee))?;
-            let lead = m.employee == ws.lead;
+            let lead = m.employee == team.lead;
             if lead && !employee.lead {
                 bail!("数字员工「{}」没有开启「可以担任负责人」，请在团队设置里换一个负责人", employee.name);
             }
@@ -197,7 +197,7 @@ impl App {
         if !members.iter().any(|m| m.lead) {
             bail!("团队没有负责人");
         }
-        Ok((PathBuf::from(&ws.path), members))
+        Ok((PathBuf::from(&team.path), members))
     }
 }
 
@@ -356,7 +356,7 @@ mod team_tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("不支持 /goal"), "{err}");
-        let ws = Team {
+        let team = Team {
             lead: "pi-lead".into(),
             members: vec![
                 TeamMember { employee: "pi-lead".into(), clones: None },
@@ -364,7 +364,7 @@ mod team_tests {
             ],
             ..saved
         };
-        let err = app.members_for(&ws).unwrap_err().to_string();
+        let err = app.members_for(&team).unwrap_err().to_string();
         assert!(err.contains("不支持 /goal"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -387,15 +387,15 @@ mod team_tests {
         .unwrap();
         app.save_employee(&crate::agents::input(json!({ "id": "dev", "name": "研发", "agent": "codex-1" }))).unwrap();
         app.save_employee(&crate::agents::input(json!({ "id": "dev-1", "name": "专员", "agent": "codex-1" }))).unwrap();
-        let ws = app
+        let team = app
             .save_team(&crate::agents::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "lead": "lead-r",
                 "members": [{ "employee": "lead-r", "clones": 4 }, { "employee": "dev", "clones": 3 }, { "employee": "dev-1" }]
             })))
             .unwrap();
-        assert!(ws.members[0].clones.is_none(), "lead never stores >1 clones");
-        assert_eq!(ws.members[1].clones, Some(3));
-        let (_, members) = app.members_for(&ws).unwrap();
+        assert!(team.members[0].clones.is_none(), "lead never stores >1 clones");
+        assert_eq!(team.members[1].clones, Some(3));
+        let (_, members) = app.members_for(&team).unwrap();
         let ids: Vec<&str> = members.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, vec!["lead", "dev-1-2", "dev-2", "dev-3", "dev-1"]);
         let devs: Vec<&Member> = members.iter().filter(|m| m.employee_id == "dev").collect();

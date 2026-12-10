@@ -78,7 +78,7 @@ pub(super) async fn seed_choice(
 
 /// Everything the setup screens need in one request (`setup_view::setup`).
 pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let teams = app.teams()?.into_iter().map(|w| json!(w)).collect();
+    let teams = app.teams()?.into_iter().map(|team| json!(team)).collect();
     let mut view = crate::setup_view::setup(app.agents()?, app.employees()?, teams, lang);
     view["byAgent"] = crate::setup_view::status::by_agent(lang);
     reply(view)
@@ -221,8 +221,8 @@ pub(super) struct GroupRename {
     to: String,
 }
 
-pub(super) async fn rename_employee_group(State(app): State<Arc<App>>, Body(r): Body<GroupRename>) -> ApiResult {
-    reply(json!({ "moved": app.rename_employee_group(&r.from, &r.to)? }))
+pub(super) async fn rename_employee_group(State(app): State<Arc<App>>, Body(rename): Body<GroupRename>) -> ApiResult {
+    reply(json!({ "moved": app.rename_employee_group(&rename.from, &rename.to)? }))
 }
 
 /// What team `id`'s shared context editor opens with when the person takes up `{lines}`

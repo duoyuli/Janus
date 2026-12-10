@@ -139,13 +139,16 @@ impl App {
             self.agent(agent)?;
         }
         let mut made = vec![];
-        for r in employees {
-            let base = [r.id.as_str(), r.name.as_str()]
+        for employee in employees {
+            let base = [employee.id.as_str(), employee.name.as_str()]
                 .into_iter()
                 .find_map(|raw| crate::text::slug(raw, 36))
                 .unwrap_or_else(|| new_id("r"));
-            let input =
-                EmployeeInput { id: self.free_employee_id(&base)?, agent: agent.into(), ..EmployeeInput::from(&r) };
+            let input = EmployeeInput {
+                id: self.free_employee_id(&base)?,
+                agent: agent.into(),
+                ..EmployeeInput::from(&employee)
+            };
             made.push(self.save_employee(&input)?);
         }
         Ok(made)
@@ -192,7 +195,7 @@ impl App {
             bail!("分组需要一个名字");
         }
         let mut moved = 0;
-        for mut employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.group == from) {
+        for mut employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == from) {
             employee.group = to.clone();
             self.put_employee(&employee)?;
             moved += 1;
@@ -206,7 +209,7 @@ impl App {
     pub fn bind_employee_group(&self, group: &str, agent: &str) -> Result<Vec<Employee>> {
         self.agent(agent)?;
         let mut out = vec![];
-        for employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.group == group) {
+        for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == group) {
             let same = employee.agent == agent;
             let input = EmployeeInput {
                 agent: agent.into(),
@@ -275,7 +278,7 @@ mod tests {
         app.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", json!({})), 1).unwrap();
         let bound = app.bind_employee_group("新 组", "cc").unwrap();
         assert_eq!(bound.len(), 2);
-        assert!(bound.iter().all(|r| r.agent == "cc"));
+        assert!(bound.iter().all(|employee| employee.agent == "cc"));
         assert_eq!(app.employee("c").unwrap().agent, "", "other groups are left alone");
         let _ = std::fs::remove_dir_all(&home);
     }

@@ -194,8 +194,8 @@ extension AppStore {
     /// server folds the inbox's entries (`byTeam` of `GET /api/inbox`): the same entries as the
     /// inbox, so the team's count in the sidebar, its page and the inbox agree.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens
-    func waiting(in ws: Team) -> [WaitingRow] {
-        (inbox.byTeam[ws.id]?.array ?? []).map { w in
+    func waiting(in team: Team) -> [WaitingRow] {
+        (inbox.byTeam[team.id]?.array ?? []).map { w in
             let run = w["run"].str
             return WaitingRow(id: run, run: attention.first { $0["id"].str == run } ?? .null,
                               loop: w["loop"].string.flatMap { id in loops.first { $0["id"].str == id } },

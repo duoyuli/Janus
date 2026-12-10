@@ -283,7 +283,7 @@ final class AppModel {
 
     func newGoal() {
         guard let s = store else { return }
-        if let ws = s.currentTeam { s.open(.home(ws.id)) } else { s.open(.newTeam) }
+        if let team = s.currentTeam { s.open(.home(team.id)) } else { s.open(.newTeam) }
     }
 
     func openLogs() {

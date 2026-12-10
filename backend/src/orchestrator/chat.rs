@@ -228,11 +228,11 @@ impl App {
         let mut seen = HashSet::new();
         let projects = recent
             .into_iter()
-            .chain(teams.iter().map(|w| w.path.clone()))
+            .chain(teams.iter().map(|team| team.path.clone()))
             .filter(|p| seen.insert(p.clone()) && Path::new(p).is_dir())
             .take(OFFERED_PROJECTS)
             .map(|path| {
-                let name = teams.iter().find(|w| w.path == path).map(|w| w.name.clone());
+                let name = teams.iter().find(|team| team.path == path).map(|team| team.name.clone());
                 Project { name: name.unwrap_or_else(|| project_name(Path::new(&path))), path }
             })
             .collect();
@@ -276,7 +276,7 @@ impl App {
             .collect();
         let teams = self.teams()?;
         let path_text = path.to_string_lossy().into_owned();
-        let name = teams.iter().find(|w| w.path == path_text).map(|w| w.name.clone());
+        let name = teams.iter().find(|team| team.path == path_text).map(|team| team.name.clone());
         let project = Project { name: name.unwrap_or_else(|| project_name(&path)), path: path_text };
         Ok(ProjectNote { project, line: line.join(" · "), warnings })
     }
@@ -339,8 +339,11 @@ impl Proposal {
     /// Its employees in groups, listed as the settings list digital employees
     /// (`readiness::employee_groups`): each group with its employees' numbers.
     pub fn groups(&self, lang: Lang) -> Vec<crate::agents::readiness::EmployeeGroup> {
-        let numbered: Vec<Value> =
-            self.employees.iter().map(|r| json!({ "id": r.n, "group": r.employee.group })).collect();
+        let numbered: Vec<Value> = self
+            .employees
+            .iter()
+            .map(|numbered_employee| json!({ "id": numbered_employee.n, "group": numbered_employee.employee.group }))
+            .collect();
         crate::agents::readiness::employee_groups(&numbered, lang)
     }
 }
@@ -460,7 +463,7 @@ impl App {
             let was = match changes {
                 None => EmployeeFile::default(),
                 Some(id) => {
-                    let Some(employee) = saved.iter().find(|r| r.id == id) else {
+                    let Some(employee) = saved.iter().find(|employee| employee.id == id) else {
                         return Err(at(tr!(
                             lang,
                             "没有 id 为 {id} 的数字员工，用 list_employees 看看现有的",
@@ -535,24 +538,24 @@ impl App {
     pub(super) fn list_employees(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
         let saved = self.db.list::<Employee>().map_err(|e| e.to_string())?;
-        let one = |r: &Employee, full: bool| {
+        let one = |employee: &Employee, full: bool| {
             let mut v = json!({
-                "id": r.id, "name": r.name, "desc": r.desc, "group": r.group, "color": r.color, "init": r.init, "lead": r.lead,
+                "id": employee.id, "name": employee.name, "desc": employee.desc, "group": employee.group, "color": employee.color, "init": employee.init, "lead": employee.lead,
             });
             if full {
-                v["instructions"] = json!(r.prompt);
+                v["instructions"] = json!(employee.prompt);
             }
             v
         };
         let out: Vec<Value> = match args["ids"].as_array() {
-            None => saved.iter().map(|r| one(r, false)).collect(),
+            None => saved.iter().map(|employee| one(employee, false)).collect(),
             Some(ids) => {
                 ids.iter()
                     .map(|id| {
                         let id = id.as_str().unwrap_or("");
-                        saved.iter().find(|r| r.id == id).map(|r| one(r, true)).ok_or_else(|| {
-                            tr!(lang, "没有 id 为 {id} 的数字员工", "No digital employee has the id {id}")
-                        })
+                        saved.iter().find(|employee| employee.id == id).map(|employee| one(employee, true)).ok_or_else(
+                            || tr!(lang, "没有 id 为 {id} 的数字员工", "No digital employee has the id {id}"),
+                        )
                     })
                     .collect::<std::result::Result<_, _>>()?
             }
@@ -585,9 +588,11 @@ impl App {
             .enumerate()
             .map(|(i, ProposedEmployee { employee, changes })| {
                 let (existing, change) = match changes {
-                    None => (saved.iter().find(|r| r.name == employee.name).map(|r| r.id.clone()), None),
+                    None => {
+                        (saved.iter().find(|known| known.name == employee.name).map(|known| known.id.clone()), None)
+                    }
                     Some(id) => {
-                        let was = saved.iter().find(|r| r.id == id).map(as_proposed);
+                        let was = saved.iter().find(|known| known.id == id).map(as_proposed);
                         let fields = was.as_ref().map(|w| EmployeeField::changed(w, &employee)).unwrap_or_default();
                         (None, Some(EmployeeChange { id, was, fields }))
                     }
@@ -622,7 +627,7 @@ impl App {
         // saves nobody.
         let mut changed = HashMap::new();
         for (n, edit) in edits {
-            if !open.iter().any(|r| &r.n == n) {
+            if !open.iter().any(|numbered| &numbered.n == n) {
                 bail!("这一批里没有第 {n} 位");
             }
             let employee = EmployeeFile { id: String::new(), ..edit.clone() }
@@ -633,7 +638,8 @@ impl App {
         let mut edited = vec![];
         let (mut new, mut updates) = (vec![], vec![]);
         for n in picks {
-            let at = open.iter().position(|r| &r.n == n).ok_or_else(|| anyhow!("这一批里没有第 {n} 位"))?;
+            let at =
+                open.iter().position(|numbered| &numbered.n == n).ok_or_else(|| anyhow!("这一批里没有第 {n} 位"))?;
             let NumberedEmployee { employee: proposed, change, .. } = open.swap_remove(at);
             let employee = match changed.remove(n.as_str()) {
                 Some(employee) if employee != proposed => {
@@ -659,7 +665,9 @@ impl App {
             .into_iter()
             .map(|(saved, employee)| self.change_employee(&saved, employee))
             .collect::<Result<Vec<_>>>()?;
-        let list = |employees: &[Employee]| employees.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join("、");
+        let list = |employees: &[Employee]| {
+            employees.iter().map(|employee| employee.name.as_str()).collect::<Vec<_>>().join("、")
+        };
         let mut what = vec![];
         if !made.is_empty() {
             what.push(format!("创建了 {} 位数字员工：{}", made.len(), list(&made)));
@@ -668,7 +676,7 @@ impl App {
             what.push(format!("修改了 {} 位数字员工：{}", updated.len(), list(&updated)));
         }
         let ids = |employees: &[Employee]| {
-            employees.iter().map(|r| json!({ "id": r.id, "name": r.name })).collect::<Vec<_>>()
+            employees.iter().map(|employee| json!({ "id": employee.id, "name": employee.name })).collect::<Vec<_>>()
         };
         let e = ev(EventKind::EmployeesCreated, "user", what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));

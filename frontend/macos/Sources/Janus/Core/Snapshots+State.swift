@@ -140,8 +140,8 @@ extension Snapshots {
                 ["chat": JSON(p.chat), "error": p.error.map(JSON.init) ?? .null, "agent": JSON(p.agent),
                  "picked": JSON.array(p.picked.sorted().map(JSON.init)), "focus": p.focus.map(JSON.init) ?? .null,
                  "edits": .object(p.edits.mapValues(\.json)),
-                 "employees": JSON.array(p.employees.map { r -> JSON in ["n": JSON(r.n), "name": JSON(r.name), "lead": JSON(r.lead), "existing": JSON(r.existing),
-                                                                 "change": r.change.map { JSON($0.summary) } ?? .null] }),
+                 "employees": JSON.array(p.employees.map { proposed -> JSON in ["n": JSON(proposed.n), "name": JSON(proposed.name), "lead": JSON(proposed.lead), "existing": JSON(proposed.existing),
+                                                                 "change": proposed.change.map { JSON($0.summary) } ?? .null] }),
                  "groups": JSON.array(p.proposal.groups.map { g -> JSON in ["title": JSON(g.title), "employees": JSON.array(g.employees.map(JSON.init))] })]
             } ?? .null,
             // The digital employees whose own picture the app has loaded, with its size in pixels.
@@ -169,8 +169,8 @@ extension Snapshots {
             // The run records each team page read, by team.
             "histories": .object(store.histories.mapValues { runRows($0.runs) }),
             // Each team's count in the sidebar (its goals' and its Loops' open items).
-            "sidebar": .object(Dictionary(uniqueKeysWithValues: store.teams.map { w in
-                (w.id, JSON(store.inbox.waiting(team: w.id)))
+            "sidebar": .object(Dictionary(uniqueKeysWithValues: store.teams.map { team in
+                (team.id, JSON(store.inbox.waiting(team: team.id)))
             })),
             // The open team page as shown: what waits on the person, one row per goal or
             // Loop, and the run records listed below it (those waiting are not listed again).
