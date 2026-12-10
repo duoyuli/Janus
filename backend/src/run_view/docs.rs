@@ -21,7 +21,7 @@ crate::wire::wire_enum! {
     pub enum Source {
         /// A delivery handed it over, or the round changed it.
         Deliverable = "deliverable",
-        /// An output Janus saved for a task.
+        /// An output Janus saved for a subtask.
         Output = "output",
         /// An agent's tool call edited or created it.
         Written = "written",

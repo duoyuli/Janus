@@ -205,7 +205,7 @@ pub struct ToolLine {
     /// The files the call named, to open from its line.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<CallFile>,
-    /// While it runs: the conversation whose live preview holds its newest frame (`task:T1`,
+    /// While it runs: the conversation whose live preview holds its newest frame (`subtask:T1`,
     /// `member:m1`, the keys of the stream's `previews`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub preview: String,
@@ -342,14 +342,14 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::RunCancelled => "■",
         K::RunPaused => "Ⅱ",
         K::RunResumed => "▶",
-        K::TaskReady => "▸",
-        K::TaskAssigned => "↗",
+        K::SubtaskReady => "▸",
+        K::SubtaskAssigned => "↗",
         K::AttemptStarted => "▶",
         K::AttemptFailed => "✕",
-        K::TaskRetryScheduled => "↻",
-        K::TaskReopened => "↺",
+        K::SubtaskRetryScheduled => "↻",
+        K::SubtaskReopened => "↺",
         K::ResultSubmitted => "⇪",
-        K::TaskSucceeded => "✓",
+        K::SubtaskSucceeded => "✓",
         K::OutputCreated => "▤",
         K::ContextHandoff => "⇄",
         K::QuestionAsked => "?",
@@ -364,10 +364,10 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::RunDelivered => "★",
         K::RiskAccepted => "✓",
         K::RunMerged => "✓",
-        K::TaskFailed => "✕",
-        K::TaskBlocked => "⊘",
-        K::TaskUnblocked => "↺",
-        K::TaskSkippedByDecision => "→",
+        K::SubtaskFailed => "✕",
+        K::SubtaskBlocked => "⊘",
+        K::SubtaskUnblocked => "↺",
+        K::SubtaskSkippedByDecision => "→",
         K::VerificationStarted => "◌",
         K::VerificationFailed => "✕",
         K::VerificationPassed => "✓",
@@ -388,15 +388,18 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::ControlTaken => "✋",
         K::ControlReleased => "↻",
         K::SessionInterrupted => "‖",
-        K::TaskConflict => "⚠",
-        K::LeadStalled | K::TaskStalled => "⏳",
-        K::TaskSplitRequested => "✂",
+        K::SubtaskConflict => "⚠",
+        K::LeadStalled | K::SubtaskStalled => "⏳",
+        K::SubtaskSplitRequested => "✂",
         _ => "·",
     };
     let tone = match kind {
-        K::TaskSucceeded | K::ApprovalGranted | K::InputAnswered | K::RunDelivered | K::RiskAccepted | K::RunMerged => {
-            Some(Tone::Green)
-        }
+        K::SubtaskSucceeded
+        | K::ApprovalGranted
+        | K::InputAnswered
+        | K::RunDelivered
+        | K::RiskAccepted
+        | K::RunMerged => Some(Tone::Green),
         K::QuestionAsked
         | K::QuestionEscalated
         | K::ApprovalRequested
@@ -405,14 +408,17 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         | K::ControlTaken
         | K::SessionInterrupted
         | K::UserMessage
-        | K::TaskConflict
+        | K::SubtaskConflict
         | K::LeadStalled
-        | K::TaskStalled
-        | K::TaskSplitRequested => Some(Tone::Amber),
-        K::AttemptFailed | K::ApprovalDenied | K::RunCancelled | K::TaskFailed | K::RunFailed | K::RunInterrupted => {
-            Some(Tone::Red)
-        }
-        K::MemberStatus | K::ToolCall | K::ToolCompleted | K::TaskReady | K::SessionParked => Some(Tone::Gray),
+        | K::SubtaskStalled
+        | K::SubtaskSplitRequested => Some(Tone::Amber),
+        K::AttemptFailed
+        | K::ApprovalDenied
+        | K::RunCancelled
+        | K::SubtaskFailed
+        | K::RunFailed
+        | K::RunInterrupted => Some(Tone::Red),
+        K::MemberStatus | K::ToolCall | K::ToolCompleted | K::SubtaskReady | K::SessionParked => Some(Tone::Gray),
         K::ToolStarted | K::SessionPrompt => Some(Tone::Blue),
         _ => None,
     };
@@ -595,7 +601,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             let t = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
             note(tr!(l, "{m} 协作者写回看板：{t}", "{m} Collaborator posted to the board: {t}"), None)
         }
-        EventKind::TaskConflict => conflict_line(c, e, d),
+        EventKind::SubtaskConflict => conflict_line(c, e, d),
         EventKind::UserMessage => {
             let via = match super::delivery_of(d) {
                 Some(Delivery::Steer) => l.pick("插话 · 已插进这一轮", "Steered into this turn"),
@@ -614,7 +620,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             let (icon, tone) = mark(kind);
             note(format!("{icon} {}", e.text), tone)
         }
-        // One line in the conversation; each criterion is a click away (and on the task page).
+        // One line in the conversation; each criterion is a click away (and on the subtask page).
         EventKind::EmployeesProposed => Some(proposal(e, d, st, w)),
         EventKind::ArtifactPublished => Some(artifact(d, st, l)),
         EventKind::ResultSubmitted => result_line(c, e, d),
@@ -671,7 +677,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
 fn attempt_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let n = super::aside::section_note(e, l);
-    let prefix = e.task.as_ref().map(|t| format!("{t} · ")).unwrap_or_default();
+    let prefix = e.subtask.as_ref().map(|t| format!("{t} · ")).unwrap_or_default();
     let attempt = e.attempt.unwrap_or(0);
     let runtime = text(&d["runtime"]);
     let model = text(&d["config"]["model"]);
@@ -821,25 +827,25 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     Some(Line::Prompt { label, hint: hint.into() })
 }
 
-/// Two tasks changing the same files, or one changing another's.
+/// Two subtasks changing the same files, or one changing another's.
 fn conflict_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let and = c.words.and();
-    let task = e.task.clone().unwrap_or_default();
+    let subtask = e.subtask.clone().unwrap_or_default();
     let other = text(&d["other"]);
     let paths = texts(&d["paths"]).join(and);
     note(
         if truthy(&d["owned"]) {
             tr!(
                 l,
-                "⚠ 越界：{task} 改了 {other} 负责的 {paths}。已提醒 {task} 不要再改，并告诉负责人",
-                "⚠ {task} edited {paths}, which belongs to {other}. Janus asked {task} to stop editing these files and notified the lead."
+                "⚠ 越界：{subtask} 改了 {other} 负责的 {paths}。已提醒 {subtask} 不要再改，并告诉负责人",
+                "⚠ {subtask} edited {paths}, which belongs to {other}. Janus asked {subtask} to stop editing these files and notified the lead."
             )
         } else {
             tr!(
                 l,
-                "⚠ {task} 和 {other} 同时在改 {paths}。已提醒双方先读最新内容，并告诉负责人",
-                "⚠ {task} and {other} are both editing {paths}. Janus asked both to read the latest contents first and notified the lead."
+                "⚠ {subtask} 和 {other} 同时在改 {paths}。已提醒双方先读最新内容，并告诉负责人",
+                "⚠ {subtask} and {other} are both editing {paths}. Janus asked both to read the latest contents first and notified the lead."
             )
         },
         Some(Tone::Amber),
@@ -1014,7 +1020,9 @@ fn control_names(c: &Ctx<'_>, e: &Event, d: &Value) -> (String, String) {
     let offered = c
         .events
         .values()
-        .filter(|x| x.kind() == EventKind::SessionControls && x.seq < e.seq && x.actor == e.actor && x.task == e.task)
+        .filter(|x| {
+            x.kind() == EventKind::SessionControls && x.seq < e.seq && x.actor == e.actor && x.subtask == e.subtask
+        })
         .max_by_key(|x| x.seq);
     let (name, value) = offered
         .and_then(|x| super::aside::control_names(x.data.as_ref()?, &id, &text(&d["via"]), &value, l))
@@ -1079,9 +1087,9 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             CallFile { path, name, line: f["line"].as_u64() }
         })
         .collect();
-    let preview = match (&e.task, running) {
+    let preview = match (&e.subtask, running) {
         (_, false) => String::new(),
-        (Some(t), true) => super::sessions::task_key(t),
+        (Some(t), true) => super::sessions::subtask_key(t),
         (None, true) => super::sessions::member_key(&e.actor),
     };
     if let Some(call) = name.strip_prefix("janus.") {
@@ -1134,14 +1142,14 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
 }
 
 /// Whether the agent that made call `e` waits for the person to approve it: an approval still
-/// open names the call (`toolCallId`), from the same agent in the same task.
+/// open names the call (`toolCallId`), from the same agent in the same subtask.
 fn awaits_approval(st: &RunState, e: &Event, d: &Value) -> bool {
     let call = text(&d["callId"]);
     !call.is_empty()
         && st.inbox.iter().any(|r| {
             r.kind == super::RequestKind::Approval
                 && r.member.as_deref() == Some(e.actor.as_str())
-                && r.task == e.task
+                && r.subtask == e.subtask
                 && text(&r.d["toolCallId"]) == call
         })
 }
@@ -1172,20 +1180,20 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
     match call {
         "orchestrate" => {
             let semi = l.pick("；", " · ");
-            let tasks = list(&a["tasks"])
+            let subtasks = list(&a["subtasks"])
                 .iter()
-                .map(|x| format!("{} {} → {}", text(&x["id"]), text(&x["title"]), w.name(&text(&x["assignee"]))))
+                .map(|x| format!("{} {} → {}", text(&x["id"]), text(&x["title"]), w.name(&text(&x["member"]))))
                 .collect::<Vec<_>>()
                 .join(semi);
-            (tr!(l, "派出子任务：{tasks}", "Dispatched subtasks: {tasks}"), first)
+            (tr!(l, "派出子任务：{subtasks}", "Dispatched subtasks: {subtasks}"), first)
         }
         "wait" => (l.pick("等待看板上的进展", "Wait for board activity").into(), first),
         "reply" => {
-            let (task, said) = (t("task"), t("text"));
-            (tr!(l, "回复 {task}：{said}", "Reply to {task}: {said}"), first)
+            let (subtask, said) = (t("subtask"), t("text"));
+            (tr!(l, "回复 {subtask}：{said}", "Reply to {subtask}: {said}"), first)
         }
         "retry" => {
-            let task = t("task");
+            let subtask = t("subtask");
             let ins =
                 if truthy(&a["instructions"]) { l.pick("（改了说明）", " (instructions changed)") } else { "" };
             let acc = if truthy(&a["accept"]) {
@@ -1193,28 +1201,28 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
             } else {
                 ""
             };
-            (tr!(l, "重新执行 {task}{ins}{acc}", "Retry {task}{ins}{acc}"), first)
+            (tr!(l, "重新执行 {subtask}{ins}{acc}", "Retry {subtask}{ins}{acc}"), first)
         }
         "amend" => {
-            let (task, said) = (t("task"), t("text"));
-            (tr!(l, "修订 {task}：{said}", "Amend {task}: {said}"), first)
+            let (subtask, said) = (t("subtask"), t("text"));
+            (tr!(l, "修订 {subtask}：{said}", "Amend {subtask}: {said}"), first)
         }
         "cancel" => {
-            let tasks = texts(&a["tasks"]).join(and);
+            let subtasks = texts(&a["subtasks"]).join(and);
             let reason = t("reason");
             let why = if reason.is_empty() { String::new() } else { tr!(l, "：{reason}", ": {reason}") };
-            (tr!(l, "取消 {tasks}{why}", "Cancel {tasks}{why}"), first)
+            (tr!(l, "取消 {subtasks}{why}", "Cancel {subtasks}{why}"), first)
         }
         "ask_user" => {
             let q = t("question");
             (tr!(l, "等你拍板：{q}", "Your call: {q}"), first)
         }
         "board" => {
-            let task = t("task");
-            let what = if task.is_empty() {
+            let subtask = t("subtask");
+            let what = if subtask.is_empty() {
                 l.pick("查看团队和子任务状态", "View team and subtask status").to_string()
             } else {
-                tr!(l, "查看 {task} 的全部信息", "View everything about {task}")
+                tr!(l, "查看 {subtask} 的全部信息", "View everything about {subtask}")
             };
             (what, String::new())
         }

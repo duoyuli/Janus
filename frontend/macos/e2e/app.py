@@ -86,8 +86,8 @@ class App:
         end, st = time.time() + timeout, None
         while time.time() < end:
             st = self.do(*lines, timeout=max(5, end - time.time()))
-            # A state still loading lacks what `pred` looks up (no such task yet): not yet, not
-            # a failure. Seen with the full suite running: the run's tasks were still empty.
+            # A state still loading lacks what `pred` looks up (no such subtask yet): not yet, not
+            # a failure. Seen with the full suite running: the run's subtasks were still empty.
             try:
                 if pred(st):
                     return st

@@ -1,4 +1,4 @@
-//! Acceptance evidence as the person reads it: a task's checks against its criteria, its
+//! Acceptance evidence as the person reads it: a subtask's checks against its criteria, its
 //! independent verification, and the delivery's rows and line of numbers.
 
 use super::*;
@@ -8,23 +8,26 @@ fn delivered(log: &mut Log, d: Value) {
 }
 
 #[test]
-fn a_tasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
+fn a_subtasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     let mut log = goal_run();
     // T2 has two criteria; its result checks the first and adds one that names none.
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "V2", "title": "核对实现", "member": "researcher", "deps": [], "accept": ["测试通过"], "verifies": "T2" },
     ]})));
-    log.add(ev("attempt.started").to("implementer").task("T2").attempt(1).data(json!({ "session": "s2" })));
+    log.add(ev("attempt.started").to("implementer").subtask("T2").attempt(1).data(json!({ "session": "s2" })));
     let checks = json!([
         { "criterion": "测试通过", "passed": true, "evidence": "cargo test", "method": "test" },
         { "criterion": "有除零保护", "passed": false, "evidence": "", "method": "reasoning" },
         { "criterion": "多写的一条", "passed": true, "evidence": "看过" },
     ]);
     log.add(
-        ev("task.succeeded").task("T2").attempt(1).data(json!({ "summary": "完成", "evidence": [], "checks": checks })),
+        ev("subtask.succeeded")
+            .subtask("T2")
+            .attempt(1)
+            .data(json!({ "summary": "完成", "evidence": [], "checks": checks })),
     );
-    log.add(ev("attempt.started").to("researcher").task("V2").attempt(1).data(json!({ "session": "s3" })));
-    log.add(ev("task.succeeded").task("V2").attempt(1).data(json!({
+    log.add(ev("attempt.started").to("researcher").subtask("V2").attempt(1).data(json!({ "session": "s3" })));
+    log.add(ev("subtask.succeeded").subtask("V2").attempt(1).data(json!({
         "summary": "没问题", "evidence": [], "checks": [{ "criterion": "测试通过", "passed": true, "evidence": "跑过" }],
         "verdict": "approved",
     })));
@@ -39,13 +42,17 @@ fn a_tasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     );
     assert_eq!(
         e.rows.iter().map(|r| r.line).collect::<Vec<_>>(),
-        v.checks
-            [&log.events.iter().find(|e| e.kind == "task.succeeded" && e.task.as_deref() == Some("T2")).unwrap().seq],
-        "the task page's rows are the lines of its result, not copies of them"
+        v.checks[&log
+            .events
+            .iter()
+            .find(|e| e.kind == "subtask.succeeded" && e.subtask.as_deref() == Some("T2"))
+            .unwrap()
+            .seq],
+        "the subtask page's rows are the lines of its result, not copies of them"
     );
     assert_eq!(e.reminders.len(), 2, "reasoning and no method remind, they do not fail: {:?}", e.reminders);
     let ver = &e.verifications[0];
-    assert_eq!((ver.task.as_str(), ver.verdict, ver.passed), ("V2", Some(crate::evidence::Verdict::Approved), true));
+    assert_eq!((ver.subtask.as_str(), ver.verdict, ver.passed), ("V2", Some(crate::evidence::Verdict::Approved), true));
     let pill = ver.verdict_pill.as_ref().map(|p| (p.text.as_str(), p.tone));
     assert_eq!(pill, Some(("判定：通过", Tone::Green)), "the verdict comes worded, in its colour");
     assert_eq!(
@@ -59,7 +66,7 @@ fn a_tasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
 fn the_delivery_rows_say_what_needs_attention_and_the_round_comes_to_one_line() {
     let mut log = goal_run();
     let record = json!({
-        "task": "T2", "title": "实现", "status": "succeeded", "criteria": 2, "passed": 1,
+        "subtask": "T2", "title": "实现", "status": "succeeded", "criteria": 2, "passed": 1,
         "methods": [{ "method": "test", "count": 1 }, { "method": "inspection", "count": 1 }], "unspecified": 1,
         "invalid": [], "reminders": ["第 3 条没有说明证据方法"],
         "checks": [
@@ -67,13 +74,13 @@ fn the_delivery_rows_say_what_needs_attention_and_the_round_comes_to_one_line() 
             { "criterion": "有除零保护", "passed": false, "evidence": "读了代码", "method": "inspection" },
             { "criterion": "多的", "passed": true, "evidence": "x" },
         ],
-        "verifications": [{ "task": "V2", "status": "succeeded", "verdict": "rejected", "checks": [] }],
+        "verifications": [{ "subtask": "V2", "status": "succeeded", "verdict": "rejected", "checks": [] }],
         "unverified": false, "traceGaps": [], "risks": ["可能慢"],
     });
     delivered(&mut log, json!({ "summary": "做完了", "acceptance": [record], "changed": ["calc.py", "test.py"] }));
     let v = log.view();
     let d = v.delivery.as_ref().unwrap();
-    let row = &d.tasks[0];
+    let row = &d.subtasks[0];
     assert_eq!(row.metrics, "通过 1 / 2 条 · 测试 1 条、检查 1 条、未说明 1 条");
     assert_eq!(row.markers, ["自述风险 1 条", "提醒 1 条"]);
     assert!(row.needs_attention, "a criterion failed and the verifier did not confirm it");
@@ -94,18 +101,18 @@ fn the_delivery_rows_say_what_needs_attention_and_the_round_comes_to_one_line() 
     let d = en.delivery.as_ref().unwrap();
     assert_eq!(d.facts, "Subtasks done: 1/1 · Criteria met: 1/2 · Ran 1 · Read 1 · Only said 1 · Files changed: 2");
     assert_eq!(
-        d.tasks[0].reminders,
+        d.subtasks[0].reminders,
         ["#3 \"多的\" names no evidence method"],
         "reminders follow the reader's language"
     );
-    assert_eq!(d.tasks[0].verifications[0]["verdictPill"]["text"], "Verdict: Changes Requested");
+    assert_eq!(d.subtasks[0].verifications[0]["verdictPill"]["text"], "Verdict: Changes Requested");
 }
 
 /// The row a delivery record comes to, read in Chinese.
 fn row_of(record: Value) -> AcceptanceRowSeen {
     let mut log = goal_run();
     delivered(&mut log, json!({ "acceptance": [record], "changed": [] }));
-    let r = log.view().delivery.unwrap().tasks.remove(0);
+    let r = log.view().delivery.unwrap().subtasks.remove(0);
     AcceptanceRowSeen { markers: r.markers, open: r.needs_attention }
 }
 
@@ -115,7 +122,8 @@ struct AcceptanceRowSeen {
 }
 
 fn record(status: &str, checks: Value, extra: Value) -> Value {
-    let mut r = json!({ "task": "T1", "title": "t", "status": status, "criteria": 1, "passed": 1, "checks": checks });
+    let mut r =
+        json!({ "subtask": "T1", "title": "t", "status": status, "criteria": 1, "passed": 1, "checks": checks });
     for (k, v) in extra.as_object().unwrap() {
         r[k] = v.clone();
     }
@@ -132,9 +140,9 @@ fn only_what_janus_finds_opens_a_row_and_the_executors_own_reports_only_mark_it(
     assert!(row_of(record("succeeded", passed.clone(), json!({ "traceGaps": ["改了没有的文件"] }))).open);
     let risky = row_of(record("succeeded", passed.clone(), json!({ "risks": ["没有测试覆盖"] })));
     assert_eq!((risky.markers, risky.open), (vec!["自述风险 1 条".to_string()], false));
-    let unconfirmed = json!({ "verifications": [{ "task": "V1", "passed": false }] });
+    let unconfirmed = json!({ "verifications": [{ "subtask": "V1", "passed": false }] });
     assert!(row_of(record("succeeded", passed.clone(), unconfirmed)).open);
-    let confirmed = json!({ "verifications": [{ "task": "V1", "passed": true }] });
+    let confirmed = json!({ "verifications": [{ "subtask": "V1", "passed": true }] });
     assert!(!row_of(record("succeeded", passed.clone(), confirmed)).open);
     let unverified = row_of(record("succeeded", passed.clone(), json!({ "unverified": true })));
     assert_eq!((unverified.markers, unverified.open), (vec!["没有独立验证".to_string()], false));

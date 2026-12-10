@@ -9,7 +9,7 @@ import Testing
 @MainActor let testStore = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
 
 /// A ledger shaped as `GET /api/runs/{id}/usage` returns it (`backend/src/usage.rs`): a partial run
-/// with one task, the lead, a cost and a reminder. The numbers are the server's; the app only reads
+/// with one subtask, the lead, a cost and a reminder. The numbers are the server's; the app only reads
 /// and words them.
 let serverLedger: JSON = [
     "run": ["id": "run", "tokens": ["total": 16900, "input": 12000, "output": 3400], "turns": 2, "context": ["used": 52000, "peak": 61000, "size": 200000, "reports": 2],
@@ -19,19 +19,19 @@ let serverLedger: JSON = [
              "sessions": 1, "reportedSessions": 1, "missingSessions": 0, "completeness": "complete"],
     "collaborators": ["id": "collaborators", "tokens": ["total": 15400], "turns": 1, "context": ["reports": 2], "cost": ["lines": [], "reportedSessions": 0, "missingSessions": 2],
                       "sessions": 2, "reportedSessions": 1, "missingSessions": 1, "completeness": "partial"],
-    "tasks": [["id": "T1", "tokens": ["total": 15400], "turns": 1, "context": ["reports": 2], "cost": ["lines": []], "durationMs": 58000, "sessions": 1, "reportedSessions": 1, "missingSessions": 0, "completeness": "complete"],
+    "subtasks": [["id": "T1", "tokens": ["total": 15400], "turns": 1, "context": ["reports": 2], "cost": ["lines": []], "durationMs": 58000, "sessions": 1, "reportedSessions": 1, "missingSessions": 0, "completeness": "complete"],
               ["id": "T2", "tokens": [:], "turns": 0, "context": ["reports": 0], "cost": ["lines": []], "sessions": 0, "reportedSessions": 0, "missingSessions": 0, "completeness": "missing"]],
     "members": [],
-    "attempts": [["task": "T1", "n": 1, "actor": "researcher", "state": "succeeded", "startedMs": 1000, "endedMs": 59000, "durationMs": 58000],
-                 ["task": "T2", "n": 1, "actor": "implementer", "state": "verificationFailed", "note": "没有测试", "startedMs": 2000]],
-    "sessions": [["key": "s1", "actor": "researcher", "task": "T1", "attempt": 1, "tokens": ["total": 15400], "turns": 1, "context": ["used": 52000, "size": 200000, "reports": 2], "cost": [], "firstMs": 1000, "lastMs": 59000]],
+    "attempts": [["subtask": "T1", "n": 1, "actor": "researcher", "state": "succeeded", "startedMs": 1000, "endedMs": 59000, "durationMs": 58000],
+                 ["subtask": "T2", "n": 1, "actor": "implementer", "state": "verificationFailed", "note": "没有测试", "startedMs": 2000]],
+    "sessions": [["key": "s1", "actor": "researcher", "subtask": "T1", "attempt": 1, "tokens": ["total": 15400], "turns": 1, "context": ["used": 52000, "size": 200000, "reports": 2], "cost": [], "firstMs": 1000, "lastMs": 59000]],
     "time": ["workMs": 58000, "verifyMs": 0, "reworkMs": 0, "spanMs": 58000],
-    "reminders": [["kind": "oneTask", "task": "T1", "total": 16900, "share": 0.91], ["kind": "costUnknown"]],
+    "reminders": [["kind": "oneSubtask", "subtask": "T1", "total": 16900, "share": 0.91], ["kind": "costUnknown"]],
     "words": ["hasUsage": true, "card": ["用量 16.9K tokens（部分上报）", "费用 0.25 USD", "耗时 59 秒（总时长）", "上下文 26%"],
               "voice": ["用量 16,900 tokens（部分上报）", "费用 0.25 USD", "耗时 59 秒（总时长）", "上下文 52,000 / 200,000（26%） · 峰值 61,000"],
               "elapsed": 2, "reminders": "提醒（按已上报数据）：大部分用量集中在一个子任务：T1 占 16,900 的 91%",
               "rows": [["label": "Token", "value": "16,900 tokens（部分上报）", "help": "h"]], "sessions": "3 个会话",
-              "tasks": [["id": "T1", "text": "15,400 tokens（完整） · 58 秒", "help": "t"]], "members": []],
+              "subtasks": [["id": "T1", "text": "15,400 tokens（完整） · 58 秒", "help": "t"]], "members": []],
 ]
 
 /// The server's ledger reads into the run's range, the collaborators' time and the words, with
@@ -42,7 +42,7 @@ let serverLedger: JSON = [
     #expect(UsageLedger.server(["run": ["tokens": [:]]]).run.tokens.total == nil, "a count nobody reported stays unreported")
     #expect(l.time == UsageTime(workMs: 58000, verifyMs: 0, reworkMs: 0))
     #expect(l.words.hasUsage && l.words.elapsed == 2 && l.words.reminders?.contains("91%") == true)
-    #expect(l.words.rows.first?.label == "Token" && l.words.tasks.first?.id == "T1" && l.words.sessions == "3 个会话")
+    #expect(l.words.rows.first?.label == "Token" && l.words.subtasks.first?.id == "T1" && l.words.sessions == "3 个会话")
 }
 
 /// The run card's wall-clock time counts from the run's start while the run is ticking (live,

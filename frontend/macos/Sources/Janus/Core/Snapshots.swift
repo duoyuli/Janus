@@ -5,15 +5,15 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261206-test_layout.md#macos_app).
 ///
-///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|task:<id>|member:<id>
+///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|subtask:<id>|member:<id>
 ///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
-///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
+///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
 ///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
-///     appearance light|dark|system | review <task> | window <title prefix> (which window `shot` takes)
-///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft task:<id>|member:<id> <text>
+///     appearance light|dark|system | review <subtask> | window <title prefix> (which window `shot` takes)
+///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text>
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
@@ -118,24 +118,24 @@ enum Snapshots {
             guard let r = store.run else { return }
             switch kv.first {
             case "audit": r.page = .audit
-            case "task": r.page = .task(kv.last ?? "")
+            case "subtask": r.page = .subtask(kv.last ?? "")
             case "member": r.page = .member(kv.last ?? "")
             case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.page = .board
             default: r.page = .board; r.replay = nil
             }
-        // The group's side panel (`side tasks|files|topic:T1`) and 「@你」 (`mention`),
+        // The group's side panel (`side subtasks|files|topic:T1`) and 「@你」 (`mention`),
         // as the person clicks them.
         case "side":
             guard let r = store.run else { return }
             switch kv.first {
             case "files": r.side = .files
             case "topic": r.side = .topic(kv.last ?? "")
-            default: r.side = .tasks
+            default: r.side = .subtasks
             }
             r.sideShown = true
         // A collaborator's session in the group's place (`focus T2`), or the group again (`focus`).
         case "focus":
-            // As a session tab does: a task's work log with its topic, or the lead's with the lists.
+            // As a session tab does: a subtask's work log with its topic, or the lead's with the lists.
             guard let r = store.run else { return }
             r.showSession(arg.isEmpty ? nil : arg)
         // The goal's popover (`goal`), and a new goal sent from it (`goal 只加除法`).
@@ -146,7 +146,7 @@ enum Snapshots {
             // As the button does, from any tab.
             guard let r = store.run else { return }
             r.nextMention(r.shown.feed.mentions)
-        // Open or close the board's folded parts (`fold usage|review|tasks|all|T3 open|closed`),
+        // Open or close the board's folded parts (`fold usage|review|subtasks|all|T3 open|closed`),
         // or a row of the conversation on screen by its id (`fold row:-25 open`), which a picture
         // alone cannot reach.
         case "fold":
@@ -156,13 +156,13 @@ enum Snapshots {
             switch p.first {
             case "usage": r.usageOpen = open
             case "review": r.reviewOpen = open
-            case "tasks": for t in r.shown.orderedTasks { r.taskOpen[t.id] = open }
+            case "subtasks": for t in r.shown.orderedSubtasks { r.subtaskOpen[t.id] = open }
             case "all":
                 r.usageOpen = open; r.reviewOpen = open
-                for t in r.shown.orderedTasks { r.taskOpen[t.id] = open }
+                for t in r.shown.orderedSubtasks { r.subtaskOpen[t.id] = open }
             case let id? where id.hasPrefix("row:"):
                 if let row = Int(id.dropFirst(4)) { r.chatOpen[r.shownSession, default: [:]][row] = open }
-            case let id? where !id.isEmpty: r.taskOpen[id] = open
+            case let id? where !id.isEmpty: r.subtaskOpen[id] = open
             default: break
             }
         // The person's own scrolling on the conversation on screen: one trackpad swipe of `dy`
@@ -384,7 +384,7 @@ enum Snapshots {
                 v.window?.makeFirstResponder(v)
                 v.keyDown(with: e)
             }
-        // Type into a session's composer: `draft task:<id>|member:<id> <text>`.
+        // Type into a session's composer: `draft subtask:<id>|member:<id> <text>`.
         case "draft":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if let run = store.run, let target = p.first.flatMap(SessionTarget.init(label:)) { run.sessionDrafts[target] = p.count > 1 ? p[1] : "" }
@@ -412,9 +412,9 @@ enum Snapshots {
             if kv.count == 2, let n = Int(kv[1]), let e = store.inbox.open.first(where: { $0.key == kv[0] }), n < e.actions.count {
                 await store.inbox.act(e, e.actions[n], store: store)
             }
-        // The review window for a task's latest diff, in the open run.
+        // The review window for a subtask's latest diff, in the open run.
         case "review":
-            if let run = store.run, let a = run.state.outputs.last(where: { $0.task == arg && $0.kind == "git_diff" }) { DiffWindow.open(run: run, output: a) }
+            if let run = store.run, let a = run.state.outputs.last(where: { $0.subtask == arg && $0.kind == "git_diff" }) { DiffWindow.open(run: run, output: a) }
         // In the newest review window: search its files by path, or show one file's hunks.
         case "review-search": DiffWindow.reviews.last?.query = arg
         case "review-file": if let r = DiffWindow.reviews.last, let id = Int(arg) { await r.loadFile(id) }

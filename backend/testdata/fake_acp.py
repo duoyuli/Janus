@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """A scripted ACP agent for orchestrator tests.
 
-FAKE_DIR holds script.json, which maps a task id to the outcome of each successive prompt for it:
+FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
 "ok", "fail", "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
-`locations`, then stays busy for two seconds so tasks overlap), "unmet" (reports its first acceptance criterion
+`locations`, then stays busy for two seconds so subtasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
-reasoning, unverified, and three pieces of task-level evidence), "badmethod" (reports the first criterion as met with
+reasoning, unverified, and three pieces of subtask-level evidence), "badmethod" (reports the first criterion as met with
 `method: "vibes"`, which the result check must refuse), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
 "permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
@@ -44,7 +44,7 @@ With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that ar
 a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
 with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
 session that is not a lead's waits in session/new (a session still opening).
-A prompt that is not a task's and names "[write <file>]" appends to that file in the session's directory, reports the
+A prompt that is not a subtask's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
 A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[hold]" until
@@ -68,15 +68,15 @@ A consolidation of a team memory (its system layer says "consolidating this team
 logs "consolidation prompt <json>" and keeps its one turn going until FAKE_DIR/consolidation-go exists, then ends it with that file's
 text (and removes it), so a test can call the memory tools meanwhile.
 With a `content.json` in FAKE_DIR the agent says and writes what the file gives it (frontend/macos/e2e/screenshots.py stages
-demonstration data this way): the outcome "content" works on its task as `tasks.<task id>` describes (`thought`, `plan`,
+demonstration data this way): the outcome "content" works on its subtask as `subtasks.<subtask id>` describes (`thought`, `plan`,
 `files` it writes and reports as edits with diffs, `commands` of which the last stays in progress while it works,
 `context` and `cost` for a usage snapshot, `permission` to ask for first, `hold` naming a file in FAKE_DIR to wait for,
 `seconds` at work, then a structured result from `summary`, `handoff`, `checks` (evidence, method and passed for each
 criterion in turn), `evidence`, `risks` and `verdict`, with `tokens` as the turn's usage); a lead whose goal starts with a
 key of `goals` works until FAKE_DIR/go-<key> exists and ends with that goal's `report`, `tokens` and `cost`; a Loop titles
 its session `loop_title` and answers a wake with `loops.<first line of its prompt>`, else `loop_default`.
-A session's task and criteria are kept in FAKE_DIR (`session-<id>.json`), so a session loaded after a restart
-continues its task. Session setup (session/new `mcpServers`, set_config_option) and the image blocks of each
+A session's subtask and criteria are kept in FAKE_DIR (`session-<id>.json`), so a session loaded after a restart
+continues its subtask. Session setup (session/new `mcpServers`, set_config_option) and the image blocks of each
 prompt are appended to calls.log; it declares HTTP MCP support and image input. Counters live in FAKE_DIR so the
 script carries across the separate processes of separate attempts.
 
@@ -150,8 +150,8 @@ def tokens(total):
     return {"inputTokens": total * 4 // 5, "outputTokens": total - total * 4 // 5, "totalTokens": total}
 
 
-CRITERIA = {}  # session id -> acceptance criteria from the task prompt
-VERIFIERS = set()  # sessions whose task is an independent verification
+CRITERIA = {}  # session id -> acceptance criteria from the subtask prompt
+VERIFIERS = set()  # sessions whose subtask is an independent verification
 
 
 METHODS = ["test", "command", "inspection", "reasoning", "unverified"]
@@ -182,7 +182,7 @@ def write_records(sid):
 
 
 def result(sid=None, unmet=False, methods=None, **fields):
-    """A result to hand in; every acceptance criterion of the session's task is checked (the first
+    """A result to hand in; every acceptance criterion of the session's subtask is checked (the first
     one reported unmet when `unmet`). `methods` gives each check the next evidence method. A
     `question` field makes it a question for the lead instead (`hand_in`)."""
     checks = []
@@ -248,39 +248,39 @@ def publish_artifact(sid):
 
 def hand_in(sid, body):
     """Hand in what the turn came to the way an agent does: a question with janus.ask, otherwise the
-    result with janus.submit (logged "submit <task> taken|refused"); the reply says it in a line.
+    result with janus.submit (logged "submit <subtask> taken|refused"); the reply says it in a line.
     Told it may fix an unmet criterion and hand in once more, it does when its script's next step
-    for the task is "ok"."""
+    for the subtask is "ok"."""
     body = dict(body)
     question = body.pop("question", None)
-    task = TASKS.get(sid, "unknown")
+    subtask = SUBTASKS.get(sid, "unknown")
     if question:
         tool(sid, "ask", question)
-        log(f"ask {task}")
+        log(f"ask {subtask}")
         say(sid, body.get("summary") or question.get("text", ""))
         return
     text, err = tool(sid, "submit", body)
-    log(f"submit {task} {'refused' if err else 'taken'}")
-    if not err and ("再交一次" in text or "hand in once more" in text) and upcoming(task) == "ok":
-        next_outcome(task)
-        fixed = result(sid, summary=f"{task} 修好后完成")
+    log(f"submit {subtask} {'refused' if err else 'taken'}")
+    if not err and ("再交一次" in text or "hand in once more" in text) and upcoming(subtask) == "ok":
+        next_outcome(subtask)
+        fixed = result(sid, summary=f"{subtask} 修好后完成")
         text, err = tool(sid, "submit", fixed)
-        log(f"submit {task} {'refused' if err else 'taken'} again")
+        log(f"submit {subtask} {'refused' if err else 'taken'} again")
     say(sid, body.get("summary", ""))
 
 
-def upcoming(task):
-    """The next scripted outcome for `task`, without taking it."""
-    steps = json.load(open(os.path.join(DIR, "script.json"))).get(task, ["ok"])
-    counter = os.path.join(DIR, f"count-{task}")
+def upcoming(subtask):
+    """The next scripted outcome for `subtask`, without taking it."""
+    steps = json.load(open(os.path.join(DIR, "script.json"))).get(subtask, ["ok"])
+    counter = os.path.join(DIR, f"count-{subtask}")
     n = int(open(counter).read()) if os.path.exists(counter) else 0
     return steps[min(n, len(steps) - 1)]
 
 
-def next_outcome(task):
+def next_outcome(subtask):
     script = json.load(open(os.path.join(DIR, "script.json")))
-    steps = script.get(task, ["ok"])
-    counter = os.path.join(DIR, f"count-{task}")
+    steps = script.get(subtask, ["ok"])
+    counter = os.path.join(DIR, f"count-{subtask}")
     # Agents of one FAKE_DIR run as separate processes (two agent checks at once share
     # `count-unknown`): read and bump the count under a lock, and replace the file whole, so no
     # process reads it half written.
@@ -291,15 +291,15 @@ def next_outcome(task):
             f.write(str(n + 1))
         os.replace(counter + ".tmp", counter)
     with open(os.path.join(DIR, "calls.log"), "a") as log:
-        log.write(f"{task} {steps[min(n, len(steps) - 1)]}\n")
+        log.write(f"{subtask} {steps[min(n, len(steps) - 1)]}\n")
     return steps[min(n, len(steps) - 1)]
 
 
-def remember(sid, task, criteria):
-    """A session's task, criteria and whether it verifies, kept in FAKE_DIR: a session loaded by a
-    later process (session/load after a restart) continues the same task without being told it again."""
+def remember(sid, subtask, criteria):
+    """A session's subtask, criteria and whether it verifies, kept in FAKE_DIR: a session loaded by a
+    later process (session/load after a restart) continues the same subtask without being told it again."""
     with open(os.path.join(DIR, f"session-{sid}.json"), "w") as f:
-        json.dump({"task": task, "criteria": criteria, "verifier": sid in VERIFIERS}, f, ensure_ascii=False)
+        json.dump({"subtask": subtask, "criteria": criteria, "verifier": sid in VERIFIERS}, f, ensure_ascii=False)
 
 
 def remembered(sid):
@@ -317,7 +317,7 @@ def log(line):
 
 # A `plan-on` file in FAKE_DIR starts sessions in Plan mode, as an agent whose own default is Plan would.
 CONFIG = {"mode": "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on")), "collaboration_mode": "default"}
-TASKS = {}  # session id -> task id, for follow-up prompts that do not repeat the task
+SUBTASKS = {}  # session id -> subtask id, for follow-up prompts that do not repeat the subtask
 
 
 def config_options():
@@ -450,8 +450,8 @@ def run_long(sid):
     return False
 
 
-def content_turn(sid, task, d):
-    """One turn on `task` as its entry `d` of content.json describes (see the module comment)."""
+def content_turn(sid, subtask, d):
+    """One turn on `subtask` as its entry `d` of content.json describes (see the module comment)."""
     def upd(u):
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
 
@@ -474,7 +474,7 @@ def content_turn(sid, task, d):
         old = open(path).read() if os.path.exists(path) else ""
         with open(path, "w") as f:
             f.write(body)
-        upd({"sessionUpdate": "tool_call", "toolCallId": f"edit-{task}-{i}", "title": f"Edit {name}", "kind": "edit",
+        upd({"sessionUpdate": "tool_call", "toolCallId": f"edit-{subtask}-{i}", "title": f"Edit {name}", "kind": "edit",
              "status": "completed", "locations": [{"path": path}], "rawInput": {"file_path": name},
              "content": [{"type": "diff", "path": path, "oldText": old, "newText": body}]})
     show_plan(max(0, len(plan) - 1))
@@ -483,12 +483,12 @@ def content_turn(sid, task, d):
     commands = d.get("commands") or []
     for i, c in enumerate(commands):
         last = i == len(commands) - 1
-        upd({"sessionUpdate": "tool_call", "toolCallId": f"run-{task}-{i}", "title": c["title"], "kind": "execute",
+        upd({"sessionUpdate": "tool_call", "toolCallId": f"run-{subtask}-{i}", "title": c["title"], "kind": "execute",
              "status": "in_progress" if last else "completed", "rawInput": {"command": c["title"].split()},
              **({} if last else {"rawOutput": c.get("output", "")})})
     if d.get("permission"):
         ask_client("session/request_permission", {"sessionId": sid, "toolCall": {
-            "toolCallId": f"perm-{task}", "title": d["permission"], "rawInput": {"command": d["permission"].split()}},
+            "toolCallId": f"perm-{subtask}", "title": d["permission"], "rawInput": {"command": d["permission"].split()}},
             "options": [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
                         {"optionId": "a2", "name": "Always allow", "kind": "allow_always"},
                         {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]})
@@ -500,7 +500,7 @@ def content_turn(sid, task, d):
     if wait_cancel(d.get("seconds", 0) / 2):
         return {"stopReason": "cancelled"}
     if commands:
-        upd({"sessionUpdate": "tool_call_update", "toolCallId": f"run-{task}-{len(commands) - 1}", "status": "completed",
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": f"run-{subtask}-{len(commands) - 1}", "status": "completed",
              "rawOutput": commands[-1].get("output", "")})
     show_plan(len(plan))
     given = d.get("checks") or []
@@ -675,8 +675,8 @@ def prompt(msg):
         return {"stopReason": "end_turn"}
     m = subtask_of(text)
     known = remembered(sid)
-    task = m or TASKS.get(sid, known.get("task", "unknown"))
-    TASKS[sid] = task
+    subtask = m or SUBTASKS.get(sid, known.get("subtask", "unknown"))
+    SUBTASKS[sid] = subtask
     c = re.search(r"(?:验收标准：|Acceptance criteria:)\n((?:- .*\n?)+)", text) if m else None
     if c:
         CRITERIA[sid] = [line[2:].strip() for line in c.group(1).splitlines() if line.startswith("- ")]
@@ -685,8 +685,8 @@ def prompt(msg):
     if re.search(r"独立验证：你验证子任务|Independent verification: you verify subtask", text) if m else known.get("verifier"):
         VERIFIERS.add(sid)
     if m:
-        remember(sid, task, CRITERIA.get(sid, []))
-    outcome = next_outcome(task)
+        remember(sid, subtask, CRITERIA.get(sid, []))
+    outcome = next_outcome(subtask)
     if outcome in ("usage", "usage-quiet", "usage-turns"):
         if outcome == "usage-quiet":
             # Context only: this session never reports tokens, so its usage stays 「未上报」.
@@ -709,7 +709,7 @@ def prompt(msg):
             return {"stopReason": "end_turn", "usage": tokens(1500), "_meta": {"quota": quota}}
         # Two turns in one session: the first asks a question, the answered turn reports its own, larger number.
         if answered(text) is not None:
-            hand_in(sid, result(sid, summary=f"{task} 按回答完成"))
+            hand_in(sid, result(sid, summary=f"{subtask} 按回答完成"))
             return {"stopReason": "end_turn", "usage": tokens(2500)}
         hand_in(sid, result(sid, summary="需要确认", question={"text": "用哪个名字？", "options": ["alpha", "beta"]}))
         return {"stopReason": "end_turn", "usage": tokens(1000)}
@@ -720,7 +720,7 @@ def prompt(msg):
         hand_in(sid, result(sid))
         return {"stopReason": "end_turn", "usage": tokens(1500)}
     if outcome == "content":
-        return content_turn(sid, task, content()["tasks"][task])
+        return content_turn(sid, subtask, content()["subtasks"][subtask])
     if outcome.startswith("holdfail:"):
         # Stays at work until FAKE_DIR/<name> exists, then fails (a failure that comes once the
         # test has set the run up around it).
@@ -743,9 +743,9 @@ def prompt(msg):
     if outcome.startswith("edit:"):
         name = outcome.split(":", 1)[1]
         with open(name, "a") as f:
-            f.write(f"{task}\n")
+            f.write(f"{subtask}\n")
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-            "sessionUpdate": "tool_call", "toolCallId": f"edit-{task}", "title": f"Edit {name}", "kind": "edit",
+            "sessionUpdate": "tool_call", "toolCallId": f"edit-{subtask}", "title": f"Edit {name}", "kind": "edit",
             "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), name)}], "rawInput": {"file_path": name}}}})
         if wait_cancel(2):
             return {"stopReason": "cancelled"}
@@ -764,13 +764,13 @@ def prompt(msg):
             found = bool(re.search(rf"^- {re.escape(name)}[：:]", catalog, re.M)) and os.path.isfile(path)
             for i, p in enumerate([router] + ([path] if found else [])):
                 send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-                    "sessionUpdate": "tool_call", "toolCallId": f"skill-{task}-{i}", "title": f"Read {os.path.basename(p)}",
+                    "sessionUpdate": "tool_call", "toolCallId": f"skill-{subtask}-{i}", "title": f"Read {os.path.basename(p)}",
                     "kind": "read", "status": "completed", "locations": [{"path": p}], "rawInput": {"file_path": p}}}})
         log(f"skill {name} {'read' if found else 'missing'}")
     if outcome.startswith("write:"):
         name = outcome.split(":", 1)[1]
         with open(name, "a") as f:
-            f.write(f"{task}\n")
+            f.write(f"{subtask}\n")
     if outcome.startswith("many:"):
         os.makedirs("gen", exist_ok=True)
         with open("gen/a-big.txt", "w") as f:
@@ -838,12 +838,12 @@ def prompt(msg):
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": update}})
     if outcome == "busy-tool":
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-            "sessionUpdate": "tool_call", "toolCallId": f"busy-{task}", "title": "cargo test --workspace",
+            "sessionUpdate": "tool_call", "toolCallId": f"busy-{subtask}", "title": "cargo test --workspace",
             "kind": "execute", "status": "in_progress", "rawInput": {"command": ["cargo", "test", "--workspace"]}}}})
         if wait_cancel(2.5):
             return {"stopReason": "cancelled"}
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-            "sessionUpdate": "tool_call_update", "toolCallId": f"busy-{task}", "status": "completed"}}})
+            "sessionUpdate": "tool_call_update", "toolCallId": f"busy-{subtask}", "status": "completed"}}})
     if outcome == "high-ctx-fail":
         # A session nearly full that then breaks off: a retry does not go back into it.
         snapshot(sid, 160000, 200000)
@@ -853,23 +853,23 @@ def prompt(msg):
         raise RuntimeError("scripted failure")
     if outcome == "high-ctx":
         snapshot(sid, 160000, 200000)
-        hand_in(sid, result(sid, summary=f"{task} 高上下文完成"))
+        hand_in(sid, result(sid, summary=f"{subtask} 高上下文完成"))
         return {"stopReason": "end_turn", "usage": tokens(1500)}
     if outcome == "handoff":
         with open("api.rs", "w") as f:
             f.write("pub fn parse() {}\n")
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-            "sessionUpdate": "tool_call", "toolCallId": f"edit-{task}", "title": "Edit api.rs", "kind": "edit",
+            "sessionUpdate": "tool_call", "toolCallId": f"edit-{subtask}", "title": "Edit api.rs", "kind": "edit",
             "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), "api.rs")}],
             "rawInput": {"file_path": "api.rs"}}}})
-        hand_in(sid, result(sid, methods=["reasoning"], summary=f"{task} 完成核心接口",
+        hand_in(sid, result(sid, methods=["reasoning"], summary=f"{subtask} 完成核心接口",
                         handoff="接口签名：parse(input: &str) -> Result<Ast>，错误统一用 ParseError",
                         risks=["空字符串边界尚未压测"]))
         return {"stopReason": "end_turn", "usage": tokens(1200)}
     if outcome == "reject":
         checks = [{"passed": False, "method": "test", "evidence": "运行 cargo test 复现空输入崩溃"}
                   for _ in CRITERIA.get(sid, [])]
-        body = {"summary": f"{task} 完成独立检查", "verdict": "rejected", "checks": checks,
+        body = {"summary": f"{subtask} 完成独立检查", "verdict": "rejected", "checks": checks,
                 "evidence": ["cargo test parse_empty panic"], "risks": ["空输入直接崩溃"]}
         hand_in(sid, body)
         return {"stopReason": "end_turn", "usage": tokens(800)}
@@ -884,7 +884,7 @@ def prompt(msg):
     if outcome == "approve":
         checks = [{"passed": True, "method": "test", "evidence": "运行 cargo test 全部通过"}
                   for _ in CRITERIA.get(sid, [])]
-        body = {"summary": f"{task} 独立验证通过", "verdict": "approved", "checks": checks,
+        body = {"summary": f"{subtask} 独立验证通过", "verdict": "approved", "checks": checks,
                 "evidence": ["cargo test 0 failed"], "risks": []}
         hand_in(sid, body)
         return {"stopReason": "end_turn", "usage": tokens(600)}
@@ -924,16 +924,16 @@ def prompt(msg):
         hand_in(sid, result(sid))
         return {"stopReason": "end_turn", "usage": {"inputTokens": 1200, "outputTokens": 300, "totalTokens": 1500}}
     if outcome == "unmet":
-        hand_in(sid, result(sid, unmet=True, summary=f"{task} 没有全部做到"))
+        hand_in(sid, result(sid, unmet=True, summary=f"{subtask} 没有全部做到"))
         return {"stopReason": "end_turn"}
     if outcome == "methods":
-        hand_in(sid, result(sid, methods=METHODS, summary=f"{task} 用不同方法核对",
+        hand_in(sid, result(sid, methods=METHODS, summary=f"{subtask} 用不同方法核对",
                       evidence=["运行 cargo test 通过", "运行 just status 正常", "手工核对界面输出"]))
         return {"stopReason": "end_turn"}
     if outcome == "badmethod":
         checks = [{"passed": True, "evidence": "看着没问题", "method": "vibes"}
                   for _ in CRITERIA.get(sid, [])]
-        body = {"summary": f"{task} 按感觉完成", "checks": checks, "evidence": ["看着没问题"], "risks": []}
+        body = {"summary": f"{subtask} 按感觉完成", "checks": checks, "evidence": ["看着没问题"], "risks": []}
         hand_in(sid, body)
         return {"stopReason": "end_turn"}
     if outcome == "ask":
@@ -941,9 +941,9 @@ def prompt(msg):
         return {"stopReason": "end_turn"}
     if outcome == "ok" and answered(text) is not None:
         answer = answered(text)
-        hand_in(sid, result(sid, summary=f"{task} 按回答 {answer} 完成"))
+        hand_in(sid, result(sid, summary=f"{subtask} 按回答 {answer} 完成"))
         return {"stopReason": "end_turn"}
-    hand_in(sid, result(sid, summary=f"{task} 完成"))
+    hand_in(sid, result(sid, summary=f"{subtask} 完成"))
     return {"stopReason": "end_turn"}
 
 
@@ -955,7 +955,7 @@ CHATS = set()  # session ids of chats with one digital employee: their prompts a
 
 
 def subtask_of(text):
-    """The subtask id a task prompt gives, in either language ("你的子任务 T1：" / "Your subtask T1:")."""
+    """The subtask id a subtask prompt gives, in either language ("你的子任务 T1：" / "Your subtask T1:")."""
     m = re.search(r"你的子任务 (\S+)：|Your subtask (\S+):", text)
     return (m.group(1) or m.group(2)) if m else None
 

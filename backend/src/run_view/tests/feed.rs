@@ -1,4 +1,4 @@
-//! The run page as a group: which posts the group shows and where, each task's topic, what waits
+//! The run page as a group: which posts the group shows and where, each subtask's topic, what waits
 //! on the person, and who is at work.
 
 use super::*;
@@ -47,8 +47,8 @@ fn view_in(log: &Log, lang: Lang) -> RunView {
     )
 }
 
-fn topic(v: &RunView, task: &str) -> Vec<String> {
-    v.feed.topics.get(task).into_iter().flatten().map(|p| p.kind.as_str().to_string()).collect()
+fn topic(v: &RunView, subtask: &str) -> Vec<String> {
+    v.feed.topics.get(subtask).into_iter().flatten().map(|p| p.kind.as_str().to_string()).collect()
 }
 
 #[test]
@@ -57,7 +57,10 @@ fn the_group_is_the_leads_conversation_with_the_posts_in_their_place() {
     // The lead says why before its turn ends; a board push repeats what the posts say.
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
     log.add(
-        ev("board.posted").actor("researcher").task("T1").data(json!({ "kind": "progress", "text": "读完了调用方" })),
+        ev("board.posted")
+            .actor("researcher")
+            .subtask("T1")
+            .data(json!({ "kind": "progress", "text": "读完了调用方" })),
     );
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "board", "prompt": "[Janus 看板推送] …" })));
     let v = view(&log);
@@ -66,11 +69,11 @@ fn the_group_is_the_leads_conversation_with_the_posts_in_their_place() {
     let p = posts(&v);
     assert_eq!(p[0].title, "派了 2 件事");
     assert_eq!(
-        p[0].tasks.iter().map(|t| (t.id.as_str(), t.scope.as_str())).collect::<Vec<_>>(),
+        p[0].subtasks.iter().map(|t| (t.id.as_str(), t.scope.as_str())).collect::<Vec<_>>(),
         [("T1", ""), ("T2", "依赖 T1")]
     );
     assert_eq!(p[1].text, "researcher 开始 T1");
-    // Progress stays in the task's topic; the push is left out of the group.
+    // Progress stays in the subtask's topic; the push is left out of the group.
     assert_eq!(topic(&v, "T1"), ["start", "note"]);
     assert!(!group(&v).contains(&"event:7".to_string()), "the board push is not in the group");
 }
@@ -81,7 +84,7 @@ fn a_question_stays_in_its_topic_until_the_lead_passes_it_on() {
     log.add(
         ev("question.asked")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "key": "q1", "question": "上限多少？", "options": ["1 万", "不限"] })),
     );
     let v = view(&log);
@@ -89,7 +92,7 @@ fn a_question_stays_in_its_topic_until_the_lead_passes_it_on() {
     assert!(posts(&v).iter().all(|p| p.kind != PostKind::Question), "the lead answers it: not in the group");
     assert!(v.feed.mentions.is_empty());
 
-    log.add(ev("question.escalated").actor("lead").task("T1").data(json!({ "key": "q1", "reason": "改接口行为" })));
+    log.add(ev("question.escalated").actor("lead").subtask("T1").data(json!({ "key": "q1", "reason": "改接口行为" })));
     let v = view(&log);
     let ask = posts(&v).into_iter().find(|p| p.kind == PostKind::Ask).unwrap();
     assert_eq!((ask.text.as_str(), ask.key.as_str(), ask.you), ("上限多少？", "q1", true));
@@ -100,7 +103,7 @@ fn a_question_stays_in_its_topic_until_the_lead_passes_it_on() {
         ev("question.answered")
             .actor("user")
             .to("researcher")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "key": "q1", "answer": "1 万" })),
     );
     let v = view(&log);
@@ -121,7 +124,7 @@ fn the_leads_own_decision_waits_in_the_group() {
     );
     let v = view(&log);
     let ask = posts(&v).into_iter().find(|p| p.kind == PostKind::Ask).unwrap();
-    assert_eq!((ask.text.as_str(), ask.task.as_deref(), ask.you), ("要不要发布？", None, true));
+    assert_eq!((ask.text.as_str(), ask.subtask.as_deref(), ask.you), ("要不要发布？", None, true));
     assert_eq!(v.feed.mentions, [post_id(ask.seq)]);
 }
 
@@ -131,7 +134,7 @@ fn a_collaborators_approval_waits_in_the_group_and_says_how_it_ended() {
     log.add(
         ev("approval.requested")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .attempt(1)
             .text("请求批准：pip install x")
             .data(json!({ "key": "a1", "title": "pip install x" })),
@@ -139,7 +142,7 @@ fn a_collaborators_approval_waits_in_the_group_and_says_how_it_ended() {
     let ask = |v: &RunView| posts(v).into_iter().find(|p| p.kind == PostKind::Ask).cloned().unwrap();
     let v = view(&log);
     assert_eq!((ask(&v).title.as_str(), ask(&v).text.as_str(), ask(&v).you), ("请你批准", "pip install x", true));
-    log.add(ev("approval.granted").actor("user").to("researcher").task("T1").data(json!({ "key": "a1" })));
+    log.add(ev("approval.granted").actor("user").to("researcher").subtask("T1").data(json!({ "key": "a1" })));
     assert_eq!(ask(&view(&log)).settled, "已批准");
     // The lead's own approval is in its conversation already.
     log.add(ev("approval.requested").actor("lead").text("rm -rf build").data(json!({ "key": "a2" })));
@@ -150,19 +153,21 @@ fn a_collaborators_approval_waits_in_the_group_and_says_how_it_ended() {
 fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
     let mut log = goal_run();
     log.add(
-        ev("task.conflict")
+        ev("subtask.conflict")
             .actor("janus")
             .to("lead")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "other": "T2", "paths": ["a.py"], "owned": true })),
     );
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
         "summary": "列好了", "handoff": "看 calls.md",
         "checks": [{ "criterion": "列出调用方", "passed": true, "method": "inspection" }],
     })));
-    log.add(ev("context.handoff").task("T2").data(json!({ "from": "T1" })));
-    log.add(ev("attempt.started").to("implementer").task("T2").attempt(1).data(json!({ "session": "s2" })));
-    log.add(ev("task.reopened").actor("lead").task("T2").data(json!({ "reason": "lead.retry", "note": "补测试" })));
+    log.add(ev("context.handoff").subtask("T2").data(json!({ "from": "T1" })));
+    log.add(ev("attempt.started").to("implementer").subtask("T2").attempt(1).data(json!({ "session": "s2" })));
+    log.add(
+        ev("subtask.reopened").actor("lead").subtask("T2").data(json!({ "reason": "lead.retry", "note": "补测试" })),
+    );
     let v = view(&log);
     let p = posts(&v);
     let kinds: Vec<&str> = p.iter().map(|p| p.kind.as_str()).collect();
@@ -175,7 +180,7 @@ fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
     assert_eq!(p[3].lines, ["交接给下游：看 calls.md"]);
     assert_eq!(p[4].text, "T1 的结果交给了 T2 · implementer 开始 T2");
     assert_eq!((p[5].title.as_str(), p[5].text.as_str(), p[5].by.as_str()), ("返工 T2", "补测试", "lead"));
-    // A conflict is in both tasks' topics.
+    // A conflict is in both subtasks' topics.
     assert_eq!(topic(&v, "T2"), ["conflict", "start", "rework"]);
 
     let en = view_in(&log, Lang::En);
@@ -191,11 +196,15 @@ fn the_persons_message_to_a_collaborator_is_in_the_group_and_the_leads_only_in_t
         ev("user.message")
             .actor("user")
             .to("researcher")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "id": "m1", "text": "顺便看下 b.py" })),
     );
     log.add(
-        ev("user.message").actor("lead").to("researcher").task("T1").data(json!({ "id": "m2", "text": "先别改文档" })),
+        ev("user.message")
+            .actor("lead")
+            .to("researcher")
+            .subtask("T1")
+            .data(json!({ "id": "m2", "text": "先别改文档" })),
     );
     let v = view(&log);
     let msgs: Vec<(&str, &str)> =
@@ -207,7 +216,7 @@ fn the_persons_message_to_a_collaborator_is_in_the_group_and_the_leads_only_in_t
 #[test]
 fn each_delivery_is_a_post_and_the_one_awaiting_acceptance_mentions_the_person() {
     let mut log = goal_run();
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "好了" })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了" })));
     log.add(ev("run.delivered").actor("lead").data(json!({ "summary": "交付" })));
     let v = view(&log);
     let d = posts(&v).into_iter().find(|p| p.kind == PostKind::Delivery).unwrap();
@@ -219,7 +228,7 @@ fn each_delivery_is_a_post_and_the_one_awaiting_acceptance_mentions_the_person()
 }
 
 #[test]
-fn a_run_without_tasks_keeps_its_conversation_as_it_was() {
+fn a_run_without_subtasks_keeps_its_conversation_as_it_was() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "你好" })));
@@ -229,7 +238,7 @@ fn a_run_without_tasks_keeps_its_conversation_as_it_was() {
 }
 
 /// A client that shows one session asks for it alone: only it is laid out, with its events' lines
-/// and (a task's) trace; the others keep their state. Asked for nothing in particular, the view is
+/// and (a subtask's) trace; the others keep their state. Asked for nothing in particular, the view is
 /// whole.
 #[test]
 fn a_view_of_one_session_lays_out_only_that_one() {
@@ -238,12 +247,12 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     log.add(
         ev("tool.started")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .attempt(1)
             .text("rg divide")
             .data(json!({ "callId": "c1", "tool": "execute" })),
     );
-    log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    log.add(ev("agent.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let f = fold(&log.events);
     let at = |session: Option<&str>| {
@@ -254,23 +263,23 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     };
     let (whole, whole_page) = at(None);
     let lead_seqs: Vec<i64> = whole.sessions[&member_key("lead")].events.clone();
-    let t1_seqs: Vec<i64> = whole.sessions["task:T1"].events.clone();
-    assert!(!whole.sessions["task:T1"].rows.is_empty() && !whole_page.tasks["T1"].trace.is_empty());
+    let t1_seqs: Vec<i64> = whole.sessions["subtask:T1"].events.clone();
+    assert!(!whole.sessions["subtask:T1"].rows.is_empty() && !whole_page.subtasks["T1"].trace.is_empty());
     assert!(whole.lines.keys().any(|s| t1_seqs.contains(s)));
 
     let (group, page) = at(Some("member:lead"));
     assert_eq!(group.sessions[&member_key("lead")].rows.len(), whole.sessions[&member_key("lead")].rows.len());
-    let t1 = &group.sessions["task:T1"];
+    let t1 = &group.sessions["subtask:T1"];
     assert!(t1.rows.is_empty() && t1.events.is_empty(), "another session keeps no rows");
-    assert_eq!(t1.open, whole.sessions["task:T1"].open, "but keeps its state");
+    assert_eq!(t1.open, whole.sessions["subtask:T1"].open, "but keeps its state");
     assert!(group.lines.keys().all(|s| lead_seqs.contains(s)), "only the lead's events get a line");
-    assert!(page.tasks["T1"].trace.is_empty(), "no trace off the task page");
+    assert!(page.subtasks["T1"].trace.is_empty(), "no trace off the subtask page");
 
-    let (task, page) = at(Some("task:T1"));
-    assert_eq!(task.sessions["task:T1"].rows.len(), whole.sessions["task:T1"].rows.len());
-    assert!(task.sessions[&member_key("lead")].rows.is_empty());
-    assert!(task.lines.keys().all(|s| t1_seqs.contains(s)) && !task.lines.is_empty());
-    assert!(!page.tasks["T1"].trace.is_empty(), "its own trace for the task page");
+    let (subtask, page) = at(Some("subtask:T1"));
+    assert_eq!(subtask.sessions["subtask:T1"].rows.len(), whole.sessions["subtask:T1"].rows.len());
+    assert!(subtask.sessions[&member_key("lead")].rows.is_empty());
+    assert!(subtask.lines.keys().all(|s| t1_seqs.contains(s)) && !subtask.lines.is_empty());
+    assert!(!page.subtasks["T1"].trace.is_empty(), "its own trace for the subtask page");
 }
 
 /// In the summary, a result in the group shows its opening and its numbers until it is opened;
@@ -279,11 +288,11 @@ fn a_view_of_one_session_lays_out_only_that_one() {
 fn a_result_in_the_group_shows_its_opening_in_the_summary() {
     let mut log = goal_run();
     let long = format!("调用方都列好了，共 12 处，分布在三个模块。\n\n{}", "每一处的细节。".repeat(60));
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
         "summary": long, "handoff": "看 calls.md",
         "checks": [{ "criterion": "列出调用方", "passed": true, "method": "inspection" }],
     })));
-    log.add(ev("task.succeeded").task("T2").attempt(1).data(json!({ "summary": "没过", "verdict": "rejected" })));
+    log.add(ev("subtask.succeeded").subtask("T2").attempt(1).data(json!({ "summary": "没过", "verdict": "rejected" })));
     let folds = |v: &RunView| -> Vec<(Option<String>, Option<bool>)> {
         v.sessions[&member_key("lead")]
             .rows

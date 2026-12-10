@@ -9,13 +9,16 @@ use super::*;
 #[tokio::test(flavor = "multi_thread")]
 async fn messages_are_shown_then_routed_and_delivered() {
     let h = harness("messages", &[("lead", false), ("m1", false)], json!({ "T1": ["permission", "ok"], "T2": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
     act(&h, &run, json!({ "type": "message", "member": "m1", "text": "顺便看看 README" }));
     let evs = events(&h.app, &run);
     let sent = evs.iter().find(|e| e.kind.as_str() == "user.message").expect("recorded at once");
     let d = sent.data.as_ref().unwrap();
-    assert_eq!((d["delivery"].as_str(), sent.to.as_deref(), sent.task.as_deref()), (Some("pending"), Some("m1"), None));
+    assert_eq!(
+        (d["delivery"].as_str(), sent.to.as_deref(), sent.subtask.as_deref()),
+        (Some("pending"), Some("m1"), None)
+    );
     let id = d["id"].as_str().unwrap().to_string();
     let routed = |evs: &[Event], how: &str| {
         evs.iter().any(|e| {
@@ -28,7 +31,7 @@ async fn messages_are_shown_then_routed_and_delivered() {
     act(
         &h,
         &run,
-        json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "task": "T1", "allow": true, "option": "a1" }),
+        json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "subtask": "T1", "allow": true, "option": "a1" }),
     );
     wait_until(&h.app, &run, "delivered", |e| {
         e.iter().any(|e| {
@@ -39,7 +42,7 @@ async fn messages_are_shown_then_routed_and_delivered() {
         })
     })
     .await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
 
     // No session now: a note, carried into m1's next session.
     act(&h, &run, json!({ "type": "message", "member": "m1", "text": "下一个子任务注意测试" }));
@@ -48,7 +51,7 @@ async fn messages_are_shown_then_routed_and_delivered() {
     assert!(events(&h.app, &run).iter().any(|e| e.kind.as_str() == "message.routed"
         && e.data.as_ref().is_some_and(|d| d["id"] == note_id.as_str() && d["delivery"] == "next")));
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "note delivered", |e| {
         e.iter().any(|e| {
@@ -61,7 +64,7 @@ async fn messages_are_shown_then_routed_and_delivered() {
     .await;
     // The note is taken (and reported delivered) while T2's prompt is written, a moment before
     // the attempt is recorded as started.
-    let started = |e: &Event| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T2");
+    let started = |e: &Event| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T2");
     wait_until(&h.app, &run, "T2 started", |e| e.iter().any(started)).await;
     let t2 = events(&h.app, &run).into_iter().find(started).unwrap();
     assert!(
@@ -78,8 +81,8 @@ async fn messages_are_shown_then_routed_and_delivered() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delivered_goal_stays_open_for_the_next_instruction() {
     let h = harness("converse", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
@@ -103,12 +106,12 @@ async fn a_delivered_goal_stays_open_for_the_next_instruction() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Acceptance does not close the conversation: the person may still give it another task.
+/// Acceptance does not close the conversation: the person may still give it another subtask.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_accepted_goal_still_takes_instructions() {
     let h = harness("converse-accepted", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     act(&h, &run, json!({ "type": "accept" }));
@@ -132,8 +135,8 @@ async fn an_accepted_goal_still_takes_instructions() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_historical_delivered_run_reopens_for_chat() {
     let h = harness("converse-history", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
@@ -163,8 +166,8 @@ async fn a_historical_delivered_run_reopens_for_chat() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delivered_goal_takes_a_new_slash_command() {
     let h = harness("converse-goal", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
@@ -183,14 +186,14 @@ async fn a_delivered_goal_takes_a_new_slash_command() {
 }
 
 /// After delivery the lead is on the board again while it works on a follow-up goal: a question
-/// from a task it orchestrated there is pushed to it, not escalated. Once its turn ends and it
+/// from a subtask it orchestrated there is pushed to it, not escalated. Once its turn ends and it
 /// waits for the person, the question still open goes to the person.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_up_goal_keeps_questions_with_the_lead_while_it_works() {
     let h = harness("converse-duty", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"], "T2": ["ask", "ok"] }));
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
@@ -205,9 +208,9 @@ async fn a_follow_up_goal_keeps_questions_with_the_lead_while_it_works() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T2 asks", |e| task_event(e, "question.asked", "T2")).await;
+    wait_until(&h.app, &run, "T2 asks", |e| subtask_event(e, "question.asked", "T2")).await;
     for _ in 0..100 {
         if logged("[提问] T2") {
             break;
@@ -235,41 +238,41 @@ async fn lead_reply_does_not_wait_for_a_long_turn() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["slow", "ok"], "T2": ["slow", "ok"] }),
     );
-    let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m2", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
     wait_until(&h.app, &run, "both running", |e| {
-        task_event(e, "attempt.started", "T1") && task_event(e, "attempt.started", "T2")
+        subtask_event(e, "attempt.started", "T1") && subtask_event(e, "attempt.started", "T2")
     })
     .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T1", "text": "改用方案 B" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "改用方案 B" })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T1 after the reply", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1 after the reply", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.app, &run);
     assert!(evs.iter().any(|e| e.kind.as_str() == "message.routed"
-        && e.task.as_deref() == Some("T1")
+        && e.subtask.as_deref() == Some("T1")
         && e.data.as_ref().is_some_and(|d| d["delivery"] == "interrupt")));
-    assert!(task_event(&evs, "message.delivered", "T1"));
+    assert!(subtask_event(&evs, "message.delivered", "T1"));
 
     // The person takes T2 over: the lead's message waits until the session is handed back.
-    act(&h, &run, json!({ "type": "interrupt", "task": "T2" }));
+    act(&h, &run, json!({ "type": "interrupt", "subtask": "T2" }));
     wait_until(&h.app, &run, "T2 waiting for the person", |e| {
         e.iter().any(|e| {
-            e.kind.as_str() == "member.status" && e.task.as_deref() == Some("T2") && e.text.contains("人工接管")
+            e.kind.as_str() == "member.status" && e.subtask.as_deref() == Some("T2") && e.text.contains("人工接管")
         })
     })
     .await;
-    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T2", "text": "先停一下" })).await;
+    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T2", "text": "先停一下" })).await;
     assert!(!err);
     tokio::time::sleep(Duration::from_millis(800)).await;
     let evs = events(&h.app, &run);
     assert!(evs.iter().any(|e| e.kind.as_str() == "message.routed"
-        && e.task.as_deref() == Some("T2")
+        && e.subtask.as_deref() == Some("T2")
         && e.data.as_ref().is_some_and(|d| d["delivery"] == "queued")));
-    assert!(!task_event(&evs, "message.delivered", "T2"), "nothing goes in while the person holds the session");
-    act(&h, &run, json!({ "type": "release", "task": "T2" }));
+    assert!(!subtask_event(&evs, "message.delivered", "T2"), "nothing goes in while the person holds the session");
+    act(&h, &run, json!({ "type": "release", "subtask": "T2" }));
     wait_until(&h.app, &run, "T2 after release", |e| {
-        task_event(e, "message.delivered", "T2") && task_event(e, "task.succeeded", "T2")
+        subtask_event(e, "message.delivered", "T2") && subtask_event(e, "subtask.succeeded", "T2")
     })
     .await;
 
@@ -283,28 +286,28 @@ async fn lead_reply_does_not_wait_for_a_long_turn() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_takeover_outlives_a_restart() {
     let h = harness("held-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["slow", "ok", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    act(&h, &run, json!({ "type": "interrupt", "task": "T1" }));
-    wait_until(&h.app, &run, "T1 taken over", |e| task_event(e, "session.interrupted", "T1")).await;
+    act(&h, &run, json!({ "type": "interrupt", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 taken over", |e| subtask_event(e, "session.interrupted", "T1")).await;
 
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
     app2.resume_run(&run).await.unwrap();
     wait_until(&app2, &run, "T1 held again", |e| {
-        e.iter().any(|e| e.kind.as_str() == "control.taken" && e.actor == "janus" && e.task.as_deref() == Some("T1"))
+        e.iter().any(|e| e.kind.as_str() == "control.taken" && e.actor == "janus" && e.subtask.as_deref() == Some("T1"))
     })
     .await;
     tokio::time::sleep(Duration::from_millis(800)).await;
     let evs = events(&app2, &run);
-    let started = evs.iter().rfind(|e| task_event(std::slice::from_ref(e), "attempt.started", "T1")).unwrap();
+    let started = evs.iter().rfind(|e| subtask_event(std::slice::from_ref(e), "attempt.started", "T1")).unwrap();
     assert!(started.data.as_ref().unwrap()["prompt"].is_null(), "nothing goes in until the person writes");
-    assert!(!task_event(&evs, "task.succeeded", "T1"), "the agent does not carry on alone");
+    assert!(!subtask_event(&evs, "subtask.succeeded", "T1"), "the agent does not carry on alone");
 
-    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "release", "task": "T1" }))).unwrap();
-    wait_until(&app2, &run, "T1 after release", |e| task_event(e, "task.succeeded", "T1")).await;
+    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "release", "subtask": "T1" }))).unwrap();
+    wait_until(&app2, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -314,8 +317,8 @@ async fn a_takeover_outlives_a_restart() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_leads_takeover_outlives_a_restart() {
     let h = harness("lead-held-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &run, "the lead waiting for the person", |e| {
         e.iter().any(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("人工接管"))
@@ -422,11 +425,11 @@ async fn pasted_images_reach_the_agent() {
 async fn a_slash_command_waits_for_the_turn() {
     let h = harness("slash-queued", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go", "ok"] }));
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     wait_steerable(&h, &run, "T1").await;
-    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "先看 README" }));
-    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "/compact" }));
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先看 README" }));
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "/compact" }));
     wait_until(&h.app, &run, "both routed", |e| routed(e, "steer") + routed(e, "queued") == 2).await;
     let evs = events(&h.app, &run);
     assert_eq!((routed(&evs, "steer"), routed(&evs, "queued")), (1, 1), "text steers, the command waits");
@@ -434,7 +437,7 @@ async fn a_slash_command_waits_for_the_turn() {
     assert!(calls.contains("steer 先看 README") && !calls.contains("steer /compact"), "{calls}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     wait_until(&h.app, &run, "command delivered", |e| {
-        has(e, "message.delivered") && task_event(e, "task.succeeded", "T1")
+        has(e, "message.delivered") && subtask_event(e, "subtask.succeeded", "T1")
     })
     .await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -449,31 +452,31 @@ async fn a_message_sent_while_the_session_opens_joins_the_first_turn() {
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
     let hold = h.dir.join("fake/open-hold");
     std::fs::write(&hold, "").unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     // The agent is up and its session not open yet: the message waits for the turn to start.
     wait_steerable(&h, &run, "T1").await;
-    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "先看 README" }));
-    assert!(!task_event(&events(&h.app, &run), "attempt.started", "T1"), "still opening");
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先看 README" }));
+    assert!(!subtask_event(&events(&h.app, &run), "attempt.started", "T1"), "still opening");
     std::fs::remove_file(&hold).unwrap();
     wait_until(&h.app, &run, "routed", |e| routed(e, "steer") + routed(e, "queued") == 1).await;
     assert_eq!(routed(&events(&h.app, &run), "steer"), 1, "it joined the turn");
     let calls = h.calls();
     assert!(calls.contains("steer 先看 README"), "{calls}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Wait until `task`'s agent is up and takes steering (its session may still be opening).
-async fn wait_steerable(h: &Harness, run: &str, task: &str) {
+/// Wait until `subtask`'s agent is up and takes steering (its session may still be opening).
+async fn wait_steerable(h: &Harness, run: &str, subtask: &str) {
     let r = h.app.run(run).unwrap();
     for _ in 0..600 {
-        if r.st.lock().unwrap().steerable.contains(&SessionKey::task(task)) {
+        if r.st.lock().unwrap().steerable.contains(&SessionKey::subtask(subtask)) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("{task} never took steering");
+    panic!("{subtask} never took steering");
 }
 
 /// How many messages went in as `delivery` (`message.routed`).
@@ -488,8 +491,8 @@ fn routed(evs: &[Event], delivery: &str) -> usize {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_queued_command_runs_before_the_session_is_handed_back() {
     let h = harness("release-command", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "/compact" }));
     wait_until(&h.app, &run, "queued", |e| {
         e.iter().any(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().unwrap()["delivery"] == "queued")

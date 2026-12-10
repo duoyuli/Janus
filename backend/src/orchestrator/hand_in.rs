@@ -4,7 +4,7 @@
 //! handed in is taken by the attempt when the turn ends.
 // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
 
-use super::board::no_task;
+use super::board::no_subtask;
 use super::prompts::result_from_json;
 use super::*;
 use crate::lang::{Lang, tr};
@@ -13,7 +13,7 @@ use crate::lang::{Lang, tr};
 #[derive(Clone, Debug)]
 pub(super) enum Handed {
     /// Its result; `warned` once Janus told it a criterion is unmet and it may hand in once more.
-    Result { attempt: String, result: TaskResult, warned: bool },
+    Result { attempt: String, result: SubtaskResult, warned: bool },
     /// A question for the lead; `split` when a split proposal went with it this turn (such a
     /// pause does not count against the questions an attempt may ask).
     Question { attempt: String, question: Question, split: bool },
@@ -55,13 +55,13 @@ impl Question {
 }
 
 impl App {
-    /// The attempt task `task` is on, and its definition, for a tool call from its session.
-    fn running(&self, run: &Run, task: &str) -> std::result::Result<(String, TaskDef), String> {
+    /// The attempt subtask `subtask` is on, and its definition, for a tool call from its session.
+    fn running(&self, run: &Run, subtask: &str) -> std::result::Result<(String, SubtaskDef), String> {
         let st = run.st.lock().unwrap();
-        let t = st.tasks.iter().find(|t| t.def.id == task);
+        let t = st.subtasks.iter().find(|t| t.def.id == subtask);
         match t.and_then(|t| Some((t.attempt()?.to_string(), t.def.clone()))) {
             Some(running) => Ok(running),
-            None => Err(tr!(run.lang, "子任务 {task} 现在没有在执行", "Subtask {task} is not running now")),
+            None => Err(tr!(run.lang, "子任务 {subtask} 现在没有在执行", "Subtask {subtask} is not running now")),
         }
     }
 
@@ -70,9 +70,9 @@ impl App {
     /// verification) has no verdict goes back with every problem; one that reports a criterion unmet is kept, and the first time the
     /// agent hears it may fix it and hand in once more.
     // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
-    pub(super) fn board_submit(&self, run: &Run, task: &str, args: &Value) -> std::result::Result<String, String> {
+    pub(super) fn board_submit(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
-        let (attempt, def) = self.running(run, task)?;
+        let (attempt, def) = self.running(run, subtask)?;
         let mut result = result_from_json(args);
         // The checks answer the criteria in order: each is named by the criterion it answers.
         for (c, criterion) in result.checks.iter_mut().zip(&def.accept) {
@@ -112,12 +112,12 @@ impl App {
             return Err(tr!(lang, "结果没有收下：\n{list}", "The result was not taken:\n{list}"));
         }
         let mut st = run.st.lock().unwrap();
-        let before = st.handed.get(task).filter(|h| h.attempt() == attempt);
+        let before = st.handed.get(subtask).filter(|h| h.attempt() == attempt);
         let warned_before = matches!(before, Some(Handed::Result { warned: true, .. }));
         // A result after a question in the same turn: the agent settled it itself.
         let dropped = matches!(before, Some(Handed::Question { .. }));
         let warn = !unmet.is_empty() && !warned_before;
-        st.handed.insert(task.to_string(), Handed::Result { attempt, result, warned: warned_before || warn });
+        st.handed.insert(subtask.to_string(), Handed::Result { attempt, result, warned: warned_before || warn });
         drop(st);
         let dropped = if dropped {
             lang.pick("之前的提问不再转给负责人。", " Your earlier question no longer goes to the lead.")
@@ -137,15 +137,15 @@ impl App {
 
     /// `janus.ask`: a question for the lead. It goes to the lead when the turn ends; the answer
     /// comes as the next prompt. A split proposal with it goes to the lead at once.
-    pub(super) fn board_ask(&self, run: &Run, task: &str, args: &Value) -> std::result::Result<String, String> {
+    pub(super) fn board_ask(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
-        let (attempt, _) = self.running(run, task)?;
+        let (attempt, _) = self.running(run, subtask)?;
         let Some(question) = Question::of(args) else {
             return Err(lang.pick("text 不能为空", "text cannot be empty").into());
         };
         // One thing is handed in per turn, and a result taken stays taken: a question after it
         // would silently drop it.
-        if matches!(run.st.lock().unwrap().handed.get(task), Some(h @ Handed::Result { .. }) if h.attempt() == attempt)
+        if matches!(run.st.lock().unwrap().handed.get(subtask), Some(h @ Handed::Result { .. }) if h.attempt() == attempt)
         {
             return Err(lang
                 .pick(
@@ -156,12 +156,12 @@ impl App {
         }
         let split = !args["split"].is_null();
         if split {
-            self.propose_split(run, task, &args["split"])?;
+            self.propose_split(run, subtask, &args["split"])?;
         }
         let mut st = run.st.lock().unwrap();
         let proposed =
-            matches!(st.handed.get(task), Some(h @ Handed::Question { split: true, .. }) if h.attempt() == attempt);
-        st.handed.insert(task.to_string(), Handed::Question { attempt, question, split: split || proposed });
+            matches!(st.handed.get(subtask), Some(h @ Handed::Question { split: true, .. }) if h.attempt() == attempt);
+        st.handed.insert(subtask.to_string(), Handed::Question { attempt, question, split: split || proposed });
         drop(st);
         Ok(if split {
             lang.pick("已记下，拆分提议已发给负责人。", "Noted; the split proposal went to the lead.")
@@ -171,11 +171,11 @@ impl App {
         .into())
     }
 
-    /// What the session of task `task` handed in during attempt `attempt`, taken for good.
-    pub(super) fn take_handed(&self, run: &Run, task: &str, attempt: &str) -> Option<Handed> {
+    /// What the session of subtask `subtask` handed in during attempt `attempt`, taken for good.
+    pub(super) fn take_handed(&self, run: &Run, subtask: &str, attempt: &str) -> Option<Handed> {
         let mut st = run.st.lock().unwrap();
-        match st.handed.get(task) {
-            Some(h) if h.attempt() == attempt => st.handed.remove(task),
+        match st.handed.get(subtask) {
+            Some(h) if h.attempt() == attempt => st.handed.remove(subtask),
             _ => None,
         }
     }
@@ -184,7 +184,7 @@ impl App {
 impl App {
     /// A collaborator writes progress or a note to the board while it works; what it has to wait on
     /// the lead for is a question (`ask`), which ends its turn.
-    pub(super) fn board_post(&self, run: &Run, task: &str, args: &Value) -> std::result::Result<String, String> {
+    pub(super) fn board_post(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
         let text = args["text"].as_str().unwrap_or("").trim();
         if text.is_empty() {
@@ -208,27 +208,27 @@ impl App {
             .st
             .lock()
             .unwrap()
-            .tasks
+            .subtasks
             .iter()
-            .find(|t| t.def.id == task)
+            .find(|t| t.def.id == subtask)
             .map(|t| t.member.clone())
-            .ok_or_else(|| no_task(lang, task))?;
+            .ok_or_else(|| no_subtask(lang, subtask))?;
         let label = kind.label(Lang::Zh);
         self.emit(
             run,
             ev(EventKind::BoardPosted, &member, format!("{label}：{}", clip(text, 80)))
-                .task(task)
+                .subtask(subtask)
                 .to("lead")
                 .data(json!({ "kind": kind, "text": text })),
         );
         Ok(lang.pick("已写到看板。", "Written to the board.").into())
     }
 
-    /// A collaborator's question comes with a proposal to split its oversized task into smaller
+    /// A collaborator's question comes with a proposal to split its oversized subtask into smaller
     /// subtasks (`janus.ask`, `split`); only the lead may actually submit an orchestration
     /// (`janus.orchestrate`). The lead gets the proposal at once.
     // @project-doc docs/interfaces/20261031-board_mcp.md#ask
-    pub(super) fn propose_split(&self, run: &Run, task: &str, args: &Value) -> std::result::Result<(), String> {
+    pub(super) fn propose_split(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<(), String> {
         let lang = run.lang;
         let reason = args["reason"].as_str().unwrap_or("").trim();
         if reason.is_empty() {
@@ -247,12 +247,12 @@ impl App {
         }
         let member = {
             let st = run.st.lock().unwrap();
-            let me = st.tasks.iter().find(|t| t.def.id == task).ok_or_else(|| no_task(lang, task))?;
+            let me = st.subtasks.iter().find(|t| t.def.id == subtask).ok_or_else(|| no_subtask(lang, subtask))?;
             if me.def.verifies.is_some() {
                 return Err(tr!(
                     lang,
-                    "{task} 是验证子任务，不能提拆分",
-                    "{task} is a verification subtask and cannot propose a split"
+                    "{subtask} 是验证子任务，不能提拆分",
+                    "{subtask} is a verification subtask and cannot propose a split"
                 ));
             }
             me.member.clone()
@@ -289,8 +289,8 @@ impl App {
         }
         self.emit(
             run,
-            ev(EventKind::TaskSplitRequested, &member, format!("请求拆分子任务：{}", clip(reason, 80)))
-                .task(task)
+            ev(EventKind::SubtaskSplitRequested, &member, format!("请求拆分子任务：{}", clip(reason, 80)))
+                .subtask(subtask)
                 .to("lead")
                 .data(data),
         );

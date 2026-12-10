@@ -317,7 +317,7 @@ struct SessionAsk: View {
             }
             if !card.text.isEmpty { Text(card.text).font(.callout).foregroundStyle(.secondary) }
             switch card.session {
-            case .task(let t)?: Button(L.text("打开会话")) { run.show(.task(t)) }.buttonStyle(.primary)
+            case .subtask(let t)?: Button(L.text("打开会话")) { run.show(.subtask(t)) }.buttonStyle(.primary)
             case .member(let a)?: Button(L.text("打开对话")) { run.show(.member(a)) }.buttonStyle(.primary)
             case nil: EmptyView()
             }

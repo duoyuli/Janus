@@ -1,32 +1,32 @@
-//! Sessions and the decisions they wait on belong to someone named outright: a task's attempt or
+//! Sessions and the decisions they wait on belong to someone named outright: a subtask's attempt or
 //! the lead. Nothing is matched by the shape of a key or an id.
 
 use super::*;
 
-fn asked(task: &'static str) -> impl Fn(&[Event]) -> bool {
-    move |e| e.iter().any(|e| e.kind.as_str() == "question.asked" && e.task.as_deref() == Some(task))
+fn asked(subtask: &'static str) -> impl Fn(&[Event]) -> bool {
+    move |e| e.iter().any(|e| e.kind.as_str() == "question.asked" && e.subtask.as_deref() == Some(subtask))
 }
 
-fn succeeded(task: &'static str) -> impl Fn(&[Event]) -> bool {
-    move |e| e.iter().any(|e| e.kind.as_str() == "task.succeeded" && e.task.as_deref() == Some(task))
+fn succeeded(subtask: &'static str) -> impl Fn(&[Event]) -> bool {
+    move |e| e.iter().any(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some(subtask))
 }
 
 /// `api` and `api-1` both ask. The lead's reply to `api` answers `api`, and `api` ending leaves
 /// the question of `api-1` waiting for its own answer.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_task_never_touches_the_decisions_of_a_task_whose_id_extends_its_own() {
+async fn a_subtask_never_touches_the_decisions_of_a_subtask_whose_id_extends_its_own() {
     let h = harness(
         "owners-prefix",
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "api": ["ask", "ok"], "api-1": ["ask", "ok"] }),
     );
-    let run = start(&h, json!([task("api", "m1", json!({})), task("api-1", "m2", json!({}))])).await;
+    let run = start(&h, json!([subtask("api", "m1", json!({})), subtask("api-1", "m2", json!({}))])).await;
     wait_until(&h.app, &run, "api asks", asked("api")).await;
     wait_until(&h.app, &run, "api-1 asks", asked("api-1")).await;
     let key_of = |t: &str| {
         events(&h.app, &run)
             .into_iter()
-            .find(|e| e.kind.as_str() == "question.asked" && e.task.as_deref() == Some(t))
+            .find(|e| e.kind.as_str() == "question.asked" && e.subtask.as_deref() == Some(t))
             .unwrap()
             .data
             .unwrap()["key"]
@@ -36,7 +36,7 @@ async fn a_task_never_touches_the_decisions_of_a_task_whose_id_extends_its_own()
     };
     let (mine, theirs) = (key_of("api"), key_of("api-1"));
 
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "api", "text": "用 A 方案" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "api", "text": "用 A 方案" })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "api succeeds", succeeded("api")).await;
     let evs = events(&h.app, &run);
@@ -53,7 +53,7 @@ async fn a_task_never_touches_the_decisions_of_a_task_whose_id_extends_its_own()
     );
     assert!(h.app.run(&run).unwrap().st.lock().unwrap().pending.contains_key(&theirs));
 
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "api-1", "text": "用 B 方案" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "api-1", "text": "用 B 方案" })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "api-1 succeeds", succeeded("api-1")).await;
     finish_lead(&h);
@@ -61,13 +61,13 @@ async fn a_task_never_touches_the_decisions_of_a_task_whose_id_extends_its_own()
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A task may be called `lead`: its session and the lead's are different sessions, so the task
+/// A subtask may be called `lead`: its session and the lead's are different sessions, so the subtask
 /// ending leaves the lead's session open, and a message to the lead still reaches the lead.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_task_called_lead_is_not_the_lead() {
+async fn a_subtask_called_lead_is_not_the_lead() {
     let h = harness("owners-lead", &[("lead", false), ("m1", true)], json!({ "lead": ["ok"] }));
-    let run = start(&h, json!([task("lead", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "the task called lead succeeds", succeeded("lead")).await;
+    let run = start(&h, json!([subtask("lead", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "the subtask called lead succeeds", succeeded("lead")).await;
     let r = h.app.run(&run).unwrap();
     {
         let st = r.st.lock().unwrap();
@@ -76,7 +76,7 @@ async fn a_task_called_lead_is_not_the_lead() {
     }
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "负责人请看一下" }));
     wait_until(&h.app, &run, "the message reaches the lead's session", |e| {
-        e.iter().any(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead") && e.task.is_none())
+        e.iter().any(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead") && e.subtask.is_none())
     })
     .await;
     finish_lead(&h);

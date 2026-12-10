@@ -1,4 +1,4 @@
-//! One attempt of a task: its prompt, its turns until it hands in a result, and the result check.
+//! One attempt of a subtask: its prompt, its turns until it hands in a result, and the result check.
 //! The session it works in is opened in `attempt_session`; what it changed is kept in `changes`.
 
 use super::hand_in::{Handed, Question};
@@ -8,32 +8,32 @@ use crate::lang::{Lang, tr};
 
 /// What an attempt starts from, read from the run's state before its session opens.
 struct AttemptStart {
-    def: TaskDef,
+    def: SubtaskDef,
     member: String,
-    /// One line per upstream task, for the prompt.
+    /// One line per upstream subtask, for the prompt.
     upstream: Vec<String>,
-    /// What each upstream task, and a verification whose findings a retry hands over, gives this
+    /// What each upstream subtask, and a verification whose findings a retry hands over, gives this
     /// session: the `context.handoff` records.
     handoffs: Vec<Value>,
     last_error: Option<String>,
-    /// The task's own section of its prompt (`task_collaboration`).
+    /// The subtask's own section of its prompt (`subtask_collaboration`).
     collaboration: String,
     /// How the lead asked this attempt to start, if it did.
     reopen: Option<Reopen>,
     review: Option<Review>,
-    /// The other tasks running now, one line each.
+    /// The other subtasks running now, one line each.
     peers: Vec<String>,
 }
 
 /// What an attempt's session ended with: the result it handed in, checked, and the session's id.
 struct Finished {
-    result: TaskResult,
+    result: SubtaskResult,
     sid: String,
 }
 
-/// Where the task of an attempt that failed goes, decided under the lock that settles it.
+/// Where the subtask of an attempt that failed goes, decided under the lock that settles it.
 enum AfterFailure {
-    /// The lead cancelled or retried the task while this attempt was ending: it is not this
+    /// The lead cancelled or retried the subtask while this attempt was ending: it is not this
     /// attempt's any more.
     Late,
     Cancelled,
@@ -49,7 +49,7 @@ impl App {
         run.wake.notify_one();
     }
 
-    /// Settle the task of an attempt that ended in `err`: tried again, failed, or cancelled with the
+    /// Settle the subtask of an attempt that ended in `err`: tried again, failed, or cancelled with the
     /// run; left alone when the lead cancelled or retried it meanwhile.
     async fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, err: &anyhow::Error) {
         let msg = format!("{err:#}");
@@ -63,24 +63,24 @@ impl App {
             (None, None) => FailReason::Attempts,
         };
         let again = reason == FailReason::Attempts;
-        // An attempt that will be tried again waits a moment first, still holding its task: a
+        // An attempt that will be tried again waits a moment first, still holding its subtask: a
         // cancel or retry by the lead meanwhile is seen below as usual (AT-10).
         let retrying = again && {
             let st = run.st.lock().unwrap();
             !st.cancelled()
-                && st.tasks.iter().any(|t| {
+                && st.subtasks.iter().any(|t| {
                     t.def.id == id && t.on_attempt(attempt_id) && t.attempts - t.retry_base < t.def.max_attempts
                 })
         };
         if retrying && !self.cfg.retry_after.is_zero() {
             tokio::time::sleep(self.cfg.retry_after).await;
         }
-        // Decide under one lock whether this attempt still owns its task, and settle the task
+        // Decide under one lock whether this attempt still owns its subtask, and settle the subtask
         // in the same step: a cancel or retry by the lead in between must not be overwritten.
         let (next, max_attempts) = {
             let mut st = run.st.lock().unwrap();
             let cancelled = st.cancelled();
-            match Run::task_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
+            match Run::subtask_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
                 None => (AfterFailure::Late, 0),
                 Some(t) => {
                     let next = if cancelled {
@@ -91,19 +91,19 @@ impl App {
                         AfterFailure::Failed
                     };
                     match next {
-                        AfterFailure::Cancelled if t.status() == TaskStatus::Running => {
-                            t.set_phase(TaskPhase::Cancelled)
+                        AfterFailure::Cancelled if t.status() == SubtaskStatus::Running => {
+                            t.set_phase(SubtaskPhase::Cancelled)
                         }
-                        AfterFailure::Retry => t.set_phase(TaskPhase::Pending),
-                        AfterFailure::Failed => t.set_phase(TaskPhase::Failed),
+                        AfterFailure::Retry => t.set_phase(SubtaskPhase::Pending),
+                        AfterFailure::Failed => t.set_phase(SubtaskPhase::Failed),
                         _ => {}
                     }
                     let max_attempts = t.def.max_attempts;
                     // The next attempt goes back into the session this one broke off from: what
                     // the agent read and did is still there, so it picks up instead of starting
-                    // over. A task that never opened a session starts a new one.
+                    // over. A subtask that never opened a session starts a new one.
                     if matches!(next, AfterFailure::Retry)
-                        && let Some(session) = self.last_task_session(&run.id, id)
+                        && let Some(session) = self.last_subtask_session(&run.id, id)
                     {
                         t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()), held: false });
                     }
@@ -116,7 +116,7 @@ impl App {
             self.emit(
                 run,
                 ev(EventKind::AttemptLateResult, "janus", format!("忽略已过期 Attempt {attempt_id} 的结果"))
-                    .task(id)
+                    .subtask(id)
                     .attempt(n)
                     .data(json!({ "attemptId": attempt_id, "error": msg })),
             );
@@ -132,7 +132,7 @@ impl App {
         self.emit(
             run,
             ev(EventKind::AttemptFailed, "janus", format!("{id} 第 {n} 次尝试失败"))
-                .task(id)
+                .subtask(id)
                 .attempt(n)
                 .data(json!({
                     "error": msg,
@@ -142,8 +142,8 @@ impl App {
         if matches!(next, AfterFailure::Retry) {
             self.emit(
                 run,
-                ev(EventKind::TaskRetryScheduled, "janus", format!("按重试策略为 {id} 创建第 {} 次尝试", n + 1))
-                    .task(id)
+                ev(EventKind::SubtaskRetryScheduled, "janus", format!("按重试策略为 {id} 创建第 {} 次尝试", n + 1))
+                    .subtask(id)
                     .data(json!({
                         "next": n + 1, "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务说明、上游结果和上次失败原因"
                     })),
@@ -152,7 +152,7 @@ impl App {
             self.emit(
                 run,
                 ev(
-                    EventKind::TaskFailed,
+                    EventKind::SubtaskFailed,
                     "janus",
                     match reason {
                         FailReason::Verification => format!("{id} 验证没有通过，交给负责人决定"),
@@ -160,7 +160,7 @@ impl App {
                         FailReason::Attempts => format!("{id} 已用完尝试次数，交给负责人处理"),
                     },
                 )
-                .task(id)
+                .subtask(id)
                 .data(json!({
                     "error": msg, "maxAttempts": max_attempts,
                     "reason": reason, "failures": failures.unwrap_or_default(),
@@ -196,7 +196,7 @@ impl App {
         let rules = format!("{}{}", collaborator_rules(run.lang), self.memory_section(run, MemoryAccess::Write));
         let system_text = system_layer(&[&rules, &standing]);
         let system = (channel == InstructionChannel::System).then_some(system_text.as_str());
-        let seat = SessionKey::Task(id.to_string());
+        let seat = SessionKey::Subtask(id.to_string());
         // Collaborators hand in their result and questions with the board's tools, an HTTP MCP
         // server: an agent that cannot reach one could never hand anything in.
         let opening = || self.opening(run, &seat, &member, true, vec![self.mcp_server(run, &seat)], system);
@@ -209,9 +209,9 @@ impl App {
 
         let workdir = run.cwd.clone();
         let log = self.dirs(run).log(&format!("{id}-a{n}.log"));
-        let owner = Owner { session: SessionKey::task(id), attempt: n };
+        let owner = Owner { session: SessionKey::subtask(id), attempt: n };
         let (conn, mut rx, mut ctl) = self.open_session(run, &owner, member_id, &spec, &log, "Agent ").await?;
-        let ctx = Ctx { member: member_id, task: Some(id), attempt: Some(n), goal: false };
+        let ctx = Ctx { member: member_id, subtask: Some(id), attempt: Some(n), goal: false };
         let outcome = async {
             let resume = self.session_resume(run, id, n, start.reopen.as_ref(), start.def.continues.as_deref());
             let held = matches!(&resume, Some(SessionResume::BrokeOff(Reload { held: true, .. })));
@@ -259,7 +259,7 @@ impl App {
             self.emit(
                 run,
                 ev(EventKind::AttemptStarted, "janus", format!("启动 {id} 第 {n} 次尝试 · {}", spec.name))
-                    .task(id)
+                    .subtask(id)
                     .attempt(n)
                     .to(member_id)
                     .data(started_data),
@@ -273,12 +273,12 @@ impl App {
                         "janus",
                         format!("服务重启前你接管了 {} 的会话，重启后仍等你的消息", run.member_name(member_id)),
                     )
-                    .task(id)
+                    .subtask(id)
                     .attempt(n)
                     .to(member_id),
                 );
             }
-            // What each upstream task handed to this session: the fact behind "who used whose result".
+            // What each upstream subtask handed to this session: the fact behind "who used whose result".
             if resumed.is_none() {
                 self.record_handoffs(run, &ctx, &start.handoffs);
             }
@@ -308,32 +308,32 @@ impl App {
     }
 
     /// What attempt `id` starts from, read under one lock; takes the way the lead asked it to
-    /// start (`reopen`) off the task, so a later automatic retry starts afresh.
+    /// start (`reopen`) off the subtask, so a later automatic retry starts afresh.
     fn attempt_start(&self, run: &Run, id: &str) -> Result<AttemptStart> {
-        // A verification hears whether the files are still those the task it checks handed in.
+        // A verification hears whether the files are still those the subtask it checks handed in.
         let files_since = self.files_note(run, id);
         let mut st = run.st.lock().unwrap();
-        let reopen = Run::task_mut(&mut st, id).and_then(|t| t.reopen.take());
-        let t = st.tasks.iter().find(|t| t.def.id == id).context("task missing")?;
-        let collaboration = task_collaboration(&st, t, run.lang, &files_since);
-        // What an upstream task hands this one: a line for the prompt and the handoff record.
+        let reopen = Run::subtask_mut(&mut st, id).and_then(|t| t.reopen.take());
+        let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
+        let collaboration = subtask_collaboration(&st, t, run.lang, &files_since);
+        // What an upstream subtask hands this one: a line for the prompt and the handoff record.
         // A verification whose findings the lead's retry hands over (`from`) is described the
         // same way.
         let lang = run.lang;
-        let describe = |u: &Task| upstream_entry(&st, u, lang);
+        let describe = |u: &Subtask| upstream_entry(&st, u, lang);
         let from = match &reopen {
-            Some(Reopen::Retry { from: Some(v), .. }) => st.tasks.iter().find(|x| &x.def.id == v),
+            Some(Reopen::Retry { from: Some(v), .. }) => st.subtasks.iter().find(|x| &x.def.id == v),
             _ => None,
         };
         let (upstream, mut handoffs): (Vec<String>, Vec<Value>) =
-            t.def.deps.iter().filter_map(|d| st.tasks.iter().find(|x| &x.def.id == d)).map(describe).unzip();
+            t.def.deps.iter().filter_map(|d| st.subtasks.iter().find(|x| &x.def.id == d)).map(describe).unzip();
         // The findings reach this session too: the record of who used whose result says so.
-        // `retry` refuses a `from` this task depends on, so it is never among the upstream.
+        // `retry` refuses a `from` this subtask depends on, so it is never among the upstream.
         handoffs.extend(from.map(|v| describe(v).1));
         let review = match &reopen {
             Some(Reopen::Retry { .. }) => from.map(|v| describe(v).0).map(Review::Findings),
             Some(Reopen::Reverify { target }) => {
-                st.tasks.iter().find(|x| &x.def.id == target).map(|vt| Review::Recheck {
+                st.subtasks.iter().find(|x| &x.def.id == target).map(|vt| Review::Recheck {
                     own: previous_verdict(t.result.as_ref(), lang),
                     target: describe(vt).0,
                     diffs: vt
@@ -349,9 +349,9 @@ impl App {
             None => None,
         };
         let peers = st
-            .tasks
+            .subtasks
             .iter()
-            .filter(|t| t.status() == TaskStatus::Running && t.def.id != id)
+            .filter(|t| t.status() == SubtaskStatus::Running && t.def.id != id)
             .map(|t| format!("- {}「{}」· {}", t.def.id, t.def.title, run.member_name(&t.member)))
             .collect();
         Ok(AttemptStart {
@@ -369,14 +369,14 @@ impl App {
 
     /// One `context.handoff` per upstream result handed to this attempt's session.
     fn record_handoffs(&self, run: &Run, ctx: &Ctx<'_>, handoffs: &[Value]) {
-        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         for h in handoffs {
             let from = h["from"].as_str().unwrap_or_default();
             let actor = h["fromMember"].as_str().unwrap_or("janus");
             self.emit(
                 run,
                 ev(EventKind::ContextHandoff, actor, format!("{from} 的结果交给 {id}"))
-                    .task(id)
+                    .subtask(id)
                     .attempt(n)
                     .to(ctx.member)
                     .data(h.clone()),
@@ -396,7 +396,7 @@ impl App {
         attempt_id: &str,
         prompt: Option<String>,
     ) -> Result<Ending> {
-        let (id, n, member, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member, run.lang);
+        let (id, n, member, lang) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member, run.lang);
         let mut next = prompt;
         let mut round = 0;
         let mut asked = 0;
@@ -467,12 +467,12 @@ impl App {
         if text.trim().is_empty() {
             return Ok(());
         }
-        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let suffix = if round == 0 { String::new() } else { format!("-r{round}") };
         self.save_output(
             run,
             NewOutput {
-                task: Some(id),
+                subtask: Some(id),
                 attempt: n,
                 actor: ctx.member,
                 name: &format!("{id}-a{n}-report{suffix}.md"),
@@ -495,11 +495,11 @@ impl App {
         key: &str,
         q: &Question,
     ) -> Result<Option<String>> {
-        let (id, n, member, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member, run.lang);
+        let (id, n, member, lang) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member, run.lang);
         let answer = self.wait_for(run, key, ctx.owner(), Ask::Question)?;
         self.emit(
             run,
-            ev(EventKind::QuestionAsked, member, clip(&q.text, 60)).task(id).attempt(n).to("lead").data(json!({
+            ev(EventKind::QuestionAsked, member, clip(&q.text, 60)).subtask(id).attempt(n).to("lead").data(json!({
                 "key": key, "question": q.text, "options": q.options, "recommend": q.recommend, "blocking": true
             })),
         );
@@ -549,11 +549,11 @@ impl App {
                         }
                         Some(_) => {
                             ctl.set_hold(run, Hold::Person);
-                            self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member_name(member))).task(id).attempt(n).to(member));
+                            self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member_name(member))).subtask(id).attempt(n).to(member));
                             "（转为人工接管，在会话中继续）".into()
                         }
                     };
-                    self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).task(id).to(member).data(json!({ "key": key, "answer": reply, "via": "session" })));
+                    self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).subtask(id).to(member).data(json!({ "key": key, "answer": reply, "via": "session" })));
                     return Ok(next);
                 }
             }
@@ -567,10 +567,10 @@ impl App {
         run: &Run,
         ctx: &Ctx<'_>,
         attempt_id: &str,
-        def: &TaskDef,
+        def: &SubtaskDef,
         ending: Ending,
-    ) -> Result<TaskResult> {
-        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+    ) -> Result<SubtaskResult> {
+        let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let person_ended = matches!(ending, Ending::PersonEnded);
         let mut result = ending.into_result(run.lang);
         // The files its checks were made on: a verifier, the lead and a later check compare
@@ -594,12 +594,12 @@ impl App {
         self.emit(
             run,
             ev(EventKind::ResultSubmitted, ctx.member, format!("提交结构化结果：{}", clip(&result.summary, 60)))
-                .task(id)
+                .subtask(id)
                 .attempt(n)
                 .data(submitted_data),
         );
         // A result is taken only in good form; one still short of a criterion it reported unmet
-        // was offered a second hand-in as it came in, so now it goes to the lead. A task the
+        // was offered a second hand-in as it came in, so now it goes to the lead. A subtask the
         // person ended without a result goes to the lead as that, not as unchecked criteria.
         let failures = if person_ended {
             vec![run.lang.pick(
@@ -621,20 +621,20 @@ impl App {
         Ok(result)
     }
 
-    /// Settle the task with the attempt's result, unless the lead cancelled or retried it
+    /// Settle the subtask with the attempt's result, unless the lead cancelled or retried it
     /// meanwhile, and put the result on the board with what the attempt cost.
     fn attempt_succeeded(
         self: &Arc<Self>,
         run: &Arc<Run>,
         ctx: &Ctx<'_>,
         attempt_id: &str,
-        def: &TaskDef,
+        def: &SubtaskDef,
         finished: Finished,
         started_ms: i64,
     ) {
-        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let Finished { result, sid } = finished;
-        // The result against what the task left in the working directory: the lead sees where they differ.
+        // The result against what the subtask left in the working directory: the lead sees where they differ.
         let gaps = {
             let changed = run.git.then(|| {
                 crate::traces::changed_files(
@@ -643,19 +643,19 @@ impl App {
                 )
             });
             let st = run.st.lock().unwrap();
-            st.tasks
+            st.subtasks
                 .iter()
                 .find(|t| t.def.id == id)
                 .map(|t| crate::traces::gaps(&t.def, &st.traces.files(id), changed.as_ref(), run.lang))
                 .unwrap_or_default()
         };
-        // Settle the task in the same step as checking that this attempt still owns it, so a cancel
+        // Settle the subtask in the same step as checking that this attempt still owns it, so a cancel
         // by the lead in between is not overwritten by a success.
         let current = {
             let mut st = run.st.lock().unwrap();
-            match Run::task_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
+            match Run::subtask_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
                 Some(t) => {
-                    t.set_phase(TaskPhase::Succeeded { seq: None });
+                    t.set_phase(SubtaskPhase::Succeeded { seq: None });
                     t.result = Some(result.clone());
                     t.trace_gaps = gaps.clone();
                     true
@@ -668,7 +668,7 @@ impl App {
             self.emit(
                 run,
                 ev(EventKind::AttemptLateResult, "janus", format!("忽略已过期 Attempt {attempt_id} 的成功结果"))
-                    .task(id)
+                    .subtask(id)
                     .attempt(n),
             );
             return;
@@ -698,12 +698,12 @@ impl App {
         }
         let seq = self.emit(
             run,
-            ev(EventKind::TaskSucceeded, "janus", format!("校验结构化结果与证据后，将 {id} 标记为完成"))
-                .task(id)
+            ev(EventKind::SubtaskSucceeded, "janus", format!("校验结构化结果与证据后，将 {id} 标记为完成"))
+                .subtask(id)
                 .attempt(n)
                 .data(succeeded_data),
         );
-        if let Some(t) = Run::task_mut(&mut run.st.lock().unwrap(), id) {
+        if let Some(t) = Run::subtask_mut(&mut run.st.lock().unwrap(), id) {
             t.success_recorded(seq);
         }
         self.recheck_verifications(run, id, n, seq);
@@ -714,7 +714,7 @@ impl App {
     /// Stop an attempt whose run was cancelled, even if the cancel reached it while it was not
     /// listening (between turns or during verification).
     pub(super) fn check_aborted(&self, run: &Run, id: &str, ctl: &mut Control) -> Result<()> {
-        // The lead's replies are about this task; the person's messages are for the agent.
+        // The lead's replies are about this subtask; the person's messages are for the agent.
         let mut late = vec![];
         // Taken back: one that came late never goes anywhere; the agent read the others.
         let mut taken: Vec<(String, bool)> = vec![];
@@ -730,7 +730,8 @@ impl App {
                 _ => {}
             }
         }
-        if let Some(member) = run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == id).map(|t| t.member.clone()) {
+        if let Some(member) = run.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == id).map(|t| t.member.clone())
+        {
             for (m, read) in &taken {
                 self.retracted(run, &member, id, 0, Taken { id: m, read: *read, stopped: false });
             }
@@ -740,7 +741,8 @@ impl App {
         }
         let mut st = run.st.lock().unwrap();
         // Messages sent after the last turn are kept for this agent's next session.
-        if let Some(member) = st.tasks.iter().find(|t| t.def.id == id && !late.is_empty()).map(|t| t.member.clone()) {
+        if let Some(member) = st.subtasks.iter().find(|t| t.def.id == id && !late.is_empty()).map(|t| t.member.clone())
+        {
             st.notes.entry(member).or_default().extend(late);
         }
         if st.cancelled() {
@@ -749,7 +751,7 @@ impl App {
         Ok(())
     }
 
-    /// Janus does not run commands of its own to verify a task. The agent verifies each acceptance
+    /// Janus does not run commands of its own to verify a subtask. The agent verifies each acceptance
     /// criterion in whatever way it judges right and reports it, with the method it used; Janus
     /// checks that every criterion was answered, with evidence, that the method is allowed, and
     /// that none was reported unmet.
@@ -759,15 +761,15 @@ impl App {
         run: &Run,
         ctx: &Ctx<'_>,
         attempt_id: &str,
-        def: &TaskDef,
-        result: &mut TaskResult,
+        def: &SubtaskDef,
+        result: &mut SubtaskResult,
         failures: Vec<String>,
     ) -> Result<()> {
-        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         self.emit(
             run,
             ev(EventKind::VerificationStarted, "janus", format!("核对 {id} 第 {n} 次尝试的结果"))
-                .task(id)
+                .subtask(id)
                 .attempt(n)
                 .data(json!({ "attemptId": attempt_id, "accept": def.accept })),
         );
@@ -778,7 +780,7 @@ impl App {
             let message = failures.join("；");
             self.db.insert_verification(&VerificationRow {
                 run_id: &run.id,
-                task: id,
+                subtask: id,
                 attempt: n,
                 attempt_id,
                 status: "failed",
@@ -788,7 +790,7 @@ impl App {
             self.emit(
                 run,
                 ev(EventKind::VerificationFailed, "janus", format!("{id} 没有通过验收核对：{}", clip(&message, 120)))
-                    .task(id)
+                    .subtask(id)
                     .attempt(n)
                     .data(json!({ "attemptId": attempt_id, "failures": failures, "checks": result.checks, "acceptance": summary })),
             );
@@ -796,7 +798,7 @@ impl App {
         }
         self.db.insert_verification(&VerificationRow {
             run_id: &run.id,
-            task: id,
+            subtask: id,
             attempt: n,
             attempt_id,
             status: "passed",
@@ -806,22 +808,23 @@ impl App {
         self.emit(
             run,
             ev(EventKind::VerificationPassed, "janus", format!("{id} 通过验收核对"))
-                .task(id)
+                .subtask(id)
                 .attempt(n)
                 .data(json!({ "attemptId": attempt_id, "checks": result.checks, "acceptance": summary })),
         );
         Ok(())
     }
 
-    /// For a verification: how the files now compare with those the verified task handed its
+    /// For a verification: how the files now compare with those the verified subtask handed its
     /// result in on. Nothing outside Git, or when either state is unknown.
     fn files_note(&self, run: &Run, id: &str) -> String {
         let (target, earlier) = {
             let st = run.st.lock().unwrap();
-            let Some(target) = st.tasks.iter().find(|t| t.def.id == id).and_then(|t| t.def.verifies.clone()) else {
+            let Some(target) = st.subtasks.iter().find(|t| t.def.id == id).and_then(|t| t.def.verifies.clone()) else {
                 return String::new();
             };
-            let earlier = st.tasks.iter().find(|t| t.def.id == target).and_then(|t| t.result.as_ref()?.files.clone());
+            let earlier =
+                st.subtasks.iter().find(|t| t.def.id == target).and_then(|t| t.result.as_ref()?.files.clone());
             (target, earlier)
         };
         let target = target.as_str();
@@ -833,25 +836,25 @@ impl App {
         }
     }
 
-    /// The failure of the previous attempt, if the previous attempt failed. A task that succeeded
+    /// The failure of the previous attempt, if the previous attempt failed. A subtask that succeeded
     /// since (and was retried by the person) starts fresh, not from an old error.
-    pub(super) fn db_last_error(&self, run_id: &str, task: &str) -> Option<String> {
-        let ends = [EventKind::AttemptFailed, EventKind::TaskSucceeded];
-        crate::config::logged(self.db.events_of_kinds(run_id, &ends), "reading a task's last error")?
+    pub(super) fn db_last_error(&self, run_id: &str, subtask: &str) -> Option<String> {
+        let ends = [EventKind::AttemptFailed, EventKind::SubtaskSucceeded];
+        crate::config::logged(self.db.events_of_kinds(run_id, &ends), "reading a subtask's last error")?
             .into_iter()
             .rev()
-            .find(|e| e.task.as_deref() == Some(task))
+            .find(|e| e.subtask.as_deref() == Some(subtask))
             .filter(|e| e.kind() == EventKind::AttemptFailed)
             .and_then(|e| e.data?["error"].as_str().map(str::to_owned))
     }
 }
 
-/// Task `t`'s section of its prompt; for a verification, with what it checks: the verified
-/// task's diff, the files it changed, its trace gaps, weak checks and risks, and whether the files
+/// Subtask `t`'s section of its prompt; for a verification, with what it checks: the verified
+/// subtask's diff, the files it changed, its trace gaps, weak checks and risks, and whether the files
 /// are still those it handed in (`files_since`).
-fn task_collaboration(st: &RunState, t: &Task, lang: Lang, files_since: &str) -> String {
-    let v_task = t.def.verifies.as_deref().and_then(|v| st.tasks.iter().find(|x| x.def.id == v));
-    match v_task {
+fn subtask_collaboration(st: &RunState, t: &Subtask, lang: Lang, files_since: &str) -> String {
+    let v_subtask = t.def.verifies.as_deref().and_then(|v| st.subtasks.iter().find(|x| x.def.id == v));
+    match v_subtask {
         Some(vt) => {
             let diff_path = vt.outputs.iter().rev().find(|a| a.kind == OutputKind::GitDiff).map(|a| a.path.as_str());
             let edited_files: Vec<String> = st.traces.files(&vt.def.id).into_iter().collect();
@@ -867,16 +870,16 @@ fn task_collaboration(st: &RunState, t: &Task, lang: Lang, files_since: &str) ->
                 risks,
                 files_since,
             };
-            crate::teamwork::task_section(&t.def, Some(&vc), lang)
+            crate::teamwork::subtask_section(&t.def, Some(&vc), lang)
         }
-        None => crate::teamwork::task_section(&t.def, None, lang),
+        None => crate::teamwork::subtask_section(&t.def, None, lang),
     }
 }
 
-/// What upstream task `u` hands the task that uses its result: a line for the prompt and the
+/// What upstream subtask `u` hands the subtask that uses its result: a line for the prompt and the
 /// handoff record. A verification whose findings the lead's retry hands over is described the
 /// same way.
-fn upstream_entry(st: &RunState, u: &Task, lang: Lang) -> (String, Value) {
+fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
     let r = u.result.clone().unwrap_or_default();
     let files: Vec<String> = u.outputs.iter().map(|a| a.path.clone()).collect();
     let names: Vec<&str> = u.outputs.iter().map(|a| a.name.as_str()).collect();
@@ -958,8 +961,8 @@ fn upstream_entry(st: &RunState, u: &Task, lang: Lang) -> (String, Value) {
 }
 
 /// The first prompt of attempt `n` of `id`. Back in a session a restart or a failure broke off, it
-/// says so and asks to carry on; back in the task's own session, it holds only what is new; in
-/// another task's session it is the new task, saying whose session it is; else the whole task
+/// says so and asks to carry on; back in the subtask's own session, it holds only what is new; in
+/// another subtask's session it is the new subtask, saying whose session it is; else the whole subtask
 /// prompt. `notes` are the messages kept for the agent since its last session.
 fn first_prompt(
     run: &Run,
@@ -993,21 +996,21 @@ fn first_prompt(
         );
     }
     match (followup_from, reopen) {
-        // Back in its own session, the agent has the task and what it did: only what is new goes in.
+        // Back in its own session, the agent has the subtask and what it did: only what is new goes in.
         (Some(from), Some(reopen)) if from == id => {
             continued_prompt(def, n, reopen, review.as_ref(), last_error.as_deref(), notes, lang)
         }
         (Some(from), _) => {
-            let task = task_prompt(run, def, collaboration, upstream, peers, last_error.as_deref());
+            let subtask = subtask_prompt(run, def, collaboration, upstream, peers, last_error.as_deref());
             tr!(
                 lang,
-                "你在子任务 {from} 的原会话中继续工作，之前的上下文和读过的文件都还在。请按下面新的子任务要求和验收标准执行。\n\n{task}{notes}",
-                "You go on working in the session of subtask {from}; its context and the files you read are still here. Do the new subtask below to its acceptance criteria.\n\n{task}{notes}"
+                "你在子任务 {from} 的原会话中继续工作，之前的上下文和读过的文件都还在。请按下面新的子任务要求和验收标准执行。\n\n{subtask}{notes}",
+                "You go on working in the session of subtask {from}; its context and the files you read are still here. Do the new subtask below to its acceptance criteria.\n\n{subtask}{notes}"
             )
         }
         (None, _) => format!(
             "{}{}{notes}",
-            task_prompt(run, def, collaboration, upstream, peers, last_error.as_deref()),
+            subtask_prompt(run, def, collaboration, upstream, peers, last_error.as_deref()),
             reopen.as_ref().map(|r| reopen_section(r, review.as_ref(), lang)).unwrap_or_default(),
         ),
     }

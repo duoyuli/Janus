@@ -4,8 +4,8 @@
 use super::*;
 use crate::lang::Lang;
 
-/// A session whose context is fuller than this is not continued: a follow-up task, a retry into
-/// the task's own session or a re-verification opens a new one instead.
+/// A session whose context is fuller than this is not continued: a follow-up subtask, a retry into
+/// the subtask's own session or a re-verification opens a new one instead.
 pub(super) const CONTINUE_CONTEXT_LIMIT: f64 = 0.75;
 
 wire_enum! {
@@ -18,13 +18,13 @@ wire_enum! {
         Unsupported = "unsupported",
         /// `session/load` returned an error.
         LoadFailed = "load_failed",
-        /// The task to continue never opened a session (for example cancelled before it started).
+        /// The subtask to continue never opened a session (for example cancelled before it started).
         NoSession = "no_session",
     }
 }
 
 /// How an attempt asked to continue an earlier session started (`attempt.started`
-/// `data.continuation`): which task's session, whether it was loaded, and if not why.
+/// `data.continuation`): which subtask's session, whether it was loaded, and if not why.
 #[derive(Serialize)]
 pub(super) struct Continuation {
     from: String,
@@ -61,10 +61,10 @@ impl Fallback {
 pub(super) enum SessionResume {
     /// Going back into the session a restart or a failure broke off.
     BrokeOff(Reload),
-    /// Continuing a finished upstream task's session (`continues`), the task's own last session
+    /// Continuing a finished upstream subtask's session (`continues`), the subtask's own last session
     /// (a retry with `session: "continue"`, or a verification checking reworked work).
     Followup { from: String, session: String },
-    /// A continuation was asked for, but the task it names never opened a session (for example
+    /// A continuation was asked for, but the subtask it names never opened a session (for example
     /// one cancelled before it started): a new session, with the reason on record.
     Missing { from: String },
 }
@@ -74,7 +74,7 @@ pub(super) struct Opened {
     pub(super) session: Value,
     /// What broke off the session it went back into, when it did.
     pub(super) resumed: Option<BrokeOff>,
-    /// The task whose session it continues, when that session loaded.
+    /// The subtask whose session it continues, when that session loaded.
     pub(super) followup_from: Option<String>,
     /// How a continuation asked for went: loaded, or a new session and why.
     pub(super) continuation: Option<Continuation>,
@@ -82,9 +82,9 @@ pub(super) struct Opened {
 
 impl App {
     /// The earlier session attempt `n` of `id` asks to go back into: the one a restart or a failure
-    /// broke off; else, for a retry the lead sent back into the task's own session (`session:
-    /// "continue"`) or a verification checking reworked work, the task's last one; else, for the
-    /// first attempt of a follow-up task (`continues`), the session of the task it continues.
+    /// broke off; else, for a retry the lead sent back into the subtask's own session (`session:
+    /// "continue"`) or a verification checking reworked work, the subtask's last one; else, for the
+    /// first attempt of a follow-up subtask (`continues`), the session of the subtask it continues.
     pub(super) fn session_resume(
         &self,
         run: &Run,
@@ -93,11 +93,11 @@ impl App {
         reopen: Option<&Reopen>,
         continues: Option<&str>,
     ) -> Option<SessionResume> {
-        let reload = Run::task_mut(&mut run.st.lock().unwrap(), id).and_then(|t| t.reload.take());
+        let reload = Run::subtask_mut(&mut run.st.lock().unwrap(), id).and_then(|t| t.reload.take());
         if let Some(reload) = reload {
             return Some(SessionResume::BrokeOff(reload));
         }
-        let follow = |from: &str| match self.last_task_session(&run.id, from) {
+        let follow = |from: &str| match self.last_subtask_session(&run.id, from) {
             Some(session) => SessionResume::Followup { from: from.to_string(), session },
             None => SessionResume::Missing { from: from.to_string() },
         };
@@ -182,13 +182,16 @@ impl App {
         Ok(Opened { session, resumed, followup_from, continuation })
     }
 
-    /// Last non-empty ACP `sessionId` opened for `task` in this run.
-    pub(super) fn last_task_session(&self, run_id: &str, task: &str) -> Option<String> {
-        crate::config::logged(self.db.events_of(run_id, EventKind::AttemptStarted, 0), "reading a task's last session")?
-            .into_iter()
-            .rev()
-            .filter(|e| e.task.as_deref() == Some(task))
-            .find_map(|e| e.data?["session"].as_str().filter(|s| !s.is_empty()).map(str::to_owned))
+    /// Last non-empty ACP `sessionId` opened for `subtask` in this run.
+    pub(super) fn last_subtask_session(&self, run_id: &str, subtask: &str) -> Option<String> {
+        crate::config::logged(
+            self.db.events_of(run_id, EventKind::AttemptStarted, 0),
+            "reading a subtask's last session",
+        )?
+        .into_iter()
+        .rev()
+        .filter(|e| e.subtask.as_deref() == Some(subtask))
+        .find_map(|e| e.data?["session"].as_str().filter(|s| !s.is_empty()).map(str::to_owned))
     }
 
     /// Latest `used / size` context ratio reported for ACP session `sid` in the run, if any.

@@ -20,11 +20,11 @@ pub struct ActionRequest {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RunAction {
-    /// Answer a question a task's agent, or the lead (`ask_user`, no task), is waiting on.
+    /// Answer a question a subtask's agent, or the lead (`ask_user`, no subtask), is waiting on.
     Answer {
         key: String,
         #[serde(default)]
-        task: String,
+        subtask: String,
         #[serde(default)]
         answer: String,
         #[serde(default)]
@@ -34,7 +34,7 @@ pub enum RunAction {
     Approve {
         key: String,
         #[serde(default)]
-        task: String,
+        subtask: String,
         #[serde(default)]
         member: String,
         #[serde(default)]
@@ -48,14 +48,14 @@ pub enum RunAction {
     Input {
         key: String,
         #[serde(default)]
-        task: String,
+        subtask: String,
         #[serde(default)]
         member: String,
         action: InputAction,
         #[serde(default)]
         content: Value,
     },
-    /// A message for a session: an agent's (`agent`) or a task's (`task`).
+    /// A message for a session: an agent's (`agent`) or a subtask's (`subtask`).
     Message {
         #[serde(default)]
         text: String,
@@ -106,19 +106,19 @@ pub enum RunAction {
     },
 }
 
-/// The session an action is for: an agent's open session, or a task's.
+/// The session an action is for: an agent's open session, or a subtask's.
 #[derive(Deserialize, Debug, Clone, Default)]
 pub struct SessionTarget {
     #[serde(default)]
     pub member: String,
     #[serde(default)]
-    pub task: String,
+    pub subtask: String,
 }
 
 impl SessionTarget {
-    /// The conversation it names in the run's view: a task's, or else an agent's.
+    /// The conversation it names in the run's view: a subtask's, or else an agent's.
     pub fn conversation(&self) -> (Option<&str>, Option<&str>) {
-        if self.task.is_empty() { (None, Some(self.member.as_str())) } else { (Some(self.task.as_str()), None) }
+        if self.subtask.is_empty() { (None, Some(self.member.as_str())) } else { (Some(self.subtask.as_str()), None) }
     }
 }
 
@@ -348,15 +348,15 @@ impl App {
         Ok(self.action(&run, action)?)
     }
 
-    /// Hand `cmd` to the open session of `agent` (or of `task`); a message for an agent without an
+    /// Hand `cmd` to the open session of `agent` (or of `subtask`); a message for an agent without an
     /// open session waits for its next one.
-    pub(super) fn send_steer(&self, run: &Run, member: &str, task: &str, cmd: Steer) -> Result<()> {
+    pub(super) fn send_steer(&self, run: &Run, member: &str, subtask: &str, cmd: Steer) -> Result<()> {
         // Choosing the open session and leaving the message for the next one happen under one
         // lock, the one a session registers under: a session that opens meanwhile either is
         // chosen, or finds the message among the notes it takes when it starts.
         let left = {
             let mut st = run.st.lock().unwrap();
-            match (st.session_for(member, task), cmd) {
+            match (st.session_for(member, subtask), cmd) {
                 (Some(tx), cmd) => {
                     tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
                     None
@@ -364,10 +364,10 @@ impl App {
                 // No open session: keep the message for this agent's next one.
                 (None, Steer::Message(m) | Steer::Goal(m)) if !member.is_empty() => {
                     let id = m.id.clone();
-                    st.notes.entry(member.to_string()).or_default().push(Note::new(m, task));
+                    st.notes.entry(member.to_string()).or_default().push(Note::new(m, subtask));
                     Some(id)
                 }
-                (None, _) => bail!("{} 现在没有打开的会话", if member.is_empty() { task } else { member }),
+                (None, _) => bail!("{} 现在没有打开的会话", if member.is_empty() { subtask } else { member }),
             }
         };
         if let Some(id) = left {
@@ -383,8 +383,8 @@ impl App {
             run_ops::allowed(&self.live_facts(run), op)?;
         }
         match action {
-            RunAction::Answer { key, task, answer, note } => self.answer(run, key, task, answer, note),
-            RunAction::Approve { key, task, member, allow, option, label } => {
+            RunAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
+            RunAction::Approve { key, subtask, member, allow, option, label } => {
                 let text = match (label.as_deref().filter(|l| !l.is_empty()), allow) {
                     (Some(l), _) => format!("选择：{l}"),
                     (None, true) => "批准执行这一次".into(),
@@ -395,13 +395,13 @@ impl App {
                 self.decide(
                     run,
                     key,
-                    task,
+                    subtask,
                     member,
                     ev(kind, "user", text).data(data),
                     Decision::Approval { allow: *allow, option: option.clone() },
                 )
             }
-            RunAction::Input { key, task, member, action, content } => {
+            RunAction::Input { key, subtask, member, action, content } => {
                 let text = match action {
                     InputAction::Accept => "提交了填写的内容",
                     InputAction::Decline => "拒绝填写",
@@ -412,7 +412,7 @@ impl App {
                 self.decide(
                     run,
                     key,
-                    task,
+                    subtask,
                     member,
                     ev(EventKind::InputAnswered, "user", text).data(data),
                     Decision::Input { action: *action, content },
@@ -432,19 +432,21 @@ impl App {
                 self.title_chat(run, text)?;
                 let text = crate::attachments::with_lines(text, &images);
                 // Shown the moment it is sent; its session routes it once it can.
-                let recipient = if to.member.is_empty() { self.assignee(run, &to.task) } else { to.member.clone() };
+                let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
                 // After taking back a message the agent read, this one says to go by it instead; a
                 // slash command runs on its own, as typed.
                 let taken = if crate::text::is_command(&text) { None } else { self.read_and_taken_back(&run.id, to)? };
                 let m = match &taken {
-                    Some((id, said)) => self.post_retold(run, &recipient, &to.task, &text, &images, (id, said)),
-                    None => self.post_message(run, Sender::User, &recipient, &to.task, &text, &images),
+                    Some((id, said)) => self.post_retold(run, &recipient, &to.subtask, &text, &images, (id, said)),
+                    None => self.post_message(run, Sender::User, &recipient, &to.subtask, &text, &images),
                 };
                 // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
                 // stops the running turn instead of waiting for it.
-                let goal =
-                    run.kind == RunKind::Goal && recipient == "lead" && to.task.is_empty() && lead::starts_goal(&text);
-                self.send_steer(run, &to.member, &to.task, if goal { Steer::Goal(m) } else { Steer::Message(m) })
+                let goal = run.kind == RunKind::Goal
+                    && recipient == "lead"
+                    && to.subtask.is_empty()
+                    && lead::starts_goal(&text);
+                self.send_steer(run, &to.member, &to.subtask, if goal { Steer::Goal(m) } else { Steer::Message(m) })
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
             // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
@@ -474,13 +476,13 @@ impl App {
                 }
                 let control =
                     SessionControl { id: id.to_string(), value: value.clone(), via: via.unwrap_or(ControlVia::Config) };
-                self.send_steer(run, &to.member, &to.task, Steer::Control(control))
+                self.send_steer(run, &to.member, &to.subtask, Steer::Control(control))
             }
             RunAction::Retract { id, to } => self.retract(run, id, to),
-            RunAction::Interrupt(to) => self.send_steer(run, &to.member, &to.task, Steer::Interrupt),
-            RunAction::Takeover(to) => self.send_steer(run, &to.member, &to.task, Steer::TakeOver),
-            RunAction::Release(to) => self.send_steer(run, &to.member, &to.task, Steer::Release),
-            RunAction::Finish(to) => self.send_steer(run, &to.member, &to.task, Steer::Finish),
+            RunAction::Interrupt(to) => self.send_steer(run, &to.member, &to.subtask, Steer::Interrupt),
+            RunAction::Takeover(to) => self.send_steer(run, &to.member, &to.subtask, Steer::TakeOver),
+            RunAction::Release(to) => self.send_steer(run, &to.member, &to.subtask, Steer::Release),
+            RunAction::Finish(to) => self.send_steer(run, &to.member, &to.subtask, Steer::Finish),
             RunAction::Accept => self.accept_live(run),
             // The rule above refuses both for a live run.
             RunAction::Start | RunAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
@@ -490,21 +492,28 @@ impl App {
         }
     }
 
-    /// The agent that works on `task`; empty when the board has no such task.
-    fn assignee(&self, run: &Run, task: &str) -> String {
-        run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == task).map(|t| t.member.clone()).unwrap_or_default()
+    /// The agent that works on `subtask`; empty when the board has no such subtask.
+    fn assignee(&self, run: &Run, subtask: &str) -> String {
+        run.st
+            .lock()
+            .unwrap()
+            .subtasks
+            .iter()
+            .find(|t| t.def.id == subtask)
+            .map(|t| t.member.clone())
+            .unwrap_or_default()
     }
 
-    /// The person answers a question: a task's agent's, or the lead's (`ask_user`, no task). A
+    /// The person answers a question: a subtask's agent's, or the lead's (`ask_user`, no subtask). A
     /// goal's lead reads the answer on the board while it works on its goal or a message; off
     /// duty, nobody reads the board, so the answer goes to it as a message, which opens a turn of
     /// its conversation, and the board leaves it out (`asMessage`).
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
-    fn answer(&self, run: &Run, key: &str, task: &str, answer: &str, note: &str) -> Result<()> {
+    fn answer(&self, run: &Run, key: &str, subtask: &str, answer: &str, note: &str) -> Result<()> {
         let owner = self.pending_owner(run, key)?;
         let member = match &owner.session {
             SessionKey::Lead => "lead".to_string(),
-            SessionKey::Task(t) => self.assignee(run, t),
+            SessionKey::Subtask(t) => self.assignee(run, t),
         };
         let as_message =
             owner.session == SessionKey::Lead && run.kind == RunKind::Goal && !run.st.lock().unwrap().lead.on_duty();
@@ -512,12 +521,12 @@ impl App {
         self.emit(
             run,
             ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}"))
-                .task(task)
+                .subtask(subtask)
                 .to(&member)
                 .data(data.clone()),
         );
         self.resolve(run, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
-        if task.is_empty() {
+        if subtask.is_empty() {
             // A Loop does not wait for the answer to its question: the answer wakes it.
             if let Some(def) = self.loop_of(&run.id) {
                 self.wake_loop_later(&def.id, WakeReason::Answer);
@@ -538,8 +547,8 @@ impl App {
         }
         self.emit(
             run,
-            ev(EventKind::AnswerDelivered, "janus", format!("通过 ACP 将回答发回 {task} 的会话"))
-                .task(task)
+            ev(EventKind::AnswerDelivered, "janus", format!("通过 ACP 将回答发回 {subtask} 的会话"))
+                .subtask(subtask)
                 .to(&member)
                 .data(json!({ "key": key })),
         );
@@ -562,9 +571,9 @@ impl App {
 
     /// The person decides an agent's approval or form: recorded as `e`, then handed to the
     /// session waiting on `key`.
-    fn decide(&self, run: &Run, key: &str, task: &str, member: &str, e: Ev, decision: Decision) -> Result<()> {
+    fn decide(&self, run: &Run, key: &str, subtask: &str, member: &str, e: Ev, decision: Decision) -> Result<()> {
         self.pending_owner(run, key)?;
-        let assignee = self.assignee(run, task);
+        let assignee = self.assignee(run, subtask);
         let to = if !assignee.is_empty() {
             assignee
         } else if member.is_empty() {
@@ -572,7 +581,7 @@ impl App {
         } else {
             member.to_string()
         };
-        self.emit(run, e.to(&to).task(task));
+        self.emit(run, e.to(&to).subtask(subtask));
         self.resolve(run, key, decision)
     }
 

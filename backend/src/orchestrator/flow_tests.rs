@@ -5,7 +5,7 @@
 use super::*;
 
 // The flows of each area live in their own files under `orchestrator/flow_tests/`, the harness
-// they share in `harness.rs`; this file keeps the task lifecycle.
+// they share in `harness.rs`; this file keeps the subtask lifecycle.
 mod harness;
 use harness::*;
 
@@ -51,7 +51,7 @@ async fn agent_requests_reach_the_person() {
     let mut employee = h.app.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
     employee["session"] = json!({ "mode": "full", "plan_mode": true });
     h.app.db.put_config(ConfigKind::Employee, "m1", &employee, now_ms()).unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m1", json!({ "deps": ["T1"] }))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
 
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
     let req = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
@@ -63,7 +63,7 @@ async fn agent_requests_reach_the_person() {
     act(
         &h,
         &run,
-        json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "task": "T1", "allow": true, "option": "a2", "label": "Always allow" }),
+        json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "subtask": "T1", "allow": true, "option": "a2", "label": "Always allow" }),
     );
 
     wait_until(&h.app, &run, "form request", |e| has(e, "input.requested")).await;
@@ -72,11 +72,11 @@ async fn agent_requests_reach_the_person() {
     act(
         &h,
         &run,
-        json!({ "type": "input", "key": form.data.as_ref().unwrap()["key"], "task": "T2", "action": "accept", "content": { "name": "janus" } }),
+        json!({ "type": "input", "key": form.data.as_ref().unwrap()["key"], "subtask": "T2", "action": "accept", "content": { "name": "janus" } }),
     );
 
     wait_until(&h.app, &run, "T2", |e| {
-        e.iter().any(|e| e.kind.as_str() == "task.succeeded" && e.task.as_deref() == Some("T2"))
+        e.iter().any(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T2"))
     })
     .await;
     finish_lead(&h);
@@ -84,13 +84,14 @@ async fn agent_requests_reach_the_person() {
     let evs = events(&h.app, &run);
     let summary = |t: &str| {
         evs.iter()
-            .find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some(t))
+            .find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some(t))
             .map(|e| e.data.as_ref().unwrap()["summary"].as_str().unwrap_or_default().to_string())
             .unwrap_or_default()
     };
     assert_eq!(summary("T1"), "picked a2", "the chosen option, not a generic allow");
     assert_eq!(summary("T2"), "accept janus");
-    let started = evs.iter().find(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1")).unwrap();
+    let started =
+        evs.iter().find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1")).unwrap();
     assert_eq!(started.data.as_ref().unwrap()["config"]["controls"]["mode"], "full");
     assert!(
         started.data.as_ref().unwrap()["config"]["controls"].get("plan_mode").is_none(),
@@ -107,17 +108,21 @@ async fn agent_requests_reach_the_person() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_rejection_with_no_reject_option_is_a_cancellation() {
     let h = harness("reject-no-option", &[("lead", false), ("m1", false)], json!({ "T1": ["permission-allow-only"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
     let req = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
-    act(&h, &run, json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "task": "T1", "allow": false }));
+    act(
+        &h,
+        &run,
+        json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "subtask": "T1", "allow": false }),
+    );
     wait_until(&h.app, &run, "T1's result", |e| {
-        e.iter().any(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some("T1"))
+        e.iter().any(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T1"))
     })
     .await;
     let summary = events(&h.app, &run)
         .into_iter()
-        .find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some("T1"))
+        .find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T1"))
         .map(|e| e.data.unwrap()["summary"].as_str().unwrap_or_default().to_string())
         .unwrap();
     assert_eq!(summary, "picked cancelled");
@@ -127,7 +132,7 @@ async fn a_rejection_with_no_reject_option_is_a_cancellation() {
 /// The watchdog tells the lead about a silent attempt (once per quiet spell) and one repeating
 /// the same tool call, and leaves alone an attempt that waits on the person.
 #[tokio::test(flavor = "multi_thread")]
-async fn watchdog_reports_stalled_tasks() {
+async fn watchdog_reports_stalled_subtasks() {
     let h = harness_with(
         "watchdog",
         &[("lead", false), ("m1", true), ("m2", true)],
@@ -136,14 +141,18 @@ async fn watchdog_reports_stalled_tasks() {
     );
     let run = start(
         &h,
-        json!([task("T1", "m1", json!({})), task("T2", "m2", json!({})), task("T3", "m2", json!({ "deps": ["T2"] }))]),
+        json!([
+            subtask("T1", "m1", json!({})),
+            subtask("T2", "m2", json!({})),
+            subtask("T3", "m2", json!({ "deps": ["T2"] }))
+        ]),
     )
     .await;
     let stalled = |e: &[Event], t: &str, reason: &str| {
         e.iter()
             .filter(|e| {
-                e.kind.as_str() == "task.stalled"
-                    && e.task.as_deref() == Some(t)
+                e.kind.as_str() == "subtask.stalled"
+                    && e.subtask.as_deref() == Some(t)
                     && e.data.as_ref().unwrap()["reason"] == reason
             })
             .count()
@@ -160,25 +169,29 @@ async fn watchdog_reports_stalled_tasks() {
     assert_eq!(stalled(&evs, "T1", "idle"), 1, "one report per quiet spell");
     assert_eq!(stalled(&evs, "T3", "idle"), 0, "waiting on the person is not a stall");
     let req = evs.iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
-    act(&h, &run, json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "task": "T3", "allow": true }));
+    act(
+        &h,
+        &run,
+        json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "subtask": "T3", "allow": true }),
+    );
 
     // The person interrupts T1 and holds its session (no `control.taken`): the silence is theirs.
-    act(&h, &run, json!({ "type": "interrupt", "task": "T1" }));
-    wait_until(&h.app, &run, "T1 held", |e| task_event(e, "session.interrupted", "T1")).await;
+    act(&h, &run, json!({ "type": "interrupt", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 held", |e| subtask_event(e, "session.interrupted", "T1")).await;
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(stalled(&events(&h.app, &run), "T1", "idle"), 1, "a session the person holds is not stalled");
-    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "tasks": ["T1"], "reason": "卡住了" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "卡住了" })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T3", |e| task_event(e, "task.succeeded", "T3")).await;
+    wait_until(&h.app, &run, "T3", |e| subtask_event(e, "subtask.succeeded", "T3")).await;
     finish_lead(&h);
     wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// A failed verification goes to the lead instead of a fresh retry; the lead accepts, retries,
-/// cancels or hands a decision to the person, and blocked tasks follow without re-orchestration.
+/// cancels or hands a decision to the person, and blocked subtasks follow without re-orchestration.
 #[tokio::test(flavor = "multi_thread")]
-async fn lead_resolves_failed_tasks() {
+async fn lead_resolves_failed_subtasks() {
     let h = harness(
         "resolve",
         &[("lead", false), ("m1", true), ("m2", true)],
@@ -191,13 +204,13 @@ async fn lead_resolves_failed_tasks() {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    // Every task needs acceptance criteria: the executor verifies against them.
+    // Every subtask needs acceptance criteria: the executor verifies against them.
     let (text, err) = tool(
         &h.app,
         &run,
         "lead",
         "orchestrate",
-        json!({ "tasks": [{ "id": "T1", "title": "T1", "instructions": "T1", "assignee": "m1" }] }),
+        json!({ "subtasks": [{ "id": "T1", "title": "T1", "instructions": "T1", "member": "m1" }] }),
     )
     .await;
     assert!(err && text.contains("缺少 accept"), "{text}");
@@ -208,72 +221,72 @@ async fn lead_resolves_failed_tasks() {
         &run,
         "lead",
         "orchestrate",
-        json!({ "tasks": [
-        task("T1", "m1", json!({ "accept": ["页面能打开"] })), task("T2", "m2", json!({ "deps": ["T1"] }))] }),
+        json!({ "subtasks": [
+        subtask("T1", "m1", json!({ "accept": ["页面能打开"] })), subtask("T2", "m2", json!({ "deps": ["T1"] }))] }),
     )
     .await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T1 failed", |e| task_event(e, "task.failed", "T1")).await;
+    wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
     let evs = events(&h.app, &run);
     assert_eq!(
-        evs.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1")).count(),
+        evs.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1")).count(),
         1,
         "no fresh retry for a failed verification"
     );
-    assert!(!task_event(&evs, "task.retry_scheduled", "T1"));
+    assert!(!subtask_event(&evs, "subtask.retry_scheduled", "T1"));
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[没通过验收] T1") && board.contains("\n  - 自认没有达到「页面能打开」"), "{board}");
-    // A finished task does not take messages: they would land in some later session.
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T1", "text": "继续" })).await;
+    // A finished subtask does not take messages: they would land in some later session.
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "继续" })).await;
     assert!(err && text.contains("已经结束"), "{text}");
     // Accepting is said, not read from the subtask's state: without accept nothing is revised.
     let (text, err) =
-        tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "我打开过页面，可以用" })).await;
+        tool(&h.app, &run, "lead", "amend", json!({ "subtask": "T1", "text": "我打开过页面，可以用" })).await;
     assert!(err && text.contains("accept: true"), "{text}");
     let (text, err) =
-        tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "我打开过页面，可以用", "accept": true }))
+        tool(&h.app, &run, "lead", "amend", json!({ "subtask": "T1", "text": "我打开过页面，可以用", "accept": true }))
             .await;
     assert!(!err, "{text}");
     let (text, err) =
-        tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "再接受一次", "accept": true })).await;
+        tool(&h.app, &run, "lead", "amend", json!({ "subtask": "T1", "text": "再接受一次", "accept": true })).await;
     assert!(err && text.contains("已经完成"), "{text}");
-    wait_until(&h.app, &run, "T2 after accept", |e| task_event(e, "task.succeeded", "T2")).await;
+    wait_until(&h.app, &run, "T2 after accept", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
 
-    // Cancelling a running task stops it and drops what depends on it; retry brings them back.
+    // Cancelling a running subtask stops it and drops what depends on it; retry brings them back.
     let (text, err) = tool(
         &h.app,
         &run,
         "lead",
         "orchestrate",
-        json!({ "tasks": [task("T3", "m1", json!({})), task("T4", "m2", json!({ "deps": ["T3"] }))] }),
+        json!({ "subtasks": [subtask("T3", "m1", json!({})), subtask("T4", "m2", json!({ "deps": ["T3"] }))] }),
     )
     .await;
     assert!(!err, "{text}");
     // At work on its first step: cancelled before it read the prompt, its agent would leave that
     // step to the retry, which would then never end.
     wait_logged(&h, "T3 slow").await;
-    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "tasks": ["T3"], "reason": "换个做法" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["T3"], "reason": "换个做法" })).await;
     assert!(!err && text.contains("T3") && text.contains("T4"), "{text}");
-    wait_until(&h.app, &run, "T4 dropped", |e| task_event(e, "task.skipped_by_decision", "T4")).await;
+    wait_until(&h.app, &run, "T4 dropped", |e| subtask_event(e, "subtask.skipped_by_decision", "T4")).await;
     let (text, err) = tool(
         &h.app,
         &run,
         "lead",
         "retry",
-        json!({ "task": "T3", "session": "new", "instructions": "换个做法再做一次", "accept": ["换了做法"] }),
+        json!({ "subtask": "T3", "session": "new", "instructions": "换个做法再做一次", "accept": ["换了做法"] }),
     )
     .await;
     assert!(!err && text.contains("因它被取消的 T4 也恢复了"), "{text}");
     // T4 was dropped only because of T3, so it came back with it.
-    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "task": "T4", "session": "new" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T4", "session": "new" })).await;
     assert!(err && text.contains("等待开始"), "{text}");
     wait_until(&h.app, &run, "T3 and T4 after retry", |e| {
-        task_event(e, "task.succeeded", "T3") && task_event(e, "task.succeeded", "T4")
+        subtask_event(e, "subtask.succeeded", "T3") && subtask_event(e, "subtask.succeeded", "T4")
     })
     .await;
     let reopened = events(&h.app, &run)
         .into_iter()
-        .find(|e| e.kind.as_str() == "task.reopened" && e.task.as_deref() == Some("T3"))
+        .find(|e| e.kind.as_str() == "subtask.reopened" && e.subtask.as_deref() == Some("T3"))
         .unwrap();
     assert_eq!(reopened.data.as_ref().unwrap()["instructions"], "换个做法再做一次");
     assert_eq!(reopened.data.as_ref().unwrap()["accept"], json!(["换了做法"]));
@@ -283,7 +296,7 @@ async fn lead_resolves_failed_tasks() {
     assert!(!err, "{text}");
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
     let key = asked.data.as_ref().unwrap()["key"].as_str().unwrap().to_string();
-    act(&h, &run, json!({ "type": "answer", "key": key, "task": "", "answer": "测试" }));
+    act(&h, &run, json!({ "type": "answer", "key": key, "subtask": "", "answer": "测试" }));
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[用户决定]") && board.contains("测试"), "{board}");
 
@@ -304,18 +317,21 @@ async fn an_unmet_criterion_may_be_handed_in_once_more() {
     );
     let run = start(
         &h,
-        json!([task("T1", "m1", json!({ "accept": ["做好 done 功能", "写清用法"] })), task("T2", "m2", json!({}))]),
+        json!([
+            subtask("T1", "m1", json!({ "accept": ["做好 done 功能", "写清用法"] })),
+            subtask("T2", "m2", json!({}))
+        ]),
     )
     .await;
     wait_until(&h.app, &run, "T1 done and T2 failed", |e| {
-        task_event(e, "task.succeeded", "T1") && task_event(e, "task.failed", "T2")
+        subtask_event(e, "subtask.succeeded", "T1") && subtask_event(e, "subtask.failed", "T2")
     })
     .await;
     let evs = events(&h.app, &run);
-    let count = |kind: &str, t: &str| evs.iter().filter(|e| e.kind == kind && e.task.as_deref() == Some(t)).count();
+    let count = |kind: &str, t: &str| evs.iter().filter(|e| e.kind == kind && e.subtask.as_deref() == Some(t)).count();
     let submits = |t: &str| -> Vec<String> {
         evs.iter()
-            .filter(|e| e.kind.as_str() == "tool.completed" && e.task.as_deref() == Some(t))
+            .filter(|e| e.kind.as_str() == "tool.completed" && e.subtask.as_deref() == Some(t))
             .filter_map(|e| e.data.as_ref())
             .filter(|d| d["tool"] == "janus.submit")
             .map(|d| d["output"].as_str().unwrap_or("").to_string())
@@ -332,7 +348,8 @@ async fn an_unmet_criterion_may_be_handed_in_once_more() {
     assert_eq!(count("attempt.started", "T2"), 1);
     assert_eq!(submits("T2").len(), 1, "it did not hand in again");
     assert_eq!(count("verification.failed", "T2"), 1, "then the lead decides");
-    let failed = evs.iter().find(|e| e.kind.as_str() == "task.failed" && e.task.as_deref() == Some("T2")).unwrap();
+    let failed =
+        evs.iter().find(|e| e.kind.as_str() == "subtask.failed" && e.subtask.as_deref() == Some("T2")).unwrap();
     assert_eq!(failed.data.as_ref().unwrap()["reason"], "verification");
 
     // The numbers per employee: T1 succeeded but not on first pass, T2 failed.
@@ -352,13 +369,13 @@ async fn an_unmet_criterion_may_be_handed_in_once_more() {
 async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     let h = harness("acpview", &[("lead", false), ("m1", true)], json!({ "T1": ["rich"] }));
     std::fs::write(h.repo.join("pay.js"), "a\n").unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
-    act(&h, &run, json!({ "type": "takeover", "task": "T1", "member": "" }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    act(&h, &run, json!({ "type": "takeover", "subtask": "T1", "member": "" }));
     wait_until(&h.app, &run, "T1 waits for the person", |e| {
         e.iter().any(|e| {
             e.kind.as_str() == "member.status"
-                && e.task.as_deref() == Some("T1")
+                && e.subtask.as_deref() == Some("T1")
                 && e.data.as_ref().unwrap()["phase"] == "waiting_for_input"
         })
     })
@@ -366,7 +383,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     let evs = events(&h.app, &run);
     let one = |kind: &str| {
         evs.iter()
-            .find(|e| e.kind == kind && e.task.as_deref() == Some("T1"))
+            .find(|e| e.kind == kind && e.subtask.as_deref() == Some("T1"))
             .unwrap_or_else(|| panic!("no {kind}"))
             .data
             .clone()
@@ -407,7 +424,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     act(
         &h,
         &run,
-        json!({ "type": "control", "task": "T1", "member": "", "id": "mode", "value": "full", "via": "config" }),
+        json!({ "type": "control", "subtask": "T1", "member": "", "id": "mode", "value": "full", "via": "config" }),
     );
     for _ in 0..50 {
         if h.calls().contains("set mode \"full\"") {
@@ -422,12 +439,12 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     .await;
     // An empty control, or an empty value, is refused.
     for bad in [json!({ "id": "", "value": "x" }), json!({ "id": "mode", "value": " " })] {
-        let mut a = json!({ "type": "control", "task": "T1", "member": "" });
+        let mut a = json!({ "type": "control", "subtask": "T1", "member": "" });
         a["id"] = bad["id"].clone();
         a["value"] = bad["value"].clone();
         assert!(h.app.action(&h.app.run(&run).unwrap(), &action_of(a.clone())).is_err(), "{a}");
     }
-    act(&h, &run, json!({ "type": "message", "task": "T1", "member": "", "text": "看看 @pay.js 还有 @nope.js" }));
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "member": "", "text": "看看 @pay.js 还有 @nope.js" }));
     for _ in 0..50 {
         if h.calls().contains("links pay.js") {
             break;
@@ -436,33 +453,33 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     }
     let log = h.calls();
     assert!(log.contains("links pay.js\n"), "only the file that exists is linked: {log}");
-    act(&h, &run, json!({ "type": "finish", "task": "T1", "member": "" }));
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    act(&h, &run, json!({ "type": "finish", "subtask": "T1", "member": "" }));
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A task that uses up its attempts fails without stopping the run (the lead reads it on the
+/// A subtask that uses up its attempts fails without stopping the run (the lead reads it on the
 /// board); its dependent is blocked, and both carry on after the person retries it.
 #[tokio::test(flavor = "multi_thread")]
-async fn retry_revives_a_failed_task_and_its_dependent() {
+async fn retry_revives_a_failed_subtask_and_its_dependent() {
     let h = harness("retry", &[("lead", false), ("m1", false)], json!({ "T1": ["fail", "fail", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m1", json!({ "deps": ["T1"] }))])).await;
-    wait_until(&h.app, &run, "blocked", |e| has(e, "task.blocked")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
+    wait_until(&h.app, &run, "blocked", |e| has(e, "subtask.blocked")).await;
     let evs = events(&h.app, &run);
     assert_eq!(
-        evs.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1")).count(),
+        evs.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1")).count(),
         2,
-        "two attempts per task"
+        "two attempts per subtask"
     );
-    assert!(has(&evs, "task.failed"), "the task failed, and the run keeps going");
+    assert!(has(&evs, "subtask.failed"), "the subtask failed, and the run keeps going");
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[失败] T1") && board.contains("[无法开始] T2"), "{board}");
-    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "task": "T1", "session": "new" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T2", |e| {
-        e.iter().any(|e| e.kind.as_str() == "task.succeeded" && e.task.as_deref() == Some("T2"))
+        e.iter().any(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T2"))
     })
     .await;
     finish_lead(&h);
@@ -471,7 +488,7 @@ async fn retry_revives_a_failed_task_and_its_dependent() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Pausing keeps the run running (it only stops new tasks), and resuming starts them.
+/// Pausing keeps the run running (it only stops new subtasks), and resuming starts them.
 #[tokio::test(flavor = "multi_thread")]
 async fn pause_keeps_running_status() {
     let h = harness("pause", &[("lead", false), ("m1", false)], json!({}));
@@ -484,20 +501,20 @@ async fn pause_keeps_running_status() {
     }
     act(&h, &run, json!({ "type": "pause" }));
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T1", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T1", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert_eq!(status(&h.app, &run), "running");
     assert!(!has(&events(&h.app, &run), "attempt.started"), "paused: nothing starts");
     act(&h, &run, json!({ "type": "resume" }));
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// The run's own state follows the board: a lead that finishes while work is paused does not
-/// deliver without it; acceptance only follows delivery; a task with two failed dependencies
+/// deliver without it; acceptance only follows delivery; a subtask with two failed dependencies
 /// stays blocked until both are settled; what never ran is listed as a risk.
 #[tokio::test(flavor = "multi_thread")]
 async fn run_state_follows_the_board() {
@@ -508,53 +525,59 @@ async fn run_state_follows_the_board() {
     );
     let run = start(
         &h,
-        json!([task("A", "m1", json!({})), task("B", "m2", json!({})), task("C", "m3", json!({ "deps": ["A", "B"] }))]),
+        json!([
+            subtask("A", "m1", json!({})),
+            subtask("B", "m2", json!({})),
+            subtask("C", "m3", json!({ "deps": ["A", "B"] }))
+        ]),
     )
     .await;
     wait_until(&h.app, &run, "A and B failed", |e| {
-        task_event(e, "task.failed", "A") && task_event(e, "task.failed", "B")
+        subtask_event(e, "subtask.failed", "A") && subtask_event(e, "subtask.failed", "B")
     })
     .await;
-    wait_until(&h.app, &run, "C blocked", |e| task_event(e, "task.blocked", "C")).await;
+    wait_until(&h.app, &run, "C blocked", |e| subtask_event(e, "subtask.blocked", "C")).await;
     let r = h.app.run(&run).unwrap();
     assert!(h.app.action(&r, &action_of(json!({ "type": "accept" }))).is_err(), "nothing delivered yet");
 
     // A is accepted; C still waits on B and says so.
     let blocked_on = |dep: &str| {
         events(&h.app, &run).iter().any(|e| {
-            e.kind.as_str() == "task.blocked"
-                && e.task.as_deref() == Some("C")
+            e.kind.as_str() == "subtask.blocked"
+                && e.subtask.as_deref() == Some("C")
                 && e.data.as_ref().is_some_and(|d| d["dependency"] == dep)
         })
     };
     let first = if blocked_on("A") { "A" } else { "B" };
     let other = if first == "A" { "B" } else { "A" };
     std::fs::write(h.dir.join("fake/script.json"), json!({}).to_string()).unwrap();
-    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "task": first, "session": "new" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": first, "session": "new" })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "C blocked on the other one", |_| blocked_on(other)).await;
-    assert!(!task_event(&events(&h.app, &run), "attempt.started", "C"));
+    assert!(!subtask_event(&events(&h.app, &run), "attempt.started", "C"));
 
     // The lead gives up on the other one and C, and adds D.
-    let (_, err) = tool(&h.app, &run, "lead", "cancel", json!({ "tasks": [other, "C"] })).await;
+    let (_, err) = tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": [other, "C"] })).await;
     assert!(!err);
-    let (_, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("D", "m1", json!({}))] })).await;
+    let (_, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("D", "m1", json!({}))] })).await;
     assert!(!err);
 
     // Paused with work still to run: the lead finishing does not deliver it away.
     act(&h, &run, json!({ "type": "pause" }));
-    let (_, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("E", "m2", json!({}))] })).await;
+    let (_, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("E", "m2", json!({}))] })).await;
     assert!(!err);
     finish_lead(&h);
     tokio::time::sleep(Duration::from_secs(3)).await;
     let evs = events(&h.app, &run);
     assert!(
-        !has(&evs, "run.delivered") && !task_event(&evs, "attempt.started", "E"),
+        !has(&evs, "run.delivered") && !subtask_event(&evs, "attempt.started", "E"),
         "paused work is not delivered away"
     );
     act(&h, &run, json!({ "type": "resume" }));
     wait_delivered(&h.app, &run).await;
-    assert!(task_event(&events(&h.app, &run), "task.succeeded", "E"));
+    assert!(subtask_event(&events(&h.app, &run), "subtask.succeeded", "E"));
     let delivered = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
     let risks = delivered.data.unwrap()["risks"].to_string();
     assert!(risks.contains(&format!("{other}：被负责人取消")), "{risks}");
@@ -574,13 +597,13 @@ async fn run_state_follows_the_board() {
 #[tokio::test(flavor = "multi_thread")]
 async fn restart_restores_failed_and_blocked() {
     let h = harness("restart", &[("lead", false), ("m1", false)], json!({ "T1": ["fail", "fail", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m1", json!({ "deps": ["T1"] }))])).await;
-    wait_until(&h.app, &run, "blocked", |e| has(e, "task.blocked")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
+    wait_until(&h.app, &run, "blocked", |e| has(e, "subtask.blocked")).await;
     // Reported usage survives the restart.
     let old = h.app.run(&run).unwrap();
     h.app.emit(
         &old,
-        ev(EventKind::SessionUsage, "m1", "用量").task("T1").attempt(1).data(json!({ "totalTokens": 2_000 })),
+        ev(EventKind::SessionUsage, "m1", "用量").subtask("T1").attempt(1).data(json!({ "totalTokens": 2_000 })),
     );
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
@@ -589,16 +612,16 @@ async fn restart_restores_failed_and_blocked() {
     let r = app2.resume_run(&run).await.unwrap();
     let evs = events(&app2, &run);
     let recovered = evs.iter().rev().find(|e| e.kind.as_str() == "run.recovered").unwrap();
-    let tasks = recovered.data.as_ref().unwrap()["tasks"].clone();
-    assert_eq!(tasks[0]["status"], "failed", "{tasks}");
-    assert_eq!(tasks[1]["status"], "blocked", "{tasks}");
+    let subtasks = recovered.data.as_ref().unwrap()["subtasks"].clone();
+    assert_eq!(subtasks[0]["status"], "failed", "{subtasks}");
+    assert_eq!(subtasks[1]["status"], "blocked", "{subtasks}");
     while r.st.lock().unwrap().mcp_token.is_empty() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let (text, err) = tool(&app2, &run, "lead", "retry", json!({ "task": "T1", "session": "new" })).await;
+    let (text, err) = tool(&app2, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
     assert!(!err, "{text}");
     wait_until(&app2, &run, "T2", |e| {
-        e.iter().any(|e| e.kind.as_str() == "task.succeeded" && e.task.as_deref() == Some("T2"))
+        e.iter().any(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T2"))
     })
     .await;
     finish_lead(&h);

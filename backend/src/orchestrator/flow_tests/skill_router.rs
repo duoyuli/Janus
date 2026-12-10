@@ -20,8 +20,8 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
         .await
         .unwrap();
 
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     let evs = events(&h.app, &run);
     // No system layer points at the catalog: the agent loads it natively from its bundle.
     assert!(
@@ -40,7 +40,7 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
     // Reading the router is not using a skill; reading notes' SKILL.md is, once.
     let used: Vec<&Event> = evs.iter().filter(|e| e.kind.as_str() == "skill.used").collect();
     assert_eq!(used.len(), 1, "{used:?}");
-    assert_eq!((used[0].actor.as_str(), used[0].task.as_deref()), ("m1", Some("T1")));
+    assert_eq!((used[0].actor.as_str(), used[0].subtask.as_deref()), ("m1", Some("T1")));
     assert_eq!(used[0].data.as_ref().unwrap()["item"], json!(notes.id));
 
     // The library counts the session, and points at what keeps a skill from being found.

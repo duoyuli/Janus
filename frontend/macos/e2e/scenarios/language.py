@@ -3,7 +3,7 @@ the language it was created in."""
 
 import re
 
-from lib import task, wait
+from lib import subtask, wait
 from scenarios import scenario
 
 HAN = re.compile(r"[\u4e00-\u9fff]")
@@ -33,11 +33,11 @@ def language(ctx, c):
         c(status == 200 and "- orchestrate: " in say and "- recall, remember: " in say and not HAN.search(say),
           f"看板服务器的 instructions 用英文一行一个列出负责人的工具，用法在工具说明里：{say[:80]}")
 
-        run.orchestrate(task("T1", m1))
-        run.wait_event("task.succeeded", task="T1")
+        run.orchestrate(subtask("T1", m1))
+        run.wait_event("subtask.succeeded", subtask="T1")
         rules = next(e["data"]["prompt"] for e in run.events()
-                     if e["type"] == "session.prompt" and e.get("task") == "T1" and e["data"].get("channel") == "system")
+                     if e["type"] == "session.prompt" and e.get("subtask") == "T1" and e["data"].get("channel") == "system")
         c(rules.startswith("You are a collaborator on the Janus team") and "janus.board_post" not in rules,
           "协作者约定是英文，不列工具")
-        first = run.has("attempt.started", task="T1")[0]["data"]["prompt"]
+        first = run.has("attempt.started", subtask="T1")[0]["data"]["prompt"]
         c("Your subtask T1:" in first and "Acceptance criteria:" in first, "协作者的任务提示是英文")

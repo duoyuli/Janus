@@ -1,4 +1,4 @@
-//! Changes as the person reads them: a task's saved diff (`git diff-index -p HEAD`, then a list
+//! Changes as the person reads them: a subtask's saved diff (`git diff-index -p HEAD`, then a list
 //! of new untracked files) file by file, hunk by hunk, with each line's number on both sides; the
 //! lines a tool call's edit removed and added, with three lines of context; and a review of a diff
 //! written back to an agent as one message. Worked out here once for every client
@@ -359,7 +359,7 @@ pub struct Comment {
 
 /// A review of a diff as one message to an agent, in `lang`: what it is about, then where each
 /// comment is, the line it is on, and what to do. The agent reads the team for the rest.
-/// `subject` is the changes' owner: `None` for the whole run, else the task. Comments on lines the
+/// `subject` is the changes' owner: `None` for the whole run, else the subtask. Comments on lines the
 /// diff does not have are left out.
 pub fn message(
     lang: Lang,
@@ -371,7 +371,7 @@ pub fn message(
 ) -> String {
     let what = match subject {
         None => lang.pick("整个任务的改动", "the whole run's changes").to_string(),
-        Some(task) => tr!(lang, "{task} 的改动", "the changes of {task}"),
+        Some(subtask) => tr!(lang, "{subtask} 的改动", "the changes of {subtask}"),
     };
     let mut out = vec![tr!(
         lang,

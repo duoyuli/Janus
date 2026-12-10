@@ -8,29 +8,35 @@ fn titles(v: &RunView) -> Vec<String> {
 }
 
 #[test]
-fn a_stalled_task_stays_open_until_the_agent_moves() {
+fn a_stalled_subtask_stays_open_until_the_agent_moves() {
     let stuck = "T1 可能卡住了".to_string();
     let mut log = goal_run();
-    log.add(ev("task.stalled").to("lead").task("T1").attempt(1).data(json!({ "reason": "idle", "idleMs": 600000 })));
+    log.add(
+        ev("subtask.stalled").to("lead").subtask("T1").attempt(1).data(json!({ "reason": "idle", "idleMs": 600000 })),
+    );
     let v = log.view();
     assert!(v.board.open.iter().any(|o| o.title == stuck && !o.you));
     assert!(log.view_in(Lang::En, true, &json!({})).board.open.iter().any(|o| o.title == "T1 may be stuck"));
     log.add(
         ev("tool.call")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .attempt(1)
             .data(json!({ "tool": "read", "status": "completed" })),
     );
     assert!(!titles(&log.view()).contains(&stuck));
-    log.add(ev("task.stalled").to("lead").task("T1").attempt(1).data(json!({ "reason": "idle", "idleMs": 600000 })));
-    log.add(ev("task.stalled").to("lead").task("T1").attempt(1).data(json!({ "reason": "idle", "resolved": true })));
+    log.add(
+        ev("subtask.stalled").to("lead").subtask("T1").attempt(1).data(json!({ "reason": "idle", "idleMs": 600000 })),
+    );
+    log.add(
+        ev("subtask.stalled").to("lead").subtask("T1").attempt(1).data(json!({ "reason": "idle", "resolved": true })),
+    );
     assert!(!titles(&log.view()).contains(&stuck), "the backend saw the agent move again");
-    log.add(ev("task.stalled").to("lead").task("T1").attempt(1).data(json!({ "reason": "loop", "repeats": 5 })));
-    log.add(ev("attempt.started").to("researcher").task("T1").attempt(2).data(json!({ "session": "s2" })));
+    log.add(ev("subtask.stalled").to("lead").subtask("T1").attempt(1).data(json!({ "reason": "loop", "repeats": 5 })));
+    log.add(ev("attempt.started").to("researcher").subtask("T1").attempt(2).data(json!({ "session": "s2" })));
     assert!(!titles(&log.view()).contains(&stuck), "a new attempt starts clean");
-    log.add(ev("task.stalled").to("lead").task("T1").attempt(2).data(json!({ "reason": "loop", "repeats": 5 })));
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "x" })));
+    log.add(ev("subtask.stalled").to("lead").subtask("T1").attempt(2).data(json!({ "reason": "loop", "repeats": 5 })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "x" })));
     assert!(!titles(&log.view()).contains(&stuck));
 }
 
@@ -38,7 +44,7 @@ fn a_stalled_task_stays_open_until_the_agent_moves() {
 fn lead_stalls_and_conflicts_open_on_the_board() {
     let mut log = goal_run();
     log.add(ev("lead.stalled").to("user").data(json!({ "reason": "idle", "idleMs": 600000 })));
-    log.add(ev("task.conflict").to("lead").task("T1").data(json!({ "other": "T2", "paths": ["calc.py"] })));
+    log.add(ev("subtask.conflict").to("lead").subtask("T1").data(json!({ "other": "T2", "paths": ["calc.py"] })));
     let v = log.view();
     assert!(
         v.board.open.iter().any(|o| o.title == "负责人可能卡住了" && o.you),
@@ -49,10 +55,10 @@ fn lead_stalls_and_conflicts_open_on_the_board() {
     assert!(titles(&en).contains(&"The lead may be stuck".to_string()));
     assert!(titles(&en).contains(&"T1 and T2 edited the same file".to_string()));
     log.add(ev("lead.stalled").to("user").data(json!({ "reason": "idle", "resolved": true })));
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "x" })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "x" })));
     let v = log.view();
     assert!(!titles(&v).contains(&"负责人可能卡住了".to_string()));
-    assert!(!v.board.open.iter().any(|o| o.title.contains("改了同一个文件")), "neither task is running any more");
+    assert!(!v.board.open.iter().any(|o| o.title.contains("改了同一个文件")), "neither subtask is running any more");
 }
 
 /// A repeated-call report has no explicit resolution: the lead doing anything again closes it.
@@ -78,26 +84,32 @@ fn a_lead_stall_of_a_finished_run_is_not_open() {
 fn traces_open_on_the_board_until_the_lead_acts() {
     let mut log = goal_run();
     log.add(
-        ev("task.conflict").to("lead").task("T1").data(json!({ "other": "T2", "paths": ["calc.py"], "owned": true })),
+        ev("subtask.conflict")
+            .to("lead")
+            .subtask("T1")
+            .data(json!({ "other": "T2", "paths": ["calc.py"], "owned": true })),
     );
     let v = log.view();
     assert!(v.board.open.iter().any(|o| o.title == "T1 改了 T2 负责的文件" && o.text == "calc.py" && !o.you));
-    // The same edit also seen as both tasks editing one file: the overstep says it all.
-    log.add(ev("task.conflict").to("lead").task("T1").data(json!({ "other": "T2", "paths": ["calc.py"] })));
+    // The same edit also seen as both subtasks editing one file: the overstep says it all.
+    log.add(ev("subtask.conflict").to("lead").subtask("T1").data(json!({ "other": "T2", "paths": ["calc.py"] })));
     let v = log.view();
-    assert_eq!(v.board.open.iter().filter(|o| o.tasks.contains(&"T2".to_string()) && o.text == "calc.py").count(), 1);
+    assert_eq!(
+        v.board.open.iter().filter(|o| o.subtasks.contains(&"T2".to_string()) && o.text == "calc.py").count(),
+        1
+    );
     assert_eq!(v.board.open.iter().find(|o| o.text == "calc.py").unwrap().kind, OpenKind::Overstep);
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
         "summary": "x", "traceGaps": ["改了负责范围（notes.md）以外的文件：calc.py"],
     })));
     let v = log.view();
-    assert!(!v.board.open.iter().any(|o| o.title.contains("负责的文件")), "the task that stepped over stopped");
-    assert_eq!(v.state.task("T1").unwrap().trace_gaps.len(), 1);
+    assert!(!v.board.open.iter().any(|o| o.title.contains("负责的文件")), "the subtask that stepped over stopped");
+    assert_eq!(v.state.subtask("T1").unwrap().trace_gaps.len(), 1);
     assert!(v.board.open.iter().any(|o| o.title == "T1 的结果和工作目录对不上" && o.text.contains("calc.py")));
-    log.add(ev("result.amended").actor("lead").task("T1").data(json!({ "text": "calc.py 的改动由 T2 负责" })));
+    log.add(ev("result.amended").actor("lead").subtask("T1").data(json!({ "text": "calc.py 的改动由 T2 负责" })));
     assert!(!log.view().board.open.iter().any(|o| o.title.contains("对不上")), "the lead corrected it");
-    log.add(ev("task.reopened").actor("lead").task("T1").data(json!({ "reason": "lead.retry" })));
-    assert!(log.state().task("T1").unwrap().trace_gaps.is_empty());
+    log.add(ev("subtask.reopened").actor("lead").subtask("T1").data(json!({ "reason": "lead.retry" })));
+    assert!(log.state().subtask("T1").unwrap().trace_gaps.is_empty());
 }
 
 #[test]
@@ -123,42 +135,42 @@ fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
             .actor("user")
             .data(json!({ "mode": "goal", "goal": "核验与协作", "cwd": "/tmp/x", "git": true })),
     );
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "实现", "member": "dev", "deps": [], "owns": ["src/api.rs"], "accept": ["接口可用"] },
         { "id": "V1", "title": "核验", "member": "qa", "deps": ["T1"], "verifies": "T1", "accept": ["边界通过"] },
         { "id": "T2", "title": "修复", "member": "dev", "deps": ["V1"], "continues": "T1", "accept": ["修复通过"] },
     ]})));
-    log.add(ev("attempt.started").to("dev").task("T1").attempt(1).data(json!({ "session": "s1" })));
-    log.add(ev("task.split_requested").actor("dev").to("lead").task("T1").data(json!({
+    log.add(ev("attempt.started").to("dev").subtask("T1").attempt(1).data(json!({ "session": "s1" })));
+    log.add(ev("subtask.split_requested").actor("dev").to("lead").subtask("T1").data(json!({
         "reason": "模块过大", "subtasks": [{ "title": "解析器" }, { "title": "生成器" }],
     })));
     log.add(
-        ev("task.conflict")
+        ev("subtask.conflict")
             .to("lead")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "other": "lead", "byLead": true, "owned": true, "paths": ["src/api.rs"] })),
     );
     let v1 = log.view();
-    assert_eq!(v1.state.task("T2").unwrap().continues, "T1");
+    assert_eq!(v1.state.subtask("T2").unwrap().continues, "T1");
     assert!(v1.board.open.iter().any(|o| o.kind == OpenKind::SplitRequest && o.title == "T1 请求拆分子任务"));
     assert!(v1.board.open.iter().any(|o| o.kind == OpenKind::Overstep && o.title == "负责人改了 T1 负责的文件"));
     let en = log.view_in(Lang::En, true, &json!({}));
     assert!(titles(&en).contains(&"T1 requested a subtask split".to_string()));
     assert!(titles(&en).contains(&"The lead edited files owned by T1".to_string()));
 
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
         "summary": "初版", "handoff": "parse() 返回 Result",
         "checks": [{ "criterion": "接口可用", "passed": true, "method": "test", "evidence": "ok" }],
     })));
-    log.add(ev("attempt.started").to("qa").task("V1").attempt(1).data(json!({ "session": "s2" })));
-    log.add(ev("task.succeeded").task("V1").attempt(1).data(json!({
+    log.add(ev("attempt.started").to("qa").subtask("V1").attempt(1).data(json!({ "session": "s2" })));
+    log.add(ev("subtask.succeeded").subtask("V1").attempt(1).data(json!({
         "summary": "空输入崩溃", "verdict": "rejected",
         "checks": [{ "criterion": "边界通过", "passed": false, "method": "test", "evidence": "cargo test panic" }],
     })));
     let v2 = log.view();
-    assert_eq!(v2.state.task("T1").unwrap().handoff, "parse() 返回 Result");
-    assert_eq!(v2.state.task("V1").unwrap().status, TaskShown::Succeeded);
-    assert_eq!(v2.state.task("V1").unwrap().verdict, Some(Verdict::Rejected));
+    assert_eq!(v2.state.subtask("T1").unwrap().handoff, "parse() 返回 Result");
+    assert_eq!(v2.state.subtask("V1").unwrap().status, SubtaskShown::Succeeded);
+    assert_eq!(v2.state.subtask("V1").unwrap().verdict, Some(Verdict::Rejected));
     assert_eq!(v2.state.run.status, Some(RunStatus::Running));
     assert!(!v2.board.open.iter().any(|o| o.kind == OpenKind::SplitRequest));
 }
@@ -180,22 +192,22 @@ fn a_loops_wake_notices_reach_the_person_until_the_next_wake() {
     assert!(log.view().board.open.iter().any(|o| o.kind == OpenKind::LoopFailed));
 }
 
-/// Open items never share an id, whatever the task ids: `T1` stalled at 24 and `T12` at 4 are two.
+/// Open items never share an id, whatever the subtask ids: `T1` stalled at 24 and `T12` at 4 are two.
 #[test]
 fn open_items_never_share_an_id() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "g", "cwd": "/tmp/x", "git": true })));
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "a", "member": "m1", "deps": [], "accept": [] },
         { "id": "T12", "title": "b", "member": "m2", "deps": [], "accept": [] },
     ]})));
-    log.add(ev("attempt.started").to("m2").task("T12").attempt(1).data(json!({ "session": "s2" })));
-    log.add(ev("task.stalled").task("T12").text("卡住"));
+    log.add(ev("attempt.started").to("m2").subtask("T12").attempt(1).data(json!({ "session": "s2" })));
+    log.add(ev("subtask.stalled").subtask("T12").text("卡住"));
     while log.events.len() < 22 {
-        log.add(ev("task.ready").task("T1"));
+        log.add(ev("subtask.ready").subtask("T1"));
     }
-    log.add(ev("attempt.started").to("m1").task("T1").attempt(1).data(json!({ "session": "s1" })));
-    log.add(ev("task.stalled").task("T1").text("卡住"));
+    log.add(ev("attempt.started").to("m1").subtask("T1").attempt(1).data(json!({ "session": "s1" })));
+    log.add(ev("subtask.stalled").subtask("T1").text("卡住"));
     assert!(log.events[3].seq == 4 && log.events.last().unwrap().seq == 24);
     let open = log.view().board.open;
     assert_eq!(open.iter().filter(|o| o.kind == OpenKind::Stall).count(), 2);
@@ -210,7 +222,7 @@ fn the_persons_items_come_first() {
     log.add(
         ev("question.escalated").actor("lead").data(json!({ "key": "q1", "question": "哪个？", "options": ["A"] })),
     );
-    log.add(ev("task.stalled").task("T1").text("卡住"));
+    log.add(ev("subtask.stalled").subtask("T1").text("卡住"));
     let open = log.view().board.open;
     assert!(open[0].you && !open.last().unwrap().you);
 }

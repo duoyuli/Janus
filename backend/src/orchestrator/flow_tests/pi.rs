@@ -37,8 +37,8 @@ async fn a_pi_collaborator_gets_its_opening_at_launch_and_hands_in_through_the_b
         .await
         .unwrap();
 
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 handed in", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 handed in", |e| has(e, "subtask.succeeded")).await;
     let calls = h.calls();
     assert!(calls.contains(r#"pi launch ["janus"]"#), "the board came with the launch: {calls}");
     assert!(calls.contains("skill notes read"), "the bundle came with the launch: {calls}");

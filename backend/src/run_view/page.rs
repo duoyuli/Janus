@@ -1,6 +1,6 @@
 //! What the run page shows around the board, written once for every client: the delivery folded
 //! to one line, the delivery as text to copy, what the round changed and the deliveries before it,
-//! the inspector's lists of changes, files and deliverables, each task page's trace and setting,
+//! the inspector's lists of changes, files and deliverables, each subtask page's trace and setting,
 //! and the team page's notes on where the run works.
 // @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
@@ -9,7 +9,7 @@ use super::docs::{Doc, Source, tilde};
 use super::evidence::DeliveryEvidence;
 use super::review::{Review, ReviewStage};
 use super::words::Words;
-use super::{DeliveryView, OutputView, RunState, TaskShown, list, text, texts};
+use super::{DeliveryView, OutputView, RunState, SubtaskShown, list, text, texts};
 use crate::db::Event;
 use crate::events::{EventKind, OutputKind};
 use crate::lang::tr;
@@ -27,7 +27,7 @@ pub struct Page {
     /// review (`awaiting`, `blocked`); `None` then and before any delivery.
     pub review_line: Option<String>,
     /// The latest delivery as text to copy: the conclusion, what needs looking at, where the result
-    /// is, each task's numbers and the report. `None` before any delivery.
+    /// is, each subtask's numbers and the report. `None` before any delivery.
     pub summary: Option<String>,
     /// The run card's 「子任务 2 / 3」 (succeeded of all), before the ledger's numbers; `None`
     /// before the lead hands out any.
@@ -36,11 +36,11 @@ pub struct Page {
     pub changes: Changes,
     /// The deliveries before the latest one, newest first.
     pub earlier: Vec<Earlier>,
-    /// Beside the lead's conversation: each task's newest diff (the whole run's first), its newest
+    /// Beside the lead's conversation: each subtask's newest diff (the whole run's first), its newest
     /// other outputs, and the documents the deliveries hand over that are not among those.
     pub inspector: Inspector,
-    /// Each task's page, by its id.
-    pub tasks: BTreeMap<String, TaskPage>,
+    /// Each subtask's page, by its id.
+    pub subtasks: BTreeMap<String, SubtaskPage>,
     /// The team page's notes on the team and, for a run in its own worktree, the branch.
     pub team: TeamNotes,
 }
@@ -88,17 +88,17 @@ pub struct Inspector {
     pub files: Vec<OutputView>,
     pub delivered: Vec<Doc>,
     /// Markdown files the agents' tool calls wrote, not delivered yet, outside Git: in a Git
-    /// repository the diffs show what changed once a task is done. Files the agents only read or
+    /// repository the diffs show what changed once a subtask is done. Files the agents only read or
     /// mentioned are not the run's files.
     pub written: Vec<Doc>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TaskPage {
+pub struct SubtaskPage {
     /// Its execution trace: its own events, and those that name it, one row each.
     pub trace: Vec<TraceRow>,
-    /// The tasks that wait on it.
+    /// The subtasks that wait on it.
     pub downstream: Vec<String>,
     /// 「负责 a、b · 独立验证 T1」, empty when it owns and verifies nothing.
     pub structure: String,
@@ -106,7 +106,7 @@ pub struct TaskPage {
     pub env: Vec<Line>,
 }
 
-/// One row of a task's execution trace (the apps' `TimelineRow`).
+/// One row of a subtask's execution trace (the apps' `TimelineRow`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TraceRow {
@@ -163,17 +163,17 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::RunCancelled | EventKind::RunInterrupted => "stop",
         EventKind::RunPaused => "pause",
         EventKind::RunResumed | EventKind::AttemptStarted => "start",
-        EventKind::TaskReady => "next",
-        EventKind::TaskAssigned => "assign",
+        EventKind::SubtaskReady => "next",
+        EventKind::SubtaskAssigned => "assign",
         EventKind::AttemptFailed
         | EventKind::ApprovalDenied
-        | EventKind::TaskFailed
+        | EventKind::SubtaskFailed
         | EventKind::VerificationFailed
         | EventKind::RunFailed => "fail",
-        EventKind::TaskRetryScheduled | EventKind::RunRecovered | EventKind::ControlReleased => "retry",
-        EventKind::TaskReopened => "reopen",
+        EventKind::SubtaskRetryScheduled | EventKind::RunRecovered | EventKind::ControlReleased => "retry",
+        EventKind::SubtaskReopened => "reopen",
         EventKind::ResultSubmitted => "submit",
-        EventKind::TaskSucceeded
+        EventKind::SubtaskSucceeded
         | EventKind::ApprovalGranted
         | EventKind::RiskAccepted
         | EventKind::RunMerged
@@ -189,21 +189,21 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::AnswerDelivered | EventKind::InputAnswered | EventKind::DecisionWithdrawn => "reply",
         EventKind::ApprovalRequested => "flag",
         EventKind::RunDelivered => "delivered",
-        EventKind::TaskBlocked => "blocked",
-        EventKind::TaskSkippedByDecision | EventKind::SessionPrompt => "forward",
+        EventKind::SubtaskBlocked => "blocked",
+        EventKind::SubtaskSkippedByDecision | EventKind::SessionPrompt => "forward",
         EventKind::VerificationStarted | EventKind::SessionParked => "waiting",
         EventKind::ToolCall | EventKind::ToolStarted => "tool",
         EventKind::MessageRouted | EventKind::MessageDelivered => "route",
         EventKind::AgentMessage => "quote",
         EventKind::ControlTaken => "hand",
         EventKind::SessionInterrupted => "interrupt",
-        EventKind::TaskConflict => "warning",
-        EventKind::LeadStalled | EventKind::TaskStalled => "stall",
-        EventKind::TaskSplitRequested => "split",
+        EventKind::SubtaskConflict => "warning",
+        EventKind::LeadStalled | EventKind::SubtaskStalled => "stall",
+        EventKind::SubtaskSplitRequested => "split",
         _ => "dot",
     };
     let tone = match kind {
-        EventKind::TaskSucceeded
+        EventKind::SubtaskSucceeded
         | EventKind::ApprovalGranted
         | EventKind::InputAnswered
         | EventKind::RunDelivered
@@ -217,20 +217,20 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         | EventKind::ControlTaken
         | EventKind::SessionInterrupted
         | EventKind::UserMessage
-        | EventKind::TaskConflict
+        | EventKind::SubtaskConflict
         | EventKind::LeadStalled
-        | EventKind::TaskStalled
-        | EventKind::TaskSplitRequested => Some(Tone::Amber),
+        | EventKind::SubtaskStalled
+        | EventKind::SubtaskSplitRequested => Some(Tone::Amber),
         EventKind::AttemptFailed
         | EventKind::ApprovalDenied
         | EventKind::RunCancelled
-        | EventKind::TaskFailed
+        | EventKind::SubtaskFailed
         | EventKind::RunFailed
         | EventKind::RunInterrupted => Some(Tone::Red),
         EventKind::MemberStatus
         | EventKind::ToolCall
         | EventKind::ToolCompleted
-        | EventKind::TaskReady
+        | EventKind::SubtaskReady
         | EventKind::SessionParked => Some(Tone::Gray),
         EventKind::ToolStarted | EventKind::SessionPrompt => Some(Tone::Blue),
         _ => None,
@@ -275,29 +275,29 @@ pub struct TargetChoice {
     pub body: Value,
 }
 
-/// The events that belong to each task's trace, collected as they are folded.
+/// The events that belong to each subtask's trace, collected as they are folded.
 #[derive(Clone, Debug, Default)]
 pub(super) struct TraceFold {
     events: BTreeMap<String, Vec<Event>>,
-    /// Each task's latest `attempt.started`, for its setting.
+    /// Each subtask's latest `attempt.started`, for its setting.
     started: BTreeMap<String, Value>,
 }
 
 impl TraceFold {
     pub(super) fn apply(&mut self, e: &Event, d: &Value) {
-        let mut named: Vec<String> = e.task.iter().cloned().collect();
+        let mut named: Vec<String> = e.subtask.iter().cloned().collect();
         let target = text(&d["target"]);
         if !target.is_empty() {
             named.push(target);
         }
-        named.extend(texts(&d["tasks"]));
+        named.extend(texts(&d["subtasks"]));
         named.extend(texts(&d["unlocked"]));
         named.sort();
         named.dedup();
         for t in named {
             self.events.entry(t).or_default().push(e.clone());
         }
-        if let (EventKind::AttemptStarted, Some(t)) = (e.kind(), &e.task) {
+        if let (EventKind::AttemptStarted, Some(t)) = (e.kind(), &e.subtask) {
             self.started.insert(t.clone(), d.clone());
         }
     }
@@ -314,20 +314,21 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: 
             _ => None,
         },
         summary: result.map(|r| summary(st, r, review, delivery, title, w)),
-        progress: (!st.tasks.is_empty()).then(|| {
-            let (done, all) = (st.tasks.iter().filter(|t| t.status == TaskShown::Succeeded).count(), st.tasks.len());
+        progress: (!st.subtasks.is_empty()).then(|| {
+            let (done, all) =
+                (st.subtasks.iter().filter(|t| t.status == SubtaskShown::Succeeded).count(), st.subtasks.len());
             tr!(w.lang, "子任务 {done} / {all}", "Subtasks: {done} / {all}")
         }),
         changes: result.map(|r| changes(st, r)).unwrap_or_default(),
         earlier: result.map(|r| earlier(st, r)).unwrap_or_default(),
         inspector: inspector(st, docs),
-        tasks: st
-            .tasks
+        subtasks: st
+            .subtasks
             .iter()
             .map(|t| {
-                let key = super::sessions::task_key(&t.id);
+                let key = super::sessions::subtask_key(&t.id);
                 let notes = sessions.get(&key).map(|v| &v.notes);
-                (t.id.clone(), task_page(st, traces, notes, &t.id, only.is_none_or(|k| k == key), w))
+                (t.id.clone(), subtask_page(st, traces, notes, &t.id, only.is_none_or(|k| k == key), w))
             })
             .collect(),
         team: team(st, w),
@@ -395,7 +396,7 @@ fn clock(ms: i64, zone: &jiff::tz::TimeZone) -> String {
 }
 
 /// The delivery under review as text: the conclusion, what needs looking at, where the result is,
-/// each task's numbers, and the report.
+/// each subtask's numbers, and the report.
 fn summary(
     st: &RunState,
     r: &DeliveryView,
@@ -440,7 +441,7 @@ fn summary(
     }
     lines.push(String::new());
     lines.push(delivery.map(|e| e.facts.clone()).unwrap_or_default());
-    let rows = delivery.map(|e| e.tasks.as_slice()).unwrap_or_default();
+    let rows = delivery.map(|e| e.subtasks.as_slice()).unwrap_or_default();
     if !rows.is_empty() {
         lines.push(String::new());
         lines.push(l.pick("逐条验收：", "Acceptance checklist:").into());
@@ -449,20 +450,20 @@ fn summary(
                 .verifications
                 .iter()
                 .map(|v| {
-                    let task = text(&v["task"]);
+                    let subtask = text(&v["subtask"]);
                     if v["passed"] == true {
-                        tr!(l, "{task} 通过", "{task} passed")
+                        tr!(l, "{subtask} 通过", "{subtask} passed")
                     } else {
                         let label = text(&v["label"]);
-                        tr!(l, "{task} 未确认（{label}）", "{task} unconfirmed ({label})")
+                        tr!(l, "{subtask} 未确认（{label}）", "{subtask} unconfirmed ({label})")
                     }
                 })
                 .collect();
-            let (task, passed, criteria, counts) = (&a.task, a.passed, a.criteria, &a.counts);
+            let (subtask, passed, criteria, counts) = (&a.subtask, a.passed, a.criteria, &a.counts);
             let mut line = tr!(
                 l,
-                "- {task}：通过 {passed}/{criteria} · 证据：{counts}",
-                "- {task}: passed {passed} of {criteria} · Evidence: {counts}"
+                "- {subtask}：通过 {passed}/{criteria} · 证据：{counts}",
+                "- {subtask}: passed {passed} of {criteria} · Evidence: {counts}"
             );
             if !verified.is_empty() {
                 line.push_str(l.pick(" · 独立验证：", " · Independent verification: "));
@@ -487,7 +488,7 @@ fn changes(st: &RunState, r: &DeliveryView) -> Changes {
     let is_diff = |path: &str| st.outputs.iter().find(|a| a.path == path && a.kind.is_diff());
     let deliverables = list(&r.d["deliverables"]);
     let reports = reports(st, r);
-    let subtasks = list(&r.d["acceptance"]).iter().any(|a| !text(&a["task"]).is_empty());
+    let subtasks = list(&r.d["acceptance"]).iter().any(|a| !text(&a["subtask"]).is_empty());
     Changes {
         diff: deliverables.iter().find_map(|a| is_diff(&text(&a["path"]))).cloned(),
         others: deliverables.iter().filter(|a| is_diff(&text(&a["path"])).is_none()).cloned().collect(),
@@ -519,13 +520,13 @@ fn earlier(st: &RunState, r: &DeliveryView) -> Vec<Earlier> {
         .collect()
 }
 
-/// The newest output of each task and kind (and name, for files): an older attempt's is history.
+/// The newest output of each subtask and kind (and name, for files): an older attempt's is history.
 fn latest<'a>(xs: impl Iterator<Item = &'a OutputView>) -> Vec<OutputView> {
     let mut xs: Vec<&OutputView> = xs.collect();
     xs.sort_by_key(|a| std::cmp::Reverse(a.seq));
     let mut seen = std::collections::HashSet::new();
     xs.into_iter()
-        .filter(|a| seen.insert(format!("{}/{}/{}", a.task, a.kind, if a.kind.is_diff() { "" } else { &a.name })))
+        .filter(|a| seen.insert(format!("{}/{}/{}", a.subtask, a.kind, if a.kind.is_diff() { "" } else { &a.name })))
         .cloned()
         .collect()
 }
@@ -551,16 +552,16 @@ fn inspector(st: &RunState, docs: &[Doc]) -> Inspector {
     Inspector { diffs, files, delivered, written }
 }
 
-fn task_page(
+fn subtask_page(
     st: &RunState,
     traces: &TraceFold,
     notes: Option<&BTreeMap<i64, SectionNote>>,
     id: &str,
     with_trace: bool,
     w: &Words,
-) -> TaskPage {
+) -> SubtaskPage {
     let l = w.lang;
-    let Some(t) = st.task(id) else { return TaskPage::default() };
+    let Some(t) = st.subtask(id) else { return SubtaskPage::default() };
     let mut structure = vec![];
     if !t.owns.is_empty() {
         let owns = t.owns.join(w.and());
@@ -593,14 +594,14 @@ fn task_page(
     let enforcement = text(&started["enforcement"]);
     let last = t.attempts.last();
     let line = |label: &str, value: String| Line { label: label.into(), value };
-    TaskPage {
+    SubtaskPage {
         trace: traces
             .events
             .get(id)
             .filter(|_| with_trace)
             .map(|evs| evs.iter().map(|e| trace_row(e, notes.and_then(|n| n.get(&e.seq)), w)).collect())
             .unwrap_or_default(),
-        downstream: st.tasks.iter().filter(|x| x.deps.iter().any(|d| d == id)).map(|x| x.id.clone()).collect(),
+        downstream: st.subtasks.iter().filter(|x| x.deps.iter().any(|d| d == id)).map(|x| x.id.clone()).collect(),
         structure: structure.join(" · "),
         env: vec![
             line(l.pick("运行时", "Runtime"), runtime.join(" · ")),
@@ -659,7 +660,7 @@ fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {
     GitPlace { from, to, targets }
 }
 
-/// One event of a task's trace, as the task page shows it.
+/// One event of a subtask's trace, as the subtask page shows it.
 fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
     let l = w.lang;
     let null = Value::Null;
@@ -696,7 +697,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             plain("note", tr!(l, "补充说明：{n}", "Note: {n}"), Tone::Gray)
         }
         EventKind::AttemptFailed => plain("note", text(&d["error"]), Tone::Red),
-        EventKind::TaskRetryScheduled => {
+        EventKind::SubtaskRetryScheduled => {
             let s = text(&d["strategy"]);
             plain("note", tr!(l, "重试策略：{s}", "Retry strategy: {s}"), Tone::Gray)
         }

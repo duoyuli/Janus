@@ -69,10 +69,10 @@ private func backendEnum(_ name: String) throws -> Set<String> {
                             // Where the result goes: the body the server writes (`page.team.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"])]
     #expect(Set(all.map(\.name)) == names)
-    #expect(RunAction.message(.task("T1"), text: "hi", images: []).body == ["type": "message", "task": "T1", "member": "", "text": "hi"])
+    #expect(RunAction.message(.subtask("T1"), text: "hi", images: []).body == ["type": "message", "subtask": "T1", "member": "", "text": "hi"])
     #expect(RunAction.goal("只加除法").body == ["type": "goal", "text": "只加除法"])
-    #expect(RunAction.retract(.task("T1"), id: "m1").body == ["type": "retract", "task": "T1", "member": "", "id": "m1"])
-    #expect(RunAction.release(lead).body == ["type": "release", "task": "", "member": "lead"])
+    #expect(RunAction.retract(.subtask("T1"), id: "m1").body == ["type": "retract", "subtask": "T1", "member": "", "id": "m1"])
+    #expect(RunAction.release(lead).body == ["type": "release", "subtask": "", "member": "lead"])
     #expect(RunAction.open.body == ["type": "open"])
 }
 
@@ -80,10 +80,10 @@ private func backendEnum(_ name: String) throws -> Set<String> {
 /// filled: the app knows no card's rules (`backend/src/run_view/cards.rs`, `Reply`; the web client
 /// fills it the same way, `frontend/web/src/lib/reply.ts`).
 @Test func cardRepliesAreFilledWhereTheServerSays() {
-    let question = ServedCard.Reply(["body": ["type": "answer", "key": "q1", "task": "T1", "answer": "", "note": ""],
+    let question = ServedCard.Reply(["body": ["type": "answer", "key": "q1", "subtask": "T1", "answer": "", "note": ""],
                                      "pick": "answer", "text": "note", "needs": [["at": ["answer"], "title": "回答"]]])
     #expect(question.fill(text: "只写了说明").missing.map(\.title) == ["回答"])
-    #expect(question.fill(pick: "测试", text: " 先试试 ").body == ["type": "answer", "key": "q1", "task": "T1", "answer": "测试", "note": "先试试"])
+    #expect(question.fill(pick: "测试", text: " 先试试 ").body == ["type": "answer", "key": "q1", "subtask": "T1", "answer": "测试", "note": "先试试"])
     let decision = ServedCard.Reply(["body": question.body, "pick": "answer", "text": "note", "free": "answer",
                                      "needs": [["at": ["answer"], "title": "回答"]]])
     let words = decision.fill(text: " 中文 ")

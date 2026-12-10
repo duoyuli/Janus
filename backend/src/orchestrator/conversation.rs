@@ -113,7 +113,7 @@ impl App {
                 let (app, r) = (self.clone(), run.clone());
                 tokio::spawn(async move { app.push_loop(&r).await });
             }
-            let ctx = Ctx { member: "lead", task: None, attempt: None, goal: true };
+            let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: true };
             // A loaded session may not return its options. Keep the controls already in the
             // event log instead of replacing them with an empty list.
             if has_controls(&controls) {
@@ -170,7 +170,7 @@ impl App {
         .await;
         self.end_main_session(run, &owner, &conn).await;
         // Without a live session the run is read-only again; the next message reopens it. If the
-        // scheduler is still running tasks, leave the run reachable until they finish.
+        // scheduler is still running subtasks, leave the run reachable until they finish.
         if run.driving.active() {
             let (app, r) = (self.clone(), run.clone());
             tokio::spawn(async move { app.forget_once_idle(&r).await });
@@ -346,7 +346,7 @@ impl App {
     }
 
     /// After the first goal, the lead session is a regular conversation: wait for the person's
-    /// next task (or `/goal`), answer the agent's requests on the way, and give up if it exits.
+    /// next message (or `/goal`), answer the agent's requests on the way, and give up if it exits.
     pub(super) async fn wait_for_lead_message(
         &self,
         run: &Run,
@@ -514,7 +514,7 @@ pub(super) fn recent_exchanges(events: &[Event], speakers: Speakers, lang: Lang)
         .iter()
         .enumerate()
         .rev()
-        .filter(|&(i, e)| e.task.is_none() && e.attempt.is_none() && !waiting(i, e))
+        .filter(|&(i, e)| e.subtask.is_none() && e.attempt.is_none() && !waiting(i, e))
         .filter_map(|(_, e)| match e.kind() {
             EventKind::AgentMessage if !e.text.trim().is_empty() => {
                 Some(format!("{agent}{}", clip(e.text.trim(), 500)))

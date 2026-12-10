@@ -1,7 +1,7 @@
 //! Resuming a run and recovering after a restart.
 //!
 //! After a restart nothing is running: close orphaned attempts and mark their runs interrupted.
-//! Bring an interrupted run back from its event log: finished tasks stay finished, unfinished
+//! Bring an interrupted run back from its event log: finished subtasks stay finished, unfinished
 //! ones start again (reopening their old session when possible), and the lead goes on in its own
 //! session when its agent can load it, or in a new one told where the board stands.
 
@@ -50,7 +50,7 @@ impl App {
             serde_json::from_value(config["members"].clone()).context("这个子任务的团队记录无法读取")?;
         for m in members.iter_mut() {
             // A conversation only needs the lead. A collaborator's adapter may have changed or
-            // been removed since the run; its task will report that if new work uses it.
+            // been removed since the run; its subtask will report that if new work uses it.
             if conversation && !m.lead {
                 continue;
             }
@@ -88,31 +88,31 @@ impl App {
             asker,
         }));
 
-        // The board's tasks are every orchestration the lead got accepted.
+        // The board's subtasks are every orchestration the lead got accepted.
         // Each with the last event before its orchestration: what the lead knew when it planned it.
         let board: Vec<_> = events
             .iter()
             .filter(|e| e.kind() == EventKind::OrchestrationAccepted)
             .filter_map(|e| {
                 let d = e.data.as_ref()?;
-                Some((e.seq, d["plannedSeq"].as_i64(), d["tasks"].as_array()?))
+                Some((e.seq, d["plannedSeq"].as_i64(), d["subtasks"].as_array()?))
             })
-            .flat_map(|(seq, planned, tasks)| tasks.iter().map(move |t| (seq, planned, t)))
+            .flat_map(|(seq, planned, subtasks)| subtasks.iter().map(move |t| (seq, planned, t)))
             .collect();
         let (mut done, mut open) = (0, 0);
-        let mut tasks = vec![];
+        let mut subtasks = vec![];
         for (accepted_seq, planned, item) in board {
-            let (mut task, reload) = restored_task(&events, accepted_seq, planned, item)?;
-            if task.status() == TaskStatus::Succeeded {
+            let (mut subtask, reload) = restored_subtask(&events, accepted_seq, planned, item)?;
+            if subtask.status() == SubtaskStatus::Succeeded {
                 done += 1;
             } else {
                 open += 1;
-                task.reload = reload;
+                subtask.reload = reload;
             }
-            tasks.push(task);
+            subtasks.push(subtask);
         }
-        run.st.lock().unwrap().tasks = tasks;
-        // What the tasks left in the working directory and what was already reported about it, so peers,
+        run.st.lock().unwrap().subtasks = subtasks;
+        // What the subtasks left in the working directory and what was already reported about it, so peers,
         // conflicts and the out-of-date marks carry on where they were.
         restore_traces(&mut run.st.lock().unwrap(), &events);
         // Messages that were sent, queued or left for an agent but never reached it survive the
@@ -136,12 +136,12 @@ impl App {
             return Ok(run);
         }
         self.set_status(&run, RunStatus::Running);
-        // What each task came back as, so the app rebuilds the same state.
+        // What each subtask came back as, so the app rebuilds the same state.
         let restored: Vec<Value> = run
             .st
             .lock()
             .unwrap()
-            .tasks
+            .subtasks
             .iter()
             .map(|t| json!({ "id": t.def.id, "status": t.status(), "blockedBy": t.blocked_by() }))
             .collect();
@@ -155,7 +155,7 @@ impl App {
                 actor,
                 format!("{who}从中断处继续：看板上 {done} 个子任务已完成，{open} 个子任务接着做，负责人接着推进目标"),
             )
-            .data(json!({ "phase": "running", "done": done, "open": open, "tasks": restored, "auto": auto })),
+            .data(json!({ "phase": "running", "done": done, "open": open, "subtasks": restored, "auto": auto })),
         );
         self.launch(run.clone(), Phase::Goal { resumed: true });
         Ok(run)
@@ -234,8 +234,8 @@ impl App {
             let Some(key) = asked.data.as_ref().and_then(|d| d["key"].as_str()) else { continue };
             let mut e = ev(EventKind::DecisionWithdrawn, "janus", "服务重启了，没有人再等这个回答，撤回这个请求")
                 .data(json!({ "key": key }));
-            if let Some(task) = asked.task.as_deref().filter(|t| !t.is_empty()) {
-                e = e.task(task).attempt(asked.attempt.unwrap_or_default());
+            if let Some(subtask) = asked.subtask.as_deref().filter(|t| !t.is_empty()) {
+                e = e.subtask(subtask).attempt(asked.attempt.unwrap_or_default());
             }
             self.record(&asked.run_id, e)?;
         }
@@ -244,10 +244,10 @@ impl App {
 
     pub fn recover(&self) -> Result<()> {
         self.db.interrupt_commands()?;
-        for (run_id, task, n) in self.db.orphaned_attempts()? {
+        for (run_id, subtask, n) in self.db.orphaned_attempts()? {
             self.db.update_attempt(
                 &run_id,
-                &task,
+                &subtask,
                 n,
                 AttemptStatus::Interrupted,
                 AttemptUpdate { error: Some("编排器重启"), ended: Some(now_ms()), ..Default::default() },
@@ -306,23 +306,24 @@ impl App {
     }
 }
 
-/// Task `item` of the orchestration the lead got accepted at `accepted_seq` (planned at `planned`),
+/// Subtask `item` of the orchestration the lead got accepted at `accepted_seq` (planned at `planned`),
 /// as run `events` left it, and the session to reload for it: its last one, when an attempt
 /// was still open when Janus stopped.
-fn restored_task(
+fn restored_subtask(
     events: &[Event],
     accepted_seq: i64,
     planned: Option<i64>,
     item: &Value,
-) -> Result<(Task, Option<Reload>)> {
-    let mut def: TaskDef = serde_json::from_value(item.clone())?;
-    def.assignee = item["member"].as_str().unwrap_or("").to_string();
+) -> Result<(Subtask, Option<Reload>)> {
+    let mut def: SubtaskDef = serde_json::from_value(item.clone())?;
     let id = def.id.clone();
     // The lead may have retried it with new instructions or acceptance criteria, and in a
     // chosen session; a verification of reworked work checks it again after it.
     let mut last_reopen_seq = 0i64;
     let mut reopen = None;
-    for e in events.iter().filter(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str())) {
+    for e in
+        events.iter().filter(|e| e.kind() == EventKind::SubtaskReopened && e.subtask.as_deref() == Some(id.as_str()))
+    {
         let d = e.data.clone().unwrap_or_default();
         if let Some(i) = d["instructions"].as_str() {
             def.desc = i.to_string();
@@ -338,9 +339,9 @@ fn restored_task(
         }
         last_reopen_seq = e.seq;
     }
-    let member = def.assignee.clone();
+    let member = def.member.clone();
     let mine = |kind: EventKind| -> Vec<&Event> {
-        events.iter().filter(|e| e.kind() == kind && e.task.as_deref() == Some(id.as_str())).collect()
+        events.iter().filter(|e| e.kind() == kind && e.subtask.as_deref() == Some(id.as_str())).collect()
     };
     // An attempt started since took it.
     if mine(EventKind::AttemptStarted).iter().any(|e| e.seq > last_reopen_seq) {
@@ -352,11 +353,11 @@ fn restored_task(
     // The current retry budget starts at the last user retry.
     let retry_base = events
         .iter()
-        .rposition(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str()))
+        .rposition(|e| e.kind() == EventKind::SubtaskReopened && e.subtask.as_deref() == Some(id.as_str()))
         .map(|j| {
             events[..j]
                 .iter()
-                .filter(|e| e.kind() == EventKind::AttemptLaunchRequested && e.task.as_deref() == Some(id.as_str()))
+                .filter(|e| e.kind() == EventKind::AttemptLaunchRequested && e.subtask.as_deref() == Some(id.as_str()))
                 .count() as i64
         })
         .unwrap_or(0);
@@ -364,15 +365,15 @@ fn restored_task(
     // a finished one (failed or succeeded) starts a fresh session.
     let interrupted_attempt = events
         .iter()
-        .rposition(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(id.as_str()))
+        .rposition(|e| e.kind() == EventKind::AttemptStarted && e.subtask.as_deref() == Some(id.as_str()))
         .is_some_and(|j| {
             !events[j + 1..].iter().any(|e| {
-                e.task.as_deref() == Some(id.as_str())
+                e.subtask.as_deref() == Some(id.as_str())
                     && matches!(
                         e.kind(),
                         EventKind::AttemptFailed
-                            | EventKind::TaskSucceeded
-                            | EventKind::TaskReopened
+                            | EventKind::SubtaskSucceeded
+                            | EventKind::SubtaskReopened
                             | EventKind::AttemptLateResult
                     )
             })
@@ -380,11 +381,11 @@ fn restored_task(
     let succeeded = events
         .iter()
         .rfind(|e| {
-            e.task.as_deref() == Some(id.as_str())
-                && matches!(e.kind(), EventKind::TaskSucceeded | EventKind::TaskReopened)
+            e.subtask.as_deref() == Some(id.as_str())
+                && matches!(e.kind(), EventKind::SubtaskSucceeded | EventKind::SubtaskReopened)
         })
-        .filter(|e| e.kind() == EventKind::TaskSucceeded);
-    // A finished task's conclusion carries its whole result; an unfinished one has the last
+        .filter(|e| e.kind() == EventKind::SubtaskSucceeded);
+    // A finished subtask's conclusion carries its whole result; an unfinished one has the last
     // result it submitted.
     let concluded = succeeded.and_then(|e| e.data.clone());
     let result = concluded
@@ -401,83 +402,82 @@ fn restored_task(
         .last()
         .and_then(|e| e.data.as_ref().and_then(|d| d["session"].as_str().map(str::to_owned)));
     // Everything unfinished restarts from `pending`: the sessions and open requests of a
-    // restart are gone, so a task that was waiting on a person cannot stay waiting.
+    // restart are gone, so a subtask that was waiting on a person cannot stay waiting.
     let status = events
         .iter()
-        .filter(|e| e.task.as_deref() == Some(id.as_str()))
+        .filter(|e| e.subtask.as_deref() == Some(id.as_str()))
         .rev()
-        .find_map(|e| TaskStatus::after(e.kind()))
-        .unwrap_or(TaskStatus::Pending);
-    // What a blocked task waits on: its failed dependency.
-    let blocked = events.iter().rfind(|e| e.task.as_deref() == Some(id.as_str()) && e.kind() == EventKind::TaskBlocked);
+        .find_map(|e| SubtaskStatus::after(e.kind()))
+        .unwrap_or(SubtaskStatus::Pending);
+    // What a blocked subtask waits on: its failed dependency.
+    let blocked =
+        events.iter().rfind(|e| e.subtask.as_deref() == Some(id.as_str()) && e.kind() == EventKind::SubtaskBlocked);
     let blocked_by = blocked.and_then(|e| e.data.as_ref()?["dependency"].as_str()).map(str::to_owned);
     // Only an attempt still open when Janus stopped goes back into its session, held by the person
     // when they had taken it over (or stopped its turn to) and not handed it back nor finished it.
     let held = events
         .iter()
-        .rposition(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(id.as_str()))
-        .is_some_and(|j| held_when_stopped(&events[j + 1..], |e| e.task.as_deref() == Some(id.as_str())));
-    let reload = last_session.filter(|_| status == TaskStatus::Pending && interrupted_attempt).map(|session| Reload {
-        session,
-        broke: BrokeOff::Restart,
-        held,
-    });
+        .rposition(|e| e.kind() == EventKind::AttemptStarted && e.subtask.as_deref() == Some(id.as_str()))
+        .is_some_and(|j| held_when_stopped(&events[j + 1..], |e| e.subtask.as_deref() == Some(id.as_str())));
+    let reload = last_session
+        .filter(|_| status == SubtaskStatus::Pending && interrupted_attempt)
+        .map(|session| Reload { session, broke: BrokeOff::Restart, held });
     // A recorded negative gate is evidence of ordering even in logs written before plannedSeq.
     let planned = planned.unwrap_or_else(|| {
         let mut before = accepted_seq - 1;
-        if let (TaskStatus::Blocked, Some(block), Some(dep)) = (status, blocked, blocked_by.as_deref())
+        if let (SubtaskStatus::Blocked, Some(block), Some(dep)) = (status, blocked, blocked_by.as_deref())
             && block.data.as_ref().is_some_and(|d| d["verdict"].is_string())
-            && let Some(result) = events
-                .iter()
-                .rfind(|e| e.seq < block.seq && e.kind() == EventKind::TaskSucceeded && e.task.as_deref() == Some(dep))
+            && let Some(result) = events.iter().rfind(|e| {
+                e.seq < block.seq && e.kind() == EventKind::SubtaskSucceeded && e.subtask.as_deref() == Some(dep)
+            })
         {
             before = before.min(result.seq - 1);
         }
         before
     });
-    let mut task = Task::new(def, member, planned);
+    let mut subtask = Subtask::new(def, member, planned);
     // Rebuilding the board, not a transition: the event log already decided this state.
-    task.restore(match status {
-        TaskStatus::Succeeded => TaskPhase::Succeeded { seq: succeeded.map(|e| e.seq) },
-        TaskStatus::Failed => TaskPhase::Failed,
-        TaskStatus::Blocked => TaskPhase::Blocked { by: blocked_by.unwrap_or_default() },
-        TaskStatus::SkippedByDecision => TaskPhase::SkippedByDecision {
-            because: mine(EventKind::TaskSkippedByDecision)
+    subtask.restore(match status {
+        SubtaskStatus::Succeeded => SubtaskPhase::Succeeded { seq: succeeded.map(|e| e.seq) },
+        SubtaskStatus::Failed => SubtaskPhase::Failed,
+        SubtaskStatus::Blocked => SubtaskPhase::Blocked { by: blocked_by.unwrap_or_default() },
+        SubtaskStatus::SkippedByDecision => SubtaskPhase::SkippedByDecision {
+            because: mine(EventKind::SubtaskSkippedByDecision)
                 .last()
                 .and_then(|e| e.data.as_ref()?["dependency"].as_str().map(str::to_owned)),
         },
         // Everything unfinished restarts from pending (see above).
-        _ => TaskPhase::Pending,
+        _ => SubtaskPhase::Pending,
     });
-    task.attempts = attempts;
-    task.result = result;
-    task.last_success_seq = succeeded.map(|e| e.seq);
-    task.trace_gaps = trace_gaps;
-    task.reopen = reopen;
-    task.outputs = outputs;
-    task.retry_base = retry_base;
+    subtask.attempts = attempts;
+    subtask.result = result;
+    subtask.last_success_seq = succeeded.map(|e| e.seq);
+    subtask.trace_gaps = trace_gaps;
+    subtask.reopen = reopen;
+    subtask.outputs = outputs;
+    subtask.retry_base = retry_base;
     let since = events
         .iter()
-        .rposition(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str()))
+        .rposition(|e| e.kind() == EventKind::SubtaskReopened && e.subtask.as_deref() == Some(id.as_str()))
         .map(|j| events[j].seq)
         .unwrap_or(0);
-    task.amendments = mine(EventKind::ResultAmended)
+    subtask.amendments = mine(EventKind::ResultAmended)
         .iter()
         .filter(|e| e.seq > since)
         .filter_map(|e| e.data.as_ref().and_then(|d| d["text"].as_str().map(str::to_owned)))
         .collect();
-    Ok((task, reload))
+    Ok((subtask, reload))
 }
 
-/// What the tasks left in the working directory, and what was already reported about it, from run
+/// What the subtasks left in the working directory, and what was already reported about it, from run
 /// `events`.
 fn restore_traces(st: &mut RunState, events: &[Event]) {
     for e in events {
         let Some(d) = e.data.as_ref() else { continue };
         let paths: Vec<String> =
             d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
-        match (e.kind(), e.task.as_deref()) {
-            (EventKind::ToolCall, Some(task)) if !paths.is_empty() => st.traces.record(task, &paths, e.seq),
+        match (e.kind(), e.subtask.as_deref()) {
+            (EventKind::ToolCall, Some(subtask)) if !paths.is_empty() => st.traces.record(subtask, &paths, e.seq),
             (EventKind::ToolCall, None) if e.actor == "lead" && !paths.is_empty() => {
                 st.traces.record_lead(&paths, e.seq);
             }
@@ -488,21 +488,21 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
                 st.traces.record_lead_tool_after_plan(d["tool"].as_str().unwrap_or_default());
             }
             (EventKind::RunDelivered, _) => st.traces.new_round(),
-            (EventKind::TaskConflict, Some(task)) => {
+            (EventKind::SubtaskConflict, Some(subtask)) => {
                 let kind = if d["owned"] == true { Overlap::Owned } else { Overlap::Same };
                 if d["byLead"] == true {
                     for p in &paths {
                         st.traces.first_actor_report(
                             kind,
                             crate::traces::Actor::Lead,
-                            crate::traces::Actor::task(task),
+                            crate::traces::Actor::subtask(subtask),
                             p,
                         );
                     }
                 } else {
                     let other = d["other"].as_str().unwrap_or_default();
                     for p in &paths {
-                        st.traces.first_report(kind, task, other, p);
+                        st.traces.first_report(kind, subtask, other, p);
                     }
                 }
             }
@@ -536,7 +536,7 @@ fn restore_notes(st: &mut RunState, events: &[Event], lang: crate::lang::Lang) {
             };
             let from = Sender::parse(e.actor.as_str()).unwrap_or(Sender::User);
             let msg = Msg { id: id.to_string(), text, from };
-            st.notes.entry(member.to_string()).or_default().push(Note::new(msg, e.task.as_deref().unwrap_or("")));
+            st.notes.entry(member.to_string()).or_default().push(Note::new(msg, e.subtask.as_deref().unwrap_or("")));
         }
     }
 }
@@ -565,7 +565,7 @@ fn text_of(d: &Value) -> String {
 /// turns and hand-backs among `events` (`whose` picks the session's) left it with them. A turn
 /// stopped to finish with the result so far does not.
 /// A question the lead handed the person (`ask_user`): the escalation says it is from the lead.
-/// A collaborator's question that went to the person is escalated by Janus for its task.
+/// A collaborator's question that went to the person is escalated by Janus for its subtask.
 fn is_lead_question(e: &Event) -> bool {
     e.kind() == EventKind::QuestionEscalated && e.data.as_ref().is_some_and(|d| d["from"] == "lead")
 }

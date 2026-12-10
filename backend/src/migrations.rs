@@ -569,6 +569,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Agent 在代码和存储里改叫 agent，和界面上的「Agent」一致：设置对象的种类 connection 改为 agent，数字员工绑定的 connection 改名 agent，Run 快照成员的 connection、connection_name 改名 agent、agent_name",
         steps: &[Step::Custom(steps::agents::connections_become_agents)],
     },
+    Migration {
+        version: 91,
+        name: "子任务在代码和存储里改叫 subtask，和界面上的「子任务」（Subtask）一致，把「任务」留给 Run：attempts、events、outputs、verifications 表的 task 列改名 subtask，子任务的事件 task.* 改为 subtask.*，orchestration.accepted、task.ready 和 run.recovered 里的 tasks 改名 subtasks，run.delivered 里风险、证据、验收记录和其中独立验证的 task 改名 subtask，负责人和协作者调用看板工具时记下的参数（tool.started、tool.completed 的 args）里的 task、tasks 改名 subtask、subtasks，orchestrate 每个子任务的 assignee 改名 member",
+        steps: &[Step::Custom(steps::runs::tasks_become_subtasks)],
+    },
 ];
 
 /// The data version this build reads and writes.

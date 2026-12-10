@@ -110,7 +110,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 <a id="mcp_router"></a>
 ## MCP 路由
 
-每个 Run 有一个 MCP 端点 `janus-tools`（`/mcp/{run}/{token}/lead/tools` 或 `/mcp/{run}/{token}/task/{task}/tools`，令牌和席位的规则与[看板](../interfaces/20261031-board_mcp.md#transport)相同，`orchestrator::mcp_router`），提供这个会话所属成员快照中的全部 MCP 服务器，命令启动的、HTTP 的和 SSE 的都在内。负责人的会话用负责人的快照，子任务的会话用它所派给的成员的快照。做法照 [magpie](https://github.com/yetone/magpie) 的 MCP 路由，设计取舍见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md) 和 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)：
+每个 Run 有一个 MCP 端点 `janus-tools`（`/mcp/{run}/{token}/lead/tools` 或 `/mcp/{run}/{token}/subtask/{subtask}/tools`，令牌和席位的规则与[看板](../interfaces/20261031-board_mcp.md#transport)相同，`orchestrator::mcp_router`），提供这个会话所属成员快照中的全部 MCP 服务器，命令启动的、HTTP 的和 SSE 的都在内。负责人的会话用负责人的快照，子任务的会话用它所派给的成员的快照。做法照 [magpie](https://github.com/yetone/magpie) 的 MCP 路由，设计取舍见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md) 和 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)：
 
 - **只给三个工具**：`tools/list` 固定给 `find_tools`、`call_tool`，代码模式开着、背后有工具时再加 `run_code`，不论背后有多少服务器和工具，对每种 Agent 都一样。服务器自己的工具不列出，Agent 用 `find_tools` 找到，再用 `call_tool` 或 `run_code` 调用。
 - **介绍自己**（`say`）：`initialize` 的 `instructions` 照 magpie 的写法，总长不超过 2000 个字符（Claude Code 保留 4096 个字符的一半）。第一行列出每个服务器和它做什么（`Janus 资源库的 MCP 服务器：exa（网页搜索）、github（…）。`，不超过 250 个字符：先保住名字，放不下的计为「另有 N 个」，剩下的空间分给用途，短的整句、长的平分后在词边界截断）；接着每个服务器一行，写标题（和名字不同时）、用途和工具，工具带说明的第一个分句，放不下时只写工具名，再放不下写「另有 N 个」，空间先给短的行；最后一句说怎样用 `find_tools`、`call_tool`，代码模式开着时加一句 `run_code`。用途优先取资源库的描述，其次取服务器在 `initialize` 里说的：`serverInfo.description`，没有时取它 `instructions` 的第一行（最多 300 个字符），标题取 `serverInfo.title`（最多 80 个字符）。下游 `instructions` 的其余部分不转交。从来没有介绍过自己的服务器，`initialize` 最多等它 5 秒。用语按 Run 的语言。
@@ -139,7 +139,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 - **带代码的 Skill**：目录里有 `code.js` 的 Skill，在它的一行末尾标出「带代码：MCP 路由的 run_code 里用 skills.<名字>(args) 调用」（名字里的 `-` 写成 `_`），见 [MCP 路由](#mcp_router)的 `run_code`。
 - **顺序**：被读过的会话多的在前（见[使用记录](#skill_uses)），一样多的按名字。描述放不下时先保住常用的。
 - **语言**：`janus-skills` 的描述和正文按 Run 的语言写中文或英文（`bundle_members` 生成资源包时传入 Run 的语言；资源库页判断目录分档时用应用当前的语言）。
-- **描述**：`janus-skills` 自己的描述是 Agent 一直看得到的唯一部分，所以第一句写何时读它（「每项任务开始时，先读这份目录，看 Janus 资源库的 N 个 Skill 中有没有适用的……」，英文是「At the start of each task, read this catalog……」），再按顺序列出「名字（描述片段）」。片段依次取 100、50、24 个字符，取能让全部 Skill 都放下的最长一种；名字都放不下时列出放得下的名字和总数。总长不超过 1000 个字节（Codex 拒绝超过 1024 个字节的描述）。
+- **描述**：`janus-skills` 自己的描述是 Agent 一直看得到的唯一部分，所以第一句写何时读它（「每项任务开始时，先读这份目录，看 Janus 资源库的 N 个 Skill 中有没有适用的……」，英文是「At the start of each subtask, read this catalog……」），再按顺序列出「名字（描述片段）」。片段依次取 100、50、24 个字符，取能让全部 Skill 都放下的最长一种；名字都放不下时列出放得下的名字和总数。总长不超过 1000 个字节（Codex 拒绝超过 1024 个字节的描述）。
 - **正文**：先说明怎样用（按任务找描述相符的 Skill，读它的 `SKILL.md` 照着做，没有相符的就不用），并写一次路径规则 `<资源包>/…/janus-skills/.skills/<名字>/SKILL.md`。目录分两档（`listed`）：每个 Skill 一行加起来不超过 16 KB（约 5k token，和两种 Agent 自己的 Skill 列表预算相当）时，正文逐行列出；超过时正文只列名字，描述写进同一目录的 `catalog.txt`（每行「名字、制表符、描述」），正文给出 `grep -i -E` 的用法，让 Agent 用中英文关键词和同义词搜索，再读最相符的一两个。这样资源库再大，读一次目录的开销也大致不变。
 - **不在系统层指路**：Janus 不在系统层写 `janus-skills` 的位置或用法。Agent 按原生方式加载它（Claude Code 作为本地插件，Codex 作为额外的根目录，Pi 经启动参数 `--skill`，见[交付方式](#delivery)），靠它的描述决定何时读。Agent 自己的 Skill 列表有预算（Claude Code 占上下文的 1%，超出时从最少用的开始只留名字；Codex 占 2%，超出时先截短再去掉描述），所以描述把何时读放在最前面。
 
@@ -148,7 +148,7 @@ Skill 路由让 Agent 读取 Janus 目录下资源包里的文件：默认的权
 <a id="skill_uses"></a>
 ## Skill 的使用记录
 
-Agent 读了资源库某个 Skill 的 `SKILL.md`，Janus 记一条 `skill.used`（`actor` 是读它的会话，协作者的带 `task` 和 `attempt`；`data.skill`、`data.item`、`data.revision`），见[事件](../interfaces/20261031-events.md)；会话里在那一组调用中写一行「用了 Skill：pdf」。
+Agent 读了资源库某个 Skill 的 `SKILL.md`，Janus 记一条 `skill.used`（`actor` 是读它的会话，协作者的带 `subtask` 和 `attempt`；`data.skill`、`data.item`、`data.revision`），见[事件](../interfaces/20261031-events.md)；会话里在那一组调用中写一行「用了 Skill：pdf」。
 
 - **怎样认出**：一次工具调用完成时（`status` 为 `completed`），在它的 `rawInput`、`locations` 和标题里找 `…/janus-skills/.skills/<名字>/SKILL.md`（`skills_read`）：Claude Code 的 Read 带路径，Codex 的 shell 命令里有路径。名字要是这个成员快照里的 Skill。读目录、搜 `catalog.txt`、读 Skill 目录里的其他文件都不算。同一轮里读同一个 Skill 只记一次。
 - **怎样计数**：资源库按 Skill 数「读过它的会话」，同一个 Run、同一个成员、同一个子任务和尝试里读几次都算一次，并记下最近一次的时间（`Db::skill_uses`）。资源库列表里每个 Skill 带 `uses`：`sessions` 和 `lastAt`（没读过时为 `null`），应用在展开的详情里显示「被 N 个会话读过 · 最近一次：…」。

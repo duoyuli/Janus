@@ -210,16 +210,16 @@ async fn a_closed_chat_takes_a_message_back_on_record() {
 async fn a_goal_run_takes_back_queued_messages_and_notes() {
     let h =
         harness("retract-goal", &[("lead", false), ("m1", false)], json!({ "T1": ["permission", "ok"], "T2": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
-    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "先别动 README" }));
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先别动 README" }));
     let queued = sent(&events(&h.app, &run), "先别动 README");
     wait_until(&h.app, &run, "queued", |e| {
         e.iter().any(|e| e.kind == "message.routed" && e.data.as_ref().is_some_and(|d| d["id"] == queued.as_str()))
     })
     .await;
-    assert_eq!(offered(&h, &run, "task:T1")["id"], queued.as_str());
-    assert!(matches!(retract(&h, &run, json!({ "task": "T1" }), &queued).await, Ok(ActionReply::Done)));
+    assert_eq!(offered(&h, &run, "subtask:T1")["id"], queued.as_str());
+    assert!(matches!(retract(&h, &run, json!({ "subtask": "T1" }), &queued).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &run, "the retraction", |e| retraction(e, &queued).is_some()).await;
     assert_eq!(retraction(&events(&h.app, &run), &queued).unwrap()["read"], false);
     assert!(!has(&events(&h.app, &run), "decision.withdrawn"), "the approval still waits for the person");
@@ -227,9 +227,9 @@ async fn a_goal_run_takes_back_queued_messages_and_notes() {
     act(
         &h,
         &run,
-        json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "task": "T1", "allow": true, "option": "a1" }),
+        json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "subtask": "T1", "allow": true, "option": "a1" }),
     );
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     assert!(!delivered(&events(&h.app, &run), &queued), "the queued message never went in");
 
     act(&h, &run, json!({ "type": "message", "member": "m1", "text": "下一个子任务注意测试" }));
@@ -238,9 +238,9 @@ async fn a_goal_run_takes_back_queued_messages_and_notes() {
     assert_eq!(retraction(&events(&h.app, &run), &note).expect("on record at once")["read"], false);
     assert!(h.app.run(&run).unwrap().st.lock().unwrap().notes.get("m1").is_none_or(Vec::is_empty));
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
-    let started = |e: &Event| e.kind == "attempt.started" && e.task.as_deref() == Some("T2");
+    let started = |e: &Event| e.kind == "attempt.started" && e.subtask.as_deref() == Some("T2");
     wait_until(&h.app, &run, "T2 started", |e| e.iter().any(started)).await;
     let t2 = events(&h.app, &run).into_iter().find(started).unwrap();
     assert!(!t2.data.as_ref().unwrap()["prompt"].as_str().unwrap().contains("下一个子任务注意测试"));
@@ -257,20 +257,20 @@ async fn a_goal_run_takes_back_queued_messages_and_notes() {
 async fn taking_back_a_steered_message_stops_a_subtask_for_the_person() {
     let h = harness("retract-steered", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go", "ok"] }));
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = h.app.run(&run).unwrap();
     for _ in 0..100 {
-        if r.st.lock().unwrap().steerable.contains(&SessionKey::task("T1")) {
+        if r.st.lock().unwrap().steerable.contains(&SessionKey::subtask("T1")) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "改成读 README" }));
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "改成读 README" }));
     let steered = sent(&events(&h.app, &run), "改成读 README");
     wait_until(&h.app, &run, "steered", |e| delivered(e, &steered)).await;
 
-    assert!(matches!(retract(&h, &run, json!({ "task": "T1" }), &steered).await, Ok(ActionReply::Done)));
+    assert!(matches!(retract(&h, &run, json!({ "subtask": "T1" }), &steered).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &run, "the retraction", |e| retraction(e, &steered).is_some()).await;
     let evs = events(&h.app, &run);
     let taken = retraction(&evs, &steered).unwrap();

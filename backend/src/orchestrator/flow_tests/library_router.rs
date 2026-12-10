@@ -100,8 +100,8 @@ async fn command_servers_are_served_by_the_runs_router() {
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
     let probe = h.app.items().unwrap().into_iter().find(|i| i.name == "probe").unwrap();
 
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     let at = router_url(&h, "T1").await;
     let lead = router_url(&h, "lead").await;
     let calls = h.calls();
@@ -240,15 +240,15 @@ async fn command_servers_are_served_by_the_runs_router() {
 
     // A session that closes leaves the run's server, and what it spawned, to the run.
     let shared_child = text(&tool(&h, &at, "probe__spawn", json!({})).await);
-    let owner = Owner { session: SessionKey::task("T1"), attempt: 1 };
+    let owner = Owner { session: SessionKey::subtask("T1"), attempt: 1 };
     h.app.close_session(&live, &owner, None, "测试关闭会话").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(process_alive(&shared_child), "the run's server keeps going");
 
     // Another run finds from the card the server last gave, starting nothing.
     assert!(h.app.cfg.layout.home().join("cache/mcp-tools").read_dir().unwrap().count() >= 1, "cards are written down");
-    let second = start(&h, json!([task("T2", "m1", json!({}))])).await;
-    wait_until(&h.app, &second, "T2 running", |e| task_event(e, "attempt.started", "T2")).await;
+    let second = start(&h, json!([subtask("T2", "m1", json!({}))])).await;
+    wait_until(&h.app, &second, "T2 running", |e| subtask_event(e, "attempt.started", "T2")).await;
     let other = router_url(&h, "T2").await;
     let b = count();
     assert!(found(&h, &other).await.iter().any(|n| n == "probe__cwd"));
@@ -319,8 +319,8 @@ async fn url_servers_are_reached_by_the_router_with_their_values() {
         h.app.save_mcp(None, &body).await.unwrap();
     }
 
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     let at = router_url(&h, "T1").await;
     let calls = h.calls();
     assert!(!calls.contains("Bearer") && !calls.contains(&server.base), "the agent gets no URL server: {calls}");
@@ -365,8 +365,8 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     let at = router_url(&h, "T1").await;
     let init = call(&h, &at, "initialize", json!({})).await.unwrap();
     assert!(init["instructions"].as_str().unwrap().contains("run_code"), "{init}");
@@ -413,8 +413,8 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     // The skill is the library's, with its code, for every digital employee from the next run.
     let saved = h.app.items().unwrap().into_iter().find(|i| i.name == "echo-twice").unwrap();
     assert!(h.app.skill_code(&saved).unwrap().contains("export default async (args)"));
-    let second = start(&h, json!([task("T2", "m1", json!({}))])).await;
-    wait_until(&h.app, &second, "T2 running", |e| task_event(e, "attempt.started", "T2")).await;
+    let second = start(&h, json!([subtask("T2", "m1", json!({}))])).await;
+    wait_until(&h.app, &second, "T2 running", |e| subtask_event(e, "attempt.started", "T2")).await;
     let other = router_url(&h, "T2").await;
     let tools = call(&h, &other, "tools/list", json!({})).await.unwrap();
     assert!(tools["tools"][2]["description"].as_str().unwrap().contains("skills.echo_twice"), "{tools}");
@@ -539,7 +539,7 @@ async fn a_server_deleted_from_the_library_is_gone_from_running_runs() {
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
     let probe = h.app.items().unwrap().into_iter().find(|i| i.name == "probe").unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let lead = router_url(&h, "lead").await;
     assert!(found(&h, &lead).await.iter().any(|t| t.starts_with("probe__")));
     assert_eq!(text(&tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await), "hi");
@@ -631,10 +631,10 @@ async fn a_session_shows_the_resources_it_was_given() {
         .create_skill(&json!({ "name": "notes", "description": "把会议记录整理成决定和待办。在用户要整理会议记录时使用", "content": "写下来。" }))
         .await
         .unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let lead = router_url(&h, "lead").await;
     assert_eq!(text(&tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await), "hi");
-    wait_until(&h.app, &run, "T1 read notes", |e| task_event(e, "skill.used", "T1")).await;
+    wait_until(&h.app, &run, "T1 read notes", |e| subtask_event(e, "skill.used", "T1")).await;
 
     let base = format!("http://{}", h.app.cfg.addr);
     let url = |key: &str| format!("{base}/api/runs/{run}/resources?key={key}&lang=zh");
@@ -657,10 +657,10 @@ async fn a_session_shows_the_resources_it_was_given() {
     assert_eq!(lead["mcp"]["footer"], Value::Null, "the fake agent offers no /mcp of its own");
     assert_eq!(lead["manage"], "在设置 › 资源库里管理");
 
-    let task: Value = serde_json::from_str(&read("task:T1").await).unwrap();
-    assert_eq!(task["mcp"]["rows"][0]["calls"], "本会话还没调用过", "the lead's call is not the task's");
-    let skill = &task["skills"]["rows"][0];
-    assert_eq!((skill["name"].as_str(), skill["used"].as_str()), (Some("notes"), Some("本会话用过 1 次")), "{task}");
+    let subtask: Value = serde_json::from_str(&read("subtask:T1").await).unwrap();
+    assert_eq!(subtask["mcp"]["rows"][0]["calls"], "本会话还没调用过", "the lead's call is not the subtask's");
+    let skill = &subtask["skills"]["rows"][0];
+    assert_eq!((skill["name"].as_str(), skill["used"].as_str()), (Some("notes"), Some("本会话用过 1 次")), "{subtask}");
     assert_eq!((skill["item"].as_str(), skill["origin"].as_str()), (Some(notes.id.as_str()), Some("在 Janus 中新建")));
     assert_eq!(lead["skills"]["rows"][0]["used"], "本会话还没用过");
 
@@ -668,7 +668,7 @@ async fn a_session_shows_the_resources_it_was_given() {
     // not have is not there.
     let plain = reqwest::Client::builder().no_proxy().build().unwrap();
     assert_eq!(plain.get(url("member:lead")).send().await.unwrap().status(), reqwest::StatusCode::UNAUTHORIZED);
-    assert_eq!(mac.get(url("task:NOPE")).send().await.unwrap().status(), reqwest::StatusCode::NOT_FOUND);
+    assert_eq!(mac.get(url("subtask:NOPE")).send().await.unwrap().status(), reqwest::StatusCode::NOT_FOUND);
 
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;

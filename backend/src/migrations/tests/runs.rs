@@ -335,6 +335,7 @@ fn artifacts_of_attempts_become_outputs() {
     assert_eq!(tables, 0);
 
     // Again: nothing left to rename or move.
+    before_subtasks(&conn);
     conn.pragma_update(None, "user_version", 76).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
@@ -354,7 +355,9 @@ fn artifacts_of_attempts_become_outputs() {
             (87, 0),
             (88, 0),
             (89, 0),
-            (90, 0)
+            (90, 0),
+            // Set back to version 76, the columns are named as they were then (`task`).
+            (91, 4)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -374,7 +377,7 @@ fn board_blockers_become_notes() {
     for (seq, kind) in [(1, "blocker"), (2, "progress"), (3, "note")] {
         let data = json!({ "kind": kind, "text": "缺少测试账号" }).to_string();
         conn.execute(
-            "INSERT INTO events (run_id, seq, ts, type, actor, task, text, data) VALUES ('r', ?1, 0, 'board.posted', 'm1', 'T1', 't', ?2)",
+            "INSERT INTO events (run_id, seq, ts, type, actor, subtask, text, data) VALUES ('r', ?1, 0, 'board.posted', 'm1', 'T1', 't', ?2)",
             params![seq, data],
         )
         .unwrap();
@@ -418,7 +421,7 @@ fn delivery_evidence_names_its_task_apart() {
     let conn = Connection::open(&path).unwrap();
     let data: String = conn.query_row("SELECT data FROM events WHERE seq = 1", [], |r| r.get(0)).unwrap();
     let e = serde_json::from_str::<serde_json::Value>(&data).unwrap()["evidence"].clone();
-    assert_eq!(e[0], json!({ "task": "T1", "text": "cargo test 通过：12 个", "seq": 3 }));
+    assert_eq!(e[0], json!({ "subtask": "T1", "text": "cargo test 通过：12 个", "seq": 3 }));
     assert_eq!(e[1], json!({ "text": "整体：没有子任务", "seq": 4 }));
 }
 
@@ -453,7 +456,7 @@ fn verifications_from_before_get_their_verdict() {
     ];
     for (seq, kind, task, data) in events {
         conn.execute(
-            "INSERT INTO events (run_id, seq, ts, type, actor, task, text, data) VALUES ('r', ?1, 0, ?2, 'janus', ?3, 't', ?4)",
+            "INSERT INTO events (run_id, seq, ts, type, actor, subtask, text, data) VALUES ('r', ?1, 0, ?2, 'janus', ?3, 't', ?4)",
             params![seq, kind, task, data.to_string()],
         )
         .unwrap();
@@ -571,7 +574,7 @@ fn dreams_become_consolidations() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0), (89, 0), (90, 0)]
+        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }
@@ -680,7 +683,7 @@ fn agents_of_a_run_become_members() {
     assert_eq!(event(1), ("member.status".into(), Some("m1".into()), json!({ "phase": "thinking" })));
     assert_eq!(
         event(2).2,
-        json!({ "tasks": [{ "id": "T1", "member": "m1" }, { "id": "T2", "member": "m2" }, { "id": "T3" }] })
+        json!({ "subtasks": [{ "id": "T1", "member": "m1" }, { "id": "T2", "member": "m2" }, { "id": "T3" }] })
     );
     assert_eq!(event(3).2, json!({ "member": "m1" }));
     assert_eq!(event(4).2, json!({ "key": "k1", "member": "m1", "title": "rm" }));
@@ -688,4 +691,102 @@ fn agents_of_a_run_become_members() {
     assert_eq!(event(6).2, json!({ "from": "T1", "fromMember": "m1" }));
     assert_eq!(event(7).2, events[6].1, "already a member");
     assert_eq!(event(8).2, events[7].1, "a chat's Agent is not a member");
+}
+
+/// Version 91: a subtask is `subtask` where it was `task`: the columns of the subtask of an attempt,
+/// an event, an output and a verification, the subtask events, the subtasks an orchestration
+/// accepted, a subtask made ready and a resumed run restored, the subtask of a delivery's risks,
+/// evidence, acceptance records and their verifications, and the board tools' arguments as their
+/// calls recorded them. A key already renamed, another tool's `task` and a chat's stay.
+#[test]
+fn tasks_become_subtasks() {
+    let path = temp_path("subtasks");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 90);
+    conn.execute_batch(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0);
+         INSERT INTO attempts (run_id, task, n, member, runtime, workdir, status, started_at)
+           VALUES ('r', 'T1', 1, 'm1', 'claude', '/w', 'succeeded', 0);
+         INSERT INTO outputs (run_id, task, attempt, name, kind, path, sha256, bytes, created_at)
+           VALUES ('r', 'T1', 1, 'reply', 'reply', '/o', '', 0, 0);
+         INSERT INTO verifications (run_id, task, attempt, attempt_id, status, details, created_at)
+           VALUES ('r', 'T1', 1, 'a1', 'passed', '{}', 0);",
+    )
+    .unwrap();
+    let orchestrate = json!({ "tool": "janus.orchestrate", "args": { "tasks": [{ "id": "T1", "assignee": "m1" }] } });
+    let events = [
+        ("orchestration.accepted", Some("T1"), json!({ "tasks": [{ "id": "T1", "member": "m1" }], "total": 1 })),
+        ("task.ready", Some("T1"), json!({ "tasks": ["T1"] })),
+        ("task.succeeded", Some("T1"), json!({ "verdict": "approved" })),
+        ("run.recovered", None, json!({ "phase": "running", "tasks": [{ "id": "T1", "status": "succeeded" }] })),
+        (
+            "run.delivered",
+            None,
+            json!({
+                "risks": [{ "task": "T1", "text": "r" }, { "text": "整体" }],
+                "evidence": [{ "task": "T1", "text": "e", "seq": 3 }],
+                "acceptance": [{ "task": "T1", "verifications": [{ "task": "V1", "passed": true }] }],
+            }),
+        ),
+        ("tool.started", None, orchestrate.clone()),
+        ("tool.completed", None, json!({ "tool": "janus.reply", "args": { "task": "T1", "text": "好" } })),
+        ("tool.completed", None, json!({ "tool": "janus.cancel", "args": { "tasks": ["T1"] } })),
+        ("tool.completed", Some("T1"), json!({ "tool": "janus.board", "args": { "task": "T2" } })),
+        ("tool.completed", Some("T1"), json!({ "tool": "Task", "args": { "task": "外部工具" } })),
+        ("tool.completed", None, json!({ "tool": "janus.amend", "args": { "subtask": "T1", "task": "x" } })),
+        ("run.created", None, json!({ "kind": "chat", "task": "对话" })),
+    ];
+    for (seq, (kind, subtask, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, task, text, data) VALUES ('r', ?1, 0, ?2, 'lead', ?3, '', ?4)",
+            params![seq as i64 + 1, kind, subtask, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for table in ["attempts", "outputs", "verifications"] {
+        let subtask: String =
+            conn.query_row(&format!("SELECT subtask FROM {table} WHERE run_id = 'r'"), [], |r| r.get(0)).unwrap();
+        assert_eq!(subtask, "T1", "{table}");
+    }
+    let event = |seq: i64| -> (String, Option<String>, serde_json::Value) {
+        let (kind, subtask, d): (String, Option<String>, String) = conn
+            .query_row("SELECT type, subtask, data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        (kind, subtask, serde_json::from_str(&d).unwrap())
+    };
+    assert_eq!(
+        event(1),
+        (
+            "orchestration.accepted".into(),
+            Some("T1".into()),
+            json!({ "subtasks": [{ "id": "T1", "member": "m1" }], "total": 1 })
+        )
+    );
+    assert_eq!(event(2), ("subtask.ready".into(), Some("T1".into()), json!({ "subtasks": ["T1"] })));
+    assert_eq!(event(3), ("subtask.succeeded".into(), Some("T1".into()), json!({ "verdict": "approved" })));
+    assert_eq!(event(4).2, json!({ "phase": "running", "subtasks": [{ "id": "T1", "status": "succeeded" }] }));
+    assert_eq!(
+        event(5).2,
+        json!({
+            "risks": [{ "subtask": "T1", "text": "r" }, { "text": "整体" }],
+            "evidence": [{ "subtask": "T1", "text": "e", "seq": 3 }],
+            "acceptance": [{ "subtask": "T1", "verifications": [{ "subtask": "V1", "passed": true }] }],
+        })
+    );
+    assert_eq!(
+        event(6).2,
+        json!({ "tool": "janus.orchestrate", "args": { "subtasks": [{ "id": "T1", "member": "m1" }] } })
+    );
+    assert_eq!(event(7).2, json!({ "tool": "janus.reply", "args": { "subtask": "T1", "text": "好" } }));
+    assert_eq!(event(8).2, json!({ "tool": "janus.cancel", "args": { "subtasks": ["T1"] } }));
+    assert_eq!(event(9).2, json!({ "tool": "janus.board", "args": { "subtask": "T2" } }));
+    assert_eq!(event(10).2, events[9].2, "another tool's arguments are its own");
+    assert_eq!(event(11).2, events[10].2, "already a subtask");
+    assert_eq!(event(12).2, events[11].2, "not about a subtask");
 }

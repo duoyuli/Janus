@@ -32,11 +32,11 @@ impl App {
         run: &Run,
         from: Sender,
         to: &str,
-        task: &str,
+        subtask: &str,
         text: &str,
         images: &[Value],
     ) -> Msg {
-        let (id, e) = message_event(from.as_str(), to, task, text, images);
+        let (id, e) = message_event(from.as_str(), to, subtask, text, images);
         self.emit(run, e);
         Msg { id, text: text.to_string(), from }
     }
@@ -50,12 +50,12 @@ impl App {
         &self,
         run: &Run,
         to: &str,
-        task: &str,
+        subtask: &str,
         text: &str,
         images: &[Value],
         taken: (&str, &str),
     ) -> Msg {
-        let (id, mut e) = message_event("user", to, task, text, images);
+        let (id, mut e) = message_event("user", to, subtask, text, images);
         if let Some(d) = e.data.as_mut() {
             d["replaces"] = json!(taken.0);
         }
@@ -64,8 +64,8 @@ impl App {
     }
 
     /// How a sent message went in.
-    pub(super) fn route_message(&self, run: &Run, member: &str, task: &str, n: i64, id: &str, delivery: Delivery) {
-        self.emit(run, routed_event(member, task, n, id, delivery));
+    pub(super) fn route_message(&self, run: &Run, member: &str, subtask: &str, n: i64, id: &str, delivery: Delivery) {
+        self.emit(run, routed_event(member, subtask, n, id, delivery));
     }
 
     /// The next turn's worth of what waited for the turn to end, in the order it was sent: a
@@ -119,7 +119,7 @@ impl App {
         goal.text
     }
 
-    /// The person ends the task with the result so far while no turn is running (it holds the
+    /// The person ends the subtask with the result so far while no turn is running (it holds the
     /// session, or the agent waits on a question): on record like ending a running turn, so the
     /// audit log and the lead's board show it.
     pub(super) fn record_finish(&self, run: &Run, ctx: &Ctx<'_>) {
@@ -144,19 +144,19 @@ impl App {
         ctx: &Ctx<'_>,
         resume: &str,
     ) -> Result<Option<String>> {
-        let (member, task, n) = (ctx.member, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         self.emit(run, status_ev(member, MemberPhase::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
         loop {
             match ctl.rx.recv().await {
                 None => return Err(Cancelled.into()),
                 // The person's word (a new goal too) is the next prompt.
                 Some(Steer::Message(m) | Steer::Goal(m)) => {
-                    self.route_message(run, member, task, n, &m.id, Delivery::Prompt);
+                    self.route_message(run, member, subtask, n, &m.id, Delivery::Prompt);
                     return Ok(Some(m.text));
                 }
                 // The lead's word while the person holds the session waits for the release.
                 Some(Steer::Redirect(m)) => {
-                    self.route_message(run, member, task, n, &m.id, Delivery::Queued);
+                    self.route_message(run, member, subtask, n, &m.id, Delivery::Queued);
                     ctl.queued.push(m);
                 }
                 Some(Steer::Release) => {
@@ -166,7 +166,7 @@ impl App {
                         return Ok(Some(self.take_goal(run, ctx, g)));
                     }
                     let name = run.member_name(member);
-                    let text = if ctx.task.is_some() {
+                    let text = if ctx.subtask.is_some() {
                         format!("交还托管：{name} 继续自主完成子任务")
                     } else {
                         "交还托管：负责人继续推进目标".to_string()
@@ -204,8 +204,8 @@ impl App {
             let mut st = run.st.lock().unwrap();
             // A session closing to free its seat (`park`) is between turns: nothing to stop, and
             // it may close before it reads the command.
-            let closing = st.lead.parking() && to.task.is_empty() && to.member == "lead";
-            match st.session_for(&to.member, &to.task).filter(|_| !closing) {
+            let closing = st.lead.parking() && to.subtask.is_empty() && to.member == "lead";
+            match st.session_for(&to.member, &to.subtask).filter(|_| !closing) {
                 Some(tx) => {
                     tx.send(Steer::Retract(id.to_string())).map_err(|_| anyhow!("这个会话已经结束"))?;
                     None
@@ -222,7 +222,7 @@ impl App {
             }
         };
         if let Some(unread) = left {
-            self.retracted(run, &recipient, &to.task, 0, Taken { id, read: !unread, stopped: false });
+            self.retracted(run, &recipient, &to.subtask, 0, Taken { id, read: !unread, stopped: false });
         }
         if first {
             self.db.set_run_goal(&run.id, "")?;
@@ -241,7 +241,7 @@ impl App {
         }
         let (m, first) = self.check_retract(run_id, id, to)?;
         let read = m.delivered_seq.is_some() || m.delivery.reached_turn();
-        self.record(run_id, retracted_event(&m.to, &m.to, &to.task, 0, Taken { id, read, stopped: false }))?;
+        self.record(run_id, retracted_event(&m.to, &m.to, &to.subtask, 0, Taken { id, read, stopped: false }))?;
         if first {
             self.db.set_run_goal(run_id, "")?;
         }
@@ -251,9 +251,9 @@ impl App {
     /// The message `id` the person takes back from a session, when the rule lets them
     /// (`aside::retractable`), and whether it is the first thing they said in a run titled by it.
     fn check_retract(&self, run_id: &str, id: &str, to: &SessionTarget) -> Result<(MsgView, bool)> {
-        let (task, member) = to.conversation();
+        let (subtask, member) = to.conversation();
         let found = self.with_fold(run_id, None, |f| {
-            let m = crate::run_view::retractable(&f.state, task, member).filter(|m| m.id == id).cloned();
+            let m = crate::run_view::retractable(&f.state, subtask, member).filter(|m| m.id == id).cloned();
             // What titles a chat is the first message the person did not take back.
             let first = m.as_ref().is_some_and(|m| {
                 f.state.msgs.iter().all(|x| x.by != "user" || x.seq >= m.seq || x.retracted.is_some())
@@ -269,9 +269,9 @@ impl App {
     /// still the newest they wrote there: its id and text, for their next message
     /// (`post_retold`).
     pub(super) fn read_and_taken_back(&self, run_id: &str, to: &SessionTarget) -> Result<Option<(String, String)>> {
-        let (task, member) = to.conversation();
+        let (subtask, member) = to.conversation();
         let taken = self.with_fold(run_id, None, |f| {
-            crate::run_view::last_from_person(&f.state, task, member)
+            crate::run_view::last_from_person(&f.state, subtask, member)
                 .filter(|m| m.retracted == Some(Retraction::Read))
                 .map(|m| (m.id.clone(), m.text.clone()))
         })?;
@@ -283,7 +283,7 @@ impl App {
     pub(super) fn unqueue(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>, id: &str) -> bool {
         let Some(i) = c.queued.iter().position(|m| m.id == id) else { return false };
         c.queued.remove(i);
-        self.retracted(run, ctx.member, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), Taken::unread(id));
+        self.retracted(run, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), Taken::unread(id));
         true
     }
 
@@ -292,19 +292,19 @@ impl App {
     pub(super) fn retract_between_turns(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>, id: &str) {
         if !self.unqueue(run, c, ctx, id) {
             let taken = Taken { id, read: true, stopped: false };
-            self.retracted(run, ctx.member, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), taken);
+            self.retracted(run, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), taken);
         }
     }
 
-    /// On record: the person took back a message to `agent` in its session (`task`, attempt `n`).
-    pub(super) fn retracted(&self, run: &Run, member: &str, task: &str, n: i64, taken: Taken<'_>) {
+    /// On record: the person took back a message to `agent` in its session (`subtask`, attempt `n`).
+    pub(super) fn retracted(&self, run: &Run, member: &str, subtask: &str, n: i64, taken: Taken<'_>) {
         let name = run.member_name(member);
-        self.emit(run, retracted_event(member, name, task, n, taken));
+        self.emit(run, retracted_event(member, name, subtask, n, taken));
     }
 
-    /// Take the notes for an agent's session working on `task`; notes about its other tasks stay.
-    pub(super) fn take_notes(&self, run: &Run, member: &str, task: Option<&str>) -> String {
-        let notes = self.take_notes_where(run, member, |n| n.goes_with(task));
+    /// Take the notes for an agent's session working on `subtask`; notes about its other subtasks stay.
+    pub(super) fn take_notes(&self, run: &Run, member: &str, subtask: Option<&str>) -> String {
+        let notes = self.take_notes_where(run, member, |n| n.goes_with(subtask));
         notes_text(&notes, run.lang)
     }
 
@@ -374,13 +374,13 @@ impl Batch {
     }
 }
 
-/// `message.routed`: message `id` to `agent`'s session (`task`, attempt `n`) went in as `delivery`.
-pub(super) fn routed_event(member: &str, task: &str, n: i64, id: &str, delivery: Delivery) -> Ev {
+/// `message.routed`: message `id` to `agent`'s session (`subtask`, attempt `n`) went in as `delivery`.
+pub(super) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delivery: Delivery) -> Ev {
     let mut e = ev(EventKind::MessageRouted, "janus", delivery.label())
         .to(member)
         .data(json!({ "id": id, "delivery": delivery.as_str() }));
-    if !task.is_empty() {
-        e = e.task(task);
+    if !subtask.is_empty() {
+        e = e.subtask(subtask);
         if n > 0 {
             e = e.attempt(n);
         }
@@ -389,7 +389,7 @@ pub(super) fn routed_event(member: &str, task: &str, n: i64, id: &str, delivery:
 }
 
 /// `user.message` for a message as it is sent, and its id.
-fn message_event(actor: &str, to: &str, task: &str, text: &str, images: &[Value]) -> (String, Ev) {
+fn message_event(actor: &str, to: &str, subtask: &str, text: &str, images: &[Value]) -> (String, Ev) {
     let id = crate::util::new_id("m");
     let mut data = json!({ "id": id, "text": text, "delivery": Delivery::Pending });
     if !images.is_empty() {
@@ -401,8 +401,8 @@ fn message_event(actor: &str, to: &str, task: &str, text: &str, images: &[Value]
         format!("{}（附 {} 张图片）", clip(text.lines().next().unwrap_or(""), 60), images.len())
     };
     let mut e = ev(EventKind::UserMessage, actor, label).to(to).data(data);
-    if !task.is_empty() {
-        e = e.task(task);
+    if !subtask.is_empty() {
+        e = e.subtask(subtask);
     }
     (id, e)
 }
@@ -422,7 +422,7 @@ impl<'a> Taken<'a> {
 }
 
 /// `message.retracted`: the person took back a message to `agent` (called `name`).
-fn retracted_event(member: &str, name: &str, task: &str, n: i64, taken: Taken<'_>) -> Ev {
+fn retracted_event(member: &str, name: &str, subtask: &str, n: i64, taken: Taken<'_>) -> Ev {
     let Taken { id, read, stopped } = taken;
     let text = match (read, stopped) {
         (false, _) => format!("撤回了还没送到 {name} 的消息"),
@@ -432,8 +432,8 @@ fn retracted_event(member: &str, name: &str, task: &str, n: i64, taken: Taken<'_
     let mut e = ev(EventKind::MessageRetracted, "user", text)
         .to(member)
         .data(json!({ "id": id, "read": read, "stopped": stopped }));
-    if !task.is_empty() {
-        e = e.task(task);
+    if !subtask.is_empty() {
+        e = e.subtask(subtask);
         if n > 0 {
             e = e.attempt(n);
         }

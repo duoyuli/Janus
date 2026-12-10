@@ -3,7 +3,7 @@
 import os
 
 from app import drawn
-from lib import task, wait
+from lib import subtask, wait
 from scenarios import scenario
 
 
@@ -37,7 +37,7 @@ def memory(ctx, c):
     c("recall" in names and "remember" in names and "forget" not in names, f"负责人能读写团队记忆，不能删（{names}）")
     text, err = lead.call("remember", {"kind": "howto", "title": "怎么跑测试", "hook": "先装依赖再跑测试", "body": "运行 just setup，再运行 just test。"})
     c(not err, f"负责人记下一条笔记（{text[:30]}）")
-    r.orchestrate(task("T1", t.member("m1")))
+    r.orchestrate(subtask("T1", t.member("m1")))
     t1 = t.fake.board(r.id, "T1")
     text, err = t1.call("remember", {"kind": "pitfall", "title": "端口被占用", "hook": "别用 7878", "body": "测试一律用空闲端口。"})
     c(not err, f"协作者记下一条笔记（{text[:30]}）")
@@ -82,7 +82,7 @@ def memory(ctx, c):
     text, _ = lead.call("recall", {"query": "空闲 端口"})
     c("端口被占用" in text and "怎么跑测试" not in text, "按词搜到对的笔记")
     handed = r.has("memory.recalled")
-    c(any(e.get("task") == "T1" and e["data"]["ids"] == [howto["id"]] for e in handed)
+    c(any(e.get("subtask") == "T1" and e["data"]["ids"] == [howto["id"]] for e in handed)
       and any(e["data"]["ids"] == [pitfall["id"]] for e in handed), "交给会话的笔记记在任务的事件里")
     usage = by_id(zh()["memories"], pitfall["id"])["usage"]
     c(usage.startswith("被检索 "), f"笔记写着被检索过几次（{usage}）")
@@ -100,7 +100,7 @@ def memory(ctx, c):
         c(err and "没有这个工具" in text, f"{who}不能删笔记")
     c(len(notes()) == 2, "笔记都还在")
 
-    layer = next((e["data"]["prompt"] for e in r.events() if e["type"] == "session.prompt" and e.get("task") == "T1"
+    layer = next((e["data"]["prompt"] for e in r.events() if e["type"] == "session.prompt" and e.get("subtask") == "T1"
                   and (e.get("data") or {}).get("channel") == "system"), "")
     c("团队记忆：" in layer and "janus.recall" not in layer and howto["id"] not in layer,
       "协作者的会话知道有团队记忆，说明里不列工具，笔记本身不在里面")
@@ -114,7 +114,7 @@ def memory(ctx, c):
     # in its instructions.
     r2 = t.run("加一个命令")
     lead2 = r2.lead()
-    first = next((e["data"]["prompt"] for e in r2.events() if e["type"] == "session.prompt" and not e.get("task")
+    first = next((e["data"]["prompt"] for e in r2.events() if e["type"] == "session.prompt" and not e.get("subtask")
                   and (e.get("data") or {}).get("channel") == "system"), "")
     c("有 2 条" in first and howto["id"] not in first and "端口被占用" not in first, "之后任务的负责人只知道有几条笔记，笔记不在说明里")
     text, _ = lead2.call("recall", {"query": "测试的端口被占用"})

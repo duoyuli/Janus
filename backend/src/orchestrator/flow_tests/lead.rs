@@ -51,7 +51,7 @@ async fn goal_mode_orchestrates_through_the_board() {
 
     // The board's MCP surface, and its token.
     let secret = h.app.run(&run).unwrap().st.lock().unwrap().mcp_token.clone();
-    let (lead, t1) = (SessionKey::Lead, SessionKey::Task("T1".into()));
+    let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
     let token = session_token(&secret, &lead);
     let member_token = session_token(&secret, &t1);
     let tools = h
@@ -86,13 +86,13 @@ async fn goal_mode_orchestrates_through_the_board() {
         member["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
     let artifacts = ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"];
     assert_eq!(names, [&["board_post", "board", "submit", "ask", "recall", "remember"][..], &artifacts].concat());
-    // Posting progress is a collaborator's: the lead has no task to post for.
+    // Posting progress is a collaborator's: the lead has no subtask to post for.
     let (text, err) = tool(&h.app, &run, "lead", "board_post", json!({ "text": "x" })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");
     assert!(
         h.app.mcp(&run, "wrong", &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await.is_err()
     );
-    // A collaborator's URL renamed to the lead, or to another task, is refused.
+    // A collaborator's URL renamed to the lead, or to another subtask, is refused.
     assert!(
         h.app
             .mcp(&run, &member_token, &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
@@ -104,7 +104,7 @@ async fn goal_mode_orchestrates_through_the_board() {
             .mcp(
                 &run,
                 &member_token,
-                &SessionKey::Task("T2".into()),
+                &SessionKey::Subtask("T2".into()),
                 json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })
             )
             .await
@@ -127,18 +127,18 @@ async fn goal_mode_orchestrates_through_the_board() {
         &run,
         "lead",
         "orchestrate",
-        json!({ "tasks": [
-        { "id": "T1", "title": "写笔记", "instructions": "写", "assignee": "nobody" },
-        { "id": "T2", "title": "定名", "instructions": "定", "assignee": "m2", "deps": ["T9"] },
-        { "id": "T3", "title": "查", "instructions": "查", "assignee": "m1" }] }),
+        json!({ "subtasks": [
+        { "id": "T1", "title": "写笔记", "instructions": "写", "member": "nobody" },
+        { "id": "T2", "title": "定名", "instructions": "定", "member": "m2", "deps": ["T9"] },
+        { "id": "T3", "title": "查", "instructions": "查", "member": "m1" }] }),
     )
     .await;
     assert!(err && text.contains("nobody") && text.contains("T9") && text.contains("子任务 T3：缺少 accept"), "{text}");
-    assert!(h.app.run(&run).unwrap().st.lock().unwrap().tasks.is_empty());
+    assert!(h.app.run(&run).unwrap().st.lock().unwrap().subtasks.is_empty());
 
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [
-        { "id": "T1", "title": "写笔记", "instructions": "在 notes.md 写笔记", "assignee": "m1", "accept": ["notes.md 里有笔记"] },
-        { "id": "T2", "title": "定名", "instructions": "给笔记定个名字", "assignee": "m2", "deps": ["T1"], "accept": ["给出一个名字"] }] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [
+        { "id": "T1", "title": "写笔记", "instructions": "在 notes.md 写笔记", "member": "m1", "accept": ["notes.md 里有笔记"] },
+        { "id": "T2", "title": "定名", "instructions": "给笔记定个名字", "member": "m2", "deps": ["T1"], "accept": ["给出一个名字"] }] })).await;
     assert!(!err, "{text}");
     let evs = events(&h.app, &run);
     assert!(evs.iter().any(|e| {
@@ -153,7 +153,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         &run,
         "lead",
         "orchestrate",
-        json!({ "tasks": [{ "id": "T1", "title": "x", "instructions": "x", "assignee": "m1" }] }),
+        json!({ "subtasks": [{ "id": "T1", "title": "x", "instructions": "x", "member": "m1" }] }),
     )
     .await;
     assert!(err && text.contains("重复"), "ids stay unique across orchestrations: {text}");
@@ -165,15 +165,15 @@ async fn goal_mode_orchestrates_through_the_board() {
     let evs = events(&h.app, &run);
     assert!(evs.iter().any(|e| {
         e.kind.as_str() == "tool.started"
-            && e.task.as_deref() == Some("T1")
+            && e.subtask.as_deref() == Some("T1")
             && e.data.as_ref().is_some_and(|d| d["tool"] == "janus.board_post")
     }));
     assert!(evs.iter().any(|e| {
         e.kind.as_str() == "tool.completed"
-            && e.task.as_deref() == Some("T1")
+            && e.subtask.as_deref() == Some("T1")
             && e.data.as_ref().is_some_and(|d| d["tool"] == "janus.board_post" && d["status"] == "completed")
     }));
-    let (_, err) = tool(&h.app, &run, "T1", "orchestrate", json!({ "tasks": [] })).await;
+    let (_, err) = tool(&h.app, &run, "T1", "orchestrate", json!({ "subtasks": [] })).await;
     assert!(err, "collaborators cannot orchestrate");
 
     // The lead reads the board until the question arrives, answers it, and reads on.
@@ -184,7 +184,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         board.push_str(&text);
         board.push('\n');
         if !answered && board.contains("[提问] T2") {
-            let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T2", "text": "alpha" })).await;
+            let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T2", "text": "alpha" })).await;
             assert!(!err && text.contains("已回答"), "{text}");
             answered = true;
         }
@@ -233,7 +233,7 @@ async fn questions_left_by_the_lead_go_to_the_person() {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [{ "id": "T1", "title": "定名", "instructions": "定个名字", "assignee": "m1", "accept": ["给出一个名字"] }] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "定名", "instructions": "定个名字", "member": "m1", "accept": ["给出一个名字"] }] })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "question", |e| has(e, "question.asked")).await;
     assert!(!has(&events(&h.app, &run), "question.escalated"), "the lead answers while it is there");
@@ -243,7 +243,7 @@ async fn questions_left_by_the_lead_go_to_the_person() {
     let evs = events(&h.app, &run);
     assert!(!has(&evs, "run.delivered"), "the run waits for the answer");
     let key = evs.iter().find(|e| e.kind.as_str() == "question.asked").unwrap().data.as_ref().unwrap()["key"].clone();
-    act(&h, &run, json!({ "type": "answer", "key": key, "task": "T1", "answer": "beta" }));
+    act(&h, &run, json!({ "type": "answer", "key": key, "subtask": "T1", "answer": "beta" }));
     wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     assert_eq!(evs.iter().filter(|e| e.kind.as_str() == "question.escalated").count(), 1);
@@ -254,9 +254,9 @@ async fn questions_left_by_the_lead_go_to_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Goal mode survives a restart: the board's tasks come back as they were, and the lead's own
+/// Goal mode survives a restart: the board's subtasks come back as they were, and the lead's own
 /// session is loaded again, so it keeps everything it did. It is not given the goal again; it is
-/// told where the board stands now (a task it had sent back and that was at work when Janus
+/// told where the board stands now (a subtask it had sent back and that was at work when Janus
 /// stopped) and gets the message the person left meanwhile. Then it builds on the board it found.
 #[tokio::test(flavor = "multi_thread")]
 async fn goal_mode_resumes_the_leads_own_session() {
@@ -280,9 +280,9 @@ async fn goal_mode_resumes_the_leads_own_session() {
         }
     };
     logged("goal 两步完成").await;
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [{ "id": "T1", "title": "第一步", "instructions": "做第一步", "assignee": "m1", "accept": ["第一步完成"] }] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "第一步", "instructions": "做第一步", "member": "m1", "accept": ["第一步完成"] }] })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     assert!(
         !events(&h.app, &run).iter().any(|e| e.kind.as_str() == "output.created" && e.text.contains("T1-a1.diff")),
         "T1 changed nothing"
@@ -293,15 +293,15 @@ async fn goal_mode_resumes_the_leads_own_session() {
         .unwrap();
     // The lead sends T1 back, and the person leaves it a message while it works.
     let (text, err) =
-        tool(&h.app, &run, "lead", "retry", json!({ "task": "T1", "session": "new", "note": "按新要求再做一遍" }))
+        tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new", "note": "按新要求再做一遍" }))
             .await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T1 again", |e| {
         e.iter()
-            .any(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1") && e.attempt == Some(2))
+            .any(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1") && e.attempt == Some(2))
     })
     .await;
-    // At work: stopped before it read the prompt, its agent would not know the session's task.
+    // At work: stopped before it read the prompt, its agent would not know the session's subtask.
     wait_logged(&h, "T1 hold:t1-go").await;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "先别急着交付" }));
 
@@ -312,7 +312,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     app2.resume_run(&run).await.unwrap();
     let evs = events(&app2, &run);
     let recovered = evs.iter().rev().find(|e| e.kind.as_str() == "run.recovered").unwrap();
-    assert_eq!(recovered.data.as_ref().unwrap()["tasks"][0]["status"], "pending");
+    assert_eq!(recovered.data.as_ref().unwrap()["subtasks"][0]["status"], "pending");
 
     // Its own session, loaded with the layer it had: no new brief, no second /goal.
     let resumed = logged("lead resumed").await;
@@ -349,12 +349,12 @@ async fn goal_mode_resumes_the_leads_own_session() {
     // It builds on the board it found.
     std::fs::write(h.dir.join("fake/t1-go"), "").unwrap();
     wait_until(&app2, &run, "T1 done again", |e| {
-        e.iter().filter(|e| e.kind.as_str() == "task.succeeded" && e.task.as_deref() == Some("T1")).count() == 2
+        e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2
     })
     .await;
-    let (text, err) = tool(&app2, &run, "lead", "orchestrate", json!({ "tasks": [{ "id": "T2", "title": "第二步", "instructions": "做第二步", "assignee": "m1", "deps": ["T1"], "accept": ["第二步完成"] }] })).await;
+    let (text, err) = tool(&app2, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T2", "title": "第二步", "instructions": "做第二步", "member": "m1", "deps": ["T1"], "accept": ["第二步完成"] }] })).await;
     assert!(!err, "{text}");
-    wait_until(&app2, &run, "T2", |e| task_event(e, "task.succeeded", "T2")).await;
+    wait_until(&app2, &run, "T2", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     let (board, _) = tool(&app2, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[完成] T2"), "only what is new: {board}");
     std::fs::write(h.dir.join("fake/lead-go"), "两步都完成了").unwrap();
@@ -383,9 +383,9 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
         }
     };
     lead_started(1).await;
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [{ "id": "T1", "title": "第一步", "instructions": "做第一步", "assignee": "m1", "accept": ["第一步完成"] }] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "第一步", "instructions": "做第一步", "member": "m1", "accept": ["第一步完成"] }] })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
 
     stop(&h.app).await;
     std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
@@ -430,7 +430,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
 async fn board_events_are_pushed_into_a_steerable_lead() {
     let h = harness("push", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     for _ in 0..100 {
         let log = h.calls();
         if log.contains("steer [Janus 看板推送]") && log.contains("[提问] T1") {
@@ -466,9 +466,9 @@ async fn board_events_are_pushed_into_a_steerable_lead() {
     })
     .await;
 
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T1", "text": "alpha" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "alpha" })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);

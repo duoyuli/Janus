@@ -1,4 +1,4 @@
-//! What sessions are told and what they answer: employee instructions, the task prompt, and the
+//! What sessions are told and what they answer: employee instructions, the subtask prompt, and the
 //! result it hands in.
 
 use super::*;
@@ -49,13 +49,13 @@ fn with_codex_config(mut spec: crate::acp::RuntimeSpec, settings: &[(&str, Value
     spec
 }
 
-/// What a collaborator's session is told about its task: the task and its acceptance criteria
+/// What a collaborator's session is told about its subtask: the subtask and its acceptance criteria
 /// first, then where it sits (the goal, the working directory, the shared context), upstream
 /// results, peers and the last failure. How to work with Janus is in the system layer
 /// (`collaborator_rules`).
-pub(super) fn task_prompt(
+pub(super) fn subtask_prompt(
     run: &Run,
-    def: &TaskDef,
+    def: &SubtaskDef,
     collaboration: &str,
     upstream: &[String],
     peers: &[String],
@@ -66,7 +66,7 @@ pub(super) fn task_prompt(
     let accept = criteria(&def.accept);
     let ws = run.cwd.display();
     let note = workdir_note(run, def.verifies.is_some());
-    let shared_context = shared_context_section(&run.shared_context, Wins::Task, lang);
+    let shared_context = shared_context_section(&run.shared_context, Wins::Subtask, lang);
     let mut p = tr!(
         lang,
         "你的子任务 {id}：{title}
@@ -193,7 +193,7 @@ pub(super) fn commit_rule(run: &Run, target: &str) -> String {
     }
 }
 
-/// What a collaborator is told about the working directory, after its path in the task prompt. A
+/// What a collaborator is told about the working directory, after its path in the subtask prompt. A
 /// verifier changes nothing, so it hears only what is and is not in the worktree.
 fn workdir_note(run: &Run, verifier: bool) -> String {
     if run.worktree.is_none() {
@@ -258,7 +258,7 @@ impl Review {
 
 /// A verification's own last verdict in a few lines: the judgment, the summary, and the criteria
 /// it did not pass with their evidence.
-pub(super) fn previous_verdict(result: Option<&TaskResult>, lang: Lang) -> String {
+pub(super) fn previous_verdict(result: Option<&SubtaskResult>, lang: Lang) -> String {
     let Some(r) = result else {
         return lang.pick("没有记录", "none on record").into();
     };
@@ -275,7 +275,7 @@ pub(super) fn previous_verdict(result: Option<&TaskResult>, lang: Lang) -> Strin
     p
 }
 
-/// What a reopened task's attempt is told on top of its task when it starts in a new session:
+/// What a reopened subtask's attempt is told on top of its subtask when it starts in a new session:
 /// the findings or its last verdict, and the lead's note.
 pub(super) fn reopen_section(reopen: &Reopen, review: Option<&Review>, lang: Lang) -> String {
     let mut p = review.map(|r| r.section(lang)).unwrap_or_default();
@@ -285,11 +285,11 @@ pub(super) fn reopen_section(reopen: &Reopen, review: Option<&Review>, lang: Lan
     p
 }
 
-/// The prompt for an attempt back in the task's own session. The session holds the task and the
-/// work so far, so only what is new goes in: the findings, the lead's note, a revised task, the
+/// The prompt for an attempt back in the subtask's own session. The session holds the subtask and the
+/// work so far, so only what is new goes in: the findings, the lead's note, a revised subtask, the
 /// last failure, and the criteria to report against.
 pub(super) fn continued_prompt(
-    def: &TaskDef,
+    def: &SubtaskDef,
     n: i64,
     reopen: &Reopen,
     review: Option<&Review>,
@@ -390,15 +390,15 @@ pub(super) fn checks_from(d: &Value) -> Vec<Check> {
 /// How the work of an attempt came to an end.
 pub(super) enum Ending {
     /// The session handed its result in with `janus.submit` (before the person ended it, too).
-    Submitted(TaskResult),
-    /// The person ended the task in its session before the agent handed anything in: there is no
+    Submitted(SubtaskResult),
+    /// The person ended the subtask in its session before the agent handed anything in: there is no
     /// result to check against the criteria, so the lead decides whether what was done stands.
     PersonEnded,
 }
 
 impl Ending {
     /// The person ended the attempt from the session, with the result the agent handed in, if any.
-    pub(super) fn by_person(handed: Option<TaskResult>, lang: Lang) -> Ending {
+    pub(super) fn by_person(handed: Option<SubtaskResult>, lang: Lang) -> Ending {
         match handed {
             Some(mut r) => {
                 r.evidence.push(person_trace(lang));
@@ -408,12 +408,12 @@ impl Ending {
         }
     }
 
-    /// What is recorded as handed in: the agent's result, or, when the person ended the task
+    /// What is recorded as handed in: the agent's result, or, when the person ended the subtask
     /// first, a stand-in that says so and nothing more (the reply is not read for a summary).
-    pub(super) fn into_result(self, lang: Lang) -> TaskResult {
+    pub(super) fn into_result(self, lang: Lang) -> SubtaskResult {
         match self {
             Ending::Submitted(r) => r,
-            Ending::PersonEnded => TaskResult {
+            Ending::PersonEnded => SubtaskResult {
                 summary: lang
                     .pick(
                         "你在会话中直接结束了这个子任务，Agent 没有交结果",
@@ -457,16 +457,16 @@ fn parse_handoff(v: &Value) -> Option<String> {
 }
 
 /// A result as JSON: the arguments of `janus.submit`, or a result recorded in an event
-/// (`result.submitted`, `task.succeeded`, which also keep the files it was made on).
+/// (`result.submitted`, `subtask.succeeded`, which also keep the files it was made on).
 // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
-pub(super) fn result_from_json(d: &Value) -> TaskResult {
+pub(super) fn result_from_json(d: &Value) -> SubtaskResult {
     let strings = |v: &Value| -> Vec<String> {
         v.as_array()
             .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).filter(|s| !s.trim().is_empty()).collect())
             .unwrap_or_default()
     };
     let (verdict, verdict_error) = parse_verdict(&d["verdict"]);
-    TaskResult {
+    SubtaskResult {
         summary: d["summary"].as_str().unwrap_or("").trim().to_string(),
         handoff: parse_handoff(d),
         evidence: strings(&d["evidence"]),

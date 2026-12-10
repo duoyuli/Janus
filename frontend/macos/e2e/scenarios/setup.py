@@ -7,7 +7,7 @@ import os
 import subprocess
 
 from app import drawn
-from lib import ADAPTER_PACKAGES, Fake, ROOT, STAND_IN_VERSION, Team, git_repo, task, wait
+from lib import ADAPTER_PACKAGES, Fake, ROOT, STAND_IN_VERSION, Team, git_repo, subtask, wait
 from scenarios import scenario
 
 SECRET = "secret-e2e-value-7f3a"
@@ -149,7 +149,7 @@ def setup(ctx, c):
     run = team.run("写一个 hello.py")
     fake.wait_call("goal 写一个 hello.py")
     c(True, "负责人（Codex 替身）收到 /goal")
-    run.orchestrate(task("T1", "qiu-bojun", owns=["hello.py"]), task("V1", "lei-jun", verifies="T1"))
+    run.orchestrate(subtask("T1", "qiu-bojun", owns=["hello.py"]), subtask("V1", "lei-jun", verifies="T1"))
     board = run.read_board(lambda b: "[完成] V1" in b)
     c("[完成] T1" in board and "[完成] V1" in board, "研发完成，质量工程师（Claude 替身）独立验证完成")
     sessions = [line for line in fake.calls().splitlines() if line.startswith("mcp ") and f"/mcp/{run.id}/" in line and '/T1"' in line]
@@ -339,9 +339,9 @@ def setup_run(ctx, c):
     st = ctx.app.until(lambda s: (s.get("home") or {}).get("goalFocused"), "团队页的目标输入框拿到键盘", "open inbox", "open home:setup")
     c(st["home"]["sharedContext"] in (f"{chars} 字", f"{chars} characters") and st["home"]["memory"] in ("还没有笔记", "No notes yet"),
       f"应用：名称旁的共享资料写着它的长度，团队记忆写着还没有笔记（{st['home']['sharedContext']}，{st['home']['memory']}）")
-    ctx.ui(c, run_id, lambda r, s: r["status"] == "delivered" and {t["id"]: t["status"] for t in r["tasks"]} == {"T1": "succeeded", "V1": "succeeded"}
-           and next(t for t in r["tasks"] if t["id"] == "V1")["verdict"] == "approved",
-           "Run 已交付，T1、V1 已完成，V1 判定通过", pages=("board", "audit", "task:T1", "task:V1", "member:lead"))
+    ctx.ui(c, run_id, lambda r, s: r["status"] == "delivered" and {t["id"]: t["status"] for t in r["subtasks"]} == {"T1": "succeeded", "V1": "succeeded"}
+           and next(t for t in r["subtasks"] if t["id"] == "V1")["verdict"] == "approved",
+           "Run 已交付，T1、V1 已完成，V1 判定通过", pages=("board", "audit", "subtask:T1", "subtask:V1", "member:lead"))
 
 
 def _drawn(ctx, name):

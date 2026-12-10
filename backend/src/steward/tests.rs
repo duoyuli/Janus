@@ -1106,7 +1106,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
             kind: kind.into(),
             actor: actor.into(),
             to: Some("lead".into()),
-            task: None,
+            subtask: None,
             attempt: None,
             text: String::new(),
             data: Some(data),

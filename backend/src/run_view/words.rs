@@ -1,5 +1,5 @@
 //! What the person reads about a run's facts, in their language: each open item's title and the
-//! line below it, each decision's title, what passed between tasks, what a delivery asks them to
+//! line below it, each decision's title, what passed between subtasks, what a delivery asks them to
 //! look at, and the answers one click gives. Written here once for every client
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
@@ -84,9 +84,9 @@ impl Words {
         self.lang.pick("；", " · ")
     }
 
-    /// A task's status in a word or two, as its pill reads.
-    pub fn task_status(&self, s: super::TaskShown) -> String {
-        use super::TaskShown::*;
+    /// A subtask's status in a word or two, as its pill reads.
+    pub fn subtask_status(&self, s: super::SubtaskShown) -> String {
+        use super::SubtaskShown::*;
         let l = self.lang;
         match s {
             Pending => l.pick("等上游", "Waiting on upstream"),
@@ -106,9 +106,9 @@ impl Words {
         .into()
     }
 
-    /// A task's status pill: its word (`task_status`) and colour.
-    pub fn task_pill(&self, s: super::TaskShown) -> Pill {
-        use super::TaskShown::*;
+    /// A subtask's status pill: its word (`subtask_status`) and colour.
+    pub fn subtask_pill(&self, s: super::SubtaskShown) -> Pill {
+        use super::SubtaskShown::*;
         let tone = match s {
             Pending | Ready | SkippedByDecision | Cancelled => Tone::Gray,
             Assigned | Running => Tone::Blue,
@@ -117,7 +117,7 @@ impl Words {
             VerificationFailed | Failed => Tone::Red,
             Succeeded => Tone::Green,
         };
-        Pill { text: self.task_status(s), tone }
+        Pill { text: self.subtask_status(s), tone }
     }
 
     /// An attempt's status pill.
@@ -153,24 +153,24 @@ impl Words {
         Pill { text: text.into(), tone }
     }
 
-    /// Each task's and attempt's pill on a copy of the state the view sends.
+    /// Each subtask's and attempt's pill on a copy of the state the view sends.
     pub fn pills(&self, st: &mut RunState) {
-        for t in &mut st.tasks {
-            t.pill = Some(self.task_pill(t.status));
+        for t in &mut st.subtasks {
+            t.pill = Some(self.subtask_pill(t.status));
             for a in &mut t.attempts {
                 a.pill = Some(self.attempt_pill(a.status));
             }
         }
     }
 
-    /// What each failure in the run means for the person: the run's, each task's and attempt's,
+    /// What each failure in the run means for the person: the run's, each subtask's and attempt's,
     /// read from the failure's own words (`problem::agent`, then git or the network).
     pub fn problems(&self, st: &mut RunState) {
         let lead = self.lang.pick("负责人", "The lead");
         if st.run.status == Some(crate::status::RunStatus::Failed) && !st.run.error.is_empty() {
             st.run.problem = Some(self.failure(&st.run.error, lead));
         }
-        for t in &mut st.tasks {
+        for t in &mut st.subtasks {
             let name = if t.member.is_empty() { lead.to_string() } else { self.name(&t.member) };
             t.problem = (!t.error.is_empty()).then(|| self.failure(&t.error, &name));
             for a in &mut t.attempts {
@@ -257,13 +257,13 @@ impl Words {
         let l = self.lang;
         let lead = l.pick("负责人在处理，你不用管", "The lead is on it; nothing for you to do").to_string();
         let who = self.name(&o.who);
-        let task = o.tasks.first().cloned().unwrap_or_default();
+        let subtask = o.subtasks.first().cloned().unwrap_or_default();
         o.label = self.label(o.kind);
         o.sub = lead.clone();
         match o.kind {
-            OpenKind::Question if !o.tasks.is_empty() => {
+            OpenKind::Question if !o.subtasks.is_empty() => {
                 o.title = tr!(l, "「{}」问你一个问题", "{} has a question for you", who);
-                o.actions = self.answers(o, &task, false);
+                o.actions = self.answers(o, &subtask, false);
             }
             OpenKind::Question => {
                 o.title =
@@ -272,7 +272,7 @@ impl Words {
             }
             OpenKind::Approval => {
                 o.title = tr!(l, "「{}」等你拍板", "{} needs your call", who);
-                o.actions = self.approval_actions(o, &task);
+                o.actions = self.approval_actions(o, &subtask);
             }
             OpenKind::Input if o.mode == Some(InputMode::Url) => {
                 o.title = tr!(l, "「{}」需要你打开一个链接", "{} needs you to open a link", who);
@@ -306,25 +306,31 @@ impl Words {
             OpenKind::Conflict | OpenKind::Overstep => {
                 let owned = o.kind == OpenKind::Overstep;
                 o.title = match (o.by_lead, owned) {
-                    (true, true) => tr!(l, "负责人改了 {} 负责的文件", "The lead edited files owned by {}", task),
-                    (true, false) => tr!(l, "负责人和 {} 改了同一个文件", "The lead and {} edited the same file", task),
-                    (false, true) => tr!(l, "{} 改了 {} 负责的文件", "{} edited files owned by {}", task, o.other),
+                    (true, true) => tr!(l, "负责人改了 {} 负责的文件", "The lead edited files owned by {}", subtask),
+                    (true, false) => {
+                        tr!(l, "负责人和 {} 改了同一个文件", "The lead and {} edited the same file", subtask)
+                    }
+                    (false, true) => tr!(l, "{} 改了 {} 负责的文件", "{} edited files owned by {}", subtask, o.other),
                     (false, false) => {
-                        tr!(l, "{} 和 {} 改了同一个文件", "{} and {} edited the same file", task, o.other)
+                        tr!(l, "{} 和 {} 改了同一个文件", "{} and {} edited the same file", subtask, o.other)
                     }
                 };
                 o.text = o.lines.join(self.and());
             }
-            OpenKind::SplitRequest => o.title = tr!(l, "{} 请求拆分子任务", "{} requested a subtask split", task),
+            OpenKind::SplitRequest => o.title = tr!(l, "{} 请求拆分子任务", "{} requested a subtask split", subtask),
             OpenKind::Trace => {
-                o.title =
-                    tr!(l, "{} 的结果和工作目录对不上", "The result for {} differs from the working directory", task);
+                o.title = tr!(
+                    l,
+                    "{} 的结果和工作目录对不上",
+                    "The result for {} differs from the working directory",
+                    subtask
+                );
                 o.text = o.lines.join("\n");
             }
-            OpenKind::Stall => o.title = tr!(l, "{} 可能卡住了", "{} may be stuck", task),
-            OpenKind::LeadQuestion => o.title = tr!(l, "{} 问负责人", "{} asked the lead", task),
+            OpenKind::Stall => o.title = tr!(l, "{} 可能卡住了", "{} may be stuck", subtask),
+            OpenKind::LeadQuestion => o.title = tr!(l, "{} 问负责人", "{} asked the lead", subtask),
             OpenKind::Failed => {
-                o.title = tr!(l, "{} 失败，等负责人决定", "{} failed. Waiting for the lead to decide.", task);
+                o.title = tr!(l, "{} 失败，等负责人决定", "{} failed. Waiting for the lead to decide.", subtask);
                 if o.text.is_empty() {
                     o.text = o.lines.join(self.semi());
                 }
@@ -332,7 +338,7 @@ impl Words {
                     l.pick("负责人可以重做、接受结果或取消", "The lead can retry, accept the result, or cancel").into();
             }
             OpenKind::Blocked => {
-                let id = o.tasks.last().cloned().unwrap_or_default();
+                let id = o.subtasks.last().cloned().unwrap_or_default();
                 o.title = tr!(l, "{} 等待 {}", "{} is waiting for {}", id, o.other);
                 o.text = tr!(
                     l,
@@ -343,12 +349,12 @@ impl Words {
                 );
             }
         }
-        // The person's requests name the task they are about below the title.
+        // The person's requests name the subtask they are about below the title.
         if matches!(o.kind, OpenKind::Question | OpenKind::Approval | OpenKind::Input | OpenKind::Session) {
-            o.sub = if o.task_title.is_empty() && st.task(&task).is_none() {
+            o.sub = if o.subtask_title.is_empty() && st.subtask(&subtask).is_none() {
                 String::new()
             } else {
-                format!("{task} · {}", o.task_title)
+                format!("{subtask} · {}", o.subtask_title)
             };
         }
     }
@@ -357,7 +363,7 @@ impl Words {
     /// "allow once", or the first "deny" when the agent says refusing is its default (AIR's
     /// `defaultToNo`); an "always" option never is. The first "deny" is also the plain refusal.
     /// While the request holds characters that do not show, "always allow" cannot be picked.
-    fn approval_actions(&self, o: &OpenFact, task: &str) -> Vec<QuickAction> {
+    fn approval_actions(&self, o: &OpenFact, subtask: &str) -> Vec<QuickAction> {
         let l = self.lang;
         let (deny_first, hidden) = o.approval.as_ref().map_or((false, false), |a| (a.deny_first, a.hidden));
         let suggested = if deny_first { PermissionKind::RejectOnce } else { PermissionKind::AllowOnce };
@@ -369,7 +375,7 @@ impl Words {
             .enumerate()
             .map(|(i, p)| {
                 let body = json!({
-                    "type": "approve", "key": o.decision, "task": task, "member": o.who,
+                    "type": "approve", "key": o.decision, "subtask": subtask, "member": o.who,
                     "allow": p.kind.is_some_and(PermissionKind::allows),
                     "option": if p.id.is_empty() { Value::Null } else { json!(p.id) }, "label": p.name,
                 });
@@ -397,14 +403,14 @@ impl Words {
     }
 
     /// A question's options as answers; the recommended one stands out.
-    fn answers(&self, o: &OpenFact, task: &str, lead: bool) -> Vec<QuickAction> {
+    fn answers(&self, o: &OpenFact, subtask: &str, lead: bool) -> Vec<QuickAction> {
         super::texts(&o.options)
             .into_iter()
             .map(|a| {
                 let recommended = a == o.recommend;
                 let help =
                     if lead && recommended { self.lang.pick("负责人建议", "Lead’s recommendation") } else { "" };
-                let body = json!({ "type": "answer", "key": o.decision, "task": task, "answer": a, "note": "" });
+                let body = json!({ "type": "answer", "key": o.decision, "subtask": subtask, "answer": a, "note": "" });
                 QuickAction {
                     label: a,
                     help: help.into(),
@@ -447,18 +453,18 @@ impl Words {
     /// What a delivery asks the person to look at, in words.
     pub fn signal(&self, s: &mut Signal) {
         let l = self.lang;
-        let task = s.task.clone().unwrap_or_default();
+        let subtask = s.subtask.clone().unwrap_or_default();
         match s.kind {
             SignalKind::Decision | SignalKind::Risk => {}
             SignalKind::FailedChecks => {
-                s.text = tr!(l, "{} 有 {} 条验收标准没通过", "{}: {} criteria not met", task, s.count)
+                s.text = tr!(l, "{} 有 {} 条验收标准没通过", "{}: {} criteria not met", subtask, s.count)
             }
             SignalKind::TraceGaps => {
                 s.text = tr!(
                     l,
                     "{} 的结果和工作目录对不上 {} 处",
                     "{} differs from the working directory: {}",
-                    task,
+                    subtask,
                     s.count
                 );
                 s.detail = s.lines.join(self.semi());
@@ -468,7 +474,7 @@ impl Words {
                     l,
                     "{} 改了文件，没有独立验证",
                     "{} changed files with no independent verification",
-                    s.tasks.join(self.and())
+                    s.subtasks.join(self.and())
                 );
                 s.detail = l
                     .pick("负责人要在总结里写明怎么核对的", "The lead's summary has to say how it checked them")
@@ -533,8 +539,8 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "请你填写：{what}", "Asks you to fill in: {what}")
         }
         EventKind::AttemptFailed => {
-            let (task, n) = (e.task.clone().unwrap_or_default(), e.attempt.unwrap_or(1));
-            tr!(l, "{task} 第 {n} 次尝试失败", "{task}: attempt {n} failed")
+            let (subtask, n) = (e.subtask.clone().unwrap_or_default(), e.attempt.unwrap_or(1));
+            tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RunFailure::of(d).text(l, &text(&d["error"])),
         _ => e.text.clone(),

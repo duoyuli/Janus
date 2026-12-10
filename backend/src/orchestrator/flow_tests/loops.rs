@@ -72,7 +72,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert_eq!(h.app.update_loop(&id, &unnamed).unwrap()["title"], "看看有什么新 issue");
 
     // Its session has the Loop's tools, not the board's.
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [] })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");
 
     // A dispatch is a goal run of the team, from this Loop, through the queue.
@@ -337,7 +337,7 @@ async fn a_failed_wake_frees_the_clock_and_next_wake_counts_from_the_turns_end()
 
 /// Deleting a Loop's session as a run deletes the Loop; it is not paused or stopped as a run.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_loops_session_is_not_a_task_to_pause_stop_or_delete_alone() {
+async fn a_loops_session_is_not_a_subtask_to_pause_stop_or_delete_alone() {
     let h = harness("loops-session", &[("lead", false), ("m1", false)], json!({}));
     let (id, run) = new_loop(&h, "巡检", Value::Null, true).await;
     wait_until(&h.app, &run, "the wake", |e| has(e, "loop.slept")).await;

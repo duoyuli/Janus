@@ -24,12 +24,12 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | Run | `runs` 表中的一条记录，按类型（`kind`）分四种：在团队中提交的一个目标（`goal`），从创建到验收的全过程，应用界面中叫「任务」；和一个 Agent 或一名数字员工的[对话](domains/20261120-chats.md)（`chat`），没有团队和验收；[团队值班](domains/20261121-loops.md)的会话（`loop`）；[团队记忆](domains/20261123-team_memory.md)的整理（`consolidation`，路由和事件也这样叫：`/api/memories/consolidations`、`memory.consolidated`）。各类型的差异集中在 `RunKind` | `Run`、`runs` 表、`RunKind` |
 | 项目 | [对话](domains/20261120-chats.md)选的用户自己的文件夹：对话直接在里面改，不建副本，删除对话不影响它；不选时对话在自己的目录里 | `project`（`NewChat.project`、`/api/chats/projects`、快照的 `chat.dir` 为 `project`，即 `ChatDir::Project`） |
 | 成员 | Run 创建时数字员工的快照；负责人的 id 固定为 `lead` | `Member`、`Run.members`、快照里的 `runs.config["members"]` |
-| 说明 | Janus 在会话开始时注入的协作机制（团队名单、看板、工作目录），和数字员工自己的「指令」分开 | `*_collaboration` 函数（`goal_collaboration`、`task_collaboration`、`loop_collaboration` …）；指令是 `standing_instructions` |
+| 说明 | Janus 在会话开始时注入的协作机制（团队名单、看板、工作目录），和数字员工自己的「指令」分开 | `*_collaboration` 函数（`goal_collaboration`、`subtask_collaboration`、`loop_collaboration` …）；指令是 `standing_instructions` |
 | 负责人 | 用 `/goal` 推进目标的 Agent（Claude Code 或 Codex） | 成员的 `lead` |
 | 协作者 | 负责人以外的成员 | |
-| 编排 | 负责人提交的一组任务 | `orchestrate` 工具、`orchestration.*` 事件 |
+| 编排 | 负责人提交的一组子任务 | `orchestrate` 工具、`orchestration.*` 事件 |
 | 共享看板 | 负责人和协作者交换任务、进展、阻塞、提问的通道，底层是事件日志 | `board_*` 函数 |
-| 任务 / 尝试 | 任务是看板上的一项工作，应用界面中叫「子任务」；每次执行是一次尝试，对应一个新的 ACP 会话 | `TaskDef`、`attempts` 表 |
+| 子任务 / 尝试 | 子任务是看板上的一项工作，「任务」留给 Run；每次执行是一次尝试，对应一个新的 ACP 会话 | `subtask`（`SubtaskDef`、`subtask.*` 事件、各表的 `subtask` 列）、`attempts` 表 |
 | 输出 | 尝试结束时保存的回复和 diff | `outputs` 表 |
 | Artifact | Agent 用 `publish_artifact` 交给用户看的 HTML 页面，每次发布一个不可变的版本 | `artifact.published`、`RunDirs::artifacts` |
 | 管家 | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[管家](domains/20261202-steward.md) | `steward` |

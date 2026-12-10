@@ -121,7 +121,7 @@ async fn a_busy_chat_stays_open_over_the_limit() {
 #[tokio::test(flavor = "multi_thread")]
 async fn only_a_chat_that_can_go_on_opens() {
     let h = harness_with("seats-open", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |_| {});
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     assert!(matches!(open(&h, &run).await, Err(Refused::Invalid(_))), "a goal run does not open this way");
     assert!(matches!(open(&h, "r-missing").await, Err(Refused::NotFound)));
 
@@ -183,8 +183,8 @@ async fn a_goal_lead_is_parked_only_after_delivery() {
     let h = harness_with("seats-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |c| {
         c.idle_after = Duration::from_millis(300);
     });
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     tokio::time::sleep(Duration::from_millis(900)).await;
     assert!(!has(&events(&h.app, &run), "session.parked"), "the lead works on its goal, past the idle time");
     finish_lead(&h);

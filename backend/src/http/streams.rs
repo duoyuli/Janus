@@ -219,12 +219,12 @@ pub(super) async fn lead_board(
     mcp_reply(app.mcp(&run, &token, &SessionKey::Lead, body).await)
 }
 
-pub(super) async fn task_board(
+pub(super) async fn subtask_board(
     State(app): State<Arc<App>>,
-    UrlPath((run, token, task)): UrlPath<(String, String, String)>,
+    UrlPath((run, token, subtask)): UrlPath<(String, String, String)>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    mcp_reply(app.mcp(&run, &token, &SessionKey::Task(task), body).await)
+    mcp_reply(app.mcp(&run, &token, &SessionKey::Subtask(subtask), body).await)
 }
 
 /// The run's MCP router (`janus-tools`): the library's servers for everyone.
@@ -237,12 +237,12 @@ pub(super) async fn lead_tools(
     mcp_reply(app.mcp_tools(&run, &token, &SessionKey::Lead, body).await)
 }
 
-pub(super) async fn task_tools(
+pub(super) async fn subtask_tools(
     State(app): State<Arc<App>>,
-    UrlPath((run, token, task)): UrlPath<(String, String, String)>,
+    UrlPath((run, token, subtask)): UrlPath<(String, String, String)>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    mcp_reply(app.mcp_tools(&run, &token, &SessionKey::Task(task), body).await)
+    mcp_reply(app.mcp_tools(&run, &token, &SessionKey::Subtask(subtask), body).await)
 }
 
 /// No server-initiated stream: every response comes back on its POST.

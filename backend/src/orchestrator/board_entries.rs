@@ -5,20 +5,20 @@ use super::*;
 use crate::lang::{Lang, tr};
 
 /// Events that wake an active `janus.wait` call to look at the board again, so the lead never
-/// polls in a sleep loop: those that end it (`ends_board_wait`), and a task dropped by a cancel,
+/// polls in a sleep loop: those that end it (`ends_board_wait`), and a subtask dropped by a cancel,
 /// which may leave nothing open on the board.
 pub(super) fn wakes_board_wait(e: &Event) -> bool {
-    ends_board_wait(e) || e.kind() == EventKind::TaskSkippedByDecision
+    ends_board_wait(e) || e.kind() == EventKind::SubtaskSkippedByDecision
 }
 
 /// Board events that end an active `janus.wait` at once: what the lead has to act on
-/// (`needs_lead`), a finished task (what comes next may depend on it) and the Run being
+/// (`needs_lead`), a finished subtask (what comes next may depend on it) and the Run being
 /// cancelled. Entries that only inform (a start, progress, a note, a failed attempt
 /// that is retried, a wait on the person, the lead's own answer or cancel) are handed over with
 /// the next of these, or when the wait times out, so they cost the lead no turn of their own.
 // @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub(super) fn ends_board_wait(e: &Event) -> bool {
-    needs_lead(e) || matches!(e.kind(), EventKind::TaskSucceeded | EventKind::RunCancelled)
+    needs_lead(e) || matches!(e.kind(), EventKind::SubtaskSucceeded | EventKind::RunCancelled)
 }
 
 /// Board events the lead has to act on, pushed into its session as they come (`push_board`).
@@ -27,15 +27,15 @@ pub(super) fn needs_lead(e: &Event) -> bool {
     let field = |k: &str| d.map(|d| d[k].clone()).unwrap_or_default();
     match e.kind() {
         EventKind::QuestionAsked
-        | EventKind::TaskFailed
-        | EventKind::TaskBlocked
-        | EventKind::TaskConflict
-        | EventKind::TaskSplitRequested
+        | EventKind::SubtaskFailed
+        | EventKind::SubtaskBlocked
+        | EventKind::SubtaskConflict
+        | EventKind::SubtaskSplitRequested
         | EventKind::LeadEdited
         | EventKind::LeadRouted => true,
-        EventKind::TaskStalled => field("resolved") != true,
+        EventKind::SubtaskStalled => field("resolved") != true,
         // A result that disagrees with the team, or an independent verification that rejected/questioned the target.
-        EventKind::TaskSucceeded => {
+        EventKind::SubtaskSucceeded => {
             field("traceGaps").as_array().is_some_and(|g| !g.is_empty())
                 || matches!(
                     field("verdict").as_str().and_then(Verdict::parse),
@@ -60,12 +60,12 @@ pub(super) fn item_sep(lang: Lang) -> &'static str {
 }
 
 /// A subtask as the board names it: `T1「标题」` or `T1 "title"`.
-pub(super) fn titled(lang: Lang, task: &str, title: &str) -> String {
-    tr!(lang, "{task}「{title}」", "{task} \"{title}\"")
+pub(super) fn titled(lang: Lang, subtask: &str, title: &str) -> String {
+    tr!(lang, "{subtask}「{title}」", "{subtask} \"{title}\"")
 }
 
 wire_enum! {
-    /// Why the watchdog found a session stalled (`task.stalled` and `lead.stalled` `data.reason`).
+    /// Why the watchdog found a session stalled (`subtask.stalled` and `lead.stalled` `data.reason`).
     pub(super) enum StallReason {
         /// Nothing happened in it for a while.
         Idle = "idle",
@@ -97,10 +97,10 @@ pub(super) fn inline_list(items: &[String], lang: Lang) -> (String, bool) {
 /// anything else, and for the lead's own session.
 fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
     let lang = run.lang;
-    let task = e.task.as_deref();
-    let member = match (e.to.as_deref(), task) {
+    let subtask = e.subtask.as_deref();
+    let member = match (e.to.as_deref(), subtask) {
         (Some(to), _) if to != "lead" => to.to_string(),
-        (None, Some(t)) => run.st.lock().unwrap().tasks.iter().find(|x| x.def.id == t)?.member.clone(),
+        (None, Some(t)) => run.st.lock().unwrap().subtasks.iter().find(|x| x.def.id == t)?.member.clone(),
         _ => return None,
     };
     let name = run.member_name(&member).to_string();
@@ -123,9 +123,9 @@ fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
         }
         _ => return None,
     };
-    let at = match task {
+    let at = match subtask {
         Some(t) => {
-            let title = run.st.lock().unwrap().tasks.iter().find(|x| x.def.id == t).map(|x| x.def.title.clone());
+            let title = run.st.lock().unwrap().subtasks.iter().find(|x| x.def.id == t).map(|x| x.def.title.clone());
             let it = titled(lang, t, &title.unwrap_or_default());
             tr!(lang, "{it}· ", "{it} · ")
         }
@@ -156,8 +156,8 @@ pub(super) fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
 }
 
 /// One board event as the lead reads it in `wait`, or nothing if it is not for the lead. Every
-/// entry has one shape: `- [tag] task · who: fact`, then indented detail lines. Entries state
-/// facts, plus the next step only where it needs this entry's ids (the task to rework from, where
+/// entry has one shape: `- [tag] subtask · who: fact`, then indented detail lines. Entries state
+/// facts, plus the next step only where it needs this entry's ids (the subtask to rework from, where
 /// the full result is, who lost its context); how the lead works in general is in its collaboration text and
 /// the tools' descriptions, not repeated here (TA-26).
 // @project-doc docs/interfaces/20261031-board_mcp.md#wait
@@ -167,15 +167,15 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
     if let Some(entry) = lead_entry(run, e, &d) {
         return Some(entry);
     }
-    let task = e.task.as_deref()?;
+    let subtask = e.subtask.as_deref()?;
     let who = |member: &str| run.member_name(member).to_string();
     let (member, title, verifies) = {
         let st = run.st.lock().unwrap();
-        let t = st.tasks.iter().find(|t| t.def.id == task)?;
+        let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
         (t.member.clone(), t.def.title.clone(), t.def.verifies.clone())
     };
     let name = who(&member);
-    let it = titled(lang, task, &title);
+    let it = titled(lang, subtask, &title);
     Some(match e.kind() {
         EventKind::AttemptStarted => {
             let n = e.attempt.unwrap_or(1);
@@ -183,7 +183,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             // Asked to continue an earlier session, it could not: the lead learns it starts afresh.
             if let Some(why) = d["continuation"]["fallback"].as_str().and_then(Fallback::parse).map(|f| f.reason(lang))
             {
-                let from = d["continuation"]["from"].as_str().unwrap_or(task);
+                let from = d["continuation"]["from"].as_str().unwrap_or(subtask);
                 line.push_str(&tr!(
                     lang,
                     "\n  没能回到 {from} 原来的会话（{why}），新会话不记得之前的工作；它需要的上下文用 janus.reply 补给它。",
@@ -194,8 +194,8 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         }
         // Inlined up to a budget: enough to decide what to do next; the full result stays one
         // `janus.board` call away, so a long run does not fill the lead's context.
-        EventKind::TaskSucceeded => succeeded_entry(run, e, &d, task, &it, &name, &verifies)?,
-        EventKind::TaskConflict if d["byLead"] == true => {
+        EventKind::SubtaskSucceeded => succeeded_entry(run, e, &d, subtask, &it, &name, &verifies)?,
+        EventKind::SubtaskConflict if d["byLead"] == true => {
             let paths = paths(&d, lang);
             tr!(
                 lang,
@@ -203,7 +203,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Conflict] {it} · {name}: you changed {paths}, which it owns or is changing."
             )
         }
-        EventKind::TaskConflict if d["owned"] == true => {
+        EventKind::SubtaskConflict if d["owned"] == true => {
             let (other, paths) = (d["other"].as_str().unwrap_or("?"), paths(&d, lang));
             tr!(
                 lang,
@@ -211,7 +211,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Out of scope] {it} · {name} changed {paths}, which {other} owns; both subtasks may be changing them at once. Settle the split and tell it."
             )
         }
-        EventKind::TaskConflict => {
+        EventKind::SubtaskConflict => {
             let (other, files) = (d["other"].as_str().unwrap_or("?"), paths(&d, lang));
             tr!(
                 lang,
@@ -227,7 +227,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Attempt failed] {it} · {name}, attempt {n}: {error}"
             )
         }
-        EventKind::TaskFailed if d["reason"] == FailReason::Verification.as_str() => {
+        EventKind::SubtaskFailed if d["reason"] == FailReason::Verification.as_str() => {
             let output = d["failures"]
                 .as_array()
                 .into_iter()
@@ -241,11 +241,11 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Acceptance not met] {it} · {name} handed in a result with criteria unmet:{output}"
             )
         }
-        EventKind::TaskFailed if d["reason"] == FailReason::NoResult.as_str() => {
+        EventKind::SubtaskFailed if d["reason"] == FailReason::NoResult.as_str() => {
             let error = d["error"].as_str().unwrap_or(&e.text);
             tr!(lang, "- [没交结果] {it}· {name}：{error}", "- [No result] {it} · {name}: {error}")
         }
-        EventKind::TaskFailed => {
+        EventKind::SubtaskFailed => {
             let error = d["error"].as_str().unwrap_or(&e.text);
             tr!(
                 lang,
@@ -253,7 +253,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Failed] {it} · {name} used up its attempts: {error}"
             )
         }
-        EventKind::TaskBlocked => {
+        EventKind::SubtaskBlocked => {
             let dep = d["dependency"].as_str().unwrap_or("?");
             match d["verdict"].as_str().and_then(Verdict::parse) {
                 Some(vd) => {
@@ -286,7 +286,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             let text = d["text"].as_str().unwrap_or(&e.text);
             tr!(lang, "- [{label}] {it}· {name}：{text}", "- [{label}] {it} · {name}: {text}")
         }
-        EventKind::TaskSplitRequested => split_entry(lang, e, &d, &it, &name),
+        EventKind::SubtaskSplitRequested => split_entry(lang, e, &d, &it, &name),
         EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name),
         EventKind::ApprovalRequested | EventKind::InputRequested => {
             let text = crate::run_view::said(e, lang);
@@ -296,8 +296,8 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Waiting for the user] {it} · {name} is waiting for the user: {text}"
             )
         }
-        EventKind::TaskStalled if d["resolved"] == true => return None,
-        EventKind::TaskStalled
+        EventKind::SubtaskStalled if d["resolved"] == true => return None,
+        EventKind::SubtaskStalled
             if d["reason"] == StallReason::Loop.as_str() && d["period"].as_u64().unwrap_or(1) > 1 =>
         {
             let (repeats, tool) = (d["repeats"].as_i64().unwrap_or(4), clip(d["tool"].as_str().unwrap_or(""), 80));
@@ -307,7 +307,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Stalled] {it} · {name} repeated the same sequence of calls {repeats} times in a row ({tool}); it may be going back and forth."
             )
         }
-        EventKind::TaskStalled if d["reason"] == StallReason::Loop.as_str() => {
+        EventKind::SubtaskStalled if d["reason"] == StallReason::Loop.as_str() => {
             let (repeats, tool) =
                 (d["repeats"].as_i64().unwrap_or(LOOP_REPEAT as i64), clip(d["tool"].as_str().unwrap_or(""), 60));
             tr!(
@@ -316,7 +316,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Stalled] {it} · {name} made the same call {repeats} times in a row ({tool}); it may be going in circles."
             )
         }
-        EventKind::TaskStalled => {
+        EventKind::SubtaskStalled => {
             let idle = span(d["idleMs"].as_i64().unwrap_or(0), lang);
             tr!(
                 lang,
@@ -334,8 +334,8 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
 fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     let lang = run.lang;
     // The person's answer to a decision the lead handed them (`ask_user`): addressed to the lead,
-    // about no task.
-    if e.kind() == EventKind::QuestionAnswered && e.task.is_none() && e.to.as_deref() == Some("lead") {
+    // about no subtask.
+    if e.kind() == EventKind::QuestionAnswered && e.subtask.is_none() && e.to.as_deref() == Some("lead") {
         if d["asMessage"] == true {
             return None;
         }
@@ -376,20 +376,20 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     None
 }
 
-/// A task's result as `board_entry` gives it, inlined up to a budget; `it` and `name` name the
-/// task and its member, `verifies` the task it verifies.
+/// A subtask's result as `board_entry` gives it, inlined up to a budget; `it` and `name` name the
+/// subtask and its member, `verifies` the subtask it verifies.
 fn succeeded_entry(
     run: &Run,
     e: &Event,
     d: &Value,
-    task: &str,
+    subtask: &str,
     it: &str,
     name: &str,
     verifies: &Option<String>,
 ) -> Option<String> {
     let (lang, sep) = (run.lang, list_sep(run.lang));
     let st = run.st.lock().unwrap();
-    let t = st.tasks.iter().find(|t| t.def.id == task)?;
+    let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
     let r = t.result.clone().unwrap_or_default();
     let arts: Vec<String> = t.outputs.iter().map(|a| a.path.clone()).collect();
     let checks: Vec<String> = r.checks.iter().map(|c| clip(&c.line(lang), 60 + INLINE_ITEM)).collect();
@@ -397,12 +397,12 @@ fn succeeded_entry(
     let (risks, more_risks) = inline_list(&r.risks, lang);
     let totals = Summary::of_in(&t.def.accept, &r.checks, lang);
     let (reminders, more_reminders) = inline_list(&totals.reminders, lang);
-    // Who checked this task independently, once they are done: their verdict is separate
+    // Who checked this subtask independently, once they are done: their verdict is separate
     // from the executor's own evidence.
     let verifiers: Vec<String> = st
-        .tasks
+        .subtasks
         .iter()
-        .filter(|v| v.def.verifies.as_deref() == Some(task) && v.status().terminal())
+        .filter(|v| v.def.verifies.as_deref() == Some(subtask) && v.status().terminal())
         .map(|v| {
             let id = &v.def.id;
             match v.verdict() {
@@ -468,11 +468,11 @@ fn succeeded_entry(
         let verifiers = verifiers.join(sep);
         msg.push_str(&tr!(lang, "\n  独立验证：{verifiers}", "\n  Independent verification: {verifiers}"));
     }
-    // A verification says whether it checked the files the verified task handed in.
+    // A verification says whether it checked the files the verified subtask handed in.
     if let Some(target) = &verifies
         && let Some(now) = &r.files
         && let Some(earlier) =
-            st.tasks.iter().find(|x| &x.def.id == target).and_then(|x| x.result.as_ref()?.files.as_ref())
+            st.subtasks.iter().find(|x| &x.def.id == target).and_then(|x| x.result.as_ref()?.files.as_ref())
     {
         msg.push_str(&format!("\n  {}", crate::teamwork::FilesSince::of(earlier, now).for_lead(target, lang)));
     }
@@ -486,15 +486,15 @@ fn succeeded_entry(
     if verifies.is_some() && matches!(verdict, Some(Verdict::Rejected | Verdict::Inconclusive)) {
         msg.push_str(&tr!(
             lang,
-            "\n  返工用 janus.retry 发回有问题的子任务，from 填 {task}。",
-            "\n  To rework, send the subtask at fault back with janus.retry, from set to {task}."
+            "\n  返工用 janus.retry 发回有问题的子任务，from 填 {subtask}。",
+            "\n  To rework, send the subtask at fault back with janus.retry, from set to {subtask}."
         ));
         let downstream: Vec<_> = st
-            .tasks
+            .subtasks
             .iter()
             .filter(|d| {
-                matches!(d.status(), TaskStatus::Pending | TaskStatus::Blocked)
-                    && d.def.deps.iter().any(|dep| dep == task)
+                matches!(d.status(), SubtaskStatus::Pending | SubtaskStatus::Blocked)
+                    && d.def.deps.iter().any(|dep| dep == subtask)
                     && d.planned_seq < e.seq
             })
             .map(|d| d.def.id.as_str())
@@ -519,14 +519,14 @@ fn succeeded_entry(
     if clipped {
         msg.push_str(&tr!(
             lang,
-            "\n  （有删节，完整结果见 janus.board {task}）",
-            "\n  (Clipped; janus.board {task} has the full result)"
+            "\n  （有删节，完整结果见 janus.board {subtask}）",
+            "\n  (Clipped; janus.board {subtask} has the full result)"
         ));
     }
     Some(msg)
 }
 
-/// A collaborator asking for its task to be split, with the subtasks it proposes.
+/// A collaborator asking for its subtask to be split, with the subtasks it proposes.
 fn split_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String {
     let sep = list_sep(lang);
     let items: Vec<String> = d["subtasks"]

@@ -87,7 +87,7 @@ def real(ctx, c):
         status = _drive(api, run, c, timeout=30 * 60)
         c.must(status == "delivered", f"Run 交付（状态 {status}）")
         events = api("GET", f"/api/runs/{run}")["events"]
-        done = {e.get("task") for e in events if e["type"] == "task.succeeded"}
+        done = {e.get("subtask") for e in events if e["type"] == "subtask.succeeded"}
         c(done, f"协作者完成了任务：{sorted(done)}")
         c(not any(e["type"] == "lead.edited" for e in events), "负责人派出子任务后没有自己改文件")
         # The lead runs its goal through its agent's /goal in the default highest mode (Codex's Full
@@ -103,7 +103,7 @@ def real(ctx, c):
         c(all(t in risks for t in lead_tools),
           f"负责人派出后调用的资源库工具写进了交付风险：{lead_tools or '没有调用'}")
         routed = [e for e in events if e["type"] == "mcp.routed" and (e.get("data") or {}).get("tool") == "probe__echo"]
-        c(routed and not routed[0]["data"].get("error"), f"真实的 Claude Code 经 janus-tools 调用了资源库工具：{[e.get('task') for e in routed]}")
+        c(routed and not routed[0]["data"].get("error"), f"真实的 Claude Code 经 janus-tools 调用了资源库工具：{[e.get('subtask') for e in routed]}")
         # Both agents list the skills they loaded as commands (Codex `$<name>`, Claude Code
         # `janus:<name>`). The eleven skills sit hidden under janus-skills, so each agent must show
         # the router and none of them: Codex skips hidden folders when it walks a skill root
@@ -124,7 +124,7 @@ def real(ctx, c):
         # The skill trigger: some session found calc-test-conventions in the catalog and read it.
         used = [e for e in events if e["type"] == "skill.used"]
         c(any(e["data"]["item"] == conventions["id"] for e in used),
-          f"真实 Agent 从 janus-skills 的目录里找到了任务用得上的 Skill 并读了它：{[(e.get('task') or e['actor'], e['data']['skill']) for e in used]}")
+          f"真实 Agent 从 janus-skills 的目录里找到了任务用得上的 Skill 并读了它：{[(e.get('subtask') or e['actor'], e['data']['skill']) for e in used]}")
         worktree = api("GET", f"/api/runs/{run}")["run"]["cwd"]
         c("def mod" in open(os.path.join(worktree, "calc.py")).read(), "任务的 worktree 里 calc.py 有 mod 函数")
         c("def test_mod_" in open(os.path.join(worktree, "test_calc.py")).read(), "新测试照 Skill 的写法命名（test_mod_…）")
@@ -227,13 +227,13 @@ def _drive(api, run, c, timeout):
                 continue
             data, body = e["data"], None
             if e["type"] == "question.escalated":
-                body = {"type": "answer", "key": key, "task": e.get("task") or "",
+                body = {"type": "answer", "key": key, "subtask": e.get("subtask") or "",
                         "answer": data.get("recommend") or (data.get("options") or ["按你的建议"])[0]}
             elif e["type"] == "approval.requested":
                 opt = next((o for o in data.get("options", []) if o.get("kind") == "allow_once"), (data.get("options") or [{}])[0])
-                body = {"type": "approve", "key": key, "task": e.get("task") or "", "allow": True, "option": opt.get("optionId"), "label": opt.get("name")}
+                body = {"type": "approve", "key": key, "subtask": e.get("subtask") or "", "allow": True, "option": opt.get("optionId"), "label": opt.get("name")}
             elif e["type"] == "input.requested":
-                body = {"type": "input", "key": key, "task": e.get("task") or "", "action": "decline"}
+                body = {"type": "input", "key": key, "subtask": e.get("subtask") or "", "action": "decline"}
             if body:
                 api("POST", f"/api/runs/{run}/actions", body)
                 answered.add(key)

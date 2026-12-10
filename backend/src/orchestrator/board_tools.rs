@@ -61,10 +61,10 @@ impl LeadTool {
         let mut d = match self {
             LeadTool::Board => json!({
                 "description": t(
-                    "查看共享看板。不传 task：协作者（名字和职责）和所有子任务的当前状态。传 task：这个子任务的全部信息：说明、验收标准、用量、完整结果（逐条验收、证据方法、全部证据、风险）、独立验证的结果、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。janus.wait 里的完成消息只有摘要，需要细节时传 task。",
-                    "See the shared board. Without task: the collaborators (names and responsibilities) and the current status of every subtask. With task: everything the board holds on that subtask: instructions, acceptance criteria, usage, the full result (each check, the evidence methods, all evidence, risks), independent verification results, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. Completion messages in janus.wait carry only a summary; pass task for the details."
+                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：说明、验收标准、用量、完整结果（逐条验收、证据方法、全部证据、风险）、独立验证的结果、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。janus.wait 里的完成消息只有摘要，需要细节时传 subtask。",
+                    "See the shared board. Without subtask: the collaborators (names and responsibilities) and the current status of every subtask. With subtask: everything the board holds on that subtask: instructions, acceptance criteria, usage, the full result (each check, the evidence methods, all evidence, risks), independent verification results, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. Completion messages in janus.wait carry only a summary; pass subtask for the details."
                 ),
-                "inputSchema": { "type": "object", "properties": { "task": { "type": "string" } } },
+                "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
                 "annotations": board_read()
             }),
             LeadTool::Orchestrate => json!({
@@ -74,14 +74,14 @@ impl LeadTool {
                 ),
                 "inputSchema": {
                     "type": "object",
-                    "required": ["tasks"],
+                    "required": ["subtasks"],
                     "properties": {
-                        "tasks": {
+                        "subtasks": {
                             "type": "array",
                             "minItems": 1,
                             "items": {
                                 "type": "object",
-                                "required": ["id", "title", "instructions", "assignee", "accept"],
+                                "required": ["id", "title", "instructions", "member", "accept"],
                                 "properties": {
                                     "id": { "type": "string", "description": t(
                                         "子任务 id：字母、数字、- 和 _，最长 32 个字符，在整个看板里唯一，例如 T1",
@@ -92,7 +92,7 @@ impl LeadTool {
                                         "给执行者的完整说明：背景、要做什么、注意什么。执行者看不到你的对话。工作目录里已有的资料写路径，不要整段抄进来。",
                                         "Complete instructions for the assignee: context, what to do, what to watch for. The assignee cannot see your conversation. Point to material already in the working directory by its path instead of copying it in."
                                     ) },
-                                    "assignee": { "type": "string", "description": t("协作者 id", "Collaborator id") },
+                                    "member": { "type": "string", "description": t("协作者 id", "Collaborator id") },
                                     "deps": { "type": "array", "items": { "type": "string" }, "description": t(
                                         "必须先成功完成的子任务 id",
                                         "Ids of subtasks that must succeed first"
@@ -135,8 +135,8 @@ impl LeadTool {
                 ),
                 "inputSchema": {
                     "type": "object",
-                    "required": ["task", "text"],
-                    "properties": { "task": { "type": "string" }, "text": { "type": "string" } }
+                    "required": ["subtask", "text"],
+                    "properties": { "subtask": { "type": "string" }, "text": { "type": "string" } }
                 },
                 "annotations": board_act()
             }),
@@ -147,9 +147,9 @@ impl LeadTool {
                 ),
                 "inputSchema": {
                     "type": "object",
-                    "required": ["task", "session"],
+                    "required": ["subtask", "session"],
                     "properties": {
-                        "task": { "type": "string" },
+                        "subtask": { "type": "string" },
                         "session": { "type": "string", "enum": ["continue", "new"], "description": t(
                             "continue：接着原来的会话做（按意见修改、补漏、接着没做完的）；new：新开一个会话（方向要换、上下文已经乱了、原来的进程出错）。原会话上下文超过 75% 时 continue 会被拒绝，改用 new 并在 note 里写清这一轮要知道的上下文；Agent 不支持加载或加载失败时 continue 改为新开会话，看板上这次「开始」会说明",
                             "continue: carry on in the original session (revise per the findings, fill gaps, finish what was left); new: a fresh session (a different direction, a muddled context, a broken process). continue is refused when the original session's context is over 75%: use new and put what this round needs to know in note. When the agent cannot load the session, or loading fails, continue opens a new session and the board's \"Started\" entry says so"
@@ -181,9 +181,9 @@ impl LeadTool {
                 ),
                 "inputSchema": {
                     "type": "object",
-                    "required": ["task", "text"],
+                    "required": ["subtask", "text"],
                     "properties": {
-                        "task": { "type": "string" },
+                        "subtask": { "type": "string" },
                         "text": { "type": "string", "description": t(
                             "修订后的结论，以及和原结论的区别；接受没达到标准的结果时，写你核对了什么、为什么没达到的部分不影响目标",
                             "The revised conclusion, and how it differs from the original; when accepting a result that fell short, what you checked and why the shortfall does not affect the goal"
@@ -203,9 +203,9 @@ impl LeadTool {
                 ),
                 "inputSchema": {
                     "type": "object",
-                    "required": ["tasks"],
+                    "required": ["subtasks"],
                     "properties": {
-                        "tasks": { "type": "array", "items": { "type": "string" } },
+                        "subtasks": { "type": "array", "items": { "type": "string" } },
                         "reason": { "type": "string", "description": t("取消的理由，记在看板上", "Why, recorded on the board") }
                     }
                 },
@@ -278,10 +278,10 @@ impl MemberTool {
             }),
             MemberTool::Board => json!({
                 "description": t(
-                    "查看共享看板。不传 task：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 task：这个子任务的完整说明、结果和负责人的修订，例如上游子任务的证据。",
-                    "See the shared board. Without task: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With task: that subtask's full instructions, result and the lead's revisions, for example an upstream subtask's evidence."
+                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整说明、结果和负责人的修订，例如上游子任务的证据。",
+                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full instructions, result and the lead's revisions, for example an upstream subtask's evidence."
                 ),
-                "inputSchema": { "type": "object", "properties": { "task": { "type": "string" } } },
+                "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
                 "annotations": board_read()
             }),
             MemberTool::Submit => json!({
@@ -378,19 +378,19 @@ impl MemberTool {
     }
 }
 
-/// Check an orchestration the lead submitted, against the team and the tasks already on the
+/// Check an orchestration the lead submitted, against the team and the subtasks already on the
 /// board. Every problem is reported at once, so one round of fixes is enough.
 // @project-doc docs/interfaces/20261031-board_mcp.md#orchestration_validation
 pub(super) fn validate_orchestration(
     run: &Run,
-    board: &[(TaskDef, TaskStatus)],
+    board: &[(SubtaskDef, SubtaskStatus)],
     args: &Value,
-) -> std::result::Result<Vec<TaskDef>, Vec<String>> {
+) -> std::result::Result<Vec<SubtaskDef>, Vec<String>> {
     let lang = run.lang;
     let mut errors = vec![];
     let existing: Vec<String> = board.iter().map(|(d, _)| d.id.clone()).collect();
-    let Some(items) = args["tasks"].as_array().filter(|a| !a.is_empty()) else {
-        return Err(vec![tr!(lang, "tasks 必须是非空数组", "tasks must be a non-empty array")]);
+    let Some(items) = args["subtasks"].as_array().filter(|a| !a.is_empty()) else {
+        return Err(vec![tr!(lang, "subtasks 必须是非空数组", "subtasks must be a non-empty array")]);
     };
     let members: Vec<&str> = run.members.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
     let mut ids: Vec<String> = vec![];
@@ -424,8 +424,8 @@ pub(super) fn validate_orchestration(
         if instructions.is_empty() {
             errors.push(tr!(lang, "{label}：缺少 instructions", "{label}: instructions are missing"));
         }
-        let assignee = t["assignee"].as_str().unwrap_or("").trim().to_string();
-        if !members.contains(&assignee.as_str()) {
+        let member = t["member"].as_str().unwrap_or("").trim().to_string();
+        if !members.contains(&member.as_str()) {
             let choices = if members.is_empty() {
                 tr!(lang, "（没有协作者）", "(no collaborators)")
             } else {
@@ -433,8 +433,8 @@ pub(super) fn validate_orchestration(
             };
             errors.push(tr!(
                 lang,
-                "{label}：执行者 `{assignee}` 不是协作者，可选：{choices}",
-                "{label}: assignee `{assignee}` is not a collaborator; choose from: {choices}"
+                "{label}：执行者 `{member}` 不是协作者，可选：{choices}",
+                "{label}: member `{member}` is not a collaborator; choose from: {choices}"
             ));
         }
         let accept = strings(&t["accept"]);
@@ -445,7 +445,7 @@ pub(super) fn validate_orchestration(
         let verifies = t["verifies"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         let continues = t["continues"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         ids.push(id.clone());
-        defs.push(TaskDef {
+        defs.push(SubtaskDef {
             id,
             title,
             desc: instructions,
@@ -457,7 +457,7 @@ pub(super) fn validate_orchestration(
                 deps
             }),
             accept,
-            assignee,
+            member,
             max_attempts: MAX_ATTEMPTS,
             owns,
             verifies,

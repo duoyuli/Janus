@@ -1,5 +1,5 @@
 //! Untracked files as diffs against an empty file, the way `git diff --no-index /dev/null <path>`
-//! prints them, without a `git` process per file: a task that wrote five hundred files spent four
+//! prints them, without a `git` process per file: a subtask that wrote five hundred files spent four
 //! seconds starting them. Their object ids come from one `git hash-object`; the rest is the fixed
 //! shape of a new file's diff. What that shape does not cover (a symlink, a name `hash-object`
 //! cannot read off a line) still goes through `git diff --no-index`.

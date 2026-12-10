@@ -13,7 +13,7 @@ fn note_of(v: &RunView, seq: i64) -> String {
     }
 }
 
-/// An attempt's header names its task, runtime and model; a goal's divider its title; a chat's
+/// An attempt's header names its subtask, runtime and model; a goal's divider its title; a chat's
 /// where it works.
 #[test]
 fn sections_say_what_they_open() {
@@ -71,11 +71,11 @@ fn tool_calls_read_as_a_verb_and_their_object() {
     assert_eq!(lines::in_workdir("/w/a/b.rs and /w/c", "/w/"), "a/b.rs and c");
 
     let mut log = goal_run();
-    log.add(ev("tool.call").actor("researcher").task("T1").text("读 lib.rs").data(json!({
+    log.add(ev("tool.call").actor("researcher").subtask("T1").text("读 lib.rs").data(json!({
         "tool": "read", "input": "/tmp/x/src/lib.rs", "output": "```\nfn main() {}\n```", "callId": "c1",
     })));
     log.add(ev("tool.call").actor("lead").data(json!({
-        "tool": "janus.orchestrate", "args": { "tasks": [{ "id": "T3", "title": "写测试", "assignee": "tester" }] }, "output": "已派出",
+        "tool": "janus.orchestrate", "args": { "subtasks": [{ "id": "T3", "title": "写测试", "member": "tester" }] }, "output": "已派出",
     })));
     let v = log.view();
     match &v.lines[&5] {
@@ -102,28 +102,28 @@ fn a_call_says_how_it_ended() {
     log.add(
         ev("tool.started")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .text("make")
             .data(json!({ "tool": "execute", "input": "make", "callId": "c1" })),
     );
     log.add(
         ev("tool.call")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .text("make")
             .data(json!({ "tool": "execute", "input": "make", "output": "x", "status": "failed", "callId": "c2" })),
     );
     log.add(
         ev("tool.call")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .text("make")
             .data(json!({ "tool": "execute", "input": "make", "output": "x", "status": "cancelled", "callId": "c3" })),
     );
     log.add(
         ev("tool.call")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .text("make")
             .data(json!({ "tool": "execute", "input": "make", "status": "completed", "callId": "c4" })),
     );
@@ -152,23 +152,23 @@ fn a_call_says_how_it_ended() {
 #[test]
 fn a_call_says_what_it_is_and_where_it_went() {
     let mut log = goal_run();
-    log.add(ev("tool.call").actor("researcher").task("T1").text("make").data(json!({
+    log.add(ev("tool.call").actor("researcher").subtask("T1").text("make").data(json!({
         "tool": "execute", "input": "make", "output": "boom", "status": "failed", "callId": "c1",
         "exit": 2, "ms": 42_000, "about": "Build the project",
     })));
-    log.add(ev("tool.call").actor("researcher").task("T1").text("grep").data(json!({
+    log.add(ev("tool.call").actor("researcher").subtask("T1").text("grep").data(json!({
         "tool": "execute", "input": "grep x", "status": "completed", "callId": "c2", "exit": 1, "ms": 3_000,
     })));
-    log.add(ev("tool.call").actor("researcher").task("T1").text("Read lib.rs").data(json!({
+    log.add(ev("tool.call").actor("researcher").subtask("T1").text("Read lib.rs").data(json!({
         "tool": "read", "input": "/tmp/x/src/lib.rs", "status": "completed", "callId": "c3",
         "files": [{ "path": "/tmp/x/src/lib.rs", "line": 12 }, { "path": "/Users/me/notes.md" }],
     })));
-    log.add(ev("tool.call").actor("researcher").task("T1").text("call_tool").data(json!({
+    log.add(ev("tool.call").actor("researcher").subtask("T1").text("call_tool").data(json!({
         "tool": "other", "input": "{}", "output": "no such repo", "status": "failed", "callId": "c4",
         "mcp": { "server": "github", "tool": "get_issue", "via": "router" },
     })));
     log.add(
-        ev("skill.used").actor("researcher").task("T1").data(json!({ "skill": "pdf", "item": "i1", "revision": 1 })),
+        ev("skill.used").actor("researcher").subtask("T1").data(json!({ "skill": "pdf", "item": "i1", "revision": 1 })),
     );
     let v = log.view();
     let Line::Tool(t) = &v.lines[&5] else { panic!() };
@@ -194,7 +194,7 @@ fn a_call_says_what_it_is_and_where_it_went() {
 fn a_thought_says_how_long_it_took() {
     let mut log = goal_run();
     for d in [json!({ "text": "a", "ms": 12_400 }), json!({ "text": "b", "ms": 300 }), json!({ "text": "c" })] {
-        log.add(ev("agent.thought").actor("researcher").task("T1").data(d));
+        log.add(ev("agent.thought").actor("researcher").subtask("T1").data(d));
     }
     let v = log.view();
     let said: Vec<String> = (5..=7)
@@ -210,11 +210,11 @@ fn a_thought_says_how_long_it_took() {
 #[test]
 fn a_long_call_says_what_its_record_left_out() {
     let mut log = goal_run();
-    log.add(ev("tool.call").actor("researcher").task("T1").text("cargo test").data(json!({
+    log.add(ev("tool.call").actor("researcher").subtask("T1").text("cargo test").data(json!({
         "tool": "execute", "input": "cargo test", "output": "ok", "callId": "c1",
         "full": { "output": "x".repeat(16_000), "outputChars": 52_311, "input": format!("{}…", "y".repeat(16_000)), "inputChars": 20_000 },
     })));
-    log.add(ev("tool.call").actor("researcher").task("T1").text("ls").data(json!({
+    log.add(ev("tool.call").actor("researcher").subtask("T1").text("ls").data(json!({
         "tool": "execute", "input": "ls", "output": "a", "callId": "c2", "full": { "output": "a\nb" },
     })));
     let v = log.view();
@@ -229,10 +229,10 @@ fn a_long_call_says_what_its_record_left_out() {
 #[test]
 fn messages_say_how_they_went_in() {
     let mut log = goal_run();
-    log.add(ev("user.message").actor("user").to("researcher").task("T1").text("先别改").data(json!({
+    log.add(ev("user.message").actor("user").to("researcher").subtask("T1").text("先别改").data(json!({
         "id": "m1", "text": "先别改", "delivery": "pending",
     })));
-    log.add(ev("message.routed").to("researcher").task("T1").data(json!({ "id": "m1", "delivery": "steer" })));
+    log.add(ev("message.routed").to("researcher").subtask("T1").data(json!({ "id": "m1", "delivery": "steer" })));
     let v = log.view();
     match &v.lines[&6] {
         Line::Bubbles { items } => {
@@ -249,13 +249,13 @@ fn messages_say_how_they_went_in() {
 #[test]
 fn an_unconfirmed_steer_says_it_may_have_gone_in() {
     let mut log = goal_run();
-    log.add(ev("user.message").actor("user").to("researcher").task("T1").text("先别改").data(json!({
+    log.add(ev("user.message").actor("user").to("researcher").subtask("T1").text("先别改").data(json!({
         "id": "m1", "text": "先别改", "delivery": "pending",
     })));
     log.add(
         ev("message.routed")
             .to("researcher")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "id": "m1", "delivery": "steer", "unconfirmed": true })),
     );
     for (lang, said) in [
@@ -273,9 +273,9 @@ fn an_unconfirmed_steer_says_it_may_have_gone_in() {
 #[test]
 fn a_turn_stopped_short_says_what_to_do() {
     let mut log = goal_run();
-    log.add(ev("turn.stopped").actor("researcher").task("T1").data(json!({ "reason": "max_tokens" })));
-    log.add(ev("turn.stopped").actor("researcher").task("T1").data(json!({ "reason": "refusal" })));
-    log.add(ev("turn.stopped").actor("researcher").task("T1").data(json!({ "reason": "max_turn_requests" })));
+    log.add(ev("turn.stopped").actor("researcher").subtask("T1").data(json!({ "reason": "max_tokens" })));
+    log.add(ev("turn.stopped").actor("researcher").subtask("T1").data(json!({ "reason": "refusal" })));
+    log.add(ev("turn.stopped").actor("researcher").subtask("T1").data(json!({ "reason": "max_turn_requests" })));
     let zh = log.view();
     let en = log.view_in(Lang::En, true, &json!({}));
     let said = |v: &RunView, seq: i64| match &v.lines[&seq] {
@@ -292,17 +292,20 @@ fn a_turn_stopped_short_says_what_to_do() {
 #[test]
 fn an_agents_notice_is_coloured_by_its_severity() {
     let mut log = goal_run();
-    log.add(ev("session.notice").actor("researcher").task("T1").data(json!({
+    log.add(ev("session.notice").actor("researcher").subtask("T1").data(json!({
         "severity": "warning", "title": "MCP server unavailable", "description": "Continuing without it.",
     })));
     log.add(
         ev("session.notice")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "severity": "error", "title": "Login expired" })),
     );
     log.add(
-        ev("session.notice").actor("researcher").task("T1").data(json!({ "severity": "_custom", "title": "Rerouted" })),
+        ev("session.notice")
+            .actor("researcher")
+            .subtask("T1")
+            .data(json!({ "severity": "_custom", "title": "Rerouted" })),
     );
     let v = log.view();
     let said = |seq: i64| match &v.lines[&seq] {
@@ -319,7 +322,7 @@ fn an_agents_notice_is_coloured_by_its_severity() {
 fn notes_carry_their_mark() {
     let mut log = goal_run();
     log.add(ev("lead.edited").actor("lead").data(json!({ "paths": ["a.rs", "b.rs"] })));
-    log.add(ev("task.succeeded").task("T1").actor("researcher").text("完成"));
+    log.add(ev("subtask.succeeded").subtask("T1").actor("researcher").text("完成"));
     let v = log.view_in(Lang::En, true, &json!({ "members": [{ "id": "researcher", "name": "Ada" }] }));
     assert_eq!(
         note_of(&v, 5),
@@ -332,7 +335,7 @@ fn notes_carry_their_mark() {
 fn a_waiting_request_has_its_card() {
     let mut log = goal_run();
     // The words of an event written before they were worked out in the view: never read.
-    log.add(ev("approval.requested").actor("researcher").task("T1").text("请求批准：旧的写法").data(json!({
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").text("请求批准：旧的写法").data(json!({
         "key": "a-1", "title": "写 a.rs", "command": "touch /tmp/x/a.rs", "policy": "旧的原因", "impact": "旧的影响",
         "options": [{ "optionId": "y", "name": "允许", "kind": "allow_once" }, { "optionId": "n", "name": "拒绝", "kind": "reject_once" }],
     })));
@@ -376,12 +379,12 @@ fn an_approval_names_its_call_and_says_what_the_agent_suggests() {
     log.add(
         ev("tool.started")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .attempt(1)
             .text("Bash")
             .data(json!({ "callId": "c1", "tool": "execute", "input": "rm -rf build", "live": true })),
     );
-    log.add(ev("approval.requested").actor("researcher").task("T1").attempt(1).data(json!({
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").attempt(1).data(json!({
         "key": "a-1", "title": "Bash", "command": "rm -rf build", "toolCallId": "c1",
         "meta": { "jetbrains": { "air": { "permission": {
             "version": 1, "title": "删除构建目录", "description": "会删掉 build/ 下的所有文件", "defaultToNo": true,
@@ -406,7 +409,7 @@ fn an_approval_names_its_call_and_says_what_the_agent_suggests() {
     assert_eq!(kinds, ["allow_always", "allow_once", "reject_always", "reject_once"]);
     assert_eq!(c.actions.iter().filter(|a| a.prominent).map(|a| a.body["option"].clone()).collect::<Vec<_>>(), ["no"]);
     assert_eq!(c.actions.iter().filter(|a| a.deny).map(|a| a.body["option"].clone()).collect::<Vec<_>>(), ["no"]);
-    let s = &v.sessions["task:T1"];
+    let s = &v.sessions["subtask:T1"];
     let row = s.requests[0].row.unwrap();
     assert!(
         s.rows.iter().any(
@@ -417,7 +420,7 @@ fn an_approval_names_its_call_and_says_what_the_agent_suggests() {
     );
 
     // Answered, the call is no longer waiting.
-    log.add(ev("approval.denied").actor("user").to("researcher").task("T1").data(json!({ "key": "a-1" })));
+    log.add(ev("approval.denied").actor("user").to("researcher").subtask("T1").data(json!({ "key": "a-1" })));
     match &log.view().lines[&5] {
         Line::Tool(t) => assert!(t.asks.is_empty()),
         other => panic!("{other:?}"),
@@ -429,7 +432,7 @@ fn an_approval_names_its_call_and_says_what_the_agent_suggests() {
 #[test]
 fn hidden_characters_in_an_approval_are_shown_and_always_allow_is_off() {
     let mut log = goal_run();
-    log.add(ev("approval.requested").actor("researcher").task("T1").data(json!({
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").data(json!({
         "key": "a-1", "title": "Bash", "command": "cat notes\u{202E}txt.sh",
         "content": [{ "type": "diff", "path": "/tmp/x/a\u{200B}.rs", "oldText": "a", "newText": "b\u{2066}" }],
         "options": [
@@ -455,7 +458,7 @@ fn hidden_characters_in_an_approval_are_shown_and_always_allow_is_off() {
 
     // Plain text is left alone and nothing is turned off.
     let mut log = goal_run();
-    log.add(ev("approval.requested").actor("researcher").task("T1").data(json!({
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").data(json!({
         "key": "a-1", "title": "Bash", "command": "cargo test · 运行测试",
         "options": [{ "optionId": "always", "name": "Always", "kind": "allow_always" }],
     })));
@@ -468,8 +471,8 @@ fn hidden_characters_in_an_approval_are_shown_and_always_allow_is_off() {
 #[test]
 fn failures_and_forms_are_worded_in_the_readers_language() {
     let mut log = goal_run();
-    log.add(ev("attempt.failed").task("T1").attempt(1).text("T1 第 1 次尝试失败").data(json!({ "error": "崩了" })));
-    log.add(ev("input.requested").actor("researcher").task("T1").text("请你填写：账号").data(json!({
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).text("T1 第 1 次尝试失败").data(json!({ "error": "崩了" })));
+    log.add(ev("input.requested").actor("researcher").subtask("T1").text("请你填写：账号").data(json!({
         "key": "i-1", "message": "账号", "schema": { "type": "object" },
     })));
     let zh = log.view();
@@ -487,7 +490,7 @@ fn failures_and_forms_are_worded_in_the_readers_language() {
 #[test]
 fn a_form_is_read_into_fields() {
     let mut log = goal_run();
-    log.add(ev("input.requested").actor("researcher").task("T1").data(json!({
+    log.add(ev("input.requested").actor("researcher").subtask("T1").data(json!({
         "key": "f-1", "message": "选一个环境",
         "schema": {
             "required": ["env"],
@@ -513,7 +516,7 @@ fn a_form_is_read_into_fields() {
     let reply = c.reply.as_ref().expect("a form is answered");
     assert_eq!(
         reply.body,
-        json!({ "type": "input", "key": "f-1", "task": "T1", "member": "researcher", "action": "accept", "content": {} })
+        json!({ "type": "input", "key": "f-1", "subtask": "T1", "member": "researcher", "action": "accept", "content": {} })
     );
     assert_eq!(reply.form, "content");
     let needs: Vec<(String, &str)> = reply.needs.iter().map(|n| (n.at.join("/"), n.title.as_str())).collect();
@@ -529,15 +532,17 @@ fn cards_say_how_they_are_answered() {
     log.add(
         ev("question.asked")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "key": "q1", "question": "上限多少？", "options": ["1 万", "不限"] })),
     );
-    log.add(ev("question.escalated").actor("lead").task("T1").data(json!({ "key": "q1", "reason": "改接口行为" })));
+    log.add(ev("question.escalated").actor("lead").subtask("T1").data(json!({ "key": "q1", "reason": "改接口行为" })));
     log.add(ev("question.escalated").actor("lead").data(json!({ "key": "d1", "question": "中文还是英文？" })));
-    log.add(ev("approval.requested").actor("researcher").task("T1").data(json!({ "key": "a-1", "title": "写 a.rs" })));
+    log.add(
+        ev("approval.requested").actor("researcher").subtask("T1").data(json!({ "key": "a-1", "title": "写 a.rs" })),
+    );
     let v = log.view();
     let q = v.cards.iter().find(|c| c.key == "q1").and_then(|c| c.reply.as_ref()).expect("the question's reply");
-    assert_eq!(q.body, json!({ "type": "answer", "key": "q1", "task": "T1", "answer": "", "note": "" }));
+    assert_eq!(q.body, json!({ "type": "answer", "key": "q1", "subtask": "T1", "answer": "", "note": "" }));
     assert_eq!(
         (q.pick.as_str(), q.text.as_str(), q.free.as_str()),
         ("answer", "note", "answer"),
@@ -547,7 +552,7 @@ fn cards_say_how_they_are_answered() {
     let d = v.cards.iter().find(|c| c.key == "d1").expect("the decision's card");
     assert_eq!(d.kind, CardKind::Decision);
     let d = d.reply.as_ref().expect("the decision's reply");
-    assert_eq!(d.body["task"], "", "the lead's decision belongs to no task");
+    assert_eq!(d.body["subtask"], "", "the lead's decision belongs to no subtask");
     assert_eq!((d.pick.as_str(), d.text.as_str(), d.free.as_str()), ("answer", "note", "answer"));
     let a = v.cards.iter().find(|c| c.key == "a-1").expect("the approval's card");
     assert!(a.reply.is_none() && !a.actions.is_empty(), "an approval is answered with its actions");
@@ -556,11 +561,11 @@ fn cards_say_how_they_are_answered() {
     log.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
     let v = log.view();
     let s = v.cards.iter().find(|c| c.kind == CardKind::Session).and_then(|c| c.reply.as_ref()).expect("its reply");
-    assert_eq!(s.body, json!({ "type": "message", "task": "", "member": "lead", "text": "" }));
+    assert_eq!(s.body, json!({ "type": "message", "subtask": "", "member": "lead", "text": "" }));
     assert_eq!((s.text.as_str(), s.needs[0].at.clone()), ("text", vec!["text".to_string()]));
 }
 
-/// The composer of a chat waiting for the next message sends plainly; of a task at work cuts in.
+/// The composer of a chat waiting for the next message sends plainly; of a subtask at work cuts in.
 #[test]
 fn composers_offer_what_the_session_takes() {
     let chat = chat_opened().view();
@@ -569,8 +574,8 @@ fn composers_offer_what_the_session_takes() {
     assert_eq!(m.buttons.iter().map(|b| b.act).collect::<Vec<_>>(), [Act::Message]);
     assert!(m.enabled && m.keys);
 
-    let task = goal_run().view();
-    let m = &task.sessions["task:T1"].mode;
+    let subtask = goal_run().view();
+    let m = &subtask.sessions["subtask:T1"].mode;
     assert_eq!(m.state, "托管中 · Agent 自主推进");
     assert_eq!(m.buttons.iter().map(|b| b.act).collect::<Vec<_>>(), [Act::Interrupt, Act::Takeover, Act::Message]);
     assert!(m.buttons[0].danger && m.buttons[2].primary);

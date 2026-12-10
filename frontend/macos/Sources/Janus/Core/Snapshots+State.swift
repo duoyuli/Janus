@@ -275,8 +275,8 @@ extension Snapshots {
                 // The group header's status and the members' rows, as drawn.
                 "capsule": JSON(r.shown.capsule.text),
                 "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats)] }),
-                // The group as drawn: each post in the lead's conversation (kind, by, task, text,
-                // whether it waits on the person), each task's topic, who is at work, and the
+                // The group as drawn: each post in the lead's conversation (kind, by, subtask, text,
+                // whether it waits on the person), each subtask's topic, who is at work, and the
                 // composer's addressee (docs/architecture/20261206-macos_run_page.md#run_group).
                 "group": JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                     guard case .post(_, let p, _, _) = row else { return nil }
@@ -315,13 +315,13 @@ extension Snapshots {
                                 return ["seq": JSON(e.seq), "type": JSON(e.type.rawValue), "text": JSON(text)]
                             })]
                 }() : .null,
-                // What each session's composer holds, by session (`task:T1`, `member:lead`).
+                // What each session's composer holds, by session (`subtask:T1`, `member:lead`).
                 "drafts": .object(Dictionary(uniqueKeysWithValues: r.sessionDrafts.map { ($0.key.label, JSON($0.value)) })),
                 "draftImages": .object(Dictionary(uniqueKeysWithValues: r.sessionImages.map { ($0.key.label, JSON($0.value.count)) })),
-                // Each task's conversation and the lead's, as their cards lay them out: the rows in
+                // Each subtask's conversation and the lead's, as their cards lay them out: the rows in
                 // turns at the display level chosen, what the composer suggests for its draft and the
                 // live preview (docs/architecture/20261206-macos_run_page.md#session_turns).
-                "conversations": .object(Dictionary(uniqueKeysWithValues: (s.orderedTasks.map { (SessionTarget.task($0.id), s.session(.task($0.id))) } + [(SessionTarget.member("lead"), s.session(.member("lead")))]).map { target, info in
+                "conversations": .object(Dictionary(uniqueKeysWithValues: (s.orderedSubtasks.map { (SessionTarget.subtask($0.id), s.session(.subtask($0.id))) } + [(SessionTarget.member("lead"), s.session(.member("lead")))]).map { target, info in
                     let draft = r.sessionDrafts[target] ?? ""
                     let live = r.preview[target.label]
                     // What the server offered for this very draft (an answer for an earlier one is stale).
@@ -383,11 +383,11 @@ extension Snapshots {
                             "reportOnly": JSON(s.page.reportOnly),
                             "requests": strings((s.review?.requests ?? []).map(\.text)),
                             "signals": JSON.array((s.review?.signals ?? []).map { ["source": JSON(String(describing: $0.source)), "text": JSON($0.text)] }),
-                            "tasks": strings((s.delivery?.tasks ?? []).map(\.task)), "facts": JSON(s.delivery?.facts ?? ""),
-                            "rows": JSON.array((s.delivery?.tasks ?? []).map { ["task": JSON($0.task), "metrics": JSON($0.metrics), "markers": strings($0.markers), "open": .bool($0.needsAttention), "strength": JSON($0.strength.text)] })]
+                            "subtasks": strings((s.delivery?.subtasks ?? []).map(\.subtask)), "facts": JSON(s.delivery?.facts ?? ""),
+                            "rows": JSON.array((s.delivery?.subtasks ?? []).map { ["subtask": JSON($0.subtask), "metrics": JSON($0.metrics), "markers": strings($0.markers), "open": .bool($0.needsAttention), "strength": JSON($0.strength.text)] })]
                 } ?? .null,
                 // The check lines as the app holds them where they show: each event's (a result
-                // card, the audit page, a task's trace), each task page's rows and its independent
+                // card, the audit page, a subtask's trace), each subtask page's rows and its independent
                 // verifications', and each delivery row's (docs/interfaces/20261206-http_api_run_views.md#run_view).
                 "checkLines": [
                     "byEvent": .object(Dictionary(uniqueKeysWithValues: s.checks.map { (String($0.key), JSON.array($0.value.map(Self.check))) })),
@@ -395,15 +395,15 @@ extension Snapshots {
                         ["rows": JSON.array(e.rows.map { Self.check($0.line) }),
                          "verifications": JSON.array(e.verifications.map { JSON.array($0.checks.map(Self.check)) })] as JSON
                     }),
-                    "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.tasks ?? []).map { ($0.task, JSON.array($0.checks.map(Self.check))) })),
+                    "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.subtasks ?? []).map { ($0.subtask, JSON.array($0.checks.map(Self.check))) })),
                 ],
-                "tasks": JSON.array(s.orderedTasks.map { t in
+                "subtasks": JSON.array(s.orderedSubtasks.map { t in
                     ["id": JSON(t.id), "status": JSON(t.status.rawValue), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
                      "problem": t.attempts.last?.problem?.json ?? .null,
                      "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
-                     "git": JSON(s.session(.task(t.id)).git)]
+                     "git": JSON(s.session(.subtask(t.id)).git)]
                 }),
-                "inbox": JSON.array(s.inbox.map { ["kind": JSON($0.kind), "key": JSON($0.key), "task": JSON($0.task)] }),
+                "inbox": JSON.array(s.inbox.map { ["kind": JSON($0.kind), "key": JSON($0.key), "subtask": JSON($0.subtask)] }),
                 "tokens": r.usage.run.tokens.total.map { JSON($0) } ?? .null,
                 // The collaborators' time as the usage section words it, and the numbers behind it.
                 "subtaskTime": JSON(r.usage.words.rows.first { $0.label == L.text("子任务") }?.value),
@@ -424,7 +424,7 @@ extension Snapshots {
 
     /// A post as the end-to-end test compares it with the server's.
     static func post(_ p: Post) -> JSON {
-        ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "task": JSON(p.task), "title": JSON(p.title),
+        ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "subtask": JSON(p.subtask), "title": JSON(p.title),
          "text": JSON(p.text), "you": .bool(p.you), "settled": JSON(p.settled)]
     }
 

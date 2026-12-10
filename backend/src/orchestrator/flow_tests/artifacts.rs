@@ -27,7 +27,7 @@ async fn a_chat_publishes_and_edits_versions() {
     let d = first[0].data.clone().unwrap();
     let artifact = d["artifact"].as_str().unwrap().to_string();
     assert_eq!((d["version"].as_u64(), d["title"].as_str(), d["files"].as_u64()), (Some(1), Some("季度报告"), Some(3)));
-    assert_eq!((first[0].actor.as_str(), first[0].task.as_deref()), ("lead", None), "in the chat's conversation");
+    assert_eq!((first[0].actor.as_str(), first[0].subtask.as_deref()), ("lead", None), "in the chat's conversation");
 
     let (text, err) =
         c.call("publish_artifact", json!({ "artifact": "a0000000000000000", "base_version": 1, "html": "x" })).await;

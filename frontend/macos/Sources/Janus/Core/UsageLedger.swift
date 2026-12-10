@@ -38,7 +38,7 @@ struct UsageTime: Equatable {
 
 /// The ledger in the person's language, as the server writes it (`words`,
 /// `backend/src/usage/words.rs`): the run card's numbers, the reminders, the expanded rows and
-/// each task's and member's detail.
+/// each subtask's and member's detail.
 struct UsageWords: Equatable {
     struct Row: Equatable, Identifiable {
         let label: String
@@ -61,7 +61,7 @@ struct UsageWords: Equatable {
     var reminders: String?
     var rows: [Row] = []
     var sessions = ""
-    var tasks: [Detail] = []
+    var subtasks: [Detail] = []
     var members: [Detail] = []
 
     static func server(_ j: JSON) -> UsageWords {
@@ -69,7 +69,7 @@ struct UsageWords: Equatable {
         return UsageWords(hasUsage: j["hasUsage"].bool ?? false, card: j["card"].strings, voice: j["voice"].strings,
                           elapsed: j["elapsed"].int ?? 0, reminders: j["reminders"].string,
                           rows: j["rows"].array.map { Row(label: $0["label"].str, value: $0["value"].str, help: $0["help"].str) },
-                          sessions: j["sessions"].str, tasks: j["tasks"].array.map(detail), members: j["members"].array.map(detail))
+                          sessions: j["sessions"].str, subtasks: j["subtasks"].array.map(detail), members: j["members"].array.map(detail))
     }
 }
 

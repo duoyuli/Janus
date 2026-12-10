@@ -43,12 +43,12 @@ struct ChatItem: View {
             }
         case .bubbles(let items)?:
             ForEach(Array(items.enumerated()), id: \.offset) { _, b in userBubble(b) }
-        // One line in the conversation; each criterion is a click away (and on the task page).
+        // One line in the conversation; each criterion is a click away (and on the subtask page).
         case .result(let title, let pills, let evidence, let risks)?:
             DisclosureGroup {
                 VStack(alignment: .leading, spacing: 6) {
-                    // The method is shown as text here too; the conversation only shows it, the task
-                    // page groups it and the delivery repeats it per task.
+                    // The method is shown as text here too; the conversation only shows it, the subtask
+                    // page groups it and the delivery repeats it per subtask.
                     CheckLines(lines: st.checks[e.seq] ?? [], dense: true)
                     if let evidence { Text(verbatim: evidence).font(.caption).foregroundStyle(.secondary) }
                     if let risks { Text(verbatim: risks).font(.caption).foregroundStyle(Tone.amber.color) }

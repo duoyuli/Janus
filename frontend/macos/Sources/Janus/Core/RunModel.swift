@@ -3,9 +3,9 @@ import Observation
 
 /// Pages inside an open run.
 enum RunPage: Hashable {
-    case board, audit, task(String), member(String)
-    /// A task or agent page, which goes back to the workbench.
-    var isDetail: Bool { switch self { case .task, .member: return true; default: return false } }
+    case board, audit, subtask(String), member(String)
+    /// A subtask or agent page, which goes back to the workbench.
+    var isDetail: Bool { switch self { case .subtask, .member: return true; default: return false } }
 }
 
 /// One open run: its events, live stream, the state the server works out from them, and the
@@ -194,7 +194,7 @@ final class RunModel {
     // Board view state
     /// The goal's panel in the middle of the page, where the person reads it whole and changes it.
     var goalOpen = false
-    /// The task whose collaborator's work log is open in the middle (its session tab), to follow it
+    /// The subtask whose collaborator's work log is open in the middle (its session tab), to follow it
     /// or step in; `nil` shows the conversation with the lead.
     var focus: String? {
         didSet { if Self.shown(page: page, focus: oldValue) != shownSession { loadServed() } }
@@ -205,17 +205,17 @@ final class RunModel {
 
     nonisolated static func shown(page: RunPage, focus: String?) -> SessionTarget {
         switch page {
-        case .task(let id): return .task(id)
+        case .subtask(let id): return .subtask(id)
         case .member(let id): return .member(id)
-        case .board, .audit: return focus.map { .task($0) } ?? .member("lead")
+        case .board, .audit: return focus.map { .subtask($0) } ?? .member("lead")
         }
     }
     var resultOpen = false
     /// The usage ledger's detail opens beside the run's header on request (W1 F3); it lasts for
     /// this opening of the run.
     var usageOpen = false
-    /// Each acceptance row's own switch; a task without an entry uses its default.
-    var taskOpen: [String: Bool] = [:]
+    /// Each acceptance row's own switch; a subtask without an entry uses its default.
+    var subtaskOpen: [String: Bool] = [:]
     /// The delivery folded to one line (the lead at work, the team at work…) is opened to read.
     var reviewOpen = false
     /// Bumped to put the cursor in the lead's composer (「让负责人改…」).
@@ -267,8 +267,8 @@ final class RunModel {
     /// Each conversation's first row built, by id, once the person loaded older rows or scrolled
     /// up (`ChatWindow`); none shows the newest batch.
     var chatFrom: [SessionTarget: Int] = [:]
-    /// What the run page's side panel shows: the team's lists, or one task's topic.
-    var side = GroupSide.tasks
+    /// What the run page's side panel shows: the team's lists, or one subtask's topic.
+    var side = GroupSide.subtasks
     /// A window too narrow for the side panel shows it over the conversation on request.
     var sideShown = false
     /// Bumped to bring a row of a conversation into view: 「@你」 goes through what waits on the
@@ -303,7 +303,7 @@ final class RunModel {
     // Audit view state
     var invariantsOpen = false
     var auditCat = "all"
-    var auditTask = ""
+    var auditSubtask = ""
     var auditActor = ""
     var highlight: Int?
     /// How many of the newest matching events the audit lists; earlier ones come a batch at a time.

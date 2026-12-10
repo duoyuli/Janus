@@ -139,7 +139,7 @@ pub struct MethodCount {
     pub count: usize,
 }
 
-/// The numbers and reminders behind one task's checks, shown after them on the board, in
+/// The numbers and reminders behind one subtask's checks, shown after them on the board, in
 /// `janus.board` and in the delivery.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Summary {
@@ -157,7 +157,7 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// Summarise `checks` for a task whose acceptance criteria are `accept`, as the app and the
+    /// Summarise `checks` for a subtask whose acceptance criteria are `accept`, as the app and the
     /// delivery record it.
     pub fn of(accept: &[String], checks: &[Check]) -> Summary {
         Summary::of_in(accept, checks, Lang::Zh)
@@ -236,7 +236,7 @@ impl Summary {
     }
 
     /// The evidence-method line, then the reminders line when `reminders` (already joined: the
-    /// board entry clips them, the task's detail does not) has any, as the lead reads them under
+    /// board entry clips them, the subtask's detail does not) has any, as the lead reads them under
     /// a result in both places.
     pub fn method_lines(&self, reminders: &str, lang: Lang) -> Vec<String> {
         let counts = self.counts(lang);
@@ -253,12 +253,12 @@ impl Summary {
 }
 
 wire_enum! {
-    /// One independent verification of a task (a task whose `verifies` names it), as the delivery
+    /// One independent verification of a subtask (a subtask whose `verifies` names it), as the delivery
     /// records it. Completing the review (`status == "succeeded"`) and confirming the target's output
     /// (`verdict == Approved`) are separate facts: a verifier that finds blocking defects finishes its
     /// review cleanly with `verdict: "rejected"` and `passed: false`.
     pub enum Verdict {
-        /// The verified task's output meets its acceptance criteria.
+        /// The verified subtask's output meets its acceptance criteria.
         Approved = "approved",
         /// Blocking issues were found; the executor needs to revise its work.
         Rejected = "rejected",
@@ -285,8 +285,8 @@ impl Verdict {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Verification {
-    pub task: String,
-    pub status: crate::status::TaskStatus,
+    pub subtask: String,
+    pub status: crate::status::SubtaskStatus,
     pub label: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
@@ -297,15 +297,15 @@ pub struct Verification {
     pub risks: Vec<String>,
 }
 
-/// One task's acceptance record in `run.delivered`: the numbers and reminders of its checks, every
+/// One subtask's acceptance record in `run.delivered`: the numbers and reminders of its checks, every
 /// check, its independent verifications (or that it changed files without one), where its result
 /// disagreed with the team, and its risks (docs/interfaces/20261031-events.md#evidence_methods).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TaskAcceptance {
-    pub task: String,
+pub struct SubtaskAcceptance {
+    pub subtask: String,
     pub title: String,
-    pub status: crate::status::TaskStatus,
+    pub status: crate::status::SubtaskStatus,
     pub label: &'static str,
     #[serde(flatten)]
     pub summary: Summary,
@@ -313,13 +313,13 @@ pub struct TaskAcceptance {
     pub verifications: Vec<Verification>,
     /// It finished with changes to the working directory and no independent verification checks
     /// it: a fact Janus can tell, not a judgment. The lead's summary says how it checked such a
-    /// task itself.
+    /// subtask itself.
     pub unverified: bool,
     pub trace_gaps: Vec<String>,
     pub risks: Vec<String>,
 }
 
-/// Result validation aware of whether the task is an independent verifier (`is_verifier`).
+/// Result validation aware of whether the subtask is an independent verifier (`is_verifier`).
 /// A read-only verifier's job is to inspect and report, not to edit files: when it checks every
 /// criterion with concrete evidence and reports `passed: false` or `verdict: "rejected"` /
 /// `"inconclusive"`, its review is complete and valid, not a failed attempt to be retried in place.
@@ -481,7 +481,7 @@ mod tests {
             assert!(g[0].contains("不是允许值") && g[0].contains(&written), "{g:?}");
         }
         // The invalid value travels on exactly as written, so recording the check again (a fix
-        // round, `task.succeeded` of an accepted result, a resumed run) does not lose it and it
+        // round, `subtask.succeeded` of an accepted result, a resumed run) does not lose it and it
         // cannot turn into an allowed method along the way.
         let c = check("标准1", Some("vibes"), "看着没问题");
         let recorded = serde_json::to_value(&c).unwrap();

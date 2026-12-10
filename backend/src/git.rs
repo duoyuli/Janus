@@ -361,7 +361,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// The diff Janus records for a task: `diff-index` against HEAD leaves the index alone and
+    /// The diff Janus records for a subtask: `diff-index` against HEAD leaves the index alone and
     /// shows the same change `git diff HEAD` does, while `git diff` rewrites the index even
     /// through the probe.
     #[test]

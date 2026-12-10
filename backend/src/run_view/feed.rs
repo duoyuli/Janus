@@ -1,8 +1,8 @@
 //! The team's updates on the run page: what the team said and did, as posts in the order it
-//! happened, put into the person's conversation with the lead and into each task's topic.
+//! happened, put into the person's conversation with the lead and into each subtask's topic.
 //! The group is the lead's conversation with the posts everyone should see put in at their place
-//! (`merge`): tasks dispatched, started and handed over, results and verdicts, rework, conflicts,
-//! what got stuck, what waits on the person, and each delivery. Each task's topic holds everything
+//! (`merge`): subtasks dispatched, started and handed over, results and verdicts, rework, conflicts,
+//! what got stuck, what waits on the person, and each delivery. Each subtask's topic holds everything
 //! said about it, the back and forth between its collaborator and the lead included. Written here
 //! for every client (docs/decisions/20261126-backend_owns_derived_state.md).
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
@@ -24,25 +24,25 @@ use std::collections::{BTreeMap, HashMap};
 crate::wire::wire_enum! {
     /// What a post is.
     pub enum PostKind {
-        /// The lead put tasks on the board (`tasks`).
+        /// The lead put subtasks on the board (`subtasks`).
         Dispatch = "dispatch",
-        /// An attempt at a task started.
+        /// An attempt at a subtask started.
         Start = "start",
-        /// A task's result, or a verification's verdict (`checks` by its seq).
+        /// A subtask's result, or a verification's verdict (`checks` by its seq).
         Result = "result",
-        /// A task failed, or an attempt at it did.
+        /// A subtask failed, or an attempt at it did.
         Failed = "failed",
-        /// The lead sent a task back.
+        /// The lead sent a subtask back.
         Rework = "rework",
-        /// The lead cancelled a task, revised its conclusion or took its result itself.
+        /// The lead cancelled a subtask, revised its conclusion or took its result itself.
         Lead = "lead",
-        /// Two tasks, or the lead and a task, edited the same files.
+        /// Two subtasks, or the lead and a subtask, edited the same files.
         Conflict = "conflict",
-        /// A task or the lead seems stuck, or a task waits for a dependency that failed.
+        /// A subtask or the lead seems stuck, or a subtask waits for a dependency that failed.
         Stuck = "stuck",
         /// A collaborator's post on the board: progress or a note.
         Note = "note",
-        /// A collaborator asks the lead, or proposes to split its task.
+        /// A collaborator asks the lead, or proposes to split its subtask.
         Question = "question",
         /// A message to a collaborator from the person or the lead, or an answer to its question.
         Message = "message",
@@ -53,9 +53,9 @@ crate::wire::wire_enum! {
     }
 }
 
-/// A task a dispatch put on the board, and what it covers.
+/// A subtask a dispatch put on the board, and what it covers.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct PostTask {
+pub struct PostSubtask {
     pub id: String,
     /// 「负责 ledger/api.py · 依赖 T1」 or 「独立验证 T2」.
     pub scope: String,
@@ -70,13 +70,13 @@ pub struct Post {
     pub kind: PostKind,
     /// Who says it: a member's id, `user` or `janus`.
     pub by: String,
-    /// The task it is about: its topic shows it.
+    /// The subtask it is about: its topic shows it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub task: Option<String>,
-    /// The other task a conflict is about: its topic shows it too.
+    pub subtask: Option<String>,
+    /// The other subtask a conflict is about: its topic shows it too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other: Option<String>,
-    /// In the conversation with the lead too, not only in its task's topic.
+    /// In the conversation with the lead too, not only in its subtask's topic.
     pub group: bool,
     /// What it is, in a few words: 「交了结果」「验证没通过 T2」. Empty for plain words.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -90,9 +90,9 @@ pub struct Post {
     /// A result's numbers: 「验收 3/3 · 测试 2 条、检查 1 条」.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub meta: String,
-    /// A dispatch's tasks.
+    /// A dispatch's subtasks.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub tasks: Vec<PostTask>,
+    pub subtasks: Vec<PostSubtask>,
     /// The decision an ask is (`RequestCard::key`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub key: String,
@@ -112,10 +112,10 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
-/// The posts beside the conversation with the lead: each task's topic, and what waits on the person.
+/// The posts beside the conversation with the lead: each subtask's topic, and what waits on the person.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Feed {
-    /// Everything said about each task, by its id, oldest first.
+    /// Everything said about each subtask, by its id, oldest first.
     pub topics: BTreeMap<String, Vec<Post>>,
     /// The posts in the conversation with the lead that wait on the person, oldest first: where 「@你」 jumps.
     pub mentions: Vec<i64>,
@@ -128,19 +128,19 @@ const KINDS: &[EventKind] = &[
     EventKind::AttemptStarted,
     EventKind::AttemptFailed,
     EventKind::VerificationFailed,
-    EventKind::TaskSucceeded,
-    EventKind::TaskFailed,
-    EventKind::TaskReopened,
-    EventKind::TaskSkippedByDecision,
+    EventKind::SubtaskSucceeded,
+    EventKind::SubtaskFailed,
+    EventKind::SubtaskReopened,
+    EventKind::SubtaskSkippedByDecision,
     EventKind::ResultAmended,
-    EventKind::TaskConflict,
-    EventKind::TaskStalled,
+    EventKind::SubtaskConflict,
+    EventKind::SubtaskStalled,
     EventKind::LeadStalled,
-    EventKind::TaskBlocked,
+    EventKind::SubtaskBlocked,
     EventKind::BoardPosted,
     EventKind::QuestionAsked,
     EventKind::QuestionAnswered,
-    EventKind::TaskSplitRequested,
+    EventKind::SubtaskSplitRequested,
     EventKind::UserMessage,
     EventKind::QuestionEscalated,
     EventKind::ApprovalRequested,
@@ -165,14 +165,14 @@ impl FeedFold {
     /// Every post at this point, oldest first.
     pub(super) fn posts(&self, st: &RunState, review: Option<&Review>, w: &Words) -> Vec<Post> {
         let mut out = vec![];
-        // The handoffs a task's next attempt starts with, by task.
+        // The handoffs a subtask's next attempt starts with, by subtask.
         let mut handed: HashMap<String, Vec<String>> = HashMap::new();
         let delivered = st.deliveries.len();
         for e in &self.events {
             let d = e.data.as_ref().unwrap_or(&Value::Null);
             if e.kind() == EventKind::ContextHandoff {
                 let from = text(&d["from"]);
-                if let Some(t) = &e.task
+                if let Some(t) = &e.subtask
                     && !from.is_empty()
                 {
                     handed.entry(t.clone()).or_default().push(from);
@@ -198,45 +198,45 @@ impl FeedFold {
 /// The post one event makes, if any.
 fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<String>>, w: &Words) -> Option<Post> {
     let l = w.lang;
-    let task = e.task.clone().filter(|t| st.task(t).is_some());
+    let subtask = e.subtask.clone().filter(|t| st.subtask(t).is_some());
     let name = |id: &str| w.name(id);
     let mut p = Post {
         seq: e.seq,
         ts: e.ts,
         kind: PostKind::Note,
         by: e.actor.clone(),
-        task: task.clone(),
+        subtask: subtask.clone(),
         other: None,
         group: false,
         title: String::new(),
         text: String::new(),
         lines: vec![],
         meta: String::new(),
-        tasks: vec![],
+        subtasks: vec![],
         key: String::new(),
         settled: String::new(),
         n: 0,
         you: false,
         tone: None,
     };
-    let id = task.clone().unwrap_or_default();
+    let id = subtask.clone().unwrap_or_default();
     match e.kind() {
         EventKind::OrchestrationAccepted => {
             p.kind = PostKind::Dispatch;
             p.by = "lead".into();
             p.group = true;
-            p.tasks = list(&d["tasks"])
+            p.subtasks = list(&d["subtasks"])
                 .iter()
                 .map(|x| {
                     let tid = text(&x["id"]);
-                    PostTask { scope: scope(st, &tid, w), id: tid }
+                    PostSubtask { scope: scope(st, &tid, w), id: tid }
                 })
                 .collect();
-            let n = p.tasks.len();
+            let n = p.subtasks.len();
             p.title = tr!(l, "派了 {n} 件事", "Dispatched {n}");
         }
         EventKind::AttemptStarted => {
-            let t = st.task(&id)?;
+            let t = st.subtask(&id)?;
             p.kind = PostKind::Start;
             p.by = t.member.clone();
             p.group = true;
@@ -259,7 +259,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             let n = e.attempt.unwrap_or(1);
             p.text = tr!(l, "第 {n} 次没做成：{}", "Attempt {n} did not finish: {}", clip(&text(&d["error"]), 200));
             p.tone = Some(Tone::Amber);
-            task.as_ref()?;
+            subtask.as_ref()?;
         }
         EventKind::VerificationFailed => {
             p.kind = PostKind::Failed;
@@ -267,10 +267,10 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.text = l.pick("交上来的结果没通过核对", "The result handed in did not pass the checks").into();
             p.lines = texts(&d["failures"]);
             p.tone = Some(Tone::Amber);
-            task.as_ref()?;
+            subtask.as_ref()?;
         }
-        EventKind::TaskSucceeded => {
-            let t = st.task(&id)?;
+        EventKind::SubtaskSucceeded => {
+            let t = st.subtask(&id)?;
             p.kind = PostKind::Result;
             p.by = t.member.clone();
             p.group = true;
@@ -305,7 +305,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             }
             p.meta = checks_line(list(&d["checks"]), w);
         }
-        EventKind::TaskFailed => {
+        EventKind::SubtaskFailed => {
             p.kind = PostKind::Failed;
             p.by = "janus".into();
             p.group = true;
@@ -315,10 +315,10 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             } else {
                 tr!(l, "{id} 失败了：{}", "{id} failed: {}", clip(&text(&d["error"]), 200))
             };
-            task.as_ref()?;
+            subtask.as_ref()?;
         }
-        EventKind::TaskReopened => {
-            task.as_ref()?;
+        EventKind::SubtaskReopened => {
+            subtask.as_ref()?;
             let reason = d["reason"].as_str().and_then(ReopenReason::parse);
             if reason == Some(ReopenReason::LeadRetry) {
                 p.kind = PostKind::Rework;
@@ -350,8 +350,8 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 };
             }
         }
-        EventKind::TaskSkippedByDecision => {
-            task.as_ref()?;
+        EventKind::SubtaskSkippedByDecision => {
+            subtask.as_ref()?;
             p.kind = PostKind::Lead;
             p.by = if e.actor == "lead" { "lead".into() } else { "janus".into() };
             p.group = true;
@@ -363,15 +363,15 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             };
         }
         EventKind::ResultAmended => {
-            task.as_ref()?;
+            subtask.as_ref()?;
             p.kind = PostKind::Lead;
             p.by = "lead".into();
             p.group = true;
             p.title = tr!(l, "修订了 {id} 的结论", "Revised {id}'s conclusion");
             p.text = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
         }
-        EventKind::TaskConflict => {
-            task.as_ref()?;
+        EventKind::SubtaskConflict => {
+            subtask.as_ref()?;
             p.kind = PostKind::Conflict;
             p.by = "janus".into();
             p.group = true;
@@ -393,13 +393,13 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                     "{id} and {other} both edited {paths}; told both to read the latest first"
                 )
             };
-            p.other = Some(other).filter(|o| st.task(o).is_some());
+            p.other = Some(other).filter(|o| st.subtask(o).is_some());
         }
-        EventKind::TaskStalled => {
+        EventKind::SubtaskStalled => {
             if truthy(&d["resolved"]) {
                 return None;
             }
-            task.as_ref()?;
+            subtask.as_ref()?;
             p.kind = PostKind::Stuck;
             p.by = "janus".into();
             p.group = true;
@@ -412,13 +412,13 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             }
             p.kind = PostKind::Stuck;
             p.by = "janus".into();
-            p.task = None;
+            p.subtask = None;
             p.group = true;
             p.tone = Some(Tone::Amber);
             p.text = stalled(&name("lead"), d, w);
         }
-        EventKind::TaskBlocked => {
-            task.as_ref()?;
+        EventKind::SubtaskBlocked => {
+            subtask.as_ref()?;
             p.kind = PostKind::Stuck;
             p.by = "janus".into();
             p.group = true;
@@ -427,27 +427,27 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.text = tr!(l, "{id} 等的 {dep} 没做成，停在这里", "{id} waits for {dep}, which did not finish");
         }
         EventKind::BoardPosted => {
-            task.as_ref()?;
+            subtask.as_ref()?;
             p.kind = PostKind::Note;
             p.text = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             p.title = crate::events::BoardPostKind::of(d).label(l).into();
         }
         EventKind::QuestionAsked => {
-            task.as_ref()?;
+            subtask.as_ref()?;
             p.kind = PostKind::Question;
             p.title = l.pick("提问", "Question").into();
             p.text = text(&d["question"]);
             p.lines = texts(&d["options"]);
         }
-        EventKind::TaskSplitRequested => {
-            task.as_ref()?;
+        EventKind::SubtaskSplitRequested => {
+            subtask.as_ref()?;
             p.kind = PostKind::Question;
             let n = list(&d["subtasks"]).len();
             p.title = tr!(l, "提议拆成 {n} 件", "Proposes splitting into {n}");
             p.text = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
         }
         EventKind::QuestionAnswered => {
-            task.as_ref()?;
+            subtask.as_ref()?;
             p.kind = PostKind::Message;
             p.title = l.pick("回答", "Answer").into();
             p.text = text(&d["answer"]);
@@ -456,7 +456,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         // A message to a collaborator with its own id: the person's or the lead's, once; Janus's
         // notices to it stay in its conversation.
         EventKind::UserMessage => {
-            task.as_ref()?;
+            subtask.as_ref()?;
             if d["id"].is_null() || !["user", "lead"].contains(&e.actor.as_str()) {
                 return None;
             }
@@ -472,7 +472,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.by = "lead".into();
             p.group = true;
             p.key = text(&d["key"]);
-            p.text = match task.as_deref().and_then(|t| st.task(t)).and_then(|t| t.question.as_ref()) {
+            p.text = match subtask.as_deref().and_then(|t| st.subtask(t)).and_then(|t| t.question.as_ref()) {
                 Some(q) if d["question"].is_null() => q.question.clone(),
                 _ => text(&d["question"]),
             };
@@ -483,7 +483,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         }
         EventKind::ApprovalRequested | EventKind::InputRequested => {
             // The lead's own requests are in its conversation already.
-            task.as_ref()?;
+            subtask.as_ref()?;
             p.kind = PostKind::Ask;
             p.group = true;
             p.key = text(&d["key"]);
@@ -502,7 +502,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::RunDelivered => {
             p.kind = PostKind::Delivery;
             p.by = "lead".into();
-            p.task = None;
+            p.subtask = None;
             p.group = true;
             p.n = st.deliveries.iter().find(|r| r.seq == e.seq)?.n;
             // Its conclusion in a line, for when a later delivery took its place.
@@ -517,11 +517,11 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
     Some(p)
 }
 
-/// What a task covers, in a line: the files it owns and the tasks it waits for, or the task it
+/// What a subtask covers, in a line: the files it owns and the subtasks it waits for, or the subtask it
 /// verifies.
 fn scope(st: &RunState, id: &str, w: &Words) -> String {
     let l = w.lang;
-    let Some(t) = st.task(id) else { return String::new() };
+    let Some(t) = st.subtask(id) else { return String::new() };
     if !t.verifies.is_empty() {
         let v = &t.verifies;
         return tr!(l, "独立验证 {v}", "Verifies {v}");
@@ -674,11 +674,11 @@ fn lift(r: &mut Row) {
     }
 }
 
-/// The feed beside the conversation with the lead: each task's topic and the posts waiting on the person.
+/// The feed beside the conversation with the lead: each subtask's topic and the posts waiting on the person.
 pub(super) fn feed(posts: &[Post]) -> Feed {
     let mut topics: BTreeMap<String, Vec<Post>> = BTreeMap::new();
     for p in posts {
-        for t in p.task.iter().chain(p.other.iter()) {
+        for t in p.subtask.iter().chain(p.other.iter()) {
             topics.entry(t.clone()).or_default().push(p.clone());
         }
     }

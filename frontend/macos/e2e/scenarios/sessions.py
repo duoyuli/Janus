@@ -1,6 +1,6 @@
 """What a session shows, and how parallel collaborators share one working directory."""
 
-from lib import task
+from lib import subtask
 from scenarios import scenario
 
 
@@ -12,20 +12,20 @@ def sessions(ctx, c):
     m = t.member
     run = t.run("看得见的会话")
     lead = run.lead()
-    run.orchestrate(task("T1", m("m1"), owns=["pay.js"]), task("T2", m("m2")), task("T3", m("m3")),
-                    task("T4", m("m4"), owns=["docs"]), task("T5", m("m5"), owns=["a.txt"]))
+    run.orchestrate(subtask("T1", m("m1"), owns=["pay.js"]), subtask("T2", m("m2")), subtask("T3", m("m3")),
+                    subtask("T4", m("m4"), owns=["docs"]), subtask("T5", m("m5"), owns=["a.txt"]))
 
     # A rich session: everything the agent shows becomes events.
-    run.wait_event("task.succeeded", task="T1")
-    kinds = {e["type"] for e in run.events() if e.get("task") == "T1"}
+    run.wait_event("subtask.succeeded", subtask="T1")
+    kinds = {e["type"] for e in run.events() if e.get("subtask") == "T1"}
     for kind, what in (("agent.thought", "思考"), ("agent.plan", "计划"), ("session.commands", "斜杠命令"), ("session.usage", "用量"), ("session.controls", "控制项")):
         c(kind in kinds, f"会话中能看到 Agent 的{what}（{kind}）")
-    tool = [e for e in run.events() if e["type"] == "tool.call" and e.get("task") == "T1" and e["data"].get("diffs")]
+    tool = [e for e in run.events() if e["type"] == "tool.call" and e.get("subtask") == "T1" and e["data"].get("diffs")]
     c(tool, "进行中的工具调用完成后带着 diff")
-    c(run.has("session.control", task="T1", data__id="mode"), "Agent 自己切换模式也记录下来")
+    c(run.has("session.control", subtask="T1", data__id="mode"), "Agent 自己切换模式也记录下来")
 
-    # Two tasks that may run together edit the same file.
-    run.wait_event("task.conflict", timeout=60)
+    # Two subtasks that may run together edit the same file.
+    run.wait_event("subtask.conflict", timeout=60)
     c(True, "两个同时执行的任务改了同一个文件，报告给负责人")
 
     # A collaborator at work: the board, a question with a split proposal.
@@ -34,17 +34,17 @@ def sessions(ctx, c):
     c(not err and "T5" in text, "janus.board 列出其他任务")
     text, err = t4.call("ask", {"text": "按这样拆可以吗", "split": {"reason": "太大", "completed": "读完了代码", "subtasks": [
         {"title": "写文档", "owns": ["docs"], "accept": ["文档写完"]}, {"title": "写示例", "owns": ["NOTES.md"], "accept": ["示例能跑"]}]}})
-    c(not err and run.has("task.split_requested", task="T4"), "协作者提问时附上拆分提议，负责人立即收到")
+    c(not err and run.has("subtask.split_requested", subtask="T4"), "协作者提问时附上拆分提议，负责人立即收到")
     board = run.read_board(lambda b: "[请求拆分] T4" in b and "[冲突]" in b and "[完成] T5" in b)
     c("痕迹核对" in board.split("[完成] T5", 1)[1][:2000], "T5 改了负责范围以外的文件，完成消息带着痕迹核对")
-    gaps = run.has("task.succeeded", task="T5")[-1]["data"].get("traceGaps")
-    c(gaps, f"task.succeeded 记下 traceGaps：{gaps}")
+    gaps = run.has("subtask.succeeded", subtask="T5")[-1]["data"].get("traceGaps")
+    c(gaps, f"subtask.succeeded 记下 traceGaps：{gaps}")
     # Where T1 worked: the setting's line is labelled in the reader's language and has the path alone.
     for lang, label in (("zh", "工作目录"), ("en", "Working Directory")):
-        env = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1&lang={lang}")["page"]["tasks"]["T1"]["env"]
+        env = ctx.api("GET", f"/api/runs/{run.id}/view?session=subtask:T1&lang={lang}")["page"]["subtasks"]["T1"]["env"]
         c(env[-1] == {"label": label, "value": run.cwd()}, f"子任务页的设置按 {lang} 写工作目录一行，值只是路径：{env[-1]}")
-    lead.call("cancel", {"tasks": ["T4"], "reason": "按拆分重新安排"})
-    run.wait_event("task.skipped_by_decision", task="T4")
+    lead.call("cancel", {"subtasks": ["T4"], "reason": "按拆分重新安排"})
+    run.wait_event("subtask.skipped_by_decision", subtask="T4")
 
     run.finish("会话都看过了")
 
@@ -54,8 +54,8 @@ def sessions(ctx, c):
     run.act("message", member="lead", text="看看 @README.md 和 @missing.md")
     t.fake.wait_call("links README.md")
     c("missing.md" not in t.fake.calls().split("links README.md", 1)[1].split("\n", 1)[0], "@ 引用只带工作目录里存在的文件")
-    ctx.ui(c, run.id, lambda r, s: next(x for x in r["tasks"] if x["id"] == "T1")["status"] == "succeeded", "T1 的会话已完成",
-           pages=("task:T2", "task:T1", "density summary", "task:T1", "density detail", "draft task:T1 /", "member:lead"))
+    ctx.ui(c, run.id, lambda r, s: next(x for x in r["subtasks"] if x["id"] == "T1")["status"] == "succeeded", "T1 的会话已完成",
+           pages=("subtask:T2", "subtask:T1", "density summary", "subtask:T1", "density detail", "draft subtask:T1 /", "member:lead"))
     if ctx.app:
         conversation_in_turns(ctx, c, run)
 
@@ -63,14 +63,14 @@ def sessions(ctx, c):
 def conversation_in_turns(ctx, c, run):
     """The app lays T1's session out in turns, from the same events the server holds
     (docs/architecture/20261206-macos_run_page.md#session_turns)."""
-    evs = [e for e in run.events() if e.get("task") == "T1"]
+    evs = [e for e in run.events() if e.get("subtask") == "T1"]
     commands = [x["name"] for x in next(e for e in reversed(evs) if e["type"] == "session.commands")["data"]["commands"]]
     hint = next(x["hint"] for x in next(e for e in reversed(evs) if e["type"] == "session.commands")["data"]["commands"] if x["name"] == "review")
     edited = {d["path"] for e in evs if e["type"] == "tool.call" for d in e["data"].get("diffs") or []}
 
     def conv(st):
         # Right after the run opens, before its view is read, it has no conversations yet.
-        return ((st.get("run") or {}).get("conversations") or {}).get("task:T1") or {"rows": [], "suggestions": []}
+        return ((st.get("run") or {}).get("conversations") or {}).get("subtask:T1") or {"rows": [], "suggestions": []}
 
     # The server lays the rows out at the level chosen and offers the commands for the draft: both
     # come back a moment after the commands.
@@ -81,7 +81,7 @@ def conversation_in_turns(ctx, c, run):
 
     # T1's session as the person reads it: its work log opened where the group is (the view is
     # read for the session on screen only).
-    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open run:{run.id}", "page board", "focus T1", "density summary", "draft task:T1 /")
+    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open run:{run.id}", "page board", "focus T1", "density summary", "draft subtask:T1 /")
     rows = conv(st)["rows"]
     kinds = [r["kind"] for r in rows]
     c(kinds[0] == "section" and "system" in rows[0]["injected"],
@@ -101,20 +101,20 @@ def conversation_in_turns(ctx, c, run):
     # The view brings the calls of a folded turn's groups only once they are opened: the turn's
     # groups show their lines, a group opened shows every call the server has in it.
     if replied:
-        served = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1&events=1")
+        served = ctx.api("GET", f"/api/runs/{run.id}/view?session=subtask:T1&events=1")
         st = ctx.app.until(lambda s: any(r["kind"] == "activity" for r in conv(s)["rows"]), "点开收起的一轮", f"fold row:{head['id']} open")
         group = next(r for r in conv(st)["rows"] if r["kind"] == "activity")
-        want = len(next(r for r in served["sessions"]["task:T1"]["rows"] if r.get("id") == group["id"])["events"])
+        want = len(next(r for r in served["sessions"]["subtask:T1"]["rows"] if r.get("id") == group["id"])["events"])
         st = ctx.app.until(lambda s: next(r for r in conv(s)["rows"] if r.get("id") == group["id"])["calls"] == want,
                            "点开一组调用，调用随视图补齐", f"fold row:{group['id']} open")
         brought = {e["seq"] for e in served["events"]}
-        seqs = next(r for r in served["sessions"]["task:T1"]["rows"] if r.get("id") == group["id"])["events"]
+        seqs = next(r for r in served["sessions"]["subtask:T1"]["rows"] if r.get("id") == group["id"])["events"]
         c(group["calls"] in (0, want) and (want == 1 or not any(q in brought for q in seqs)),
           f"应用：收起的一组调用先不带事件，点开后补齐 {want} 次调用（点开前 {group['calls']} 次）")
         ctx.app.do(f"fold row:{group['id']} closed", f"fold row:{head['id']} closed")
 
     st = ctx.app.until(lambda s: conv(s)["ghost"] and any(r["kind"] == "head" and r["open"] for r in conv(s)["rows"]),
-                       "详细档的会话和选中命令的参数", "density detail", "draft task:T1 /review ")
+                       "详细档的会话和选中命令的参数", "density detail", "draft subtask:T1 /review ")
     kinds = [r["kind"] for r in conv(st)["rows"]]
     c("activity" in kinds and next(r for r in conv(st)["rows"] if r["kind"] == "head")["open"] is True, f"详细档：每一轮都展开：{kinds}")
     c(conv(st)["ghost"] == hint, f"选中命令后灰字显示它的参数：{conv(st)['ghost']}")
@@ -133,15 +133,15 @@ def conversation_in_turns(ctx, c, run):
     thought = next((x["thought"] for x in calls if "thought" in x), "")
     c(thought.startswith("想了"), f"思考收成一行，写想了多久：{thought}")
     # A draft starting with `/` that names no command cannot go; the server says why.
-    st = ctx.app.until(lambda s: conv(s).get("blocked"), "不是命令的 / 开头草稿", "draft task:T1 /nosuch 看看")
+    st = ctx.app.until(lambda s: conv(s).get("blocked"), "不是命令的 / 开头草稿", "draft subtask:T1 /nosuch 看看")
     c(conv(st)["blocked"] == "没有这个命令，想发普通消息就在 / 前加空格", f"输入框下说明没有这个命令：{conv(st)['blocked']}")
-    path = ctx.api("GET", f"/api/runs/{run.id}/suggest?key=task:T1&draft=%2FUsers%2Fme%2Fa.txt%20%E7%9C%8B")
+    path = ctx.api("GET", f"/api/runs/{run.id}/suggest?key=subtask:T1&draft=%2FUsers%2Fme%2Fa.txt%20%E7%9C%8B")
     c(path["blocked"] is None, f"以 /Users/ 开头的路径不当成命令：{path}")
     # The context meter gives the share and the window it is of (issue #11): as the server words it,
     # from the agent's last snapshot (52,000 of 200,000).
-    usage = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1")["sessions"]["task:T1"]["usage"]
+    usage = ctx.api("GET", f"/api/runs/{run.id}/view?session=subtask:T1")["sessions"]["subtask:T1"]["usage"]
     c(usage["meter"] == "26% · 52K / 200K" and conv(st)["meter"] == usage["meter"],
       f"输入框下的上下文用量写出比例、已用和上限，和服务端一致：{conv(st)['meter']}")
     c(usage["tone"] == "gray" and conv(st)["meterTone"] == usage["tone"],
       f"上下文离满还远，圆环的颜色是服务端给的 {usage['tone']}（应用 {conv(st)['meterTone']}）")
-    ctx.app.do("draft task:T1 ")
+    ctx.app.do("draft subtask:T1 ")

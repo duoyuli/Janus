@@ -49,11 +49,11 @@ test("a run page shows the service's view, approves, fills a form and talks to t
   await expect.poll(async () => (await drawn(page)).pages.run?.cards).toEqual(view.cards.map((c: any) => c.key));
   const run = (await drawn(page)).pages.run;
   expect(run.title).toBe(view.title);
-  expect(run.tasks).toEqual(view.tasks.map((t: any) => t.id));
+  expect(run.subtasks).toEqual(view.subtasks.map((t: any) => t.id));
   expect(run.reply).toBe(view.leadReply?.text ?? null);
   for (const m of view.members.filter((m: any) => !m.lead)) {
-    const task = view.tasks.find((t: any) => t.member === m.id);
-    if (task) await expect(page.locator(".tasks li", { hasText: task.title }).getByText(m.name)).toBeVisible();
+    const subtask = view.subtasks.find((t: any) => t.member === m.id);
+    if (subtask) await expect(page.locator(".subtasks li", { hasText: subtask.title }).getByText(m.name)).toBeVisible();
   }
   await fits(page);
   await shot(page, info, "run");

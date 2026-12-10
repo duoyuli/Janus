@@ -1,5 +1,5 @@
 //! The ledger as the run page reads it, in the person's language: the run card's line of numbers,
-//! the reminders, the rows of the expanded usage and each task's and member's detail. Written once
+//! the reminders, the rows of the expanded usage and each subtask's and member's detail. Written once
 //! here for every client (docs/architecture/20261206-macos_run_page.md#usage_ledger); a missing number is
 //! a word, never 0. The `agent` part is the same ledger as an agent reads it on `janus.board`.
 
@@ -30,8 +30,8 @@ pub struct UsageWords {
     pub rows: Vec<Row>,
     /// 「3 个会话」.
     pub sessions: String,
-    /// Each task's detail, in the ledger's order.
-    pub tasks: Vec<Detail>,
+    /// Each subtask's detail, in the ledger's order.
+    pub subtasks: Vec<Detail>,
     /// Each member's detail, in the ledger's order.
     pub members: Vec<Detail>,
 }
@@ -85,11 +85,11 @@ pub fn words(ledger: &Ledger, lang: Lang) -> UsageWords {
         reminders,
         rows,
         sessions: tr!(l, "{n} 个会话", "Sessions: {n}"),
-        tasks: ledger
-            .tasks
+        subtasks: ledger
+            .subtasks
             .iter()
             .map(|s| {
-                let text = task_detail(s, l);
+                let text = subtask_detail(s, l);
                 let cost = cost_detail(&s.cost, l);
                 let help = tr!(l, "{text} · {cost}，点按打开子任务页", "{text} · {cost}, open subtask");
                 Detail { id: s.id.clone(), text, help }
@@ -154,12 +154,12 @@ fn reminder(r: &Reminder, l: Lang) -> String {
                 "High token usage: {total} tokens reported, reaching the default threshold of {threshold}"
             )
         }
-        Reminder::OneTask { task, total, share } => {
+        Reminder::OneSubtask { subtask, total, share } => {
             let (total, share) = (num(*total), percent(*share));
             tr!(
                 l,
-                "大部分用量集中在一个子任务：{task} 占 {total} 的 {share}",
-                "Most usage is concentrated in one subtask: {task} accounts for {share} of {total}"
+                "大部分用量集中在一个子任务：{subtask} 占 {total} 的 {share}",
+                "Most usage is concentrated in one subtask: {subtask} accounts for {share} of {total}"
             )
         }
         Reminder::IdleTeam { collaborators, minutes } => tr!(
@@ -370,8 +370,8 @@ fn time_value(t: &TimeSplit, l: Lang) -> Option<String> {
     Some(tr!(l, "{total}：{parts}", "{total}: {parts}"))
 }
 
-/// A task's tokens and wall-clock time, or 「未开始」.
-fn task_detail(s: &Scope, l: Lang) -> String {
+/// A subtask's tokens and wall-clock time, or 「未开始」.
+fn subtask_detail(s: &Scope, l: Lang) -> String {
     if s.sessions == 0 {
         return l.pick("未开始", "Not started").into();
     }
@@ -394,7 +394,7 @@ fn percent(ratio: f64) -> String {
     format!("{}%", (ratio * 100.0).round() as i64)
 }
 
-/// The ledger as an agent reads it on `janus.board`: one task's usage, its makeup and context,
+/// The ledger as an agent reads it on `janus.board`: one subtask's usage, its makeup and context,
 /// each attempt and the members that spent it, in the run's language.
 pub(super) mod agent {
     use super::super::{Completeness, Context, Cost, LEAD, Ledger, Names, Tokens};
@@ -403,14 +403,14 @@ pub(super) mod agent {
     use crate::text::{money, num};
 
     impl Ledger {
-        /// The usage part of `janus.board` on one task: the task, its makeup and context, each attempt and the
+        /// The usage part of `janus.board` on one subtask: the subtask, its makeup and context, each attempt and the
         /// members that spent it.
-        pub fn task_lines(&self, task: &str, names: &Names, lang: Lang) -> Vec<String> {
-            let Some(scope) = self.task(task).filter(|s| s.sessions > 0) else {
+        pub fn subtask_lines(&self, subtask: &str, names: &Names, lang: Lang) -> Vec<String> {
+            let Some(scope) = self.subtask(subtask).filter(|s| s.sessions > 0) else {
                 return vec![tr!(
                     lang,
-                    "用量：未开始（子任务 {task} 还没有会话）",
-                    "Usage: not started (subtask {task} has no session yet)"
+                    "用量：未开始（子任务 {subtask} 还没有会话）",
+                    "Usage: not started (subtask {subtask} has no session yet)"
                 )];
             };
             let (tokens, cost, took) = (
@@ -432,7 +432,7 @@ pub(super) mod agent {
             )];
             out.extend(breakdown_text(&scope.tokens, lang));
             out.extend(context_text(&scope.context, lang));
-            for a in self.attempts.iter().filter(|a| a.task == task) {
+            for a in self.attempts.iter().filter(|a| a.subtask == subtask) {
                 let (n, actor, state) = (a.n, who(&a.actor, names, lang), a.state.label_in(lang));
                 let tokens = tokens_text(&a.tokens, a.completeness, lang);
                 let note = a.note.as_ref().map(|n| tr!(lang, "（{n}）", " ({n})")).unwrap_or_default();
@@ -445,7 +445,7 @@ pub(super) mod agent {
                 ));
             }
             let missing = lang.pick("未上报", "not reported");
-            for g in self.task_bill(task, names, lang) {
+            for g in self.subtask_bill(subtask, names, lang) {
                 let models: Vec<String> = g
                     .models
                     .iter()

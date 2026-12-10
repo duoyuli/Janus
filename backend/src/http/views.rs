@@ -18,7 +18,7 @@ pub(super) struct ViewQuery {
     /// `1`: the conversations at the detail level, every tool call shown.
     #[serde(default)]
     detail: u8,
-    /// The one session the client shows (`member:lead`, `task:T1`): only it in rows; all without.
+    /// The one session the client shows (`member:lead`, `subtask:T1`): only it in rows; all without.
     session: Option<String>,
     /// `1`: with the events the shown session's rows are made of (`events`).
     #[serde(default)]
@@ -35,7 +35,7 @@ fn ids(list: &str) -> Vec<i64> {
     list.split(',').filter_map(|id| id.trim().parse().ok()).collect()
 }
 
-/// Run `id`'s tasks, agents, requests, messages, deliveries, board and review at one position.
+/// Run `id`'s subtasks, agents, requests, messages, deliveries, board and review at one position.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 pub(super) async fn run(
     State(app): State<Arc<App>>,
@@ -73,7 +73,7 @@ pub(super) async fn drawn(
 
 #[derive(Deserialize)]
 pub(super) struct SuggestQuery {
-    /// The conversation: `task:<id>` or `member:<id>`.
+    /// The conversation: `subtask:<id>` or `member:<id>`.
     key: String,
     #[serde(default)]
     draft: String,
@@ -99,7 +99,7 @@ pub(super) async fn suggest(
 
 #[derive(Deserialize)]
 pub(super) struct ResourcesQuery {
-    /// The conversation: `task:<id>` or `member:<id>`.
+    /// The conversation: `subtask:<id>` or `member:<id>`.
     key: String,
 }
 

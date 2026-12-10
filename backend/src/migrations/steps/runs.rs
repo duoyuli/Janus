@@ -3,7 +3,8 @@
 //! (79), the verdict of each finished independent verification (80), its members snapshot named
 //! `members` (81), a consolidation's kind, folders and inbox entries named `consolidation` (84),
 //! the working directory an attempt records named `workdir`, without the lines written about
-//! it (87), and its members named `member` where they were `agent` (89).
+//! it (87), its members named `member` where they were `agent` (89), and its subtasks named
+//! `subtask` where they were `task` (91).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -477,6 +478,84 @@ pub(crate) fn agents_become_members(tx: &Transaction) -> Result<usize> {
                 "UPDATE events SET data = ?1 WHERE run_id = ?2 AND seq = ?3",
                 params![d.to_string(), run, seq],
             )?;
+        }
+    }
+    Ok(changed)
+}
+
+/// Data version 91: a subtask is `subtask` where it was `task`, as the screens call it (「子任务」,
+/// Subtask), leaving 「任务」 to a run. The column naming the subtask of an attempt, an event, an
+/// output and a verification (`task`) is renamed; the subtask events `task.*` are `subtask.*`;
+/// the subtasks an orchestration accepted, a subtask made ready and a resumed run restored
+/// (`orchestration.accepted`'s, `task.ready`'s and `run.recovered`'s `tasks`) are `subtasks`; the
+/// subtask of each risk, piece of evidence and acceptance record of a delivery, and of each
+/// verification in that record (`run.delivered`), is `subtask`; and the arguments the lead and the
+/// collaborators gave the board's tools, as their calls recorded them (`tool.started`'s and
+/// `tool.completed`'s `args`), name a subtask `subtask`, a list of them `subtasks`, and the member
+/// of each subtask orchestrated `member` (it was `assignee`). A key already renamed stays.
+pub(crate) fn tasks_become_subtasks(tx: &Transaction) -> Result<usize> {
+    use serde_json::Value;
+    /// Rename key `from` of `v` to `to`, when it has `from` and not `to`.
+    fn rename(v: &mut Value, from: &str, to: &str) -> bool {
+        let Some(o) = v.as_object_mut() else { return false };
+        if o.contains_key(to) {
+            return false;
+        }
+        let Some(x) = o.remove(from) else { return false };
+        o.insert(to.into(), x);
+        true
+    }
+    let mut changed = 0;
+    for table in ["attempts", "events", "outputs", "verifications"] {
+        changed += super::rename_column(tx, table, "task", "subtask")?;
+    }
+    changed += tx.execute("UPDATE events SET type = 'subtask.' || substr(type, 6) WHERE type LIKE 'task.%'", [])?;
+    // What each event is to the step: 0 a list of subtasks under `tasks`, 1 a delivery, 2 a tool call.
+    let rows: Vec<(i64, i64, Option<String>, String)> = tx
+        .prepare(
+            "SELECT rowid,
+                    CASE WHEN type IN ('orchestration.accepted', 'subtask.ready', 'run.recovered') THEN 0
+                         WHEN type = 'run.delivered' THEN 1 ELSE 2 END,
+                    json_extract(data, '$.tool'), data FROM events
+             WHERE type IN ('orchestration.accepted', 'subtask.ready', 'run.recovered', 'run.delivered', 'tool.started', 'tool.completed')
+               AND json_valid(data)",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (rowid, step, tool, data) in rows {
+        let Ok(mut d) = serde_json::from_str::<Value>(&data) else { continue };
+        let renamed = match (step, tool.as_deref()) {
+            (0, _) => rename(&mut d, "tasks", "subtasks"),
+            (1, _) => {
+                let mut any = false;
+                for list in ["risks", "evidence", "acceptance"] {
+                    for x in d.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+                        any |= rename(x, "task", "subtask");
+                        for v in x.get_mut("verifications").and_then(Value::as_array_mut).into_iter().flatten() {
+                            any |= rename(v, "task", "subtask");
+                        }
+                    }
+                }
+                any
+            }
+            (_, Some(tool)) => match (tool, d.get_mut("args")) {
+                ("janus.board" | "janus.reply" | "janus.retry" | "janus.amend", Some(args)) => {
+                    rename(args, "task", "subtask")
+                }
+                ("janus.cancel", Some(args)) => rename(args, "tasks", "subtasks"),
+                ("janus.orchestrate", Some(args)) => {
+                    let mut any = rename(args, "tasks", "subtasks");
+                    for t in args.get_mut("subtasks").and_then(Value::as_array_mut).into_iter().flatten() {
+                        any |= rename(t, "assignee", "member");
+                    }
+                    any
+                }
+                _ => false,
+            },
+            _ => false,
+        };
+        if renamed {
+            changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
         }
     }
     Ok(changed)

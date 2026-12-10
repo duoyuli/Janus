@@ -5,10 +5,10 @@ import Testing
 /// A chat's events as the orchestrator records them (docs/domains/20261120-chats.md).
 private struct ChatLog {
     var events: [Event] = []
-    mutating func add(_ type: String, actor: String = "janus", to: String? = nil, task: String? = nil, text: String = "", data: JSON = [:]) {
+    mutating func add(_ type: String, actor: String = "janus", to: String? = nil, subtask: String? = nil, text: String = "", data: JSON = [:]) {
         var j: JSON = ["seq": JSON(events.count + 1), "ts": JSON(1_000_000 + events.count * 1000), "type": JSON(type), "actor": JSON(actor), "text": JSON(text), "data": data]
         if let to { j["to"] = JSON(to) }
-        if let task { j["task"] = JSON(task) }
+        if let subtask { j["subtask"] = JSON(subtask) }
         events.append(Event(j))
     }
 }

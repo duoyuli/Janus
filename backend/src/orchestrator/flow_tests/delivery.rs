@@ -6,8 +6,8 @@ use super::*;
 use crate::lang::Lang;
 
 async fn delivered(h: &Harness) -> String {
-    let run = start(h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(h);
     wait_delivered(&h.app, &run).await;
     run
@@ -36,7 +36,10 @@ async fn work_after_acceptance_is_delivered_again() {
     assert_eq!((status(&h.app, &run).as_str(), deliveries(&h, &run)), ("accepted", 1), "a question changes nothing");
     // A note about the delivered T1 (a late stall reminder) does not bring it into the next round.
     let r = h.app.run(&run).unwrap();
-    h.app.emit(&r, ev(EventKind::TaskStalled, "janus", "T1 可能卡住了").task("T1").data(json!({ "idleMs": 61_000 })));
+    h.app.emit(
+        &r,
+        ev(EventKind::SubtaskStalled, "janus", "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
+    );
 
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "补一份说明 [write extra.md]" }));
     wait_until(&h.app, &run, "a second delivery", |e| {
@@ -153,7 +156,7 @@ fn history_leaves_out_the_message_still_waiting() {
         kind: kind.into(),
         actor: "user".into(),
         to: Some("lead".into()),
-        task: None,
+        subtask: None,
         attempt: None,
         text: text.into(),
         data: Some(data),
@@ -239,13 +242,13 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
 #[tokio::test(flavor = "multi_thread")]
 async fn questions_left_at_delivery_wait_for_the_person() {
     let h = harness("deliver-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let (text, err) =
         tool(&h.app, &run, "lead", "ask_user", json!({ "question": "「1」指什么？", "why": "只有你知道" })).await;
     assert!(!err, "{text}");
     let key = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
     let asked = events(&h.app, &run).iter().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let settled = |e: &[Event], k: &str| {
@@ -258,7 +261,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     let delivered = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
     assert_eq!(delivered.data.as_ref().unwrap()["decisions"], json!(["「1」指什么？"]));
 
-    act(&h, &run, json!({ "type": "answer", "key": asked, "task": "", "answer": "第一版" }));
+    act(&h, &run, json!({ "type": "answer", "key": asked, "subtask": "", "answer": "第一版" }));
     let told = |e: &[Event]| {
         e.iter().any(|x| {
             x.kind.as_str() == "user.message"
@@ -285,7 +288,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
         .record(
             &run,
             ev(EventKind::QuestionEscalated, "janus", "负责人已经结束，协作者的提问转交给你")
-                .task("T1")
+                .subtask("T1")
                 .data(json!({ "key": "q-member" })),
         )
         .unwrap();
@@ -294,13 +297,13 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     restarted.recover().unwrap();
     let evs = events(&restarted, &run);
     assert!(settled(&evs, "q-member") && !settled(&evs, &left));
-    let body = json!({ "type": "answer", "key": "q-member", "task": "T1", "answer": "测试" });
+    let body = json!({ "type": "answer", "key": "q-member", "subtask": "T1", "answer": "测试" });
     // The person is told it was withdrawn, and nothing is answered.
     assert!(matches!(
         restarted.request_action(&run, &req(body)).await,
         Ok(ActionReply::Settled(crate::orchestrator::actions::Settled::Withdrawn))
     ));
-    let body = json!({ "type": "answer", "key": left, "task": "", "answer": "发" });
+    let body = json!({ "type": "answer", "key": left, "subtask": "", "answer": "发" });
     assert!(matches!(restarted.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&restarted, &run, "the reopened lead's turn on the answer", |e| {
         let told = e
@@ -328,10 +331,10 @@ async fn questions_left_at_delivery_wait_for_the_person() {
 #[tokio::test(flavor = "multi_thread")]
 async fn accepting_a_stored_delivery_withdraws_its_questions() {
     let h = harness("accept-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let (text, err) = tool(&h.app, &run, "lead", "ask_user", json!({ "question": "发布吗？", "why": "不可逆" })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     stop(&h.app).await;
@@ -346,18 +349,19 @@ async fn accepting_a_stored_delivery_withdraws_its_questions() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The round's last task was cancelled by the lead and left no reply: the delivery still carries
+/// The round's last subtask was cancelled by the lead and left no reply: the delivery still carries
 /// the newest reply of the round instead of no deliverable at all.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_cancelled_last_task_leaves_the_newest_reply_delivered() {
+async fn a_cancelled_last_subtask_leaves_the_newest_reply_delivered() {
     let h = harness(
         "deliver-cancelled",
         &[("lead", false), ("m1", false), ("m2", false)],
         json!({ "T1": ["ok"], "T2": ["hold:go"] }),
     );
-    let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m2", json!({ "deps": ["T1"] }))])).await;
-    wait_until(&h.app, &run, "T2 started", |e| task_event(e, "attempt.started", "T2")).await;
-    let (cancelled, err) = tool(&h.app, &run, "lead", "cancel", json!({ "tasks": ["T2"], "reason": "换个做法" })).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
+    wait_until(&h.app, &run, "T2 started", |e| subtask_event(e, "attempt.started", "T2")).await;
+    let (cancelled, err) =
+        tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["T2"], "reason": "换个做法" })).await;
     assert!(!err, "{cancelled}");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
@@ -389,9 +393,9 @@ async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
     })
     .await;
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T2", |e| task_event(e, "task.succeeded", "T2")).await;
+    wait_until(&h.app, &run, "T2", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(deliveries(&h, &run), 1, "the lead's round is still going");
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
@@ -404,8 +408,9 @@ async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
     assert_eq!(deliveries(&h, &run), 2, "delivered once");
     let second =
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
-    let tasks: Vec<&str> = second["acceptance"].as_array().unwrap().iter().filter_map(|a| a["task"].as_str()).collect();
-    assert_eq!(tasks, ["T2"], "{second}");
+    let subtasks: Vec<&str> =
+        second["acceptance"].as_array().unwrap().iter().filter_map(|a| a["subtask"].as_str()).collect();
+    assert_eq!(subtasks, ["T2"], "{second}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -427,13 +432,14 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
     })
     .await;
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T2's question", |e| task_event(e, "question.asked", "T2")).await;
-    assert!(!task_event(&events(&h.app, &run), "question.escalated", "T2"), "the lead is on the board");
+    wait_until(&h.app, &run, "T2's question", |e| subtask_event(e, "question.asked", "T2")).await;
+    assert!(!subtask_event(&events(&h.app, &run), "question.escalated", "T2"), "the lead is on the board");
     let conn = h.app.run(&run).unwrap().st.lock().unwrap().conns.get(&SessionKey::Lead).cloned().unwrap();
     conn.kill().await;
-    wait_until(&h.app, &run, "the question handed to the person", |e| task_event(e, "question.escalated", "T2")).await;
+    wait_until(&h.app, &run, "the question handed to the person", |e| subtask_event(e, "question.escalated", "T2"))
+        .await;
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }

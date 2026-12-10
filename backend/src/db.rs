@@ -44,7 +44,7 @@ pub struct Event {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub task: Option<String>,
+    pub subtask: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attempt: Option<i64>,
     pub text: String,
@@ -58,9 +58,9 @@ impl Event {
         EventKind::parse(&self.kind).unwrap_or(EventKind::Unknown)
     }
 
-    /// Part of the lead's own session: the lead's step, or what reached it, outside any task.
+    /// Part of the lead's own session: the lead's step, or what reached it, outside any subtask.
     pub fn in_lead_session(&self) -> bool {
-        self.task.is_none() && (self.actor == "lead" || self.to.as_deref() == Some("lead"))
+        self.subtask.is_none() && (self.actor == "lead" || self.to.as_deref() == Some("lead"))
     }
 }
 
@@ -117,7 +117,7 @@ pub struct AttemptUpdate<'a> {
 /// One row of `outputs`.
 pub struct OutputRow<'a> {
     pub run_id: &'a str,
-    pub task: &'a str,
+    pub subtask: &'a str,
     pub attempt: i64,
     pub name: &'a str,
     pub kind: &'a str,
@@ -130,7 +130,7 @@ pub struct OutputRow<'a> {
 /// One row of `verifications`: how an attempt's result check went.
 pub struct VerificationRow<'a> {
     pub run_id: &'a str,
-    pub task: &'a str,
+    pub subtask: &'a str,
     pub attempt: i64,
     pub attempt_id: &'a str,
     pub status: &'a str,
@@ -157,7 +157,7 @@ pub struct RunsPage {
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
     Ok(conn.query_row(
-        "INSERT INTO events (run_id, seq, ts, type, actor, to_member, task, attempt, text, data)
+        "INSERT INTO events (run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data)
          VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          RETURNING seq",
         params![
@@ -166,7 +166,7 @@ fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
             e.kind,
             e.actor,
             e.to,
-            e.task,
+            e.subtask,
             e.attempt,
             e.text,
             e.data.as_ref().map(Value::to_string)
@@ -261,7 +261,7 @@ fn raw_event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Event, Option<Strin
         kind: r.get(3)?,
         actor: r.get(4)?,
         to: r.get(5)?,
-        task: r.get(6)?,
+        subtask: r.get(6)?,
         attempt: r.get(7)?,
         text: r.get(8)?,
         data: None,
@@ -486,7 +486,7 @@ impl Db {
         let raw: Vec<(Event, Option<String>)> = {
             let conn = self.0.lock().unwrap();
             let mut stmt = conn.prepare_cached(&format!(
-                "SELECT run_id, seq, ts, type, actor, to_member, task, attempt, text, data
+                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data
                  FROM events WHERE run_id = ?1 AND {filter} ORDER BY seq"
             ))?;
             let rows = stmt.query_map(params, raw_event_row)?;
@@ -503,7 +503,7 @@ impl Db {
         let settled = sql_kinds(&K::SETTLES_REQUEST);
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(&format!(
-            "SELECT run_id, seq, ts, type, actor, to_member, task, attempt, text, data
+            "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data
              FROM events e WHERE type IN ({asked}) AND NOT EXISTS (
                  SELECT 1 FROM events s WHERE s.run_id = e.run_id AND s.seq > e.seq AND s.type IN ({settled})
                    AND json_extract(s.data, '$.key') = json_extract(e.data, '$.key'))
@@ -540,7 +540,7 @@ impl Db {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT run_id, seq, ts, type, actor, to_member, task, attempt, text, data
+                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data
                  FROM events WHERE run_id = ?1 AND type = ?2 ORDER BY seq DESC LIMIT 1",
                 params![run_id, kind.as_str()],
                 event_row,
@@ -602,7 +602,7 @@ impl Db {
         let mut stmt = conn.prepare(&format!(
             "SELECT item, COUNT(*), MAX(ts) FROM (
                SELECT json_extract(data, '$.item') AS item, MAX(ts) AS ts FROM events WHERE type IN ({used})
-               GROUP BY item, run_id, actor, task, attempt
+               GROUP BY item, run_id, actor, subtask, attempt
              ) WHERE item IS NOT NULL GROUP BY item"
         ))?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as u64, r.get(2)?))))?;
@@ -732,10 +732,18 @@ impl Db {
         Ok(())
     }
 
-    pub fn start_attempt(&self, run_id: &str, task: &str, n: i64, member: &str, runtime: &str, now: i64) -> Result<()> {
+    pub fn start_attempt(
+        &self,
+        run_id: &str,
+        subtask: &str,
+        n: i64,
+        member: &str,
+        runtime: &str,
+        now: i64,
+    ) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT OR REPLACE INTO attempts (run_id, task, n, member, runtime, status, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![run_id, task, n, member, runtime, AttemptStatus::Starting.as_str(), now],
+            "INSERT OR REPLACE INTO attempts (run_id, subtask, n, member, runtime, status, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![run_id, subtask, n, member, runtime, AttemptStatus::Starting.as_str(), now],
         )?;
         Ok(())
     }
@@ -743,7 +751,7 @@ impl Db {
     pub fn update_attempt(
         &self,
         run_id: &str,
-        task: &str,
+        subtask: &str,
         n: i64,
         status: AttemptStatus,
         update: AttemptUpdate<'_>,
@@ -753,8 +761,8 @@ impl Db {
             "UPDATE attempts SET status = ?4,
                session = COALESCE(?5, session), workdir = COALESCE(?6, workdir),
                error = COALESCE(?7, error), ended_at = COALESCE(?8, ended_at)
-             WHERE run_id = ?1 AND task = ?2 AND n = ?3",
-            params![run_id, task, n, status.as_str(), session, workdir, error, ended],
+             WHERE run_id = ?1 AND subtask = ?2 AND n = ?3",
+            params![run_id, subtask, n, status.as_str(), session, workdir, error, ended],
         )?;
         Ok(())
     }
@@ -762,7 +770,8 @@ impl Db {
     /// Attempts left running by a previous process; recovery closes them instead of guessing.
     pub fn orphaned_attempts(&self) -> Result<Vec<(String, String, i64)>> {
         let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT run_id, task, n FROM attempts WHERE status IN ('starting', 'running')")?;
+        let mut stmt =
+            conn.prepare("SELECT run_id, subtask, n FROM attempts WHERE status IN ('starting', 'running')")?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -778,16 +787,16 @@ impl Db {
 
     pub fn insert_output(&self, a: &OutputRow<'_>) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO outputs (run_id, task, attempt, name, kind, path, sha256, bytes, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![a.run_id, a.task, a.attempt, a.name, a.kind, a.path, a.sha256, a.bytes, a.created_at],
+            "INSERT INTO outputs (run_id, subtask, attempt, name, kind, path, sha256, bytes, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![a.run_id, a.subtask, a.attempt, a.name, a.kind, a.path, a.sha256, a.bytes, a.created_at],
         )?;
         Ok(())
     }
 
     pub fn insert_verification(&self, v: &VerificationRow<'_>) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT OR REPLACE INTO verifications (run_id, task, attempt, attempt_id, status, details, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![v.run_id, v.task, v.attempt, v.attempt_id, v.status, v.details.to_string(), v.created_at],
+            "INSERT OR REPLACE INTO verifications (run_id, subtask, attempt, attempt_id, status, details, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![v.run_id, v.subtask, v.attempt, v.attempt_id, v.status, v.details.to_string(), v.created_at],
         )?;
         Ok(())
     }
@@ -1035,7 +1044,7 @@ mod tests {
         let (db, path) = temp_db("event-reads");
         db.insert_run("r1", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
         db.insert_run("r2", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
-        let kinds = ["run.created", "agent.thought", "task.assigned", "agent.thought", "task.succeeded"];
+        let kinds = ["run.created", "agent.thought", "subtask.assigned", "agent.thought", "subtask.succeeded"];
         for (i, kind) in kinds.iter().enumerate() {
             for run in ["r1", "r2"] {
                 let e = Event {
@@ -1045,7 +1054,7 @@ mod tests {
                     kind: (*kind).into(),
                     actor: "lead".into(),
                     to: None,
-                    task: Some("T1".into()),
+                    subtask: Some("T1".into()),
                     attempt: None,
                     text: String::new(),
                     data: Some(json!({ "n": i })),
@@ -1057,7 +1066,7 @@ mod tests {
         let seqs = |es: &[Event]| es.iter().map(|e| (e.seq, e.data.clone())).collect::<Vec<_>>();
         assert_eq!(all.len(), 5);
         assert_eq!(seqs(&db.events_until("r1", 3).unwrap()), seqs(&all[..3]));
-        let picked = db.events_of_kinds("r1", &[EventKind::TaskAssigned, EventKind::TaskSucceeded]).unwrap();
+        let picked = db.events_of_kinds("r1", &[EventKind::SubtaskAssigned, EventKind::SubtaskSucceeded]).unwrap();
         assert_eq!(seqs(&picked), seqs(&[all[2].clone(), all[4].clone()]));
         assert_eq!(seqs(&db.events_of("r1", EventKind::AgentThought, 2).unwrap()), seqs(&all[3..4]));
         let _ = std::fs::remove_dir_all(path);
@@ -1094,7 +1103,7 @@ mod tests {
                 kind: "run.created".into(),
                 actor: "user".into(),
                 to: None,
-                task: None,
+                subtask: None,
                 attempt: None,
                 text: "g".into(),
                 data: None,
@@ -1103,7 +1112,7 @@ mod tests {
             db.start_attempt(id, "T1", 1, "m", "codex", created).unwrap();
             db.insert_output(&OutputRow {
                 run_id: id,
-                task: "T1",
+                subtask: "T1",
                 attempt: 1,
                 name: "T1-a1-report.md",
                 kind: "report",
@@ -1115,7 +1124,7 @@ mod tests {
             .unwrap();
             db.insert_verification(&VerificationRow {
                 run_id: id,
-                task: "T1",
+                subtask: "T1",
                 attempt: 1,
                 attempt_id: "a",
                 status: "passed",

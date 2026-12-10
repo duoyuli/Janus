@@ -24,7 +24,7 @@ fn the_card_says_the_first_state_that_applies() {
     let mut log = goal_run();
     let v = log.view();
     assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("团队干活中", Tone::Blue));
-    log.add(ev("approval.requested").actor("researcher").task("T1").attempt(1).data(json!({ "key": "a-1" })));
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").attempt(1).data(json!({ "key": "a-1" })));
     assert_eq!(log.view().capsule.text, "1 件待处理");
     log.add(ev("run.paused").actor("user"));
     assert_eq!(log.view().capsule.text, "已暂停", "paused comes before what waits");
@@ -40,11 +40,11 @@ fn the_card_says_the_first_state_that_applies() {
 fn leaving_running_ends_the_pause() {
     let mut log = goal_run();
     log.add(ev("run.paused").actor("user"));
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
     log.add(ev("run.delivered").actor("lead").data(json!({ "summary": "交付" })));
     assert_eq!(log.view().capsule.text, "已交付 · 等你验收");
     assert!(!log.state().run.paused, "a delivered run is not paused");
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T9", "title": "追加", "member": "implementer", "deps": [], "accept": ["做完"] },
     ]})));
     let st = log.state();
@@ -68,16 +68,16 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r[1].line, "T1 调研");
     assert_eq!(r[1].phase, MemberPhase::Thinking);
     assert_eq!(r[2].line, "下一步 T2 · 等待 T1");
-    assert_eq!(r[2].phase, MemberPhase::Idle, "no task in progress is idle");
+    assert_eq!(r[2].phase, MemberPhase::Idle, "no subtask in progress is idle");
     assert_eq!(r[3].line, "负责人没有给它派子任务");
     assert!(r[1].stats.is_none(), "nothing ended yet");
 
-    // Its result being checked, or found short and about to be fixed, it is still on the task.
-    log.add(ev("verification.started").task("T1").attempt(1));
+    // Its result being checked, or found short and about to be fixed, it is still on the subtask.
+    log.add(ev("verification.started").subtask("T1").attempt(1));
     assert_eq!(rows(&log)[1].line, "T1 调研");
-    log.add(ev("verification.failed").task("T1").attempt(1));
+    log.add(ev("verification.failed").subtask("T1").attempt(1));
     assert_eq!(rows(&log)[1].line, "T1 调研");
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
     let r = rows(&log);
     assert_eq!(r[1].line, "派给它的子任务都做完了");
     assert_eq!(r[1].stats.as_deref(), Some("本次 0/1 首次通过 · 验证没通过 1"));
@@ -103,15 +103,15 @@ fn the_leads_line_reads_janus_notes_in_the_readers_language() {
 }
 
 /// Every status a client draws comes worded and coloured from the view, in the reader's language:
-/// each task's, each attempt's and each member's. The clients keep no table of their own.
+/// each subtask's, each attempt's and each member's. The clients keep no table of their own.
 #[test]
-fn tasks_attempts_and_members_come_with_their_pills() {
+fn subtasks_attempts_and_members_come_with_their_pills() {
     let log = goal_run();
     let pills = |l: Lang| {
         let v = log.view_in(l, true, &snapshot());
         let pill = |p: &Option<Pill>| p.as_ref().map(|p| (p.text.clone(), p.tone)).unwrap();
-        let t1 = v.state.tasks.iter().find(|t| t.id == "T1").unwrap();
-        let t2 = v.state.tasks.iter().find(|t| t.id == "T2").unwrap();
+        let t1 = v.state.subtasks.iter().find(|t| t.id == "T1").unwrap();
+        let t2 = v.state.subtasks.iter().find(|t| t.id == "T2").unwrap();
         let researcher = v.members.iter().find(|m| m.id == "researcher").unwrap();
         (
             pill(&t1.pill),

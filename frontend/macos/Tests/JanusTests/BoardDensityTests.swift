@@ -39,11 +39,11 @@ import Testing
 
 /// A delivery row reads what the server worked out, and VoiceOver reads it whole.
 @Test func deliveryRowReadsTheServedNumbersAndMarkers() {
-    let row = DeliveryAcceptance(["task": "T3", "title": "清理旧构建", "status": "succeeded", "criteria": 5, "passed": 4,
+    let row = DeliveryAcceptance(["subtask": "T3", "title": "清理旧构建", "status": "succeeded", "criteria": 5, "passed": 4,
                                   "counts": "测试 1 条、命令 2 条", "metrics": "通过 4 / 5 条 · 测试 1 条、命令 2 条",
                                   "markers": ["提醒 1 条"], "needsAttention": true,
                                   "strength": ["ran": 3, "read": 0, "said": 1, "text": "运行 3 · 只是说法 1"],
-                                  "verifications": [["task": "V1", "status": "succeeded", "verdict": "rejected", "passed": false]]], lines: [])
+                                  "verifications": [["subtask": "V1", "status": "succeeded", "verdict": "rejected", "passed": false]]], lines: [])
     #expect(row.needsAttention && row.strength.total == 4 && row.verifications.first?.passed == false)
     #expect(row.voice(open: true) == expectedCopy("T3，清理旧构建，通过 4 / 5 条，测试 1 条、命令 2 条，已展开，提醒 1 条", "T3, 清理旧构建, Passed 4 of 5, 测试 1 条、命令 2 条, Expanded, 提醒 1 条"))
 }
@@ -87,22 +87,22 @@ import Testing
     try render("group-header-fresh-dark", dark: true, width: 1100, GroupHeader(run: freshRun, st: freshState))
     try render("group-header-fresh-narrow-light", dark: false, width: 600, GroupHeader(run: freshRun, st: freshState, wide: false).frame(width: 600))
 
-    // A delivery with two tasks: one clean and folded, one with a failed criterion, a trace gap
+    // A delivery with two subtasks: one clean and folded, one with a failed criterion, a trace gap
     // and a risk, which starts open.
     func check(_ n: Int, _ criterion: String, _ method: String, passed: Bool) -> JSON {
         ["criterion": JSON(criterion), "passed": JSON(passed), "evidence": JSON("运行结果 \(n)"), "method": JSON(method)]
     }
-    let accept1: JSON = ["task": "T1", "title": "调研调用方", "status": "succeeded",
+    let accept1: JSON = ["subtask": "T1", "title": "调研调用方", "status": "succeeded",
                          "criteria": 5, "passed": 5, "methods": [["method": "test", "label": "测试", "count": 2], ["method": "command", "label": "命令", "count": 3]],
                          "checks": [check(1, "调用方列全", "test", passed: true), check(2, "测试通过", "test", passed: true),
                                     check(3, "构建通过", "command", passed: true), check(4, "类型检查通过", "command", passed: true),
                                     check(5, "没有警告", "command", passed: true)],
                          "verifications": [], "traceGaps": [], "risks": []]
-    let accept2: JSON = ["task": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "status": "verification_failed",
+    let accept2: JSON = ["subtask": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "status": "verification_failed",
                          "criteria": 3, "passed": 1, "methods": [["method": "inspection", "label": "检查", "count": 1], ["method": "reasoning", "label": "推理判断", "count": 1]],
                          "checks": [check(1, "新接口有测试", "test", passed: false), check(2, "旧调用方迁移", "inspection", passed: true),
                                     check(3, "性能不变", "reasoning", passed: false)],
-                         "verifications": [["task": "V1", "label": "验收没通过", "passed": false, "summary": "没有独立复现", "checks": [], "evidence": [], "risks": []]],
+                         "verifications": [["subtask": "V1", "label": "验收没通过", "passed": false, "summary": "没有独立复现", "checks": [], "evidence": [], "risks": []]],
                          "traceGaps": ["T2 声称改了 shared.swift，但 diff 里没有"], "risks": ["没有跑集成测试"]]
     func served(_ record: JSON, _ extra: [String: JSON]) -> JSON {
         var j = record
@@ -110,21 +110,21 @@ import Testing
         return j
     }
     var events: [Event] = []
-    func add(_ type: String, actor: String = "janus", task: String? = nil, attempt: Int? = nil, ts: Int, data: JSON = [:]) {
+    func add(_ type: String, actor: String = "janus", subtask: String? = nil, attempt: Int? = nil, ts: Int, data: JSON = [:]) {
         var j: JSON = ["seq": JSON(events.count + 1), "ts": JSON(ts), "type": JSON(type), "actor": JSON(actor), "text": "", "data": data]
-        if let task { j["task"] = JSON(task) }
+        if let subtask { j["subtask"] = JSON(subtask) }
         if let attempt { j["attempt"] = JSON(attempt) }
         events.append(Event(j))
     }
     add("run.created", actor: "user", ts: 1_000_000, data: ["goal": "把工作台的信息密度调好"])
-    add("orchestration.accepted", actor: "lead", ts: 1_001_000, data: ["tasks": [
+    add("orchestration.accepted", actor: "lead", ts: 1_001_000, data: ["subtasks": [
         ["id": "T1", "title": "调研调用方", "member": "researcher", "deps": [], "accept": ["列出调用方"]],
         ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "member": "impl", "deps": ["T1"], "accept": ["测试通过"]],
     ]])
-    add("attempt.started", actor: "researcher", task: "T1", attempt: 1, ts: 1_010_000, data: ["session": "s1"])
-    add("session.usage", actor: "researcher", task: "T1", attempt: 1, ts: 1_020_000,
+    add("attempt.started", actor: "researcher", subtask: "T1", attempt: 1, ts: 1_010_000, data: ["session": "s1"])
+    add("session.usage", actor: "researcher", subtask: "T1", attempt: 1, ts: 1_020_000,
         data: ["inputTokens": 12000, "outputTokens": 3400, "totalTokens": 15400, "used": 52000, "size": 200000, "cost": ["amount": 0.25, "currency": "USD"]])
-    add("task.succeeded", actor: "researcher", task: "T1", attempt: 1, ts: 1_100_000, data: ["summary": "三处调用方"])
+    add("subtask.succeeded", actor: "researcher", subtask: "T1", attempt: 1, ts: 1_100_000, data: ["summary": "三处调用方"])
     let deliveredData: JSON = [
         "headline": "工作台按新密度拆好了，两个子任务都核对过。",
         "summary": "运行卡片一行摘要，账本和逐条验收页内展开。",
@@ -143,11 +143,11 @@ import Testing
     // The view the server serves for these events: the delivery awaits review, with what to look at.
     let st = RunState([
         "run": ["status": "delivered", "goal": "把工作台的信息密度调好", "start": 1_000_000, "now": 1_200_000],
-        "tasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"]],
+        "subtasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"]],
                   ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "member": "impl", "status": "pending", "deps": ["T1"], "accept": ["测试通过"]]],
         "deliveries": [["d": deliveredData, "seq": JSON(events.count), "n": 1, "since": 0]],
-        // Each task's row as the server writes it from the record.
-        "delivery": ["facts": "子任务 1/2 完成 · 验收标准 6/8 达到 · 运行 5 · 检查 1 · 只是说法 1 · 改了 2 个文件", "tasks": [
+        // Each subtask's row as the server writes it from the record.
+        "delivery": ["facts": "子任务 1/2 完成 · 验收标准 6/8 达到 · 运行 5 · 检查 1 · 只是说法 1 · 改了 2 个文件", "subtasks": [
             served(accept1, ["counts": "测试 2 条、命令 3 条", "reminders": [], "metrics": "通过 5 / 5 条 · 测试 2 条、命令 3 条",
                              "markers": [], "needsAttention": false, "strength": ["ran": 5, "read": 0, "said": 0, "text": "运行 5"]]),
             served(accept2, ["counts": "检查 1 条、推理判断 1 条", "reminders": ["第 3 条「性能不变」是推理判断，不是运行得到的结果"],
@@ -156,20 +156,20 @@ import Testing
         ]],
         "review": ["stage": "awaiting", "conflict": false, "full": true, "tone": "green", "requests": [], "signals": [
             ["source": "lead", "kind": "decision", "text": "旧截图要不要按新折叠位置重拍？"],
-            ["source": "janus", "kind": "risk", "text": "T2：独立验证 V2 判定为「需要修改」，结论没有得到确认", "task": "T2"],
-            ["source": "janus", "kind": "failed_checks", "text": "T2 有 2 条验收标准没通过", "task": "T2"],
-            ["source": "janus", "kind": "trace_gaps", "text": "T2 的结果和工作目录对不上 1 处", "detail": "T2 声称改了 shared.swift，但 diff 里没有", "task": "T2"],
+            ["source": "janus", "kind": "risk", "text": "T2：独立验证 V2 判定为「需要修改」，结论没有得到确认", "subtask": "T2"],
+            ["source": "janus", "kind": "failed_checks", "text": "T2 有 2 条验收标准没通过", "subtask": "T2"],
+            ["source": "janus", "kind": "trace_gaps", "text": "T2 的结果和工作目录对不上 1 处", "detail": "T2 声称改了 shared.swift，但 diff 里没有", "subtask": "T2"],
             ["source": "janus", "kind": "lead_edits", "text": "负责人自己改了 1 个文件，没有子任务验收和独立验证", "detail": "docs/architecture/20261031-frontend.md"],
         ]],
     ], events: events)
-    #expect(st.delivery?.tasks.count == 2)
+    #expect(st.delivery?.subtasks.count == 2)
     try render("result-card-light", dark: false, width: 1100, ResultCard(run: run, st: st, width: 1100))
     try render("result-card-dark", dark: true, width: 1100, ResultCard(run: run, st: st, width: 1100))
     // Every row closed: what the delivery looks like before anything is opened.
-    for t in ["T1", "T2"] { run.taskOpen[t] = false }
+    for t in ["T1", "T2"] { run.subtaskOpen[t] = false }
     try render("result-card-all-closed-light", dark: false, width: 1100, ResultCard(run: run, st: st, width: 1100))
     // Every row open: every check, verification, trace gap and risk.
-    for t in ["T1", "T2"] { run.taskOpen[t] = true }
+    for t in ["T1", "T2"] { run.subtaskOpen[t] = true }
     try render("result-card-all-open-light", dark: false, width: 1100, ResultCard(run: run, st: st, width: 1100))
     try render("result-card-all-open-dark", dark: true, width: 1100, ResultCard(run: run, st: st, width: 1100))
     // The narrow layout: numbers wrap under the title instead of being cut off.

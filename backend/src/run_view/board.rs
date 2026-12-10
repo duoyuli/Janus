@@ -3,7 +3,7 @@
 //! kind's title in the person's language.
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
-use super::{Request, RequestKind, RunState, TaskShown, data, text, texts, truthy};
+use super::{Request, RequestKind, RunState, SubtaskShown, data, text, texts, truthy};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::status::RunStatus;
@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-/// Which open item a fact is, as text: built from typed parts so two never share an id (a task id
+/// Which open item a fact is, as text: built from typed parts so two never share an id (a subtask id
 /// holds letters, digits, `-` and `_` only). The person's own items keep the form the inbox
 /// remembers a snooze or an ignore by.
 enum OpenKey<'a> {
@@ -34,12 +34,12 @@ impl OpenKey<'_> {
             OpenKey::Loop(seq) => format!("oloop{seq}"),
             OpenKey::LeadStall(seq) => format!("olead{seq}"),
             OpenKey::Conflict(seq) => format!("conflict:{seq}"),
-            OpenKey::Split(task, seq) => format!("split:{task}:{seq}"),
+            OpenKey::Split(subtask, seq) => format!("split:{subtask}:{seq}"),
             OpenKey::Gap(seq) => format!("gap:{seq}"),
-            OpenKey::Stall(task, seq) => format!("stall:{task}:{seq}"),
-            OpenKey::LeadQuestion(task, seq) => format!("lead_question:{task}:{seq}"),
-            OpenKey::Failed(task) => format!("failed:{task}"),
-            OpenKey::Blocked(task) => format!("blocked:{task}"),
+            OpenKey::Stall(subtask, seq) => format!("stall:{subtask}:{seq}"),
+            OpenKey::LeadQuestion(subtask, seq) => format!("lead_question:{subtask}:{seq}"),
+            OpenKey::Failed(subtask) => format!("failed:{subtask}"),
+            OpenKey::Blocked(subtask) => format!("blocked:{subtask}"),
         }
     }
 }
@@ -47,7 +47,7 @@ impl OpenKey<'_> {
 crate::wire::wire_enum! {
     /// What an open item is. The first six wait on the person; the rest are the lead's to settle.
     pub enum OpenKind {
-        /// A collaborator's question passed on, or the lead's own decision (no task).
+        /// A collaborator's question passed on, or the lead's own decision (no subtask).
         Question = "question",
         Approval = "approval",
         Input = "input",
@@ -59,12 +59,12 @@ crate::wire::wire_enum! {
         LoopFailed = "loop_failed",
         /// The lead may be stuck.
         LeadStall = "lead_stall",
-        /// Two tasks, or the lead and a task, edited the same files.
+        /// Two subtasks, or the lead and a subtask, edited the same files.
         Conflict = "conflict",
-        /// A task, or the lead, edited files another task owns.
+        /// A subtask, or the lead, edited files another subtask owns.
         Overstep = "overstep",
         SplitRequest = "split_request",
-        /// A finished result disagrees with what its task left in the working directory.
+        /// A finished result disagrees with what its subtask left in the working directory.
         Trace = "trace",
         Stall = "stall",
         /// A collaborator asks the lead.
@@ -89,20 +89,20 @@ pub struct OpenFact {
     pub you: bool,
     /// What it is, in the person's language (`words`).
     pub title: String,
-    /// The line below it: the task it is about, or who handles it.
+    /// The line below it: the subtask it is about, or who handles it.
     pub sub: String,
     /// Its kind in a word or two, for a badge.
     pub label: String,
     /// Answers in one click, where it is a plain choice: an approval's options, a question's.
     pub actions: Vec<QuickAction>,
-    pub tasks: Vec<String>,
+    pub subtasks: Vec<String>,
     pub members: Vec<String>,
-    /// Who asks, for the person's requests: the task's agent, or the agent that asked.
+    /// Who asks, for the person's requests: the subtask's agent, or the agent that asked.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub who: String,
-    /// The task it is about, with its title (the person's requests).
+    /// The subtask it is about, with its title (the person's requests).
     #[serde(skip_serializing_if = "String::is_empty")]
-    pub task_title: String,
+    pub subtask_title: String,
     /// What it says: the question, the command, the form's message, the reason, the report.
     pub text: String,
     /// Its items: files, trace gaps, a verification's failures.
@@ -122,7 +122,7 @@ pub struct OpenFact {
     /// What an input request asks for; none for the other kinds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode: Option<InputMode>,
-    /// The other task of a conflict, or the dependency a blocked task waits for.
+    /// The other subtask of a conflict, or the dependency a blocked subtask waits for.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub other: String,
     /// A conflict or an overstep is the lead's own edit.
@@ -144,10 +144,10 @@ impl OpenFact {
             sub: String::new(),
             label: String::new(),
             actions: vec![],
-            tasks: vec![],
+            subtasks: vec![],
             members: vec![],
             who: String::new(),
-            task_title: String::new(),
+            subtask_title: String::new(),
             text: String::new(),
             lines: vec![],
             decision: String::new(),
@@ -161,8 +161,8 @@ impl OpenFact {
         }
     }
 
-    fn about(mut self, tasks: &[&str], members: &[&str]) -> OpenFact {
-        self.tasks = tasks.iter().map(|t| t.to_string()).collect();
+    fn about(mut self, subtasks: &[&str], members: &[&str]) -> OpenFact {
+        self.subtasks = subtasks.iter().map(|t| t.to_string()).collect();
         self.members = members.iter().map(|a| a.to_string()).collect();
         self
     }
@@ -218,12 +218,12 @@ pub struct BoardFacts {
     pub open: Vec<OpenFact>,
 }
 
-/// A `task.conflict`: two tasks (or a task and the lead) changing the same files, or one stepping
+/// A `subtask.conflict`: two subtasks (or a subtask and the lead) changing the same files, or one stepping
 /// on files another owns (`owned`).
 #[derive(Clone, Debug)]
 pub(super) struct Conflict {
     seq: i64,
-    task: String,
+    subtask: String,
     other: String,
     paths: Vec<String>,
     owned: bool,
@@ -235,7 +235,7 @@ impl Conflict {
         let d = data(e);
         Some(Conflict {
             seq: e.seq,
-            task: e.task.clone()?,
+            subtask: e.subtask.clone()?,
             other: text(&d["other"]),
             paths: texts(&d["paths"]),
             owned: truthy(&d["owned"]),
@@ -250,7 +250,7 @@ impl Conflict {
             && all.iter().any(|o| {
                 o.owned
                     && o.by_lead == self.by_lead
-                    && HashSet::from([&o.task, &o.other]) == HashSet::from([&self.task, &self.other])
+                    && HashSet::from([&o.subtask, &o.other]) == HashSet::from([&self.subtask, &self.other])
                     && self.paths.iter().all(|p| o.paths.contains(p))
             })
     }
@@ -259,7 +259,7 @@ impl Conflict {
 /// What the board keeps while the events go by, besides the run's state.
 #[derive(Clone, Default)]
 pub(super) struct BoardFold {
-    /// The watchdog's latest report per task, until the agent moves again or a new attempt starts.
+    /// The watchdog's latest report per subtask, until the agent moves again or a new attempt starts.
     stalls: HashMap<String, (i64, String)>,
     /// The lead's own stall goes to the person: nobody else watches the lead.
     lead_stall: Option<(i64, i64, String)>,
@@ -268,7 +268,7 @@ pub(super) struct BoardFold {
     conflicts: Vec<Conflict>,
     /// Collaborator split proposals waiting on the lead's decision.
     splits: HashMap<String, (i64, String)>,
-    /// Finished results that disagree with what their task left in the working directory.
+    /// Finished results that disagree with what their subtask left in the working directory.
     gaps: HashMap<String, (i64, Vec<String>)>,
 }
 
@@ -277,25 +277,25 @@ impl BoardFold {
     pub(super) fn apply(&mut self, st: &RunState, e: &Event) {
         let null = Value::Null;
         let d = e.data.as_ref().unwrap_or(&null);
-        if let Some(task) = &e.task
-            && self.stalls.contains_key(task)
-            && (st.task(task).is_some_and(|t| t.member == e.actor) || e.kind() == EventKind::AttemptStarted)
+        if let Some(subtask) = &e.subtask
+            && self.stalls.contains_key(subtask)
+            && (st.subtask(subtask).is_some_and(|t| t.member == e.actor) || e.kind() == EventKind::AttemptStarted)
         {
-            self.stalls.remove(task);
+            self.stalls.remove(subtask);
         }
         // A lead stall has no "resolved" of its own besides the watchdog's: the lead moving again
         // is the resolution.
         if self.lead_stall.is_some() && e.actor == "lead" {
             self.lead_stall = None;
         }
-        let task = e.task.clone().unwrap_or_default();
+        let subtask = e.subtask.clone().unwrap_or_default();
         match e.kind() {
-            EventKind::TaskStalled => {
-                if e.task.is_some() {
+            EventKind::SubtaskStalled => {
+                if e.subtask.is_some() {
                     if truthy(&d["resolved"]) {
-                        self.stalls.remove(&task);
+                        self.stalls.remove(&subtask);
                     } else {
-                        self.stalls.insert(task, (e.seq, e.text.clone()));
+                        self.stalls.insert(subtask, (e.seq, e.text.clone()));
                     }
                 }
             }
@@ -310,39 +310,39 @@ impl BoardFold {
                 // Why, as the system said it; the entry's title says what happened in the reader's language.
                 self.loop_notice = Some((e.seq, e.ts, OpenKind::LoopFailed, text(&d["error"]), vec![]))
             }
-            EventKind::TaskConflict => self.conflicts.extend(Conflict::of(e)),
-            EventKind::TaskSplitRequested => {
+            EventKind::SubtaskConflict => self.conflicts.extend(Conflict::of(e)),
+            EventKind::SubtaskSplitRequested => {
                 let reason = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
-                if e.task.is_some() {
-                    self.splits.insert(task, (e.seq, reason));
+                if e.subtask.is_some() {
+                    self.splits.insert(subtask, (e.seq, reason));
                 }
             }
             EventKind::QuestionAnswered => {
-                self.splits.remove(&task);
+                self.splits.remove(&subtask);
             }
             EventKind::ResultAmended => {
-                self.gaps.remove(&task);
+                self.gaps.remove(&subtask);
             }
-            EventKind::TaskSkippedByDecision => {
-                self.splits.remove(&task);
+            EventKind::SubtaskSkippedByDecision => {
+                self.splits.remove(&subtask);
             }
-            EventKind::TaskReopened => {
-                self.gaps.remove(&task);
-                self.splits.remove(&task);
+            EventKind::SubtaskReopened => {
+                self.gaps.remove(&subtask);
+                self.splits.remove(&subtask);
             }
-            EventKind::TaskSucceeded => {
-                self.splits.remove(&task);
+            EventKind::SubtaskSucceeded => {
+                self.splits.remove(&subtask);
                 let gaps = texts(&d["traceGaps"]);
-                if e.task.is_some() {
+                if e.subtask.is_some() {
                     if gaps.is_empty() {
-                        self.gaps.remove(&task);
+                        self.gaps.remove(&subtask);
                     } else {
-                        self.gaps.insert(task, (e.seq, gaps));
+                        self.gaps.insert(subtask, (e.seq, gaps));
                     }
                 }
             }
             EventKind::UserMessage if e.actor == "lead" => {
-                self.splits.remove(&task);
+                self.splits.remove(&subtask);
             }
             _ => {}
         }
@@ -379,23 +379,23 @@ impl BoardFold {
 
     /// Everything else that holds work up: the lead's to settle, not the person's.
     fn lead_facts(&self, st: &RunState, open: &mut Vec<OpenFact>) {
-        let status = |task: &str| st.task(task).map(|t| t.status);
-        let member = |task: &str| st.task(task).map(|t| t.member.clone()).unwrap_or_default();
+        let status = |subtask: &str| st.subtask(subtask).map(|t| t.status);
+        let member = |subtask: &str| st.subtask(subtask).map(|t| t.member.clone()).unwrap_or_default();
         for c in self.conflicts.iter().filter(|c| !c.covered(&self.conflicts)) {
             let kind = if c.owned { OpenKind::Overstep } else { OpenKind::Conflict };
             let fact = if c.by_lead {
-                if status(&c.task).is_none_or(TaskShown::is_ended) {
+                if status(&c.subtask).is_none_or(SubtaskShown::is_ended) {
                     continue;
                 }
                 OpenFact::new(OpenKey::Conflict(c.seq), kind, Some(c.seq), false)
-                    .about(&[&c.task], &[&member(&c.task), "lead"])
+                    .about(&[&c.subtask], &[&member(&c.subtask), "lead"])
             } else {
-                let running = |t: &str| status(t) == Some(TaskShown::Running);
-                if !(if c.owned { running(&c.task) } else { running(&c.task) || running(&c.other) }) {
+                let running = |t: &str| status(t) == Some(SubtaskShown::Running);
+                if !(if c.owned { running(&c.subtask) } else { running(&c.subtask) || running(&c.other) }) {
                     continue;
                 }
                 OpenFact::new(OpenKey::Conflict(c.seq), kind, Some(c.seq), false)
-                    .about(&[&c.task, &c.other], &[&member(&c.task), &member(&c.other), "lead"])
+                    .about(&[&c.subtask, &c.other], &[&member(&c.subtask), &member(&c.other), "lead"])
             };
             let mut fact = fact;
             fact.other = c.other.clone();
@@ -408,35 +408,35 @@ impl BoardFold {
             v.sort_by_key(|x| x.1);
             v
         };
-        for (task, seq, says) in by_seq(&self.splits) {
-            if status(&task).is_none_or(TaskShown::is_ended) {
+        for (subtask, seq, says) in by_seq(&self.splits) {
+            if status(&subtask).is_none_or(SubtaskShown::is_ended) {
                 continue;
             }
-            let o = OpenFact::new(OpenKey::Split(&task, seq), OpenKind::SplitRequest, Some(seq), false);
-            open.push(o.about(&[&task], &[&member(&task), "lead"]).says(says));
+            let o = OpenFact::new(OpenKey::Split(&subtask, seq), OpenKind::SplitRequest, Some(seq), false);
+            open.push(o.about(&[&subtask], &[&member(&subtask), "lead"]).says(says));
         }
-        // Until the lead redoes or corrects the task, or the run is handed over.
+        // Until the lead redoes or corrects the subtask, or the run is handed over.
         if !(st.run.is_done() || st.run.status == Some(RunStatus::Cancelled)) {
             let mut gaps: Vec<_> = self.gaps.iter().collect();
             gaps.sort_by_key(|(_, (seq, _))| *seq);
-            for (task, (seq, lines)) in gaps {
-                if status(task) != Some(TaskShown::Succeeded) {
+            for (subtask, (seq, lines)) in gaps {
+                if status(subtask) != Some(SubtaskShown::Succeeded) {
                     continue;
                 }
                 let mut o = OpenFact::new(OpenKey::Gap(*seq), OpenKind::Trace, Some(*seq), false)
-                    .about(&[task], &[&member(task), "lead"]);
+                    .about(&[subtask], &[&member(subtask), "lead"]);
                 o.lines = lines.clone();
                 open.push(o);
             }
         }
-        for (task, seq, says) in by_seq(&self.stalls) {
-            if status(&task) != Some(TaskShown::Running) {
+        for (subtask, seq, says) in by_seq(&self.stalls) {
+            if status(&subtask) != Some(SubtaskShown::Running) {
                 continue;
             }
-            let o = OpenFact::new(OpenKey::Stall(&task, seq), OpenKind::Stall, Some(seq), false);
-            open.push(o.about(&[&task], &[&member(&task), "lead"]).says(says));
+            let o = OpenFact::new(OpenKey::Stall(&subtask, seq), OpenKind::Stall, Some(seq), false);
+            open.push(o.about(&[&subtask], &[&member(&subtask), "lead"]).says(says));
         }
-        for t in st.tasks.iter().filter(|t| t.status == TaskShown::WaitingInput) {
+        for t in st.subtasks.iter().filter(|t| t.status == SubtaskShown::WaitingInput) {
             let Some(q) = t.question.as_ref().filter(|q| q.answer.is_none()) else { continue };
             if st.inbox.iter().any(|r| r.kind != RequestKind::Session && r.key == q.key) {
                 continue;
@@ -444,7 +444,9 @@ impl BoardFold {
             let o = OpenFact::new(OpenKey::LeadQuestion(&t.id, q.seq), OpenKind::LeadQuestion, Some(q.seq), false);
             open.push(o.about(&[&t.id], &[&t.member, "lead"]).says(&q.question));
         }
-        for t in st.tasks.iter().filter(|t| matches!(t.status, TaskShown::Failed | TaskShown::VerificationFailed)) {
+        for t in
+            st.subtasks.iter().filter(|t| matches!(t.status, SubtaskShown::Failed | SubtaskShown::VerificationFailed))
+        {
             let seq = t.attempts.last().map(|a| a.seq);
             let mut o = OpenFact::new(OpenKey::Failed(&t.id), OpenKind::Failed, seq, false)
                 .about(&[&t.id], &[&t.member, "lead"])
@@ -452,7 +454,7 @@ impl BoardFold {
             o.lines = t.verification_failures.clone();
             open.push(o);
         }
-        for t in st.tasks.iter().filter(|t| t.status == TaskShown::Blocked) {
+        for t in st.subtasks.iter().filter(|t| t.status == SubtaskShown::Blocked) {
             let mut o = OpenFact::new(OpenKey::Blocked(&t.id), OpenKind::Blocked, None, false)
                 .about(&[&t.blocked_by, &t.id], &[&t.member, "lead"]);
             o.other = t.blocked_by.clone();
@@ -463,7 +465,7 @@ impl BoardFold {
 
 /// A request of the person's, as an open fact: who asks, what, and the answers one click gives.
 fn request_fact(st: &RunState, r: &Request) -> OpenFact {
-    let t = r.task.as_deref().and_then(|id| st.task(id));
+    let t = r.subtask.as_deref().and_then(|id| st.subtask(id));
     let kind = match r.kind {
         RequestKind::Question => OpenKind::Question,
         RequestKind::Approval => OpenKind::Approval,
@@ -472,17 +474,17 @@ fn request_fact(st: &RunState, r: &Request) -> OpenFact {
     };
     let who = t.map(|t| t.member.clone()).or_else(|| r.member.clone()).unwrap_or_default();
     let mut o = OpenFact::new(OpenKey::Request { seq: r.seq, kind: r.kind.as_str() }, kind, Some(r.seq), true);
-    o.tasks = r.task.iter().cloned().collect();
+    o.subtasks = r.subtask.iter().cloned().collect();
     o.members = vec![if who.is_empty() { "lead".into() } else { who.clone() }];
     o.who = who;
     o.ts = Some(r.ts);
     o.decision = r.key.clone();
     if let Some(t) = t {
-        o.task_title = t.title.clone();
+        o.subtask_title = t.title.clone();
     }
     o.recommend = text(&r.d["recommend"]);
     match r.kind {
-        RequestKind::Question if r.task.is_some() => {
+        RequestKind::Question if r.subtask.is_some() => {
             let q = t.and_then(|t| t.question.as_ref());
             o.options = Value::from(q.map(|q| q.options.clone()).unwrap_or_default());
             o.text = q.map(|q| q.question.clone()).unwrap_or_default();

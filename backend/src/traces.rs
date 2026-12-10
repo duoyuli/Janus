@@ -1,51 +1,51 @@
 //! What the work left in the working directory, read back instead of taken on the agents' word.
 //!
 //! Collaborators share one working directory, so what each did is visible there: the files its
-//! tool calls edited, and the working tree against HEAD. Janus keeps those traces per task and
-//! uses them where a report could drift from reality: a task's diff covers its own files, a
-//! finished task whose files someone changed afterwards is marked as possibly out of date, and
-//! a result is checked against the files the task owns and edited (`gaps`). The board carries
+//! tool calls edited, and the working tree against HEAD. Janus keeps those traces per subtask and
+//! uses them where a report could drift from reality: a subtask's diff covers its own files, a
+//! finished subtask whose files someone changed afterwards is marked as possibly out of date, and
+//! a result is checked against the files the subtask owns and edited (`gaps`). The board carries
 //! intent and decisions; facts the working directory already holds are read from it.
 // @project-doc docs/domains/20261031-goal_mode.md#traces
 
 use crate::lang::{Lang, tr};
-use crate::teamwork::{TaskDef, covers};
+use crate::teamwork::{SubtaskDef, covers};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-/// What two tasks' edits overlap in, as reported to the lead (`task.conflict`).
+/// What two subtasks' edits overlap in, as reported to the lead (`subtask.conflict`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Overlap {
-    /// Two tasks running at the same time edited the same file; the pair has no order.
+    /// Two subtasks running at the same time edited the same file; the pair has no order.
     Same,
-    /// A task edited a file another open task owns (`owns`, or a claim).
+    /// A subtask edited a file another open subtask owns (`owns`, or a claim).
     Owned,
 }
 
-/// Who edited a file in the working directory: the lead session or a specific board task. Kept as an enum
-/// rather than a string so a task literally named `lead` never collides with the lead itself.
+/// Who edited a file in the working directory: the lead session or a specific board subtask. Kept as an enum
+/// rather than a string so a subtask literally named `lead` never collides with the lead itself.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Actor {
     Lead,
-    Task(String),
+    Subtask(String),
 }
 
 impl Actor {
-    pub fn task(id: &str) -> Actor {
-        Actor::Task(id.to_string())
+    pub fn subtask(id: &str) -> Actor {
+        Actor::Subtask(id.to_string())
     }
 
     /// Who it is, as an agent reads it.
     pub fn label(&self, lang: Lang) -> &str {
         match self {
             Actor::Lead => lang.pick("负责人", "the lead"),
-            Actor::Task(id) => id.as_str(),
+            Actor::Subtask(id) => id.as_str(),
         }
     }
 }
 
 #[derive(Default)]
 pub struct Traces {
-    /// Files each task edited (relative to the working directory), from its tool calls.
+    /// Files each subtask edited (relative to the working directory), from its tool calls.
     touched: HashMap<String, BTreeSet<String>>,
     /// Files the lead edited directly in its own session, each with the seq of its last edit.
     lead_touched: BTreeMap<String, i64>,
@@ -64,10 +64,10 @@ pub struct Traces {
 }
 
 impl Traces {
-    /// A tool call of `task`, recorded at `seq`, edited `paths`.
-    pub fn record(&mut self, task: &str, paths: &[String], seq: i64) {
-        self.touched.entry(task.into()).or_default().extend(paths.iter().cloned());
-        let who = Actor::task(task);
+    /// A tool call of `subtask`, recorded at `seq`, edited `paths`.
+    pub fn record(&mut self, subtask: &str, paths: &[String], seq: i64) {
+        self.touched.entry(subtask.into()).or_default().extend(paths.iter().cloned());
+        let who = Actor::subtask(subtask);
         for p in paths {
             self.last_edit.insert(p.clone(), (who.clone(), seq));
         }
@@ -108,14 +108,14 @@ impl Traces {
         self.lead_tools_after_plan.clear();
     }
 
-    pub fn files(&self, task: &str) -> BTreeSet<String> {
-        self.touched.get(task).cloned().unwrap_or_default()
+    pub fn files(&self, subtask: &str) -> BTreeSet<String> {
+        self.touched.get(subtask).cloned().unwrap_or_default()
     }
 
     /// Whether this is the first report of `kind` for the pair and file. `Same` is one report
     /// for both orders of the pair; `Owned` is about the actor that stepped over.
-    pub fn first_report(&mut self, kind: Overlap, task: &str, other: &str, path: &str) -> bool {
-        self.first_actor_report(kind, Actor::task(task), Actor::task(other), path)
+    pub fn first_report(&mut self, kind: Overlap, subtask: &str, other: &str, path: &str) -> bool {
+        self.first_actor_report(kind, Actor::subtask(subtask), Actor::subtask(other), path)
     }
 
     pub fn first_actor_report(&mut self, kind: Overlap, actor: Actor, other: Actor, path: &str) -> bool {
@@ -126,12 +126,12 @@ impl Traces {
         self.reported.insert((kind, a, b, path.into()))
     }
 
-    /// Files `task` edited that another task (or the lead) edited after `since` (the seq it
+    /// Files `subtask` edited that another subtask (or the lead) edited after `since` (the seq it
     /// finished at), with who did: its result describes them as they were.
-    pub fn edited_after(&self, task: &str, since: i64) -> Vec<(String, Actor)> {
-        let me = Actor::task(task);
+    pub fn edited_after(&self, subtask: &str, since: i64) -> Vec<(String, Actor)> {
+        let me = Actor::subtask(subtask);
         self.touched
-            .get(task)
+            .get(subtask)
             .into_iter()
             .flatten()
             .filter_map(|p| match self.last_edit.get(p) {
@@ -162,9 +162,9 @@ pub fn stale_note(stale: &[(String, Actor)], lang: Lang) -> String {
     )
 }
 
-/// The paths a task's diff is limited to: what it edited and what it owns. Empty when there is
+/// The paths a subtask's diff is limited to: what it edited and what it owns. Empty when there is
 /// no record of either; the diff then covers the whole working tree.
-pub fn scope(def: &TaskDef, touched: &BTreeSet<String>) -> Vec<String> {
+pub fn scope(def: &SubtaskDef, touched: &BTreeSet<String>) -> Vec<String> {
     let mut out: Vec<String> = def.owns.clone();
     out.extend(touched.iter().filter(|p| !def.owns.iter().any(|o| covers(o, p))).cloned());
     out
@@ -197,11 +197,16 @@ pub fn changed_files(name_only: &str, untracked: &str) -> BTreeSet<String> {
     name_only.lines().chain(untracked.lines()).map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()
 }
 
-/// Where a finished task's traces disagree with its role: a verifier that edited files, a task
+/// Where a finished subtask's traces disagree with its role: a verifier that edited files, a subtask
 /// that edited files outside what it owns, or owned files the working tree shows no change in.
 /// `changed` is the working tree against HEAD; None outside a Git repository, where only the
 /// tool calls are known.
-pub fn gaps(def: &TaskDef, touched: &BTreeSet<String>, changed: Option<&BTreeSet<String>>, lang: Lang) -> Vec<String> {
+pub fn gaps(
+    def: &SubtaskDef,
+    touched: &BTreeSet<String>,
+    changed: Option<&BTreeSet<String>>,
+    lang: Lang,
+) -> Vec<String> {
     let sep = lang.pick("、", ", ");
     let list = |v: &[&String]| v.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(sep);
     let mut out = vec![];
@@ -251,14 +256,14 @@ pub fn gaps(def: &TaskDef, touched: &BTreeSet<String>, changed: Option<&BTreeSet
 mod tests {
     use super::*;
 
-    fn def(owns: &[&str], verifies: Option<&str>) -> TaskDef {
-        TaskDef {
+    fn def(owns: &[&str], verifies: Option<&str>) -> SubtaskDef {
+        SubtaskDef {
             id: "T1".into(),
             title: "T1".into(),
             desc: String::new(),
             deps: vec![],
             accept: vec![],
-            assignee: "m1".into(),
+            member: "m1".into(),
             max_attempts: 2,
             owns: owns.iter().map(|x| x.to_string()).collect(),
             verifies: verifies.map(str::to_owned),
@@ -266,7 +271,7 @@ mod tests {
         }
     }
 
-    fn gaps_zh(def: &TaskDef, touched: &BTreeSet<String>, changed: Option<&BTreeSet<String>>) -> Vec<String> {
+    fn gaps_zh(def: &SubtaskDef, touched: &BTreeSet<String>, changed: Option<&BTreeSet<String>>) -> Vec<String> {
         gaps(def, touched, changed, Lang::Zh)
     }
 
@@ -275,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn a_result_is_checked_against_what_the_task_left() {
+    fn a_result_is_checked_against_what_the_subtask_left() {
         // Did what it owns, nothing else: no gap.
         assert!(gaps_zh(&def(&["src"], None), &set(&["src/a.rs"]), Some(&set(&["src/a.rs"]))).is_empty());
         // Changed its files by command (no tool call), the working tree shows it: no gap.
@@ -293,7 +298,7 @@ mod tests {
         assert!(g.len() == 1 && g[0].contains("验证子任务改了文件"), "{g:?}");
         assert!(
             gaps_zh(&def(&[], Some("T0")), &set(&[]), Some(&set(&["src/a.rs"]))).is_empty(),
-            "another task's change is not the verifier's"
+            "another subtask's change is not the verifier's"
         );
         // In the run's language.
         let g = gaps(&def(&["src"], None), &set(&[]), Some(&set(&["docs/x.md"])), Lang::En);
@@ -308,7 +313,7 @@ mod tests {
         t.record("T1", &["a.rs".into(), "b.rs".into()], 10);
         // T1 finished at 20; T2 changes a.rs afterwards, b.rs stays T1's.
         t.record("T2", &["a.rs".into()], 30);
-        assert_eq!(t.edited_after("T1", 20), vec![("a.rs".to_string(), Actor::task("T2"))]);
+        assert_eq!(t.edited_after("T1", 20), vec![("a.rs".to_string(), Actor::subtask("T2"))]);
         assert!(t.edited_after("T1", 40).is_empty(), "edits before the result do not count");
         assert!(t.edited_after("T2", 20).is_empty(), "its own edits");
         assert!(stale_note(&t.edited_after("T1", 20), Lang::Zh).contains("a.rs（T2 改）"));
@@ -321,19 +326,19 @@ mod tests {
         assert!(t.first_report(Overlap::Owned, "T2", "T1", "a.rs"), "another kind is another report");
         assert!(t.first_report(Overlap::Owned, "T1", "T2", "a.rs"), "stepping over is about who did");
 
-        // The lead's own edits mark an earlier task's files stale, and never collide with a task named "lead".
+        // The lead's own edits mark an earlier subtask's files stale, and never collide with a subtask named "lead".
         t.record("lead", &["c.rs".into()], 25);
         t.record_lead(&["b.rs".into(), "c.rs".into()], 35);
         assert_eq!(
             t.edited_after("T1", 20),
-            vec![("a.rs".to_string(), Actor::task("T2")), ("b.rs".to_string(), Actor::Lead)]
+            vec![("a.rs".to_string(), Actor::subtask("T2")), ("b.rs".to_string(), Actor::Lead)]
         );
         assert_eq!(t.edited_after("lead", 30), vec![("c.rs".to_string(), Actor::Lead)]);
         assert!(stale_note(&t.edited_after("lead", 30), Lang::En).contains("c.rs (by the lead)"));
     }
 
     #[test]
-    fn a_diff_covers_the_tasks_own_files() {
+    fn a_diff_covers_the_subtasks_own_files() {
         assert_eq!(scope(&def(&["src"], None), &set(&["src/a.rs", "README.md"])), vec!["src", "README.md"]);
         assert!(scope(&def(&[], None), &set(&[])).is_empty(), "no record: the whole tree");
         assert_eq!(changed_files(" a.rs\n\nb.rs\n", "new.txt\n"), set(&["a.rs", "b.rs", "new.txt"]));

@@ -6,7 +6,7 @@ import glob
 import os
 
 from app import drawn
-from lib import read_file, task
+from lib import read_file, subtask
 from scenarios import scenario
 
 
@@ -20,8 +20,8 @@ def skills(ctx, c):
     t = ctx.team("skills", members=("m1",), script={"T1": ["skill:e2e-minutes"]})
     m1 = t.member("m1")
     run = t.run("把周会记录整理一下")
-    run.orchestrate(task("T1", m1))
-    run.wait_event("task.succeeded", task="T1")
+    run.orchestrate(subtask("T1", m1))
+    run.wait_event("subtask.succeeded", subtask="T1")
     t.fake.wait_call("skill e2e-minutes read")
     c(True, "协作者从会话拿到的资源包加载 janus-skills 的目录，在目录里找到 e2e-minutes，再读它的 SKILL.md")
 
@@ -35,7 +35,7 @@ def skills(ctx, c):
       f"janus-skills 的描述先写什么时候读它，再带上各个 Skill 的描述片段：{desc[:160]}")
     c("- e2e-minutes：把会议记录整理成决定、待办和负责人。在用户要整理会议记录或会议纪要时使用" in md, "目录里每个 Skill 一行，写着完整描述")
 
-    used = run.has("skill.used", task="T1")
+    used = run.has("skill.used", subtask="T1")
     c(len(used) == 1 and used[0]["actor"] == m1 and used[0]["data"]["item"] == good["id"],
       f"读 Skill 的 SKILL.md 记一条 skill.used，读目录不算：{[u['data'] for u in used]}")
     lib = ctx.api("GET", "/api/library")
@@ -47,7 +47,7 @@ def skills(ctx, c):
     c(lib["skillRouter"]["catalog"] == "list", "Skill 不多时，目录直接列出每个 Skill")
     run.finish("整理好了")
     # `/janus:skills` reads what reached T1's session: each skill, where it came from, how often it read it.
-    given = ctx.api("GET", f"/api/runs/{run.id}/resources?key=task:T1&lang=zh")["skills"]["rows"]
+    given = ctx.api("GET", f"/api/runs/{run.id}/resources?key=subtask:T1&lang=zh")["skills"]["rows"]
     minutes = next((r for r in given if r["name"] == "e2e-minutes"), None)
     c(minutes and minutes["used"] == "本会话用过 1 次" and minutes["origin"] == "在 Janus 中新建" and minutes["item"] == good["id"],
       f"会话的资源列出拿到的 Skill、来源和本会话用过几次：{given}")

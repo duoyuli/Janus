@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { type Reply, fill } from "../src/lib/reply.ts";
 
 const question: Reply = {
-  body: { type: "answer", key: "q1", task: "T1", answer: "", note: "" },
+  body: { type: "answer", key: "q1", subtask: "T1", answer: "", note: "" },
   pick: "answer",
   text: "note",
   needs: [{ at: ["answer"], title: "回答" }],
@@ -15,7 +15,7 @@ const question: Reply = {
 test("a question takes the option picked as its answer and the text as a note", () => {
   assert.equal(fill(question, { text: "只写了说明" }).ok, false);
   const r = fill(question, { pick: "测试", text: " 先试试 " });
-  assert.deepEqual(r.body, { type: "answer", key: "q1", task: "T1", answer: "测试", note: "先试试" });
+  assert.deepEqual(r.body, { type: "answer", key: "q1", subtask: "T1", answer: "测试", note: "先试试" });
   assert.equal(r.ok, true);
 });
 
@@ -30,7 +30,7 @@ test("where the reply takes the text alone, the text is the answer while nothing
 
 test("a form sends its filled values and waits for the required ones", () => {
   const form: Reply = {
-    body: { type: "input", key: "f1", task: "T3", agent: "m3", action: "accept", content: {} },
+    body: { type: "input", key: "f1", subtask: "T3", agent: "m3", action: "accept", content: {} },
     form: "content",
     needs: [{ at: ["content", "name"], title: "名字" }],
   };

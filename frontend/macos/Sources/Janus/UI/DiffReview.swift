@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Reviewing a task's changes, or the whole run's, inside Janus: the diff file by file, a comment on any line, and the
+/// Reviewing a subtask's changes, or the whole run's, inside Janus: the diff file by file, a comment on any line, and the
 /// comments sent back as one message, to the lead (which decides: reply, redo, or accept) or to
-/// the agent that did the task.
+/// the agent that did the subtask.
 // @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 enum DiffWindow {
     @MainActor private static var windows: [String: NSWindow] = [:]
@@ -22,7 +22,7 @@ enum DiffWindow {
             return
         }
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 760), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.task) 的改动 · \(output.name)")
+        w.title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.subtask) 的改动 · \(output.name)")
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: view)
         w.setFrameAutosaveName("JanusDiffReview")
@@ -233,7 +233,7 @@ struct DiffReviewView: View {
     }
 
     private var footer: some View {
-        let member = run.state.tasks[output.task]?.member ?? ""
+        let member = run.state.subtasks[output.subtask]?.member ?? ""
         let name = run.who(member).name
         let ready = !comments.isEmpty || !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 10) {

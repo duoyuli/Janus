@@ -6,7 +6,7 @@ import os
 import socket
 from urllib.parse import quote
 
-from lib import HOMES, Mcp, jsonl, local_token, read_file, task, wait
+from lib import HOMES, Mcp, jsonl, local_token, read_file, subtask, wait
 from scenarios import scenario
 
 # A 1×1 PNG: what a pasted screenshot looks like to Janus.
@@ -31,14 +31,14 @@ def goal_codex(ctx, c):
     c(len(lead.tools()) == 14, "负责人有 8 个看板工具、团队记忆的 2 个工具和 Artifacts 的 4 个工具")
 
     # Validation first: every problem at once, and nothing starts.
-    text, err = lead.call("orchestrate", {"tasks": [
-        {"id": "T1", "title": "写笔记", "instructions": "写", "assignee": "nobody"},
-        {"id": "T2", "title": "定名", "instructions": "定", "assignee": m2, "deps": ["T9"]}]})
+    text, err = lead.call("orchestrate", {"subtasks": [
+        {"id": "T1", "title": "写笔记", "instructions": "写", "member": "nobody"},
+        {"id": "T2", "title": "定名", "instructions": "定", "member": m2, "deps": ["T9"]}]})
     c(err and "nobody" in text and "T9" in text and "accept" in text, "不合格的编排一次列出全部问题")
-    c(run.has("orchestration.rejected") and not run.has("task.assigned"), "被拒绝的编排一个任务都不启动")
-    run.orchestrate(task("T1", m1, instructions="在 notes.md 写笔记", owns=["notes.md"]),
-                    task("T2", m2, deps=["T1"], instructions="给笔记定个名字"))
-    text, err = lead.call("orchestrate", {"tasks": [task("T1", m1)]})
+    c(run.has("orchestration.rejected") and not run.has("subtask.assigned"), "被拒绝的编排一个任务都不启动")
+    run.orchestrate(subtask("T1", m1, instructions="在 notes.md 写笔记", owns=["notes.md"]),
+                    subtask("T2", m2, deps=["T1"], instructions="给笔记定个名字"))
+    text, err = lead.call("orchestrate", {"subtasks": [subtask("T1", m1)]})
     c(err and "重复" in text, "任务 id 在多次编排之间不能重复")
 
     # Each session's board URL is bound to its owner.
@@ -59,14 +59,14 @@ def goal_codex(ctx, c):
     answered = []
     def answer(board):
         if not answered and "[提问] T2" in board:
-            text, err = lead.call("reply", {"task": "T2", "text": "alpha"})
+            text, err = lead.call("reply", {"subtask": "T2", "text": "alpha"})
             answered.append(not err and "已回答" in text)
     board = run.read_board(lambda b: "[完成] T2" in b, on=answer)
     c(answered == [True], "负责人在看板上回答协作者的提问")
     c("[进展] T1" in board and "[完成] T1" in board and "按回答 alpha 完成" in board, "回答回到 T2 的会话，T2 按回答完成")
     c(not run.has("question.escalated"), "协作者的提问先到负责人，不打扰用户")
-    detail, err = lead.call("board", {"task": "T1"})
-    c(not err and "notes.md" in detail, "janus.board 传 task 列出 T1 改过的文件")
+    detail, err = lead.call("board", {"subtask": "T1"})
+    c(not err and "notes.md" in detail, "janus.board 传 subtask 列出 T1 改过的文件")
 
     c(read_file(f"{run.cwd()}/notes.md") == "T1\n" and not os.path.exists(f"{t.repo}/notes.md"),
       "T1 在这个任务单独的副本里写了文件，交付前团队目录不受影响")
@@ -75,7 +75,7 @@ def goal_codex(ctx, c):
     c(read_file(f"{t.repo}/notes.md") == "T1\n", "交付时结果合并回团队目录所在的分支")
 
     # What the run left: outputs, the readable diff, the export and the live stream.
-    arts = run.has("output.created", task="T1")
+    arts = run.has("output.created", subtask="T1")
     diff = next((a for a in arts if a["data"]["kind"] == "git_diff"), None)
     c(diff, "T1 保存了 diff 输出")
     if diff:
@@ -115,9 +115,9 @@ def goal_codex(ctx, c):
         c(delivered["data"]["changed"] == ["notes.md"], f"交付记录里这一轮改的文件：{delivered['data']['changed']}（应用显示 {st['run']['deliverables']}）")
         # In Git the 文件 page shows changes as diffs, not each file an agent wrote or read.
         c(st["run"]["written"] == [], f"Git 仓库里右栏「文件」不逐个列 Agent 写或读过的文件（{st['run']['written']}）")
-    ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["tasks"]} == {"T1": "succeeded", "T2": "succeeded"}
+    ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {"T1": "succeeded", "T2": "succeeded"}
            and r["delivered"] and r["accepted"], "T1、T2 已完成，Run 已交付并验收",
-           pages=("board", "audit", "task:T2", "member:lead"))
+           pages=("board", "audit", "subtask:T2", "member:lead"))
 
 
 def _sse(ctx, run):
@@ -151,15 +151,15 @@ def goal_claude(ctx, c):
     lead = run.lead()
     created = run.wait_event("run.created")
     c(len(created["data"]["images"]) == 1 and created["data"]["images"][0]["path"].startswith(ctx.home), "目标的图片保存在 Janus home 中这个 Run 的目录")
-    run.orchestrate(task("T1", m1))
+    run.orchestrate(subtask("T1", m1))
     t.fake.wait_call("steer ", 30)
     c("[提问] T1" in t.fake.calls().split("steer ", 1)[1], "协作者的提问推送进支持插话的负责人会话（_session/steering）")
     run.wait_event("message.delivered", data__applied=True)
     c(True, "插话被读到后记为送达")
     text, _ = lead.call("wait", {"timeout_sec": 1})
     c("[提问] T1" not in text, "推送过的消息不再由 wait 返回")
-    lead.call("reply", {"task": "T1", "text": "beta"})
-    run.wait_event("task.succeeded", task="T1")
+    lead.call("reply", {"subtask": "T1", "text": "beta"})
+    run.wait_event("subtask.succeeded", subtask="T1")
     run.finish("页面修好了")
     c(run.status() == "delivered", "第一个目标交付")
 
@@ -167,11 +167,11 @@ def goal_claude(ctx, c):
     run.act("message", text="/goal 再加一个页脚", member="lead")
     t.fake.wait_call("goal 再加一个页脚")
     c(True, "交付后负责人会话接受新的 /goal")
-    run.orchestrate(task("T2", m1))
+    run.orchestrate(subtask("T2", m1))
     t.fake.wait_call("[提问] T2", 30)
     c(not run.has("question.escalated"), "交付后负责人推进新目标时，协作者的提问推送给负责人，不转给用户")
-    lead.call("reply", {"task": "T2", "text": "alpha"})
-    run.wait_event("task.succeeded", task="T2")
+    lead.call("reply", {"subtask": "T2", "text": "alpha"})
+    run.wait_event("subtask.succeeded", subtask="T2")
     run.act("message", text="页脚参考这张图", member="lead", images=[{"data": PNG, "name": "页脚.png", "mimeType": "image/png"}])
     t.fake.wait_call("steer 页脚参考这张图")
     c("[Image 1]" in t.fake.calls().split("steer 页脚参考这张图", 1)[1].split("\n", 1)[0], "消息里粘贴的图片随插话进入进行中的目标")
@@ -180,7 +180,7 @@ def goal_claude(ctx, c):
     c(True, "新的目标完成后再次交付")
     code, text = ctx.api_error("POST", "/api/runs", {"goal": "x", "team": t.ws["id"], "images": [{"data": "bm90IGFuIGltYWdl", "name": "a.png"}]})
     c(code == 400, f"不是图片的附件被拒绝（{text.strip()[:60]}）")
-    ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and {x["id"] for x in r["tasks"]} == {"T1", "T2"},
+    ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and {x["id"] for x in r["subtasks"]} == {"T1", "T2"},
            "两个目标的任务都在，Run 已交付", pages=("board", "member:lead"))
     if ctx.app:
         key = f"{run.id}/delivered-{len(run.has('run.delivered'))}"
@@ -205,19 +205,19 @@ def usage(ctx, c):
     """用量账本：按模型上报、只报上下文、多轮相加、子任务用时按执行验证返工拆开；接口、账单与应用的数字一致"""
     t = ctx.team("usage", members=("m1", "m2", "m3"), script={"T1": ["usage"], "T2": ["usage-quiet"], "T3": ["usage-turns"]})
     run = t.run("统计用量")
-    run.orchestrate(task("T1", t.member("m1")), task("T2", t.member("m2")), task("T3", t.member("m3")))
+    run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")), subtask("T3", t.member("m3")))
     lead = run.lead()
     def answer(board):
-        if "[提问] T3" in board and not run.has("question.answered", task="T3"):
-            lead.call("reply", {"task": "T3", "text": "alpha"})
+        if "[提问] T3" in board and not run.has("question.answered", subtask="T3"):
+            lead.call("reply", {"subtask": "T3", "text": "alpha"})
     run.read_board(lambda b: all(f"[完成] {x}" in b for x in ("T1", "T2", "T3")), on=answer)
     run.finish("用量都记下了")
     ledger = ctx.api("GET", f"/api/runs/{run.id}/usage")
-    by_task = {x.get("id") or x.get("task"): x for x in ledger["tasks"]}
+    by_subtask = {x.get("id") or x.get("subtask"): x for x in ledger["subtasks"]}
     total = lambda x: (x.get("tokens") or {}).get("total")
-    c(total(by_task.get("T1", {})) == 2000, f"T1 按模型上报：主模型 1500 加子 Agent 500（{total(by_task.get('T1', {}))}）")
-    c(total(by_task.get("T2", {})) is None, f"T2 只报上下文，token 记为未上报（{total(by_task.get('T2', {}))}）")
-    c(total(by_task.get("T3", {})) == 3500, f"T3 两轮相加 1000 + 2500（{total(by_task.get('T3', {}))}）")
+    c(total(by_subtask.get("T1", {})) == 2000, f"T1 按模型上报：主模型 1500 加子 Agent 500（{total(by_subtask.get('T1', {}))}）")
+    c(total(by_subtask.get("T2", {})) is None, f"T2 只报上下文，token 记为未上报（{total(by_subtask.get('T2', {}))}）")
+    c(total(by_subtask.get("T3", {})) == 3500, f"T3 两轮相加 1000 + 2500（{total(by_subtask.get('T3', {}))}）")
     c(ledger["run"]["completeness"] == "partial", "有会话没上报时 Run 的用量标为部分上报")
     cost = ledger["run"]["cost"]["lines"]
     c(cost and cost[0]["amount"] == 0.25 and cost[0]["currency"] == "USD", f"费用取 Agent 上报的 0.25 USD：{cost}")
@@ -225,7 +225,7 @@ def usage(ctx, c):
     c(bill["runs"] >= 1 and (bill["tokens"]["total"] or 0) >= 5500, f"时间段账单包括这个 Run（{bill['runs']} 个 Run，{bill['tokens']['total']} tokens）")
     want = ledger["run"]["tokens"]["total"]
     ctx.ui(c, run.id, lambda r, s: r.get("tokens") == want, f"应用算出的 Run 用量与服务一致（{want} tokens）",
-           pages=("fold usage open", "task:T1"))
+           pages=("fold usage open", "subtask:T1"))
     # Where the subtasks' time went: three first attempts, all work, no verification or rework.
     tm = ledger["time"]
     c(tm["workMs"] > 0 and tm["verifyMs"] == 0 and tm["reworkMs"] == 0, f"账本把子任务的时间记为执行（{tm}）")

@@ -11,12 +11,12 @@ use super::super::suggest::{self, Asking};
 use super::*;
 use std::path::Path;
 
-fn task_events(log: &Log) -> Vec<&Event> {
+fn subtask_events(log: &Log) -> Vec<&Event> {
     log.events.iter().collect()
 }
 
 fn add(log: &mut Log, kind: &str, d: Value) {
-    log.add(ev(kind).actor("m1").task("T1").data(d));
+    log.add(ev(kind).actor("m1").subtask("T1").data(d));
 }
 
 /// The plan, controls, commands and usage beside a conversation come from its latest events.
@@ -44,7 +44,7 @@ fn session_state_comes_from_the_latest_events() {
     add(&mut log, "session.commands", json!({ "commands": [{ "name": "compact", "description": "压缩" }] }));
     add(&mut log, "session.usage", json!({ "used": 50000, "size": 200000 }));
     add(&mut log, "session.usage", json!({ "totalTokens": 1500 }));
-    let evs = task_events(&log);
+    let evs = subtask_events(&log);
     assert_eq!(aside::plan(&evs).iter().map(|s| s.status.as_str()).collect::<Vec<_>>(), ["completed", "in_progress"]);
     let c = aside::controls(&evs, Lang::Zh);
     assert_eq!(
@@ -79,22 +79,22 @@ fn session_usage_is_labelled_apart_from_the_run_total() {
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "used": 0, "size": 200000 }));
     add(&mut log, "session.usage", json!({ "used": 21000, "size": 200000 }));
-    let c = aside::usage(&task_events(&log), Lang::Zh).unwrap();
+    let c = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
     assert_eq!((c.tokens, c.percent), (None, Some(10)));
     assert_eq!(c.labels, "本会话 上下文 10%（21K / 200K）");
     assert_eq!(c.meter, "10% · 21K / 200K");
     assert_eq!(c.tone, Tone::Gray, "a context far from full is not a warning");
     add(&mut log, "session.usage", json!({ "used": 160000, "size": 200000 }));
-    let full = aside::usage(&task_events(&log), Lang::Zh).unwrap();
+    let full = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
     assert_eq!((full.percent, full.tone), (Some(80), Tone::Amber), "from four fifths of the window it warns");
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "used": 21000 }));
-    let n = aside::usage(&task_events(&log), Lang::Zh).unwrap();
+    let n = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
     assert_eq!((n.percent, n.meter.as_str()), (None, "21K tokens"), "no size, no share and no window");
     assert_eq!(n.tone, Tone::Gray, "no share, no warning");
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "totalTokens": 700 }));
-    let t = aside::usage(&task_events(&log), Lang::Zh).unwrap();
+    let t = aside::usage(&subtask_events(&log), Lang::Zh).unwrap();
     assert_eq!((t.labels.as_str(), t.meter.as_str()), ("上一轮 700 tokens", "700 tokens"));
 }
 
@@ -102,11 +102,14 @@ fn session_usage_is_labelled_apart_from_the_run_total() {
 #[test]
 fn an_attempt_says_how_it_started() {
     let mut log = Log::default();
-    log.add(ev("attempt.started").to("m1").task("T1").data(json!({
+    log.add(ev("attempt.started").to("m1").subtask("T1").data(json!({
         "continuation": { "loaded": true, "from": "T1" }, "reopen": { "reason": "lead.retry", "from": "V1" },
         "git": { "repo": "/src/app", "branch": "main", "head": "0123456789abcdef" } })));
     log.add(
-        ev("attempt.started").to("m1").task("T2").data(json!({ "continuation": { "fallback": "context_over_75pct" } })),
+        ev("attempt.started")
+            .to("m1")
+            .subtask("T2")
+            .data(json!({ "continuation": { "fallback": "context_over_75pct" } })),
     );
     log.add(
         ev("run.created")
@@ -125,13 +128,13 @@ fn an_attempt_says_how_it_started() {
         Some("Git 仓库 /src/app · detached HEAD")
     );
     assert_eq!(
-        aside::task_git(&task_events(&log), "T1", Lang::En).as_deref(),
+        aside::subtask_git(&subtask_events(&log), "T1", Lang::En).as_deref(),
         Some("Git repository /src/app · branch main · commit 01234567")
     );
-    assert!(aside::task_git(&task_events(&log), "T2", Lang::Zh).is_none(), "outside a worktree");
-    let note = |d: Value, task: &str| {
+    assert!(aside::subtask_git(&subtask_events(&log), "T2", Lang::Zh).is_none(), "outside a worktree");
+    let note = |d: Value, subtask: &str| {
         let mut log = Log::default();
-        log.add(ev("attempt.started").task(task).data(d));
+        log.add(ev("attempt.started").subtask(subtask).data(d));
         aside::section_note(&log.events[0], Lang::Zh).unwrap().note
     };
     assert_eq!(note(json!({ "session": "s1" }), "T1"), "");
@@ -158,18 +161,20 @@ fn an_attempt_says_how_it_started() {
 #[test]
 fn a_conversation_carries_what_sits_beside_it() {
     let mut log = goal_run();
-    log.add(ev("approval.requested").actor("researcher").task("T1").data(json!({ "key": "a-1", "reason": "写文件" })));
+    log.add(
+        ev("approval.requested").actor("researcher").subtask("T1").data(json!({ "key": "a-1", "reason": "写文件" })),
+    );
     log.add(
         ev("user.message")
             .actor("user")
             .to("researcher")
-            .task("T1")
+            .subtask("T1")
             .text("先别改")
             .data(json!({ "id": "m1", "text": "先别改", "delivery": "pending" })),
     );
-    log.add(ev("message.routed").to("researcher").task("T1").data(json!({ "id": "m1", "delivery": "queued" })));
+    log.add(ev("message.routed").to("researcher").subtask("T1").data(json!({ "id": "m1", "delivery": "queued" })));
     let v = log.view();
-    let s = &v.sessions["task:T1"];
+    let s = &v.sessions["subtask:T1"];
     // Its key, and the row it is about: the request's own line, its call being unknown.
     assert_eq!(s.requests.iter().map(|w| (w.key.as_str(), w.row)).collect::<Vec<_>>(), [("a-1", Some(5))]);
     assert_eq!(
@@ -320,32 +325,36 @@ fn live_previews_give_way_to_the_record() {
     let mut log = Log::default();
     add(&mut log, "agent.message", json!({ "text": "前半句" }));
     p.recorded(&log.events[0]);
-    let say = |seq: i64, text: &str| json!({ "kind": "say", "actor": "m1", "task": "T1", "seq": seq, "text": text, "thought": "" });
+    let say = |seq: i64, text: &str| json!({ "kind": "say", "actor": "m1", "subtask": "T1", "seq": seq, "text": text, "thought": "" });
     assert!(
-        p.apply(&say(0, "前半")).is_empty() && p.of(&Conversation::Task("T1".into())).is_none(),
+        p.apply(&say(0, "前半")).is_empty() && p.of(&Conversation::Subtask("T1".into())).is_none(),
         "made before the record"
     );
-    assert_eq!(p.apply(&say(1, "后半句")), [Conversation::Task("T1".into()), Conversation::Member("m1".into())]);
-    assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().text, "后半句");
+    assert_eq!(p.apply(&say(1, "后半句")), [Conversation::Subtask("T1".into()), Conversation::Member("m1".into())]);
+    assert_eq!(p.of(&Conversation::Subtask("T1".into())).unwrap().text, "后半句");
     assert_eq!(p.of(&Conversation::Member("m1".into())).unwrap().text, "后半句");
-    let tool = json!({ "kind": "tool", "actor": "m1", "task": "T1", "seq": 1, "callId": "c9", "title": "pytest",
+    let tool = json!({ "kind": "tool", "actor": "m1", "subtask": "T1", "seq": 1, "callId": "c9", "title": "pytest",
                        "tool": "execute", "input": "pytest", "output": "1 passed", "status": "in_progress" });
     p.apply(&tool);
-    assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().tools["c9"].output, "1 passed");
+    assert_eq!(p.of(&Conversation::Subtask("T1".into())).unwrap().tools["c9"].output, "1 passed");
     add(&mut log, "agent.message", json!({ "text": "后半句" }));
-    assert_eq!(p.recorded(&log.events[1]), [Conversation::Task("T1".into()), Conversation::Member("m1".into())]);
-    assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().text, "", "the record took over; the call still runs");
+    assert_eq!(p.recorded(&log.events[1]), [Conversation::Subtask("T1".into()), Conversation::Member("m1".into())]);
+    assert_eq!(
+        p.of(&Conversation::Subtask("T1".into())).unwrap().text,
+        "",
+        "the record took over; the call still runs"
+    );
     add(&mut log, "tool.call", json!({ "callId": "c9", "tool": "execute", "status": "completed" }));
     p.recorded(&log.events[2]);
-    assert!(p.of(&Conversation::Task("T1".into())).is_none());
+    assert!(p.of(&Conversation::Subtask("T1".into())).is_none());
     assert_eq!(
-        p.frame(&[Conversation::Task("T1".into())], 3).unwrap(),
-        json!({ "previews": { "task:T1": null }, "seq": 3 })
+        p.frame(&[Conversation::Subtask("T1".into())], 3).unwrap(),
+        json!({ "previews": { "subtask:T1": null }, "seq": 3 })
     );
     assert!(p.apply(&tool).is_empty(), "a late frame of a finished call");
     p.apply(&say(3, "还在写"));
-    p.apply(&json!({ "kind": "end", "actor": "m1", "task": "T1", "seq": 3 }));
-    assert!(p.of(&Conversation::Task("T1".into())).is_none());
+    p.apply(&json!({ "kind": "end", "actor": "m1", "subtask": "T1", "seq": 3 }));
+    assert!(p.of(&Conversation::Subtask("T1".into())).is_none());
 }
 
 /// The run's documents: deliverables, outputs and mentions, newest first in each, only those

@@ -1,4 +1,4 @@
-//! The fold over a run's events, as the app's derivation tests had it: tasks, agents, requests,
+//! The fold over a run's events, as the app's derivation tests had it: subtasks, agents, requests,
 //! messages, deliveries; the board, the review and the inbox are in the submodules.
 
 mod aside;
@@ -31,7 +31,7 @@ pub(super) fn ev(kind: &str) -> E {
         kind: kind.into(),
         actor: "janus".into(),
         to: None,
-        task: None,
+        subtask: None,
         attempt: None,
         text: String::new(),
         data: None,
@@ -47,8 +47,8 @@ impl E {
         self.0.to = Some(t.into());
         self
     }
-    pub(super) fn task(mut self, t: &str) -> E {
-        self.0.task = Some(t.into());
+    pub(super) fn subtask(mut self, t: &str) -> E {
+        self.0.subtask = Some(t.into());
         self
     }
     pub(super) fn attempt(mut self, n: i64) -> E {
@@ -100,7 +100,7 @@ impl Log {
     }
 }
 
-/// A goal with two tasks on the board and the first one at work.
+/// A goal with two subtasks on the board and the first one at work.
 pub(super) fn goal_run() -> Log {
     let mut log = Log::default();
     log.add(
@@ -108,19 +108,23 @@ pub(super) fn goal_run() -> Log {
             .actor("user")
             .data(json!({ "mode": "goal", "goal": "给 divide 增加除零保护\n细节……", "cwd": "/tmp/x", "git": true })),
     );
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "调研", "member": "researcher", "deps": [], "accept": ["列出调用方"] },
         { "id": "T2", "title": "实现", "member": "implementer", "deps": ["T1"], "accept": ["测试通过", "有除零保护"] },
     ]})));
-    log.add(ev("task.ready").task("T1"));
+    log.add(ev("subtask.ready").subtask("T1"));
     log.add(
-        ev("attempt.started").to("researcher").task("T1").attempt(1).data(json!({ "session": "s1", "path": "/tmp/x" })),
+        ev("attempt.started")
+            .to("researcher")
+            .subtask("T1")
+            .attempt(1)
+            .data(json!({ "session": "s1", "path": "/tmp/x" })),
     );
     log
 }
 
-fn status(s: &RunState, task: &str) -> TaskShown {
-    s.task(task).unwrap().status
+fn status(s: &RunState, subtask: &str) -> SubtaskShown {
+    s.subtask(subtask).unwrap().status
 }
 
 fn msg<'a>(s: &'a RunState, id: &str) -> &'a MsgView {
@@ -132,33 +136,33 @@ fn phase(s: &RunState, member: &str) -> MemberPhase {
 }
 
 #[test]
-fn a_goal_run_tracks_its_tasks_and_agents() {
+fn a_goal_run_tracks_its_subtasks_and_agents() {
     let mut log = goal_run();
     let s1 = log.state();
     assert_eq!(s1.run.status, Some(RunStatus::Running));
-    assert_eq!(s1.tasks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["T1", "T2"]);
-    assert_eq!(status(&s1, "T1"), TaskShown::Running);
-    assert!(s1.task("T1").unwrap().session.is_some());
-    assert_eq!(status(&s1, "T2"), TaskShown::Pending);
+    assert_eq!(s1.subtasks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["T1", "T2"]);
+    assert_eq!(status(&s1, "T1"), SubtaskShown::Running);
+    assert!(s1.subtask("T1").unwrap().session.is_some());
+    assert_eq!(status(&s1, "T2"), SubtaskShown::Pending);
     assert_eq!(phase(&s1, "researcher"), MemberPhase::Thinking);
 
     let checks = json!([{ "criterion": "列出调用方", "passed": true, "evidence": "calc.py:3" }]);
     log.add(
         ev("result.submitted")
             .actor("researcher")
-            .task("T1")
+            .subtask("T1")
             .attempt(1)
             .data(json!({ "summary": "三处调用", "evidence": ["calc.py:3"], "checks": checks })),
     );
     log.add(
-        ev("task.succeeded")
-            .task("T1")
+        ev("subtask.succeeded")
+            .subtask("T1")
             .attempt(1)
             .data(json!({ "summary": "三处调用", "evidence": ["calc.py:3"], "risks": [], "checks": checks })),
     );
     let s2 = log.state();
-    let t1 = s2.task("T1").unwrap();
-    assert_eq!(t1.status, TaskShown::Succeeded);
+    let t1 = s2.subtask("T1").unwrap();
+    assert_eq!(t1.status, SubtaskShown::Succeeded);
     assert_eq!(t1.checks[0]["passed"], true);
     assert!(t1.session.is_none());
     assert_eq!(t1.attempts.last().unwrap().status, AttemptShown::Succeeded);
@@ -168,7 +172,7 @@ fn a_goal_run_tracks_its_tasks_and_agents() {
 #[test]
 fn requests_enter_and_leave_the_inbox() {
     let mut log = goal_run();
-    log.add(ev("approval.requested").actor("researcher").task("T1").attempt(1).text("运行命令").data(json!({
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").attempt(1).text("运行命令").data(json!({
         "key": "a-1", "command": "rm -rf build", "options": [{ "optionId": "ok", "name": "允许", "kind": "allow_once" }],
     })));
     log.add(ev("question.escalated").actor("lead").data(json!({
@@ -176,26 +180,26 @@ fn requests_enter_and_leave_the_inbox() {
     })));
     let s = log.state();
     assert_eq!(s.inbox.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["a-1", "q-lead-1"]);
-    assert_eq!(status(&s, "T1"), TaskShown::WaitingApproval);
-    assert!(s.inbox[1].task.is_none());
+    assert_eq!(status(&s, "T1"), SubtaskShown::WaitingApproval);
+    assert!(s.inbox[1].subtask.is_none());
     assert_eq!(s.inbox[1].d["options"], json!(["A", "B"]));
     assert_eq!(phase(&s, "researcher"), MemberPhase::WaitingApproval);
 
-    log.add(ev("approval.granted").actor("user").to("researcher").task("T1").data(json!({ "key": "a-1" })));
+    log.add(ev("approval.granted").actor("user").to("researcher").subtask("T1").data(json!({ "key": "a-1" })));
     log.add(ev("question.answered").actor("user").to("lead").data(json!({ "key": "q-lead-1", "answer": "A" })));
     let s2 = log.state();
     assert!(s2.inbox.is_empty());
-    assert_eq!(status(&s2, "T1"), TaskShown::Running);
+    assert_eq!(status(&s2, "T1"), SubtaskShown::Running);
     assert_eq!(s2.answers["a-1"], "granted");
 }
 
 #[test]
 fn failures_stay_with_the_lead() {
     let mut log = goal_run();
-    log.add(ev("verification.failed").task("T1").data(json!({ "failures": ["漏了验收标准"] })));
-    log.add(ev("task.failed").task("T1").data(json!({ "error": "用完重试次数" })));
+    log.add(ev("verification.failed").subtask("T1").data(json!({ "failures": ["漏了验收标准"] })));
+    log.add(ev("subtask.failed").subtask("T1").data(json!({ "error": "用完重试次数" })));
     let v = log.view();
-    assert_eq!(status(&v.state, "T1"), TaskShown::Failed);
+    assert_eq!(status(&v.state, "T1"), SubtaskShown::Failed);
     // The lead deals with failures: the person is not asked.
     assert!(v.state.inbox.is_empty());
     let failed = v.board.open.iter().find(|o| o.key == "failed:T1").unwrap();
@@ -211,15 +215,15 @@ fn messages_are_tracked_until_delivered() {
         ev("user.message")
             .actor("user")
             .to("researcher")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "id": "m1", "text": "顺便看看测试" })),
     );
     assert_eq!(msg(&log.state(), "m1").delivery, Delivery::Pending);
-    log.add(ev("message.routed").to("researcher").task("T1").data(json!({ "id": "m1", "delivery": "queued" })));
+    log.add(ev("message.routed").to("researcher").subtask("T1").data(json!({ "id": "m1", "delivery": "queued" })));
     let s = log.state();
     assert_eq!(msg(&s, "m1").delivery, Delivery::Queued);
     assert!(msg(&s, "m1").delivered_seq.is_none());
-    log.add(ev("message.delivered").to("researcher").task("T1").data(json!({ "ids": ["m1"] })));
+    log.add(ev("message.delivered").to("researcher").subtask("T1").data(json!({ "ids": ["m1"] })));
     assert_eq!(msg(&log.state(), "m1").delivered_seq, Some(log.events.len() as i64));
 }
 
@@ -251,110 +255,115 @@ fn an_end_written_after_a_cancel_leaves_the_run_cancelled() {
 }
 
 #[test]
-fn a_reopened_task_drops_its_amendments() {
+fn a_reopened_subtask_drops_its_amendments() {
     let mut log = goal_run();
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "x" })));
-    log.add(ev("result.amended").actor("lead").task("T1").data(json!({ "text": "以修订为准" })));
-    assert_eq!(log.state().task("T1").unwrap().amendments, ["以修订为准"]);
-    log.add(ev("task.reopened").actor("lead").task("T1").data(json!({ "instructions": "再查一遍" })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "x" })));
+    log.add(ev("result.amended").actor("lead").subtask("T1").data(json!({ "text": "以修订为准" })));
+    assert_eq!(log.state().subtask("T1").unwrap().amendments, ["以修订为准"]);
+    log.add(ev("subtask.reopened").actor("lead").subtask("T1").data(json!({ "instructions": "再查一遍" })));
     let s = log.state();
-    let t1 = s.task("T1").unwrap();
+    let t1 = s.subtask("T1").unwrap();
     assert!(t1.amendments.is_empty());
     assert_eq!(t1.desc, "再查一遍");
-    assert_eq!(t1.status, TaskShown::Pending);
+    assert_eq!(t1.status, SubtaskShown::Pending);
 }
 
-/// A task shows what the scheduler decided: an attempt whose failure ends the task is not shown as
+/// A subtask shows what the scheduler decided: an attempt whose failure ends the subtask is not shown as
 /// waiting to start again, a dependency no longer failing frees its dependant, and a cancel leaves
-/// a task that already failed as it ended.
+/// a subtask that already failed as it ended.
 #[test]
-fn a_task_shows_what_the_scheduler_decided() {
+fn a_subtask_shows_what_the_scheduler_decided() {
     let mut log = goal_run();
-    log.add(ev("attempt.failed").task("T1").attempt(1).data(json!({ "error": "超时", "next": "retry" })));
-    assert_eq!(status(&log.state(), "T1"), TaskShown::Ready);
-    log.add(ev("attempt.started").to("researcher").task("T1").attempt(2).data(json!({ "session": "s2" })));
-    log.add(ev("attempt.failed").task("T1").attempt(2).data(json!({ "error": "超时", "next": "failed" })));
-    assert_eq!(status(&log.state(), "T1"), TaskShown::Running, "not shown as about to start again");
-    log.add(ev("task.failed").task("T1").data(json!({ "error": "用完重试次数" })));
-    log.add(ev("task.blocked").task("T2").data(json!({ "dependency": "T1", "kind": "hard" })));
-    assert_eq!(status(&log.state(), "T2"), TaskShown::Blocked);
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "error": "超时", "next": "retry" })));
+    assert_eq!(status(&log.state(), "T1"), SubtaskShown::Ready);
+    log.add(ev("attempt.started").to("researcher").subtask("T1").attempt(2).data(json!({ "session": "s2" })));
+    log.add(ev("attempt.failed").subtask("T1").attempt(2).data(json!({ "error": "超时", "next": "failed" })));
+    assert_eq!(status(&log.state(), "T1"), SubtaskShown::Running, "not shown as about to start again");
+    log.add(ev("subtask.failed").subtask("T1").data(json!({ "error": "用完重试次数" })));
+    log.add(ev("subtask.blocked").subtask("T2").data(json!({ "dependency": "T1", "kind": "hard" })));
+    assert_eq!(status(&log.state(), "T2"), SubtaskShown::Blocked);
 
-    log.add(ev("task.unblocked").task("T2"));
-    assert_eq!(status(&log.state(), "T2"), TaskShown::Pending);
+    log.add(ev("subtask.unblocked").subtask("T2"));
+    assert_eq!(status(&log.state(), "T2"), SubtaskShown::Pending);
 
     log.add(ev("run.cancelled").actor("user"));
     let s = log.state();
-    assert_eq!(status(&s, "T1"), TaskShown::Failed, "a failed task stays failed");
-    assert_eq!(status(&s, "T2"), TaskShown::Cancelled);
+    assert_eq!(status(&s, "T1"), SubtaskShown::Failed, "a failed subtask stays failed");
+    assert_eq!(status(&s, "T2"), SubtaskShown::Cancelled);
 }
 
 /// An attempt records when it ends: when it fails, or when the run stops under it.
 #[test]
 fn attempts_record_when_they_end() {
     let mut log = goal_run();
-    assert!(log.state().task("T1").unwrap().attempts.last().unwrap().end.is_none());
-    log.add(ev("attempt.failed").task("T1").attempt(1).data(json!({ "error": "超时" })));
-    assert_eq!(log.state().task("T1").unwrap().attempts.last().unwrap().end, Some(log.last_ts()));
-    log.add(ev("attempt.started").to("researcher").task("T1").attempt(2).data(json!({ "session": "s2" })));
+    assert!(log.state().subtask("T1").unwrap().attempts.last().unwrap().end.is_none());
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "error": "超时" })));
+    assert_eq!(log.state().subtask("T1").unwrap().attempts.last().unwrap().end, Some(log.last_ts()));
+    log.add(ev("attempt.started").to("researcher").subtask("T1").attempt(2).data(json!({ "session": "s2" })));
     log.add(ev("run.interrupted"));
     let s = log.state();
-    let t1 = s.task("T1").unwrap();
+    let t1 = s.subtask("T1").unwrap();
     assert_eq!(t1.attempts.len(), 2);
     assert_eq!(t1.attempts.last().unwrap().end, Some(log.last_ts()));
 }
 
-/// The task page reads the checks, evidence and risks from the conclusion event too, so a replayed
+/// The subtask page reads the checks, evidence and risks from the conclusion event too, so a replayed
 /// or resumed run shows the same evidence; the independent verifier is kept apart.
 #[test]
 fn a_conclusion_keeps_methods_evidence_risks_and_its_verifier() {
     let mut log = goal_run();
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "调研", "member": "researcher", "deps": [], "accept": ["列出调用方"] },
         { "id": "T2", "title": "实现", "member": "implementer", "deps": ["T1"], "accept": ["测试通过", "有除零保护"] },
         { "id": "V1", "title": "验证", "member": "reviewer", "deps": ["T2"], "accept": ["复现行为"], "verifies": "T2" },
     ]})));
-    log.add(ev("result.submitted").actor("implementer").task("T2").attempt(1).data(json!({
+    log.add(ev("result.submitted").actor("implementer").subtask("T2").attempt(1).data(json!({
         "summary": "加了保护", "evidence": ["calc.py:12", "docs/calc.md"], "risks": ["没有覆盖负数"],
         "checks": [
             { "criterion": "测试通过", "passed": true, "method": "test", "evidence": "cargo test 通过" },
             { "criterion": "有除零保护", "passed": true, "method": "reasoning", "evidence": "调用方只有这一处" },
         ],
     })));
-    log.add(ev("task.succeeded").task("T2").attempt(1).data(json!({
+    log.add(ev("subtask.succeeded").subtask("T2").attempt(1).data(json!({
         "summary": "加了保护", "evidence": ["calc.py:12", "docs/calc.md"], "risks": ["没有覆盖负数"], "traceGaps": [],
         "checks": [{ "criterion": "测试通过", "passed": true, "method": "test", "evidence": "cargo test 通过" }],
     })));
-    log.add(ev("task.succeeded").task("V1").attempt(1).data(json!({
+    log.add(ev("subtask.succeeded").subtask("V1").attempt(1).data(json!({
         "summary": "复现了", "evidence": ["python3 calc.py"], "risks": [],
         "checks": [{ "criterion": "复现行为", "passed": true, "method": "command", "evidence": "python3 calc.py → 除零提示" }],
     })));
     let s = log.state();
-    let t2 = s.task("T2").unwrap();
+    let t2 = s.subtask("T2").unwrap();
     assert_eq!(t2.checks.len(), 1, "the conclusion's checks are kept");
     assert_eq!(t2.checks[0]["method"], "test");
-    assert_eq!(t2.risks, ["没有覆盖负数"], "the executor's risks stay with the task");
+    assert_eq!(t2.risks, ["没有覆盖负数"], "the executor's risks stay with the subtask");
     assert_eq!(t2.evidence.len(), 2);
-    let verifiers: Vec<&TaskView> = s.tasks.iter().filter(|t| t.verifies == "T2").collect();
+    let verifiers: Vec<&SubtaskView> = s.subtasks.iter().filter(|t| t.verifies == "T2").collect();
     assert_eq!(verifiers.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["V1"]);
     assert_eq!(verifiers[0].checks[0]["method"], "command");
-    assert!(!s.tasks.iter().any(|t| t.verifies == "T1"));
+    assert!(!s.subtasks.iter().any(|t| t.verifies == "T1"));
 }
 
-/// The lead sending a task back on a verification's findings puts it back to wait for the
+/// The lead sending a subtask back on a verification's findings puts it back to wait for the
 /// scheduler; the verification it brings back loses its verdict.
 #[test]
 fn a_rework_clears_the_old_verdict() {
     let mut log = goal_run();
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "初版" })));
-    log.add(ev("task.succeeded").task("T2").attempt(1).data(json!({ "summary": "空输入崩溃", "verdict": "rejected" })));
-    assert_eq!(log.state().task("T2").unwrap().verdict, Some(Verdict::Rejected));
-    log.add(ev("task.reopened").actor("lead").task("T1").data(json!({
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "初版" })));
+    log.add(
+        ev("subtask.succeeded")
+            .subtask("T2")
+            .attempt(1)
+            .data(json!({ "summary": "空输入崩溃", "verdict": "rejected" })),
+    );
+    assert_eq!(log.state().subtask("T2").unwrap().verdict, Some(Verdict::Rejected));
+    log.add(ev("subtask.reopened").actor("lead").subtask("T1").data(json!({
         "reason": "lead.retry", "session": "continue", "from": "T2", "note": "空输入按错误处理",
     })));
-    log.add(ev("task.reopened").task("T2").data(json!({ "reason": "target.reworked", "target": "T1" })));
+    log.add(ev("subtask.reopened").subtask("T2").data(json!({ "reason": "target.reworked", "target": "T1" })));
     let v = log.view();
-    assert_eq!(status(&v.state, "T1"), TaskShown::Pending);
-    assert!(v.state.task("T2").unwrap().verdict.is_none());
+    assert_eq!(status(&v.state, "T1"), SubtaskShown::Pending);
+    assert!(v.state.subtask("T2").unwrap().verdict.is_none());
 }
 
 /// A run in its own worktree knows its repository and branch, and whether a delivery (or the
@@ -431,19 +440,19 @@ fn a_queued_run_shows_its_goal_until_it_starts() {
     assert_eq!(again.state().run.status, Some(RunStatus::Queued));
 }
 
-/// A task may be called `lead`: its turn ending and the lead's are two inbox entries, and the lead
-/// taking its session back leaves the task's entry in place (rule 10: owner as a field).
+/// A subtask may be called `lead`: its turn ending and the lead's are two inbox entries, and the lead
+/// taking its session back leaves the subtask's entry in place (rule 10: owner as a field).
 #[test]
-fn a_task_named_lead_keeps_its_own_inbox_entry() {
+fn a_subtask_named_lead_keeps_its_own_inbox_entry() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "g", "cwd": "/tmp/x", "git": true })));
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "lead", "title": "叫 lead 的子任务", "member": "m1", "deps": [], "accept": [] },
     ]})));
-    log.add(ev("attempt.started").to("m1").task("lead").attempt(1).data(json!({ "session": "s1" })));
-    log.add(ev("member.status").actor("m1").task("lead").data(json!({ "phase": "waiting_for_input" })));
+    log.add(ev("attempt.started").to("m1").subtask("lead").attempt(1).data(json!({ "session": "s1" })));
+    log.add(ev("member.status").actor("m1").subtask("lead").data(json!({ "phase": "waiting_for_input" })));
     log.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
-    let refs = |s: &RunState| s.inbox.iter().map(|r| (r.task.clone(), r.member.clone())).collect::<Vec<_>>();
+    let refs = |s: &RunState| s.inbox.iter().map(|r| (r.subtask.clone(), r.member.clone())).collect::<Vec<_>>();
     assert_eq!(refs(&log.state()), [(Some("lead".to_string()), None), (None, Some("lead".to_string()))]);
     log.add(ev("control.released").actor("user").to("lead"));
     assert_eq!(refs(&log.state()), [(Some("lead".to_string()), None)]);
@@ -519,7 +528,7 @@ fn new_work_after_a_delivery_runs_again() {
     log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "cwd": "/tmp/x" })));
     log.add(ev("run.delivered").data(json!({ "summary": "第一次" })));
     assert_eq!(log.state().run.status, Some(RunStatus::Delivered));
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T9", "title": "追加", "member": "m1", "deps": [], "accept": ["做完"] },
     ]})));
     assert_eq!(log.state().run.status, Some(RunStatus::Running));
@@ -527,32 +536,32 @@ fn new_work_after_a_delivery_runs_again() {
     assert_eq!(log.state().run.status, Some(RunStatus::Delivered));
 }
 
-/// Each piece of a delivery's evidence comes with its task apart from its text; a piece that names
-/// no task stays whole.
+/// Each piece of a delivery's evidence comes with its subtask apart from its text; a piece that names
+/// no subtask stays whole.
 /// Rework that revises the criteria shows the new ones, and a run resumed after a restart is no
 /// longer paused; replaying to before the rework still shows the old criteria.
 #[test]
 fn rework_and_resume_show_what_the_server_does() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "cwd": "/tmp/x" })));
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "t", "member": "m1", "deps": [], "accept": ["A"] },
     ]})));
     log.add(ev("run.paused").actor("user"));
     let before = log.state();
-    assert!(before.task("T1").unwrap().accept == ["A"] && before.run.paused);
+    assert!(before.subtask("T1").unwrap().accept == ["A"] && before.run.paused);
     log.add(
-        ev("task.reopened")
+        ev("subtask.reopened")
             .actor("lead")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "reason": "lead.retry", "session": "new", "accept": ["B", "C"] })),
     );
     log.add(ev("run.interrupted"));
-    log.add(ev("run.recovered").actor("user").data(json!({ "phase": "running", "tasks": [] })));
+    log.add(ev("run.recovered").actor("user").data(json!({ "phase": "running", "subtasks": [] })));
     let after = log.state();
-    assert_eq!(after.task("T1").unwrap().accept, ["B", "C"]);
+    assert_eq!(after.subtask("T1").unwrap().accept, ["B", "C"]);
     assert!(!after.run.paused);
-    assert_eq!(fold(&log.events[..3]).state.task("T1").unwrap().accept, ["A"]);
+    assert_eq!(fold(&log.events[..3]).state.subtask("T1").unwrap().accept, ["A"]);
 }
 
 /// A Loop sleeping between wakes asks nothing of the person; its question outlives its session,
@@ -751,14 +760,14 @@ fn a_consolidation_says_what_it_changed() {
 }
 
 /// The lead's newest reply in its own conversation is the view's `leadReply`; a collaborator's
-/// reply in a task is not the lead's. Each member's row carries its name from the team snapshot.
+/// reply in a subtask is not the lead's. Each member's row carries its name from the team snapshot.
 #[test]
 fn the_view_has_the_leads_last_reply_and_each_members_name() {
     let mut log = goal_run();
     assert!(log.view().state.lead_reply.is_none());
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "T1 在调研。" })));
-    log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    log.add(ev("agent.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
     let snapshot =
         json!({ "members": [{ "id": "lead", "name": "林黛", "lead": true }, { "id": "researcher", "name": "王研" }] });
     let v = log.view_in(Lang::Zh, true, &snapshot);
@@ -796,7 +805,7 @@ fn the_view_brings_the_events_its_conversation_is_drawn_from() {
     let mut log = goal_run();
     log.add(ev("agent.thought").actor("lead").data(json!({ "text": "先想想" })));
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
-    log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    log.add(ev("agent.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let layout = |events| Layout { detail: false, session: Some("member:lead".into()), events, open: vec![] };
     let v = fold(&log.events).view(true, false, &words, layout(true));
@@ -806,7 +815,7 @@ fn the_view_brings_the_events_its_conversation_is_drawn_from() {
     let brought: Vec<i64> = v.events.as_ref().unwrap().iter().map(|e| e.seq).collect();
     assert_eq!(brought, drawn.into_iter().collect::<Vec<_>>());
     assert!(!brought.is_empty() && brought.windows(2).all(|w| w[0] < w[1]));
-    assert!(v.events.as_ref().unwrap().iter().all(|e| e.task.is_none()), "nothing of a task's session");
+    assert!(v.events.as_ref().unwrap().iter().all(|e| e.subtask.is_none()), "nothing of a subtask's session");
     assert!(fold(&log.events).view(true, false, &words, layout(false)).events.is_none());
 }
 

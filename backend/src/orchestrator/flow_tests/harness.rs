@@ -173,7 +173,7 @@ pub(super) async fn wait_until(app: &App, run: &str, what: &str, f: impl Fn(&[Ev
         .rev()
         .take(25)
         .rev()
-        .map(|e| format!("#{} {} {:?} {}", e.seq, e.kind, e.task, e.text))
+        .map(|e| format!("#{} {} {:?} {}", e.seq, e.kind, e.subtask, e.text))
         .collect();
     panic!("timed out waiting for {what}:\n{}", tail.join("\n"));
 }
@@ -212,15 +212,15 @@ pub(super) async fn wait_status(app: &App, run: &str, want: &str) {
     panic!("{run} is {} and not {want}", status(app, run));
 }
 
-/// Start a run and play its lead: submit `tasks` as one orchestration through the board.
+/// Start a run and play its lead: submit `subtasks` as one orchestration through the board.
 /// The scripted lead keeps working until `finish_lead`.
-pub(super) async fn start(h: &Harness, tasks: Value) -> String {
+pub(super) async fn start(h: &Harness, subtasks: Value) -> String {
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     settle(&h.app, Duration::from_secs(10), || {
         h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty())
     })
     .await;
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": tasks })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
     assert!(!err, "{text}");
     run
 }
@@ -234,20 +234,20 @@ pub(super) fn act(h: &Harness, run: &str, a: Value) {
     h.app.action(&r, &action_of(a)).unwrap();
 }
 
-pub(super) fn task(id: &str, assignee: &str, extra: Value) -> Value {
-    let mut t = json!({ "id": id, "title": id, "instructions": id, "assignee": assignee, "accept": [format!("{id} 的结果写清楚")] });
+pub(super) fn subtask(id: &str, member: &str, extra: Value) -> Value {
+    let mut t = json!({ "id": id, "title": id, "instructions": id, "member": member, "accept": [format!("{id} 的结果写清楚")] });
     for (k, v) in extra.as_object().unwrap() {
         t[k] = v.clone();
     }
     t
 }
 
-pub(super) fn task_event(evs: &[Event], kind: &str, task: &str) -> bool {
-    evs.iter().any(|e| e.kind == kind && e.task.as_deref() == Some(task))
+pub(super) fn subtask_event(evs: &[Event], kind: &str, subtask: &str) -> bool {
+    evs.iter().any(|e| e.kind == kind && e.subtask.as_deref() == Some(subtask))
 }
 
 /// The run, token and seat in a session's MCP URL (`…/mcp/<run>/<token>/lead[/tools]` or
-/// `…/mcp/<run>/<token>/task/<id>[/tools]`): the credential a real client holds.
+/// `…/mcp/<run>/<token>/subtask/<id>[/tools]`): the credential a real client holds.
 pub(super) fn mcp_credential(url: &str) -> Option<(String, String, SessionKey)> {
     let rest = url.split("/mcp/").nth(1)?;
     let rest = rest.strip_suffix("/tools").unwrap_or(rest);
@@ -255,7 +255,7 @@ pub(super) fn mcp_credential(url: &str) -> Option<(String, String, SessionKey)> 
     let (run, token, seat) = (parts.next()?, parts.next()?, parts.next()?);
     let seat = match seat {
         "lead" => SessionKey::Lead,
-        task => SessionKey::Task(task.strip_prefix("task/")?.to_string()),
+        subtask => SessionKey::Subtask(subtask.strip_prefix("subtask/")?.to_string()),
     };
     Some((run.to_string(), token.to_string(), seat))
 }
@@ -274,7 +274,7 @@ pub(super) async fn tool_as(app: &Arc<App>, run: &str, seat: &SessionKey, name: 
 
 /// Call a board tool as the lead (`lead`) or as the session of subtask `who`.
 pub(super) async fn tool(app: &Arc<App>, run: &str, who: &str, name: &str, args: Value) -> (String, bool) {
-    let seat = if who == "lead" { SessionKey::Lead } else { SessionKey::Task(who.to_string()) };
+    let seat = if who == "lead" { SessionKey::Lead } else { SessionKey::Subtask(who.to_string()) };
     tool_as(app, run, &seat, name, args).await
 }
 

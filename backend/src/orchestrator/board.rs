@@ -6,8 +6,8 @@ use super::*;
 use crate::lang::{Lang, tr};
 
 /// A tool named a subtask the board does not have.
-pub(super) fn no_task(lang: Lang, task: &str) -> String {
-    tr!(lang, "看板上没有子任务 {task}", "There is no subtask {task} on the board")
+pub(super) fn no_subtask(lang: Lang, subtask: &str) -> String {
+    tr!(lang, "看板上没有子任务 {subtask}", "There is no subtask {subtask} on the board")
 }
 
 /// Who reaches the `janus` MCP server, from the run's kind and the session's `who`: the tools it
@@ -18,7 +18,7 @@ pub(super) fn no_task(lang: Lang, task: &str) -> String {
 pub(super) enum Caller {
     /// A goal run's lead: the board.
     Lead,
-    /// A collaborator in one of a goal run's tasks.
+    /// A collaborator in one of a goal run's subtasks.
     Member,
     /// A team Loop's session.
     // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
@@ -45,7 +45,7 @@ impl Caller {
             (RunKind::Loop, _) => Caller::Loop,
             (RunKind::Consolidation, _) => Caller::Consolidation,
             (RunKind::Goal, SessionKey::Lead) => Caller::Lead,
-            (RunKind::Goal, SessionKey::Task(_)) => Caller::Member,
+            (RunKind::Goal, SessionKey::Subtask(_)) => Caller::Member,
         }
     }
 
@@ -104,8 +104,8 @@ impl Caller {
                     "wait: read the board, waiting for a subtask to finish or for a message that needs you.",
                 ),
                 (
-                    "board：看团队和所有子任务的状态；传 task 看一个子任务的全部信息。",
-                    "board: see the team and every subtask's status; with task, everything about one subtask.",
+                    "board：看团队和所有子任务的状态；传 subtask 看一个子任务的全部信息。",
+                    "board: see the team and every subtask's status; with subtask, everything about one subtask.",
                 ),
                 (
                     "reply：回答协作者的提问，或给正在执行的子任务补充指示。",
@@ -277,8 +277,8 @@ impl App {
                 None => missing(),
             },
             Caller::Lead => match LeadTool::parse(name) {
-                Some(LeadTool::Board) => match args["task"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-                    Some(task) => self.task_detail(run, task),
+                Some(LeadTool::Board) => match args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
+                    Some(subtask) => self.subtask_detail(run, subtask),
                     None => Ok(self.board_members(run)),
                 },
                 Some(LeadTool::Orchestrate) => self.board_orchestrate(run, args),
@@ -291,12 +291,12 @@ impl App {
                 None => missing(),
             },
             Caller::Member => {
-                let SessionKey::Task(task) = seat else { return missing() };
+                let SessionKey::Subtask(subtask) = seat else { return missing() };
                 match MemberTool::parse(name) {
-                    Some(MemberTool::BoardPost) => self.board_post(run, task, args),
-                    Some(MemberTool::Board) => self.board_peers(run, task, args),
-                    Some(MemberTool::Submit) => self.board_submit(run, task, args),
-                    Some(MemberTool::Ask) => self.board_ask(run, task, args),
+                    Some(MemberTool::BoardPost) => self.board_post(run, subtask, args),
+                    Some(MemberTool::Board) => self.board_peers(run, subtask, args),
+                    Some(MemberTool::Submit) => self.board_submit(run, subtask, args),
+                    Some(MemberTool::Ask) => self.board_ask(run, subtask, args),
                     None => missing(),
                 }
             }

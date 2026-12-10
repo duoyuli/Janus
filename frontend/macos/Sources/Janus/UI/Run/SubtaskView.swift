@@ -1,42 +1,42 @@
 import SwiftUI
 
-/// One task: its session, acceptance criteria, trace, prompt, assignment, dependencies, attempts,
+/// One subtask: its session, acceptance criteria, trace, prompt, assignment, dependencies, attempts,
 /// environment and outputs.
-struct TaskView: View {
+struct SubtaskView: View {
     let run: RunModel
-    let taskId: String
+    let subtaskId: String
 
     var body: some View {
         let st = run.shown
-        if let t = st.tasks[taskId] {
+        if let t = st.subtasks[subtaskId] {
             content(st, t)
         } else {
             VStack(spacing: 10) {
-                Text(run.isReplaying ? L.text("在当前回放位置，这个子任务还不存在。") : L.text("这个任务里没有 \(taskId)。")).foregroundStyle(.secondary)
+                Text(run.isReplaying ? L.text("在当前回放位置，这个子任务还不存在。") : L.text("这个任务里没有 \(subtaskId)。")).foregroundStyle(.secondary)
                 Button(L.text("返回工作台")) { run.show(.board) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func content(_ st: RunState, _ t: TaskState) -> some View {
+    private func content(_ st: RunState, _ t: SubtaskState) -> some View {
         let (label, tone) = t.pill
-        let page = st.page.tasks[t.id] ?? ServedPage.TaskPage()
+        let page = st.page.subtasks[t.id] ?? ServedPage.SubtaskPage()
         let trace = page.trace
         let w = run.who(t.member)
-        // The evidence summary is a display grouping of what the events recorded; whether the task
-        // passed stays with `task.succeeded` / `verification.*`.
-        let summary = st.evidence[t.id] ?? TaskEvidence()
+        // The evidence summary is a display grouping of what the events recorded; whether the subtask
+        // passed stays with `subtask.succeeded` / `verification.*`.
+        let summary = st.evidence[t.id] ?? SubtaskEvidence()
         let verifiers = summary.verifications
-        let session = st.session(.task(t.id))
+        let session = st.session(.subtask(t.id))
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
-                            TaskTag(id: t.id)
+                            SubtaskTag(id: t.id)
                             Pill(label, tone)
-                            AttemptPill(task: t)
+                            AttemptPill(subtask: t)
                         }
                         Text(t.title).font(.display(.title2)).selectable()
                         if !t.desc.isEmpty { Text(t.desc).foregroundStyle(.secondary).selectable() }
@@ -44,17 +44,17 @@ struct TaskView: View {
                         if let git = session.git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
                     }
                     Spacer()
-                    Button(L.text("在审计日志中查看")) { run.auditCat = "all"; run.auditTask = t.id; run.auditActor = ""; run.highlight = nil; run.show(.audit) }
+                    Button(L.text("在审计日志中查看")) { run.auditCat = "all"; run.auditSubtask = t.id; run.auditActor = ""; run.highlight = nil; run.show(.audit) }
                 }
                 AdaptiveColumns(side: 330) {
                     VStack(alignment: .leading, spacing: 14) {
-                        ChatCard(run: run, st: st, title: L.text("会话"), info: session, target: .task(t.id))
+                        ChatCard(run: run, st: st, title: L.text("会话"), info: session, target: .subtask(t.id))
                             .frame(height: 560)
                         // The full trace is long and repeats the audit log; it stays folded until asked for.
                         if !trace.isEmpty {
                             Card {
                                 DisclosureGroup {
-                                    // Lazy: a long task has hundreds of events, built only as they scroll into view.
+                                    // Lazy: a long subtask has hundreds of events, built only as they scroll into view.
                                     LazyVStack(alignment: .leading, spacing: 8) { ForEach(trace) { r in TimelineRow(run: run, row: r, checks: st.checks[r.seq] ?? []) } }.padding(.top, 6)
                                 } label: {
                                     HStack { Text(L.text("执行轨迹")).font(.headline); Text(verbatim: L.text("\(trace.count) 条事件")).font(.caption).foregroundStyle(.secondary) }
@@ -64,7 +64,7 @@ struct TaskView: View {
                     }
                     .frame(maxWidth: .infinity)
                     VStack(alignment: .leading, spacing: 14) {
-                        // What the task came back with, first: where it disagrees with the working directory,
+                        // What the subtask came back with, first: where it disagrees with the working directory,
                         // then each criterion with its evidence method and the whole evidence. What the
                         // executor added, the independent verification, the risks and the reminders stay
                         // apart from each other.
@@ -172,19 +172,19 @@ struct TaskView: View {
             Text(label).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 if ids.isEmpty { Text(L.text("无")).foregroundStyle(.secondary) }
-                ForEach(ids, id: \.self) { d in Button(String("\(d) \(st.tasks[d]?.title ?? "")")) { run.page = .task(d) }.buttonStyle(.link) }
+                ForEach(ids, id: \.self) { d in Button(String("\(d) \(st.subtasks[d]?.title ?? "")")) { run.page = .subtask(d) }.buttonStyle(.link) }
             }
         }
         .font(.callout)
     }
 }
 
-/// One row of a task's trace, as the server writes it.
+/// One row of a subtask's trace, as the server writes it.
 /// Which attempt a subtask is on, once it has been tried more than once.
 struct AttemptPill: View {
-    let task: TaskState
+    let subtask: SubtaskState
     var body: some View {
-        if task.attempts.count > 1 { Pill(L.text("第 \(task.attempts.count) 次尝试")) }
+        if subtask.attempts.count > 1 { Pill(L.text("第 \(subtask.attempts.count) 次尝试")) }
     }
 }
 

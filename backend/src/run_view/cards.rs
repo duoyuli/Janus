@@ -79,7 +79,7 @@ pub struct RequestCard {
     /// The line under the controls: where the answer goes, what waits on it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub footnote: String,
-    /// The conversation a session's card opens (`task:<id>` or `member:<id>`).
+    /// The conversation a session's card opens (`subtask:<id>` or `member:<id>`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
     /// How the person's answer is sent; none for an approval, whose `actions` carry their bodies.
@@ -191,10 +191,10 @@ pub(super) fn cards(st: &RunState, open: &[super::board::OpenFact], w: &Words) -
 fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) -> RequestCard {
     let l = w.lang;
     let d = &r.d;
-    let task = r.task.as_deref().and_then(|t| st.task(t));
-    let task_member = task.map(|t| t.member.clone()).unwrap_or_default();
+    let subtask = r.subtask.as_deref().and_then(|t| st.subtask(t));
+    let subtask_member = subtask.map(|t| t.member.clone()).unwrap_or_default();
     let whence = |member: &str| -> (String, String) {
-        let place = match (&r.task, task) {
+        let place = match (&r.subtask, subtask) {
             (Some(id), t) => format!("{id} · {}", t.map(|t| t.title.as_str()).unwrap_or("")),
             (None, _) => l.pick("负责人会话", "Lead Session").into(),
         };
@@ -224,20 +224,20 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
         session: String::new(),
         reply: None,
     };
-    let task_id = r.task.clone().unwrap_or_default();
+    let subtask_id = r.subtask.clone().unwrap_or_default();
     let answer = l.pick("回答", "Answer");
     // A question's answer: the option picked with a note, or, with no option picked, the text
     // alone: an agent's question may have no options, or none that fit.
     let answer_body = || {
         let mut reply =
-            Reply::new(json!({ "type": "answer", "key": r.key, "task": task_id, "answer": "", "note": "" }));
+            Reply::new(json!({ "type": "answer", "key": r.key, "subtask": subtask_id, "answer": "", "note": "" }));
         reply.pick = "answer".into();
         reply.text = "note".into();
         reply.free = "answer".into();
         reply.need(&["answer"], answer)
     };
     match r.kind {
-        RequestKind::Question if r.task.is_none() => {
+        RequestKind::Question if r.subtask.is_none() => {
             c.kind = CardKind::Decision;
             c.pill.text = l.pick("等你拍板", "Your Call").into();
             c.member = "lead".into();
@@ -261,9 +261,9 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
         RequestKind::Question => {
             c.kind = CardKind::Question;
             c.pill.text = l.pick("问题", "Question").into();
-            let id = r.task.clone().unwrap_or_default();
-            let q = task.and_then(|t| t.question.as_ref());
-            let from = q.map(|q| q.from.clone()).filter(|f| !f.is_empty()).unwrap_or(task_member.clone());
+            let id = r.subtask.clone().unwrap_or_default();
+            let q = subtask.and_then(|t| t.question.as_ref());
+            let from = q.map(|q| q.from.clone()).filter(|f| !f.is_empty()).unwrap_or(subtask_member.clone());
             let name = w.name(&from);
             let blocking = if q.is_some_and(|q| q.blocking) { l.pick(" · 阻塞中", " · Blocking") } else { "" };
             c.title =
@@ -279,7 +279,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             c.facts.push(whence(&from));
             c.reply = Some(answer_body());
             let downstream: Vec<&str> =
-                st.tasks.iter().filter(|t| t.deps.contains(&id)).map(|t| t.id.as_str()).collect();
+                st.subtasks.iter().filter(|t| t.deps.contains(&id)).map(|t| t.id.as_str()).collect();
             let affected = if downstream.is_empty() {
                 String::new()
             } else {
@@ -295,7 +295,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
         RequestKind::Approval => {
             c.kind = CardKind::Approval;
             c.pill = Pill { text: l.pick("审批", "Approval").into(), tone: Tone::Red };
-            c.member = r.member.clone().unwrap_or(task_member);
+            c.member = r.member.clone().unwrap_or(subtask_member);
             let name = w.name(&c.member);
             let ask = Approval::of(d);
             let op = ask.title(l);
@@ -344,7 +344,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             c.facts.push(whence(&c.member.clone()));
             // Accepted with what was filled in; declining or cancelling changes `action` alone.
             let mut reply = Reply::new(json!({
-                "type": "input", "key": r.key, "task": task_id, "member": c.member, "action": "accept", "content": {},
+                "type": "input", "key": r.key, "subtask": subtask_id, "member": c.member, "action": "accept", "content": {},
             }));
             if InputMode::of(d) == Some(InputMode::Url) {
                 c.kind = CardKind::Link;
@@ -367,16 +367,16 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
         RequestKind::Session => {
             c.kind = CardKind::Session;
             c.pill.text = l.pick("会话", "Sessions").into();
-            c.member = r.member.clone().unwrap_or(task_member);
+            c.member = r.member.clone().unwrap_or(subtask_member);
             let name = w.name(&c.member);
-            // A word back to the session that waits: the task's, or else the agent's.
-            let body = match &r.task {
-                Some(id) => json!({ "type": "message", "task": id, "member": "", "text": "" }),
-                None => json!({ "type": "message", "task": "", "member": c.member, "text": "" }),
+            // A word back to the session that waits: the subtask's, or else the agent's.
+            let body = match &r.subtask {
+                Some(id) => json!({ "type": "message", "subtask": id, "member": "", "text": "" }),
+                None => json!({ "type": "message", "subtask": "", "member": c.member, "text": "" }),
             };
             let reply = Reply { text: "text".into(), ..Reply::new(body) };
             c.reply = Some(reply.need(&["text"], l.pick("回复", "Reply")));
-            match &r.task {
+            match &r.subtask {
                 Some(id) => {
                     c.title = tr!(l, "「{name}」在 {id} 等你回话", "{name} is waiting for you in {id}");
                     c.text = l
@@ -385,7 +385,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
                             "You've taken over. The Agent waits until you send a message, hand back control, or finish the subtask.",
                         )
                         .into();
-                    c.session = super::sessions::task_key(id);
+                    c.session = super::sessions::subtask_key(id);
                 }
                 None => {
                     c.title = tr!(l, "「{name}」在等你回话", "{name} is waiting for you");

@@ -1,53 +1,57 @@
 //! Files a session's tool calls edited: recorded as traces, with the conflicts they make with
-//! other tasks reported to the lead and noticed in the running turns.
+//! other subtasks reported to the lead and noticed in the running turns.
 
 use super::*;
 use crate::lang::tr;
 
 impl App {
     /// A collaborator's tool call edited these files. Two kinds of trace are reported to the lead
-    /// on the board (`task.conflict`), each once per pair and file:
-    /// - another task running at the same time edited one of them: both work in the same
+    /// on the board (`subtask.conflict`), each once per pair and file:
+    /// - another subtask running at the same time edited one of them: both work in the same
     ///   directory and may overwrite each other; both sides whose agent takes steering get a
     ///   notice in their running turn.
-    /// - one of them belongs to another open task that may run alongside (`owns`):
-    ///   `data.owned` is true, and only the task that stepped over hears about it.
+    /// - one of them belongs to another open subtask that may run alongside (`owns`):
+    ///   `data.owned` is true, and only the subtask that stepped over hears about it.
     // @project-doc docs/domains/20261031-goal_mode.md#conflicts
-    pub(super) fn record_edits(&self, run: &Run, task: &str, paths: &[String], seq: i64) {
+    pub(super) fn record_edits(&self, run: &Run, subtask: &str, paths: &[String], seq: i64) {
         let (shared, owned) = {
             let mut guard = run.st.lock().unwrap();
             let st = &mut *guard;
-            st.traces.record(task, paths, seq);
+            st.traces.record(subtask, paths, seq);
             let shared: Vec<(String, Vec<String>)> = st
-                .tasks
+                .subtasks
                 .iter()
-                .filter(|t| t.status() == TaskStatus::Running && t.def.id != task)
+                .filter(|t| t.status() == SubtaskStatus::Running && t.def.id != subtask)
                 .filter_map(|t| {
                     let theirs = st.traces.files(&t.def.id);
                     let common: Vec<String> = paths.iter().filter(|p| theirs.contains(*p)).cloned().collect();
                     (!common.is_empty()).then(|| (t.def.id.clone(), common))
                 })
                 .collect();
-            let board: Vec<(&TaskDef, TaskStatus)> = st.tasks.iter().map(|t| (&t.def, t.status())).collect();
+            let board: Vec<(&SubtaskDef, SubtaskStatus)> = st.subtasks.iter().map(|t| (&t.def, t.status())).collect();
             let mut owned: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for p in paths {
-                if let Some(o) = crate::teamwork::owner_of(p, task, &board) {
+                if let Some(o) = crate::teamwork::owner_of(p, subtask, &board) {
                     owned.entry(o.to_string()).or_default().push(p.clone());
                 }
             }
             let shared: Vec<(String, Vec<String>)> = shared
                 .into_iter()
                 .filter_map(|(other, common)| {
-                    let fresh: Vec<String> =
-                        common.into_iter().filter(|p| st.traces.first_report(Overlap::Same, task, &other, p)).collect();
+                    let fresh: Vec<String> = common
+                        .into_iter()
+                        .filter(|p| st.traces.first_report(Overlap::Same, subtask, &other, p))
+                        .collect();
                     (!fresh.is_empty()).then_some((other, fresh))
                 })
                 .collect();
             let owned: Vec<(String, Vec<String>)> = owned
                 .into_iter()
                 .filter_map(|(other, files)| {
-                    let fresh: Vec<String> =
-                        files.into_iter().filter(|p| st.traces.first_report(Overlap::Owned, task, &other, p)).collect();
+                    let fresh: Vec<String> = files
+                        .into_iter()
+                        .filter(|p| st.traces.first_report(Overlap::Owned, subtask, &other, p))
+                        .collect();
                     (!fresh.is_empty()).then_some((other, fresh))
                 })
                 .collect();
@@ -57,7 +61,7 @@ impl App {
             run.st
                 .lock()
                 .unwrap()
-                .tasks
+                .subtasks
                 .iter()
                 .find(|t| t.def.id == id)
                 .and_then(|t| run.member(&t.member))
@@ -68,12 +72,12 @@ impl App {
             let list = files.join("、");
             self.emit(
                 run,
-                ev(EventKind::TaskConflict, "janus", format!("{task} 和 {other} 都改了 {}", clip(&list, 80)))
-                    .task(task)
+                ev(EventKind::SubtaskConflict, "janus", format!("{subtask} 和 {other} 都改了 {}", clip(&list, 80)))
+                    .subtask(subtask)
                     .to("lead")
                     .data(json!({ "other": other, "paths": files })),
             );
-            for (me, them) in [(task, other.as_str()), (other.as_str(), task)] {
+            for (me, them) in [(subtask, other.as_str()), (other.as_str(), subtask)] {
                 let (who, list) = (name(them), files.join(run.lang.pick("、", ", ")));
                 self.notify(run, me, &tr!(
                     run.lang,
@@ -86,13 +90,13 @@ impl App {
             let list = files.join("、");
             self.emit(
                 run,
-                ev(EventKind::TaskConflict, "janus", format!("{task} 改了 {other} 负责的 {}", clip(&list, 80)))
-                    .task(task)
+                ev(EventKind::SubtaskConflict, "janus", format!("{subtask} 改了 {other} 负责的 {}", clip(&list, 80)))
+                    .subtask(subtask)
                     .to("lead")
                     .data(json!({ "other": other, "paths": files, "owned": true })),
             );
             let (who, list) = (name(&other), files.join(run.lang.pick("、", ", ")));
-            self.notify(run, task, &tr!(
+            self.notify(run, subtask, &tr!(
                 run.lang,
                 "[Janus] {list} 归子任务 {other}（{who}）负责，它可能正在改。不要再改这些文件；确实需要改时用 janus.ask 问负责人，说明原因。",
                 "[Janus] {list} belongs to subtask {other} ({who}), which may be changing it. Do not change these files again; if you really need to, ask the lead with janus.ask and say why."
@@ -100,9 +104,9 @@ impl App {
         }
     }
 
-    /// The lead's own session edited these files: record them in `traces` so finished tasks'
+    /// The lead's own session edited these files: record them in `traces` so finished subtasks'
     /// conclusions are marked stale (`负责人 改`), and warn both the lead and any running
-    /// collaborator task whose owned or concurrently edited files were touched. A task that has
+    /// collaborator subtask whose owned or concurrently edited files were touched. A subtask that has
     /// not started yet will read the lead's change when it does (the lead settling a shared
     /// contract before fanning out), so it is not a conflict.
     pub(super) fn record_lead_edits(&self, run: &Run, paths: &[String], seq: i64) {
@@ -119,17 +123,17 @@ impl App {
             let after_plan = if handed_out { st.traces.record_lead_after_plan(paths) } else { vec![] };
             let mut shared: Vec<(String, Vec<String>)> = vec![];
             let mut owned: Vec<(String, Vec<String>)> = vec![];
-            for t in st.tasks.iter().filter(|t| t.status() == TaskStatus::Running) {
+            for t in st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Running) {
                 let id = &t.def.id;
                 let theirs = st.traces.files(id);
-                // The edited paths that overlap the task's files (`overlaps`) and were not
+                // The edited paths that overlap the subtask's files (`overlaps`) and were not
                 // reported to it before as this kind of overlap.
                 let mut fresh = |how: Overlap, overlaps: &dyn Fn(&str) -> bool| -> Vec<String> {
-                    let (lead, task) = (crate::traces::Actor::Lead, crate::traces::Actor::task(id));
+                    let (lead, subtask) = (crate::traces::Actor::Lead, crate::traces::Actor::subtask(id));
                     paths
                         .iter()
                         .filter(|p| overlaps(p))
-                        .filter(|p| st.traces.first_actor_report(how, lead.clone(), task.clone(), p))
+                        .filter(|p| st.traces.first_actor_report(how, lead.clone(), subtask.clone(), p))
                         .cloned()
                         .collect()
                 };
@@ -162,8 +166,8 @@ impl App {
             let list = files.join("、");
             self.emit(
                 run,
-                ev(EventKind::TaskConflict, "janus", format!("负责人改了 {other} 负责的 {}", clip(&list, 80)))
-                    .task(&other)
+                ev(EventKind::SubtaskConflict, "janus", format!("负责人改了 {other} 负责的 {}", clip(&list, 80)))
+                    .subtask(&other)
                     .to("lead")
                     .data(json!({ "other": "lead", "byLead": true, "owned": true, "paths": files })),
             );
@@ -181,8 +185,8 @@ impl App {
             let list = files.join("、");
             self.emit(
                 run,
-                ev(EventKind::TaskConflict, "janus", format!("负责人和 {other} 都改了 {}", clip(&list, 80)))
-                    .task(&other)
+                ev(EventKind::SubtaskConflict, "janus", format!("负责人和 {other} 都改了 {}", clip(&list, 80)))
+                    .subtask(&other)
                     .to("lead")
                     .data(json!({ "other": "lead", "byLead": true, "paths": files })),
             );
@@ -198,12 +202,12 @@ impl App {
         }
     }
 
-    /// A notice from Janus into a task's running turn, for an agent that takes steering: queued
+    /// A notice from Janus into a subtask's running turn, for an agent that takes steering: queued
     /// until the turn ends, it would arrive after the fact, so other agents do not get it.
-    fn notify(&self, run: &Run, task: &str, text: &str) {
+    fn notify(&self, run: &Run, subtask: &str, text: &str) {
         let tx = {
             let st = run.st.lock().unwrap();
-            let key = SessionKey::task(task);
+            let key = SessionKey::subtask(subtask);
             st.steerable.contains(&key).then(|| st.live.get(&key).cloned()).flatten()
         };
         let Some(tx) = tx else { return };

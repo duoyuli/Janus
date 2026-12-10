@@ -1,16 +1,16 @@
-//! What a run's work changed, kept as outputs: each task's diff, the whole run's diff that the
+//! What a run's work changed, kept as outputs: each subtask's diff, the whole run's diff that the
 //! next delivery brings back, and the output store itself.
 
 use super::*;
 
 impl App {
     /// Working in place there is nothing to commit. In a Git directory, keep what the working
-    /// tree now differs from HEAD by whenever a task leaves it different, as that task's diff.
-    /// Tasks running side by side share the directory, so the diff can include their changes too.
-    /// Keep what the attempt changed as a diff output. Tasks share the working tree, so the diff
-    /// is limited to the files the task owns and edited (`traces::scope`); only without a record
+    /// tree now differs from HEAD by whenever a subtask leaves it different, as that subtask's diff.
+    /// Subtasks running side by side share the directory, so the diff can include their changes too.
+    /// Keep what the attempt changed as a diff output. Subtasks share the working tree, so the diff
+    /// is limited to the files the subtask owns and edited (`traces::scope`); only without a record
     /// of either does it cover the whole tree, and then nothing is saved when the tree is as the
-    /// last task left it.
+    /// last subtask left it.
     // @project-doc docs/domains/20261031-goal_mode.md#traces
     pub(super) fn record_changes(&self, run: &Run, id: &str, n: i64, member: &str, workdir: &Path) -> Result<()> {
         if !run.git {
@@ -18,7 +18,7 @@ impl App {
         }
         let scope = {
             let st = run.st.lock().unwrap();
-            let t = st.tasks.iter().find(|t| t.def.id == id).context("task missing")?;
+            let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
             crate::traces::scope(&t.def, &st.traces.files(id))
         };
         let whole = working_diff(workdir, "HEAD", &[]);
@@ -45,7 +45,7 @@ impl App {
         self.save_output(
             run,
             NewOutput {
-                task: Some(id),
+                subtask: Some(id),
                 attempt: n,
                 actor: member,
                 name: &format!("{id}-a{n}.diff"),
@@ -59,8 +59,8 @@ impl App {
 
     /// What the run changed that is not back on its source yet (`run_changes_from`: since its
     /// start or its last merge-back, without the branch's own commits the worktree took in): the
-    /// lead's own edits, every task's, and commits made in the run, which is what the next delivery
-    /// brings back. A task's diff only covers that task, so a lead that did the work itself left none.
+    /// lead's own edits, every subtask's, and commits made in the run, which is what the next delivery
+    /// brings back. A subtask's diff only covers that subtask, so a lead that did the work itself left none.
     /// Saved as a `run_diff` output after each of the lead's turns when it differs from the last
     /// one; once everything is back, the delivery lists none.
     // @project-doc docs/domains/20261031-goal_mode.md#traces
@@ -101,7 +101,7 @@ impl App {
         let output = self.save_output(
             run,
             NewOutput {
-                task: None,
+                subtask: None,
                 attempt: 0,
                 actor: "janus",
                 name: &name,
@@ -116,9 +116,9 @@ impl App {
 
     /// Store an output and announce it; returns it as the run's state and the delivery list it.
     pub(super) fn save_output(&self, run: &Run, output: NewOutput<'_>) -> Result<Output> {
-        let NewOutput { task, attempt: n, actor, name, kind, bytes, desc } = output;
+        let NewOutput { subtask, attempt: n, actor, name, kind, bytes, desc } = output;
         let dirs = self.dirs(run);
-        let dir = task.map_or_else(|| dirs.changes(), |t| dirs.outputs(t));
+        let dir = subtask.map_or_else(|| dirs.changes(), |t| dirs.outputs(t));
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(name);
         std::fs::write(&path, bytes)?;
@@ -126,7 +126,7 @@ impl App {
         self.db.insert_output(&OutputRow {
             run_id: &run.id,
             // The table's column has no empty value of its own: the whole run's has kind `run_diff`.
-            task: task.unwrap_or_default(),
+            subtask: subtask.unwrap_or_default(),
             attempt: n,
             name,
             kind: kind.as_str(),
@@ -138,8 +138,8 @@ impl App {
         let mut e = ev(EventKind::OutputCreated, actor, format!("提交输出 {name}")).data(json!({
             "name": name, "kind": kind, "desc": desc, "path": path, "hash": &sha[..12], "bytes": bytes.len()
         }));
-        if let Some(t) = task {
-            e = e.task(t).attempt(n);
+        if let Some(t) = subtask {
+            e = e.subtask(t).attempt(n);
         }
         let seq = self.emit(run, e);
         let output = Output {
@@ -150,8 +150,8 @@ impl App {
             seq,
         };
         let mut st = run.st.lock().unwrap();
-        if let Some(t) = task.and_then(|t| Run::task_mut(&mut st, t)) {
-            // A task's reports add up; its latest diff stands for its work.
+        if let Some(t) = subtask.and_then(|t| Run::subtask_mut(&mut st, t)) {
+            // A subtask's reports add up; its latest diff stands for its work.
             t.outputs.retain(|a| a.kind != kind || kind == OutputKind::Report);
             t.outputs.push(output.clone());
         }

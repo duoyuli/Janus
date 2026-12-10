@@ -4,7 +4,7 @@
 
 use super::review::{Review, ReviewStage};
 use super::words::Words;
-use super::{RunState, TaskShown, goal_title};
+use super::{RunState, SubtaskShown, goal_title};
 use crate::db::RunRow;
 use crate::lang::Lang;
 use crate::lang::tr;
@@ -71,7 +71,7 @@ pub struct MemberLine {
     /// How it runs: its Agent, model, effort and permission mode.
     pub setup: String,
     pub lead: bool,
-    /// What it is doing: a collaborator with no task in progress is idle, whatever its last
+    /// What it is doing: a collaborator with no subtask in progress is idle, whatever its last
     /// status said; nobody works in a finished run.
     pub phase: MemberPhase,
     /// `phase` in the reader's words and colour.
@@ -84,12 +84,12 @@ pub struct MemberLine {
     /// A collaborator's record in this run: 「本次 2/3 首次通过 · 验证没通过 1」.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stats: Option<String>,
-    /// How far its running task is, when it said.
+    /// How far its running subtask is, when it said.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<f64>,
 }
 
-/// Each member of the run's team in the snapshot's order; `failed_checks` counts each task's
+/// Each member of the run's team in the snapshot's order; `failed_checks` counts each subtask's
 /// failed verifications.
 pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w: &Words) -> Vec<MemberLine> {
     let l = w.lang;
@@ -98,7 +98,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
         .iter()
         .map(|(id, lead)| {
             let a = st.members.get(id);
-            let mine: Vec<_> = st.tasks.iter().filter(|t| &t.member == id).collect();
+            let mine: Vec<_> = st.subtasks.iter().filter(|t| &t.member == id).collect();
             let cur = mine.iter().find(|t| t.status.is_busy());
             let next = mine.iter().find(|t| t.status.is_waiting_to_start());
             let said = if finished { MemberPhase::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
@@ -120,8 +120,8 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             } else if let Some(c) = cur {
                 let mut line = format!("{} {}", c.id, c.title);
                 match c.status {
-                    TaskShown::WaitingInput => line += l.pick(" · 等你回答", " · Waiting for your answer"),
-                    TaskShown::WaitingApproval => line += l.pick(" · 等你审批", " · Waiting for approval"),
+                    SubtaskShown::WaitingInput => line += l.pick(" · 等你回答", " · Waiting for your answer"),
+                    SubtaskShown::WaitingApproval => line += l.pick(" · 等你审批", " · Waiting for approval"),
                     _ if !note.is_empty() => line += &format!(" · {note}"),
                     _ => {}
                 }
@@ -131,14 +131,14 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                 line
             } else if let Some(n) = next {
                 let id = &n.id;
-                if n.status == TaskShown::Blocked {
+                if n.status == SubtaskShown::Blocked {
                     let by = &n.blocked_by;
                     tr!(l, "{id} 等待 {by} 修复", "{id} is waiting for {by} to be fixed")
                 } else {
                     let open: Vec<&str> = n
                         .deps
                         .iter()
-                        .filter(|d| st.task(d).is_none_or(|t| t.status != TaskShown::Succeeded))
+                        .filter(|d| st.subtask(d).is_none_or(|t| t.status != SubtaskShown::Succeeded))
                         .map(String::as_str)
                         .collect();
                     let on =
@@ -147,19 +147,21 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                 }
             } else if !mine.is_empty() {
                 l.pick("派给它的子任务都做完了", "All its subtasks are done").into()
-            } else if !st.tasks.is_empty() {
+            } else if !st.subtasks.is_empty() {
                 l.pick("负责人没有给它派子任务", "The lead has assigned no subtasks").into()
             } else {
                 l.pick("待命", "Standing by").into()
             };
             let beat = a.map(|a| a.beat).filter(|b| phase != MemberPhase::Idle && *b > 0);
             let stats = (!lead).then(|| {
-                let ended: Vec<_> =
-                    mine.iter().filter(|t| matches!(t.status, TaskShown::Succeeded | TaskShown::Failed)).collect();
+                let ended: Vec<_> = mine
+                    .iter()
+                    .filter(|t| matches!(t.status, SubtaskShown::Succeeded | SubtaskShown::Failed))
+                    .collect();
                 let vf = |t: &str| failed_checks.get(t).copied().unwrap_or(0);
                 let first = ended
                     .iter()
-                    .filter(|t| t.status == TaskShown::Succeeded && t.attempts.len() == 1 && vf(&t.id) == 0)
+                    .filter(|t| t.status == SubtaskShown::Succeeded && t.attempts.len() == 1 && vf(&t.id) == 0)
                     .count();
                 let vfail = ended.iter().filter(|t| vf(&t.id) > 0).count();
                 let n = ended.len();
@@ -172,7 +174,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                     .then(|| tr!(l, "本次 {first}/{n} 首次通过{fails}", "Passed on first attempt: {first}/{n}{fails}"))
             });
             let progress = cur
-                .filter(|c| c.status == TaskShown::Running)
+                .filter(|c| c.status == SubtaskShown::Running)
                 .and_then(|_| a.and_then(|a| a.progress))
                 .filter(|p| *p > 0.0);
             MemberLine {

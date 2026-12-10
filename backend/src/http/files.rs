@@ -1,6 +1,6 @@
 //! The files a client shows for a run, read through the service so that a client without this
 //! Mac's disk (the Web app) shows the same: the run's Markdown documents and what they link to,
-//! the images pasted into it, a task's diff file by file, and an adapter's install log. Each route
+//! the images pasted into it, a subtask's diff file by file, and an adapter's install log. Each route
 //! serves only what the run names (`run_view::docs`) or Janus stored for it; the rest of the disk,
 //! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
@@ -31,7 +31,7 @@ fn inside(real: &Path, dir: &Path) -> bool {
     dir.canonicalize().is_ok_and(|d| real.starts_with(d))
 }
 
-/// A file Janus stored for run `row` itself: an output or a diff of its tasks (`outputs`), or
+/// A file Janus stored for run `row` itself: an output or a diff of its subtasks (`outputs`), or
 /// an image pasted into it (`attachment`).
 fn stored_for(app: &App, row: &RunRow, real: &Path, attachment: bool) -> bool {
     let layout = &app.cfg.layout;
@@ -236,7 +236,7 @@ const LISTED: usize = 500;
 /// The lines of hunks a list brings along, from the first files; the others' come one by one.
 const LISTED_LINES: usize = 4000;
 
-/// A diff of the run (one task's, or the whole run's), file by file (`diff::read`): the first
+/// A diff of the run (one subtask's, or the whole run's), file by file (`diff::read`): the first
 /// `LISTED` files (of those matching `q`), with the hunks of the first ones up to `LISTED_LINES`
 /// lines, or one file whole (`file`). Read on a blocking thread: a diff of a generated tree runs
 /// to gigabytes.
@@ -317,7 +317,7 @@ pub(super) async fn review_message(
     let text = super::blocking(move || {
         let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
         let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
-        let subject = (!output.task.is_empty()).then_some(output.task.as_str());
+        let subject = (!output.subtask.is_empty()).then_some(output.subtask.as_str());
         Ok(crate::diff::message(lang, subject, &output.name, &files, &b.comments, &b.summary))
     })
     .await?;

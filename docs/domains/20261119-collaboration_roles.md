@@ -31,7 +31,7 @@
 
 | 用途 | 工具 | 做什么 |
 | --- | --- | --- |
-| 看 | [`board`](../interfaces/20261031-board_mcp.md#task_detail) | 不传 `task`：协作者（名字和职责）和看板上所有子任务的状态；传 `task`：一个子任务的完整说明、结果、证据、验证结论、修订、改过的文件和问答 |
+| 看 | [`board`](../interfaces/20261031-board_mcp.md#task_detail) | 不传 `subtask`：协作者（名字和职责）和看板上所有子任务的状态；传 `subtask`：一个子任务的完整说明、结果、证据、验证结论、修订、改过的文件和问答 |
 | | [`wait`](../interfaces/20261031-board_mcp.md#wait) | 取看板新消息；有子任务完成或需要它处理的事时立即返回，否则最多等 50 秒 |
 | 派活 | [`orchestrate`](../interfaces/20261031-board_mcp.md#orchestrate) | 提交一组子任务：执行者、依赖、验收标准，可选 `owns`（负责的文件）、`verifies`（独立验证哪个子任务）、`continues`（接着哪个子任务的会话） |
 | 跟进进行中的子任务 | [`reply`](../interfaces/20261031-board_mcp.md#lead_tools) | 回答协作者的提问，或给正在执行的协作者补充指示 |
@@ -57,7 +57,7 @@
 | 用途 | 工具或字段 | 做什么 |
 | --- | --- | --- |
 | 报告 | [`board_post`](../interfaces/20261031-board_mcp.md#member_tools) | 把进展或备注写到看板，不停下来 |
-| 看别人 | [`board`](../interfaces/20261031-board_mcp.md#peers) | 看其他子任务的状态、负责的文件和改过的文件；传 `task` 看某个子任务的完整结果和修订 |
+| 看别人 | [`board`](../interfaces/20261031-board_mcp.md#peers) | 看其他子任务的状态、负责的文件和改过的文件；传 `subtask` 看某个子任务的完整结果和修订 |
 | 交结果 | [`submit`](../interfaces/20261031-board_mcp.md#submit) | `summary`、`handoff`（给下游的交接说明）、逐条 `checks`（标准、是否通过、证据、方法）、`evidence`、`risks`；独立验证任务另填 `verdict`（`approved`、`rejected` 或 `inconclusive`）。格式不对当场退回；有标准没达到时提醒一次可以修好再交。交上后结束这一轮，子任务才算交了 |
 | 提问 | [`ask`](../interfaces/20261031-board_mcp.md#ask) | 需要负责人做决定才能继续时提问并结束这一轮；回答作为下一轮发回同一个会话。子任务太大时附上拆分提议（`split`），负责人立即收到；验证任务不能提。要改负责范围以外的文件，也先问负责人 |
 

@@ -82,7 +82,7 @@ struct ReviewBody: View {
 
     var body: some View {
         let evidence = st.delivery ?? DeliveryEvidence()
-        let acceptance = evidence.tasks
+        let acceptance = evidence.subtasks
         let signals = st.review?.signals ?? []
         VStack(alignment: .leading, spacing: 14) {
             header
@@ -94,7 +94,7 @@ struct ReviewBody: View {
             if !(st.page.reportOnly && signals.isEmpty) { attention(signals) }
             if !st.page.reportOnly { changes }
             if run.offersReview(st.review) { actions(signals) }
-            if !acceptance.isEmpty { tasks(acceptance) }
+            if !acceptance.isEmpty { subtasks(acceptance) }
             folds
             if !d.d["sharedContextSuggestions"].strings.isEmpty { SharedContextSuggestions(run: run, lines: d.d["sharedContextSuggestions"].strings) }
             Button(L.text("在审计日志中逐条核对")) { run.show(.audit) }.buttonStyle(.link)
@@ -191,8 +191,8 @@ struct ReviewBody: View {
                     Text(s.source == .lead ? L.text("负责人") : "Janus").font(.caption2)
                         .chip(s.source == .lead ? Color.accent : Tone.violet.color)
                         .help(s.source == .lead ? L.text("负责人留给你的问题") : L.text("Janus 从记录里查出来的"))
-                    if let t = s.task, st.tasks[t] != nil {
-                        Button(L.text("查看")) { run.show(.task(t)) }.buttonStyle(.link).font(.caption)
+                    if let t = s.subtask, st.subtasks[t] != nil {
+                        Button(L.text("查看")) { run.show(.subtask(t)) }.buttonStyle(.link).font(.caption)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -262,10 +262,10 @@ struct ReviewBody: View {
             .disabled(!ok).help(ok ? help : st.allowed.why("accept"))
     }
 
-    private func tasks(_ acceptance: [DeliveryAcceptance]) -> some View {
+    private func subtasks(_ acceptance: [DeliveryAcceptance]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(st.deliveries.count > 1 ? L.text("这一轮的子任务") : L.text("子任务")).font(.callout.weight(.semibold))
-            ForEach(acceptance) { record in DeliveryTaskView(run: run, record: record, width: width) }
+            ForEach(acceptance) { record in DeliverySubtaskView(run: run, record: record, width: width) }
         }
     }
 
@@ -309,10 +309,10 @@ struct ReviewBody: View {
         }
     }
 
-    /// A piece of evidence, its task (the view gives it apart) as a tag.
+    /// A piece of evidence, its subtask (the view gives it apart) as a tag.
     private func tagged(_ e: JSON) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if let task = e["task"].string { TaskTag(id: task) }
+            if let subtask = e["subtask"].string { SubtaskTag(id: subtask) }
             Text(MD.inline(e["text"].str)).font(.callout).selectable()
         }
     }

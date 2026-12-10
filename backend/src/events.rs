@@ -56,9 +56,9 @@ wire_enum! {
         OrchestrationAccepted = "orchestration.accepted",
         OrchestrationRejected = "orchestration.rejected",
         BoardPosted = "board.posted",
-        // Tasks and attempts
-        TaskAssigned = "task.assigned",
-        TaskReady = "task.ready",
+        // Subtasks and attempts
+        SubtaskAssigned = "subtask.assigned",
+        SubtaskReady = "subtask.ready",
         AttemptLaunchRequested = "attempt.launch_requested",
         AttemptStarted = "attempt.started",
         ContextHandoff = "context.handoff",
@@ -67,17 +67,17 @@ wire_enum! {
         OutputCreated = "output.created",
         AttemptFailed = "attempt.failed",
         AttemptLateResult = "attempt.late_result",
-        TaskRetryScheduled = "task.retry_scheduled",
-        TaskSucceeded = "task.succeeded",
-        TaskFailed = "task.failed",
-        TaskBlocked = "task.blocked",
-        /// A blocked task waits again: none of its dependencies is failed any more.
-        TaskUnblocked = "task.unblocked",
-        TaskStalled = "task.stalled",
-        TaskConflict = "task.conflict",
-        TaskSplitRequested = "task.split_requested",
-        TaskSkippedByDecision = "task.skipped_by_decision",
-        TaskReopened = "task.reopened",
+        SubtaskRetryScheduled = "subtask.retry_scheduled",
+        SubtaskSucceeded = "subtask.succeeded",
+        SubtaskFailed = "subtask.failed",
+        SubtaskBlocked = "subtask.blocked",
+        /// A blocked subtask waits again: none of its dependencies is failed any more.
+        SubtaskUnblocked = "subtask.unblocked",
+        SubtaskStalled = "subtask.stalled",
+        SubtaskConflict = "subtask.conflict",
+        SubtaskSplitRequested = "subtask.split_requested",
+        SubtaskSkippedByDecision = "subtask.skipped_by_decision",
+        SubtaskReopened = "subtask.reopened",
         // Verification
         VerificationStarted = "verification.started",
         VerificationPassed = "verification.passed",
@@ -130,7 +130,7 @@ wire_enum! {
 wire_enum! {
     /// The audit log's filters (besides 「全部」): which one an event shows under.
     pub enum AuditCategory {
-        Tasks = "tasks",
+        Subtasks = "subtasks",
         Messages = "messages",
         Outputs = "outputs",
         Decisions = "decisions",
@@ -141,9 +141,9 @@ wire_enum! {
 wire_enum! {
     /// What an output is (`outputs.kind`, `output.created` `data.kind`).
     pub enum OutputKind {
-        /// A task's final reply in a turn.
+        /// A subtask's final reply in a turn.
         Report = "report",
-        /// What a task changed in its attempt.
+        /// What a subtask changed in its attempt.
         GitDiff = "git_diff",
         /// What the whole run changed that is not back on its source yet.
         RunDiff = "run_diff",
@@ -151,18 +151,18 @@ wire_enum! {
 }
 
 impl OutputKind {
-    /// A diff, of a task's attempt or of the whole run, as opposed to a report.
+    /// A diff, of a subtask's attempt or of the whole run, as opposed to a report.
     pub fn is_diff(self) -> bool {
         matches!(self, OutputKind::GitDiff | OutputKind::RunDiff)
     }
 }
 
 wire_enum! {
-    /// Why an ended task runs again, as `task.reopened` records it (`data.reason`).
+    /// Why an ended subtask runs again, as `subtask.reopened` records it (`data.reason`).
     pub enum ReopenReason {
         /// The lead's `retry`.
         LeadRetry = "lead.retry",
-        /// Dropped only because an upstream task was cancelled; it comes back with that task's retry.
+        /// Dropped only because an upstream subtask was cancelled; it comes back with that subtask's retry.
         UpstreamRetry = "upstream.retry",
         /// A verification whose target the lead retried: its verdict was about the old result.
         TargetReworked = "target.reworked",
@@ -170,7 +170,7 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What ended the session a task's new attempt goes back into, as `attempt.started` records
+    /// What ended the session a subtask's new attempt goes back into, as `attempt.started` records
     /// it (`data.brokeOff`).
     pub enum BrokeOffKind {
         /// The orchestrator restarted while the attempt was working.
@@ -238,7 +238,7 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// Why a task failed (`task.failed` `data.reason`): which way it went to the lead.
+    /// Why a subtask failed (`subtask.failed` `data.reason`): which way it went to the lead.
     pub enum FailReason {
         /// Its result did not pass the acceptance check: another attempt would hand in the same.
         Verification = "verification",
@@ -252,11 +252,11 @@ wire_enum! {
 
 wire_enum! {
     /// What the scheduler does after a failed attempt (`attempt.failed` `data.next`), decided with
-    /// the task's state so that readers of the log need not guess.
+    /// the subtask's state so that readers of the log need not guess.
     pub enum AfterAttempt {
         /// Another attempt follows.
         Retry = "retry",
-        /// The task failed: no attempts are left, or its result did not pass; the lead decides.
+        /// The subtask failed: no attempts are left, or its result did not pass; the lead decides.
         Failed = "failed",
     }
 }
@@ -326,12 +326,12 @@ impl EventKind {
         } else if family == "tool" || self == MemberStatus {
             AuditCategory::Progress
         } else {
-            AuditCategory::Tasks
+            AuditCategory::Subtasks
         }
     }
 
     /// An agent did something in the run: spoke, called a tool, handed in a result or put
-    /// tasks on the board. Opening a session, Janus's own notes and usage readings are not work.
+    /// subtasks on the board. Opening a session, Janus's own notes and usage readings are not work.
     pub fn is_agent_progress(self) -> bool {
         matches!(
             self,
@@ -339,7 +339,7 @@ impl EventKind {
                 | EventKind::ToolCall
                 | EventKind::ResultSubmitted
                 | EventKind::OrchestrationAccepted
-                | EventKind::TaskSucceeded
+                | EventKind::SubtaskSucceeded
         )
     }
 }
@@ -379,11 +379,11 @@ mod tests {
             ("tool.completed", "progress"),
             ("output.created", "outputs"),
             ("context.handoff", "outputs"),
-            ("task.succeeded", "tasks"),
-            ("attempt.started", "tasks"),
-            ("run.created", "tasks"),
-            ("message.routed", "tasks"),
-            ("run.delivered", "tasks"),
+            ("subtask.succeeded", "subtasks"),
+            ("attempt.started", "subtasks"),
+            ("run.created", "subtasks"),
+            ("message.routed", "subtasks"),
+            ("run.delivered", "subtasks"),
         ];
         for (kind, category) in cases {
             let k = EventKind::parse(kind).unwrap_or_else(|| panic!("{kind} is a kind"));

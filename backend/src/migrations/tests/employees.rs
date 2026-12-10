@@ -431,6 +431,6 @@ fn roles_become_employees() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(86, 0), (87, 0), (88, 0), (89, 0), (90, 0)]
+        [(86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0)]
     );
 }

@@ -49,7 +49,7 @@ impl PromptChannel {
 impl App {
     /// Goal mode: the lead pursues the goal in its own session (Claude Code and Codex `/goal`) and
     /// does it alone or brings in the team. Bringing them in means submitting an orchestration
-    /// (tasks, assignees, dependencies) through Janus's MCP tools; Janus validates it, runs it
+    /// (subtasks, assignees, dependencies) through Janus's MCP tools; Janus validates it, runs it
     /// with the same scheduler as a plan, and the shared board carries everything in between.
     // @project-doc docs/domains/20261031-goal_mode.md#lead_session
     pub(super) async fn goal(self: &Arc<Self>, run: &Arc<Run>, resumed: bool) -> Result<()> {
@@ -57,7 +57,7 @@ impl App {
         {
             let mut st = run.st.lock().unwrap();
             st.lead.phase = LeadPhase::Pursuing;
-            // Changes already in the directory are not this run's: a task's diff starts from here.
+            // Changes already in the directory are not this run's: a subtask's diff starts from here.
             if run.git && st.last_diff.is_empty() {
                 st.last_diff = working_diff(&run.cwd, "HEAD", &[]);
             }
@@ -70,7 +70,7 @@ impl App {
             }
         }
         self.set_status(run, RunStatus::Running);
-        // Where the board stood when Janus stopped, taken before the scheduler starts tasks again.
+        // Where the board stood when Janus stopped, taken before the scheduler starts subtasks again.
         let board = match resumed {
             true => {
                 Some(LeadResume { board: board_on_resume(run, &self.db.events(&run.id, 0)?), broke: BrokeOff::Restart })
@@ -200,7 +200,7 @@ impl App {
     /// and from then on in the round the lead only manages.
     pub(super) fn collaborators_worked_since_delivery(&self, run: &Run) -> bool {
         let since = self.last_delivery_seq(&run.id);
-        [EventKind::OrchestrationAccepted, EventKind::TaskReopened].into_iter().any(|kind| {
+        [EventKind::OrchestrationAccepted, EventKind::SubtaskReopened].into_iter().any(|kind| {
             crate::config::logged(self.db.events_of(&run.id, kind, since), "reading the round's subtasks")
                 .is_some_and(|e| !e.is_empty())
         })
@@ -305,7 +305,7 @@ impl App {
         }
         self.record_session_prompt(
             run,
-            &Ctx { member: "lead", task: None, attempt: None, goal: false },
+            &Ctx { member: "lead", subtask: None, attempt: None, goal: false },
             &sid,
             PromptChannel::Board,
             &text,
@@ -330,19 +330,19 @@ impl App {
             .st
             .lock()
             .unwrap()
-            .tasks
+            .subtasks
             .iter()
-            .filter(|t| t.status() == TaskStatus::Running)
+            .filter(|t| t.status() == SubtaskStatus::Running)
             .map(|t| t.def.id.clone())
             .collect();
         for e in events.iter().filter(|e| e.kind() == EventKind::QuestionAsked) {
             let Some(key) = key_of(e).filter(|k| !settled.contains(k)) else { continue };
             // A question from an attempt that has since ended is no longer waiting for anyone.
-            let live = e.task.as_ref().is_some_and(|t| {
+            let live = e.subtask.as_ref().is_some_and(|t| {
                 running.contains(t)
-                    && !events
-                        .iter()
-                        .any(|x| x.seq > e.seq && x.kind() == EventKind::AttemptStarted && x.task.as_ref() == Some(t))
+                    && !events.iter().any(|x| {
+                        x.seq > e.seq && x.kind() == EventKind::AttemptStarted && x.subtask.as_ref() == Some(t)
+                    })
             });
             if !live {
                 continue;
@@ -353,7 +353,7 @@ impl App {
                     "key": key, "reason": "负责人的会话已经结束，没有人在看板上回答这个问题。",
                     "recommend": e.data.as_ref().map_or(&Value::Null, |d| &d["recommend"]),
                 }));
-            self.emit(run, esc.task(e.task.as_deref().unwrap_or_default()));
+            self.emit(run, esc.subtask(e.subtask.as_deref().unwrap_or_default()));
         }
     }
 
@@ -418,7 +418,7 @@ impl App {
                 }
             }
             self.watch_session(run, &owner.session, 0);
-            let ctx = Ctx { member: "lead", task: None, attempt: None, goal: true };
+            let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: true };
             // A loaded session may not return its options: keep the ones on record then.
             if !loaded || has_controls(&controls) {
                 self.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
@@ -437,7 +437,7 @@ impl App {
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
             if loaded
                 && super::recovery::held_when_stopped(&events[since..], |e| {
-                    e.task.is_none() && e.to.as_deref() == Some("lead")
+                    e.subtask.is_none() && e.to.as_deref() == Some("lead")
                 })
             {
                 ctl.set_hold(run, Hold::Person);
@@ -551,7 +551,7 @@ impl App {
     }
 
     /// The goal is met. Delivery can happen while the session stays open: the person may write the
-    /// next task or set a new goal with a slash command.
+    /// next request or set a new goal with a slash command.
     fn goal_met(&self, run: &Run, text: &str) {
         let report = self.lead_report(run, text);
         {
@@ -582,7 +582,7 @@ impl App {
         let via = channel.as_str();
         let label = match part {
             SystemPart::Collaboration if let Some(label) = run.kind.collaboration_label() => label,
-            SystemPart::Collaboration if ctx.task.is_none() => "向负责人注入 Agent Team 协作指令",
+            SystemPart::Collaboration if ctx.subtask.is_none() => "向负责人注入 Agent Team 协作指令",
             SystemPart::Collaboration => "向协作者注入 Agent Team 协作约定",
             SystemPart::History => "向 Agent 注入之前的对话",
             SystemPart::Instructions => "向 Agent 注入数字员工的指令",
@@ -804,8 +804,8 @@ pub(super) fn shared_context_section(shared_context: &str, wins: Wins, lang: Lan
         (Wins::Goal, Lang::En) => {
             "Shared team context (kept by the user and given to every collaborator; use the facts in it without researching or asking again; the current goal wins where they conflict):"
         }
-        (Wins::Task, Lang::Zh) => "团队共享资料（用户维护；和子任务说明冲突时以说明为准）：",
-        (Wins::Task, Lang::En) => {
+        (Wins::Subtask, Lang::Zh) => "团队共享资料（用户维护；和子任务说明冲突时以说明为准）：",
+        (Wins::Subtask, Lang::En) => {
             "Shared team context (kept by the user; your subtask's instructions win where they conflict):"
         }
         (Wins::Loop, Lang::Zh) => "团队共享资料（用户维护；和值班的提示冲突时以提示为准）：",
@@ -822,7 +822,7 @@ pub(super) enum Wins {
     /// The lead's goal.
     Goal,
     /// A collaborator's subtask instructions.
-    Task,
+    Subtask,
     /// A Loop's prompt.
     Loop,
 }

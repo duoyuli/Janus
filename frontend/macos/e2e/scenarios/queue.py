@@ -1,6 +1,6 @@
 """The dispatch queue: goal runs wait for a free slot, in order; a queued run only starts or is cancelled."""
 
-from lib import task
+from lib import subtask
 from scenarios import scenario
 
 
@@ -15,8 +15,8 @@ def queue(ctx, c):
             return {r["id"]: r for r in (s.get("histories") or {}).get(t.ws["id"], [])}
 
         first = t.run("占着位置的目标")
-        first.orchestrate(task("Q1", t.member("m1")))
-        first.wait_event("attempt.started", task="Q1")
+        first.orchestrate(subtask("Q1", t.member("m1")))
+        first.wait_event("attempt.started", subtask="Q1")
         c(first.status() == "running", "第一个目标拿到唯一的位置，直接开始")
 
         second = t.run("排在第一位的目标")
@@ -63,8 +63,8 @@ def queue(ctx, c):
         # One queue for every team, and it survives the service stopping.
         u = ctx.team("queue-other", members=("m1",), script={"Q2": ["slow"]})
         blocker = u.run("另一个团队占着位置的目标")
-        blocker.orchestrate(task("Q2", u.member("m1")))
-        blocker.wait_event("attempt.started", task="Q2")
+        blocker.orchestrate(subtask("Q2", u.member("m1")))
+        blocker.wait_event("attempt.started", subtask="Q2")
         waiting = t.run("排在另一个团队后面的目标")
         c(waiting.status() == "queued", "队列跨团队：另一个团队的目标占着唯一的位置，这个目标排队")
         ctx.server.stop()

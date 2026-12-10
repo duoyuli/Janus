@@ -3,7 +3,7 @@ which teams it may use, a goal passed on and what its run asks and delivers comi
 conversation, and drafts waiting for the person's go, with the stand-in sidecar and team."""
 
 from app import drawn
-from lib import task, wait
+from lib import subtask, wait
 from scenarios import scenario
 from scenarios.steward import ask, call, stand_in_sidecar
 
@@ -94,7 +94,7 @@ def run(ctx, c):
 
     # A collaborator asks for approval: the note lists the options to reply to in words, and the
     # option the person picked goes back.
-    r.orchestrate(task("T1", t.member("m1")))
+    r.orchestrate(subtask("T1", t.member("m1")))
     st = app.until(lambda s: s.get("steward") is not None and len(notes(s["steward"])) == 2 and notes(s["steward"]) == notes(server()),
                    "应用的对话里有等你批准", "open steward", "steward-page home")
     text, parts = notes(st["steward"])[1]
@@ -104,7 +104,7 @@ def run(ctx, c):
     app.do("open steward", "steward-page home", "shot steward-teams-approval")
     c(drawn(app.picture("steward-teams-approval")), "应用：等你批准的卡片画出来了（steward-teams-approval.png）")
     said = ask(ctx, "始终允许吧", call("answer_team", {"n": 2, "choice": "B"}))
-    granted = r.wait_event("approval.granted", task="T1")
+    granted = r.wait_event("approval.granted", subtask="T1")
     c("Always allow" in str(granted), f"用户在对话里说的选项经管家批准（{str(said)[:60]}）")
 
     r.finish("结论：首页改成了深灰的深色主题。")

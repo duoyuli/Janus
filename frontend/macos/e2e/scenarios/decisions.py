@@ -3,7 +3,7 @@
 import time
 
 from app import drawn
-from lib import Failure, task, wait
+from lib import Failure, subtask, wait
 from scenarios import scenario
 
 
@@ -13,11 +13,11 @@ def decisions(ctx, c):
     t = ctx.team("decisions", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit"], "T3": ["ask", "ok"]})
     run = t.run("需要用户决定的目标")
     lead = run.lead()
-    run.orchestrate(task("T1", t.member("m1")), task("T2", t.member("m2")))
+    run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
     text, err = lead.call("ask_user", {"question": "部署到哪个环境？", "why": "需要用户的账号", "options": ["测试", "生产"], "recommend": "测试"})
     c(not err, "负责人用 ask_user 把决定交给用户")
-    approval = run.wait_event("approval.requested", task="T1")
-    form = run.wait_event("input.requested", task="T2")
+    approval = run.wait_event("approval.requested", subtask="T1")
+    form = run.wait_event("input.requested", subtask="T2")
     asked = run.wait_event("question.escalated", actor="lead")
     c(len(approval["data"]["options"]) == 3, "审批请求带着 Agent 的三个选项")
     c(form["data"]["schema"]["properties"]["name"]["type"] == "string", "表单请求带着 JSON Schema")
@@ -69,40 +69,40 @@ def decisions(ctx, c):
         c(True, f"应用：审批的就地按钮 {e['actions']}")
         approve_docked(ctx, c, run, approval["data"]["key"])
     else:
-        run.act("approve", key=approval["data"]["key"], task="T1", allow=True, option="a1", label="Allow once")
-    summary = run.wait_event("task.succeeded", task="T1")["data"]["summary"]
+        run.act("approve", key=approval["data"]["key"], subtask="T1", allow=True, option="a1", label="Allow once")
+    summary = run.wait_event("subtask.succeeded", subtask="T1")["data"]["summary"]
     c(summary.startswith("picked a"), f"Agent 收到所选的审批项（{summary}）")
 
     fk, ak = form["data"]["key"], asked["data"]["key"]
     if ctx.app:
         answer_in_app(ctx, c, run, fk, ak)
     else:
-        run.act("input", key=fk, task="T2", action="accept", content={"name": "e2e-name"})
-    c(run.wait_event("task.succeeded", task="T2")["data"]["summary"] == "accept e2e-name", "表单的内容回到 Agent")
-    again = run.act("input", key=fk, task="T2", action="accept", content={"name": "x"})
+        run.act("input", key=fk, subtask="T2", action="accept", content={"name": "e2e-name"})
+    c(run.wait_event("subtask.succeeded", subtask="T2")["data"]["summary"] == "accept e2e-name", "表单的内容回到 Agent")
+    again = run.act("input", key=fk, subtask="T2", action="accept", content={"name": "x"})
     c(again.get("settled") == "answered" and again.get("note") == "这个请求已经在别处回答了",
       f"已经处理过的请求再答一次，服务说它在别处答过了，不当作失败（{again}）")
     if not ctx.app:
-        run.act("answer", key=ak, task="", answer="测试")
+        run.act("answer", key=ak, subtask="", answer="测试")
     board = run.read_board(lambda b: "[用户决定]" in b)
     c("测试" in board.split("[用户决定]", 1)[1], "用户对 ask_user 的回答以「用户决定」回到负责人")
 
     # A question the lead leaves behind goes to the person, and the run still finishes.
-    run.orchestrate(task("T3", t.member("m3")))
-    run.wait_event("question.asked", task="T3")
+    run.orchestrate(subtask("T3", t.member("m3")))
+    run.wait_event("question.asked", subtask="T3")
     # A question the lead hands over and then delivers without: it stays with the delivery.
     text, err = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "发版要用户的账号"})
     c(not err, "负责人又交出一个问题，没等回答就交付")
     unanswered = run.wait_event("question.escalated", actor="lead", data__question="要不要顺便发版？")["data"]["key"]
     t.fake.finish_lead("先交付，T3 的问题请用户回答")
-    q = run.wait_event("question.escalated", task="T3")
+    q = run.wait_event("question.escalated", subtask="T3")
     c(q, "负责人结束后，协作者的提问转给用户")
     # Answered in words, none of its options picked: in the app as the person types it.
     if ctx.app:
         answer_in_words(ctx, c, run, q["data"]["key"])
     else:
-        run.act("answer", key=q["data"]["key"], task="T3", answer="gamma")
-    c("按回答 gamma 完成" in run.wait_event("task.succeeded", task="T3")["data"]["summary"], "用户的回答回到 T3 的会话")
+        run.act("answer", key=q["data"]["key"], subtask="T3", answer="gamma")
+    c("按回答 gamma 完成" in run.wait_event("subtask.succeeded", subtask="T3")["data"]["summary"], "用户的回答回到 T3 的会话")
     wait(lambda: run.has("run.delivered"), "Run 交付")
     c(True, "处理完所有决定后 Run 交付")
     delivered = run.wait_event("run.delivered")["data"]
@@ -113,7 +113,7 @@ def decisions(ctx, c):
            and (r["review"]["signals"] or [{}])[0] == {"source": "lead", "text": "要不要顺便发版？"},
            "交付卡片把要你决定的事排在最前，交付照样等你验收", pages=("board",))
     # Answered after the delivery: nobody reads the board, so the answer goes to the lead as a message.
-    run.act("answer", key=unanswered, task="", answer="发")
+    run.act("answer", key=unanswered, subtask="", answer="发")
     told = wait(lambda: [m for m in run.has("user.message", actor="janus", to="lead")
                          if "要不要顺便发版？" in m["data"]["text"] and "发" in m["data"]["text"]], "回答作为消息发给负责人")
     c(told and run.has("question.answered", data__key=unanswered, data__asMessage=True),
@@ -123,26 +123,26 @@ def decisions(ctx, c):
             return [e for e in s["open"] + s["later"] if e["run"] == run.id and e["kind"] == "question"]
         ctx.app.until(lambda s: not questions(s), "应用：收件箱里没有这个 Run 的提问", "open inbox", timeout=30)
         c(True, "应用：回答之后，收件箱里没有这个 Run 的提问")
-    ctx.ui(c, run.id, lambda r, s: all(i["kind"] == "session" for i in r["inbox"]) and all(x["status"] == "succeeded" for x in r["tasks"]),
-           "没有待处理的事项，T1–T3 都已完成", pages=("board", "task:T1", "audit"))
+    ctx.ui(c, run.id, lambda r, s: all(i["kind"] == "session" for i in r["inbox"]) and all(x["status"] == "succeeded" for x in r["subtasks"]),
+           "没有待处理的事项，T1–T3 都已完成", pages=("board", "subtask:T1", "audit"))
 
 
 def approve_docked(ctx, c, run, key):
     """T1's approval above its composer, as the run page shows it: worded with the agent's title
     and description, its tool call saying it waits for approval, and answered with ⌘↩, which sends
     the option the server suggests."""
-    view = ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh&session=task:T1")
+    view = ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh&session=subtask:T1")
     served = next(x for x in view["cards"] if x["key"] == key)
     prominent = next(a for a in served["actions"] if a.get("prominent"))
     st = ctx.app.until(lambda s: ((s.get("run") or {}).get("dock") or {}).get("key") == key,
-                       "T1 的输入框上方停着它的审批", f"open run:{run.id}", "page task:T1")
+                       "T1 的输入框上方停着它的审批", f"open run:{run.id}", "page subtask:T1")
     r = st["run"]
     shown = next(x for x in r["cards"] if x["key"] == key)
     c(shown["title"] == served["title"] and "删除构建目录" in shown["title"] and shown["text"] == "会删掉 build/ 下的所有文件",
       f"应用：审批卡片用 Agent 给的标题和说明（{shown['title']}：{shown['text']}）")
-    c(r["dock"]["target"] == "task:T1" and r["dock"]["primary"] == prominent["label"] and r["dock"]["deny"] == "拒绝",
+    c(r["dock"]["target"] == "subtask:T1" and r["dock"]["primary"] == prominent["label"] and r["dock"]["deny"] == "拒绝",
       f"应用：⌘↩ 选服务端建议的「{r['dock']['primary']}」，⌘⌫ 是「{r['dock']['deny']}」")
-    conv = r["conversations"]["task:T1"]
+    conv = r["conversations"]["subtask:T1"]
     c([a["asks"] for a in conv["asking"]] == ["等你审批"], f"应用：要批准的那一步写着等你审批（{conv['asking']}）")
     waiting = next(w for w in conv["requests"] if w["key"] == key)
     c(waiting["row"] is not None and any(waiting["row"] in (row.get("id"), row.get("seq")) for row in conv["rows"]),
@@ -150,7 +150,7 @@ def approve_docked(ctx, c, run, key):
     ctx.app.do("shot decisions-docked")
     c(drawn(ctx.app.picture("decisions-docked")), "应用：输入框上方的审批画出来了（decisions-docked.png）")
     ctx.app.do("dock-answer primary")
-    granted = run.wait_event("approval.granted", task="T1", timeout=30)
+    granted = run.wait_event("approval.granted", subtask="T1", timeout=30)
     c(granted["data"].get("option") == prominent["body"].get("option"), "应用里按 ⌘↩ 的审批到达服务，选的是建议的那一项")
 
 

@@ -1,5 +1,5 @@
 //! The control plane. The lead agent decides *what* to do (the plan), the orchestrator decides
-//! *when* and *by whom*, coding agents decide *how*. Only the orchestrator changes task state,
+//! *when* and *by whom*, coding agents decide *how*. Only the orchestrator changes subtask state,
 //! and every change is written to SQLite as an event before anything else happens.
 //!
 //! This file holds the `App` core (events, the changes the app follows, waiters, status);
@@ -8,7 +8,7 @@
 //! session (a goal's lead, a chat, a Loop, a consolidation), `chat`, `loops` and `memory` are those
 //! kinds of run, `board`, `board_tools` and `board_entries` serve the `janus` MCP server,
 //! `mcp_server`, `mcp_router` and `mcp_client` the library's servers, `messages` routes messages,
-//! `attempts` runs a task's attempts (in the session `attempt_session` opens, with `changes`
+//! `attempts` runs a subtask's attempts (in the session `attempt_session` opens, with `changes`
 //! keeping what they changed), `turn` streams one prompt turn (`steer` is what the person does to
 //! it, `agent_requests` what the agent asks, `edits` the files it changed), `session` opens ACP
 //! sessions and `parking` closes idle ones, `prompts` writes what sessions are told and reads their
@@ -20,14 +20,14 @@ use crate::agents::{Employee, InstructionChannel, Runtime, Team};
 use crate::db::ConfigKind;
 use crate::db::{AttemptUpdate, Db, Event, OutputRow, RunRow, VerificationRow};
 use crate::events::{BoardPostKind, Delivery, EventKind, FailReason, OutputKind, PromptChannel, ReopenReason};
-use crate::evidence::{Check, Summary, TaskAcceptance, Verdict, Verification};
+use crate::evidence::{Check, SubtaskAcceptance, Summary, Verdict, Verification};
 use crate::run_ops::{self, OpFacts, RunOp};
 use crate::seats::Asker;
 use crate::status::{
     AttemptStatus, ChatDir, ChatPlace, ChatWith, CommandState, MemberPhase, RunKind, RunOrigin, RunStatus, StatusNote,
-    TaskStatus,
+    SubtaskStatus,
 };
-use crate::teamwork::{MAX_ATTEMPTS, TaskDef};
+use crate::teamwork::{MAX_ATTEMPTS, SubtaskDef};
 use crate::text::{clip, short_sha, span};
 use crate::traces::Overlap;
 use crate::util::now_ms;
@@ -138,7 +138,7 @@ pub struct Config {
     pub goal_settle: Duration,
     /// How long Janus waits for the agent to confirm a steered message (`STEER_TIMEOUT`).
     pub steer_timeout: Duration,
-    /// How long a failed attempt waits before its task is tried again (`RETRY_AFTER`).
+    /// How long a failed attempt waits before its subtask is tried again (`RETRY_AFTER`).
     pub retry_after: Duration,
     /// How long after start the adapters are first checked for a newer version
     /// (`adapters::FIRST_CHECK_AFTER`).
@@ -146,7 +146,7 @@ pub struct Config {
     /// How often the steward looks whether its brief or a look over what came in is due, and
     /// reads the notifications (`steward::work::TICK`).
     pub steward_tick: Duration,
-    /// Maximum collaborator task attempts running concurrently in a run (`1..=32`).
+    /// Maximum collaborator subtask attempts running concurrently in a run (`1..=32`).
     pub max_concurrent_attempts: usize,
     /// Goal runs working at the same time; more wait in the dispatch queue (`1..=32`).
     pub max_running_runs: usize,
@@ -302,13 +302,13 @@ pub struct Ev {
     actor: String,
     text: String,
     to: Option<String>,
-    task: Option<String>,
+    subtask: Option<String>,
     attempt: Option<i64>,
     data: Option<Value>,
 }
 
 pub fn ev(kind: EventKind, actor: &str, text: impl Into<String>) -> Ev {
-    Ev { kind, actor: actor.into(), text: text.into(), to: None, task: None, attempt: None, data: None }
+    Ev { kind, actor: actor.into(), text: text.into(), to: None, subtask: None, attempt: None, data: None }
 }
 
 /// A `member.status` event: `member` is in `phase` because of `note` (`seats` fills `SeatsFull`'s
@@ -330,8 +330,8 @@ impl Ev {
         self.to = Some(to.into());
         self
     }
-    fn task(mut self, task: &str) -> Ev {
-        self.task = (!task.is_empty()).then(|| task.into());
+    fn subtask(mut self, subtask: &str) -> Ev {
+        self.subtask = (!subtask.is_empty()).then(|| subtask.into());
         self
     }
     fn attempt(mut self, n: i64) -> Ev {
@@ -359,15 +359,15 @@ impl Ev {
             kind: self.kind.as_str().into(),
             actor: self.actor,
             to: self.to,
-            task: self.task,
+            subtask: self.subtask,
             attempt: self.attempt,
             text: self.text,
             data: self.data,
         }
     }
-    /// The event happens in the session `ctx` speaks in: its task and attempt, if it has them.
+    /// The event happens in the session `ctx` speaks in: its subtask and attempt, if it has them.
     fn scope(mut self, ctx: &Ctx<'_>) -> Ev {
-        self.task = ctx.task.filter(|t| !t.is_empty()).map(str::to_owned);
+        self.subtask = ctx.subtask.filter(|t| !t.is_empty()).map(str::to_owned);
         self.attempt = ctx.attempt.filter(|n| *n > 0);
         self
     }
@@ -375,7 +375,7 @@ impl Ev {
 
 struct Ctx<'a> {
     member: &'a str,
-    task: Option<&'a str>,
+    subtask: Option<&'a str>,
     attempt: Option<i64>,
     /// The lead's goal session: a prompt that returns while the agent's goal is still active
     /// does not end the turn; the session is followed until the goal settles.
@@ -383,9 +383,9 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    /// The session this context speaks in: its task's, or the lead's.
+    /// The session this context speaks in: its subtask's, or the lead's.
     fn session(&self) -> SessionKey {
-        self.task.map_or(SessionKey::Lead, SessionKey::task)
+        self.subtask.map_or(SessionKey::Lead, SessionKey::subtask)
     }
 
     /// Who the session's pending decisions belong to.
@@ -403,8 +403,8 @@ struct PromptSession<'a> {
 
 /// A file an attempt produced, saved under the run's outputs (`save_output`).
 struct NewOutput<'a> {
-    /// The task it belongs to; `None` for one of the whole run (`run_diff`).
-    task: Option<&'a str>,
+    /// The subtask it belongs to; `None` for one of the whole run (`run_diff`).
+    subtask: Option<&'a str>,
     attempt: i64,
     /// Who writes it: the member whose attempt it is, or `janus`.
     actor: &'a str,
@@ -463,7 +463,7 @@ impl App {
             .filter(|r| {
                 let st = r.st.lock().unwrap();
                 st.lead.in_turn()
-                    || st.tasks.iter().any(|t| t.status() == TaskStatus::Running)
+                    || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
                     || (!r.kind.single_session() && matches!(st.status, RunStatus::Planning | RunStatus::Running))
             })
             .map(|r| r.id.clone())
@@ -659,15 +659,15 @@ impl App {
             }
             keys
         };
-        let task = match &owner.session {
-            SessionKey::Task(t) => t.as_str(),
+        let subtask = match &owner.session {
+            SessionKey::Subtask(t) => t.as_str(),
             SessionKey::Lead => "",
         };
         for key in keys {
             self.emit(
                 run,
                 ev(EventKind::DecisionWithdrawn, "janus", text)
-                    .task(task)
+                    .subtask(subtask)
                     .attempt(owner.attempt)
                     .data(json!({ "key": key })),
             );

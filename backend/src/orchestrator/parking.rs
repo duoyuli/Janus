@@ -1,7 +1,7 @@
 //! Agent processes are a machine's memory: each ACP session's adapter and agent take a seat
 //! (`seats`) while open, and an idle one gives its seat back. A session whose turn is over and
 //! that nothing in its run needs (a chat, a Loop between wakes, a goal run done and not running
-//! tasks) is parked: its agent process closes, and the next message or wake opens it again from
+//! subtasks) is parked: its agent process closes, and the next message or wake opens it again from
 //! its log. That happens after `idle_after` (not to a chat), at once, idlest first, when someone
 //! waits for a seat, or to the chat used longest ago when more than `max_open_chats` are open.
 // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
@@ -103,13 +103,13 @@ impl App {
             Ok(seat) => return Ok(seat),
             Err(line) => line,
         };
-        let task = match &owner.session {
-            SessionKey::Task(t) => t.as_str(),
+        let subtask = match &owner.session {
+            SessionKey::Subtask(t) => t.as_str(),
             SessionKey::Lead => "",
         };
         let seats = self.seats.cap() as u64;
         let mut e = status_ev(member, MemberPhase::WaitingForSeat, StatusNote::SeatsFull, seats)
-            .task(task)
+            .subtask(subtask)
             .also(json!({ "seats": seats }));
         e.attempt = (owner.attempt > 0).then_some(owner.attempt);
         self.emit(run, e);

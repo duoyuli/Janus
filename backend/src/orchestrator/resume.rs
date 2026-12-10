@@ -8,7 +8,7 @@ use crate::lang::{Lang, tr};
 
 impl App {
     /// Whether the lead did anything in run `run` after event `seq`: spoke, called a tool, put
-    /// tasks on the board.
+    /// subtasks on the board.
     pub(super) fn lead_worked_since(&self, run: &Run, seq: i64) -> bool {
         crate::config::logged(self.db.events(&run.id, seq), "reading what the lead did")
             .is_some_and(|evs| evs.iter().any(|e| e.actor == "lead" && e.kind().is_agent_progress()))
@@ -23,18 +23,18 @@ impl App {
 pub(super) fn board_on_resume(run: &Run, events: &[Event]) -> String {
     let lang = run.lang;
     let st = run.st.lock().unwrap();
-    if st.tasks.is_empty() {
+    if st.subtasks.is_empty() {
         return lang.pick("还没有给协作者派过子任务。", "No subtasks were assigned to collaborators.").into();
     }
     let lines: Vec<String> = st
-        .tasks
+        .subtasks
         .iter()
         .map(|t| {
             let id = t.def.id.as_str();
-            let mine = |e: &&Event| e.task.as_deref() == Some(id);
+            let mine = |e: &&Event| e.subtask.as_deref() == Some(id);
             let mut parts: Vec<String> = vec![];
             match t.status() {
-                TaskStatus::Succeeded => {
+                SubtaskStatus::Succeeded => {
                     let summary = t.result.as_ref().map(|r| clip(&r.summary, 200)).unwrap_or_default();
                     parts.push(match t.verdict() {
                         Some(vd) => {
@@ -44,14 +44,14 @@ pub(super) fn board_on_resume(run: &Run, events: &[Event]) -> String {
                         None => tr!(lang, "已完成：{summary}", "done: {summary}"),
                     });
                 }
-                TaskStatus::Pending => {
+                SubtaskStatus::Pending => {
                     // Why it runs again: the lead's retry or a re-verification, unless it already
                     // succeeded since.
                     let reopened = events
                         .iter()
                         .filter(mine)
-                        .rfind(|e| matches!(e.kind(), EventKind::TaskReopened | EventKind::TaskSucceeded))
-                        .filter(|e| e.kind() == EventKind::TaskReopened)
+                        .rfind(|e| matches!(e.kind(), EventKind::SubtaskReopened | EventKind::SubtaskSucceeded))
+                        .filter(|e| e.kind() == EventKind::SubtaskReopened)
                         .and_then(|e| e.data.as_ref());
                     match reopened.and_then(Reopen::of_event) {
                         Some(Reopen::Retry { session, from, note, .. }) => {
@@ -106,12 +106,12 @@ pub(super) fn board_on_resume(run: &Run, events: &[Event]) -> String {
                         });
                     }
                 }
-                TaskStatus::Blocked => {
+                SubtaskStatus::Blocked => {
                     let by = t.blocked_by().unwrap_or(lang.pick("某个依赖", "a dependency"));
                     parts.push(tr!(lang, "被 {by} 挡住", "blocked by {by}"))
                 }
-                TaskStatus::Failed => parts.push(lang.pick("失败", "failed").into()),
-                TaskStatus::SkippedByDecision => parts.push(lang.pick("被你取消", "cancelled by you").into()),
+                SubtaskStatus::Failed => parts.push(lang.pick("失败", "failed").into()),
+                SubtaskStatus::SkippedByDecision => parts.push(lang.pick("被你取消", "cancelled by you").into()),
                 other => parts.push(other.as_str().into()),
             }
             if !t.status().terminal()

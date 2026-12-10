@@ -209,13 +209,14 @@ fn callable(tool: &Value) -> bool {
     tool["execution"]["taskSupport"] != "required"
 }
 
-/// The member whose snapshot serves the session `seat`: the lead's, or that of the member the task
+/// The member whose snapshot serves the session `seat`: the lead's, or that of the member the subtask
 /// is assigned to.
 fn session_member<'a>(run: &'a Run, seat: &SessionKey) -> Option<&'a Member> {
     match seat {
         SessionKey::Lead => run.lead().ok(),
-        SessionKey::Task(task) => {
-            let member = run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == *task).map(|t| t.member.clone());
+        SessionKey::Subtask(subtask) => {
+            let member =
+                run.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == *subtask).map(|t| t.member.clone());
             member.and_then(|a| run.member(&a))
         }
     }
@@ -295,7 +296,7 @@ impl App {
     }
 
     /// The servers the router serves the session `seat`: the MCP servers in its member's snapshot
-    /// (the lead's, or that of the member the task is assigned to), by their name in the snapshot,
+    /// (the lead's, or that of the member the subtask is assigned to), by their name in the snapshot,
     /// each as the library has it now. The snapshot decides which servers a run has (one added to
     /// the library later is not among them); the library decides how each runs (an edited command,
     /// address or value takes effect at its next start); one deleted from the library is gone from

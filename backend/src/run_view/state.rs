@@ -1,16 +1,16 @@
-//! The run's state as its events leave it (`RunState::apply`): its tasks and their attempts,
+//! The run's state as its events leave it (`RunState::apply`): its subtasks and their attempts,
 //! what each agent is doing, the requests that wait on someone, the messages on their way and the
 //! deliveries. The rest of `run_view` reads it to lay out the views.
 
 use super::*;
 use crate::problem::Problem;
-use crate::status::{Pill, TaskStatus};
+use crate::status::{Pill, SubtaskStatus};
 
 wire_enum! {
-    /// A task as the person sees it: the scheduler's states (`status::TaskStatus`) and the steps
+    /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps
     /// the events show on the way (ready, assigned, verifying, waiting on the person).
     #[derive(Default)]
-    pub enum TaskShown {
+    pub enum SubtaskShown {
         #[default]
         Pending = "pending",
         Ready = "ready",
@@ -28,33 +28,36 @@ wire_enum! {
     }
 }
 
-impl TaskShown {
+impl SubtaskShown {
     /// The scheduler's state, before the steps the events show on the way.
-    fn of(s: TaskStatus) -> TaskShown {
+    fn of(s: SubtaskStatus) -> SubtaskShown {
         match s {
-            TaskStatus::Pending => TaskShown::Pending,
-            TaskStatus::Running => TaskShown::Running,
-            TaskStatus::Blocked => TaskShown::Blocked,
-            TaskStatus::Succeeded => TaskShown::Succeeded,
-            TaskStatus::Failed => TaskShown::Failed,
-            TaskStatus::Cancelled => TaskShown::Cancelled,
-            TaskStatus::SkippedByDecision => TaskShown::SkippedByDecision,
+            SubtaskStatus::Pending => SubtaskShown::Pending,
+            SubtaskStatus::Running => SubtaskShown::Running,
+            SubtaskStatus::Blocked => SubtaskShown::Blocked,
+            SubtaskStatus::Succeeded => SubtaskShown::Succeeded,
+            SubtaskStatus::Failed => SubtaskShown::Failed,
+            SubtaskStatus::Cancelled => SubtaskShown::Cancelled,
+            SubtaskStatus::SkippedByDecision => SubtaskShown::SkippedByDecision,
         }
     }
 
     /// A status a recovery or a record names; one this Janus does not know reads as pending.
-    pub(super) fn read(s: &str) -> TaskShown {
-        TaskShown::parse(s).unwrap_or_default()
+    pub(super) fn read(s: &str) -> SubtaskShown {
+        SubtaskShown::parse(s).unwrap_or_default()
     }
 
     /// No more work happens on it without a retry.
     pub fn is_ended(self) -> bool {
-        matches!(self, TaskShown::Succeeded | TaskShown::Failed | TaskShown::Cancelled | TaskShown::SkippedByDecision)
+        matches!(
+            self,
+            SubtaskShown::Succeeded | SubtaskShown::Failed | SubtaskShown::Cancelled | SubtaskShown::SkippedByDecision
+        )
     }
 
     /// Not started yet: waiting for its dependencies or the scheduler.
     pub(super) fn is_waiting_to_start(self) -> bool {
-        matches!(self, TaskShown::Pending | TaskShown::Ready | TaskShown::Assigned | TaskShown::Blocked)
+        matches!(self, SubtaskShown::Pending | SubtaskShown::Ready | SubtaskShown::Assigned | SubtaskShown::Blocked)
     }
 
     /// Its agent is on it: assigned, working, its result being checked (or found short, and about
@@ -62,23 +65,23 @@ impl TaskShown {
     pub(super) fn is_busy(self) -> bool {
         matches!(
             self,
-            TaskShown::Assigned
-                | TaskShown::Running
-                | TaskShown::Verifying
-                | TaskShown::VerificationFailed
-                | TaskShown::WaitingInput
-                | TaskShown::WaitingApproval
+            SubtaskShown::Assigned
+                | SubtaskShown::Running
+                | SubtaskShown::Verifying
+                | SubtaskShown::VerificationFailed
+                | SubtaskShown::WaitingInput
+                | SubtaskShown::WaitingApproval
         )
     }
 
     /// Its attempt waits for the person to answer or approve.
     fn waits_on_person(self) -> bool {
-        matches!(self, TaskShown::WaitingInput | TaskShown::WaitingApproval)
+        matches!(self, SubtaskShown::WaitingInput | SubtaskShown::WaitingApproval)
     }
 }
 
 wire_enum! {
-    /// One attempt as the person follows it: running until it fails or its task succeeds.
+    /// One attempt as the person follows it: running until it fails or its subtask succeeds.
     pub enum AttemptShown {
         Running = "running",
         Succeeded = "succeeded",
@@ -99,7 +102,7 @@ wire_enum! {
 
 /// Whose turn an open session is in, and whether that turn has ended (the session waits for a
 /// message). One rule for every session, applied event by event (`after`). A closed session is no
-/// turn at all (`TaskView::session` is `None`).
+/// turn at all (`SubtaskView::session` is `None`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct SessionTurn {
     /// The person holds it (took over, or interrupted it).
@@ -228,7 +231,7 @@ impl RunInfo {
 pub struct AttemptView {
     pub n: i64,
     pub session: String,
-    /// The path it works in, for its task's setting; no client reads it.
+    /// The path it works in, for its subtask's setting; no client reads it.
     #[serde(skip)]
     pub workdir: String,
     pub start: i64,
@@ -255,8 +258,8 @@ pub struct OutputView {
     pub desc: String,
     pub hash: String,
     pub bytes: Option<i64>,
-    /// The task it belongs to; empty for the whole run's diff (`run_diff`).
-    pub task: String,
+    /// The subtask it belongs to; empty for the whole run's diff (`run_diff`).
+    pub subtask: String,
     pub attempt: i64,
     pub seq: i64,
     pub by: String,
@@ -276,14 +279,14 @@ pub struct QuestionView {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TaskView {
+pub struct SubtaskView {
     pub id: String,
     pub title: String,
     pub desc: String,
     pub member: String,
     pub deps: Vec<String>,
     pub accept: Vec<String>,
-    pub status: TaskShown,
+    pub status: SubtaskShown,
     /// Its status in the reader's words and colour; the view fills it in (`Words::pills`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pill: Option<Pill>,
@@ -306,26 +309,26 @@ pub struct TaskView {
     pub evidence: Vec<String>,
     /// The risks the executor reported with its result.
     pub risks: Vec<String>,
-    /// Files the task owns, as its orchestration gave them.
+    /// Files the subtask owns, as its orchestration gave them.
     pub owns: Vec<String>,
     pub verifies: String,
     pub continues: String,
     pub handoff: String,
     pub verdict: Option<Verdict>,
-    /// Where the finished result disagrees with what the task left in the working directory.
+    /// Where the finished result disagrees with what the subtask left in the working directory.
     pub trace_gaps: Vec<String>,
 }
 
-impl TaskView {
-    pub(super) fn new(x: &Value) -> TaskView {
-        TaskView {
+impl SubtaskView {
+    pub(super) fn new(x: &Value) -> SubtaskView {
+        SubtaskView {
             id: text(&x["id"]),
             title: text(&x["title"]),
             desc: text(&x["desc"]),
             member: text(&x["member"]),
             deps: texts(&x["deps"]),
             accept: texts(&x["accept"]),
-            status: TaskShown::Pending,
+            status: SubtaskShown::Pending,
             pill: None,
             attempts: vec![],
             progress: 0.0,
@@ -387,13 +390,13 @@ pub struct MsgView {
     pub text: String,
     pub by: String,
     pub to: String,
-    pub task: Option<String>,
+    pub subtask: Option<String>,
     pub seq: i64,
     /// Stored paths of the images sent with it.
     pub images: Vec<String>,
     /// How it went in, `pending` until a session took it.
     pub delivery: Delivery,
-    pub routed_task: Option<String>,
+    pub routed_subtask: Option<String>,
     pub routed_seq: Option<i64>,
     pub delivered_seq: Option<i64>,
     /// The person took it back (`message.retracted`), and whether the agent had read it by then.
@@ -411,7 +414,7 @@ wire_enum! {
 }
 
 /// Something in a run that waits on the person: a decision the backend waits on (`key`), or a
-/// session whose turn ended (`task`, or `agent` outside any task).
+/// session whose turn ended (`subtask`, or `agent` outside any subtask).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
@@ -421,12 +424,12 @@ pub struct Request {
     pub seq: i64,
     /// When it arrived.
     pub ts: i64,
-    pub task: Option<String>,
+    pub subtask: Option<String>,
     pub member: Option<String>,
     /// The rest of the request as it was asked: reason, recommend, question, options, schema,
     /// url, command …
     pub d: Value,
-    /// A session's turn: the key of the conversation it waits in (`task:T1`, `member:lead`).
+    /// A session's turn: the key of the conversation it waits in (`subtask:T1`, `member:lead`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
 }
@@ -435,15 +438,15 @@ impl Request {
     fn session_of(&self, target: &SessionTarget) -> bool {
         self.kind == RequestKind::Session
             && match target {
-                SessionTarget::Task(t) => self.task.as_deref() == Some(t),
-                SessionTarget::Member(a) => self.task.is_none() && self.member.as_deref() == Some(a),
+                SessionTarget::Subtask(t) => self.subtask.as_deref() == Some(t),
+                SessionTarget::Member(a) => self.subtask.is_none() && self.member.as_deref() == Some(a),
             }
     }
 }
 
-/// Whose session a turn belongs to: a task's, or an agent's outside any task.
+/// Whose session a turn belongs to: a subtask's, or an agent's outside any subtask.
 pub(super) enum SessionTarget {
-    Task(String),
+    Subtask(String),
     Member(String),
 }
 
@@ -473,13 +476,13 @@ pub struct Published {
     pub by_lead: bool,
 }
 
-/// The run's state at one point of its log. `tasks` are in the order the lead put them on the
+/// The run's state at one point of its log. `subtasks` are in the order the lead put them on the
 /// board.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunState {
     pub run: RunInfo,
-    pub tasks: Vec<TaskView>,
+    pub subtasks: Vec<SubtaskView>,
     pub members: BTreeMap<String, MemberView>,
     /// What waits on someone, in the order it arrived.
     pub inbox: Vec<Request>,
@@ -501,7 +504,7 @@ pub struct RunState {
     pub artifacts: Vec<Published>,
     /// The newest event folded in.
     pub seq: i64,
-    /// The person's messages to the lead outside any task, for the requests a round answers.
+    /// The person's messages to the lead outside any subtask, for the requests a round answers.
     #[serde(skip)]
     pub(super) lead_asks: Vec<(i64, String)>,
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
@@ -509,7 +512,7 @@ pub struct RunState {
     pub(super) sessions: sessions::SessionFold,
 }
 
-/// A reply the lead wrote (`agent.message` outside any task).
+/// A reply the lead wrote (`agent.message` outside any subtask).
 #[derive(Clone, Debug, Serialize)]
 pub struct LeadReply {
     pub seq: i64,
@@ -528,12 +531,12 @@ impl RunState {
     pub fn newest_version(&self, artifact: &str) -> u32 {
         self.artifacts.iter().filter(|p| p.artifact == artifact).map(|p| p.version).max().unwrap_or(0)
     }
-    pub fn task(&self, id: &str) -> Option<&TaskView> {
-        self.tasks.iter().find(|t| t.id == id)
+    pub fn subtask(&self, id: &str) -> Option<&SubtaskView> {
+        self.subtasks.iter().find(|t| t.id == id)
     }
 
-    pub(super) fn task_mut(&mut self, id: &str) -> Option<&mut TaskView> {
-        self.tasks.iter_mut().find(|t| t.id == id)
+    pub(super) fn subtask_mut(&mut self, id: &str) -> Option<&mut SubtaskView> {
+        self.subtasks.iter_mut().find(|t| t.id == id)
     }
 
     pub(super) fn member(&mut self, id: &str) -> &mut MemberView {
@@ -560,7 +563,7 @@ impl RunState {
         let turn = self.lead_turn();
         let reply = self.lead_reply.as_ref().filter(|_| turn.idle && !turn.person)?;
         let said =
-            self.msgs.iter().filter(|m| m.by == "user" && m.task.is_none() && m.to == "lead").map(|m| m.seq).max();
+            self.msgs.iter().filter(|m| m.by == "user" && m.subtask.is_none() && m.to == "lead").map(|m| m.seq).max();
         (said.unwrap_or(0) < reply.seq).then_some(reply)
     }
 
@@ -577,25 +580,25 @@ impl RunState {
     }
 
     /// Its session closes: no turn, no waiting reply, and its attempt stops at `now`.
-    fn end_live(&mut self, task: &str) {
+    fn end_live(&mut self, subtask: &str) {
         let now = self.run.now;
-        if let Some(t) = self.task_mut(task) {
+        if let Some(t) = self.subtask_mut(subtask) {
             t.session = None;
             if let Some(at) = t.attempts.last_mut().filter(|a| a.end.is_none()) {
                 at.end = Some(now);
             }
         }
-        self.drop_session(SessionTarget::Task(task.into()));
+        self.drop_session(SessionTarget::Subtask(subtask.into()));
     }
 
-    /// A message the person or an agent sent was put into a turn: the task's session goes on.
+    /// A message the person or an agent sent was put into a turn: the subtask's session goes on.
     fn prompted(&mut self, e: &Event, d: &Value) {
-        let task = e.task.as_deref().filter(|t| self.task(t).is_some());
-        if let Some(id) = task {
-            let t = self.task_mut(id).expect("task");
+        let subtask = e.subtask.as_deref().filter(|t| self.subtask(t).is_some());
+        if let Some(id) = subtask {
+            let t = self.subtask_mut(id).expect("subtask");
             t.session = t.session.map(|s| s.after(e, d));
             let member = t.member.clone();
-            self.drop_session(SessionTarget::Task(id.into()));
+            self.drop_session(SessionTarget::Subtask(id.into()));
             self.member(&member).phase = MemberPhase::Thinking;
         } else if let Some(to) = &e.to {
             self.drop_session(SessionTarget::Member(to.clone()));
@@ -610,7 +613,7 @@ impl RunState {
         self.run.now = e.ts;
         self.seq = e.seq;
         self.sessions.apply(e, d);
-        if e.kind() == EventKind::AgentMessage && e.task.is_none() && e.actor == "lead" {
+        if e.kind() == EventKind::AgentMessage && e.subtask.is_none() && e.actor == "lead" {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
         }
         self.proposals.apply(e, d);
@@ -620,18 +623,18 @@ impl RunState {
                 artifact: text(&d["artifact"]),
                 version: d["version"].as_u64().unwrap_or(0) as u32,
                 title: text(&d["title"]),
-                by_lead: e.task.is_none(),
+                by_lead: e.subtask.is_none(),
             });
         }
         if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
             self.member(&e.actor).beat = e.ts;
         }
-        let mut t = e.task.clone().filter(|t| self.task(t).is_some());
-        // Where the scheduler put the task, read as a restart reads it.
-        if let Some(s) = TaskStatus::after(e.kind())
-            && let Some(x) = t.as_deref().and_then(|id| self.task_mut(id))
+        let mut t = e.subtask.clone().filter(|t| self.subtask(t).is_some());
+        // Where the scheduler put the subtask, read as a restart reads it.
+        if let Some(s) = SubtaskStatus::after(e.kind())
+            && let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
         {
-            x.status = TaskShown::of(s);
+            x.status = SubtaskShown::of(s);
         }
         match e.kind() {
             EventKind::RunQueued => {
@@ -644,11 +647,11 @@ impl RunState {
             EventKind::RunRequeued => self.run.move_to(RunStatus::Queued),
             EventKind::RunCreated => self.on_created(e, d),
             EventKind::OrchestrationAccepted => {
-                for x in list(&d["tasks"]) {
-                    let nt = TaskView::new(x);
-                    match self.tasks.iter().position(|t| t.id == nt.id) {
-                        Some(i) => self.tasks[i] = nt,
-                        None => self.tasks.push(nt),
+                for x in list(&d["subtasks"]) {
+                    let nt = SubtaskView::new(x);
+                    match self.subtasks.iter().position(|t| t.id == nt.id) {
+                        Some(i) => self.subtasks[i] = nt,
+                        None => self.subtasks.push(nt),
                     }
                 }
                 self.member("lead").phase = MemberPhase::Coordinating;
@@ -661,20 +664,20 @@ impl RunState {
             EventKind::GoalStatus => self.member("lead").say(e.text.clone()),
             EventKind::DecisionWithdrawn => {
                 self.drop_key(&text(&d["key"]));
-                if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id))
+                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id))
                     && t.status.waits_on_person()
                 {
-                    t.status = TaskShown::Running;
+                    t.status = SubtaskShown::Running;
                 }
             }
             EventKind::RunCancelled => {
                 self.run.move_to(RunStatus::Cancelled);
                 self.inbox.clear();
-                for x in &mut self.tasks {
+                for x in &mut self.subtasks {
                     x.session = None;
-                    // Only what was still to do is cancelled; a failed or dropped task stays as it ended.
+                    // Only what was still to do is cancelled; a failed or dropped subtask stays as it ended.
                     if !x.status.is_ended() {
-                        x.status = TaskShown::Cancelled;
+                        x.status = SubtaskShown::Cancelled;
                     }
                     if let Some(at) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
                         at.end = Some(e.ts);
@@ -684,7 +687,7 @@ impl RunState {
             EventKind::RunPaused => self.run.paused = true,
             EventKind::RunResumed => self.run.paused = false,
             EventKind::ResultSubmitted => {
-                if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id)) {
+                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     t.checks = list(&d["checks"]).to_vec();
                     t.risks = texts(&d["risks"]);
                     t.handoff = text(&d["handoff"]);
@@ -694,42 +697,43 @@ impl RunState {
                 }
             }
             EventKind::VerificationStarted => {
-                if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id)) {
-                    t.status = TaskShown::Verifying;
+                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
+                    t.status = SubtaskShown::Verifying;
                 }
             }
-            // The checks and their methods the backend checked; `task.succeeded` repeats them with
+            // The checks and their methods the backend checked; `subtask.succeeded` repeats them with
             // the conclusion, so a replayed or resumed run still shows them from one place.
             EventKind::VerificationPassed | EventKind::VerificationFailed => {
-                if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id)) {
+                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     if !list(&d["checks"]).is_empty() {
                         t.checks = list(&d["checks"]).to_vec();
                     }
                     if e.kind() == EventKind::VerificationFailed {
-                        t.status = TaskShown::VerificationFailed;
+                        t.status = SubtaskShown::VerificationFailed;
                         t.verification_failures = texts(&d["failures"]);
                     }
                 }
             }
-            EventKind::TaskReady => {
-                let ids = if d["tasks"].is_null() { e.task.iter().cloned().collect() } else { texts(&d["tasks"]) };
+            EventKind::SubtaskReady => {
+                let ids =
+                    if d["subtasks"].is_null() { e.subtask.iter().cloned().collect() } else { texts(&d["subtasks"]) };
                 for id in ids {
-                    if let Some(x) = self.task_mut(&id) {
-                        x.status = TaskShown::Ready;
+                    if let Some(x) = self.subtask_mut(&id) {
+                        x.status = SubtaskShown::Ready;
                     }
                 }
             }
-            EventKind::TaskAssigned => {
-                if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id)) {
-                    t.status = TaskShown::Assigned;
+            EventKind::SubtaskAssigned => {
+                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
+                    t.status = SubtaskShown::Assigned;
                 }
             }
-            EventKind::TaskBlocked => {
-                if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id)) {
+            EventKind::SubtaskBlocked => {
+                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     t.blocked_by = text(&d["dependency"]);
                 }
             }
-            EventKind::TaskSkippedByDecision => {
+            EventKind::SubtaskSkippedByDecision => {
                 if let Some(id) = t.take() {
                     self.end_live(&id);
                 }
@@ -751,15 +755,15 @@ impl RunState {
                 }
             }
             EventKind::ControlTaken | EventKind::SessionInterrupted => {
-                if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id)) {
+                if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     x.session = x.session.map(|s| s.after(e, d));
                 }
             }
             EventKind::ControlReleased => {
                 if let Some(id) = t.as_deref() {
-                    let x = self.task_mut(id).expect("task");
+                    let x = self.subtask_mut(id).expect("subtask");
                     x.session = x.session.map(|s| s.after(e, d));
-                    self.drop_session(SessionTarget::Task(id.into()));
+                    self.drop_session(SessionTarget::Subtask(id.into()));
                 } else if let Some(to) = &e.to {
                     self.drop_session(SessionTarget::Member(to.clone()));
                 }
@@ -771,7 +775,7 @@ impl RunState {
                     if let Some(delivery) = delivery {
                         m.delivery = delivery;
                     }
-                    m.routed_task = e.task.clone();
+                    m.routed_subtask = e.subtask.clone();
                     m.routed_seq = Some(e.seq);
                 }
                 if delivery == Some(Delivery::Prompt) {
@@ -784,7 +788,7 @@ impl RunState {
                 }
             }
             EventKind::MessageDelivered => {
-                if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id)) {
+                if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     x.session = x.session.map(|s| s.after(e, d));
                 }
                 for id in texts(&d["ids"]) {
@@ -795,16 +799,16 @@ impl RunState {
             }
             EventKind::QuestionAsked => self.on_question_asked(e, d, t.as_deref()),
             // A collaborator's question passed on to the person, or a decision the lead hands over
-            // itself (no task).
+            // itself (no subtask).
             EventKind::QuestionEscalated => self.on_question_escalated(e, d),
             EventKind::QuestionAnswered => {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["answer"].clone());
                 self.drop_key(&key);
                 if let Some(id) = t.as_deref() {
-                    let x = self.task_mut(id).expect("task");
-                    if x.status == TaskShown::WaitingInput {
-                        x.status = TaskShown::Running;
+                    let x = self.subtask_mut(id).expect("subtask");
+                    if x.status == SubtaskShown::WaitingInput {
+                        x.status = SubtaskShown::Running;
                     }
                     if let Some(q) = &mut x.question {
                         q.answer = Some(text(&d["answer"]));
@@ -818,10 +822,10 @@ impl RunState {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["action"].clone());
                 self.drop_key(&key);
-                if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id))
-                    && x.status == TaskShown::WaitingInput
+                if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
+                    && x.status == SubtaskShown::WaitingInput
                 {
-                    x.status = TaskShown::Running;
+                    x.status = SubtaskShown::Running;
                 }
                 if let Some(to) = &e.to {
                     self.member(to).phase = MemberPhase::Thinking;
@@ -832,18 +836,18 @@ impl RunState {
                 let granted = e.kind() == EventKind::ApprovalGranted;
                 self.answers.insert(key.clone(), json!(if granted { "granted" } else { "denied" }));
                 self.drop_key(&key);
-                if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id))
-                    && x.status == TaskShown::WaitingApproval
+                if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
+                    && x.status == SubtaskShown::WaitingApproval
                 {
-                    x.status = TaskShown::Running;
+                    x.status = SubtaskShown::Running;
                     let member = x.member.clone();
                     self.member(&member).phase = MemberPhase::RunningTool;
                 }
             }
             // The lead deals with a failure (it reads it on the board), so nothing waits for the
             // person.
-            EventKind::TaskFailed => {
-                if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id)) {
+            EventKind::SubtaskFailed => {
+                if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     x.error = text(&d["error"]);
                 }
             }
@@ -867,9 +871,9 @@ impl RunState {
                 // A resumed run schedules again: whatever pause came before the restart is over
                 // (FL-12).
                 self.run.paused = false;
-                for x in list(&d["tasks"]) {
-                    if let Some(rt) = self.task_mut(&text(&x["id"])) {
-                        rt.status = TaskShown::read(&text(&x["status"]));
+                for x in list(&d["subtasks"]) {
+                    if let Some(rt) = self.subtask_mut(&text(&x["id"])) {
+                        rt.status = SubtaskShown::read(&text(&x["status"]));
                         rt.blocked_by = text(&x["blockedBy"]);
                         rt.session = None;
                     }
@@ -879,17 +883,17 @@ impl RunState {
             EventKind::AttemptFailed => {
                 if let Some(id) = t.as_deref() {
                     self.end_live(id);
-                    let x = self.task_mut(id).expect("task");
+                    let x = self.subtask_mut(id).expect("subtask");
                     if let Some(at) = x.attempts.last_mut() {
                         at.status = AttemptShown::Failed;
                         at.error = Some(text(&d["error"]));
                     }
-                    // The scheduler says what follows: another attempt, or the task failed (its
-                    // `task.failed` comes next, and until then it is not shown as waiting to start).
+                    // The scheduler says what follows: another attempt, or the subtask failed (its
+                    // `subtask.failed` comes next, and until then it is not shown as waiting to start).
                     if d["next"].as_str().and_then(crate::events::AfterAttempt::parse)
                         != Some(crate::events::AfterAttempt::Failed)
                     {
-                        x.status = TaskShown::Ready;
+                        x.status = SubtaskShown::Ready;
                     }
                     let member = x.member.clone();
                     let a = self.member(&member);
@@ -899,19 +903,19 @@ impl RunState {
                 }
             }
             EventKind::ResultAmended => {
-                if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id)) {
+                if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     x.amendments.push(text(&d["text"]));
                 }
             }
             EventKind::SessionPrompt => {
                 if PromptChannel::of(d) == Some(PromptChannel::Fix)
-                    && let Some(x) = t.as_deref().and_then(|id| self.task_mut(id))
+                    && let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
                 {
-                    x.status = TaskShown::Running;
+                    x.status = SubtaskShown::Running;
                 }
             }
-            EventKind::TaskReopened => self.on_reopened(d, t.as_deref()),
-            EventKind::TaskSucceeded => self.on_succeeded(d, t.as_deref()),
+            EventKind::SubtaskReopened => self.on_reopened(d, t.as_deref()),
+            EventKind::SubtaskSucceeded => self.on_succeeded(d, t.as_deref()),
             EventKind::RunDelivered => self.on_delivered(e, d),
             EventKind::RiskAccepted => {
                 self.run.move_to(RunStatus::Accepted);
@@ -954,11 +958,11 @@ impl RunState {
         self.member("lead").phase = MemberPhase::Thinking;
     }
 
-    /// An attempt of task `t` starting: a new attempt on its page, its agent at work.
+    /// An attempt of subtask `t` starting: a new attempt on its page, its agent at work.
     fn on_attempt_started(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         if let Some(id) = t {
             let session = d["session"].as_str().map(str::to_owned);
-            let x = self.task_mut(id).expect("task");
+            let x = self.subtask_mut(id).expect("subtask");
             if let Some(prev) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
                 prev.end = Some(e.ts);
             }
@@ -976,7 +980,7 @@ impl RunState {
                 end: None,
             });
             x.session = Some(SessionTurn::OPENED);
-            x.status = TaskShown::Running;
+            x.status = SubtaskShown::Running;
             x.progress = 5.0;
             let member = x.member.clone();
             let a = self.member(&member);
@@ -998,7 +1002,7 @@ impl RunState {
         if !d["session"].is_null() {
             a.session = d["session"].as_str().map(str::to_owned);
         }
-        if let (Some(x), Some(p)) = (t.and_then(|id| self.task_mut(id)), d["progress"].as_f64()) {
+        if let (Some(x), Some(p)) = (t.and_then(|id| self.subtask_mut(id)), d["progress"].as_f64()) {
             x.progress = p;
         }
         // A chat's session opened (again): the conversation is going, whatever ended the
@@ -1011,18 +1015,18 @@ impl RunState {
         // something to handle.
         if turn_over(d) && !single {
             if let Some(id) = t {
-                let x = self.task_mut(id).expect("task");
+                let x = self.subtask_mut(id).expect("subtask");
                 x.session = x.session.map(|s| s.after(e, d));
-                if !self.has_session(SessionTarget::Task(id.into())) {
+                if !self.has_session(SessionTarget::Subtask(id.into())) {
                     self.inbox.push(Request {
                         kind: RequestKind::Session,
                         key: String::new(),
                         seq: e.seq,
                         ts: e.ts,
-                        task: Some(id.into()),
+                        subtask: Some(id.into()),
                         member: None,
                         d: json!({}),
-                        session: Some(sessions::task_key(id)),
+                        session: Some(sessions::subtask_key(id)),
                     });
                 }
             // After a delivery the review says where the lead is, so its turn ending is not
@@ -1035,7 +1039,7 @@ impl RunState {
                     key: String::new(),
                     seq: e.seq,
                     ts: e.ts,
-                    task: None,
+                    subtask: None,
                     member: Some(e.actor.clone()),
                     d: json!({}),
                     session: Some(sessions::member_key(&e.actor)),
@@ -1047,7 +1051,7 @@ impl RunState {
     /// A message the person sent.
     fn on_user_message(&mut self, e: &Event, d: &Value) {
         if let Some(id) = d["id"].as_str() {
-            if e.actor == "user" && e.to.as_deref() == Some("lead") && e.task.is_none() {
+            if e.actor == "user" && e.to.as_deref() == Some("lead") && e.subtask.is_none() {
                 self.lead_asks.push((e.seq, visible_text(&text(&d["text"]))));
                 if let Some(goal) = text(&d["text"]).trim_start().strip_prefix("/goal ") {
                     self.run.goal_now = Some(goal.trim().to_string());
@@ -1058,11 +1062,11 @@ impl RunState {
                 text: text(&d["text"]),
                 by: e.actor.clone(),
                 to: e.to.clone().unwrap_or_default(),
-                task: e.task.clone(),
+                subtask: e.subtask.clone(),
                 seq: e.seq,
                 images: image_paths(d),
                 delivery: Delivery::Pending,
-                routed_task: None,
+                routed_subtask: None,
                 routed_seq: None,
                 delivered_seq: None,
                 retracted: None,
@@ -1075,8 +1079,8 @@ impl RunState {
     /// A collaborator asking the lead.
     fn on_question_asked(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         if let Some(id) = t {
-            let x = self.task_mut(id).expect("task");
-            x.status = TaskShown::WaitingInput;
+            let x = self.subtask_mut(id).expect("subtask");
+            x.status = SubtaskShown::WaitingInput;
             x.question = Some(QuestionView {
                 key: text(&d["key"]),
                 question: text(&d["question"]),
@@ -1097,7 +1101,7 @@ impl RunState {
         let key = text(&d["key"]);
         self.drop_key(&key);
         let mut asked = json!({ "reason": d["reason"], "recommend": d["recommend"] });
-        if e.task.is_none() {
+        if e.subtask.is_none() {
             asked["question"] = d["question"].clone();
             asked["options"] = if truthy(&d["options"]) { d["options"].clone() } else { json!([]) };
             asked["from"] = json!(e.actor);
@@ -1107,7 +1111,7 @@ impl RunState {
             key,
             seq: e.seq,
             ts: e.ts,
-            task: e.task.clone(),
+            subtask: e.subtask.clone(),
             member: None,
             d: asked,
             session: None,
@@ -1117,15 +1121,15 @@ impl RunState {
     /// An agent asking the person to approve or answer.
     fn on_request(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         let approval = e.kind() == EventKind::ApprovalRequested;
-        if let Some(x) = t.and_then(|id| self.task_mut(id)) {
-            x.status = if approval { TaskShown::WaitingApproval } else { TaskShown::WaitingInput };
+        if let Some(x) = t.and_then(|id| self.subtask_mut(id)) {
+            x.status = if approval { SubtaskShown::WaitingApproval } else { SubtaskShown::WaitingInput };
         }
         self.inbox.push(Request {
             kind: if approval { RequestKind::Approval } else { RequestKind::Input },
             key: text(&d["key"]),
             seq: e.seq,
             ts: e.ts,
-            task: e.task.clone(),
+            subtask: e.subtask.clone(),
             member: Some(e.actor.clone()),
             d: d.clone(),
             session: None,
@@ -1144,7 +1148,7 @@ impl RunState {
         } else {
             self.inbox.clear();
         }
-        for x in &mut self.tasks {
+        for x in &mut self.subtasks {
             x.session = None;
             if let Some(at) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
                 at.end = Some(e.ts);
@@ -1155,7 +1159,7 @@ impl RunState {
         }
     }
 
-    /// A file a task (or the lead) made.
+    /// A file a subtask (or the lead) made.
     fn on_output(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         // Every output Janus saves is one of these kinds; one that says another is no
         // output the page can show.
@@ -1167,21 +1171,21 @@ impl RunState {
             desc: text(&d["desc"]),
             hash: text(&d["hash"]),
             bytes: d["bytes"].as_i64(),
-            task: e.task.clone().unwrap_or_default(),
+            subtask: e.subtask.clone().unwrap_or_default(),
             attempt: e.attempt.unwrap_or(0),
             seq: e.seq,
             by: e.actor.clone(),
         };
-        if let Some(x) = t.and_then(|id| self.task_mut(id)) {
+        if let Some(x) = t.and_then(|id| self.subtask_mut(id)) {
             x.outputs.push(a.clone());
         }
         self.outputs.push(a);
     }
 
-    /// Task `t` sent back for another try.
+    /// Subtask `t` sent back for another try.
     fn on_reopened(&mut self, d: &Value, t: Option<&str>) {
         if let Some(id) = t {
-            let x = self.task_mut(id).expect("task");
+            let x = self.subtask_mut(id).expect("subtask");
             x.amendments.clear();
             x.trace_gaps.clear();
             x.verdict = None;
@@ -1199,10 +1203,10 @@ impl RunState {
         }
     }
 
-    /// Task `t` done, with its result.
+    /// Subtask `t` done, with its result.
     fn on_succeeded(&mut self, d: &Value, t: Option<&str>) {
         if let Some(id) = t {
-            let x = self.task_mut(id).expect("task");
+            let x = self.subtask_mut(id).expect("subtask");
             x.progress = 100.0;
             x.summary = text(&d["summary"]);
             x.evidence = texts(&d["evidence"]);
@@ -1218,7 +1222,7 @@ impl RunState {
                 x.trace_gaps = texts(&d["traceGaps"]);
             }
             self.end_live(id);
-            let x = self.task_mut(id).expect("task");
+            let x = self.subtask_mut(id).expect("subtask");
             if let Some(at) = x.attempts.last_mut().filter(|a| a.status == AttemptShown::Running) {
                 at.status = AttemptShown::Succeeded;
             }

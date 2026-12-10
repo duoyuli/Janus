@@ -13,7 +13,7 @@ import Testing
         "key": "r1/o5question", "run": "r1", "runKind": "goal", "goal": "上线支付页", "team": "w1", "teamName": "商城",
         "kind": "question", "label": "等你拍板", "title": "负责人等你拍板：先上哪个地区？", "text": "", "sub": "", "ts": 1_005_000,
         "canWait": true, "snoozedUntil": 2_000_000,
-        "actions": [["label": "海外", "help": "负责人建议", "prominent": true, "body": ["type": "answer", "key": "q-lead-1", "task": "", "answer": "海外", "note": ""]]],
+        "actions": [["label": "海外", "help": "负责人建议", "prominent": true, "body": ["type": "answer", "key": "q-lead-1", "subtask": "", "answer": "海外", "note": ""]]],
     ])
     #expect(e.team == "商城" && e.kind == "question" && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
     #expect(e.actions.first?.prominent == true && e.actions.first?.body["key"] == "q-lead-1")

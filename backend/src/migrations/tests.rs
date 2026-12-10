@@ -86,6 +86,9 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 91 {
+        before_subtasks(conn);
+    }
     if version < 89 {
         conn.execute_batch(
             "ALTER TABLE attempts RENAME COLUMN member TO agent;
@@ -116,6 +119,13 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
     }
     conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// The columns version 91 renamed `subtask`, under their name of before, `task`.
+pub(super) fn before_subtasks(conn: &Connection) {
+    for table in ["attempts", "events", "outputs", "verifications"] {
+        conn.execute_batch(&format!("ALTER TABLE {table} RENAME COLUMN subtask TO task;")).unwrap();
+    }
 }
 
 /// Undo version 88 on a database at the latest version, for a test of an earlier migration: a team

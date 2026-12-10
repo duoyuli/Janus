@@ -6,7 +6,7 @@ use super::*;
 use crate::text::num;
 use serde_json::json;
 
-fn ev(seq: i64, ts: i64, kind: &str, actor: &str, task: Option<&str>, attempt: Option<i64>, data: Value) -> Event {
+fn ev(seq: i64, ts: i64, kind: &str, actor: &str, subtask: Option<&str>, attempt: Option<i64>, data: Value) -> Event {
     Event {
         run_id: "r1".into(),
         seq,
@@ -14,23 +14,23 @@ fn ev(seq: i64, ts: i64, kind: &str, actor: &str, task: Option<&str>, attempt: O
         kind: kind.into(),
         actor: actor.into(),
         to: None,
-        task: task.map(str::to_owned),
+        subtask: subtask.map(str::to_owned),
         attempt,
         text: String::new(),
         data: (!data.is_null()).then_some(data),
     }
 }
 
-fn usage(e: &mut Vec<Event>, seq: i64, ts: i64, actor: &str, task: Option<&str>, attempt: Option<i64>, data: Value) {
-    e.push(ev(seq, ts, "session.usage", actor, task, attempt, data));
+fn usage(e: &mut Vec<Event>, seq: i64, ts: i64, actor: &str, subtask: Option<&str>, attempt: Option<i64>, data: Value) {
+    e.push(ev(seq, ts, "session.usage", actor, subtask, attempt, data));
 }
 
 fn created(e: &mut Vec<Event>) {
     e.push(ev(1, 1_000, "run.created", "user", None, None, json!({ "goal": "测试" })));
 }
 
-fn started(e: &mut Vec<Event>, seq: i64, ts: i64, actor: &str, task: &str, n: i64, sid: &str) {
-    e.push(ev(seq, ts, "attempt.started", actor, Some(task), Some(n), json!({ "session": sid })));
+fn started(e: &mut Vec<Event>, seq: i64, ts: i64, actor: &str, subtask: &str, n: i64, sid: &str) {
+    e.push(ev(seq, ts, "attempt.started", actor, Some(subtask), Some(n), json!({ "session": sid })));
 }
 
 /// The ledger's numbers for whole runs, as the app shows them (it reads `GET /api/runs/{id}/usage`).
@@ -49,15 +49,15 @@ fn shared_cases_give_the_expected_numbers() {
             want["completeness"].as_str().unwrap(),
             "{name}: completeness"
         );
-        for (task, total) in want["tasks"].as_object().into_iter().flatten() {
-            assert_eq!(l.task(task).and_then(|t| t.tokens.total), total.as_i64(), "{name}: task {task}");
+        for (subtask, total) in want["subtasks"].as_object().into_iter().flatten() {
+            assert_eq!(l.subtask(subtask).and_then(|t| t.tokens.total), total.as_i64(), "{name}: subtask {subtask}");
         }
-        for (task, usd) in want["taskUsd"].as_object().into_iter().flatten() {
-            assert_eq!(l.task(task).unwrap().cost.lines[0].amount, usd.as_f64().unwrap(), "{name}: {task}");
+        for (subtask, usd) in want["subtaskUsd"].as_object().into_iter().flatten() {
+            assert_eq!(l.subtask(subtask).unwrap().cost.lines[0].amount, usd.as_f64().unwrap(), "{name}: {subtask}");
         }
-        for (task_attempt, usd) in want["attemptUsd"].as_object().into_iter().flatten() {
-            let attempt = l.attempts.iter().find(|a| format!("{}#{}", a.task, a.n) == *task_attempt).unwrap();
-            assert_eq!(attempt.cost.lines[0].amount, usd.as_f64().unwrap(), "{name}: {task_attempt}");
+        for (subtask_attempt, usd) in want["attemptUsd"].as_object().into_iter().flatten() {
+            let attempt = l.attempts.iter().find(|a| format!("{}#{}", a.subtask, a.n) == *subtask_attempt).unwrap();
+            assert_eq!(attempt.cost.lines[0].amount, usd.as_f64().unwrap(), "{name}: {subtask_attempt}");
         }
         if let Some(window) = want["windowUsd"].as_array() {
             let from = window[0].as_i64().unwrap();
@@ -69,7 +69,7 @@ fn shared_cases_give_the_expected_numbers() {
             let a = l
                 .attempts
                 .iter()
-                .find(|a| format!("{}#{}", a.task, a.n) == *key)
+                .find(|a| format!("{}#{}", a.subtask, a.n) == *key)
                 .unwrap_or_else(|| panic!("{name}: attempt {key}"));
             assert_eq!(a.state.label_in(Lang::Zh), state.as_str().unwrap(), "{name}: attempt {key}");
         }
@@ -213,13 +213,13 @@ fn missing_usage_is_reported_as_missing_never_as_zero() {
     let mut e = vec![];
     created(&mut e);
     started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
-    e.push(ev(3, 3_000, "task.succeeded", "m1", Some("T1"), Some(1), json!({ "summary": "完成" })));
+    e.push(ev(3, 3_000, "subtask.succeeded", "m1", Some("T1"), Some(1), json!({ "summary": "完成" })));
     let l = ledger(&e);
     assert_eq!(l.run.tokens, Tokens::default());
     assert_eq!(l.run.completeness, Completeness::Missing);
     assert_eq!(tokens_text(&l.run.tokens, l.run.completeness, Lang::Zh), "未上报");
-    assert!(l.task_lines("T1", &Names::new(), Lang::Zh).join("\n").contains("未上报"));
-    assert!(l.task_lines("T9", &Names::new(), Lang::Zh)[0].contains("未开始"));
+    assert!(l.subtask_lines("T1", &Names::new(), Lang::Zh).join("\n").contains("未上报"));
+    assert!(l.subtask_lines("T9", &Names::new(), Lang::Zh)[0].contains("未开始"));
     // A turn that really used nothing is a reported 0.
     usage(
         &mut e,
@@ -263,7 +263,7 @@ fn cost_is_never_added_across_currencies() {
     let l = ledger(&e);
     let line = cost_text(&l.run.cost, Lang::Zh);
     assert!(line.contains("费用：0.25 USD + 40 credits + 5（未标注币种）（币种或口径不同，未合并）"), "{line}");
-    assert_eq!(l.task("T1").unwrap().cost.lines[0].amount, 0.25);
+    assert_eq!(l.subtask("T1").unwrap().cost.lines[0].amount, 0.25);
 }
 
 #[test]
@@ -291,7 +291,7 @@ fn the_lead_is_counted_and_shown_apart_from_the_collaborators() {
 }
 
 #[test]
-fn attempts_keep_their_state_and_all_count_into_the_task() {
+fn attempts_keep_their_state_and_all_count_into_the_subtask() {
     let mut e = vec![];
     created(&mut e);
     started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
@@ -299,22 +299,22 @@ fn attempts_keep_their_state_and_all_count_into_the_task() {
     e.push(ev(4, 4_000, "attempt.failed", "m1", Some("T1"), Some(1), json!({ "error": "脚本失败" })));
     started(&mut e, 5, 6_000, "m1", "T1", 2, "s2");
     usage(&mut e, 6, 7_000, "m1", Some("T1"), Some(2), json!({ "totalTokens": 900 }));
-    e.push(ev(7, 8_000, "task.succeeded", "m1", Some("T1"), Some(2), json!({ "summary": "完成" })));
+    e.push(ev(7, 8_000, "subtask.succeeded", "m1", Some("T1"), Some(2), json!({ "summary": "完成" })));
     let l = ledger(&e);
     assert_eq!(
         (l.attempts[0].state, l.attempts[0].note.as_deref(), l.attempts[0].duration_ms),
         (AttemptState::Failed, Some("脚本失败"), Some(2000))
     );
     assert_eq!(l.attempts[1].state, AttemptState::Succeeded);
-    assert_eq!(l.task("T1").unwrap().tokens.total, Some(1600), "a failed attempt's usage still counts");
-    let lines = l.task_lines("T1", &Names::new(), Lang::Zh);
+    assert_eq!(l.subtask("T1").unwrap().tokens.total, Some(1600), "a failed attempt's usage still counts");
+    let lines = l.subtask_lines("T1", &Names::new(), Lang::Zh);
     assert!(lines.iter().any(|x| x.starts_with("尝试 1：m1 · 失败")), "{lines:?}");
     assert!(
         lines.iter().any(|x| x == "成员 m1：1,600 tokens · 模型 未知模型 1,600"),
         "a session that named no model: {lines:?}"
     );
     // An English run reads the same lines in English.
-    let en = l.task_lines("T1", &Names::new(), Lang::En);
+    let en = l.subtask_lines("T1", &Names::new(), Lang::En);
     assert!(en.iter().any(|x| x.starts_with("Attempt 1: m1 · failed")), "{en:?}");
     assert!(en[0].starts_with("Usage: 1,600 tokens"), "{en:?}");
 }
@@ -326,14 +326,14 @@ fn a_cancel_ends_the_attempts_still_running_and_says_who_cancelled() {
     started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
     started(&mut e, 3, 2_000, "m2", "T2", 1, "s2");
     usage(&mut e, 4, 3_000, "m1", Some("T1"), Some(1), json!({ "totalTokens": 1500 }));
-    e.push(ev(5, 5_000, "task.skipped_by_decision", "lead", Some("T1"), None, json!({ "reason": "不需要了" })));
+    e.push(ev(5, 5_000, "subtask.skipped_by_decision", "lead", Some("T1"), None, json!({ "reason": "不需要了" })));
     let l = ledger(&e);
-    let of = |l: &Ledger, task: &str| l.attempts.iter().find(|a| a.task == task).unwrap().clone();
+    let of = |l: &Ledger, subtask: &str| l.attempts.iter().find(|a| a.subtask == subtask).unwrap().clone();
     assert_eq!(
         (of(&l, "T1").state, of(&l, "T1").note.as_deref()),
         (AttemptState::Cancelled, Some("负责人取消了这个子任务"))
     );
-    assert_eq!(of(&l, "T2").state, AttemptState::Unfinished, "cancelling one task leaves the others running");
+    assert_eq!(of(&l, "T2").state, AttemptState::Unfinished, "cancelling one subtask leaves the others running");
     e.push(ev(6, 9_000, "run.cancelled", "user", None, None, json!({})));
     e.push(ev(7, 9_100, "attempt.failed", "m2", Some("T2"), Some(1), json!({ "error": "连接已关闭" })));
     let l = ledger(&e);
@@ -341,7 +341,7 @@ fn a_cancel_ends_the_attempts_still_running_and_says_who_cancelled() {
         (of(&l, "T2").state, of(&l, "T2").note.as_deref(), of(&l, "T2").duration_ms),
         (AttemptState::Cancelled, Some("任务被取消"), Some(7100))
     );
-    assert_eq!(l.task("T1").unwrap().tokens.total, Some(1500), "what it reported before the cancel still counts");
+    assert_eq!(l.subtask("T1").unwrap().tokens.total, Some(1500), "what it reported before the cancel still counts");
 }
 
 #[test]
@@ -353,7 +353,7 @@ fn an_expired_attempt_is_counted_and_labeled() {
     e.push(ev(4, 4_000, "attempt.late_result", "m1", Some("T1"), Some(1), json!({})));
     let l = ledger(&e);
     assert_eq!(l.attempts[0].state, AttemptState::Expired);
-    assert_eq!(l.task("T1").unwrap().tokens.total, Some(400));
+    assert_eq!(l.subtask("T1").unwrap().tokens.total, Some(400));
 }
 
 #[test]
@@ -363,13 +363,13 @@ fn waits_are_kept_apart_from_the_wall_clock() {
     started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
     e.push(ev(3, 3_000, "approval.requested", "m1", Some("T1"), Some(1), json!({ "key": "req-T1-1", "options": [] })));
     e.push(ev(4, 33_000, "approval.granted", "user", Some("T1"), Some(1), json!({ "key": "req-T1-1", "allow": true })));
-    e.push(ev(5, 60_000, "task.succeeded", "m1", Some("T1"), Some(1), json!({ "summary": "完成" })));
+    e.push(ev(5, 60_000, "subtask.succeeded", "m1", Some("T1"), Some(1), json!({ "summary": "完成" })));
     let l = ledger(&e);
     assert_eq!(
-        (l.run.duration_ms, l.run.wait_ms, l.task("T1").unwrap().wait_ms),
+        (l.run.duration_ms, l.run.wait_ms, l.subtask("T1").unwrap().wait_ms),
         (Some(59_000), Some(30_000), Some(30_000))
     );
-    assert!(l.task_lines("T1", &Names::new(), Lang::Zh)[0].contains("（其中等待用户 30 秒）"));
+    assert!(l.subtask_lines("T1", &Names::new(), Lang::Zh)[0].contains("（其中等待用户 30 秒）"));
 }
 
 #[test]
@@ -407,31 +407,31 @@ fn reminders_carry_their_numbers() {
         l.reminders,
         [
             Reminder::Tokens { total: 120_000_000, threshold: TOKEN_REMINDER },
-            Reminder::OneTask { task: "T1".into(), total: 120_000_000, share: 1.0 },
+            Reminder::OneSubtask { subtask: "T1".into(), total: 120_000_000, share: 1.0 },
             Reminder::CostUnknown,
         ]
     );
     assert_eq!(
         serde_json::to_value(&l.reminders[1]).unwrap(),
-        json!({ "kind": "oneTask", "task": "T1", "total": 120000000, "share": 1.0 })
+        json!({ "kind": "oneSubtask", "subtask": "T1", "total": 120000000, "share": 1.0 })
     );
     // Six million tokens are an ordinary run's: only the missing cost is worth a word.
     assert_eq!(run(6_000_000).reminders, [Reminder::CostUnknown]);
 }
 
 #[test]
-fn continued_session_attributes_each_tasks_turns_without_double_counting() {
+fn continued_session_attributes_each_subtasks_turns_without_double_counting() {
     let mut e = vec![];
     created(&mut e);
     started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
     usage(&mut e, 3, 3_000, "m1", Some("T1"), Some(1), json!({ "totalTokens": 600 }));
-    e.push(ev(4, 4_000, "task.succeeded", "m1", Some("T1"), Some(1), json!({ "summary": "初稿" })));
+    e.push(ev(4, 4_000, "subtask.succeeded", "m1", Some("T1"), Some(1), json!({ "summary": "初稿" })));
     started(&mut e, 5, 5_000, "m1", "T2", 1, "s1");
     usage(&mut e, 6, 6_000, "m1", Some("T2"), Some(1), json!({ "totalTokens": 250 }));
-    e.push(ev(7, 7_000, "task.succeeded", "m1", Some("T2"), Some(1), json!({ "summary": "修复" })));
+    e.push(ev(7, 7_000, "subtask.succeeded", "m1", Some("T2"), Some(1), json!({ "summary": "修复" })));
     let l = ledger(&e);
-    assert_eq!(l.task("T1").unwrap().tokens.total, Some(600));
-    assert_eq!(l.task("T2").unwrap().tokens.total, Some(250));
+    assert_eq!(l.subtask("T1").unwrap().tokens.total, Some(600));
+    assert_eq!(l.subtask("T2").unwrap().tokens.total, Some(250));
     assert_eq!(l.run.tokens.total, Some(850));
 }
 
@@ -443,15 +443,15 @@ fn numbers_and_durations_read_the_way_the_app_writes_them() {
     );
 }
 
-/// A log of `tasks` tasks, three attempts each, every attempt reporting usage 400 times.
-fn large_log(tasks: usize) -> Vec<Event> {
+/// A log of `subtasks` subtasks, three attempts each, every attempt reporting usage 400 times.
+fn large_log(subtasks: usize) -> Vec<Event> {
     let mut e = Vec::new();
     created(&mut e);
     let mut seq = 2;
-    for task in 0..tasks {
-        let id = format!("T{task}");
+    for subtask in 0..subtasks {
+        let id = format!("T{subtask}");
         for attempt in 1..=3 {
-            started(&mut e, seq, 2_000 + seq * 10, "m1", &id, attempt, &format!("s{task}-{attempt}"));
+            started(&mut e, seq, 2_000 + seq * 10, "m1", &id, attempt, &format!("s{subtask}-{attempt}"));
             seq += 1;
             for turn in 1..=400 {
                 usage(
@@ -489,12 +489,12 @@ fn aggregating_a_large_log_stays_fast() {
     let (_, base) = cost(&small);
     let (l, elapsed) = cost(&large);
     println!("usage::ledger over {} events took {elapsed:?} of CPU, {} events {base:?}", large.len(), small.len());
-    assert_eq!((l.tasks.len(), l.attempts.len()), (40, 120));
+    assert_eq!((l.subtasks.len(), l.attempts.len()), (40, 120));
     assert!(elapsed < base * 8, "{elapsed:?} for four times the events of {base:?}");
 }
 
 /// Each attempt's time goes to work, verification or rework: a verification's attempts are all
-/// checking, a task's first attempt is work and any later one rework, and an attempt that only went
+/// checking, a subtask's first attempt is work and any later one rework, and an attempt that only went
 /// back into its session after a restart is whatever the attempt before it was.
 #[test]
 fn attempts_split_time_into_work_verification_and_rework() {
@@ -507,13 +507,13 @@ fn attempts_split_time_into_work_verification_and_rework() {
         "lead",
         None,
         None,
-        json!({ "tasks": [{ "id": "T1", "member": "m1" }, { "id": "V1", "member": "m2", "verifies": "T1" }] }),
+        json!({ "subtasks": [{ "id": "T1", "member": "m1" }, { "id": "V1", "member": "m2", "verifies": "T1" }] }),
     ));
-    let start = |e: &mut Vec<Event>, seq, ts, task: &str, n, data: Value| {
-        e.push(ev(seq, ts, "attempt.started", "janus", Some(task), Some(n), data));
+    let start = |e: &mut Vec<Event>, seq, ts, subtask: &str, n, data: Value| {
+        e.push(ev(seq, ts, "attempt.started", "janus", Some(subtask), Some(n), data));
     };
-    let done = |e: &mut Vec<Event>, seq, ts, task: &str, n| {
-        e.push(ev(seq, ts, "task.succeeded", "m", Some(task), Some(n), json!({})));
+    let done = |e: &mut Vec<Event>, seq, ts, subtask: &str, n| {
+        e.push(ev(seq, ts, "subtask.succeeded", "m", Some(subtask), Some(n), json!({})));
     };
     start(&mut e, 3, 10_000, "T1", 1, json!({ "session": "a" }));
     done(&mut e, 4, 70_000, "T1", 1);
@@ -534,7 +534,7 @@ fn attempts_split_time_into_work_verification_and_rework() {
     done(&mut e, 11, 150_000, "V1", 2);
     let l = ledger(&e);
     let kinds: Vec<(String, AttemptKind)> =
-        l.attempts.iter().map(|a| (format!("{}#{}", a.task, a.n), a.kind)).collect();
+        l.attempts.iter().map(|a| (format!("{}#{}", a.subtask, a.n), a.kind)).collect();
     assert_eq!(
         kinds,
         [
@@ -568,14 +568,18 @@ fn records_readings_count_each_increment_where_it_is_read() {
     usage(&mut e, 3, 3_000, "m1", Some("T1"), Some(1), records("warm", false, &[("opus", 400)]));
     usage(&mut e, 4, 4_000, "m1", Some("T1"), Some(1), records("warm", false, &[("opus", 400)]));
     usage(&mut e, 5, 5_000, "m1", Some("T1"), Some(1), records("warm", true, &[("opus", 700)]));
-    // The next task continues the same native session: only what came after is its own.
+    // The next subtask continues the same native session: only what came after is its own.
     started(&mut e, 6, 6_000, "m1", "T2", 1, "warm");
     usage(&mut e, 7, 7_000, "m1", Some("T2"), Some(1), records("warm", true, &[("opus", 1000), ("haiku", 50)]));
     let l = ledger(&e);
-    assert_eq!(l.task("T1").unwrap().tokens.total, Some(700));
-    assert_eq!(l.task("T2").unwrap().tokens.total, Some(350));
-    assert_eq!((l.task("T1").unwrap().turns, l.task("T2").unwrap().turns), (1, 1), "a turn is counted as it ends");
-    let bill = l.task_bill("T1", &Names::new(), Lang::Zh);
+    assert_eq!(l.subtask("T1").unwrap().tokens.total, Some(700));
+    assert_eq!(l.subtask("T2").unwrap().tokens.total, Some(350));
+    assert_eq!(
+        (l.subtask("T1").unwrap().turns, l.subtask("T2").unwrap().turns),
+        (1, 1),
+        "a turn is counted as it ends"
+    );
+    let bill = l.subtask_bill("T1", &Names::new(), Lang::Zh);
     let lines: Vec<(&str, Option<i64>, usize)> =
         bill[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
     assert_eq!(lines, [("opus", Some(700), 1)], "two readings of one turn are one turn of the model");
@@ -616,11 +620,11 @@ fn a_session_with_records_counts_no_prompt_response_tokens() {
     e.last_mut().unwrap().to = Some("m2".into());
     usage(&mut e, 7, 6_000, "m2", Some("T2"), Some(1), json!({ "totalTokens": 300 }));
     let l = ledger(&e);
-    let t1 = l.task("T1").unwrap();
+    let t1 = l.subtask("T1").unwrap();
     assert_eq!(t1.tokens.total, Some(1200), "the records alone");
     assert_eq!((t1.context.used, t1.cost.lines[0].amount), (Some(5000), 0.5), "context and cost as before");
     assert_eq!(t1.turns, 1);
-    assert_eq!(l.task("T2").unwrap().tokens.total, Some(300));
+    assert_eq!(l.subtask("T2").unwrap().tokens.total, Some(300));
     assert_eq!(l.run.completeness, Completeness::Complete);
 }
 
@@ -680,18 +684,25 @@ fn the_running_ledger_is_the_ledger_of_the_whole_log() {
 
 /// The sessions of a log read only for `SESSION_KINDS` are the sessions of the whole log, so a
 /// bill over many runs (`bill::period`) reads no more of each: for every shared case, and for a
-/// log where everything else the ledger reads (tasks, attempts' ends, requests, cancels, the
+/// log where everything else the ledger reads (subtasks, attempts' ends, requests, cancels, the
 /// conversation) falls between the session's own events.
 #[test]
 fn sessions_are_made_of_their_kinds_alone() {
     let mut e = vec![];
     created(&mut e);
     let mut seq = 1;
-    let mut push = |e: &mut Vec<Event>, ts: i64, kind: &str, actor: &str, task: Option<&str>, data: Value| {
+    let mut push = |e: &mut Vec<Event>, ts: i64, kind: &str, actor: &str, subtask: Option<&str>, data: Value| {
         seq += 1;
-        e.push(ev(seq, ts, kind, actor, task, task.map(|_| 1), data));
+        e.push(ev(seq, ts, kind, actor, subtask, subtask.map(|_| 1), data));
     };
-    push(&mut e, 1_100, "orchestration.accepted", "lead", None, json!({ "tasks": [{ "id": "T1", "member": "m1" }] }));
+    push(
+        &mut e,
+        1_100,
+        "orchestration.accepted",
+        "lead",
+        None,
+        json!({ "subtasks": [{ "id": "T1", "member": "m1" }] }),
+    );
     push(&mut e, 1_200, "member.status", "lead", None, json!({ "phase": "thinking", "session": "lead-1" }));
     push(&mut e, 1_300, "session.controls", "lead", None, json!({ "model": { "current": "gpt-6" } }));
     push(&mut e, 1_400, "agent.message", "lead", None, json!({ "text": "开始" }));
@@ -732,7 +743,7 @@ fn sessions_are_made_of_their_kinds_alone() {
         Some("T1"),
         json!({ "used": 900, "size": 200000, "cost": { "amount": 0.5, "currency": "USD" } }),
     );
-    push(&mut e, 3_100, "task.skipped_by_decision", "lead", Some("T1"), json!({}));
+    push(&mut e, 3_100, "subtask.skipped_by_decision", "lead", Some("T1"), json!({}));
     push(&mut e, 3_200, "run.cancelled", "user", None, json!({}));
     let cases: Value = serde_json::from_str(include_str!("../../testdata/usage_cases.json")).unwrap();
     let mut logs: Vec<(String, Vec<Event>)> = cases

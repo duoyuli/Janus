@@ -17,58 +17,58 @@ extension RunState {
 /// Builds an event log the way the orchestrator records one.
 private struct Log {
     var events: [Event] = []
-    mutating func add(_ type: String, actor: String = "janus", to: String? = nil, task: String? = nil, attempt: Int? = nil, text: String = "", data: JSON = [:]) {
+    mutating func add(_ type: String, actor: String = "janus", to: String? = nil, subtask: String? = nil, attempt: Int? = nil, text: String = "", data: JSON = [:]) {
         var j: JSON = ["seq": JSON(events.count + 1), "ts": JSON(1_000_000 + events.count * 1000), "type": JSON(type), "actor": JSON(actor), "text": JSON(text), "data": data]
         if let to { j["to"] = JSON(to) }
-        if let task { j["task"] = JSON(task) }
+        if let subtask { j["subtask"] = JSON(subtask) }
         if let attempt { j["attempt"] = JSON(attempt) }
         events.append(Event(j))
     }
 }
 
-/// A task as the view serves it.
-private func servedTask(_ id: String, agent: String = "m1", status: String = "running", _ more: [String: JSON] = [:]) -> JSON {
+/// A subtask as the view serves it.
+private func servedSubtask(_ id: String, agent: String = "m1", status: String = "running", _ more: [String: JSON] = [:]) -> JSON {
     var t: JSON = ["id": JSON(id), "title": JSON(id), "member": JSON(agent), "status": JSON(status), "deps": [], "accept": [], "attempts": [], "checks": []]
     for (k, v) in more { t[k] = v }
     return t
 }
 
-/// The served view reads back as the run page uses it: tasks in board order, each session's turn,
+/// The served view reads back as the run page uses it: subtasks in board order, each session's turn,
 /// the requests by what they belong to, the deliveries, and each conversation's events and composer.
 @Test func theServedViewReadsBack() {
     var log = Log()
     log.add("run.created", actor: "user", data: ["goal": "g"])
-    log.add("agent.message", actor: "m1", task: "T2", data: ["text": "在做"])
+    log.add("agent.message", actor: "m1", subtask: "T2", data: ["text": "在做"])
     let view: JSON = [
         "run": ["status": "delivered", "goal": "g", "kind": "goal", "start": 1_000_000, "merged": true],
-        "tasks": [servedTask("T2", ["session": ["person": true, "idle": true]]), servedTask("T1", status: "succeeded")],
-        "inbox": [["kind": "approval", "key": "a-1", "seq": 9, "task": "T2", "member": "m1", "d": ["command": "rm"]],
+        "subtasks": [servedSubtask("T2", ["session": ["person": true, "idle": true]]), servedSubtask("T1", status: "succeeded")],
+        "inbox": [["kind": "approval", "key": "a-1", "seq": 9, "subtask": "T2", "member": "m1", "d": ["command": "rm"]],
                   ["kind": "session", "key": "", "seq": 10, "member": "lead", "d": [:], "session": "member:lead"]],
         "msgs": [["id": "m9", "text": "顺便", "by": "user", "to": "lead", "seq": 7, "images": [], "delivery": "steer", "deliveredSeq": 8]],
         "deliveries": [["d": ["summary": "完成"], "seq": 11, "n": 1, "since": 0, "accepted": .null]],
         "board": ["open": [["key": "o9approval", "kind": "approval", "seq": 9, "you": true, "title": "「m1」等你拍板", "text": "rm", "sub": "T2 · T2", "label": "等你审批",
-                            "tasks": ["T2"], "members": ["m1"], "actions": [["label": "允许一次", "help": "", "prominent": true, "body": ["type": "approve", "key": "a-1"]]]]]],
-        "review": ["stage": "blocked", "conflict": true, "full": true, "tone": "amber", "mergeWaits": true, "signals": [["source": "lead", "kind": "decision", "text": "要不要发版？", "task": .null]], "requests": [["seq": 5, "text": "再改"]]],
-        "sessions": ["task:T2": ["events": [2], "open": true, "human": true, "idle": true, "converse": false, "chat": false, "composer": "human"]],
+                            "subtasks": ["T2"], "members": ["m1"], "actions": [["label": "允许一次", "help": "", "prominent": true, "body": ["type": "approve", "key": "a-1"]]]]]],
+        "review": ["stage": "blocked", "conflict": true, "full": true, "tone": "amber", "mergeWaits": true, "signals": [["source": "lead", "kind": "decision", "text": "要不要发版？", "subtask": .null]], "requests": [["seq": 5, "text": "再改"]]],
+        "sessions": ["subtask:T2": ["events": [2], "open": true, "human": true, "idle": true, "converse": false, "chat": false, "composer": "human"]],
         "seq": 11,
     ]
     let st = RunState(view, events: log.events)
-    #expect(st.order == ["T2", "T1"] && st.tasks["T2"]?.human == true && st.tasks["T2"]?.idle == true && st.tasks["T1"]?.live == false)
+    #expect(st.order == ["T2", "T1"] && st.subtasks["T2"]?.human == true && st.subtasks["T2"]?.idle == true && st.subtasks["T1"]?.live == false)
     #expect(st.run.status == .delivered && st.run.merged && st.result?.d["summary"] == "完成")
     #expect(st.inbox.map(\.ref) == [.decision("a-1"), .session(.member("lead"))])
     #expect(st.msgs["m9"]?.delivery == .steer)
     #expect(st.board.open.first?.actions.first?.body["key"] == "a-1")
     #expect(st.review?.stage == .blocked(conflict: true) && st.review?.requests.map(\.text) == ["再改"])
-    let s = st.session(.task("T2"))
+    let s = st.session(.subtask("T2"))
     #expect(s.evs.map(\.seq) == [2] && s.composer == .human(idle: true))
     #expect(st.session(.member("nobody")).composer == .ended, "a conversation the server did not serve takes nothing")
 }
 
-/// A task's evidence reads as the server pairs and counts it, its independent verifier apart with
+/// A subtask's evidence reads as the server pairs and counts it, its independent verifier apart with
 /// its own conclusion; a completed negative review is not an approval.
-@Test func aTasksEvidenceAndItsVerifierReadAsServed() throws {
+@Test func aSubtasksEvidenceAndItsVerifierReadAsServed() throws {
     // Each line once, by place; the rows, the verification and the result's checks name them.
-    let st = RunState(["tasks": [servedTask("T2", status: "succeeded", ["checks": [["criterion": "测试通过", "passed": true, "method": "test", "evidence": "ok"]], "risks": ["没有覆盖负数"]])],
+    let st = RunState(["subtasks": [servedSubtask("T2", status: "succeeded", ["checks": [["criterion": "测试通过", "passed": true, "method": "test", "evidence": "ok"]], "risks": ["没有覆盖负数"]])],
                        "checkMethods": [["text": "测试", "tone": "green", "icon": "checkmark.seal", "help": "h"],
                                         ["text": "未核对", "tone": "gray", "icon": "minus.circle", "help": "h"],
                                         ["text": "命令", "tone": "blue", "icon": "terminal", "help": "h"]],
@@ -78,16 +78,16 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
                        "checks": ["4": [0]],
                        "evidence": ["T2": ["criteria": 2, "passed": 1, "counts": "测试 1 条", "reminders": [],
                                            "rows": [["n": 1, "line": 0], ["n": 2, "line": 1]],
-                                           "verifications": [["task": "V1", "status": "succeeded", "verdict": "rejected", "verdictPill": ["text": "判定：需要修改", "tone": "red"], "passed": false, "lines": [2]]]]]],
+                                           "verifications": [["subtask": "V1", "status": "succeeded", "verdict": "rejected", "verdictPill": ["text": "判定：需要修改", "tone": "red"], "passed": false, "lines": [2]]]]]],
                       events: [])
-    #expect(st.tasks["T2"]?.checks.first?["method"].str == "test" && st.tasks["T2"]?.risks == ["没有覆盖负数"])
+    #expect(st.subtasks["T2"]?.checks.first?["method"].str == "test" && st.subtasks["T2"]?.risks == ["没有覆盖负数"])
     let e = try #require(st.evidence["T2"])
     #expect(e.rows.map(\.n) == [1, 2] && e.rows[1].line.mark == .unchecked, "a criterion nothing answered keeps its row")
     #expect(e.rows[0].line.method == CheckView.Method(text: "测试", tone: .green, icon: "checkmark.seal", help: "h") && e.rows[0].line.noEvidence == "没有给出证据")
     let v = try #require(e.verifications.first)
-    #expect(v.task == "V1" && v.verdictPill?.0 == "判定：需要修改" && v.verdictPill?.1 == .red && !v.passed, "completed negative review is not an approval, its verdict shown as the server words it")
+    #expect(v.subtask == "V1" && v.verdictPill?.0 == "判定：需要修改" && v.verdictPill?.1 == .red && !v.passed, "completed negative review is not an approval, its verdict shown as the server words it")
     #expect(v.checks.first?.method.text == "命令" && v.checks.first?.mark == .failed, "a verifier's checks are the lines the server wrote")
-    #expect(st.checks[4] == [e.rows[0].line], "the result's checks and the task's first row are the same line")
+    #expect(st.checks[4] == [e.rows[0].line], "the result's checks and the subtask's first row are the same line")
 }
 
 /// A run's row shows the label the server wrote (whether it is at work is the server's `active`).
@@ -163,7 +163,7 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
 @Test func everyStatusTheServerSendsIsACase() {
     let scheduler = ["pending", "running", "blocked", "succeeded", "failed", "cancelled", "skipped_by_decision"]
     let derived = ["ready", "assigned", "verifying", "verification_failed", "waiting_input", "waiting_approval"]
-    for s in scheduler + derived { #expect(TaskStatus(rawValue: s) != nil, "\(s)") }
+    for s in scheduler + derived { #expect(SubtaskStatus(rawValue: s) != nil, "\(s)") }
     let runs = ["queued", "planning", "running", "delivered", "accepted", "cancelled", "failed", "interrupted"]
     for s in runs { #expect(RunStatus(s) != .unknown, "\(s)") }
     #expect(RunStatus("idle") == .unknown)
@@ -285,6 +285,6 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     // Asked under a view since replaced, or for another session: left alone.
     let next = Drawing(session: lead, open: [2], generation: 2)
     #expect(next.answered(read, want: [1], seq: 40, shown: 40) == .stale)
-    let other = Drawing(session: .task("T1"), open: [], generation: 1)
+    let other = Drawing(session: .subtask("T1"), open: [], generation: 1)
     #expect(other.answered(read, want: [1], seq: 40, shown: 40) == .stale)
 }

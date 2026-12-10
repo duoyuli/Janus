@@ -202,7 +202,7 @@ impl App {
                 said.push((e.seq, Speaker::Person, t));
             }
         }
-        for e in of(EventKind::TaskReopened).into_iter().filter(|e| e.actor == "lead") {
+        for e in of(EventKind::SubtaskReopened).into_iter().filter(|e| e.actor == "lead") {
             let t = e.data.as_ref().map(|d| text(d, "instructions")).filter(|t| !t.is_empty()).unwrap_or(e.text);
             said.push((e.seq, Speaker::Rework, t));
         }
@@ -231,7 +231,7 @@ impl App {
         out
     }
 
-    /// What Janus adds to a consolidation's system layer: its task, and the notes. How each memory
+    /// What Janus adds to a consolidation's system layer: its subtask, and the notes. How each memory
     /// tool is used is in its description.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub(in crate::orchestrator) fn consolidation_collaboration(&self, run: &Run) -> String {

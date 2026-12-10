@@ -2,7 +2,7 @@ import SwiftUI
 
 // The run page: the goal and who is in it at the top; in the middle, the person's conversation
 // with the lead, with the team's updates in their place, and a tab for each collaborator's work
-// log; beside it the tasks and the files, or one task's topic. No phases: what it says comes from
+// log; beside it the subtasks and the files, or one subtask's topic. No phases: what it says comes from
 // what happened (docs/architecture/20261206-macos_run_page.md#run_group).
 
 /// The run's 工作台. (Named `GroupView` after its first design as a team's group chat.)
@@ -28,10 +28,10 @@ struct GroupView: View {
                         SessionTabs(run: run, st: st)
                         Divider()
                     }
-                    if let id = run.focus, st.tasks[id] != nil {
-                        WorkLogBar(run: run, st: st, taskId: id)
+                    if let id = run.focus, st.subtasks[id] != nil {
+                        WorkLogBar(run: run, st: st, subtaskId: id)
                         Divider()
-                        ChatCard(run: run, st: st, title: run.who(st.tasks[id]?.member ?? "").name, info: st.session(.task(id)), target: .task(id), chrome: false)
+                        ChatCard(run: run, st: st, title: run.who(st.subtasks[id]?.member ?? "").name, info: st.session(.subtask(id)), target: .subtask(id), chrome: false)
                     } else {
                         ChatCard(run: run, st: st, title: run.who("lead").name, info: st.session(.member("lead")), target: .member("lead"), chrome: false)
                     }
@@ -239,9 +239,9 @@ struct GroupHeader: View {
 }
 
 /// The run's conversations as tabs over the middle column: the person's with the lead first,
-/// then each task's collaborator in the order the lead put them on the board, each with who it
+/// then each subtask's collaborator in the order the lead put them on the board, each with who it
 /// is and a dot for how it stands. A click shows that conversation, and the side panel follows:
-/// the lead's shows the tasks and files, a task's shows its topic beside its work log.
+/// the lead's shows the subtasks and files, a subtask's shows its topic beside its work log.
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 struct SessionTabs: View {
     let run: RunModel
@@ -250,7 +250,7 @@ struct SessionTabs: View {
     var body: some View {
         let lead = run.who("lead")
         let leadPhase = st.members.first { $0.id == "lead" }?.pill ?? ("", .gray)
-        // The open tab is always in sight, however many tasks there are.
+        // The open tab is always in sight, however many subtasks there are.
         ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
@@ -264,12 +264,12 @@ struct SessionTabs: View {
                 }
                 .id(Self.leadTab)
                 Divider().frame(height: 18).padding(.horizontal, 4)
-                ForEach(st.orderedTasks, id: \.id) { t in
+                ForEach(st.orderedSubtasks, id: \.id) { t in
                     let w = run.who(t.member)
                     let (label, tone) = t.pill
                     tab(selected: run.focus == t.id, help: L.text("\(w.name) 的工作记录 · \(t.id) \(t.title) · \(label)")) {
                         Avatar(initials: w.initials, color: w.color, size: 18, employee: w.employee)
-                        TaskTag(id: t.id)
+                        SubtaskTag(id: t.id)
                         Text(w.name).font(.callout).lineLimit(1)
                         Dot(tone: tone)
                     } action: {
@@ -287,7 +287,7 @@ struct SessionTabs: View {
         .animation(Motion.quick, value: run.focus)
     }
 
-    /// The lead's tab's place in the strip; tasks' tabs go by their ids, which never start with a space.
+    /// The lead's tab's place in the strip; subtasks' tabs go by their ids, which never start with a space.
     private static let leadTab = " lead"
 
     /// One tab, selected the way every list in the app is: on a card with a faint shadow.
@@ -311,14 +311,14 @@ struct SessionTabs: View {
 }
 
 extension RunModel {
-    /// What a session tab does: `task`'s work log in the middle with its topic beside it, or (nil)
-    /// the conversation with the lead with the tasks and files beside it.
-    func showSession(_ task: String?) {
-        focus = task
-        if let task {
-            side = .topic(task)
+    /// What a session tab does: `subtask`'s work log in the middle with its topic beside it, or (nil)
+    /// the conversation with the lead with the subtasks and files beside it.
+    func showSession(_ subtask: String?) {
+        focus = subtask
+        if let subtask {
+            side = .topic(subtask)
         } else if case .topic = side {
-            side = .tasks
+            side = .subtasks
         }
     }
 
@@ -333,28 +333,28 @@ extension RunModel {
 }
 
 /// Over a collaborator's work log: an edge in its color and whose log it is, so it is never taken
-/// for the conversation with the lead, then how the task stands and the way to its page.
+/// for the conversation with the lead, then how the subtask stands and the way to its page.
 struct WorkLogBar: View {
     let run: RunModel
     let st: RunState
-    let taskId: String
+    let subtaskId: String
 
     var body: some View {
-        let t = st.tasks[taskId]
+        let t = st.subtasks[subtaskId]
         let w = run.who(t?.member ?? "")
         HStack(spacing: 10) {
             Avatar(initials: w.initials, color: w.color, size: 18, employee: w.employee)
                 .memberHover(w)
             Text(verbatim: L.text("\(w.name) 的工作记录")).font(.callout.weight(.semibold)).lineLimit(1)
-            TaskTag(id: taskId)
-            Text(t?.title ?? taskId).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            SubtaskTag(id: subtaskId)
+            Text(t?.title ?? subtaskId).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
             if let t {
                 let (label, tone) = t.pill
                 Pill(label, tone)
-                AttemptPill(task: t)
+                AttemptPill(subtask: t)
             }
-            Button(L.text("子任务详情")) { run.show(.task(taskId)) }
+            Button(L.text("子任务详情")) { run.show(.subtask(subtaskId)) }
                 .buttonStyle(.link).font(.caption)
                 .help(L.text("验收证据、执行轨迹、输出和运行环境"))
         }

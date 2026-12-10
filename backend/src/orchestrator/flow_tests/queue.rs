@@ -204,7 +204,10 @@ async fn a_pause_does_not_outlive_the_delivery_after_a_restart() {
     let restarted = served_app(&h.dir, |_| {});
     for (kind, data) in [
         ("run.delivered", json!({ "summary": "交付" })),
-        ("orchestration.accepted", json!({ "tasks": [{ "id": "T9", "title": "追加", "member": "m1", "deps": [] }] })),
+        (
+            "orchestration.accepted",
+            json!({ "subtasks": [{ "id": "T9", "title": "追加", "member": "m1", "deps": [] }] }),
+        ),
     ] {
         let e = json!({ "ts": now_ms(), "type": kind, "actor": "lead", "data": data });
         restarted.db.insert_event(&crate::usage::event_from_json(&run, &e)).unwrap();

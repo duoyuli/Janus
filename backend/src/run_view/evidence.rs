@@ -1,13 +1,13 @@
-//! Acceptance evidence as the person reads it: each task's checks paired with its criteria, the
+//! Acceptance evidence as the person reads it: each subtask's checks paired with its criteria, the
 //! method counts and reminders, who verified it independently; and for the delivery under review,
-//! each task's one-line row (numbers, how strong the evidence is, what needs attention) and the
-//! round's line of numbers. Whether a task passed stays with the scheduler's records; this only
+//! each subtask's one-line row (numbers, how strong the evidence is, what needs attention) and the
+//! round's line of numbers. Whether a subtask passed stays with the scheduler's records; this only
 //! groups what was recorded (`crate::evidence` holds the rules).
 // @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 
 use super::checks::CheckTable;
 use super::words::Words;
-use super::{RunState, TaskShown, TaskView, list, text, texts, truthy};
+use super::{RunState, SubtaskShown, SubtaskView, list, text, texts, truthy};
 use crate::evidence::{Check, Method, MethodCount, Summary, Verdict};
 use crate::lang::{Lang, tr};
 use crate::status::{Pill, Tone};
@@ -25,9 +25,9 @@ pub struct CheckRow {
     pub line: usize,
 }
 
-/// One task's evidence, as its page shows it.
+/// One subtask's evidence, as its page shows it.
 #[derive(Clone, Debug, Serialize)]
-pub struct TaskEvidence {
+pub struct SubtaskEvidence {
     pub criteria: usize,
     pub passed: usize,
     /// 「测试 2 条、命令 1 条、未说明 1 条」, or that nothing was recorded.
@@ -35,15 +35,15 @@ pub struct TaskEvidence {
     /// Weaker evidence the lead should read, which is not a failure by itself.
     pub reminders: Vec<String>,
     pub rows: Vec<CheckRow>,
-    /// The tasks that verify it independently, each with its own conclusion.
+    /// The subtasks that verify it independently, each with its own conclusion.
     pub verifications: Vec<VerificationView>,
 }
 
-/// One independent verification of a task, as the event log has it now.
+/// One independent verification of a subtask, as the event log has it now.
 #[derive(Clone, Debug, Serialize)]
 pub struct VerificationView {
-    pub task: String,
-    pub status: TaskShown,
+    pub subtask: String,
+    pub status: SubtaskShown,
     /// `status` in the reader's words.
     pub label: String,
     /// Its verdict once its review is done: the one it gave, or what its checks come to.
@@ -52,7 +52,7 @@ pub struct VerificationView {
     /// The verdict as the person reads it, in its colour.
     #[serde(rename = "verdictPill", skip_serializing_if = "Option::is_none")]
     pub verdict_pill: Option<Pill>,
-    /// It confirmed the task's conclusion.
+    /// It confirmed the subtask's conclusion.
     pub passed: bool,
     pub summary: String,
     /// Its checks as the person reads them: lines of the view's `CheckTable`.
@@ -61,7 +61,7 @@ pub struct VerificationView {
     pub risks: Vec<String>,
 }
 
-/// How a task's checks were verified, in three bands: run (tests, commands), read (inspection),
+/// How a subtask's checks were verified, in three bands: run (tests, commands), read (inspection),
 /// or only said (reasoning, unverified, no method).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct Strength {
@@ -119,14 +119,14 @@ pub struct StrengthView {
     pub text: String,
 }
 
-/// One task's row in the delivery's acceptance list: what the record says, with its numbers in
+/// One subtask's row in the delivery's acceptance list: what the record says, with its numbers in
 /// words and whether it starts open.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcceptanceRow {
-    pub task: String,
+    pub subtask: String,
     pub title: String,
-    pub status: TaskShown,
+    pub status: SubtaskShown,
     pub criteria: usize,
     pub passed: usize,
     pub counts: String,
@@ -155,7 +155,7 @@ pub struct AcceptanceRow {
 pub struct DeliveryEvidence {
     /// 「子任务 3/3 完成 · 验收标准 12/12 达到 · 运行 5 · 检查 7 · 改了 2 个文件」
     pub facts: String,
-    pub tasks: Vec<AcceptanceRow>,
+    pub subtasks: Vec<AcceptanceRow>,
 }
 
 fn checks_of(v: &[Value]) -> Vec<Check> {
@@ -186,13 +186,13 @@ fn verdict_pill(v: Verdict, l: Lang) -> Pill {
     Pill { text: tr!(l, "判定：{label}", "Verdict: {label}"), tone }
 }
 
-fn verification(v: &TaskView, w: &Words, table: &mut CheckTable) -> VerificationView {
-    // The verdict Janus recorded with the conclusion (`task.succeeded`); the view does not judge.
-    let verdict = v.verdict.filter(|_| v.status == TaskShown::Succeeded);
+fn verification(v: &SubtaskView, w: &Words, table: &mut CheckTable) -> VerificationView {
+    // The verdict Janus recorded with the conclusion (`subtask.succeeded`); the view does not judge.
+    let verdict = v.verdict.filter(|_| v.status == SubtaskShown::Succeeded);
     VerificationView {
-        task: v.id.clone(),
+        subtask: v.id.clone(),
         status: v.status,
-        label: w.task_status(v.status),
+        label: w.subtask_status(v.status),
         verdict,
         verdict_pill: verdict.map(|v| verdict_pill(v, w.lang)),
         passed: verdict == Some(Verdict::Approved),
@@ -203,16 +203,16 @@ fn verification(v: &TaskView, w: &Words, table: &mut CheckTable) -> Verification
     }
 }
 
-/// Each task's evidence, by its id, its lines written into `table`.
-pub(super) fn tasks(st: &RunState, w: &Words, table: &mut CheckTable) -> BTreeMap<String, TaskEvidence> {
+/// Each subtask's evidence, by its id, its lines written into `table`.
+pub(super) fn subtasks(st: &RunState, w: &Words, table: &mut CheckTable) -> BTreeMap<String, SubtaskEvidence> {
     let l = w.lang;
-    st.tasks
+    st.subtasks
         .iter()
         .map(|t| {
             let s = Summary::of_in(&t.accept, &checks_of(&t.checks), l);
             let verifications =
-                st.tasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, w, table)).collect();
-            let e = TaskEvidence {
+                st.subtasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, w, table)).collect();
+            let e = SubtaskEvidence {
                 criteria: s.criteria,
                 passed: s.passed,
                 counts: s.counts(l),
@@ -225,7 +225,7 @@ pub(super) fn tasks(st: &RunState, w: &Words, table: &mut CheckTable) -> BTreeMa
         .collect()
 }
 
-/// The summary a delivery recorded for one task, with its reminders in the reader's language when
+/// The summary a delivery recorded for one subtask, with its reminders in the reader's language when
 /// the checks behind them were recorded too.
 fn recorded_summary(r: &Value, checks: &[Check], w: &Words) -> Summary {
     let recorded = texts(&r["reminders"]);
@@ -251,15 +251,15 @@ fn recorded_summary(r: &Value, checks: &[Check], w: &Words) -> Summary {
     }
 }
 
-/// One task's row, from the acceptance record the delivery wrote, its lines written into `table`.
+/// One subtask's row, from the acceptance record the delivery wrote, its lines written into `table`.
 fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow {
     let l = w.lang;
     let checks = checks_of(list(&r["checks"]));
     let s = recorded_summary(r, &checks, w);
-    let status = TaskShown::read(&text(&r["status"]));
+    let status = SubtaskShown::read(&text(&r["status"]));
     let verifications: Vec<Value> = list(&r["verifications"])
         .iter()
-        .filter(|v| !text(&v["task"]).is_empty())
+        .filter(|v| !text(&v["subtask"]).is_empty())
         .map(|v| {
             let mut v = v.clone();
             let verdict = v["verdict"].as_str().and_then(Verdict::parse);
@@ -274,8 +274,8 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
             }
             // The record keeps the label it was delivered with, in Chinese; a known status is
             // worded again in the reader's language.
-            if let Some(s) = TaskShown::parse(&text(&v["status"])) {
-                v["label"] = w.task_status(s).into();
+            if let Some(s) = SubtaskShown::parse(&text(&v["status"])) {
+                v["label"] = w.subtask_status(s).into();
             }
             v
         })
@@ -283,8 +283,8 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
     let (risks, trace_gaps) = (texts(&r["risks"]), texts(&r["traceGaps"]));
     let unverified = truthy(&r["unverified"]);
     let mut markers = vec![];
-    if status != TaskShown::Succeeded {
-        markers.push(w.task_status(status));
+    if status != SubtaskShown::Succeeded {
+        markers.push(w.subtask_status(status));
     }
     if !risks.is_empty() {
         markers.push(tr!(l, "自述风险 {} 条", "Self-reported risks: {}", risks.len()));
@@ -304,7 +304,7 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
     let counts = s.counts(l);
     let strength = Strength::of(&s);
     AcceptanceRow {
-        task: text(&r["task"]),
+        subtask: text(&r["subtask"]),
         title: text(&r["title"]),
         status,
         criteria: s.criteria,
@@ -327,22 +327,22 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
 pub(super) fn delivery(st: &RunState, w: &Words, table: &mut CheckTable) -> Option<DeliveryEvidence> {
     let l = w.lang;
     let d = &st.result()?.d;
-    let tasks: Vec<AcceptanceRow> = list(&d["acceptance"])
+    let subtasks: Vec<AcceptanceRow> = list(&d["acceptance"])
         .iter()
-        .filter(|r| !text(&r["task"]).is_empty())
+        .filter(|r| !text(&r["subtask"]).is_empty())
         .map(|r| acceptance_row(r, w, table))
         .collect();
     let mut parts = vec![];
-    if tasks.is_empty() {
+    if subtasks.is_empty() {
         parts.push(l.pick("没有子任务，负责人自己完成", "No subtasks, the lead did it itself").to_string());
     } else {
-        let done = tasks.iter().filter(|t| t.status == TaskShown::Succeeded).count();
-        parts.push(tr!(l, "子任务 {done}/{} 完成", "Subtasks done: {done}/{}", tasks.len()));
-        let criteria: usize = tasks.iter().map(|t| t.criteria).sum();
-        let passed: usize = tasks.iter().map(|t| t.passed).sum();
+        let done = subtasks.iter().filter(|t| t.status == SubtaskShown::Succeeded).count();
+        parts.push(tr!(l, "子任务 {done}/{} 完成", "Subtasks done: {done}/{}", subtasks.len()));
+        let criteria: usize = subtasks.iter().map(|t| t.criteria).sum();
+        let passed: usize = subtasks.iter().map(|t| t.passed).sum();
         parts.push(tr!(l, "验收标准 {passed}/{criteria} 达到", "Criteria met: {passed}/{criteria}"));
         let mut all = Strength::default();
-        for t in &tasks {
+        for t in &subtasks {
             all.add(t.strength.bands);
         }
         if all.total() > 0 {
@@ -355,5 +355,5 @@ pub(super) fn delivery(st: &RunState, w: &Words, table: &mut CheckTable) -> Opti
     } else {
         tr!(l, "改了 {changed} 个文件", "Files changed: {changed}")
     });
-    Some(DeliveryEvidence { facts: parts.join(" · "), tasks })
+    Some(DeliveryEvidence { facts: parts.join(" · "), subtasks })
 }

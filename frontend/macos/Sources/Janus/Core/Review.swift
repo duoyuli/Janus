@@ -1,7 +1,7 @@
 import Foundation
 
 // Reviewing a delivery: where the run stands after one (`ReviewStage`), what the latest delivery
-// says (`Delivery`), what in it needs the person (`ReviewSignal`) and how strong each task's
+// says (`Delivery`), what in it needs the person (`ReviewSignal`) and how strong each subtask's
 // evidence is (the run view's `delivery`). The stage and the signals are the server's
 // (docs/architecture/20261206-macos_run_page.md#review).
 
@@ -37,9 +37,9 @@ struct Delivery {
     var mergeNote: String { d["merge"]["note"].str }
     /// The files this round changed.
     var changed: [String] { d["changed"].strings }
-    /// What Janus found: unfinished tasks, independent verifications that did not confirm a task,
-    /// library tools the lead called after delegating; each with the task it is about, if any.
-    var risks: [(task: String?, text: String)] { d["risks"].array.map { ($0["task"].string, $0["text"].str) }.filter { !$0.text.isEmpty } }
+    /// What Janus found: unfinished subtasks, independent verifications that did not confirm a subtask,
+    /// library tools the lead called after delegating; each with the subtask it is about, if any.
+    var risks: [(subtask: String?, text: String)] { d["risks"].array.map { ($0["subtask"].string, $0["text"].str) }.filter { !$0.text.isEmpty } }
     var evidence: [JSON] { d["evidence"].array }
 
     init(_ result: RunResult) { self.result = result }
@@ -120,14 +120,14 @@ struct ReviewSignal: Equatable, Identifiable {
     let text: String
     /// Where to look, or what the lead says about it.
     var detail = ""
-    /// The task it is about, to open.
-    var task: String?
+    /// The subtask it is about, to open.
+    var subtask: String?
     var id: String { "\(source)-\(text)" }
 
     init(_ j: JSON) {
         source = j["source"].str == "lead" ? .lead : .janus
         text = j["text"].str
         detail = j["detail"].str
-        task = j["task"].string
+        subtask = j["subtask"].string
     }
 }

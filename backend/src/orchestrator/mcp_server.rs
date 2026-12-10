@@ -62,7 +62,7 @@ impl App {
 
     /// The live run a request to its MCP servers comes from, when the URL's token is the one Janus
     /// gave the session in `seat`. The token is bound to its seat, so a collaborator cannot make
-    /// itself the lead or another task: only the session Janus started holds the token for it.
+    /// itself the lead or another subtask: only the session Janus started holds the token for it.
     pub(super) fn session_run(&self, run_id: &str, token: &str, seat: &SessionKey) -> Result<Arc<Run>> {
         let run = self.run(run_id).context("这个任务不在运行")?;
         let run_token = run.st.lock().unwrap().mcp_token.clone();
@@ -74,12 +74,12 @@ impl App {
 }
 
 impl Ev {
-    /// The event happens in the session in `seat`: a collaborator's is its task's, the lead's
-    /// belongs to no task.
+    /// The event happens in the session in `seat`: a collaborator's is its subtask's, the lead's
+    /// belongs to no subtask.
     pub(super) fn in_session(self, seat: &SessionKey) -> Ev {
         match seat {
             SessionKey::Lead => self,
-            SessionKey::Task(id) => self.task(id),
+            SessionKey::Subtask(id) => self.subtask(id),
         }
     }
 }

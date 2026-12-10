@@ -1,5 +1,5 @@
 //! Each conversation of a run: which events it shows, whether its session is open, whose turn it
-//! is, and what its composer offers. A task's conversation is its attempts; an agent's is
+//! is, and what its composer offers. A subtask's conversation is its attempts; an agent's is
 //! everything it did in the run; a chat's, a Loop's or a consolidation's one session is a
 //! conversation that any message reopens.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
@@ -28,7 +28,7 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionPrompt,
     EventKind::ContextHandoff,
     EventKind::BoardPosted,
-    EventKind::TaskConflict,
+    EventKind::SubtaskConflict,
     EventKind::AgentMessage,
     EventKind::UserMessage,
     EventKind::MessageRouted,
@@ -65,10 +65,10 @@ const SHOWN: &[EventKind] = &[
 const LEAD_MARKS: &[EventKind] =
     &[EventKind::RunCreated, EventKind::LoopWoke, EventKind::LoopSlept, EventKind::LoopFailed];
 
-/// The key of a task's conversation, `task:<id>`, and of a member's, `member:<id>`: task ids and
-/// agent ids are separate names (a task may be called `lead`).
-pub fn task_key(task: &str) -> String {
-    format!("task:{task}")
+/// The key of a subtask's conversation, `subtask:<id>`, and of a member's, `member:<id>`: subtask ids and
+/// agent ids are separate names (a subtask may be called `lead`).
+pub fn subtask_key(subtask: &str) -> String {
+    format!("subtask:{subtask}")
 }
 
 pub fn member_key(member: &str) -> String {
@@ -80,7 +80,7 @@ pub fn member_key(member: &str) -> String {
 pub(super) struct SessionFold {
     /// Each conversation's events, by key.
     events: BTreeMap<String, Vec<i64>>,
-    /// Each agent's turn over its own events (the same rule as a task's session).
+    /// Each agent's turn over its own events (the same rule as a subtask's session).
     turns: BTreeMap<String, SessionTurn>,
     /// The prompts that carried the person's own message (`followup`): a chat shows the message.
     followups: Vec<i64>,
@@ -105,13 +105,13 @@ impl SessionFold {
         }
         let shown = SHOWN.contains(&kind) || (kind == EventKind::MemberStatus && turn_over(d));
         if shown {
-            if let Some(task) = &e.task {
-                self.events.entry(task_key(task)).or_default().push(e.seq);
+            if let Some(subtask) = &e.subtask {
+                self.events.entry(subtask_key(subtask)).or_default().push(e.seq);
             }
-            // A conflict is recorded on the task whose edit found it; the other task shows it too.
+            // A conflict is recorded on the subtask whose edit found it; the other subtask shows it too.
             let other = text(&d["other"]);
-            if kind == EventKind::TaskConflict && !other.is_empty() && e.task.as_deref() != Some(&other) {
-                self.events.entry(task_key(&other)).or_default().push(e.seq);
+            if kind == EventKind::SubtaskConflict && !other.is_empty() && e.subtask.as_deref() != Some(&other) {
+                self.events.entry(subtask_key(&other)).or_default().push(e.seq);
             }
         }
         let mut members: Vec<&str> = vec![];
@@ -199,7 +199,7 @@ pub struct SessionView {
     pub controls_state: ControlsState,
     pub commands: Vec<Command>,
     pub usage: Option<Usage>,
-    /// A task's latest attempt's Git facts in one line.
+    /// A subtask's latest attempt's Git facts in one line.
     pub git: Option<String>,
     /// What each section's opening event says about its session, by seq.
     pub notes: BTreeMap<i64, SectionNote>,
@@ -275,17 +275,17 @@ impl Facts {
     }
 }
 
-/// Every conversation of the run: each task's, each agent's (the lead's is the run's one session
+/// Every conversation of the run: each subtask's, each agent's (the lead's is the run's one session
 /// in a chat, a Loop or a consolidation). `live`: the run is in the service's memory.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn<'_>) -> BTreeMap<String, SessionView> {
     let status = st.run.status;
     let l = drawn.lang;
-    let mut conflicts: Vec<&Event> = drawn.events.values().filter(|e| e.kind() == EventKind::TaskConflict).collect();
+    let mut conflicts: Vec<&Event> = drawn.events.values().filter(|e| e.kind() == EventKind::SubtaskConflict).collect();
     conflicts.sort_by_key(|e| e.seq);
     let seqs = |key: &str| st.sessions.events.get(key).cloned().unwrap_or_default();
     let mut out = BTreeMap::new();
-    let mut put = |key: String, events: Vec<i64>, f: Facts, task: Option<&str>, member: Option<&str>| {
+    let mut put = |key: String, events: Vec<i64>, f: Facts, subtask: Option<&str>, member: Option<&str>| {
         let composer = f.composer(live, replaying);
         // A stopped chat has no session to come back to.
         let chat = f.chat && st.run.kind == RunKind::Chat && status != Some(RunStatus::Cancelled);
@@ -299,7 +299,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             turns::Options { detail: drawn.detail, busy, replaying, cwd: &st.run.cwd, lang: l, counts: drawn.counts };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
-        let retract = if mode.enabled { aside::retractable(st, task, member).map(Retract::of) } else { None };
+        let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
         let rows = turns::rows(&shown, &options);
         out.insert(
             key,
@@ -316,10 +316,10 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 controls_state,
                 commands: aside::commands(&evs),
                 usage: aside::usage(&evs, l),
-                git: task.and_then(|t| aside::task_git(&evs, t, l)),
+                git: subtask.and_then(|t| aside::subtask_git(&evs, t, l)),
                 notes,
                 mode,
-                pending: aside::pending(st, task, member, l),
+                pending: aside::pending(st, subtask, member, l),
                 requests: aside::requests(&evs, st, &rows),
                 retract,
                 rows,
@@ -327,9 +327,9 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             },
         );
     };
-    for t in &st.tasks {
-        let key = task_key(&t.id);
-        put(key.clone(), seqs(&key), task_facts(st, t), Some(&t.id), None);
+    for t in &st.subtasks {
+        let key = subtask_key(&t.id);
+        put(key.clone(), seqs(&key), subtask_facts(st, t), Some(&t.id), None);
     }
     for a in members(st) {
         let key = member_key(a);
@@ -352,8 +352,8 @@ fn members(st: &RunState) -> Vec<&str> {
     members
 }
 
-/// A task's session: open while an attempt runs.
-fn task_facts(st: &RunState, t: &super::TaskView) -> Facts {
+/// A subtask's session: open while an attempt runs.
+fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
     let turn = t.session;
     Facts {
         open: turn.is_some(),
@@ -367,7 +367,7 @@ fn task_facts(st: &RunState, t: &super::TaskView) -> Facts {
 }
 
 /// Agent `a`'s session: a chat's (a Loop's, a consolidation's) one session, or an agent's in a
-/// goal, open while one of its tasks runs (the lead's while the run works).
+/// goal, open while one of its subtasks runs (the lead's while the run works).
 fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
     let working = matches!(status, Some(RunStatus::Planning | RunStatus::Running));
@@ -387,7 +387,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     } else {
         let done = st.run.is_done();
         Facts {
-            open: st.tasks.iter().any(|t| t.member == a && t.session.is_some()) || (a == "lead" && working),
+            open: st.subtasks.iter().any(|t| t.member == a && t.session.is_some()) || (a == "lead" && working),
             human: turn.person,
             idle: turn.idle,
             resume: matches!(status, Some(RunStatus::Interrupted | RunStatus::Failed)),
@@ -398,40 +398,40 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     }
 }
 
-/// Whose conversation a key is: the member it talks to (a task's, the one it is assigned to), and
-/// the task, when it is a task's.
+/// Whose conversation a key is: the member it talks to (a subtask's, the one it is assigned to), and
+/// the subtask, when it is a subtask's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Whose {
     pub member: String,
-    pub task: Option<String>,
+    pub subtask: Option<String>,
 }
 
 impl Whose {
-    /// Whether `e` happened in this conversation's own session: the task's, or the agent's own
-    /// outside any task.
+    /// Whether `e` happened in this conversation's own session: the subtask's, or the agent's own
+    /// outside any subtask.
     pub fn holds(&self, e: &Event) -> bool {
-        match &self.task {
-            Some(task) => e.task.as_deref() == Some(task),
-            None => e.task.is_none() && e.actor == self.member,
+        match &self.subtask {
+            Some(subtask) => e.subtask.as_deref() == Some(subtask),
+            None => e.subtask.is_none() && e.actor == self.member,
         }
     }
 }
 
 /// Whose conversation `key` is; none for a conversation the run does not have.
 pub(super) fn whose(st: &RunState, key: &str) -> Option<Whose> {
-    if let Some(t) = st.tasks.iter().find(|t| task_key(&t.id) == key) {
-        return Some(Whose { member: t.member.clone(), task: Some(t.id.clone()) });
+    if let Some(t) = st.subtasks.iter().find(|t| subtask_key(&t.id) == key) {
+        return Some(Whose { member: t.member.clone(), subtask: Some(t.id.clone()) });
     }
     let a = members(st).into_iter().find(|a| member_key(a) == key)?;
-    Some(Whose { member: a.to_string(), task: None })
+    Some(Whose { member: a.to_string(), subtask: None })
 }
 
 /// Whose conversation `key` is (`whose`), and whether that session is open now (`live`: the run
 /// is in the service's memory).
 pub(super) fn talks_to(st: &RunState, key: &str, live: bool) -> Option<(Whose, bool)> {
     let w = whose(st, key)?;
-    let open = match &w.task {
-        Some(task) => st.tasks.iter().find(|t| &t.id == task).is_some_and(|t| task_facts(st, t).open),
+    let open = match &w.subtask {
+        Some(subtask) => st.subtasks.iter().find(|t| &t.id == subtask).is_some_and(|t| subtask_facts(st, t).open),
         None => member_facts(st, &w.member, live).open,
     };
     Some((w, live && open))

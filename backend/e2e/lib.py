@@ -407,7 +407,7 @@ class Fake:
         return out
 
     def board(self, run, who, timeout=60):
-        """The newest board endpoint of `who` (`lead` or a task id) in `run`."""
+        """The newest board endpoint of `who` (`lead` or a subtask id) in `run`."""
         url = wait(lambda: next((u for u in reversed(self.urls(run)) if u.endswith("/" + who)), None),
                    f"{who} 的看板地址", timeout)
         return Mcp(url)
@@ -465,9 +465,9 @@ def real_node():
     return subprocess.run([node, "-p", "process.execPath"], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def task(id_, assignee, **extra):
-    """An orchestration entry with one acceptance criterion (like flow_tests' `task`)."""
-    t = {"id": id_, "title": id_, "instructions": f"{id_} 的说明", "assignee": assignee, "accept": [f"{id_} 的结果写清楚"]}
+def subtask(id_, member, **extra):
+    """An orchestration entry with one acceptance criterion (like flow_tests' `subtask`)."""
+    t = {"id": id_, "title": id_, "instructions": f"{id_} 的说明", "member": member, "accept": [f"{id_} 的结果写清楚"]}
     t.update(extra)
     return t
 
@@ -547,7 +547,7 @@ class Team:
         self.employees, self.lead_agent, self.member_agent = employees, lead_agent, member_agent
 
     def member(self, m):
-        """The member id (and orchestration assignee) of collaborator `m`."""
+        """The member id (and orchestration member) of collaborator `m`."""
         return self.employees[m]
 
     def run(self, goal, **extra):
@@ -579,7 +579,7 @@ class RunH:
         return [e for e in self.events() if e["type"] == kind and all(_match(e, k, v) for k, v in match.items())]
 
     def wait_event(self, kind, timeout=60, **match):
-        """The first `kind` event whose fields (`task`, `to`, `actor`, or `data__<key>`) match."""
+        """The first `kind` event whose fields (`subtask`, `to`, `actor`, or `data__<key>`) match."""
         return wait(lambda: self.has(kind, **match), f"{self.id} 的 {kind} {match or ''}", timeout)[0]
 
     def wait_status(self, status, timeout=60):
@@ -596,8 +596,8 @@ class RunH:
         self.fake.wait_call("goal ", timeout)
         return self.fake.board(self.id, "lead", timeout)
 
-    def orchestrate(self, *tasks):
-        text, err = self.lead().call("orchestrate", {"tasks": list(tasks)})
+    def orchestrate(self, *subtasks):
+        text, err = self.lead().call("orchestrate", {"subtasks": list(subtasks)})
         if err:
             raise Failure(f"编排被拒绝：{text}")
         return text

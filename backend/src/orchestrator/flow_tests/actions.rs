@@ -12,8 +12,8 @@ use crate::orchestrator::actions::Settled;
 #[tokio::test(flavor = "multi_thread")]
 async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
     let h = harness("actions-once", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
 
     let body = json!({ "type": "message", "member": "lead", "text": "只说一次", "commandId": "c-1" });
     let spawn = |body: Value| {
@@ -63,7 +63,7 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
 #[tokio::test(flavor = "multi_thread")]
 async fn answering_again_says_the_request_was_settled() {
     let h = harness("actions-settled", &[("lead", false), ("m1", false)], json!({ "T1": ["permission"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
     let d = asked.data.as_ref().unwrap();
@@ -74,9 +74,9 @@ async fn answering_again_says_the_request_was_settled() {
     assert!(d["policy"].is_null() && d["impact"].is_null());
     let key = d["key"].as_str().unwrap().to_string();
     let approve =
-        |option: &str| json!({ "type": "approve", "key": key, "task": "T1", "allow": true, "option": option });
+        |option: &str| json!({ "type": "approve", "key": key, "subtask": "T1", "allow": true, "option": option });
     assert!(matches!(h.app.request_action(&run, &req(approve("a1"))).await, Ok(ActionReply::Done)));
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     // The second answer, a different one from another place: settled, and nothing more is recorded.
     let again = h.app.request_action(&run, &req(approve("a2"))).await;
     assert!(matches!(again, Ok(ActionReply::Settled(Settled::Answered))));
@@ -131,8 +131,8 @@ async fn runs_created_together_get_distinct_ids() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_that_is_not_live_comes_back_once() {
     let h = harness("actions-revive", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
@@ -178,8 +178,8 @@ async fn a_run_that_is_not_live_comes_back_once() {
 async fn status_changes_reach_the_global_stream() {
     let h = harness("actions-changes", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
     let mut rx = h.app.changes.subscribe();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     act(&h, &run, json!({ "type": "accept" }));
@@ -198,8 +198,8 @@ async fn status_changes_reach_the_global_stream() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_run_lets_its_agent_go() {
     let h = harness("actions-agent", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     let refused = h.app.delete_agent("fake").unwrap_err();
     assert!(format!("{refused:#}").contains("正在运行"), "{refused:#}");
     act(&h, &run, json!({ "type": "cancel" }));
@@ -218,8 +218,8 @@ async fn a_stopped_run_lets_its_agent_go() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_decided_before_a_cancel_does_not_undo_it() {
     let h = harness("actions-cancel-race", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     act(&h, &run, json!({ "type": "cancel" }));
     let r = h.app.run(&run).unwrap();
     for late in [RunStatus::Running, RunStatus::Delivered, RunStatus::Failed] {
@@ -235,8 +235,8 @@ async fn a_move_decided_before_a_cancel_does_not_undo_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
     let h = harness("actions-cancel-after", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = h.app.run(&run).unwrap();
     h.app.set_status(&r, RunStatus::Failed);
     let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
@@ -248,7 +248,7 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
 }
 
 /// When the orchestration cannot be written to the event log, the lead is told it did not take
-/// effect and nothing starts; the same orchestration sent again runs each task once (FL-08).
+/// effect and nothing starts; the same orchestration sent again runs each subtask once (FL-08).
 #[tokio::test(flavor = "multi_thread")]
 async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let h = harness("actions-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
@@ -260,21 +260,21 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
              BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
         )
         .unwrap();
-    let tasks = json!([task("T1", "m1", json!({}))]);
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": tasks.clone() })).await;
+    let subtasks = json!([subtask("T1", "m1", json!({}))]);
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks.clone() })).await;
     assert!(err && text.contains("没有生效"), "{text}");
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(!task_event(&events(&h.app, &run), "attempt.started", "T1"), "nothing started");
+    assert!(!subtask_event(&events(&h.app, &run), "attempt.started", "T1"), "nothing started");
 
     h.app.db.exec_for_test("DROP TRIGGER fail_orchestration;").unwrap();
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": tasks })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let started = events(&h.app, &run)
         .iter()
-        .filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1"))
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
         .count();
-    assert_eq!(started, 1, "the task runs once");
+    assert_eq!(started, 1, "the subtask runs once");
     let r = h.app.run(&run).unwrap();
     h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -285,8 +285,8 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_goal_typed_to_the_lead_stops_its_turn() {
     let h = harness("actions-goal-typed", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "/goal 只加除法" }));
     wait_until(&h.app, &run, "the new goal went in", |e| {
         e.iter().any(|x| x.kind.as_str() == "message.delivered" && x.text.contains("新目标"))
@@ -305,8 +305,8 @@ async fn a_goal_typed_to_the_lead_stops_its_turn() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     let h = harness("actions-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
 
     let goal = json!({ "type": "goal", "text": "只加除法，\n先不做乘方" });
     assert!(matches!(h.app.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));

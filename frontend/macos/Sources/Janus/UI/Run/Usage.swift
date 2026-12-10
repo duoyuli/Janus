@@ -6,14 +6,14 @@ import SwiftUI
 
 /// The run's usage ledger, opened from the run card's summary line (W1 F3). It is the expanded
 /// body only: the summary line already names the totals and their completeness, so the body does
-/// not repeat the card title, the completeness capsule or the reminders. Its rows and the task and
+/// not repeat the card title, the completeness capsule or the reminders. Its rows and the subtask and
 /// member detail are the server's words (`UsageWords`). A missing number is written in words and
 /// never as 0.
 // @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
 struct UsageSection: View {
     let run: RunModel
     let st: RunState
-    /// The second-level task and member list, closed until asked for.
+    /// The second-level subtask and member list, closed until asked for.
     @Local private var detail = false
 
     var body: some View {
@@ -40,14 +40,14 @@ struct UsageSection: View {
 
     @ViewBuilder private func details(_ u: UsageWords) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            if u.tasks.isEmpty && u.members.isEmpty {
+            if u.subtasks.isEmpty && u.members.isEmpty {
                 Text(L.text("还没有子任务和会话。")).font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(u.tasks, id: \.id) { scope in
-                Button { run.show(.task(scope.id)) } label: {
+            ForEach(u.subtasks, id: \.id) { scope in
+                Button { run.show(.subtask(scope.id)) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        TaskTag(id: scope.id)
-                        Text(st.tasks[scope.id]?.title ?? "").font(.callout).lineLimit(1)
+                        SubtaskTag(id: scope.id)
+                        Text(st.subtasks[scope.id]?.title ?? "").font(.callout).lineLimit(1)
                         Spacer(minLength: 8)
                         Text(verbatim: scope.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -57,7 +57,7 @@ struct UsageSection: View {
                 .buttonStyle(.plain)
                 .help(scope.help)
             }
-            if !u.tasks.isEmpty && !u.members.isEmpty { Divider() }
+            if !u.subtasks.isEmpty && !u.members.isEmpty { Divider() }
             ForEach(u.members, id: \.id) { member in
                 Button { run.page = .member(member.id) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {

@@ -78,12 +78,12 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     assert_eq!(stage(&held, true), Some(ReviewStage::LeadWorking));
     // The lead hands out subtasks: the team works, the run is running again.
     let mut team = first.clone();
-    team.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    team.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T2", "title": "改", "member": "m1", "deps": [], "accept": ["好"] },
     ]})));
     assert_eq!(stage(&team, true), Some(ReviewStage::TeamWorking));
-    team.add(ev("attempt.started").task("T2"));
-    team.add(ev("approval.requested").actor("m1").task("T2").data(json!({ "key": "a-1", "command": "rm" })));
+    team.add(ev("attempt.started").subtask("T2"));
+    team.add(ev("approval.requested").actor("m1").subtask("T2").data(json!({ "key": "a-1", "command": "rm" })));
     assert_eq!(stage(&team, true), Some(ReviewStage::Asking));
     // The merge: the lead resolves a conflict; then it is the person's call.
     let merge = |state: &str| {
@@ -105,7 +105,7 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     );
     delivered(&mut left, json!({ "headline": "做完了", "decisions": ["发布吗？"] }));
     assert_eq!(stage(&left, true), Some(ReviewStage::Awaiting));
-    left.add(ev("question.escalated").to("user").task("T1").data(json!({ "key": "q-1", "question": "用哪个？" })));
+    left.add(ev("question.escalated").to("user").subtask("T1").data(json!({ "key": "q-1", "question": "用哪个？" })));
     assert_eq!(stage(&left, true), Some(ReviewStage::Asking));
     // Stopped after its delivery.
     let mut stopped = start();
@@ -123,7 +123,7 @@ fn a_chat_has_no_review() {
 }
 
 /// The lead's questions come first, then what Janus found; the executors' own risks stay with
-/// their tasks.
+/// their subtasks.
 #[test]
 fn what_needs_looking_at_is_the_leads_questions_then_januss_findings() {
     let mut log = start();
@@ -131,28 +131,32 @@ fn what_needs_looking_at_is_the_leads_questions_then_januss_findings() {
         &mut log,
         json!({
             "decisions": ["被忽略的文件要带回吗？"],
-            "risks": [{ "task": "T3", "text": "T3：失败，没有交付结果" }],
+            "risks": [{ "subtask": "T3", "text": "T3：失败，没有交付结果" }],
             "leadEdits": ["a.rs", "b.rs"],
             "acceptance": [
-                { "task": "T1", "title": "改", "status": "succeeded", "criteria": 2, "passed": 1,
+                { "subtask": "T1", "title": "改", "status": "succeeded", "criteria": 2, "passed": 1,
                   "checks": [{ "criterion": "一", "passed": true }, { "criterion": "二", "passed": false }], "risks": ["没跑全量"] },
-                { "task": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true,
+                { "subtask": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true,
                   "traceGaps": ["改了 c.rs"], "risks": ["推断"] },
-                { "task": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true },
+                { "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true },
             ],
         }),
     );
     let s = log.view().review.unwrap().signals;
     assert!(s[0].source == "lead" && s[0].kind == SignalKind::Decision && s[0].text == "被忽略的文件要带回吗？");
     assert!(
-        s.iter().any(|x| x.source == "janus" && x.text == "T3：失败，没有交付结果" && x.task.as_deref() == Some("T3"))
+        s.iter()
+            .any(|x| x.source == "janus" && x.text == "T3：失败，没有交付结果" && x.subtask.as_deref() == Some("T3"))
     );
     assert!(
-        s.iter().any(|x| x.text == "T1 有 1 条验收标准没通过" && x.task.as_deref() == Some("T1")),
+        s.iter().any(|x| x.text == "T1 有 1 条验收标准没通过" && x.subtask.as_deref() == Some("T1")),
         "a criterion that did not pass"
     );
     assert!(s.iter().any(|x| x.text.contains("T2") && x.detail == "改了 c.rs"), "the trace gap");
-    assert!(s.iter().any(|x| x.text.starts_with("T2、T4")), "tasks without an independent verification, in one line");
+    assert!(
+        s.iter().any(|x| x.text.starts_with("T2、T4")),
+        "subtasks without an independent verification, in one line"
+    );
     assert!(s.iter().any(|x| x.detail == "a.rs、b.rs"), "the lead's own edits");
     assert!(
         !s.iter().any(|x| x.text.contains("没跑全量") || x.text.contains("推断")),

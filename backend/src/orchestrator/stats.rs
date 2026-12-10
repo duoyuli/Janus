@@ -1,10 +1,10 @@
-//! How each employee's tasks went in recent runs, for choosing its agent and model or rewriting its
+//! How each employee's subtasks went in recent runs, for choosing its agent and model or rewriting its
 //! instructions.
 
 use super::*;
 
 impl App {
-    /// How each employee's tasks went in recent runs (the ones `runs()` lists): how many finished,
+    /// How each employee's subtasks went in recent runs (the ones `runs()` lists): how many finished,
     /// passed on their first attempt, failed verification, and how long a success took. The
     /// numbers behind choosing an employee's agent and model, or rewriting its instructions.
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_stats
@@ -21,7 +21,7 @@ impl App {
                 .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["employee_id"].as_str()?.to_string())))
                 .collect();
             let events = self.db.events_of_kinds(run_id, OUTCOME_EVENTS)?;
-            for stat in task_outcomes(&events).into_values() {
+            for stat in subtask_outcomes(&events).into_values() {
                 let Some(employee) = stat.member.as_ref().and_then(|a| employee_of.get(a)) else { continue };
                 let s = out.entry(employee.clone()).or_default();
                 match stat.outcome {
@@ -47,7 +47,7 @@ impl App {
             .map(|(k, s)| {
                 let done = s.succeeded + s.failed;
                 (k, json!({
-                    "tasks": done, "succeeded": s.succeeded, "failed": s.failed, "firstPass": s.first_pass,
+                    "subtasks": done, "succeeded": s.succeeded, "failed": s.failed, "firstPass": s.first_pass,
                     "verificationFailed": s.verification_failed,
                     "avgMinutes": if s.succeeded > 0 { (s.success_ms as f64 / s.succeeded as f64 / 60000.0 * 10.0).round() / 10.0 } else { 0.0 },
                 }))
@@ -66,9 +66,9 @@ pub(super) struct EmployeeStat {
     success_ms: i64,
 }
 
-/// How one task went, read from a run's events.
+/// How one subtask went, read from a run's events.
 #[derive(Default)]
-pub(super) struct TaskOutcome {
+pub(super) struct SubtaskOutcome {
     member: Option<String>,
     attempts: i64,
     verification_failures: i64,
@@ -78,23 +78,23 @@ pub(super) struct TaskOutcome {
     outcome: Option<bool>,
 }
 
-/// The events `task_outcomes` reads: a run's conversations are most of its log and none of these.
+/// The events `subtask_outcomes` reads: a run's conversations are most of its log and none of these.
 const OUTCOME_EVENTS: &[EventKind] = &[
-    EventKind::TaskAssigned,
+    EventKind::SubtaskAssigned,
     EventKind::AttemptStarted,
     EventKind::VerificationFailed,
-    EventKind::TaskSucceeded,
-    EventKind::TaskFailed,
-    EventKind::TaskReopened,
+    EventKind::SubtaskSucceeded,
+    EventKind::SubtaskFailed,
+    EventKind::SubtaskReopened,
 ];
 
-pub(super) fn task_outcomes(events: &[Event]) -> HashMap<String, TaskOutcome> {
-    let mut out: HashMap<String, TaskOutcome> = HashMap::new();
+pub(super) fn subtask_outcomes(events: &[Event]) -> HashMap<String, SubtaskOutcome> {
+    let mut out: HashMap<String, SubtaskOutcome> = HashMap::new();
     for e in events {
-        let Some(task) = e.task.as_deref() else { continue };
-        let t = out.entry(task.to_string()).or_default();
+        let Some(subtask) = e.subtask.as_deref() else { continue };
+        let t = out.entry(subtask.to_string()).or_default();
         match e.kind() {
-            EventKind::TaskAssigned => t.member = e.to.clone().or(t.member.take()),
+            EventKind::SubtaskAssigned => t.member = e.to.clone().or(t.member.take()),
             EventKind::AttemptStarted => {
                 t.attempts += 1;
                 t.started.get_or_insert(e.ts);
@@ -103,13 +103,13 @@ pub(super) fn task_outcomes(events: &[Event]) -> HashMap<String, TaskOutcome> {
                 }
             }
             EventKind::VerificationFailed => t.verification_failures += 1,
-            EventKind::TaskSucceeded => {
+            EventKind::SubtaskSucceeded => {
                 t.outcome = Some(true);
                 t.ended = Some(e.ts);
             }
-            EventKind::TaskFailed => t.outcome = Some(false),
-            // A retry starts the count again: what matters is how the task finally went.
-            EventKind::TaskReopened => t.outcome = None,
+            EventKind::SubtaskFailed => t.outcome = Some(false),
+            // A retry starts the count again: what matters is how the subtask finally went.
+            EventKind::SubtaskReopened => t.outcome = None,
             _ => {}
         }
     }

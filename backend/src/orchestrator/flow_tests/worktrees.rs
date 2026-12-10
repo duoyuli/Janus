@@ -30,14 +30,14 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     sh(&h.repo, &["commit", "-q", "-m", "ignore"]);
     std::fs::write(h.repo.join(".env"), "KEY=1\n").unwrap();
 
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    let other = start(&h, json!([task("T9", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    let other = start(&h, json!([subtask("T9", "m1", json!({}))])).await;
     let (cwd, other_cwd) = (cwd_of(&h, &run), cwd_of(&h, &other));
     assert_ne!(cwd, other_cwd, "each run has its own worktree");
     assert_eq!(std::fs::read_to_string(cwd.join(".env")).unwrap(), "KEY=1\n", ".worktreeinclude brought it");
     let created = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.created").unwrap().data.unwrap();
     assert_eq!(created["worktree"]["included"], json!([".env"]));
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     assert!(cwd.join("notes.md").exists() && !other_cwd.join("notes.md").exists() && !h.repo.join("notes.md").exists());
 
     finish_lead(&h);
@@ -100,8 +100,8 @@ async fn delivered(h: &Harness, run: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     let h = harness("worktree-dirty", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     std::fs::write(h.repo.join("notes.md"), "mine\n").unwrap();
     finish_lead(&h);
     wait_until(&h.app, &run, "delivered twice", |evs| {
@@ -159,7 +159,7 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
 async fn the_person_chooses_where_the_result_goes() {
     let h = harness("worktree-target", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     let start_at = git_out(&h.repo, &["rev-parse", "HEAD"]).trim().to_string();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let choose = |branch: &str| req(json!({ "type": "mergeTarget", "branch": branch }));
     assert!(h.app.request_action(&run, &choose("elsewhere")).await.is_err(), "only its own two places");
     let own = format!("janus/{run}");
@@ -179,7 +179,7 @@ async fn the_person_chooses_where_the_result_goes() {
         "{told:?}"
     );
 
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_until(&h.app, &run, "merged", |e| has(e, "run.merged")).await;
     let merged = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.merged").unwrap().data.unwrap();
@@ -191,12 +191,12 @@ async fn the_person_chooses_where_the_result_goes() {
 }
 
 /// The whole run's diff (`run_diff`) comes with the delivery and keeps up with the lead's own
-/// edits, which no task's diff has; an edit after the delivery is delivered and merged again.
+/// edits, which no subtask's diff has; an edit after the delivery is delivered and merged again.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
     let h = harness("worktree-diff", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     delivered(&h, &run).await;
@@ -210,7 +210,7 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
         .iter()
         .find(|e| e.kind.as_str() == "output.created" && e.data.as_ref().unwrap()["kind"] == "run_diff")
         .unwrap();
-    assert!(created.task.is_none(), "the whole run's, not a task's");
+    assert!(created.subtask.is_none(), "the whole run's, not a subtask's");
 
     // The lead edits a file itself after delivery: the run's diff has it, and it is delivered
     // and merged again.
@@ -241,8 +241,8 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_conflict_at_delivery_goes_to_the_lead() {
     let h = harness("worktree-conflict", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     // Meanwhile the person committed their own notes.md: replaying the run's commit conflicts.
     std::fs::write(h.repo.join("notes.md"), "mine\n").unwrap();
     sh(&h.repo, &["add", "notes.md"]);
@@ -300,8 +300,8 @@ async fn a_conflict_at_delivery_goes_to_the_lead() {
 #[tokio::test(flavor = "multi_thread")]
 async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     let h = harness("worktree-delete", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     // Only a finished run can go.
@@ -344,11 +344,11 @@ async fn the_person_is_reminded_before_a_run_starts_and_can_bring_their_changes(
     assert_eq!(created.data.unwrap()["worktree"]["carried"], json!(["README.md", "draft.md"]));
     assert_eq!(std::fs::read_to_string(h.repo.join("README.md")).unwrap(), "edited\n", "theirs stays");
     assert_eq!(git_out(&h.repo, &["status", "--porcelain"]).lines().count(), 2, "still not committed");
-    let plain = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let plain = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     assert!(!cwd_of(&h, &plain).join("draft.md").exists(), "without asking, from the last commit only");
 
     std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     assert_eq!(cwd_of(&h, &run), h.repo.canonicalize().unwrap(), "outside git a run works in place");
     let outside = h.app.preflight("ws").await.unwrap();
     assert!(outside.warnings.len() == 1 && outside.warnings[0].contains("正在运行的任务"), "{:?}", outside.warnings);
@@ -400,12 +400,12 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     ws.path = sub.canonicalize().unwrap().to_string_lossy().into();
     h.app.db.put(&ws, now_ms()).unwrap();
 
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let cwd = cwd_of(&h, &run);
     assert!(cwd.ends_with("apps/client"), "{}", cwd.display());
     assert!(cwd.join("local.md").exists(), "the folder's own file is where its path says");
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
-    assert!(cwd.join("notes.md").exists(), "the task writes in the folder");
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    assert!(cwd.join("notes.md").exists(), "the subtask writes in the folder");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     delivered(&h, &run).await;
@@ -421,10 +421,10 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
 /// read-only (the lead's call, not Janus's): its change lands there, not in the person's
 /// checkout until the delivery, and is kept as a diff.
 #[tokio::test(flavor = "multi_thread")]
-async fn tasks_work_in_the_runs_own_worktree() {
+async fn subtasks_work_in_the_runs_own_worktree() {
     let h = harness("inplace", &[("lead", false), ("m1", false)], json!({ "T1": ["write:notes.md"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     let cwd =
         PathBuf::from(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["cwd"].as_str().unwrap());
     assert_ne!(cwd, h.repo.canonicalize().unwrap());
@@ -485,8 +485,8 @@ async fn lead_idle(h: &Harness, run: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn work_after_acceptance_committed_or_cut_off_is_delivered_again() {
     let h = harness("worktree-after", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     delivered(&h, &run).await;

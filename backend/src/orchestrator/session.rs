@@ -52,7 +52,7 @@ impl App {
         who: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
         let asker = match owner.session {
-            SessionKey::Task(_) => Asker::Collaborator,
+            SessionKey::Subtask(_) => Asker::Collaborator,
             SessionKey::Lead => run.asker,
         };
         let seat = self.take_seat(run, owner, member, asker).await?;
@@ -244,7 +244,7 @@ impl App {
 }
 
 /// The control values a session of this member opens with: exactly what its employee chose. Read
-/// tasks get no override; they run in a disposable snapshot whatever the mode.
+/// subtasks get no override; they run in a disposable snapshot whatever the mode.
 pub(super) fn session_values(m: &Member) -> Value {
     match &m.session {
         Value::Object(o) => Value::Object(o.clone()),

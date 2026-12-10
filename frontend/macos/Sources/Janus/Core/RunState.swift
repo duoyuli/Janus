@@ -1,7 +1,7 @@
 import Foundation
 
 // A run as the server works it out from its event log (`GET /api/runs/{id}/view`,
-// `backend/src/run_view.rs`): its tasks, agents, requests, messages, deliveries, the shared board
+// `backend/src/run_view.rs`): its subtasks, agents, requests, messages, deliveries, the shared board
 // and where its delivery's review stands, with the board's words already written in the app's
 // language. The app decodes it and computes none of it
 // (docs/decisions/20261126-backend_owns_derived_state.md).
@@ -12,7 +12,7 @@ struct Event: Identifiable, Hashable {
     let type: EventKind
     let actor: String
     let to: String?
-    let task: String?
+    let subtask: String?
     let attempt: Int?
     let text: String
     let data: JSON
@@ -26,7 +26,7 @@ struct Event: Identifiable, Hashable {
         type = EventKind(wire: j["type"].str)
         actor = j["actor"].str
         to = j["to"].string
-        task = j["task"].string
+        subtask = j["subtask"].string
         attempt = j["attempt"].int
         text = j["text"].str
         data = j["data"]
@@ -63,8 +63,8 @@ struct Attempt {
 struct Output: Hashable {
     let name, kind, path, desc, hash: String
     let bytes: Int?
-    /// The task it belongs to; empty for the whole run's diff (`run_diff`).
-    let task: String
+    /// The subtask it belongs to; empty for the whole run's diff (`run_diff`).
+    let subtask: String
     let attempt: Int
     let seq: Int
     let by: String
@@ -72,13 +72,13 @@ struct Output: Hashable {
     init(_ j: JSON) {
         name = j["name"].str; kind = j["kind"].str; path = j["path"].str; desc = j["desc"].str; hash = j["hash"].str
         bytes = j["bytes"].int
-        task = j["task"].str
+        subtask = j["subtask"].str
         attempt = j["attempt"].int ?? 0
         seq = j["seq"].int ?? 0
         by = j["by"].str
     }
 
-    /// A diff to review: a task's (`git_diff`) or the whole run's against where it started (`run_diff`).
+    /// A diff to review: a subtask's (`git_diff`) or the whole run's against where it started (`run_diff`).
     var isDiff: Bool { kind == "git_diff" || ofRun }
     /// The whole run's diff: everything accepting brings back, the lead's own edits included.
     var ofRun: Bool { kind == "run_diff" }
@@ -101,7 +101,7 @@ struct Question {
 }
 
 /// Whose turn an open session is in, and whether that turn has ended (the session waits for a
-/// message). A closed session is no `SessionTurn` at all (`TaskState.session` is nil).
+/// message). A closed session is no `SessionTurn` at all (`SubtaskState.session` is nil).
 enum SessionTurn: Equatable {
     case agent(idle: Bool)
     case person(idle: Bool)
@@ -119,13 +119,13 @@ enum SessionTurn: Equatable {
 
 }
 
-struct TaskState {
+struct SubtaskState {
     let id: String
     let title, desc, member: String
     let deps: [String]
     let accept: [String]
     /// The scheduler's status: the page draws `pill`; the end-to-end state reports this one.
-    let status: TaskStatus
+    let status: SubtaskStatus
     /// Its status in the server's words and colour.
     let pill: (String, Tone)
     let attempts: [Attempt]
@@ -150,14 +150,14 @@ struct TaskState {
     let verifies: String
     let handoff: String
     let verdict: Verdict?
-    /// Where the finished result disagrees with what the task left in the working directory.
+    /// Where the finished result disagrees with what the subtask left in the working directory.
     let traceGaps: [String]
 
     init(_ j: JSON) {
         id = j["id"].str; title = j["title"].str; desc = j["desc"].str; member = j["member"].str
         deps = j["deps"].strings
         accept = j["accept"].strings
-        status = TaskStatus(j["status"].str)
+        status = SubtaskStatus(j["status"].str)
         pill = servedPill(j["pill"])
         attempts = j["attempts"].array.map(Attempt.init)
         progress = j["progress"].double ?? 0
@@ -183,7 +183,7 @@ struct Msg {
     let text: String
     let by: String
     let to: String
-    let task: String?
+    let subtask: String?
     let seq: Int
     /// Stored paths of the images sent with it; the server takes the lines naming them out of `text`.
     let images: [String]
@@ -191,7 +191,7 @@ struct Msg {
 
     init(_ j: JSON) {
         id = j["id"].str; text = j["text"].str; by = j["by"].str; to = j["to"].str
-        task = j["task"].string
+        subtask = j["subtask"].string
         seq = j["seq"].int ?? 0
         images = j["images"].strings
         delivery = MessageDelivery(j["delivery"].str) ?? .pending
@@ -209,7 +209,7 @@ struct InboxItem: Identifiable {
     let kind: String
     let ref: Ref
     let seq: Int
-    var task: String?
+    var subtask: String?
     var member: String?
     /// The rest of the request: reason, recommend, question, options, schema, url, command …
     var d: JSON = [:]
@@ -220,7 +220,7 @@ struct InboxItem: Identifiable {
     init(_ j: JSON) {
         kind = j["kind"].str
         seq = j["seq"].int ?? 0
-        task = j["task"].string
+        subtask = j["subtask"].string
         member = j["member"].string
         d = j["d"]
         // A session's turn names its conversation; anything else is a decision, by its key.
@@ -304,7 +304,7 @@ struct RunResult {
 
 struct RunState {
     var run = RunInfo()
-    var tasks: [String: TaskState] = [:]
+    var subtasks: [String: SubtaskState] = [:]
     var order: [String] = []
     var inbox: [InboxItem] = []
     var outputs: [Output] = []
@@ -332,9 +332,9 @@ struct RunState {
     /// The audit page's system rules over the log: what each says, whether it is kept, and what it
     /// was checked over.
     var audit: [(String, Bool, String)] = []
-    /// Each task's acceptance evidence, by its id, as the server groups it.
-    var evidence: [String: TaskEvidence] = [:]
-    /// The latest delivery's evidence: the round's numbers and each task's row.
+    /// Each subtask's acceptance evidence, by its id, as the server groups it.
+    var evidence: [String: SubtaskEvidence] = [:]
+    /// The latest delivery's evidence: the round's numbers and each subtask's row.
     var delivery: DeliveryEvidence?
     /// What can be done to the whole run now, as the server answers it.
     var allowed = RunActions()
@@ -354,7 +354,7 @@ struct RunState {
     /// The checks events carry (a result, a verification), by seq, as the server writes them
     /// (the view's `checks`, lines of its `checkLines`).
     var checks: [Int: [CheckView]] = [:]
-    /// Each task's topic, who is at work and what waits on the person, beside the group.
+    /// Each subtask's topic, who is at work and what waits on the person, beside the group.
     var feed = Feed()
     /// The newest event the server folded in.
     var seq = 0
@@ -370,9 +370,9 @@ struct RunState {
 
     init(_ j: JSON) {
         run = RunInfo(j["run"])
-        let ts = j["tasks"].array.map(TaskState.init)
+        let ts = j["subtasks"].array.map(SubtaskState.init)
         order = ts.map(\.id)
-        tasks = Dictionary(ts.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
+        subtasks = Dictionary(ts.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
         inbox = j["inbox"].array.map(InboxItem.init)
         outputs = j["outputs"].array.map(Output.init)
         answers = j["answers"].object
@@ -388,7 +388,7 @@ struct RunState {
         members = j["members"].array.map(MemberLine.init)
         audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }
         let lines = CheckView.table(j)
-        evidence = j["evidence"].object.mapValues { TaskEvidence($0, lines: lines) }
+        evidence = j["evidence"].object.mapValues { SubtaskEvidence($0, lines: lines) }
         delivery = j["delivery"].isNull ? nil : DeliveryEvidence(j["delivery"], lines: lines)
         allowed = RunActions(answers: j["actions"].object)
         readOnly = j["readOnly"].bool ?? false
@@ -417,7 +417,7 @@ struct RunState {
         }
     }
 
-    var orderedTasks: [TaskState] { order.compactMap { tasks[$0] } }
+    var orderedSubtasks: [SubtaskState] { order.compactMap { subtasks[$0] } }
     /// The one-click answers the server gives for request `item`.
     func actions(of item: InboxItem) -> [QuickAction] {
         board.open.first { $0.you && $0.seq == item.seq && $0.kind == item.kind }?.actions ?? []
@@ -449,7 +449,7 @@ struct MemberLine {
     let line: String
     /// Its newest event while it works.
     let beat: Double?
-    /// 「本次 2/3 首次通过 · 验证没通过 1」, for a collaborator whose tasks ended.
+    /// 「本次 2/3 首次通过 · 验证没通过 1」, for a collaborator whose subtasks ended.
     let stats: String?
     let progress: Double?
 
@@ -485,7 +485,7 @@ struct OpenFact: Identifiable {
     let seq: Int?
     let title: String
     let text: String
-    let tasks: [String]
+    let subtasks: [String]
     let members: [String]
     let you: Bool
     let sub: String
@@ -501,7 +501,7 @@ struct OpenFact: Identifiable {
         seq = j["seq"].int
         title = j["title"].str
         text = j["text"].str
-        tasks = j["tasks"].strings
+        subtasks = j["subtasks"].strings
         members = j["members"].strings
         you = j["you"].bool ?? false
         sub = j["sub"].str
@@ -546,10 +546,10 @@ struct BoardFacts {
 }
 /// What the run page shows around the board, as the server writes it (`page` of the view,
 /// `backend/src/run_view/page.rs`): the delivery in one line and as text to copy, what the round
-/// changed, the deliveries before, the inspector's lists, each task page's trace and setting.
+/// changed, the deliveries before, the inspector's lists, each subtask page's trace and setting.
 struct ServedPage {
     struct Earlier { let n: Int; let seq: Int; let line: String; let accepted: Bool }
-    struct TaskPage {
+    struct SubtaskPage {
         var trace: [TraceRow] = []
         var downstream: [String] = []
         var structure = ""
@@ -571,7 +571,7 @@ struct ServedPage {
     var delivered: [RunDoc] = []
     /// Markdown files the agents wrote, not delivered yet, outside Git (`inspector.written`).
     var written: [RunDoc] = []
-    var tasks: [String: TaskPage] = [:]
+    var subtasks: [String: SubtaskPage] = [:]
     /// Where a run in its own worktree was made from and where its result goes (`team.git`).
     var git: GitPlace?
 
@@ -600,8 +600,8 @@ struct ServedPage {
         files = j["inspector"]["files"].array.map(Output.init)
         delivered = j["inspector"]["delivered"].array.map(RunDoc.init)
         written = j["inspector"]["written"].array.map(RunDoc.init)
-        tasks = j["tasks"].object.mapValues { t in
-            TaskPage(trace: t["trace"].array.map(TraceRow.init), downstream: t["downstream"].strings, structure: t["structure"].str,
+        subtasks = j["subtasks"].object.mapValues { t in
+            SubtaskPage(trace: t["trace"].array.map(TraceRow.init), downstream: t["downstream"].strings, structure: t["structure"].str,
                      env: t["env"].array.map { ($0["label"].str, $0["value"].str) })
         }
         let g = j["team"]["git"]
@@ -611,7 +611,7 @@ struct ServedPage {
     }
 }
 
-/// One row of a task's execution trace, as the server writes it (`TraceRow` in
+/// One row of a subtask's execution trace, as the server writes it (`TraceRow` in
 /// `backend/src/run_view/page.rs`): an attempt's header, or an event with its mark, who did it, its
 /// text and what it shows under that.
 struct TraceRow: Identifiable {

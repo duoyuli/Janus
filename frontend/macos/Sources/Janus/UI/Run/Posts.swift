@@ -1,7 +1,7 @@
 import SwiftUI
 
-// One team update in the conversation with the lead or in a task's topic, as the server wrote it (`Post`): who says it and
-// when, then what it is. Janus's own lines about a task starting are one quiet line; what waits on
+// One team update in the conversation with the lead or in a subtask's topic, as the server wrote it (`Post`): who says it and
+// when, then what it is. Janus's own lines about a subtask starting are one quiet line; what waits on
 // the person is drawn as a mention with its card in place
 // (docs/architecture/20261206-macos_run_page.md#run_group).
 
@@ -9,7 +9,7 @@ struct PostRow: View {
     let run: RunModel
     let st: RunState
     let post: Post
-    /// In a task's topic: the topic it is from goes without saying.
+    /// In a subtask's topic: the topic it is from goes without saying.
     var inTopic = false
     /// A result the summary shows in brief: its opening and numbers until the person opens it.
     var folded: Conversation.Folded?
@@ -23,9 +23,9 @@ struct PostRow: View {
         }
     }
 
-    /// 「研发工程师 开始 T2」: a line between the messages, a click from the task's topic.
+    /// 「研发工程师 开始 T2」: a line between the messages, a click from the subtask's topic.
     private var startLine: some View {
-        Button { open(post.task) } label: {
+        Button { open(post.subtask) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.tertiary).accessibilityHidden(true)
                 Text(verbatim: post.text).font(.caption).foregroundStyle(.secondary)
@@ -36,8 +36,8 @@ struct PostRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(inTopic || post.task == nil)
-        .help(post.task.map { L.text("打开 \($0) 的话题") } ?? "")
+        .disabled(inTopic || post.subtask == nil)
+        .help(post.subtask.map { L.text("打开 \($0) 的话题") } ?? "")
     }
 
     private var message: some View {
@@ -70,12 +70,12 @@ struct PostRow: View {
             if !post.title.isEmpty && ![.dispatch, .result, .delivery].contains(post.kind) {
                 Tag(text: post.title, tone: post.tone ?? .gray)
             }
-            if !inTopic, let task = post.task {
-                Button { open(task) } label: {
-                    Text(verbatim: L.text("来自话题 \(task)")).font(.caption)
+            if !inTopic, let subtask = post.subtask {
+                Button { open(subtask) } label: {
+                    Text(verbatim: L.text("来自话题 \(subtask)")).font(.caption)
                 }
                 .buttonStyle(.link)
-                .help(L.text("打开 \(task) 的话题"))
+                .help(L.text("打开 \(subtask) 的话题"))
             }
         }
     }
@@ -110,7 +110,7 @@ struct PostRow: View {
         }
     }
 
-    /// The tasks the lead put on the board, each as it stands now; a click opens its topic.
+    /// The subtasks the lead put on the board, each as it stands now; a click opens its topic.
     private var dispatch: some View {
         Card(padding: 0, spacing: 0) {
             HStack {
@@ -118,7 +118,7 @@ struct PostRow: View {
                 Spacer()
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            ForEach(post.tasks, id: \.id) { item in
+            ForEach(post.subtasks, id: \.id) { item in
                 Divider()
                 dispatched(item.id, scope: item.scope)
             }
@@ -126,13 +126,13 @@ struct PostRow: View {
     }
 
     private func dispatched(_ id: String, scope: String) -> some View {
-        let t = st.tasks[id]
+        let t = st.subtasks[id]
         let (label, tone) = t?.pill ?? ("", .gray)
         let w = run.who(t?.member ?? "")
         let said = st.feed.topics[id]?.count ?? 0
         return Button { open(id) } label: {
             HStack(alignment: .center, spacing: 10) {
-                TaskTag(id: id)
+                SubtaskTag(id: id)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t?.title ?? id).font(.callout).lineLimit(1)
                     if !scope.isEmpty { Text(verbatim: scope).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -158,16 +158,16 @@ struct PostRow: View {
     /// what it hands on.
     private var result: some View {
         let checks = st.checks[post.seq] ?? []
-        let verifies = post.task.flatMap { st.tasks[$0] }.map { !$0.verifies.isEmpty } ?? false
+        let verifies = post.subtask.flatMap { st.subtasks[$0] }.map { !$0.verifies.isEmpty } ?? false
         return Card(padding: 12, tint: (post.tone ?? .green).color) {
             HStack(spacing: 6) {
-                if let task = post.task { TaskTag(id: task) }
+                if let subtask = post.subtask { SubtaskTag(id: subtask) }
                 Image(systemName: post.tone == .red ? "xmark" : post.tone == .amber ? "exclamationmark" : "checkmark")
                     .font(.caption.weight(.bold)).foregroundStyle((post.tone ?? .green).color)
                     .accessibilityHidden(true)
                 Text(post.title).font(.callout.weight(.semibold))
                 Spacer(minLength: 8)
-                if let t = post.task.flatMap({ st.tasks[$0] }) {
+                if let t = post.subtask.flatMap({ st.subtasks[$0] }) {
                     Text(t.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -208,9 +208,9 @@ struct PostRow: View {
         }
     }
 
-    private func open(_ task: String?) {
-        guard let task, st.tasks[task] != nil else { return }
-        run.side = .topic(task)
+    private func open(_ subtask: String?) {
+        guard let subtask, st.subtasks[subtask] != nil else { return }
+        run.side = .topic(subtask)
         run.sideShown = true
     }
 }

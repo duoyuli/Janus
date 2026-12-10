@@ -17,7 +17,7 @@ extension AppStore {
         present(s)
     }
 
-    /// Whether 返回 first steps out of the open run's inner page: a task's or an agent's page, or a
+    /// Whether 返回 first steps out of the open run's inner page: a subtask's or an agent's page, or a
     /// collaborator's session in the group's place.
     private var runStepsBack: Bool {
         guard case .run = screen, let r = run, !r.isChat, !r.isLoop else { return false }

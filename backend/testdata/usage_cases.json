@@ -7,15 +7,15 @@
       { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "lead", "data": { "inputTokens": 15687, "outputTokens": 24, "cachedReadTokens": 0, "totalTokens": 15711 } },
       { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "lead", "data": { "inputTokens": 107327, "outputTokens": 8565, "cachedReadTokens": 2854016, "totalTokens": 2969908 } },
       { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "lead", "data": { "inputTokens": 117502, "outputTokens": 536, "cachedReadTokens": 4736, "totalTokens": 122774 } },
-      { "seq": 6, "ts": 5000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 1, "data": { "session": "s1" } },
-      { "seq": 7, "ts": 6000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "totalTokens": 1000 } },
-      { "seq": 8, "ts": 7000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "totalTokens": 2500 } },
-      { "seq": 9, "ts": 8000, "type": "task.succeeded", "actor": "m1", "task": "T1", "attempt": 1, "data": { "summary": "done" } }
+      { "seq": 6, "ts": 5000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
+      { "seq": 7, "ts": 6000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 1000 } },
+      { "seq": 8, "ts": 7000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 2500 } },
+      { "seq": 9, "ts": 8000, "type": "subtask.succeeded", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "summary": "done" } }
     ],
     "expect": {
       "runTotal": 3111893,
       "completeness": "完整",
-      "tasks": { "T1": 3500 },
+      "subtasks": { "T1": 3500 },
       "attempts": { "T1#1": "成功" },
       "reminders": 1
     }
@@ -24,19 +24,19 @@
     "name": "quota rows by model count the subagents",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user", "data": { "goal": "g" } },
-      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 1, "data": { "session": "s1" } },
-      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": {
+      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
+      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": {
         "inputTokens": 1200, "outputTokens": 300, "cachedReadTokens": 5000, "cachedWriteTokens": 100, "totalTokens": 6600,
         "models": [
           { "model": "opus", "inputTokens": 1200, "outputTokens": 300, "cachedReadTokens": 5000, "cachedWriteTokens": 100, "totalTokens": 6600 },
           { "model": "haiku", "inputTokens": 800, "outputTokens": 100, "totalTokens": 900 }
         ] } },
-      { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "used": 61000, "size": 200000, "cost": { "amount": 0.25, "currency": "USD" } } }
+      { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "used": 61000, "size": 200000, "cost": { "amount": 0.25, "currency": "USD" } } }
     ],
     "expect": {
       "runTotal": 7500,
       "completeness": "完整",
-      "tasks": { "T1": 7500 },
+      "subtasks": { "T1": 7500 },
       "attempts": { "T1#1": "未完成" },
       "reminders": 0
     }
@@ -45,15 +45,15 @@
     "name": "a session that only reports context is unreported",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user", "data": { "goal": "g" } },
-      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 1, "data": { "session": "s1" } },
-      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "totalTokens": 900 } },
-      { "seq": 4, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m2", "task": "T2", "attempt": 1, "data": { "session": "s2" } },
-      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m2", "task": "T2", "attempt": 1, "data": { "used": 18000, "size": 200000 } }
+      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
+      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 900 } },
+      { "seq": 4, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m2", "subtask": "T2", "attempt": 1, "data": { "session": "s2" } },
+      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "used": 18000, "size": 200000 } }
     ],
     "expect": {
       "runTotal": 900,
       "completeness": "部分上报",
-      "tasks": { "T1": 900, "T2": null },
+      "subtasks": { "T1": 900, "T2": null },
       "attempts": { "T1#1": "未完成", "T2#1": "未完成" },
       "reminders": 0
     }
@@ -62,13 +62,13 @@
     "name": "nothing reported is words, not zero",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user", "data": { "goal": "g" } },
-      { "seq": 2, "ts": 1500, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 1, "data": { "session": "s1" } },
+      { "seq": 2, "ts": 1500, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
       { "seq": 3, "ts": 65000, "type": "run.cancelled", "actor": "user", "data": {} }
     ],
     "expect": {
       "runTotal": null,
       "completeness": "未上报",
-      "tasks": { "T1": null },
+      "subtasks": { "T1": null },
       "attempts": { "T1#1": "已取消" },
       "reminders": 0
     }
@@ -77,20 +77,20 @@
     "name": "cost keeps what came before a reset and never mixes currencies",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user", "data": { "goal": "g" } },
-      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 1, "data": { "session": "s1" } },
-      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "cost": { "amount": 0.1, "currency": "USD" } } },
-      { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "cost": { "amount": 0.3, "currency": "USD" } } },
-      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "cost": { "amount": 0, "currency": "USD" } } },
-      { "seq": 6, "ts": 5000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "cost": { "amount": 0.05, "currency": "USD" } } },
-      { "seq": 7, "ts": 6000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "cost": { "amount": 0.2, "currency": "USD" } } },
-      { "seq": 8, "ts": 7000, "type": "attempt.started", "actor": "janus", "to": "m2", "task": "T2", "attempt": 1, "data": { "session": "s2" } },
-      { "seq": 9, "ts": 8000, "type": "session.usage", "actor": "m2", "task": "T2", "attempt": 1, "data": { "cost": { "amount": 40, "currency": "credits" } } },
-      { "seq": 10, "ts": 9000, "type": "session.usage", "actor": "m2", "task": "T2", "attempt": 1, "data": { "totalTokens": 1200 } }
+      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
+      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "cost": { "amount": 0.1, "currency": "USD" } } },
+      { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "cost": { "amount": 0.3, "currency": "USD" } } },
+      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "cost": { "amount": 0, "currency": "USD" } } },
+      { "seq": 6, "ts": 5000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "cost": { "amount": 0.05, "currency": "USD" } } },
+      { "seq": 7, "ts": 6000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "cost": { "amount": 0.2, "currency": "USD" } } },
+      { "seq": 8, "ts": 7000, "type": "attempt.started", "actor": "janus", "to": "m2", "subtask": "T2", "attempt": 1, "data": { "session": "s2" } },
+      { "seq": 9, "ts": 8000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "cost": { "amount": 40, "currency": "credits" } } },
+      { "seq": 10, "ts": 9000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "totalTokens": 1200 } }
     ],
     "expect": {
       "runTotal": 1200,
       "completeness": "部分上报",
-      "tasks": { "T1": null, "T2": 1200 },
+      "subtasks": { "T1": null, "T2": 1200 },
       "reminders": 0
     }
   },
@@ -98,37 +98,37 @@
     "name": "cancels end only what was still running",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user", "data": { "goal": "g" } },
-      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 1, "data": { "session": "s1" } },
-      { "seq": 3, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m2", "task": "T2", "attempt": 1, "data": { "session": "s2" } },
-      { "seq": 4, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m3", "task": "T3", "attempt": 1, "data": { "session": "s3" } },
-      { "seq": 5, "ts": 2000, "type": "attempt.failed", "actor": "m3", "task": "T3", "attempt": 1, "data": { "error": "脚本失败" } },
-      { "seq": 6, "ts": 3000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "totalTokens": 1500 } },
-      { "seq": 7, "ts": 4000, "type": "task.skipped_by_decision", "actor": "lead", "task": "T1", "data": { "reason": "不需要了" } },
+      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
+      { "seq": 3, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m2", "subtask": "T2", "attempt": 1, "data": { "session": "s2" } },
+      { "seq": 4, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m3", "subtask": "T3", "attempt": 1, "data": { "session": "s3" } },
+      { "seq": 5, "ts": 2000, "type": "attempt.failed", "actor": "m3", "subtask": "T3", "attempt": 1, "data": { "error": "脚本失败" } },
+      { "seq": 6, "ts": 3000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 1500 } },
+      { "seq": 7, "ts": 4000, "type": "subtask.skipped_by_decision", "actor": "lead", "subtask": "T1", "data": { "reason": "不需要了" } },
       { "seq": 8, "ts": 9000, "type": "run.cancelled", "actor": "user", "data": {} },
-      { "seq": 9, "ts": 9100, "type": "attempt.failed", "actor": "m2", "task": "T2", "attempt": 1, "data": { "error": "连接已关闭" } }
+      { "seq": 9, "ts": 9100, "type": "attempt.failed", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "error": "连接已关闭" } }
     ],
     "expect": {
       "runTotal": 1500,
       "completeness": "部分上报",
-      "tasks": { "T1": 1500, "T2": null, "T3": null },
+      "subtasks": { "T1": 1500, "T2": null, "T3": null },
       "attempts": { "T1#1": "已取消", "T2#1": "已取消", "T3#1": "失败" },
       "reminders": 0
     }
   },
   {
-    "name": "cumulative cost follows the native session across tasks and attempts",
+    "name": "cumulative cost follows the native session across subtasks and attempts",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user", "data": {} },
-      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 1, "data": { "session": "warm" } },
-      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "totalTokens": 80, "cost": { "currency": "USD", "amount": 2 } } },
-      { "seq": 4, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T2", "attempt": 1, "data": { "session": "warm" } },
-      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m1", "task": "T2", "attempt": 1, "data": { "totalTokens": 100, "cost": { "currency": "USD", "amount": 3 } } },
-      { "seq": 6, "ts": 5000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T2", "attempt": 2, "data": { "session": "warm" } },
-      { "seq": 7, "ts": 6000, "type": "session.usage", "actor": "m1", "task": "T2", "attempt": 2, "data": { "totalTokens": 20, "cost": { "currency": "USD", "amount": 0.5 } } }
+      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "warm" } },
+      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 80, "cost": { "currency": "USD", "amount": 2 } } },
+      { "seq": 4, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T2", "attempt": 1, "data": { "session": "warm" } },
+      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m1", "subtask": "T2", "attempt": 1, "data": { "totalTokens": 100, "cost": { "currency": "USD", "amount": 3 } } },
+      { "seq": 6, "ts": 5000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T2", "attempt": 2, "data": { "session": "warm" } },
+      { "seq": 7, "ts": 6000, "type": "session.usage", "actor": "m1", "subtask": "T2", "attempt": 2, "data": { "totalTokens": 20, "cost": { "currency": "USD", "amount": 0.5 } } }
     ],
     "expect": {
       "runTotal": 200, "completeness": "完整",
-      "tasks": { "T1": 80, "T2": 120 }, "taskUsd": { "T1": 2, "T2": 1.5 },
+      "subtasks": { "T1": 80, "T2": 120 }, "subtaskUsd": { "T1": 2, "T2": 1.5 },
       "attemptUsd": { "T1#1": 2, "T2#1": 1, "T2#2": 0.5 }, "windowUsd": [4000, 6000, 1], "reminders": 0
     }
   },
@@ -136,35 +136,35 @@
     "name": "parallel slots resolve their own session when usage omits the session id",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user" },
-      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "A", "attempt": 1, "data": { "session": "alpha" } },
-      { "seq": 3, "ts": 2000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "B", "attempt": 1, "data": { "session": "beta" } },
-      { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "m1", "task": "A", "attempt": 1, "data": { "totalTokens": 50, "cost": { "currency": "USD", "amount": 1 } } },
-      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m1", "task": "B", "attempt": 1, "data": { "totalTokens": 50, "cost": { "currency": "USD", "amount": 2 } } }
+      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "A", "attempt": 1, "data": { "session": "alpha" } },
+      { "seq": 3, "ts": 2000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "B", "attempt": 1, "data": { "session": "beta" } },
+      { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "m1", "subtask": "A", "attempt": 1, "data": { "totalTokens": 50, "cost": { "currency": "USD", "amount": 1 } } },
+      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m1", "subtask": "B", "attempt": 1, "data": { "totalTokens": 50, "cost": { "currency": "USD", "amount": 2 } } }
     ],
     "expect": {
       "runTotal": 100, "completeness": "完整",
-      "tasks": { "A": 50, "B": 50 }, "taskUsd": { "A": 1, "B": 2 }, "attemptUsd": { "A#1": 1, "B#1": 2 }
+      "subtasks": { "A": 50, "B": 50 }, "subtaskUsd": { "A": 1, "B": 2 }, "attemptUsd": { "A#1": 1, "B#1": 2 }
     }
   },
   {
     "name": "records readings count their increments where they are taken, and nothing else of their session",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user" },
-      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 1, "data": { "session": "warm" } },
-      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "source": "records", "session": "warm", "turnEnded": false, "models": [{ "model": "opus", "inputTokens": 200, "outputTokens": 200, "totalTokens": 400 }] } },
-      { "seq": 4, "ts": 2400, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 1, "data": { "source": "records", "session": "warm", "turnEnded": true, "models": [{ "model": "opus", "inputTokens": 300, "outputTokens": 300, "totalTokens": 600 }] } },
-      { "seq": 5, "ts": 2500, "type": "attempt.failed", "actor": "m1", "task": "T1", "attempt": 1, "data": { "error": "Agent 进程意外退出" } },
-      { "seq": 6, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m1", "task": "T1", "attempt": 2, "data": { "session": "warm" } },
-      { "seq": 7, "ts": 4000, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 2, "data": { "totalTokens": 5000 } },
-      { "seq": 8, "ts": 4100, "type": "session.usage", "actor": "m1", "task": "T1", "attempt": 2, "data": { "source": "records", "session": "warm", "turnEnded": true, "models": [{ "model": "opus", "inputTokens": 450, "outputTokens": 450, "totalTokens": 900 }, { "model": "haiku", "inputTokens": 50, "outputTokens": 50, "totalTokens": 100 }] } },
-      { "seq": 9, "ts": 5000, "type": "task.succeeded", "actor": "m1", "task": "T1", "attempt": 2, "data": { "summary": "done" } },
-      { "seq": 10, "ts": 5000, "type": "attempt.started", "actor": "janus", "to": "m2", "task": "T2", "attempt": 1, "data": { "session": "plain" } },
-      { "seq": 11, "ts": 6000, "type": "session.usage", "actor": "m2", "task": "T2", "attempt": 1, "data": { "totalTokens": 700 } },
-      { "seq": 12, "ts": 7000, "type": "task.succeeded", "actor": "m2", "task": "T2", "attempt": 1, "data": { "summary": "done" } }
+      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "warm" } },
+      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "source": "records", "session": "warm", "turnEnded": false, "models": [{ "model": "opus", "inputTokens": 200, "outputTokens": 200, "totalTokens": 400 }] } },
+      { "seq": 4, "ts": 2400, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "source": "records", "session": "warm", "turnEnded": true, "models": [{ "model": "opus", "inputTokens": 300, "outputTokens": 300, "totalTokens": 600 }] } },
+      { "seq": 5, "ts": 2500, "type": "attempt.failed", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "error": "Agent 进程意外退出" } },
+      { "seq": 6, "ts": 3000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 2, "data": { "session": "warm" } },
+      { "seq": 7, "ts": 4000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 2, "data": { "totalTokens": 5000 } },
+      { "seq": 8, "ts": 4100, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 2, "data": { "source": "records", "session": "warm", "turnEnded": true, "models": [{ "model": "opus", "inputTokens": 450, "outputTokens": 450, "totalTokens": 900 }, { "model": "haiku", "inputTokens": 50, "outputTokens": 50, "totalTokens": 100 }] } },
+      { "seq": 9, "ts": 5000, "type": "subtask.succeeded", "actor": "m1", "subtask": "T1", "attempt": 2, "data": { "summary": "done" } },
+      { "seq": 10, "ts": 5000, "type": "attempt.started", "actor": "janus", "to": "m2", "subtask": "T2", "attempt": 1, "data": { "session": "plain" } },
+      { "seq": 11, "ts": 6000, "type": "session.usage", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "totalTokens": 700 } },
+      { "seq": 12, "ts": 7000, "type": "subtask.succeeded", "actor": "m2", "subtask": "T2", "attempt": 1, "data": { "summary": "done" } }
     ],
     "expect": {
       "runTotal": 1700, "completeness": "完整",
-      "tasks": { "T1": 1000, "T2": 700 }, "attempts": { "T1#1": "失败", "T1#2": "成功", "T2#1": "成功" }
+      "subtasks": { "T1": 1000, "T2": 700 }, "attempts": { "T1#1": "失败", "T1#2": "成功", "T2#1": "成功" }
     }
   }
 ]

@@ -11,7 +11,7 @@ import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from lib import FIXED_ADAPTERS, Fake, Team, git_repo, task, wait
+from lib import FIXED_ADAPTERS, Fake, Team, git_repo, subtask, wait
 from scenarios import scenario
 
 CRITERION = "T1 的结果写清楚"
@@ -160,8 +160,8 @@ def real_pi(ctx, c):
                                                            "members": [{"employee": lead["id"]}, {"employee": member}]})
             team = Team(ctx, "real-pi", fake, repo, ws, {"m1": member}, lead_agent, agent)
             run = team.run("Pi 交一份结果")
-            run.orchestrate(task("T1", member, accept=[CRITERION]))
-            run.wait_event("task.succeeded", task="T1", timeout=180)
+            run.orchestrate(subtask("T1", member, accept=[CRITERION]))
+            run.wait_event("subtask.succeeded", subtask="T1", timeout=180)
             c(True, "真实的 Pi 用 Janus 的 submit 交回了结果，T1 完成")
             asked = [b for b in model.requests if "mcp__janus__submit" in [t["function"]["name"] for t in b.get("tools", [])]]
             c(asked, f"模型请求里有 Janus 注册的看板工具（{len(asked)} 次请求）")

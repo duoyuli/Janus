@@ -151,13 +151,13 @@ fn a_digital_employees_lines_say_what_it_does_and_runs_on() {
 
 #[test]
 fn a_stat_line_counts_what_went_well_and_what_did_not() {
-    assert_eq!(stat_line(&json!({ "tasks": 0 }), 3, Zh), None);
-    let x = json!({ "tasks": 10, "firstPass": 7, "failed": 2, "verificationFailed": 0, "avgMinutes": 5.2 });
+    assert_eq!(stat_line(&json!({ "subtasks": 0 }), 3, Zh), None);
+    let x = json!({ "subtasks": 10, "firstPass": 7, "failed": 2, "verificationFailed": 0, "avgMinutes": 5.2 });
     assert_eq!(
         stat_line(&x, 27, Zh).unwrap(),
         "最近 27 个任务：10 个子任务 · 首次通过 70% · 失败 2 · 成功平均 5.2 分钟"
     );
-    let y = json!({ "tasks": 3, "firstPass": 1, "failed": 0, "verificationFailed": 1, "avgMinutes": 0.0 });
+    let y = json!({ "subtasks": 3, "firstPass": 1, "failed": 0, "verificationFailed": 1, "avgMinutes": 0.0 });
     assert_eq!(
         stat_line(&y, 5, En).unwrap(),
         "Last 5 runs: Subtasks: 3 · Passed first time: 33% · Verification failures: 1"

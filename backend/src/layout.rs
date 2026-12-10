@@ -359,7 +359,7 @@ impl Layout {
 
     // ---- Recognizing files Janus stored
 
-    /// Whether `path` is an output of a run, `data/runs/<run>/outputs/<task>/<file>` or the
+    /// Whether `path` is an output of a run, `data/runs/<run>/outputs/<subtask>/<file>` or the
     /// whole run's diff, `data/runs/<run>/changes/<file>`: the only Janus files a client reads as a run's, since
     /// the rest of the home holds the database and secrets.
     pub fn is_output(&self, path: &Path) -> bool {
@@ -420,9 +420,9 @@ impl RunDirs {
         self.data.join("attachments")
     }
 
-    /// What one task's attempts left: their replies and diffs.
-    pub fn outputs(&self, task: &str) -> PathBuf {
-        self.data.join("outputs").join(task)
+    /// What one subtask's attempts left: their replies and diffs.
+    pub fn outputs(&self, subtask: &str) -> PathBuf {
+        self.data.join("outputs").join(subtask)
     }
 
     /// The pages its agents published, each version in a folder of its own (`artifacts`).

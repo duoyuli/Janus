@@ -86,7 +86,7 @@ struct EvidenceReminders: View {
     }
 }
 
-/// The tasks that verified a task independently, each with its own conclusion, checks, evidence and
+/// The subtasks that verified a subtask independently, each with its own conclusion, checks, evidence and
 /// risks, kept apart from what the executor reported.
 struct VerificationList: View {
     let records: [VerificationRecord]
@@ -95,7 +95,7 @@ struct VerificationList: View {
         ForEach(records) { v in
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(v.task).font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    Text(v.subtask).font(.system(size: 11, weight: .semibold, design: .monospaced))
                     Pill(v.label, v.passed ? .green : .amber)
                     if let (text, tone) = v.verdictPill { Pill(text, tone) }
                     Text(v.passed ? L.text("已确认这个子任务的结论") : L.text("结论没有得到确认"))
@@ -128,12 +128,12 @@ struct RiskList: View {
     }
 }
 
-/// One task's acceptance in the delivery: one line by default, opened on demand (W1 F6/A5). The
+/// One subtask's acceptance in the delivery: one line by default, opened on demand (W1 F6/A5). The
 /// collapsed row carries the id, a one-line title, the passed count, the method counts and text
 /// markers; the body repeats nothing of the row except the full title, then — exactly as before —
 /// every check with its method and whole evidence, the reminders, the independent verification,
 /// the trace gaps and the risks.
-struct DeliveryTaskView: View {
+struct DeliverySubtaskView: View {
     let run: RunModel
     let record: DeliveryAcceptance
     /// The content width; under 838 the numbers take a second line instead of truncating (F9).
@@ -142,7 +142,7 @@ struct DeliveryTaskView: View {
     var body: some View {
         let row = record
         // The person's switch wins for this opening of the run; otherwise the row's own default.
-        let open = run.taskOpen[record.task] ?? row.needsAttention
+        let open = run.subtaskOpen[record.subtask] ?? row.needsAttention
         VStack(alignment: .leading, spacing: 6) {
             if BoardLayout.deliveryRowStacks(width) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -169,7 +169,7 @@ struct DeliveryTaskView: View {
     @ViewBuilder private func header(_ row: DeliveryAcceptance, open: Bool, titleLimit: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // The id stays whole; the title gives way first.
-            TaskTag(id: record.task).fixedSize()
+            SubtaskTag(id: record.subtask).fixedSize()
             Text(record.title).font(.callout.weight(.semibold)).selectable()
                 .lineLimit(titleLimit).truncationMode(.tail)
             if !BoardLayout.deliveryRowStacks(width) {
@@ -201,11 +201,11 @@ struct DeliveryTaskView: View {
     }
 
     private func disclosure(_ open: Bool) -> some View {
-        FoldButton(open: open, accent: true) { run.taskOpen[record.task] = !open } label: {
+        FoldButton(open: open, accent: true) { run.subtaskOpen[record.subtask] = !open } label: {
             Text(open ? L.text("收起") : L.text("展开")).font(.caption)
         }
         .help(open ? L.text("收起这个子任务的验收证据") : L.text("展开这个子任务的验收标准、证据、独立验证、痕迹和风险"))
-        .accessibilityLabel(open ? L.text("收起 \(record.task) 的验收证据") : L.text("展开 \(record.task) 的验收证据"))
+        .accessibilityLabel(open ? L.text("收起 \(record.subtask) 的验收证据") : L.text("展开 \(record.subtask) 的验收证据"))
     }
 
     @ViewBuilder private var expanded: some View {
@@ -236,7 +236,7 @@ struct DeliveryTaskView: View {
     }
 }
 
-/// How a task's checks were verified, as one bar: run (tests, commands), read (inspection), only
+/// How a subtask's checks were verified, as one bar: run (tests, commands), read (inspection), only
 /// said (reasoning, unverified, none). It repeats the method counts beside it; the help and
 /// VoiceOver read them as words.
 struct StrengthBar: View {

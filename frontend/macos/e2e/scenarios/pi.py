@@ -4,7 +4,7 @@ the scripted agent the way pi-acp runs Pi (`as_pi` in backend/testdata/fake_acp.
 
 import json
 
-from lib import FIXED_ADAPTERS, task, wait
+from lib import FIXED_ADAPTERS, subtask, wait
 from scenarios import scenario
 
 # The startup banner the stand-in sends after `session/new`, as pi-acp does.
@@ -41,8 +41,8 @@ def pi(ctx, c):
 
     # A collaborator on Pi: its board comes with the launch, and it hands its result in on it.
     run = t.run("Pi 协作者交一份结果")
-    run.orchestrate(task("T1", member))
-    run.wait_event("task.succeeded", task="T1")
+    run.orchestrate(subtask("T1", member))
+    run.wait_event("subtask.succeeded", subtask="T1")
     calls = t.fake.calls()
     launched = [json.loads(l[len("pi launch "):]) for l in calls.splitlines() if l.startswith("pi launch ")]
     c(launched and "janus" in launched[0], f"Pi 的看板服务器随进程启动交给它，会话请求里的会被 pi-acp 忽略（{launched}）")
@@ -81,7 +81,7 @@ def pi(ctx, c):
 
     # The collaborator's session and the chat as the app shows them: no banner in either.
     def conv(s):
-        return ((s.get("run") or {}).get("conversations") or {}).get("task:T1") or {"rows": []}
+        return ((s.get("run") or {}).get("conversations") or {}).get("subtask:T1") or {"rows": []}
 
     st = ctx.app.until(lambda s: any(r.get("type") == "result.submitted" for r in conv(s)["rows"]), "Pi 协作者的会话",
                        f"open run:{run.id}", "page board", "focus T1", "shot pi-collaborator")

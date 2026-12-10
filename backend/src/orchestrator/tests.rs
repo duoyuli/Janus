@@ -71,27 +71,27 @@ async fn sessions_open_with_the_members_resources() {
 }
 
 #[test]
-fn task_prompts_carry_the_shared_context() {
+fn subtask_prompts_carry_the_shared_context() {
     let mut run = test_run(2);
-    let def = TaskDef {
+    let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
         desc: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        assignee: run.members[1].id.clone(),
+        member: run.members[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
         continues: None,
     };
-    assert!(!task_prompt(&run, &def, "", &[], &[], None).contains("团队共享资料"));
+    assert!(!subtask_prompt(&run, &def, "", &[], &[], None).contains("团队共享资料"));
     run.shared_context = "目标用户是独立开发者".into();
-    let p = task_prompt(&run, &def, "", &[], &[], None);
-    assert!(p.starts_with("你的子任务 T1：t\n说明：d\n\n验收标准：\n- a"), "the task comes first: {p}");
+    let p = subtask_prompt(&run, &def, "", &[], &[], None);
+    assert!(p.starts_with("你的子任务 T1：t\n说明：d\n\n验收标准：\n- a"), "the subtask comes first: {p}");
     assert!(p.ends_with("团队共享资料（用户维护；和子任务说明冲突时以说明为准）：\n目标用户是独立开发者"), "{p}");
     run.lang = Lang::En;
-    let p = task_prompt(&run, &def, "", &[], &[], None);
+    let p = subtask_prompt(&run, &def, "", &[], &[], None);
     assert!(
         p.starts_with("Your subtask T1: t")
             && p.ends_with("Shared team context (kept by the user; your subtask's instructions win where they conflict):\n目标用户是独立开发者"),
@@ -200,7 +200,7 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
 }
 
 /// Janus's rules for a collaborator lead its system layer, the person's standing rules follow,
-/// and Codex gets both as developer instructions. The task prompt carries only the task.
+/// and Codex gets both as developer instructions. The subtask prompt carries only the subtask.
 #[test]
 fn the_system_layer_holds_janus_rules_then_the_persons() {
     // The board names its tools itself (its instructions): the rules hold no tool list and no
@@ -244,22 +244,22 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
     );
 
     let run = test_run(2);
-    let def = TaskDef {
+    let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
         desc: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        assignee: run.members[1].id.clone(),
+        member: run.members[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
         continues: None,
     };
-    let task = task_prompt(&run, &def, "", &[], &[], None);
+    let subtask = subtask_prompt(&run, &def, "", &[], &[], None);
     assert!(
-        task.contains("你的子任务 T1") && !task.contains("```json") && !task.contains("janus.board_post"),
-        "{task}"
+        subtask.contains("你的子任务 T1") && !subtask.contains("```json") && !subtask.contains("janus.board_post"),
+        "{subtask}"
     );
 }
 
@@ -273,7 +273,7 @@ fn the_lead_summary_joins_the_last_reply_back_together() {
         kind: kind.into(),
         actor: "lead".into(),
         to: None,
-        task: None,
+        subtask: None,
         attempt: None,
         text: text.into(),
         data: Some(json!({ "text": text })),
@@ -308,7 +308,7 @@ fn goal_status_comes_from_the_air_metadata() {
     let dir = crate::scratch::dir("goal-meta");
     let app = test_app(&dir);
     let run = test_run(1);
-    let ctx = Ctx { member: "lead", task: None, attempt: None, goal: true };
+    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: true };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::acp_view::Turn::default());
     for status in ["active", "complete"] {
         let u = json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": { "objective": "x", "status": status } } } } });
@@ -327,7 +327,7 @@ fn a_commands_terminal_output_is_its_output() {
     let run = test_run(1);
     app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
-    let ctx = Ctx { member: "lead", task: None, attempt: None, goal: false };
+    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::acp_view::Turn::default());
     let mut update =
         |u: Value, turn: &mut crate::acp_view::Turn| app.on_update(&run, &u, &mut out, &mut flushed, turn, &ctx);
@@ -364,7 +364,7 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
     let run = test_run(1);
     app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
-    let ctx = Ctx { member: "lead", task: None, attempt: None, goal: false };
+    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::acp_view::Turn::default());
     for id in ["c1", "c2"] {
         let u = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "make", "kind": "execute", "status": "in_progress" });
@@ -415,7 +415,7 @@ fn a_request_nobody_answers_is_cancelled_in_its_own_terms() {
 }
 
 /// Between turns nothing reaches the session. What the person sent after its last turn waits for
-/// the agent's next session (a redirect only for this task), a message taken back before it went
+/// the agent's next session (a redirect only for this subtask), a message taken back before it went
 /// anywhere goes nowhere, and a cancelled run stops the attempt.
 #[test]
 fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
@@ -423,21 +423,21 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     let app = test_app(&dir);
     let run = test_run(2);
     app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
-    let def = TaskDef {
+    let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
         desc: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        assignee: "m1".into(),
+        member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
         continues: None,
     };
-    run.st.lock().unwrap().tasks.push(Task::new(def, "m1".into(), 0));
+    run.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
     let (tx, rx) = mpsc::unbounded_channel();
-    let mut ctl = Control::new(rx, false, Owner { session: SessionKey::task("T1"), attempt: 1 });
+    let mut ctl = Control::new(rx, false, Owner { session: SessionKey::subtask("T1"), attempt: 1 });
     let msg = |id: &str| Msg { id: id.into(), text: format!("消息 {id}"), from: Sender::User };
     for steer in [
         Steer::Message(msg("a")),
@@ -567,7 +567,7 @@ fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast(
         kind: "run.created".into(),
         actor: "user".into(),
         to: None,
-        task: None,
+        subtask: None,
         attempt: None,
         text: text.into(),
         data: None,
@@ -618,7 +618,7 @@ fn cancelling_is_the_status() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Untracked new files are part of a task's diff, content included, so a review can show them;
+/// Untracked new files are part of a subtask's diff, content included, so a review can show them;
 /// the trailing list keeps marking them as new files.
 #[test]
 fn untracked_files_come_with_their_content() {
@@ -643,38 +643,38 @@ fn untracked_files_come_with_their_content() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// What only one state has goes with it: a running task's attempt, a blocked one's dependency, a
+/// What only one state has goes with it: a running subtask's attempt, a blocked one's dependency, a
 /// skipped one's upstream; whether it is succeeded now is its state, not a leftover seq.
 #[test]
-fn a_tasks_state_carries_its_own_data() {
-    let def = TaskDef {
+fn a_subtasks_state_carries_its_own_data() {
+    let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
         desc: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        assignee: "m1".into(),
+        member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
         continues: None,
     };
-    let mut t = Task::new(def, "m1".into(), 0);
-    t.set_phase(TaskPhase::Running { attempt: "a1".into() });
+    let mut t = Subtask::new(def, "m1".into(), 0);
+    t.set_phase(SubtaskPhase::Running { attempt: "a1".into() });
     assert!(t.on_attempt("a1") && !t.on_attempt("a0"));
-    t.set_phase(TaskPhase::Succeeded { seq: None });
+    t.set_phase(SubtaskPhase::Succeeded { seq: None });
     assert_eq!(t.success_seq(), None, "not on record until its event is stored");
     t.success_recorded(7);
     assert_eq!((t.attempt(), t.success_seq()), (None, Some(7)), "the attempt ends with the running state");
-    t.set_phase(TaskPhase::Pending);
+    t.set_phase(SubtaskPhase::Pending);
     assert_eq!(t.success_seq(), None, "reopened: not succeeded now");
     assert_eq!(t.last_success_seq, Some(7), "but where it last succeeded is kept");
-    t.set_phase(TaskPhase::Blocked { by: "T0".into() });
+    t.set_phase(SubtaskPhase::Blocked { by: "T0".into() });
     assert_eq!(t.blocked_by(), Some("T0"));
-    t.set_phase(TaskPhase::Pending);
+    t.set_phase(SubtaskPhase::Pending);
     assert_eq!(t.blocked_by(), None, "unblocked: nothing waits any more");
-    t.set_phase(TaskPhase::SkippedByDecision { because: Some("T0".into()) });
-    assert_eq!((t.status(), t.skipped_because()), (TaskStatus::SkippedByDecision, Some("T0")));
+    t.set_phase(SubtaskPhase::SkippedByDecision { because: Some("T0".into()) });
+    assert_eq!((t.status(), t.skipped_because()), (SubtaskStatus::SkippedByDecision, Some("T0")));
 }
 
 /// A verification checking reworked work again concludes after the lead planned more work on it:
@@ -682,32 +682,32 @@ fn a_tasks_state_carries_its_own_data() {
 /// let through by the seq of its earlier conclusion.
 #[test]
 fn a_new_verdict_holds_back_work_planned_before_it_is_stored() {
-    let def = |id: &str, deps: &[&str], verifies: Option<&str>| TaskDef {
+    let def = |id: &str, deps: &[&str], verifies: Option<&str>| SubtaskDef {
         id: id.into(),
         title: "t".into(),
         desc: "d".into(),
         deps: deps.iter().map(|d| d.to_string()).collect(),
         accept: vec!["a".into()],
-        assignee: "m1".into(),
+        member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
         verifies: verifies.map(str::to_owned),
         continues: None,
     };
-    let mut v1 = Task::new(def("V1", &[], Some("T1")), "m2".into(), 1);
+    let mut v1 = Subtask::new(def("V1", &[], Some("T1")), "m2".into(), 1);
     // Its first conclusion was stored at 5; it checks the reworked T1 again.
-    v1.set_phase(TaskPhase::Running { attempt: "a1".into() });
-    v1.set_phase(TaskPhase::Succeeded { seq: None });
+    v1.set_phase(SubtaskPhase::Running { attempt: "a1".into() });
+    v1.set_phase(SubtaskPhase::Succeeded { seq: None });
     v1.success_recorded(5);
-    v1.set_phase(TaskPhase::Pending);
-    v1.set_phase(TaskPhase::Running { attempt: "a2".into() });
+    v1.set_phase(SubtaskPhase::Pending);
+    v1.set_phase(SubtaskPhase::Running { attempt: "a2".into() });
     // Planned at 10, after the first conclusion and before the second.
-    let d1 = Task::new(def("D1", &["V1"], None), "m1".into(), 10);
+    let d1 = Subtask::new(def("D1", &["V1"], None), "m1".into(), 10);
     // The second conclusion rejects the work; its event is not stored yet.
-    v1.set_phase(TaskPhase::Succeeded { seq: None });
-    v1.result = Some(TaskResult { verdict: Some(Verdict::Rejected), ..TaskResult::default() });
-    let tasks = vec![v1, d1];
-    assert_eq!(DepGate::of(&tasks).holds(&tasks[1]), Some(("V1".into(), Some(Verdict::Rejected))));
+    v1.set_phase(SubtaskPhase::Succeeded { seq: None });
+    v1.result = Some(SubtaskResult { verdict: Some(Verdict::Rejected), ..SubtaskResult::default() });
+    let subtasks = vec![v1, d1];
+    assert_eq!(DepGate::of(&subtasks).holds(&subtasks[1]), Some(("V1".into(), Some(Verdict::Rejected))));
 }
 
 /// A goal with a field this build does not know is refused rather than quietly done without it:
@@ -725,7 +725,7 @@ fn each_caller_lists_its_own_tools_once() {
     let names = |c: Caller| -> Vec<String> {
         c.tools(crate::lang::Lang::Zh).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
     };
-    let (lead, t1) = (SessionKey::Lead, SessionKey::Task("T1".into()));
+    let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
     for (kind, seat) in
         [(RunKind::Goal, &lead), (RunKind::Goal, &t1), (RunKind::Loop, &lead), (RunKind::Consolidation, &lead)]
     {
@@ -743,7 +743,7 @@ fn each_caller_lists_its_own_tools_once() {
     let member = names(Caller::of(RunKind::Goal, &t1, false));
     assert!(["board_post", "submit", "ask"].iter().all(|t| member.contains(&t.to_string())), "{member:?}");
     // A subtask whose id is `lead` is still a subtask: its seat says so, not its id.
-    let named_lead = names(Caller::of(RunKind::Goal, &SessionKey::Task("lead".into()), false));
+    let named_lead = names(Caller::of(RunKind::Goal, &SessionKey::Subtask("lead".into()), false));
     assert!(named_lead.contains(&"submit".to_string()) && !named_lead.contains(&"orchestrate".to_string()));
     assert!(names(Caller::of(RunKind::Loop, &lead, false)).contains(&"dispatch".to_string()));
     let artifacts = ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"];
@@ -786,7 +786,7 @@ fn orchestrate_says_to_keep_one_call_within_one_reply() {
         let d = LeadTool::Orchestrate.definition(lang);
         assert!(d["description"].as_str().unwrap().contains(split), "{lang:?}");
         let instructions =
-            &d["inputSchema"]["properties"]["tasks"]["items"]["properties"]["instructions"]["description"];
+            &d["inputSchema"]["properties"]["subtasks"]["items"]["properties"]["instructions"]["description"];
         assert!(instructions.as_str().unwrap().contains(point), "{lang:?}");
     }
 }
@@ -829,19 +829,19 @@ fn the_board_speaks_the_runs_language() {
 
     let mut run = test_run(2);
     run.lang = Lang::En;
-    let def = TaskDef {
+    let def = SubtaskDef {
         id: "T1".into(),
         title: "Parser".into(),
         desc: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        assignee: "m1".into(),
+        member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
         continues: None,
     };
-    run.st.lock().unwrap().tasks.push(Task::new(def, "m1".into(), 0));
+    run.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
     let asked = crate::db::Event {
         run_id: run.id.clone(),
         seq: 5,
@@ -849,7 +849,7 @@ fn the_board_speaks_the_runs_language() {
         kind: EventKind::QuestionAsked.as_str().into(),
         actor: "m1".into(),
         to: Some("lead".into()),
-        task: Some("T1".into()),
+        subtask: Some("T1".into()),
         attempt: Some(1),
         text: String::new(),
         data: Some(json!({ "question": "Which name?", "options": ["a", "b"] })),
@@ -881,11 +881,11 @@ fn the_board_speaks_the_runs_language() {
 /// token, which does not open the lead's seat, and the lead's does not open the subtask's.
 #[test]
 fn a_subtask_named_lead_has_its_own_seat() {
-    let (lead, task) = (SessionKey::Lead, SessionKey::Task("lead".into()));
-    let (a, b) = (session_token("secret", &lead), session_token("secret", &task));
+    let (lead, subtask) = (SessionKey::Lead, SessionKey::Subtask("lead".into()));
+    let (a, b) = (session_token("secret", &lead), session_token("secret", &subtask));
     assert_ne!(a, b);
-    assert_eq!(task.who(), "lead", "inside the run it is still the subtask called lead");
-    assert_eq!(Caller::of(RunKind::Goal, &task, false), Caller::Member);
+    assert_eq!(subtask.who(), "lead", "inside the run it is still the subtask called lead");
+    assert_eq!(Caller::of(RunKind::Goal, &subtask, false), Caller::Member);
     assert_eq!(Caller::of(RunKind::Goal, &lead, false), Caller::Lead);
 }
 
@@ -894,13 +894,13 @@ fn a_subtask_named_lead_has_its_own_seat() {
 #[test]
 fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
     use crate::lang::Lang;
-    let def = TaskDef {
+    let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
         desc: "d".into(),
         deps: vec![],
         accept: vec!["页面能打开".into()],
-        assignee: "m1".into(),
+        member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
@@ -945,7 +945,7 @@ fn a_reloaded_goal_is_followed_as_it_last_stood() {
         kind: kind.into(),
         actor: "lead".into(),
         to: None,
-        task: None,
+        subtask: None,
         attempt: None,
         text: String::new(),
         data: Some(data),

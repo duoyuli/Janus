@@ -42,7 +42,7 @@ impl App {
         self.emit(&run, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(data));
         self.open_single_member_run(run);
         if !req.text.trim().is_empty() || !req.images.is_empty() {
-            let to = SessionTarget { member: "lead".into(), task: String::new() };
+            let to = SessionTarget { member: "lead".into(), subtask: String::new() };
             let action = RunAction::Message { text: req.text, images: req.images, to };
             let first = ActionRequest { command_id: None, expected_sequence: None, action };
             if let Err(refused) = self.request_action(&id, &first).await {

@@ -480,9 +480,9 @@ impl App {
         let title = e.data.as_ref().and_then(|d| d["title"].as_str()).unwrap_or("");
         let lang: Lang = serde_json::from_value(row.config["lang"].clone()).unwrap_or_default();
         let text = notes_message(title, artifact, version, notes, lang);
-        let to = match &e.task {
-            Some(task) => SessionTarget { member: String::new(), task: task.clone() },
-            None => SessionTarget { member: e.actor.clone(), task: String::new() },
+        let to = match &e.subtask {
+            Some(subtask) => SessionTarget { member: String::new(), subtask: subtask.clone() },
+            None => SessionTarget { member: e.actor.clone(), subtask: String::new() },
         };
         let message = RunAction::Message { text, images: vec![], to };
         self.request_action(run_id, &ActionRequest { command_id: None, expected_sequence: None, action: message }).await

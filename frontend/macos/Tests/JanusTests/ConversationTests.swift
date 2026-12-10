@@ -8,7 +8,7 @@ import Testing
 // are tested there. These tests read what it serves and apply the person's own clicks.
 
 private func event(_ seq: Int, _ type: String, data: JSON = [:]) -> Event {
-    Event(["seq": JSON(seq), "ts": JSON(seq * 1000), "type": JSON(type), "actor": "m1", "task": "T1", "text": "", "data": data])
+    Event(["seq": JSON(seq), "ts": JSON(seq * 1000), "type": JSON(type), "actor": "m1", "subtask": "T1", "text": "", "data": data])
 }
 
 private let events = [
@@ -48,8 +48,8 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 @Test func groupPostsDecodeInPlaceAndBesideTheRows() {
     let events = (1...6).map { Event(["seq": .number(Double($0)), "ts": .number(Double($0) * 1000), "type": "agent.message", "actor": "lead", "text": "", "data": ["text": "x"]]) }
     let post: JSON = ["seq": 2, "ts": 2000, "kind": "dispatch", "by": "lead", "group": true, "title": "派了 2 件事",
-                      "tasks": [["id": "T1", "scope": ""], ["id": "T2", "scope": "依赖 T1"]], "you": false]
-    let ask: JSON = ["seq": 5, "ts": 5000, "kind": "ask", "by": "lead", "task": "T2", "group": true, "key": "q1", "text": "上限多少？", "you": true]
+                      "subtasks": [["id": "T1", "scope": ""], ["id": "T2", "scope": "依赖 T1"]], "you": false]
+    let ask: JSON = ["seq": 5, "ts": 5000, "kind": "ask", "by": "lead", "subtask": "T2", "group": true, "key": "q1", "text": "上限多少？", "you": true]
     let rows: JSON = [
         ["kind": "head", "id": -9, "turn": 1, "member": "lead", "running": false, "open": false, "start": 0, "end": 0, "stats": "", "summary": "工作了 1 分", "gap": "none"],
         ["kind": "post", "id": -20, "post": post, "gap": "round"],
@@ -59,7 +59,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     let shown = Conversation.rows(rows, events: { s in events.first { $0.seq == s } }, open: [:])
     #expect(kinds(shown) == ["head:folded", "post:dispatch", "post:ask"], "the folded turn's work is left out, the posts stay")
     guard case .post(let id, let p, _, _) = shown[1] else { Issue.record("no post"); return }
-    #expect(id == -20 && p.tasks.map(\.id) == ["T1", "T2"] && p.tasks[1].scope == "依赖 T1" && p.group)
+    #expect(id == -20 && p.subtasks.map(\.id) == ["T1", "T2"] && p.subtasks[1].scope == "依赖 T1" && p.group)
     let feed = Feed(["topics": ["T2": [ask]], "mentions": [-44]])
     #expect(feed.topics["T2"]?.first?.key == "q1" && feed.topics["T2"]?.first?.you == true)
     #expect(feed.mentions == [-44])
@@ -164,12 +164,12 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 }
 
 /// The view is read for the one session on screen: the group's (the lead's) on the workbench and
-/// the audit, a collaborator's opened where the group is, a task's or an agent's page.
+/// the audit, a collaborator's opened where the group is, a subtask's or an agent's page.
 @Test func theViewIsReadForTheSessionOnScreen() {
     #expect(RunModel.shown(page: .board, focus: nil) == .member("lead"))
     #expect(RunModel.shown(page: .audit, focus: nil) == .member("lead"))
-    #expect(RunModel.shown(page: .board, focus: "T2") == .task("T2"))
-    #expect(RunModel.shown(page: .task("T1"), focus: "T2") == .task("T1"))
+    #expect(RunModel.shown(page: .board, focus: "T2") == .subtask("T2"))
+    #expect(RunModel.shown(page: .subtask("T1"), focus: "T2") == .subtask("T1"))
     #expect(RunModel.shown(page: .member("m1"), focus: nil) == .member("m1"))
 }
 

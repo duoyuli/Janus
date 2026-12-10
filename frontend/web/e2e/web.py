@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, local_token, real_node, run, say, scratch, stand_in_adapters, task, wait  # noqa: E402
+from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, local_token, real_node, run, say, scratch, stand_in_adapters, subtask, wait  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 
@@ -71,10 +71,10 @@ def prepare(ctx):
                  script={"T1": ["rich"], "T2": ["permission-edit"], "T3": ["elicit"]})
     goal = s.run("看得见的会话")
     goal.lead()
-    goal.orchestrate(task("T1", s.member("m1")), task("T2", s.member("m2")), task("T3", s.member("m3")))
-    goal.wait_event("task.succeeded", task="T1")
-    goal.wait_event("approval.requested", task="T2")
-    goal.wait_event("input.requested", task="T3")
+    goal.orchestrate(subtask("T1", s.member("m1")), subtask("T2", s.member("m2")), subtask("T3", s.member("m3")))
+    goal.wait_event("subtask.succeeded", subtask="T1")
+    goal.wait_event("approval.requested", subtask="T2")
+    goal.wait_event("input.requested", subtask="T3")
     # A team whose lead finishes every goal: the goal the browser starts there runs to
     # delivery. Its Agents pass their check, as a person's would, so its team can run.
     fresh = ctx.team("web-new", members=("m1",))

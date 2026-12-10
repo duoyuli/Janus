@@ -15,8 +15,8 @@ struct AuditView: View {
         // Which filter each kind shows under is the server's (`auditCategories` of `GET /api/meta`).
         let categories = run.store.meta["auditCategories"]
         let rows = events.filter { e in
-            (run.auditCat == "all" || (categories[e.type.rawValue].string ?? "tasks") == run.auditCat)
-                && (run.auditTask.isEmpty || e.task == run.auditTask || e.data["target"].str == run.auditTask)
+            (run.auditCat == "all" || (categories[e.type.rawValue].string ?? "subtasks") == run.auditCat)
+                && (run.auditSubtask.isEmpty || e.subtask == run.auditSubtask || e.data["target"].str == run.auditSubtask)
                 && (run.auditActor.isEmpty || e.actor == run.auditActor || e.to == run.auditActor)
         }
         var actors: [String] = []
@@ -54,9 +54,9 @@ struct AuditView: View {
                     ForEach(L.categoryLabel, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 .pickerStyle(.segmented).frame(maxWidth: 460)
-                Picker(L.text("子任务"), selection: Binding(get: { run.auditTask }, set: { run.auditTask = $0 })) {
+                Picker(L.text("子任务"), selection: Binding(get: { run.auditSubtask }, set: { run.auditSubtask = $0 })) {
                     Text(L.text("全部子任务")).tag("")
-                    ForEach(full.order, id: \.self) { id in Text(verbatim: "\(id) \(L.short(full.tasks[id]?.title ?? "", 14))").tag(id) }
+                    ForEach(full.order, id: \.self) { id in Text(verbatim: "\(id) \(L.short(full.subtasks[id]?.title ?? "", 14))").tag(id) }
                 }
                 .frame(width: 200)
                 Picker(L.text("参与者"), selection: Binding(get: { run.auditActor }, set: { run.auditActor = $0 })) {
@@ -87,7 +87,7 @@ struct AuditView: View {
                                 Text(L.clock(e.ts)).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                                 Text(e.raw["type"].str).font(.system(.caption, design: .monospaced)).frame(width: 170, alignment: .leading).lineLimit(1)
                                 Text(run.who(e.actor).name + (e.to.map { " → \(run.who($0).name)" } ?? "")).font(.callout).frame(width: 150, alignment: .leading).lineLimit(1)
-                                Text((e.task ?? "—") + (e.attempt.map { " #\($0)" } ?? "")).font(.system(.caption, design: .monospaced)).frame(width: 90, alignment: .leading).lineLimit(1)
+                                Text((e.subtask ?? "—") + (e.attempt.map { " #\($0)" } ?? "")).font(.system(.caption, design: .monospaced)).frame(width: 90, alignment: .leading).lineLimit(1)
                                 Text(e.text).font(.callout).lineLimit(1)
                                 Spacer()
                                 Button(L.text("回放到这里")) { run.replay = e.seq; run.page = .board }.controlSize(.small).help(L.text("把工作台回放到第 \(e.seq) 条事件时的状态"))
@@ -95,7 +95,7 @@ struct AuditView: View {
                             // A result event opened here shows each criterion with its evidence
                             // method and evidence, so the log does not have to be read as raw JSON.
                             if run.highlight == e.seq, !e.data["checks"].array.isEmpty,
-                               [.resultSubmitted, .verificationPassed, .verificationFailed, .taskSucceeded].contains(e.type) {
+                               [.resultSubmitted, .verificationPassed, .verificationFailed, .subtaskSucceeded].contains(e.type) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(L.text("逐条验收")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                     CheckLines(lines: full.checks[e.seq] ?? [], dense: true)

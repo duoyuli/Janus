@@ -9,29 +9,29 @@ import Testing
 /// alone.
 @Test @MainActor func usageCardsRenderInBothAppearances() throws {
     var events: [Event] = []
-    func add(_ type: String, actor: String = "janus", task: String? = nil, attempt: Int? = nil, data: JSON = [:]) {
+    func add(_ type: String, actor: String = "janus", subtask: String? = nil, attempt: Int? = nil, data: JSON = [:]) {
         var j: JSON = ["seq": JSON(events.count + 1), "ts": JSON(1_000_000 + events.count * 1000), "type": JSON(type),
                        "actor": JSON(actor), "text": "", "data": data]
-        if let task { j["task"] = JSON(task) }
+        if let subtask { j["subtask"] = JSON(subtask) }
         if let attempt { j["attempt"] = JSON(attempt) }
         events.append(Event(j))
     }
     add("run.created", actor: "user", data: ["goal": "统计这次 Run 的用量", "cwd": "/tmp/x"])
-    add("orchestration.accepted", actor: "lead", data: ["tasks": [
+    add("orchestration.accepted", actor: "lead", data: ["subtasks": [
         ["id": "T1", "title": "调研调用方", "member": "researcher", "deps": [], "accept": ["列出调用方"]],
         ["id": "T2", "title": "补充测试", "member": "implementer", "deps": ["T1"], "accept": ["测试通过"]],
     ]])
-    add("attempt.started", actor: "researcher", task: "T1", attempt: 1, data: ["session": "s1"])
-    add("session.controls", actor: "researcher", task: "T1", attempt: 1, data: ["model": ["id": "model", "current": "claude/claude-opus-5-5"]])
-    add("session.usage", actor: "researcher", task: "T1", attempt: 1, data: ["used": 61000, "size": 200000])
-    add("session.usage", actor: "researcher", task: "T1", attempt: 1, data: ["used": 52000, "size": 200000])
-    add("session.usage", actor: "researcher", task: "T1", attempt: 1, data: ["inputTokens": 12000, "outputTokens": 3400, "totalTokens": 15400])
-    add("question.asked", actor: "researcher", task: "T1", attempt: 1, data: ["key": "q1", "question": "用哪个？", "options": ["A"]])
-    add("question.answered", actor: "lead", task: "T1", data: ["key": "q1", "answer": "A"])
-    add("task.succeeded", actor: "researcher", task: "T1", attempt: 1, data: ["summary": "三处调用方"])
+    add("attempt.started", actor: "researcher", subtask: "T1", attempt: 1, data: ["session": "s1"])
+    add("session.controls", actor: "researcher", subtask: "T1", attempt: 1, data: ["model": ["id": "model", "current": "claude/claude-opus-5-5"]])
+    add("session.usage", actor: "researcher", subtask: "T1", attempt: 1, data: ["used": 61000, "size": 200000])
+    add("session.usage", actor: "researcher", subtask: "T1", attempt: 1, data: ["used": 52000, "size": 200000])
+    add("session.usage", actor: "researcher", subtask: "T1", attempt: 1, data: ["inputTokens": 12000, "outputTokens": 3400, "totalTokens": 15400])
+    add("question.asked", actor: "researcher", subtask: "T1", attempt: 1, data: ["key": "q1", "question": "用哪个？", "options": ["A"]])
+    add("question.answered", actor: "lead", subtask: "T1", data: ["key": "q1", "answer": "A"])
+    add("subtask.succeeded", actor: "researcher", subtask: "T1", attempt: 1, data: ["summary": "三处调用方"])
     add("session.usage", actor: "lead", data: ["totalTokens": 1500, "cost": ["amount": 0.25, "currency": "USD"]])
     // T2 opened a session and reported nothing: the run is partial and says so.
-    add("attempt.started", actor: "implementer", task: "T2", attempt: 1, data: ["session": "s2"])
+    add("attempt.started", actor: "implementer", subtask: "T2", attempt: 1, data: ["session": "s2"])
 
     let store = testStore
     let run = RunModel(id: "render", store: store)
@@ -45,12 +45,12 @@ import Testing
     run.usage = UsageLedger.server(serverLedger)
 
     // The view the server would serve for them (`GET /api/runs/{id}/view`).
-    let t1 = events.filter { $0.task == "T1" }.map { JSON($0.seq) }
+    let t1 = events.filter { $0.subtask == "T1" }.map { JSON($0.seq) }
     let st = RunState([
         "run": ["status": "running", "goal": "统计这次 Run 的用量", "cwd": "/tmp/x", "start": 1_000_000, "now": .number(events.last!.ts)],
-        "tasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"], "summary": "三处调用方"],
+        "subtasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"], "summary": "三处调用方"],
                   ["id": "T2", "title": "补充测试", "member": "implementer", "status": "running", "deps": ["T1"], "accept": ["测试通过"], "session": ["person": false, "idle": false]]],
-        "sessions": ["task:T1": ["events": .array(t1), "composer": "replay"]],
+        "sessions": ["subtask:T1": ["events": .array(t1), "composer": "replay"]],
     ], events: events)
     #expect(run.usage.words.rows.first?.value.contains("部分上报") == true, "the rendered card says partial")
 
@@ -75,7 +75,7 @@ import Testing
     let runCardNarrow = try render("group-header-narrow-light.png", dark: false, GroupHeader(run: run, st: st, wide: false).frame(width: 560))
     let detail = try render("run-usage-detail-light.png", dark: false, Card { UsageSection(run: run, st: st) })
     // The session card's header is the other place the numbers appear: it labels them 本会话/上一轮.
-    let chat = ChatCard(run: run, st: st, title: "调研者", info: st.session(.task("T1")), target: .task("T1"))
+    let chat = ChatCard(run: run, st: st, title: "调研者", info: st.session(.subtask("T1")), target: .subtask("T1"))
         .frame(width: 560, height: 260)
     let session = try render("session-header-light.png", dark: false, chat)
     #expect(detail > 10_000 && session > 10_000)

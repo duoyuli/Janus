@@ -674,7 +674,7 @@ impl App {
             "来自用户的管家，转述用户的话：{text}\n\n用户的原话：{words}",
             "From the person's steward, passing on their words: {text}\n\nTheir own words: {words}"
         );
-        let to = SessionTarget { member: "lead".into(), task: String::new() };
+        let to = SessionTarget { member: "lead".into(), subtask: String::new() };
         let action = RunAction::Message { text: message, images: vec![], to };
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
@@ -717,7 +717,7 @@ impl App {
             .find(|o| o.decision == key)
             .with_context(|| format!("#{n} 已经有人处理过了，或者团队撤回了"))?;
         let e = self.db.events_of_kinds(&row.id, &[event])?.into_iter().find(|e| e.seq == note.seq);
-        let task = e.as_ref().and_then(|e| e.task.clone()).unwrap_or_default();
+        let subtask = e.as_ref().and_then(|e| e.subtask.clone()).unwrap_or_default();
         let words = quoted(&said.text, said.via, said.at, &self.clock(), l);
         let options = super::team_notes::choices(o, l);
         let picked = match r.choice.as_str() {
@@ -748,7 +748,7 @@ impl App {
                     "用户经管家转述的回答。原话：{words}",
                     "The person's answer, passed on by their steward. Their own words: {words}"
                 );
-                (RunAction::Answer { key, task, answer: answer.clone(), note: note_text }, None, answer)
+                (RunAction::Answer { key, subtask, answer: answer.clone(), note: note_text }, None, answer)
             }
             TeamNoteKind::Approval => {
                 let Some(i) = picked else {
@@ -783,12 +783,12 @@ impl App {
                     _ => tr!(l, "填写：{content}", "filled in: {content}"),
                 };
                 let done = if r.answer.is_empty() { done } else { tr!(l, "{done}；{}", "{done}; {}", r.answer) };
-                (RunAction::Input { key, task: task.clone(), member, action, content }, more, done)
+                (RunAction::Input { key, subtask: subtask.clone(), member, action, content }, more, done)
             }
         };
         let session = match &action {
-            RunAction::Approve { task, member, .. } | RunAction::Input { task, member, .. } => {
-                SessionTarget { member: member.clone(), task: task.clone() }
+            RunAction::Approve { subtask, member, .. } | RunAction::Input { subtask, member, .. } => {
+                SessionTarget { member: member.clone(), subtask: subtask.clone() }
             }
             _ => SessionTarget::default(),
         };

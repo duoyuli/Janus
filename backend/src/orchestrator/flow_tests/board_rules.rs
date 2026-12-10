@@ -1,22 +1,23 @@
 //! What the board accepts and how it keeps order: orchestrations checked one at a time, a
-//! dependency named twice, collaborator input sizes, a lead's reply kept for its own task, and the
+//! dependency named twice, collaborator input sizes, a lead's reply kept for its own subtask, and the
 //! pause before a failed attempt is tried again (`docs/review/20261120-agent_team_collaboration.md`).
 
 use super::*;
 
-/// Two orchestrations submitted at once with the same task id: one goes on the board, the other is
+/// Two orchestrations submitted at once with the same subtask id: one goes on the board, the other is
 /// refused, and the board never holds the id twice (AT-05). A dependency written twice is one
 /// dependency, not a cycle (AT-06).
 #[tokio::test(flavor = "multi_thread")]
 async fn orchestrations_are_checked_one_at_a_time() {
     let h = harness("orch-race", &[("lead", false), ("m1", true), ("m2", true)], json!({}));
-    let run = start(&h, json!([task("T0", "m1", json!({}))])).await;
-    let one = json!({ "tasks": [task("T1", "m1", json!({}))] });
-    let other = json!({ "tasks": [task("T1", "m2", json!({}))] });
+    let run = start(&h, json!([subtask("T0", "m1", json!({}))])).await;
+    let one = json!({ "subtasks": [subtask("T1", "m1", json!({}))] });
+    let other = json!({ "subtasks": [subtask("T1", "m2", json!({}))] });
     let (a, b) =
         tokio::join!(tool(&h.app, &run, "lead", "orchestrate", one), tool(&h.app, &run, "lead", "orchestrate", other));
     assert!(a.1 != b.1, "exactly one is refused: {a:?} {b:?}");
-    let ids: Vec<String> = h.app.run(&run).unwrap().st.lock().unwrap().tasks.iter().map(|t| t.def.id.clone()).collect();
+    let ids: Vec<String> =
+        h.app.run(&run).unwrap().st.lock().unwrap().subtasks.iter().map(|t| t.def.id.clone()).collect();
     assert_eq!(ids.iter().filter(|id| *id == "T1").count(), 1, "{ids:?}");
 
     let (text, err) = tool(
@@ -24,12 +25,24 @@ async fn orchestrations_are_checked_one_at_a_time() {
         &run,
         "lead",
         "orchestrate",
-        json!({ "tasks": [task("T2", "m1", json!({ "deps": ["T0", "T0", "T1"] }))] }),
+        json!({ "subtasks": [subtask("T2", "m1", json!({ "deps": ["T0", "T0", "T1"] }))] }),
     )
     .await;
     assert!(!err, "{text}");
-    let deps =
-        h.app.run(&run).unwrap().st.lock().unwrap().tasks.iter().find(|t| t.def.id == "T2").unwrap().def.deps.clone();
+    let deps = h
+        .app
+        .run(&run)
+        .unwrap()
+        .st
+        .lock()
+        .unwrap()
+        .subtasks
+        .iter()
+        .find(|t| t.def.id == "T2")
+        .unwrap()
+        .def
+        .deps
+        .clone();
     assert_eq!(deps, vec!["T0", "T1"]);
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -39,7 +52,7 @@ async fn orchestrations_are_checked_one_at_a_time() {
 #[tokio::test(flavor = "multi_thread")]
 async fn collaborator_input_has_limits() {
     let h = harness("board-limits", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let (text, err) = tool(&h.app, &run, "T1", "board_post", json!({ "text": "长".repeat(8001) })).await;
     assert!(err && text.contains("8000"), "{text}");
     let (text, err) = tool(&h.app, &run, "T1", "board_post", json!({ "text": "长".repeat(8000) })).await;
@@ -66,31 +79,34 @@ async fn submit_names_checks_by_criterion_and_refuses_what_it_cannot_use() {
     let run = start(
         &h,
         json!([
-            task("T1", "m1", json!({ "accept": ["页面能打开"] })),
-            task("V1", "m2", json!({ "verifies": "T1", "accept": ["核对 T1"] })),
-            task("T2", "m1", json!({}))
+            subtask("T1", "m1", json!({ "accept": ["页面能打开"] })),
+            subtask("V1", "m2", json!({ "verifies": "T1", "accept": ["核对 T1"] })),
+            subtask("T2", "m1", json!({}))
         ]),
     )
     .await;
-    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let checks = json!([{ "passed": true, "evidence": "打开了", "method": "inspection" }]);
     let long = json!({ "summary": "做完了", "checks": checks, "handoff": "长".repeat(1201) });
     let (text, err) = tool(&h.app, &run, "T1", "submit", long).await;
     assert!(err && text.contains("handoff") && text.contains("1200"), "{text}");
     std::fs::write(h.dir.join("fake/t1-go"), "").unwrap();
-    wait_until(&h.app, &run, "V1 started", |e| task_event(e, "attempt.started", "V1")).await;
+    wait_until(&h.app, &run, "V1 started", |e| subtask_event(e, "attempt.started", "V1")).await;
     let (text, err) = tool(&h.app, &run, "V1", "submit", json!({ "summary": "看过了", "checks": checks })).await;
     assert!(err && text.contains("verdict"), "{text}");
     std::fs::write(h.dir.join("fake/v1-go"), "").unwrap();
     wait_until(&h.app, &run, "V1 and T2 done", |e| {
-        task_event(e, "task.succeeded", "V1") && task_event(e, "task.succeeded", "T2")
+        subtask_event(e, "subtask.succeeded", "V1") && subtask_event(e, "subtask.succeeded", "T2")
     })
     .await;
     let evs = events(&h.app, &run);
-    let t2 = evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some("T2")).unwrap();
+    let t2 = evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T2")).unwrap();
     assert_eq!(t2.data.as_ref().unwrap()["evidence"], json!([]));
-    let criterion = |task: &str| {
-        let e = evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some(task)).unwrap();
+    let criterion = |subtask: &str| {
+        let e = evs
+            .iter()
+            .find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some(subtask))
+            .unwrap();
         e.data.as_ref().unwrap()["checks"][0]["criterion"].as_str().unwrap_or_default().to_string()
     };
     assert_eq!((criterion("T1"), criterion("V1")), ("页面能打开".to_string(), "核对 T1".to_string()));
@@ -104,8 +120,8 @@ async fn submit_names_checks_by_criterion_and_refuses_what_it_cannot_use() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_question_cannot_replace_a_result_handed_in_the_same_turn() {
     let h = harness("submit-ask", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let (text, err) = tool(&h.app, &run, "T1", "ask", json!({ "text": "用哪个名字？" })).await;
     assert!(!err, "{text}");
     let checks = json!([{ "passed": true, "evidence": "看过了", "method": "inspection" }]);
@@ -115,33 +131,33 @@ async fn a_question_cannot_replace_a_result_handed_in_the_same_turn() {
     let (text, err) = tool(&h.app, &run, "T1", "ask", json!({ "text": "还是想问一下" })).await;
     assert!(err && text.contains("已经交了结果"), "{text}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     assert!(!events(&h.app, &run).iter().any(|e| e.kind.as_str() == "question.escalated"));
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The lead's reply to a task that has not started waits for that task: the collaborator's other
-/// task, started first, does not get it (AT-12).
+/// The lead's reply to a subtask that has not started waits for that subtask: the collaborator's other
+/// subtask, started first, does not get it (AT-12).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_reply_for_a_task_waits_for_that_task() {
-    let h = harness("note-task", &[("lead", false), ("m1", true), ("m2", true)], json!({ "T1": ["hold:go"] }));
-    let run = start(&h, json!([task("T1", "m2", json!({})), task("T2", "m1", json!({ "deps": ["T1"] }))])).await;
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T2", "text": "用 alpha 命名" })).await;
+async fn a_reply_for_a_subtask_waits_for_that_subtask() {
+    let h = harness("note-subtask", &[("lead", false), ("m1", true), ("m2", true)], json!({ "T1": ["hold:go"] }));
+    let run = start(&h, json!([subtask("T1", "m2", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T2", "text": "用 alpha 命名" })).await;
     assert!(!err && text.contains("下一次开始工作"), "{text}");
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T3", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T3", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T3 done", |e| task_event(e, "task.succeeded", "T3")).await;
+    wait_until(&h.app, &run, "T3 done", |e| subtask_event(e, "subtask.succeeded", "T3")).await;
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
-    wait_until(&h.app, &run, "T2 done", |e| task_event(e, "task.succeeded", "T2")).await;
-    // What went into each task's sessions: the attempt's opening prompt and later prompts.
-    let prompt_of = |task: &str| -> String {
+    wait_until(&h.app, &run, "T2 done", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    // What went into each subtask's sessions: the attempt's opening prompt and later prompts.
+    let prompt_of = |subtask: &str| -> String {
         events(&h.app, &run)
             .iter()
             .filter(|e| {
-                matches!(e.kind.as_str(), "attempt.started" | "session.prompt") && e.task.as_deref() == Some(task)
+                matches!(e.kind.as_str(), "attempt.started" | "session.prompt") && e.subtask.as_deref() == Some(subtask)
             })
             .map(|e| e.data.as_ref().map(|d| d.to_string()).unwrap_or_default())
             .collect()
@@ -157,15 +173,15 @@ async fn a_reply_for_a_task_waits_for_that_task() {
 /// An agent that ends its turns without a result, even after the reminder, goes to the lead at
 /// once: carrying on in the same session would end the same way (TA-23).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_task_without_a_result_goes_to_the_lead_without_another_attempt() {
+async fn a_subtask_without_a_result_goes_to_the_lead_without_another_attempt() {
     let h = harness("no-result", &[("lead", false), ("m1", true)], json!({ "T1": ["mute"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 failed", |e| task_event(e, "task.failed", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
     let evs = events(&h.app, &run);
-    let mine = |e: &Event, kind: &str| e.kind == kind && e.task.as_deref() == Some("T1");
+    let mine = |e: &Event, kind: &str| e.kind == kind && e.subtask.as_deref() == Some("T1");
     let count = |kind: &str| evs.iter().filter(|e| mine(e, kind)).count();
-    assert_eq!((count("attempt.started"), count("task.retry_scheduled")), (1, 0));
-    let failed = evs.iter().find(|e| mine(e, "task.failed")).unwrap();
+    assert_eq!((count("attempt.started"), count("subtask.retry_scheduled")), (1, 0));
+    let failed = evs.iter().find(|e| mine(e, "subtask.failed")).unwrap();
     assert_eq!(failed.data.as_ref().unwrap()["reason"], "no_result");
     let reminded = evs.iter().any(|e| {
         mine(e, "session.prompt") && e.data.as_ref().unwrap()["prompt"].as_str().unwrap().contains("还没有交结果")
@@ -180,18 +196,19 @@ async fn a_task_without_a_result_goes_to_the_lead_without_another_attempt() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_attempt_that_keeps_asking_goes_to_the_lead() {
     let h = harness("keeps-asking", &[("lead", false), ("m1", true)], json!({ "T1": ["ask"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     for i in 1..=4 {
         wait_until(&h.app, &run, "a question", |e| {
-            e.iter().filter(|e| e.kind.as_str() == "question.asked" && e.task.as_deref() == Some("T1")).count() == i
+            e.iter().filter(|e| e.kind.as_str() == "question.asked" && e.subtask.as_deref() == Some("T1")).count() == i
         })
         .await;
-        let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T1", "text": "alpha" })).await;
+        let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "alpha" })).await;
         assert!(!err, "{text}");
     }
-    wait_until(&h.app, &run, "T1 failed", |e| task_event(e, "task.failed", "T1")).await;
+    wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
     let evs = events(&h.app, &run);
-    let failed = evs.iter().find(|e| e.kind.as_str() == "task.failed" && e.task.as_deref() == Some("T1")).unwrap();
+    let failed =
+        evs.iter().find(|e| e.kind.as_str() == "subtask.failed" && e.subtask.as_deref() == Some("T1")).unwrap();
     let d = failed.data.as_ref().unwrap();
     assert_eq!(d["reason"], "no_result");
     assert!(d["error"].as_str().unwrap().contains("已经提问 5 次"), "{d}");
@@ -201,61 +218,61 @@ async fn an_attempt_that_keeps_asking_goes_to_the_lead() {
 
 /// A failed attempt is tried again after a pause, not the moment it fails (AT-10), and in the
 /// session it broke off from: the agent is told why it stopped and goes on from there instead of
-/// being given the task again.
+/// being given the subtask again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_attempt_is_retried_after_a_pause() {
     let h = harness_with("retry-pause", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "ok"] }), |c| {
         c.retry_after = Duration::from_millis(1500)
     });
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.app, &run);
     let started: Vec<i64> = evs
         .iter()
-        .filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1"))
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
         .map(|e| e.ts)
         .collect();
     assert!(started.len() == 2 && started[1] - started[0] >= 1400, "attempts started at {started:?}");
     let opened: Vec<&Value> = evs
         .iter()
-        .filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1"))
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
         .map(|e| e.data.as_ref().unwrap())
         .collect();
     assert_eq!(opened[1]["session"], opened[0]["session"], "the retry goes back into the session that broke off");
     assert_eq!(opened[1]["resumed"], true);
     let prompt = opened[1]["prompt"].as_str().unwrap();
     assert!(prompt.contains("上一次尝试因为") && prompt.contains("scripted failure"), "it is told why: {prompt}");
-    assert!(!prompt.contains("验收标准"), "the task is not given again: {prompt}");
+    assert!(!prompt.contains("验收标准"), "the subtask is not given again: {prompt}");
     let sid = opened[0]["session"].as_str().unwrap();
     assert!(h.calls().contains(&format!("load {sid}")));
-    let scheduled = evs.iter().find(|e| e.kind.as_str() == "task.retry_scheduled").unwrap();
+    let scheduled = evs.iter().find(|e| e.kind.as_str() == "subtask.retry_scheduled").unwrap();
     assert!(scheduled.data.as_ref().unwrap()["strategy"].as_str().unwrap().starts_with("回到原来的会话"));
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A revision of an upstream result reaches a task that took it but is between attempts: no
+/// A revision of an upstream result reaches a subtask that took it but is between attempts: no
 /// session to steer, so its next attempt, back in its old session, finds it with its notes (TA-23).
 #[tokio::test(flavor = "multi_thread")]
-async fn an_upstream_revision_reaches_a_task_between_attempts() {
+async fn an_upstream_revision_reaches_a_subtask_between_attempts() {
     let h = harness_with(
         "amend-between",
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["ok"], "T2": ["fail", "ok"] }),
         |c| c.retry_after = Duration::from_millis(3000),
     );
-    let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m2", json!({ "deps": ["T1"] }))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.app, &run, "T2 failed once", |e| {
-        e.iter().any(|e| e.kind.as_str() == "attempt.failed" && e.task.as_deref() == Some("T2"))
+        e.iter().any(|e| e.kind.as_str() == "attempt.failed" && e.subtask.as_deref() == Some("T2"))
     })
     .await;
-    let (text, err) = tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "接口改叫 v2" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "amend", json!({ "subtask": "T1", "text": "接口改叫 v2" })).await;
     assert!(!err && text.contains("下次尝试"), "{text}");
-    wait_until(&h.app, &run, "T2 done", |e| task_event(e, "task.succeeded", "T2")).await;
+    wait_until(&h.app, &run, "T2 done", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     let evs = events(&h.app, &run);
     let second = evs
         .iter()
-        .filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T2"))
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T2"))
         .nth(1)
         .map(|e| e.data.as_ref().unwrap()["prompt"].as_str().unwrap().to_string())
         .unwrap();
@@ -265,16 +282,16 @@ async fn an_upstream_revision_reaches_a_task_between_attempts() {
 }
 
 /// A retry does not go back into a session that broke off nearly full: it starts a new one with
-/// the whole task and the reason the last attempt failed, and says why on record.
+/// the whole subtask and the reason the last attempt failed, and says why on record.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_retry_starts_afresh_when_the_broken_session_was_full() {
     let h = harness("retry-full", &[("lead", false), ("m1", true)], json!({ "T1": ["high-ctx-fail", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.app, &run);
     let opened: Vec<&Value> = evs
         .iter()
-        .filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1"))
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
         .map(|e| e.data.as_ref().unwrap())
         .collect();
     assert_ne!(opened[1]["session"], opened[0]["session"]);
@@ -291,8 +308,8 @@ async fn a_retry_starts_afresh_when_the_broken_session_was_full() {
 async fn a_push_that_does_not_arrive_stays_unread() {
     let h = harness("push-lost", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = h.app.run(&run).unwrap();
     let ready = || {
         let st = r.st.lock().unwrap();
@@ -309,7 +326,10 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     let (gone, _) = tokio::sync::mpsc::unbounded_channel();
     let _open = r.st.lock().unwrap().live.insert(SessionKey::Lead, gone);
     // Something the lead has to act on: a stall of T1.
-    h.app.emit(&r, ev(EventKind::TaskStalled, "janus", "T1 可能卡住了").task("T1").data(json!({ "idleMs": 61_000 })));
+    h.app.emit(
+        &r,
+        ev(EventKind::SubtaskStalled, "janus", "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
+    );
     let before = r.st.lock().unwrap().lead.cursor;
     h.app.push_board(&r);
     assert_eq!(r.st.lock().unwrap().lead.cursor, before, "nothing counts as read");
@@ -319,27 +339,27 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The lead cancels a task waiting for its automatic retry and sends it back with its own choice:
+/// The lead cancels a subtask waiting for its automatic retry and sends it back with its own choice:
 /// the next attempt follows the lead (a new session, its note), not the session the failure broke
 /// off from (TA-03).
 #[tokio::test(flavor = "multi_thread")]
 async fn the_leads_retry_wins_over_a_pending_automatic_one() {
     let h = harness("retry-lead-wins", &[("lead", false), ("m1", true)], json!({ "T1": ["holdfail:g1", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     act(&h, &run, json!({ "type": "pause" }));
     std::fs::write(h.dir.join("fake/g1"), "").unwrap();
-    wait_until(&h.app, &run, "the automatic retry", |e| task_event(e, "task.retry_scheduled", "T1")).await;
-    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "tasks": ["T1"], "reason": "换个做法" })).await;
+    wait_until(&h.app, &run, "the automatic retry", |e| subtask_event(e, "subtask.retry_scheduled", "T1")).await;
+    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "换个做法" })).await;
     assert!(!err, "{text}");
     let (text, err) =
-        tool(&h.app, &run, "lead", "retry", json!({ "task": "T1", "session": "new", "note": "按新的思路做" })).await;
+        tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new", "note": "按新的思路做" })).await;
     assert!(!err, "{text}");
     act(&h, &run, json!({ "type": "resume" }));
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let opened: Vec<Value> = events(&h.app, &run)
         .into_iter()
-        .filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1"))
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
         .map(|e| e.data.unwrap())
         .collect();
     let last = opened.last().unwrap();

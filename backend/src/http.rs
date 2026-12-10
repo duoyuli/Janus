@@ -453,9 +453,9 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/artifact/{run}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::notes))
         .route("/artifact/{run}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
         .route("/mcp/{run}/{token}/lead", post(streams::lead_board).get(streams::no_stream))
-        .route("/mcp/{run}/{token}/task/{task}", post(streams::task_board).get(streams::no_stream))
+        .route("/mcp/{run}/{token}/subtask/{subtask}", post(streams::subtask_board).get(streams::no_stream))
         .route("/mcp/{run}/{token}/lead/tools", post(streams::lead_tools).get(streams::no_stream))
-        .route("/mcp/{run}/{token}/task/{task}/tools", post(streams::task_tools).get(streams::no_stream))
+        .route("/mcp/{run}/{token}/subtask/{subtask}/tools", post(streams::subtask_tools).get(streams::no_stream))
         // Every other path is the web client: its files, or its page.
         .fallback(web::serve)
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).

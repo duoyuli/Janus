@@ -94,8 +94,8 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
         EventKind::AgentPlan | EventKind::SessionControls | EventKind::SessionCommands | EventKind::SessionUsage => {
             false
         }
-        // Stepping on another task's files says more than "both edited it": show only that.
-        EventKind::TaskConflict => {
+        // Stepping on another subtask's files says more than "both edited it": show only that.
+        EventKind::SubtaskConflict => {
             let all: Vec<Conflict> = conflicts.iter().filter_map(|x| Conflict::of(x)).collect();
             Conflict::of(e).is_none_or(|c| !c.covered(&all))
         }

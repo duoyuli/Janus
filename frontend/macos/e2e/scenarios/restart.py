@@ -4,7 +4,7 @@ import json
 import threading
 
 from app import drawn
-from lib import task, wait
+from lib import subtask, wait
 from scenarios import same_actions, scenario
 
 
@@ -15,13 +15,13 @@ def restart(ctx, c):
     with ctx.private("restart") as ctx:
         t = ctx.team("restart", members=("m1", "m2", "m3"), script={"T1": ["write:a.txt"], "T2": ["slow", "ok"], "T3": ["ok"]})
         run = t.run("跨越重启的目标")
-        run.orchestrate(task("T1", t.member("m1"), owns=["a.txt"]), task("T2", t.member("m2")), task("T3", t.member("m3"), deps=["T2"]))
-        run.wait_event("task.succeeded", task="T1")
-        run.wait_event("attempt.started", task="T2")
+        run.orchestrate(subtask("T1", t.member("m1"), owns=["a.txt"]), subtask("T2", t.member("m2")), subtask("T3", t.member("m3"), deps=["T2"]))
+        run.wait_event("subtask.succeeded", subtask="T1")
+        run.wait_event("attempt.started", subtask="T2")
         d = ctx.team("restart-done", members=("m1",))
         done = d.run("重启前就交付的目标")
-        done.orchestrate(task("D1", d.member("m1")))
-        done.wait_event("task.succeeded", task="D1")
+        done.orchestrate(subtask("D1", d.member("m1")))
+        done.wait_event("subtask.succeeded", subtask="D1")
         done.finish("交付了")
         # Paused by the person before the restart: it waits for them afterwards.
         p = ctx.team("restart-paused", members=("m1",))
@@ -79,9 +79,9 @@ def restart(ctx, c):
         ctx.ui(c, run.id, lambda r, s: r["status"] == "running", "恢复后的负责人会话显示恢复提示", pages=("member:lead",))
         board = run.read_board(lambda b: "[完成] T3" in b, timeout=90)
         c("[完成] T2" in board, "中断的 T2 重新执行并完成，下游 T3 随后完成")
-        c(not [e for e in run.has("attempt.started") if e.get("task") == "T1"][1:], "已完成的 T1 不重跑")
+        c(not [e for e in run.has("attempt.started") if e.get("subtask") == "T1"][1:], "已完成的 T1 不重跑")
         lead = run.lead()
-        detail, _ = lead.call("board", {"task": "T1"})
+        detail, _ = lead.call("board", {"subtask": "T1"})
         c("a.txt" in detail, "重启后 T1 改过的文件（痕迹）仍在")
         run.finish("重启后也完成了")
         c(run.status() == "delivered", "恢复的 Run 交付")
@@ -137,7 +137,7 @@ def restart(ctx, c):
         c(not [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["seq"] > before and e["type"] == "session.prompt" and e["data"].get("via")],
           "恢复的对话没有注入之前的对话，也没有第二份数字员工的指令")
         ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running", "重启后重新打开的对话", pages=("density detail",))
-        ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and all(x["status"] == "succeeded" for x in r["tasks"]),
+        ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and all(x["status"] == "succeeded" for x in r["subtasks"]),
                "恢复后的 Run 在应用中已交付，任务都已完成", pages=("board", "audit"))
 
 

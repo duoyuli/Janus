@@ -1,5 +1,5 @@
 //! Each conversation's events and composer, as the app's session tests had them (`chatSession`,
-//! `agentSession`, `taskSession`, `SessionComposer`).
+//! `agentSession`, `subtaskSession`, `SessionComposer`).
 
 use super::super::sessions::{self, Composer, ControlsState, Drawn, SessionView};
 use std::collections::{BTreeMap, HashMap};
@@ -192,44 +192,48 @@ fn replayed_sessions_take_no_messages() {
     assert_eq!(sessions(&st, false, true)["member:lead"].composer, Composer::Replay);
 }
 
-/// A task's conversation is its attempts: open while its session is, the person holding it after a
-/// takeover, and a conflict found by another task's edit shows in both.
+/// A subtask's conversation is its attempts: open while its session is, the person holding it after a
+/// takeover, and a conflict found by another subtask's edit shows in both.
 #[test]
-fn a_tasks_conversation_follows_its_session() {
+fn a_subtasks_conversation_follows_its_session() {
     let mut log = goal_run();
-    let s = session(&log, "task:T1", true, false);
+    let s = session(&log, "subtask:T1", true, false);
     assert!(s.open && !s.human && !s.idle);
     assert_eq!(s.composer, Composer::Managed);
-    assert_eq!(session(&log, "task:T2", true, false).composer, Composer::Ended, "a task not started takes nothing");
+    assert_eq!(
+        session(&log, "subtask:T2", true, false).composer,
+        Composer::Ended,
+        "a subtask not started takes nothing"
+    );
 
-    log.add(ev("control.taken").actor("user").to("researcher").task("T1"));
-    let held = session(&log, "task:T1", true, false);
+    log.add(ev("control.taken").actor("user").to("researcher").subtask("T1"));
+    let held = session(&log, "subtask:T1", true, false);
     assert!(held.human);
     assert_eq!(held.composer, Composer::Human);
 
-    log.add(ev("task.conflict").actor("janus").task("T2").data(json!({ "other": "T1", "paths": ["calc.py"] })));
+    log.add(ev("subtask.conflict").actor("janus").subtask("T2").data(json!({ "other": "T1", "paths": ["calc.py"] })));
     let conflict = log.events.len() as i64;
-    assert!(session(&log, "task:T1", true, false).events.contains(&conflict), "the other task shows it");
-    assert!(session(&log, "task:T2", true, false).events.contains(&conflict));
+    assert!(session(&log, "subtask:T1", true, false).events.contains(&conflict), "the other subtask shows it");
+    assert!(session(&log, "subtask:T2", true, false).events.contains(&conflict));
 
     log.add(ev("run.interrupted"));
-    let s = session(&log, "task:T1", false, false);
+    let s = session(&log, "subtask:T1", false, false);
     assert!(!s.open);
     assert_eq!(s.composer, Composer::Interrupted, "sending resumes a run stopped part-way");
 }
 
 /// An agent's conversation is everything it did or was told in the run, and its turn follows the
-/// same rule as a task's session; with no open session a message waits for its next one.
+/// same rule as a subtask's session; with no open session a message waits for its next one.
 #[test]
 fn an_agents_conversation_is_what_it_did_in_the_run() {
     let mut log = goal_run();
-    log.add(ev("agent.message").actor("researcher").task("T1").data(json!({ "text": "读完了" })));
-    log.add(ev("member.status").actor("researcher").task("T1").data(json!({ "phase": "thinking" })));
+    log.add(ev("agent.message").actor("researcher").subtask("T1").data(json!({ "text": "读完了" })));
+    log.add(ev("member.status").actor("researcher").subtask("T1").data(json!({ "phase": "thinking" })));
     let s = session(&log, "member:researcher", true, false);
     let shown: Vec<&str> = s.events.iter().map(|seq| log.events[*seq as usize - 1].kind.as_str()).collect();
     assert_eq!(shown, ["attempt.started", "agent.message"], "a status without an idle turn is not shown");
-    assert!(s.open, "its task's session is open");
-    log.add(ev("task.succeeded").task("T1").data(json!({ "summary": "x" })));
+    assert!(s.open, "its subtask's session is open");
+    log.add(ev("subtask.succeeded").subtask("T1").data(json!({ "summary": "x" })));
     let done = session(&log, "member:researcher", true, false);
     assert!(!done.open);
     assert_eq!(done.composer, Composer::Leave);

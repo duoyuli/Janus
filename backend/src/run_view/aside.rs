@@ -270,7 +270,7 @@ pub(super) fn section_note(e: &Event, l: Lang) -> Option<SectionNote> {
         EventKind::AttemptStarted => {
             let g = &d["git"];
             Some(SectionNote {
-                note: attempt_note(d, e.task.as_deref(), l),
+                note: attempt_note(d, e.subtask.as_deref(), l),
                 git: git_note(&text(&g["repo"]), &text(&g["branch"]), &text(&g["head"]), l),
             })
         }
@@ -282,17 +282,18 @@ pub(super) fn section_note(e: &Event, l: Lang) -> Option<SectionNote> {
     }
 }
 
-/// The Git facts of a task's latest attempt.
-pub(super) fn task_git(evs: &[&Event], task: &str, l: Lang) -> Option<String> {
-    let e = evs.iter().rev().find(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(task))?;
+/// The Git facts of a subtask's latest attempt.
+pub(super) fn subtask_git(evs: &[&Event], subtask: &str, l: Lang) -> Option<String> {
+    let e =
+        evs.iter().rev().find(|e| e.kind() == EventKind::AttemptStarted && e.subtask.as_deref() == Some(subtask))?;
     let g = &data(e)["git"];
     git_note(&text(&g["repo"]), &text(&g["branch"]), &text(&g["head"]), l)
 }
 
 /// What an attempt's header adds about how it started: which session it is in when not a plain
-/// new one, and why it runs again. A rework or a re-check continues the task's own conversation,
+/// new one, and why it runs again. A rework or a re-check continues the subtask's own conversation,
 /// so the header says so instead of looking like a new session.
-fn attempt_note(d: &Value, task: Option<&str>, l: Lang) -> String {
+fn attempt_note(d: &Value, subtask: Option<&str>, l: Lang) -> String {
     let mut parts: Vec<String> = vec![];
     if truthy(&d["resumed"]) {
         parts.push(l.pick("接上了原会话", "Picked up the previous session").into());
@@ -300,7 +301,7 @@ fn attempt_note(d: &Value, task: Option<&str>, l: Lang) -> String {
     let c = &d["continuation"];
     if truthy(&c["loaded"]) {
         let from = text(&c["from"]);
-        parts.push(if Some(from.as_str()) == task {
+        parts.push(if Some(from.as_str()) == subtask {
             l.pick("接上原会话", "Picks up its own session").into()
         } else {
             tr!(l, "接上 {from} 的会话", "Picks up {from}'s session")
@@ -348,14 +349,14 @@ pub struct Pending {
     pub tone: Tone,
 }
 
-/// Whether message `m` belongs to a conversation: to the task (or routed to it), or to an agent;
-/// a message to a task's agent naming no task belongs to that task's conversation too.
-fn in_session(st: &RunState, m: &MsgView, task: Option<&str>, member: Option<&str>) -> bool {
-    match (task, member) {
+/// Whether message `m` belongs to a conversation: to the subtask (or routed to it), or to an agent;
+/// a message to a subtask's agent naming no subtask belongs to that subtask's conversation too.
+fn in_session(st: &RunState, m: &MsgView, subtask: Option<&str>, member: Option<&str>) -> bool {
+    match (subtask, member) {
         (Some(t), _) => {
-            let task_member = st.task(t).map(|t| t.member.as_str());
-            m.task.as_deref().or(m.routed_task.as_deref()) == Some(t)
-                || (m.task.is_none() && m.routed_task.is_none() && Some(m.to.as_str()) == task_member)
+            let subtask_member = st.subtask(t).map(|t| t.member.as_str());
+            m.subtask.as_deref().or(m.routed_subtask.as_deref()) == Some(t)
+                || (m.subtask.is_none() && m.routed_subtask.is_none() && Some(m.to.as_str()) == subtask_member)
         }
         (None, Some(a)) => m.to == a,
         _ => false,
@@ -364,7 +365,7 @@ fn in_session(st: &RunState, m: &MsgView, task: Option<&str>, member: Option<&st
 
 /// The messages to a conversation still on their way, oldest first; one the person took back is
 /// not on its way any more.
-pub(super) fn pending(st: &RunState, task: Option<&str>, member: Option<&str>, l: Lang) -> Vec<Pending> {
+pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>, l: Lang) -> Vec<Pending> {
     let label = |d: Delivery| -> Option<(&'static str, Tone)> {
         Some(match d {
             Delivery::Pending => (l.pick("发送中…", "Sending…"), Tone::Blue),
@@ -380,7 +381,7 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, member: Option<&str>, l
         .msgs
         .iter()
         .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none())
-        .filter(|m| in_session(st, m, task, member))
+        .filter(|m| in_session(st, m, subtask, member))
         .filter_map(|m| {
             let (label, tone) = label(m.delivery)?;
             Some((
@@ -395,8 +396,8 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, member: Option<&str>, l
 
 /// The person's newest message to a conversation, taken back or not: no other message of theirs
 /// came after it.
-pub fn last_from_person<'a>(st: &'a RunState, task: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
-    st.msgs.iter().filter(|m| m.by == "user" && in_session(st, m, task, member)).max_by_key(|m| m.seq)
+pub fn last_from_person<'a>(st: &'a RunState, subtask: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
+    st.msgs.iter().filter(|m| m.by == "user" && in_session(st, m, subtask, member)).max_by_key(|m| m.seq)
 }
 
 /// The message the person can take back in a conversation: their newest one there, unless they
@@ -404,8 +405,8 @@ pub fn last_from_person<'a>(st: &'a RunState, task: Option<&str>, member: Option
 /// that stops the turn). Esc in the composer takes it back (`retract`), whether or not the agent
 /// has it yet; the view offers it (`SessionView::retract`) and the action checks the same rule.
 // @project-doc docs/domains/20261031-run_lifecycle.md#retract
-pub fn retractable<'a>(st: &'a RunState, task: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
-    last_from_person(st, task, member).filter(|m| m.retracted.is_none() && !crate::text::is_command(&m.text))
+pub fn retractable<'a>(st: &'a RunState, subtask: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
+    last_from_person(st, subtask, member).filter(|m| m.retracted.is_none() && !crate::text::is_command(&m.text))
 }
 
 /// What taking back a conversation's message puts back in its composer: the words as the person

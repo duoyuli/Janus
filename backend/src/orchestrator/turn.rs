@@ -312,11 +312,11 @@ impl App {
         });
         // The board (or, for the lead, the person) stops seeing the stall once the agent moves again.
         if quiet == Some(true) {
-            match ctx.task {
-                Some(task) => self.emit(
+            match ctx.subtask {
+                Some(subtask) => self.emit(
                     run,
-                    ev(EventKind::TaskStalled, "janus", format!("{task} 又有动静了"))
-                        .task(task)
+                    ev(EventKind::SubtaskStalled, "janus", format!("{subtask} 又有动静了"))
+                        .subtask(subtask)
                         .attempt(n)
                         .to("lead")
                         .data(json!({ "reason": "idle", "resolved": true })),
@@ -398,12 +398,12 @@ impl App {
                         self.record_skill_reads(run, &entry, &mut turn.skills_read, ctx);
                     }
                     // The lead polls the board on purpose; only its other calls can go in circles.
-                    if ctx.task.is_some() || !title.contains("janus") {
+                    if ctx.subtask.is_some() || !title.contains("janus") {
                         self.watch_call(run, &key, &entry);
                     }
                     if !edited.is_empty() {
-                        match ctx.task {
-                            Some(task) => self.record_edits(run, task, &edited, seq),
+                        match ctx.subtask {
+                            Some(subtask) => self.record_edits(run, subtask, &edited, seq),
                             None if ctx.member == "lead" => self.record_lead_edits(run, &edited, seq),
                             None => {}
                         }

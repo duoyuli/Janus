@@ -1,4 +1,4 @@
-//! What a run's event log comes to for the person: its tasks and their attempts, what each agent
+//! What a run's event log comes to for the person: its subtasks and their attempts, what each agent
 //! is doing, the requests that wait on someone, the messages on their way, the deliveries, the
 //! shared board's facts and where a delivery's review stands. One fold over the events, here and
 //! nowhere else: the app shows what this serves and computes none of it
@@ -58,7 +58,7 @@ pub use words::{PermissionKind, Words, said};
 pub struct Fold {
     pub state: RunState,
     board: board::BoardFold,
-    /// How many of each task's verifications failed (`verification.failed`).
+    /// How many of each subtask's verifications failed (`verification.failed`).
     failed_checks: BTreeMap<String, usize>,
     audit: audit::AuditFold,
     shown: HashMap<i64, Event>,
@@ -93,7 +93,7 @@ impl Fold {
         self.state.apply(e);
         self.board.apply(&self.state, e);
         self.audit.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
-        if let (EventKind::VerificationFailed, Some(t)) = (e.kind(), &e.task) {
+        if let (EventKind::VerificationFailed, Some(t)) = (e.kind(), &e.subtask) {
             *self.failed_checks.entry(t.clone()).or_default() += 1;
         }
         let null = Value::Null;
@@ -204,7 +204,7 @@ impl Fold {
             let pushes: Vec<i64> = self
                 .shown
                 .values()
-                .filter(|e| e.kind() == EventKind::SessionPrompt && e.task.is_none())
+                .filter(|e| e.kind() == EventKind::SessionPrompt && e.subtask.is_none())
                 .filter(|e| e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Board))
                 .map(|e| e.seq)
                 .collect();
@@ -264,7 +264,7 @@ impl Fold {
         words.problems(&mut state);
         let mut check_table = checks::CheckTable::default();
         let checks = self.checks.iter().map(|(seq, c)| (*seq, check_table.lines(c, words.lang))).collect();
-        let evidence = evidence::tasks(&self.state, words, &mut check_table);
+        let evidence = evidence::subtasks(&self.state, words, &mut check_table);
         let delivery = evidence::delivery(&self.state, words, &mut check_table);
         RunView {
             state,
@@ -298,7 +298,7 @@ impl Fold {
 
     /// The run page's own lines and lists for `view` (`page`), once the service has filled in its
     /// documents and title.
-    /// `only`: the session the client shows (`Layout::session`); a task's trace is worked out only
+    /// `only`: the session the client shows (`Layout::session`); a subtask's trace is worked out only
     /// for its own session, every one's without.
     pub fn page(&self, view: &RunView, words: &Words, only: Option<&str>) -> page::Page {
         page::page(&self.state, &self.traces, view, words, only)
@@ -324,8 +324,8 @@ impl Fold {
 pub struct Layout {
     /// The conversations at the detail level: every tool call shown.
     pub detail: bool,
-    /// The one session the client shows (`member:lead`, `task:T1`): only it is laid out in rows,
-    /// with its events' lines, diffs and (a task's) trace; the others keep their state without
+    /// The one session the client shows (`member:lead`, `subtask:T1`): only it is laid out in rows,
+    /// with its events' lines, diffs and (a subtask's) trace; the others keep their state without
     /// rows. `None`: everything.
     pub session: Option<String>,
     /// With the events the shown session's rows are made of (`RunView::events`), so a client
@@ -434,7 +434,7 @@ pub struct RunView {
     pub check_table: checks::CheckTable,
     pub board: BoardFacts,
     pub review: Option<Review>,
-    /// Each conversation's events and what its composer offers, by `task:<id>` or `member:<id>`.
+    /// Each conversation's events and what its composer offers, by `subtask:<id>` or `member:<id>`.
     pub sessions: std::collections::BTreeMap<String, sessions::SessionView>,
     /// The file changes the conversations' events carry, by event seq, in their order there.
     pub diffs: BTreeMap<i64, Vec<DiffView>>,
@@ -447,9 +447,9 @@ pub struct RunView {
     pub members: Vec<card::MemberLine>,
     /// The audit page's system rules over the log, each kept or not.
     pub audit: Vec<audit::Rule>,
-    /// Each task's acceptance evidence, by its id.
-    pub evidence: BTreeMap<String, evidence::TaskEvidence>,
-    /// The latest delivery's evidence: the round's numbers and each task's row.
+    /// Each subtask's acceptance evidence, by its id.
+    pub evidence: BTreeMap<String, evidence::SubtaskEvidence>,
+    /// The latest delivery's evidence: the round's numbers and each subtask's row.
     pub delivery: Option<evidence::DeliveryEvidence>,
     /// The run is in the service's memory.
     pub live: bool,

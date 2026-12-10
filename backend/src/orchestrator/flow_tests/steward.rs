@@ -149,17 +149,18 @@ async fn the_person_approves_and_fills_in_by_replying() {
     steward(&h, "ask");
     let run = sent(&h.app, "", "清理构建目录").await;
     lead_ready(&h.app, &run).await;
-    let tasks = json!([task("T1", "m1", json!({})), task("T2", "m1", json!({ "deps": ["T1"] }))]);
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": tasks })).await;
+    let subtasks = json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))]);
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
     assert!(!err, "{text}");
     let reply = |n: i64, args: Value| {
         let mut args = args;
         args["n"] = json!(n);
         format!("call answer_team {args}")
     };
-    let said = |task: &'static str, what: &'static str| {
+    let said = |subtask: &'static str, what: &'static str| {
         move |e: &[Event]| {
-            e.iter().any(|e| e.task.as_deref() == Some(task) && e.kind.as_str() == "agent.message" && e.text == what)
+            e.iter()
+                .any(|e| e.subtask.as_deref() == Some(subtask) && e.kind.as_str() == "agent.message" && e.text == what)
         }
     };
 
@@ -199,7 +200,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
     wait_until(&h.app, &run, "T2 approved", said("T2", "picked a2")).await;
     let evs = events(&h.app, &run);
     let more = evs.iter().find(|e| e.kind.as_str() == "user.message" && e.text.contains("别删 src")).unwrap();
-    assert_eq!(more.task.as_deref(), Some("T2"), "to the session that asked");
+    assert_eq!(more.subtask.as_deref(), Some("T2"), "to the session that asked");
     assert!(more.text.contains("用户的原话") && more.text.contains("「始终允许，别删 src"), "{}", more.text);
     let again = say(&h.app, &reply(n, json!({ "choice": "A" }))).await;
     assert!(again.contains("已经有人处理过了"), "decided once: {again}");

@@ -1,5 +1,5 @@
-//! The audit page's system rules, checked over the whole log: at most one attempt of a task at a
-//! time, retries numbered in order, task states changed only by Janus, results and evidence before
+//! The audit page's system rules, checked over the whole log: at most one attempt of a subtask at a
+//! time, retries numbered in order, subtask states changed only by Janus, results and evidence before
 //! completion, a question with something to answer. Counted event by event.
 // @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
@@ -24,11 +24,11 @@ pub struct Rule {
 /// What the rules count while the events go by.
 #[derive(Clone, Debug, Default)]
 pub(super) struct AuditFold {
-    /// Each task's running attempt.
+    /// Each subtask's running attempt.
     active: BTreeMap<String, i64>,
-    /// Each task's attempt numbers, in the order they started.
+    /// Each subtask's attempt numbers, in the order they started.
     numbers: BTreeMap<String, Vec<i64>>,
-    /// `task#attempt` of every submitted result.
+    /// `subtask#attempt` of every submitted result.
     submitted: HashSet<String>,
     overlap: usize,
     no_evidence: usize,
@@ -41,25 +41,25 @@ pub(super) struct AuditFold {
 
 impl AuditFold {
     pub(super) fn apply(&mut self, e: &Event, d: &Value) {
-        let task = e.task.clone().unwrap_or_default();
+        let subtask = e.subtask.clone().unwrap_or_default();
         let n = e.attempt.unwrap_or(0);
         let kind = e.kind();
         match kind {
             EventKind::AttemptStarted => {
-                if self.active.contains_key(&task) {
+                if self.active.contains_key(&subtask) {
                     self.overlap += 1;
                 }
-                self.active.insert(task.clone(), n);
-                self.numbers.entry(task.clone()).or_default().push(n);
+                self.active.insert(subtask.clone(), n);
+                self.numbers.entry(subtask.clone()).or_default().push(n);
             }
             EventKind::AttemptFailed => {
-                self.active.remove(&task);
+                self.active.remove(&subtask);
             }
             EventKind::ResultSubmitted => {
-                self.submitted.insert(format!("{task}#{n}"));
+                self.submitted.insert(format!("{subtask}#{n}"));
             }
-            EventKind::TaskSucceeded => {
-                self.active.remove(&task);
+            EventKind::SubtaskSucceeded => {
+                self.active.remove(&subtask);
                 self.succeeded += 1;
                 // Evidence is given per criterion (`checks[].evidence`); the list beside them is
                 // only what belongs to no single criterion.
@@ -68,7 +68,7 @@ impl AuditFold {
                 if !truthy(&d["summary"]) || !evidence {
                     self.no_evidence += 1;
                 }
-                if !self.submitted.contains(&format!("{task}#{n}")) {
+                if !self.submitted.contains(&format!("{subtask}#{n}")) {
                     self.unsubmitted += 1;
                 }
             }
@@ -80,14 +80,14 @@ impl AuditFold {
             }
             _ => {}
         }
-        // Event types only the orchestrator writes: a task's state changes and its attempts.
+        // Event types only the orchestrator writes: a subtask's state changes and its attempts.
         let orchestrator_only = matches!(
             kind,
-            EventKind::TaskReady
-                | EventKind::TaskAssigned
-                | EventKind::TaskSucceeded
-                | EventKind::TaskReopened
-                | EventKind::TaskRetryScheduled
+            EventKind::SubtaskReady
+                | EventKind::SubtaskAssigned
+                | EventKind::SubtaskSucceeded
+                | EventKind::SubtaskReopened
+                | EventKind::SubtaskRetryScheduled
         ) || e.kind.starts_with("attempt.");
         if orchestrator_only && e.actor != "janus" {
             self.bad_actor += 1;
@@ -100,7 +100,7 @@ impl AuditFold {
         let gaps: usize =
             self.numbers.values().map(|ns| ns.iter().enumerate().filter(|(i, n)| **n != *i as i64 + 1).count()).sum();
         let attempts: usize = self.numbers.values().map(Vec::len).sum();
-        let (tasks, succeeded, questions) = (self.numbers.len(), self.succeeded, self.questions);
+        let (subtasks, succeeded, questions) = (self.numbers.len(), self.succeeded, self.questions);
         let rule = |text: &str, ok, note| Rule { text: text.into(), ok, note };
         vec![
             rule(
@@ -111,7 +111,7 @@ impl AuditFold {
             rule(
                 l.pick("重试会新建尝试，旧记录保留", "A retry starts a new attempt and retains previous records"),
                 gaps == 0,
-                tr!(l, "{tasks} 个子任务", "Subtasks: {tasks}"),
+                tr!(l, "{subtasks} 个子任务", "Subtasks: {subtasks}"),
             ),
             rule(
                 l.pick("子任务状态只由 Janus 改变", "Only Janus changes subtask state"),

@@ -17,7 +17,7 @@ pub struct Settings {
     pub addr: String,
     /// Node executable the ACP adapters run on and are installed with.
     pub node: String,
-    /// Maximum collaborator task attempts running at the same time in one run (`1..=32`, default `3`).
+    /// Maximum collaborator subtask attempts running at the same time in one run (`1..=32`, default `3`).
     pub max_concurrent_attempts: usize,
     /// Goal runs working at the same time across all teams; more wait in the dispatch queue
     /// (`1..=32`, default `8`).
@@ -70,7 +70,7 @@ pub struct Settings {
 // @project-doc docs/interfaces/20261031-configuration.md#test_timers
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Timers {
-    /// `JANUS_RETRY_AFTER_MS`: how long a failed attempt waits before its task is tried again.
+    /// `JANUS_RETRY_AFTER_MS`: how long a failed attempt waits before its subtask is tried again.
     pub retry_after: Option<Duration>,
     /// `JANUS_ADAPTER_CHECK_AFTER_MS`: how long after start the adapters are first checked for a
     /// newer version.

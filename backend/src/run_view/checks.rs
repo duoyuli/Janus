@@ -2,7 +2,7 @@
 //! and `MethodTag`): passed, failed or not checked; how it was checked, in a word, a colour, a
 //! symbol and what that means; the evidence, and whether it is long enough to fold; and the whole
 //! line read out. Written once here for every client, and once per view (`CheckTable`): the same
-//! criteria come in a result, its check and the task's success, and again in the task's evidence
+//! criteria come in a result, its check and the subtask's success, and again in the subtask's evidence
 //! and the delivery, so everything that shows a line names it by its place in the table.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 // @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods

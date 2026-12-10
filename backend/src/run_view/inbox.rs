@@ -189,7 +189,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 f.ts.unwrap_or(row.created_at),
             );
             e.can_wait = matches!(f.kind, OpenKind::LeadStall | OpenKind::LoopTouched | OpenKind::LoopFailed)
-                || (f.kind == OpenKind::Question && f.tasks.is_empty());
+                || (f.kind == OpenKind::Question && f.subtasks.is_empty());
             e.actions = f.actions.clone();
             out.push(e);
         }

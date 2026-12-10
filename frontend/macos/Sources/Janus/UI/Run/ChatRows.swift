@@ -183,7 +183,7 @@ struct ActivityRow: View {
     let events: [Event]
     /// The calls drawn at first, the newest: at the detail level a session has many groups, some
     /// of hundreds of calls, and building them held the run page as it opened and as the person
-    /// switched sessions (a task's twelve groups: 157 ms longest stall with 40, 96 ms with 6). A
+    /// switched sessions (a subtask's twelve groups: 157 ms longest stall with 40, 96 ms with 6). A
     /// group only a couple longer shows whole rather than behind a button for two calls.
     static let shown = 6
     static let slack = 2

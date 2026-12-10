@@ -1,9 +1,9 @@
 import Foundation
 
 // Acceptance evidence as the server groups it (`evidence` and `delivery` of the run's view,
-// `backend/src/run_view/evidence.rs`): each task's checks against its criteria with the method
-// counts and reminders, its independent verifications, and the delivery's per-task rows. The app
-// decodes and draws them; whether a task passed stays with `task.succeeded` and `verification.*`
+// `backend/src/run_view/evidence.rs`): each subtask's checks against its criteria with the method
+// counts and reminders, its independent verifications, and the delivery's per-subtask rows. The app
+// decodes and draws them; whether a subtask passed stays with `subtask.succeeded` and `verification.*`
 // (docs/architecture/20261206-macos_run_page.md#evidence_methods).
 
 /// A criterion with the check that answered it, as the server writes it (`CheckLine`,
@@ -65,15 +65,15 @@ struct CriterionCheck: Identifiable {
     }
 }
 
-/// An independent verifier's judgment on the target task (`verdict` in `evidence.rs`).
+/// An independent verifier's judgment on the target subtask (`verdict` in `evidence.rs`).
 enum Verdict: String {
     case approved, rejected, inconclusive
 }
 
-/// One independent verification of a task: a task whose `verifies` names it, with its own result,
+/// One independent verification of a subtask: a subtask whose `verifies` names it, with its own result,
 /// as the server gives it (now, or as the delivery recorded it).
 struct VerificationRecord: Identifiable {
-    let task: String
+    let subtask: String
     let label: String
     /// The verdict as the server words it, in its colour (`verdictPill`); none before it gave one.
     let verdictPill: (String, Tone)?
@@ -82,10 +82,10 @@ struct VerificationRecord: Identifiable {
     let checks: [CheckView]
     let evidence: [String]
     let risks: [String]
-    var id: String { task }
+    var id: String { subtask }
 
     init(_ j: JSON, lines: [CheckView]) {
-        task = j["task"].str
+        subtask = j["subtask"].str
         label = j["label"].str
         verdictPill = j["verdictPill"].exists ? servedPill(j["verdictPill"]) : nil
         passed = j["passed"].bool ?? false
@@ -96,8 +96,8 @@ struct VerificationRecord: Identifiable {
     }
 }
 
-/// One task's evidence, as its page shows it.
-struct TaskEvidence {
+/// One subtask's evidence, as its page shows it.
+struct SubtaskEvidence {
     var criteria = 0
     var passed = 0
     /// 「测试 2 条、命令 1 条、未说明 1 条」.
@@ -108,7 +108,7 @@ struct TaskEvidence {
 
     init() {}
 
-    /// One task's evidence in a view whose check lines are `lines`.
+    /// One subtask's evidence in a view whose check lines are `lines`.
     init(_ j: JSON, lines: [CheckView]) {
         criteria = j["criteria"].int ?? 0
         passed = j["passed"].int ?? 0
@@ -119,7 +119,7 @@ struct TaskEvidence {
     }
 }
 
-/// How a task's checks were verified, in three bands: run (tests, commands), read (inspection),
+/// How a subtask's checks were verified, in three bands: run (tests, commands), read (inspection),
 /// or only said; and the same in words.
 struct EvidenceStrength: Equatable {
     var ran = 0
@@ -136,13 +136,13 @@ struct EvidenceStrength: Equatable {
     }
 }
 
-/// One task's acceptance in the delivery under review (W1 F6): what the record says, its numbers
+/// One subtask's acceptance in the delivery under review (W1 F6): what the record says, its numbers
 /// in words, the markers that need attention and whether the row starts open, as the server works
 /// them out.
 struct DeliveryAcceptance: Identifiable {
-    let task: String
+    let subtask: String
     let title: String
-    let status: TaskStatus
+    let status: SubtaskStatus
     let passed: Int
     let criteria: Int
     /// 「测试 1 条、命令 2 条、推理判断 1 条」.
@@ -161,12 +161,12 @@ struct DeliveryAcceptance: Identifiable {
     let verifications: [VerificationRecord]
     let traceGaps: [String]
     let risks: [String]
-    var id: String { task }
+    var id: String { subtask }
 
     init(_ j: JSON, lines: [CheckView]) {
-        task = j["task"].str
+        subtask = j["subtask"].str
         title = j["title"].str
-        status = TaskStatus(j["status"].str)
+        status = SubtaskStatus(j["status"].str)
         passed = j["passed"].int ?? 0
         criteria = j["criteria"].int ?? 0
         counts = j["counts"].str
@@ -184,22 +184,22 @@ struct DeliveryAcceptance: Identifiable {
     /// What VoiceOver reads: the id, title, passed count, method counts, markers and whether the
     /// row is open.
     func voice(open: Bool) -> String {
-        var parts = [task, title, L.text("通过 \(passed) / \(criteria) 条"), counts, open ? L.text("已展开") : L.text("已收起")]
+        var parts = [subtask, title, L.text("通过 \(passed) / \(criteria) 条"), counts, open ? L.text("已展开") : L.text("已收起")]
         parts += markers
         return parts.joined(separator: L.text("，"))
     }
 }
 
-/// The delivery under review as its card shows it: the round's line of numbers and each task's row.
+/// The delivery under review as its card shows it: the round's line of numbers and each subtask's row.
 struct DeliveryEvidence {
     var facts = ""
-    var tasks: [DeliveryAcceptance] = []
+    var subtasks: [DeliveryAcceptance] = []
 
     init() {}
 
     /// The delivery in a view whose check lines are `lines`.
     init(_ j: JSON, lines: [CheckView]) {
         facts = j["facts"].str
-        tasks = j["tasks"].array.map { DeliveryAcceptance($0, lines: lines) }
+        subtasks = j["subtasks"].array.map { DeliveryAcceptance($0, lines: lines) }
     }
 }

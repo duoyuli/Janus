@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// An open run: the workbench (board), the audit log with replay, and the team snapshot, plus a
-/// task's detail and an agent's conversation.
+/// subtask's detail and an agent's conversation.
 struct RunView: View {
     let run: RunModel
 
@@ -44,9 +44,9 @@ struct RunView: View {
                         .accessibilityLabel(L.text("删除对话"))
                 }
             } else if !run.isLoop && !run.isConsolidation {
-                // Back from a task's or an agent's page is the window's own 返回 arrow (MainView).
+                // Back from a subtask's or an agent's page is the window's own 返回 arrow (MainView).
                 ToolbarItem(placement: .principal) {
-                    // On a task or agent page no segment is selected, so choosing 工作台 goes back.
+                    // On a subtask or agent page no segment is selected, so choosing 工作台 goes back.
                     Picker(L.text("视图"), selection: Binding(get: { tab }, set: { v in run.show(v == "audit" ? .audit : .board) })) {
                         Text(inboxCount == 0 ? L.text("工作台") : L.text("工作台 · \(inboxCount)")).tag("board")
                         Text(L.text("审计与回放")).tag("audit")
@@ -71,7 +71,7 @@ struct RunView: View {
         // Links to local Markdown files in agent prose open in Janus.
         .environment(\.openURL, OpenURLAction { DocLinks.handle($0, source: .run(run.api, run: run.id)) })
         .onExitCommand {
-            // Esc leaves replay first, then a task or agent page.
+            // Esc leaves replay first, then a subtask or agent page.
             if run.isChat { return }
             if run.isReplaying { run.replay = nil } else if run.page.isDetail { run.show(.board) }
         }
@@ -102,7 +102,7 @@ struct RunView: View {
                 if !board { AuditView(run: run).background(Color.page) }
             }
             .onChange(of: board) { if !board { NSApp.keyWindow?.makeFirstResponder(nil) } }
-        case .task(let id): TaskView(run: run, taskId: id)
+        case .subtask(let id): SubtaskView(run: run, subtaskId: id)
         case .member(let id): MemberView(run: run, memberId: id)
         }
     }
@@ -147,7 +147,7 @@ struct QueuedView: View {
 
 extension RunModel {
     /// Switches the run's page. The audit and team pages show the live run, so they end a replay;
-    /// task and agent pages show the replayed moment.
+    /// subtask and agent pages show the replayed moment.
     func show(_ p: RunPage) {
         if p == .audit { replay = nil }
         page = p
@@ -158,7 +158,7 @@ extension RunModel {
     }
 
     /// The delivery under review as text, as the server writes it: the conclusion, what needs
-    /// looking at, where the result is, each task's numbers, and the report.
+    /// looking at, where the result is, each subtask's numbers, and the report.
     func copySummary() {
         guard let text = state.page.summary else { return }
         copyText(text)
@@ -206,7 +206,7 @@ struct ReplayBar: View {
     }
 }
 
-struct TaskTag: View {
+struct SubtaskTag: View {
     let id: String
     var body: some View {
         Text(id).font(.system(size: 11, weight: .semibold, design: .monospaced))

@@ -1,4 +1,4 @@
-//! A run's state as the orchestrator holds it: its members and tasks, what each task stands at,
+//! A run's state as the orchestrator holds it: its members and subtasks, what each subtask stands at,
 //! the lead's and sessions' state, what waits for the person, and the timing constants they go by.
 //! `App` and its core stay in `orchestrator.rs`; this is what it holds per run.
 
@@ -19,7 +19,7 @@ pub const IDLE_AFTER: Duration = Duration::from_secs(10 * 60);
 /// that did not start, a dropped connection) often lasts a moment (AT-10).
 pub const RETRY_AFTER: Duration = Duration::from_secs(30);
 
-/// The session a task's next attempt loads, and what broke it off.
+/// The session a subtask's next attempt loads, and what broke it off.
 #[derive(Clone, Debug)]
 pub(crate) struct Reload {
     pub session: String,
@@ -54,7 +54,7 @@ impl Output {
     }
 }
 
-/// What ended a session its task goes back into.
+/// What ended a session its subtask goes back into.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BrokeOff {
     /// The orchestrator restarted while the attempt was working.
@@ -84,7 +84,7 @@ pub(super) const INLINE_ITEM: usize = 160;
 pub(super) const INLINE_ITEMS: usize = 3;
 
 /// Where a run's driver starts: from scratch, back into the lead's goal (`resumed` when
-/// continuing an interrupted run), or executing the board's tasks after the lead is done.
+/// continuing an interrupted run), or executing the board's subtasks after the lead is done.
 pub(super) enum Phase {
     Start,
     Execute,
@@ -250,21 +250,21 @@ wire_enum! {
     }
 }
 
-/// A message kept for an agent's next session. One about a task goes into that task's session
+/// A message kept for an agent's next session. One about a subtask goes into that subtask's session
 /// only, not into whatever else the agent works on first (AT-12).
 pub(crate) struct Note {
     pub msg: Msg,
-    pub task: Option<String>,
+    pub subtask: Option<String>,
 }
 
 impl Note {
-    pub fn new(msg: Msg, task: &str) -> Self {
-        Note { msg, task: (!task.is_empty()).then(|| task.to_string()) }
+    pub fn new(msg: Msg, subtask: &str) -> Self {
+        Note { msg, subtask: (!subtask.is_empty()).then(|| subtask.to_string()) }
     }
 
-    /// Whether this note goes into a session working on `task` (`None`: not on a task, the lead).
-    pub(super) fn goes_with(&self, task: Option<&str>) -> bool {
-        self.task.is_none() || self.task.as_deref() == task
+    /// Whether this note goes into a session working on `subtask` (`None`: not on a subtask, the lead).
+    pub(super) fn goes_with(&self, subtask: Option<&str>) -> bool {
+        self.subtask.is_none() || self.subtask.as_deref() == subtask
     }
 }
 
@@ -371,7 +371,7 @@ impl std::fmt::Display for NoResult {
 impl std::error::Error for NoResult {}
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct TaskResult {
+pub(super) struct SubtaskResult {
     pub(super) summary: String,
     /// Downstream handoff notes (interfaces, contracts, gotchas), separate from the one-line summary.
     pub(super) handoff: Option<String>,
@@ -380,7 +380,7 @@ pub(super) struct TaskResult {
     /// The agent's own check of each acceptance criterion, in order; `evidence::Check` carries the
     /// method behind each one.
     pub(super) checks: Vec<Check>,
-    /// For a `verifies` task: its explicit judgment on the verified target (`approved`, `rejected`, `inconclusive`).
+    /// For a `verifies` subtask: its explicit judgment on the verified target (`approved`, `rejected`, `inconclusive`).
     pub(super) verdict: Option<Verdict>,
     /// An unknown `verdict` string kept verbatim so `verify_result` reports it instead of coercing it.
     pub(super) verdict_error: Option<String>,
@@ -388,12 +388,12 @@ pub(super) struct TaskResult {
     pub(super) files: Option<crate::git::FilesState>,
 }
 
-/// Where a task is, with what only that state has: the attempt a running task is on, the failed
-/// dependency a blocked one waits on, the task whose cancellation dropped a skipped one. Leaving a
+/// Where a subtask is, with what only that state has: the attempt a running subtask is on, the failed
+/// dependency a blocked one waits on, the subtask whose cancellation dropped a skipped one. Leaving a
 /// state drops its data with it, so none of it outlives the state it belongs to.
 // @project-doc docs/domains/20261031-run_lifecycle.md#task_states
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) enum TaskPhase {
+pub(super) enum SubtaskPhase {
     #[default]
     Pending,
     Running {
@@ -402,7 +402,7 @@ pub(super) enum TaskPhase {
     Blocked {
         by: String,
     },
-    /// Done; `seq` is where its `task.succeeded` was stored, none in the moment between settling
+    /// Done; `seq` is where its `subtask.succeeded` was stored, none in the moment between settling
     /// it and storing that event. What a verification's verdict holds back is judged against it,
     /// so an earlier success's seq never stands in for it.
     Succeeded {
@@ -410,62 +410,62 @@ pub(super) enum TaskPhase {
     },
     Failed,
     Cancelled,
-    /// The lead dropped it with `cancel`; `because` is the upstream task whose cancellation took
-    /// it along (retrying that task brings it back), none when the lead named it.
+    /// The lead dropped it with `cancel`; `because` is the upstream subtask whose cancellation took
+    /// it along (retrying that subtask brings it back), none when the lead named it.
     SkippedByDecision {
         because: Option<String>,
     },
 }
 
-impl TaskPhase {
-    pub(super) fn status(&self) -> TaskStatus {
+impl SubtaskPhase {
+    pub(super) fn status(&self) -> SubtaskStatus {
         match self {
-            TaskPhase::Pending => TaskStatus::Pending,
-            TaskPhase::Running { .. } => TaskStatus::Running,
-            TaskPhase::Blocked { .. } => TaskStatus::Blocked,
-            TaskPhase::Succeeded { .. } => TaskStatus::Succeeded,
-            TaskPhase::Failed => TaskStatus::Failed,
-            TaskPhase::Cancelled => TaskStatus::Cancelled,
-            TaskPhase::SkippedByDecision { .. } => TaskStatus::SkippedByDecision,
+            SubtaskPhase::Pending => SubtaskStatus::Pending,
+            SubtaskPhase::Running { .. } => SubtaskStatus::Running,
+            SubtaskPhase::Blocked { .. } => SubtaskStatus::Blocked,
+            SubtaskPhase::Succeeded { .. } => SubtaskStatus::Succeeded,
+            SubtaskPhase::Failed => SubtaskStatus::Failed,
+            SubtaskPhase::Cancelled => SubtaskStatus::Cancelled,
+            SubtaskPhase::SkippedByDecision { .. } => SubtaskStatus::SkippedByDecision,
         }
     }
 }
 
-pub(super) struct Task {
-    pub(super) def: TaskDef,
+pub(super) struct Subtask {
+    pub(super) def: SubtaskDef,
     pub(super) member: String,
-    /// The run's last event when the lead wrote this task to the board: what the lead knew when
-    /// it planned the task (see `DepGate::holds`).
+    /// The run's last event when the lead wrote this subtask to the board: what the lead knew when
+    /// it planned the subtask (see `DepGate::holds`).
     pub(super) planned_seq: i64,
     /// Changed only through `set_phase` (or `restore` when the board is rebuilt from events).
-    pub(super) phase: TaskPhase,
+    pub(super) phase: SubtaskPhase,
     pub(super) attempts: i64,
-    pub(super) result: Option<TaskResult>,
-    /// The seq of its latest `task.succeeded`: kept after it is reopened, since what others took
+    pub(super) result: Option<SubtaskResult>,
+    /// The seq of its latest `subtask.succeeded`: kept after it is reopened, since what others took
     /// from that result is judged against it. Whether it is succeeded now, and where, is
     /// `success_seq()`.
     pub(super) last_success_seq: Option<i64>,
     pub(super) outputs: Vec<Output>,
     /// Attempts made before the current retry budget started (a user retry).
     pub(super) retry_base: i64,
-    /// The lead's corrections to this task's conclusion, handed on with it (`result.amended`).
+    /// The lead's corrections to this subtask's conclusion, handed on with it (`result.amended`).
     pub(super) amendments: Vec<String>,
-    /// Where the finished task's result disagreed with the working directory (`traces::gaps`).
+    /// Where the finished subtask's result disagreed with the working directory (`traces::gaps`).
     pub(super) trace_gaps: Vec<String>,
-    /// Why the next attempt starts after the task had ended, and in which session; taken when
+    /// Why the next attempt starts after the subtask had ended, and in which session; taken when
     /// that attempt starts (see `Reopen`).
     pub(super) reopen: Option<Reopen>,
     /// The session a restart or a failure broke off, which the next attempt loads instead of
-    /// starting over. It belongs to the attempt that broke off: the task ending, or the lead
+    /// starting over. It belongs to the attempt that broke off: the subtask ending, or the lead
     /// reopening it with its own choice of session, drops it.
     pub(super) reload: Option<Reload>,
 }
 
-impl Task {
-    /// The task ended and starts again as `reopen` says: pending, its attempts counted afresh,
+impl Subtask {
+    /// The subtask ended and starts again as `reopen` says: pending, its attempts counted afresh,
     /// and nothing kept that was about the old result (trace gaps, the lead's corrections).
     pub(super) fn reopen(&mut self, reopen: Reopen) {
-        self.set_phase(TaskPhase::Pending);
+        self.set_phase(SubtaskPhase::Pending);
         self.retry_base = self.attempts;
         self.reopen = Some(reopen);
         self.reload = None;
@@ -481,12 +481,12 @@ impl Task {
         }
     }
 
-    pub(super) fn new(def: TaskDef, member: String, planned_seq: i64) -> Task {
-        Task {
+    pub(super) fn new(def: SubtaskDef, member: String, planned_seq: i64) -> Subtask {
+        Subtask {
             def,
             member,
             planned_seq,
-            phase: TaskPhase::Pending,
+            phase: SubtaskPhase::Pending,
             attempts: 0,
             result: None,
             last_success_seq: None,
@@ -499,18 +499,18 @@ impl Task {
         }
     }
 
-    pub(super) fn status(&self) -> TaskStatus {
+    pub(super) fn status(&self) -> SubtaskStatus {
         self.phase.status()
     }
 
     /// Move to `to`; an illegal step is a scheduler bug, so tests stop on it and a release
     /// build records it instead of silently accepting it.
-    pub(super) fn set_phase(&mut self, to: TaskPhase) {
+    pub(super) fn set_phase(&mut self, to: SubtaskPhase) {
         let (from, next) = (self.status(), to.status());
         if !from.can_transition_to(next) {
-            crate::config::log(format!("task {}: illegal status {from:?} -> {next:?}", self.def.id));
+            crate::config::log(format!("subtask {}: illegal status {from:?} -> {next:?}", self.def.id));
         }
-        debug_assert!(from.can_transition_to(next), "task {}: {from:?} -> {next:?}", self.def.id);
+        debug_assert!(from.can_transition_to(next), "subtask {}: {from:?} -> {next:?}", self.def.id);
         if next.terminal() {
             self.reload = None;
         }
@@ -518,36 +518,36 @@ impl Task {
     }
 
     /// The board rebuilt from the event log: not a transition, the log already decided it.
-    pub(super) fn restore(&mut self, phase: TaskPhase) {
+    pub(super) fn restore(&mut self, phase: SubtaskPhase) {
         self.phase = phase;
     }
 
-    /// The attempt a running task is on.
+    /// The attempt a running subtask is on.
     pub(super) fn attempt(&self) -> Option<&str> {
         match &self.phase {
-            TaskPhase::Running { attempt } => Some(attempt),
+            SubtaskPhase::Running { attempt } => Some(attempt),
             _ => None,
         }
     }
 
-    /// Whether `attempt` still owns this task: running, on that attempt. A cancel or retry by the
+    /// Whether `attempt` still owns this subtask: running, on that attempt. A cancel or retry by the
     /// lead in between ends that.
     pub(super) fn on_attempt(&self, attempt: &str) -> bool {
         self.attempt() == Some(attempt)
     }
 
-    /// The failed dependency a blocked task waits on.
+    /// The failed dependency a blocked subtask waits on.
     pub(super) fn blocked_by(&self) -> Option<&str> {
         match &self.phase {
-            TaskPhase::Blocked { by } => Some(by),
+            SubtaskPhase::Blocked { by } => Some(by),
             _ => None,
         }
     }
 
-    /// The upstream task whose cancellation dropped this one.
+    /// The upstream subtask whose cancellation dropped this one.
     pub(super) fn skipped_because(&self) -> Option<&str> {
         match &self.phase {
-            TaskPhase::SkippedByDecision { because } => because.as_deref(),
+            SubtaskPhase::SkippedByDecision { because } => because.as_deref(),
             _ => None,
         }
     }
@@ -555,23 +555,23 @@ impl Task {
     /// Where its current success was recorded; none unless it is succeeded now.
     pub(super) fn success_seq(&self) -> Option<i64> {
         match self.phase {
-            TaskPhase::Succeeded { seq } => seq,
+            SubtaskPhase::Succeeded { seq } => seq,
             _ => None,
         }
     }
 
-    /// Its `task.succeeded` was stored at `seq`: the current success, and where it last succeeded.
+    /// Its `subtask.succeeded` was stored at `seq`: the current success, and where it last succeeded.
     pub(super) fn success_recorded(&mut self, seq: i64) {
-        if let TaskPhase::Succeeded { seq: at @ None } = &mut self.phase {
+        if let SubtaskPhase::Succeeded { seq: at @ None } = &mut self.phase {
             *at = Some(seq);
         }
         self.last_success_seq = Some(seq);
     }
 
-    /// A finished independent verification's judgment of the task it verifies; `None` for any
-    /// other task and for a verification that has not succeeded.
+    /// A finished independent verification's judgment of the subtask it verifies; `None` for any
+    /// other subtask and for a verification that has not succeeded.
     pub(super) fn verdict(&self) -> Option<Verdict> {
-        if self.def.verifies.is_none() || self.status() != TaskStatus::Succeeded {
+        if self.def.verifies.is_none() || self.status() != SubtaskStatus::Succeeded {
             return None;
         }
         self.result.as_ref()?.verdict
@@ -585,8 +585,8 @@ impl Task {
 }
 
 wire_enum! {
-    /// Which ACP session the next attempt of a retried task starts in. The lead names it with every
-    /// `retry`: the task's own last session, or a fresh one.
+    /// Which ACP session the next attempt of a retried subtask starts in. The lead names it with every
+    /// `retry`: the subtask's own last session, or a fresh one.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     pub(crate) enum SessionChoice {
         Continue = "continue",
@@ -594,20 +594,20 @@ wire_enum! {
     }
 }
 
-/// How the next attempt of a task that had ended starts: what the lead's `retry` asked for, or a
-/// verification checking its reworked target again. Rebuilt from `task.reopened` on resume.
+/// How the next attempt of a subtask that had ended starts: what the lead's `retry` asked for, or a
+/// verification checking its reworked target again. Rebuilt from `subtask.reopened` on resume.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Reopen {
     /// The lead's `retry`: in which session, with the findings of which verification (`from`), the
     /// lead's note for this round, and whether it revised the instructions or criteria.
     Retry { session: SessionChoice, from: Option<String>, note: Option<String>, revised: bool },
-    /// The lead retried the task this verification checks: it checks the new result again, in
+    /// The lead retried the subtask this verification checks: it checks the new result again, in
     /// its own last session.
     Reverify { target: String },
 }
 
 impl Reopen {
-    /// The reopen a `task.reopened` event asks for; `None` for one that changes nothing about how
+    /// The reopen a `subtask.reopened` event asks for; `None` for one that changes nothing about how
     /// the next attempt starts (`upstream.retry`).
     pub(super) fn of_event(d: &Value) -> Option<Reopen> {
         let text = |k: &str| d[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
@@ -640,7 +640,7 @@ impl Reopen {
         }
     }
 
-    /// Whether the attempt goes back into the task's own last session.
+    /// Whether the attempt goes back into the subtask's own last session.
     pub(super) fn continues_own_session(&self) -> bool {
         match self {
             Reopen::Retry { session, .. } => *session == SessionChoice::Continue,
@@ -649,9 +649,9 @@ impl Reopen {
     }
 }
 
-/// What keeps tasks from starting on their dependencies, as of one scheduler pass.
+/// What keeps subtasks from starting on their dependencies, as of one scheduler pass.
 pub(super) struct DepGate {
-    /// Tasks that failed, were cancelled, blocked or skipped.
+    /// Subtasks that failed, were cancelled, blocked or skipped.
     pub(super) failed: HashSet<String>,
     /// Verifications that finished without approving their target: the verdict and when it was
     /// recorded (`i64::MAX` until its event is stored).
@@ -659,10 +659,10 @@ pub(super) struct DepGate {
 }
 
 impl DepGate {
-    pub(super) fn of(tasks: &[Task]) -> DepGate {
+    pub(super) fn of(subtasks: &[Subtask]) -> DepGate {
         DepGate {
-            failed: tasks.iter().filter(|t| t.status().failed_dependency()).map(|t| t.def.id.clone()).collect(),
-            rejected: tasks
+            failed: subtasks.iter().filter(|t| t.status().failed_dependency()).map(|t| t.def.id.clone()).collect(),
+            rejected: subtasks
                 .iter()
                 .filter_map(|t| {
                     let vd = t.verdict().filter(|vd| *vd != Verdict::Approved)?;
@@ -674,9 +674,9 @@ impl DepGate {
 
     /// The first dependency that keeps `t` from starting, with the verdict when it is a
     /// verification that did not approve its target. Such a verification holds back only the
-    /// tasks planned before its verdict, which assumed the work would pass; a task the lead
+    /// subtasks planned before its verdict, which assumed the work would pass; a subtask the lead
     /// orchestrates after reading the verdict (the fix) depends on it knowingly and starts.
-    pub(super) fn holds(&self, t: &Task) -> Option<(String, Option<Verdict>)> {
+    pub(super) fn holds(&self, t: &Subtask) -> Option<(String, Option<Verdict>)> {
         t.def.deps.iter().find_map(|id| {
             if self.failed.contains(id) {
                 return Some((id.clone(), None));
@@ -693,21 +693,21 @@ pub(super) struct RunState {
     /// Only through `set_paused` and `paused`: a pause holds only while the status does
     /// (`RunStatus::holds_pause`), and `App::move_status` ends it when the run moves on.
     pub(super) paused: bool,
-    pub(super) tasks: Vec<Task>,
+    pub(super) subtasks: Vec<Subtask>,
     /// Decisions a session waits on, by the key the app and the lead answer them with.
     pub(super) pending: HashMap<String, Pending>,
     pub(super) conns: HashMap<SessionKey, Arc<AcpConn>>,
     /// Control channels of open ACP sessions.
     pub(super) live: HashMap<SessionKey, mpsc::UnboundedSender<Steer>>,
-    /// Which open session each agent is in, so a person can talk to an agent without knowing its task.
+    /// Which open session each agent is in, so a person can talk to an agent without knowing its subtask.
     pub(super) live_member: HashMap<String, SessionKey>,
     /// Messages for an agent that had no open session, by agent; delivered with its next session
-    /// (one about a task, with that task's).
+    /// (one about a subtask, with that subtask's).
     pub(super) notes: HashMap<String, Vec<Note>>,
-    /// What each running task's session handed in with `janus.submit` or `janus.ask`, until its
+    /// What each running subtask's session handed in with `janus.submit` or `janus.ask`, until its
     /// turn ends and the attempt takes it (`hand_in`).
     pub(super) handed: HashMap<String, hand_in::Handed>,
-    /// Working in place: the working-tree diff last saved as an output, so a task that changed
+    /// Working in place: the working-tree diff last saved as an output, so a subtask that changed
     /// nothing does not repeat what an earlier one changed.
     pub(super) last_diff: String,
     /// The last diff of the whole run saved (`record_run_changes`): its hash, so an unchanged
@@ -722,15 +722,16 @@ pub(super) struct RunState {
     /// The command list each session last recorded (`session.commands`), so an unchanged one is
     /// not recorded again; a new session of the key starts without one (`open_session`).
     pub(super) commands: HashMap<SessionKey, String>,
-    /// What each task left in the working directory: the files it edited, who edited each file last,
+    /// What each subtask left in the working directory: the files it edited, who edited each file last,
     /// and the conflicts already reported (see `traces`).
     pub(super) traces: crate::traces::Traces,
 }
 
 impl RunState {
-    /// The control channel of the session a message to `agent` (or to `task`) goes to now.
-    pub(super) fn session_for(&self, member: &str, task: &str) -> Option<mpsc::UnboundedSender<Steer>> {
-        let key = if task.is_empty() { self.live_member.get(member).cloned() } else { Some(SessionKey::task(task)) };
+    /// The control channel of the session a message to `agent` (or to `subtask`) goes to now.
+    pub(super) fn session_for(&self, member: &str, subtask: &str) -> Option<mpsc::UnboundedSender<Steer>> {
+        let key =
+            if subtask.is_empty() { self.live_member.get(member).cloned() } else { Some(SessionKey::subtask(subtask)) };
         key.and_then(|k| self.live.get(&k).cloned())
     }
 
@@ -871,7 +872,7 @@ impl LeadPhase {
     }
 }
 
-/// Whether a driver task (the goal or the scheduler) is alive for a run, and a way to wait until
+/// Whether a driver subtask (the goal or the scheduler) is alive for a run, and a way to wait until
 /// none is.
 pub(super) struct Driving(pub(super) tokio::sync::watch::Sender<bool>);
 
@@ -983,15 +984,15 @@ pub struct Run {
     /// checking the run is not being deleted; `delete_run` takes it alone before removing the run's
     /// folders, so nothing new appears in them while they go.
     pub(super) files: std::sync::RwLock<()>,
-    /// Held from checking an orchestration to putting its tasks on the board, so two submitted at
-    /// once are checked one after the other and cannot both take the same task id (AT-05).
+    /// Held from checking an orchestration to putting its subtasks on the board, so two submitted at
+    /// once are checked one after the other and cannot both take the same subtask id (AT-05).
     pub(super) orchestrating: StdMutex<()>,
     pub(super) st: StdMutex<RunState>,
     pub(super) wake: Notify,
     pub(super) driving: Driving,
     /// Something the lead should hear about reached the board (see `push_board`).
     pub(super) lead_nudge: Notify,
-    /// Any board-relevant event or task terminal change arrived (wakes `board_wait` immediately).
+    /// Any board-relevant event or subtask terminal change arrived (wakes `board_wait` immediately).
     pub(super) board_wake: Notify,
     /// The library's command servers for everyone, run for this run's sessions (`mcp_router`).
     pub(super) router: mcp_router::McpRouter,
@@ -1005,16 +1006,16 @@ pub struct Run {
 /// Whose session something belongs to: the run's main session (its lead, a chat's, a Loop's or a
 /// consolidation's agent) or one subtask's. The two never share a namespace, so a subtask may be
 /// called anything the board allows, `lead` included. The MCP URLs say which (`…/lead`,
-/// `…/task/<id>`), so such a subtask still gets a subtask's tools and its own token.
+/// `…/subtask/<id>`), so such a subtask still gets a subtask's tools and its own token.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SessionKey {
     Lead,
-    Task(String),
+    Subtask(String),
 }
 
 impl SessionKey {
-    pub(super) fn task(id: &str) -> SessionKey {
-        SessionKey::Task(id.to_string())
+    pub(super) fn subtask(id: &str) -> SessionKey {
+        SessionKey::Subtask(id.to_string())
     }
 
     /// The session's name inside the run, as events and the board show it: `lead`, or the
@@ -1023,7 +1024,7 @@ impl SessionKey {
     pub(crate) fn who(&self) -> &str {
         match self {
             SessionKey::Lead => "lead",
-            SessionKey::Task(id) => id,
+            SessionKey::Subtask(id) => id,
         }
     }
 
@@ -1031,12 +1032,12 @@ impl SessionKey {
     pub(super) fn path(&self) -> String {
         match self {
             SessionKey::Lead => "lead".into(),
-            SessionKey::Task(id) => format!("task/{id}"),
+            SessionKey::Subtask(id) => format!("subtask/{id}"),
         }
     }
 }
 
-/// The session a pending decision came from, and for a task's session its attempt (the lead's is 0).
+/// The session a pending decision came from, and for a subtask's session its attempt (the lead's is 0).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Owner {
     pub(super) session: SessionKey,
@@ -1166,8 +1167,8 @@ impl Run {
         self.member(id).map_or(id, |m| m.name.as_str())
     }
 
-    pub(super) fn task_mut<'a>(st: &'a mut RunState, id: &str) -> Option<&'a mut Task> {
-        st.tasks.iter_mut().find(|t| t.def.id == id)
+    pub(super) fn subtask_mut<'a>(st: &'a mut RunState, id: &str) -> Option<&'a mut Subtask> {
+        st.subtasks.iter_mut().find(|t| t.def.id == id)
     }
 
     /// Change what the watchdog knows about attempt `n` of a session, if that attempt is open.

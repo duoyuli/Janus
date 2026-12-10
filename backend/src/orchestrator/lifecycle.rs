@@ -85,7 +85,7 @@ impl App {
     pub(super) fn ensure_driver(self: &Arc<Self>, run: &Arc<Run>) {
         let executable = {
             let st = run.st.lock().unwrap();
-            !st.cancelled() && !st.tasks.is_empty()
+            !st.cancelled() && !st.subtasks.is_empty()
         };
         if executable && run.driving.claim() {
             self.launch(run.clone(), Phase::Execute);
@@ -137,7 +137,7 @@ impl App {
         self.goal(run, false).await
     }
 
-    /// The scheduling loop. It recomputes the run's status from the task graph on every pass and
+    /// The scheduling loop. It recomputes the run's status from the subtask graph on every pass and
     /// only returns once the run is delivered or cancelled, so every later decision still has a driver to act on it.
     // @project-doc docs/domains/20261031-run_lifecycle.md#scheduling
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
@@ -159,28 +159,32 @@ impl App {
             let cap = self.cfg.max_concurrent_attempts.max(1);
             let (starts, blocked, unblocked, outcome) = {
                 let mut st = run.st.lock().unwrap();
-                let gate = DepGate::of(&st.tasks);
-                let succeeded: HashSet<String> =
-                    st.tasks.iter().filter(|t| t.status() == TaskStatus::Succeeded).map(|t| t.def.id.clone()).collect();
+                let gate = DepGate::of(&st.subtasks);
+                let succeeded: HashSet<String> = st
+                    .subtasks
+                    .iter()
+                    .filter(|t| t.status() == SubtaskStatus::Succeeded)
+                    .map(|t| t.def.id.clone())
+                    .collect();
                 let mut blocked = vec![];
                 let mut unblocked = vec![];
-                for t in st.tasks.iter_mut().filter(|t| t.status() == TaskStatus::Pending) {
+                for t in st.subtasks.iter_mut().filter(|t| t.status() == SubtaskStatus::Pending) {
                     if let Some((dep, vd)) = gate.holds(t) {
-                        t.set_phase(TaskPhase::Blocked { by: dep.clone() });
+                        t.set_phase(SubtaskPhase::Blocked { by: dep.clone() });
                         blocked.push((t.def.id.clone(), dep, vd));
                     }
                 }
-                // A blocked task waits again once none of its dependencies is failed any more (the
+                // A blocked subtask waits again once none of its dependencies is failed any more (the
                 // lead retried or accepted them); one still failed keeps it blocked, and is named.
-                for t in st.tasks.iter_mut().filter(|t| t.status() == TaskStatus::Blocked) {
+                for t in st.subtasks.iter_mut().filter(|t| t.status() == SubtaskStatus::Blocked) {
                     match gate.holds(t) {
                         None => {
-                            t.set_phase(TaskPhase::Pending);
+                            t.set_phase(SubtaskPhase::Pending);
                             unblocked.push(t.def.id.clone());
                         }
                         Some((dep, vd)) if t.blocked_by() != Some(dep.as_str()) => {
                             // Still blocked, now on another failed dependency.
-                            t.restore(TaskPhase::Blocked { by: dep.clone() });
+                            t.restore(SubtaskPhase::Blocked { by: dep.clone() });
                             blocked.push((t.def.id.clone(), dep, vd));
                         }
                         Some(_) => {}
@@ -188,14 +192,14 @@ impl App {
                 }
                 let mut starts = vec![];
                 if !st.paused() {
-                    let mut running_count = st.tasks.iter().filter(|t| t.status() == TaskStatus::Running).count();
+                    let mut running_count = st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Running).count();
                     let mut busy: HashSet<String> = st
-                        .tasks
+                        .subtasks
                         .iter()
-                        .filter(|t| t.status() == TaskStatus::Running)
+                        .filter(|t| t.status() == SubtaskStatus::Running)
                         .map(|t| t.member.clone())
                         .collect();
-                    for t in st.tasks.iter_mut().filter(|t| t.status() == TaskStatus::Pending) {
+                    for t in st.subtasks.iter_mut().filter(|t| t.status() == SubtaskStatus::Pending) {
                         if running_count >= cap {
                             break;
                         }
@@ -204,21 +208,21 @@ impl App {
                             running_count += 1;
                             t.attempts += 1;
                             let attempt_id = format!("{}-{}-{}-{}", run.id, t.def.id, t.attempts, now_ms());
-                            t.set_phase(TaskPhase::Running { attempt: attempt_id.clone() });
+                            t.set_phase(SubtaskPhase::Running { attempt: attempt_id.clone() });
                             starts.push((t.def.id.clone(), t.attempts, t.member.clone(), attempt_id));
                         }
                     }
                 }
-                let active = st.tasks.iter().any(|t| t.status() == TaskStatus::Running);
-                // A task that could start but for a pause or the concurrency cap is still work
+                let active = st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running);
+                // A subtask that could start but for a pause or the concurrency cap is still work
                 // to do: the run waits instead of delivering without it.
                 let runnable = st
-                    .tasks
+                    .subtasks
                     .iter()
-                    .any(|t| t.status() == TaskStatus::Pending && t.def.deps.iter().all(|d| succeeded.contains(d)));
+                    .any(|t| t.status() == SubtaskStatus::Pending && t.def.deps.iter().all(|d| succeeded.contains(d)));
                 let finished = !active && !runnable;
                 // The lead decides what a failure means (it reads it on the board), so nothing
-                // waits for the person; the run ends once the lead is done and no task is running
+                // waits for the person; the run ends once the lead is done and no subtask is running
                 // or can still start.
                 // A round after delivery is the lead's turn to end: it delivers it (`Ready`).
                 let outcome = match (&st.lead.phase, finished) {
@@ -233,7 +237,7 @@ impl App {
             for id in unblocked {
                 self.emit(
                     run,
-                    ev(EventKind::TaskUnblocked, "janus", format!("{id} 的依赖不再失败，重新等待开始")).task(&id),
+                    ev(EventKind::SubtaskUnblocked, "janus", format!("{id} 的依赖不再失败，重新等待开始")).subtask(&id),
                 );
             }
             for (id, dep, vd) in blocked {
@@ -245,20 +249,20 @@ impl App {
                     }
                     None => format!("{id} 被失败的硬依赖 {dep} 阻塞"),
                 };
-                self.emit(run, ev(EventKind::TaskBlocked, "janus", text).task(&id).data(data));
+                self.emit(run, ev(EventKind::SubtaskBlocked, "janus", text).subtask(&id).data(data));
             }
             for (id, n, member, attempt_id) in starts {
                 if n == 1 {
                     self.emit(
                         run,
-                        ev(EventKind::TaskReady, "janus", format!("{id} 的依赖已满足，进入 ready"))
-                            .task(&id)
-                            .data(json!({ "tasks": [id] })),
+                        ev(EventKind::SubtaskReady, "janus", format!("{id} 的依赖已满足，进入 ready"))
+                            .subtask(&id)
+                            .data(json!({ "subtasks": [id] })),
                     );
                     self.emit(
                         run,
-                        ev(EventKind::TaskAssigned, "janus", format!("{id} 分配给 {}", run.member_name(&member)))
-                            .task(&id)
+                        ev(EventKind::SubtaskAssigned, "janus", format!("{id} 分配给 {}", run.member_name(&member)))
+                            .subtask(&id)
                             .to(&member)
                             .data(json!({ "member": member })),
                     );
@@ -266,7 +270,7 @@ impl App {
                 self.emit(
                     run,
                     ev(EventKind::AttemptLaunchRequested, "janus", format!("准备启动 {id} 第 {n} 次尝试"))
-                        .task(&id)
+                        .subtask(&id)
                         .attempt(n)
                         .data(json!({ "attemptId": attempt_id })),
                 );
@@ -329,7 +333,7 @@ impl App {
             })
             .collect();
         for (session, n, idle) in due {
-            let SessionKey::Task(task) = session else {
+            let SessionKey::Subtask(subtask) = session else {
                 self.emit(
                     run,
                     ev(
@@ -345,11 +349,11 @@ impl App {
             self.emit(
                 run,
                 ev(
-                    EventKind::TaskStalled,
+                    EventKind::SubtaskStalled,
                     "janus",
-                    format!("{task} 已有 {} 没有任何动静", span(idle, crate::lang::Lang::Zh)),
+                    format!("{subtask} 已有 {} 没有任何动静", span(idle, crate::lang::Lang::Zh)),
                 )
-                .task(&task)
+                .subtask(&subtask)
                 .attempt(n)
                 .to("lead")
                 .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
@@ -375,7 +379,7 @@ impl App {
         } else {
             format!("连续 {repeats} 轮重复调用序列：{pattern}")
         };
-        let SessionKey::Task(task) = session else {
+        let SessionKey::Subtask(subtask) = session else {
             self.emit(
                 run,
                 ev(EventKind::LeadStalled, "janus", format!("负责人{text_body}")).to("user").data(
@@ -386,8 +390,8 @@ impl App {
         };
         self.emit(
             run,
-            ev(EventKind::TaskStalled, "janus", format!("{task} {text_body}"))
-                .task(task)
+            ev(EventKind::SubtaskStalled, "janus", format!("{subtask} {text_body}"))
+                .subtask(subtask)
                 .attempt(n)
                 .to("lead")
                 .data(json!({ "reason": StallReason::Loop, "tool": pattern, "repeats": repeats, "period": period })),
@@ -395,8 +399,8 @@ impl App {
     }
 
     /// The lead's goal ended and nothing can still run: hand over its report, with this round's
-    /// tasks (their evidence, acceptance record, independent verification, trace gaps and risks),
-    /// the files the round changed and the lead's own edits, and unfinished tasks listed as risks.
+    /// subtasks (their evidence, acceptance record, independent verification, trace gaps and risks),
+    /// the files the round changed and the lead's own edits, and unfinished subtasks listed as risks.
     /// A round is what happened since the last delivery: the person reviews only that.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
@@ -424,70 +428,70 @@ impl App {
             (json!({ "state": state, "note": note }), hand_back)
         });
         let result = {
-            // Where a finished task's result disagreed with the working directory, from its own event.
-            // Delivered whatever: without its events the note leaves out the round's tasks.
+            // Where a finished subtask's result disagreed with the working directory, from its own event.
+            // Delivered whatever: without its events the note leaves out the round's subtasks.
             let events =
                 crate::config::logged(self.db.events(&run.id, 0), "reading the round to deliver").unwrap_or_default();
             let trace_gaps = |id: &str| -> Vec<String> {
                 events
                     .iter()
                     .rev()
-                    .find(|e| e.kind() == EventKind::TaskSucceeded && e.task.as_deref() == Some(id))
+                    .find(|e| e.kind() == EventKind::SubtaskSucceeded && e.subtask.as_deref() == Some(id))
                     .and_then(|e| e.data.as_ref()?["traceGaps"].as_array().cloned())
                     .into_iter()
                     .flatten()
                     .filter_map(|g| g.as_str().map(str::to_owned))
                     .collect()
             };
-            // This round's tasks: every one handed out, started or settled since the last
-            // delivery. A note about an older task (a stall reminder, a message) leaves it out.
+            // This round's subtasks: every one handed out, started or settled since the last
+            // delivery. A note about an older subtask (a stall reminder, a message) leaves it out.
             let round: HashSet<&str> = events
                 .iter()
-                .filter(|e| e.seq > since && works_on_task(e.kind()))
-                .filter_map(|e| e.task.as_deref())
+                .filter(|e| e.seq > since && works_on_subtask(e.kind()))
+                .filter_map(|e| e.subtask.as_deref())
                 .collect();
             let st = run.st.lock().unwrap();
-            let tasks: Vec<&Task> = st.tasks.iter().filter(|t| round.contains(t.def.id.as_str())).collect();
+            let subtasks: Vec<&Subtask> = st.subtasks.iter().filter(|t| round.contains(t.def.id.as_str())).collect();
             // Everything the round changed comes first: with a lead that did the work itself, it
             // is the only diff there is.
             let mut deliverables: Vec<Value> = st.run_diff.iter().map(|(_, a)| json!(a)).collect();
             let mut evidence = vec![];
             let mut risks: Vec<Value> = vec![];
             let mut acceptance = vec![];
-            for t in &tasks {
+            for t in &subtasks {
                 let unfinished = match t.status() {
-                    TaskStatus::Pending | TaskStatus::Running => Some("没有执行"),
-                    TaskStatus::Blocked => Some("依赖失败，没有执行"),
-                    TaskStatus::Failed => Some("失败"),
-                    TaskStatus::Cancelled => Some("已取消"),
-                    TaskStatus::SkippedByDecision => Some("被负责人取消"),
+                    SubtaskStatus::Pending | SubtaskStatus::Running => Some("没有执行"),
+                    SubtaskStatus::Blocked => Some("依赖失败，没有执行"),
+                    SubtaskStatus::Failed => Some("失败"),
+                    SubtaskStatus::Cancelled => Some("已取消"),
+                    SubtaskStatus::SkippedByDecision => Some("被负责人取消"),
                     _ => None,
                 };
                 if let Some(state) = unfinished {
-                    risks.push(json!({ "task": t.def.id, "text": format!("{}：{state}，没有交付结果", t.def.id) }));
+                    risks.push(json!({ "subtask": t.def.id, "text": format!("{}：{state}，没有交付结果", t.def.id) }));
                 }
                 let r = t.result.clone().unwrap_or_default();
                 for a in t.outputs.iter().filter(|a| a.kind == OutputKind::GitDiff) {
                     deliverables.push(json!(a));
                 }
-                // Every piece of evidence the task reported, not only the first.
+                // Every piece of evidence the subtask reported, not only the first.
                 for e in &r.evidence {
-                    evidence.push(json!({ "task": t.def.id, "text": e, "seq": t.last_success_seq }));
+                    evidence.push(json!({ "subtask": t.def.id, "text": e, "seq": t.last_success_seq }));
                 }
-                // Who checked this task independently, and how that went. Completing a review
+                // Who checked this subtask independently, and how that went. Completing a review
                 // (`Succeeded`) and confirming the work (`Verdict::Approved`) are distinct: a
                 // verifier that rejects the work has `passed == false`. Every verifier that did not
-                // confirm the task leaves a risk on the delivery: independent verifiers check
+                // confirm the subtask leaves a risk on the delivery: independent verifiers check
                 // different things, so one's approval does not cancel another's rejection.
                 let verifications: Vec<Verification> = st
-                    .tasks
+                    .subtasks
                     .iter()
                     .filter(|v| v.def.verifies.as_deref() == Some(t.def.id.as_str()))
                     .map(|v| {
                         let vr = v.result.clone().unwrap_or_default();
                         let verdict = v.verdict();
                         Verification {
-                            task: v.def.id.clone(),
+                            subtask: v.def.id.clone(),
                             status: v.status(),
                             label: v.status().label(),
                             verdict,
@@ -505,23 +509,23 @@ impl App {
                         None => format!("状态是 {}", v.label),
                     };
                     risks.push(json!({
-                        "task": t.def.id,
-                        "text": format!("{}：独立验证 {} {why}，结论没有得到确认", t.def.id, v.task),
+                        "subtask": t.def.id,
+                        "text": format!("{}：独立验证 {} {why}，结论没有得到确认", t.def.id, v.subtask),
                     }));
                 }
                 let gaps = if t.trace_gaps.is_empty() { trace_gaps(&t.def.id) } else { t.trace_gaps.clone() };
-                // A finished task that changed files and that no verification checks: the lead may
+                // A finished subtask that changed files and that no verification checks: the lead may
                 // have checked it itself, which its summary has to say.
                 let changed =
                     !st.traces.files(&t.def.id).is_empty() || t.outputs.iter().any(|a| a.kind == OutputKind::GitDiff);
                 let unverified = t.def.verifies.is_none()
-                    && t.status() == TaskStatus::Succeeded
+                    && t.status() == SubtaskStatus::Succeeded
                     && changed
                     && verifications.is_empty();
-                // The task's own risks stay with its record: the delivery's `risks` are what Janus
+                // The subtask's own risks stay with its record: the delivery's `risks` are what Janus
                 // found, so the two are never the same list twice.
-                acceptance.push(TaskAcceptance {
-                    task: t.def.id.clone(),
+                acceptance.push(SubtaskAcceptance {
+                    subtask: t.def.id.clone(),
                     title: t.def.title.clone(),
                     status: t.status(),
                     label: t.status().label(),
@@ -543,17 +547,17 @@ impl App {
                     lead_tools.iter().cloned().collect::<Vec<_>>().join("、")
                 ) }));
             }
-            // The newest final reply of the round: a last task the lead cancelled, or one that
+            // The newest final reply of the round: a last subtask the lead cancelled, or one that
             // never answered, leaves none of its own, and the delivery must not come out empty.
             if let Some(report) =
-                tasks.iter().rev().find_map(|t| t.outputs.iter().rev().find(|a| a.kind == OutputKind::Report))
+                subtasks.iter().rev().find_map(|t| t.outputs.iter().rev().find(|a| a.kind == OutputKind::Report))
             {
                 deliverables.push(json!(report));
             }
-            // Without Git, the files come from the edits the lead and the round's tasks reported.
+            // Without Git, the files come from the edits the lead and the round's subtasks reported.
             let changed: Vec<String> = unmerged.unwrap_or_else(|| {
                 let mut files: std::collections::BTreeSet<String> = lead_edits.iter().cloned().collect();
-                for t in &tasks {
+                for t in &subtasks {
                     files.extend(st.traces.files(&t.def.id));
                 }
                 files.into_iter().collect()
@@ -936,7 +940,7 @@ mod delete_tests {
             kind: kind.into(),
             actor: "user".into(),
             to: None,
-            task: None,
+            subtask: None,
             attempt: None,
             text: kind.into(),
             data: None,
@@ -1002,8 +1006,8 @@ mod delete_tests {
     }
 }
 
-/// Whether a task's event is the task being worked on: handed out, started, or moved to another
-/// status. A delivery's round is the tasks with one of these since the delivery before.
-fn works_on_task(kind: EventKind) -> bool {
-    matches!(kind, EventKind::TaskAssigned | EventKind::AttemptStarted) || TaskStatus::after(kind).is_some()
+/// Whether a subtask's event is the subtask being worked on: handed out, started, or moved to another
+/// status. A delivery's round is the subtasks with one of these since the delivery before.
+fn works_on_subtask(kind: EventKind) -> bool {
+    matches!(kind, EventKind::SubtaskAssigned | EventKind::AttemptStarted) || SubtaskStatus::after(kind).is_some()
 }

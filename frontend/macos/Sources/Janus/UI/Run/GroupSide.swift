@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Beside the conversation: the tasks and the files while the lead's tab is open; a task's topic,
+// Beside the conversation: the subtasks and the files while the lead's tab is open; a subtask's topic,
 // with what was said about it, while its tab is open
 // (docs/architecture/20261206-macos_run_page.md#run_group).
 
@@ -11,7 +11,7 @@ struct GroupSidePanel: View {
     var body: some View {
         VStack(spacing: 0) {
             switch run.side {
-            case .topic(let id) where st.tasks[id] != nil: TopicView(run: run, st: st, taskId: id)
+            case .topic(let id) where st.subtasks[id] != nil: TopicView(run: run, st: st, subtaskId: id)
             default: lists
             }
         }
@@ -21,7 +21,7 @@ struct GroupSidePanel: View {
     }
 
     private var tab: Binding<GroupSide> {
-        Binding(get: { if case .topic = run.side { return .tasks }; return run.side }, set: { run.side = $0 })
+        Binding(get: { if case .topic = run.side { return .subtasks }; return run.side }, set: { run.side = $0 })
     }
 
     private var lists: some View {
@@ -31,7 +31,7 @@ struct GroupSidePanel: View {
                 Divider()
             }
             Picker(L.text("查看"), selection: tab) {
-                Text(verbatim: L.text("子任务 \(st.order.count)")).tag(GroupSide.tasks)
+                Text(verbatim: L.text("子任务 \(st.order.count)")).tag(GroupSide.subtasks)
                 Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + st.page.written.count)")).tag(GroupSide.files)
             }
             // Its natural width, as every tab switch in the app, not stretched across the panel.
@@ -43,7 +43,7 @@ struct GroupSidePanel: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     switch run.side {
                     case .files: FileList(run: run, st: st)
-                    default: TaskList(run: run, st: st)
+                    default: SubtaskList(run: run, st: st)
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -83,20 +83,20 @@ struct GitPlaceRow: View {
     }
 }
 
-/// The tasks in the order the lead put them on the board; a click opens one's topic.
-struct TaskList: View {
+/// The subtasks in the order the lead put them on the board; a click opens one's topic.
+struct SubtaskList: View {
     let run: RunModel
     let st: RunState
 
     var body: some View {
-        ForEach(Array(st.orderedTasks.enumerated()), id: \.element.id) { i, t in
+        ForEach(Array(st.orderedSubtasks.enumerated()), id: \.element.id) { i, t in
             if i > 0 { Divider() }
             let (label, tone) = t.pill
             let w = run.who(t.member)
             Button { run.side = .topic(t.id) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        TaskTag(id: t.id)
+                        SubtaskTag(id: t.id)
                         Text(t.title).font(.callout.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }
@@ -125,7 +125,7 @@ struct TaskList: View {
 }
 
 /// The run's changes and files: what the deliveries hand over; outside Git, the documents the
-/// agents wrote; the whole run's diff first, each task's newest; each task's own files. Files the
+/// agents wrote; the whole run's diff first, each subtask's newest; each subtask's own files. Files the
 /// agents only read are not listed.
 struct FileList: View {
     let run: RunModel
@@ -138,7 +138,7 @@ struct FileList: View {
             docs(delivered)
         }
         // What the agents wrote before it is delivered, outside Git: the lead's final report is
-        // one of them while it is being written. In Git the diffs below show it once a task is done.
+        // one of them while it is being written. In Git the diffs below show it once a subtask is done.
         if !written.isEmpty {
             heading(L.text("文档"))
             docs(written)
@@ -179,7 +179,7 @@ struct FileList: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        if a.ofRun { Text(L.text("整个任务")).font(.callout.weight(.medium)) } else { TaskTag(id: a.task) }
+                        if a.ofRun { Text(L.text("整个任务")).font(.callout.weight(.medium)) } else { SubtaskTag(id: a.subtask) }
                         Text(a.name).font(.callout.weight(a.ofRun ? .regular : .medium)).foregroundStyle(a.ofRun ? .secondary : .primary).lineLimit(1)
                     }
                     if !a.desc.isEmpty { Text(a.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
@@ -195,32 +195,32 @@ struct FileList: View {
     }
 }
 
-/// One task as a topic: what it is, then everything said about it. Its collaborator's work log
+/// One subtask as a topic: what it is, then everything said about it. Its collaborator's work log
 /// opens in the middle, as its tab does.
 struct TopicView: View {
     let run: RunModel
     let st: RunState
-    let taskId: String
+    let subtaskId: String
 
     var body: some View {
-        let t = st.tasks[taskId]
+        let t = st.subtasks[subtaskId]
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Button { run.side = .tasks } label: { Label(L.text("全部子任务"), systemImage: "chevron.backward").font(.caption) }
+                    Button { run.side = .subtasks } label: { Label(L.text("全部子任务"), systemImage: "chevron.backward").font(.caption) }
                         .buttonStyle(.link)
                     Spacer()
                     // The collaborator's work log opens in the middle column, as its tab does, wide
                     // enough to follow it and step in; the topic stays here beside it.
                     if !focused {
-                        Button(L.text("看工作记录")) { run.focus = taskId }
+                        Button(L.text("看工作记录")) { run.focus = subtaskId }
                             .controlSize(.small)
-                            .help(L.text("在左边打开 \(taskId) 的工作记录：看它每一步，插话或接管"))
+                            .help(L.text("在左边打开 \(subtaskId) 的工作记录：看它每一步，插话或接管"))
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    TaskTag(id: taskId)
-                    Text(t?.title ?? taskId).font(.display(.headline)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    SubtaskTag(id: subtaskId)
+                    Text(t?.title ?? subtaskId).font(.display(.headline)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
                 if let t {
                     let w = run.who(t.member)
@@ -233,9 +233,9 @@ struct TopicView: View {
                         .padding(.vertical, 3).padding(.trailing, 6)
                         .memberHover(w)
                         Pill(label, tone)
-                        AttemptPill(task: t)
+                        AttemptPill(subtask: t)
                         Spacer(minLength: 0)
-                        Text(verbatim: L.text("话题 \(st.feed.topics[taskId]?.count ?? 0)")).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: L.text("话题 \(st.feed.topics[subtaskId]?.count ?? 0)")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -244,7 +244,7 @@ struct TopicView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let t { brief(t) }
-                    ForEach(st.feed.topics[taskId] ?? []) { p in PostRow(run: run, st: st, post: p, inTopic: true) }
+                    ForEach(st.feed.topics[subtaskId] ?? []) { p in PostRow(run: run, st: st, post: p, inTopic: true) }
                 }
                 .padding(12)
             }
@@ -253,12 +253,12 @@ struct TopicView: View {
     }
 
     /// Its work log is open in the middle.
-    private var focused: Bool { run.focus == taskId }
+    private var focused: Bool { run.focus == subtaskId }
 
-    /// What the lead asked for: the brief, the criteria, what the task covers.
-    private func brief(_ t: TaskState) -> some View {
+    /// What the lead asked for: the brief, the criteria, what the subtask covers.
+    private func brief(_ t: SubtaskState) -> some View {
         let lead = run.who("lead")
-        let structure = st.page.tasks[t.id]?.structure ?? ""
+        let structure = st.page.subtasks[t.id]?.structure ?? ""
         return Card(padding: 10, spacing: 6) {
             HStack(spacing: 6) {
                 Avatar(initials: lead.initials, color: lead.color, size: 16, employee: lead.employee)

@@ -1,5 +1,5 @@
 //! The run's usage ledger: a read-only summary derived from the event log, for the run, the lead
-//! and collaborator subtotals, each task, member, attempt and session. The rules are in
+//! and collaborator subtotals, each subtask, member, attempt and session. The rules are in
 //! `docs/interfaces/20261031-events.md#usage_accounting`. Only the server computes it: the app reads
 //! it from `/api/runs/{id}/usage` and only words it (`frontend/macos/Sources/Janus/Core/UsageLedger.swift`).
 //!
@@ -34,10 +34,10 @@ use words::agent::who;
 /// Default reminder thresholds. The run reached this many tokens: below it a run's tokens are no
 /// news, however many collaborators share them.
 pub const TOKEN_REMINDER: i64 = 100_000_000;
-/// One task holds at least this share of a run of at least [`TASK_SHARE_FLOOR`] tokens.
-pub const TASK_SHARE: f64 = 0.6;
-pub const TASK_SHARE_FLOOR: i64 = TOKEN_REMINDER;
-/// This many collaborators and no task succeeded within [`IDLE_WITHOUT_SUCCESS`].
+/// One subtask holds at least this share of a run of at least [`SUBTASK_SHARE_FLOOR`] tokens.
+pub const SUBTASK_SHARE: f64 = 0.6;
+pub const SUBTASK_SHARE_FLOOR: i64 = TOKEN_REMINDER;
+/// This many collaborators and no subtask succeeded within [`IDLE_WITHOUT_SUCCESS`].
 pub const MANY_COLLABORATORS: usize = 5;
 pub const IDLE_WITHOUT_SUCCESS: i64 = 30 * 60 * 1000;
 /// The run used this many tokens and no session reported a cost.
@@ -286,7 +286,7 @@ fn rise<T: Copy + Default + PartialOrd + std::ops::Sub<Output = T>>(previous: &m
 }
 
 /// Convert cumulative native-session readings (reported cost, and tokens from the agent's records)
-/// into increments before assigning them to tasks: an increment counts for the task, attempt and
+/// into increments before assigning them to subtasks: an increment counts for the subtask, attempt and
 /// time of the reading that shows it. The running scheduler and historical bills consume the same
 /// ordered events.
 #[derive(Clone, Default)]
@@ -308,7 +308,7 @@ impl SessionReadings {
             .as_ref()
             .and_then(|d| d["session"].as_str())
             .filter(|s| !s.is_empty())
-            .or_else(|| self.current.get(&(actor.to_owned(), e.task.clone(), e.attempt)).map(String::as_str))
+            .or_else(|| self.current.get(&(actor.to_owned(), e.subtask.clone(), e.attempt)).map(String::as_str))
     }
 
     pub(crate) fn observe(&mut self, e: &Event) -> Option<(String, f64)> {
@@ -317,7 +317,7 @@ impl SessionReadings {
         let sid = d["session"].as_str().filter(|s| !s.is_empty());
         match e.kind() {
             EventKind::AttemptStarted | EventKind::MemberStatus => {
-                let owner = (actor.into(), e.task.clone(), e.attempt);
+                let owner = (actor.into(), e.subtask.clone(), e.attempt);
                 if let Some(sid) = sid {
                     self.current.insert(owner, sid.into());
                 } else if e.kind() == EventKind::AttemptStarted {
@@ -331,7 +331,7 @@ impl SessionReadings {
                 let currency = if name.eq_ignore_ascii_case("USD") { "USD" } else { name };
                 let session = match self.sid(e, actor) {
                     Some(id) => CostSession::Native(id.into()),
-                    None => CostSession::Attempt(e.task.clone(), e.attempt),
+                    None => CostSession::Attempt(e.subtask.clone(), e.attempt),
                 };
                 let previous = self.previous.entry((actor.into(), session, currency.into())).or_default();
                 Some((currency.into(), rise(previous, amount)))
@@ -399,7 +399,7 @@ pub struct ModelLine {
     pub estimate: Option<f64>,
 }
 
-/// Who paid in a bill: a member, in a task's bill, or an Agent, in a period's bill. Its models are
+/// Who paid in a bill: a member, in a subtask's bill, or an Agent, in a period's bill. Its models are
 /// sorted by tokens, most first.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -446,14 +446,14 @@ impl BillGroup {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
-    /// The session's identity in the log: the actor with its ACP session id, or with its task and
+    /// The session's identity in the log: the actor with its ACP session id, or with its subtask and
     /// attempt when no id is known.
     pub key: String,
     /// The ACP session id, when the log names one.
     #[serde(skip)]
     pub sid: Option<String>,
     pub actor: String,
-    pub task: Option<String>,
+    pub subtask: Option<String>,
     pub attempt: Option<i64>,
     pub tokens: Tokens,
     /// Turns that reported tokens.
@@ -471,7 +471,7 @@ pub struct Session {
 }
 
 impl Session {
-    /// Deltas are attributed to the timestamp and task of the reading that earned them.
+    /// Deltas are attributed to the timestamp and subtask of the reading that earned them.
     pub fn cost_between(&self, from: i64, to: i64) -> Vec<CostLine> {
         let mut amounts = BTreeMap::new();
         for (ts, currency, delta) in &self.readings {
@@ -516,7 +516,7 @@ impl AttemptState {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttemptKind {
-    /// The first attempt at a task that does the work.
+    /// The first attempt at a subtask that does the work.
     #[default]
     Work,
     /// Any attempt of an independent verification (`verifies`), its re-checks too.
@@ -541,7 +541,7 @@ pub struct TimeSplit {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Attempt {
-    pub task: String,
+    pub subtask: String,
     pub n: i64,
     pub kind: AttemptKind,
     pub actor: String,
@@ -559,7 +559,7 @@ pub struct Attempt {
     pub completeness: Completeness,
 }
 
-/// One range: the run, the lead, the collaborators, a task, a member or an attempt.
+/// One range: the run, the lead, the collaborators, a subtask, a member or an attempt.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Scope {
@@ -611,11 +611,11 @@ impl Scope {
     }
 }
 
-/// A wait for a person or the lead, with the task and member it held up.
+/// A wait for a person or the lead, with the subtask and member it held up.
 #[derive(Clone)]
 struct Wait {
     ms: i64,
-    task: Option<String>,
+    subtask: Option<String>,
     actor: String,
 }
 
@@ -625,7 +625,7 @@ pub struct Ledger {
     pub run: Scope,
     pub lead: Scope,
     pub collaborators: Scope,
-    pub tasks: Vec<Scope>,
+    pub subtasks: Vec<Scope>,
     pub members: Vec<Scope>,
     pub attempts: Vec<Attempt>,
     /// The collaborators' time by what it went to.
@@ -636,21 +636,21 @@ pub struct Ledger {
 }
 
 impl Ledger {
-    /// The ledger's sessions with ACP session id `sid`, oldest first: one per task that ran in it
-    /// (a follow-up task that continues a session gets its own).
+    /// The ledger's sessions with ACP session id `sid`, oldest first: one per subtask that ran in it
+    /// (a follow-up subtask that continues a session gets its own).
     pub fn sessions_of<'a>(&'a self, sid: &'a str) -> impl DoubleEndedIterator<Item = &'a Session> + 'a {
         self.sessions.iter().filter(move |s| s.sid.as_deref() == Some(sid))
     }
 
-    pub fn task(&self, id: &str) -> Option<&Scope> {
-        self.tasks.iter().find(|t| t.id == id)
+    pub fn subtask(&self, id: &str) -> Option<&Scope> {
+        self.subtasks.iter().find(|t| t.id == id)
     }
 
-    /// A task's bill: each member that worked on it, with its tokens by model and its cost, most
+    /// A subtask's bill: each member that worked on it, with its tokens by model and its cost, most
     /// tokens first. A member whose sessions reported nothing is listed with no models.
-    pub fn task_bill(&self, task: &str, names: &Names, lang: Lang) -> Vec<BillGroup> {
+    pub fn subtask_bill(&self, subtask: &str, names: &Names, lang: Lang) -> Vec<BillGroup> {
         let mut groups: Vec<BillGroup> = vec![];
-        for s in self.sessions.iter().filter(|s| s.task.as_deref() == Some(task)) {
+        for s in self.sessions.iter().filter(|s| s.subtask.as_deref() == Some(subtask)) {
             let i = match groups.iter().position(|g| g.id == s.actor) {
                 Some(i) => i,
                 None => {
@@ -670,7 +670,7 @@ impl Ledger {
 
 /// The kinds of event a ledger's sessions are made of: where each session ran, its model, its
 /// tokens and its cost readings. The sessions of a log read only for these are those of the whole
-/// log, which is all a bill over many runs needs (`bill::period`); a run's attempts, tasks and
+/// log, which is all a bill over many runs needs (`bill::period`); a run's attempts, subtasks and
 /// waits need the rest. A kind `Scan::event` starts to read for a session goes here too.
 pub const SESSION_KINDS: [EventKind; 5] = [
     EventKind::AttemptStarted,
@@ -750,7 +750,7 @@ fn session_actor(e: &Event) -> &str {
 struct SessionBuild {
     sid: Option<String>,
     actor: String,
-    task: Option<String>,
+    subtask: Option<String>,
     attempt: Option<i64>,
     tokens: Tokens,
     turns: usize,
@@ -765,7 +765,7 @@ struct SessionBuild {
 /// An attempt while it is being collected.
 #[derive(Clone)]
 struct AttemptBuild {
-    task: String,
+    subtask: String,
     n: i64,
     actor: String,
     state: AttemptState,
@@ -773,7 +773,7 @@ struct AttemptBuild {
     started_ms: i64,
     ended_ms: Option<i64>,
     last_ms: i64,
-    /// The lead sent the task back with `janus.retry`.
+    /// The lead sent the subtask back with `janus.retry`.
     sent_back: bool,
     /// It went back into a session a restart broke off: the same work as the attempt before it.
     restarted: bool,
@@ -792,24 +792,24 @@ struct Scan {
     order: Vec<String>,
     attempts: HashMap<(String, i64), AttemptBuild>,
     attempt_order: Vec<(String, i64)>,
-    /// Tasks that verify another one (`verifies`).
+    /// Subtasks that verify another one (`verifies`).
     verifiers: HashSet<String>,
-    tasks: Vec<String>,
-    task_span: HashMap<String, (i64, i64)>,
+    subtasks: Vec<String>,
+    subtask_span: HashMap<String, (i64, i64)>,
     waits: Vec<Wait>,
     open_waits: HashMap<String, (i64, Option<String>, String)>,
     /// Collaborators the orchestration named, including ones that never opened a session.
     collaborators: HashSet<String>,
     run_cancelled: Option<i64>,
-    task_cancelled: HashMap<String, i64>,
+    subtask_cancelled: HashMap<String, i64>,
 }
 
 impl Scan {
     fn event(&mut self, e: &Event) {
         self.last_ms = Some(self.last_ms.map_or(e.ts, |l| l.max(e.ts)));
-        if let Some(task) = &e.task {
-            self.note_task(task);
-            let span = self.task_span.entry(task.clone()).or_insert((e.ts, e.ts));
+        if let Some(subtask) = &e.subtask {
+            self.note_subtask(subtask);
+            let span = self.subtask_span.entry(subtask.clone()).or_insert((e.ts, e.ts));
             span.0 = span.0.min(e.ts);
             span.1 = span.1.max(e.ts);
         }
@@ -826,10 +826,10 @@ impl Scan {
                 // An opened session can be one whose usage never arrives: it counts as unreported.
                 self.touch(e, &actor);
                 if e.kind() == EventKind::AttemptStarted
-                    && let (Some(task), Some(n)) = (&e.task, e.attempt)
+                    && let (Some(subtask), Some(n)) = (&e.subtask, e.attempt)
                 {
-                    self.attempt(task, n, &actor, e.ts);
-                    if let Some(a) = self.attempts.get_mut(&(task.clone(), n)) {
+                    self.attempt(subtask, n, &actor, e.ts);
+                    if let Some(a) = self.attempts.get_mut(&(subtask.clone(), n)) {
                         a.sent_back = data["reopen"]["reason"].as_str().and_then(ReopenReason::parse)
                             == Some(ReopenReason::LeadRetry);
                         a.restarted = data["brokeOff"] == crate::events::BrokeOffKind::Restart.as_str();
@@ -863,8 +863,8 @@ impl Scan {
                     (!failures.is_empty()).then(|| failures.join("；")),
                 );
             }
-            EventKind::TaskSucceeded => self.attempt_ended(e, AttemptState::Succeeded, None),
-            EventKind::TaskFailed => {
+            EventKind::SubtaskSucceeded => self.attempt_ended(e, AttemptState::Succeeded, None),
+            EventKind::SubtaskFailed => {
                 let note = data["reason"].as_str().and_then(crate::events::FailReason::parse).map(|r| {
                     match r {
                         crate::events::FailReason::Verification => "验收没通过",
@@ -875,18 +875,18 @@ impl Scan {
                 });
                 self.attempt_ended(e, AttemptState::Failed, note);
             }
-            // The lead cancelled one task; Janus writes no attempt event for it (see `finish`).
-            EventKind::TaskSkippedByDecision => {
-                if let Some(task) = &e.task {
-                    let at = self.task_cancelled.entry(task.clone()).or_insert(e.ts);
+            // The lead cancelled one subtask; Janus writes no attempt event for it (see `finish`).
+            EventKind::SubtaskSkippedByDecision => {
+                if let Some(subtask) = &e.subtask {
+                    let at = self.subtask_cancelled.entry(subtask.clone()).or_insert(e.ts);
                     *at = (*at).min(e.ts);
                 }
             }
             EventKind::RunCancelled => self.run_cancelled = Some(self.run_cancelled.map_or(e.ts, |at| at.min(e.ts))),
             EventKind::OrchestrationAccepted => {
-                for t in data["tasks"].as_array().into_iter().flatten() {
+                for t in data["subtasks"].as_array().into_iter().flatten() {
                     if let Some(id) = t["id"].as_str() {
-                        self.note_task(id);
+                        self.note_subtask(id);
                         if t["verifies"].as_str().is_some_and(|v| !v.is_empty()) {
                             self.verifiers.insert(id.to_string());
                         }
@@ -899,30 +899,30 @@ impl Scan {
             // Requests that hold a session until a person or the lead answers.
             EventKind::QuestionAsked | EventKind::ApprovalRequested | EventKind::InputRequested => {
                 if let Some(key) = data["key"].as_str().filter(|k| !k.is_empty()) {
-                    self.open_waits.insert(key.to_string(), (e.ts, e.task.clone(), e.actor.clone()));
+                    self.open_waits.insert(key.to_string(), (e.ts, e.subtask.clone(), e.actor.clone()));
                 }
             }
             kind if EventKind::SETTLES_REQUEST.contains(&kind) => {
-                if let Some((start, task, actor)) = data["key"].as_str().and_then(|k| self.open_waits.remove(k)) {
-                    self.waits.push(Wait { ms: e.ts.saturating_sub(start), task, actor });
+                if let Some((start, subtask, actor)) = data["key"].as_str().and_then(|k| self.open_waits.remove(k)) {
+                    self.waits.push(Wait { ms: e.ts.saturating_sub(start), subtask, actor });
                 }
             }
             _ => {}
         }
     }
 
-    fn note_task(&mut self, task: &str) {
-        if !self.tasks.iter().any(|t| t == task) {
-            self.tasks.push(task.to_string());
+    fn note_subtask(&mut self, subtask: &str) {
+        if !self.subtasks.iter().any(|t| t == subtask) {
+            self.subtasks.push(subtask.to_string());
         }
     }
 
-    fn attempt(&mut self, task: &str, n: i64, actor: &str, ts: i64) {
-        let key = (task.to_string(), n);
+    fn attempt(&mut self, subtask: &str, n: i64, actor: &str, ts: i64) {
+        let key = (subtask.to_string(), n);
         let a = self.attempts.entry(key.clone()).or_insert_with(|| {
             self.attempt_order.push(key);
             AttemptBuild {
-                task: task.to_string(),
+                subtask: subtask.to_string(),
                 n,
                 actor: actor.to_string(),
                 state: AttemptState::Unfinished,
@@ -940,11 +940,11 @@ impl Scan {
         }
     }
 
-    /// An attempt's outcome. Only events with a task and an attempt reach one; the lead has none.
+    /// An attempt's outcome. Only events with a subtask and an attempt reach one; the lead has none.
     fn attempt_ended(&mut self, e: &Event, state: AttemptState, note: Option<String>) {
-        let (Some(task), Some(n)) = (&e.task, e.attempt) else { return };
-        self.attempt(task, n, &e.actor, e.ts);
-        if let Some(a) = self.attempts.get_mut(&(task.clone(), n)) {
+        let (Some(subtask), Some(n)) = (&e.subtask, e.attempt) else { return };
+        self.attempt(subtask, n, &e.actor, e.ts);
+        if let Some(a) = self.attempts.get_mut(&(subtask.clone(), n)) {
             a.state = state;
             a.note = note.or(a.note.take());
             a.ended_ms = Some(a.ended_ms.map_or(e.ts, |t| t.max(e.ts)));
@@ -998,22 +998,24 @@ impl Scan {
     }
 
     /// Note that the actor is in its current session, even if it never reports usage, and return
-    /// the session's key. Scoped by task as well as session id so a downstream task that warms up
-    /// from an earlier task's ACP session (`continues`) gets its own slice of turns in the ledger,
+    /// the session's key. Scoped by subtask as well as session id so a downstream subtask that warms up
+    /// from an earlier subtask's ACP session (`continues`) gets its own slice of turns in the ledger,
     /// and each attempt retains its own share.
     fn touch(&mut self, e: &Event, actor: &str) -> String {
-        let task_part = e.task.as_deref().unwrap_or("-");
+        let subtask_part = e.subtask.as_deref().unwrap_or("-");
         let sid = self.costs.sid(e, actor).map(str::to_owned);
         let key = match &sid {
-            Some(sid) => format!("{actor}:{task_part}/{n}:{sid}", n = e.attempt.unwrap_or_default()),
-            None => format!("{actor}:{task_part}/{}", e.attempt.map(|n| n.to_string()).unwrap_or_else(|| "-".into())),
+            Some(sid) => format!("{actor}:{subtask_part}/{n}:{sid}", n = e.attempt.unwrap_or_default()),
+            None => {
+                format!("{actor}:{subtask_part}/{}", e.attempt.map(|n| n.to_string()).unwrap_or_else(|| "-".into()))
+            }
         };
         let s = self.sessions.entry(key.clone()).or_insert_with(|| {
             self.order.push(key.clone());
             SessionBuild {
                 sid,
                 actor: actor.to_string(),
-                task: e.task.clone(),
+                subtask: e.subtask.clone(),
                 attempt: e.attempt,
                 first_ms: e.ts,
                 last_ms: e.ts,
@@ -1030,15 +1032,15 @@ impl Scan {
 
     fn finish(mut self) -> Ledger {
         let end = self.last_ms.unwrap_or_default();
-        // Janus kills the sessions of a cancelled run (or of a task the lead cancels) just before
+        // Janus kills the sessions of a cancelled run (or of a subtask the lead cancels) just before
         // it records the cancel, so a failure event can still follow it. An attempt still running
         // when its cancel arrived was cancelled; what it reported stays counted.
-        for ((task, _), a) in self.attempts.iter_mut() {
-            let task_at = self.task_cancelled.get(task).copied();
-            let (at, note) = match (self.run_cancelled, task_at) {
-                (Some(run), Some(task)) if task <= run => (task, "负责人取消了这个子任务"),
+        for ((subtask, _), a) in self.attempts.iter_mut() {
+            let subtask_at = self.subtask_cancelled.get(subtask).copied();
+            let (at, note) = match (self.run_cancelled, subtask_at) {
+                (Some(run), Some(subtask)) if subtask <= run => (subtask, "负责人取消了这个子任务"),
                 (Some(run), _) => (run, "任务被取消"),
-                (None, Some(task)) => (task, "负责人取消了这个子任务"),
+                (None, Some(subtask)) => (subtask, "负责人取消了这个子任务"),
                 (None, None) => continue,
             };
             if a.state == AttemptState::Succeeded || a.ended_ms.is_some_and(|end| end < at) {
@@ -1049,7 +1051,7 @@ impl Scan {
             a.ended_ms = Some(a.ended_ms.map_or(at, |end| end.max(at)));
         }
         // An attempt with no end of its own (a restart cut it off) ran until the next attempt at
-        // its task started.
+        // its subtask started.
         let mut next_start: HashMap<&str, i64> = HashMap::new();
         for key in self.attempt_order.iter().rev() {
             let Some(a) = self.attempts.get_mut(key) else { continue };
@@ -1061,8 +1063,8 @@ impl Scan {
             next_start.insert(key.0.as_str(), a.started_ms);
         }
         // A request nobody answered yet waits until the last event.
-        for (start, task, actor) in std::mem::take(&mut self.open_waits).into_values() {
-            self.waits.push(Wait { ms: end.saturating_sub(start), task, actor });
+        for (start, subtask, actor) in std::mem::take(&mut self.open_waits).into_values() {
+            self.waits.push(Wait { ms: end.saturating_sub(start), subtask, actor });
         }
         let waits = &self.waits;
         let wait_of = |pred: &dyn Fn(&Wait) -> bool| -> Option<i64> {
@@ -1077,7 +1079,7 @@ impl Scan {
                 key: key.clone(),
                 sid: b.sid,
                 actor: b.actor,
-                task: b.task,
+                subtask: b.subtask,
                 attempt: b.attempt,
                 tokens: b.tokens,
                 turns: b.turns,
@@ -1101,16 +1103,16 @@ impl Scan {
             None,
             wait_of(&|w| w.actor != LEAD),
         );
-        let tasks: Vec<Scope> = self
-            .tasks
+        let subtasks: Vec<Scope> = self
+            .subtasks
             .iter()
-            .map(|task| {
-                let span = self.task_span.get(task).map(|(a, b)| b.saturating_sub(*a));
+            .map(|subtask| {
+                let span = self.subtask_span.get(subtask).map(|(a, b)| b.saturating_sub(*a));
                 Scope::over(
-                    task,
-                    sessions.iter().filter(|s| s.task.as_deref() == Some(task.as_str())),
+                    subtask,
+                    sessions.iter().filter(|s| s.subtask.as_deref() == Some(subtask.as_str())),
                     span,
-                    wait_of(&|w| w.task.as_deref() == Some(task.as_str())),
+                    wait_of(&|w| w.subtask.as_deref() == Some(subtask.as_str())),
                 )
             })
             .collect();
@@ -1124,22 +1126,22 @@ impl Scan {
             })
             .collect();
         // What each attempt's time went to, in the order they started: a verification's are all
-        // checking; the first attempt at a task is work, any later one rework, except one that
+        // checking; the first attempt at a subtask is work, any later one rework, except one that
         // only went on after a restart, which is whatever the attempt before it was.
         let mut kinds: HashMap<(String, i64), AttemptKind> = HashMap::new();
         let mut last: HashMap<&str, AttemptKind> = HashMap::new();
         for key in &self.attempt_order {
             let Some(b) = self.attempts.get(key) else { continue };
-            let kind = if self.verifiers.contains(&b.task) {
+            let kind = if self.verifiers.contains(&b.subtask) {
                 AttemptKind::Verify
             } else if b.restarted {
-                last.get(b.task.as_str()).copied().unwrap_or_default()
+                last.get(b.subtask.as_str()).copied().unwrap_or_default()
             } else if b.n > 1 || b.sent_back {
                 AttemptKind::Rework
             } else {
                 AttemptKind::Work
             };
-            last.insert(&b.task, kind);
+            last.insert(&b.subtask, kind);
             kinds.insert(key.clone(), kind);
         }
         let attempts: Vec<Attempt> = self
@@ -1149,14 +1151,16 @@ impl Scan {
             .map(|b| {
                 let scope = Scope::over(
                     "",
-                    sessions.iter().filter(|s| s.task.as_deref() == Some(b.task.as_str()) && s.attempt == Some(b.n)),
+                    sessions
+                        .iter()
+                        .filter(|s| s.subtask.as_deref() == Some(b.subtask.as_str()) && s.attempt == Some(b.n)),
                     None,
                     None,
                 );
                 Attempt {
-                    task: b.task.clone(),
+                    subtask: b.subtask.clone(),
                     n: b.n,
-                    kind: kinds.get(&(b.task.clone(), b.n)).copied().unwrap_or_default(),
+                    kind: kinds.get(&(b.subtask.clone(), b.n)).copied().unwrap_or_default(),
                     actor: b.actor.clone(),
                     state: b.state,
                     note: b.note.clone(),
@@ -1179,7 +1183,7 @@ impl Scan {
 
         let time = time_split(&attempts);
         let mut ledger =
-            Ledger { run, lead, collaborators, tasks, members, attempts, time, sessions, reminders: vec![] };
+            Ledger { run, lead, collaborators, subtasks, members, attempts, time, sessions, reminders: vec![] };
         ledger.reminders = reminders(&ledger, self.collaborators.len());
         ledger
     }
@@ -1211,9 +1215,9 @@ fn time_split(attempts: &[Attempt]) -> TimeSplit {
 pub enum Reminder {
     /// The run reported `total` tokens, past the default `threshold`.
     Tokens { total: i64, threshold: i64 },
-    /// One task used `share` of the run's `total`.
-    OneTask { task: String, total: i64, share: f64 },
-    /// `collaborators` worked `minutes` without a task succeeding.
+    /// One subtask used `share` of the run's `total`.
+    OneSubtask { subtask: String, total: i64, share: f64 },
+    /// `collaborators` worked `minutes` without a subtask succeeding.
     IdleTeam { collaborators: usize, minutes: i64 },
     /// Tokens were reported, cost by no session.
     CostUnknown,
@@ -1226,12 +1230,12 @@ fn reminders(ledger: &Ledger, declared_collaborators: usize) -> Vec<Reminder> {
     if let Some(n) = total.filter(|n| *n >= TOKEN_REMINDER) {
         out.push(Reminder::Tokens { total: n, threshold: TOKEN_REMINDER });
     }
-    if let Some(n) = total.filter(|n| *n >= TASK_SHARE_FLOOR)
-        && let Some((task, used)) =
-            ledger.tasks.iter().filter_map(|t| t.tokens.total.map(|v| (t, v))).max_by_key(|(_, v)| *v)
-        && used as f64 >= n as f64 * TASK_SHARE
+    if let Some(n) = total.filter(|n| *n >= SUBTASK_SHARE_FLOOR)
+        && let Some((subtask, used)) =
+            ledger.subtasks.iter().filter_map(|t| t.tokens.total.map(|v| (t, v))).max_by_key(|(_, v)| *v)
+        && used as f64 >= n as f64 * SUBTASK_SHARE
     {
-        out.push(Reminder::OneTask { task: task.id.clone(), total: n, share: used as f64 / n as f64 });
+        out.push(Reminder::OneSubtask { subtask: subtask.id.clone(), total: n, share: used as f64 / n as f64 });
     }
     let collaborators = declared_collaborators.max(ledger.members.iter().filter(|m| m.id != LEAD).count());
     if collaborators >= MANY_COLLABORATORS
@@ -1256,7 +1260,7 @@ pub fn event_from_json(run: &str, v: &Value) -> Event {
         kind: v["type"].as_str().unwrap_or_default().into(),
         actor: v["actor"].as_str().unwrap_or_default().into(),
         to: v["to"].as_str().map(str::to_owned),
-        task: v["task"].as_str().map(str::to_owned),
+        subtask: v["subtask"].as_str().map(str::to_owned),
         attempt: v["attempt"].as_i64(),
         text: String::new(),
         data: v.get("data").cloned(),

@@ -1,5 +1,5 @@
 //! The run page's own lines and lists: the delivery folded to one line and as text to copy, what
-//! the round changed, the inspector's lists, each task's trace and setting, the team's notes.
+//! the round changed, the inspector's lists, each subtask's trace and setting, the team's notes.
 
 use super::review::{ask, delivered};
 use super::*;
@@ -18,18 +18,18 @@ fn page_of(log: &Log, lang: Lang) -> crate::run_view::page::Page {
     f.page(&view, &words, None)
 }
 
-fn output(log: &mut Log, task: &str, kind: &str, name: &str, path: &str) {
-    log.add(ev("output.created").task(task).attempt(1).data(json!({
+fn output(log: &mut Log, subtask: &str, kind: &str, name: &str, path: &str) {
+    log.add(ev("output.created").subtask(subtask).attempt(1).data(json!({
         "name": name, "kind": kind, "path": path, "desc": "", "hash": "abc"
     })));
 }
 
 #[test]
-fn a_task_page_has_its_trace_its_downstream_and_its_setting() {
+fn a_subtask_page_has_its_trace_its_downstream_and_its_setting() {
     let mut log = goal_run();
-    log.add(ev("task.ready").data(json!({ "unlocked": ["T2"] })));
+    log.add(ev("subtask.ready").data(json!({ "unlocked": ["T2"] })));
     let p = page_of(&log, Lang::Zh);
-    let t1 = &p.tasks["T1"];
+    let t1 = &p.subtasks["T1"];
     let seqs = |rows: &[crate::run_view::page::TraceRow]| rows.iter().map(|r| r.seq).collect::<Vec<_>>();
     assert_eq!(seqs(&t1.trace), vec![3, 4], "its own events");
     let head = t1.trace[1].attempt.as_ref().expect("an attempt's start is a header");
@@ -38,13 +38,13 @@ fn a_task_page_has_its_trace_its_downstream_and_its_setting() {
     assert_eq!(t1.downstream, vec!["T2".to_string()]);
     assert_eq!(t1.env[0].value, "Codex", "the member's Agent when the attempt named none");
     assert_eq!(t1.env[2].value, "s1");
-    assert_eq!(seqs(&p.tasks["T2"].trace), vec![5], "an event that unlocks it names it");
-    assert!(p.tasks["T2"].downstream.is_empty());
+    assert_eq!(seqs(&p.subtasks["T2"].trace), vec![5], "an event that unlocks it names it");
+    assert!(p.subtasks["T2"].downstream.is_empty());
     assert_eq!(p.progress.as_deref(), Some("子任务 0 / 2"));
 }
 
 #[test]
-fn the_inspector_keeps_each_tasks_newest_and_the_whole_runs_diff_first() {
+fn the_inspector_keeps_each_subtasks_newest_and_the_whole_runs_diff_first() {
     let mut log = goal_run();
     output(&mut log, "T1", "git_diff", "diff", "/a/T1-1.diff");
     output(&mut log, "T1", "git_diff", "diff", "/a/T1-2.diff");
@@ -93,7 +93,7 @@ fn the_inspector_lists_written_documents_outside_git_only() {
         p.inspector.written.iter().map(|d| d.name.clone()).collect::<Vec<_>>()
     };
     assert_eq!(written(false), ["NOTES.md"], "the file read is not listed");
-    assert!(written(true).is_empty(), "in Git the diffs show it once a task is done");
+    assert!(written(true).is_empty(), "in Git the diffs show it once a subtask is done");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -224,7 +224,7 @@ fn a_delivery_lists_the_reports_the_lead_published_in_its_round() {
     };
     log.add(published("a0000000000000001", 1, "下周展望"));
     log.add(published("a0000000000000001", 2, "下周展望"));
-    log.add(published("a0000000000000002", 1, "数据核对").task("T1"));
+    log.add(published("a0000000000000002", 1, "数据核对").subtask("T1"));
     delivered(&mut log, json!({ "headline": "展望写好了，见报告「下周展望」" }));
     let p = page_of(&log, Lang::Zh);
     let reports: Vec<_> =
@@ -248,22 +248,26 @@ fn a_delivery_lists_the_reports_the_lead_published_in_its_round() {
     assert!(!p.changes.reports.is_empty() && !p.changes.report_only, "a round that also changed files shows them");
 }
 
-/// Where a task works is the path its attempt started in, the words around it in the reader's
-/// language: the setting's line has the path alone, the attempt's header says what it is. A task
+/// Where a subtask works is the path its attempt started in, the words around it in the reader's
+/// language: the setting's line has the path alone, the attempt's header says what it is. A subtask
 /// that never started has no path yet.
 #[test]
-fn a_tasks_working_directory_is_its_path_in_the_readers_words() {
+fn a_subtasks_working_directory_is_its_path_in_the_readers_words() {
     let mut log = goal_run();
     log.add(
-        ev("attempt.started").to("researcher").task("T1").attempt(2).data(json!({ "session": "s2", "path": "/w/T1" })),
+        ev("attempt.started")
+            .to("researcher")
+            .subtask("T1")
+            .attempt(2)
+            .data(json!({ "session": "s2", "path": "/w/T1" })),
     );
     for (lang, place) in [(Lang::Zh, "工作目录 /w/T1"), (Lang::En, "Working directory /w/T1")] {
         let p = page_of(&log, lang);
-        let t1 = &p.tasks["T1"];
+        let t1 = &p.subtasks["T1"];
         assert_eq!(t1.env[3].label, lang.pick("工作目录", "Working Directory"));
         assert_eq!(t1.env[3].value, "/w/T1", "the path alone: the label says what it is");
         let head = t1.trace.iter().rev().find_map(|r| r.attempt.as_ref()).expect("the attempt's header");
         assert_eq!(head.place, place);
-        assert_eq!(p.tasks["T2"].env[3].value, "—", "not started: no path yet");
+        assert_eq!(p.subtasks["T2"].env[3].value, "—", "not started: no path yet");
     }
 }

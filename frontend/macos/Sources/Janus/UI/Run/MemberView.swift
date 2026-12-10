@@ -8,8 +8,8 @@ struct MemberView: View {
     var body: some View {
         let st = run.shown
         let w = run.who(memberId)
-        let tasks = st.orderedTasks.filter { $0.member == memberId }
-        // A page of its own that scrolls, like the task page: content taller than the window
+        let subtasks = st.orderedSubtasks.filter { $0.member == memberId }
+        // A page of its own that scrolls, like the subtask page: content taller than the window
         // must not push the window's layout around.
         ScrollView {
         VStack(alignment: .leading, spacing: 12) {
@@ -22,17 +22,17 @@ struct MemberView: View {
                 Spacer()
             }
             AdaptiveColumns(side: 300) {
-                // A fixed height like the task page: the conversation scrolls inside its card,
+                // A fixed height like the subtask page: the conversation scrolls inside its card,
                 // not the page around it.
                 ChatCard(run: run, st: st, title: L.text("对话"), info: st.session(.member(memberId)), target: .member(memberId))
                     .frame(height: 640)
                 Card(padding: 12) {
-                    HStack { Text(L.text("负责的子任务")).font(.headline); Spacer(); Text(verbatim: L.text("\(tasks.count) 个")).font(.caption).foregroundStyle(.secondary) }
-                    if tasks.isEmpty { Text(memberId == "lead" ? L.text("负责人管规划和协调。") : L.text("还没有分配子任务。")).font(.callout).foregroundStyle(.secondary) }
-                    ForEach(tasks, id: \.id) { t in
+                    HStack { Text(L.text("负责的子任务")).font(.headline); Spacer(); Text(verbatim: L.text("\(subtasks.count) 个")).font(.caption).foregroundStyle(.secondary) }
+                    if subtasks.isEmpty { Text(memberId == "lead" ? L.text("负责人管规划和协调。") : L.text("还没有分配子任务。")).font(.callout).foregroundStyle(.secondary) }
+                    ForEach(subtasks, id: \.id) { t in
                         let (l, tone) = t.pill
                         HStack {
-                            Button(String("\(t.id) \(t.title)")) { run.show(.task(t.id)) }.buttonStyle(.link).lineLimit(2)
+                            Button(String("\(t.id) \(t.title)")) { run.show(.subtask(t.id)) }.buttonStyle(.link).lineLimit(2)
                             Spacer()
                             Pill(l, tone)
                         }

@@ -3,17 +3,17 @@
 
 use super::*;
 
-/// A running task previews its thinking and its running call, then ends its preview; the frames
+/// A running subtask previews its thinking and its running call, then ends its preview; the frames
 /// are never stored, and the events are the ones a run without a viewer writes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_previews_what_it_is_doing() {
     let h = harness("live", &[("lead", false), ("m1", true)], json!({ "T1": ["rich"] }));
     let mut frames = h.app.live.subscribe();
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let mut seen = Vec::new();
     while let Ok(f) = frames.try_recv() {
-        if f.run == run && f.data["task"] == "T1" {
+        if f.run == run && f.data["subtask"] == "T1" {
             seen.push(f.data);
         }
     }

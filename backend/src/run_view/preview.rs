@@ -5,7 +5,7 @@
 //! sends each conversation's whole preview when it changes, so a client only puts it in place.
 // @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
 
-use super::sessions::{member_key, task_key};
+use super::sessions::{member_key, subtask_key};
 use super::text;
 use crate::db::Event;
 use crate::events::EventKind;
@@ -13,18 +13,18 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-/// A conversation a preview shows in: a task's, or an agent's. Written as its key (`task:<id>`,
-/// `member:<id>`, `sessions::task_key`) only in the frame the client reads.
+/// A conversation a preview shows in: a subtask's, or an agent's. Written as its key (`subtask:<id>`,
+/// `member:<id>`, `sessions::subtask_key`) only in the frame the client reads.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Conversation {
-    Task(String),
+    Subtask(String),
     Member(String),
 }
 
 impl Conversation {
     fn key(&self) -> String {
         match self {
-            Conversation::Task(t) => task_key(t),
+            Conversation::Subtask(t) => subtask_key(t),
             Conversation::Member(a) => member_key(a),
         }
     }
@@ -61,7 +61,7 @@ impl Preview {
     }
 }
 
-/// A session: the agent speaking and the task it works on (none for the lead's own).
+/// A session: the agent speaking and the subtask it works on (none for the lead's own).
 type Session = (String, Option<String>);
 
 /// Every session's preview of one run, and what the records already cover; running calls are
@@ -85,7 +85,7 @@ impl Previews {
     /// A new event: the text, thought or call it records is no longer a preview. The
     /// conversations whose preview changed.
     pub fn recorded(&mut self, e: &Event) -> Vec<Conversation> {
-        let k: Session = (e.actor.clone(), e.task.clone());
+        let k: Session = (e.actor.clone(), e.subtask.clone());
         let d = e.data.as_ref().unwrap_or(&Value::Null);
         match e.kind() {
             EventKind::AgentMessage | EventKind::AgentThought => {
@@ -114,7 +114,7 @@ impl Previews {
 
     /// A frame from the sessions (`orchestrator::live`). The conversations whose preview changed.
     pub fn apply(&mut self, f: &Value) -> Vec<Conversation> {
-        let k: Session = (text(&f["actor"]), f["task"].as_str().map(str::to_owned));
+        let k: Session = (text(&f["actor"]), f["subtask"].as_str().map(str::to_owned));
         let seq = f["seq"].as_i64().unwrap_or(0);
         match f["kind"].as_str().unwrap_or("") {
             "say" => {
@@ -157,21 +157,21 @@ impl Previews {
         self.touched(&k)
     }
 
-    /// The conversations session `k` shows in: its task's, and its agent's.
+    /// The conversations session `k` shows in: its subtask's, and its agent's.
     fn touched(&self, k: &Session) -> Vec<Conversation> {
         let mut shown = vec![Conversation::Member(k.0.clone())];
         if let Some(t) = &k.1 {
-            shown.insert(0, Conversation::Task(t.clone()));
+            shown.insert(0, Conversation::Subtask(t.clone()));
         }
         shown
     }
 
-    /// The preview a conversation shows: a task's session, or one agent's (its own outside any
-    /// task first). None when there is nothing to preview.
+    /// The preview a conversation shows: a subtask's session, or one agent's (its own outside any
+    /// subtask first). None when there is nothing to preview.
     pub fn of(&self, shown: &Conversation) -> Option<&Preview> {
         let found = match shown {
-            Conversation::Task(task) => {
-                self.sessions.iter().find(|(k, _)| k.1.as_deref() == Some(task.as_str())).map(|(_, s)| s)
+            Conversation::Subtask(subtask) => {
+                self.sessions.iter().find(|(k, _)| k.1.as_deref() == Some(subtask.as_str())).map(|(_, s)| s)
             }
             Conversation::Member(member) => self
                 .sessions

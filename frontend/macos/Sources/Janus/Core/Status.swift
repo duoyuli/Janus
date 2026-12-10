@@ -13,10 +13,10 @@ enum RunStatus: String {
     init(_ raw: String) { self = RunStatus(rawValue: raw) ?? .unknown }
 }
 
-/// A task as the app shows it: the scheduler's states (`backend/src/status.rs`, `TaskStatus`)
+/// A subtask as the app shows it: the scheduler's states (`backend/src/status.rs`, `SubtaskStatus`)
 /// and the steps the app reads from events on the way (ready, assigned, verifying, waiting on
 /// the person).
-enum TaskStatus: String {
+enum SubtaskStatus: String {
     case pending, ready, assigned, running, verifying
     case verificationFailed = "verification_failed"
     case waitingInput = "waiting_input"
@@ -25,10 +25,10 @@ enum TaskStatus: String {
     case skippedByDecision = "skipped_by_decision"
 
     /// A status the server sent (a delivery's acceptance record); an unknown one reads as pending.
-    init(_ raw: String) { self = TaskStatus(rawValue: raw) ?? .pending }
+    init(_ raw: String) { self = SubtaskStatus(rawValue: raw) ?? .pending }
 }
 
-/// One attempt as the app follows it: running until it fails or its task succeeds.
+/// One attempt as the app follows it: running until it fails or its subtask succeeds.
 enum AttemptStatus: String {
     case running, succeeded, failed
 }

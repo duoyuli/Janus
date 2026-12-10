@@ -5,7 +5,7 @@ import os
 import shutil
 import subprocess
 
-from lib import read_file, task, wait
+from lib import read_file, subtask, wait
 from scenarios import scenario
 
 
@@ -38,10 +38,10 @@ def worktrees(ctx, c):
     start = _git(t.repo, "rev-parse", "HEAD").strip()
     first = t.run("第一个任务")
     second = t.run("第二个任务")
-    first.orchestrate(task("T1", t.member("m1")))
-    second.orchestrate(task("T2", t.member("m2")))
-    first.wait_event("task.succeeded", task="T1")
-    second.wait_event("task.succeeded", task="T2")
+    first.orchestrate(subtask("T1", t.member("m1")))
+    second.orchestrate(subtask("T2", t.member("m2")))
+    first.wait_event("subtask.succeeded", subtask="T1")
+    second.wait_event("subtask.succeeded", subtask="T2")
     a, b = first.cwd(), second.cwd()
     c(a != b and a != t.repo and b != t.repo, "两个任务各有一个 worktree，都不是团队目录")
     c(read_file(f"{a}/a.txt") == "T1\n" and read_file(f"{b}/a.txt") == "T2\n",
@@ -49,13 +49,13 @@ def worktrees(ctx, c):
     c(not os.path.exists(f"{t.repo}/a.txt"), "团队目录不受影响")
     c(read_file(f"{a}/.env") == "KEY=1\n" and not os.path.exists(f"{a}/draft.md"),
       ".worktreeinclude 带上了被忽略的 .env，未提交的 draft.md 没有带进去")
-    c(not first.has("task.conflict") and not second.has("task.conflict"), "两个任务之间没有冲突")
-    git = first.wait_event("attempt.started", task="T1")["data"].get("git") or {}
+    c(not first.has("subtask.conflict") and not second.has("subtask.conflict"), "两个任务之间没有冲突")
+    git = first.wait_event("attempt.started", subtask="T1")["data"].get("git") or {}
     c(git.get("branch") == branch and git.get("head") == start and os.path.realpath(git.get("worktree", "")) == os.path.realpath(a),
       f"子任务的每次执行记下 Git 信息：分支、开始时的提交和 worktree 路径（{git}）")
     ctx.ui(c, first.id, lambda r, s: any(x["id"] == "T1" and branch in (x.get("git") or "") and start[:8] in (x.get("git") or "")
-                                         and os.path.basename(a) not in (x.get("git") or "") for x in r["tasks"]),
-           "子任务页显示 Git 仓库、分支和提交，不显示 Janus 放副本的路径", pages=("task:T1", "board"), on=("page task:T1",))
+                                         and os.path.basename(a) not in (x.get("git") or "") for x in r["subtasks"]),
+           "子任务页显示 Git 仓库、分支和提交，不显示 Janus 放副本的路径", pages=("subtask:T1", "board"), on=("page subtask:T1",))
 
     # Both leads read the same go file, so both runs deliver now and race to the branch: the one
     # that delivers first merges, the other's change to the same a.txt conflicts with it.
@@ -140,8 +140,8 @@ def worktrees(ctx, c):
     plain = ctx.team("plain", members=("m1",), script={"P1": ["slow"]})
     shutil.rmtree(os.path.join(plain.repo, ".git"))
     run = plain.run("非 Git 目录上的任务")
-    run.orchestrate(task("P1", plain.member("m1")))
-    run.wait_event("attempt.started", task="P1")
+    run.orchestrate(subtask("P1", plain.member("m1")))
+    run.wait_event("attempt.started", subtask="P1")
     c(os.path.realpath(run.cwd()) == os.path.realpath(plain.repo), "非 Git 目录上的任务直接在目录里运行")
     warnings = ctx.api("GET", f"/api/runs/preflight?team={plain.ws['id']}")["warnings"]
     c(len(warnings) == 1 and "正在运行的任务" in warnings[0], "非 Git 目录上有任务在跑时，创建前提醒")

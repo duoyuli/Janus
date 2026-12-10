@@ -37,13 +37,13 @@ crate::wire::wire_enum! {
     pub enum SignalKind {
         /// A question the lead leaves for the person (`text`).
         Decision = "decision",
-        /// A risk Janus found (`text`, about `task` if any).
+        /// A risk Janus found (`text`, about `subtask` if any).
         Risk = "risk",
-        /// `count` acceptance criteria of `task` did not pass.
+        /// `count` acceptance criteria of `subtask` did not pass.
         FailedChecks = "failed_checks",
-        /// `task`'s result disagrees with the team in `count` places (`lines`).
+        /// `subtask`'s result disagrees with the team in `count` places (`lines`).
         TraceGaps = "trace_gaps",
-        /// `tasks` changed files and no independent verification checks them.
+        /// `subtasks` changed files and no independent verification checks them.
         Unverified = "unverified",
         /// The lead changed `count` files itself (`lines`): no subtask's acceptance covers them.
         LeadEdits = "lead_edits",
@@ -61,10 +61,10 @@ pub struct Signal {
     /// Where to look, or what the lead says about it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub detail: String,
-    /// The task it is about, to open.
-    pub task: Option<String>,
+    /// The subtask it is about, to open.
+    pub subtask: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub tasks: Vec<String>,
+    pub subtasks: Vec<String>,
     pub count: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<String>,
@@ -77,8 +77,8 @@ impl Signal {
             kind,
             text: String::new(),
             detail: String::new(),
-            task: None,
-            tasks: vec![],
+            subtask: None,
+            subtasks: vec![],
             count: 0,
             lines: vec![],
         }
@@ -110,7 +110,7 @@ pub struct Review {
     /// happens next (`conflict`, `blocked`): the merge note is drawn as a warning.
     pub merge_waits: bool,
     /// What the person should look at, in order: the lead's questions first, then what Janus
-    /// found. The executors' own risks stay with their tasks.
+    /// found. The executors' own risks stay with their subtasks.
     pub signals: Vec<Signal>,
     /// What the person asked the lead for in this round; nothing for the first delivery.
     pub requests: Vec<Asked>,
@@ -143,11 +143,11 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
 fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     let asking = |left: bool| {
         s.inbox.iter().any(|i| match i.kind {
-            // The lead's own question (no task) left with a delivery is one of its decisions:
+            // The lead's own question (no subtask) left with a delivery is one of its decisions:
             // the review lists it, and accepting settles it.
-            RequestKind::Question => left || i.task.is_some(),
+            RequestKind::Question => left || i.subtask.is_some(),
             RequestKind::Approval | RequestKind::Input => true,
-            RequestKind::Session => i.task.is_some(),
+            RequestKind::Session => i.subtask.is_some(),
         })
     };
     match s.run.status {
@@ -193,18 +193,18 @@ fn signals(r: &DeliveryView) -> Vec<Signal> {
         if !says.is_empty() {
             out.push(Signal {
                 text: says,
-                task: risk["task"].as_str().map(str::to_owned),
+                subtask: risk["subtask"].as_str().map(str::to_owned),
                 ..Signal::janus(SignalKind::Risk)
             });
         }
     }
-    let records: Vec<_> = list(&d["acceptance"]).iter().filter(|a| !text(&a["task"]).is_empty()).collect();
+    let records: Vec<_> = list(&d["acceptance"]).iter().filter(|a| !text(&a["subtask"]).is_empty()).collect();
     for a in &records {
-        let task = text(&a["task"]);
+        let subtask = text(&a["subtask"]);
         let failed = a["criteria"].as_i64().unwrap_or(0) - a["passed"].as_i64().unwrap_or(0);
         if failed > 0 || list(&a["checks"]).iter().any(|c| c["passed"] != true) {
             out.push(Signal {
-                task: Some(task.clone()),
+                subtask: Some(subtask.clone()),
                 count: failed.max(1) as usize,
                 ..Signal::janus(SignalKind::FailedChecks)
             });
@@ -212,7 +212,7 @@ fn signals(r: &DeliveryView) -> Vec<Signal> {
         let gaps = texts(&a["traceGaps"]);
         if !gaps.is_empty() {
             out.push(Signal {
-                task: Some(task),
+                subtask: Some(subtask),
                 count: gaps.len(),
                 lines: gaps,
                 ..Signal::janus(SignalKind::TraceGaps)
@@ -220,10 +220,15 @@ fn signals(r: &DeliveryView) -> Vec<Signal> {
         }
     }
     let unverified: Vec<String> =
-        records.iter().filter(|a| truthy(&a["unverified"])).map(|a| text(&a["task"])).collect();
+        records.iter().filter(|a| truthy(&a["unverified"])).map(|a| text(&a["subtask"])).collect();
     if !unverified.is_empty() {
-        let task = (unverified.len() == 1).then(|| unverified[0].clone());
-        out.push(Signal { task, count: unverified.len(), tasks: unverified, ..Signal::janus(SignalKind::Unverified) });
+        let subtask = (unverified.len() == 1).then(|| unverified[0].clone());
+        out.push(Signal {
+            subtask,
+            count: unverified.len(),
+            subtasks: unverified,
+            ..Signal::janus(SignalKind::Unverified)
+        });
     }
     let edits = texts(&d["leadEdits"]);
     if !edits.is_empty() {

@@ -3,7 +3,7 @@ the problem shown until it is closed and reported from the app
 (docs/interfaces/20261031-http_api.md#errors, docs/architecture/20261031-ui_conventions.md#errors)."""
 
 from app import drawn
-from lib import task
+from lib import subtask
 from scenarios import scenario
 
 
@@ -22,19 +22,19 @@ def problems(ctx, c):
         p = getattr(e, "problem", None) or {}
         c(p.get("owner") == "janus" and "反馈" in p.get("fix", ""), f"请求体坏了不是人的错：说是 Janus 的问题，请反馈（{p}）")
 
-    # A task whose agent is signed out: the attempt's problem says where to sign in again.
+    # A subtask whose agent is signed out: the attempt's problem says where to sign in again.
     t = ctx.team("problems", members=("m1",), script={"T1": ["auth"]})
     run = t.run("会因为没登录失败的目标")
-    run.orchestrate(task("T1", t.member("m1")))
-    run.wait_event("task.failed", task="T1", timeout=60)
+    run.orchestrate(subtask("T1", t.member("m1")))
+    run.wait_event("subtask.failed", subtask="T1", timeout=60)
     view = ctx.api("GET", f"/api/runs/{run.id}/view")
-    t1 = next(x for x in view["tasks"] if x["id"] == "T1")
+    t1 = next(x for x in view["subtasks"] if x["id"] == "T1")
     p = t1["attempts"][-1].get("problem") or {}
     c(p.get("title", "").startswith("problems m1 没有登录") and "设置 › Agent" in p.get("fix", "")
       and p.get("actions", [{}])[0].get("to", {}).get("place") == "agents" and "Authentication required" in p.get("detail", ""),
       f"Agent 没登录：说去「设置 › Agent」重新登录，按钮打开那里，原话在详细信息里（{p}）")
-    ctx.ui(c, run.id, lambda r, s: any(x["id"] == "T1" and (x.get("problem") or {}).get("title") == p["title"] for x in r["tasks"]),
-           "子任务的失败显示服务端的说法和该做什么", pages=("task:T1",))
+    ctx.ui(c, run.id, lambda r, s: any(x["id"] == "T1" and (x.get("problem") or {}).get("title") == p["title"] for x in r["subtasks"]),
+           "子任务的失败显示服务端的说法和该做什么", pages=("subtask:T1",))
 
     if not ctx.app:
         return

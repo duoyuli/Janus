@@ -63,8 +63,8 @@ impl App {
     // @project-doc docs/domains/20261123-team_memory.md#memory_external
     fn read_outside(&self, run: &Run, seat: &SessionKey) -> bool {
         let mine = |e: &crate::db::Event| match seat {
-            SessionKey::Lead => e.task.is_none(),
-            SessionKey::Task(id) => e.task.as_deref() == Some(id.as_str()),
+            SessionKey::Lead => e.subtask.is_none(),
+            SessionKey::Subtask(id) => e.subtask.as_deref() == Some(id.as_str()),
         };
         let read = |kind| crate::config::logged(self.db.events_of(&run.id, kind, 0), "reading what a session read");
         let (Some(calls), Some(routed)) = (read(EventKind::ToolCall), read(EventKind::McpRouted)) else {
@@ -222,18 +222,18 @@ impl App {
             }
             _ => return Err(tr!(lang, "refs 是文件路径的列表", "refs is a list of file paths")),
         };
-        // The member who wrote it: the main session's, or the collaborator holding this task.
+        // The member who wrote it: the main session's, or the collaborator holding this subtask.
         let member = match seat {
             SessionKey::Lead => "lead".to_string(),
-            SessionKey::Task(task) => run
+            SessionKey::Subtask(subtask) => run
                 .st
                 .lock()
                 .unwrap()
-                .tasks
+                .subtasks
                 .iter()
-                .find(|t| t.def.id == *task)
+                .find(|t| t.def.id == *subtask)
                 .map(|t| t.member.clone())
-                .ok_or_else(|| tr!(lang, "看板上没有子任务 {task}", "No subtask {task} on the board"))?,
+                .ok_or_else(|| tr!(lang, "看板上没有子任务 {subtask}", "No subtask {subtask} on the board"))?,
         };
         let author = run.member_name(&member).to_string();
         let outside = self.read_outside(run, seat);

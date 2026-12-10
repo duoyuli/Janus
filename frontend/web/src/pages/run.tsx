@@ -34,7 +34,7 @@ export function Run({ id }: { id: string }) {
       cards: view.cards.map((c: Json) => c.key),
       diffs: Object.fromEntries(view.cards.map((c: Json) => [c.key, (view.diffs?.[c.seq] ?? []).length])),
       notice,
-      tasks: view.tasks.map((x: Json) => x.id),
+      subtasks: view.subtasks.map((x: Json) => x.id),
       reply: view.leadReply?.text ?? null,
     },
   );
@@ -75,11 +75,11 @@ export function Run({ id }: { id: string }) {
         )}
         <Composer run={id} mode={view.sessions["member:lead"]?.mode} done={() => done()} />
       </section>
-      {view.tasks.length > 0 && (
+      {view.subtasks.length > 0 && (
         <section class="card">
           <h2>{t`子任务`}</h2>
-          <ul class="tasks">
-            {view.tasks.map((x: Json) => (
+          <ul class="subtasks">
+            {view.subtasks.map((x: Json) => (
               <li key={x.id} class="row">
                 <span class="grow">
                   {x.id} {x.title}

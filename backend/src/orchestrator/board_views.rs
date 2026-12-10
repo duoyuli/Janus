@@ -1,30 +1,30 @@
-//! What the board shows a session about its subtasks: one subtask in full (`board` with `task`),
+//! What the board shows a session about its subtasks: one subtask in full (`board` with `subtask`),
 //! and a collaborator's view of the others (`board`).
 
-use super::board::no_task;
+use super::board::no_subtask;
 use super::*;
 use crate::lang::tr;
 
 impl App {
-    /// Everything the board knows about one task, by id: what the board messages and handoffs only
-    /// summarise. Its upstream and downstream tasks are named, so a caller can follow the chain
-    /// one task at a time.
+    /// Everything the board knows about one subtask, by id: what the board messages and handoffs only
+    /// summarise. Its upstream and downstream subtasks are named, so a caller can follow the chain
+    /// one subtask at a time.
     // @project-doc docs/interfaces/20261031-board_mcp.md#task_detail
-    pub(super) fn task_detail(&self, run: &Run, task: &str) -> std::result::Result<String, String> {
+    pub(super) fn subtask_detail(&self, run: &Run, subtask: &str) -> std::result::Result<String, String> {
         let lang = run.lang;
         let sep = list_sep(lang);
         let events = self.db.events(&run.id, 0).map_err(|e| format!("{e:#}"))?;
-        // The usage ledger is read-only and never a reason to fail: a task without usage still
+        // The usage ledger is read-only and never a reason to fail: a subtask without usage still
         // answers, saying 「未上报」.
         let usage = crate::usage::ledger(&events);
         let st = run.st.lock().unwrap();
-        let Some(t) = st.tasks.iter().find(|t| t.def.id == task) else {
-            return Err(no_task(lang, task));
+        let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
+            return Err(no_subtask(lang, subtask));
         };
         let name = |member: &str| run.member_name(member).to_string();
         let label = |id: &str| {
             let status = st
-                .tasks
+                .subtasks
                 .iter()
                 .find(|x| x.def.id == id)
                 .map(|x| x.status().label_in(lang))
@@ -34,9 +34,9 @@ impl App {
         let bullets = |items: &[String], indent: &str| {
             items.iter().map(|x| format!("{indent}- {x}")).collect::<Vec<_>>().join("\n")
         };
-        let mine = |e: &&Event| e.task.as_deref() == Some(task);
+        let mine = |e: &&Event| e.subtask.as_deref() == Some(subtask);
         let (it, who, member, status, tried, desc) = (
-            titled(lang, task, &t.def.title),
+            titled(lang, subtask, &t.def.title),
             name(&t.member),
             &t.member,
             t.status().label_in(lang),
@@ -64,7 +64,7 @@ impl App {
             out.push(tr!(lang, "续接会话：{c}", "Continues the session of: {c}"));
         }
         let downstream: Vec<String> =
-            st.tasks.iter().filter(|x| x.def.deps.iter().any(|d| d == task)).map(|x| label(&x.def.id)).collect();
+            st.subtasks.iter().filter(|x| x.def.deps.iter().any(|d| d == subtask)).map(|x| label(&x.def.id)).collect();
         if !t.def.deps.is_empty() {
             let up = t.def.deps.iter().map(|d| label(d)).collect::<Vec<_>>().join(sep);
             out.push(tr!(lang, "上游：{up}", "Upstream: {up}"));
@@ -101,9 +101,9 @@ impl App {
                 out.push(tr!(lang, "风险：\n{risks}", "Risks:\n{risks}"));
             }
         }
-        // Those who verified this task independently: their own conclusion, kept apart from the
+        // Those who verified this subtask independently: their own conclusion, kept apart from the
         // evidence the executor reported.
-        for v in st.tasks.iter().filter(|v| v.def.verifies.as_deref() == Some(task)) {
+        for v in st.subtasks.iter().filter(|v| v.def.verifies.as_deref() == Some(subtask)) {
             let verdict_tag = v
                 .verdict()
                 .map(|vd| {
@@ -127,7 +127,8 @@ impl App {
                     out.push(tr!(lang, "  独立证据：\n{evidence}", "  Its own evidence:\n{evidence}"));
                 }
             }
-            if let Some(f) = verification_output(&events, &v.def.id).filter(|_| v.status() != TaskStatus::Succeeded) {
+            if let Some(f) = verification_output(&events, &v.def.id).filter(|_| v.status() != SubtaskStatus::Succeeded)
+            {
                 out.push(tr!(lang, "  没通过核对：\n{f}", "  Failed its check:\n{f}"));
             }
         }
@@ -139,7 +140,7 @@ impl App {
                 "The lead's revisions (these stand): {amendments}"
             ));
         }
-        if let Some(v) = verification_output(&events, task).filter(|_| t.status() != TaskStatus::Succeeded) {
+        if let Some(v) = verification_output(&events, subtask).filter(|_| t.status() != SubtaskStatus::Succeeded) {
             out.push(tr!(lang, "最近一次没通过验收核对：\n{v}", "Last failed acceptance check:\n{v}"));
         }
         if let Some(e) = events
@@ -147,18 +148,18 @@ impl App {
             .rev()
             .filter(mine)
             .find(|e| e.kind() == EventKind::AttemptFailed)
-            .filter(|_| t.status() != TaskStatus::Succeeded)
+            .filter(|_| t.status() != SubtaskStatus::Succeeded)
         {
             let error = e.data.as_ref().and_then(|d| d["error"].as_str()).unwrap_or(&e.text);
             out.push(tr!(lang, "最近一次尝试失败：{error}", "Last failed attempt: {error}"));
         }
-        let files = st.traces.files(task);
+        let files = st.traces.files(subtask);
         if !files.is_empty() {
             let files = files.into_iter().collect::<Vec<_>>().join(sep);
             out.push(tr!(lang, "改过的文件：{files}", "Files changed: {files}"));
         }
         if let Some(s) = t.success_seq() {
-            let note = crate::traces::stale_note(&st.traces.edited_after(task, s), lang);
+            let note = crate::traces::stale_note(&st.traces.edited_after(subtask, s), lang);
             if !note.is_empty() {
                 out.push(note);
             }
@@ -167,8 +168,8 @@ impl App {
             .iter()
             .rev()
             .filter(mine)
-            .find(|e| e.kind() == EventKind::TaskSucceeded)
-            .filter(|_| t.status() == TaskStatus::Succeeded)
+            .find(|e| e.kind() == EventKind::SubtaskSucceeded)
+            .filter(|_| t.status() == SubtaskStatus::Succeeded)
             .and_then(|e| e.data.as_ref()?["traceGaps"].as_array().cloned())
             .filter(|g| !g.is_empty())
         {
@@ -184,10 +185,10 @@ impl App {
             let arts = arts.join(sep);
             out.push(tr!(lang, "输出：{arts}", "Outputs: {arts}"));
         }
-        // A conflict is recorded on the task whose edit found it; both sides see it here.
+        // A conflict is recorded on the subtask whose edit found it; both sides see it here.
         let theirs = |e: &&Event| {
-            e.kind() == EventKind::TaskConflict
-                && e.data.as_ref().is_some_and(|d| d["byLead"] != true && d["other"] == task)
+            e.kind() == EventKind::SubtaskConflict
+                && e.data.as_ref().is_some_and(|d| d["byLead"] != true && d["other"] == subtask)
         };
         let talk: Vec<String> = events
             .iter()
@@ -195,7 +196,7 @@ impl App {
             .filter_map(|e| {
                 let mut d = e.data.clone().unwrap_or_default();
                 if theirs(&e) {
-                    d["other"] = json!(e.task.clone().unwrap_or_default());
+                    d["other"] = json!(e.subtask.clone().unwrap_or_default());
                 }
                 let paths = d["paths"]
                     .as_array()
@@ -218,27 +219,27 @@ impl App {
                         let a = d["answer"].as_str().unwrap_or(&e.text);
                         Some(tr!(lang, "- [回答] {a}", "- [Answer] {a}"))
                     }
-                    EventKind::TaskConflict if d["byLead"] == true => Some(tr!(
+                    EventKind::SubtaskConflict if d["byLead"] == true => Some(tr!(
                         lang,
                         "- [冲突] 负责人改了这个子任务的文件：{paths}",
                         "- [Conflict] The lead changed this subtask's files: {paths}"
                     )),
-                    EventKind::TaskConflict if d["owned"] == true && theirs(&e) => Some(tr!(
+                    EventKind::SubtaskConflict if d["owned"] == true && theirs(&e) => Some(tr!(
                         lang,
                         "- [越界] {other} 改了这个子任务负责的 {paths}",
                         "- [Out of scope] {other} changed {paths}, which this subtask owns"
                     )),
-                    EventKind::TaskConflict if d["owned"] == true => Some(tr!(
+                    EventKind::SubtaskConflict if d["owned"] == true => Some(tr!(
                         lang,
                         "- [越界] 改了 {other} 负责的 {paths}",
                         "- [Out of scope] Changed {paths}, which {other} owns"
                     )),
-                    EventKind::TaskConflict => Some(tr!(
+                    EventKind::SubtaskConflict => Some(tr!(
                         lang,
                         "- [冲突] 和 {other} 同时改了 {paths}",
                         "- [Conflict] Changed {paths} at the same time as {other}"
                     )),
-                    EventKind::TaskSplitRequested => {
+                    EventKind::SubtaskSplitRequested => {
                         let reason = d["reason"].as_str().unwrap_or(&e.text);
                         let n = d["subtasks"].as_array().map(Vec::len).unwrap_or(0);
                         Some(tr!(
@@ -255,27 +256,27 @@ impl App {
             let talk = talk.join("\n");
             out.push(tr!(lang, "看板记录：\n{talk}", "On the board:\n{talk}"));
         }
-        out.extend(usage.task_lines(task, &Self::usage_names(run), lang));
+        out.extend(usage.subtask_lines(subtask, &Self::usage_names(run), lang));
         Ok(out.join("\n"))
     }
 
-    /// A collaborator's view of the rest of the board: the other tasks, how they relate to its
-    /// own (upstream, downstream, the same files) and what they wrote back lately. With `task`,
+    /// A collaborator's view of the rest of the board: the other subtasks, how they relate to its
+    /// own (upstream, downstream, the same files) and what they wrote back lately. With `subtask`,
     /// the full detail of that one.
     // @project-doc docs/interfaces/20261031-board_mcp.md#peers
     pub(super) fn board_peers(&self, run: &Run, me: &str, args: &Value) -> std::result::Result<String, String> {
-        if let Some(t) = args["task"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-            return self.task_detail(run, t);
+        if let Some(t) = args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
+            return self.subtask_detail(run, t);
         }
         let lang = run.lang;
         let sep = list_sep(lang);
         let events = self.db.events(&run.id, 0).map_err(|e| format!("{e:#}"))?;
         let st = run.st.lock().unwrap();
         let deps: Vec<String> =
-            st.tasks.iter().find(|t| t.def.id == me).map(|t| t.def.deps.clone()).unwrap_or_default();
+            st.subtasks.iter().find(|t| t.def.id == me).map(|t| t.def.deps.clone()).unwrap_or_default();
         let my_files = st.traces.files(me);
         let lines: Vec<String> = st
-            .tasks
+            .subtasks
             .iter()
             .filter(|t| t.def.id != me)
             .map(|t| {
@@ -295,7 +296,7 @@ impl App {
                 if !common.is_empty() {
                     let common = common.join(sep);
                     tags.push(tr!(lang, "和你都改了 {common}", "changed {common}, as you did"));
-                } else if t.status() == TaskStatus::Running && !theirs.is_empty() {
+                } else if t.status() == SubtaskStatus::Running && !theirs.is_empty() {
                     let files = theirs.iter().take(5).cloned().collect::<Vec<_>>().join(sep);
                     tags.push(tr!(lang, "改过 {files}", "changed {files}"));
                 }
@@ -318,13 +319,13 @@ impl App {
             .collect();
         let posts: Vec<String> = events
             .iter()
-            .filter(|e| e.kind() == EventKind::BoardPosted && e.task.as_deref() != Some(me))
+            .filter(|e| e.kind() == EventKind::BoardPosted && e.subtask.as_deref() != Some(me))
             .rev()
             .take(5)
             .map(|e| {
-                let task = e.task.as_deref().unwrap_or("?");
+                let subtask = e.subtask.as_deref().unwrap_or("?");
                 let text = clip(e.data.as_ref().and_then(|d| d["text"].as_str()).unwrap_or(&e.text), INLINE_ITEM);
-                tr!(lang, "- {task}：{text}", "- {task}: {text}")
+                tr!(lang, "- {subtask}：{text}", "- {subtask}: {text}")
             })
             .collect();
         let lines = if lines.is_empty() { lang.pick("（没有）", "(none)").into() } else { lines.join("\n") };
@@ -338,11 +339,11 @@ impl App {
     }
 }
 
-/// Why `task`'s last result did not pass its acceptance check, one line per gap; none once a later
-/// result passed or the task was sent back. Read from the events, so a restart keeps it.
-fn verification_output(events: &[Event], task: &str) -> Option<String> {
-    let last = events.iter().rev().filter(|e| e.task.as_deref() == Some(task)).find(|e| {
-        matches!(e.kind(), EventKind::VerificationFailed | EventKind::VerificationPassed | EventKind::TaskReopened)
+/// Why `subtask`'s last result did not pass its acceptance check, one line per gap; none once a later
+/// result passed or the subtask was sent back. Read from the events, so a restart keeps it.
+fn verification_output(events: &[Event], subtask: &str) -> Option<String> {
+    let last = events.iter().rev().filter(|e| e.subtask.as_deref() == Some(subtask)).find(|e| {
+        matches!(e.kind(), EventKind::VerificationFailed | EventKind::VerificationPassed | EventKind::SubtaskReopened)
     })?;
     let failures =
         last.data.as_ref().filter(|_| last.kind() == EventKind::VerificationFailed)?["failures"].as_array()?;

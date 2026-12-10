@@ -322,10 +322,10 @@ pub fn dress_employee(r: &mut Value, agents: &[Value], lang: Lang) {
 /// The line under a digital employee's name in its editor: how its subtasks went in the recent
 /// runs, e.g. "最近 27 个任务：10 个子任务 · 首次通过 70% · 成功平均 5.2 分钟". None when it had none.
 pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
-    let tasks = x["tasks"].as_i64().filter(|t| *t > 0)?;
-    let pct = (x["firstPass"].as_i64().unwrap_or(0) as f64 / tasks as f64 * 100.0).round() as i64;
+    let subtasks = x["subtasks"].as_i64().filter(|t| *t > 0)?;
+    let pct = (x["firstPass"].as_i64().unwrap_or(0) as f64 / subtasks as f64 * 100.0).round() as i64;
     let mut parts = vec![
-        tr!(lang, "{tasks} 个子任务", "Subtasks: {tasks}"),
+        tr!(lang, "{subtasks} 个子任务", "Subtasks: {subtasks}"),
         tr!(lang, "首次通过 {pct}%", "Passed first time: {pct}%"),
     ];
     let failed = x["failed"].as_i64().unwrap_or(0);

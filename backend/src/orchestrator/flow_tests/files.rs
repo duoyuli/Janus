@@ -29,21 +29,21 @@ fn q(s: &str) -> String {
         .collect()
 }
 
-/// A finished task's conversation comes in turns with its plan, commands and edits; its diff
+/// A finished subtask's conversation comes in turns with its plan, commands and edits; its diff
 /// reads file by file; and only the run's own files are served.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_serves_its_conversations_and_only_its_files() {
     let h = harness("files", &[("lead", false), ("m1", true)], json!({ "T1": ["rich"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     wait_until(&h.app, &run, "T1's diff", |e| e.iter().any(|e| e.kind == "output.created")).await;
 
     let view = h.app.run_view(&run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
-    let s = &view.sessions["task:T1"];
+    let s = &view.sessions["subtask:T1"];
     assert_eq!(s.plan.len(), 2);
     assert!(s.commands.iter().any(|c| c.name == "review" && c.hint == "要审查什么"), "{:?}", s.commands);
     let v = serde_json::to_value(&view).unwrap();
-    let rows = v["sessions"]["task:T1"]["rows"].as_array().unwrap();
+    let rows = v["sessions"]["subtask:T1"]["rows"].as_array().unwrap();
     assert!(rows.iter().any(|r| r["kind"] == "head"), "{rows:?}");
     let edits = rows.iter().find(|r| r["kind"] == "edits").expect("the turn's edits");
     let change = &edits["files"][0]["changes"][0];
@@ -51,7 +51,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     assert!(lines.as_array().unwrap().iter().any(|l| l["mark"] == "+" && l["text"] == "sdk()"), "{lines}");
 
     // The suggestions for a draft come from the same conversation.
-    let (code, body) = get(&h.app, &format!("/api/runs/{run}/suggest?key=task:T1&draft={}", q("/rev"))).await;
+    let (code, body) = get(&h.app, &format!("/api/runs/{run}/suggest?key=subtask:T1&draft={}", q("/rev"))).await;
     assert_eq!(code, 200, "{body}");
     let s: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(s["rows"][0]["completion"], "/review ");
@@ -137,14 +137,14 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_stream_sends_each_conversations_preview() {
     let h = harness("previews", &[("lead", false), ("m1", true)], json!({ "T1": ["done"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let last = events(&h.app, &run).last().unwrap().seq;
     let mut stream =
         mac(&h.app).get(format!("http://{}/api/runs/{run}/stream?after={last}", h.app.cfg.addr)).send().await.unwrap();
     // The stream is open once its first keep-alive or event could come; give it a moment.
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let frame = json!({ "kind": "say", "actor": "m1", "task": "T1", "attempt": 1, "seq": last, "text": "正在写", "thought": "" });
+    let frame = json!({ "kind": "say", "actor": "m1", "subtask": "T1", "attempt": 1, "seq": last, "text": "正在写", "thought": "" });
     h.app.live.send(crate::orchestrator::live::Live { run: run.clone(), data: frame }).unwrap();
     let mut seen = String::new();
     while !seen.contains("正在写") {
@@ -153,7 +153,7 @@ async fn the_stream_sends_each_conversations_preview() {
     }
     let data = seen.lines().find(|l| l.starts_with("data:") && l.contains("previews")).unwrap();
     let f: Value = serde_json::from_str(data.trim_start_matches("data:").trim()).unwrap();
-    assert_eq!(f["previews"]["task:T1"]["text"], "正在写");
+    assert_eq!(f["previews"]["subtask:T1"]["text"], "正在写");
     assert_eq!(f["previews"]["member:m1"]["text"], "正在写");
     assert_eq!(f["seq"], last, "the newest event sent when the frame went out");
     finish_lead(&h);
@@ -165,8 +165,8 @@ async fn the_stream_sends_each_conversations_preview() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stream_whose_backlog_cannot_be_read_is_refused() {
     let h = harness("stream-unread", &[("lead", false), ("m1", true)], json!({ "T1": ["done"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let url = format!("http://{}/api/runs/{run}/stream?after=0", h.app.cfg.addr);
     h.app
         .db

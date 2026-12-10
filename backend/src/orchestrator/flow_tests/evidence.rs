@@ -14,15 +14,15 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
     let run = start(
         &h,
         json!([
-            task("T1", "m1", json!({ "accept": accept })),
-            task("V1", "m2", json!({ "verifies": "T1", "accept": ["独立核对 T1"] }))
+            subtask("T1", "m1", json!({ "accept": accept })),
+            subtask("V1", "m2", json!({ "verifies": "T1", "accept": ["独立核对 T1"] }))
         ]),
     )
     .await;
-    wait_until(&h.app, &run, "V1", |e| task_event(e, "task.succeeded", "V1")).await;
+    wait_until(&h.app, &run, "V1", |e| subtask_event(e, "subtask.succeeded", "V1")).await;
     let evs = events(&h.app, &run);
     let submitted =
-        evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some("T1")).unwrap();
+        evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T1")).unwrap();
     let names: Vec<&str> = submitted.data.as_ref().unwrap()["checks"]
         .as_array()
         .unwrap()
@@ -47,7 +47,7 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
     assert!(board.contains("独立验证：V1 判定「通过」"), "{board}");
 
     // `janus.board` on T1: each criterion with its method, and the verifier's own result apart.
-    let (detail, _) = tool(&h.app, &run, "lead", "board", json!({ "task": "T1" })).await;
+    let (detail, _) = tool(&h.app, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(
         detail.contains("✓ [测试]")
             && detail.contains("✓ [检查]")
@@ -62,7 +62,7 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
     app2.resume_run(&run).await.unwrap();
-    let (detail, _) = tool(&app2, &run, "lead", "board", json!({ "task": "T1" })).await;
+    let (detail, _) = tool(&app2, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     for method in ["[测试]", "[命令]", "[检查]", "[推理判断]", "[未核实]"] {
         assert!(detail.contains(method), "{method} survives a restart: {detail}");
     }
@@ -71,18 +71,18 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
     finish_lead(&h);
     wait_delivered(&app2, &run).await;
     let d = events(&app2, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
-    let t1 = d["acceptance"].as_array().unwrap().iter().find(|a| a["task"] == "T1").unwrap().clone();
+    let t1 = d["acceptance"].as_array().unwrap().iter().find(|a| a["subtask"] == "T1").unwrap().clone();
     assert_eq!((t1["criteria"].as_u64(), t1["passed"].as_u64()), (Some(5), Some(5)), "{t1}");
     assert_eq!(t1["methods"].as_array().unwrap().len(), 5, "{t1}");
     assert_eq!(t1["checks"].as_array().unwrap().len(), 5, "every check is kept: {t1}");
-    assert_eq!(t1["verifications"][0]["task"], "V1");
+    assert_eq!(t1["verifications"][0]["subtask"], "V1");
     assert_eq!(t1["verifications"][0]["passed"], true);
-    // All three pieces of task-level evidence, not only the first.
+    // All three pieces of subtask-level evidence, not only the first.
     let texts: Vec<&str> = d["evidence"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|e| e["task"] == "T1")
+        .filter(|e| e["subtask"] == "T1")
         .filter_map(|e| e["text"].as_str())
         .collect();
     assert_eq!(texts.len(), 3, "{texts:?}");
@@ -90,17 +90,17 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
 }
 
 /// An illegal evidence method is refused by name and never turned into an allowed one; the
-/// fix round reports no method at all, which is 「未说明」 and does not fail the task.
+/// fix round reports no method at all, which is 「未说明」 and does not fail the subtask.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_illegal_evidence_method_is_refused_when_handed_in() {
     let h = harness("badmethod", &[("lead", false), ("m1", true)], json!({ "T1": ["badmethod", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.app, &run);
     // The hand-in with a method that does not exist is refused at once, with what is wrong.
     let refused = evs
         .iter()
-        .filter(|e| e.kind.as_str() == "tool.completed" && e.task.as_deref() == Some("T1"))
+        .filter(|e| e.kind.as_str() == "tool.completed" && e.subtask.as_deref() == Some("T1"))
         .filter_map(|e| e.data.as_ref())
         .find(|d| d["tool"] == "janus.submit" && d["status"] == "failed")
         .unwrap();
@@ -113,13 +113,16 @@ async fn an_illegal_evidence_method_is_refused_when_handed_in() {
     // Its turn ended without a result: it is reminded once, and hands in a good one.
     assert!(evs.iter().any(|e| {
         e.kind.as_str() == "session.prompt"
-            && e.task.as_deref() == Some("T1")
+            && e.subtask.as_deref() == Some("T1")
             && e.data
                 .as_ref()
                 .is_some_and(|d| d["channel"] == "fix" && d["prompt"].as_str().unwrap_or("").contains("还没有交结果"))
     }));
-    let done =
-        evs.iter().rev().find(|e| e.kind.as_str() == "task.succeeded" && e.task.as_deref() == Some("T1")).unwrap();
+    let done = evs
+        .iter()
+        .rev()
+        .find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1"))
+        .unwrap();
     assert_eq!(
         done.data.as_ref().unwrap()["acceptance"]["unspecified"],
         1,
@@ -129,7 +132,7 @@ async fn an_illegal_evidence_method_is_refused_when_handed_in() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A verification hears whether the files are still those the verified task handed its result in
+/// A verification hears whether the files are still those the verified subtask handed its result in
 /// on: the same files give its checks the same results, so it reruns only what its verdict needs.
 /// Files changed in between are named, and the lead reads on the board which it was.
 #[tokio::test(flavor = "multi_thread")]
@@ -142,26 +145,26 @@ async fn a_verification_knows_whether_the_files_changed_since_the_result() {
     let run = start(
         &h,
         json!([
-            task("T1", "m1", json!({})),
-            task("V1", "m2", json!({ "verifies": "T1" })),
-            task("T2", "m1", json!({ "deps": ["V1"] })),
-            task("V2", "m3", json!({ "verifies": "T1", "deps": ["T2"] }))
+            subtask("T1", "m1", json!({})),
+            subtask("V1", "m2", json!({ "verifies": "T1" })),
+            subtask("T2", "m1", json!({ "deps": ["V1"] })),
+            subtask("V2", "m3", json!({ "verifies": "T1", "deps": ["T2"] }))
         ]),
     )
     .await;
     wait_until(&h.app, &run, "both verified", |e| {
-        task_event(e, "task.succeeded", "V1") && task_event(e, "task.succeeded", "V2")
+        subtask_event(e, "subtask.succeeded", "V1") && subtask_event(e, "subtask.succeeded", "V2")
     })
     .await;
     let evs = events(&h.app, &run);
-    let prompt = |task: &str| {
+    let prompt = |subtask: &str| {
         evs.iter()
-            .find(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some(task))
+            .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some(subtask))
             .and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
             .unwrap()
     };
     let submitted =
-        evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some("T1")).unwrap();
+        evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T1")).unwrap();
     assert!(
         submitted.data.as_ref().unwrap()["files"]["files"]["a.txt"].is_string(),
         "the files T1 handed in are on record"
@@ -177,14 +180,16 @@ async fn a_verification_knows_whether_the_files_changed_since_the_result() {
 }
 
 /// Why a result did not pass its acceptance check reaches the lead with the failure, stays on the
-/// task's detail across a restart, and is gone once the lead sends the task back.
+/// subtask's detail across a restart, and is gone once the lead sends the subtask back.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_check_is_told_kept_and_cleared_by_a_retry() {
     let h = harness("check-kept", &[("lead", false), ("m1", true)], json!({ "T1": ["unmet", "unmet", "hold:t1"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 failed", |e| task_event(e, "task.failed", "T1")).await;
-    let failed =
-        events(&h.app, &run).into_iter().rfind(|e| task_event(std::slice::from_ref(e), "task.failed", "T1")).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
+    let failed = events(&h.app, &run)
+        .into_iter()
+        .rfind(|e| subtask_event(std::slice::from_ref(e), "subtask.failed", "T1"))
+        .unwrap();
     let d = failed.data.unwrap();
     assert_eq!(d["reason"], "verification", "{d}");
     let gap = d["failures"][0].as_str().unwrap().to_string();
@@ -195,16 +200,16 @@ async fn a_failed_check_is_told_kept_and_cleared_by_a_retry() {
     let app = served_app(&h.dir, |_| {});
     app.recover().unwrap();
     app.resume_run(&run).await.unwrap();
-    let (detail, _) = tool(&app, &run, "lead", "board", json!({ "task": "T1" })).await;
+    let (detail, _) = tool(&app, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(detail.contains("最近一次没通过验收核对") && detail.contains(&format!("- {gap}")), "{detail}");
 
-    let (text, err) = tool(&app, &run, "lead", "retry", json!({ "task": "T1", "session": "new" })).await;
+    let (text, err) = tool(&app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
     assert!(!err, "{text}");
     wait_until(&app, &run, "T1 again", |e| {
-        e.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1")).count() >= 2
+        e.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1")).count() >= 2
     })
     .await;
-    let (detail, _) = tool(&app, &run, "lead", "board", json!({ "task": "T1" })).await;
+    let (detail, _) = tool(&app, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(!detail.contains("最近一次没通过验收核对"), "sent back, the old check is not this result's: {detail}");
     app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);

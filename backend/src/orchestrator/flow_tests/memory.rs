@@ -27,13 +27,13 @@ pub(super) fn remember(title: &str) -> Value {
     json!({ "kind": "howto", "title": title, "hook": "跑测试之前先装依赖", "body": "先运行 just setup，再运行 just test。" })
 }
 
-/// The system layer a session of `task` (empty: the lead) of `run` was opened with.
-pub(super) fn layer(h: &Harness, run: &str, task: Option<&str>) -> String {
+/// The system layer a session of `subtask` (empty: the lead) of `run` was opened with.
+pub(super) fn layer(h: &Harness, run: &str, subtask: Option<&str>) -> String {
     events(&h.app, run)
         .iter()
         .find(|e| {
             e.kind.as_str() == "session.prompt"
-                && e.task.as_deref() == task
+                && e.subtask.as_deref() == subtask
                 && e.data.as_ref().is_some_and(|d| d["channel"] == "system")
         })
         .and_then(|e| e.data.as_ref().unwrap()["prompt"].as_str().map(str::to_owned))
@@ -45,8 +45,8 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_team() {
     let h = harness("memory", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     // A note of another team, which no session of `ws` may read or change.
     note(&h, "other", "m-other", "别的团队的事");
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 starts", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 starts", |e| subtask_event(e, "attempt.started", "T1")).await;
 
     // The lead and a collaborator both keep notes; each says who wrote it in which run.
     let (said, err) = tool(&h.app, &run, "lead", "remember", remember("怎么跑测试")).await;
@@ -129,7 +129,7 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_team() {
     h.app.emit(
         &h.app.run(&run).unwrap(),
         ev(EventKind::ToolCall, "m1", "Fetch https://example.com")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "tool": "fetch", "status": "completed" })),
     );
     let (said, err) = tool(&h.app, &run, "T1", "remember", json!({ "kind": "fact", "title": "示例网站的接口", "hook": "example.com 的接口限流", "body": "每分钟 60 次。" })).await;
@@ -179,7 +179,7 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_team() {
     assert!(
         recalled
             .iter()
-            .any(|e| e.task.as_deref() == Some("T1") && e.data.as_ref().unwrap()["ids"] == json!([lead_note.id]))
+            .any(|e| e.subtask.as_deref() == Some("T1") && e.data.as_ref().unwrap()["ids"] == json!([lead_note.id]))
     );
     let usage = |id: &str| {
         let view = h.app.memories("ws", Lang::Zh).unwrap();
@@ -236,8 +236,8 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_team() {
     let tool_line = "- recall、remember：";
     let lead_layer = layer(&h, &run, None);
     assert!(lead_layer.contains("团队记忆：") && !lead_layer.contains("janus.remember"), "{lead_layer}");
-    let task_layer = layer(&h, &run, Some("T1"));
-    assert!(task_layer.contains("团队记忆：") && !task_layer.contains("janus.recall"), "{task_layer}");
+    let subtask_layer = layer(&h, &run, Some("T1"));
+    assert!(subtask_layer.contains("团队记忆：") && !subtask_layer.contains("janus.recall"), "{subtask_layer}");
     for caller in [Caller::Lead, Caller::Member] {
         assert!(caller.instructions(crate::lang::Lang::Zh).contains(tool_line), "{caller:?}");
     }
@@ -283,9 +283,9 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_team() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_subtask_named_lead_keeps_notes_as_its_collaborator() {
     let h = harness("memory-named-lead", &[("lead", false), ("m1", true)], json!({ "lead": ["hold:go"] }));
-    let run = start(&h, json!([task("lead", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "the subtask starts", |e| task_event(e, "attempt.started", "lead")).await;
-    let seat = SessionKey::Task("lead".into());
+    let run = start(&h, json!([subtask("lead", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "the subtask starts", |e| subtask_event(e, "attempt.started", "lead")).await;
+    let seat = SessionKey::Subtask("lead".into());
     let (said, err) = tool_as(&h.app, &run, &seat, "remember", remember("子任务记下的")).await;
     assert!(!err, "{said}");
     let notes = h.app.db.memories("ws").unwrap();
@@ -315,7 +315,7 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     assert_eq!(h.app.memories("ws", Lang::Zh).unwrap()["consolidation"]["running"], consolidation.as_str());
 
     // Its session has the memory tools and `forget`, and no board.
-    let (text, err) = tool(&h.app, &consolidation, "lead", "orchestrate", json!({ "tasks": [] })).await;
+    let (text, err) = tool(&h.app, &consolidation, "lead", "orchestrate", json!({ "subtasks": [] })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");
     let (said, err) = tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b" })).await;
     assert!(err && said.contains("reason"), "a removal says why: {said}");
@@ -423,9 +423,9 @@ async fn enough_delivered_runs_start_a_consolidation() {
     for e in [
         ev(EventKind::UserMessage, "user", "先给我看计划").to("lead").data(json!({ "text": "先给我看计划" })),
         ev(EventKind::UserMessage, "janus", "继续").to("lead").data(json!({ "text": "Janus 的提醒" })),
-        ev(EventKind::TaskReopened, "lead", "返工").task("T1").data(json!({ "instructions": "改用空闲端口" })),
+        ev(EventKind::SubtaskReopened, "lead", "返工").subtask("T1").data(json!({ "instructions": "改用空闲端口" })),
         ev(EventKind::VerificationFailed, "janus", "T1 没有通过")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "failures": ["cargo test 失败"] })),
     ] {
         h.app.record(&fifth, e).unwrap();
@@ -486,8 +486,8 @@ async fn a_run_in_english_hears_about_its_notes_in_english() {
     let h = harness("memory-english", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     h.app.save_language(&json!({ "language": "en" })).unwrap();
     note(&h, "ws", "m-a", "测试命令");
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 starts", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 starts", |e| subtask_event(e, "attempt.started", "T1")).await;
     let live = h.app.run(&run).unwrap();
     let section = h.app.memory_section(&live, MemoryAccess::Write);
     assert!(

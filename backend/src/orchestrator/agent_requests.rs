@@ -22,7 +22,7 @@ impl App {
         mut ctl: Option<&mut Control>,
     ) -> Result<Value> {
         let AgentRequest { method, params } = request;
-        let task = ctx.task.unwrap_or_default();
+        let subtask = ctx.subtask.unwrap_or_default();
         let n = ctx.attempt.unwrap_or(0);
         let elicit = method == "elicitation/create";
         let options = params["options"].as_array().cloned().unwrap_or_default();
@@ -49,7 +49,7 @@ impl App {
         let command = summarize_input(&tool["rawInput"], &title);
         let selected = |id: &str| json!({ "outcome": { "outcome": "selected", "optionId": id } });
 
-        let key = format!("req-{}-{}-{}", if task.is_empty() { ctx.member } else { task }, n, now_ms());
+        let key = format!("req-{}-{}-{}", if subtask.is_empty() { ctx.member } else { subtask }, n, now_ms());
         let mode = params["mode"].as_str().unwrap_or("form");
         let mut e = if elicit {
             ev(EventKind::InputRequested, ctx.member, format!("请你填写：{}", clip(&title, 50))).data(json!({
@@ -66,8 +66,8 @@ impl App {
                 "rawInput": tool["rawInput"], "options": options, "meta": params["_meta"],
             }))
         };
-        if !task.is_empty() {
-            e = e.task(task).attempt(n);
+        if !subtask.is_empty() {
+            e = e.subtask(subtask).attempt(n);
         }
         let wait = self.wait_for(run, &key, ctx.owner(), Ask::Request)?;
         self.emit(run, e);
@@ -99,19 +99,19 @@ impl App {
                     let Some(c) = ctl.as_mut() else { continue };
                     match cmd {
                         None => {
-                            self.withdraw(run, &key, task, n, "会话已结束，撤回这个请求");
+                            self.withdraw(run, &key, subtask, n, "会话已结束，撤回这个请求");
                             return Err(Cancelled.into());
                         }
                         // A message still queued behind this request just leaves the queue.
                         Some(Steer::Retract(id)) if self.unqueue(run, c, ctx, &id) => {}
                         Some(cmd @ (Steer::Interrupt | Steer::Finish | Steer::Goal(_) | Steer::Retract(_))) => {
-                            self.withdraw(run, &key, task, n, "这一轮被打断，撤回这个请求");
+                            self.withdraw(run, &key, subtask, n, "这一轮被打断，撤回这个请求");
                             self.steer_turn(run, conn, sid, c, cmd, ctx).await?;
                             return Ok(cancelled_reply(method));
                         }
                         Some(Steer::Message(m) | Steer::Redirect(m)) => {
                             // The agent is blocked on this request; the message goes in after the turn.
-                            self.route_message(run, ctx.member, task, n, &m.id, Delivery::Queued);
+                            self.route_message(run, ctx.member, subtask, n, &m.id, Delivery::Queued);
                             c.queued.push(m);
                         }
                         Some(cmd) => self.steer_turn(run, conn, sid, c, cmd, ctx).await?,
@@ -122,11 +122,11 @@ impl App {
     }
 
     /// Drop a pending decision nobody can act on any more, and tell the app to remove its card.
-    pub(super) fn withdraw(&self, run: &Run, key: &str, task: &str, n: i64, text: &str) {
+    pub(super) fn withdraw(&self, run: &Run, key: &str, subtask: &str, n: i64, text: &str) {
         run.st.lock().unwrap().pending.remove(key);
         let mut e = ev(EventKind::DecisionWithdrawn, "janus", text).data(json!({ "key": key }));
-        if !task.is_empty() {
-            e = e.task(task).attempt(n);
+        if !subtask.is_empty() {
+            e = e.subtask(subtask).attempt(n);
         }
         self.emit(run, e);
     }

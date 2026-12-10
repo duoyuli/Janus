@@ -1,5 +1,5 @@
 //! End-to-end tests for the multi-agent collaboration improvements (`C-01`..`C-13`): event-driven
-//! `wait` + live task pulse, structured `handoff`, multi-step loop detection, Lead edit
+//! `wait` + live subtask pulse, structured `handoff`, multi-step loop detection, Lead edit
 //! conflict/stale tracking, employee `clones` + concurrency cap, observational token budget, collaborator
 //! split proposals, and abnormal-session usage capture. Verification and rework (verdicts,
 //! targeted context, warm session continuation) are in `rework.rs`.
@@ -9,9 +9,9 @@ use super::*;
 #[tokio::test(flavor = "multi_thread")]
 async fn wait_wakes_immediately_on_board_event_and_reports_live_pulse_on_timeout() {
     let h = harness("collab-wait", &[("lead", false), ("m1", true)], json!({ "T1": ["busy-tool"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running tool", |e| {
-        e.iter().any(|e| e.kind.as_str() == "tool.started" && e.task.as_deref() == Some("T1"))
+        e.iter().any(|e| e.kind.as_str() == "tool.started" && e.subtask.as_deref() == Some("T1"))
     })
     .await;
     // A start alone does not end the wait: it comes back at the timeout, with the live pulse.
@@ -37,7 +37,7 @@ async fn wait_wakes_immediately_on_board_event_and_reports_live_pulse_on_timeout
 }
 
 /// Entries that only inform ride along with the next one the lead has to see: a start does not
-/// cost the lead a turn of its own, a finished task or a question still ends the wait at once.
+/// cost the lead a turn of its own, a finished subtask or a question still ends the wait at once.
 #[tokio::test(flavor = "multi_thread")]
 async fn wait_holds_informational_entries_until_something_needs_the_lead() {
     let h = harness(
@@ -45,8 +45,8 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["busy-tool"], "T2": ["ask", "ok"] }),
     );
-    let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m2", json!({ "deps": ["T1"] }))])).await;
-    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
 
     let began = tokio::time::Instant::now();
     let (done, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
@@ -58,10 +58,10 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
     let (asked, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
     assert!(began.elapsed() < Duration::from_secs(10), "took {:?}", began.elapsed());
     assert!(asked.contains("[提问] T2"), "{asked}");
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T2", "text": "alpha" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T2", "text": "alpha" })).await;
     assert!(!err, "{text}");
 
-    wait_until(&h.app, &run, "T2 finished", |e| task_event(e, "task.succeeded", "T2")).await;
+    wait_until(&h.app, &run, "T2 finished", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -72,11 +72,11 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
 #[tokio::test(flavor = "multi_thread")]
 async fn steady_edits_of_one_file_are_not_reported_as_a_loop() {
     let h = harness("collab-steady-edits", &[("lead", false), ("m1", true)], json!({ "T1": ["progress"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 finished", |e| task_event(e, "task.succeeded", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.app, &run);
-    assert!(evs.iter().filter(|e| e.kind.as_str() == "tool.call" && e.task.as_deref() == Some("T1")).count() >= 15);
-    assert!(!evs.iter().any(|e| e.kind.as_str() == "task.stalled"), "no stall for steady work");
+    assert!(evs.iter().filter(|e| e.kind.as_str() == "tool.call" && e.subtask.as_deref() == Some("T1")).count() >= 15);
+    assert!(!evs.iter().any(|e| e.kind.as_str() == "subtask.stalled"), "no stall for steady work");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -91,37 +91,37 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
     );
     let run = start(
         &h,
-        json!([task("T1", "m1", json!({ "owns": ["api.rs"] })), task("T2", "m2", json!({ "owns": ["a.rs"] }))]),
+        json!([subtask("T1", "m1", json!({ "owns": ["api.rs"] })), subtask("T2", "m2", json!({ "owns": ["a.rs"] }))]),
     )
     .await;
     wait_until(&h.app, &run, "T1 and T2 finished", |e| {
-        task_event(e, "task.succeeded", "T1") && task_event(e, "task.succeeded", "T2")
+        subtask_event(e, "subtask.succeeded", "T1") && subtask_event(e, "subtask.succeeded", "T2")
     })
     .await;
 
     // C-05: `T2` ran `Edit a.rs` / `cargo test` 4 times in alternation -> `period: 2` loop stall.
     let stalled = events(&h.app, &run)
         .into_iter()
-        .find(|e| e.kind.as_str() == "task.stalled" && e.task.as_deref() == Some("T2"))
+        .find(|e| e.kind.as_str() == "subtask.stalled" && e.subtask.as_deref() == Some("T2"))
         .and_then(|e| e.data)
         .unwrap();
     assert_eq!((stalled["reason"].as_str(), stalled["period"].as_u64()), (Some("loop"), Some(2)), "{stalled}");
 
     // C-06: Start `T3` owning `owned.rs` (waiting on `ask`), then have the Lead edit `owned.rs`
-    // (active task's file -> `byLead` conflict), `api.rs` (finished `T1`'s file -> `负责人 改` stale
+    // (active subtask's file -> `byLead` conflict), `api.rs` (finished `T1`'s file -> `负责人 改` stale
     // note) and `later.rs` (owned by `T5`, which has not started: settling it first is no conflict).
     let (_, err) = tool(
         &h.app,
         &run,
         "lead",
         "orchestrate",
-        json!({ "tasks": [
-            task("T3", "m1", json!({ "owns": ["owned.rs"] })),
-            task("T5", "m2", json!({ "owns": ["later.rs"], "deps": ["T3"] }))] }),
+        json!({ "subtasks": [
+            subtask("T3", "m1", json!({ "owns": ["owned.rs"] })),
+            subtask("T5", "m2", json!({ "owns": ["later.rs"], "deps": ["T3"] }))] }),
     )
     .await;
     assert!(!err);
-    wait_until(&h.app, &run, "T3 asks", |e| task_event(e, "question.asked", "T3")).await;
+    wait_until(&h.app, &run, "T3 asks", |e| subtask_event(e, "question.asked", "T3")).await;
 
     let r = h.app.run(&run).unwrap();
     let seq = h.app.emit(
@@ -131,32 +131,39 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
     );
     h.app.record_lead_edits(&r, &["owned.rs".into(), "api.rs".into(), "later.rs".into()], seq);
     assert!(
-        !events(&h.app, &run).iter().any(|e| e.kind.as_str() == "task.conflict" && e.task.as_deref() == Some("T5")),
-        "a task that has not started is not in conflict with the lead's edit"
+        !events(&h.app, &run)
+            .iter()
+            .any(|e| e.kind.as_str() == "subtask.conflict" && e.subtask.as_deref() == Some("T5")),
+        "a subtask that has not started is not in conflict with the lead's edit"
     );
 
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("连续 4 轮重复同一组调用"), "{board}");
     assert!(board.contains("[冲突] T3") && board.contains("你改了它负责或正在改的"), "{board}");
 
-    let (detail, _) = tool(&h.app, &run, "lead", "board", json!({ "task": "T3" })).await;
+    let (detail, _) = tool(&h.app, &run, "lead", "board", json!({ "subtask": "T3" })).await;
     assert!(detail.contains("负责人改了这个子任务的文件：owned.rs"), "{detail}");
 
-    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T3", "text": "alpha" })).await;
+    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T3", "text": "alpha" })).await;
     assert!(!err);
     wait_until(&h.app, &run, "T3 and T5 done", |e| {
-        task_event(e, "task.succeeded", "T3") && task_event(e, "task.succeeded", "T5")
+        subtask_event(e, "subtask.succeeded", "T3") && subtask_event(e, "subtask.succeeded", "T5")
     })
     .await;
 
-    let (_, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T4", "m2", json!({ "deps": ["T1"] }))] }))
-            .await;
+    let (_, err) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "subtasks": [subtask("T4", "m2", json!({ "deps": ["T1"] }))] }),
+    )
+    .await;
     assert!(!err);
-    wait_until(&h.app, &run, "T4 done", |e| task_event(e, "task.succeeded", "T4")).await;
+    wait_until(&h.app, &run, "T4 done", |e| subtask_event(e, "subtask.succeeded", "T4")).await;
     let t4_prompt = events(&h.app, &run)
         .into_iter()
-        .find(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T4"))
+        .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T4"))
         .and_then(|e| e.data?["prompt"].as_str().map(str::to_owned))
         .unwrap();
     assert!(t4_prompt.contains("api.rs（负责人 改）"), "{t4_prompt}");
@@ -168,7 +175,7 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
-    // Cap concurrent attempts at 2 while 3 tasks (`dev-1`, `dev-2`, `qa`) are ready at once.
+    // Cap concurrent attempts at 2 while 3 subtasks (`dev-1`, `dev-2`, `qa`) are ready at once.
     let h = harness_with(
         "collab-clones-cap",
         &[("lead", false), ("dev", true), ("qa", true)],
@@ -194,28 +201,28 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     let run = start(
         &h,
         json!([
-            task("T1", "dev-1", json!({ "owns": ["m1.rs"] })),
-            task("T2", "dev-2", json!({ "owns": ["m2.rs"] })),
-            task("T3", "qa", json!({ "owns": ["m3.rs"] }))
+            subtask("T1", "dev-1", json!({ "owns": ["m1.rs"] })),
+            subtask("T2", "dev-2", json!({ "owns": ["m2.rs"] })),
+            subtask("T3", "qa", json!({ "owns": ["m3.rs"] }))
         ]),
     )
     .await;
     wait_until(&h.app, &run, "two slots running", |e| {
-        task_event(e, "tool.started", "T1") && task_event(e, "tool.started", "T2")
+        subtask_event(e, "tool.started", "T1") && subtask_event(e, "tool.started", "T2")
     })
     .await;
     wait_until(&h.app, &run, "all three finish", |e| {
-        task_event(e, "task.succeeded", "T1")
-            && task_event(e, "task.succeeded", "T2")
-            && task_event(e, "task.succeeded", "T3")
+        subtask_event(e, "subtask.succeeded", "T1")
+            && subtask_event(e, "subtask.succeeded", "T2")
+            && subtask_event(e, "subtask.succeeded", "T3")
     })
     .await;
     // While `T1` and `T2` occupy both concurrency slots, `T3` stays `Pending`: it starts only after
     // one of them handed in its result. Read from the log, not from a moment of it, so a slow
     // machine where `T1` is done before `T2` starts cannot fail it.
     let evs = events(&h.app, &run);
-    let seq = |kind: &str, task: &str| {
-        evs.iter().find(|e| e.kind == kind && e.task.as_deref() == Some(task)).map(|e| e.seq).unwrap()
+    let seq = |kind: &str, subtask: &str| {
+        evs.iter().find(|e| e.kind == kind && e.subtask.as_deref() == Some(subtask)).map(|e| e.seq).unwrap()
     };
     let freed = seq("result.submitted", "T1").min(seq("result.submitted", "T2"));
     assert!(seq("attempt.started", "T3") > freed, "T3 must wait for a concurrency slot to free up");
@@ -223,9 +230,9 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     wait_delivered(&h.app, &run).await;
 
     let stats = h.app.employee_stats().unwrap();
-    assert_eq!(stats["employees"]["dev"]["tasks"], 2, "{stats}");
+    assert_eq!(stats["employees"]["dev"]["subtasks"], 2, "{stats}");
     assert_eq!(stats["employees"]["dev"]["succeeded"], 2, "{stats}");
-    assert_eq!(stats["employees"]["qa"]["tasks"], 1, "{stats}");
+    assert_eq!(stats["employees"]["qa"]["subtasks"], 1, "{stats}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -254,15 +261,16 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         &run,
         "lead",
         "orchestrate",
-        json!({ "tasks": [
-            task("T1", "m1", json!({ "owns": ["api.rs"] })),
-            task("T2", "m1", json!({ "deps": ["T1"] }))
+        json!({ "subtasks": [
+            subtask("T1", "m1", json!({ "owns": ["api.rs"] })),
+            subtask("T2", "m1", json!({ "deps": ["T1"] }))
         ] }),
     )
     .await;
     assert!(!err);
 
-    wait_until(&h.app, &run, "T2 finishes past the token reference", |e| task_event(e, "task.succeeded", "T2")).await;
+    wait_until(&h.app, &run, "T2 finishes past the token reference", |e| subtask_event(e, "subtask.succeeded", "T2"))
+        .await;
     let live = h.app.run(&run).unwrap();
     assert!(h.app.usage(&live).run.tokens.total.unwrap() >= 1_200);
     assert_eq!(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["config"]["tokenLimit"], 1_000);
@@ -285,12 +293,12 @@ async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
     let run = start(
         &h,
         json!([
-            task("T1", "m1", json!({ "owns": ["src"] })),
-            task("V1", "m2", json!({ "verifies": "T1", "accept": ["核验通过"] }))
+            subtask("T1", "m1", json!({ "owns": ["src"] })),
+            subtask("V1", "m2", json!({ "verifies": "T1", "accept": ["核验通过"] }))
         ]),
     )
     .await;
-    wait_until(&h.app, &run, "T1 asks", |e| task_event(e, "question.asked", "T1")).await;
+    wait_until(&h.app, &run, "T1 asks", |e| subtask_event(e, "question.asked", "T1")).await;
 
     let (t1_token, _) = client_mcp_cred(&h, "T1").await;
     // Negative path check on a split proposal (`ask` with `split`).
@@ -298,7 +306,7 @@ async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
         &h.app,
         &run,
         &t1_token,
-        &SessionKey::Task("T1".into()),
+        &SessionKey::Subtask("T1".into()),
         "ask",
         json!({ "text": "要拆吗", "split": { "reason": "太大", "subtasks": [{ "title": "越界", "owns": ["../outside"] }] } }),
     )
@@ -306,12 +314,12 @@ async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
     .unwrap();
     assert!(is_err && bad_path.contains("不在工作目录内"), "{bad_path}");
 
-    // Valid split proposal from `T1` emits `task.split_requested` and appears in `janus.wait`.
+    // Valid split proposal from `T1` emits `subtask.split_requested` and appears in `janus.wait`.
     let (ok_split, is_err) = call_with_cred(
         &h.app,
         &run,
         &t1_token,
-        &SessionKey::Task("T1".into()),
+        &SessionKey::Subtask("T1".into()),
         "ask",
         json!({ "text": "按这样拆可以吗", "split": {
             "reason": "涉及解析器与代码生成两个独立子系统",
@@ -329,9 +337,9 @@ async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[请求拆分] T1") && board.contains("实现解析器"), "{board}");
 
-    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T1", "text": "先完成基础部分" })).await;
+    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "先完成基础部分" })).await;
     assert!(!err);
-    wait_until(&h.app, &run, "V1 asks", |e| task_event(e, "question.asked", "V1")).await;
+    wait_until(&h.app, &run, "V1 asks", |e| subtask_event(e, "question.asked", "V1")).await;
 
     // Rule 1 negative check: verifier `V1` proposing a split with its own credential is refused.
     let (v1_token, _) = client_mcp_cred(&h, "V1").await;
@@ -339,7 +347,7 @@ async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
         &h.app,
         &run,
         &v1_token,
-        &SessionKey::Task("V1".into()),
+        &SessionKey::Subtask("V1".into()),
         "ask",
         json!({ "text": "要拆吗", "split": { "reason": "想拆", "subtasks": [{ "title": "子项" }] } }),
     )
@@ -347,9 +355,9 @@ async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
     .unwrap();
     assert!(is_err && refused.contains("验证子任务"), "{refused}");
 
-    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "V1", "text": "继续核验" })).await;
+    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "V1", "text": "继续核验" })).await;
     assert!(!err);
-    wait_until(&h.app, &run, "V1 done", |e| task_event(e, "task.succeeded", "V1")).await;
+    wait_until(&h.app, &run, "V1 done", |e| subtask_event(e, "subtask.succeeded", "V1")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -365,9 +373,9 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
         &[("lead", false), ("m1", true)],
         json!({ "T_CRASH": ["records-crash"], "T_OK": ["records"] }),
     );
-    let run = start(&h, json!([task("T_CRASH", "m1", json!({})), task("T_OK", "m1", json!({}))])).await;
+    let run = start(&h, json!([subtask("T_CRASH", "m1", json!({})), subtask("T_OK", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T_CRASH failed, T_OK done", |e| {
-        task_event(e, "task.failed", "T_CRASH") && task_event(e, "task.succeeded", "T_OK")
+        subtask_event(e, "subtask.failed", "T_CRASH") && subtask_event(e, "subtask.succeeded", "T_OK")
     })
     .await;
     let readings: Vec<Event> = events(&h.app, &run)
@@ -380,9 +388,9 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
     );
     let ledger = h.app.usage(&h.app.run(&run).unwrap());
     // 300 + 80 + 100 for the main response's last line, 80 for the subagent's.
-    assert_eq!(ledger.task("T_CRASH").unwrap().tokens.total, Some(560), "the crashed turn is counted");
-    assert_eq!(ledger.task("T_OK").unwrap().tokens.total, Some(560), "the prompt response's 1500 is not added");
-    let bill = ledger.task_bill("T_OK", &Default::default(), crate::lang::Lang::Zh);
+    assert_eq!(ledger.subtask("T_CRASH").unwrap().tokens.total, Some(560), "the crashed turn is counted");
+    assert_eq!(ledger.subtask("T_OK").unwrap().tokens.total, Some(560), "the prompt response's 1500 is not added");
+    let bill = ledger.subtask_bill("T_OK", &Default::default(), crate::lang::Lang::Zh);
     let models: Vec<(&str, Option<i64>, usize)> =
         bill[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
     assert_eq!(models, vec![("claude-main", Some(480), 1), ("claude-sub", Some(80), 1)]);
@@ -423,7 +431,7 @@ async fn the_lead_only_manages_once_it_delegates() {
     assert!(!has(&events(&h.app, &run), "lead.edited"), "before delegating the lead may do the work itself");
 
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T1", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T1", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
     edit(&["small.rs", "api.rs"]);
     edit(&["api.rs"]);
@@ -431,7 +439,7 @@ async fn the_lead_only_manages_once_it_delegates() {
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "lead.edited").filter_map(|e| e.data).collect();
     assert_eq!(edited, vec![json!({ "paths": ["small.rs", "api.rs"] })], "each file once, after delegating");
 
-    wait_until(&h.app, &run, "T1 failed", |e| task_event(e, "task.failed", "T1")).await;
+    wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[负责人改了文件]") && board.contains("small.rs、api.rs"), "{board}");
     assert!(board.contains("[失败] T1") && !board.contains("自己做"), "{board}");
@@ -446,7 +454,7 @@ async fn the_lead_only_manages_once_it_delegates() {
     edit(&["small.rs"]);
     assert_eq!(edited(), 1, "a round that hands out nothing is the lead's own");
     let (text, err) =
-        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
     edit(&["small.rs"]);
     let last = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "lead.edited").unwrap();
@@ -467,22 +475,24 @@ async fn the_delivery_marks_changes_without_an_independent_verification() {
     let run = start(
         &h,
         json!([
-            task("T1", "m1", json!({})),
-            task("T2", "m2", json!({})),
-            task("V2", "m3", json!({ "verifies": "T2" })),
-            task("T3", "m1", json!({ "deps": ["T1"] }))
+            subtask("T1", "m1", json!({})),
+            subtask("T2", "m2", json!({})),
+            subtask("V2", "m3", json!({ "verifies": "T2" })),
+            subtask("T3", "m1", json!({ "deps": ["T1"] }))
         ]),
     )
     .await;
     wait_until(&h.app, &run, "all done", |e| {
-        ["T1", "T2", "V2", "T3"].iter().all(|t| task_event(e, "task.succeeded", t))
+        ["T1", "T2", "V2", "T3"].iter().all(|t| subtask_event(e, "subtask.succeeded", t))
     })
     .await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let d = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     let unverified = |id: &str| {
-        d["acceptance"].as_array().unwrap().iter().find(|a| a["task"] == id).unwrap()["unverified"].as_bool().unwrap()
+        d["acceptance"].as_array().unwrap().iter().find(|a| a["subtask"] == id).unwrap()["unverified"]
+            .as_bool()
+            .unwrap()
     };
     assert!(unverified("T1"), "changed a.rs and nobody verified it");
     assert!(!unverified("T2"), "V2 verified it");
@@ -496,13 +506,13 @@ async fn the_delivery_marks_changes_without_an_independent_verification() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_lead_hears_when_the_person_steps_into_a_collaborators_session() {
     let h = harness("user-steps-in", &[("lead", false), ("m1", true)], json!({ "T1": ["slow", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
 
-    act(&h, &run, json!({ "type": "takeover", "task": "T1" }));
+    act(&h, &run, json!({ "type": "takeover", "subtask": "T1" }));
     wait_until(&h.app, &run, "taken over", |e| has(e, "control.taken")).await;
-    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "先别动 README" }));
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先别动 README" }));
     let started = std::time::Instant::now();
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 2 })).await;
     assert!(started.elapsed() >= Duration::from_millis(1500), "the person's steps alone do not wake the lead");
@@ -510,9 +520,9 @@ async fn the_lead_hears_when_the_person_steps_into_a_collaborators_session() {
     assert!(board.contains("[用户介入] T1「T1」· 用户对 m1 说：先别动 README"), "{board}");
     assert!(board.contains("以用户的意思为准，不要改回去"), "{board}");
 
-    act(&h, &run, json!({ "type": "finish", "task": "T1" }));
+    act(&h, &run, json!({ "type": "finish", "subtask": "T1" }));
     // Ended with an empty reply, the result fails its acceptance check: the lead decides next.
-    wait_until(&h.app, &run, "T1 ended by the person", |e| task_event(e, "task.failed", "T1")).await;
+    wait_until(&h.app, &run, "T1 ended by the person", |e| subtask_event(e, "subtask.failed", "T1")).await;
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("用户让 m1 以当前结果结束这个子任务"), "{board}");
     finish_lead(&h);
@@ -525,18 +535,18 @@ async fn the_lead_hears_when_the_person_steps_into_a_collaborators_session() {
 #[tokio::test(flavor = "multi_thread")]
 async fn ending_a_held_session_is_on_record_for_the_lead() {
     let h = harness("user-finishes-held", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
-    act(&h, &run, json!({ "type": "interrupt", "task": "T1" }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
+    act(&h, &run, json!({ "type": "interrupt", "subtask": "T1" }));
     wait_until(&h.app, &run, "held by the person", |e| {
         e.iter().any(|e| {
-            e.kind.as_str() == "member.status" && e.task.as_deref() == Some("T1") && e.text.contains("人工接管")
+            e.kind.as_str() == "member.status" && e.subtask.as_deref() == Some("T1") && e.text.contains("人工接管")
         })
     })
     .await;
-    act(&h, &run, json!({ "type": "finish", "task": "T1" }));
+    act(&h, &run, json!({ "type": "finish", "subtask": "T1" }));
     wait_until(&h.app, &run, "T1 ended", |e| {
-        task_event(e, "task.failed", "T1") || task_event(e, "task.succeeded", "T1")
+        subtask_event(e, "subtask.failed", "T1") || subtask_event(e, "subtask.succeeded", "T1")
     })
     .await;
     let finished = events(&h.app, &run)
@@ -551,10 +561,10 @@ async fn ending_a_held_session_is_on_record_for_the_lead() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The `question.answered` event of `task`'s question, which must exist.
-fn answered_in_session(evs: &[Event], task: &str) -> Value {
-    let e = evs.iter().find(|e| e.kind.as_str() == "question.answered" && e.task.as_deref() == Some(task));
-    let d = e.and_then(|e| e.data.clone()).unwrap_or_else(|| panic!("{task}'s question was never answered"));
+/// The `question.answered` event of `subtask`'s question, which must exist.
+fn answered_in_session(evs: &[Event], subtask: &str) -> Value {
+    let e = evs.iter().find(|e| e.kind.as_str() == "question.answered" && e.subtask.as_deref() == Some(subtask));
+    let d = e.and_then(|e| e.data.clone()).unwrap_or_else(|| panic!("{subtask}'s question was never answered"));
     assert_eq!(d["via"], "session", "{d}");
     d
 }
@@ -564,15 +574,15 @@ fn answered_in_session(evs: &[Event], task: &str) -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_in_the_session_answers_the_collaborators_question() {
     let h = harness("answer-in-session", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 asked", |e| task_event(e, "question.asked", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asked", |e| subtask_event(e, "question.asked", "T1")).await;
 
-    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "用方案 B" }));
-    wait_until(&h.app, &run, "T1 finished", |e| task_event(e, "task.succeeded", "T1")).await;
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "用方案 B" }));
+    wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.app, &run);
     assert_eq!(answered_in_session(&evs, "T1")["answer"], "用方案 B");
     assert!(evs.iter().any(|e| e.kind.as_str() == "message.routed"
-        && e.task.as_deref() == Some("T1")
+        && e.subtask.as_deref() == Some("T1")
         && e.data.as_ref().is_some_and(|d| d["delivery"] == "prompt")));
     let reminded =
         |e: &Event| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "fix");
@@ -584,32 +594,32 @@ async fn a_message_in_the_session_answers_the_collaborators_question() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Ending the subtask while its question is open answers the question with that, and the task
+/// Ending the subtask while its question is open answers the question with that, and the subtask
 /// ends with what it has without another turn. The agent handed nothing in, so the lead is told
 /// the person ended it (not that criteria went unchecked) and decides; it can accept it (TA-04).
 #[tokio::test(flavor = "multi_thread")]
 async fn finishing_a_subtask_answers_its_open_question() {
     let h = harness("finish-open-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 asked", |e| task_event(e, "question.asked", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asked", |e| subtask_event(e, "question.asked", "T1")).await;
 
-    act(&h, &run, json!({ "type": "finish", "task": "T1" }));
-    wait_until(&h.app, &run, "T1 ended", |e| task_event(e, "task.failed", "T1")).await;
+    act(&h, &run, json!({ "type": "finish", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 ended", |e| subtask_event(e, "subtask.failed", "T1")).await;
     let evs = events(&h.app, &run);
-    let failed = evs.iter().find(|e| task_event(std::slice::from_ref(e), "task.failed", "T1")).unwrap();
+    let failed = evs.iter().find(|e| subtask_event(std::slice::from_ref(e), "subtask.failed", "T1")).unwrap();
     let error = failed.data.as_ref().unwrap()["error"].as_str().unwrap();
     assert!(error.contains("Agent 没有交结果") && !error.contains("没有核对"), "{error}");
-    let submitted = evs.iter().find(|e| task_event(std::slice::from_ref(e), "result.submitted", "T1")).unwrap();
+    let submitted = evs.iter().find(|e| subtask_event(std::slice::from_ref(e), "result.submitted", "T1")).unwrap();
     assert_eq!(submitted.data.as_ref().unwrap()["summary"], "你在会话中直接结束了这个子任务，Agent 没有交结果");
     let (text, err) =
-        tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "做到这里就够了", "accept": true })).await;
+        tool(&h.app, &run, "lead", "amend", json!({ "subtask": "T1", "text": "做到这里就够了", "accept": true })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T1 accepted", |e| task_event(e, "task.succeeded", "T1")).await;
+    wait_until(&h.app, &run, "T1 accepted", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     assert_eq!(answered_in_session(&evs, "T1")["answer"], "（直接以当前结果完成）");
     assert!(evs.iter().any(|e| e.kind.as_str() == "session.interrupted"
-        && e.task.as_deref() == Some("T1")
+        && e.subtask.as_deref() == Some("T1")
         && e.data.as_ref().is_some_and(|d| d["finish"] == true)));
-    assert_eq!(evs.iter().filter(|e| task_event(std::slice::from_ref(e), "attempt.started", "T1")).count(), 1);
+    assert_eq!(evs.iter().filter(|e| subtask_event(std::slice::from_ref(e), "attempt.started", "T1")).count(), 1);
     assert!(!h.calls().contains("T1 ok"), "no turn after the finish: {}", h.calls());
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
@@ -621,19 +631,19 @@ async fn finishing_a_subtask_answers_its_open_question() {
 #[tokio::test(flavor = "multi_thread")]
 async fn taking_over_a_session_answers_its_open_question() {
     let h = harness("takeover-open-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
-    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 asked", |e| task_event(e, "question.asked", "T1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asked", |e| subtask_event(e, "question.asked", "T1")).await;
 
-    act(&h, &run, json!({ "type": "takeover", "task": "T1" }));
-    wait_until(&h.app, &run, "taken over", |e| task_event(e, "control.taken", "T1")).await;
+    act(&h, &run, json!({ "type": "takeover", "subtask": "T1" }));
+    wait_until(&h.app, &run, "taken over", |e| subtask_event(e, "control.taken", "T1")).await;
     let evs = events(&h.app, &run);
     assert_eq!(answered_in_session(&evs, "T1")["answer"], "（转为人工接管，在会话中继续）");
-    let taken = evs.iter().find(|e| task_event(std::slice::from_ref(e), "control.taken", "T1")).unwrap();
+    let taken = evs.iter().find(|e| subtask_event(std::slice::from_ref(e), "control.taken", "T1")).unwrap();
     assert_eq!(taken.text, "接管 m1 的会话");
-    assert!(!task_event(&evs, "task.succeeded", "T1"), "the agent waits for the person");
+    assert!(!subtask_event(&evs, "subtask.succeeded", "T1"), "the agent waits for the person");
 
-    act(&h, &run, json!({ "type": "release", "task": "T1" }));
-    wait_until(&h.app, &run, "T1 finished", |e| task_event(e, "task.succeeded", "T1")).await;
+    act(&h, &run, json!({ "type": "release", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);

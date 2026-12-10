@@ -224,7 +224,7 @@ impl RunStatus {
                 | (Planning, Running | Delivered | Failed | Cancelled | Interrupted)
                 | (Running, Delivered | Failed | Cancelled | Interrupted)
                 | (Delivered, Accepted | Running | Failed | Cancelled | Interrupted)
-                // Continuing an accepted run (a new task or goal in its session) reopens it.
+                // Continuing an accepted run (a new request or goal in its session) reopens it.
                 | (Accepted, Running | Delivered)
                 // Resuming rebuilds the run from its event log; the new driver starts running.
                 | (Failed, Running)
@@ -234,12 +234,12 @@ impl RunStatus {
 }
 
 wire_enum! {
-    /// A task on the shared board. These are the states the scheduler writes; the run view derives
+    /// A subtask on the shared board. These are the states the scheduler writes; the run view derives
     /// display states (`ready`, `assigned`, `verifying`, `verification_failed`, `waiting_input`,
-    /// `waiting_approval`) from events (`run_view::state::TaskShown`), see
+    /// `waiting_approval`) from events (`run_view::state::SubtaskShown`), see
     /// `docs/domains/20261031-run_lifecycle.md`.
     #[derive(Default)]
-    pub enum TaskStatus {
+    pub enum SubtaskStatus {
         #[default]
         Pending = "pending",
         Running = "running",
@@ -248,12 +248,12 @@ wire_enum! {
         Succeeded = "succeeded",
         Failed = "failed",
         Cancelled = "cancelled",
-        /// The lead dropped the task with `cancel`.
+        /// The lead dropped the subtask with `cancel`.
         SkippedByDecision = "skipped_by_decision",
     }
 }
 
-impl TaskStatus {
+impl SubtaskStatus {
     /// What the person reads.
     pub fn label(self) -> &'static str {
         self.label_in(Lang::Zh)
@@ -262,13 +262,13 @@ impl TaskStatus {
     /// What an agent reads, in the run's language.
     pub fn label_in(self, lang: Lang) -> &'static str {
         match self {
-            TaskStatus::Pending => lang.pick("等待开始", "pending"),
-            TaskStatus::Running => lang.pick("执行中", "running"),
-            TaskStatus::Succeeded => lang.pick("已完成", "done"),
-            TaskStatus::Failed => lang.pick("失败", "failed"),
-            TaskStatus::Blocked => lang.pick("依赖失败", "blocked by a failed dependency"),
-            TaskStatus::Cancelled => lang.pick("已取消", "cancelled"),
-            TaskStatus::SkippedByDecision => lang.pick("负责人已取消", "cancelled by the lead"),
+            SubtaskStatus::Pending => lang.pick("等待开始", "pending"),
+            SubtaskStatus::Running => lang.pick("执行中", "running"),
+            SubtaskStatus::Succeeded => lang.pick("已完成", "done"),
+            SubtaskStatus::Failed => lang.pick("失败", "failed"),
+            SubtaskStatus::Blocked => lang.pick("依赖失败", "blocked by a failed dependency"),
+            SubtaskStatus::Cancelled => lang.pick("已取消", "cancelled"),
+            SubtaskStatus::SkippedByDecision => lang.pick("负责人已取消", "cancelled by the lead"),
         }
     }
 
@@ -276,17 +276,26 @@ impl TaskStatus {
     pub fn terminal(self) -> bool {
         matches!(
             self,
-            TaskStatus::Succeeded | TaskStatus::Failed | TaskStatus::Cancelled | TaskStatus::SkippedByDecision
+            SubtaskStatus::Succeeded
+                | SubtaskStatus::Failed
+                | SubtaskStatus::Cancelled
+                | SubtaskStatus::SkippedByDecision
         )
     }
 
-    /// A failed dependency blocks its downstream task.
+    /// A failed dependency blocks its downstream subtask.
     pub fn failed_dependency(self) -> bool {
-        matches!(self, TaskStatus::Failed | TaskStatus::Cancelled | TaskStatus::Blocked | TaskStatus::SkippedByDecision)
+        matches!(
+            self,
+            SubtaskStatus::Failed
+                | SubtaskStatus::Cancelled
+                | SubtaskStatus::Blocked
+                | SubtaskStatus::SkippedByDecision
+        )
     }
 
-    pub fn can_transition_to(self, to: TaskStatus) -> bool {
-        use TaskStatus::*;
+    pub fn can_transition_to(self, to: SubtaskStatus) -> bool {
+        use SubtaskStatus::*;
         if self == to {
             return true;
         }
@@ -295,7 +304,7 @@ impl TaskStatus {
             (Pending, Running | Blocked | Cancelled | SkippedByDecision)
                 | (Running, Pending | Succeeded | Failed | Cancelled | SkippedByDecision)
                 | (Blocked, Pending | Cancelled | SkippedByDecision)
-                // The lead's retry (task.reopened) reopens failed and cancelled tasks, and a
+                // The lead's retry (subtask.reopened) reopens failed and cancelled subtasks, and a
                 // finished one it sends back for rework, together with the verifications of it.
                 | (Succeeded, Pending)
                 | (Failed, Pending | Succeeded | SkippedByDecision)
@@ -304,16 +313,16 @@ impl TaskStatus {
         )
     }
 
-    /// The status a task's event leaves it in, as the scheduler set it when it wrote the event;
+    /// The status a subtask's event leaves it in, as the scheduler set it when it wrote the event;
     /// `None` for an event that does not change it. Recovery and the app's view both read a
-    /// task's status this way, so a restart and a replay agree with the run as it went.
-    pub fn after(kind: EventKind) -> Option<TaskStatus> {
+    /// subtask's status this way, so a restart and a replay agree with the run as it went.
+    pub fn after(kind: EventKind) -> Option<SubtaskStatus> {
         match kind {
-            EventKind::TaskSucceeded => Some(TaskStatus::Succeeded),
-            EventKind::TaskFailed => Some(TaskStatus::Failed),
-            EventKind::TaskBlocked => Some(TaskStatus::Blocked),
-            EventKind::TaskSkippedByDecision => Some(TaskStatus::SkippedByDecision),
-            EventKind::TaskUnblocked | EventKind::TaskReopened => Some(TaskStatus::Pending),
+            EventKind::SubtaskSucceeded => Some(SubtaskStatus::Succeeded),
+            EventKind::SubtaskFailed => Some(SubtaskStatus::Failed),
+            EventKind::SubtaskBlocked => Some(SubtaskStatus::Blocked),
+            EventKind::SubtaskSkippedByDecision => Some(SubtaskStatus::SkippedByDecision),
+            EventKind::SubtaskUnblocked | EventKind::SubtaskReopened => Some(SubtaskStatus::Pending),
             _ => None,
         }
     }
@@ -574,13 +583,13 @@ mod tests {
             assert_eq!(serde_json::from_str::<RunStatus>(&format!("\"{name}\"")).unwrap(), s);
         }
         for (s, name) in [
-            (TaskStatus::Pending, "pending"),
-            (TaskStatus::Running, "running"),
-            (TaskStatus::Blocked, "blocked"),
-            (TaskStatus::Succeeded, "succeeded"),
-            (TaskStatus::Failed, "failed"),
-            (TaskStatus::Cancelled, "cancelled"),
-            (TaskStatus::SkippedByDecision, "skipped_by_decision"),
+            (SubtaskStatus::Pending, "pending"),
+            (SubtaskStatus::Running, "running"),
+            (SubtaskStatus::Blocked, "blocked"),
+            (SubtaskStatus::Succeeded, "succeeded"),
+            (SubtaskStatus::Failed, "failed"),
+            (SubtaskStatus::Cancelled, "cancelled"),
+            (SubtaskStatus::SkippedByDecision, "skipped_by_decision"),
         ] {
             assert_eq!(s.as_str(), name);
             assert_eq!(serde_json::to_string(&s).unwrap(), format!("\"{name}\""));
@@ -624,20 +633,23 @@ mod tests {
     }
 
     #[test]
-    fn task_states_only_move_where_the_scheduler_allows() {
-        assert!(TaskStatus::Pending.can_transition_to(TaskStatus::Running));
-        assert!(TaskStatus::Pending.can_transition_to(TaskStatus::Blocked));
-        assert!(TaskStatus::Blocked.can_transition_to(TaskStatus::Pending));
-        assert!(TaskStatus::Running.can_transition_to(TaskStatus::Succeeded));
-        assert!(TaskStatus::Running.can_transition_to(TaskStatus::Failed));
-        assert!(TaskStatus::Failed.can_transition_to(TaskStatus::Pending), "the lead retries it");
-        assert!(TaskStatus::Failed.can_transition_to(TaskStatus::Succeeded), "the lead accepts it");
-        assert!(TaskStatus::Succeeded.can_transition_to(TaskStatus::Pending), "the lead sends it back for rework");
-        assert!(!TaskStatus::Succeeded.can_transition_to(TaskStatus::Running));
-        assert!(!TaskStatus::Succeeded.can_transition_to(TaskStatus::Failed));
-        assert!(!TaskStatus::Pending.can_transition_to(TaskStatus::Succeeded));
-        assert!(!TaskStatus::Blocked.terminal());
-        assert!(TaskStatus::Failed.terminal());
-        assert!(TaskStatus::Failed.failed_dependency());
+    fn subtask_states_only_move_where_the_scheduler_allows() {
+        assert!(SubtaskStatus::Pending.can_transition_to(SubtaskStatus::Running));
+        assert!(SubtaskStatus::Pending.can_transition_to(SubtaskStatus::Blocked));
+        assert!(SubtaskStatus::Blocked.can_transition_to(SubtaskStatus::Pending));
+        assert!(SubtaskStatus::Running.can_transition_to(SubtaskStatus::Succeeded));
+        assert!(SubtaskStatus::Running.can_transition_to(SubtaskStatus::Failed));
+        assert!(SubtaskStatus::Failed.can_transition_to(SubtaskStatus::Pending), "the lead retries it");
+        assert!(SubtaskStatus::Failed.can_transition_to(SubtaskStatus::Succeeded), "the lead accepts it");
+        assert!(
+            SubtaskStatus::Succeeded.can_transition_to(SubtaskStatus::Pending),
+            "the lead sends it back for rework"
+        );
+        assert!(!SubtaskStatus::Succeeded.can_transition_to(SubtaskStatus::Running));
+        assert!(!SubtaskStatus::Succeeded.can_transition_to(SubtaskStatus::Failed));
+        assert!(!SubtaskStatus::Pending.can_transition_to(SubtaskStatus::Succeeded));
+        assert!(!SubtaskStatus::Blocked.terminal());
+        assert!(SubtaskStatus::Failed.terminal());
+        assert!(SubtaskStatus::Failed.failed_dependency());
     }
 }

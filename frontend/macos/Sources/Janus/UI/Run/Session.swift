@@ -1,23 +1,23 @@
 import SwiftUI
 
-/// Who a session view is about: a task's attempts, or everything one member did in the run. Task
-/// ids and member ids are separate names (a task may be called `lead`), so the case is part of
+/// Who a session view is about: a subtask's attempts, or everything one member did in the run. Subtask
+/// ids and member ids are separate names (a subtask may be called `lead`), so the case is part of
 /// every key built from it: drafts, pasted images, folds and inbox entries.
 enum SessionTarget: Hashable {
-    case task(String), member(String)
-    /// Its key, as the server writes a conversation (`sessions::task_key`) and the end-to-end
-    /// driver's `page` command names it: `task:T1`, `member:lead`.
-    var label: String { switch self { case .task(let t): return "task:" + t; case .member(let a): return "member:" + a } }
+    case subtask(String), member(String)
+    /// Its key, as the server writes a conversation (`sessions::subtask_key`) and the end-to-end
+    /// driver's `page` command names it: `subtask:T1`, `member:lead`.
+    var label: String { switch self { case .subtask(let t): return "subtask:" + t; case .member(let a): return "member:" + a } }
     init?(label: String) {
         let p = label.split(separator: ":", maxSplits: 1).map(String.init)
         guard p.count == 2 else { return nil }
         switch p[0] {
-        case "task": self = .task(p[1])
+        case "subtask": self = .subtask(p[1])
         case "member": self = .member(p[1])
         default: return nil
         }
     }
-    var body: JSON { switch self { case .task(let t): return ["task": JSON(t), "member": ""]; case .member(let a): return ["task": "", "member": JSON(a)] } }
+    var body: JSON { switch self { case .subtask(let t): return ["subtask": JSON(t), "member": ""]; case .member(let a): return ["subtask": "", "member": JSON(a)] } }
 }
 
 /// One conversation as the server works it out (`backend/src/run_view/sessions.rs`): the events it
@@ -52,7 +52,7 @@ struct SessionInfo {
     /// Whether the controls show and can be switched now, as the server says (`ControlsState`).
     var controlsState: ControlsState
     var usage: Conversation.Usage?
-    /// A task's latest attempt's Git facts in one line.
+    /// A subtask's latest attempt's Git facts in one line.
     var git: String?
     /// What each section's opening event says about its session, by seq.
     var notes: [Int: Conversation.Note]
@@ -91,7 +91,7 @@ struct SessionInfo {
 }
 
 extension RunState {
-    /// The conversation of `target`: a task's attempts, or everything an agent did in the run (the
+    /// The conversation of `target`: a subtask's attempts, or everything an agent did in the run (the
     /// lead's is a chat's or a Loop's one session).
     func session(_ target: SessionTarget) -> SessionInfo {
         infos[target.label] ?? SessionInfo(.null, evs: [])
@@ -175,7 +175,7 @@ struct ChatCard: View {
             ChatScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, busy: info.busy, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
                 run.chatOpen[target, default: [:]][id] = open
             }
-                // Each conversation keeps its own place; another task's session opens at its newest.
+                // Each conversation keeps its own place; another subtask's session opens at its newest.
                 .id(target)
             PendingTray(pending: info.pending)
             Divider()

@@ -341,7 +341,7 @@ final class AppStore {
             byAgent = s["byAgent"]
         } catch { fail(error, context: L.text("读取设置失败")) }
         await AvatarImages.shared.sync(employees, api: api)
-        // How each employee's tasks went in recent runs; the list works without it.
+        // How each employee's subtasks went in recent runs; the list works without it.
         employeeStats = (try? await api.get("/api/stats/employees")) ?? .null
     }
 

@@ -1,48 +1,48 @@
-//! How the lead structures its team when it orchestrates: which files each task owns, and which
-//! task an independent verifier checks.
+//! How the lead structures its team when it orchestrates: which files each subtask owns, and which
+//! subtask an independent verifier checks.
 //!
 //! Collaborators all work in the same directory. Ownership is declared up front (`owns`), so two
-//! tasks that may run at the same time cannot be given the same files; the conflict detection in
-//! `record_edits` stays as the backstop for what was not declared. A verification task
-//! (`verifies`) is done by another member, starts after the task it checks, changes no files,
-//! and its failure cannot be waved through with `amend`: the lead retries the task it checks with
+//! subtasks that may run at the same time cannot be given the same files; the conflict detection in
+//! `record_edits` stays as the backstop for what was not declared. A verification subtask
+//! (`verifies`) is done by another member, starts after the subtask it checks, changes no files,
+//! and its failure cannot be waved through with `amend`: the lead retries the subtask it checks with
 //! the findings (`retry` with `from`), which has the verification check the new result again, or
-//! cancels obsolete downstream work on the record. None of this adds task states or
+//! cancels obsolete downstream work on the record. None of this adds subtask states or
 //! event types; it is the orchestration's own data, checked when it is submitted.
 // @project-doc docs/domains/20261031-goal_mode.md#team_structure
 
 use crate::lang::{Lang, tr};
-use crate::status::TaskStatus;
+use crate::status::SubtaskStatus;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-/// Attempts per delegated task before it fails and the lead decides what to do next.
+/// Attempts per delegated subtask before it fails and the lead decides what to do next.
 pub const MAX_ATTEMPTS: i64 = 2;
 
-/// A task on the board, as the lead orchestrated it (see `validate_orchestration`).
+/// A subtask on the board, as the lead orchestrated it (see `validate_orchestration`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TaskDef {
+pub struct SubtaskDef {
     pub id: String,
     pub title: String,
     #[serde(default)]
     pub desc: String,
-    /// Tasks that must succeed before this one starts.
+    /// Subtasks that must succeed before this one starts.
     #[serde(default)]
     pub deps: Vec<String>,
     #[serde(default)]
     pub accept: Vec<String>,
     #[serde(default)]
-    pub assignee: String,
+    pub member: String,
     #[serde(default = "default_max_attempts", rename = "maxAttempts")]
     pub max_attempts: i64,
-    /// Files and directories the task may change (see `teamwork`).
+    /// Files and directories the subtask may change (see `teamwork`).
     #[serde(default)]
     pub owns: Vec<String>,
-    /// The task this one independently verifies (see `teamwork`).
+    /// The subtask this one independently verifies (see `teamwork`).
     #[serde(default)]
     pub verifies: Option<String>,
-    /// An earlier task of the same assignee whose ACP session this task continues via `session/load`.
+    /// An earlier subtask of the same assignee whose ACP session this subtask continues via `session/load`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continues: Option<String>,
 }
@@ -51,9 +51,9 @@ fn default_max_attempts() -> i64 {
     MAX_ATTEMPTS
 }
 
-/// The `owns` of one submitted task: paths relative to the working directory, a directory covering
+/// The `owns` of one submitted subtask: paths relative to the working directory, a directory covering
 /// everything under it. Leading `./` and trailing `/` are dropped; `..` and absolute paths are
-/// reported, since a task may only change files inside the working directory.
+/// reported, since a subtask may only change files inside the working directory.
 pub fn read_owns(v: &Value, label: &str, errors: &mut Vec<String>, lang: Lang) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for raw in v.as_array().into_iter().flatten().filter_map(|x| x.as_str()) {
@@ -91,14 +91,14 @@ pub fn covers(owned: &str, path: &str) -> bool {
     path.strip_prefix(&owned).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// Check the team structure of the new tasks against each other and against the open tasks
-/// already on the board, after the basic checks of `validate_orchestration`. A verification task
-/// gets the task it checks added to its dependencies; a continuation task gets the task whose
+/// Check the team structure of the new subtasks against each other and against the open subtasks
+/// already on the board, after the basic checks of `validate_orchestration`. A verification subtask
+/// gets the subtask it checks added to its dependencies; a continuation subtask gets the subtask whose
 /// session it reuses added to its dependencies.
-pub fn check(new: &mut [TaskDef], board: &[(TaskDef, TaskStatus)], errors: &mut Vec<String>, lang: Lang) {
+pub fn check(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)], errors: &mut Vec<String>, lang: Lang) {
     let mut add_deps: Vec<(usize, String)> = vec![];
     {
-        let all: HashMap<&str, &TaskDef> =
+        let all: HashMap<&str, &SubtaskDef> =
             board.iter().map(|(d, _)| (d.id.as_str(), d)).chain(new.iter().map(|d| (d.id.as_str(), d))).collect();
         for (i, d) in new.iter().enumerate() {
             let id = &d.id;
@@ -114,8 +114,8 @@ pub fn check(new: &mut [TaskDef], board: &[(TaskDef, TaskStatus)], errors: &mut 
                         errors.push(tr!(lang, "{label}：不能验证自己", "{label}: a subtask cannot verify itself"))
                     }
                     Some(t) => {
-                        if t.assignee == d.assignee {
-                            let who = &d.assignee;
+                        if t.member == d.member {
+                            let who = &d.member;
                             errors.push(tr!(
                                 lang,
                                 "{label}：验证 {target} 的必须是另一个协作者，不能是它的执行者 {who}",
@@ -153,8 +153,8 @@ pub fn check(new: &mut [TaskDef], board: &[(TaskDef, TaskStatus)], errors: &mut 
                         errors.push(tr!(lang, "{label}：不能续接自己", "{label}: a subtask cannot continue itself"))
                     }
                     Some(t) => {
-                        if t.assignee != d.assignee {
-                            let (theirs, mine) = (&t.assignee, &d.assignee);
+                        if t.member != d.member {
+                            let (theirs, mine) = (&t.member, &d.member);
                             errors.push(tr!(
                                 lang,
                                 "{label}：continues 指向的 {prev} 由 {theirs} 执行，只有同一个协作者能续接原会话（当前是 {mine}）",
@@ -175,17 +175,18 @@ pub fn check(new: &mut [TaskDef], board: &[(TaskDef, TaskStatus)], errors: &mut 
         }
     }
 
-    let all: HashMap<&str, &TaskDef> =
+    let all: HashMap<&str, &SubtaskDef> =
         board.iter().map(|(d, _)| (d.id.as_str(), d)).chain(new.iter().map(|d| (d.id.as_str(), d))).collect();
-    // Tasks that may run at the same time: neither is upstream of the other. Finished tasks are
+    // Subtasks that may run at the same time: neither is upstream of the other. Finished subtasks are
     // no longer changing anything.
-    let open: Vec<&TaskDef> = board.iter().filter(|(_, s)| !s.terminal()).map(|(d, _)| d).chain(new.iter()).collect();
+    let open: Vec<&SubtaskDef> =
+        board.iter().filter(|(_, s)| !s.terminal()).map(|(d, _)| d).chain(new.iter()).collect();
     let deps: HashMap<&str, &[String]> = all.iter().map(|(id, d)| (*id, d.deps.as_slice())).collect();
     let upstream = |id: &str| upstream_of(id, &deps);
     let ups: HashMap<&str, HashSet<String>> = open.iter().map(|d| (d.id.as_str(), upstream(&d.id))).collect();
-    // No new task may be its own upstream, through the dependencies it names or the one a
-    // verifier or continuation gets on its target; only new tasks can close a loop, as the
-    // board's earlier tasks never depend on them. One check for both (TA-35).
+    // No new subtask may be its own upstream, through the dependencies it names or the one a
+    // verifier or continuation gets on its target; only new subtasks can close a loop, as the
+    // board's earlier subtasks never depend on them. One check for both (TA-35).
     for d in new.iter().filter(|d| upstream(&d.id).contains(&d.id)) {
         let id = &d.id;
         let refers = [d.verifies.as_deref(), d.continues.as_deref()].into_iter().flatten();
@@ -221,7 +222,7 @@ pub fn check(new: &mut [TaskDef], board: &[(TaskDef, TaskStatus)], errors: &mut 
     }
 }
 
-/// Every task upstream of `id`, following dependencies transitively.
+/// Every subtask upstream of `id`, following dependencies transitively.
 pub(crate) fn upstream_of(id: &str, deps: &HashMap<&str, &[String]>) -> HashSet<String> {
     let mut seen = HashSet::new();
     let mut todo = vec![id.to_string()];
@@ -235,10 +236,10 @@ pub(crate) fn upstream_of(id: &str, deps: &HashMap<&str, &[String]>) -> HashSet<
     seen
 }
 
-/// The open task, other than `me`, that owns `path` and may be running alongside `me`: neither
-/// is upstream of the other. A task upstream or downstream works before or after `me`, and a
-/// finished task's ownership has lapsed, so changing its files is not stepping on anyone.
-pub fn owner_of<'a>(path: &str, me: &str, board: &[(&'a TaskDef, TaskStatus)]) -> Option<&'a str> {
+/// The open subtask, other than `me`, that owns `path` and may be running alongside `me`: neither
+/// is upstream of the other. A subtask upstream or downstream works before or after `me`, and a
+/// finished subtask's ownership has lapsed, so changing its files is not stepping on anyone.
+pub fn owner_of<'a>(path: &str, me: &str, board: &[(&'a SubtaskDef, SubtaskStatus)]) -> Option<&'a str> {
     let deps: HashMap<&str, &[String]> = board.iter().map(|(d, _)| (d.id.as_str(), d.deps.as_slice())).collect();
     let mine = upstream_of(me, &deps);
     board
@@ -249,11 +250,11 @@ pub fn owner_of<'a>(path: &str, me: &str, board: &[(&'a TaskDef, TaskStatus)]) -
         .map(|(d, _)| d.id.as_str())
 }
 
-/// Targeted working-directory facts handed to an independent verifier about the task it checks: its scoped
+/// Targeted working-directory facts handed to an independent verifier about the subtask it checks: its scoped
 /// diff output, the files it actually edited, any trace discrepancies, weak-evidence reminders
 /// (`reasoning` / `unverified` / unspecified), and risks the executor reported.
 pub struct VerifiedContext<'a> {
-    pub def: &'a TaskDef,
+    pub def: &'a SubtaskDef,
     pub diff_path: Option<&'a str>,
     pub edited_files: &'a [String],
     pub trace_gaps: &'a [String],
@@ -263,9 +264,9 @@ pub struct VerifiedContext<'a> {
     pub files_since: &'a str,
 }
 
-/// What a collaborator's task prompt adds for the team structure: the files it owns, or, for a
-/// verification task, what it checks, the targeted evidence package, and how to report `verdict`.
-pub fn task_section(def: &TaskDef, verified: Option<&VerifiedContext<'_>>, lang: Lang) -> String {
+/// What a collaborator's subtask prompt adds for the team structure: the files it owns, or, for a
+/// verification subtask, what it checks, the targeted evidence package, and how to report `verdict`.
+pub fn subtask_section(def: &SubtaskDef, verified: Option<&VerifiedContext<'_>>, lang: Lang) -> String {
     let list =
         |items: &[String], indent: &str| items.iter().map(|i| format!("{indent}- {i}")).collect::<Vec<_>>().join("\n");
     let sep = lang.pick("、", ", ");
@@ -325,7 +326,7 @@ pub fn task_section(def: &TaskDef, verified: Option<&VerifiedContext<'_>>, lang:
     p
 }
 
-/// How the files now compare with those a task handed its result in on.
+/// How the files now compare with those a subtask handed its result in on.
 #[derive(Debug, PartialEq, Eq)]
 pub enum FilesSince {
     Same,
@@ -380,7 +381,7 @@ impl FilesSince {
     }
 
     /// The line on the board under a finished verification: whether it checked the files the
-    /// verified task handed in.
+    /// verified subtask handed in.
     pub fn for_lead(&self, target: &str, lang: Lang) -> String {
         match self {
             FilesSince::Same => {
@@ -402,10 +403,10 @@ impl FilesSince {
     }
 }
 
-/// Why `amend` is refused for a task, if it verifies another one: neither its verdict nor its
+/// Why `amend` is refused for a subtask, if it verifies another one: neither its verdict nor its
 /// conclusion is the lead's to rewrite. A failed verification is settled by fixing and verifying
 /// again (the tool's description says how), or by cancelling.
-pub fn amend_refused(def: &TaskDef, lang: Lang) -> Option<String> {
+pub fn amend_refused(def: &SubtaskDef, lang: Lang) -> Option<String> {
     let target = def.verifies.as_deref()?;
     let id = &def.id;
     Some(tr!(
@@ -420,14 +421,14 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn def(id: &str, assignee: &str, deps: &[&str], owns: &[&str], verifies: Option<&str>) -> TaskDef {
-        TaskDef {
+    fn def(id: &str, member: &str, deps: &[&str], owns: &[&str], verifies: Option<&str>) -> SubtaskDef {
+        SubtaskDef {
             id: id.into(),
             title: id.into(),
             desc: id.into(),
             deps: deps.iter().map(|x| x.to_string()).collect(),
             accept: vec![format!("{id} 做完")],
-            assignee: assignee.into(),
+            member: member.into(),
             max_attempts: 2,
             owns: owns.iter().map(|x| x.to_string()).collect(),
             verifies: verifies.map(str::to_owned),
@@ -435,7 +436,7 @@ mod tests {
         }
     }
 
-    fn errors(new: &mut [TaskDef], board: &[(TaskDef, TaskStatus)]) -> Vec<String> {
+    fn errors(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)]) -> Vec<String> {
         let mut e = vec![];
         check(new, board, &mut e, Lang::Zh);
         e
@@ -461,7 +462,7 @@ mod tests {
     }
 
     #[test]
-    fn tasks_that_may_overlap_in_time_cannot_share_files() {
+    fn subtasks_that_may_overlap_in_time_cannot_share_files() {
         // Parallel and overlapping: refused.
         let e = errors(&mut [def("T1", "m1", &[], &["src"], None), def("T2", "m2", &[], &["src/main.rs"], None)], &[]);
         assert!(e.len() == 1 && e[0].contains("T1 和 T2") && e[0].contains("deps"), "{e:?}");
@@ -470,7 +471,7 @@ mod tests {
             errors(&mut [def("T1", "m1", &[], &["src"], None), def("T2", "m2", &["T1"], &["src"], None)], &[])
                 .is_empty()
         );
-        let board = [(def("T0", "m1", &[], &["src"], None), TaskStatus::Running)];
+        let board = [(def("T0", "m1", &[], &["src"], None), SubtaskStatus::Running)];
         assert!(
             errors(&mut [def("T1", "m2", &["T0"], &[], None), def("T2", "m3", &["T1"], &["src/a.rs"], None)], &board)
                 .is_empty()
@@ -478,15 +479,15 @@ mod tests {
         assert!(
             errors(&mut [def("T1", "m1", &[], &["src"], None), def("T2", "m2", &[], &["docs"], None)], &[]).is_empty()
         );
-        // Against an open task on the board, but not a finished one.
+        // Against an open subtask on the board, but not a finished one.
         let e = errors(&mut [def("T2", "m2", &[], &["src/a.rs"], None)], &board);
         assert!(e.len() == 1 && e[0].contains("T0 和 T2"), "{e:?}");
-        let done = [(def("T0", "m1", &[], &["src"], None), TaskStatus::Succeeded)];
+        let done = [(def("T0", "m1", &[], &["src"], None), SubtaskStatus::Succeeded)];
         assert!(errors(&mut [def("T2", "m2", &[], &["src/a.rs"], None)], &done).is_empty());
-        // Two open tasks already on the board are not this orchestration's problem.
+        // Two open subtasks already on the board are not this orchestration's problem.
         let both = [
-            (def("A", "m1", &[], &["x"], None), TaskStatus::Running),
-            (def("B", "m2", &[], &["x"], None), TaskStatus::Pending),
+            (def("A", "m1", &[], &["x"], None), SubtaskStatus::Running),
+            (def("B", "m2", &[], &["x"], None), SubtaskStatus::Pending),
         ];
         assert!(errors(&mut [def("T3", "m3", &[], &["y"], None)], &both).is_empty());
     }
@@ -495,7 +496,7 @@ mod tests {
     fn a_verifier_is_someone_else_and_waits_for_the_work() {
         let mut new = [def("T1", "m1", &[], &["src"], None), def("V1", "m2", &[], &[], Some("T1"))];
         assert!(errors(&mut new, &[]).is_empty());
-        assert_eq!(new[1].deps, vec!["T1"], "the verifier starts after the task it checks");
+        assert_eq!(new[1].deps, vec!["T1"], "the verifier starts after the subtask it checks");
         // A verifier that does not overlap in time with the work may read the same files.
         let e = errors(
             &mut [
@@ -512,11 +513,11 @@ mod tests {
         assert!(e.iter().any(|x| x.contains("V3") && x.contains("不能验证自己")), "{e:?}");
         let e = errors(&mut [def("T1", "m1", &["V1"], &[], None), def("V1", "m2", &[], &[], Some("T1"))], &[]);
         assert!(e.iter().any(|x| x.contains("有环")), "{e:?}");
-        // A loop through the dependencies the tasks name is caught by the same check.
+        // A loop through the dependencies the subtasks name is caught by the same check.
         let e = errors(&mut [def("T1", "m1", &["T2"], &[], None), def("T2", "m2", &["T1"], &[], None)], &[]);
         assert!(e.iter().any(|x| x.contains("T1") && x.contains("依赖之间有环")), "{e:?}");
-        // It may verify a task from an earlier orchestration.
-        let board = [(def("T1", "m1", &[], &[], None), TaskStatus::Succeeded)];
+        // It may verify a subtask from an earlier orchestration.
+        let board = [(def("T1", "m1", &[], &[], None), SubtaskStatus::Succeeded)];
         assert!(errors(&mut [def("V1", "m2", &[], &[], Some("T1"))], &board).is_empty());
         assert!(
             amend_refused(&def("V1", "m2", &["T1"], &[], Some("T1")), Lang::Zh)
@@ -526,7 +527,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_belongs_to_an_open_task_that_may_run_alongside() {
+    fn a_file_belongs_to_an_open_subtask_that_may_run_alongside() {
         let (a, b, c, d) = (
             def("A", "m1", &[], &["src"], None),
             def("B", "m2", &[], &[], None),
@@ -534,24 +535,24 @@ mod tests {
             def("D", "m1", &[], &["lib.rs"], None),
         );
         let board = [
-            (&a, TaskStatus::Running),
-            (&b, TaskStatus::Running),
-            (&c, TaskStatus::Pending),
-            (&d, TaskStatus::Succeeded),
+            (&a, SubtaskStatus::Running),
+            (&b, SubtaskStatus::Running),
+            (&c, SubtaskStatus::Pending),
+            (&d, SubtaskStatus::Succeeded),
         ];
         assert_eq!(owner_of("src/main.rs", "B", &board), Some("A"));
         assert_eq!(owner_of("src", "B", &board), Some("A"), "a whole directory touches A's files");
         assert_eq!(owner_of("src/main.rs", "A", &board), None, "its own files");
         assert_eq!(owner_of("docs/x.md", "A", &board), None, "C runs after A: not alongside");
         assert_eq!(owner_of("docs/x.md", "B", &board), Some("C"), "pending but unordered with B");
-        assert_eq!(owner_of("lib.rs", "B", &board), None, "a finished task's ownership has lapsed");
+        assert_eq!(owner_of("lib.rs", "B", &board), None, "a finished subtask's ownership has lapsed");
         assert_eq!(owner_of("srcx/a.rs", "B", &board), None);
     }
 
     #[test]
-    fn prompts_name_the_owned_files_and_the_checked_task() {
+    fn prompts_name_the_owned_files_and_the_checked_subtask() {
         let work = def("T1", "m1", &[], &["src", "README.md"], None);
-        let p = task_section(&work, None, Lang::Zh);
+        let p = subtask_section(&work, None, Lang::Zh);
         assert!(p.contains("你负责的文件：src、README.md") && !p.contains("独立验证者"), "{p}");
         let edited = vec!["src/lib.rs".to_string()];
         let gaps = vec!["负责 README.md，但没有改动".to_string()];
@@ -566,7 +567,7 @@ mod tests {
             risks: &risks,
             files_since: "",
         };
-        let p = task_section(&def("V1", "m2", &["T1"], &[], Some("T1")), Some(&vc), Lang::Zh);
+        let p = subtask_section(&def("V1", "m2", &["T1"], &[], Some("T1")), Some(&vc), Lang::Zh);
         assert!(
             p.contains("独立验证：你验证子任务 T1「T1」")
                 && p.contains("- T1 做完")
@@ -578,8 +579,8 @@ mod tests {
                 && p.contains("verdict"),
             "{p}"
         );
-        assert!(task_section(&def("T2", "m1", &[], &[], None), None, Lang::Zh).is_empty());
-        let en = task_section(&def("V1", "m2", &["T1"], &[], Some("T1")), Some(&vc), Lang::En);
+        assert!(subtask_section(&def("T2", "m1", &[], &[], None), None, Lang::Zh).is_empty());
+        let en = subtask_section(&def("V1", "m2", &["T1"], &[], Some("T1")), Some(&vc), Lang::En);
         assert!(en.contains("Independent verification: you verify subtask T1") && en.contains("verdict"), "{en}");
     }
 

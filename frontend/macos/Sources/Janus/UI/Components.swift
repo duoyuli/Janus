@@ -287,7 +287,7 @@ struct SeqButton: View {
         if let seq {
             Button(String("#\(seq)")) {
                 run.replay = nil
-                run.auditCat = "all"; run.auditTask = ""; run.auditActor = ""
+                run.auditCat = "all"; run.auditSubtask = ""; run.auditActor = ""
                 run.highlight = seq
                 run.page = .audit
             }
@@ -347,7 +347,7 @@ struct Hoverable: ViewModifier {
 extension View {
     func hoverable(_ cornerRadius: CGFloat = 8) -> some View { modifier(Hoverable(cornerRadius: cornerRadius)) }
 
-    /// A short label inline with text (an event's number, a task's id, an evidence method, a file
+    /// A short label inline with text (an event's number, a subtask's id, an evidence method, a file
     /// name): on a ground of its tint, in that tint unless `text` says otherwise. The label keeps
     /// its own font; the shape and the strength of the tint are the same everywhere.
     func chip(_ tint: Color = .secondary, text: Color? = nil) -> some View {

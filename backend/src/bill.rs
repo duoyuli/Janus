@@ -109,7 +109,7 @@ mod tests {
     use crate::status::RunKind;
     use serde_json::json;
 
-    fn ev(seq: i64, ts: i64, kind: &str, actor: &str, to: Option<&str>, task: Option<&str>, data: Value) -> Event {
+    fn ev(seq: i64, ts: i64, kind: &str, actor: &str, to: Option<&str>, subtask: Option<&str>, data: Value) -> Event {
         Event {
             run_id: "r1".into(),
             seq,
@@ -117,8 +117,8 @@ mod tests {
             kind: kind.into(),
             actor: actor.into(),
             to: to.map(str::to_owned),
-            task: task.map(str::to_owned),
-            attempt: task.map(|_| 1),
+            subtask: subtask.map(str::to_owned),
+            attempt: subtask.map(|_| 1),
             text: String::new(),
             data: Some(data),
         }

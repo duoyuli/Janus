@@ -69,18 +69,18 @@ fn start() -> Log {
 #[test]
 fn the_inbox_takes_the_persons_items_from_a_live_run() {
     let mut log = start();
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "实现", "member": "m1", "deps": [], "accept": ["能付款"] },
     ]})));
-    log.add(ev("attempt.started").task("T1"));
-    log.add(ev("approval.requested").actor("m1").task("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
+    log.add(ev("attempt.started").subtask("T1"));
+    log.add(ev("approval.requested").actor("m1").subtask("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
     log.add(
         ev("question.escalated")
             .actor("lead")
             .data(json!({ "key": "q-lead-1", "question": "先上哪个地区？", "options": ["国内", "海外"] })),
     );
     // A collaborator's note is the lead's to read, not the person's.
-    log.add(ev("board.posted").actor("m1").task("T1").data(json!({ "kind": "note", "text": "缺少测试账号" })));
+    log.add(ev("board.posted").actor("m1").subtask("T1").data(json!({ "kind": "note", "text": "缺少测试账号" })));
     let e = entries(&log, RunStatus::Running);
     assert_eq!(e.len(), 2);
     let approval = e.iter().find(|x| x.kind.as_str() == "approval").unwrap();
@@ -178,11 +178,11 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
 #[test]
 fn plain_choices_can_be_answered_from_the_inbox() {
     let mut log = start();
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "清理旧构建", "member": "m1", "deps": [], "accept": ["干净"] },
     ]})));
-    log.add(ev("attempt.started").task("T1"));
-    log.add(ev("approval.requested").actor("m1").task("T1").data(
+    log.add(ev("attempt.started").subtask("T1"));
+    log.add(ev("approval.requested").actor("m1").subtask("T1").data(
         json!({ "key": "a-1", "command": "rm -rf build", "options": [
             { "optionId": "o1", "name": "Allow once", "kind": "allow_once" },
             { "optionId": "o2", "name": "Always allow", "kind": "allow_always" },
@@ -195,7 +195,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
     log.add(
         ev("input.requested")
             .actor("m1")
-            .task("T1")
+            .subtask("T1")
             .data(json!({ "key": "i-1", "message": "账号", "schema": { "type": "object" } })),
     );
     let e = entries(&log, RunStatus::Running);
@@ -209,7 +209,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
     assert!(
         a[0].body["type"] == "approve"
             && a[0].body["key"] == "a-1"
-            && a[0].body["task"] == "T1"
+            && a[0].body["subtask"] == "T1"
             && a[0].body["member"] == "m1"
     );
     assert!(a[2].body["allow"] == false && a[2].body["label"] == "Reject", "the agent's own words go back");
@@ -225,7 +225,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
     assert!(
         decision.actions[0].body["type"] == "answer"
             && decision.actions[0].body["key"] == "q-lead-1"
-            && decision.actions[0].body["task"] == ""
+            && decision.actions[0].body["subtask"] == ""
     );
     let form = e.iter().find(|x| x.key.ends_with("input")).unwrap();
     assert!(form.actions.is_empty(), "a form opens the run");
@@ -275,11 +275,11 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     db.insert_run("r2", RunKind::Goal, "修复", "/tmp/x", &snapshot(), 2_000_000).unwrap();
     db.set_run_status("r2", RunStatus::Interrupted).unwrap();
     let mut log = start();
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "实现", "member": "m1", "deps": [], "accept": ["能付款"] },
     ]})));
-    log.add(ev("attempt.started").task("T1"));
-    log.add(ev("approval.requested").actor("m1").task("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
+    log.add(ev("attempt.started").subtask("T1"));
+    log.add(ev("approval.requested").actor("m1").subtask("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
     log.add(
         ev("question.escalated")
             .actor("lead")
@@ -348,11 +348,11 @@ fn the_inbox_says_what_to_notify_of() {
     db.insert_run("c1", RunKind::Chat, "看看日志", "/tmp/y", &chat, 2_000_000).unwrap();
     db.set_run_status("c1", RunStatus::Running).unwrap();
     let mut log = start();
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "实现", "member": "m1", "deps": [], "accept": ["能付款"] },
     ]})));
-    log.add(ev("attempt.started").task("T1"));
-    log.add(ev("approval.requested").actor("m1").task("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
+    log.add(ev("attempt.started").subtask("T1"));
+    log.add(ev("approval.requested").actor("m1").subtask("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
     for e in &log.events {
         db.insert_event(e).unwrap();
     }
