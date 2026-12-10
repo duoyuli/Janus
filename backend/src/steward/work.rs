@@ -83,11 +83,6 @@ impl Job {
             Job::Merge => matches!(p, Read | Merge),
         }
     }
-
-    /// Whether it is the conversation's agent's.
-    pub fn front(self) -> bool {
-        matches!(self, Job::Reply | Job::Brief)
-    }
 }
 
 /// What each lane is at: the conversation's agent, and the background.
@@ -591,7 +586,8 @@ impl App {
         Ok((!store.log_between(since, night).is_empty()).then_some(since))
     }
 
-    /// Revisit the wiki as it is, what changed since `since` first: wake the agent to merge what
+    /// Revisit the wiki as it is, what changed since `since` first: fold back the copies named with
+    /// their kind (`fold_kind_copies`), then wake the agent to merge what
     /// says the same, update or retract what went stale, link what is related and keep the open
     /// follow-ups true, with Janus's checks. Logged, and appended to `log.md` even when nothing
     /// needed changing.
@@ -599,11 +595,12 @@ impl App {
         let l = self.language();
         let c = self.clock();
         let started = now_ms();
-        let prompt =
-            prompts::revisit(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
         let heading = tr!(l, "{} 回看", "{} revisit", c.format(started, "%Y-%m-%d %H:%M"));
         let one = self.steward.busy.lock().await;
         let mut wake = Wake::new(Job::Revisit, None, None);
+        self.fold_kind_copies(&mut wake, l);
+        let prompt =
+            prompts::revisit(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
         let woke = self.wake_held(&one, &mut wake, prompt).await;
         let lines =
             self.append_wiki_lines(&wake, &heading, &woke, Some(tr!(l, "没有要改的", "Nothing needed changing")))?;

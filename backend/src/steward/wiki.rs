@@ -42,19 +42,6 @@ const CHANGES_MAX: usize = 12;
 /// How many pages of a kind the list shows before 「还有 N 个」.
 const FOLD: usize = 5;
 
-/// What a kind is called on the page.
-pub fn kind_label(k: PageKind, l: Lang) -> String {
-    match k {
-        PageKind::Me => tr!(l, "我", "Me"),
-        PageKind::Project => tr!(l, "项目", "Projects"),
-        PageKind::Person => tr!(l, "人", "People"),
-        PageKind::Org => tr!(l, "组织", "Organizations"),
-        PageKind::Topic => tr!(l, "主题", "Topics"),
-        PageKind::Journal => tr!(l, "日记", "Journal"),
-        PageKind::Other => tr!(l, "其他", "Other"),
-    }
-}
-
 /// The name of the person's own page, when the steward makes it.
 pub fn me_name(l: Lang) -> String {
     tr!(l, "我", "Me")
@@ -70,10 +57,11 @@ fn model_name<'a>(p: &'a Page, pages: &[Page]) -> &'a str {
     }
 }
 
-/// A page as the model reads it in a list: its name, kind, other names, the start of its
-/// summary, how many items.
+/// A page as the model reads it in a list: its name, other names, the start of its summary, how
+/// many items. The kind is the list's heading, or a field of its own in a search: written after
+/// the name, the model took it for part of the name.
 fn page_line(p: &Page, pages: &[Page], l: Lang) -> String {
-    let mut line = format!("- {}（{}）", model_name(p, pages), kind_label(p.kind, l));
+    let mut line = format!("- {}", model_name(p, pages));
     if !p.parsed.aliases.is_empty() {
         line.push_str(&tr!(l, " · 也叫 {}", " · also {}", p.parsed.aliases.join("、")));
     }
@@ -140,7 +128,12 @@ impl App {
             );
         }
         pages.sort_by_key(|p| PageKind::ALL.iter().position(|k| *k == p.kind));
-        pages.iter().map(|p| page_line(p, &pages, l)).collect::<Vec<_>>().join("\n")
+        let mut out: Vec<String> = vec![];
+        for group in pages.chunk_by(|a, b| a.kind == b.kind) {
+            out.push(tr!(l, "{}：", "{}:", group[0].kind.label(l)));
+            out.extend(group.iter().map(|p| page_line(p, &pages, l)));
+        }
+        out.join("\n")
     }
 
     /// `read_page`: a page as its file has it, the sections it may have, and which items are the
@@ -166,7 +159,7 @@ impl App {
                 l,
                 "\n\n这一页是{}，小节只有：{}",
                 "\n\nThis page is of {}; its sections are only: {}",
-                kind_label(p.kind, l),
+                p.kind.label(l),
                 p.kind.section_names(l)
             ));
         }
@@ -198,7 +191,8 @@ impl App {
             let head = format!("{name} {} {}", p.parsed.aliases.join(" "), p.parsed.summary_text);
             let n = score(&head);
             if n > 0 {
-                found.push((n + 1, page_line(p, &pages, l)));
+                let kind = tr!(l, " · 种类：{}", " · kind: {}", p.kind.label(l));
+                found.push((n + 1, format!("{}{kind}", page_line(p, &pages, l))));
             }
             for it in &p.parsed.items {
                 let n = score(&format!("{name} {}", it.text));
@@ -212,6 +206,29 @@ impl App {
             return tr!(l, "Wiki 里没有找到。", "Nothing in the wiki.");
         }
         found.into_iter().take(FOUND_MAX).map(|(_, s)| s).collect::<Vec<_>>().join("\n")
+    }
+
+    /// Fold each page named after another with its kind after the name (`张三（人）` beside
+    /// `张三`, a copy an earlier page list led the steward to make) into that page, before the
+    /// nightly revisit looks: its items moved there with their sources, links to it made links to
+    /// that one, the copy gone, as `edit_page` does it. A copy holding what the person wrote, or one
+    /// of another kind, is left to the revisit's checks.
+    pub(super) fn fold_kind_copies(&self, wake: &mut super::work::Wake, l: Lang) {
+        let store = self.wiki();
+        let pages = self.readable_pages();
+        for p in &pages {
+            let Some(base) = page::without_kind(title(&p.name)) else { continue };
+            let Some(target) = store.resolve(base).filter(|t| *t != p.name) else { continue };
+            if !pages.iter().any(|o| o.name == target && o.kind == p.kind) {
+                continue;
+            }
+            let moves: Vec<Value> =
+                p.parsed.items.iter().map(|it| json!({ "id": it.id, "section": it.section, "to": target })).collect();
+            let args = json!({ "page": p.name, "move": moves, "into": title(&target) });
+            if let Err(e) = self.edit_page(&args, wake, l) {
+                crate::config::log(format!("管家没能把「{}」并进「{target}」：{e:#}", p.name));
+            }
+        }
     }
 
     /// What a look over what came in is told to check in the wiki: pages no other page links to,
@@ -264,13 +281,14 @@ impl App {
                 astray.join("；")
             ));
         }
-        // Two pages answering to one name: one of them is likely the other again.
+        // Two pages answering to one name, a kind written after it aside (`张三（人）`): one of
+        // them is likely the other again.
         let mut twins: Vec<String> = vec![];
         for (i, a) in pages.iter().enumerate() {
             let names = |p: &Page| -> Vec<String> {
                 std::iter::once(title(&p.name))
                     .chain(p.parsed.aliases.iter().map(String::as_str))
-                    .map(page::same_key)
+                    .map(|n| page::same_key(page::without_kind(n).unwrap_or(n)))
                     .collect()
             };
             let mine = names(a);
@@ -658,7 +676,7 @@ impl App {
             let (top, rest) = rows.split_at(rows.len().min(FOLD));
             groups.push(json!({
                 "kind": kind,
-                "label": kind_label(*kind, l),
+                "label": kind.label(l),
                 "count": rows.len(),
                 "top": top,
                 "rest": rest,
@@ -682,7 +700,7 @@ impl App {
         });
         let kinds: Vec<Value> = [PageKind::Project, PageKind::Person, PageKind::Org, PageKind::Topic, PageKind::Other]
             .iter()
-            .map(|&k| json!({ "kind": k, "label": kind_label(k, l) }))
+            .map(|&k| json!({ "kind": k, "label": k.label(l) }))
             .collect();
         let view = json!({
             "path": store.dir.to_string_lossy(),
@@ -826,7 +844,7 @@ impl App {
             "name": p.name,
             "title": t,
             "kind": p.kind,
-            "kindLabel": kind_label(p.kind, l),
+            "kindLabel": p.kind.label(l),
             "meta": meta,
             "aliases": p.parsed.aliases,
             "private": p.parsed.private,

@@ -15,8 +15,10 @@
 //!   beginning with its date, at most `TIMELINE_MAX` of its own, the oldest merged into one when
 //!   full; the person's items do not count against it;
 //! - a link (`[[页名]]`) names a page there is, and one it may read;
-//! - the nightly revisit makes no page; it may move its items to another page and fold a page wholly
-//!   its own into another (its names become the other's), so two pages of one thing become one.
+//! - the nightly revisit makes no page; it, or the steward when the person asks, may move its items
+//!   to another page and fold a page wholly its own into another (its names become the other's),
+//!   so two pages of one thing become one;
+//! - a name carries no kind (`张三（人）`): one that does finds the page without it, and makes none.
 //!
 //! Each call is one commit, logged, and undone by putting the page back.
 // @project-doc docs/domains/20261206-steward_wiki.md#wiki
@@ -70,13 +72,20 @@ fn need_refs(author: Author) -> bool {
     author == Author::Steward
 }
 
+/// Whether an `edit_page` call moves items to another page or folds the page into one.
+fn regroups(args: &Value) -> bool {
+    let to = |m: &Value| m["to"].as_str().is_some_and(|t| !t.trim().is_empty());
+    args["into"].as_str().is_some_and(|t| !t.trim().is_empty()) || args["move"].as_array().into_iter().flatten().any(to)
+}
+
 /// Who an `edit_page` call in a wake doing `job` writes as: answering the person, what they told
-/// it, unless it cites items (then it is what the steward found, and the steward's).
+/// it, unless it cites items (then it is what the steward found, and the steward's) or moves its
+/// lines between pages (they stay the steward's, the move being the person's wish).
 fn author_of(job: Job, args: &Value) -> Author {
     let cites = ["add", "update"].iter().any(|k| {
         args[*k].as_array().into_iter().flatten().any(|v| v["refs"].as_array().is_some_and(|r| !r.is_empty()))
     });
-    if job == Job::Reply && !cites { Author::Relayed } else { Author::Steward }
+    if job == Job::Reply && !cites && !regroups(args) { Author::Relayed } else { Author::Steward }
 }
 
 /// Whether a line `owner` wrote is not for `author` to change: the person's is never the
@@ -152,6 +161,8 @@ struct Other {
     moved: usize,
     /// The page folded into it, by title.
     folded: Option<String>,
+    /// Links to a page folded into another made links to that one.
+    relinked: bool,
 }
 
 impl Other {
@@ -162,6 +173,9 @@ impl Other {
         }
         if let Some(t) = &self.folded {
             parts.push(tr!(l, "并入了「{t}」", "took in {t}"));
+        }
+        if self.relinked {
+            parts.push(tr!(l, "改了链接", "relinked"));
         }
         parts.join(tr!(l, "，", ", ").as_str())
     }
@@ -268,8 +282,46 @@ impl App {
             next: store.next_id(name, &parsed),
             moved: 0,
             folded: None,
+            relinked: false,
         });
         Ok(others.last_mut().expect("just pushed"))
+    }
+
+    /// Make the links to page `from` (its path and title) on the pages that have them links to
+    /// `to`, as other pages this call changes; a line not `author`'s to change keeps its link.
+    /// Whether none was kept.
+    fn relink(
+        &self,
+        store: &Store,
+        pages: &[Page],
+        others: &mut Vec<Other>,
+        from: (&str, &str),
+        to: &str,
+        author: Author,
+    ) -> Result<bool> {
+        let key = page::same_key(from.1);
+        let links_to = |text: &str| page::links(text).iter().any(|n| page::same_key(n) == key);
+        let mut all = true;
+        for p in pages.iter().filter(|p| p.name != from.0 && links_to(&p.text)) {
+            if p.parsed.private {
+                all = false;
+                continue;
+            }
+            let o = self.other_page(store, pages, others, &p.name)?;
+            // Who wrote each line as committed; a line this call wrote is the author's.
+            let committed = store.read(&p.name)?.map(|c| c.text).unwrap_or_default();
+            let blame = store.blame(&p.name);
+            let theirs_at = |k: usize| theirs(blame.get(k).copied().flatten(), author);
+            for line in o.lines.0.iter_mut().filter(|l| links_to(l)) {
+                if committed.lines().position(|c| c == line.as_str()).is_some_and(theirs_at) {
+                    all = false;
+                    continue;
+                }
+                *line = page::relink(line, from.1, to);
+                o.relinked = true;
+            }
+        }
+        Ok(all)
     }
 
     /// The `edit_page` tool for `wake`: the change checked whole, then written as one commit;
@@ -278,6 +330,13 @@ impl App {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let job = wake.job;
         let author = author_of(job, args);
+        // Answering, a call that moves or folds writes as the steward, the lines staying its own:
+        // what the person tells it goes in a call of its own, as theirs.
+        let writes =
+            ["add", "update", "retract", "merge"].iter().any(|k| args[*k].as_array().is_some_and(|a| !a.is_empty()));
+        if job == Job::Reply && regroups(args) && (writes || !s("summary").is_empty()) {
+            bail!("挪到别的页、并页单独调用一次，不和新增、改写、撤回、合并写在一起");
+        }
         let asked = s("page");
         let _wiki = self.steward.wiki.lock().unwrap();
         let store = self.wiki();
@@ -324,6 +383,10 @@ impl App {
                     .filter_map(|v| v.as_str().map(|a| a.trim().to_string()))
                     .filter(|a| !a.is_empty())
                     .collect();
+                // The kind is the folder's, not the name's: the person may name a page so, not the steward.
+                if let Some(base) = std::iter::once(&title).chain(&aliases).find_map(|n| page::without_kind(n)) {
+                    bail!("名字里不写种类（kind 决定种类，页放在那一类的文件夹里）：写「{base}」");
+                }
                 check_new_page(&pages, &title, kind, &aliases)?;
                 (store.place(kind, &title), kind, Lines::of(&page::new_page(&title, &aliases, "")))
             }
@@ -343,7 +406,10 @@ impl App {
         known.insert(page::same_key(&title));
         let linked = |text: &str| -> Result<()> {
             match page::links(text).into_iter().find(|t| !known.contains(&page::same_key(t))) {
-                Some(t) => bail!("[[{t}]] 这一页不存在：先建那一页再链接，或者不加链接"),
+                Some(t) => match page::without_kind(&t).filter(|b| known.contains(&page::same_key(b))) {
+                    Some(base) => bail!("[[{t}]]：链接只写页名 [[{base}]]，不带种类"),
+                    None => bail!("[[{t}]] 这一页不存在：先建那一页再链接，或者不加链接"),
+                },
                 None => Ok(()),
             }
         };
@@ -497,8 +563,8 @@ impl App {
                 done.moved += 1;
                 continue;
             };
-            if job.front() {
-                bail!("回答时不把条目挪到别的页：归纳和回看时再做");
+            if job == Job::Brief {
+                bail!("写简报时不把条目挪到别的页");
             }
             let o = self.other_page(&store, &pages, &mut others, &target)?;
             if o.kind != PageKind::Other && o.kind.rank(section).is_none() {
@@ -576,8 +642,8 @@ impl App {
         let into = s("into");
         let mut folded = false;
         if !into.is_empty() {
-            if job != Job::Revisit {
-                bail!("把一页并进另一页只在回看时做");
+            if !matches!(job, Job::Revisit | Job::Reply) {
+                bail!("把一页并进另一页只在回看或用户要你并的时候做");
             }
             if existing.is_none() || (0..blame.len()).any(&protected) {
                 bail!("「{title}」有用户写的内容，不能并掉：留着它，或者在 why 里说明，交给用户");
@@ -587,9 +653,15 @@ impl App {
             }
             let target =
                 store.resolve(&into).filter(|n| *n != name).with_context(|| format!("没有「{into}」这一页"))?;
+            // A copy named with its kind after the other's name (`张三（人）`) leaves the other no
+            // such name: links to it become links to the other, where the steward may change them.
+            let to = super::store::title(&target).to_string();
+            let copy = page::without_kind(&title).is_some_and(|b| page::same_key(b) == page::same_key(&to));
+            let mut names = parsed.aliases.clone();
+            if !copy || !self.relink(&store, &pages, &mut others, (&name, &title), &to, author)? {
+                names.insert(0, title.clone());
+            }
             let o = self.other_page(&store, &pages, &mut others, &target)?;
-            let mut names = vec![title.clone()];
-            names.extend(parsed.aliases.iter().cloned());
             o.lines.add_aliases(&names);
             o.folded = Some(title.clone());
             folded = true;

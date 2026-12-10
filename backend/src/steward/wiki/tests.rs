@@ -654,7 +654,12 @@ async fn the_steward_keeps_the_wiki_s_shape() {
     let p = app.wiki().read("人/张三").unwrap().unwrap();
     let timeline: Vec<&str> =
         p.parsed.items.iter().filter(|it| it.section == "往来").map(|it| it.text.as_str()).collect();
-    assert_eq!((timeline.len(), timeline[0], timeline[1]), (20, "2026-11-01 来往", "2026-11-02 来往"), "{timeline:?}");
+    // Newest first by date, whatever order they came in.
+    assert_eq!(
+        (timeline.len(), timeline[0], timeline[1]),
+        (20, "2026-12-04 在三楼过了评审", "2026-11-19 来往"),
+        "{timeline:?}"
+    );
     let (text, error) = tool(
         &app,
         &mut w,
@@ -910,4 +915,136 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     app.delete_wiki_page("人/老张").unwrap();
     app.delete_wiki_page("人/张三").unwrap();
     assert!(app.db.open_suggestions().unwrap().is_empty(), "void with the page");
+}
+
+/// A kind written after a name (`张三（人）`) is no part of it: the page list gives the kind as a
+/// heading, a name with one finds the page without, and links to such a name are made links to
+/// the page.
+#[test]
+fn a_kind_is_no_part_of_a_name() {
+    assert_eq!(page::without_kind("张三（人）"), Some("张三"));
+    assert_eq!(page::without_kind("Global Infra (Organizations)"), Some("Global Infra"));
+    assert_eq!(page::without_kind("张三（人）（人）"), Some("张三（人）"));
+    for name in ["张三", "（人）", "Janus（开源）", "方案(v2)"] {
+        assert_eq!(page::without_kind(name), None, "{name}");
+    }
+    assert_eq!(
+        page::relink("- 和 [[张三（人）]]、[[张三（人）#^i2|他]] 和 [[李四]] 聊 ^i3", "张三（人）", "张三"),
+        "- 和 [[张三]]、[[张三#^i2|他]] 和 [[李四]] 聊 ^i3"
+    );
+    // The dated section runs newest first, whatever order items come in.
+    let mut lines = Lines::of("# 张三\n\n## 往来\n- 2026-12-09 见面 ^i1\n- 2026-11 至 2026-12 合作 ^i2\n");
+    lines.add_item(PageKind::Person, "往来", "- 2026-12-05 评审 ^i3".into());
+    lines.add_item(PageKind::Person, "往来", "- 2026-12-10 发布 ^i4".into());
+    lines.add_item(PageKind::Person, "往来", "- 2026-10-01 初识 ^i5".into());
+    let order: Vec<String> = page::parse(&lines.text()).items.iter().map(|it| it.id.clone()).collect();
+    assert_eq!(order, ["i4", "i1", "i3", "i2", "i5"]);
+}
+
+/// Write `files` (path, text) into the wiki as one commit of `author`'s.
+fn commit_pages(app: &App, author: Author, files: &[(&str, &str)]) {
+    let store = app.wiki();
+    store.ensure(Lang::Zh).unwrap();
+    for (name, text) in files {
+        store.write(name, text).unwrap();
+    }
+    let paths: Vec<String> = files.iter().map(|(n, _)| format!("{n}.md")).collect();
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    store.commit(&paths, author, "setup").unwrap();
+}
+
+/// Copies named with their kind, made by an earlier page list: the list no longer writes the kind
+/// after a name, the steward's edits of such a name go to the page and make none; the nightly
+/// revisit folds the copies there is back, items by date with their sources and links made links
+/// to the page; a copy holding what the person wrote stays.
+#[tokio::test]
+async fn copies_named_with_their_kind_fold_back() {
+    let (app, _d) = with_items("wiki-kind-copies", &[("a.md", "和张三过了评审。")]).await;
+    commit_pages(
+        &app,
+        Author::Steward,
+        &[
+            ("人/张三", "# 张三\n\n产品负责人。\n\n## 往来\n- 2026-12-09 见面 ^i1\n- 2026-12-01 初识 ^i2\n"),
+            (
+                "人/张三（人）",
+                "# 张三（人）\n\n## 往来\n- 2026-12-05 过了评审 [^ea] ^i1\n\n[^ea]: 「和张三过了评审」——文件夹 · 2026-12-05\n",
+            ),
+            ("日记/2026-12-05", "# 2026-12-05\n\n## 发生了什么\n- 和 [[张三（人）]] 过了评审 ^i1\n"),
+            ("人/李四", "# 李四\n\n同事。\n"),
+        ],
+    );
+    commit_pages(&app, Author::Person, &[("人/李四（人）", "# 李四（人）\n\n## 往来\n- 2026-12-06 吃饭 ^i1\n")]);
+
+    let list = app.wiki_pages_text(Lang::Zh);
+    assert!(list.contains("人：\n"), "the kind is a heading: {list}");
+    assert!(list.lines().any(|l| l.starts_with("- 张三 ·")), "{list}");
+
+    let item = item_id(&app, "张三");
+    let mut w = Wake::new(Job::Organize, None, None);
+    tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
+    let r = json!([{ "item": item, "quote": "过了评审" }]);
+    let (out, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "王五（人）", "kind": "person", "add": [{ "section": "往来", "text": "2026-12-05 评审", "refs": r }] }),
+    )
+    .await;
+    assert!(error && out.contains("写「王五」"), "a new name carries no kind: {out}");
+    let (out, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "李四（人）（人）", "add": [{ "section": "关心什么", "text": "评审", "refs": r }] }),
+    )
+    .await;
+    assert!(!error, "{out}");
+    let store = app.wiki();
+    assert!(store.read("人/李四（人）（人）").unwrap().is_none(), "no page made");
+    assert!(store.read("人/李四（人）").unwrap().unwrap().text.contains("评审"), "the page it means changed");
+
+    let mut w = Wake::new(Job::Revisit, None, None);
+    app.fold_kind_copies(&mut w, Lang::Zh);
+    assert!(store.read("人/张三（人）").unwrap().is_none(), "folded back");
+    let p = store.read("人/张三").unwrap().unwrap();
+    let order: Vec<&str> = p.parsed.items.iter().map(|it| it.text.as_str()).collect();
+    assert_eq!(order, ["2026-12-09 见面", "2026-12-05 过了评审", "2026-12-01 初识"]);
+    assert!(p.parsed.note(&p.parsed.items[1].refs[0]).is_some(), "with its source");
+    assert!(p.parsed.aliases.is_empty(), "the copy's name is no name of the page");
+    let journal = store.read("日记/2026-12-05").unwrap().unwrap().text;
+    assert!(journal.contains("和 [[张三]] 过了评审"), "{journal}");
+    assert_eq!(w.wiki_lines, ["「张三（人）」：并进了「张三」"], "for the revisit's log");
+    assert!(store.read("人/李四（人）").unwrap().is_some(), "what the person wrote stays");
+    let lint = app.wiki_lint(Lang::Zh);
+    assert!(lint.contains("「李四」和「李四（人）」"), "left to the revisit's checks: {lint}");
+}
+
+/// Asked in the conversation, the steward moves its items to another page and folds the page in,
+/// in a call of its own, as its own lines; looking over what came in, it folds no page.
+#[tokio::test]
+async fn asked_the_steward_folds_a_page_in_the_conversation() {
+    let (app, _d) = with_items("wiki-fold-asked", &[("a.md", "和张三过了评审。")]).await;
+    commit_pages(
+        &app,
+        Author::Steward,
+        &[("人/张三", "# 张三\n\n产品负责人。\n"), ("人/老张", "# 老张\n\n## 往来\n- 2026-12-05 过了评审 ^i1\n")],
+    );
+    let mut w = Wake::new(Job::Reply, None, None);
+    let fold = json!({ "page": "老张", "move": [{ "id": "i1", "section": "往来", "to": "张三" }], "into": "张三" });
+    let (out, error) = tool(&app, &mut w, Job::Organize, "edit_page", fold.clone()).await;
+    assert!(error && out.contains("回看"), "{out}");
+    let mut mixed = fold.clone();
+    mixed["summary"] = json!("同一个人");
+    let (out, error) = tool(&app, &mut w, Job::Reply, "edit_page", mixed).await;
+    assert!(error && out.contains("单独调用"), "{out}");
+    let (out, error) = tool(&app, &mut w, Job::Reply, "edit_page", fold).await;
+    assert!(!error, "{out}");
+    let store = app.wiki();
+    assert!(store.read("人/老张").unwrap().is_none());
+    let p = store.read("人/张三").unwrap().unwrap();
+    assert_eq!(p.parsed.aliases, ["老张"]);
+    let line = p.parsed.items[0].line;
+    assert_eq!(store.blame("人/张三")[line], Some(Author::Steward), "still the steward's");
 }

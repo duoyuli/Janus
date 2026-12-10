@@ -65,6 +65,20 @@ const TIMELINE: (&str, &str) = ("往来", "Timeline");
 pub const TIMELINE_MAX: usize = 20;
 
 impl PageKind {
+    /// What it is called on the page and to the model, in `l`.
+    pub fn label(self, l: Lang) -> &'static str {
+        let (zh, en) = match self {
+            PageKind::Me => ("我", "Me"),
+            PageKind::Project => ("项目", "Projects"),
+            PageKind::Person => ("人", "People"),
+            PageKind::Org => ("组织", "Organizations"),
+            PageKind::Topic => ("主题", "Topics"),
+            PageKind::Journal => ("日记", "Journal"),
+            PageKind::Other => ("其他", "Other"),
+        };
+        l.pick(zh, en)
+    }
+
     /// The folder its pages are in, in Chinese and English; none for the person's own page (at
     /// the top) and the person's other pages.
     pub fn folders(self) -> Option<[&'static str; 2]> {
@@ -117,6 +131,22 @@ pub fn kind_of(name: &str) -> PageKind {
         None if ME_NAMES.contains(&name) => PageKind::Me,
         None => PageKind::Other,
     }
+}
+
+/// `name` without a kind written after it in brackets (`张三（人）`, `Janus (Projects)`), when it
+/// has one: a page's kind is its folder and part of no name. Page lists once wrote the kind that
+/// way, and the steward took it for part of the name.
+pub fn without_kind(name: &str) -> Option<&str> {
+    let n = name.trim();
+    let inner = n.strip_suffix('）').or_else(|| n.strip_suffix(')'))?;
+    let open = inner.rfind(['（', '('])?;
+    let word = inner[open..].trim_start_matches(['（', '(']).trim();
+    let base = inner[..open].trim();
+    let kind = PageKind::ALL
+        .iter()
+        .flat_map(|k| [k.label(Lang::Zh), k.label(Lang::En)])
+        .any(|label| label.eq_ignore_ascii_case(word));
+    (kind && !base.is_empty()).then_some(base)
 }
 
 /// The person's own page, in Chinese and English.
@@ -366,13 +396,26 @@ impl Lines {
         }
     }
 
-    /// Add an item under `section` of a page of `kind`: after its last line, or first in the
-    /// dated section. A new section goes where the kind's order puts it, else before the
+    /// Add an item under `section` of a page of `kind`: after its last line, or in the dated
+    /// section by its date, newest first. A new section goes where the kind's order puts it, else before the
     /// footnotes.
     pub fn add_item(&mut self, kind: PageKind, section: &str, line: String) {
         let p = parse(&self.text());
         match p.sections.iter().position(|(h, _)| h == section) {
-            Some(k) if kind.timeline(section) => self.0.insert(p.sections[k].1 + 1, line),
+            // The dated section runs newest first: before the first item of its date or older.
+            Some(k) if kind.timeline(section) => {
+                let date = |l: &str| l.trim_start_matches("- ").chars().take(10).collect::<String>();
+                let end = p.sections.get(k + 1).map(|(_, n)| *n).unwrap_or_else(|| self.notes_at());
+                let mine = date(&line);
+                let at = p
+                    .items
+                    .iter()
+                    .filter(|it| it.section == section && it.line > p.sections[k].1 && it.line < end)
+                    .find(|it| !dated(&mine) || date(&self.0[it.line]) <= mine)
+                    .map(|it| it.line);
+                let last = p.items.iter().filter(|it| it.section == section).map(|it| it.line + 1).max();
+                self.0.insert(at.or(last).unwrap_or(p.sections[k].1 + 1), line);
+            }
             Some(k) => {
                 let end = p.sections.get(k + 1).map(|(_, n)| *n).unwrap_or_else(|| self.notes_at());
                 let mut at = end;
@@ -560,6 +603,28 @@ pub fn parts(text: &str) -> Vec<(String, Option<String>)> {
 pub fn dated(text: &str) -> bool {
     let head: Vec<char> = text.chars().take(7).collect();
     head.len() == 7 && head.iter().enumerate().all(|(i, c)| if i == 4 { *c == '-' } else { c.is_ascii_digit() })
+}
+
+/// `line` with each link to `from` (as compared, `same_key`) made a link to `to`, the part after
+/// `#` or `|` kept.
+pub fn relink(line: &str, from: &str, to: &str) -> String {
+    let key = same_key(from);
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(at) = rest.find("[[") {
+        let Some(end) = rest[at + 2..].find("]]") else { break };
+        let inner = &rest[at + 2..at + 2 + end];
+        let cut = inner.find(['#', '|']).unwrap_or(inner.len());
+        out.push_str(&rest[..at + 2]);
+        match same_key(inner[..cut].trim()) == key {
+            true => out.push_str(&format!("{to}{}", &inner[cut..])),
+            false => out.push_str(inner),
+        }
+        out.push_str("]]");
+        rest = &rest[at + 4 + end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The pages `text` links to, as written.

@@ -146,8 +146,13 @@ impl Store {
     }
 
     /// The page `name` means: its path, its title, or one of its other names (case, width and
-    /// spaces aside); none when there is no such page.
+    /// spaces aside), else that name without a kind after it (`张三（人）`); none when there is no
+    /// such page.
     pub fn resolve(&self, name: &str) -> Option<String> {
+        self.resolve_exactly(name).or_else(|| page::without_kind(name).and_then(|base| self.resolve(base)))
+    }
+
+    fn resolve_exactly(&self, name: &str) -> Option<String> {
         let name = name.trim().trim_end_matches(".md");
         let names = self.names();
         if let Some(n) = names.iter().find(|n| *n == name).or_else(|| names.iter().find(|n| title(n) == name)) {
@@ -442,7 +447,7 @@ impl Store {
             if mine.is_empty() {
                 continue;
             }
-            out.push_str(&format!("\n## {}\n\n", super::kind_label(*kind, l)));
+            out.push_str(&format!("\n## {}\n\n", kind.label(l)));
             for p in mine {
                 let summary = crate::text::one_line(&p.parsed.summary_text, 80);
                 match p.parsed.private || summary.is_empty() {
