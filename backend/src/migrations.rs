@@ -551,7 +551,7 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 87,
-        name: "任务和尝试记下的工作目录改叫 workdir，和词汇表的「工作目录」一致，把 workspace 让给团队：attempts 表的 workspace 列改名 workdir，attempt.started 和目标 Run 的 run.created 里描述工作目录的 workspace 改名 workdir",
+        name: "尝试记下的工作目录改叫 workdir，和词汇表的「工作目录」一致，把 workspace 让给团队：attempts 表的 workspace 列改名 workdir；attempt.started 和目标 Run 的 run.created 里描述工作目录的中文一行（workspace）删掉，它们能由同一事件的 path、worktree 和 baseRef 推出，界面按语言自己写",
         steps: &[Step::Custom(steps::runs::workdirs_are_workdirs)],
     },
     Migration {

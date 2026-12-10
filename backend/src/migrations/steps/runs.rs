@@ -2,7 +2,8 @@
 //! what an attempt leaves called its outputs (77), the task of each piece of a delivery's evidence
 //! (79), the verdict of each finished independent verification (80), its members snapshot named
 //! `members` (81), a consolidation's kind, folders and inbox entries named `consolidation` (84),
-//! and the working directory an attempt and a run record named `workdir` (87).
+//! and the working directory an attempt records named `workdir`, without the lines written about
+//! it (87).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -412,16 +413,17 @@ pub(super) fn move_folder(old: &Path, new: &Path) -> Result<usize> {
 }
 
 /// Data version 87: the working directory an attempt ran in is its `workdir`, as the glossary
-/// calls it (工作目录); it was `workspace`, the word the screens' teams were called by. The column
-/// `attempts.workspace`, the line `attempt.started` writes about it and the line `run.created`
-/// writes about a goal run's (`data.workspace`, a text; the team a queued run is for is
-/// `run.queued`'s and stays) are renamed. A row or event that has `workdir` already is left alone.
+/// calls it (工作目录); the column `attempts.workspace` was named by the word the screens' teams
+/// were called by, and is renamed. The Chinese lines written about a working directory
+/// (`data.workspace`, a text) go: `attempt.started`'s 「工作目录 …」 is its `path` in other words,
+/// a goal run's `run.created` note is its `worktree` and `baseRef` in other words, and the view
+/// writes both in the reader's language. The team a queued run is for (`run.queued`'s) stays.
 pub(crate) fn workdirs_are_workdirs(tx: &Transaction) -> Result<usize> {
     let mut changed = super::rename_column(tx, "attempts", "workspace", "workdir")?;
     changed += tx.execute(
-        "UPDATE events SET data = json_remove(json_set(data, '$.workdir', json_extract(data, '$.workspace')), '$.workspace')
+        "UPDATE events SET data = json_remove(data, '$.workspace')
          WHERE type IN ('attempt.started', 'run.created') AND json_valid(data)
-           AND json_type(data, '$.workspace') = 'text' AND json_type(data, '$.workdir') IS NULL",
+           AND json_type(data, '$.workspace') = 'text'",
         [],
     )?;
     Ok(changed)

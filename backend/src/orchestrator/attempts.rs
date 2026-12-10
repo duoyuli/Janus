@@ -241,7 +241,7 @@ impl App {
                 AttemptUpdate { session: Some(&sid), workdir: Some(&workdir.to_string_lossy()), ..Default::default() },
             )?;
             let mut started_data = json!({
-                "attemptId": attempt_id, "session": sid, "workdir": format!("工作目录 {}", workdir.display()), "path": workdir, "runtime": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,
+                "attemptId": attempt_id, "session": sid, "path": workdir, "runtime": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,
                 "config": applied, "enforcement": enforcement(&applied), "prompt": prompt, "resumed": resumed.is_some()
             });
             if let Some(broke) = &resumed {

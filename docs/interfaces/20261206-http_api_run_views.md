@@ -19,7 +19,7 @@
 
 ```json
 {
-  "run": { "status": "running", "goal": "...", "goalNow": null, "kind": "goal", "start": 0, "now": 0, "paused": false, "cwd": "...", "repo": "", "branch": "", "merged": false, "git": true, "baseRef": "...", "workdir": "...", "error": "", "problem": null, "images": [] },
+  "run": { "status": "running", "goal": "...", "goalNow": null, "kind": "goal", "start": 0, "now": 0, "paused": false, "cwd": "...", "repo": "", "branch": "", "merged": false, "git": true, "baseRef": "...", "error": "", "problem": null, "images": [] },
   "tasks": [{ "id": "T1", "title": "...", "agent": "m1", "status": "running", "attempts": [{ "n": 1, "status": "running", "start": 0, "end": null, "seq": 4 }], "session": { "person": false, "idle": false }, "checks": [], "question": null, "...": "..." }],
   "agents": { "lead": { "phase": "coordinating", "note": "", "progress": null, "beat": 0, "session": "s1" } },
   "inbox": [{ "kind": "approval", "key": "a-1", "seq": 9, "ts": 0, "task": "T1", "agent": "m1", "d": {} }],

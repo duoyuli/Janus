@@ -247,3 +247,23 @@ fn a_delivery_lists_the_reports_the_lead_published_in_its_round() {
     let p = page_of(&log, Lang::Zh);
     assert!(!p.changes.reports.is_empty() && !p.changes.report_only, "a round that also changed files shows them");
 }
+
+/// Where a task works is the path its attempt started in, the words around it in the reader's
+/// language: the setting's line has the path alone, the attempt's header says what it is. A task
+/// that never started has no path yet.
+#[test]
+fn a_tasks_working_directory_is_its_path_in_the_readers_words() {
+    let mut log = goal_run();
+    log.add(
+        ev("attempt.started").to("researcher").task("T1").attempt(2).data(json!({ "session": "s2", "path": "/w/T1" })),
+    );
+    for (lang, place) in [(Lang::Zh, "工作目录 /w/T1"), (Lang::En, "Working directory /w/T1")] {
+        let p = page_of(&log, lang);
+        let t1 = &p.tasks["T1"];
+        assert_eq!(t1.env[3].label, lang.pick("工作目录", "Working Directory"));
+        assert_eq!(t1.env[3].value, "/w/T1", "the path alone: the label says what it is");
+        let head = t1.trace.iter().rev().find_map(|r| r.attempt.as_ref()).expect("the attempt's header");
+        assert_eq!(head.place, place);
+        assert_eq!(p.tasks["T2"].env[3].value, "—", "not started: no path yet");
+    }
+}

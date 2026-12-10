@@ -561,9 +561,10 @@ fn dreams_become_consolidations() {
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }
 
-/// Version 87: the working directory an attempt ran in is its `workdir`: the column of
-/// `attempts`, and the line `attempt.started` and a goal run's `run.created` write about it. The
-/// team a queued run names (`run.queued`) and an event that has `workdir` already stay.
+/// Version 87: the working directory an attempt ran in is its `workdir`, the column of
+/// `attempts`; the Chinese lines `attempt.started` and a goal run's `run.created` wrote about it go,
+/// the path and the worktree they repeat stay. The team a queued run names (`run.queued`) and an
+/// event without such a line stay.
 #[test]
 fn working_directories_become_workdirs() {
     let path = temp_path("workdirs");
@@ -578,9 +579,12 @@ fn working_directories_become_workdirs() {
     .unwrap();
     let events = [
         ("run.queued", json!({ "goal": "g", "workspace": { "id": "w", "name": "W" } })),
-        ("run.created", json!({ "goal": "g", "workspace": "非 Git 目录" })),
-        ("attempt.started", json!({ "session": "s", "workspace": "工作目录 /w" })),
-        ("attempt.started", json!({ "session": "s2", "workdir": "工作目录 /w" })),
+        (
+            "run.created",
+            json!({ "goal": "g", "baseRef": "abc", "workspace": "Git 仓库 /code 的独立副本", "worktree": { "repo": "/code" } }),
+        ),
+        ("attempt.started", json!({ "session": "s", "workspace": "工作目录 /w", "path": "/w" })),
+        ("attempt.started", json!({ "session": "s2", "path": "/w" })),
     ];
     for (seq, (kind, data)) in events.iter().enumerate() {
         conn.execute(
@@ -604,7 +608,7 @@ fn working_directories_become_workdirs() {
         json!({ "goal": "g", "team": { "id": "w", "name": "W" } }),
         "a queued run's team is version 88's"
     );
-    assert_eq!(data(2), json!({ "goal": "g", "workdir": "非 Git 目录" }));
-    assert_eq!(data(3), json!({ "session": "s", "workdir": "工作目录 /w" }));
+    assert_eq!(data(2), json!({ "goal": "g", "baseRef": "abc", "worktree": { "repo": "/code" } }));
+    assert_eq!(data(3), json!({ "session": "s", "path": "/w" }));
     assert_eq!(data(4), events[3].1);
 }

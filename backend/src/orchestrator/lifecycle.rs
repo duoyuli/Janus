@@ -126,19 +126,8 @@ impl App {
     }
 
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
-        let workdir_note = match &run.worktree {
-            Some(w) => format!(
-                "Git 仓库 {} 的独立副本，从{} {} 开始{}",
-                w.repo.display(),
-                w.branch.as_deref().map(|b| format!("分支 {b} 的")).unwrap_or_default(),
-                short_sha(&run.base_ref),
-                if w.carried.is_empty() { "" } else { "，带上了还没提交的改动" }
-            ),
-            None => "非 Git 目录：子任务直接在这个目录中执行，没有 diff".to_string(),
-        };
         let mut data = json!({
-            "goal": run.goal, "cwd": run.cwd, "git": run.git, "baseRef": run.base_ref, "workdir": workdir_note,
-            "images": run.goal_images
+            "goal": run.goal, "cwd": run.cwd, "git": run.git, "baseRef": run.base_ref, "images": run.goal_images
         });
         if let Some(w) = &run.worktree {
             data["worktree"] =

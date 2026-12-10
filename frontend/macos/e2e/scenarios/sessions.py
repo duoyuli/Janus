@@ -39,6 +39,10 @@ def sessions(ctx, c):
     c("痕迹核对" in board.split("[完成] T5", 1)[1][:2000], "T5 改了负责范围以外的文件，完成消息带着痕迹核对")
     gaps = run.has("task.succeeded", task="T5")[-1]["data"].get("traceGaps")
     c(gaps, f"task.succeeded 记下 traceGaps：{gaps}")
+    # Where T1 worked: the setting's line is labelled in the reader's language and has the path alone.
+    for lang, label in (("zh", "工作目录"), ("en", "Working Directory")):
+        env = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1&lang={lang}")["page"]["tasks"]["T1"]["env"]
+        c(env[-1] == {"label": label, "value": run.cwd()}, f"子任务页的设置按 {lang} 写工作目录一行，值只是路径：{env[-1]}")
     lead.call("cancel", {"tasks": ["T4"], "reason": "按拆分重新安排"})
     run.wait_event("task.skipped_by_decision", task="T4")
 

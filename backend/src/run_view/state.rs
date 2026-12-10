@@ -168,7 +168,6 @@ pub struct RunInfo {
     pub carried: usize,
     pub git: bool,
     pub base_ref: String,
-    pub workdir: String,
     pub error: String,
     /// What `error` means for the person; the view fills it in (`Words::problems`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -229,6 +228,8 @@ impl RunInfo {
 pub struct AttemptView {
     pub n: i64,
     pub session: String,
+    /// The path it works in, for its task's setting; no client reads it.
+    #[serde(skip)]
     pub workdir: String,
     pub start: i64,
     pub status: AttemptShown,
@@ -948,7 +949,6 @@ impl RunState {
         }
         self.run.git = truthy(&d["git"]);
         self.run.base_ref = text(&d["baseRef"]);
-        self.run.workdir = text(&d["workdir"]);
         self.run.kind = RunKind::parse(&text(&d["kind"])).unwrap_or_default();
         self.agent("lead").phase = AgentPhase::Thinking;
     }
@@ -965,7 +965,7 @@ impl RunState {
             x.attempts.push(AttemptView {
                 n,
                 session: text(&d["session"]),
-                workdir: text(&d["workdir"]),
+                workdir: text(&d["path"]),
                 start: e.ts,
                 status: AttemptShown::Running,
                 pill: None,

@@ -114,11 +114,7 @@ pub(super) fn goal_run() -> Log {
     ]})));
     log.add(ev("task.ready").task("T1"));
     log.add(
-        ev("attempt.started")
-            .to("researcher")
-            .task("T1")
-            .attempt(1)
-            .data(json!({ "session": "s1", "workdir": "工作目录 /tmp/x" })),
+        ev("attempt.started").to("researcher").task("T1").attempt(1).data(json!({ "session": "s1", "path": "/tmp/x" })),
     );
     log
 }
