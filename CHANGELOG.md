@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.13
+
+- 改进：界面上统一叫「团队」，不再有的地方写「工作区」；英文界面统一叫 Team。
+- 改进：英文界面里「任务」统一叫 Run，不再有的地方写 Task；手机访问的任务列表地址从 `/tasks` 改为 `/runs`。
+- 改进：命令行配置数字员工改用 `janus employee`（原来是 `janus role`）；让 Agent 来配置时复制的那段话也跟着改了。
+- 修复：修改管家的信息源时，如果正好赶上一次收集，刚关掉的 Janus 对话和团队又会被收进来；现在修改会等这次收集结束再生效。
+- 修复：任务页「工作目录」一行不再把「工作目录」写两遍，英文界面也不再显示中文。
+- 改进：Janus 的数据随这一版自动升级（升级前照常备份），存储里的名字和界面统一。升级后新对话页会忘记上次选的对话对象一次。
+
+- Improved: the app says Team everywhere instead of Workspace in some places.
+- Improved: in English, a 任务 is a Run everywhere instead of Task in some places; on phone access the runs list moves from `/tasks` to `/runs`.
+- Improved: digital employees are configured from the command line with `janus employee` (it was `janus role`), and the text copied for an agent to set Janus up says so too.
+- Fixed: changing a steward source while a collection was under way brought back the Janus chats and teams you had just turned off; the change now waits for that collection to finish.
+- Fixed: the Working Directory line on the run page no longer repeats its label, and no longer shows Chinese in English.
+- Improved: Janus's data upgrades with this version (backed up first, as always) so stored names match the screens. After upgrading, the new-chat page forgets your last chat partner once.
+
 ## 2026.12.09.12
 
 - 修复：英文界面里任务页、对话和看板上的时长和应用其他地方一样写成 sec、hr，不再有的写 s、h。
