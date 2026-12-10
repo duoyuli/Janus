@@ -193,96 +193,6 @@ pub struct NewChat {
     pub controls: serde_json::Map<String, Value>,
 }
 
-/// What a person can do inside a running attempt's ACP session.
-pub enum Steer {
-    Message(Msg),
-    /// From the lead: joins the running turn where the agent supports steering; otherwise the
-    /// turn is stopped and the message goes in right away, instead of waiting for a long turn.
-    Redirect(Msg),
-    Interrupt,
-    TakeOver,
-    HandBack,
-    Finish,
-    /// Close the session's agent if it is idle and nothing in its run needs it (`park`); ignored
-    /// in a turn, for the reason given. The next message or wake opens it again.
-    Park(parking::Parked),
-    /// Switch one of the session's controls.
-    Control(SessionControl),
-    /// The person's new goal for the lead (`/goal …`): it stops the running turn and is the next
-    /// prompt, alone, so the agent takes it as its own `/goal` (`Control::goal`).
-    Goal(Msg),
-    /// The person takes back their message with this id: still queued, it leaves the queue; the
-    /// agent already has it, the running turn stops (`App::retract`).
-    Retract(String),
-}
-
-/// A control the person switches in an open session: its id, the new value, and how the agent
-/// takes it.
-pub struct SessionControl {
-    pub id: String,
-    pub value: Value,
-    pub via: ControlVia,
-}
-
-wire_enum! {
-    /// How an agent switches a control: as an ACP session mode (`session/set_mode`) or as a config
-    /// option (`session/set_config_option`).
-    pub enum ControlVia {
-        Mode = "mode",
-        Config = "config",
-    }
-}
-
-/// A message for a session, from the person or the lead. It is recorded the moment it is sent
-/// (`user.message`, delivery "pending"); the session then says how it went in (`message.routed`)
-/// and, for one that waited, when it got there (`message.delivered` with its id).
-#[derive(Clone)]
-pub struct Msg {
-    pub id: String,
-    pub text: String,
-    pub from: Sender,
-}
-
-wire_enum! {
-    /// Who a message to an agent is from: the person, the lead (its `reply`), or Janus (a notice
-    /// or a prompt of its own). It is the message's `actor`, and heads the note it becomes.
-    pub enum Sender {
-        User = "user",
-        Lead = "lead",
-        Janus = "janus",
-    }
-}
-
-/// A message kept for an agent's next session. One about a subtask goes into that subtask's session
-/// only, not into whatever else the agent works on first (AT-12).
-pub(crate) struct Note {
-    pub msg: Msg,
-    pub subtask: Option<String>,
-}
-
-impl Note {
-    pub fn new(msg: Msg, subtask: &str) -> Self {
-        Note { msg, subtask: (!subtask.is_empty()).then(|| subtask.to_string()) }
-    }
-
-    /// Whether this note goes into a session working on `subtask` (`None`: not on a subtask, the lead).
-    pub(super) fn goes_with(&self, subtask: Option<&str>) -> bool {
-        self.subtask.is_none() || self.subtask.as_deref() == subtask
-    }
-}
-
-/// Who decides what an open session does once a turn ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Hold {
-    /// The agent works on its own: Janus sends the next prompt (or takes the result).
-    Agent,
-    /// The person took over (or interrupted): the session waits for their message, and its
-    /// silence is theirs, not the agent's.
-    Person,
-    /// The person asked to end with the result so far.
-    Finish,
-}
-
 /// The person's side of an open session: their commands, who holds it, and the messages that
 /// wait for the turn to end. Changing who holds it also tells the watchdog, so the two never
 /// disagree.
@@ -741,26 +651,6 @@ impl RunState {
     }
 }
 
-/// An open session: its agent's connection, where the person's commands reach it, whose it is,
-/// and the command list it last recorded.
-pub(crate) struct OpenSession {
-    pub(crate) conn: Arc<AcpConn>,
-    pub(crate) steer: mpsc::UnboundedSender<Steer>,
-    pub(crate) member: String,
-    /// When it opened (ms): a message for its member that names no subtask goes to the newest.
-    pub(crate) opened: i64,
-    /// What it last recorded as `session.commands`, so an unchanged list is not recorded again.
-    pub(crate) commands: Option<String>,
-}
-
-impl OpenSession {
-    /// Its agent takes a message into the running turn. Only such sessions get board pushes and
-    /// conflict notices: queued until the turn ends, a notice would arrive after the fact.
-    pub(crate) fn steerable(&self) -> bool {
-        self.conn.steering
-    }
-}
-
 /// What the run knows about its lead beyond its main session (`HubState::main`).
 #[derive(Default)]
 pub(crate) struct LeadState {
@@ -811,36 +701,6 @@ pub(crate) enum LeadPhase {
 impl LeadPhase {
     pub(crate) fn ended(&self) -> bool {
         *self != LeadPhase::Pursuing
-    }
-}
-
-/// Whether a driver subtask (the goal or the scheduler) is alive for a run, and a way to wait until
-/// none is.
-pub(crate) struct Driving(pub(super) tokio::sync::watch::Sender<bool>);
-
-impl Default for Driving {
-    fn default() -> Self {
-        Driving(tokio::sync::watch::channel(false).0)
-    }
-}
-
-impl Driving {
-    /// Take the run for a new driver; false when one is already alive.
-    pub(super) fn claim(&self) -> bool {
-        self.0.send_if_modified(|on| !std::mem::replace(on, true))
-    }
-
-    pub(super) fn set(&self, on: bool) {
-        self.0.send_replace(on);
-    }
-
-    pub(crate) fn active(&self) -> bool {
-        *self.0.borrow()
-    }
-
-    /// Returns once no driver is alive.
-    pub(super) async fn idle(&self) {
-        let _ = self.0.subscribe().wait_for(|on| !*on).await;
     }
 }
 
@@ -916,73 +776,6 @@ pub struct Run {
     pub(crate) lead_nudge: Notify,
     /// Any board-relevant event or subtask terminal change arrived (wakes `board_wait` immediately).
     pub(crate) board_wake: Notify,
-}
-
-/// Whose session something belongs to: the run's main session (its lead, a chat's, a Loop's or a
-/// consolidation's agent) or one subtask's. The two never share a namespace, so a subtask may be
-/// called anything the board allows, `lead` included. The MCP URLs say which (`…/lead`,
-/// `…/subtask/<id>`), so such a subtask still gets a subtask's tools and its own token.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum SessionKey {
-    Lead,
-    Subtask(String),
-}
-
-impl SessionKey {
-    pub(crate) fn subtask(id: &str) -> SessionKey {
-        SessionKey::Subtask(id.to_string())
-    }
-
-    /// The session's name inside the run, as events and the board show it: `lead`, or the
-    /// subtask's id. Only for showing and recording; code that decides by session matches on the
-    /// key, because a subtask may be called `lead`.
-    pub(crate) fn who(&self) -> &str {
-        match self {
-            SessionKey::Lead => "lead",
-            SessionKey::Subtask(id) => id,
-        }
-    }
-
-    /// Its part of an MCP URL, after the token.
-    pub(super) fn path(&self) -> String {
-        match self {
-            SessionKey::Lead => "lead".into(),
-            SessionKey::Subtask(id) => format!("subtask/{id}"),
-        }
-    }
-}
-
-/// The session a pending decision came from, and for a subtask's session its attempt (the lead's is 0).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Owner {
-    pub(crate) session: SessionKey,
-    pub(crate) attempt: i64,
-}
-
-/// What a pending decision asks for: an answer to a question, or a reply to an agent's request
-/// (an approval or a form).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Ask {
-    Question,
-    Request,
-}
-
-/// A decision someone waits on. It belongs to the session that asked: when that session ends,
-/// its decisions are withdrawn; nothing about it is read from the shape of its key.
-pub(crate) struct Pending {
-    pub(crate) owner: Owner,
-    pub(crate) ask: Ask,
-    pub(super) tx: oneshot::Sender<Decision>,
-}
-
-impl Pending {
-    /// A question the lead handed the person (`ask_user`, a goal's or a Loop's): nobody waits on
-    /// it, so it stays open after the lead's turn and session end and the answer reaches the lead
-    /// whenever it comes. Every other decision is its session's.
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
-    pub(super) fn outlives_session(&self) -> bool {
-        self.owner.session == SessionKey::Lead && self.ask == Ask::Question
-    }
 }
 
 /// What the watchdog knows about a running attempt: when its session last showed any sign of

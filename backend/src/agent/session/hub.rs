@@ -3,9 +3,10 @@
 //! of its sessions. A goal run holds one for its lead and its collaborators; a Solo holds one for
 //! its one agent.
 
+use super::SessionKey;
 use super::{HubState, Log};
 use crate::agent::acp::seats::Asker;
-use crate::agent::run::orchestrator::{Driving, Held, Member, SessionKey, Watch};
+use crate::agent::run::orchestrator::{Held, Member, Watch};
 use crate::base::lang::Lang;
 use crate::base::util::now_ms;
 use anyhow::{Context, Result};
@@ -111,4 +112,34 @@ pub(crate) fn with_watch<T>(
     f: impl FnOnce(&mut Watch) -> T,
 ) -> Option<T> {
     watch.lock().unwrap().get_mut(session).filter(|w| w.attempt == n).map(f)
+}
+
+/// Whether a driver subtask (the goal or the scheduler) is alive for a run, and a way to wait until
+/// none is.
+pub(crate) struct Driving(pub(crate) tokio::sync::watch::Sender<bool>);
+
+impl Default for Driving {
+    fn default() -> Self {
+        Driving(tokio::sync::watch::channel(false).0)
+    }
+}
+
+impl Driving {
+    /// Take the run for a new driver; false when one is already alive.
+    pub(crate) fn claim(&self) -> bool {
+        self.0.send_if_modified(|on| !std::mem::replace(on, true))
+    }
+
+    pub(crate) fn set(&self, on: bool) {
+        self.0.send_replace(on);
+    }
+
+    pub(crate) fn active(&self) -> bool {
+        *self.0.borrow()
+    }
+
+    /// Returns once no driver is alive.
+    pub(crate) async fn idle(&self) {
+        let _ = self.0.subscribe().wait_for(|on| !*on).await;
+    }
 }

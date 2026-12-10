@@ -85,8 +85,7 @@ use crate::team::goal::lead::*;
 pub(crate) use crate::team::goal::report::delivery_text;
 use crate::team::goal::report::*;
 pub use crate::team::loops::WakeReason;
-use actions::Decision;
-pub use actions::{ActionReply, ActionRequest, InputAction, Refused, RunAction, SessionTarget};
+pub use actions::{ActionReply, ActionRequest, Refused, RunAction, SessionTarget};
 use agent_requests::*;
 #[cfg(test)]
 use board::{Tools, Toolset};
@@ -100,7 +99,10 @@ pub use run_state::*;
 use session::*;
 use turn::*;
 
-pub(crate) use crate::agent::session::{Ev, Hub, HubState, ev};
+pub(crate) use crate::agent::session::{
+    Ask, Decision, Ev, Hold, Hub, HubState, Note, OpenSession, Owner, Parked, Pending, ev,
+};
+pub use crate::agent::session::{ControlVia, InputAction, Msg, Sender, SessionControl, SessionKey, Steer};
 
 /// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.

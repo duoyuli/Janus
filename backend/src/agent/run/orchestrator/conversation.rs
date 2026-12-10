@@ -375,7 +375,7 @@ impl App {
                 },
                 () = &mut idle => {
                     if run.kind.closes_when_idle() && self.parkable(run) {
-                        self.park(run, parking::Parked::Idle);
+                        self.park(run, Parked::Idle);
                         return Ok(None);
                     }
                     idle.as_mut().reset(tokio::time::Instant::now() + self.cfg.idle_after);

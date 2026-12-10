@@ -3,10 +3,16 @@
 //! session, runs its turns and records what happens in its holder's log. It knows nothing of runs
 //! or boards: what only a holder knows it is given.
 
+pub(crate) mod ask;
 pub(crate) mod hub;
 pub(crate) mod log;
 pub(crate) mod state;
+pub(crate) mod steer;
 
+pub(crate) use ask::{Ask, Decision, Owner, Pending};
+pub use ask::{InputAction, SessionKey};
 pub(crate) use hub::Hub;
 pub(crate) use log::{Ev, Log, ev};
-pub(crate) use state::HubState;
+pub(crate) use state::{HubState, OpenSession};
+pub use steer::{ControlVia, Msg, Sender, SessionControl, Steer};
+pub(crate) use steer::{Hold, Note, Parked};

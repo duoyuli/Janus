@@ -123,23 +123,6 @@ impl SessionTarget {
     }
 }
 
-wire_enum! {
-    /// How the person answered an agent's form.
-    pub enum InputAction {
-        Accept = "accept",
-        Decline = "decline",
-        Cancel = "cancel",
-    }
-}
-
-/// What the person (or the lead) decided on a pending request, for the session waiting on it.
-#[derive(Debug, Clone)]
-pub(crate) enum Decision {
-    Answer { answer: String, note: String },
-    Approval { allow: bool, option: Option<String> },
-    Input { action: InputAction, content: Value },
-}
-
 impl RunAction {
     /// The action on the whole run it is, which `run_ops::allowed` answers.
     fn op(&self) -> Option<RunOp> {

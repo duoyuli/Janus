@@ -9,18 +9,6 @@
 use super::*;
 use crate::agent::acp::seats::Seat;
 
-/// Why a session was parked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Parked {
-    /// It waited idle for `idle_after`.
-    Idle,
-    /// Every seat was taken and it was the idlest.
-    Full,
-    /// More than `max_open_chats` chats were open and it was used longest ago.
-    Chats,
-}
-
 impl App {
     /// Whether run `run`'s lead session may close now: between turns, and nothing in the run
     /// needs it (a goal's lead works until its goal ends, and answers its collaborators while they work).

@@ -3,10 +3,12 @@
 //! the main session. The holder's state shares the lock, so a goal run changes its subtasks and
 //! its sessions in one step, as before the session layer was split out.
 
-use crate::agent::run::orchestrator::{Note, OpenSession, Pending, SessionKey, Steer};
+use super::{Note, Pending, SessionKey, Steer};
+use crate::agent::acp::client::AcpConn;
 use crate::base::util::now_ms;
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 use tokio::sync::mpsc;
 
 pub(crate) struct HubState<X> {
@@ -142,5 +144,25 @@ impl MainSession {
             Main::Open { in_turn: false, used, .. } => Some(used),
             Main::Open { in_turn: true, .. } | Main::Closed | Main::Parking => None,
         }
+    }
+}
+
+/// An open session: its agent's connection, where the person's commands reach it, whose it is,
+/// and the command list it last recorded.
+pub(crate) struct OpenSession {
+    pub(crate) conn: Arc<AcpConn>,
+    pub(crate) steer: mpsc::UnboundedSender<Steer>,
+    pub(crate) member: String,
+    /// When it opened (ms): a message for its member that names no subtask goes to the newest.
+    pub(crate) opened: i64,
+    /// What it last recorded as `session.commands`, so an unchanged list is not recorded again.
+    pub(crate) commands: Option<String>,
+}
+
+impl OpenSession {
+    /// Its agent takes a message into the running turn. Only such sessions get board pushes and
+    /// conflict notices: queued until the turn ends, a notice would arrive after the fact.
+    pub(crate) fn steerable(&self) -> bool {
+        self.conn.steering
     }
 }

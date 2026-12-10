@@ -1,6 +1,7 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
+use crate::agent::session::hub::Driving;
 use crate::agent::session::state::MainSession;
 use crate::base::lang::Lang;
 use crate::team::goal::lead;

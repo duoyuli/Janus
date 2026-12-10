@@ -12,7 +12,8 @@
 //! board (its subtasks, the lead's view of the board and what wakes it) is still the machinery's.
 
 use crate::agent::run::orchestrator::board::Tools;
-use crate::agent::run::orchestrator::{Member, Run, SessionKey};
+use crate::agent::run::orchestrator::{Member, Run};
+use crate::agent::session::SessionKey;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::store::db::Event;

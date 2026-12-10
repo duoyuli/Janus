@@ -17,7 +17,8 @@ pub(crate) mod resume;
 
 use crate::agent::run::kind::RunSpec;
 use crate::agent::run::orchestrator::board::{Tools, Toolset};
-use crate::agent::run::orchestrator::{Member, Run, SessionKey};
+use crate::agent::run::orchestrator::{Member, Run};
+use crate::agent::session::SessionKey;
 use crate::app::App;
 use crate::store::db::Event;
 use crate::team::memory::MemoryAccess;
