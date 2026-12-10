@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.10.6
+
+- 修复：重复的 Wiki 页已经并好后，再在对话里让管家合并，它会收到一句说不通的提示（「王小广」还有条目，先挪到「王小广」），于是在页内挪了条目，还告诉你并页要求目标页是空的。现在它会被告知两个名字已经是同一页、已经并好了。
+- 修复：Janus 更新后启动，名字带种类的副本要等第一次每分钟检查才并回，期间的归纳还会写进副本；现在每次归纳之前先并。
+
+- Fixed: asked in the conversation to merge duplicate wiki pages that were already merged, the steward was told something that made no sense (「王小广」 still had items to move to 「王小广」), moved items within the page and told you a merge needs the target page empty. It is now told the two names are one page, already merged.
+- Fixed: after Janus updated and started, the copies named with their kind were folded back only at the first minute's check, and a look over what came in before then still wrote to them; each look now folds them first.
+
 ## 2026.12.10.5
 
 - 改进：出错时点「反馈这个问题」，浏览器里直接打开填好的 GitHub issue，不用再到「设置 › 关于」里转一道。里面有问题的说明、版本和相关日志：任务失败带这个任务的日志，Agent 检查没过带它的检查和登录日志，运行组件或管家没装好带它们的安装日志，另加 Janus 自己日志的最后几行。日志里的密钥、令牌和你的用户目录已经去掉，提交前你能看到、能改全部内容；链接放不下时日志放进剪贴板，粘贴进去就行。「设置 › 关于」里自己写的反馈照旧不带日志。
