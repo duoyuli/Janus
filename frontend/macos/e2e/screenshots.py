@@ -378,7 +378,7 @@ TEXTS = {
 
 
 def content(t):
-    """What the scripted agent says and writes (`content.json`, backend/testdata/fake_acp.py)."""
+    """What the scripted agent says and writes (`content.json`, backend/tests/fixtures/fake_acp.py)."""
     subtasks = {}
     for tid, r in {**t["results"], **t["hand_results"]}.items():
         d = dict(r, files=FILES.get(tid, {}), tokens=TOKENS[tid], context=CONTEXT[tid], cost=COST[tid], seconds=SECONDS.get(tid, 2))

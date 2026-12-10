@@ -31,12 +31,12 @@ pub(super) fn open(db: &Path) -> Result<(crate::db::Db, Report)> {
     crate::db::Db::open(&Layout::new(home_of(db)))
 }
 
-/// A database as Janus 2026.11.18 left it (`testdata/upgrade/v0.sql`, written by that release).
+/// A database as Janus 2026.11.18 left it (`tests/fixtures/upgrade/v0.sql`, written by that release).
 fn old_database(name: &str) -> PathBuf {
     let path = temp_path(name);
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(BASELINE).unwrap();
-    conn.execute_batch(include_str!("../../testdata/upgrade/v0.sql")).unwrap();
+    conn.execute_batch(include_str!("../../tests/fixtures/upgrade/v0.sql")).unwrap();
     path
 }
 
@@ -424,19 +424,19 @@ fn field_steps_apply_once() {
     assert_eq!(serde_json::from_str::<Value>(&data).unwrap(), json!({ "id": "w", "keep": true, "limit": 4 }));
 }
 
-/// The registered shapes and the tables match `testdata/data_shape.json`. A change to either is a
+/// The registered shapes and the tables match `tests/fixtures/data_shape.json`. A change to either is a
 /// change of stored data: add a migration, then refresh the file with `just data-shape`.
 #[test]
 fn the_data_shape_matches_its_snapshot() {
-    let recorded: Value = serde_json::from_str(include_str!("../../testdata/data_shape.json")).unwrap();
+    let recorded: Value = serde_json::from_str(include_str!("../../tests/fixtures/data_shape.json")).unwrap();
     let now = crate::data_shape::snapshot().unwrap();
     if recorded == now {
         return;
     }
     if recorded["dataVersion"] == now["dataVersion"] {
         panic!(
-            "存储的数据结构变了，但没有新的迁移。在 backend/src/migrations.rs 的 MIGRATIONS 末尾加一条迁移，让旧数据变成新的结构，再运行 just data-shape 更新 testdata/data_shape.json。"
+            "存储的数据结构变了，但没有新的迁移。在 backend/src/migrations.rs 的 MIGRATIONS 末尾加一条迁移，让旧数据变成新的结构，再运行 just data-shape 更新 tests/fixtures/data_shape.json。"
         );
     }
-    panic!("有新的迁移：运行 just data-shape 更新 testdata/data_shape.json。");
+    panic!("有新的迁移：运行 just data-shape 更新 tests/fixtures/data_shape.json。");
 }

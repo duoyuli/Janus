@@ -1,7 +1,7 @@
 //! The steward passing the person's asks on to a team: a goal run of the team, once per
 //! message, drafted and sent on the person's go; what the run
 //! asks and delivers written back into the steward's conversation; the person's answer passed
-//! on. The steward is the stand-in sidecar (testdata/fake_pi.py), which calls the tools its
+//! on. The steward is the stand-in sidecar (tests/fixtures/fake_pi.py), which calls the tools its
 //! prompt names (`call <tool> <args>`).
 
 use super::*;

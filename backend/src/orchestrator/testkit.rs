@@ -2,13 +2,13 @@
 
 use super::*;
 
-/// Codex, Claude Code and Pi adapters that run the scripted agent (`testdata/fake_acp.py`, driven by
+/// Codex, Claude Code and Pi adapters that run the scripted agent (`tests/fixtures/fake_acp.py`, driven by
 /// the `FAKE_DIR` its agent sets) instead of the real one. Janus starts a runtime as
 /// `<node> <bin of the adapter package>` from `cache/adapters/<id>/current`; tests run Python in
 /// place of Node, so the bin is the script itself and the launch path is the real one.
 // @project-doc docs/operations/20261031-testing.md#fake_agent
 fn stand_in_adapters(layout: &crate::layout::Layout) {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_acp.py");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_acp.py");
     for a in crate::adapters::ADAPTERS {
         // A fixed adapter (Pi) starts only from the version this Janus installs.
         let v = a.fixed.as_ref().map_or("9.9.9", |f| f.version);

@@ -13,7 +13,7 @@
 1. Agent 类型只有 Codex 和 Claude Code（`agents::kinds`），基础运行时 `Runtime` 只有 `Codex` 和 `Claude`。接口不再接受 `custom` 类型的 Agent。
 2. 随之删除只为它存在的部分：提示里的说明通道（`Channel::Prompt` 和 `prompt_instructions`）、负责人的背景信息轮（`session.prompt` 的 `context` 通道）、资源支持状态里的 `depends`、Agent 的「启动命令」字段，以及测试构建里自定义 Agent 可以做负责人的例外（`Runtime::leads`，现在每个 Agent 都能做负责人，工作区只要求负责人绑定了 Agent）。
 3. 数据版本 9 删除已有的自定义命令 Agent，绑定它的数字员工像删除 Agent 时一样改为没有绑定 Agent；旧 Run 快照里用它的成员记为 Claude Code，这样旧 Run 仍能读取和回放，但它的 Agent 已经不在，不能继续运行。
-4. 测试改用替身适配器：后端测试把 `testdata/fake_acp.py` 装成 Codex 和 Claude Code 的「适配器」（`stand_in_adapters`），用 `python3` 代替 Node 启动它；端到端测试本来就为 Codex 和 Claude Code 装了替身适配器，协作者改用 Claude Code 类型。测试于是走正式的启动路径和 Claude Code 的系统层。
+4. 测试改用替身适配器：后端测试把 `tests/fixtures/fake_acp.py` 装成 Codex 和 Claude Code 的「适配器」（`stand_in_adapters`），用 `python3` 代替 Node 启动它；端到端测试本来就为 Codex 和 Claude Code 装了替身适配器，协作者改用 Claude Code 类型。测试于是走正式的启动路径和 Claude Code 的系统层。
 
 ## 取舍
 

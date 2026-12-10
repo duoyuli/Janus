@@ -32,11 +32,11 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
-/// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `app`.
+/// The stand-in steward sidecar (`tests/fixtures/fake_pi.py`) in place of the pi SDK, for `app`.
 pub fn stand_in_steward(app: &App) {
     crate::steward::sidecar::stand_in(
         &app.cfg.layout,
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_pi.py"),
     );
 }
 

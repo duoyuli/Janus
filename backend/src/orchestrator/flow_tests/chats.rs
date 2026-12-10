@@ -10,7 +10,7 @@ pub(super) fn replied(evs: &[Event], text: &str) -> bool {
 
 /// A command server in the library, so sessions get the library router (`janus-tools`).
 pub(super) async fn with_library_server(h: &Harness) {
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
 }

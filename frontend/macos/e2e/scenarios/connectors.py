@@ -1,7 +1,7 @@
 """The steward's connected accounts (docs/domains/20261206-steward_sources.md#connectors): GitHub and
 Notion signed in through the browser, Gmail with an app password, a server of the person's own
 that is only looked into, and who the steward knows the person to be (#privacy), against stand-ins
-of their servers on the loopback (backend/testdata/fake_connector.py, `JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`)."""
+of their servers on the loopback (backend/tests/fixtures/fake_connector.py, `JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`)."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from lib import ROOT, wait
 from scenarios import scenario
 from scenarios.steward import stand_in_sidecar
 
-FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
+FAKE = os.path.join(ROOT, "backend", "tests", "fixtures", "fake_connector.py")
 
 
 @scenario("connectors", own=True, budget=60)

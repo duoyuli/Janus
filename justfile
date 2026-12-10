@@ -39,9 +39,9 @@ e2e-upgrade *args:
 screenshots *args:
     python3 -I frontend/macos/e2e/screenshots.py {{args}}
 
-# 改了存储的数据结构并加了迁移后，更新 backend/testdata/data_shape.json
+# 改了存储的数据结构并加了迁移后，更新 backend/tests/fixtures/data_shape.json
 data-shape:
-    cd backend && cargo run -q -- migrate --shape > testdata/data_shape.json
+    cd backend && cargo run -q -- migrate --shape > tests/fixtures/data_shape.json
 
 # 按 backend/rustfmt.toml 格式化 Rust 代码
 fmt:

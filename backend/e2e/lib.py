@@ -31,7 +31,7 @@ def free_addr():
 
 
 ADDR = free_addr()
-FAKE_AGENT = os.path.join(ROOT, "backend", "testdata", "fake_acp.py")
+FAKE_AGENT = os.path.join(ROOT, "backend", "tests", "fixtures", "fake_acp.py")
 # The npm packages Janus runs for the built-in runtimes (backend/src/adapters.rs `ADAPTERS`).
 ADAPTER_PACKAGES = {"codex": "@agentclientprotocol/codex-acp", "claude": "@agentclientprotocol/claude-agent-acp"}
 STAND_IN_VERSION = "9.9.9"
@@ -366,7 +366,7 @@ class Mcp:
 
 
 class Fake:
-    """The scripted ACP agent's directory (backend/testdata/fake_acp.py, FAKE_DIR)."""
+    """The scripted ACP agent's directory (backend/tests/fixtures/fake_acp.py, FAKE_DIR)."""
 
     def __init__(self, path, script=None):
         self.dir = path

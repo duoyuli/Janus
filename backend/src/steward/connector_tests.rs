@@ -1,6 +1,6 @@
-//! Connecting accounts, against stand-ins of their servers (`testdata/fake_connector.py`) and of
-//! `janus-apple` (`testdata/fake_apple.py`): signing in with OAuth, with an app password and with
-//! macOS's permission; what the collecting agent (the stand-in model, `testdata/fake_pi.py`)
+//! Connecting accounts, against stand-ins of their servers (`tests/fixtures/fake_connector.py`) and of
+//! `janus-apple` (`tests/fixtures/fake_apple.py`): signing in with OAuth, with an app password and with
+//! macOS's permission; what the collecting agent (the stand-in model, `tests/fixtures/fake_pi.py`)
 //! keeps and leaves aside, the tools the steward may call, and where the browser may come back.
 
 use super::connectors::{ConnectAsk, ConnectChoice};
@@ -24,7 +24,7 @@ impl Servers {
         use std::io::BufRead;
         std::fs::create_dir_all(dir).unwrap();
         let log = dir.join("connector.log");
-        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_connector.py");
+        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_connector.py");
         let mut child = std::process::Command::new("python3")
             .arg(script)
             .arg(&log)
@@ -525,7 +525,7 @@ fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<App>, PathBuf, PathBuf) {
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("apple.json");
     std::fs::write(&file, data.to_string()).unwrap();
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_apple.py");
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_apple.py");
     let helper = dir.join("janus-apple");
     std::fs::write(&helper, format!("#!/bin/sh\nexec python3 '{}' '{}' \"$@\"\n", script.display(), file.display()))
         .unwrap();

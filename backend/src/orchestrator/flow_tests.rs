@@ -1,4 +1,4 @@
-//! End-to-end runs against a scripted ACP agent (testdata/fake_acp.py): each test drives one of
+//! End-to-end runs against a scripted ACP agent (tests/fixtures/fake_acp.py): each test drives one of
 //! the paths that used to leave a run stuck, and checks it either delivers or waits somewhere
 //! the person can act.
 

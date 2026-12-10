@@ -1250,7 +1250,7 @@ fn reminders(ledger: &Ledger, declared_collaborators: usize) -> Vec<Reminder> {
     out
 }
 
-/// Reads `backend/testdata/usage_cases.json` events the way the API writes them.
+/// Reads `backend/tests/fixtures/usage_cases.json` events the way the API writes them.
 #[cfg(test)]
 pub fn event_from_json(run: &str, v: &Value) -> Event {
     Event {

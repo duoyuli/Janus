@@ -1,6 +1,6 @@
 //! The registered shape of every object Janus stores, at the latest data version. A change to a
 //! shape is a change of data: it comes with a migration (`migrations.rs`) and a new
-//! `testdata/data_shape.json`. In tests every `put_config` is checked against these shapes, and
+//! `tests/fixtures/data_shape.json`. In tests every `put_config` is checked against these shapes, and
 //! the upgrade tests check every object a migrated database holds.
 // @project-doc docs/architecture/20261031-data_model.md#migrations
 
@@ -267,7 +267,7 @@ fn key_paths(v: &Value, at: &str, out: &mut std::collections::BTreeSet<String>) 
     }
 }
 
-/// The data shape as `testdata/data_shape.json` records it: the data version, the tables a fresh
+/// The data shape as `tests/fixtures/data_shape.json` records it: the data version, the tables a fresh
 /// database ends up with, the registered fields of each kind, and the key paths of each kind kept
 /// as a typed struct.
 pub fn snapshot() -> anyhow::Result<Value> {
