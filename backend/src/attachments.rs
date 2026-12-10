@@ -144,6 +144,20 @@ mod tests {
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
+    /// An image's type is read from its first bytes, whatever its name or declared type says.
+    #[test]
+    fn an_image_is_known_by_its_first_bytes() {
+        assert_eq!(sniff(PNG), Some(("image/png", "png")));
+        assert_eq!(sniff(&[0xFF, 0xD8, 0xFF, 0xE0]), Some(("image/jpeg", "jpg")));
+        assert_eq!(sniff(b"GIF87a..."), Some(("image/gif", "gif")));
+        assert_eq!(sniff(b"GIF89a..."), Some(("image/gif", "gif")));
+        assert_eq!(sniff(b"RIFF\0\0\0\0WEBPVP8 "), Some(("image/webp", "webp")));
+        assert_eq!(sniff(b"RIFF\0\0\0\0WAVEfmt "), None, "a RIFF that is not WebP");
+        assert_eq!(sniff(b"RIFF\0\0\0\0WEB"), None, "too short to say");
+        assert_eq!(sniff(b"%PDF-1.7"), None);
+        assert_eq!(sniff(b""), None);
+    }
+
     #[test]
     fn images_are_stored_named_and_sent_only_from_attachments() {
         let home = crate::scratch::dir("attachments");

@@ -285,6 +285,28 @@ mod tests {
         );
     }
 
+    /// Every button that opens a place in settings names it the same way, in either language.
+    #[test]
+    fn each_place_opens_by_its_name() {
+        assert_eq!(open_label(Place::General, Lang::Zh), "去设置 › 通用");
+        assert_eq!(open_label(Place::Agents, Lang::En), "Open Settings › Agents");
+        assert_eq!(open_label(Place::StewardWiki, Lang::En), "Open Wiki");
+        let places = [
+            Place::General,
+            Place::Permissions,
+            Place::Steward,
+            Place::Agents,
+            Place::Library,
+            Place::Devices,
+            Place::StewardSources,
+            Place::StewardWiki,
+        ];
+        for lang in [Lang::Zh, Lang::En] {
+            let names: std::collections::HashSet<String> = places.iter().map(|p| open_label(*p, lang)).collect();
+            assert_eq!(names.len(), places.len(), "{names:?}");
+        }
+    }
+
     #[test]
     fn an_error_keeps_the_problem_it_was_made_as() {
         let made = Problem::user("找不到 Claude Code", "先装上它。");
