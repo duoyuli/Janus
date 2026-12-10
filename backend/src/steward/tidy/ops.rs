@@ -381,3 +381,62 @@ pub fn line(op: &TidyOp, l: Lang) -> String {
         TidyOp::Trash { path } => tr!(l, "{path} 移到废纸篓", "{path} to the Trash"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A bin that keeps what it is given in a folder of its own, as the Trash does.
+    struct Folder(PathBuf);
+
+    impl Bin for Folder {
+        fn put(&self, path: &Path) -> Result<PathBuf> {
+            let to = self.0.join(path.file_name().context("a name")?);
+            std::fs::rename(path, &to)?;
+            Ok(to)
+        }
+    }
+
+    /// Each change is made only on the folder as it is now: a new folder that is there already, a
+    /// file gone, one changed since the plan, a move onto something or into itself, and a file
+    /// changed this week are left alone with why; the rest are made.
+    #[test]
+    fn a_change_is_made_only_on_the_folder_as_it_is() {
+        let dir = crate::scratch::dir("tidy-make");
+        let (root, trash) = (dir.join("Downloads"), dir.join("Trash"));
+        std::fs::create_dir_all(root.join("old")).unwrap();
+        std::fs::create_dir_all(&trash).unwrap();
+        for f in ["a.dmg", "b.zip", "c.txt"] {
+            std::fs::write(root.join(f), f).unwrap();
+        }
+        let bin = Folder(trash.clone());
+        let modified = |f: &str| file_modified(&root.join(f));
+        let change = |op: TidyOp, modified: Option<i64>| TidyChange { op, group: String::new(), bytes: 0, modified };
+        let s = |x: &str| x.to_string();
+        let now = crate::util::modified_ms(&std::fs::metadata(root.join("a.dmg")).unwrap());
+        let later = now + RECENT_MS + 1;
+        let make = |op: TidyOp, was: Option<i64>, at: i64| make(&root, &change(op, was), &bin, at, Lang::En);
+
+        assert!(make(TidyOp::Mkdir { path: s("Installers") }, None, now).is_ok());
+        assert!(root.join("Installers").is_dir());
+        assert_eq!(make(TidyOp::Mkdir { path: s("old") }, None, now).unwrap_err(), "\"old\" is there already");
+        let mv = |from: &str, to: &str| TidyOp::Move { from: s(from), to: s(to) };
+        assert!(make(mv("a.dmg", "Installers/a.dmg"), modified("a.dmg"), now).is_ok());
+        assert!(root.join("Installers/a.dmg").is_file());
+        assert_eq!(make(mv("a.dmg", "x.dmg"), None, now).unwrap_err(), "\"a.dmg\" is gone");
+        assert_eq!(make(mv("b.zip", "c.txt"), None, now).unwrap_err(), "\"c.txt\" is taken; nothing is overwritten");
+        assert_eq!(make(mv("old", "old/inner"), None, now).unwrap_err(), "\"old\" cannot move into itself");
+        let stale = modified("b.zip").map(|m| m - 1000);
+        assert_eq!(make(mv("b.zip", "d.zip"), stale, now).unwrap_err(), "\"b.zip\" changed after the plan was made");
+
+        let trash_it = |path: &str| TidyOp::Trash { path: s(path) };
+        assert_eq!(
+            make(trash_it("b.zip"), modified("b.zip"), now).unwrap_err(),
+            "\"b.zip\" changed in the last 7 days"
+        );
+        let done = make(trash_it("b.zip"), modified("b.zip"), later).unwrap();
+        assert_eq!(done.trashed, Some(trash.join("b.zip").to_string_lossy().into_owned()));
+        assert!(!root.join("b.zip").exists() && trash.join("b.zip").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

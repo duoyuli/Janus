@@ -433,3 +433,52 @@ impl Db {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A rewrite keeps the version it replaces as a revision, and taking a note out keeps its last
+    /// version, so either can be brought back; a note that is not there is neither rewritten nor
+    /// taken out, and nothing is recorded for it.
+    #[test]
+    fn a_note_keeps_each_version_it_leaves() {
+        let home = crate::scratch::dir("db-memory-versions");
+        let db = Db::open(&crate::layout::Layout::new(&home)).unwrap().0;
+        let write = |title| MemoryWrite {
+            kind: MemoryKind::Fact,
+            title,
+            hook: "",
+            body: "body",
+            refs: &[],
+            external: false,
+            run: None,
+            who: "lead",
+            author: "Ada",
+        };
+        let by = |change, reason| ChangeBy { change, run: None, reason, into: None };
+        db.insert_memory("n1", "w", &write("first"), 1).unwrap();
+        db.update_memory("n1", &write("second"), &by(MemoryChange::Rewritten, "newer"), 2).unwrap();
+        assert_eq!(db.memory("n1").unwrap().unwrap().title, "second");
+        let kept = db.memory_revisions("n1").unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(
+            (kept[0].note.title.as_str(), kept[0].change, kept[0].reason.as_str()),
+            ("first", MemoryChange::Rewritten, "newer")
+        );
+
+        db.take_out_memory("n1", &by(MemoryChange::Removed, "stale"), 3).unwrap();
+        assert!(db.memory("n1").unwrap().is_none());
+        let out = db.taken_out_memories("w").unwrap();
+        assert_eq!(
+            out.iter().map(|r| (r.note.title.as_str(), r.change)).collect::<Vec<_>>(),
+            [("second", MemoryChange::Removed)]
+        );
+
+        let missing = db.update_memory("n1", &write("third"), &by(MemoryChange::Rewritten, ""), 4).unwrap_err();
+        assert!(missing.to_string().contains("笔记 n1 不存在"), "{missing}");
+        assert!(db.take_out_memory("n1", &by(MemoryChange::Removed, ""), 4).is_err());
+        assert_eq!(db.memory_revisions("n1").unwrap().len(), 2, "nothing more was kept");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+}

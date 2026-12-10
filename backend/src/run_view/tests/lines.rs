@@ -703,3 +703,40 @@ fn a_switch_names_what_the_session_offered() {
     let en = log.view_in(Lang::En, true, &json!({}));
     assert_eq!(note_of(&en, model), "↺ You set Model to Claude Opus");
 }
+
+/// What Janus sends a session reads by its channel: an employee's instructions, the run kind's
+/// own working rules, earlier messages, or the prompt that started or nudged a turn.
+#[test]
+fn a_prompt_is_named_by_what_it_carries() {
+    let prompt = |log: &mut Log, channel: &str, via: &str| {
+        log.add(ev("session.prompt").to("researcher").data(json!({ "channel": channel, "via": via, "text": "…" })));
+        match &log.view().lines[&(log.events.len() as i64)] {
+            Line::Prompt { label, hint } => (label.clone(), hint.clone()),
+            other => panic!("{other:?}"),
+        }
+    };
+    let mut goal = goal_run();
+    let (label, hint) = prompt(&mut goal, "instructions", "developer");
+    assert_eq!(label, "数字员工的指令 · 开发者指令");
+    assert!(hint.starts_with("数字员工的指令 + Agent 的自定义提示词"), "{hint}");
+    assert_eq!(prompt(&mut goal, "system", "system").0, "团队协作指令 · 系统提示");
+    assert_eq!(prompt(&mut goal, "history", "system").0, "之前的对话 · 系统提示");
+    let named = [
+        ("goal", "目标提示"),
+        ("followup", "继续提示"),
+        ("fix", "提醒交结果 · 这一轮结束了还没交"),
+        ("board", "看板推送 · 插入正在进行的这一轮"),
+        ("goal_check", "目标确认 · 负责人停了，但目标还没完成"),
+        ("resume", "恢复会话 · 从中断处接着推进目标"),
+        ("", "Janus 提示"),
+    ];
+    for (channel, label) in named {
+        assert_eq!(prompt(&mut goal, channel, ""), (label.to_string(), "Janus 发给 Agent".to_string()), "{channel}");
+    }
+    for (kind, label) in [("loop", "值班的工作方式 · 系统提示"), ("consolidation", "怎么整理团队记忆 · 系统提示")]
+    {
+        let mut log = goal_run();
+        log.events[0].data.as_mut().unwrap()["kind"] = json!(kind);
+        assert_eq!(prompt(&mut log, "system", "system").0, label, "{kind}");
+    }
+}

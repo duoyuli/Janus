@@ -365,3 +365,123 @@ fn verification_output(events: &[Event], subtask: &str) -> Option<String> {
         last.data.as_ref().filter(|_| last.kind() == EventKind::VerificationFailed)?["failures"].as_array()?;
     Some(failures.iter().filter_map(Value::as_str).map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(kind: &str, subtask: &str, data: Value) -> Event {
+        Event {
+            run_id: "r".into(),
+            seq: 1,
+            ts: 1,
+            kind: kind.into(),
+            actor: "m1".into(),
+            to: None,
+            subtask: Some(subtask.into()),
+            attempt: None,
+            text: "said".into(),
+            data: Some(data),
+        }
+    }
+
+    /// What a subtask handed in reads as its summary, its checks against its criteria with the
+    /// count passed, then its other evidence and its risks, each as a list.
+    #[test]
+    fn a_result_lists_its_checks_evidence_and_risks() {
+        let def: SubtaskDef = serde_json::from_value(json!({
+            "id": "T1", "title": "Build", "accept": ["tests pass", "docs updated"],
+        }))
+        .unwrap();
+        let t = Subtask::new(def, "m1".into(), 1);
+        let r = SubtaskResult {
+            summary: "Built it".into(),
+            handoff: Some("See NOTES.md".into()),
+            evidence: vec!["cargo test".into()],
+            risks: vec!["slow".into(), "untested on Linux".into()],
+            checks: vec![crate::evidence::Check::from_json(&json!({
+                "criterion": "tests pass", "passed": true, "evidence": "cargo test", "method": "test",
+            }))],
+            ..Default::default()
+        };
+        let lines = result_lines(&t, &r, Lang::En);
+        assert_eq!(lines[0], "Result: Built it");
+        assert_eq!(lines[1], "Handoff: See NOTES.md");
+        assert!(lines[2].starts_with("Checks (2 criteria, 1 passed):\n  "), "{lines:?}");
+        assert!(lines.contains(&"Other evidence:\n- cargo test".to_string()), "{lines:?}");
+        assert_eq!(lines.last().map(String::as_str), Some("Risks:\n- slow\n- untested on Linux"));
+        let bare = result_lines(&t, &SubtaskResult { summary: "x".into(), ..Default::default() }, Lang::Zh);
+        assert!(
+            bare.iter().all(|l| !l.starts_with("其他证据") && !l.starts_with("风险") && !l.starts_with("交接")),
+            "{bare:?}"
+        );
+        assert_eq!(bullets(&["a".into(), "b".into()], "  "), "  - a\n  - b");
+    }
+
+    /// The board's record of a subtask names what each entry was; a conflict reads from the side
+    /// that sees it, and one another subtask's edit found shows on this one too.
+    #[test]
+    fn the_board_record_reads_each_entry_from_this_subtask() {
+        let line = |e: Event| talk_line(&e, "T1", Lang::En);
+        let paths = json!(["a.rs", "b.rs"]);
+        assert_eq!(
+            line(event("question.asked", "T1", json!({ "question": "Why?" }))).as_deref(),
+            Some("- [Question] Why?")
+        );
+        assert_eq!(
+            line(event("question.answered", "T1", json!({ "answer": "Because" }))).as_deref(),
+            Some("- [Answer] Because")
+        );
+        let split = event("subtask.split_requested", "T1", json!({ "reason": "Too big", "subtasks": [{}, {}] }));
+        assert_eq!(line(split).as_deref(), Some("- [Split requested] Too big (2 subtasks proposed)"));
+        let by_lead = event("subtask.conflict", "T1", json!({ "byLead": true, "paths": paths }));
+        assert_eq!(line(by_lead).as_deref(), Some("- [Conflict] The lead changed this subtask's files: a.rs, b.rs"));
+        let same_time = event("subtask.conflict", "T1", json!({ "other": "T2", "paths": paths }));
+        assert_eq!(line(same_time).as_deref(), Some("- [Conflict] Changed a.rs, b.rs at the same time as T2"));
+        let mine_out = event("subtask.conflict", "T1", json!({ "other": "T2", "owned": true, "paths": paths }));
+        assert_eq!(line(mine_out).as_deref(), Some("- [Out of scope] Changed a.rs, b.rs, which T2 owns"));
+        let theirs = event("subtask.conflict", "T2", json!({ "other": "T1", "owned": true, "paths": paths }));
+        assert!(conflict_found_by_other(&theirs, "T1") && !conflict_found_by_other(&theirs, "T2"));
+        assert_eq!(line(theirs).as_deref(), Some("- [Out of scope] T2 changed a.rs, b.rs, which this subtask owns"));
+        let lead_found = event("subtask.conflict", "T2", json!({ "other": "T1", "byLead": true }));
+        assert!(!conflict_found_by_other(&lead_found, "T1"), "the lead's edit is the lead's, not T2's");
+        assert_eq!(line(event("tool.call", "T1", json!({}))), None);
+    }
+
+    /// Each subtask verifying this one adds its status and verdict, its own summary, checks and
+    /// evidence; one that did not succeed also says what failed its check. Others add nothing.
+    #[test]
+    fn each_verification_of_a_subtask_says_how_it_went() {
+        let def = |id: &str, verifies: &str| -> SubtaskDef {
+            serde_json::from_value(json!({ "id": id, "title": id, "verifies": verifies })).unwrap()
+        };
+        let mut approved = Subtask::new(def("V1", "T1"), "m2".into(), 1);
+        approved.phase = SubtaskPhase::Succeeded { seq: Some(3) };
+        approved.result = Some(SubtaskResult {
+            summary: "Reproduced it".into(),
+            evidence: vec!["python3 calc.py".into()],
+            verdict: Some(crate::evidence::Verdict::Approved),
+            ..Default::default()
+        });
+        let mut failed = Subtask::new(def("V2", "T1"), "m3".into(), 1);
+        failed.phase = SubtaskPhase::Failed;
+        let other = Subtask::new(def("V3", "T9"), "m3".into(), 1);
+        let st = RunState { subtasks: vec![approved, failed, other], ..Default::default() };
+        let events = [
+            event("verification.failed", "V2", json!({ "failures": ["make check exited 2"] })),
+            event("verification.failed", "V1", json!({ "failures": ["not shown: V1 succeeded"] })),
+        ];
+        let lines = verifier_lines(&st, &events, "T1", Lang::En);
+        assert_eq!(
+            lines,
+            [
+                "Independent verification V1: done · verdict \"approved\"",
+                "  Reproduced it",
+                "  Its own evidence:\n  - python3 calc.py",
+                "Independent verification V2: failed",
+                "  Failed its check:\n- make check exited 2",
+            ]
+        );
+        assert!(verifier_lines(&st, &events, "T2", Lang::En).is_empty());
+    }
+}

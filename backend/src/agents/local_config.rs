@@ -379,4 +379,17 @@ mod tests {
         assert!(plan.iter().all(|(_, note)| !note.contains("secret")), "{plan:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// The Claude settings Janus copies are the ones that reach the model; the rest are the
+    /// person's own.
+    #[test]
+    fn only_the_settings_that_reach_the_model_are_kept() {
+        let kept = ["ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "AWS_REGION", "CLOUD_ML_REGION", "API_TIMEOUT_MS"];
+        for k in kept.into_iter().chain(["CLAUDE_CODE_MAX_OUTPUT_TOKENS", "MAX_THINKING_TOKENS"]) {
+            assert!(claude_env_kept(k), "{k}");
+        }
+        for k in ["EDITOR", "CLAUDE_CODE_DISABLE_TELEMETRY", "HTTP_PROXY", "API_KEY"] {
+            assert!(!claude_env_kept(k), "{k}");
+        }
+    }
 }
