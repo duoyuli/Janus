@@ -695,4 +695,112 @@ mod tests {
         let v = unanswered_because(D::Failed, Lang::Zh).unwrap();
         assert_eq!((v["ok"].as_bool(), v["text"].as_str()), (Some(false), Some("没回答：管家出错了")));
     }
+
+    /// Each log row says what the steward did, with the names and counts it did it with.
+    #[test]
+    fn each_log_row_says_what_was_done() {
+        use crate::db::*;
+        let row =
+            |data: LogData| log_line(&LogEntry { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En);
+        let s = |x: &str| x.to_string();
+        let wiki = |author| {
+            LogData::Wiki(WikiLog { page: s("people/ada.md"), commit: s("c"), author, line: s("added her role") })
+        };
+        assert!(row(wiki(Author::Steward)).starts_with("Changed "), "{}", row(wiki(Author::Steward)));
+        assert!(row(wiki(Author::Person)).starts_with("You changed "));
+        assert!(row(wiki(Author::Sync)).ends_with(": added her role"));
+        let rows = [
+            (
+                LogData::Suggested(SuggestedLog { suggestion: s("g"), page: s("Ada"), text: s("fix the date") }),
+                "Suggested changing what you wrote in Ada: fix the date",
+            ),
+            (LogData::FollowUp(FollowUpLog { follow_up: s("f"), text: s("call Bob") }), "Noted a follow-up: call Bob"),
+            (
+                LogData::FollowUpChanged(FollowUpChangedLog {
+                    follow_up: s("f"),
+                    text: s("call Bob"),
+                    due: None,
+                    was: FollowUpWas { text: s("x"), due: None },
+                    why: s("moved"),
+                }),
+                "Changed the follow-up \"call Bob\": moved",
+            ),
+            (
+                LogData::FollowUpClosed(FollowUpClosedLog { follow_up: s("f"), text: s("call Bob"), why: s("done") }),
+                "Closed the follow-up \"call Bob\": done",
+            ),
+            (LogData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Looked over 4 new items"),
+            (LogData::Reviewed(ReviewedLog { changed: 0 }), "Reviewed the wiki: nothing needed changing"),
+            (LogData::Reviewed(ReviewedLog { changed: 2 }), "Reviewed the wiki: 2 changes"),
+            (
+                LogData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 0 }),
+                "Collected Mail: kept 3",
+            ),
+            (
+                LogData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 1 }),
+                "Collected Mail: kept 3, left 1",
+            ),
+            (LogData::Brief(BriefLog { brief: s("b"), collected: vec![] }), ""),
+            (
+                LogData::Delegated(DelegatedLog {
+                    from: DelegatedFrom::FollowUp(s("f")),
+                    run: s("r"),
+                    team: s("Site"),
+                    goal: s("ship"),
+                }),
+                "Passed to the Site team: ship",
+            ),
+            (
+                LogData::Drafted(DraftedLog { delegation: s("d"), team: s("Site"), goal: s("ship"), code: 3 }),
+                "Drafted a goal for the Site team (draft 3): ship, for your go",
+            ),
+            (
+                LogData::Relayed(RelayedLog { run: s("r"), team: s("Site"), text: s("hurry") }),
+                "Passed on to the Site team: hurry",
+            ),
+            (
+                LogData::Answered(AnsweredLog { run: s("r"), team: s("Site"), n: 2, answer: s("yes") }),
+                "Replied to the Site team's #2 for you: yes",
+            ),
+            (LogData::Stopped(StoppedLog { run: s("r"), team: s("Site") }), "Stopped the Site team's run"),
+            (
+                LogData::TidyLooked(TidyLookedLog {
+                    source: s("s"),
+                    name: s("Downloads"),
+                    plan: Some(s("p")),
+                    count: 5,
+                }),
+                "Looked at Downloads: proposed a plan of 5 changes, for your go",
+            ),
+            (
+                LogData::TidyLooked(TidyLookedLog { source: s("s"), name: s("Downloads"), plan: None, count: 0 }),
+                "Looked at Downloads: nothing to tidy",
+            ),
+            (
+                LogData::Tidied(TidiedLog {
+                    plan: s("p"),
+                    source: s("s"),
+                    path: s("/d"),
+                    title: s("Downloads"),
+                    done: vec![],
+                    skipped: vec![],
+                }),
+                "Tidied \"Downloads\" as you said: 0 changes",
+            ),
+            (
+                LogData::Tidied(TidiedLog {
+                    plan: s("p"),
+                    source: s("s"),
+                    path: s("/d"),
+                    title: s("Downloads"),
+                    done: vec![],
+                    skipped: vec![s("a")],
+                }),
+                "Tidied \"Downloads\" as you said: 0 changes, 1 left alone",
+            ),
+        ];
+        for (data, said) in rows {
+            assert_eq!(row(data), said);
+        }
+    }
 }

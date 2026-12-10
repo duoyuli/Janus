@@ -297,6 +297,45 @@ pub fn answers(f: &OpFacts, replaying: bool, lang: Lang) -> BTreeMap<&'static st
 mod tests {
     use super::*;
 
+    /// Each refusal says its own reason in both languages, naming the action and the run's state
+    /// where it depends on them; the HTTP error is the Chinese one.
+    #[test]
+    fn each_refusal_says_why_in_its_own_words() {
+        let all = [
+            Why::Queued,
+            Why::NeverStarted,
+            Why::Starting,
+            Why::Stopped,
+            Why::NotGoing,
+            Why::OnLoopPage,
+            Why::AlreadyDelivered,
+            Why::NotActive(RunOp::Pause, RunStatus::Failed),
+            Why::NotActive(RunOp::Resume, RunStatus::Failed),
+            Why::NotActive(RunOp::Cancel, RunStatus::Failed),
+            Why::Paused,
+            Why::NotPaused,
+            Why::NotDelivered(RunStatus::Running),
+            Why::LeadBusy,
+            Why::Asking,
+            Why::Live,
+            Why::NotQueued,
+            Why::NotResumable(Some("整理是一轮，不能继续")),
+            Why::NotResumable(None),
+            Why::StillWorking,
+            Why::Replaying,
+        ];
+        for lang in [Lang::Zh, Lang::En] {
+            let said: std::collections::HashSet<String> = all.iter().map(|w| w.text(lang)).collect();
+            assert_eq!(said.len(), all.len(), "{said:?}");
+        }
+        let paused = Why::NotActive(RunOp::Pause, RunStatus::Failed);
+        assert!(paused.text(Lang::En).ends_with("and cannot be paused"), "{}", paused.text(Lang::En));
+        assert!(Why::NotActive(RunOp::Cancel, RunStatus::Failed).text(Lang::Zh).ends_with("不能停止"));
+        assert_eq!(Why::NotResumable(Some("整理是一轮，不能继续")).text(Lang::Zh), "整理是一轮，不能继续");
+        assert!(Why::NotResumable(Some("…")).text(Lang::En).starts_with("A team memory consolidation"));
+        assert_eq!(Why::Replaying.to_string(), Why::Replaying.text(Lang::Zh));
+    }
+
     fn facts(status: RunStatus, live: bool) -> OpFacts {
         OpFacts {
             status,
