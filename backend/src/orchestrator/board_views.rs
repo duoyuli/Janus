@@ -3,7 +3,7 @@
 
 use super::board::no_subtask;
 use super::*;
-use crate::lang::tr;
+use crate::lang::{Lang, tr};
 
 impl App {
     /// Everything the board knows about one subtask, by id: what the board messages and handoffs only
@@ -30,9 +30,6 @@ impl App {
                 .map(|x| x.status().label_in(lang))
                 .unwrap_or(lang.pick("不在看板上", "not on the board"));
             tr!(lang, "{id}（{status}）", "{id} ({status})")
-        };
-        let bullets = |items: &[String], indent: &str| {
-            items.iter().map(|x| format!("{indent}- {x}")).collect::<Vec<_>>().join("\n")
         };
         let mine = |e: &&Event| e.subtask.as_deref() == Some(subtask);
         let (it, who, member, status, tried, desc) = (
@@ -74,64 +71,9 @@ impl App {
             out.push(tr!(lang, "下游：{down}", "Downstream: {down}"));
         }
         if let Some(r) = &t.result {
-            let summary = &r.summary;
-            out.push(tr!(lang, "结果：{summary}", "Result: {summary}"));
-            if let Some(vd) = t.verdict() {
-                let label = vd.label_in(lang);
-                out.push(tr!(lang, "验证判定：{label}", "Verdict: {label}"));
-            }
-            if let Some(h) = &r.handoff {
-                out.push(tr!(lang, "交接说明：{h}", "Handoff: {h}"));
-            }
-            let totals = Summary::of_in(&t.def.accept, &r.checks, lang);
-            let (passed, criteria) = (totals.passed, totals.criteria);
-            let checks = r.checks.iter().map(|c| format!("\n  {}", c.line(lang))).collect::<String>();
-            out.push(tr!(
-                lang,
-                "逐条验收（{criteria} 条，通过 {passed} 条）：{checks}",
-                "Checks ({criteria} criteria, {passed} passed):{checks}"
-            ));
-            out.extend(totals.method_lines(&totals.reminders.join(item_sep(lang)), lang));
-            if !r.evidence.is_empty() {
-                let evidence = bullets(&r.evidence, "");
-                out.push(tr!(lang, "其他证据：\n{evidence}", "Other evidence:\n{evidence}"));
-            }
-            if !r.risks.is_empty() {
-                let risks = bullets(&r.risks, "");
-                out.push(tr!(lang, "风险：\n{risks}", "Risks:\n{risks}"));
-            }
+            out.extend(result_lines(t, r, lang));
         }
-        // Those who verified this subtask independently: their own conclusion, kept apart from the
-        // evidence the executor reported.
-        for v in st.subtasks.iter().filter(|v| v.def.verifies.as_deref() == Some(subtask)) {
-            let verdict_tag = v
-                .verdict()
-                .map(|vd| {
-                    let label = vd.label_in(lang);
-                    tr!(lang, " · 判定「{label}」", " · verdict \"{label}\"")
-                })
-                .unwrap_or_default();
-            let (id, status) = (&v.def.id, v.status().label_in(lang));
-            out.push(tr!(
-                lang,
-                "独立验证 {id}：{status}{verdict_tag}",
-                "Independent verification {id}: {status}{verdict_tag}"
-            ));
-            if let Some(r) = &v.result {
-                out.push(format!("  {}", r.summary));
-                for c in &r.checks {
-                    out.push(format!("  {}", c.line(lang)));
-                }
-                if !r.evidence.is_empty() {
-                    let evidence = bullets(&r.evidence, "  ");
-                    out.push(tr!(lang, "  独立证据：\n{evidence}", "  Its own evidence:\n{evidence}"));
-                }
-            }
-            if let Some(f) = verification_output(&events, &v.def.id).filter(|_| v.status() != SubtaskStatus::Succeeded)
-            {
-                out.push(tr!(lang, "  没通过核对：\n{f}", "  Failed its check:\n{f}"));
-            }
-        }
+        out.extend(verifier_lines(&st, &events, subtask, lang));
         if !t.amendments.is_empty() {
             let amendments = t.amendments.join(item_sep(lang));
             out.push(tr!(
@@ -185,72 +127,10 @@ impl App {
             let arts = arts.join(sep);
             out.push(tr!(lang, "输出：{arts}", "Outputs: {arts}"));
         }
-        // A conflict is recorded on the subtask whose edit found it; both sides see it here.
-        let theirs = |e: &&Event| {
-            e.kind() == EventKind::SubtaskConflict
-                && e.data.as_ref().is_some_and(|d| d["byLead"] != true && d["other"] == subtask)
-        };
         let talk: Vec<String> = events
             .iter()
-            .filter(|e| mine(e) || theirs(e))
-            .filter_map(|e| {
-                let mut d = e.data.clone().unwrap_or_default();
-                if theirs(&e) {
-                    d["other"] = json!(e.subtask.clone().unwrap_or_default());
-                }
-                let paths = d["paths"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|p| p.as_str())
-                    .collect::<Vec<_>>()
-                    .join(sep);
-                let other = d["other"].as_str().unwrap_or("?");
-                match e.kind() {
-                    EventKind::BoardPosted => {
-                        let (label, text) = (BoardPostKind::of(&d).label(lang), d["text"].as_str().unwrap_or(&e.text));
-                        Some(format!("- [{label}] {text}"))
-                    }
-                    EventKind::QuestionAsked => {
-                        let q = d["question"].as_str().unwrap_or(&e.text);
-                        Some(tr!(lang, "- [提问] {q}", "- [Question] {q}"))
-                    }
-                    EventKind::QuestionAnswered => {
-                        let a = d["answer"].as_str().unwrap_or(&e.text);
-                        Some(tr!(lang, "- [回答] {a}", "- [Answer] {a}"))
-                    }
-                    EventKind::SubtaskConflict if d["byLead"] == true => Some(tr!(
-                        lang,
-                        "- [冲突] 负责人改了这个子任务的文件：{paths}",
-                        "- [Conflict] The lead changed this subtask's files: {paths}"
-                    )),
-                    EventKind::SubtaskConflict if d["owned"] == true && theirs(&e) => Some(tr!(
-                        lang,
-                        "- [越界] {other} 改了这个子任务负责的 {paths}",
-                        "- [Out of scope] {other} changed {paths}, which this subtask owns"
-                    )),
-                    EventKind::SubtaskConflict if d["owned"] == true => Some(tr!(
-                        lang,
-                        "- [越界] 改了 {other} 负责的 {paths}",
-                        "- [Out of scope] Changed {paths}, which {other} owns"
-                    )),
-                    EventKind::SubtaskConflict => Some(tr!(
-                        lang,
-                        "- [冲突] 和 {other} 同时改了 {paths}",
-                        "- [Conflict] Changed {paths} at the same time as {other}"
-                    )),
-                    EventKind::SubtaskSplitRequested => {
-                        let reason = d["reason"].as_str().unwrap_or(&e.text);
-                        let n = d["subtasks"].as_array().map(Vec::len).unwrap_or(0);
-                        Some(tr!(
-                            lang,
-                            "- [请求拆分] {reason}（建议 {n} 个子任务）",
-                            "- [Split requested] {reason} ({n} subtasks proposed)"
-                        ))
-                    }
-                    _ => None,
-                }
-            })
+            .filter(|e| mine(e) || conflict_found_by_other(e, subtask))
+            .filter_map(|e| talk_line(e, subtask, lang))
             .collect();
         if !talk.is_empty() {
             let talk = talk.join("\n");
@@ -336,6 +216,142 @@ impl App {
             tr!(lang, "\n\n最近写回看板的内容：\n{posts}", "\n\nRecently written to the board:\n{posts}")
         };
         Ok(tr!(lang, "看板上的其他子任务：\n{lines}{posts}", "Other subtasks on the board:\n{lines}{posts}"))
+    }
+}
+
+/// Each item on its own line after a dash, indented by `indent`.
+fn bullets(items: &[String], indent: &str) -> String {
+    items.iter().map(|x| format!("{indent}- {x}")).collect::<Vec<_>>().join("\n")
+}
+
+/// What a subtask handed in: its summary and verdict, its handoff, its checks against its
+/// criteria, and the evidence and risks it reported.
+fn result_lines(t: &Subtask, r: &SubtaskResult, lang: Lang) -> Vec<String> {
+    let mut out = vec![];
+    let summary = &r.summary;
+    out.push(tr!(lang, "结果：{summary}", "Result: {summary}"));
+    if let Some(vd) = t.verdict() {
+        let label = vd.label_in(lang);
+        out.push(tr!(lang, "验证判定：{label}", "Verdict: {label}"));
+    }
+    if let Some(h) = &r.handoff {
+        out.push(tr!(lang, "交接说明：{h}", "Handoff: {h}"));
+    }
+    let totals = Summary::of_in(&t.def.accept, &r.checks, lang);
+    let (passed, criteria) = (totals.passed, totals.criteria);
+    let checks = r.checks.iter().map(|c| format!("\n  {}", c.line(lang))).collect::<String>();
+    out.push(tr!(
+        lang,
+        "逐条验收（{criteria} 条，通过 {passed} 条）：{checks}",
+        "Checks ({criteria} criteria, {passed} passed):{checks}"
+    ));
+    out.extend(totals.method_lines(&totals.reminders.join(item_sep(lang)), lang));
+    if !r.evidence.is_empty() {
+        let evidence = bullets(&r.evidence, "");
+        out.push(tr!(lang, "其他证据：\n{evidence}", "Other evidence:\n{evidence}"));
+    }
+    if !r.risks.is_empty() {
+        let risks = bullets(&r.risks, "");
+        out.push(tr!(lang, "风险：\n{risks}", "Risks:\n{risks}"));
+    }
+    out
+}
+
+/// Those who verified `subtask` independently: their own conclusion, kept apart from the
+/// evidence the executor reported.
+fn verifier_lines(st: &RunState, events: &[Event], subtask: &str, lang: Lang) -> Vec<String> {
+    let mut out = vec![];
+    for v in st.subtasks.iter().filter(|v| v.def.verifies.as_deref() == Some(subtask)) {
+        let verdict_tag = v
+            .verdict()
+            .map(|vd| {
+                let label = vd.label_in(lang);
+                tr!(lang, " · 判定「{label}」", " · verdict \"{label}\"")
+            })
+            .unwrap_or_default();
+        let (id, status) = (&v.def.id, v.status().label_in(lang));
+        out.push(tr!(
+            lang,
+            "独立验证 {id}：{status}{verdict_tag}",
+            "Independent verification {id}: {status}{verdict_tag}"
+        ));
+        if let Some(r) = &v.result {
+            out.push(format!("  {}", r.summary));
+            for c in &r.checks {
+                out.push(format!("  {}", c.line(lang)));
+            }
+            if !r.evidence.is_empty() {
+                let evidence = bullets(&r.evidence, "  ");
+                out.push(tr!(lang, "  独立证据：\n{evidence}", "  Its own evidence:\n{evidence}"));
+            }
+        }
+        if let Some(f) = verification_output(events, &v.def.id).filter(|_| v.status() != SubtaskStatus::Succeeded) {
+            out.push(tr!(lang, "  没通过核对：\n{f}", "  Failed its check:\n{f}"));
+        }
+    }
+    out
+}
+
+/// A conflict another subtask's edit found with `subtask`: recorded on that one, seen on both.
+fn conflict_found_by_other(e: &Event, subtask: &str) -> bool {
+    e.kind() == EventKind::SubtaskConflict
+        && e.data.as_ref().is_some_and(|d| d["byLead"] != true && d["other"] == subtask)
+}
+
+/// One entry of the board about `subtask`, as its detail lists it; none for an event the board
+/// does not show.
+fn talk_line(e: &Event, subtask: &str, lang: Lang) -> Option<String> {
+    let sep = list_sep(lang);
+    let theirs = conflict_found_by_other(e, subtask);
+    let mut d = e.data.clone().unwrap_or_default();
+    if theirs {
+        d["other"] = json!(e.subtask.clone().unwrap_or_default());
+    }
+    let paths = d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str()).collect::<Vec<_>>().join(sep);
+    let other = d["other"].as_str().unwrap_or("?");
+    match e.kind() {
+        EventKind::BoardPosted => {
+            let (label, text) = (BoardPostKind::of(&d).label(lang), d["text"].as_str().unwrap_or(&e.text));
+            Some(format!("- [{label}] {text}"))
+        }
+        EventKind::QuestionAsked => {
+            let q = d["question"].as_str().unwrap_or(&e.text);
+            Some(tr!(lang, "- [提问] {q}", "- [Question] {q}"))
+        }
+        EventKind::QuestionAnswered => {
+            let a = d["answer"].as_str().unwrap_or(&e.text);
+            Some(tr!(lang, "- [回答] {a}", "- [Answer] {a}"))
+        }
+        EventKind::SubtaskConflict if d["byLead"] == true => Some(tr!(
+            lang,
+            "- [冲突] 负责人改了这个子任务的文件：{paths}",
+            "- [Conflict] The lead changed this subtask's files: {paths}"
+        )),
+        EventKind::SubtaskConflict if d["owned"] == true && theirs => Some(tr!(
+            lang,
+            "- [越界] {other} 改了这个子任务负责的 {paths}",
+            "- [Out of scope] {other} changed {paths}, which this subtask owns"
+        )),
+        EventKind::SubtaskConflict if d["owned"] == true => Some(tr!(
+            lang,
+            "- [越界] 改了 {other} 负责的 {paths}",
+            "- [Out of scope] Changed {paths}, which {other} owns"
+        )),
+        EventKind::SubtaskConflict => Some(tr!(
+            lang,
+            "- [冲突] 和 {other} 同时改了 {paths}",
+            "- [Conflict] Changed {paths} at the same time as {other}"
+        )),
+        EventKind::SubtaskSplitRequested => {
+            let reason = d["reason"].as_str().unwrap_or(&e.text);
+            let n = d["subtasks"].as_array().map(Vec::len).unwrap_or(0);
+            Some(tr!(
+                lang,
+                "- [请求拆分] {reason}（建议 {n} 个子任务）",
+                "- [Split requested] {reason} ({n} subtasks proposed)"
+            ))
+        }
+        _ => None,
     }
 }
 
