@@ -383,3 +383,35 @@ fn the_delivery_headings_name_the_round_after_the_first() {
     let en_first = page_of(&goal_run(), Lang::En).headings;
     assert_eq!((en_first.changes.as_str(), en_first.subtasks.as_str()), ("What Changed", "Subtasks"));
 }
+
+/// The copied summary checks off each subtask: how many criteria passed, by what evidence, and
+/// who verified it, or that nobody did.
+#[test]
+fn the_copied_summary_lists_the_acceptance_checklist() {
+    let mut log = goal_run();
+    let record = |subtask: &str, passed: usize, verifications: Value, unverified: bool| {
+        json!({
+            "subtask": subtask, "title": subtask, "status": "succeeded", "criteria": 2, "passed": passed,
+            "methods": [{ "method": "test", "count": 2 }], "unspecified": 0, "invalid": [], "reminders": [],
+            "checks": [], "verifications": verifications, "unverified": unverified, "traceGaps": [], "risks": [],
+        })
+    };
+    let acceptance = [
+        record(
+            "T1",
+            2,
+            json!([{ "subtask": "V1", "status": "succeeded", "verdict": "approved", "checks": [] }]),
+            false,
+        ),
+        record("T2", 1, json!([{ "subtask": "V2", "status": "succeeded", "verdict": "rejected", "checks": [] }]), true),
+    ];
+    delivered(&mut log, json!({ "summary": "", "acceptance": acceptance }));
+    let copy = page_of(&log, Lang::En).summary.unwrap();
+    let checklist = "Acceptance checklist:\n\
+        - T1: passed 2 of 2 · Evidence: test 2 · Independent verification: V1 passed\n\
+        - T2: passed 1 of 2 · Evidence: test 2 · Independent verification: V2 unconfirmed (Completed) · No independent verification";
+    assert!(copy.ends_with(checklist), "{copy}");
+    assert!(copy.contains("\nTo look at:\n- T2: 1 criteria not met\n"), "{copy}");
+    let copy = page_of(&log, Lang::Zh).summary.unwrap();
+    assert!(copy.contains("\n逐条验收：\n- T1：通过 2/2 · 证据：测试 2 条 · 独立验证：V1 通过\n"), "{copy}");
+}

@@ -6,7 +6,7 @@
 
 use super::aside::SectionNote;
 use super::docs::{Doc, Source, tilde};
-use super::evidence::DeliveryEvidence;
+use super::evidence::{AcceptanceRow, DeliveryEvidence};
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{DeliveryView, OutputView, RunState, SubtaskShown, list, text, texts};
@@ -512,35 +512,7 @@ fn summary(
     if !rows.is_empty() {
         lines.push(String::new());
         lines.push(l.pick("逐条验收：", "Acceptance checklist:").into());
-        for a in rows {
-            let verified: Vec<String> = a
-                .verifications
-                .iter()
-                .map(|v| {
-                    let subtask = text(&v["subtask"]);
-                    if v["passed"] == true {
-                        tr!(l, "{subtask} 通过", "{subtask} passed")
-                    } else {
-                        let label = text(&v["label"]);
-                        tr!(l, "{subtask} 未确认（{label}）", "{subtask} unconfirmed ({label})")
-                    }
-                })
-                .collect();
-            let (subtask, passed, criteria, counts) = (&a.subtask, a.passed, a.criteria, &a.counts);
-            let mut line = tr!(
-                l,
-                "- {subtask}：通过 {passed}/{criteria} · 证据：{counts}",
-                "- {subtask}: passed {passed} of {criteria} · Evidence: {counts}"
-            );
-            if !verified.is_empty() {
-                line.push_str(l.pick(" · 独立验证：", " · Independent verification: "));
-                line.push_str(&verified.join(w.and()));
-            }
-            if a.unverified {
-                line.push_str(l.pick(" · 没有独立验证", " · No independent verification"));
-            }
-            lines.push(line);
-        }
+        lines.extend(rows.iter().map(|a| checklist_line(a, w)));
     }
     let report = text(&d["summary"]);
     if !report.is_empty() {
@@ -548,6 +520,38 @@ fn summary(
         lines.push(report);
     }
     lines.join("\n")
+}
+
+/// One subtask in the copied checklist: criteria passed, evidence, and who verified it.
+fn checklist_line(a: &AcceptanceRow, w: &Words) -> String {
+    let l = w.lang;
+    let verified: Vec<String> = a
+        .verifications
+        .iter()
+        .map(|v| {
+            let subtask = text(&v["subtask"]);
+            if v["passed"] == true {
+                tr!(l, "{subtask} 通过", "{subtask} passed")
+            } else {
+                let label = text(&v["label"]);
+                tr!(l, "{subtask} 未确认（{label}）", "{subtask} unconfirmed ({label})")
+            }
+        })
+        .collect();
+    let (subtask, passed, criteria, counts) = (&a.subtask, a.passed, a.criteria, &a.counts);
+    let mut line = tr!(
+        l,
+        "- {subtask}：通过 {passed}/{criteria} · 证据：{counts}",
+        "- {subtask}: passed {passed} of {criteria} · Evidence: {counts}"
+    );
+    if !verified.is_empty() {
+        line.push_str(l.pick(" · 独立验证：", " · Independent verification: "));
+        line.push_str(&verified.join(w.and()));
+    }
+    if a.unverified {
+        line.push_str(l.pick(" · 没有独立验证", " · No independent verification"));
+    }
+    line
 }
 
 /// The round's diff to review, the deliverables that are not it, and the lead's reports.
