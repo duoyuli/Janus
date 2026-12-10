@@ -686,6 +686,8 @@ impl App {
             + folder.as_ref().map(|f| f.prompt.as_str()).unwrap_or_default();
         let heading = c.format(started, "%Y-%m-%d %H:%M");
         let one = self.steward.busy.lock().await;
+        // A copy named with its kind would take what this look writes for the page it copies.
+        self.fold_kind_copies(&mut Wake::new(Job::Revisit, None, None), l);
         let mut wake = Wake { first_look: first, ..Wake::new(Job::Organize, None, None) };
         let woke = self.wake_held(&one, &mut wake, prompt).await;
         self.append_wiki_lines(&wake, &heading, &woke, None)?;

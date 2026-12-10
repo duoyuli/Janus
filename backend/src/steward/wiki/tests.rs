@@ -1022,7 +1022,7 @@ async fn copies_named_with_their_kind_fold_back() {
 }
 
 /// The copies an earlier version made are folded back at the first minute's check after the
-/// service starts, not left until night; an item the steward already copied over by hand (the page
+/// service starts, not left until night (and before each look over what came in); an item the steward already copied over by hand (the page
 /// quotes all its sources) is taken out, not there twice. Once only.
 #[tokio::test]
 async fn the_first_check_folds_the_copies_back() {
@@ -1047,6 +1047,13 @@ async fn the_first_check_folds_the_copies_back() {
     let p = store.read("人/张三").unwrap().unwrap();
     let order: Vec<&str> = p.parsed.items.iter().map(|it| it.text.as_str()).collect();
     assert_eq!(order, ["2026-12-10 过了评审", "2026-12-09 10:01 · 见面，说「下周评审」"], "the copied one once");
+    // Asked to fold the copy now gone, its name finds the page itself: said so, nothing moved.
+    let mut w = Wake::new(Job::Reply, None, None);
+    let again =
+        json!({ "page": "张三（人）", "move": [{ "id": "i1", "section": "往来", "to": "张三" }], "into": "张三" });
+    let (out, error) = tool(&app, &mut w, Job::Reply, "edit_page", again).await;
+    assert!(error && out.contains("已经是同一页") && !out.contains("还有条目"), "{out}");
+    assert_eq!(store.read("人/张三").unwrap().unwrap().text, p.text, "nothing moved");
 
     commit_pages(&app, Author::Steward, &[("人/张三（人）", "# 张三（人）\n\n## 往来\n- 2026-12-11 又见面 ^i1\n")]);
     app.steward_tick().await.unwrap();

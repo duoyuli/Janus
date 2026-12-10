@@ -210,7 +210,7 @@ impl App {
 
     /// Fold each page named after another with its kind after the name (`张三（人）` beside
     /// `张三`, a copy an earlier page list led the steward to make) into that page: once after the
-    /// service starts and before each nightly revisit. Its items go there with their sources, but
+    /// service starts, and before each look over what came in and each nightly revisit. Its items go there with their sources, but
     /// one whose sources that page already quotes (the steward copied it over by hand) is taken
     /// out instead, so as not to be there twice; links to it become links to that one, the copy
     /// gone, as `edit_page` does it. A copy holding what the person wrote, or one of another kind,

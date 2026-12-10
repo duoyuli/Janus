@@ -343,6 +343,12 @@ impl App {
         store.ensure(l)?;
         let pages = store.pages();
         let existing = store.resolve(&asked).and_then(|n| pages.iter().find(|p| p.name == n).cloned());
+        // Two names of one page (a copy already folded back, its name now finding the page):
+        // nothing to fold, and nothing to move to make way for it.
+        let into = s("into");
+        if !into.is_empty() && existing.as_ref().is_some_and(|p| store.resolve(&into).is_some_and(|n| n == p.name)) {
+            bail!("「{asked}」和「{into}」已经是同一页：重复的页已经并好了，不用再挪、再并");
+        }
         if existing.as_ref().is_some_and(|p| p.parsed.private) {
             bail!("「{asked}」是用户的私有页：你读不到也不能改");
         }
@@ -639,7 +645,6 @@ impl App {
         }
         // Folding this page into another: only a page wholly its own, emptied first; its names
         // become the other's, so links to it still find it.
-        let into = s("into");
         let mut folded = false;
         if !into.is_empty() {
             if !matches!(job, Job::Revisit | Job::Reply) {
