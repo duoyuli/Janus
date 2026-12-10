@@ -135,7 +135,8 @@ def build_old(tag, tmp):
 def old_member(id_, name, runtime, lead, employee_id, version):
     """A run member as a release at data `version` wrote it. Before data version 23 the agent
     connection was `runtime` and the runtime was `kind`; from 23 on they are `connection`,
-    `connection_name` and `runtime` (migration `rename_member_connection`). From 27 on a member
+    `connection_name` and `runtime` (migration `rename_member_connection`), from 90 on `agent` and
+    `agent_name`. From 27 on a member
     says whether it proposes digital employees (`hires`). Before 86 its digital employee is its
     `role_id` and their instructions its `role_prompt`. Data version 0 still had the role label
     and the model label."""
@@ -145,7 +146,9 @@ def old_member(id_, name, runtime, lead, employee_id, version):
         "init": "LD", "model": "", "effort": "", "session": {}, "permission": "Auto",
         "prompt": "", f"{was}_prompt": "", "resources": [], f"{was}_id": employee_id,
     }
-    if version >= 23:
+    if version >= 90:
+        m.update({"agent": runtime, "agent_name": "Claude", "runtime": "claude"})
+    elif version >= 23:
         m.update({"connection": runtime, "connection_name": "Claude", "runtime": "claude"})
     else:
         m.update({"runtime": runtime, "kind": "claude", "runtime_name": "Claude"})
@@ -156,30 +159,44 @@ def old_member(id_, name, runtime, lead, employee_id, version):
     return m
 
 
+# What a release's setup API calls an agent, an employee and a team, and their fields: from
+# 2026.12.09.13 (data versions 82–91) the names the screens use, before it the old ones.
+OLD_NAMES = {"agents": "connections", "employees": "roles", "teams": "workspaces", "agent": "connection",
+             "employee": "role", "clones": "slots", "sharedContext": "brief"}
+
+
+def setup_names(setup):
+    """The names the release that served `setup` (its `GET /api/setup`) uses."""
+    return {k: k for k in OLD_NAMES} if "agents" in setup else OLD_NAMES
+
+
 def write_old_data(ws):
     """Data written through the old release's API, the way the app writes it."""
+    n = setup_names(api("GET", "/api/setup"))
     # Before 2026.11.21 the key had a field of its own; from then on it is a line of the environment.
-    conn = api("POST", "/api/setup/connections", {"kind": "claude", "name": "Claude", "auth": "apikey", "apiKey": "sk-ant-e2e",
+    conn = api("POST", f"/api/setup/{n['agents']}", {"kind": "claude", "name": "Claude", "auth": "apikey", "apiKey": "sk-ant-e2e",
                                                   "envText": "ANTHROPIC_API_KEY=sk-ant-e2e"})
     try:
-        custom = api("POST", "/api/setup/connections", {"kind": "custom", "name": "Fake", "command": "python3 fake_acp.py"})
+        custom = api("POST", f"/api/setup/{n['agents']}", {"kind": "custom", "name": "Fake", "command": "python3 fake_acp.py"})
     except ApiError:
         custom = None  # releases from 2026.11.20 on run only Codex and Claude Code
     setup = api("GET", "/api/setup")
-    roles = {r["id"]: r for r in setup["roles"]}
+    roles = {r["id"]: r for r in setup[n["employees"]]}
     # The default roles under the ids this release gives them: the old ones until 2026.11.21.3.
     ids = {then: release_id(then, roles) for then in ("coordinator", "implementer", "reviewer")}
     for then, rid in ids.items():
-        body = dict(roles[rid], connection=conn["id"])
+        body = dict(roles[rid], **{n["agent"]: conn["id"]})
         if then == "coordinator":
             body["lead"] = True
         if then == "reviewer":
             body["prompt"] = "我自己写的质量要求：先跑全部测试。"
-        api("POST", "/api/setup/roles", body)
-    tester = api("POST", "/api/setup/roles", {"name": "测试员", "role": "旧定位", "desc": "写测试", "connection": (custom or conn)["id"], "prompt": "只写测试"})
-    api("POST", "/api/setup/workspaces", {
-        "name": "e2e", "path": ws, "lead": ids["coordinator"], "brief": "共享资料",
-        "members": [{"role": ids["coordinator"]}, {"role": ids["implementer"]}, {"role": ids["reviewer"]}, {"role": tester["id"], "slots": 2}],
+        api("POST", f"/api/setup/{n['employees']}", body)
+    tester = api("POST", f"/api/setup/{n['employees']}", {"name": "测试员", "role": "旧定位", "desc": "写测试", n["agent"]: (custom or conn)["id"],
+                                                         "prompt": "只写测试"})
+    e = n["employee"]
+    api("POST", f"/api/setup/{n['teams']}", {
+        "name": "e2e", "path": ws, "lead": ids["coordinator"], n["sharedContext"]: "共享资料",
+        "members": [{e: ids["coordinator"]}, {e: ids["implementer"]}, {e: ids["reviewer"]}, {e: tester["id"], n["clones"]: 2}],
     })
     return conn, custom, tester, ids
 
@@ -187,8 +204,9 @@ def write_old_data(ws):
 def insert_old_run(home, version, ws, ids):
     """A delivered run working in place, and one in a worktree of `ws`. Written in the shape of
     data version `version`: before version 10 a worktree has no record of the branch it started on,
-    and before version 81 the snapshot keeps its members under `team`."""
+    before version 81 the snapshot keeps its members under `team`, and before 88 its team under `workspace`."""
     key = "members" if version >= 81 else "team"
+    team_key = "team" if version >= 88 else "workspace"
     team = [old_member("lead", "PMO", "claude", True, ids["coordinator"], version),
             old_member("implementer", "研发工程师", "claude", False, ids["implementer"], version)]
     head = subprocess.run(["git", "-C", ws, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
@@ -199,11 +217,11 @@ def insert_old_run(home, version, ws, ids):
     db = sqlite3.connect(home_db(home))
     db.execute(
         "INSERT INTO runs (id, goal, cwd, config, status, created_at) VALUES ('run-old', '旧目标', '/tmp', ?, 'delivered', 1)",
-        (json.dumps({key: team, "git": False, "baseRef": None, "workspace": "e2e", "goalImages": []}),),
+        (json.dumps({key: team, "git": False, "baseRef": None, team_key: "e2e", "goalImages": []}),),
     )
     db.execute(
         "INSERT INTO runs (id, goal, cwd, config, status, created_at) VALUES ('run-wt', '旧目标', '/tmp/wt', ?, 'delivered', 2)",
-        (json.dumps({key: team, "git": True, "baseRef": head, "workspace": "e2e", "goalImages": [], "worktree": worktree}),),
+        (json.dumps({key: team, "git": True, "baseRef": head, team_key: "e2e", "goalImages": [], "worktree": worktree}),),
     )
     db.commit()
     db.close()
@@ -326,7 +344,8 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         else:
             check("seedUpdates" not in rv, "默认指令没有新版本时 reviewer 不提示")
         t = employees[tester["id"]]
-        b = {r["id"]: r for r in before["roles"]}[tester["id"]]
+        was = setup_names(before)
+        b = {r["id"]: r for r in before[was["employees"]]}[tester["id"]]
         # Version 1 dropped `role`, version 9 may unbind a custom-command agent, version 11 dropped
         # `resources`, version 16 added `avatar` (empty: no picture), version 25 `group` and version
         # 27 `hires` (both checked above), and version 90 named the bound agent `agent` (it was
@@ -348,16 +367,17 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # out when asked, so they are left out on both sides (a version from 2026.11.27 on serves
         # them too, the last as `briefStatus`).
         served = ("problems", "teamLine", "sharedContextStatus", "briefStatus")
-        # The old server serves its teams as `workspaces`.
-        renamed = [{k: v for k, v in w.items() if k not in served} for w in json.loads(json.dumps(before["workspaces"]))]
+        # A server before 2026.12.09.13 serves its teams as `workspaces`, a member's employee as
+        # `role` (data version 86), their clones as `slots` (82) and the shared context as `brief` (85).
+        renamed = [{k: v for k, v in w.items() if k not in served} for w in json.loads(json.dumps(before[was["teams"]]))]
         for w in renamed:
             w["lead"] = current_id(w["lead"])
             for m in w["members"]:
-                m["employee"] = current_id(m.pop("role"))  # Data version 86 calls it `employee`.
-                if "slots" in m:  # Data version 82 calls a collaborator's clones `clones`.
-                    m["clones"] = m.pop("slots")
-            if "brief" in w:  # Data version 85 calls the shared context `sharedContext`.
-                w["sharedContext"] = w.pop("brief")
+                m["employee"] = current_id(m.pop(was["employee"]))
+                if was["clones"] in m:
+                    m["clones"] = m.pop(was["clones"])
+            if was["sharedContext"] in w:
+                w["sharedContext"] = w.pop(was["sharedContext"])
         stored = [{k: v for k, v in w.items() if k not in served} for w in setup["teams"]]  # Data version 88: `teams`.
         check(stored == renamed, "团队除了默认数字员工的新 id、分身数和共享资料的名字外不变")
         db = sqlite3.connect(home_db(home))
