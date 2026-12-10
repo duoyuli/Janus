@@ -194,7 +194,7 @@ impl Source {
         let touched = read(dir, &["diff", "--name-only", &self.tip, head]).unwrap_or_default();
         let overlap: Vec<String> =
             uncommitted(dir).into_iter().filter(|f| touched.lines().any(|t| t == f) && !same.contains(f)).collect();
-        let saved = if overlap.is_empty() { None } else { set_aside(dir, &self.tip, head, overlap)? };
+        let saved = if overlap.is_empty() { None } else { set_aside(dir, head, overlap)? };
         // The same file as the result's: the fast-forward writes it again.
         for f in &same {
             std::fs::remove_file(dir.join(f)).with_context(|| format!("移走 {f} 失败"))?;
@@ -225,13 +225,17 @@ impl Source {
 /// are put in the stash list (so a crash leaves them there, named) and the checkout is clean for
 /// the fast-forward; otherwise nothing changes and it stops. Returns the stash commit; `None`
 /// when there is nothing to put away (only untracked files, which the fast-forward leaves be).
-fn set_aside(dir: &Path, tip: &str, head: &str, files: Vec<String>) -> Result<Option<String>> {
+///
+/// The merge's base is the one git finds: the stash builds on the checkout's `HEAD`, the branch's
+/// tip, which `head` has in its history, so it is that tip. Not named with `--merge-base`, which
+/// Git 2.39 (the one macOS's command line tools bring) does not know.
+fn set_aside(dir: &Path, head: &str, files: Vec<String>) -> Result<Option<String>> {
     let saved = write(dir, &["stash", "create"])?.trim().to_string();
     if saved.is_empty() {
         return Ok(None);
     }
     let conflicts = crate::git::command(dir)
-        .args(["merge-tree", "--write-tree", "--name-only", "--no-messages", &format!("--merge-base={tip}"), head])
+        .args(["merge-tree", "--write-tree", "--name-only", "--no-messages", head])
         .arg(&saved)
         .output()
         .context("运行 git 失败")?;

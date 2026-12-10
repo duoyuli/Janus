@@ -176,7 +176,7 @@
 | Swift 6（Xcode 或命令行工具） | 编译 macOS 应用 | 测试需要 Xcode |
 | Node.js | 运行 ACP 适配器，安装适配器 | 22.19 及以上；安装包中的 Janus.app 自带，不需要另装 |
 | `npm`、`npx` | 安装适配器 | 随 Node.js 安装 |
-| `git` | 检查工作目录 | |
+| `git` | 检查工作目录，任务的 worktree 和合并 | 2.38 及以上（合并前试算用 `git merge-tree --write-tree`）；macOS 命令行工具自带的就够 |
 
 安装和检查适配器更新需要访问 npm。
 
