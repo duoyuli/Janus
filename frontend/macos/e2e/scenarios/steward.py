@@ -23,7 +23,7 @@ PNG = bytes.fromhex(
     "0049454e44ae426082")
 
 FAKE_PI = os.path.join(ROOT, "backend", "tests", "fixtures", "fake_pi.py")
-SIDECAR = os.path.join(ROOT, "backend", "pi", "steward")
+SIDECAR = os.path.join(ROOT, "backend", "src", "steward", "sidecar")
 
 
 def stand_in_sidecar(home, python, lines=None):

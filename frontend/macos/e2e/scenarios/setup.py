@@ -295,7 +295,7 @@ def setup_editors(ctx, c):
     code, _ = ctx.api_error("PUT", "/api/employees/qiu-bojun/avatar", {"data": base64.b64encode(b"GIF89a not a png").decode()})
     c(code == 400, f"不是 PNG 的头像被拒绝（{code}）")
     before = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}["qiu-bojun"]["avatar"]
-    ctx.app.do(f"avatar qiu-bojun {os.path.join(ROOT, 'backend', 'employees', 'friend.png')}")
+    ctx.app.do(f"avatar qiu-bojun {os.path.join(ROOT, 'backend', 'src', 'assets', 'employees', 'friend.png')}")
     after = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}["qiu-bojun"]["avatar"]
     status, png, _ = ctx.api("GET", "/api/employees/qiu-bojun/avatar", raw=True)
     side = int.from_bytes(png[16:20], "big") if png.startswith(b"\x89PNG") else 0

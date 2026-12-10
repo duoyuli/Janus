@@ -67,10 +67,11 @@ def release_id(employee_id, employees):
 
 def seeds_in(backend):
     """The default digital employees' id → (name, duty, prompt) in a version's `backend/`: one
-    Markdown file each in `employees/` (`roles/` in releases before data version 86; metadata between
+    Markdown file each in `src/assets/employees/` (`employees/` before the backend's folders were
+    grouped, `roles/` in releases before data version 86; metadata between
     `---` lines, then the instructions; the duty was `desc` before data version 96), or, in releases
     before that, the `SEEDS` of `src/agents/roles.rs`."""
-    files = next((d for d in (os.path.join(backend, n) for n in ("employees", "roles")) if os.path.isdir(d)), None)
+    files = next((d for d in (os.path.join(backend, n) for n in ("src/assets/employees", "employees", "roles")) if os.path.isdir(d)), None)
     if files:
         out = {}
         for name in sorted(os.listdir(files)):
