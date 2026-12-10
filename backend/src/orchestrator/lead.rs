@@ -7,8 +7,8 @@ use crate::lang::{Lang, tr};
 /// What Janus puts in a session's system layer before the person's standing instructions.
 #[derive(Clone, Copy)]
 pub(super) enum SystemPart {
-    /// How to work with Janus and the other members: the lead's collaboration text, a collaborator's rules. Only an
-    /// Agent Team session gets it; a chat has the digital employee's instructions alone.
+    /// How to work with Janus and the other members: the lead's collaboration text, a collaborator's rules. A goal's,
+    /// a Loop's and a consolidation's sessions get it; a chat has the digital employee's instructions alone.
     Collaboration,
     /// A chat reopened: its recent exchanges, so the new session knows the conversation.
     History,
@@ -19,7 +19,7 @@ pub(super) enum SystemPart {
 impl SystemPart {
     fn channel(self) -> PromptChannel {
         match self {
-            SystemPart::Collaboration => PromptChannel::System,
+            SystemPart::Collaboration => PromptChannel::Collaboration,
             SystemPart::History => PromptChannel::History,
             SystemPart::Instructions => PromptChannel::Instructions,
         }
@@ -41,7 +41,9 @@ impl PromptChannel {
             PromptChannel::Resume => "告诉负责人编排器重启过，接着推进目标",
             PromptChannel::Fix => "提醒 Agent 交结果",
             // Recorded by `record_system`, which names them by what it put in.
-            PromptChannel::System | PromptChannel::History | PromptChannel::Instructions => "向 Agent 注入系统层",
+            PromptChannel::Collaboration | PromptChannel::History | PromptChannel::Instructions => {
+                "向 Agent 注入系统层"
+            }
         }
     }
 }
@@ -59,7 +61,7 @@ impl App {
             st.lead.phase = LeadPhase::Pursuing;
             // Changes already in the directory are not this run's: a subtask's diff starts from here.
             if run.git && st.last_diff.is_empty() {
-                st.last_diff = working_diff(&run.cwd, "HEAD", &[]);
+                st.last_diff = working_diff(&run.workdir, "HEAD", &[]);
             }
             // Continuing: the restarted lead is told the board so far; `wait` brings only what is new.
             if resumed {
@@ -365,13 +367,13 @@ impl App {
         let resumed = resume.is_some();
         let lead = run.lead()?.clone();
         let standing = standing_instructions(&lead, run.lang);
-        let channel = lead.runtime.instruction_channel();
+        let channel = lead.kind.instruction_channel();
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
         // with everything it did and was told; otherwise a new one is told where things stand.
         // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
         let events = if resumed { self.db.events(&run.id, 0)? } else { vec![] };
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
-        // standing rules. Codex reads it from its environment, so it is known before the adapter
+        // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.
         // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
         let (notes, note_ids) = self.peek_notes(run, "lead");
@@ -406,7 +408,7 @@ impl App {
             };
             self.emit(
                 run,
-                status_ev("lead", MemberPhase::Thinking, opened, 0).also(json!({ "session": sid, "config": applied })),
+                status_ev("lead", MemberStatus::Thinking, opened, 0).also(json!({ "session": sid, "config": applied })),
             );
             {
                 let mut st = run.st.lock().unwrap();
@@ -443,7 +445,7 @@ impl App {
                 ctl.set_hold(run, Hold::Person);
                 self.emit(
                     run,
-                    ev(EventKind::ControlTaken, "janus", "服务重启前你接管了负责人的会话，重启后仍等你的消息")
+                    ev(EventKind::SessionTakenOver, "janus", "服务重启前你接管了负责人的会话，重启后仍等你的消息")
                         .to("lead"),
                 );
                 let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
@@ -562,7 +564,7 @@ impl App {
         }
         run.lead_nudge.notify_one();
         run.wake.notify_one();
-        self.emit(run, status_ev("lead", MemberPhase::WaitingForInput, StatusNote::GoalDone, 0));
+        self.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::GoalDone, 0));
     }
 
     /// What went into the system layer is invisible in the transcript: record each part, with its
@@ -582,8 +584,8 @@ impl App {
         let via = channel.as_str();
         let label = match part {
             SystemPart::Collaboration if let Some(label) = run.kind.collaboration_label() => label,
-            SystemPart::Collaboration if ctx.subtask.is_none() => "向负责人注入 Agent Team 协作指令",
-            SystemPart::Collaboration => "向协作者注入 Agent Team 协作约定",
+            SystemPart::Collaboration if ctx.subtask.is_none() => "向负责人注入协作说明",
+            SystemPart::Collaboration => "向协作者注入协作说明",
             SystemPart::History => "向 Agent 注入之前的对话",
             SystemPart::Instructions => "向 Agent 注入数字员工的指令",
         };
@@ -620,7 +622,7 @@ impl App {
 // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
 pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
     let lang = run.lang;
-    let cwd = run.cwd.display();
+    let cwd = run.workdir.display();
     let collaborators = member_lines(run);
     let (workdir, commit) = (workdir_collaboration(run, target), commit_rule(run, target));
     let headline = HEADLINE_HEADING.in_(lang);
@@ -635,7 +637,7 @@ pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
 工作目录：{cwd}。你和协作者都直接在这里工作，改动彼此立即可见。{workdir}
 
 派活：
-- 协作者看不到你的对话。子任务说明里写全背景、要做的事、负责什么、不能碰什么。
+- 协作者看不到你的对话。子任务描述里写全背景、要做的事、负责什么、不能碰什么。
 - 验收标准写预期的结果和怎样认出它，不写做法的步骤；需要特定的核对方式时写进标准。
 - 紧密耦合的步骤放进一个子任务，其余按文件、模块或问题切开。互不依赖的子任务同时做，需要上一步的结果时才用依赖排先后；并行的子任务共用的定义（接口、格式、提纲、术语）先定下来。
 - 会改同一批文件的子任务用依赖排开。
@@ -666,7 +668,7 @@ Collaborators:
 Working directory: {cwd}. You and the collaborators all work directly in it, and changes are visible to everyone at once. {workdir}
 
 Handing out work:
-- Collaborators cannot see your conversation. Give each subtask's instructions the full context, the work to do, and what it owns and must leave alone.
+- Collaborators cannot see your conversation. Give each subtask's description the full context, the work to do, and what it owns and must leave alone.
 - Acceptance criteria state the expected outcome and how to recognize it, not the steps to get there; if a particular way of checking is required, put it in the criteria.
 - Keep tightly coupled steps in one subtask and divide the rest by file, module, or question. Subtasks that do not depend on each other run at the same time; chain them with dependencies only when one needs the other's result. Settle the definitions parallel subtasks share (an interface, a format, an outline, terms) first.
 - Use dependencies to keep subtasks that change the same files apart.
@@ -694,8 +696,8 @@ Decisions:
         let images = crate::attachments::lines(&run.goal_images);
         p.push_str(&tr!(
             lang,
-            "\n\n用户给目标附了图片。开始前用读图的工具看一遍：\n{images}\n需要这些图片的协作者，在子任务说明里写上路径。",
-            "\n\nThe user attached images to the goal. Use an image-reading tool to review them before starting:\n{images}\nInclude the paths in subtask instructions for collaborators who need these images."
+            "\n\n用户给目标附了图片。开始前用读图的工具看一遍：\n{images}\n需要这些图片的协作者，在子任务描述里写上路径。",
+            "\n\nThe user attached images to the goal. Use an image-reading tool to review them before starting:\n{images}\nInclude the paths in subtask descriptions for collaborators who need these images."
         ));
     }
     p
@@ -726,10 +728,10 @@ pub(super) fn member_lines(run: &Run) -> String {
         .iter()
         .filter(|m| !m.lead)
         .map(|m| {
-            let desc = m.desc.trim();
-            let desc = if desc.is_empty() { run.lang.pick("未填写", "Unspecified") } else { desc };
+            let duty = m.duty.trim();
+            let duty = if duty.is_empty() { run.lang.pick("未填写", "Unspecified") } else { duty };
             let (id, name) = (&m.id, &m.name);
-            tr!(run.lang, "- {id}：{name} · 职责：{desc}", "- {id}: {name} · Responsibilities: {desc}")
+            tr!(run.lang, "- {id}：{name} · 职责：{duty}", "- {id}: {name} · Duty: {duty}")
         })
         .collect();
     if lines.is_empty() {
@@ -747,7 +749,7 @@ pub(super) fn goal_condition(goal: &str) -> String {
 }
 
 /// The agent turned `/goal` down instead of starting on it: the reply to a `/goal` prompt is one
-/// of the agent's own refusals. Neither adapter gives an error code or a stop reason for it, only
+/// of the agent's own refusals. Neither runtime gives an error code or a stop reason for it, only
 /// the CLI's words, so they are matched; any other turn's reply may quote them freely (TA-25).
 // @project-doc docs/domains/20261031-goal_mode.md#goal_refused
 pub(super) fn goal_refused(prompt: &str, text: &str) -> Option<String> {
@@ -785,7 +787,7 @@ impl App {
 
     /// The lead's turn is over and it waits for the person's next message.
     pub(super) fn lead_turn_idle(&self, run: &Run) {
-        self.emit(run, status_ev("lead", MemberPhase::WaitingForInput, StatusNote::TurnOver, 0));
+        self.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
     }
 }
 
@@ -804,9 +806,9 @@ pub(super) fn shared_context_section(shared_context: &str, wins: Wins, lang: Lan
         (Wins::Goal, Lang::En) => {
             "Shared team context (kept by the user and given to every collaborator; use the facts in it without researching or asking again; the current goal wins where they conflict):"
         }
-        (Wins::Subtask, Lang::Zh) => "团队共享资料（用户维护；和子任务说明冲突时以说明为准）：",
+        (Wins::Subtask, Lang::Zh) => "团队共享资料（用户维护；和子任务描述冲突时以描述为准）：",
         (Wins::Subtask, Lang::En) => {
-            "Shared team context (kept by the user; your subtask's instructions win where they conflict):"
+            "Shared team context (kept by the user; your subtask's description wins where they conflict):"
         }
         (Wins::Loop, Lang::Zh) => "团队共享资料（用户维护；和值班的提示冲突时以提示为准）：",
         (Wins::Loop, Lang::En) => {
@@ -821,7 +823,7 @@ pub(super) fn shared_context_section(shared_context: &str, wins: Wins, lang: Lan
 pub(super) enum Wins {
     /// The lead's goal.
     Goal,
-    /// A collaborator's subtask instructions.
+    /// A collaborator's subtask description.
     Subtask,
     /// A Loop's prompt.
     Loop,

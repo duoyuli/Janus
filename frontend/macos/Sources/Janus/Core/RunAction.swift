@@ -13,7 +13,7 @@ enum RunAction: Equatable {
     case goal(String)
     /// Switch one of an open session's controls.
     case control(SessionTarget, id: String, value: String, via: String)
-    case interrupt(SessionTarget), takeover(SessionTarget), release(SessionTarget), finish(SessionTarget)
+    case interrupt(SessionTarget), takeOver(SessionTarget), handBack(SessionTarget), finish(SessionTarget)
     case pause, resume, start, cancel, accept, resumeRun
     /// The person opened a chat: its session opens if it is closed.
     case open
@@ -29,8 +29,8 @@ enum RunAction: Equatable {
         case .goal: return "goal"
         case .control: return "control"
         case .interrupt: return "interrupt"
-        case .takeover: return "takeover"
-        case .release: return "release"
+        case .takeOver: return "takeOver"
+        case .handBack: return "handBack"
         case .finish: return "finish"
         case .pause: return "pause"
         case .resume: return "resume"
@@ -66,7 +66,7 @@ enum RunAction: Equatable {
         case let .control(to, id, value, via):
             b = to.body
             b["id"] = JSON(id); b["value"] = JSON(value); b["via"] = JSON(via)
-        case .interrupt(let to), .takeover(let to), .release(let to), .finish(let to):
+        case .interrupt(let to), .takeOver(let to), .handBack(let to), .finish(let to):
             b = to.body
         case .pause, .resume, .start, .cancel, .accept, .resumeRun, .open:
             b = [:]

@@ -93,12 +93,12 @@ pub struct LanListener {
 
 /// Whether phones on the local network may reach Janus: one row; none means off.
 #[derive(Serialize, Deserialize)]
-struct LanAccess {
+struct PhoneAccess {
     enabled: bool,
 }
 
-impl Setting for LanAccess {
-    const KIND: ConfigKind = ConfigKind::LanAccess;
+impl Setting for PhoneAccess {
+    const KIND: ConfigKind = ConfigKind::PhoneAccess;
     fn id(&self) -> &str {
         "app"
     }
@@ -384,7 +384,7 @@ impl App {
 
     /// Whether the person let phones on the local network reach Janus.
     pub fn lan_enabled(&self) -> bool {
-        self.db.get::<LanAccess>("app").ok().flatten().is_some_and(|s| s.enabled)
+        self.db.get::<PhoneAccess>("app").ok().flatten().is_some_and(|s| s.enabled)
     }
 
     /// Whether the listener on the local network runs now.
@@ -393,14 +393,14 @@ impl App {
     }
 
     /// Keep the switch; the caller starts or stops the listener (`http::lan::apply`).
-    pub fn save_lan_access(&self, body: &Value) -> Result<()> {
+    pub fn save_phone_access(&self, body: &Value) -> Result<()> {
         let enabled = body["enabled"].as_bool().context("enabled 必须是 true 或 false")?;
-        self.db.put(&LanAccess { enabled }, now_ms())?;
+        self.db.put(&PhoneAccess { enabled }, now_ms())?;
         Ok(())
     }
 
     /// The switch, whether the listener runs, why it does not, and where it is reached.
-    pub fn lan_access(&self, l: Lang) -> Value {
+    pub fn phone_access(&self, l: Lang) -> Value {
         let problem = self.devices.lan.lock().unwrap().failed.as_ref().map(|e| lan_problem(e, self.port(), l));
         let links = self.links();
         let urls: Vec<&str> = links.iter().map(|l| l.url.as_str()).collect();

@@ -365,7 +365,7 @@ pub fn list(root: &Path, rel: &str, limit: usize, when: &dyn Fn(i64) -> String, 
     Ok(out)
 }
 
-/// A change in words, as the plan's card and the log say it.
+/// A change in words, as the plan's card and the activity say it.
 pub fn line(op: &TidyOp, l: Lang) -> String {
     match op {
         TidyOp::Mkdir { path } => tr!(l, "新建文件夹 {path}/", "New folder {path}/"),

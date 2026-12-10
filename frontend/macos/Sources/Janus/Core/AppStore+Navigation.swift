@@ -17,11 +17,11 @@ extension AppStore {
         present(s)
     }
 
-    /// Whether 返回 first steps out of the open run's inner page: a subtask's or an agent's page, or a
-    /// collaborator's session in the group's place.
+    /// Whether 返回 first steps out of the open run's inner page: a subtask's or a member's page, or a
+    /// collaborator's session in the middle of the workbench.
     private var runStepsBack: Bool {
         guard case .run = screen, let r = run, !r.isChat, !r.isLoop else { return false }
-        return r.page.isDetail || r.focus != nil
+        return r.page.isDetail || r.sessionTab != nil
     }
 
     var canGoBack: Bool { runStepsBack || !backStack.isEmpty }
@@ -29,7 +29,7 @@ extension AppStore {
     /// 返回 (⌘[ and the toolbar's arrow): out of the run's inner page, otherwise to the page before.
     func back() {
         if runStepsBack, let r = run {
-            if r.focus != nil && !r.page.isDetail { r.focus = nil } else { r.show(.board) }
+            if r.sessionTab != nil && !r.page.isDetail { r.sessionTab = nil } else { r.show(.workbench) }
             return
         }
         goBack()

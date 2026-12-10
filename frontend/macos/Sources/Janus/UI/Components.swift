@@ -43,7 +43,7 @@ extension Color {
     /// Loops' violet, which sit on the same page.
     static let memory = Color(light: "#0b7285", dark: "#56b6c2")
     /// WeChat's own green, on what came from or went to the person's WeChat.
-    static let weixin = Color(light: "#07a35a", dark: "#3ad37f")
+    static let wechat = Color(light: "#07a35a", dark: "#3ad37f")
 }
 
 extension Font {

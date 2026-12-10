@@ -14,7 +14,7 @@
 use super::mcp_client::{Backend, Said};
 use super::*;
 use crate::lang::{Lang, tr};
-use crate::library::{Item, ItemKind, McpServer};
+use crate::library::{McpServer, Resource, ResourceKind};
 use std::sync::atomic::AtomicBool;
 use tokio_util::sync::CancellationToken;
 
@@ -40,7 +40,7 @@ const DESCRIBE_WAIT: Duration = Duration::from_secs(5);
 /// How long one tool call may take: as long as a whole `run_code` script, under the 60 seconds
 /// Claude Code and Codex give an MCP call, so the agent gets the router's answer and not its own
 /// time-out.
-const CALL_WAIT: Duration = crate::coderun::Limits::DEFAULT.wait;
+const CALL_WAIT: Duration = crate::code_mode::Limits::DEFAULT.wait;
 /// What separates a server's name from its tool's in the names the router gives.
 const SEP: &str = "__";
 /// The longest name the router gives: models take tool names of at most 64 characters, and
@@ -51,7 +51,7 @@ const NAME_MAX: usize = 46;
 /// the name the router gives it (`routed_name`) and its definition as the server listed it.
 #[derive(Clone)]
 pub(super) struct Routed {
-    pub item: Item,
+    pub item: Resource,
     pub tool: String,
     pub name: String,
     pub spec: Value,
@@ -302,8 +302,8 @@ impl App {
     /// address or value takes effect at its next start); one deleted from the library is gone from
     /// running runs too, neither listed nor started again.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
-    fn routed_servers(&self, run: &Run, seat: &SessionKey) -> BTreeMap<String, Item> {
-        let now: std::collections::HashMap<String, Item> = match self.items() {
+    fn routed_servers(&self, run: &Run, seat: &SessionKey) -> BTreeMap<String, Resource> {
+        let now: std::collections::HashMap<String, Resource> = match self.items() {
             Ok(items) => items.into_iter().map(|i| (i.id.clone(), i)).collect(),
             Err(err) => {
                 crate::config::log(format!("the library could not be read for run {}: {err:#}", run.id));
@@ -312,17 +312,17 @@ impl App {
         };
         session_member(run, seat)
             .into_iter()
-            .flat_map(|m| m.resources.iter().filter(|i| i.kind() == ItemKind::Mcp))
+            .flat_map(|m| m.resources.iter().filter(|i| i.kind() == ResourceKind::Mcp))
             .filter_map(|i| {
-                let current = now.get(&i.id).filter(|c| c.kind() == ItemKind::Mcp)?;
-                Some((i.name.clone(), Item { name: i.name.clone(), ..current.clone() }))
+                let current = now.get(&i.id).filter(|c| c.kind() == ResourceKind::Mcp)?;
+                Some((i.name.clone(), Resource { name: i.name.clone(), ..current.clone() }))
             })
             .collect()
     }
 
     /// The running backend of `item` for the run: the one already started, unless it exited or was
     /// stopped, in which case it starts now.
-    async fn backend(self: &Arc<Self>, run: &Arc<Run>, item: &Item) -> Result<Arc<Backend>> {
+    async fn backend(self: &Arc<Self>, run: &Arc<Run>, item: &Resource) -> Result<Arc<Backend>> {
         if run.router.closed.load(Ordering::SeqCst) {
             return Err(stopped(run.lang));
         }
@@ -348,7 +348,7 @@ impl App {
             }
             crate::util::open_log(&log)
         };
-        let b = Backend::start(server, &self.mcp_values(&item.id), &sandbox, &run.cwd, open, START_WAIT).await?;
+        let b = Backend::start(server, &self.mcp_values(&item.id), &sandbox, &run.workdir, open, START_WAIT).await?;
         if run.router.closed.load(Ordering::SeqCst) {
             b.stop();
             return Err(stopped(run.lang));
@@ -378,18 +378,18 @@ impl App {
 
     /// The card a server last gave, kept for its revision: what describing and listing show without
     /// starting it.
-    fn card_path(&self, item: &Item) -> PathBuf {
+    fn card_path(&self, item: &Resource) -> PathBuf {
         self.cfg.layout.mcp_tools(&item.id).join(format!("{}.json", item.revision))
     }
 
-    fn card(&self, item: &Item) -> Option<Card> {
+    fn card(&self, item: &Resource) -> Option<Card> {
         serde_json::from_slice(&std::fs::read(self.card_path(item)).ok()?).ok()
     }
 
     /// The tools `item` listed the last time it ran (its card), those the router can call: what
     /// the library and a session's resources show without starting it. None before it first ran.
     // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-    pub(crate) fn mcp_tools_listed(&self, item: &Item) -> Vec<crate::library::McpTool> {
+    pub(crate) fn mcp_tools_listed(&self, item: &Resource) -> Vec<crate::library::McpTool> {
         let tools = self.card(item).map(|c| c.tools).unwrap_or_default();
         tools
             .iter()
@@ -403,7 +403,7 @@ impl App {
 
     /// A process's own card, written down for describing and listing without starting it next
     /// time. Only the current revision's card is kept: an older one is never read again.
-    fn remember_card(&self, item: &Item, card: &Card) {
+    fn remember_card(&self, item: &Resource, card: &Card) {
         let path = self.card_path(item);
         let dir = self.cfg.layout.mcp_tools(&item.id);
         // Written whole: a run reading it meanwhile never sees half a card.
@@ -421,7 +421,7 @@ impl App {
     }
 
     /// A running process's card (started if need be), written down.
-    async fn live_card(self: &Arc<Self>, run: &Arc<Run>, item: &Item) -> Result<Card> {
+    async fn live_card(self: &Arc<Self>, run: &Arc<Run>, item: &Resource) -> Result<Card> {
         let b = self.backend(run, item).await?;
         let card = Card { tools: b.tools(START_WAIT).await?, said: b.said.lock().unwrap().clone() };
         self.remember_card(item, &card);
@@ -438,7 +438,7 @@ impl App {
         seat: &SessionKey,
         until: tokio::time::Instant,
         fresh: bool,
-    ) -> Vec<(Item, Card)> {
+    ) -> Vec<(Resource, Card)> {
         let mut out = vec![];
         let mut asking = vec![];
         for item in self.routed_servers(run, seat).into_values() {

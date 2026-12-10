@@ -7,7 +7,7 @@ import SwiftUI
 // lay it out and send what the person does.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
-/// The wiki part of the context page: when the steward last looked over what came in and next
+/// The wiki part of the backstage page: when the steward last looked over what came in and next
 /// will (with a way to look now), how often it looks and what it does at night, the Git
 /// repository it syncs to, the suggestions on what the person wrote, a way to start a page;
 /// then the pages on the left (the person's own first, the others by kind, each kind folded to
@@ -83,7 +83,7 @@ struct StewardWiki: View {
         let setup = view["setup"]
         let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setStewardOrganize(minutes: m) } })
         return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Picker(L.text("多久整理一次"), selection: chosen) {
+            Picker(L.text("多久归纳一次"), selection: chosen) {
                 ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
             }
             .labelsHidden().fixedSize().controlSize(.small)

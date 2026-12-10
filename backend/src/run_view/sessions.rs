@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, HashMap};
 
 /// The event kinds a conversation shows.
 const SHOWN: &[EventKind] = &[
-    EventKind::AgentThought,
-    EventKind::AgentPlan,
+    EventKind::MemberThought,
+    EventKind::MemberPlan,
     EventKind::SessionControls,
     EventKind::SessionControl,
     EventKind::SessionCommands,
@@ -29,7 +29,7 @@ const SHOWN: &[EventKind] = &[
     EventKind::ContextHandoff,
     EventKind::BoardPosted,
     EventKind::SubtaskConflict,
-    EventKind::AgentMessage,
+    EventKind::MemberMessage,
     EventKind::UserMessage,
     EventKind::MessageRouted,
     EventKind::MessageDelivered,
@@ -45,8 +45,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::ApprovalDenied,
     EventKind::InputRequested,
     EventKind::InputAnswered,
-    EventKind::ControlTaken,
-    EventKind::ControlReleased,
+    EventKind::SessionTakenOver,
+    EventKind::SessionHandedBack,
     EventKind::SessionInterrupted,
     EventKind::TurnStopped,
     EventKind::SessionNotice,
@@ -295,8 +295,14 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
         let busy = f.open && live && !f.idle && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);
-        let options =
-            turns::Options { detail: drawn.detail, busy, replaying, cwd: &st.run.cwd, lang: l, counts: drawn.counts };
+        let options = turns::Options {
+            detail: drawn.detail,
+            busy,
+            replaying,
+            workdir: &st.run.workdir,
+            lang: l,
+            counts: drawn.counts,
+        };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
@@ -370,13 +376,13 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
 /// goal, open while one of its subtasks runs (the lead's while the run works).
 fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
-    let working = matches!(status, Some(RunStatus::Planning | RunStatus::Running));
+    let working = matches!(status, Some(RunStatus::Starting | RunStatus::Running));
     let turn = st.sessions.turn(a);
     if a == "lead" && st.run.kind.single_session() {
         Facts {
             open: live && working,
             // While its session is still starting a message waits for it, sent the plain way.
-            idle: turn.idle || status == Some(RunStatus::Planning),
+            idle: turn.idle || status == Some(RunStatus::Starting),
             // A chat has no takeover: stopping a turn leaves it waiting for the next message.
             human: false,
             resume: false,
@@ -442,8 +448,8 @@ crate::wire::wire_enum! {
     pub enum Act {
         Message = "message",
         Interrupt = "interrupt",
-        Takeover = "takeover",
-        Release = "release",
+        TakeOver = "takeOver",
+        HandBack = "handBack",
         Finish = "finish",
         ResumeRun = "resumeRun",
     }
@@ -514,7 +520,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) 
             Tone::Amber,
             vec![
                 b(Act::Finish, "以当前结果完成", "Finish with Current Result", false, false),
-                b(Act::Release, "交还托管", "Return Control", false, false),
+                b(Act::HandBack, "交还托管", "Hand Back", false, false),
                 send("发送", "Send"),
             ],
             agent(),
@@ -526,7 +532,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) 
             Tone::Blue,
             vec![
                 b(Act::Interrupt, "打断这一轮", "Interrupt Turn", false, true),
-                b(Act::Release, "交还托管", "Return Control", false, false),
+                b(Act::HandBack, "交还托管", "Hand Back", false, false),
                 send("发送", "Send"),
             ],
             agent(),
@@ -549,7 +555,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) 
             Tone::Blue,
             vec![
                 b(Act::Interrupt, "打断并接管", "Interrupt and Take Over", false, true),
-                b(Act::Takeover, "接管", "Take Over", false, false),
+                b(Act::TakeOver, "接管", "Take Over", false, false),
                 send("插话", "Steer"),
             ],
             agent(),

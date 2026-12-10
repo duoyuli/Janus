@@ -102,18 +102,18 @@ impl DocsFold {
     }
 
     /// The documents that exist now, deliverables first, then outputs, then mentions; newest
-    /// first in each. Relative paths are read from `cwd`; `moved` maps a worktree that is gone (a
+    /// first in each. Relative paths are read from `workdir`; `moved` maps a worktree that is gone (a
     /// run accepted before a restart) to the repository its result was brought back to, so files
     /// in it are found where they are now (FL-19).
     pub(super) fn existing(
         &self,
-        cwd: &str,
+        workdir: &str,
         home: &Path,
         moved: Option<&Moved>,
         exists: impl Fn(&str) -> bool,
     ) -> Vec<Doc> {
         let at = |raw: &str| {
-            let p = normalize(raw, cwd, home);
+            let p = normalize(raw, workdir, home);
             moved.map_or(p.clone(), |m| m.apply(&p))
         };
         let mut docs: BTreeMap<String, (Source, i64)> = BTreeMap::new();
@@ -130,7 +130,7 @@ impl DocsFold {
         let mut out: Vec<Doc> = docs
             .into_iter()
             .filter(|(p, _)| exists(p))
-            .map(|(path, (source, seq))| Doc::new(path, source, seq, cwd))
+            .map(|(path, (source, seq))| Doc::new(path, source, seq, workdir))
             .collect();
         out.sort_by(|a, b| (a.source, -a.seq, &a.path).cmp(&(b.source, -b.seq, &b.path)));
         out
@@ -152,11 +152,11 @@ pub struct Doc {
 }
 
 impl Doc {
-    fn new(path: String, source: Source, seq: i64, cwd: &str) -> Doc {
+    fn new(path: String, source: Source, seq: i64, workdir: &str) -> Doc {
         let dir_of = |p: &str| Path::new(p).parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-        let root = if cwd.ends_with('/') { cwd.to_string() } else { format!("{cwd}/") };
+        let root = if workdir.ends_with('/') { workdir.to_string() } else { format!("{workdir}/") };
         let label = match path.strip_prefix(&root) {
-            Some(rel) if !cwd.is_empty() => rel.to_string(),
+            Some(rel) if !workdir.is_empty() => rel.to_string(),
             _ => tilde(&path),
         };
         let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -193,12 +193,13 @@ impl Moved {
         }
     }
 
-    /// Where a run's worktree went when it is gone: `cwd` is in `work` (the run's worktree, or a
+    /// Where a run's worktree went when it is gone: `workdir` is in `work` (the run's worktree, or a
     /// folder of it), `repo` is where accepting brought the result. None while it is there.
-    pub fn of(cwd: &str, repo: &str, work: &Path, exists: impl Fn(&str) -> bool) -> Option<Moved> {
+    pub fn of(workdir: &str, repo: &str, work: &Path, exists: impl Fn(&str) -> bool) -> Option<Moved> {
         let from = work.to_string_lossy().into_owned();
-        let inside = cwd == from || cwd.strip_prefix(&from).is_some_and(|r| r.starts_with('/'));
-        (!repo.is_empty() && !cwd.is_empty() && inside && !exists(cwd)).then(|| Moved { from, to: repo.to_string() })
+        let inside = workdir == from || workdir.strip_prefix(&from).is_some_and(|r| r.starts_with('/'));
+        (!repo.is_empty() && !workdir.is_empty() && inside && !exists(workdir))
+            .then(|| Moved { from, to: repo.to_string() })
     }
 }
 
@@ -209,13 +210,13 @@ pub fn is_markdown(path: &str) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
 }
 
-/// `~/x` from the person's `home`, a relative path from `cwd`, with `.` and `..` worked out.
-pub fn normalize(path: &str, cwd: &str, home: &Path) -> String {
+/// `~/x` from the person's `home`, a relative path from `workdir`, with `.` and `..` worked out.
+pub fn normalize(path: &str, workdir: &str, home: &Path) -> String {
     let mut p = PathBuf::from(path);
     if path.starts_with("~/") {
         p = crate::util::expand_home(path, home);
-    } else if !path.starts_with('/') && !cwd.is_empty() {
-        p = Path::new(cwd).join(path);
+    } else if !path.starts_with('/') && !workdir.is_empty() {
+        p = Path::new(workdir).join(path);
     }
     let mut out = PathBuf::new();
     for c in p.components() {

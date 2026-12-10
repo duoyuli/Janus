@@ -28,7 +28,7 @@ pub struct Page {
     pub title: String,
     /// Under the title of a stopped goal the service no longer holds: nothing can be done in it.
     pub subtitle: Option<String>,
-    /// A consolidation that ended without finishing: that the notes it changed stay. `None` for one
+    /// A consolidation that ended without finishing: that the memories it changed stay. `None` for one
     /// that finished or is at work, and for other runs.
     pub unfinished: Option<String>,
     /// The delivery card's headings, which say they are this round's once there was an earlier one.
@@ -120,7 +120,7 @@ pub struct SubtaskPage {
     pub downstream: Vec<String>,
     /// 「负责 a、b · 独立验证 T1」, empty when it owns and verifies nothing.
     pub structure: String,
-    /// Its latest attempt's setting: runtime, isolation, session and working directory.
+    /// Its latest attempt's setting: Agent, isolation, session and working directory.
     pub env: Vec<Line>,
 }
 
@@ -144,11 +144,12 @@ pub struct TraceRow {
 
 /// The header of an attempt in a trace.
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AttemptHead {
     /// 「尝试 2」.
     pub title: String,
-    /// Its runtime with the note after it (` · 接上原会话`).
-    pub runtime: String,
+    /// Its Agent by name, with the note after it (` · 接上原会话`).
+    pub agent_name: String,
     /// The ACP session id, cut short.
     pub session: String,
     /// Where it works: its Git facts, else its working directory.
@@ -188,12 +189,12 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         | EventKind::SubtaskFailed
         | EventKind::VerificationFailed
         | EventKind::RunFailed => "fail",
-        EventKind::SubtaskRetryScheduled | EventKind::RunRecovered | EventKind::ControlReleased => "retry",
+        EventKind::SubtaskRetryScheduled | EventKind::RunRecovered | EventKind::SessionHandedBack => "retry",
         EventKind::SubtaskReopened => "reopen",
         EventKind::ResultSubmitted => "submit",
         EventKind::SubtaskSucceeded
         | EventKind::ApprovalGranted
-        | EventKind::RiskAccepted
+        | EventKind::RunAccepted
         | EventKind::RunMerged
         | EventKind::VerificationPassed
         | EventKind::ToolCompleted => "done",
@@ -212,8 +213,8 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::VerificationStarted | EventKind::SessionParked => "waiting",
         EventKind::ToolCall | EventKind::ToolStarted => "tool",
         EventKind::MessageRouted | EventKind::MessageDelivered => "route",
-        EventKind::AgentMessage => "quote",
-        EventKind::ControlTaken => "hand",
+        EventKind::MemberMessage => "quote",
+        EventKind::SessionTakenOver => "hand",
         EventKind::SessionInterrupted => "interrupt",
         EventKind::SubtaskConflict => "warning",
         EventKind::LeadStalled | EventKind::SubtaskStalled => "stall",
@@ -231,14 +232,14 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::ApprovalGranted
         | EventKind::InputAnswered
         | EventKind::RunDelivered
-        | EventKind::RiskAccepted
+        | EventKind::RunAccepted
         | EventKind::RunMerged => Some(Tone::Green),
         EventKind::QuestionAsked
         | EventKind::QuestionEscalated
         | EventKind::ApprovalRequested
         | EventKind::InputRequested
         | EventKind::RunPaused
-        | EventKind::ControlTaken
+        | EventKind::SessionTakenOver
         | EventKind::SessionInterrupted
         | EventKind::UserMessage
         | EventKind::SubtaskConflict
@@ -377,7 +378,7 @@ fn page_title(kind: RunKind, listed: &str, w: &Words) -> String {
 }
 
 /// What a consolidation's page says when it ended without finishing: why, when the agent's
-/// words make a problem of it the page shows under this line, and that the notes it changed stay.
+/// words make a problem of it the page shows under this line, and that the memories it changed stay.
 fn unfinished(st: &RunState, view: &super::RunView, w: &Words) -> Option<String> {
     if st.run.kind != RunKind::Consolidation || view.consolidated.is_some() {
         return None;
@@ -386,15 +387,15 @@ fn unfinished(st: &RunState, view: &super::RunView, w: &Words) -> Option<String>
     match st.run.status {
         Some(RunStatus::Failed) if !st.run.error.is_empty() => Some(
             l.pick(
-                "这次整理没有完成，已经改的笔记保留，可以在团队页重新整理",
-                "This consolidation did not finish. The notes already changed stay; you can consolidate again from the team page",
+                "这次整理没有完成，已经改的记忆保留，可以在团队页重新整理",
+                "This consolidation did not finish. The memories already changed stay; you can consolidate again from the team page",
             )
             .into(),
         ),
         Some(RunStatus::Failed | RunStatus::Interrupted) => Some(
             l.pick(
-                "这次整理没有完成：会话中断了。已经改的笔记保留，可以在团队页重新整理。",
-                "This consolidation did not finish: the session broke off. The notes already changed stay; you can consolidate again from the team page.",
+                "这次整理没有完成：会话中断了。已经改的记忆保留，可以在团队页重新整理。",
+                "This consolidation did not finish: the session broke off. The memories already changed stay; you can consolidate again from the team page.",
             )
             .into(),
         ),
@@ -430,8 +431,8 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
             .into(),
         ReviewStage::Asking => l
             .pick(
-                "有事等你回答，见上面的「待处理」。回答后负责人接着做。",
-                "Something waits for your answer under Needs You above. The lead goes on once you answer.",
+                "有事等你回答，在你和负责人的对话里。回答后负责人接着做。",
+                "Something waits for your answer in your conversation with the lead. The lead goes on once you answer.",
             )
             .into(),
         ReviewStage::Held => l
@@ -605,7 +606,7 @@ fn latest<'a>(xs: impl Iterator<Item = &'a OutputView>) -> Vec<OutputView> {
 fn inspector(st: &RunState, docs: &[Doc]) -> Inspector {
     let mut diffs = latest(st.outputs.iter().filter(|a| a.kind.is_diff()));
     // The whole run's diff first: it is what accepting brings back, the lead's own edits included.
-    diffs.sort_by_key(|a| a.kind != OutputKind::RunDiff);
+    diffs.sort_by_key(|a| a.kind != OutputKind::RunChanges);
     let files = latest(st.outputs.iter().filter(|a| !a.kind.is_diff()));
     let delivered = docs
         .iter()
@@ -645,23 +646,23 @@ fn subtask_page(
     let null = Value::Null;
     let started = traces.started.get(id).unwrap_or(&null);
     let cfg = &started["config"];
-    let mut runtime = vec![];
-    let rt = text(&started["runtime"]);
-    runtime.push(if rt.is_empty() { w.runtime(&t.member) } else { rt });
+    let mut agent = vec![];
+    let name = text(&started["agentName"]);
+    agent.push(if name.is_empty() { w.agent_name(&t.member) } else { name });
     let model = text(&cfg["model"]);
     if !model.is_empty() {
         let effort = text(&cfg["effort"]);
-        runtime.push(if effort.is_empty() { model } else { format!("{model} ({effort})") });
+        agent.push(if effort.is_empty() { model } else { format!("{model} ({effort})") });
     }
     let mode = [text(&cfg["label"]), text(&cfg["mode"])].into_iter().find(|m| !m.is_empty());
     if let Some(mode) = mode {
-        runtime.push(tr!(l, "权限 {mode}", "Permissions: {mode}"));
+        agent.push(tr!(l, "权限 {mode}", "Permissions: {mode}"));
     }
     let info = &started["agentInfo"];
     if !info.is_null() && info != &Value::Object(Default::default()) {
-        runtime.push(format!("{} {}", text(&info["name"]), text(&info["version"])));
+        agent.push(format!("{} {}", text(&info["name"]), text(&info["version"])));
     }
-    runtime.retain(|s| !s.is_empty());
+    agent.retain(|s| !s.is_empty());
     let enforcement = text(&started["enforcement"]);
     let last = t.attempts.last();
     let line = |label: &str, value: String| Line { label: label.into(), value };
@@ -675,7 +676,7 @@ fn subtask_page(
         downstream: st.subtasks.iter().filter(|x| x.deps.iter().any(|d| d == id)).map(|x| x.id.clone()).collect(),
         structure: structure.join(" · "),
         env: vec![
-            line(l.pick("运行时", "Runtime"), runtime.join(" · ")),
+            line("Agent", agent.join(" · ")),
             line(l.pick("隔离方式", "Isolation"), if enforcement.is_empty() { "—".into() } else { enforcement }),
             line(l.pick("会话", "Sessions"), last.map(|a| a.session.clone()).unwrap_or_else(|| "—".into())),
             line(
@@ -736,10 +737,10 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         let n = e.attempt.unwrap_or(0);
         AttemptHead {
             title: tr!(l, "尝试 {n}", "Attempt {n}"),
-            runtime: format!("{}{}", text(&d["runtime"]), note.map(|x| x.note.as_str()).unwrap_or("")),
+            agent_name: format!("{}{}", text(&d["agentName"]), note.map(|x| x.note.as_str()).unwrap_or("")),
             session: clip(&text(&d["session"]), 40),
             place: note.and_then(|x| x.git.clone()).unwrap_or_else(|| {
-                let path = text(&d["path"]);
+                let path = text(&d["workdir"]);
                 tr!(l, "工作目录 {path}", "Working directory {path}")
             }),
         }
@@ -827,7 +828,7 @@ mod tests {
             (ReviewStage::Resolving, "The lead is handling it"),
             (ReviewStage::LeadWorking, "working on your message"),
             (ReviewStage::TeamWorking, "new subtasks"),
-            (ReviewStage::Asking, "under Needs You above"),
+            (ReviewStage::Asking, "in your conversation with the lead"),
             (ReviewStage::Held, "You interrupted the lead's turn"),
             (ReviewStage::Stopped, "The run stopped after this delivery"),
         ];

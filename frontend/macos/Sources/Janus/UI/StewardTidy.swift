@@ -11,10 +11,10 @@ struct FolderTidy: View {
     var body: some View {
         let t = source["tidy"]
         let id = source["id"].str
-        let plan = store.steward?["today"]["plans"].array.first { $0["sourceId"].str == id }
+        let plan = store.steward?["today"]["tidyPlans"].array.first { $0["sourceId"].str == id }
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(L.text("让管家整理")).font(.callout)
-            Picker(L.text("让管家整理"), selection: Binding(get: { t["every"].str }, set: { every in
+            Text(L.text("让管家收拾")).font(.callout)
+            Picker(L.text("让管家收拾"), selection: Binding(get: { t["every"].str }, set: { every in
                 Task { await store.updateStewardSource(id, ["tidy": JSON(every)]) }
             })) {
                 ForEach(t["choices"].array, id: \.["every"].str) { c in Text(c["label"].str).tag(c["every"].str) }
@@ -23,10 +23,10 @@ struct FolderTidy: View {
             Text(t["line"].str).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 0)
             if let plan {
-                Button(L.text("看看方案")) { store.stewardPlan = plan["id"].str }
+                Button(L.text("看看收拾方案")) { store.stewardPlan = plan["id"].str }
                     .buttonStyle(.primary).controlSize(.small)
             } else if t["every"].str != "off" {
-                Button(L.text("现在看看")) { Task { await store.tidyStewardNow(id) } }
+                Button(L.text("现在收拾")) { Task { await store.tidyStewardNow(id) } }
                     .controlSize(.small)
                     .disabled(t["busy"].truthy)
             }
@@ -44,7 +44,7 @@ struct StewardPlanLine: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(L.text("等你确认")).fontWeight(.semibold).foregroundStyle(Tone.amber.color)
-            Text(L.text("整理「\(plan["source"].str)」")).lineLimit(1)
+            Text(L.text("收拾「\(plan["source"].str)」")).lineLimit(1)
             Text(verbatim: "\(plan["line"].str) · \(plan["at"].str)").foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 8)
             Button(L.text("不用了")) { Task { await store.dismissStewardPlan(plan["id"].str) } }.controlSize(.small)
@@ -96,7 +96,7 @@ struct StewardPlanSheet: View {
                 Task { busy = true; await store.dismissStewardPlan(plan["id"].str); busy = false; answered() }
             }
             .disabled(busy)
-            Button(busy ? L.text("正在整理…") : kept.count == all.count ? L.text("全部执行") : L.text("执行选中的 \(kept.count) 项")) {
+            Button(busy ? L.text("正在收拾…") : kept.count == all.count ? L.text("全部执行") : L.text("执行选中的 \(kept.count) 项")) {
                 Task { busy = true; await store.runStewardPlan(plan["id"].str, skip: Array(left).sorted()); busy = false; answered() }
             }
             .buttonStyle(.primary)

@@ -67,7 +67,7 @@ final class Backend {
         return nil
     }
 
-    /// Node.js shipped in Janus.app (Contents/Resources/node), for the ACP adapters.
+    /// Node.js shipped in Janus.app (Contents/Resources/node), for the runtimes.
     nonisolated static func bundledNode() -> URL? {
         guard let res = Bundle.main.resourceURL else { return nil }
         let node = res.appendingPathComponent("node/bin/node")
@@ -143,7 +143,7 @@ final class Backend {
         let app = Self.appVersion
         if Self.isStale(server: meta["version"].string, app: app) {
             let server = meta["version"].string ?? L.text("旧版本")
-            phase = .stale(L.text("后台运行的是另一个版本的 Janus 服务（\(server)），应用是 \(app)。停掉它，应用就启动这个版本自带的服务。"))
+            phase = .stale(L.text("正在运行的是另一个版本的 Janus 服务（\(server)），应用是 \(app)。停掉它，应用就启动这个版本自带的服务。"))
             return
         }
         phase = .ready
@@ -312,7 +312,7 @@ final class Backend {
         var env = ProcessInfo.processInfo.environment
         // Apps opened from Finder get a minimal PATH; agents need node, git and their own CLIs.
         env["PATH"] = Self.userPath()
-        // The bundled Node.js runs the ACP adapters and their npm installs, so the Mac needs no
+        // The bundled Node.js runs the runtimes and their npm installs, so the Mac needs no
         // Node of its own. A node the person configured (JANUS_NODE, `node` in config.toml) wins.
         if let node = Self.bundledNode() {
             env["PATH"] = node.deletingLastPathComponent().path + ":" + (env["PATH"] ?? "")

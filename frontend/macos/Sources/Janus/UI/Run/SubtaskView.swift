@@ -13,7 +13,7 @@ struct SubtaskView: View {
         } else {
             VStack(spacing: 10) {
                 Text(run.isReplaying ? L.text("在当前回放位置，这个子任务还不存在。") : L.text("这个任务里没有 \(subtaskId)。")).foregroundStyle(.secondary)
-                Button(L.text("返回工作台")) { run.show(.board) }
+                Button(L.text("返回工作台")) { run.show(.workbench) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -39,7 +39,7 @@ struct SubtaskView: View {
                             AttemptPill(subtask: t)
                         }
                         Text(t.title).font(.display(.title2)).selectable()
-                        if !t.desc.isEmpty { Text(t.desc).foregroundStyle(.secondary).selectable() }
+                        if !t.description.isEmpty { Text(t.description).foregroundStyle(.secondary).selectable() }
                         if !page.structure.isEmpty { Text(verbatim: page.structure).font(.caption).foregroundStyle(.secondary).selectable() }
                         if let git = session.git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
                     }
@@ -48,7 +48,7 @@ struct SubtaskView: View {
                 }
                 AdaptiveColumns(side: 330) {
                     VStack(alignment: .leading, spacing: 14) {
-                        ChatCard(run: run, st: st, title: L.text("会话"), info: session, target: .subtask(t.id))
+                        SessionCard(run: run, st: st, title: L.text("会话"), info: session, target: .subtask(t.id))
                             .frame(height: 560)
                         // The full trace is long and repeats the audit log; it stays folded until asked for.
                         if !trace.isEmpty {
@@ -198,7 +198,7 @@ struct TimelineRow: View {
         if let a = row.attempt {
             HStack(spacing: 10) {
                 Text(verbatim: a.title).fontWeight(.semibold)
-                Text(verbatim: a.runtime).foregroundStyle(.secondary)
+                Text(verbatim: a.agentName).foregroundStyle(.secondary)
                 Text(a.session).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                 Text(verbatim: a.place).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(a.place)
                 Spacer()

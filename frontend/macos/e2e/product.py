@@ -3,7 +3,7 @@
 and Claude Code (docs/operations/20261206-e2e_tests.md#product_e2e).
 
 Builds the server and the app from this checkout (or uses dist/Janus.app with `--packaged`),
-starts the server on a scratch Janus home at a free port of 127.0.0.1, installs stand-in adapters that run
+starts the server on a scratch Janus home at a free port of 127.0.0.1, installs stand-in runtimes that run
 backend/tests/fixtures/fake_acp.py, and plays every user journey through the HTTP API the app uses and
 the board MCP endpoint the agents use. The app runs against the same server; after each journey
 its derived state is compared with what the server recorded, and its pages are pictured for review.
@@ -29,13 +29,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import APP_BUILT, App, build_app, over_budget, run_scenario, write_report  # noqa: E402
-from lib import ADDR, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, real_node, run, say, scratch, stand_in_adapters  # noqa: E402
+from lib import ADDR, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, real_node, run, say, scratch, stand_in_runtimes  # noqa: E402
 import scenarios  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
 def build(packaged):
-    """(server binary, app binary, node for the adapters)."""
+    """(server binary, app binary, node for the runtimes)."""
     if packaged:
         app = os.path.join(ROOT, "dist", "Janus.app")
         say("打包 dist/Janus.app（just app）…")
@@ -187,8 +187,8 @@ def main():
     home = os.path.join(tmp, "home")
     os.makedirs(home)
     say(f"临时目录：{tmp}")
-    stand_in_adapters(home, sys.executable)
-    # The server's adapter update checks ask a stand-in registry, never npm (the --real smoke test
+    stand_in_runtimes(home, sys.executable)
+    # The server's runtime update checks ask a stand-in registry, never npm (the --real smoke test
     # runs its own server, which installs from npm).
     registry = Registry()
     # Scenarios run side by side and leave runs working; enough slots that none of them waits in the

@@ -24,5 +24,12 @@ fn a_connection_keeps_its_base_and_drops_its_kind() {
     expected.as_object_mut().unwrap().remove("kind");
     let now: Value = serde_json::from_str(&data).unwrap();
     assert_eq!(now, expected);
-    assert!(crate::data_shape::check(ConfigKind::Agent, &now).is_empty());
+    // Data versions 90 and 92 name it and its fields as the screens do; then it reads as the latest
+    // shape.
+    for version in [90, 92] {
+        let named = &MIGRATIONS.iter().find(|m| m.version == version).unwrap().steps[0];
+        assert_eq!(apply(&tx, named, None).unwrap(), 1, "version {version}");
+    }
+    let data: String = tx.query_row("SELECT data FROM configs WHERE id = 'cc'", [], |r| r.get(0)).unwrap();
+    assert!(crate::data_shape::check(ConfigKind::Agent, &serde_json::from_str(&data).unwrap()).is_empty());
 }

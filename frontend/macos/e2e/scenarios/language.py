@@ -21,7 +21,7 @@ def language(ctx, c):
         run = t.run("Write the notes")
         lead = run.lead()
         brief = next(e["data"]["prompt"] for e in run.events()
-                     if e["type"] == "session.prompt" and e.get("to") == "lead" and e["data"].get("channel") == "system")
+                     if e["type"] == "session.prompt" and e.get("to") == "lead" and e["data"].get("channel") == "collaboration")
         c(brief.startswith("You are the lead of the Janus team") and "Collaboration tools" not in brief and "janus.orchestrate" not in brief,
           "负责人说明是英文，不列工具：工具由看板服务器的 instructions 列出")
         status, body = lead.post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
@@ -36,7 +36,7 @@ def language(ctx, c):
         run.orchestrate(subtask("T1", m1))
         run.wait_event("subtask.succeeded", subtask="T1")
         rules = next(e["data"]["prompt"] for e in run.events()
-                     if e["type"] == "session.prompt" and e.get("subtask") == "T1" and e["data"].get("channel") == "system")
+                     if e["type"] == "session.prompt" and e.get("subtask") == "T1" and e["data"].get("channel") == "collaboration")
         c(rules.startswith("You are a collaborator on the Janus team") and "janus.board_post" not in rules,
           "协作者约定是英文，不列工具")
         first = run.has("attempt.started", subtask="T1")[0]["data"]["prompt"]

@@ -10,8 +10,8 @@ fn row(id: &str, kind: RunKind, status: RunStatus) -> RunRow {
     RunRow {
         id: id.into(),
         goal: "上线支付页".into(),
-        cwd: "/tmp/x".into(),
-        config: snapshot(),
+        workdir: "/tmp/x".into(),
+        snapshot: snapshot(),
         status,
         created_at: 1_000_000,
         kind,
@@ -40,8 +40,8 @@ fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
     let asks = fold(&log.events).asks(true, &words);
     // The run page's 「需要你处理」 says the same.
     let view = log.view_in(lang, true, &snapshot());
-    let page: Vec<_> = view.board.open.iter().filter(|o| o.you).map(|o| serde_json::to_value(o).unwrap()).collect();
-    let mut read: Vec<_> = asks.open.iter().map(|o| serde_json::to_value(o).unwrap()).collect();
+    let page: Vec<_> = view.board.pending.iter().filter(|o| o.you).map(|o| serde_json::to_value(o).unwrap()).collect();
+    let mut read: Vec<_> = asks.pending.iter().map(|o| serde_json::to_value(o).unwrap()).collect();
     read.sort_by_key(|o| std::cmp::Reverse(o["seq"].as_i64()));
     assert_eq!(read, page, "the inbox reads what the run page shows");
     assert_eq!(serde_json::to_value(&asks.review).unwrap(), serde_json::to_value(&view.review).unwrap());
@@ -118,7 +118,7 @@ fn resting_loops_and_chats_ask_nothing() {
 /// whichever of the two events comes first. Before the delivery, a turn that ends still asks.
 #[test]
 fn a_delivered_run_asks_once_not_also_for_a_reply() {
-    let idle = json!({ "phase": "waiting_for_input" });
+    let idle = json!({ "status": "waiting_for_input" });
     let mut asking = start();
     asking.add(ev("member.status").actor("lead").data(idle.clone()));
     assert_eq!(kinds(&entries(&asking, RunStatus::Running)), ["session"]);
@@ -162,14 +162,14 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     let mut held = first.clone();
     ask(&mut held, "再查");
     held.add(ev("session.interrupted").actor("user").to("lead"));
-    held.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
+    held.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
     assert_eq!(kinds(&entries(&held, RunStatus::Delivered)), ["held"]);
     let mut conflict = start();
     delivered(&mut conflict, json!({ "merge": { "state": "conflict", "note": "仍然冲突" } }));
     let e = entries(&conflict, RunStatus::Delivered);
     assert!(kinds(&e) == ["merge_blocked"] && e[0].text == "仍然冲突");
     let mut accepted = first.clone();
-    accepted.add(ev("risk.accepted").actor("user"));
+    accepted.add(ev("run.accepted").actor("user"));
     assert!(entries(&accepted, RunStatus::Accepted).is_empty());
 }
 
@@ -291,10 +291,10 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     let now = 5_000_000;
     let inbox = app.inbox(Lang::Zh, now).unwrap();
     let keys = |v: &[InboxEntry]| v.iter().map(|e| e.key.clone()).collect::<Vec<_>>();
-    assert_eq!(inbox.open.len(), 3, "{:?}", keys(&inbox.open));
-    let question = inbox.open.iter().find(|e| e.kind.as_str() == "question").unwrap().key.clone();
-    let approval = inbox.open.iter().find(|e| e.kind.as_str() == "approval").unwrap().key.clone();
-    assert_eq!(inbox.open[0].key, "r2/interrupted", "newest first");
+    assert_eq!(inbox.pending.len(), 3, "{:?}", keys(&inbox.pending));
+    let question = inbox.pending.iter().find(|e| e.kind.as_str() == "question").unwrap().key.clone();
+    let approval = inbox.pending.iter().find(|e| e.kind.as_str() == "approval").unwrap().key.clone();
+    assert_eq!(inbox.pending[0].key, "r2/interrupted", "newest first");
     // The team's page folds them into one row per goal, in the same order.
     let rows = &inbox.by_team["w1"];
     assert_eq!(rows.iter().map(|w| (w.run.as_str(), w.entries.len())).collect::<Vec<_>>(), [("r2", 1), ("r1", 2)]);
@@ -311,7 +311,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     app.mark_inbox(&approval, InboxMark { snoozed_until: Some(now + 60_000), ignored: false }).unwrap();
     app.mark_inbox("r2/interrupted", InboxMark { snoozed_until: None, ignored: true }).unwrap();
     let inbox = app.inbox(Lang::Zh, now).unwrap();
-    assert_eq!(keys(&inbox.open), std::slice::from_ref(&approval));
+    assert_eq!(keys(&inbox.pending), std::slice::from_ref(&approval));
     // What is put off or ignored is not counted.
     assert_eq!(inbox.by_run.keys().collect::<Vec<_>>(), ["r1"]);
     assert_eq!((inbox.by_run["r1"].count, inbox.team_counts["w1"]), (1, 1));
@@ -320,7 +320,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     assert_eq!(inbox.later[0].snoozed_until, Some(now + 60_000));
     // Its time comes: it is back.
     let back = app.inbox(Lang::Zh, now + 61_000).unwrap();
-    assert!(back.later.is_empty() && back.open.iter().any(|e| e.key == question));
+    assert!(back.later.is_empty() && back.pending.iter().any(|e| e.key == question));
 
     // Answered elsewhere: the entry and its mark are gone.
     db.insert_event(
@@ -328,7 +328,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     )
     .unwrap();
     let inbox = app.inbox(Lang::Zh, now).unwrap();
-    assert!(!inbox.open.iter().chain(&inbox.later).any(|e| e.key == question));
+    assert!(!inbox.pending.iter().chain(&inbox.later).any(|e| e.key == question));
     let marks = db.inbox_marks().unwrap();
     assert!(!marks.contains_key(&question), "the mark of a gone entry is forgotten");
     assert!(marks["r2/interrupted"].ignored, "an ignored entry that is still there keeps its mark");
@@ -365,8 +365,8 @@ fn the_inbox_says_what_to_notify_of() {
             .data(json!({ "id": "m1", "text": "看看日志", "delivery": "pending" })),
     );
     talk.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
-    talk.add(ev("agent.message").actor("lead").data(json!({ "text": "**日志里**有两处报错\n细节在下面" })));
-    talk.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
+    talk.add(ev("member.message").actor("lead").data(json!({ "text": "**日志里**有两处报错\n细节在下面" })));
+    talk.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
     let insert = |e: &Event| {
         db.insert_event(&Event { run_id: "c1".into(), ..e.clone() }).unwrap();
     };

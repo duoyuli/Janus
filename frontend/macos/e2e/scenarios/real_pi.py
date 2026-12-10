@@ -11,7 +11,7 @@ import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from lib import FIXED_ADAPTERS, Fake, Team, git_repo, subtask, wait
+from lib import FIXED_RUNTIMES, Fake, Team, git_repo, subtask, wait
 from scenarios import scenario
 
 CRITERION = "T1 的结果写清楚"
@@ -95,9 +95,9 @@ def real_pi(ctx, c):
     real = copy.copy(ctx)
     real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
     with real.private("real-pi") as ctx:
-        package, version = FIXED_ADAPTERS["pi"]
-        # Not the stand-in: the real adapter, installed by the first check.
-        shutil.rmtree(os.path.join(ctx.home, "cache", "adapters", "pi"))
+        package, version = FIXED_RUNTIMES["pi"]
+        # Not the stand-in: the real runtime, installed by the first check.
+        shutil.rmtree(os.path.join(ctx.home, "cache", "runtimes", "pi"))
         source = ctx.path("real-pi", "pi-agent")
         with open(os.path.join(source, "models.json"), "w") as f:
             json.dump({"providers": {"stand-in": {"baseUrl": model.url, "api": "openai-completions", "apiKey": "x",
@@ -106,23 +106,23 @@ def real_pi(ctx, c):
             json.dump({"defaultProvider": "stand-in", "defaultModel": "stand-in", "packages": ["npm:not-copied"]}, f)
         try:
             agent = ctx.api("POST", "/api/setup/agents", {"id": "pi-real", "kind": "pi", "name": "Pi", "auth": "import", "source": source})
-            ctx.api("POST", f"/api/agents/{agent['id']}/test")
+            ctx.api("POST", f"/api/agents/{agent['id']}/check")
             checked = wait(lambda: (lambda x: x if x.get("phase") in ("ok", "error") else None)(
                 next(x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == "pi-real")),
                 "Pi 的配置检查（含从 npm 安装）", 600, every=2)
             c.must(checked["phase"] == "ok", f"Pi 的配置检查通过（{checked.get('error') or 'ok'}）")
             reply = checked.get("reply") or ""
             c(reply.startswith("收到："), f"配置检查的试运行回复是模型的回答，不是 pi-acp 的启动信息（{reply[:60]}）")
-            adapter = next(a for a in ctx.api("GET", "/api/adapters")["adapters"] if a["id"] == "pi")
-            installed = os.path.join(ctx.home, "cache", "adapters", "pi", version)
-            c(adapter["current"] == version and os.access(os.path.join(installed, "janus-pi"), os.X_OK)
+            runtime = next(a for a in ctx.api("GET", "/api/runtimes")["runtimes"] if a["id"] == "pi")
+            installed = os.path.join(ctx.home, "cache", "runtimes", "pi", version)
+            c(runtime["current"] == version and os.access(os.path.join(installed, "janus-pi"), os.X_OK)
               and os.path.isdir(os.path.join(installed, "node_modules", package)),
-              f"Janus 从 npm 装了锁定的 {version}，启动器写在版本目录里（{adapter['current']}）")
+              f"Janus 从 npm 装了锁定的 {version}，启动器写在版本目录里（{runtime['current']}）")
             # A custom API: Pi reads the endpoint's models and answers with the default one.
             gw = ctx.api("POST", "/api/setup/agents", {"id": "pi-gw", "kind": "pi", "name": "Pi 网关", "auth": "apikey",
                                                             "api": "openai-completions", "baseUrl": model.url, "apiKey": "e2e-gw-key",
                                                             "model": "stand-in-b"})
-            ctx.api("POST", f"/api/agents/{gw['id']}/test")
+            ctx.api("POST", f"/api/agents/{gw['id']}/check")
             seen = len(model.requests)
             checked = wait(lambda: (lambda x: x if x.get("phase") in ("ok", "error") else None)(
                 next(x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == "pi-gw")),
@@ -154,8 +154,8 @@ def real_pi(ctx, c):
             skill = ctx.api("POST", "/api/library/skills", {"name": "pi-notes", "description": "整理笔记的写法", "content": "写下来。"})
             lead_agent = ctx.api("POST", "/api/setup/agents", {"id": "real-pi-lead", "kind": "codex", "name": "lead", "auth": "apikey",
                                                                    "apiKey": "sk-e2e-not-a-key", "envText": f"FAKE_DIR={fake.dir}"})
-            lead = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-lead", "name": "负责人", "desc": "负责人", "agent": lead_agent["id"], "lead": True})
-            member = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-m1", "name": "Pi 协作者", "desc": "写笔记", "agent": agent["id"]})["id"]
+            lead = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-lead", "name": "负责人", "duty": "负责人", "agent": lead_agent["id"], "lead": True})
+            member = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-m1", "name": "Pi 协作者", "duty": "写笔记", "agent": agent["id"]})["id"]
             ws = ctx.api("POST", "/api/setup/teams", {"id": "real-pi", "name": "real-pi", "path": repo, "lead": lead["id"],
                                                            "members": [{"employee": lead["id"]}, {"employee": member}]})
             team = Team(ctx, "real-pi", fake, repo, ws, {"m1": member}, lead_agent, agent)
@@ -179,7 +179,7 @@ def real_pi(ctx, c):
             # A chat: the first words are the model's, not pi-acp's startup info.
             chat = ctx.open_chat(member, opened=False)
             chat.act("message", member="lead", text="你好")
-            said = wait(lambda: chat.has("agent.message"), "Pi 对话的回复", 120)
+            said = wait(lambda: chat.has("member.message"), "Pi 对话的回复", 120)
             c(said[0]["text"].strip() == "收到：你好", f"Pi 对话的第一句就是模型的回答（{said[0]['text'][:80]!r}）")
             if ctx.app:
                 ctx.ui(c, chat.id, lambda r, s: "收到：你好" in json.dumps(r, ensure_ascii=False), "真实 Pi 的对话", pages=("member:lead",))

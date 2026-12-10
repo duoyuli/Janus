@@ -3,8 +3,8 @@ import Observation
 
 /// Pages inside an open run.
 enum RunPage: Hashable {
-    case board, audit, subtask(String), member(String)
-    /// A subtask or agent page, which goes back to the workbench.
+    case workbench, audit, subtask(String), member(String)
+    /// A subtask or member page, which goes back to the workbench.
     var isDetail: Bool { switch self { case .subtask, .member: return true; default: return false } }
 }
 
@@ -108,7 +108,7 @@ final class RunModel {
             }
             let path = self.viewPath(until: until)
             // The rows open in the session it is read for: what the view will have drawn.
-            let drawnAs = (session: self.shownSession, open: Self.opened(self.chatOpen[self.shownSession]))
+            let drawnAs = (session: self.shownSession, open: Self.opened(self.sessionOpen[self.shownSession]))
             let asked = until == nil && early?.path == path ? early?.view : nil
             var answer = await asked?.value
             if answer == nil { answer = try? await self.api.get(path) }
@@ -151,14 +151,14 @@ final class RunModel {
     /// group, the team's posts in their place), with the events its rows are drawn from.
     private func viewPath(until: Int?) -> String {
         let at = until.map { "&until=\($0)" } ?? ""
-        let detail = ChatDensity.current == .detail ? "&detail=1" : ""
-        let opened = Self.opened(chatOpen[shownSession]).map(String.init).joined(separator: ",")
+        let detail = SessionDensity.current == .detail ? "&detail=1" : ""
+        let opened = Self.opened(sessionOpen[shownSession]).map(String.init).joined(separator: ",")
         let open = opened.isEmpty ? "" : "&open=\(opened)"
         return "/api/runs/\(id)/view?session=\(API.q(shownSession.label))&events=1\(at)\(detail)\(open)"
     }
 
-    var page: RunPage = .board {
-        didSet { if Self.shown(page: oldValue, focus: focus) != shownSession { loadServed() } }
+    var page: RunPage = .workbench {
+        didSet { if Self.shown(page: oldValue, sessionTab: sessionTab) != shownSession { loadServed() } }
     }
     // Drafts: answers chosen per request key, notes, form fields, session messages.
     var picks: [String: String] = [:]
@@ -191,26 +191,26 @@ final class RunModel {
     }
     /// Images pasted into each session's composer, by the same key as the drafts.
     var sessionImages: [SessionTarget: [PastedImage]] = [:]
-    // Board view state
+    // Workbench view state
     /// The goal's panel in the middle of the page, where the person reads it whole and changes it.
     var goalOpen = false
-    /// The subtask whose collaborator's work log is open in the middle (its session tab), to follow it
+    /// The subtask whose collaborator's session is open in the middle (its session tab), to follow it
     /// or step in; `nil` shows the conversation with the lead.
-    var focus: String? {
-        didSet { if Self.shown(page: page, focus: oldValue) != shownSession { loadServed() } }
+    var sessionTab: String? {
+        didSet { if Self.shown(page: page, sessionTab: oldValue) != shownSession { loadServed() } }
     }
     /// The one session on screen, which the view is read for (`session=`): the server lays out
     /// only it, so a big run's view is a fraction of the whole.
-    var shownSession: SessionTarget { Self.shown(page: page, focus: focus) }
+    var shownSession: SessionTarget { Self.shown(page: page, sessionTab: sessionTab) }
 
-    nonisolated static func shown(page: RunPage, focus: String?) -> SessionTarget {
+    nonisolated static func shown(page: RunPage, sessionTab: String?) -> SessionTarget {
         switch page {
         case .subtask(let id): return .subtask(id)
         case .member(let id): return .member(id)
-        case .board, .audit: return focus.map { .subtask($0) } ?? .member("lead")
+        case .workbench, .audit: return sessionTab.map { .subtask($0) } ?? .member("lead")
         }
     }
-    var resultOpen = false
+    var reportOpen = false
     /// The usage ledger's detail opens beside the run's header on request (W1 F3); it lasts for
     /// this opening of the run.
     var usageOpen = false
@@ -223,8 +223,8 @@ final class RunModel {
     /// Turns and groups of calls the person opened or folded in each conversation (by session,
     /// then row id), for this opening of the run. Opening one reads the view again: what it shows
     /// comes with it (`viewPath`).
-    var chatOpen: [SessionTarget: [Int: Bool]] = [:] {
-        didSet { if Self.opened(chatOpen[shownSession]) != Self.opened(oldValue[shownSession]) { bringOpened() } }
+    var sessionOpen: [SessionTarget: [Int: Bool]] = [:] {
+        didSet { if Self.opened(sessionOpen[shownSession]) != Self.opened(oldValue[shownSession]) { bringOpened() } }
     }
 
     /// What the live view shown holds drawn (`Drawing`); none before one is read.
@@ -237,7 +237,7 @@ final class RunModel {
     /// and the usage too, to add a few kilobytes. Folding rows draws less: nothing to read. A
     /// replayed position, or a view not yet read for this session, is read whole.
     private func bringOpened() {
-        let want = Self.opened(chatOpen[shownSession])
+        let want = Self.opened(sessionOpen[shownSession])
         guard replay == nil, let had = hydrated, had.session == shownSession else {
             if replay != nil { loadServed() }
             return
@@ -265,12 +265,12 @@ final class RunModel {
         (clicks ?? [:]).filter(\.value).map(\.key).sorted()
     }
     /// Each conversation's first row built, by id, once the person loaded older rows or scrolled
-    /// up (`ChatWindow`); none shows the newest batch.
-    var chatFrom: [SessionTarget: Int] = [:]
-    /// What the run page's side panel shows: the subtasks and files, or one subtask's topic.
-    var side = GroupSide.subtasks
-    /// A window too narrow for the side panel shows it over the conversation on request.
-    var sideShown = false
+    /// up (`SessionWindow`); none shows the newest batch.
+    var sessionFrom: [SessionTarget: Int] = [:]
+    /// What the workbench's inspector shows: the subtasks and files, or one subtask's topic.
+    var inspector = InspectorTab.subtasks
+    /// A window too narrow for the inspector shows it over the conversation on request.
+    var inspectorShown = false
     /// Bumped to bring a row of a conversation into view: 「@你」 goes through what waits on the
     /// person in the conversation with the lead (`nextMention`); 「在对话里看」 on a request above a
     /// composer goes to the call it asks about (`showAsked`).
@@ -350,8 +350,8 @@ final class RunModel {
         self.store = store
     }
 
-    var members: [JSON] { runJSON["config"]["members"].array }
-    var teamId: String { runJSON["config"]["team"]["id"].str }
+    var members: [JSON] { runJSON["snapshot"]["members"].array }
+    var teamId: String { runJSON["snapshot"]["team"]["id"].str }
     /// Its place in the dispatch queue (1 is next), while it waits: an open queued run is read
     /// again whenever any run's status changes (`AppStore.loadRuns`), so it follows runs ahead of it.
     var queuePosition: Int? { runJSON["queuePosition"].int }
@@ -572,25 +572,25 @@ final class RunModel {
     // MARK: Members
 
     struct Who {
-        let id, name, initials, color, runtime, model: String; let lead: Bool; let m: JSON
+        let id, name, initials, color, agentName, model: String; let lead: Bool; let m: JSON
         /// The digital employee it was made from, whose picture it shows; none for the person and Janus.
         var employee = ""
         /// How it runs: the agent, the model, the effort and the permission mode, as the view
         /// words it (`MemberLine.setup`); empty for the person and Janus.
         var setup = ""
 
-        /// What it is responsible for (the members snapshot's `desc`).
-        var duty: String { m["desc"].str }
+        /// What it is responsible for (the members snapshot's `duty`).
+        var duty: String { m["duty"].str }
     }
 
     func who(_ id: String) -> Who {
         if id == "user" {
             let name = L.text("你")
-            return Who(id: id, name: name, initials: String(name.prefix(1)), color: "#0f766e", runtime: "", model: "", lead: false, m: .null)
+            return Who(id: id, name: name, initials: String(name.prefix(1)), color: "#0f766e", agentName: "", model: "", lead: false, m: .null)
         }
-        if id == "janus" { return Who(id: id, name: "Janus", initials: "JN", color: "#8a94a6", runtime: "", model: "", lead: false, m: .null) }
+        if id == "janus" { return Who(id: id, name: "Janus", initials: "JN", color: "#8a94a6", agentName: "", model: "", lead: false, m: .null) }
         guard let m = members.first(where: { $0["id"].str == id }) else {
-            return Who(id: id, name: id, initials: "?", color: "#94a3b8", runtime: "", model: "", lead: false, m: .null)
+            return Who(id: id, name: id, initials: "?", color: "#94a3b8", agentName: "", model: "", lead: false, m: .null)
         }
         let name = m["name"].str
         // A chat's one member holds the main session but leads nobody: it looks like its employee.
@@ -599,9 +599,8 @@ final class RunModel {
         // An employee without a color of its own is slate; the lead's is the one colored tile.
         let own = m["color"].str
         let color = Avatar.neutral.contains(own.lowercased()) ? (lead ? Avatar.lead : Avatar.slate) : own
-        let rt = m["agent_name"].str
-        return Who(id: id, name: name, initials: line?.initials ?? "", color: color, runtime: rt, model: m["model"].str, lead: lead, m: m,
-                   employee: m["employee_id"].str, setup: line?.setup ?? "")
+        return Who(id: id, name: name, initials: line?.initials ?? "", color: color, agentName: m["agentName"].str, model: m["model"].str, lead: lead, m: m,
+                   employee: m["employee"].str, setup: line?.setup ?? "")
     }
 }
 

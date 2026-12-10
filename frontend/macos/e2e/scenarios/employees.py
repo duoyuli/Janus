@@ -10,8 +10,8 @@ from scenarios import scenario
 
 def employee(ctx, **fields):
     """Save a digital employee as the editor does; returns it."""
-    body = dict({"name": "", "desc": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
-                 "session": {}, "lead": False, "hires": False, "color": "", "init": ""}, **fields)
+    body = dict({"name": "", "duty": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
+                 "session": {}, "lead": False, "proposeEmployees": False, "color": "", "initials": ""}, **fields)
     return ctx.api("POST", "/api/setup/employees", body)
 
 
@@ -25,16 +25,16 @@ def employees(ctx, c):
       f"默认数字员工各在自己的组，自己建的不分组（{groups}）")
 
     # Two of the person's own in a group, saved as the editor saves them.
-    counsel = employee(ctx, name="法务顾问", desc="审合同、找风险条款", group="律所", color="#11845a", init="法", lead=True,
+    counsel = employee(ctx, name="法务顾问", duty="审合同、找风险条款", group="律所", color="#11845a", initials="法", lead=True,
                        prompt="逐条读合同，标出风险。", agent=t.member_agent["id"])
-    paralegal = employee(ctx, name="律师管家", desc="整理案卷和证据目录", group="律所", prompt="整理材料，列出缺什么。",
+    paralegal = employee(ctx, name="律师管家", duty="整理案卷和证据目录", group="律所", prompt="整理材料，列出缺什么。",
                          agent=t.member_agent["id"])
     made = {"法务顾问": counsel, "律师管家": paralegal}
 
-    # Export writes one Markdown file per employee: its name, duty, group and look, then its instructions.
+    # Export writes one Markdown file per employee: its name, duty, group and avatar, then its instructions.
     status, body, _ = ctx.api("GET", f"/api/employees/{counsel['id']}/file", raw=True)
     text = body.decode()
-    c(status == 200 and text.startswith("---\n") and all(f"{k}: " in text for k in ("name", "desc", "group", "color", "init", "lead"))
+    c(status == 200 and text.startswith("---\n") and all(f"{k}: " in text for k in ("name", "duty", "group", "color", "initials", "lead"))
       and "lead: true" in text and text.rstrip().endswith("逐条读合同，标出风险。") and "agent:" not in text,
       "导出的文件有名字、职责、分组、颜色、负责人和指令，没有 Agent 设置")
 
@@ -59,17 +59,17 @@ def employees(ctx, c):
           "应用：数字员工按分组列出，每人所在的组和服务一致，未分组排在最后")
         c(drawn(ctx.app.picture("settings-employee-groups")), "应用：按分组列出的数字员工画出来了（settings-employee-groups.png）")
         # The new-chat page lists them the same way, group by group.
-        st = ctx.app.do("close-sheet", "open chats", "shot chats-by-group")
-        c("chats" in st["screen"] and drawn(ctx.app.picture("chats-by-group")), "应用：新建对话页按分组列出数字员工（chats-by-group.png）")
+        st = ctx.app.do("close-sheet", "open new-chat", "shot chats-by-group")
+        c("newChat" in st["screen"] and drawn(ctx.app.picture("chats-by-group")), "应用：新建对话页按分组列出数字员工（chats-by-group.png）")
 
     # 招聘顾问: a chat whose agent proposes the team it designed, which the person creates from the chat.
     recruiter = setup["recruiter"]
-    c(recruiter["hires"] is True and not any(r["hires"] for r in ctx.api("GET", "/api/setup")["employees"] if r["id"] != "recruiter"),
+    c(recruiter["proposeEmployees"] is True and not any(r["proposeEmployees"] for r in ctx.api("GET", "/api/setup")["employees"] if r["id"] != "recruiter"),
       "只有招聘顾问可以在对话里提议数字员工")
     ctx.api("POST", "/api/setup/employees", dict({k: v for k, v in recruiter.items() if k != "seedUpdates"}, agent=t.member_agent["id"]))
-    team = [{"name": "店铺负责人", "desc": "统筹店铺运营", "group": "电商运营", "color": "#c2410c", "init": "店", "lead": True, "instructions": "你负责店铺运营。"},
-            {"name": "文案", "desc": "写商品详情和活动文案", "group": "电商运营", "color": "#11845a", "init": "文", "instructions": "你写文案。"},
-            {"name": "客服", "desc": "回答买家的问题", "group": "电商运营", "color": "#2563eb", "init": "客", "instructions": "你做客服。"}]
+    team = [{"name": "店铺负责人", "duty": "统筹店铺运营", "group": "电商运营", "color": "#c2410c", "initials": "店", "lead": True, "instructions": "你负责店铺运营。"},
+            {"name": "文案", "duty": "写商品详情和活动文案", "group": "电商运营", "color": "#11845a", "initials": "文", "instructions": "你写文案。"},
+            {"name": "客服", "duty": "回答买家的问题", "group": "电商运营", "color": "#2563eb", "initials": "客", "instructions": "你做客服。"}]
     with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
         json.dump(team, f, ensure_ascii=False)
     if ctx.app:
@@ -81,13 +81,13 @@ def employees(ctx, c):
         c(st["editingEmployee"]["offersRecruiter"] is False, "应用：编辑已有的数字员工时不提示招聘顾问")
         ctx.app.do("close-sheet")
         # A chat starts only on an agent that passed its check, as in Settings.
-        ctx.api("POST", f"/api/agents/{t.member_agent['id']}/test")
+        ctx.api("POST", f"/api/agents/{t.member_agent['id']}/check")
         wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}.get(t.member_agent["id"]) == "ok", "Agent 检查通过", 90)
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("chat"), "应用打开和招聘顾问的对话", "reload", "recruiter-chat")
         chat = st["run"]["id"]
     else:
         chat = ctx.open_chat("recruiter", opened=False).id
-    c([m["employee_id"] for m in ctx.api("GET", f"/api/runs/{chat}")["run"]["config"]["members"]] == ["recruiter"], "对话的数字员工是招聘顾问")
+    c([m["employee"] for m in ctx.api("GET", f"/api/runs/{chat}")["run"]["snapshot"]["members"]] == ["recruiter"], "对话的数字员工是招聘顾问")
     ctx.wait_open(chat, "招聘顾问的会话打开")
     ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "member": "lead", "text": "开一家网店 [team]"})
     proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal"), "招聘顾问用工具交出三位数字员工", 60)
@@ -141,7 +141,7 @@ def employees(ctx, c):
             c(drawn(ctx.app.picture(f"{chat}-proposal-created")), f"应用：创建后的卡片画出来了（{chat}-proposal-created.png）")
     else:
         lead = next(r for r in proposal["employees"] if r["n"] == "1")
-        change = {k: lead[k] for k in ("name", "desc", "group", "color", "init", "lead", "prompt")} | edited
+        change = {k: lead[k] for k in ("name", "duty", "group", "color", "initials", "lead", "prompt")} | edited
         ctx.api("POST", f"/api/runs/{chat}/proposal",
                 {"proposal": proposal["proposal"], "picks": ["1", "2"], "edits": {"1": change}, "agent": t.member_agent["id"]})
     made = [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["type"] == "employees.created"]
@@ -150,15 +150,15 @@ def employees(ctx, c):
     shop = [r for r in ctx.api("GET", "/api/setup")["employees"] if r["group"] == "电商运营"]
     c(sorted(r["name"] for r in shop) == ["店长", "文案"], "勾选的两位成为「电商运营」组，没勾选的客服没有创建")
     c(next(r for r in shop if r["name"] == "店长")["prompt"] == edited["prompt"], "店铺负责人按改过的名字和指令创建")
-    c(all(r["agent"] == t.member_agent["id"] and not r["hires"] for r in shop) and any(r["lead"] for r in shop),
+    c(all(r["agent"] == t.member_agent["id"] and not r["proposeEmployees"] for r in shop) and any(r["lead"] for r in shop),
       "创建的人用选定的 Agent，负责人保留，没有提议数字员工的能力")
     code, text = ctx.api_error("POST", f"/api/runs/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["3"], "agent": t.member_agent["id"]})
     c(code == 400 and "已经处理过" in text, "同一批不能再创建一次")
     # 招聘顾问 also changes someone it made: 文案 writes live-stream scripts too, and a new 主播 joins.
     copy = next(r for r in shop if r["name"] == "文案")
     with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
-        json.dump([{"name": "主播", "desc": "按脚本直播带货", "group": "电商运营", "color": "#7c3aed", "init": "播", "instructions": "你做直播。"},
-                   {"id": copy["id"], "desc": "写商品详情、活动文案和直播脚本"}], f, ensure_ascii=False)
+        json.dump([{"name": "主播", "duty": "按脚本直播带货", "group": "电商运营", "color": "#7c3aed", "initials": "播", "instructions": "你做直播。"},
+                   {"id": copy["id"], "duty": "写商品详情、活动文案和直播脚本"}], f, ensure_ascii=False)
     ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "member": "lead", "text": "再加个主播，文案也写直播脚本 [team]"})
     proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal?lang=zh"), "招聘顾问交出一位新人和一处修改", 60)
     change = proposal["employees"][1]["change"]
@@ -188,12 +188,12 @@ def employees(ctx, c):
     c(card()["status"] == "已创建 1 位：主播；已修改 1 位：文案", f"对话里的卡片写明创建了主播、修改了文案（{card()['status']}）")
     after = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     mine = after[copy["id"]]
-    c(mine["desc"] == "写商品详情、活动文案和直播脚本" and mine["name"] == "文案" and mine["prompt"] == copy["prompt"]
+    c(mine["duty"] == "写商品详情、活动文案和直播脚本" and mine["name"] == "文案" and mine["prompt"] == copy["prompt"]
       and mine["agent"] == copy["agent"], "文案原地改了职责，名字、指令和 Agent 照旧")
     c(sum(r["name"] == "文案" for r in after.values()) == 1 and any(r["name"] == "主播" for r in after.values()),
       "修改没有多出一位文案，主播创建了")
     # A chat with someone who may not propose has no such tool.
     other = ctx.open_chat(t.member("m1"), what="别的数字员工的对话打开").id
     ctx.api("POST", f"/api/runs/{other}/actions", {"type": "message", "member": "lead", "text": "也开一家网店 [team]"})
-    wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{other}")["events"] if e["type"] == "agent.message"], "它回复了", 60)
+    wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{other}")["events"] if e["type"] == "member.message"], "它回复了", 60)
     c(ctx.api("GET", f"/api/runs/{other}/proposal") is None, "不能提议数字员工的对话交不出这一批")

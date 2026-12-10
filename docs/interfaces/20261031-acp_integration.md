@@ -1,13 +1,13 @@
 # ACP 集成
 
-本文说明 Janus 作为 ACP 客户端，怎样与适配器子进程通信：传输方式、使用的方法、`_meta` 扩展、会话设置和用户请求的回复格式。Agent 类型和权限模式的业务规则见 [Agent、数字员工与团队](../domains/20261031-agents_and_employees.md)。
+本文说明 Janus 作为 ACP 客户端，怎样与运行组件子进程通信：传输方式、使用的方法、`_meta` 扩展、会话设置和用户请求的回复格式。Agent 类型和权限模式的业务规则见 [Agent、数字员工与团队](../domains/20261031-agents_and_employees.md)。
 
 ## 导航
 
-- [传输](#transport)：修改适配器进程的启动和结束时阅读。
+- [传输](#transport)：修改运行组件进程的启动和结束时阅读。
 - [initialize](#initialize)：修改能力协商时阅读。
 - [使用的方法](#methods)：查 Janus 调用了哪些 ACP 方法时阅读。
-- [`_meta` 扩展](#session_meta)：修改传给适配器的扩展参数时阅读。
+- [`_meta` 扩展](#session_meta)：修改传给运行组件的扩展参数时阅读。
 - [系统层：Janus 的说明和用户的长期要求](#standing_instructions)：修改系统层注入的内容时阅读。
 - [会话设置](#session_setup)：修改会话打开后的设置时阅读。
 - [会话中能看到什么](#session_view)：修改会话更新怎样变成事件时阅读。
@@ -23,8 +23,8 @@
 ## 传输
 
 - JSON-RPC 2.0 over stdio，每行一个 JSON 对象。帧、请求 id、响应路由和取消由官方 Rust SDK [`agent-client-protocol`](https://github.com/agentclientprotocol/rust-sdk) 处理（稳定 v1）；`backend/src/acp.rs` 负责启动子进程、`initialize`，并把 SDK 收到的通知和请求交给编排器。
-- 每个会话一个子进程：环境变量只来自 Janus 构造的 `RuntimeSpec.env`，不继承 Janus 自己的环境；工作目录是 Run 的工作目录，stderr 写入 `~/.janus/logs/runs/<run>/`（对话是 `logs/chats/<run>/`）下的日志文件。适配器本身怎样安装和选版本见 [ACP 适配器管理](../architecture/20261031-adapters.md)。
-- 子进程在自己的进程组中运行，结束会话时整组终止：先向进程组发 `SIGTERM`，5 秒内没退出再向整组发 `SIGKILL`，适配器启动的 Agent 进程不会留下来；之后最多再等 3 秒，卡在内核里退不出的进程不会让关闭会话一直挂着（`AcpConn::kill`）。
+- 每个会话一个子进程：环境变量只来自 Janus 构造的 `AgentSpec.env`，不继承 Janus 自己的环境；工作目录是 Run 的工作目录，stderr 写入 `~/.janus/logs/goals/<run>/`（对话是 `logs/chats/<run>/`）下的日志文件。运行组件本身怎样安装和选版本见 [运行组件管理](../architecture/20261031-runtimes.md)。
+- 子进程在自己的进程组中运行，结束会话时整组终止：先向进程组发 `SIGTERM`，5 秒内没退出再向整组发 `SIGKILL`，运行组件启动的 Agent 进程不会留下来；之后最多再等 3 秒，卡在内核里退不出的进程不会让关闭会话一直挂着（`AcpConn::kill`）。
 - 单个请求默认 30 分钟超时；进程退出时，所有未完成的请求以「Agent 进程已退出」失败，会话随后收到结束信号。
 
 <a id="initialize"></a>
@@ -42,14 +42,14 @@ Janus 声明的客户端能力：
 }
 ```
 
-Janus 不代 Agent 读写文件或运行终端，Agent 用自己的工具直接操作工作目录。`elicitation` 表示 Janus 可以处理表单和链接两种表单请求。`session.notices` 表示 Janus 会把 Agent 的 `notice` 更新显示给用户（ACP schema 1.25.0 起稳定），见[会话中能看到什么](#session_view)。声明 AIR 客户端后，官方适配器会提供目标状态（`_meta.jetbrains.air.goal`）。`_meta.terminal_output_delta` 让适配器把命令的输出分段放在工具调用更新的 `_meta.terminal_output_delta` 里，退出码放在 `_meta.terminal_exit`：Codex 适配器对没有声明它的 AIR 客户端完全不发命令的输出。
+Janus 不代 Agent 读写文件或运行终端，Agent 用自己的工具直接操作工作目录。`elicitation` 表示 Janus 可以处理表单和链接两种表单请求。`session.notices` 表示 Janus 会把 Agent 的 `notice` 更新显示给用户（ACP schema 1.25.0 起稳定），见[会话中能看到什么](#session_view)。声明 AIR 客户端后，官方运行组件会提供目标状态（`_meta.jetbrains.air.goal`）。`_meta.terminal_output_delta` 让运行组件把命令的输出分段放在工具调用更新的 `_meta.terminal_output_delta` 里，退出码放在 `_meta.terminal_exit`：Codex 运行组件对没有声明它的 AIR 客户端完全不发命令的输出。
 
 Janus 读取的 Agent 能力：
 
 | 字段 | 用途 |
 | --- | --- |
 | `agentInfo.name`、`agentInfo.version` | 配置检查中显示；整个 `agentInfo` 记在 `attempt.started` 的 `data.agentInfo` |
-| `mcpCapabilities.http` | 会话能不能连 HTTP MCP 服务器（`Runtime::takes_http_mcp`，Pi 由 Janus 的扩展注册，总是算能）。协作者靠看板的 `submit` 交结果，不能时这次尝试直接失败；负责人、值班、整理和对话的会话不能时不给看板和 `janus-tools` |
+| `mcpCapabilities.http` | 会话能不能连 HTTP MCP 服务器（`AgentKind::takes_http_mcp`，Pi 由 Janus 的扩展注册，总是算能）。协作者靠看板的 `submit` 交结果，不能时这次尝试直接失败；负责人、值班、整理和对话的会话不能时不给看板和 `janus-tools` |
 | `loadSession` | 为 `true` 时，回到原会话都用 `session/load`：重启或失败后接着尝试、`continues` 续接、`retry` 的 `continue`、负责人和对话回到原会话；为 `false` 时新开会话 |
 | `promptCapabilities.image` | 为 `true` 时，提示里附上图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
 | 顶层 `_meta.steering.supported` | 为 `true` 时，用户的消息、负责人的回复、看板推送和冲突提醒通过 `_session/steering` 插入正在进行的一轮，见[插话](#steering) |
@@ -77,7 +77,7 @@ Agent 发来的其他请求（例如 `fs/*`、`terminal/*`）回复「janus does
 <a id="session_meta"></a>
 ## `_meta` 扩展
 
-`session/new` 和 `session/load` 用同一组 `mcpServers` 和 `_meta`（`App::opening`），恢复的会话因此保留它的 Skill、MCP 和系统层。`mcpServers` 只有 Janus 自己的两个 HTTP 端点：成员有 MCP 服务器时是这个 Run 的 MCP 路由 `janus-tools`，然后是看板 `janus`（对话只在它的数字员工打开了 `hires` 时有，见[看板 MCP 工具](20261031-board_mcp.md#transport)）；Agent 连不了 HTTP MCP 时两个都没有。资源库的服务器不逐个放进去，它们的值也不交给 Agent，见[资源库](../domains/20261116-resource_library.md#delivery)。`_meta` 按运行时不同；Pi 的适配器不读它，Pi 的开场见 [Pi 的启动](#pi_launch)。
+`session/new` 和 `session/load` 用同一组 `mcpServers` 和 `_meta`（`App::opening`），恢复的会话因此保留它的 Skill、MCP 和系统层。`mcpServers` 只有 Janus 自己的两个 HTTP 端点：成员有 MCP 服务器时是这个 Run 的 MCP 路由 `janus-tools`，然后是看板 `janus`（对话只在它的数字员工打开了 `proposeEmployees` 时有，见[看板 MCP 工具](20261031-board_mcp.md#transport)）；Agent 连不了 HTTP MCP 时两个都没有。资源库的服务器不逐个放进去，它们的值也不交给 Agent，见[资源库](../domains/20261116-resource_library.md#delivery)。`_meta` 按 Agent 类型不同；Pi 的运行组件不读它，Pi 的开场见 [Pi 的启动](#pi_launch)。
 
 Claude Code：
 
@@ -93,7 +93,7 @@ Claude Code：
 }
 ```
 
-- `claudeCode.options` 原样交给官方 Claude Code 适配器，适配器把它展开进 SDK 的选项。`settings.permissions.allow` 让 Janus 自己的看板工具（只读写这个 Run 的看板）不用审批；没有它时，Claude Code 在默认模式下每次协作者写进展都会请用户批准（真实运行中发现）。Codex 通过工具的只读标注得到同样的效果。数字员工选择的权限模式对其他所有工具照常生效。
+- `claudeCode.options` 原样交给官方 Claude Code 运行组件，运行组件把它展开进 SDK 的选项。`settings.permissions.allow` 让 Janus 自己的看板工具（只读写这个 Run 的看板）不用审批；没有它时，Claude Code 在默认模式下每次协作者写进展都会请用户批准（真实运行中发现）。Codex 通过工具的只读标注得到同样的效果。数字员工选择的权限模式对其他所有工具照常生效。
 - `plugins`：资源库里有 Skill 时才有。资源包作为本地插件加载，只在这个会话中有效，不写进配置目录；插件里只有一个 Skill `janus-skills`，在会话中显示为 `janus:janus-skills`，见[资源库](../domains/20261116-resource_library.md#delivery)。
 - `systemPrompt.append`：负责人会话放负责人说明和用户的长期要求，协作者会话放协作约定和用户的长期要求（见下一节）。只追加，不替换 Claude Code 自带的系统提示。
 
@@ -103,36 +103,36 @@ Codex：
 { "additionalRoots": ["<成员的资源包>"] }
 ```
 
-- 资源库里有 Skill 时才有。适配器调用 Codex 的 `skills/extraRoots/set`，读取资源包中的 `.agents/skills`，其中只有 `janus-skills`，显示为 `$janus-skills`；这个目录同时加入会话的文件访问范围。Codex 的系统层在进程环境变量 `CODEX_CONFIG` 中，不在 `_meta` 里，见下一节。
+- 资源库里有 Skill 时才有。运行组件调用 Codex 的 `skills/extraRoots/set`，读取资源包中的 `.agents/skills`，其中只有 `janus-skills`，显示为 `$janus-skills`；这个目录同时加入会话的文件访问范围。Codex 的系统层在进程环境变量 `CODEX_CONFIG` 中，不在 `_meta` 里，见下一节。
 
 <a id="standing_instructions"></a>
 ## 系统层：Janus 的说明和用户的长期要求
 
 一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于各轮提示：
 
-1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理团队记忆的会话是整理说明（`consolidation_collaboration`）。团队里能写笔记的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段；对话、值班和整理新开会话时另有最近的对话（`chat_history`）。
+1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理团队记忆的会话是整理说明（`consolidation_collaboration`）。团队里能写记忆的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段；对话、值班和整理新开会话时另有最近的对话（`chat_history`）。
 2. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。
 
 系统层不写 MCP 工具和 Skill 的用法：看板、值班、团队记忆和资源库的工具由 Agent 从 `mcpServers` 自己加载，用法和限制只在各工具的说明里；每个服务器在 `initialize` 的 `instructions` 里介绍自己：看板一个工具一行、只说做什么，`janus-tools` 列出背后的服务器、用途和工具，让 Agent 知道有这些工具、用到时去看说明或用 `find_tools` 找（见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)）；资源库的 Skill 经 `janus-skills` 由 Agent 按自己的 Skill 机制加载，见 [ADR：Janus 只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。
 
 Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语言（中文或英文）给出，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)。数字员工指令、Provider 自定义提示词、共享资料、用户留言和历史对话保留原文。
 
-`Runtime::instruction_channel` 按运行时选择注入方式（`InstructionChannel`，`backend/src/agents/runtime.rs`）：
+`AgentKind::instruction_channel` 按 Agent 的类型选择注入方式（`InstructionChannel`，`backend/src/agents/agent_kind.rs`）：
 
 | Agent | 通道 | 做法 |
 | --- | --- | --- |
 | Claude Code | 系统提示 | `session/new`、`session/load` 的 `_meta.systemPrompt.append` |
 | Pi | 系统提示 | Janus 的启动器给 Pi 加上 `--append-system-prompt`，见 [Pi 的启动](#pi_launch) |
-| Codex | 开发者指令 | 适配器启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个适配器进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)） |
+| Codex | 开发者指令 | 运行组件启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个运行组件进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)） |
 
-Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作指令（`channel` 为 `system`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作指令」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。
+Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作说明（`channel` 为 `collaboration`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作说明」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。
 
 <a id="reload_system_layer"></a>
 ### 恢复会话时的系统层
 
-`session/load` 恢复的会话已经有自己的系统层，Janus 原样交回它打开时的那一份，不重新拼：`recorded_system` 从事件日志中取这个会话最近一次记下的各段（带 `via` 的 `session.prompt`），按原顺序拼回。系统层一变，适配器就会把它当作新的指令再交给模型（codex-acp 在 `thread/resume` 时把不同的 `developer_instructions` 当作修改系统提示词），所以恢复时只要有一个字不同，Agent 就会收到第二份指令。恢复成功时 Janus 不记新的 `session.prompt`，会话页不会出现第二份注入。
+`session/load` 恢复的会话已经有自己的系统层，Janus 原样交回它打开时的那一份，不重新拼：`recorded_system` 从事件日志中取这个会话最近一次记下的各段（带 `via` 的 `session.prompt`），按原顺序拼回。系统层一变，运行组件就会把它当作新的指令再交给模型（codex-acp 在 `thread/resume` 时把不同的 `developer_instructions` 当作修改系统提示词），所以恢复时只要有一个字不同，Agent 就会收到第二份指令。恢复成功时 Janus 不记新的 `session.prompt`，会话页不会出现第二份注入。
 
-负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`chat_history`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex 和 Pi 的系统层在适配器启动时就定了（`Runtime::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动适配器去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个适配器，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个适配器新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
+负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`chat_history`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex 和 Pi 的系统层在运行组件启动时就定了（`AgentKind::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动运行组件去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个运行组件，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个运行组件新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
 
 Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己的机制生效，系统层不提它们，见[资源库](../domains/20261116-resource_library.md#delivery)。
 
@@ -154,14 +154,14 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 
 | ACP 更新 | 事件 | 说明 |
 | --- | --- | --- |
-| `agent_message_chunk` | `agent.message` | 回复文字，`data.text` 存全文，不截断（只有事件的一行摘要 `text` 截到 80 字）。连续的片段在 1 秒没有新内容、下一次工具调用或这一轮结束时写入一条，应用把同一个 Agent 连续的几条合成一个气泡 |
-| `agent_thought_chunk` | `agent.thought` | 思考，和回复同时写入，带想了多久（`data.ms`，从第一段到 Agent 开始说话或动手），应用中折叠成一行「想了 N 秒」 |
+| `agent_message_chunk` | `member.message` | 回复文字，`data.text` 存全文，不截断（只有事件的一行摘要 `text` 截到 80 字）。连续的片段在 1 秒没有新内容、下一次工具调用或这一轮结束时写入一条，应用把同一个 Agent 连续的几条合成一个气泡 |
+| `agent_thought_chunk` | `member.thought` | 思考，和回复同时写入，带想了多久（`data.ms`，从第一段到 Agent 开始说话或动手），应用中折叠成一行「想了 N 秒」 |
 | `tool_call`（还没完成） | `tool.started` | 进行中的工具调用，`data.live` 为 `true`；完成后由同一 `callId` 的 `tool.call` 替换 |
 | `tool_call_update`（完成、失败或取消） | `tool.call` | 带 `data.callId`、`data.status`（`completed`、`failed`、`cancelled`；Claude Code 因这一轮被打断而停下的调用报失败并带 `_meta.claudeCode.nonExecutionKind`，记为 `cancelled`）；输入输出的摘要放不下时，完整的输入（最多前 16000 字）和输出的最后 16000 字记在 `data.full`；命令的退出码（`_meta.terminal_exit`，或 Codex 输出外层 JSON 的 `exit_code`）记在 `data.exit`，输出里只留正文；从 `tool_call` 到结束用了多久记在 `data.ms`；`locations` 记在 `data.files`；AIR 扩展的 `_meta.jetbrains.air.commandTitle` 记在 `data.about`；MCP 调用的服务器和工具（AIR 扩展的 `_meta.jetbrains.air.mcp`、Claude Code 的 `mcp__<服务器>__<工具>`、Codex 输入里的 `server` 和 `tool`）记在 `data.mcp`，经 `janus-tools` 的 `call_tool` 转出的记它转到的那个；内容里的文件改动（`diff`）记在 `data.diffs`（`path`、`old`、`new`，每一边最多约 12000 字节） |
 
 一轮结束时（正常返回、出错、被打断或 Run 被停止）还没回来的调用，Janus 照 ACP 对客户端的要求记为 `cancelled`（`end_calls`）。同一次调用的 `tool_call_update` 合进 Janus 记着的这次调用（`acp_view::merge_call`）：没给的字段不变；`_meta` 按 JSON merge patch（RFC 7396）合并，没提到的键不变，值为 `null` 的键删除，对象逐键合并；`_meta.terminal_output_delta` 的输出接在已有输出后面，记为 `_meta.terminal_output`（整段的 `terminal_output` 直接替换）。命令的输出、实时帧里运行中的输出都从这里读。
-| `plan` | `agent.plan` | 计划的全部条目（`content`、`status`、`priority`）；和上一份相同时不记录 |
-| `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方适配器给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组。Agent 什么时候发都记：一轮中、两轮之间（对话等用户的消息时，例如 Claude Code 在会话打开后、找到新 Skill 时发）和 `session/load` 之后（`App::record_commands`）；和这个会话上一次记录的相同时不记录，这份记录按会话保存，新会话从头记 |
+| `plan` | `member.plan` | 计划的全部条目（`content`、`status`、`priority`）；和上一份相同时不记录 |
+| `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方运行组件给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组。Agent 什么时候发都记：一轮中、两轮之间（对话等用户的消息时，例如 Claude Code 在会话打开后、找到新 Skill 时发）和 `session/load` 之后（`App::record_commands`）；和这个会话上一次记录的相同时不记录，这份记录按会话保存，新会话从头记 |
 | `current_mode_update` | `session.control` | Agent 自己切换了模式 |
 | `config_option_update` | `session.controls` | 选项变了，记录整份新的选项 |
 | `usage_update`；`session/prompt` 返回的 `usage` 和 `_meta.quota.model_usage` | `session.usage` | 上下文快照（`used`、`size`、可选 `cost`）；一轮的 token（`inputTokens`、`outputTokens`、`totalTokens`、`cachedReadTokens`、`cachedWriteTokens`、`thoughtTokens`）和按模型的 `models` |
@@ -175,9 +175,9 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 
 `session.usage` 的几种形态含义不同，Janus 原样记录，口径由用量账本统一处理：
 
-- `usage_update`：`used` 是此刻在上下文里的 token，`size` 是上下文窗口大小，`cost` 带 `amount` 和 `currency`，是会话的累计费用，但不是所有适配器都发。快照按更新原样记录，不去重。
-- `session/prompt` 返回的 `usage`：这一轮提示自己的 token。ACP v1 的 `Usage` 注释写「across session」，与 `PromptResponse` 的「Token usage for this turn」矛盾；v2 改为「the completed work」，Claude Code 和 Codex 适配器也都按每轮实现（Claude Code 在每轮开始清零，Codex 取这一轮前后的会话总量之差）。
-- 返回值的 `_meta.quota.model_usage`：Claude Code 和 Codex 适配器按模型给出这一轮的计数（`token_count` 里缓存读取叫 `cachedInputTokens`，缓存写入叫 `cachedWriteTokens` 或 `cacheWriteInputTokens`，推理叫 `reasoningOutputTokens`）。Claude Code 的 `usage` 只算主循环，`model_usage` 还算子 Agent 和压缩，所以 Janus 把它按 ACP 的字段名记为 `models`，账本优先用它（`acp_view::prompt_usage`）。
+- `usage_update`：`used` 是此刻在上下文里的 token，`size` 是上下文窗口大小，`cost` 带 `amount` 和 `currency`，是会话的累计费用，但不是所有运行组件都发。快照按更新原样记录，不去重。
+- `session/prompt` 返回的 `usage`：这一轮提示自己的 token。ACP v1 的 `Usage` 注释写「across session」，与 `PromptResponse` 的「Token usage for this turn」矛盾；v2 改为「the completed work」，Claude Code 和 Codex 运行组件也都按每轮实现（Claude Code 在每轮开始清零，Codex 取这一轮前后的会话总量之差）。
+- 返回值的 `_meta.quota.model_usage`：Claude Code 和 Codex 运行组件按模型给出这一轮的计数（`token_count` 里缓存读取叫 `cachedInputTokens`，缓存写入叫 `cachedWriteTokens` 或 `cacheWriteInputTokens`，推理叫 `reasoningOutputTokens`）。Claude Code 的 `usage` 只算主循环，`model_usage` 还算子 Agent 和压缩，所以 Janus 把它按 ACP 的字段名记为 `models`，账本优先用它（`acp_view::prompt_usage`）。
 - 缺的字段写 `null`，不写 0。
 - `session/prompt` 返回的 token 只在这一轮正常返回时才有：进行中的一轮看不到，崩溃、超时或被杀掉的一轮永远没有。所以 Janus 还读 Agent 自己的会话记录（`agent_records`），找到记录的会话只按记录计 token，返回值里的 token 照常记下但不再计入，见[用量口径](20261031-events.md#usage_accounting)。
 
@@ -197,7 +197,7 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 | `end` | 这一轮结束了，无论正常返回、出错还是被打断；它预览过的内容要么已经写成事件，要么不会再有 |
 
 - 每帧都带 `actor`、`subtask`、`attempt`，说明是哪个会话的；还带 `seq`，即发出这一帧时这个 Run 最新事件的序号。
-- 事件流为它自己发出的东西维护每个会话的预览（`run_view/preview.rs` 的 `Previews`），只把比客户端已经收到的同一会话记录更新的内容放进去：`say` 帧的 `seq` 小于这个会话最新一条 `agent.message` 或 `agent.thought` 时丢弃，发出更新的这两种事件时清掉预览；`tool` 帧在同一 `callId` 的 `tool.call` 发出后丢弃；`end` 帧清掉这个会话的预览。事件和帧走两路广播，到达顺序不固定，靠 `seq` 判断而不靠先后。
+- 事件流为它自己发出的东西维护每个会话的预览（`run_view/preview.rs` 的 `Previews`），只把比客户端已经收到的同一会话记录更新的内容放进去：`say` 帧的 `seq` 小于这个会话最新一条 `member.message` 或 `member.thought` 时丢弃，发出更新的这两种事件时清掉预览；`tool` 帧在同一 `callId` 的 `tool.call` 发出后丢弃；`end` 帧清掉这个会话的预览。事件和帧走两路广播，到达顺序不固定，靠 `seq` 判断而不靠先后。
 - 预览变了时，事件流发一条 `event: live`，`data` 是 `{"previews": {"<会话>": <预览> | null}, "seq": <事件序号>}`。`seq` 是这一帧对应的最新事件：事件流已经发出的最新事件，帧本身是在更新的事件之后做出的时取帧的 `seq`；因记录到达而清掉预览的帧就是那条记录的序号。客户端等它显示的视图覆盖了这条事件再换上预览，让预览和取代它的记录在同一次重画里交接。
 - 预览的内容：会话按 `subtask:<id>`、`member:<id>` 命名（一个子任务会话的帧同时改变它的子任务会话和执行它的成员的会话），预览是 `{text, thought, tools}`，`tools` 按 `callId` 给出每个运行中的调用 `{title, tool, input, output, status, verb, what, mono}`（后三项是这次调用写成一行的动词和对象，按事件流的 `lang` 写好，`mono` 表示对象是命令或文件名）；`null` 表示这个会话没有要预览的了。客户端原样放进去，不自己合并或丢弃。一个 Agent 的会话优先显示它子任务之外的预览。
 - 同一会话最多每 100 毫秒一帧：回复或思考有新片段、或某个运行中的调用有更新时才发，第一帧不等。写入事件的时机和内容不变，所以回放、用量账本、看板和收件箱都和没有实时帧时完全一样；实时帧只是预览，Run 不在内存中时没有，回放时应用也不显示。
@@ -211,7 +211,7 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 <a id="goal_status"></a>
 ## 目标状态
 
-官方 Codex 和 Claude Code 适配器在 `session_info_update` 中报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），写在 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null`；`data.objective`）；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。负责人确认完成后，Janus 直接调用 `_session/goal`（`action: "clear"`，15 秒超时）清除目标，不读 Agent 声明的 `controlMethod`。
+官方 Codex 和 Claude Code 运行组件在 `session_info_update` 中报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），写在 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null`；`data.objective`）；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。负责人确认完成后，Janus 直接调用 `_session/goal`（`action: "clear"`，15 秒超时）清除目标，不读 Agent 声明的 `controlMethod`。
 
 <a id="steering"></a>
 ## 插话
@@ -237,13 +237,13 @@ Agent 声明了 `_meta.steering.supported` 时，会话正在进行的一轮可�
 <a id="pi_launch"></a>
 ## Pi 的启动
 
-Pi 的适配器 `pi-acp` 忽略 `session/new` 的 `mcpServers` 和 `_meta`，`initialize` 也不声明 HTTP MCP。所以 Pi 会话的开场在启动进程时交给它（`Runtime::opens_at_launch`），而不是在 `session/new` 里：
+Pi 的运行组件 `pi-acp` 忽略 `session/new` 的 `mcpServers` 和 `_meta`，`initialize` 也不声明 HTTP MCP。所以 Pi 会话的开场在启动进程时交给它（`AgentKind::opens_at_launch`），而不是在 `session/new` 里：
 
-1. 启动适配器前，Janus 把这个会话的 MCP 服务器（看板、`janus-tools`，ACP 的 `mcpServers` 格式）、资源包里的 Skill 目录（`<资源包>/skills`）和系统层写成 JSON，放进适配器进程的环境变量 `JANUS_PI_LAUNCH`（`Runtime::launch_opening`、`Opening::at_launch`）。同时设 `PI_ACP_PI_COMMAND` 指向版本目录里的启动器 `janus-pi`，`JANUS_NODE` 是 Janus 用的 Node（`Fixed::env`）。
+1. 启动运行组件前，Janus 把这个会话的 MCP 服务器（看板、`janus-tools`，ACP 的 `mcpServers` 格式）、资源包里的 Skill 目录（`<资源包>/skills`）和系统层写成 JSON，放进运行组件进程的环境变量 `JANUS_PI_LAUNCH`（`AgentKind::launch_opening`、`Opening::at_launch`）。同时设 `PI_ACP_PI_COMMAND` 指向版本目录里的启动器 `janus-pi`，`JANUS_NODE` 是 Janus 用的 Node（`Fixed::env`）。
 2. `pi-acp` 用 `--mode rpc` 启动 `janus-pi`。启动器读出并删除 `JANUS_PI_LAUNCH` 和 `JANUS_PI_PROVIDER`（自定义 API，见[下一节](#pi_gateway)），把 MCP 服务器放进进程内的全局变量，加上 `--no-approve -e janus-pi-ext.mjs --skill <目录> --append-system-prompt <系统层>`，在同一个进程里运行版本目录中的 Pi。
 3. Janus 的扩展 `janus-pi-ext.mjs` 把服务器逐个注册进 Pi 自带的 MCP（`registerMcpServer`，`exposure: "direct"`），工具名是 `mcp__<服务器>__<工具>`；有自定义 API 时再注册它的模型。
 
-启动器和扩展在 `backend/pi/adapters/`，安装时写进 Pi 的版本目录，见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。不写任何配置文件。一个进程只开一个会话，开场随进程定下：对话恢复时系统层变了，就像 Codex 一样重启进程（见[恢复会话时的系统层](#reload_system_layer)）。Pi 没有 `/goal`，不能担任负责人，所以不会有 Pi 的负责人、值班或整理会话，见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
+启动器和扩展在 `backend/pi/runtimes/`，安装时写进 Pi 的版本目录，见[锁定版本的运行组件](../architecture/20261031-runtimes.md#fixed_versions)。不写任何配置文件。一个进程只开一个会话，开场随进程定下：对话恢复时系统层变了，就像 Codex 一样重启进程（见[恢复会话时的系统层](#reload_system_layer)）。Pi 没有 `/goal`，不能担任负责人，所以不会有 Pi 的负责人、值班或整理会话，见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
 
 `pi-acp` 在 `session/new` 返回时带 `_meta.piAcp.startupInfo`，随后把同一段文字（Pi 的版本、加载的上下文文件、可能的更新提示）作为第一段 `agent_message_chunk` 发出。Janus 在打开会话和配置检查的试运行时等下一条消息（最多 5 秒），正好是这段文字就丢掉，别的消息照常交回（`AcpConn::skip_startup_banner`），所以它不会成为 Agent 的第一句话。
 
@@ -252,7 +252,7 @@ Pi 的适配器 `pi-acp` 忽略 `session/new` 的 `mcpServers` 和 `_meta`，`in
 
 Pi 自己只认各厂商的 Key 变量，不读 `ANTHROPIC_BASE_URL` 这类地址，也不会去自定义地址拉模型。所以「自定义 API」由 Janus 的扩展接上：
 
-1. 启动 Pi 的会话时，`Runtime::launch_env` 把接口格式、Base URL、API Key 和默认模型写成 JSON，放进 `JANUS_PI_PROVIDER`。启动器读出并删除它，Pi 和它运行的命令看不到。
+1. 启动 Pi 的会话时，`AgentKind::launch_env` 把接口格式、Base URL、API Key 和默认模型写成 JSON，放进 `JANUS_PI_PROVIDER`。启动器读出并删除它，Pi 和它运行的命令看不到。
 2. 扩展（`janus-pi-gateway.mjs`）请求模型列表：OpenAI 的两种格式是 `<Base URL>/models`，带 `Authorization: Bearer`；Anthropic Messages 去掉地址末尾的 `/v1` 后请求 `/v1/models`，带 `x-api-key`。超时 20 秒。
 3. 列表里的对话模型注册成 Pi 的模型来源 `janus`（`registerProvider`，Key 按原文传入，`$` 和开头的 `!` 转义）。每个模型的上下文窗口、最大输出、图片输入、推理和价格先取接口返回的字段（`context_window`、`context_length`、`max_output_tokens`、`modalities`、`reasoning`、`pricing` 等），再取 Pi 自带目录里同名模型的，最后用 Pi 的默认值；推理强度的映射取自 Pi 的目录。名字或类型是 embedding、rerank、语音、审核、图像生成的去掉，接口写明了服务端点（`native_endpoints`）的只留所选格式能用的。
 4. 默认模型排在第一个；列表里没有它也照样加上。新会话（`session_start` 的 `startup`、`new`）的模型不是 `janus` 的时，扩展把它换成第一个。之后 Janus 的模型选项（[会话控制项](../domains/20261031-agents_and_employees.md#permission_modes)）照常切换。
@@ -266,7 +266,7 @@ Janus 为 Claude Code 设置 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`：Janus �
 
 Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memory 按工作目录保存，而 Janus 里每个 Run 和对话都有自己的目录，下一个 Run 读不到；团队的知识放在[团队记忆](../domains/20261123-team_memory.md#native_memory)里。
 
-官方 Claude Code 适配器不提供 `dontAsk` 权限模式。选了这个模式的数字员工会以 Agent 当前的模式运行（实际生效的模式记在 `member.status` 的 `data.config` 中），需要在数字员工设置中重新选择。
+官方 Claude Code 运行组件不提供 `dontAsk` 权限模式。选了这个模式的数字员工会以 Agent 当前的模式运行（实际生效的模式记在 `member.status` 的 `data.config` 中），需要在数字员工设置中重新选择。
 
 <a id="request_timeout"></a>
 ### 模型请求的超时

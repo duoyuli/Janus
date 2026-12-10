@@ -16,7 +16,7 @@
 //! and `recovery` resumes runs and recovers them after a restart.
 
 use crate::acp::{AcpConn, Incoming};
-use crate::agents::{Employee, InstructionChannel, Runtime, Team};
+use crate::agents::{AgentKind, Employee, InstructionChannel, Team};
 use crate::db::ConfigKind;
 use crate::db::{AttemptUpdate, Db, Event, OutputRow, RunRow, VerificationRow};
 use crate::events::{BoardPostKind, Delivery, EventKind, FailReason, OutputKind, PromptChannel, ReopenReason};
@@ -24,10 +24,10 @@ use crate::evidence::{Check, SubtaskAcceptance, Summary, Verdict, Verification};
 use crate::run_ops::{self, OpFacts, RunOp};
 use crate::seats::Asker;
 use crate::status::{
-    AttemptStatus, ChatDir, ChatPlace, ChatWith, CommandState, MemberPhase, RunKind, RunOrigin, RunStatus, StatusNote,
+    AttemptStatus, ChatDir, ChatPlace, ChatWith, CommandState, MemberStatus, RunKind, RunOrigin, RunStatus, StatusNote,
     SubtaskStatus,
 };
-use crate::teamwork::{MAX_ATTEMPTS, SubtaskDef};
+use crate::subtasks::{MAX_ATTEMPTS, SubtaskDef};
 use crate::text::{clip, short_sha, span};
 use crate::traces::Overlap;
 use crate::util::now_ms;
@@ -76,7 +76,7 @@ mod report;
 mod resume;
 mod run_state;
 use artifacts::ArtifactTool;
-pub use artifacts::PageNote;
+pub use artifacts::PageComment;
 use chat::ChatTool;
 use loops::LoopTool;
 use memory::{MemoryAccess, MemoryTool};
@@ -130,7 +130,7 @@ pub struct Config {
     pub layout: crate::layout::Layout,
     /// Where this Janus listens, for the MCP URLs handed to agents.
     pub addr: String,
-    /// The Node executable the ACP adapters run on and are installed with.
+    /// The Node executable the ACP runtimes run on and are installed with.
     pub node: String,
     /// How long an attempt may show no sign of work before the watchdog tells the lead.
     pub stall_after: Duration,
@@ -140,9 +140,9 @@ pub struct Config {
     pub steer_timeout: Duration,
     /// How long a failed attempt waits before its subtask is tried again (`RETRY_AFTER`).
     pub retry_after: Duration,
-    /// How long after start the adapters are first checked for a newer version
-    /// (`adapters::FIRST_CHECK_AFTER`).
-    pub adapter_check_after: Duration,
+    /// How long after start the runtimes are first checked for a newer version
+    /// (`runtimes::FIRST_CHECK_AFTER`).
+    pub runtime_check_after: Duration,
     /// How often the steward looks whether its brief or a look over what came in is due, and
     /// reads the notifications (`steward::work::TICK`).
     pub steward_tick: Duration,
@@ -157,14 +157,14 @@ pub struct Config {
     /// How long a session waits idle before its agent process is closed (`IDLE_AFTER`).
     pub idle_after: Duration,
     /// Default reference shown alongside reported token usage.
-    pub run_token_budget: Option<i64>,
+    pub run_token_reference: Option<i64>,
     /// The person's own home folder, mirrored into every sandbox's HOME but what is hidden (`host_env`).
     pub host_home: PathBuf,
     /// The one address phone access listens on; every interface without (`http::lan`).
     pub lan_host: Option<std::net::IpAddr>,
     /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
-    /// (`steward::weixin`).
-    pub weixin_url: String,
+    /// (`steward::wechat`).
+    pub wechat_url: String,
     /// Where the connector presets are reached; empty for their makers' own servers, a
     /// stand-in in tests (`steward::connectors`).
     pub connectors_url: String,
@@ -187,7 +187,7 @@ impl Config {
     pub fn shorten(&mut self, timers: &crate::config::Timers) {
         for (wait, shorter) in [
             (&mut self.retry_after, timers.retry_after),
-            (&mut self.adapter_check_after, timers.adapter_check_after),
+            (&mut self.runtime_check_after, timers.runtime_check_after),
             (&mut self.steward_tick, timers.steward_tick),
         ] {
             *wait = shorter.unwrap_or(*wait);
@@ -241,7 +241,7 @@ pub struct App {
     pub devices: crate::devices::DeviceState,
     /// One change of a kind at a time (`Gates`).
     pub gates: Gates,
-    pub adapter_state: crate::adapters::AdapterState,
+    pub runtime_state: crate::runtimes::RuntimeState,
     /// Configuration checks running now, see `start_check`.
     pub checks: crate::agents::CheckState,
     pub prices: crate::prices::PriceBook,
@@ -273,19 +273,19 @@ pub enum Change {
     Run { run: String, status: RunStatus, loop_id: Option<String> },
     /// A Loop: its settings, its clock, what it dispatched.
     Loop(String),
-    /// A team memory: a note, its consolidation.
+    /// A team memory: one of its memories, its consolidation.
     Memory { team: String },
     /// The library changed without the app asking: an agent saved a script as a skill
     /// (`run_code`'s `save_as`), a server finished being prepared, a check of the Git sources
     /// came back.
     Library,
     /// An Agent's record: its check or login moved on.
-    Agent(String),
+    Agents(String),
     /// A digital employee was saved, renamed into a group, bound or deleted, by any client or the
     /// `janus` command.
     Employees,
-    /// An adapter's install or update started or ended, or a newer version became known.
-    Adapters,
+    /// A runtime's install or update started or ended, or a newer version became known.
+    Runtimes,
     /// The person put an inbox entry off, brought it back or ignored it, from some client.
     Inbox,
     /// A device was paired or unpaired, or the network switch turned (`devices`).
@@ -311,11 +311,11 @@ pub fn ev(kind: EventKind, actor: &str, text: impl Into<String>) -> Ev {
     Ev { kind, actor: actor.into(), text: text.into(), to: None, subtask: None, attempt: None, data: None }
 }
 
-/// A `member.status` event: `member` is in `phase` because of `note` (`seats` fills `SeatsFull`'s
+/// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.
-fn status_ev(member: &str, phase: MemberPhase, note: StatusNote, seats: u64) -> Ev {
+fn status_ev(member: &str, status: MemberStatus, note: StatusNote, seats: u64) -> Ev {
     ev(EventKind::MemberStatus, member, note.text(crate::lang::Lang::Zh, seats))
-        .data(json!({ "phase": phase, "note": note }))
+        .data(json!({ "status": status, "note": note }))
 }
 
 /// A run failing for `reason` with `error`: the reason is kept apart, so each reader words it in
@@ -403,7 +403,7 @@ struct PromptSession<'a> {
 
 /// A file an attempt produced, saved under the run's outputs (`save_output`).
 struct NewOutput<'a> {
-    /// The subtask it belongs to; `None` for one of the whole run (`run_diff`).
+    /// The subtask it belongs to; `None` for one of the whole run (`run_changes`).
     subtask: Option<&'a str>,
     attempt: i64,
     /// Who writes it: the member whose attempt it is, or `janus`.
@@ -435,7 +435,7 @@ impl App {
             settling: Default::default(),
             devices: Default::default(),
             gates: Default::default(),
-            adapter_state: Default::default(),
+            runtime_state: Default::default(),
             checks: Default::default(),
             prices: Default::default(),
             library: Default::default(),
@@ -464,7 +464,7 @@ impl App {
                 let st = r.st.lock().unwrap();
                 st.lead.in_turn()
                     || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
-                    || (!r.kind.single_session() && matches!(st.status, RunStatus::Planning | RunStatus::Running))
+                    || (!r.kind.single_session() && matches!(st.status, RunStatus::Starting | RunStatus::Running))
             })
             .map(|r| r.id.clone())
             .collect();
@@ -529,7 +529,7 @@ impl App {
     }
 
     /// Tell the global stream a run's status changed, with the Loop that dispatched it; a run the
-    /// steward passed on changes the steward's view too (its teams page lists how it stands).
+    /// steward dispatched changes the steward's view too (its teams page lists how it stands).
     fn run_changed(&self, run_id: &str, status: RunStatus) {
         let row = self.db.run(run_id).ok().flatten();
         let from_steward = row.as_ref().is_some_and(|r| r.origin == RunOrigin::Steward);

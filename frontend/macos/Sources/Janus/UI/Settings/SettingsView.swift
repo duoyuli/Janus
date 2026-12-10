@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The settings panel (⌘,): a floating card in the middle of the window. Its sidebar groups the panes by what they
 /// serve: the app (general preferences, permissions, phone access), chats and teams (the Agents with their ACP
-/// adapters, the digital employees, the resource library, the usage bill), the steward (what is set about it as a
+/// runtimes, the digital employees, the resource library, the usage), the steward (what is set about it as a
 /// whole), and 关于 at the foot (updates, the guide again, feedback). A setting that belongs to one feature stays on
 /// that feature's page. Clicking the dimmed area or pressing Esc closes it and shows the screen underneath unchanged;
 /// the last pane opened comes back next time. Language and appearance are local preferences.
@@ -55,7 +55,7 @@ struct SettingsView: View {
                 group(L.text("应用"))
                 nav(.general, L.text("通用"), "gearshape")
                 nav(.permissions, L.text("权限"), "lock.shield")
-                nav(.devices, L.text("手机访问"), "iphone")
+                nav(.phoneAccess, L.text("手机访问"), "iphone")
                 group(L.text("对话与团队"))
                 nav(.agents, L.text("Agent"), "cpu")
                 nav(.employees, L.text("数字员工"), "person.2")
@@ -94,11 +94,11 @@ struct SettingsView: View {
         switch store.settingsTab {
         case .general: GeneralSettingsView(store: store)
         case .permissions: PermissionsSettingsView(store: store)
-        case .devices: MobileAccessView(store: store)
+        case .phoneAccess: PhoneAccessView(store: store)
         case .agents: AgentsSettingsView(store: store)
         case .employees: EmployeesSettingsView(store: store)
         case .library: LibraryView(store: store)
-        case .usage: UsageBillView(store: store)
+        case .usage: UsageSettingsView(store: store)
         case .steward: StewardSettingsView(store: store)
         case .about: AboutSettingsView(store: store)
         }

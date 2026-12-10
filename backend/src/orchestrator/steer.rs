@@ -190,7 +190,7 @@ impl App {
                     self.emit(
                         run,
                         ev(
-                            EventKind::ControlTaken,
+                            EventKind::SessionTakenOver,
                             "user",
                             format!("接管 {} 的会话：这一轮结束后等你的消息", run.member_name(member)),
                         )
@@ -201,13 +201,13 @@ impl App {
                 }
             }
             Steer::Control(control) => self.apply_control(run, conn, sid, control, ctx).await,
-            Steer::Release => {
+            Steer::HandBack => {
                 if c.held_by_person() {
                     c.set_hold(run, Hold::Agent);
                     self.emit(
                         run,
                         ev(
-                            EventKind::ControlReleased,
+                            EventKind::SessionHandedBack,
                             "user",
                             format!("交还托管：{} 继续自主完成子任务", run.member_name(member)),
                         )

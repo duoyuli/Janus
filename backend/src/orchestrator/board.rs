@@ -26,21 +26,21 @@ pub(super) enum Caller {
     /// The lead consolidating the team memory: the memory tools alone.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     Consolidation,
-    /// A chat whose digital employee proposes digital employees (`Member::hires`): those tools and
+    /// A chat whose digital employee proposes digital employees (`Member::propose_employees`): those tools and
     /// the artifacts. A chat belongs to no team, so it has no team memory.
     // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
-    Hiring,
+    Proposer,
     /// Any other chat: the artifacts alone.
     // @project-doc docs/interfaces/20261031-board_mcp.md#artifact_tools
     Chat,
 }
 
 impl Caller {
-    /// The caller in a run of `kind` at `seat`; `hires` is whether the run's member proposes
+    /// The caller in a run of `kind` at `seat`; `proposes` is whether the run's member proposes
     /// digital employees, which only a chat reads.
-    pub(super) fn of(kind: RunKind, seat: &SessionKey, hires: bool) -> Caller {
+    pub(super) fn of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Caller {
         match (kind, seat) {
-            (RunKind::Chat, _) if hires => Caller::Hiring,
+            (RunKind::Chat, _) if proposes => Caller::Proposer,
             (RunKind::Chat, _) => Caller::Chat,
             (RunKind::Loop, _) => Caller::Loop,
             (RunKind::Consolidation, _) => Caller::Consolidation,
@@ -51,19 +51,19 @@ impl Caller {
 
     /// The caller of one of `run`'s sessions.
     pub(super) fn of_run(run: &Run, seat: &SessionKey) -> Caller {
-        Caller::of(run.kind, seat, run.members.first().is_some_and(|m| m.hires))
+        Caller::of(run.kind, seat, run.members.first().is_some_and(|m| m.propose_employees))
     }
 
     /// Whether the caller publishes artifacts: every one but a consolidation, which only tidies
-    /// notes.
+    /// memories.
     fn artifacts(self) -> bool {
         self != Caller::Consolidation
     }
 
-    /// What the caller may do with the team's notes; nothing without a team.
+    /// What the caller may do with the team's memories; nothing without a team.
     fn memory(self) -> Option<MemoryAccess> {
         match self {
-            Caller::Hiring | Caller::Chat => None,
+            Caller::Proposer | Caller::Chat => None,
             Caller::Consolidation => Some(MemoryAccess::Consolidate),
             _ => Some(MemoryAccess::Write),
         }
@@ -76,7 +76,7 @@ impl Caller {
             Caller::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang)).collect(),
             Caller::Member => MemberTool::ALL.iter().map(|t| t.definition(lang)).collect(),
             Caller::Loop => LoopTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-            Caller::Hiring => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
+            Caller::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
             Caller::Consolidation | Caller::Chat => vec![],
         };
         let memory = MemoryTool::ALL
@@ -151,7 +151,7 @@ impl Caller {
                 ("next_wake：在时间表之外约一次醒来。", "next_wake: wake once more outside your schedule."),
             ],
             Caller::Consolidation | Caller::Chat => &[],
-            Caller::Hiring => &[
+            Caller::Proposer => &[
                 (
                     "list_employees：看用户已有的数字员工，修改之前先看。",
                     "list_employees: see the person's digital employees, before changing any.",
@@ -267,7 +267,7 @@ impl App {
         }
         match caller {
             Caller::Consolidation | Caller::Chat => missing(),
-            Caller::Hiring => match ChatTool::parse(name) {
+            Caller::Proposer => match ChatTool::parse(name) {
                 Some(ChatTool::ListEmployees) => self.list_employees(run, args),
                 Some(ChatTool::ProposeEmployees) => self.propose_employees(run, args),
                 None => missing(),

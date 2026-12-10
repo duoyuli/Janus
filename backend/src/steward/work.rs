@@ -1,7 +1,7 @@
 //! What the steward's agent is at and what the person does with what it did. Two lanes run at
 //! once: the conversation's agent, which stays and answers the person and the daily ask for a
 //! brief (`conversation`), and the background, one short session of the agent at a time: a look
-//! over what came in (with a folder due to be tidied), the nightly review of the wiki, a
+//! over what came in (with a folder due to be tidied), the nightly revisit of the wiki, a
 //! collection from the connected accounts (`collect`), or settling the wiki's conflicts. Neither
 //! lane waits for the other.
 //!
@@ -10,12 +10,12 @@
 //! look.
 //!
 //! The person's action: undo a logged action (a page of the wiki put back, a follow-up taken back
-//! or reopened, a run passed on stopped, a folder's plan put back).
+//! or reopened, a run dispatched stopped, a folder's plan put back).
 // @project-doc docs/domains/20261202-steward.md#wakes
 
 use super::{Source, SourceKind, prompts, tools};
 use crate::attachments::Checked;
-use crate::db::{LogData, LogEntry, LogKind, Message, MessageKind, OrganizedLog, Picture, ReviewedLog, Via};
+use crate::db::{Activity, ActivityData, ActivityKind, Message, MessageKind, OrganizedLog, Picture, RevisitedLog, Via};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 /// How often folders, session records and notes are collected while the steward is set up.
 pub const COLLECT_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
-/// The steward's minute: how often it looks whether its brief, a look or the nightly review is
+/// The steward's minute: how often it looks whether its brief, a look or the nightly revisit is
 /// due, reads the notifications (macOS drops them soon) and the calendar and reminders when due,
 /// and collects the connected accounts that are due.
 pub const TICK: std::time::Duration = std::time::Duration::from_secs(60);
@@ -41,7 +41,7 @@ const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How many new items one look reads; the rest wait for the next.
 pub(super) const LOOK_MAX: usize = 60;
 
-/// What undoing log rows needs to know of the wiki (`App::undo_look`).
+/// What undoing activity rows needs to know of the wiki (`App::undo_look`).
 pub(super) struct UndoLook {
     latest: std::collections::HashMap<String, String>,
     pending: Vec<String>,
@@ -57,9 +57,9 @@ pub enum Job {
     Brief,
     /// Looking over what came in, and a folder due to be tidied: follow-ups, the wiki, a plan.
     Organize,
-    /// The nightly review of the wiki as it is: duplicates, stale items, missing links, the open
+    /// The nightly revisit of the wiki as it is: duplicates, stale items, missing links, the open
     /// follow-ups; no new pages or follow-ups.
-    Review,
+    Revisit,
     /// Reading the connected accounts that are due and keeping what is worth it as items
     /// (`collect`): their read-only tools and its own, nothing else.
     Collect,
@@ -78,7 +78,7 @@ impl Job {
         match self {
             Job::Reply | Job::Brief => !matches!(p, Skip | Merge | Collect),
             Job::Organize => !matches!(p, Team | Merge | Collect),
-            Job::Review => matches!(p, Read | Wiki | Keep),
+            Job::Revisit => matches!(p, Read | Wiki | Keep),
             Job::Collect => p == Collect,
             Job::Merge => matches!(p, Read | Merge),
         }
@@ -108,14 +108,14 @@ impl Doing {
 /// counted by the tools.
 pub(super) const MAX_TURNS: usize = 40;
 
-/// The minute of the day the nightly review is due: 03:00, Janus's time.
-pub const REVIEW_MINUTE: i64 = 3 * 60;
+/// The minute of the day the nightly revisit is due: 03:00, Janus's time.
+pub const REVISIT_MINUTE: i64 = 3 * 60;
 
-/// The night whose review is due by now: today's 03:00 once it has come, else yesterday's
+/// The night whose revisit is due by now: today's 03:00 once it has come, else yesterday's
 /// (`midnight` and `minute` of today).
-pub fn review_slot(midnight: i64, minute: i64) -> i64 {
-    let at = midnight + REVIEW_MINUTE * 60 * 1000;
-    if minute >= REVIEW_MINUTE { at } else { at - DAY_MS }
+pub fn revisit_slot(midnight: i64, minute: i64) -> i64 {
+    let at = midnight + REVISIT_MINUTE * 60 * 1000;
+    if minute >= REVISIT_MINUTE { at } else { at - DAY_MS }
 }
 
 /// What the person writes in the app (`POST /api/steward/messages`): words, pictures, or both.
@@ -300,7 +300,7 @@ impl App {
         if let Some(teams) = &teams {
             system.push_str("\n\n");
             system.push_str(teams);
-            // Where what it passed on stands, so it knows without a tool.
+            // Where what it dispatched stands, so it knows without a tool.
             system.push_str(&self.teams_prompt_tail(settings, l)?);
         }
         // What it may keep true: every wake that may change or close a follow-up sees them all.
@@ -330,7 +330,7 @@ impl App {
         }
     }
 
-    /// Delete a brief the person no longer wants; its row in the log stays, so today's is not
+    /// Delete a brief the person no longer wants; its activity row stays, so today's is not
     /// written again. Whether there was one.
     pub fn drop_steward_brief(&self, id: &str) -> Result<bool> {
         let dropped = self.db.drop_brief(id)?;
@@ -462,7 +462,7 @@ impl App {
 
     /// Every minute: settle the conflicts with the person's Git repository when some wait; else
     /// when the daily brief is due, look over what came in and then ask the conversation's agent
-    /// for it; else review the wiki once a night (late, when the Mac slept through 03:00); else
+    /// for it; else revisit the wiki once a night (late, when the Mac slept through 03:00); else
     /// look over what came in once the person's interval has passed. Background work is one at
     /// a time; the conversation goes on beside it.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
@@ -487,8 +487,8 @@ impl App {
             self.ask_brief()?;
             return Ok(());
         }
-        if let Some(since) = self.review_due()? {
-            return self.steward_review(since).await;
+        if let Some(since) = self.revisit_due()? {
+            return self.steward_revisit(since).await;
         }
         let every = i64::from(s.organize_minutes) * 60 * 1000;
         let began = *self.steward.organized.lock().unwrap();
@@ -507,26 +507,36 @@ impl App {
     /// Where the next look over what came in reads from: up to where the last one that went
     /// well read; none before the first.
     pub(crate) fn organized_until(&self) -> Result<Option<i64>> {
-        Ok(self.db.latest_log(LogKind::Organized)?.and_then(|e| match e.data {
-            LogData::Organized(o) => Some(o.until),
+        Ok(self.db.latest_activity(ActivityKind::Organized)?.and_then(|e| match e.data {
+            ActivityData::Organized(o) => Some(o.until),
             _ => None,
         }))
     }
 
-    /// The person asks it to look over what came in now, not at the next interval: since the
-    /// last look (a month back before the wiki has been made), with folder source `folder` when
-    /// they asked from its card. It goes on its own, and the page follows it through the
-    /// steward's events: a look can take longer than a request waits.
-    pub fn steward_organize_now(self: &Arc<Self>, folder: Option<String>) -> Result<Value> {
+    /// The person asks it to organize what came in now (「现在归纳」), not at the next interval:
+    /// since the last look (a month back before the wiki has been made).
+    pub fn steward_organize_now(self: &Arc<Self>) -> Result<Value> {
+        self.organize_now(None)
+    }
+
+    /// The person asks it to tidy folder source `id` now (「现在收拾」), from its card: the
+    /// steward proposes a tidy plan for it in an organizing pass, which takes in what came in
+    /// since the last one too, as the folder's turn at its interval does.
+    pub fn steward_tidy_now(self: &Arc<Self>, id: &str) -> Result<Value> {
+        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+        if source.kind != SourceKind::Folder || source.tidy == super::TidyEvery::Off {
+            bail!("先在这个文件夹上选每天或每周收拾");
+        }
+        self.organize_now(Some(source.id))
+    }
+
+    /// Organize what came in now, with folder source `folder`'s tidy plan when there is one. It
+    /// goes on its own, and the page follows it through the steward's events: a look can take
+    /// longer than a request waits.
+    fn organize_now(self: &Arc<Self>, folder: Option<String>) -> Result<Value> {
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
-        }
-        if let Some(id) = &folder {
-            let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-            if source.kind != SourceKind::Folder || source.tidy == super::TidyEvery::Off {
-                bail!("先在这个文件夹上选每天或每周整理");
-            }
         }
         let app = self.clone();
         tokio::spawn(async move {
@@ -543,31 +553,37 @@ impl App {
         self.steward_organize(since, until.is_none(), folder).await
     }
 
-    /// When the wiki was last reviewed; none in the last month.
-    fn last_review(&self) -> Result<Option<i64>> {
+    /// When the wiki was last revisited; none in the last month.
+    fn last_revisit(&self) -> Result<Option<i64>> {
         let since = now_ms() - FIRST_LOOK_MS;
-        Ok(self.db.log_between(since, i64::MAX)?.iter().filter(|e| e.kind() == LogKind::Reviewed).map(|e| e.at).max())
+        Ok(self
+            .db
+            .activity_between(since, i64::MAX)?
+            .iter()
+            .filter(|e| e.kind() == ActivityKind::Revisited)
+            .map(|e| e.at)
+            .max())
     }
 
-    /// Whether tonight's review is due, and since when to look: once a night, from 03:00 (or
-    /// once the Mac wakes after it), when the wiki changed between the last review (a day back
+    /// Whether tonight's revisit is due, and since when to look: once a night, from 03:00 (or
+    /// once the Mac wakes after it), when the wiki changed between the last revisit (a day back
     /// before the first) and that night. Looked into once a night, whatever it finds.
-    fn review_due(&self) -> Result<Option<i64>> {
+    fn revisit_due(&self) -> Result<Option<i64>> {
         let (midnight, minute) = self.clock().today();
-        self.review_due_for(review_slot(midnight, minute))
+        self.revisit_due_for(revisit_slot(midnight, minute))
     }
 
-    /// `review_due` for the review of `night` (that night's 03:00).
-    pub(crate) fn review_due_for(&self, night: i64) -> Result<Option<i64>> {
+    /// `revisit_due` for the revisit of `night` (that night's 03:00).
+    pub(crate) fn revisit_due_for(&self, night: i64) -> Result<Option<i64>> {
         {
-            let mut checked = self.steward.review_checked.lock().unwrap();
+            let mut checked = self.steward.revisit_checked.lock().unwrap();
             if *checked == Some(night) {
                 return Ok(None);
             }
             *checked = Some(night);
         }
         let store = self.wiki();
-        let last = self.last_review()?;
+        let last = self.last_revisit()?;
         if !store.exists() || last.is_some_and(|t| t >= night) {
             return Ok(None);
         }
@@ -575,25 +591,29 @@ impl App {
         Ok((!store.log_between(since, night).is_empty()).then_some(since))
     }
 
-    /// Review the wiki as it is, what changed since `since` first: wake the agent to merge what
+    /// Revisit the wiki as it is, what changed since `since` first: wake the agent to merge what
     /// says the same, update or retract what went stale, link what is related and keep the open
     /// follow-ups true, with Janus's checks. Logged, and appended to `log.md` even when nothing
     /// needed changing.
-    pub async fn steward_review(self: &Arc<Self>, since: i64) -> Result<()> {
+    pub async fn steward_revisit(self: &Arc<Self>, since: i64) -> Result<()> {
         let l = self.language();
         let c = self.clock();
         let started = now_ms();
         let prompt =
-            prompts::review(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
-        let heading = tr!(l, "{} 回看", "{} review", c.format(started, "%Y-%m-%d %H:%M"));
+            prompts::revisit(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
+        let heading = tr!(l, "{} 回看", "{} revisit", c.format(started, "%Y-%m-%d %H:%M"));
         let one = self.steward.busy.lock().await;
-        let mut wake = Wake::new(Job::Review, None, None);
+        let mut wake = Wake::new(Job::Revisit, None, None);
         let woke = self.wake_held(&one, &mut wake, prompt).await;
         let lines =
             self.append_wiki_lines(&wake, &heading, &woke, Some(tr!(l, "没有要改的", "Nothing needed changing")))?;
         drop(one);
         woke?;
-        self.db.add_log(&LogEntry::new(LogData::Reviewed(ReviewedLog { changed: lines }), None, now_ms()))?;
+        self.db.add_activity(&Activity::new(
+            ActivityData::Revisited(RevisitedLog { changed: lines }),
+            None,
+            now_ms(),
+        ))?;
         self.steward_changed();
         Ok(())
     }
@@ -675,7 +695,11 @@ impl App {
         // Read up to where this look's items end: the next reads on from there. A look that
         // failed leaves it, and the next tries the same again.
         let count = look.items.len();
-        self.db.add_log(&LogEntry::new(LogData::Organized(OrganizedLog { since, until, count }), None, now_ms()))?;
+        self.db.add_activity(&Activity::new(
+            ActivityData::Organized(OrganizedLog { since, until, count }),
+            None,
+            now_ms(),
+        ))?;
         self.steward_changed();
         Ok(())
     }
@@ -695,70 +719,70 @@ impl App {
     }
 
     /// Undo logged action `id`: put a page of the wiki back as it was before, take a follow-up
-    /// back, put back what the steward changed of one or open one it closed, stop a run passed on
+    /// back, put back what the steward changed of one or open one it closed, stop a run dispatched
     /// to a team before it delivers, put back what a folder's plan changed.
     pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
-        let e = self.db.log_entry(id)?.context("没有这条记录")?;
+        let e = self.db.activity_entry(id)?.context("没有这条记录")?;
         if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {
             bail!(why);
         }
         let mut left = vec![];
         match &e.data {
-            LogData::Wiki(w) => self.restore_wiki(&w.page, &w.commit)?,
-            LogData::FollowUp(f) => self.db.drop_follow_up(&f.follow_up)?,
-            LogData::FollowUpChanged(c) => self.undo_follow_up(&c.follow_up, Some(&c.was))?,
-            LogData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, None)?,
-            LogData::Delegated(d) => {
+            ActivityData::Wiki(w) => self.restore_wiki(&w.page, &w.commit)?,
+            ActivityData::FollowUp(f) => self.db.drop_follow_up(&f.follow_up)?,
+            ActivityData::FollowUpChanged(c) => self.undo_follow_up(&c.follow_up, Some(&c.was))?,
+            ActivityData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, None)?,
+            ActivityData::Dispatched(d) => {
                 let row = self.db.run(&d.run)?.context("这个任务已经删了")?;
-                self.stop_passed_on(&row).await?;
+                self.stop_dispatched(&row).await?;
             }
-            LogData::Tidied(t) => left = self.undo_tidied(t)?,
+            ActivityData::Tidied(t) => left = self.undo_tidied(t)?,
             _ => bail!("这一步没有可以撤销的"),
         }
-        self.db.set_log_undone(id, now_ms())?;
+        self.db.set_activity_undone(id, now_ms())?;
         self.steward_changed();
         // What of a folder's plan could not be put back, in words; empty for the rest.
         Ok(json!({ "ok": true, "left": left }))
     }
 
-    /// What undoing a log row needs to know of the wiki, read once for a page of rows: each
+    /// What undoing an activity row needs to know of the wiki, read once for a page of rows: each
     /// page's latest commit, and the pages changed and not committed.
     pub(super) fn undo_look(&self) -> UndoLook {
         let store = self.wiki();
         UndoLook { latest: store.latest_commits(), pending: store.pending().into_iter().map(|(n, _)| n).collect() }
     }
 
-    /// Why log row `e` cannot be undone now; none when it can. The page offers undo only then,
+    /// Why activity row `e` cannot be undone now; none when it can. The page offers undo only then,
     /// and `undo_steward` checks the same.
-    pub(super) fn undo_blocked(&self, e: &LogEntry, look: &UndoLook) -> Option<String> {
+    pub(super) fn undo_blocked(&self, e: &Activity, look: &UndoLook) -> Option<String> {
         if e.undone_at.is_some() {
             return Some("这一步已经撤销过了".into());
         }
         let why: Result<Option<String>> = (|| {
             Ok(match &e.data {
-                LogData::Wiki(w) => self.wiki_restore_blocked(&w.page, &w.commit, &look.latest, &look.pending),
-                LogData::FollowUp(f) => match self.db.follow_up(&f.follow_up)? {
+                ActivityData::Wiki(w) => self.wiki_restore_blocked(&w.page, &w.commit, &look.latest, &look.pending),
+                ActivityData::FollowUp(f) => match self.db.follow_up(&f.follow_up)? {
                     None => Some("这条跟进已经删了".into()),
                     Some(f) if self.follow_up_out(&f)? => Some("这条跟进已经派给团队了：先停止那个任务".into()),
                     Some(_) => None,
                 },
-                LogData::FollowUpChanged(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
-                LogData::FollowUpClosed(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
-                LogData::Delegated(d) => match self.db.run(&d.run)? {
+                ActivityData::FollowUpChanged(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
+                ActivityData::FollowUpClosed(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
+                ActivityData::Dispatched(d) => match self.db.run(&d.run)? {
                     None => Some("这个任务已经删了".into()),
                     Some(row) => self.stop_blocked(&row),
                 },
-                LogData::Tidied(t) => self.tidied_undo_blocked(t)?,
-                LogData::Suggested(_)
-                | LogData::Organized(_)
-                | LogData::Brief(_)
-                | LogData::Reviewed(_)
-                | LogData::Collected(_)
-                | LogData::Drafted(_)
-                | LogData::Relayed(_)
-                | LogData::Answered(_)
-                | LogData::Stopped(_)
-                | LogData::TidyLooked(_) => Some("这一步没有可以撤销的".into()),
+                ActivityData::Tidied(t) => self.tidied_undo_blocked(t)?,
+                ActivityData::Suggested(_)
+                | ActivityData::Organized(_)
+                | ActivityData::Brief(_)
+                | ActivityData::Revisited(_)
+                | ActivityData::Collected(_)
+                | ActivityData::Drafted(_)
+                | ActivityData::Relayed(_)
+                | ActivityData::Answered(_)
+                | ActivityData::Stopped(_)
+                | ActivityData::TidyLooked(_) => Some("这一步没有可以撤销的".into()),
             })
         })();
         why.unwrap_or_else(|e| Some(format!("{e:#}")))

@@ -29,23 +29,23 @@ private func backendEnum(_ name: String) throws -> Set<String> {
 @Test func runAndAgentStatesMatchTheBackend() throws {
     #expect(Set(RunKind.allCases.map(\.rawValue)) == (try backendEnum("RunKind")))
     #expect(Set(RunOrigin.allCases.map(\.rawValue)) == (try backendEnum("RunOrigin")))
-    #expect(Set(MemberPhase.allCases.map(\.rawValue)) == (try backendEnum("MemberPhase")))
+    #expect(Set(MemberStatus.allCases.map(\.rawValue)) == (try backendEnum("MemberStatus")))
 }
 
 /// The settings' and the steward's states the app compares: a source's kind, an agent's check
-/// and login, an adapter's job.
+/// and login, a runtime's job.
 @Test func settingsAndStewardStatesMatchTheBackend() throws {
     #expect(Set(SourceKind.allCases.map(\.rawValue)) == (try backendEnum("SourceKind")))
     #expect(Set(CheckStatus.allCases.map(\.rawValue)) == (try backendEnum("CheckStatus")))
     #expect(Set(LoginState.allCases.map(\.rawValue)) == (try backendEnum("LoginState")))
-    #expect(Set(AdapterJob.State.allCases.map(\.rawValue)) == (try backendEnum("JobState")))
-    #expect(Set(AdapterJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
+    #expect(Set(RuntimeJob.State.allCases.map(\.rawValue)) == (try backendEnum("JobState")))
+    #expect(Set(RuntimeJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
     // The WeChat view's states are written where the view is built.
-    let weixin = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/steward/weixin.rs").standardizedFileURL, encoding: .utf8)
-    let states = Set(weixin.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
-    #expect(Set(WeixinState.allCases.map(\.rawValue)) == states)
-    #expect(WeixinState.of(["state": "lapsed"]).linked && WeixinState.of(["state": "新的"]) == .off)
+    let wechat = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src/steward/wechat.rs").standardizedFileURL, encoding: .utf8)
+    let states = Set(wechat.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
+    #expect(Set(WechatState.allCases.map(\.rawValue)) == states)
+    #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
 }
 
 /// How a message went into a session, which the app also knows as `pending` before the server said.
@@ -64,7 +64,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     // Answers to the person's requests: the bodies the server laid out (`ServedCard.Reply`, `QuickAction`).
     let all: [RunAction] = [.served(["type": "answer"]), .served(["type": "approve"]),
                             .served(["type": "input"]), .message(lead, text: "hi", images: []),
-                            .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeover(lead), .release(lead), .finish(lead),
+                            .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeOver(lead), .handBack(lead), .finish(lead),
                             .pause, .resume, .start, .cancel, .accept, .resumeRun, .open,
                             // Where the result goes: the body the server writes (`page.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"])]
@@ -72,7 +72,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     #expect(RunAction.message(.subtask("T1"), text: "hi", images: []).body == ["type": "message", "subtask": "T1", "member": "", "text": "hi"])
     #expect(RunAction.goal("只加除法").body == ["type": "goal", "text": "只加除法"])
     #expect(RunAction.retract(.subtask("T1"), id: "m1").body == ["type": "retract", "subtask": "T1", "member": "", "id": "m1"])
-    #expect(RunAction.release(lead).body == ["type": "release", "subtask": "", "member": "lead"])
+    #expect(RunAction.handBack(lead).body == ["type": "handBack", "subtask": "", "member": "lead"])
     #expect(RunAction.open.body == ["type": "open"])
 }
 

@@ -66,10 +66,10 @@ def release_id(employee_id, employees):
 
 
 def seeds_in(backend):
-    """The default digital employees' id → (desc, prompt) in a version's `backend/`: one Markdown
-    file each in `employees/` (`roles/` in releases before data version 86; metadata between `---`
-    lines, then the instructions), or, in releases before that, the `SEEDS` of
-    `src/agents/roles.rs`."""
+    """The default digital employees' id → (name, duty, prompt) in a version's `backend/`: one
+    Markdown file each in `employees/` (`roles/` in releases before data version 86; metadata between
+    `---` lines, then the instructions; the duty was `desc` before data version 96), or, in releases
+    before that, the `SEEDS` of `src/agents/roles.rs`."""
     files = next((d for d in (os.path.join(backend, n) for n in ("employees", "roles")) if os.path.isdir(d)), None)
     if files:
         out = {}
@@ -79,7 +79,8 @@ def seeds_in(backend):
             with open(os.path.join(files, name)) as f:
                 head, body = f.read()[len("---\n"):].split("\n---\n", 1)
             meta = dict(line.split(":", 1) for line in head.splitlines())
-            out[meta["id"].strip()] = (meta["name"].strip().strip('"'), meta["desc"].strip().strip('"'), body.strip())
+            duty = meta["duty"] if "duty" in meta else meta["desc"]
+            out[meta["id"].strip()] = (meta["name"].strip().strip('"'), duty.strip().strip('"'), body.strip())
         return out
     with open(os.path.join(backend, "src", "agents", "roles.rs")) as f:
         source = f.read()
@@ -313,15 +314,15 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             check(then not in employees, f"默认数字员工 {then} 现在是 {current_id(then)}")
         for rid in ("zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun"):
             r = employees[rid]
-            check((r["name"], r["desc"], r["prompt"]) == current_seeds[rid] and "seedUpdates" not in r,
+            check((r["name"], r["duty"], r["prompt"]) == current_seeds[rid] and "seedUpdates" not in r,
                   f"没改过的默认数字员工 {rid} 换成当前的名字和文本" + ("" if old_seeds[rid] != current_seeds[rid] else "（这个版本的默认文本没变）"))
             check(r.get("seed", {}).get("id") == rid, f"{rid} 记录了来源")
         friend = employees.get("friend") or {}
         check(friend.get("name") == "老友" and friend.get("seed", {}).get("id") == "friend"
-              and (friend.get("desc"), friend.get("prompt")) == current_seeds["friend"][1:], "升级后有默认的数字员工「老友」，文本是当前版本的")
+              and (friend.get("duty"), friend.get("prompt")) == current_seeds["friend"][1:], "升级后有默认的数字员工「老友」，文本是当前版本的")
         check(all(employees[r].get("avatar") for r in current_seeds), "升级后每位默认数字员工都有默认头像")
         recruiter = employees.get("recruiter") or {}
-        check(recruiter.get("seed", {}).get("id") == "recruiter" and (recruiter.get("desc"), recruiter.get("prompt")) == current_seeds["recruiter"][1:],
+        check(recruiter.get("seed", {}).get("id") == "recruiter" and (recruiter.get("duty"), recruiter.get("prompt")) == current_seeds["recruiter"][1:],
               "升级后有默认的数字员工「招聘顾问」，文本是当前版本的")
         groups = {rid: employees[rid].get("group") for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", tester["id"])}
         check(groups == {"zhang-yiming": "产品研发", "lei-jun": "产品研发", "friend": "对话", "recruiter": "对话", tester["id"]: ""},
@@ -331,12 +332,12 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         used = any(m["employee"] == "generalist" or w["lead"] == "generalist" for w in setup["teams"] for m in w["members"])
         check(general is None and not used or general is not None and "seed" not in general and general.get("group") != "通用",
               f"通用数字员工不再是默认：没人用就删掉，团队在用的留给用户（{'保留' if general else '删除'}，团队{'在用' if used else '没用'}）")
-        hires = {rid: r.get("hires") for rid, r in employees.items()}
-        check(hires.get("recruiter") is True and not any(v for rid, v in hires.items() if rid != "recruiter"),
-              f"升级后只有招聘顾问能在对话里提议数字员工（{hires}）")
+        proposes = {rid: r.get("proposeEmployees") for rid, r in employees.items()}
+        check(proposes.get("recruiter") is True and not any(v for rid, v in proposes.items() if rid != "recruiter"),
+              f"升级后只有招聘顾问能在对话里提议数字员工（{proposes}）")
         rv = employees["lei-jun"]
         check(rv["prompt"] == "我自己写的质量要求：先跑全部测试。", "改过指令的 reviewer 保留用户的文本")
-        check(rv["desc"] == current_seeds["lei-jun"][1], "reviewer 没改过的职责换成当前默认文本")
+        check(rv["duty"] == current_seeds["lei-jun"][1], "reviewer 没改过的职责换成当前默认文本")
         # Data from before data version 2 does not say which default an edited field started from,
         # so the current default is offered once; later, only a changed default is offered.
         if old_seeds["lei-jun"][2] != current_seeds["lei-jun"][2] or old_version < 2:
@@ -345,15 +346,20 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             check("seedUpdates" not in rv, "默认指令没有新版本时 reviewer 不提示")
         t = employees[tester["id"]]
         was = setup_names(before)
-        b = {r["id"]: r for r in before[was["employees"]]}[tester["id"]]
+        b = dict({r["id"]: r for r in before[was["employees"]]}[tester["id"]])
+        # Data version 96 named the duty, the initials and proposing employees as the screens do.
+        for old, new in (("desc", "duty"), ("init", "initials")):
+            if old in b:
+                b[new] = b.pop(old)
         # Version 1 dropped `role`, version 9 may unbind a custom-command agent, version 11 dropped
         # `resources`, version 16 added `avatar` (empty: no picture), version 25 `group` and version
-        # 27 `hires` (both checked above), and version 90 named the bound agent `agent` (it was
-        # `connection`; checked below). `unavailable`, `permLabel`, `setupLine`, `leadChoice` (an
-        # older service's `canLead`), `displayInit`, `line` and `modelLine` are not stored: the
-        # service says why the employee cannot run now and writes its lines.
-        changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "unavailable", "permLabel", "setupLine", "canLead",
-                   "leadChoice", "displayInit", "line", "modelLine")
+        # 27 `hires` (both checked above; `proposeEmployees` from 96), and version 90 named the bound agent
+        # `agent` (it was `connection`; checked below). `unavailable`, `permLabel`, `setupLine`,
+        # `leadChoice` (an older service's `canLead`), `displayInit` (`displayInitials` from 96), `line`
+        # and `modelLine` are not stored: the service says why the employee cannot run now and writes
+        # its lines.
+        changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "proposeEmployees", "unavailable", "permLabel",
+                   "setupLine", "canLead", "leadChoice", "displayInit", "displayInitials", "line", "modelLine")
         check({k: v for k, v in t.items() if k not in changed} == {k: v for k, v in b.items() if k not in changed},
               "自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变")
         check("resources" not in t and t.get("avatar") == "", "数字员工不再带选的资源，没有头像（显示文字）")
@@ -381,12 +387,12 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         stored = [{k: v for k, v in w.items() if k not in served} for w in setup["teams"]]  # Data version 88: `teams`.
         check(stored == renamed, "团队除了默认数字员工的新 id、分身数和共享资料的名字外不变")
         db = sqlite3.connect(home_db(home))
-        members = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
-        worktree = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]
+        members = json.loads(db.execute("SELECT snapshot FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
+        worktree = json.loads(db.execute("SELECT snapshot FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]
         db.close()
         branch = subprocess.run(["git", "-C", ws, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
         check(worktree == {"repo": ws, "branch": branch}, f"worktree 中的旧 Run 记下验收时合并回的分支 {branch}：{worktree}")
-        check(all("role" not in m and "model_label" not in m for m in members) and members[0]["employee_id"] == "zhang-yiming",
+        check(all("role" not in m and "model_label" not in m for m in members) and members[0]["employee"] == "zhang-yiming",
               "Run 快照的成员去掉了定位和模型标签，其余不变")
         kept = api("POST", "/api/employees/lei-jun/seed", {"field": "prompt", "adopt": False})
         check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["employees"]}["lei-jun"],

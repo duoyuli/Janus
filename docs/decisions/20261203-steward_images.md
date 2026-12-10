@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-03。
 - 修改：[ADR：管家接入微信](20261203-steward_weixin.md) 的第 6 条「只收发文字」。
-- 相关文档：[管家：唤醒](../domains/20261202-steward.md#wakes)、[管家：微信](../domains/20261206-steward_weixin.md#weixin)、[安全边界：管家](../operations/20261206-security_steward.md#steward)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[目录规范](../operations/20261031-deployment.md#layout)。
+- 相关文档：[管家：唤醒](../domains/20261202-steward.md#wakes)、[管家：微信](../domains/20261206-steward_wechat.md#wechat)、[安全边界：管家](../operations/20261206-security_steward.md#steward)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[目录规范](../operations/20261031-deployment.md#layout)。
 
 ## 背景
 

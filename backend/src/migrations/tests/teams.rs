@@ -27,7 +27,7 @@ fn workspace_members_slots_become_clones() {
     ];
     for (id, config) in &runs {
         conn.execute(
-            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'delivered', 0)",
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'delivered', 0)",
             params![id, config.to_string()],
         )
         .unwrap();
@@ -37,7 +37,7 @@ fn workspace_members_slots_become_clones() {
     open(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let run = |conn: &Connection, id: &str| -> Value {
-        let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&c).unwrap()
     };
     // Since version 85 the shared context is `sharedContext`, since 86 a member names its
@@ -93,7 +93,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     ];
     for (id, config) in &runs {
         conn.execute(
-            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'delivered', 0)",
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'delivered', 0)",
             params![id, config.to_string()],
         )
         .unwrap();
@@ -117,7 +117,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     open(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let run = |conn: &Connection, id: &str| -> Value {
-        let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&c).unwrap()
     };
     for id in ["old", "new"] {
@@ -207,7 +207,7 @@ fn workspaces_become_teams() {
     assert_eq!(config(&conn, "loop", "l")["team"], "w");
     assert!(config(&conn, "loop", "l").get("workspace").is_none());
     let run = |conn: &Connection, id: &str| -> Value {
-        let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&c).unwrap()
     };
     assert_eq!(run(&conn, "old"), json!({ "members": [], "team": { "id": "w", "name": "W" } }));
@@ -215,7 +215,7 @@ fn workspaces_become_teams() {
     let team_of = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(team_of("SELECT team FROM memories WHERE id = 'm1'"), "w");
     assert_eq!(team_of("SELECT team FROM memory_revisions WHERE memory_id = 'm1'"), "w");
-    assert_eq!(team_of("SELECT team FROM steward_delegations WHERE id = 'd1'"), "w");
+    assert_eq!(team_of("SELECT team FROM steward_dispatches WHERE id = 'd1'"), "w");
     let indexes: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'memor%' ORDER BY name")
         .unwrap()
@@ -229,7 +229,7 @@ fn workspaces_become_teams() {
     );
     assert!(!indexes.iter().any(|i| i.ends_with("_workspace")), "{indexes:?}");
     let dispatched = conn.execute(
-        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at, dispatch_key)
+        "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at, dispatch_key)
          VALUES ('again', 'goal', 'g', '/w', ?1, 'queued', 0, 'k')",
         [json!({ "team": { "id": "w" } }).to_string()],
     );

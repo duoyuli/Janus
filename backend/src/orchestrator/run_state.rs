@@ -4,7 +4,7 @@
 
 use super::*;
 
-/// Spawning the adapter and opening the session; separate from the turn clock so a hung start fails fast.
+/// Spawning the runtime and opening the session; separate from the turn clock so a hung start fails fast.
 pub(super) const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// How long a request Janus answers in the session loop may hold it up: a steered message (after
 /// which Janus stops waiting and the message stands as possibly read, `Config::steer_timeout`),
@@ -15,7 +15,7 @@ pub const STALL_AFTER: Duration = Duration::from_secs(10 * 60);
 /// A session idle this long (its turn over, nothing at work in its run) closes its agent process;
 /// the next message or wake opens it again.
 pub const IDLE_AFTER: Duration = Duration::from_secs(10 * 60);
-/// A failed attempt is tried again after this long, not at once: what made it fail (an adapter
+/// A failed attempt is tried again after this long, not at once: what made it fail (a runtime
 /// that did not start, a dropped connection) often lasts a moment (AT-10).
 pub const RETRY_AFTER: Duration = Duration::from_secs(30);
 
@@ -102,16 +102,17 @@ impl std::fmt::Display for Cancelled {
 impl std::error::Error for Cancelled {}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Member {
     pub id: String,
     pub name: String,
-    pub desc: String,
+    pub duty: String,
     /// The agent it runs on (`configs` kind `agent`), and its name then.
     pub agent: String,
     pub agent_name: String,
     pub lead: bool,
     pub color: String,
-    pub init: String,
+    pub initials: String,
     /// Model and reasoning effort chosen on the employee; applied with session/set_config_option.
     pub model: String,
     pub effort: String,
@@ -122,7 +123,7 @@ pub struct Member {
     /// view; Janus itself does not check it.
     pub permission: String,
     /// Codex, Claude Code or Pi: what its agent runs.
-    pub runtime: Runtime,
+    pub kind: AgentKind,
     /// The agent's custom prompt, appended to every prompt this member receives.
     pub prompt: String,
     /// The employee's instructions.
@@ -130,11 +131,12 @@ pub struct Member {
     /// The library items the employee uses, as they were when the run started. Skills are copied into
     /// the member's bundle (`RunDirs::bundle`); MCP values are read when a session opens and never
     /// appear here.
-    pub resources: Vec<crate::library::Item>,
-    pub employee_id: String,
+    pub resources: Vec<crate::library::Resource>,
+    /// The digital employee it was made from (`configs` kind `employee`).
+    pub employee: String,
     /// Whether the employee may propose digital employees, as it was when the run started: a chat
     /// with such a member gets `propose_employees`.
-    pub hires: bool,
+    pub propose_employees: bool,
 }
 
 /// A goal for a team (`POST /api/runs`). A field this build does not know is refused, so a
@@ -147,9 +149,9 @@ pub struct NewRun {
     /// Images pasted with the goal: `[{data (base64), name}]`, see `attachments`.
     #[serde(default)]
     pub images: Vec<Value>,
-    /// Optional display-only token reference overriding `Config.run_token_budget`.
-    #[serde(default, rename = "maxTokens")]
-    pub max_tokens: Option<i64>,
+    /// Optional display-only token reference overriding `Config.run_token_reference`.
+    #[serde(default, rename = "tokenReference")]
+    pub token_reference: Option<i64>,
     /// Start from the person's uncommitted changes too, not only from their last commit
     /// (`crate::worktrees::carry`); the preflight offers it when there are any.
     #[serde(default)]
@@ -198,7 +200,7 @@ pub enum Steer {
     Redirect(Msg),
     Interrupt,
     TakeOver,
-    Release,
+    HandBack,
     Finish,
     /// Close the session's agent if it is idle and nothing in its run needs it (`park`); ignored
     /// in a turn, for the reason given. The next message or wake opens it again.
@@ -616,7 +618,7 @@ impl Reopen {
                 session: d["session"].as_str().and_then(SessionChoice::parse).unwrap_or(SessionChoice::New),
                 from: text("from"),
                 note: text("note"),
-                revised: d["instructions"].is_string() || d["accept"].is_array(),
+                revised: d["description"].is_string() || d["accept"].is_array(),
             }),
             ReopenReason::TargetReworked => Some(Reopen::Reverify { target: text("target")? }),
             ReopenReason::UpstreamRetry => None,
@@ -712,7 +714,7 @@ pub(super) struct RunState {
     pub(super) last_diff: String,
     /// The last diff of the whole run saved (`record_run_changes`): its hash, so an unchanged
     /// directory saves nothing, and its output, which the delivery lists first.
-    pub(super) run_diff: Option<(String, Output)>,
+    pub(super) run_changes: Option<(String, Output)>,
     /// Secret in this run's MCP URL, so only its lead reaches the team tools.
     pub(super) mcp_token: String,
     pub(super) lead: LeadState,
@@ -935,10 +937,10 @@ pub(super) struct WorktreeOf {
 }
 
 impl WorktreeOf {
-    /// The worktree a run's record (`runs.config`) names; the files `.worktreeinclude` brought
+    /// The worktree a run's record (`runs.snapshot`) names; the files `.worktreeinclude` brought
     /// along are only known when it was made.
-    pub(super) fn of_config(config: &Value) -> Option<WorktreeOf> {
-        let w = &config["worktree"];
+    pub(super) fn of_snapshot(snapshot: &Value) -> Option<WorktreeOf> {
+        let w = &snapshot["worktree"];
         Some(WorktreeOf {
             repo: w["repo"].as_str()?.into(),
             branch: w["branch"].as_str().map(str::to_owned),
@@ -953,7 +955,7 @@ pub(super) struct RunRecord {
     pub(super) id: String,
     pub(super) kind: RunKind,
     pub(super) goal: String,
-    pub(super) cwd: PathBuf,
+    pub(super) workdir: PathBuf,
     pub(super) worktree: Option<WorktreeOf>,
     pub(super) members: Vec<Member>,
     pub(super) git: bool,
@@ -975,9 +977,9 @@ pub struct Run {
     pub goal: String,
     /// Where the run's sessions work: the worktree for a run on a git repository, otherwise the
     /// team directory.
-    pub cwd: PathBuf,
+    pub workdir: PathBuf,
     pub(super) worktree: Option<WorktreeOf>,
-    /// The members as the run was created with them (`runs.config["members"]`), the lead among them.
+    /// The members as the run was created with them (`runs.snapshot["members"]`), the lead among them.
     pub members: Vec<Member>,
     /// Who this opening of the run is for: its lead's agent waits for a seat in that order (`seats`).
     pub(super) asker: Asker,
@@ -985,7 +987,7 @@ pub struct Run {
     pub(super) base_ref: String,
     /// The team's shared context when the run was created (see `shared_context_section`).
     pub(super) shared_context: String,
-    /// Images pasted with the goal, as `attachments::save` stored them (kept in the run's config).
+    /// Images pasted with the goal, as `attachments::save` stored them (kept in the run's snapshot).
     pub(super) goal_images: Vec<Value>,
     /// What its sessions are told is in this language: the app's when the run was created.
     pub lang: crate::lang::Lang,
@@ -1100,7 +1102,7 @@ pub(super) struct Watch {
     /// Questions, approvals and forms of this attempt waiting on a person (`Held` guards).
     pub(super) waits: u32,
     /// Current phase and latest tool title, shown in `janus.wait` live pulse on timeout.
-    pub(super) phase: MemberPhase,
+    pub(super) phase: MemberStatus,
     pub(super) last_tool: String,
     /// Recent finished tool calls, for loop detection.
     pub(super) calls: lifecycle::CallLoop,
@@ -1130,8 +1132,8 @@ impl Run {
     // @project-doc docs/interfaces/20261031-events.md#event_types
     pub(super) async fn git_facts(&self) -> Option<Value> {
         let w = self.worktree.as_ref()?;
-        let head = crate::git::query(&self.cwd, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_string());
-        Some(json!({ "repo": w.repo, "branch": w.branch, "worktree": self.cwd, "head": head }))
+        let head = crate::git::query(&self.workdir, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_string());
+        Some(json!({ "repo": w.repo, "branch": w.branch, "worktree": self.workdir, "head": head }))
     }
 
     pub(super) fn new(r: RunRecord) -> Run {
@@ -1139,7 +1141,7 @@ impl Run {
             id: r.id,
             kind: r.kind,
             goal: r.goal,
-            cwd: r.cwd,
+            workdir: r.workdir,
             worktree: r.worktree,
             members: r.members,
             asker: r.asker,

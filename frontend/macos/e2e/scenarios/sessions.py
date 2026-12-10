@@ -18,7 +18,7 @@ def sessions(ctx, c):
     # A rich session: everything the agent shows becomes events.
     run.wait_event("subtask.succeeded", subtask="T1")
     kinds = {e["type"] for e in run.events() if e.get("subtask") == "T1"}
-    for kind, what in (("agent.thought", "思考"), ("agent.plan", "计划"), ("session.commands", "斜杠命令"), ("session.usage", "用量"), ("session.controls", "控制项")):
+    for kind, what in (("member.thought", "思考"), ("member.plan", "计划"), ("session.commands", "斜杠命令"), ("session.usage", "用量"), ("session.controls", "控制项")):
         c(kind in kinds, f"会话中能看到 Agent 的{what}（{kind}）")
     tool = [e for e in run.events() if e["type"] == "tool.call" and e.get("subtask") == "T1" and e["data"].get("diffs")]
     c(tool, "进行中的工具调用完成后带着 diff")
@@ -42,7 +42,7 @@ def sessions(ctx, c):
     # Where T1 worked: the setting's line is labelled in the reader's language and has the path alone.
     for lang, label in (("zh", "工作目录"), ("en", "Working Directory")):
         env = ctx.api("GET", f"/api/runs/{run.id}/view?session=subtask:T1&lang={lang}")["page"]["subtasks"]["T1"]["env"]
-        c(env[-1] == {"label": label, "value": run.cwd()}, f"子任务页的设置按 {lang} 写工作目录一行，值只是路径：{env[-1]}")
+        c(env[-1] == {"label": label, "value": run.workdir()}, f"子任务页的设置按 {lang} 写工作目录一行，值只是路径：{env[-1]}")
     lead.call("cancel", {"subtasks": ["T4"], "reason": "按拆分重新安排"})
     run.wait_event("subtask.skipped_by_decision", subtask="T4")
 
@@ -79,12 +79,12 @@ def conversation_in_turns(ctx, c, run):
         head = next((r for r in rows if r["kind"] == "head"), None)
         return conv(s)["suggestions"] and head and head["open"] is ("reply" not in [r["kind"] for r in rows])
 
-    # T1's session as the person reads it: its work log opened where the group is (the view is
+    # T1's session as the person reads it: opened in the middle of the workbench (the view is
     # read for the session on screen only).
-    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open run:{run.id}", "page board", "focus T1", "density summary", "draft subtask:T1 /")
+    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open run:{run.id}", "page workbench", "session-tab T1", "density summary", "draft subtask:T1 /")
     rows = conv(st)["rows"]
     kinds = [r["kind"] for r in rows]
-    c(kinds[0] == "section" and "system" in rows[0]["injected"],
+    c(kinds[0] == "section" and "collaboration" in rows[0]["injected"],
       f"每次尝试开头列出 Janus 注入的系统层，留在对话里：{rows[0]}")
     head = next((r for r in rows if r["kind"] == "head"), None)
     c(head and head["member"] and f"改 {len(edited)} 个文件" in head["stats"] and not head["running"], f"Agent 的一行写出这一轮做了什么：{head}")

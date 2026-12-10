@@ -1,4 +1,4 @@
-//! How many agent processes Janus keeps open at once. Every ACP session's adapter and agent take a
+//! How many agent processes Janus keeps open at once. Every ACP session's runtime and agent take a
 //! seat before they start, across goal runs, chats and Loops, and give it back when the process
 //! goes (killed or dropped). When every seat is taken, who asks waits, and seats go first to what
 //! the person is waiting for, then to what a schedule starts, then to a team's collaborators.

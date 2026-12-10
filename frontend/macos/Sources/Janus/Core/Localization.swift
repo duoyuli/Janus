@@ -120,6 +120,12 @@ extension L {
         String(localized: value, bundle: bundle)
     }
 
+    /// A word whose Chinese another concept shares but whose English it does not: looked up by
+    /// `key`, `chinese` where the table has no entry for it.
+    static func text(key: StaticString, _ chinese: String.LocalizationValue, bundle: Bundle = language.bundle) -> String {
+        String(localized: key, defaultValue: chinese, bundle: bundle)
+    }
+
     /// Janus-owned labels supplied by the service's Agent and resource catalogs.
     static func catalogText(_ value: String) -> String {
         language.bundle.localizedString(forKey: value, value: value, table: nil)

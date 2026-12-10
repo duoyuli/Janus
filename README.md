@@ -95,7 +95,7 @@ No project needed: without one it works in a fresh directory that is cleared awa
 
 **You set the goal, a team of agents delivers.**
 
-A team is made of digital employees. Each is bound to Codex, Claude Code or Pi and carries preset instructions (its responsibilities and how it works), a model and a permission mode, and all three agents can mix in one team. A team moves into one folder: each item under Team in the sidebar is a folder plus a group of digital employees.
+A team is made of digital employees. Each is bound to Codex, Claude Code or Pi and carries preset instructions (its duty and how it works), a model and a permission mode, and all three agents can mix in one team. A team moves into one folder: each item under Team in the sidebar is a folder plus a group of digital employees.
 
 You hand the goal to the lead agent. It does the work itself or splits it among the other employees, checks what comes back, and delivers to you. No more watching four terminals at once:
 
@@ -149,15 +149,15 @@ Technical choices and trade-offs are the lead agent's call. Approvals, decisions
 
 ### Watch, steer or take over
 
-At the heart of each run is your conversation with the lead agent. Who starts what, what comes back, what gets reworked and what gets stuck appear there as they happen, and what needs you mentions you. Each collaborator's work log has a tab of its own: its plan, its thinking, each tool call and how much of its context is used, all in view. Open it to watch the work, steer at any moment, or take over when you need to.
+At the heart of each run is your conversation with the lead agent. Who starts what, what comes back, what gets reworked and what gets stuck appear there as they happen, and what needs you mentions you. Each collaborator's session has a tab of its own: its plan, its thinking, each tool call and how much of its context is used, all in view. Open it to watch the work, steer at any moment, or take over when you need to.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/session-en-dark.png">
-    <img src="docs/assets/screenshots/session-en-light.png" width="880" alt="A run in Janus with the QA engineer's tab open, its work log in the middle: its plan two thirds done, a test run in progress, and buttons to steer or take over; beside it, the subtask's topic with what the lead agent asked for and its acceptance criteria">
+    <img src="docs/assets/screenshots/session-en-light.png" width="880" alt="A run in Janus with the QA engineer's tab open, its session in the middle: its plan two thirds done, a test run in progress, and buttons to steer or take over; beside it, the subtask's topic with what the lead agent asked for and its acceptance criteria">
   </picture>
 </p>
-<p align="center"><sub>A collaborator's work log, opened from its tab: an independent verification at work.</sub></p>
+<p align="center"><sub>A collaborator's session, opened from its tab: an independent verification at work.</sub></p>
 
 ### From a run to a Loop
 
@@ -191,7 +191,7 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 
 - **Worktrees that merge back.** On a Git repository each run starts from your `HEAD` in its own worktree, and asks first whether to bring your uncommitted changes along. Each delivery fast-forwards the branch you were on, or goes to a branch of its own if you choose. Janus never leaves a half-done merge in your checkout or loses your uncommitted changes; when something does not fit, the lead agent asks you.
 - **Files have owners.** Subtasks that may run at the same time cannot own the same files, or the whole plan is rejected. An agent that edits a file another subtask owns is reported at once.
-- **A team that knows your project better with every run.** Each team has shared context that every run starts from, and a team memory: notes agents keep for the runs after them, each marked with who wrote it and which files it rests on. Every earlier version is kept. After a few deliveries the lead merges duplicates and drops what is stale; see each change and undo the whole pass.
+- **A team that knows your project better with every run.** Each team has shared context that every run starts from, and a team memory: memories agents keep for the runs after them, each marked with who wrote it and which files it rests on. Every earlier version is kept. After a few deliveries the lead merges duplicates and drops what is stale; see each change and undo the whole pass.
 - **Hire by talking.** Ask the Recruiter to design a group of employees for your trade in a chat, or to rework the ones you have (names, duties, groups and instructions, with the old instructions beside the new); edit what it proposes, then save. Groups export as Markdown files.
 
 ## The Steward
@@ -213,7 +213,7 @@ What it does with them:
 - **A wiki of you.** What it learns about you, your projects, the people and organizations you deal with and the topics you care about is written as Markdown pages in folders by kind, each kind with a fixed set of sections, plus a journal page a day; each item says where it came from, and pages link to each other with `[[page name]]`. It organizes what came in at the interval you choose (30 minutes by default) and looks the whole wiki over at 3 AM each night, merging duplicates, fixing what went stale and adding links. The folder is both a Git repository and an Obsidian vault: edit pages in Janus or in Obsidian, see who changed what, and undo any change. It never rewrites what you wrote; when something new contradicts it, it suggests a change and waits for you. Pages you mark private it never reads.
 - **A wiki that moves with you.** Give it a private Git repository of your own and the wiki syncs there with its whole history; on another Mac, give the same address and it comes back. When both sides changed the same lines, what you wrote always wins; when both were the steward's, it picks one of the two originals and says why.
 - **Follow-ups: promises are not forgotten.** It notes what you need to follow up (promises you made, people waiting on you, deadlines) and which team it belongs to. When later information shows one is done, no longer needed or moved, it closes or changes it itself, says why, and you can undo it. When one comes due, it reminds you in the conversation, and in WeChat when connected.
-- **Briefs: one a day.** At 08:30 by default, it first sorts what came in, then writes about changed and upcoming follow-ups, what changed in the wiki and the runs it passed on; a line in the conversation opens the full brief. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it.
+- **Briefs: one a day.** At 08:30 by default, it first sorts what came in, then writes about changed and upcoming follow-ups, what changed in the wiki and the runs it dispatched; a line in the conversation opens the full brief. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it.
 - **Passes work on to your teams.** On the Steward's Teams page, give each team one of two choices: Off (the default) or Ask me. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds; it only drafts, and the goal goes once you click Send or reply "派1". Janus writes the team's questions, approval requests and deliveries into your conversation (and to WeChat when you asked there). Reply in your own words, whether you pick an option, approve a command, add a note or fill in a form, and it passes that on. Acceptance stays on the Mac or the phone's web page.
 - **Always a message away in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation as on the Mac, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and confirming tidy plans and changing settings stay on the Mac.
 - **Tidies your folders.** Choose Daily or Weekly on a folder and it takes a look on that schedule and proposes a plan: installers you already used go to the Trash, screenshots go together, stray files move where they belong. The plan is grouped by kind; untick what you don't want and run the rest in one click. Each change is checked again against the folder as it is now; nothing changed in the last 7 days goes to the Trash, and nothing is overwritten. The whole plan can be undone, and what went to the Trash can be put back from the Finder.
@@ -224,7 +224,7 @@ Before it collects anything, it explains that this information is sent to your m
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-en-dark.png">
-    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: its four pages in the toolbar (Chat, Briefs, Context, Teams); at the head of the conversation the open follow-ups, each with Send to a Team; below, each reply lists the follow-ups it noted or closed and the wiki changes it made, each with Undo">
+    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: its four pages in the toolbar (Chat, Briefs, Backstage, Teams); at the head of the conversation the open follow-ups, each with Send to a Team; below, each reply lists the follow-ups it noted or closed and the wiki changes it made, each with Undo">
   </picture>
 </p>
 <p align="center"><sub>The Steward: what you mention becomes a follow-up you can send to a team in one click; under each reply, the follow-ups it noted or closed and its wiki changes, each with Undo.</sub></p>
@@ -305,7 +305,7 @@ Janus is developed by agents. Its own changes are written, reviewed and merged b
 <details>
 <summary><b>Build from source</b></summary>
 
-You need the Rust toolchain and Cargo (edition 2024), Swift 6 (Xcode or the Command Line Tools), [just](https://github.com/casey/just), and Node.js 22.19 or later with its npm. The first use of an agent needs network access to download its runtime (ACP adapter).
+You need the Rust toolchain and Cargo (edition 2024), Swift 6 (Xcode or the Command Line Tools), [just](https://github.com/casey/just), and Node.js 22.19 or later with its npm. The first use of an agent needs network access to download its runtime.
 
 ```sh
 just install   # build the web version, then the service (which embeds it), and install to ~/.janus/bin/janus
@@ -323,7 +323,7 @@ The repository holds code only. Janus data, runtimes, configuration and logs liv
 
 - **Agent**: A launchable coding agent (Codex, Claude Code or Pi) with its own configuration directory and credentials.
 - **Chat**: Working one-on-one with an Agent or a digital employee, outside any team. Without a project it works in a fresh directory that is deleted with the chat; with one it edits that folder directly, and deleting the chat leaves the folder as it is.
-- **Employee**: A digital employee: an agent bound to a name, avatar, responsibilities, instructions, model, reasoning effort and permission mode. The defaults are a team of five (lead, product, engineering, quality, marketing) plus an Old Friend and the Recruiter.
+- **Employee**: A digital employee: an agent bound to a name, avatar, duty, instructions, model, reasoning effort and permission mode. The defaults are a team of five (lead, product, engineering, quality, marketing) plus an Old Friend and the Recruiter.
 - **Team**: Each item under Team in the sidebar, made of a local directory, a group of digital employees with one lead agent, and shared context that every run and Loop starts from.
 - **Lead agent**: An employee with **Can Be Lead** turned on, bound to Codex or Claude Code. It drives the goal with `/goal`, delegates, checks the results and delivers. Loops are run by it too.
 - **Collaborator agent**: Any other employee on the team. It takes the subtasks the lead agent delegates.
@@ -331,7 +331,7 @@ The repository holds code only. Janus data, runtimes, configuration and logs liv
 - **Subtasks and board**: The work the lead agent delegates, each with an assignee, dependencies and acceptance criteria. Progress and questions go on the shared board.
 - **Loop**: A team's lead agent on a schedule, in your time zone. It dispatches runs and asks you questions, and both land in the inbox.
 - **Inbox**: Everything waiting on you across all teams.
-- **Team memory**: Notes agents keep in a team's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it.
+- **Team memory**: Memories agents keep in a team's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it.
 - **Artifact**: A web page an agent publishes for you. Each publish is a new version that opens in your browser; comments and forms go back to the session that published it.
 - **Library**: Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended.
 - **Phone access**: Phones and browsers paired from the Mac with a QR code, using the web version.
@@ -341,8 +341,8 @@ The repository holds code only. Janus data, runtimes, configuration and logs liv
 
 Engineering documentation starts at [docs/index.md](docs/index.md). It is written in Chinese.
 
-- **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, runtime (ACP adapter) management, macOS app, web client
-- **[Domains](docs/domains/index.md)**: What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / teams and permission modes, chats, artifacts, Loops, team memory, resource library, steward
+- **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, runtime management, macOS app, web client
+- **[Domains](docs/domains/index.md)**: What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / teams and permission modes, chats, artifacts, Loops, team memory, library, steward
 - **[Interfaces](docs/interfaces/index.md)**: HTTP API, events, board MCP tools, ACP integration, the `janus` command, configuration
 - **[Operations](docs/operations/index.md)**: Deployment, CI and releases, runbook, testing, security boundaries
 - **[Decisions](docs/decisions/index.md)**: Architecture decision records (ADRs)

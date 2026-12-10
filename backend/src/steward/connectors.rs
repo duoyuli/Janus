@@ -38,7 +38,7 @@ mod view;
 
 pub use flow::{ConnectAsk, ConnectChoice};
 pub(crate) use oauth::callback_page;
-pub use view::{AllowAsk, PrivacyAsk};
+pub use view::{CollectKindAsk, PrivacyAsk};
 
 /// How long reaching a server and one call to it may take.
 const WAIT: Duration = Duration::from_secs(30);
@@ -468,7 +468,7 @@ impl App {
     /// A connector source's sign-in; empty when it has none saved.
     pub(crate) fn connector_secrets(&self, id: &str) -> Result<Secrets> {
         match std::fs::read(self.cfg.layout.steward_source_secrets(id)) {
-            Ok(bytes) => serde_json::from_slice(&bytes).context("连接器的登录文件读不懂"),
+            Ok(bytes) => serde_json::from_slice(&bytes).context("这个账号的登录文件读不懂，请重新连接"),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Secrets::default()),
             Err(e) => Err(e.into()),
         }

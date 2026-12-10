@@ -65,11 +65,11 @@ impl Preview {
 type Session = (String, Option<String>);
 
 /// Every session's preview of one run, and what the records already cover; running calls are
-/// worded in `lang`, paths relative to the run's directory `cwd`.
+/// worded in `lang`, paths relative to the run's directory `workdir`.
 #[derive(Default)]
 pub struct Previews {
     lang: crate::lang::Lang,
-    cwd: String,
+    workdir: String,
     sessions: BTreeMap<Session, Preview>,
     /// The newest recorded text or thought of each session, by seq.
     said: BTreeMap<Session, i64>,
@@ -78,8 +78,8 @@ pub struct Previews {
 }
 
 impl Previews {
-    pub fn new(lang: crate::lang::Lang, cwd: String) -> Previews {
-        Previews { lang, cwd, ..Previews::default() }
+    pub fn new(lang: crate::lang::Lang, workdir: String) -> Previews {
+        Previews { lang, workdir, ..Previews::default() }
     }
 
     /// A new event: the text, thought or call it records is no longer a preview. The
@@ -88,7 +88,7 @@ impl Previews {
         let k: Session = (e.actor.clone(), e.subtask.clone());
         let d = e.data.as_ref().unwrap_or(&Value::Null);
         match e.kind() {
-            EventKind::AgentMessage | EventKind::AgentThought => {
+            EventKind::MemberMessage | EventKind::MemberThought => {
                 self.said.insert(k.clone(), e.seq);
                 match self.sessions.get_mut(&k) {
                     Some(s) if e.seq > s.seq && !(s.text.is_empty() && s.thought.is_empty()) => {
@@ -134,7 +134,7 @@ impl Previews {
                 }
                 let (title, kind, input) = (text(&f["title"]), text(&f["tool"]), text(&f["input"]));
                 let shown = if input.is_empty() { title.clone() } else { input.clone() };
-                let (verb, what, mono) = super::lines::label(&kind, &shown, &title, true, &self.cwd, self.lang);
+                let (verb, what, mono) = super::lines::label(&kind, &shown, &title, true, &self.workdir, self.lang);
                 let tool = Tool {
                     title,
                     tool: kind,

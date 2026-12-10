@@ -4,7 +4,7 @@ A Janus home of its own on a free port of 127.0.0.1. The agents are a copy of th
 the Codex and Claude Code agents of their Janus home (`--real-from`, ~/.janus) with the same
 settings, so 「复制本机配置」 copies from the same source directories again, and secrets the API never
 returns are copied file to file. Nothing in that home is changed. Janus installs the real ACP
-adapters from npm, a lead on the agent the person's own lead uses and Claude Code collaborators take a small goal on a copy of
+runtimes from npm, a lead on the agent the person's own lead uses and Claude Code collaborators take a small goal on a copy of
 examples/calc, and the result is checked by running its tests.
 """
 
@@ -61,11 +61,11 @@ def real(ctx, c):
         def checked():
             cs = {x["id"]: x for x in api("GET", "/api/setup")["agents"]}
             return cs if all(cs[i].get("phase") in ("ok", "error") for i in ids.values()) else None
-        cs = wait(checked, "真实 Agent 的配置检查（含从 npm 安装适配器）", 600, every=2)
+        cs = wait(checked, "真实 Agent 的配置检查（含从 npm 安装运行组件）", 600, every=2)
         for i in ids.values():
             c.must(cs[i]["phase"] == "ok", f"{i} 配置检查通过（{cs[i].get('error') or 'ok'}）")
-        adapters = {a["id"]: a for a in api("GET", "/api/adapters")["adapters"]}
-        c(all(adapters[k]["current"] for k in ids), "Janus 从 npm 安装了适配器：" + "，".join(f"{k} {adapters[k]['current']}" for k in ids))
+        runtimes = {a["id"]: a for a in api("GET", "/api/runtimes")["runtimes"]}
+        c(all(runtimes[k]["current"] for k in ids), "Janus 从 npm 安装了运行组件：" + "，".join(f"{k} {runtimes[k]['current']}" for k in ids))
 
         # The library as a person would fill it: a command server and eleven skills.
         probe = api("POST", "/api/library/mcp", {"name": "probe", "description": "端到端测试用", "transport": "stdio",
@@ -125,7 +125,7 @@ def real(ctx, c):
         used = [e for e in events if e["type"] == "skill.used"]
         c(any(e["data"]["item"] == conventions["id"] for e in used),
           f"真实 Agent 从 janus-skills 的目录里找到了任务用得上的 Skill 并读了它：{[(e.get('subtask') or e['actor'], e['data']['skill']) for e in used]}")
-        worktree = api("GET", f"/api/runs/{run}")["run"]["cwd"]
+        worktree = api("GET", f"/api/runs/{run}")["run"]["workdir"]
         c("def mod" in open(os.path.join(worktree, "calc.py")).read(), "任务的 worktree 里 calc.py 有 mod 函数")
         c("def test_mod_" in open(os.path.join(worktree, "test_calc.py")).read(), "新测试照 Skill 的写法命名（test_mod_…）")
         tests = subprocess.run([shutil.which("python3") or "python3", "-m", "unittest", "-q"], cwd=worktree, capture_output=True, text=True)
@@ -142,15 +142,16 @@ def real(ctx, c):
 
 
 # What a check derives or records; everything else is the agent's own settings.
-DERIVED = {"agentInfo", "base", "check", "checkedAt", "createdAt", "elapsedMs", "env", "error", "errorLog",
+DERIVED = {"agentInfo", "base", "check", "checkStartedAt", "checkedAt", "createdAt", "elapsedMs", "env", "error", "errorLog",
            "importedEnv", "options", "reply", "status", "testStartedAt"}
 
 
 def _lead_kind(src_home):
-    """The kind of agent (codex or claude) the person's own lead runs on: the base of the lead
+    """The kind of agent (codex or claude) the person's own lead runs on: the kind of the lead
     employee's agent in their Janus home. The home is the person's own, at whatever data version
-    their Janus left it: before version 86 an employee's record is of kind `role`, and before
-    version 90 an agent is a `connection`, the kind of its record and the employee's field alike."""
+    their Janus left it: before version 92 an agent keeps its kind as `base`, before version 86 an
+    employee's record is of kind `role`, and before version 90 an agent is a `connection`, the kind
+    of its record and the employee's field alike."""
     db = sqlite3.connect(f"file:{home_db(src_home)}?mode=ro", uri=True)
     try:
         configs = {(k, i): json.loads(d) for k, i, d in db.execute("SELECT kind, id, data FROM configs WHERE kind IN ('employee', 'role', 'agent', 'connection')")}
@@ -159,9 +160,10 @@ def _lead_kind(src_home):
     lead = next((r for (k, _), r in configs.items() if k in ("employee", "role") and r.get("lead")), None)
     bound = (lead or {}).get("agent", (lead or {}).get("connection", ""))
     agent = configs.get(("agent", bound)) or configs.get(("connection", bound)) or {}
-    if agent.get("base") not in ("codex", "claude"):
+    kind = agent.get("kind", agent.get("base"))
+    if kind not in ("codex", "claude"):
         raise Failure(f"{src_home} 中找不到负责人用的 Codex 或 Claude Code Agent，先在 Janus 中设好负责人")
-    return agent["base"]
+    return kind
 
 
 def _copy_agents(src_home, home, api, c, kinds):
@@ -180,7 +182,7 @@ def _copy_agents(src_home, home, api, c, kinds):
     for kind, label in (("codex", "Codex"), ("claude", "Claude Code")):
         if kind not in kinds:
             continue
-        mine = sorted((x for x in agents if x.get("base") == kind), key=lambda x: x.get("status") != "ok")
+        mine = sorted((x for x in agents if x.get("kind", x.get("base")) == kind), key=lambda x: x.get("status") != "ok")
         if not mine:
             raise Failure(f"{src_home} 中没有 {label} 的 Agent，先在 Janus 中添加并通过配置检查")
         cfg = mine[0]
@@ -193,8 +195,11 @@ def _copy_agents(src_home, home, api, c, kinds):
             os.makedirs(dest, mode=0o700, exist_ok=True)
             shutil.copyfile(secrets, os.path.join(dest, cfg["id"] + ".json"))
             os.chmod(os.path.join(dest, cfg["id"] + ".json"), 0o600)
-        # The agent's type goes in as `kind`; stored, it is the derived `base`.
+        # The agent's type goes in as `kind`; a home before data version 92 stores it as `base` and the
+        # path of its command as `bin`.
         body = {k: v for k, v in cfg.items() if k not in DERIVED} | {"kind": kind}
+        if "bin" in body:
+            body["commandPath"] = body.pop("bin")
         env = dict(cfg.get("env") or {})
         if kind == "claude" and cfg.get("auth") == "apikey" and os.path.exists(secrets):
             # A source home not yet at data version 13 keeps Claude's key apart from the environment;
@@ -204,7 +209,7 @@ def _copy_agents(src_home, home, api, c, kinds):
                     env.setdefault("ANTHROPIC_API_KEY", None)
         body["envText"] = "\n".join(k if v is None else f'{k}="{v}"' for k, v in env.items())
         api("POST", "/api/setup/agents", body)
-        api("POST", f"/api/agents/{cfg['id']}/test")
+        api("POST", f"/api/agents/{cfg['id']}/check")
         source = f"，复制自 {cfg.get('source') or '默认目录'}" if cfg.get("auth") == "import" else ""
         c(True, f"拷贝 {label} 的 Agent「{cfg['id']}」（{cfg.get('auth')}{source}）")
         ids[kind] = cfg["id"]

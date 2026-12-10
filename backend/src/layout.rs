@@ -265,19 +265,19 @@ impl Layout {
         self.home.join("cache")
     }
 
-    /// ACP adapters, a directory per version.
-    pub fn adapters(&self) -> PathBuf {
-        self.cache().join("adapters")
+    /// ACP runtimes, a directory per version.
+    pub fn runtimes(&self) -> PathBuf {
+        self.cache().join("runtimes")
     }
 
-    pub fn adapter_log(&self, id: &str) -> PathBuf {
-        self.logs().join("adapters").join(format!("{id}.log"))
+    pub fn runtime_log(&self, id: &str) -> PathBuf {
+        self.logs().join("runtimes").join(format!("{id}.log"))
     }
 
     /// The version the person switched to by hand: automatic updates leave it alone while this
-    /// file names it. No file means the adapter follows the newest version.
-    pub fn adapter_pin(&self, id: &str) -> PathBuf {
-        self.adapters().join(id).join("pinned")
+    /// file names it. No file means the runtime follows the newest version.
+    pub fn runtime_pin(&self, id: &str) -> PathBuf {
+        self.runtimes().join(id).join("pinned")
     }
 
     /// Model prices from models.dev.
@@ -295,8 +295,8 @@ impl Layout {
 
     /// The bot token of the WeChat ClawBot the person connected the steward to (`0600`), written
     /// when the binding is confirmed, removed when they disconnect or forget the steward.
-    pub fn steward_weixin(&self) -> PathBuf {
-        self.secrets().join("steward").join("weixin.json")
+    pub fn steward_wechat(&self) -> PathBuf {
+        self.secrets().join("steward").join("wechat.json")
     }
 
     /// The sign-ins of the steward's connectors (`0600`), one file a source by its id: a token or
@@ -359,14 +359,14 @@ impl Layout {
 
     // ---- Recognizing files Janus stored
 
-    /// Whether `path` is an output of a run, `data/runs/<run>/outputs/<subtask>/<file>` or the
-    /// whole run's diff, `data/runs/<run>/changes/<file>`: the only Janus files a client reads as a run's, since
-    /// the rest of the home holds the database and secrets.
+    /// Whether `path` is an output of a goal run, `data/goals/<run>/outputs/<subtask>/<file>` or what
+    /// the whole run changed, `data/goals/<run>/changes/<file>`: the only Janus files a client reads as
+    /// a run's, since the rest of the home holds the database and secrets.
     pub fn is_output(&self, path: &Path) -> bool {
         self.stored(path, &[RunKind::Goal], "outputs", 3) || self.stored(path, &[RunKind::Goal], "changes", 2)
     }
 
-    /// Whether `path` is an image pasted into a run, a chat or a Loop, `data/<runs|chats|loops>/<id>/attachments/<file>`.
+    /// Whether `path` is an image pasted into a run, a chat or a Loop, `data/<goals|chats|loops>/<id>/attachments/<file>`.
     pub fn is_attachment(&self, path: &Path) -> bool {
         let kinds: Vec<RunKind> = RunKind::ALL.iter().copied().filter(|k| k.takes_images()).collect();
         self.stored(path, &kinds, "attachments", 2)

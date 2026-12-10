@@ -1,5 +1,5 @@
 //! Each event of a conversation in one line, each request's card and each composer, as the app's
-//! `ChatItem`, `ToolRow`, `RequestCard` and `ChatCard.mode` wrote them.
+//! `SessionItem`, `ToolRow`, `RequestCard` and `SessionCard.mode` wrote them.
 
 use super::super::cards::{CardKind, FieldKind};
 use super::super::lines::{self, Line};
@@ -13,12 +13,12 @@ fn note_of(v: &RunView, seq: i64) -> String {
     }
 }
 
-/// An attempt's header names its subtask, runtime and model; a goal's divider its title; a chat's
+/// An attempt's header names its subtask, Agent and model; a goal's divider its title; a chat's
 /// where it works.
 #[test]
 fn sections_say_what_they_open() {
     let mut log = goal_run();
-    log.events[3].data = Some(json!({ "session": "s1", "runtime": "codex", "config": { "model": "gpt-5" } }));
+    log.events[3].data = Some(json!({ "session": "s1", "agentName": "codex", "config": { "model": "gpt-5" } }));
     let v = log.view();
     match &v.lines[&4] {
         Line::Attempt { title, .. } => assert_eq!(title, "T1 · 尝试 1 · codex · gpt-5"),
@@ -39,7 +39,7 @@ fn sections_say_what_they_open() {
     // An Agent itself, in a project of the person's.
     let mut log = chat_opened();
     log.events[0].data = Some(json!({
-        "kind": "chat", "cwd": "/Users/me/code/ledger", "git": false, "agent": { "id": "cx", "name": "Codex" },
+        "kind": "chat", "workdir": "/Users/me/code/ledger", "git": false, "agent": { "id": "cx", "name": "Codex" },
         "chat": { "with": "agent", "dir": "project" },
     }));
     match &log.view().lines[&1] {
@@ -194,7 +194,7 @@ fn a_call_says_what_it_is_and_where_it_went() {
 fn a_thought_says_how_long_it_took() {
     let mut log = goal_run();
     for d in [json!({ "text": "a", "ms": 12_400 }), json!({ "text": "b", "ms": 300 }), json!({ "text": "c" })] {
-        log.add(ev("agent.thought").actor("researcher").subtask("T1").data(d));
+        log.add(ev("member.thought").actor("researcher").subtask("T1").data(d));
     }
     let v = log.view();
     let said: Vec<String> = (5..=7)
@@ -452,7 +452,7 @@ fn hidden_characters_in_an_approval_are_shown_and_always_allow_is_off() {
     let diff = &v.diffs[&5][0];
     assert_eq!(diff.path, "/tmp/x/a<U+200B>.rs");
     assert!(diff.lines.iter().any(|m| m.text == "b<U+2066>"), "{:?}", diff.lines);
-    let open = v.board.open.iter().find(|o| o.decision == "a-1").unwrap();
+    let open = v.board.pending.iter().find(|o| o.decision == "a-1").unwrap();
     assert_eq!(open.text, "cat notes<U+202E>txt.sh");
     assert!(open.actions.iter().any(|a| a.disabled), "the inbox's buttons follow the card's");
 
@@ -480,7 +480,7 @@ fn failures_and_forms_are_worded_in_the_readers_language() {
     let en = log.view_in(Lang::En, true, &json!({}));
     assert_eq!(note_of(&en, 5), "✕ Janus: T1: attempt 1 failed");
     match &en.lines[&6] {
-        Line::Request { text, .. } => assert_eq!(text, "✎ researcher: Asks you to fill in: 账号"),
+        Line::Request { text, .. } => assert_eq!(text, "✎ researcher: Asks for input: 账号"),
         other => panic!("{other:?}"),
     }
 }
@@ -558,7 +558,7 @@ fn cards_say_how_they_are_answered() {
     assert!(a.reply.is_none() && !a.actions.is_empty(), "an approval is answered with its actions");
 
     // A session that waits on the person takes the text as a message to that session.
-    log.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
+    log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
     let v = log.view();
     let s = v.cards.iter().find(|c| c.kind == CardKind::Session).and_then(|c| c.reply.as_ref()).expect("its reply");
     assert_eq!(s.body, json!({ "type": "message", "subtask": "", "member": "lead", "text": "" }));
@@ -577,7 +577,7 @@ fn composers_offer_what_the_session_takes() {
     let subtask = goal_run().view();
     let m = &subtask.sessions["subtask:T1"].mode;
     assert_eq!(m.state, "托管中 · Agent 自主推进");
-    assert_eq!(m.buttons.iter().map(|b| b.act).collect::<Vec<_>>(), [Act::Interrupt, Act::Takeover, Act::Message]);
+    assert_eq!(m.buttons.iter().map(|b| b.act).collect::<Vec<_>>(), [Act::Interrupt, Act::TakeOver, Act::Message]);
     assert!(m.buttons[0].danger && m.buttons[2].primary);
 }
 
@@ -586,9 +586,9 @@ fn composers_offer_what_the_session_takes() {
 #[test]
 fn a_loops_session_marks_when_each_wake_starts_and_ends() {
     let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "kind": "loop", "cwd": "/tmp/ws", "git": false })));
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "loop", "workdir": "/tmp/ws", "git": false })));
     log.add(ev("loop.woke").data(json!({ "reason": "timer", "n": 3 })));
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "看过了" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "看过了" })));
     log.add(ev("loop.slept").data(json!({ "until": 9_000_000, "reason": "self", "summary": "看过了" })));
     log.add(ev("loop.woke").data(json!({ "reason": "manual", "n": 4 })));
     log.add(ev("loop.slept").data(json!({ "until": null, "reason": null, "summary": "" })));
@@ -614,7 +614,7 @@ fn janus_status_reads_in_the_readers_language() {
         ev("member.status")
             .actor("lead")
             .text("目标已完成，可以继续对话或设置新的目标")
-            .data(json!({ "phase": "waiting_for_input", "note": "goal_done" })),
+            .data(json!({ "status": "waiting_for_input", "note": "goal_done" })),
     );
     let done = log.events.len() as i64;
     // Written before notes were typed: shown as it was written.
@@ -622,7 +622,7 @@ fn janus_status_reads_in_the_readers_language() {
         ev("member.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input" })),
+            .data(json!({ "status": "waiting_for_input" })),
     );
     let plain = log.events.len() as i64;
 
@@ -719,7 +719,7 @@ fn a_prompt_is_named_by_what_it_carries() {
     let (label, hint) = prompt(&mut goal, "instructions", "developer");
     assert_eq!(label, "数字员工的指令 · 开发者指令");
     assert!(hint.starts_with("数字员工的指令 + Agent 的自定义提示词"), "{hint}");
-    assert_eq!(prompt(&mut goal, "system", "system").0, "团队协作指令 · 系统提示");
+    assert_eq!(prompt(&mut goal, "collaboration", "system").0, "团队协作说明 · 系统提示");
     assert_eq!(prompt(&mut goal, "history", "system").0, "之前的对话 · 系统提示");
     let named = [
         ("goal", "目标提示"),
@@ -737,6 +737,6 @@ fn a_prompt_is_named_by_what_it_carries() {
     {
         let mut log = goal_run();
         log.events[0].data.as_mut().unwrap()["kind"] = json!(kind);
-        assert_eq!(prompt(&mut log, "system", "system").0, label, "{kind}");
+        assert_eq!(prompt(&mut log, "collaboration", "system").0, label, "{kind}");
     }
 }

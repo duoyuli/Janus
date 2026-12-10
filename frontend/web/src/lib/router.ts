@@ -3,14 +3,14 @@
 
 import { signal } from "@preact/signals";
 
-type Route = { page: "inbox" } | { page: "runs" } | { page: "run"; id: string } | { page: "new" } | { page: "pair"; code: string } | { page: "missing" };
+type Route = { page: "inbox" } | { page: "runs" } | { page: "run"; id: string } | { page: "newRun" } | { page: "pair"; code: string } | { page: "missing" };
 
 export function match(path: string): Route {
   const [first = "", second = "", ...rest] = path.split("/").filter(Boolean).map(decodeURIComponent);
   if (rest.length) return { page: "missing" };
   if (!first) return { page: "inbox" };
   if (first === "runs" && !second) return { page: "runs" };
-  if (first === "new" && !second) return { page: "new" };
+  if (first === "runs" && second === "new") return { page: "newRun" };
   if (first === "runs" && second) return { page: "run", id: second };
   if (first === "pair" && second) return { page: "pair", code: second };
   return { page: "missing" };

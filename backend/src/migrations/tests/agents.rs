@@ -31,15 +31,15 @@ fn every_item_is_for_everyone() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     for id in ["i-skill", "i-mcp"] {
-        assert!(config(&conn, "library_item", id).get("reach").is_none(), "{id}");
+        assert!(config(&conn, "resource", id).get("reach").is_none(), "{id}");
     }
     let snapshot: Value = serde_json::from_str(
-        &conn.query_row("SELECT config FROM runs WHERE id = 'run-old'", [], |r| r.get::<_, String>(0)).unwrap(),
+        &conn.query_row("SELECT snapshot FROM runs WHERE id = 'run-old'", [], |r| r.get::<_, String>(0)).unwrap(),
     )
     .unwrap();
     assert!(snapshot["members"][0]["resources"][0].get("reach").is_none());
     // Version 29: every server runs once per run; none says how.
-    assert!(config(&conn, "library_item", "i-mcp")["server"].get("process").is_none());
+    assert!(config(&conn, "resource", "i-mcp")["server"].get("process").is_none());
     assert!(snapshot["members"][0]["resources"][0]["server"].get("process").is_none());
     assert!(config(&conn, "employee", "zhang-yiming").get("resources").is_none(), "roles no longer pick items");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -79,8 +79,8 @@ fn preset_agents_become_claude_code_agents_with_their_variables() {
     let conn = Connection::open(&path).unwrap();
     let glm = config(&conn, "agent", "glm");
     assert_eq!(
-        (glm["base"].as_str(), glm["auth"].as_str(), glm["status"].as_str()),
-        (Some("claude"), Some("apikey"), Some("untested"))
+        (glm["kind"].as_str(), glm["auth"].as_str(), glm["status"].as_str()),
+        (Some("claude"), Some("apikey"), Some("unchecked"))
     );
     assert!(glm.get("endpoint").is_none());
     let env = &glm["env"];
@@ -173,7 +173,7 @@ fn pi_api_keys_become_a_custom_api() {
         (Some("openai-completions"), Some("https://api.deepseek.com/v1"))
     );
     assert_eq!(one["env"], json!({ "HTTPS_PROXY": "http://proxy" }), "the key leaves the environment");
-    assert_eq!((one["status"].as_str(), one.get("error")), (Some("untested"), None), "checked again");
+    assert_eq!((one["status"].as_str(), one.get("error")), (Some("unchecked"), None), "checked again");
     let secrets: Value = serde_json::from_slice(&std::fs::read(layout.agent_secrets("one")).unwrap()).unwrap();
     assert_eq!(secrets, json!({ "apiKey": "sk-ds", "env": {} }));
     let two = config(&conn, "agent", "two");
@@ -252,16 +252,99 @@ fn connections_become_agents() {
     assert!(config(&conn, "employee", "dev").get("connection").is_none());
     assert_eq!(config(&conn, "employee", "done")["agent"], "cx");
     let snapshot: Value = serde_json::from_str(
-        &conn.query_row("SELECT config FROM runs WHERE id = 'r'", [], |r| r.get::<_, String>(0)).unwrap(),
+        &conn.query_row("SELECT snapshot FROM runs WHERE id = 'r'", [], |r| r.get::<_, String>(0)).unwrap(),
     )
     .unwrap();
     assert_eq!(
         snapshot["members"],
         json!([
-            { "id": "lead", "agent": "cx", "agent_name": "Codex", "model": "m" },
-            { "id": "m1", "agent": "cx", "agent_name": "Codex" },
+            { "id": "lead", "agent": "cx", "agentName": "Codex", "model": "m" },
+            { "id": "m1", "agent": "cx", "agentName": "Codex" },
         ])
     );
     let left: i64 = conn.query_row("SELECT COUNT(*) FROM configs WHERE kind = 'connection'", [], |r| r.get(0)).unwrap();
     assert_eq!(left, 1, "the old record of an Agent already renamed is left, not lost");
+}
+
+/// Version 92: an Agent, the members of a run and its attempts use the screens' words, and Janus
+/// home's runtimes and check logs take their names; a second run changes nothing.
+#[test]
+fn agents_and_runtimes_take_the_screens_words() {
+    let path = temp_path("screens-words");
+    drop(open(&path).unwrap());
+    let home = home_of(&path).to_path_buf();
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 91);
+    let step = |name: &str, ok: Value| json!({ "step": name, "ok": ok, "detail": "" });
+    let old = json!({ "id": "cx", "base": "codex", "name": "Codex", "auth": "apikey", "bin": "/opt/codex", "prompt": "",
+        "env": {}, "status": "testing", "createdAt": 1, "testStartedAt": 5,
+        "check": [step("运行组件", json!(true)), step("运行时", Value::Null)] });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', 'cx', ?1, 0)",
+        params![old.to_string()],
+    )
+    .unwrap();
+    let members = json!({ "members": [
+        { "id": "lead", "runtime": "codex", "agent_name": "Codex", "employee_prompt": "只写测试", "employee_id": "pm" },
+    ] });
+    conn.execute(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', ?1, 'delivered', 0)",
+        params![members.to_string()],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO attempts (run_id, subtask, n, member, runtime, status, started_at) VALUES ('r', 'T1', 1, 'lead', 'cx', 'running', 0)",
+        [],
+    )
+    .unwrap();
+    let started = json!({ "session": "s", "runtime": "Codex", "path": "/w", "kind": "codex" });
+    conn.execute(
+        "INSERT INTO events (run_id, seq, ts, type, actor, text, data) VALUES ('r', 1, 0, 'attempt.started', 'janus', '', ?1)",
+        params![started.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+    for file in ["cache/adapters/codex/1.0.0/.janus-adapter.json", "logs/adapters/codex.log", "logs/agents/cx/test.log"]
+    {
+        let file = home.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "{}").unwrap();
+    }
+
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(
+        config(&conn, "agent", "cx"),
+        json!({ "id": "cx", "kind": "codex", "name": "Codex", "auth": "apikey", "commandPath": "/opt/codex", "prompt": "",
+            "env": {}, "status": "checking", "createdAt": 1, "checkStartedAt": 5,
+            "check": [step("运行组件", json!(true)), step("启动命令", Value::Null)] })
+    );
+    let snapshot: Value = serde_json::from_str(
+        &conn.query_row("SELECT config FROM runs WHERE id = 'r'", [], |r| r.get::<_, String>(0)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        snapshot["members"],
+        json!([{ "id": "lead", "kind": "codex", "agentName": "Codex", "employeePrompt": "只写测试", "employee": "pm" }])
+    );
+    let agent: String = conn.query_row("SELECT agent FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
+    assert_eq!(agent, "cx");
+    let data: String = conn.query_row("SELECT data FROM events WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&data).unwrap(),
+        json!({ "session": "s", "agentName": "Codex", "workdir": "/w", "kind": "codex" })
+    );
+    for (old, new) in [
+        ("cache/adapters", "cache/runtimes/codex/1.0.0/.janus-runtime.json"),
+        ("logs/adapters", "logs/runtimes/codex.log"),
+        ("logs/agents/cx/test.log", "logs/agents/cx/check.log"),
+    ] {
+        assert!(!home.join(old).exists() && home.join(new).is_file(), "{old} → {new}");
+    }
+
+    let mut conn = Connection::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    for step in MIGRATIONS.iter().find(|m| m.version == 92).unwrap().steps {
+        assert_eq!(apply(&tx, step, Some(&home)).unwrap(), 0, "a second run changes nothing");
+    }
 }

@@ -4,9 +4,9 @@ import Foundation
 /// What the screens say about each item and source is the service's (`setup_view::library`).
 // @project-doc docs/domains/20261116-resource_library.md#model
 enum Library {
-    /// A library skill's SKILL.md as it is now (`GET /api/library/items/{id}`).
+    /// A library skill's SKILL.md as it is now (`GET /api/library/resources/{id}`).
     static func skillText(_ api: API, id: String) async throws -> String {
-        try await api.get("/api/library/items/\(API.q(id))")["content"].str
+        try await api.get("/api/library/resources/\(API.q(id))")["content"].str
     }
 
     /// Skills grouped by where they came from, as the server folds them (`skillGroups` of

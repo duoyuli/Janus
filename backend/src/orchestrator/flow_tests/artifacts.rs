@@ -84,8 +84,8 @@ async fn a_chat_publishes_and_edits_versions() {
 /// the page inside it with the frame's script put in, with no token. What the person leaves on the
 /// page is sent from the frame alone and reaches the chat's agent as one message.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_page_opens_in_a_frame_that_sends_the_notes() {
-    let h = harness("chat-artifact-notes", &[("lead", false), ("m1", true)], json!({}));
+async fn the_page_opens_in_a_frame_that_sends_the_comments() {
+    let h = harness("chat-artifact-comments", &[("lead", false), ("m1", true)], json!({}));
     let c = tool_chat(&h, false).await;
     let page = json!({ "title": "季度报告", "html": "<head><title>x</title></head><h1>Q4</h1>", "files": [{ "path": "css/site.css", "text": "h1{color:red}" }] });
     let (text, _) = c.call("publish_artifact", page).await;
@@ -165,15 +165,15 @@ async fn the_page_opens_in_a_frame_that_sends_the_notes() {
     assert_eq!(mac.get(format!("{base}/3/link")).send().await.unwrap().status(), 404, "no v3 yet");
     assert_eq!(browser.get(format!("{base}/1/link")).send().await.unwrap().status(), 401, "without the local token");
 
-    // Notes come from the frame: the page inside it (`Origin: null`), another site, or a request
+    // Comments come from the frame: the page inside it (`Origin: null`), another site, or a request
     // with no origin are refused, and so is a forged address.
-    let notes = json!({ "notes": [
+    let comments = json!({ "comments": [
         { "kind": "comment", "text": "标题再大一点", "anchor": { "selector": "h1", "quote": "Q4", "html": "<h1>Q4</h1>" } },
         { "kind": "form", "label": "确认", "data": { "ok": "yes" } }
     ] });
     let addr = h.app.cfg.addr.to_string();
     let post = |path: &str, origin: Option<&str>| {
-        let mut r = browser.post(at(path)).header("content-type", "application/json").body(notes.to_string());
+        let mut r = browser.post(at(path)).header("content-type", "application/json").body(comments.to_string());
         if let Some(o) = origin {
             r = r.header("origin", o);
         }
@@ -185,8 +185,11 @@ async fn the_page_opens_in_a_frame_that_sends_the_notes() {
     }
     let forged = v1.replace(&token, &"0".repeat(token.len()));
     assert_eq!(post(&forged, Some(&own)).await.unwrap().status(), 404);
-    let empty =
-        browser.post(at(&v1)).header("origin", &own).header("content-type", "application/json").body(r#"{"notes":[]}"#);
+    let empty = browser
+        .post(at(&v1))
+        .header("origin", &own)
+        .header("content-type", "application/json")
+        .body(r#"{"comments":[]}"#);
     assert_eq!(empty.send().await.unwrap().status(), 400);
     assert!(
         !events(&h.app, &c.id).iter().any(|e| e.kind.as_str() == "user.message" && e.text.contains("页面上")),
@@ -201,10 +204,10 @@ async fn the_page_opens_in_a_frame_that_sends_the_notes() {
     let heard = |e: &[Event]| {
         e.iter().any(|e| e.kind.as_str() == "user.message" && e.data.as_ref().is_some_and(|d| d["text"] == said))
     };
-    wait_until(&h.app, &c.id, "the notes as the person's message", heard).await;
+    wait_until(&h.app, &c.id, "the comments as the person's message", heard).await;
     let opening = said.lines().next().unwrap().to_string();
-    wait_until(&h.app, &c.id, "the reply to the notes", |e| replied(e, &opening)).await;
-    let refused = h.app.artifact_notes(&c.id, &artifact, 3, &[]).await;
+    wait_until(&h.app, &c.id, "the reply to the comments", |e| replied(e, &opening)).await;
+    let refused = h.app.artifact_comments(&c.id, &artifact, 3, &[]).await;
     assert!(matches!(refused, Err(Refused::Invalid(_))));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

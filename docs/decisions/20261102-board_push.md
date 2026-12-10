@@ -1,7 +1,7 @@
 # ADR：需要负责人处理的看板消息推送进负责人的会话
 
 - 状态：已采纳（accepted），记录于 2026-11-02。补充 [ADR：通过 MCP 看板协作](20261031-board_over_mcp.md) 中「长轮询与推送相比」的取舍，不取代它。
-- 相关文档：[目标模式与共享看板](../domains/20261031-goal_mode.md#board_push)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md#wait)、[ACP 集成](../interfaces/20261031-acp_integration.md#steering)、[ACP 适配器管理](../architecture/20261031-adapters.md#catalog)。
+- 相关文档：[目标模式与共享看板](../domains/20261031-goal_mode.md#board_push)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md#wait)、[ACP 集成](../interfaces/20261031-acp_integration.md#steering)、[ACP 适配器管理](../architecture/20261031-runtimes.md#catalog)。
 
 ## 背景
 
@@ -13,7 +13,7 @@ Janus 的负责人只有调用 `janus.wait` 时才读看板。负责人允许自
 
 ## 决策
 
-1. Codex 和 Claude Code 的适配器改用支持插话的版本（现在为官方 npm 包，见[适配器清单](../architecture/20261031-adapters.md#catalog)）。
+1. Codex 和 Claude Code 的适配器改用支持插话的版本（现在为官方 npm 包，见[适配器清单](../architecture/20261031-runtimes.md#catalog)）。
 2. 看板上出现需要负责人处理的事件（协作者的提问、任务失败、无法开始、停滞、阻塞、两个任务改了同一个文件或越界、结果和工作目录对不上、用户的回答）时，Janus 等 2 秒收集同一批事件，然后把负责人上次读到之后的全部看板消息作为一条消息插入负责人正在进行的这一轮，并把它们算作已读。
 3. 只推送给支持插话的负责人。负责人正在 `wait` 时不推送，`wait` 会把同样的消息交给它。
 4. `wait` 保留，作为负责人没事可做时等待进展的方式。

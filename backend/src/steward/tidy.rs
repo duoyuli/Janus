@@ -12,7 +12,7 @@ mod trash;
 
 use super::work::Wake;
 use super::{Source, SourceKind, TidyEvery};
-use crate::db::{LogData, PlanState, TidiedLog, TidyLookedLog, TidyOp, TidyPlan};
+use crate::db::{ActivityData, PlanState, TidiedLog, TidyLookedLog, TidyOp, TidyPlan};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -32,10 +32,10 @@ pub(super) struct TidyPart {
     pub prompt: String,
 }
 
-/// What the person sends to run a plan (`POST /api/steward/plans/{id}/run`): the changes they
+/// What the person sends to run a plan (`POST /api/steward/tidy-plans/{id}/run`): the changes they
 /// left out, by their place in the plan.
 #[derive(Deserialize, Default)]
-pub struct RunPlan {
+pub struct RunTidyPlan {
     #[serde(default)]
     pub skip: Vec<usize>,
 }
@@ -48,7 +48,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             "list_folder",
             tr!(
                 l,
-                "列出一个允许整理的文件夹信息源里某个子文件夹的内容：文件夹名后面带 / 和里面有几项，文件带大小，都带最后修改的时间。path 相对于这个信息源的文件夹，不给就是最上层。",
+                "列出一个允许收拾的文件夹信息源里某个子文件夹的内容：文件夹名后面带 / 和里面有几项，文件带大小，都带最后修改的时间。path 相对于这个信息源的文件夹，不给就是最上层。",
                 "List a folder inside a folder source you may tidy: folders end in / with how many entries they hold, files show their size, each with when it last changed. `path` is relative to the source's folder; none lists its top."
             ),
             json!({ "source": { "type": "string" }, "path": { "type": "string" } }),
@@ -58,13 +58,13 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             "propose_tidy",
             tr!(
                 l,
-                "提一份整理文件夹的方案，用户确认后由 Janus 执行：新建文件夹（mkdir，写 path）、移动或改名（move，写 from 和 to）、移到废纸篓（trash，写 path）。路径相对于信息源的文件夹，按顺序执行，所以要先建文件夹再往里移。每项写 group（属于哪一类）。不能永久删除或覆盖文件；最近 7 天改过的不能移到废纸篓。只在用户允许整理的文件夹上能用，一次唤醒提一份。",
+                "提一份收拾文件夹的方案，用户确认后由 Janus 执行：新建文件夹（mkdir，写 path）、移动或改名（move，写 from 和 to）、移到废纸篓（trash，写 path）。路径相对于信息源的文件夹，按顺序执行，所以要先建文件夹再往里移。每项写 group（属于哪一类）。不能永久删除或覆盖文件；最近 7 天改过的不能移到废纸篓。只在用户允许收拾的文件夹上能用，一次唤醒提一份。",
                 "Propose a plan to tidy a folder, which Janus makes once the person agrees: a new folder (`mkdir` with `path`), a move or rename (`move` with `from` and `to`), a move to the Trash (`trash` with `path`). Paths are relative to the source's folder and run in order, so make a folder before moving into it. Give each a `group` (the kind of thing it is). Nothing is deleted for good or overwritten; nothing changed in the last 7 days goes to the Trash. Only on folders the person lets you tidy, one plan a wake."
             ),
             json!({
                 "source": { "type": "string" },
                 "title": { "type": "string", "description": tr!(l, "一句话说这份方案做什么", "What the plan does, in one line") },
-                "why": { "type": "string", "description": tr!(l, "为什么这样整理", "Why tidy it this way") },
+                "why": { "type": "string", "description": tr!(l, "为什么这样收拾", "Why tidy it this way") },
                 "changes": {
                     "type": "array",
                     "items": {
@@ -104,7 +104,7 @@ fn op_of(c: &Value) -> Result<(TidyOp, String)> {
 /// How often a folder is looked at, as its card offers it.
 fn every_label(e: TidyEvery, l: Lang) -> String {
     match e {
-        TidyEvery::Off => tr!(l, "不整理", "Never"),
+        TidyEvery::Off => tr!(l, "不收拾", "Never"),
         TidyEvery::Daily => tr!(l, "每天", "Daily"),
         TidyEvery::Weekly => tr!(l, "每周", "Weekly"),
     }
@@ -151,7 +151,7 @@ impl App {
             bail!("这不是一个开着的文件夹信息源");
         }
         if source.tidy == TidyEvery::Off {
-            bail!("用户没有允许整理这个文件夹");
+            bail!("用户没有允许收拾这个文件夹");
         }
         Ok(source)
     }
@@ -202,7 +202,7 @@ impl App {
                     plan: Some(p.id.clone()),
                     count: p.changes.len(),
                 };
-                super::tools::log(self, wake, LogData::TidyLooked(looked))?;
+                super::tools::log(self, wake, ActivityData::TidyLooked(looked))?;
                 Ok(tr!(
                     l,
                     "方案已交给用户。用户确认前文件夹里什么都不会改，可能去掉其中几项，也可能不用。",
@@ -218,8 +218,8 @@ impl App {
     pub(super) fn tidy_due(&self) -> Result<Option<String>> {
         let now = now_ms();
         let mut looked: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
-        for e in self.db.log_between(now - 8 * 24 * 3600 * 1000, i64::MAX)? {
-            if let LogData::TidyLooked(t) = &e.data {
+        for e in self.db.activity_between(now - 8 * 24 * 3600 * 1000, i64::MAX)? {
+            if let ActivityData::TidyLooked(t) = &e.data {
                 let at = looked.entry(t.source.clone()).or_insert(e.at);
                 *at = (*at).max(e.at);
             }
@@ -252,7 +252,7 @@ impl App {
     pub(super) fn tidy_unlisted(&self, id: &str) -> Result<()> {
         let name = self.db.get::<Source>(id)?.map(|s| s.label(self.language())).unwrap_or_default();
         let looked = TidyLookedLog { source: id.to_string(), name, plan: None, count: 0 };
-        super::tools::log_by(self, LogData::TidyLooked(looked), None)
+        super::tools::log_by(self, ActivityData::TidyLooked(looked), None)
     }
 
     /// A look that took folder `part` along ended well: when it proposed no plan for it, that is
@@ -264,7 +264,7 @@ impl App {
         };
         if !planned {
             let looked = TidyLookedLog { source: part.source.clone(), name: part.name.clone(), plan: None, count: 0 };
-            super::tools::log(self, wake, LogData::TidyLooked(looked))?;
+            super::tools::log(self, wake, ActivityData::TidyLooked(looked))?;
         }
         Ok(())
     }
@@ -272,7 +272,7 @@ impl App {
     /// Run plan `id`, but the changes `ask` leaves out: each made in order that still holds
     /// against the folder as it is now, the others left alone and said why. What was done is
     /// logged, so it can be undone. Only the app's request runs a plan.
-    pub fn run_tidy_plan(&self, id: &str, ask: RunPlan) -> Result<Value> {
+    pub fn run_tidy_plan(&self, id: &str, ask: RunTidyPlan) -> Result<Value> {
         let _one = self.steward.tidying.lock().unwrap();
         let l = self.language();
         let p = self.db.tidy_plan(id)?.context("没有这个方案")?;
@@ -310,11 +310,11 @@ impl App {
                 done,
                 skipped: skipped.clone(),
             };
-            super::tools::log_by(self, LogData::Tidied(tidied), None)?;
+            super::tools::log_by(self, ActivityData::Tidied(tidied), None)?;
         }
         self.steward_changed();
         let line = match skipped.len() {
-            0 => tr!(l, "整理好了：做了 {n} 项", "Tidied: {n} changes made"),
+            0 => tr!(l, "收拾好了：做了 {n} 项", "Tidied: {n} changes made"),
             m => tr!(l, "做了 {n} 项，跳过 {m} 项", "{n} changes made, {m} left alone"),
         };
         Ok(json!({ "done": n, "skipped": skipped, "line": line }))
@@ -395,7 +395,7 @@ impl App {
                         tr!(l, "不永久删除：移到废纸篓的能在 Finder 里放回", "Nothing is deleted for good: what goes to the Trash can be put back from the Finder"),
                         tr!(l, "不覆盖已有的文件，不改文件的内容", "Nothing is overwritten, no file's content changes"),
                         tr!(l, "执行前按文件夹现在的样子再查一遍，变了的跳过", "Checked again against the folder as it is; what changed is left alone"),
-                        tr!(l, "做完可以在「操作记录」里整份撤销", "It can all be undone from the log afterwards"),
+                        tr!(l, "做完可以在「操作记录」里整份撤销", "It can all be undone from Activity afterwards"),
                     ],
                 })
             })
@@ -409,15 +409,15 @@ impl App {
         }
         let last = self
             .db
-            .log_between(c.now - 8 * 24 * 3600 * 1000, i64::MAX)?
+            .activity_between(c.now - 8 * 24 * 3600 * 1000, i64::MAX)?
             .into_iter()
-            .filter(|e| matches!(&e.data, LogData::TidyLooked(t) if t.source == s.id))
+            .filter(|e| matches!(&e.data, ActivityData::TidyLooked(t) if t.source == s.id))
             .map(|e| e.at)
             .max();
         let waiting = plans.iter().any(|p| p["sourceId"] == s.id.as_str());
         let line = match (s.tidy, waiting, last) {
-            (TidyEvery::Off, _, _) => tr!(l, "管家只读这个文件夹，不整理", "The steward only reads this folder"),
-            (_, true, _) => tr!(l, "有一份整理方案等你看", "A plan to tidy it is waiting for you"),
+            (TidyEvery::Off, _, _) => tr!(l, "管家只读这个文件夹，不收拾", "The steward only reads this folder"),
+            (_, true, _) => tr!(l, "有一份收拾方案等你看", "A tidy plan is waiting for you"),
             (_, false, Some(at)) => tr!(l, "上次 {} 看过", "Last looked at {}", c.date_time(at, l)),
             (_, false, None) => tr!(l, "很快会看一次", "It will look at it soon"),
         };
@@ -429,7 +429,7 @@ impl App {
             "busy": self.steward.doing.lock().unwrap().back.is_some(),
             "note": tr!(
                 l,
-                "管家按这个频率看一次文件夹，提一份整理方案：新建文件夹、移动、把用不着的移到废纸篓。你确认之后才执行，可以撤销。",
+                "管家按这个频率看一次文件夹，提一份收拾方案：新建文件夹、移动、把用不着的移到废纸篓。你确认之后才执行，可以撤销。",
                 "At this pace the steward looks at the folder and proposes a plan: new folders, moves, what is of no more use to the Trash. Nothing runs until you say so, and it can be undone."
             ),
         }))

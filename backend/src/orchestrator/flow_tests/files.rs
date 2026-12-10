@@ -92,12 +92,12 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     }
     let (code, _) = get(&h.app, &format!("/api/runs/nope/diff?path={}", q(&diff))).await;
     assert_eq!(code, 404);
-    let (code, _) = get(&h.app, "/api/adapters/..%2F..%2Fjanus/log").await;
-    assert_eq!(code, 404, "an adapter Janus does not run has no log");
+    let (code, _) = get(&h.app, "/api/runtimes/..%2F..%2Fjanus/log").await;
+    assert_eq!(code, 404, "a runtime Janus does not run has no log");
 
     // A document someone mentions is the run's to read, and so is what it links to; nothing else.
     // In the run's own working copy, as a goal on a Git repository works.
-    let work = PathBuf::from(&view.state.run.cwd).canonicalize().unwrap();
+    let work = PathBuf::from(&view.state.run.workdir).canonicalize().unwrap();
     std::fs::write(work.join("notes.md"), "# 笔记\n\n![截图](shot.png)\n\n见 [另一份](other%20doc.md#细节)\n").unwrap();
     std::fs::write(work.join("shot.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
     std::fs::write(work.join("other doc.md"), "另一份").unwrap();

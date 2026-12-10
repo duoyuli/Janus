@@ -14,26 +14,27 @@ mod inbox_marks;
 mod memories;
 mod notifications;
 mod steward;
-mod steward_log;
+mod steward_activity;
 mod teams;
 mod tidy;
-mod weixin;
+mod wechat;
 mod wiki;
 pub use inbox_marks::InboxMark;
-pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
+pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRef, MemoryRevision, MemoryWrite};
 pub use notifications::NotificationCursor;
 pub use steward::{Item, Looked, Message, MessageKind, Picture, Skipped, Via};
-pub use steward_log::{
-    AnsweredLog, BriefLog, CollectedLog, DelegatedFrom, DelegatedLog, DraftedLog, FollowUpChangedLog,
-    FollowUpClosedLog, FollowUpLog, FollowUpWas, LogData, LogEntry, LogKind, OrganizedLog, RelayedLog, ReviewedLog,
-    SourceCount, StoppedLog, SuggestedLog, TidiedLog, TidyDone, TidyLookedLog, WikiLog,
+pub use steward_activity::{
+    Activity, ActivityData, ActivityKind, AnsweredLog, BriefLog, CollectedLog, DispatchedFrom, DispatchedLog,
+    DraftedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas, OrganizedLog, RelayedLog,
+    RevisitedLog, SourceCount, StoppedLog, SuggestedLog, TidiedLog, TidyDone, TidyLookedLog, WikiLog,
 };
-pub use teams::{Delegation, DelegationState, TeamNote, TeamNoteKind};
+pub use teams::{Dispatch, DispatchState, TeamMessage, TeamMessageKind};
 pub use tidy::{PlanState, TidyChange, TidyOp, TidyPlan};
-pub use weixin::{Lapse, OutboxKind, WeixinDelivery, WeixinIn, WeixinLink};
+pub use wechat::{Lapse, OutboxKind, WechatDelivery, WechatIn, WechatLink};
 pub use wiki::{Citation, FollowUp, Suggestion, SuggestionAction, SuggestionState};
 
 #[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct Event {
     pub run_id: String,
     pub seq: i64,
@@ -78,20 +79,21 @@ wire_enum! {
         Employee = "employee",
         Team = "team",
         Loop = "loop",
-        LibraryItem = "library_item",
+        /// A resource of the library (`library::Resource`): a skill or an MCP server.
+        Resource = "resource",
         LibrarySource = "library_source",
         HostEnv = "host_env",
         /// The language the app is used in (`lang`), one row; none means Chinese.
         Language = "language",
-        /// The MCP router's settings (`code`: whether it gives `run_code`), one row; none means
-        /// code mode on.
-        McpRouter = "mcp_router",
+        /// Code mode (`enabled`: whether the MCP router gives `run_code`), one row; none means
+        /// on.
+        CodeMode = "code_mode",
         /// The library's settings (`autoUpdate`: whether a source with news is fetched on its own),
         /// one row; none means auto-update on.
         LibrarySettings = "library_settings",
-        /// Whether phones on the local network may reach Janus (`enabled`), one row; none means
-        /// off.
-        LanAccess = "lan_access",
+        /// Phone access: whether phones on the local network may reach Janus (`enabled`), one
+        /// row; none means off.
+        PhoneAccess = "phone_access",
         /// The time zone Janus keeps time in (`zone`), one row; none follows the system.
         TimeZone = "time_zone",
         /// The steward's settings (`steward::Settings`), one row.
@@ -182,7 +184,7 @@ fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
 macro_rules! select_runs {
     ($rest:literal) => {
         concat!(
-            "SELECT id, goal, cwd, config, status, created_at, kind, origin, loop_id, dispatch_key, source_url,
+            "SELECT id, goal, workdir, snapshot, status, created_at, kind, origin, loop_id, dispatch_key, source_url,
                     CASE WHEN status = 'queued' THEN (
                       SELECT COUNT(*) FROM runs q WHERE q.status = 'queued'
                         AND (q.created_at < runs.created_at OR (q.created_at = runs.created_at AND q.id <= runs.id))
@@ -204,8 +206,8 @@ fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RunRow> {
     Ok(RunRow {
         id: r.get(0)?,
         goal: r.get(1)?,
-        cwd: r.get(2)?,
-        config: serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or(Value::Null),
+        workdir: r.get(2)?,
+        snapshot: serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or(Value::Null),
         status: wire(r, 4, RunStatus::parse)?,
         created_at: r.get(5)?,
         kind: wire(r, 6, RunKind::parse)?,
@@ -224,9 +226,11 @@ pub struct RunRow {
     pub id: String,
     /// The goal; a chat's first message.
     pub goal: String,
-    pub cwd: String,
-    /// The snapshot the run started with (`runs.config`): its team, its members, its worktree.
-    pub config: Value,
+    /// Where its sessions work (`docs/domains/20261206-run_workdir.md`): its worktree, the team's
+    /// directory, or a chat's own directory or project.
+    pub workdir: String,
+    /// The snapshot the run started with (`runs.snapshot`): its team, its members, its worktree.
+    pub snapshot: Value,
     pub status: RunStatus,
     pub created_at: i64,
     pub kind: RunKind,
@@ -313,37 +317,45 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn insert_run(&self, id: &str, kind: RunKind, goal: &str, cwd: &str, config: &Value, now: i64) -> Result<()> {
+    pub fn insert_run(
+        &self,
+        id: &str,
+        kind: RunKind,
+        goal: &str,
+        workdir: &str,
+        snapshot: &Value,
+        now: i64,
+    ) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'planning', ?6)",
-            params![id, kind.as_str(), goal, cwd, config.to_string(), now],
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'starting', ?6)",
+            params![id, kind.as_str(), goal, workdir, snapshot.to_string(), now],
         )?;
         Ok(())
     }
 
     /// A goal run that waits in the dispatch queue, with its first event (`run.queued`, seq 1) in
-    /// the same transaction: nothing can take it off the queue before its log begins. `cwd` is its
+    /// the same transaction: nothing can take it off the queue before its log begins. `workdir` is its
     /// team's directory until it starts. A Loop's key is unique in its team
     /// (`runs_dispatch_key`).
     // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
     pub fn insert_queued_run(
         &self,
         goal: &str,
-        cwd: &str,
-        config: &Value,
+        workdir: &str,
+        snapshot: &Value,
         origin: &OriginRow<'_>,
         first: &Event,
     ) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at, origin, loop_id, dispatch_key, source_url)
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
              VALUES (?1, 'goal', ?2, ?3, ?4, 'queued', ?5, ?6, ?7, ?8, ?9)",
             params![
                 first.run_id,
                 goal,
-                cwd,
-                config.to_string(),
+                workdir,
+                snapshot.to_string(),
                 first.ts,
                 origin.origin.as_str(),
                 origin.loop_id,
@@ -379,7 +391,7 @@ impl Db {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT id, status FROM runs WHERE json_extract(config, '$.team.id') = ?1 AND dispatch_key = ?2",
+                "SELECT id, status FROM runs WHERE json_extract(snapshot, '$.team.id') = ?1 AND dispatch_key = ?2",
                 params![team, key],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
@@ -411,11 +423,11 @@ impl Db {
     }
 
     /// A queued run starts: where it works and the snapshot it works with (team, worktree, base).
-    pub fn start_run(&self, id: &str, cwd: &str, config: &Value) -> Result<()> {
-        self.0
-            .lock()
-            .unwrap()
-            .execute("UPDATE runs SET cwd = ?2, config = ?3 WHERE id = ?1", params![id, cwd, config.to_string()])?;
+    pub fn start_run(&self, id: &str, workdir: &str, snapshot: &Value) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "UPDATE runs SET workdir = ?2, snapshot = ?3 WHERE id = ?1",
+            params![id, workdir, snapshot.to_string()],
+        )?;
         Ok(())
     }
 
@@ -424,14 +436,14 @@ impl Db {
         self.rows("SELECT id FROM runs WHERE status = 'queued' ORDER BY created_at, id", [], |r| r.get(0))
     }
 
-    /// Goal runs working now (planning or running), the ones that take a slot of the queue.
+    /// Goal runs working now (starting or running), the ones that take a slot of the queue.
     pub fn working_goal_runs(&self) -> Result<Vec<String>> {
-        self.rows("SELECT id FROM runs WHERE kind = 'goal' AND status IN ('planning', 'running')", [], |r| r.get(0))
+        self.rows("SELECT id FROM runs WHERE kind = 'goal' AND status IN ('starting', 'running')", [], |r| r.get(0))
     }
 
     /// A run's directory changed (a Loop's session follows its team).
-    pub fn set_run_cwd(&self, id: &str, cwd: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE runs SET cwd = ?2 WHERE id = ?1", params![id, cwd])?;
+    pub fn set_run_workdir(&self, id: &str, workdir: &str) -> Result<()> {
+        self.0.lock().unwrap().execute("UPDATE runs SET workdir = ?2 WHERE id = ?1", params![id, workdir])?;
         Ok(())
     }
 
@@ -571,7 +583,7 @@ impl Db {
                 &format!(
                     "SELECT e.data FROM events e JOIN runs r ON r.id = e.run_id
                      WHERE e.type IN ({said}) AND EXISTS (
-                         SELECT 1 FROM json_each(r.config, '$.members') m
+                         SELECT 1 FROM json_each(r.snapshot, '$.members') m
                           WHERE json_extract(m.value, '$.id') = e.actor
                             AND json_extract(m.value, '$.agent') = ?1)
                      ORDER BY e.ts DESC, e.seq DESC LIMIT 1"
@@ -583,15 +595,15 @@ impl Db {
         Ok(data.flatten().and_then(|d| serde_json::from_str(&d).ok()))
     }
 
-    /// The runs whose sessions were at work in `[from, to)` and their configs, oldest first, for a
-    /// bill over a period: those that reported usage and those that never did (their sessions
+    /// The runs whose sessions were at work in `[from, to)` and their snapshots, oldest first, for a
+    /// period's usage: those that reported usage and those that never did (their sessions
     /// count as not reported). `events_type_ts` keeps this from reading every event.
     pub fn runs_with_usage(&self, from: i64, to: i64) -> Result<Vec<(String, Value)>> {
         use EventKind as K;
-        let at_work = sql_kinds(&[K::SessionUsage, K::SessionPrompt, K::AgentMessage]);
+        let at_work = sql_kinds(&[K::SessionUsage, K::SessionPrompt, K::MemberMessage]);
         self.rows(
             &format!(
-                "SELECT id, config FROM runs WHERE id IN
+                "SELECT id, snapshot FROM runs WHERE id IN
                (SELECT DISTINCT run_id FROM events
                  WHERE type IN ({at_work}) AND ts >= ?1 AND ts < ?2)
              ORDER BY created_at"
@@ -635,7 +647,7 @@ impl Db {
         Ok(self.runs_page(&RunsPage { kind, team: None, statuses: None, loop_id: None, before: None, limit: 50 })?.0)
     }
 
-    /// One page of runs, newest first: of one kind, of one team when given (`config.team.id`),
+    /// One page of runs, newest first: of one kind, of one team when given (`snapshot.team.id`),
     /// older than the cursor `before` (the last run of the previous page). Whether more follow is
     /// the second value. The order is total (creation time, then id), so paging never skips or
     /// repeats a run, however many were created in the same millisecond.
@@ -645,7 +657,7 @@ impl Db {
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
         let mut stmt = conn.prepare(select_runs!(
             "WHERE kind = ?1
-               AND (?2 IS NULL OR json_extract(config, '$.team.id') = ?2)
+               AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
                AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
                AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
                AND (?7 IS NULL OR loop_id = ?7)
@@ -669,8 +681,8 @@ impl Db {
     /// when the last began: so a team deleted since still leads to its runs.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn run_teams(&self) -> Result<Vec<Value>> {
-        self.rows("SELECT json_extract(config, '$.team.id') AS team_id, json_extract(config, '$.team.name'),
-                    json_extract(config, '$.team.path'), COUNT(*), MAX(created_at)
+        self.rows("SELECT json_extract(snapshot, '$.team.id') AS team_id, json_extract(snapshot, '$.team.name'),
+                    json_extract(snapshot, '$.team.path'), COUNT(*), MAX(created_at)
              FROM runs WHERE kind = 'goal' AND team_id IS NOT NULL GROUP BY team_id ORDER BY MAX(created_at) DESC", [], |r| {
             Ok(serde_json::json!({
                 "id": r.get::<_, String>(0)?, "name": r.get::<_, Option<String>>(1)?, "path": r.get::<_, Option<String>>(2)?,
@@ -679,11 +691,11 @@ impl Db {
         })
     }
 
-    /// The runs still working (planning or running) in directory `cwd`.
-    pub fn active_runs_in(&self, cwd: &str) -> Result<Vec<RunRow>> {
+    /// The runs still working (starting or running) in directory `workdir`.
+    pub fn active_runs_in(&self, workdir: &str) -> Result<Vec<RunRow>> {
         self.rows(
-            select_runs!("WHERE cwd = ?1 AND status IN ('planning', 'running') ORDER BY created_at"),
-            params![cwd],
+            select_runs!("WHERE workdir = ?1 AND status IN ('starting', 'running') ORDER BY created_at"),
+            params![workdir],
             run_row,
         )
     }
@@ -692,16 +704,16 @@ impl Db {
     /// most `limit` of them.
     pub fn chat_projects(&self, limit: usize) -> Result<Vec<String>> {
         self.rows(
-            "SELECT cwd FROM runs WHERE kind = 'chat' AND json_extract(config, '$.chat.dir') = 'project'
-             GROUP BY cwd ORDER BY MAX(created_at) DESC LIMIT ?1",
+            "SELECT workdir FROM runs WHERE kind = 'chat' AND json_extract(snapshot, '$.chat.dir') = 'project'
+             GROUP BY workdir ORDER BY MAX(created_at) DESC LIMIT ?1",
             params![limit as i64],
             |r| r.get(0),
         )
     }
 
-    /// Runs that work in a worktree (`config.worktree`).
+    /// Runs that work in a worktree (`snapshot.worktree`).
     pub fn worktree_runs(&self) -> Result<Vec<RunRow>> {
-        self.rows(select_runs!("WHERE json_extract(config, '$.worktree.repo') IS NOT NULL"), [], run_row)
+        self.rows(select_runs!("WHERE json_extract(snapshot, '$.worktree.repo') IS NOT NULL"), [], run_row)
     }
 
     /// One run by id, however old it is.
@@ -742,12 +754,12 @@ impl Db {
         subtask: &str,
         n: i64,
         member: &str,
-        runtime: &str,
+        agent: &str,
         now: i64,
     ) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT OR REPLACE INTO attempts (run_id, subtask, n, member, runtime, status, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![run_id, subtask, n, member, runtime, AttemptStatus::Starting.as_str(), now],
+            "INSERT OR REPLACE INTO attempts (run_id, subtask, n, member, agent, status, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![run_id, subtask, n, member, agent, AttemptStatus::Starting.as_str(), now],
         )?;
         Ok(())
     }
@@ -1041,7 +1053,7 @@ mod tests {
         let (db, path) = temp_db("event-reads");
         db.insert_run("r1", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
         db.insert_run("r2", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
-        let kinds = ["run.created", "agent.thought", "subtask.assigned", "agent.thought", "subtask.succeeded"];
+        let kinds = ["run.created", "member.thought", "subtask.assigned", "member.thought", "subtask.succeeded"];
         for (i, kind) in kinds.iter().enumerate() {
             for run in ["r1", "r2"] {
                 let e = Event {
@@ -1065,7 +1077,7 @@ mod tests {
         assert_eq!(seqs(&db.events_until("r1", 3).unwrap()), seqs(&all[..3]));
         let picked = db.events_of_kinds("r1", &[EventKind::SubtaskAssigned, EventKind::SubtaskSucceeded]).unwrap();
         assert_eq!(seqs(&picked), seqs(&[all[2].clone(), all[4].clone()]));
-        assert_eq!(seqs(&db.events_of("r1", EventKind::AgentThought, 2).unwrap()), seqs(&all[3..4]));
+        assert_eq!(seqs(&db.events_of("r1", EventKind::MemberThought, 2).unwrap()), seqs(&all[3..4]));
         let _ = std::fs::remove_dir_all(path);
     }
 

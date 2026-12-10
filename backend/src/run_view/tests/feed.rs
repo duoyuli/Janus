@@ -55,7 +55,7 @@ fn topic(v: &RunView, subtask: &str) -> Vec<String> {
 fn the_group_is_the_leads_conversation_with_the_posts_in_their_place() {
     let mut log = goal_run();
     // The lead says why before its turn ends; a board push repeats what the posts say.
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "先派两件。" })));
     log.add(
         ev("board.posted")
             .actor("researcher")
@@ -141,7 +141,7 @@ fn a_collaborators_approval_waits_in_the_group_and_says_how_it_ended() {
     );
     let ask = |v: &RunView| posts(v).into_iter().find(|p| p.kind == PostKind::Ask).cloned().unwrap();
     let v = view(&log);
-    assert_eq!((ask(&v).title.as_str(), ask(&v).text.as_str(), ask(&v).you), ("请你批准", "pip install x", true));
+    assert_eq!((ask(&v).title.as_str(), ask(&v).text.as_str(), ask(&v).you), ("等你审批", "pip install x", true));
     log.add(ev("approval.granted").actor("user").to("researcher").subtask("T1").data(json!({ "key": "a1" })));
     assert_eq!(ask(&view(&log)).settled, "已批准");
     // The lead's own approval is in its conversation already.
@@ -222,7 +222,7 @@ fn each_delivery_is_a_post_and_the_one_awaiting_acceptance_mentions_the_person()
     let d = posts(&v).into_iter().find(|p| p.kind == PostKind::Delivery).unwrap();
     assert_eq!((d.n, d.you, d.text.as_str()), (1, true, "交付"));
     assert_eq!(v.feed.mentions, [post_id(d.seq)]);
-    log.add(ev("risk.accepted").actor("user"));
+    log.add(ev("run.accepted").actor("user"));
     let v = view(&log);
     assert!(!posts(&v).into_iter().find(|p| p.kind == PostKind::Delivery).unwrap().you);
 }
@@ -231,7 +231,7 @@ fn each_delivery_is_a_post_and_the_one_awaiting_acceptance_mentions_the_person()
 fn a_run_without_subtasks_keeps_its_conversation_as_it_was() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "你好" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "你好" })));
     let v = view(&log);
     assert!(posts(&v).is_empty());
     assert!(v.feed.topics.is_empty() && v.feed.mentions.is_empty());
@@ -243,7 +243,7 @@ fn a_run_without_subtasks_keeps_its_conversation_as_it_was() {
 #[test]
 fn a_view_of_one_session_lays_out_only_that_one() {
     let mut log = goal_run();
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "先派两件。" })));
     log.add(
         ev("tool.started")
             .actor("researcher")
@@ -252,7 +252,9 @@ fn a_view_of_one_session_lays_out_only_that_one() {
             .text("rg divide")
             .data(json!({ "callId": "c1", "tool": "execute" })),
     );
-    log.add(ev("agent.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    log.add(
+        ev("member.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })),
+    );
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let f = fold(&log.events);
     let at = |session: Option<&str>| {
@@ -298,7 +300,9 @@ fn a_result_in_the_group_shows_its_opening_in_the_summary() {
             .rows
             .iter()
             .filter_map(|r| match r {
-                Row::Post { post, brief, open, .. } if post.kind == PostKind::Result => Some((brief.clone(), *open)),
+                Row::Post { post, summary, open, .. } if post.kind == PostKind::Result => {
+                    Some((summary.clone(), *open))
+                }
                 _ => None,
             })
             .collect()

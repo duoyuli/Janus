@@ -33,9 +33,9 @@ crate::wire::wire_enum! {
         Loop = "loop",
         Memory = "memory",
         Library = "library",
-        Agent = "agent",
+        Agents = "agents",
         Employees = "employees",
-        Adapters = "adapters",
+        Runtimes = "runtimes",
         Inbox = "inbox",
         Devices = "devices",
         Steward = "steward",
@@ -45,7 +45,7 @@ crate::wire::wire_enum! {
     }
 }
 
-/// The global stream's notice that an agent changed (`agent`).
+/// The global stream's notice that an agent changed (`agents`).
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct AgentNotice {
     pub agent: String,
@@ -91,7 +91,7 @@ fn run_events(
     // Subscribe before reading the backlog so nothing falls between the two.
     let mut events = app.tx.subscribe();
     let mut frames = app.live.subscribe();
-    let cwd = app.db.run(&id)?.map(|r| r.cwd).unwrap_or_default();
+    let workdir = app.db.run(&id)?.map(|r| r.workdir).unwrap_or_default();
     let backlog = app.db.events(&id, after)?;
     let last = backlog.last().map(|e| e.seq).unwrap_or(after);
     let (out, rx) = tokio::sync::mpsc::channel::<Result<SseEvent, Infallible>>(256);
@@ -99,7 +99,7 @@ fn run_events(
         use tokio::sync::broadcast::error::RecvError;
         let to_sse = |e: &db::Event| Ok(SseEvent::default().data(serde_json::to_string(e).unwrap()));
         let live = |f: Value| message(StreamEvent::Live, f.to_string());
-        let mut previews = Previews::new(lang, cwd);
+        let mut previews = Previews::new(lang, workdir);
         for e in &backlog {
             previews.recorded(e);
             if out.send(to_sse(e)).await.is_err() {
@@ -185,9 +185,9 @@ pub(super) async fn all(
         Ok(Change::Loop(id)) => message(StreamEvent::Loop, json!({ "loop": id }).to_string()),
         Ok(Change::Memory { team }) => message(StreamEvent::Memory, json!({ "team": team }).to_string()),
         Ok(Change::Library) => message(StreamEvent::Library, "{}"),
-        Ok(Change::Agent(agent)) => message(StreamEvent::Agent, json!(AgentNotice { agent }).to_string()),
+        Ok(Change::Agents(agent)) => message(StreamEvent::Agents, json!(AgentNotice { agent }).to_string()),
         Ok(Change::Employees) => message(StreamEvent::Employees, "{}"),
-        Ok(Change::Adapters) => message(StreamEvent::Adapters, "{}"),
+        Ok(Change::Runtimes) => message(StreamEvent::Runtimes, "{}"),
         Ok(Change::Inbox) => message(StreamEvent::Inbox, "{}"),
         Ok(Change::Devices) => message(StreamEvent::Devices, "{}"),
         Ok(Change::Steward) => message(StreamEvent::Steward, "{}"),

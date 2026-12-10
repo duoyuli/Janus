@@ -1,13 +1,13 @@
 import SwiftUI
 
 // The steward and the person's teams (docs/domains/20261206-steward_teams.md#teams): how passing
-// work on goes, which teams it may pass work to, the runs it passed on, the goals it drafted
+// work on goes, which teams it may pass work to, the runs it dispatched, the goals it drafted
 // waiting for the person's go, and what those runs asked and delivered. Every word and state is
 // the server's (`teams`, `messages[].parts`); these only lay it out.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
 /// The teams page of the toolbar: how it goes, step by step; each team with its three choices
-/// (each change saves at once); and the runs passed on this week.
+/// (each change saves at once); and the runs dispatched this week.
 struct StewardTeamsPage: View {
     let store: AppStore
     let teams: JSON
@@ -33,13 +33,13 @@ struct StewardTeamsPage: View {
         }
         SectionTitle(title: L.text("哪些团队可以协作"), subtitle: teams["note"].str)
         choices
-        let sent = teams["sent"].array
-        SectionTitle(title: L.text("最近派出的"), count: sent.isEmpty ? nil : sent.count, subtitle: teams["sentNote"].str)
+        let dispatched = teams["dispatched"].array
+        SectionTitle(title: L.text("最近派出的"), count: dispatched.isEmpty ? nil : dispatched.count, subtitle: teams["dispatchedNote"].str)
         Card {
-            if sent.isEmpty {
+            if dispatched.isEmpty {
                 Text(L.text("还没有派出过任务")).foregroundStyle(.secondary)
             }
-            ForEach(Array(sent.enumerated()), id: \.element["run"].str) { i, r in
+            ForEach(Array(dispatched.enumerated()), id: \.element["run"].str) { i, r in
                 if i > 0 { Divider() }
                 Button { store.open(.run(r["run"].str)) } label: {
                     HStack(spacing: 10) {
@@ -83,7 +83,7 @@ struct StewardTeamsPage: View {
     }
 }
 
-/// What a team's run the steward passed on asked or delivered, written by Janus: the team, what
+/// What a team's run the steward dispatched asked or delivered, written by Janus: the team, what
 /// it is, its words, and the run to open.
 struct StewardTeamCard: View {
     let store: AppStore
@@ -126,7 +126,7 @@ struct StewardDraftLine: View {
             Spacer(minLength: 8)
             Button(L.text("不用了")) { Task { await store.declineStewardDraft(draft["id"].str) } }.controlSize(.small)
             Button(L.text("改一下")) { store.stewardGoalDraft = draft["id"].str }.controlSize(.small)
-            Button(L.text("派出")) { Task { await store.sendStewardDraft(draft["id"].str) } }
+            Button(L.text("派出")) { Task { await store.dispatchStewardDraft(draft["id"].str) } }
                 .buttonStyle(.primary).controlSize(.small)
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -162,7 +162,7 @@ struct StewardDraftSheet: View {
         } footer: {
             SheetActions(primary: L.text("派出"), busy: busy, disabled: goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                          secondary: (L.text("不用了"), { Task { busy = true; await store.declineStewardDraft(draft["id"].str); busy = false; answered() } })) {
-                Task { busy = true; await store.sendStewardDraft(draft["id"].str, goal: goal); busy = false; answered() }
+                Task { busy = true; await store.dispatchStewardDraft(draft["id"].str, goal: goal); busy = false; answered() }
             }
         }
         .frame(minWidth: 560, idealWidth: 600, minHeight: 380, idealHeight: 480)

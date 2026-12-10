@@ -157,17 +157,17 @@ iframe {
   color: var(--muted);
   padding: 4px 2px 12px;
 }
-.note {
+.comment {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 8px 10px;
   margin-bottom: 8px;
 }
-.note.on {
+.comment.on {
   border-color: var(--accent);
 }
-.note-head {
+.comment-head {
   display: flex;
   align-items: baseline;
   gap: 6px;

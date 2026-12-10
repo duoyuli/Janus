@@ -3,7 +3,7 @@
 
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
 and in Chinese, and pictures five pages of the app in the light and the dark appearance: the
-inbox, a delivered run's conversation with the lead with its subtasks beside it, a collaborator's work log while it works,
+inbox, a delivered run's conversation with the lead with its subtasks beside it, a collaborator's session while it works,
 with its topic beside it, a team, and the steward's home; then the web version at a
 phone's width, its inbox and a run waiting on the person side by side (frontend/web/e2e/screenshots.ts).
 The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import App  # noqa: E402
-from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, local_token, run, say, stand_in_adapters, wait  # noqa: E402
+from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, local_token, run, say, stand_in_runtimes, wait  # noqa: E402
 from product import build  # noqa: E402
 from scenarios.steward import stand_in_sidecar  # noqa: E402
 
@@ -163,16 +163,16 @@ TEXTS = {
                    "- **V1** Lei Jun ran the full suite and checked a real export against the database.\n"),
         "subtasks": [
             {"id": "T1", "title": "CSV serializer for invoices", "member": "qiu-bojun", "owns": ["ledger/export.py", "tests/test_export.py"],
-             "instructions": "Add ledger/export.py that turns invoices into CSV rows, as a generator so the endpoint can stream it.",
+             "description": "Add ledger/export.py that turns invoices into CSV rows, as a generator so the endpoint can stream it.",
              "accept": ["Amounts keep two decimals and the currency code", "Fields with commas, quotes or newlines are escaped"]},
             {"id": "T2", "title": "GET /invoices/export endpoint", "member": "qiu-bojun", "deps": ["T1"], "owns": ["ledger/api.py", "tests/test_api.py"],
-             "instructions": "Expose the export over HTTP for a date range. Stream it; refuse ranges that are too large.",
+             "description": "Expose the export over HTTP for a date range. Stream it; refuse ranges that are too large.",
              "accept": ["Rows are streamed, not collected in memory", "Ranges over 10,000 rows are rejected with 422"]},
             {"id": "T3", "title": "API docs and changelog", "member": "qiu-bojun", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
-             "instructions": "Document the new endpoint in docs/api.md and add a changelog entry.",
+             "description": "Document the new endpoint in docs/api.md and add a changelog entry.",
              "accept": ["docs/api.md lists the parameters, the columns and the 422 error", "CHANGELOG.md has an entry under Unreleased"]},
             {"id": "V1", "title": "Independent verification of the export", "member": "lei-jun", "verifies": "T2",
-             "instructions": "Verify the export on your own: run the suite and check a real export against the data.",
+             "description": "Verify the export on your own: run the suite and check a real export against the data.",
              "accept": ["The full test suite passes", "An exported file has the right columns and amounts"]},
         ],
         "results": {
@@ -219,7 +219,7 @@ TEXTS = {
         "dispatch": "Fix duplicate rows when an invoice has two tax lines (#415)",
         "store_goal": "Put the new checkout behind a feature flag and roll it out to 5%",
         "store_subtask": {"id": "S1", "title": "Feature flag and rollout config", "member": "qiu-bojun",
-                       "instructions": "Add the checkout_v2 flag at 5% and push the branch for review.",
+                       "description": "Add the checkout_v2 flag at 5% and push the branch for review.",
                        "accept": ["config/flags.yaml has checkout_v2 at 5%"]},
         "ask": {"question": "Exports are capped at 10,000 rows per request. Keep the cap, or add paging for larger ranges?",
                 "why": "It decides how big an export can get; only you know how the reports are used.",
@@ -231,9 +231,9 @@ TEXTS = {
         "hand_report": "## Conclusion\nAll 6 broken links in the onboarding guide are fixed, and the link checker finds none left.",
         "hand_subtasks": [
             {"id": "H1", "title": "Fix broken links", "member": "qiu-bojun", "owns": ["docs/onboarding.md"],
-             "instructions": "Find and fix the broken links in docs/onboarding.md.", "accept": ["The link checker reports no broken links"]},
+             "description": "Find and fix the broken links in docs/onboarding.md.", "accept": ["The link checker reports no broken links"]},
             {"id": "H2", "title": "Verify the links", "member": "lei-jun", "verifies": "H1",
-             "instructions": "Check every link in the guide yourself.", "accept": ["Every link in the guide resolves"]},
+             "description": "Check every link in the guide yourself.", "accept": ["Every link in the guide resolves"]},
         ],
         "hand_results": {
             "H1": {"summary": "Fixed 6 broken links in docs/onboarding.md.", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
@@ -277,16 +277,16 @@ TEXTS = {
                    "- **V1** 雷军跑了全部测试，并把一次真实导出和数据库逐行比对。\n"),
         "subtasks": [
             {"id": "T1", "title": "发票的 CSV 序列化", "member": "qiu-bojun", "owns": ["ledger/export.py", "tests/test_export.py"],
-             "instructions": "新增 ledger/export.py，把发票转成 CSV 行；写成生成器，接口可以直接流式输出。",
+             "description": "新增 ledger/export.py，把发票转成 CSV 行；写成生成器，接口可以直接流式输出。",
              "accept": ["金额保留两位小数并带币种", "含逗号、引号或换行的字段正确转义"]},
             {"id": "T2", "title": "GET /invoices/export 接口", "member": "qiu-bojun", "deps": ["T1"], "owns": ["ledger/api.py", "tests/test_api.py"],
-             "instructions": "按日期范围通过 HTTP 导出发票。流式输出；范围过大时拒绝。",
+             "description": "按日期范围通过 HTTP 导出发票。流式输出；范围过大时拒绝。",
              "accept": ["逐行输出，不在内存里拼出整个文件", "超过 10,000 行的范围返回 422"]},
             {"id": "T3", "title": "接口文档和更新记录", "member": "qiu-bojun", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
-             "instructions": "在 docs/api.md 里写明新接口，并在更新记录里加一条。",
+             "description": "在 docs/api.md 里写明新接口，并在更新记录里加一条。",
              "accept": ["docs/api.md 写明参数、各列和 422 错误", "CHANGELOG.md 的 Unreleased 下有一条记录"]},
             {"id": "V1", "title": "独立验证导出", "member": "lei-jun", "verifies": "T2",
-             "instructions": "自己验证导出：跑全部测试，再拿一次真实导出和数据比对。",
+             "description": "自己验证导出：跑全部测试，再拿一次真实导出和数据比对。",
              "accept": ["全部测试通过", "导出的文件列和金额都正确"]},
         ],
         "results": {
@@ -332,7 +332,7 @@ TEXTS = {
         "dispatch": "修复一张发票有两行税时导出重复行（#415）",
         "store_goal": "把新结账页放到功能开关后面，先放量 5%",
         "store_subtask": {"id": "S1", "title": "功能开关和放量配置", "member": "qiu-bojun",
-                       "instructions": "加上 checkout_v2 开关，放量 5%，推送分支等待评审。",
+                       "description": "加上 checkout_v2 开关，放量 5%，推送分支等待评审。",
                        "accept": ["config/flags.yaml 里 checkout_v2 是 5%"]},
         "ask": {"question": "导出每次最多 10,000 行。保留这个上限，还是给更大的范围加分页？",
                 "why": "这决定一次能导出多大的范围，只有你知道报表怎么用。",
@@ -344,9 +344,9 @@ TEXTS = {
         "hand_report": "## 结论\n入职指南里 6 个失效链接都修好了，链接检查没有再报错。",
         "hand_subtasks": [
             {"id": "H1", "title": "修复失效链接", "member": "qiu-bojun", "owns": ["docs/onboarding.md"],
-             "instructions": "找出并修好 docs/onboarding.md 里的失效链接。", "accept": ["链接检查不再报失效链接"]},
+             "description": "找出并修好 docs/onboarding.md 里的失效链接。", "accept": ["链接检查不再报失效链接"]},
             {"id": "H2", "title": "验证链接", "member": "lei-jun", "verifies": "H1",
-             "instructions": "自己把指南里的每个链接检查一遍。", "accept": ["指南里的每个链接都能打开"]},
+             "description": "自己把指南里的每个链接检查一遍。", "accept": ["指南里的每个链接都能打开"]},
         ],
         "hand_results": {
             "H1": {"summary": "修好了 docs/onboarding.md 里的 6 个失效链接。", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md：23 OK，0 errors"}],
@@ -445,7 +445,7 @@ def stage(lang, server_bin, app_bin, node, raw):
     for d in (home, host, logs):
         os.makedirs(d)
     open(MARK, "w").close()
-    stand_in_adapters(home, sys.executable)
+    stand_in_runtimes(home, sys.executable)
     lines = os.path.join(BASE, "steward-lines.json")
     stand_in_sidecar(home, sys.executable, lines)
     addr = free_addr()
@@ -469,13 +469,13 @@ def stage(lang, server_bin, app_bin, node, raw):
         api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude Code", "auth": "apikey",
                                                "envText": envtext + "\nexport ANTHROPIC_AUTH_TOKEN=demo-not-a-token"})
         for c in ("codex", "claude"):
-            api("POST", f"/api/agents/{c}/test")
+            api("POST", f"/api/agents/{c}/check")
         wait(lambda: all(c.get("phase") == "ok" for c in api("GET", "/api/setup")["agents"]), "两个 Agent 的配置检查通过", 90)
         employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
         for rid, agent in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "claude")):
             r = dict(employees[rid], agent=agent, lead=rid == "zhang-yiming")
             if rid in t["employees"]:
-                r["name"], r["desc"] = t["employees"][rid]
+                r["name"], r["duty"] = t["employees"][rid]
             api("POST", "/api/setup/employees", r)
         members = [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]
         for name, files, shared_context in (("ledger", LEDGER_FILES, t["shared_context"]),
@@ -547,7 +547,7 @@ def stage(lang, server_bin, app_bin, node, raw):
         wait(lambda: done(main_run, "T2"), "T2 完成", 180)
         wait(lambda: {e.get("subtask") for e in events(main_run) if e["type"] == "tool.started"} >= {"T3", "V1"}, "T3 和 V1 在干活", 120)
         time.sleep(2)
-        shoot("session", f"open run:{main_run}", "page board", "focus V1")
+        shoot("session", f"open run:{main_run}", "page workbench", "session-tab V1")
         fake.touch("hold-T3")
         fake.touch("hold-V1")
         wait(lambda: done(main_run, "T3", "V1"), "T3 和 V1 完成", 120)
@@ -563,7 +563,7 @@ def stage(lang, server_bin, app_bin, node, raw):
                 lead(made["run"], "dispatch", {"goal": t["dispatch"], "key": "github:acme/ledger#415", "source_url": "https://github.com/acme/ledger/issues/415"})
         time.sleep(3)
 
-        shoot("delivery", f"open run:{main_run}", "page board", "focus", "side subtasks", "mention")
+        shoot("delivery", f"open run:{main_run}", "page workbench", "session-tab", "inspector subtasks", "mention")
         shoot("team", "open home:ledger")
         shoot("inbox", "open inbox")
 

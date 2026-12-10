@@ -1,7 +1,7 @@
 # ADR：资源库的精选库随应用发布，一键添加
 
 - 状态：已采纳（accepted），记录于 2026-11-19。
-- 相关文档：[资源库](../domains/20261116-resource_library.md#catalog)、[安全边界](../operations/20261031-security.md#library)、[macOS 应用](../architecture/20261206-macos_screens.md#screens)、[ADR：资源库默认给所有数字员工](20261119-library_routing.md)。
+- 相关文档：[资源库](../domains/20261116-resource_library.md#recommended)、[安全边界](../operations/20261031-security.md#library)、[macOS 应用](../architecture/20261206-macos_screens.md#screens)、[ADR：资源库默认给所有数字员工](20261119-library_routing.md)。
 
 ## 背景
 

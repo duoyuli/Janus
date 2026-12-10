@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, local_token, real_node, run, say, scratch, stand_in_adapters, subtask, wait  # noqa: E402
+from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, local_token, real_node, run, say, scratch, stand_in_runtimes, subtask, wait  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 
@@ -81,7 +81,7 @@ def prepare(ctx):
     fresh.fake.touch("lead-go", "目标已完成：网页上提的目标")
     checked = (fresh.lead_agent["id"], fresh.member_agent["id"])
     for c in checked:
-        ctx.api("POST", f"/api/agents/{c}/test")
+        ctx.api("POST", f"/api/agents/{c}/check")
     wait(lambda: all(x.get("phase") == "ok" for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] in checked),
          "web-new 的 Agent 通过配置检查", timeout=90)
     # A chat whose agent published a page: Chrome opens its frame, comments on it and fills its form.
@@ -89,7 +89,7 @@ def prepare(ctx):
     shown.act("message", member="lead", text="[artifact] 做一份季度报告")
     published = shown.wait_event("artifact.published")["data"]
     # Each one is in the inbox before the browser opens it.
-    wait(lambda: {asked.id, later.id, picked.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["open"]},
+    wait(lambda: {asked.id, later.id, picked.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"]},
          "五个 Run 都进了收件箱", timeout=60)
     return {"asked": asked.id, "later": later.id, "picked": picked.id, "delivered": delivered.id, "goal": goal.id, "newTeam": "web-new",
             "artifactChat": shown.id, "artifact": published["artifact"]}
@@ -108,7 +108,7 @@ def main():
     os.makedirs(report)
     os.makedirs(home)
     say(f"临时目录：{tmp}")
-    stand_in_adapters(home, sys.executable)
+    stand_in_runtimes(home, sys.executable)
     registry = Registry()
     env = {"JANUS_NODE": real_node(), "npm_config_registry": registry.url}
     server = Server(server_bin, home, os.path.join(report, "janus.log"), env=env)

@@ -49,7 +49,7 @@ impl Default for Draft {
 }
 
 impl Draft {
-    /// A saved server (`GET /api/library/items/{id}`) with the values it holds
+    /// A saved server (`GET /api/library/resources/{id}`) with the values it holds
     /// (`App::mcp_values_view`).
     pub fn of_item(item: &Value, values: &Value) -> Draft {
         let srv = &item["server"];

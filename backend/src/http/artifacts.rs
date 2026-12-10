@@ -2,14 +2,14 @@
 //! (`app_only`); whoever holds it gets, on this Mac's loopback listener only (`devices::guard`):
 //! Janus's frame around the page (`shell`), the page's files in a sandbox (`page`), with a small
 //! script put into each HTML file that lets the page talk to the frame (`artifact_frame/bridge.js`),
-//! and the way to send what the person left on the page to the agent (`notes`).
+//! and the way to send the person's comments on the page to the agent (`comments`).
 // @project-doc docs/operations/20261206-security_network.md#artifacts
 
 use super::runs::stored_run;
 use super::{ApiError, ApiResult, Body, ok, same_secret};
 use crate::artifacts::{self as store, ENTRY};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::{App, PageNote};
+use crate::orchestrator::{App, PageComment};
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse;
@@ -72,7 +72,7 @@ pub(super) async fn shell(
     let root = app.cfg.layout.run(row.kind, &row.id).artifacts();
     let versions = store::versions(&root, &artifact);
     let v = versions.iter().find(|v| v.version == version).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
-    let lang: Lang = serde_json::from_value(row.config["lang"].clone()).unwrap_or_default();
+    let lang = Lang::of_snapshot(&row.snapshot);
     let newest = versions.last().map_or(version, |v| v.version);
     let newer = if newest > version {
         tr!(
@@ -188,8 +188,8 @@ pub(super) async fn page(
 }
 
 #[derive(Deserialize)]
-pub(super) struct Notes {
-    notes: Vec<PageNote>,
+pub(super) struct Comments {
+    comments: Vec<PageComment>,
 }
 
 /// Whether a request comes from a page of Janus's own origin, the frame: the page inside it has an
@@ -202,17 +202,17 @@ fn from_the_frame(headers: &HeaderMap) -> bool {
 /// What the person left on a version's page, sent from its frame: to the session that published
 /// it, as one message.
 // @project-doc docs/interfaces/20261031-http_api.md#artifacts
-pub(super) async fn notes(
+pub(super) async fn comments(
     State(app): State<Arc<App>>,
     UrlPath((id, artifact, version, token)): UrlPath<(String, String, u32, String)>,
     headers: HeaderMap,
-    Body(n): Body<Notes>,
+    Body(c): Body<Comments>,
 ) -> ApiResult {
     let row = opened(&app, &id, &artifact, version, &token)?;
     if !from_the_frame(&headers) {
         return Err(ApiError::forbidden("只能从 Janus 打开的页面发送"));
     }
-    app.artifact_notes(&row.id, &artifact, version, &n.notes).await?;
+    app.artifact_comments(&row.id, &artifact, version, &c.comments).await?;
     ok()
 }
 

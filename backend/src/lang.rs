@@ -24,9 +24,9 @@ impl Lang {
         }
     }
 
-    /// A run's language as its snapshot records it.
-    pub fn of_config(config: &Value) -> Lang {
-        config["lang"].as_str().and_then(Lang::parse).unwrap_or_default()
+    /// A run's language as its snapshot records it (`language`).
+    pub fn of_snapshot(snapshot: &Value) -> Lang {
+        snapshot["language"].as_str().and_then(Lang::parse).unwrap_or_default()
     }
 }
 
@@ -59,6 +59,6 @@ mod tests {
         assert_eq!(tr!(Lang::Zh, "有 {n} 条", "{n} notes"), "有 3 条");
         assert_eq!(tr!(Lang::En, "有 {n} 条", "{n} notes"), "3 notes");
         assert_eq!(tr!(Lang::En, "有 {} 条", "{} notes", n + 1), "4 notes");
-        assert_eq!(Lang::of_config(&json!({ "lang": "en" })), Lang::En);
+        assert_eq!(Lang::of_snapshot(&json!({ "language": "en" })), Lang::En);
     }
 }

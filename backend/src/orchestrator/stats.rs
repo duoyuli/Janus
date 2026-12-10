@@ -13,12 +13,12 @@ impl App {
         let runs = self.db.runs(RunKind::Goal)?;
         for r in &runs {
             let run_id = r.id.as_str();
-            let employee_of: HashMap<String, String> = r.config["members"]
+            let employee_of: HashMap<String, String> = r.snapshot["members"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter(|m| m["lead"] != true)
-                .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["employee_id"].as_str()?.to_string())))
+                .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["employee"].as_str()?.to_string())))
                 .collect();
             let events = self.db.events_of_kinds(run_id, OUTCOME_EVENTS)?;
             for stat in subtask_outcomes(&events).into_values() {

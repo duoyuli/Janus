@@ -1,18 +1,18 @@
-//! The kinds of agent Janus can run and their ways to sign in. A kind is its base runtime: one
-//! entry per `Runtime`, so an agent's kind is never stored apart from its `base`.
+//! The kinds of agent Janus can run and their ways to sign in: one entry per `AgentKind`, the
+//! agent's `kind`.
 
 use super::*;
 use serde::Serialize;
 
-/// One kind of agent in the "Add Agent" dialog: its runtime and its sign-in methods.
+/// One kind of agent in the "Add Agent" dialog: its kind and its sign-in methods.
 pub(crate) struct Kind {
-    pub base: Runtime,
+    pub kind: AgentKind,
     pub name: &'static str,
     pub desc: &'static str,
     pub color: &'static str,
     pub init: &'static str,
-    /// The command whose path the person may choose; none for a runtime that only runs the
-    /// version installed with its adapter (Pi).
+    /// The command whose path the person may choose; none for a kind that only runs the version
+    /// installed with its runtime (Pi).
     pub cmd: Option<&'static str>,
     pub note: Option<&'static str>,
     pub auths: Vec<Auth>,
@@ -109,15 +109,16 @@ impl Auth {
 }
 
 impl Kind {
-    /// The kind as the dialog reads it (`kinds`): `id` and `base` are both its runtime, and a
-    /// runtime path to choose says whether the command is on the person's `PATH` (`detected`).
+    /// The kind as the dialog reads it (`kinds`): `id` is its kind, and a command path to choose
+    /// (`commandPath`) says whether the command is on the person's `PATH` (`detected`).
     fn to_json(&self) -> Value {
         let mut out = json!({
-            "id": self.base, "base": self.base, "name": self.name, "desc": self.desc, "color": self.color,
-            "init": self.init, "isolation": self.base.config_dir_var(), "auths": self.auths,
+            "id": self.kind, "name": self.name, "desc": self.desc, "color": self.color,
+            "init": self.init, "isolation": self.kind.config_dir_var(), "auths": self.auths,
         });
         if let Some(cmd) = self.cmd {
-            out["runtime"] = json!({ "cmd": cmd, "placeholder": format!("/path/to/{cmd}"), "detected": which(cmd) });
+            out["commandPath"] =
+                json!({ "cmd": cmd, "placeholder": format!("/path/to/{cmd}"), "detected": which(cmd) });
         }
         if let Some(note) = self.note {
             out["note"] = json!(note);
@@ -131,13 +132,13 @@ impl Kind {
     }
 }
 
-/// The kind of agent that runs on `base`.
+/// The catalog entry of agent kind `kind`.
 // @project-doc docs/domains/20261031-agents_and_employees.md#providers
-pub(crate) fn kind_of(base: Runtime) -> Kind {
+pub(crate) fn kind_of(kind: AgentKind) -> Kind {
     let api_key = || Field::new(FieldKey::ApiKey, "API Key", FieldType::Secret).required().placeholder("sk-...");
-    match base {
-        Runtime::Codex => Kind {
-            base,
+    match kind {
+        AgentKind::Codex => Kind {
+            kind,
             name: "Codex",
             desc: "OpenAI Codex",
             color: "#1f2937",
@@ -161,8 +162,8 @@ pub(crate) fn kind_of(base: Runtime) -> Kind {
                 ),
             ],
         },
-        Runtime::Claude => Kind {
-            base,
+        AgentKind::Claude => Kind {
+            kind,
             name: "Claude",
             desc: "Anthropic Claude Code",
             color: "#b4532a",
@@ -196,10 +197,10 @@ pub(crate) fn kind_of(base: Runtime) -> Kind {
                 },
             ],
         },
-        // Pi runs the version installed with its adapter: no runtime path to choose. It cannot
-        // lead a goal (`Runtime::can_lead`), and has no permission modes.
-        Runtime::Pi => Kind {
-            base,
+        // Pi runs the version installed with its runtime: no command path to choose. It cannot
+        // lead a goal (`AgentKind::can_lead`), and has no permission modes.
+        AgentKind::Pi => Kind {
+            kind,
             name: "Pi",
             desc: "Pi coding agent",
             color: "#4c4f9e",
@@ -243,7 +244,7 @@ pub(crate) fn kind_of(base: Runtime) -> Kind {
 /// Agent types for the "Add Agent" dialog: Codex, Claude Code and Pi.
 // @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub fn kinds() -> Value {
-    Value::Array(Runtime::ALL.iter().map(|base| kind_of(*base).to_json()).collect())
+    Value::Array(AgentKind::ALL.iter().map(|kind| kind_of(*kind).to_json()).collect())
 }
 
 /// The environment of Claude's custom API, as a gateway in front of another model expects it.

@@ -286,7 +286,7 @@ pub fn assistant_files_become_steward(tx: &Transaction, home: Option<&Path>) -> 
     plan.mv(at("logs/assistant.log"), at("logs/steward.log"));
     plan.drop(at("cache/assistant"));
     plan.drop(at("tmp/assistant"));
-    plan.apply(tx, home, &[], &[])
+    plan.apply(tx, home, super::super::relocate::PATH_COLUMNS_14, &[], &[])
 }
 
 /// Version 54: the wiki's pages go into a folder for their kind (人, 组织, 项目, 主题; the person's
@@ -1116,4 +1116,96 @@ pub(crate) fn notification_cursors_are_named_so(tx: &Transaction) -> Result<usiz
     }
     tx.execute_batch("ALTER TABLE steward_notice_cursors RENAME TO steward_notification_cursors;")?;
     Ok(1)
+}
+
+/// Version 93: the steward's tables, the values it keeps and its settings take the names its
+/// screens use. WeChat is `wechat`, not `weixin`: its three tables, where a message or a dispatch
+/// was said (`via`), the setting that sends the brief there (`briefWechat`). A goal the steward
+/// writes for a team is a dispatch (派活): `steward_dispatches`, its activity rows `dispatched`
+/// naming it as `dispatch`. The steward's log is its activity (操作记录, `steward_activity`); the
+/// teams' messages in the conversation are `steward_team_messages` (团队消息); where the
+/// conversation begins is `steward_conversation`. The nightly look over the wiki is a revisit
+/// (回看, `revisited`); a suggestion the person took is `adopted` (采纳). The goal runs a sessions
+/// source reads are `runs` (Janus 任务), in the source and in its items' keys, titles and words.
+/// A column naming a run is `run_id`, as in the core tables.
+pub(crate) fn names_follow_the_screens(tx: &Transaction) -> Result<usize> {
+    let mut changed = 0;
+    for (from, to) in [
+        ("steward_weixin", "steward_wechat"),
+        ("steward_weixin_outbox", "steward_wechat_outbox"),
+        ("steward_weixin_seen", "steward_wechat_seen"),
+        ("steward_delegations", "steward_dispatches"),
+        ("steward_team_notes", "steward_team_messages"),
+        ("steward_log", "steward_activity"),
+        ("steward_context", "steward_conversation"),
+    ] {
+        changed += super::rename_table(tx, from, to)?;
+    }
+    for table in ["steward_dispatches", "steward_follow_ups", "steward_team_messages"] {
+        changed += super::rename_column(tx, table, "run", "run_id")?;
+    }
+    tx.execute_batch(
+        "DROP INDEX IF EXISTS steward_weixin_outbox_kind;
+         CREATE INDEX IF NOT EXISTS steward_wechat_outbox_kind ON steward_wechat_outbox (kind, outcome);
+         DROP INDEX IF EXISTS steward_delegations_run;
+         CREATE INDEX IF NOT EXISTS steward_dispatches_run_id ON steward_dispatches (run_id);
+         DROP INDEX IF EXISTS steward_log_at;
+         CREATE INDEX IF NOT EXISTS steward_activity_at ON steward_activity (at);",
+    )?;
+    changed += tx.execute("UPDATE steward_messages SET via = 'wechat' WHERE via = 'weixin'", [])?;
+    changed += tx.execute("UPDATE steward_dispatches SET via = 'wechat' WHERE via = 'weixin'", [])?;
+    changed += tx.execute("UPDATE steward_activity SET kind = 'dispatched' WHERE kind = 'delegated'", [])?;
+    changed += tx.execute("UPDATE steward_activity SET kind = 'revisited' WHERE kind = 'reviewed'", [])?;
+    changed += tx.execute(
+        "UPDATE steward_activity
+         SET data = json_remove(json_set(data, '$.dispatch', json_extract(data, '$.delegation')), '$.delegation')
+         WHERE kind IN ('dispatched', 'drafted') AND json_valid(data) AND json_type(data, '$.delegation') IS NOT NULL",
+        [],
+    )?;
+    changed += tx.execute("UPDATE steward_suggestions SET state = 'adopted' WHERE state = 'accepted'", [])?;
+    // A goal run's item as a sessions source wrote it until now: keyed `janus:teams:<run>`, its
+    // title and words beginning with the label of then.
+    changed += tx.execute(
+        "UPDATE steward_items SET
+           key = 'janus:runs:' || substr(key, length('janus:teams:') + 1),
+           title = CASE
+             WHEN title LIKE 'Janus 团队 · %' THEN 'Janus 任务' || substr(title, length('Janus 团队') + 1)
+             WHEN title LIKE 'Janus teams · %' THEN 'Janus runs' || substr(title, length('Janus teams') + 1)
+             ELSE title END,
+           body = CASE
+             WHEN body LIKE 'Janus 团队 · %' THEN 'Janus 任务' || substr(body, length('Janus 团队') + 1)
+             WHEN body LIKE 'Janus teams · %' THEN 'Janus runs' || substr(body, length('Janus teams') + 1)
+             ELSE body END
+         WHERE key LIKE 'janus:teams:%'",
+        [],
+    )?;
+    changed += super::super::edit_configs(tx, "steward_source", |_, o| {
+        let Some(read) = o.get_mut("janus").and_then(|j| j.as_array_mut()) else { return false };
+        let mut any = false;
+        for r in read.iter_mut().filter(|r| r.as_str() == Some("teams")) {
+            *r = serde_json::json!("runs");
+            any = true;
+        }
+        any
+    })?;
+    changed += super::super::edit_configs(tx, "steward", |_, o| {
+        if o.contains_key("briefWechat") {
+            return false;
+        }
+        let Some(v) = o.remove("briefWeixin") else { return false };
+        o.insert("briefWechat".into(), v);
+        true
+    })?;
+    Ok(changed)
+}
+
+/// Version 93: the WeChat token's file is `wechat.json`, as the code names WeChat; it was
+/// `weixin.json`.
+pub(crate) fn wechat_token_file(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    // The dry run looks at a copy of the database only; there is nothing to move.
+    let Some(home) = home else { return Ok(0) };
+    let secrets = home.join("data/secrets/steward");
+    let mut plan = super::super::relocate::Relocation::default();
+    plan.mv(secrets.join("weixin.json"), secrets.join("wechat.json"));
+    plan.apply(tx, home, &[], &[], &[])
 }

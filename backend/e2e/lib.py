@@ -32,12 +32,12 @@ def free_addr():
 
 ADDR = free_addr()
 FAKE_AGENT = os.path.join(ROOT, "backend", "tests", "fixtures", "fake_acp.py")
-# The npm packages Janus runs for the built-in runtimes (backend/src/adapters.rs `ADAPTERS`).
-ADAPTER_PACKAGES = {"codex": "@agentclientprotocol/codex-acp", "claude": "@agentclientprotocol/claude-agent-acp"}
+# The npm packages Janus runs for the built-in runtimes (backend/src/runtimes.rs `RUNTIMES`).
+RUNTIME_PACKAGES = {"codex": "@agentclientprotocol/codex-acp", "claude": "@agentclientprotocol/claude-agent-acp"}
 STAND_IN_VERSION = "9.9.9"
-# Adapters whose version Janus fixes (`Fixed` in backend/src/adapters.rs): the stand-in sits in the
+# Runtimes whose version Janus fixes (`Fixed` in backend/src/runtimes.rs): the stand-in sits in the
 # directory of that very version, since Janus starts nothing else.
-FIXED_ADAPTERS = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j2")}
+FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j2")}
 # The names that may stand at the top of Janus home: `layout::TOP` in backend/src/layout.rs
 # (docs/operations/20261031-deployment.md#layout).
 HOME_TOP = {"config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
@@ -203,21 +203,21 @@ def http(addr, method, path, body=None, timeout=30, raw=False, headers=None, loc
 
 
 def stand_in_shim(python):
-    """The Node script the stand-in adapter package's `bin` points at: it hands stdio to
+    """The Node script the stand-in runtime package's `bin` points at: it hands stdio to
     fake_acp.py and exits with its status, so Janus's real Node launch path runs unchanged."""
-    return ("// Stand-in adapter for Janus's end-to-end test: the scripted agent speaks ACP on stdio.\n"
+    return ("// Stand-in runtime for Janus's end-to-end test: the scripted agent speaks ACP on stdio.\n"
             "const { spawnSync } = require('child_process');\n"
             f"const r = spawnSync({json.dumps(python)}, [{json.dumps(FAKE_AGENT)}], {{ stdio: 'inherit' }});\n"
             "process.exit(r.status === null ? 1 : r.status);\n")
 
 
 class Registry:
-    """A stand-in npm registry on 127.0.0.1: what the server's adapter checks read when it runs with
+    """A stand-in npm registry on 127.0.0.1: what the server's runtime checks read when it runs with
     `npm_config_registry` pointing here, so they never reach npm. Every package's latest version is
-    the stand-in adapters' until a scenario sets another (`latest[package]`); the packages asked
+    the stand-in runtimes' until a scenario sets another (`latest[package]`); the packages asked
     about are recorded in `asked`.
 
-    It also serves a tarball for each version it names, built the way `stand_in_adapters` builds
+    It also serves a tarball for each version it names, built the way `stand_in_runtimes` builds
     the installed directory (a Node script handing stdio to fake_acp.py), with the `dist` hashes
     npm checks. That lets the automatic update's real `npm install` run against it."""
 
@@ -436,15 +436,15 @@ def git_repo(path, files=None):
     return os.path.realpath(path)
 
 
-def stand_in_adapters(home, python):
-    """Codex, Claude Code and Pi adapters that run the scripted agent instead of the real one.
+def stand_in_runtimes(home, python):
+    """Codex, Claude Code and Pi runtimes that run the scripted agent instead of the real one.
 
     Janus starts a built-in runtime as `node <bin of the npm package>` from
-    `<home>/cache/adapters/<id>/current`; here that script hands stdio to fake_acp.py, so the release
-    build's own launch path (adapter lookup, Node, isolation, lead rules) runs unchanged."""
-    stand_ins = {id_: (package, STAND_IN_VERSION) for id_, package in ADAPTER_PACKAGES.items()}
-    for id_, (package, version) in {**stand_ins, **FIXED_ADAPTERS}.items():
-        d = os.path.join(home, "cache", "adapters", id_)
+    `<home>/cache/runtimes/<id>/current`; here that script hands stdio to fake_acp.py, so the release
+    build's own launch path (runtime lookup, Node, isolation, lead rules) runs unchanged."""
+    stand_ins = {id_: (package, STAND_IN_VERSION) for id_, package in RUNTIME_PACKAGES.items()}
+    for id_, (package, version) in {**stand_ins, **FIXED_RUNTIMES}.items():
+        d = os.path.join(home, "cache", "runtimes", id_)
         pkg = os.path.join(d, version, "node_modules", package)
         os.makedirs(pkg, exist_ok=True)
         with open(os.path.join(pkg, "package.json"), "w") as f:
@@ -453,7 +453,7 @@ def stand_in_adapters(home, python):
             f.write(stand_in_shim(python))
         # What Janus writes after a real install: a version without it is not listed and cannot be
         # switched to.
-        with open(os.path.join(d, version, ".janus-adapter.json"), "w") as f:
+        with open(os.path.join(d, version, ".janus-runtime.json"), "w") as f:
             json.dump({"id": id_, "version": version, "ref": version, "package": package, "installedAt": 1}, f)
         link = os.path.join(d, "current")
         if not os.path.islink(link):
@@ -464,13 +464,13 @@ def real_node():
     """The node binary itself: Janus checks its version, and a shell wrapper on PATH is not one."""
     node = os.environ.get("JANUS_NODE") or shutil.which("node")
     if not node:
-        raise Failure("PATH 里没有 node（ACP 适配器需要 Node 22.19 以上）")
+        raise Failure("PATH 里没有 node（ACP 运行组件需要 Node 22.19 以上）")
     return subprocess.run([node, "-p", "process.execPath"], capture_output=True, text=True, check=True).stdout.strip()
 
 
 def subtask(id_, member, **extra):
     """An orchestration entry with one acceptance criterion (like flow_tests' `subtask`)."""
-    t = {"id": id_, "title": id_, "instructions": f"{id_} 的说明", "member": member, "accept": [f"{id_} 的结果写清楚"]}
+    t = {"id": id_, "title": id_, "description": f"{id_} 的说明", "member": member, "accept": [f"{id_} 的结果写清楚"]}
     t.update(extra)
     return t
 
@@ -512,11 +512,11 @@ class Ctx:
 
     def wait_open(self, run_id, what="会话打开后等用户先说"):
         """Until run `run_id`'s session is open and waits for the person to speak first."""
-        wait(lambda: self.run(run_id).has("member.status", data__phase="waiting_for_input"), what, 60)
+        wait(lambda: self.run(run_id).has("member.status", data__status="waiting_for_input"), what, 60)
 
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude"):
-        """A team with a lead on a stand-in `lead` adapter (codex or claude) and collaborators
-        on the stand-in `member_kind` adapter (Claude Code unless told), all the scripted agent
+        """A team with a lead on a stand-in `lead` runtime (codex or claude) and collaborators
+        on the stand-in `member_kind` runtime (Claude Code unless told), all the scripted agent
         sharing one FAKE_DIR. Employee ids are `<name>-<member>`."""
         fake = Fake(self.path(name, "fake"), script)
         for f in fake_files:
@@ -533,11 +533,11 @@ class Ctx:
         lead_agent = agent(lead, lead)
         member_agent = agent("fake", member_kind)
         lead_employee = self.api("POST", "/api/setup/employees", {
-            "id": f"{name}-lead", "name": f"{name} 负责人", "desc": "负责人", "agent": lead_agent["id"], "lead": True})
+            "id": f"{name}-lead", "name": f"{name} 负责人", "duty": "负责人", "agent": lead_agent["id"], "lead": True})
         employees = {}
         for m in members:
             employees[m] = self.api("POST", "/api/setup/employees", {
-                "id": f"{name}-{m}", "name": f"{name} {m}", "desc": f"{m} 的职责", "agent": member_agent["id"]})["id"]
+                "id": f"{name}-{m}", "name": f"{name} {m}", "duty": f"{m} 的职责", "agent": member_agent["id"]})["id"]
         ws = self.api("POST", "/api/setup/teams", {
             "id": name, "name": name, "path": repo, "lead": lead_employee["id"], "sharedContext": shared_context,
             "members": [{"employee": lead_employee["id"]}] + [{"employee": r} for r in employees.values()]})
@@ -568,9 +568,9 @@ class RunH:
     def detail(self):
         return self.ctx.api("GET", f"/api/runs/{self.id}")
 
-    def cwd(self):
+    def workdir(self):
         """Where the run works: its own worktree on a git repository, otherwise the directory."""
-        return self.detail()["run"]["cwd"]
+        return self.detail()["run"]["workdir"]
 
     def events(self):
         return self.detail()["events"]

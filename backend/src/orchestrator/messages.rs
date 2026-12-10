@@ -145,7 +145,7 @@ impl App {
         resume: &str,
     ) -> Result<Option<String>> {
         let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-        self.emit(run, status_ev(member, MemberPhase::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
+        self.emit(run, status_ev(member, MemberStatus::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
         loop {
             match ctl.rx.recv().await {
                 None => return Err(Cancelled.into()),
@@ -159,7 +159,7 @@ impl App {
                     self.route_message(run, member, subtask, n, &m.id, Delivery::Queued);
                     ctl.queued.push(m);
                 }
-                Some(Steer::Release) => {
+                Some(Steer::HandBack) => {
                     ctl.set_hold(run, Hold::Agent);
                     // A new goal set while the person held the session goes first, on its own.
                     if let Some(g) = ctl.goal.take() {
@@ -171,7 +171,7 @@ impl App {
                     } else {
                         "交还托管：负责人继续推进目标".to_string()
                     };
-                    self.emit(run, ev(EventKind::ControlReleased, "user", text).scope(ctx).to(member));
+                    self.emit(run, ev(EventKind::SessionHandedBack, "user", text).scope(ctx).to(member));
                     // The words handing it back go in with the messages queued meanwhile, after
                     // any slash command queued ahead of them has run as a turn of its own.
                     ctl.resume = Some(resume.to_string());

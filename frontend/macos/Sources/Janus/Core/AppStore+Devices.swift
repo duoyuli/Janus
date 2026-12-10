@@ -7,7 +7,7 @@ extension AppStore {
     /// Read the switch and the paired devices; what went wrong, if anything.
     func loadDevices() async -> Problem? {
         do {
-            lanAccess = try await api.get("/api/lan-access")
+            phoneAccess = try await api.get("/api/phone-access")
             devices = try await api.get("/api/devices").array
             return nil
         } catch {
@@ -16,9 +16,9 @@ extension AppStore {
     }
 
     /// Turn phone access on or off; the listener starts or stops at once.
-    func setLanAccess(_ on: Bool) async -> Problem? {
+    func setPhoneAccess(_ on: Bool) async -> Problem? {
         do {
-            lanAccess = try await api.put("/api/lan-access", ["enabled": JSON(on)])
+            phoneAccess = try await api.put("/api/phone-access", ["enabled": JSON(on)])
             return nil
         } catch {
             return Problem.of(error)

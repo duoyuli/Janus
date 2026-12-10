@@ -143,7 +143,7 @@ enum SessionComposer: Equatable {
 
 /// One conversation view for every session.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_messages
-struct ChatCard: View {
+struct SessionCard: View {
     let run: RunModel
     let st: RunState
     let title: String
@@ -151,9 +151,9 @@ struct ChatCard: View {
     let target: SessionTarget
     /// Drawn as a card with its own header; the run page draws it bare, under its own header.
     var chrome = true
-    /// How much of the agent's work to show (`ChatDensity`). One choice for all conversations,
+    /// How much of the agent's work to show (`SessionDensity`). One choice for all conversations,
     /// remembered on this Mac.
-    @AppStorage("janus.chatDensity", store: .janus) private var density = ChatDensity.summary
+    @AppStorage("janus.sessionDensity", store: .janus) private var density = SessionDensity.summary
     /// Counts the person's messages: sending one brings the conversation to its newest item.
     @Local private var sent = 0
 
@@ -172,8 +172,8 @@ struct ChatCard: View {
                 Divider()
             }
             PlanStrip(steps: info.plan)
-            ChatScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, busy: info.busy, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
-                run.chatOpen[target, default: [:]][id] = open
+            SessionScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, busy: info.busy, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
+                run.sessionOpen[target, default: [:]][id] = open
             }
                 // Each conversation keeps its own place; another subtask's session opens at its newest.
                 .id(target)
@@ -193,8 +193,8 @@ struct ChatCard: View {
         // A new level applies to every turn: what the person opened or folded by hand gives way to
         // it, and the server lays the conversations out again at that level.
         .onChange(of: density) {
-            run.chatOpen = [:]
-            run.chatFrom = [:]
+            run.sessionOpen = [:]
+            run.sessionFrom = [:]
             run.loadServed()
         }
     }
@@ -202,7 +202,7 @@ struct ChatCard: View {
     /// The conversation in turns as the server laid it out at the display level, with what the
     /// person opened or folded by hand.
     static func rows(run: RunModel, st: RunState, info: SessionInfo, target: SessionTarget) -> [Conversation.Row] {
-        Conversation.rows(info.rows, events: st.event, open: run.chatOpen[target] ?? [:])
+        Conversation.rows(info.rows, events: st.event, open: run.sessionOpen[target] ?? [:])
     }
 }
 
@@ -375,8 +375,8 @@ struct ComposerArea: View {
         switch verb {
         case .resumeRun: Task { await run.act(.resumeRun) }
         case .interrupt: Task { await run.act(.interrupt(target)) }
-        case .takeover: Task { await run.act(.takeover(target)) }
-        case .release: Task { await run.act(.release(target)) }
+        case .takeOver: Task { await run.act(.takeOver(target)) }
+        case .handBack: Task { await run.act(.handBack(target)) }
         case .finish:
             guard confirm(L.text("用当前产出完成这个子任务？"), L.text("子任务里已有的改动会照常记录成 diff。"), ok: L.text("完成"), destructive: false) else { return }
             Task { await run.act(.finish(target)) }

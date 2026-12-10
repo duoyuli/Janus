@@ -18,7 +18,7 @@ wire_enum! {
         RunRequeued = "run.requeued",
         RunCreated = "run.created",
         RunDelivered = "run.delivered",
-        RiskAccepted = "risk.accepted",
+        RunAccepted = "run.accepted",
         RunMerged = "run.merged",
         RunMergeTarget = "run.merge_target",
         RunMergeHandedBack = "run.merge_handed_back",
@@ -40,7 +40,7 @@ wire_enum! {
         LoopPaused = "loop.paused",
         LoopResumed = "loop.resumed",
         // Team memory
-        MemorySaved = "memory.saved",
+        MemoryRemembered = "memory.remembered",
         MemoryRecalled = "memory.recalled",
         MemoryForgotten = "memory.forgotten",
         MemoryConsolidated = "memory.consolidated",
@@ -84,12 +84,12 @@ wire_enum! {
         VerificationFailed = "verification.failed",
         // Sessions
         MemberStatus = "member.status",
-        AgentMessage = "agent.message",
+        MemberMessage = "member.message",
         SessionPrompt = "session.prompt",
         ToolCall = "tool.call",
         ToolStarted = "tool.started",
-        AgentThought = "agent.thought",
-        AgentPlan = "agent.plan",
+        MemberThought = "member.thought",
+        MemberPlan = "member.plan",
         SessionControls = "session.controls",
         SessionControl = "session.control",
         SessionCommands = "session.commands",
@@ -105,8 +105,10 @@ wire_enum! {
         TurnStopped = "turn.stopped",
         /// A notice the agent put in front of the person (ACP `notice`).
         SessionNotice = "session.notice",
-        ControlTaken = "control.taken",
-        ControlReleased = "control.released",
+        /// The person took over the session (`takeOver`): the agent waits for them after each turn.
+        SessionTakenOver = "session.taken_over",
+        /// The person handed the session back (`handBack`): the agent goes on by itself.
+        SessionHandedBack = "session.handed_back",
         // Requests that wait on someone
         QuestionAsked = "question.asked",
         QuestionEscalated = "question.escalated",
@@ -144,16 +146,16 @@ wire_enum! {
         /// A subtask's final reply in a turn.
         Report = "report",
         /// What a subtask changed in its attempt.
-        GitDiff = "git_diff",
+        SubtaskChanges = "subtask_changes",
         /// What the whole run changed that is not back on its source yet.
-        RunDiff = "run_diff",
+        RunChanges = "run_changes",
     }
 }
 
 impl OutputKind {
     /// A diff, of a subtask's attempt or of the whole run, as opposed to a report.
     pub fn is_diff(self) -> bool {
-        matches!(self, OutputKind::GitDiff | OutputKind::RunDiff)
+        matches!(self, OutputKind::SubtaskChanges | OutputKind::RunChanges)
     }
 }
 
@@ -184,9 +186,9 @@ wire_enum! {
     /// What a prompt Janus records for a session is (`session.prompt`, `data.channel`): a part of
     /// the system layer, or a prompt sent into the session and why.
     pub enum PromptChannel {
-        /// System layer: how to work with Janus and the other members (the lead's collaboration text, a collaborator's
-        /// rules). Only an Agent Team session gets it.
-        System = "system",
+        /// System layer: Janus's collaboration text (`*_collaboration`), how to work with Janus and
+        /// the other members. A goal's, a Loop's and a consolidation's sessions get it; a chat does not.
+        Collaboration = "collaboration",
         /// System layer: a reopened chat's recent exchanges.
         History = "history",
         /// System layer: the digital employee's own standing instructions.
@@ -209,7 +211,7 @@ wire_enum! {
 impl PromptChannel {
     /// A part of the system layer, not a prompt sent into a turn.
     pub fn in_system_layer(self) -> bool {
-        matches!(self, PromptChannel::System | PromptChannel::History | PromptChannel::Instructions)
+        matches!(self, PromptChannel::Collaboration | PromptChannel::History | PromptChannel::Instructions)
     }
 
     /// The channel `session.prompt` data names, if it names one Janus knows.
@@ -307,7 +309,7 @@ impl EventKind {
                 | InputAnswered
                 | ApprovalGranted
                 | ApprovalDenied
-                | RiskAccepted
+                | RunAccepted
                 | RunMerged
                 | RunMergeTarget
                 | RunPaused
@@ -315,11 +317,11 @@ impl EventKind {
                 | RunCancelled
         ) {
             AuditCategory::Decisions
-        } else if matches!(family, "question" | "answer" | "control" | "session")
+        } else if matches!(family, "question" | "answer" | "session")
             || matches!(self, ApprovalRequested | InputRequested | UserMessage | MessageDelivered | MessageRetracted)
         {
             AuditCategory::Messages
-        } else if matches!(self, AgentMessage | TurnStopped) {
+        } else if matches!(self, MemberMessage | TurnStopped) {
             AuditCategory::Progress
         } else if family == "output" || self == ContextHandoff {
             AuditCategory::Outputs
@@ -335,7 +337,7 @@ impl EventKind {
     pub fn is_agent_progress(self) -> bool {
         matches!(
             self,
-            EventKind::AgentMessage
+            EventKind::MemberMessage
                 | EventKind::ToolCall
                 | EventKind::ResultSubmitted
                 | EventKind::OrchestrationAccepted
@@ -356,7 +358,7 @@ mod tests {
             ("input.answered", "decisions"),
             ("approval.granted", "decisions"),
             ("approval.denied", "decisions"),
-            ("risk.accepted", "decisions"),
+            ("run.accepted", "decisions"),
             ("run.merged", "decisions"),
             ("run.merge_target", "decisions"),
             ("run.paused", "decisions"),
@@ -370,10 +372,10 @@ mod tests {
             ("user.message", "messages"),
             ("message.delivered", "messages"),
             ("message.retracted", "messages"),
-            ("control.taken", "messages"),
+            ("session.taken_over", "messages"),
             ("session.prompt", "messages"),
             ("session.usage", "messages"),
-            ("agent.message", "progress"),
+            ("member.message", "progress"),
             ("member.status", "progress"),
             ("tool.call", "progress"),
             ("tool.completed", "progress"),

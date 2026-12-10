@@ -1,11 +1,11 @@
 //! What the steward keeps in Janus's database, besides its settings and sources (`configs`):
 //! the items its sources collected, the folder changes it proposed, its conversation and briefs,
-//! and the log of everything it did. Its wiki is files (`steward::wiki`); what goes with it is
+//! and its activity, everything it did. Its wiki is files (`steward::wiki`); what goes with it is
 //! in `wiki`.
 // @project-doc docs/domains/20261206-steward_storage.md#storage
 
 use super::Db;
-use super::steward_log::{LogData, LogEntry, LogKind, log_of};
+use super::steward_activity::{Activity, ActivityData, ActivityKind, activity_of};
 use crate::wire::wire_enum;
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
@@ -70,8 +70,8 @@ wire_enum! {
         Reply = "reply",
         /// The steward's brief of the day.
         Brief = "brief",
-        /// What a team's run the steward passed on asked or delivered, written by Janus without
-        /// the model (`steward_team_notes`).
+        /// What a team's run the steward dispatched asked or delivered, written by Janus without
+        /// the model (`steward_team_messages`).
         Team = "team",
         /// A follow-up whose due time came, told by Janus without the model.
         Due = "due",
@@ -86,8 +86,8 @@ wire_enum! {
         /// The app's conversation on this Mac (and every brief).
         #[default]
         App = "app",
-        /// The person's WeChat, through the ClawBot they connected (`steward::weixin`).
-        Weixin = "weixin",
+        /// The person's WeChat, through the ClawBot they connected (`steward::wechat`).
+        Wechat = "wechat",
     }
 }
 
@@ -105,7 +105,7 @@ pub struct Message {
 }
 
 /// Where the conversation the steward answers from begins, and how much of it is folded into a
-/// summary (`steward_context`, one row; none after all the steward's data was deleted, as if it
+/// summary (`steward_conversation`, one row; none after all the steward's data was deleted, as if it
 /// began at the start).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Conversation {
@@ -185,7 +185,7 @@ impl Db {
     pub fn person_words(&self, kind: crate::status::RunKind, limit: usize) -> Result<Vec<PersonWords>> {
         use crate::events::EventKind;
         let conn = self.0.lock().unwrap();
-        let newest = "SELECT id, goal, cwd, config, created_at FROM runs WHERE kind = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2";
+        let newest = "SELECT id, goal, workdir, snapshot, created_at FROM runs WHERE kind = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2";
         let taken: std::collections::HashSet<String> = conn
             .prepare(&format!(
                 "SELECT json_extract(data, '$.id') FROM events WHERE type = ?3 AND run_id IN (SELECT id FROM ({newest}))"
@@ -194,7 +194,7 @@ impl Db {
             .filter_map(|r| r.ok().flatten())
             .collect();
         let mut stmt = conn.prepare(&format!(
-            "SELECT r.id, r.goal, COALESCE(json_extract(r.config, '$.team.name'), r.cwd), r.created_at,
+            "SELECT r.id, r.goal, COALESCE(json_extract(r.snapshot, '$.team.name'), r.workdir), r.created_at,
                     json_extract(e.data, '$.id'), json_extract(e.data, '$.text'), e.ts
              FROM ({newest}) r
              LEFT JOIN events e ON e.run_id = r.id AND e.type = ?3 AND e.actor = 'user'
@@ -344,14 +344,14 @@ impl Db {
         Ok(Look { items, until, more: more as usize })
     }
 
-    /// The latest log row of `kind`.
-    pub fn latest_log(&self, kind: LogKind) -> Result<Option<LogEntry>> {
+    /// The latest activity row of `kind`.
+    pub fn latest_activity(&self, kind: ActivityKind) -> Result<Option<Activity>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT id, kind, data, at, undone_at FROM steward_log WHERE kind = ?1 ORDER BY at DESC, id DESC LIMIT 1",
+                "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind = ?1 ORDER BY at DESC, id DESC LIMIT 1",
                 params![kind.as_str()],
-                log_of,
+                activity_of,
             )
             .optional()?)
     }
@@ -400,14 +400,14 @@ impl Db {
         )?;
         for said in std::iter::once(said).chain(with.iter().map(String::as_str)) {
             tx.execute(
-                "UPDATE steward_weixin_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
+                "UPDATE steward_wechat_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
                  WHERE message = ?2 AND kind = ?3",
                 params![
                     m.id,
                     said,
                     super::OutboxKind::Answer.as_str(),
-                    super::WeixinDelivery::Pending.as_str(),
-                    super::WeixinDelivery::Sending.as_str()
+                    super::WechatDelivery::Pending.as_str(),
+                    super::WechatDelivery::Sending.as_str()
                 ],
             )?;
         }
@@ -455,7 +455,7 @@ impl Db {
         let conn = self.0.lock().unwrap();
         let row = conn
             .query_row(
-                "SELECT since, summary, upto_at, upto_id, summarized_at FROM steward_context WHERE id = 1",
+                "SELECT since, summary, upto_at, upto_id, summarized_at FROM steward_conversation WHERE id = 1",
                 [],
                 |r| {
                     let summary = match (r.get::<_, Option<String>>(1)?, r.get(2)?, r.get(3)?, r.get(4)?) {
@@ -475,7 +475,7 @@ impl Db {
     #[cfg(test)]
     pub fn begin_conversation_at(&self, since: i64) {
         let conn = self.0.lock().unwrap();
-        conn.execute("UPDATE steward_context SET since = ?1 WHERE id = 1", params![since]).unwrap();
+        conn.execute("UPDATE steward_conversation SET since = ?1 WHERE id = 1", params![since]).unwrap();
     }
 
     /// The messages of conversation `c` not in its summary, briefs among them, oldest first.
@@ -499,13 +499,13 @@ impl Db {
         let conn = self.0.lock().unwrap();
         let Some(through) = through else {
             let n = conn.execute(
-                "UPDATE steward_context SET summary = ?1, summarized_at = ?2 WHERE id = 1 AND summary IS NOT NULL",
+                "UPDATE steward_conversation SET summary = ?1, summarized_at = ?2 WHERE id = 1 AND summary IS NOT NULL",
                 params![text, at],
             )?;
             return Ok(n > 0);
         };
         let n = conn.execute(
-            "INSERT INTO steward_context (id, since, summary, upto_at, upto_id, summarized_at)
+            "INSERT INTO steward_conversation (id, since, summary, upto_at, upto_id, summarized_at)
              SELECT 1, 0, ?1, m.at, m.id, ?2 FROM steward_messages m WHERE m.id = ?3
              ON CONFLICT (id) DO UPDATE SET summary = excluded.summary, summarized_at = excluded.summarized_at,
                  upto_at = CASE WHEN upto_at IS NULL OR (excluded.upto_at, excluded.upto_id) > (upto_at, upto_id)
@@ -539,18 +539,21 @@ impl Db {
             .optional()?)
     }
 
-    /// Delete the briefs written from `at` on, with their log rows and what was to take them to
+    /// Delete the briefs written from `at` on, with their activity rows and what was to take them to
     /// WeChat: a day has one brief, and the one written again takes the place of the earlier.
     pub fn drop_briefs_since(&self, at: i64) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "DELETE FROM steward_weixin_outbox WHERE message IN
+            "DELETE FROM steward_wechat_outbox WHERE message IN
                  (SELECT id FROM steward_messages WHERE kind = 'brief' AND at >= ?1)",
             params![at],
         )?;
         tx.execute("DELETE FROM steward_messages WHERE kind = 'brief' AND at >= ?1", params![at])?;
-        tx.execute("DELETE FROM steward_log WHERE kind = ?1 AND at >= ?2", params![LogKind::Brief.as_str(), at])?;
+        tx.execute(
+            "DELETE FROM steward_activity WHERE kind = ?1 AND at >= ?2",
+            params![ActivityKind::Brief.as_str(), at],
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -562,7 +565,7 @@ impl Db {
             .lock()
             .unwrap()
             .execute("DELETE FROM steward_messages WHERE id = ?1 AND kind = 'brief'", params![id])?;
-        self.0.lock().unwrap().execute("DELETE FROM steward_weixin_outbox WHERE message = ?1", params![id])?;
+        self.0.lock().unwrap().execute("DELETE FROM steward_wechat_outbox WHERE message = ?1", params![id])?;
         Ok(n > 0)
     }
 
@@ -577,20 +580,20 @@ impl Db {
         let tx = conn.transaction()?;
         // The conversation begins anew: nothing before, its summary included, is given again.
         tx.execute(
-            "INSERT INTO steward_context (id, since) VALUES (1, ?1)
+            "INSERT INTO steward_conversation (id, since) VALUES (1, ?1)
              ON CONFLICT (id) DO UPDATE SET since = excluded.since, summary = NULL, upto_at = NULL,
                  upto_id = NULL, summarized_at = NULL",
             params![crate::util::now_ms()],
         )?;
         tx.execute("DELETE FROM steward_messages WHERE kind IN ('user', 'reply', 'team', 'due')", [])?;
-        tx.execute("DELETE FROM steward_weixin_outbox WHERE kind = ?1", params![super::OutboxKind::Answer.as_str()])?;
+        tx.execute("DELETE FROM steward_wechat_outbox WHERE kind = ?1", params![super::OutboxKind::Answer.as_str()])?;
         tx.execute(
-            "UPDATE steward_weixin_outbox SET outcome = ?1 WHERE kind IN (?2, ?3) AND outcome = ?4",
+            "UPDATE steward_wechat_outbox SET outcome = ?1 WHERE kind IN (?2, ?3) AND outcome = ?4",
             params![
-                super::WeixinDelivery::Expired.as_str(),
+                super::WechatDelivery::Expired.as_str(),
                 super::OutboxKind::Team.as_str(),
                 super::OutboxKind::Due.as_str(),
-                super::WeixinDelivery::Pending.as_str()
+                super::WechatDelivery::Pending.as_str()
             ],
         )?;
         tx.commit()?;
@@ -612,19 +615,23 @@ impl Db {
         })
     }
 
-    pub fn add_log(&self, e: &LogEntry) -> Result<()> {
-        add_log_in(&self.0.lock().unwrap(), e)
+    pub fn add_activity(&self, e: &Activity) -> Result<()> {
+        add_activity_in(&self.0.lock().unwrap(), e)
     }
 
-    pub fn log_entry(&self, id: &str) -> Result<Option<LogEntry>> {
+    pub fn activity_entry(&self, id: &str) -> Result<Option<Activity>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
-            .query_row("SELECT id, kind, data, at, undone_at FROM steward_log WHERE id = ?1", params![id], log_of)
+            .query_row(
+                "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE id = ?1",
+                params![id],
+                activity_of,
+            )
             .optional()?)
     }
 
-    pub fn set_log_undone(&self, id: &str, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE steward_log SET undone_at = ?2 WHERE id = ?1", params![id, at])?;
+    pub fn set_activity_undone(&self, id: &str, at: i64) -> Result<()> {
+        self.0.lock().unwrap().execute("UPDATE steward_activity SET undone_at = ?2 WHERE id = ?1", params![id, at])?;
         Ok(())
     }
 
@@ -633,31 +640,33 @@ impl Db {
     pub fn set_wiki_commit_undone(&self, sha: &str, at: i64) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        let rows: Vec<LogEntry> = tx
-            .prepare("SELECT id, kind, data, at, undone_at FROM steward_log WHERE kind = ?1 AND undone_at IS NULL")?
-            .query_map(params![LogKind::Wiki.as_str()], log_of)?
+        let rows: Vec<Activity> = tx
+            .prepare(
+                "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind = ?1 AND undone_at IS NULL",
+            )?
+            .query_map(params![ActivityKind::Wiki.as_str()], activity_of)?
             .collect::<rusqlite::Result<_>>()?;
-        for e in rows.iter().filter(|e| matches!(&e.data, LogData::Wiki(w) if w.commit == sha)) {
-            tx.execute("UPDATE steward_log SET undone_at = ?2 WHERE id = ?1", params![e.id, at])?;
+        for e in rows.iter().filter(|e| matches!(&e.data, ActivityData::Wiki(w) if w.commit == sha)) {
+            tx.execute("UPDATE steward_activity SET undone_at = ?2 WHERE id = ?1", params![e.id, at])?;
         }
         tx.commit()?;
         Ok(())
     }
 
-    /// The newest log entries, newest first, without the looks over what came in: those come
+    /// The newest activity rows, newest first, without the looks over what came in: those come
     /// every interval, and would push out what the steward and the person did.
-    pub fn log(&self, limit: usize) -> Result<Vec<LogEntry>> {
+    pub fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
         self.rows(&format!(
-            "SELECT id, kind, data, at, undone_at FROM steward_log WHERE kind != 'organized' ORDER BY at DESC, id DESC LIMIT {limit}"
-        ), [], log_of)
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind != 'organized' ORDER BY at DESC, id DESC LIMIT {limit}"
+        ), [], activity_of)
     }
 
-    /// The log entries from `from` until before `to`, oldest first.
-    pub fn log_between(&self, from: i64, to: i64) -> Result<Vec<LogEntry>> {
+    /// The activity rows from `from` until before `to`, oldest first.
+    pub fn activity_between(&self, from: i64, to: i64) -> Result<Vec<Activity>> {
         self.rows(
-            "SELECT id, kind, data, at, undone_at FROM steward_log WHERE at >= ?1 AND at < ?2 ORDER BY at, id",
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE at >= ?1 AND at < ?2 ORDER BY at, id",
             params![from, to],
-            log_of,
+            activity_of,
         )
     }
 
@@ -671,11 +680,11 @@ impl Db {
         )?;
         tx.execute_batch(
             "DELETE FROM steward_items;
-             DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_log;
+             DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_activity;
              DELETE FROM steward_notification_cursors;
-             DELETE FROM steward_weixin; DELETE FROM steward_weixin_seen; DELETE FROM steward_weixin_outbox;
-             DELETE FROM steward_delegations; DELETE FROM steward_team_notes; DELETE FROM steward_skips;
-             DELETE FROM steward_tidy_plans; DELETE FROM steward_context;",
+             DELETE FROM steward_wechat; DELETE FROM steward_wechat_seen; DELETE FROM steward_wechat_outbox;
+             DELETE FROM steward_dispatches; DELETE FROM steward_team_messages; DELETE FROM steward_skips;
+             DELETE FROM steward_tidy_plans; DELETE FROM steward_conversation;",
         )?;
         tx.commit()?;
         Ok(())
@@ -750,9 +759,9 @@ pub(super) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result
     Ok(())
 }
 
-pub(super) fn add_log_in(conn: &rusqlite::Connection, e: &LogEntry) -> Result<()> {
+pub(super) fn add_activity_in(conn: &rusqlite::Connection, e: &Activity) -> Result<()> {
     conn.execute(
-        "INSERT INTO steward_log (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO steward_activity (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![e.id, e.kind().as_str(), e.stored()?, e.at, e.undone_at],
     )?;
     Ok(())

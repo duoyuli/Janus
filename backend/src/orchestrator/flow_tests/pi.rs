@@ -1,7 +1,7 @@
 //! Pi takes a session's opening when its process starts (docs/interfaces/20261031-acp_integration.md#pi_launch):
 //! `pi-acp` declares no HTTP MCP and ignores `session/new`'s servers and `_meta`, so Janus hands the
 //! board, the library's skills and the system layer to its launcher instead. The scripted agent
-//! behind the stand-in Pi adapter acts as `pi-acp` does (`as_pi` in tests/fixtures/fake_acp.py).
+//! behind the stand-in Pi runtime acts as `pi-acp` does (`as_pi` in tests/fixtures/fake_acp.py).
 
 use super::*;
 
@@ -18,7 +18,7 @@ fn on_pi(h: &Harness, employee: &str) {
     h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
-/// Nothing the person sees carries the adapter's startup banner.
+/// Nothing the person sees carries the runtime's startup banner.
 fn no_banner(evs: &[Event]) -> bool {
     !evs.iter().any(|e| {
         e.text.contains("pi v0.0.0-fake") || e.data.as_ref().is_some_and(|d| d.to_string().contains("pi v0.0.0-fake"))
@@ -27,7 +27,7 @@ fn no_banner(evs: &[Event]) -> bool {
 
 /// A collaborator on Pi reads a library skill from the bundle its launcher was given, hands its
 /// result in through the board server it was handed the same way, and has Janus's rules in its
-/// system layer; the adapter's startup banner never shows as its words.
+/// system layer; the runtime's startup banner never shows as its words.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pi_collaborator_gets_its_opening_at_launch_and_hands_in_through_the_board() {
     let h = harness("pi", &[("lead", false), ("m1", true)], json!({ "T1": ["skill:notes"] }));
@@ -69,7 +69,7 @@ async fn a_chat_on_pi_answers_without_the_startup_banner() {
     wait_until(&h.app, &id, "the reply", |e| super::chats::replied(e, "你好")).await;
     let evs = events(&h.app, &id);
     assert!(no_banner(&evs), "the startup banner is not the agent's words");
-    let reply = evs.iter().find(|e| e.kind.as_str() == "agent.message").unwrap();
+    let reply = evs.iter().find(|e| e.kind.as_str() == "member.message").unwrap();
     assert!(reply.text.starts_with("回复："), "{}", reply.text);
     assert!(h.calls().contains("pi launch"), "the chat's session took its opening at launch");
     let _ = std::fs::remove_dir_all(&h.dir);

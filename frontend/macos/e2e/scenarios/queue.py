@@ -27,7 +27,7 @@ def queue(ctx, c):
         listed = {r["id"]: r for r in ctx.api("GET", f"/api/runs?team={t.ws['id']}")["runs"]}
         c(listed[third.id].get("queuePosition") == 2, "列表里的行也带排位")
         ctx.ui(c, third.id, lambda r, s: r["status"] == "queued" and r["queuePosition"] == 2 and r["goal"] == "排在第二位的目标",
-               "排队的任务显示目标和排位 2", pages=("board",))
+               "排队的任务显示目标和排位 2", pages=("workbench",))
         if ctx.app:
             ctx.app.until(lambda s: rows(s).get(third.id, {}).get("label") in ("排队中 · 第 2 位", "Queued · #2"), "团队的任务记录写出排位",
                           "reload", f"open home:{t.ws['id']}")

@@ -9,7 +9,8 @@ struct InboxEntry: Identifiable, Equatable {
     let run: String
     /// What its run is called in the lists.
     let runTitle: String
-    let team: String
+    /// The name of its run's team now.
+    let teamName: String
     let title: String
     let text: String
     let sub: String
@@ -35,7 +36,7 @@ struct InboxEntry: Identifiable, Equatable {
         key = j["key"].str
         run = j["run"].str
         runTitle = j["runTitle"].str
-        team = j["teamName"].str
+        teamName = j["teamName"].str
         title = j["title"].str
         text = j["text"].str
         sub = j["sub"].str
@@ -58,7 +59,7 @@ struct InboxEntry: Identifiable, Equatable {
         case "failed": return "xmark.octagon.fill"
         case "consolidated": return "brain.head.profile"
         case "consolidation_failed": return "exclamationmark.triangle.fill"
-        default: return WaitingRow.openSymbols[kind] ?? "exclamationmark.circle.fill"
+        default: return WaitingRow.pendingSymbols[kind] ?? "exclamationmark.circle.fill"
         }
     }
 }
@@ -69,10 +70,10 @@ struct InboxEntry: Identifiable, Equatable {
 @Observable @MainActor
 final class InboxModel {
     /// What waits now, newest first.
-    private(set) var open: [InboxEntry] = []
+    private(set) var pending: [InboxEntry] = []
     /// What the person put off, the soonest back first.
     private(set) var later: [InboxEntry] = []
-    /// What waits in each team, by its id, as the server folds `open` (`byTeam`).
+    /// What waits in each team, by its id, as the server folds `pending` (`byTeam`).
     private(set) var byTeam: [String: JSON] = [:]
     /// How many of `open` wait in each team, by its id (`teamCounts`).
     private(set) var teamCounts: [String: Int] = [:]
@@ -95,9 +96,9 @@ final class InboxModel {
         refreshGeneration += 1
         let generation = refreshGeneration
         guard let j = try? await store.api.get("/api/inbox"), generation == refreshGeneration else { return }
-        let open = j["open"].array.map(InboxEntry.init), later = j["later"].array.map(InboxEntry.init)
+        let pending = j["pending"].array.map(InboxEntry.init), later = j["later"].array.map(InboxEntry.init)
         // Unchanged entries leave the views that show them alone.
-        if open != self.open { self.open = open }
+        if pending != self.pending { self.pending = pending }
         if later != self.later { self.later = later }
         let byTeam = j["byTeam"].object
         if byTeam != self.byTeam { self.byTeam = byTeam }
@@ -170,8 +171,8 @@ struct WaitingRow: Identifiable, Equatable {
     let tone: Tone
     var entries: [InboxEntry]
 
-    /// Open items, by kind (`OpenFact.kind`): their glyph.
-    static let openSymbols: [String: String] = [
+    /// What waits, by kind (`PendingFact.kind`): its glyph.
+    static let pendingSymbols: [String: String] = [
         "approval": "hand.raised.fill", "input": "square.and.pencil",
         "question": "questionmark.bubble.fill", "session": "text.bubble.fill",
         "lead_stall": "hourglass", "loop_touched": "doc.badge.ellipsis", "loop_failed": "exclamationmark.triangle",
@@ -200,7 +201,7 @@ extension AppStore {
             return WaitingRow(id: run, run: attention.first { $0["id"].str == run } ?? .null,
                               loop: w["loop"].string.flatMap { id in loops.first { $0["id"].str == id } },
                               title: w["title"].str, label: w["label"].str, tone: w.tone(.amber),
-                              entries: w["entries"].strings.compactMap { k in inbox.open.first { $0.key == k } })
+                              entries: w["entries"].strings.compactMap { k in inbox.pending.first { $0.key == k } })
         }
     }
 }

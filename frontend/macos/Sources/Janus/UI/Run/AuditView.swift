@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Every state on the board is derived from these events. Selecting one shows its JSON; "回放"
-/// replays the board to that moment.
+/// Every state on the workbench is derived from these events. Selecting one shows its JSON; "回放"
+/// replays the workbench to that moment.
 struct AuditView: View {
     let run: RunModel
     /// Events listed at a time: a run of ten thousand events listed whole took the page seconds to
@@ -90,7 +90,7 @@ struct AuditView: View {
                                 Text((e.subtask ?? "—") + (e.attempt.map { " #\($0)" } ?? "")).font(.system(.caption, design: .monospaced)).frame(width: 90, alignment: .leading).lineLimit(1)
                                 Text(e.text).font(.callout).lineLimit(1)
                                 Spacer()
-                                Button(L.text("回放到这里")) { run.replay = e.seq; run.page = .board }.controlSize(.small).help(L.text("把工作台回放到第 \(e.seq) 条事件时的状态"))
+                                Button(L.text("回放到这里")) { run.replay = e.seq; run.page = .workbench }.controlSize(.small).help(L.text("把工作台回放到第 \(e.seq) 条事件时的状态"))
                             }
                             // A result event opened here shows each criterion with its evidence
                             // method and evidence, so the log does not have to be read as raw JSON.

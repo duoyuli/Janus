@@ -77,7 +77,7 @@ fn use_switch(c: &Connector, l: Lang) -> Option<Value> {
             "line": if collect {
                 tr!(l, "也收：收集的 Agent 定时照「想收什么」用勾上的工具去查、去收", "Collected too: the collecting agent looks with the tools you ticked, by what you want, on a schedule")
             } else {
-                tr!(l, "只查不收：回答你时用勾上的工具查", "Only looked into: the tools you ticked are used when answering you")
+                tr!(l, "只查不收：回答你时用勾上的工具查", "Look up only: the tools you ticked are used when answering you")
             },
         })
     })
@@ -174,7 +174,7 @@ fn steps(of: &[Step], l: Lang) -> Value {
 
 /// A thing a collection skipped that the person wants collected from then on, by its key.
 #[derive(Deserialize)]
-pub struct AllowAsk {
+pub struct CollectKindAsk {
     pub key: String,
 }
 
@@ -273,8 +273,8 @@ impl App {
                 "lookup",
                 tr!(l, "只查", "Look up"),
                 match looked_today {
-                    0 => tr!(l, "只查不收 · 今天还没查过", "Looked up only · not today yet"),
-                    n => tr!(l, "只查不收 · 今天查过 {n} 次", "Looked up only · {n} times today"),
+                    0 => tr!(l, "只查不收 · 今天还没查过", "Look up only · not today yet"),
+                    n => tr!(l, "只查不收 · 今天查过 {n} 次", "Look up only · {n} times today"),
                 },
             ),
             _ if busy && count == 0 => (
@@ -323,7 +323,7 @@ impl App {
                     "title": k.title,
                     "reason": k.reason,
                     "when": clock.date_time(k.at, l),
-                    "allow": tr!(l, "以后收这类", "Collect these"),
+                    "collectKind": tr!(l, "以后收这类", "Collect These"),
                 })
             })
             .collect();
@@ -525,7 +525,7 @@ impl App {
 
     /// Collect the kind of what source `id` skipped as `ask.key` from then on: a sentence added to
     /// what the person wants of it, and the skipped thing no longer listed.
-    pub fn allow_skipped(&self, id: &str, ask: AllowAsk) -> Result<Value> {
+    pub fn collect_kind(&self, id: &str, ask: CollectKindAsk) -> Result<Value> {
         let _acting = self.steward.acting.lock().unwrap();
         let l = self.language();
         let mut s = self.db.get::<Source>(id)?.context("没有这个信息源")?;

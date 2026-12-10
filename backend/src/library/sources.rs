@@ -6,7 +6,7 @@
 // @project-doc docs/domains/20261116-resource_library.md#sources
 
 use super::offers::{self, Offer};
-use super::{Item, ItemKind, Origin, imported_offer, skill, store};
+use super::{Origin, Resource, ResourceKind, imported_offer, skill, store};
 use crate::db::ConfigKind;
 use crate::orchestrator::App;
 use crate::util::now_ms;
@@ -292,7 +292,7 @@ impl App {
     }
 
     /// Import offers of a source, by path. Taken names get a suffix.
-    pub async fn import_from_source(&self, id: &str, paths: &[String]) -> Result<Vec<Item>> {
+    pub async fn import_from_source(&self, id: &str, paths: &[String]) -> Result<Vec<Resource>> {
         let _guard = self.library.lock.lock().await;
         let s = self.source(id)?;
         let repo = self.source_dir(id)?.join("repo");
@@ -301,7 +301,7 @@ impl App {
             let offer = s.offers.iter().find(|o| &o.path == path).ok_or_else(|| anyhow!("来源中没有 {path}"))?;
             let origin = Origin::Git { source: id.to_string(), path: path.clone() };
             // An offer listed before Git sources stopped carrying MCP servers is not imported.
-            if offer.kind != ItemKind::Skill {
+            if offer.kind != ResourceKind::Skill {
                 bail!("{path} 不是 Skill；MCP 服务器请在资源库里填写或粘贴配置添加");
             }
             let item = self.import_skill_at(&repo.join(path), origin)?;

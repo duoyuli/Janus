@@ -668,7 +668,7 @@ impl App {
     pub async fn connect_preview(self: &Arc<Self>, flow: &str, choice: ConnectChoice) -> Result<Value> {
         let Chosen { connector: c, secrets, .. } = self.chosen(flow, &choice)?;
         if c.uses != Use::Collect {
-            bail!("只在回答时查的连接器不收东西，没有预览");
+            bail!("只查不收的连接不收东西，没有预览");
         }
         if c.preset.on_this_mac() {
             let items = apple::gather(self, "", c.preset, now_ms() - super::FIRST_MS).await?;

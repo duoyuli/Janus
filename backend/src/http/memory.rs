@@ -1,5 +1,5 @@
-//! A team memory: its notes and their consolidation, for the app. Agents reach the
-//! notes through the `janus` MCP tools, never here.
+//! A team memory: its memories and their consolidation, for the app. Agents reach the
+//! memories through the `janus` MCP tools, never here.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
 
 use super::Wording;
@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// A team's notes, with the consolidation running now, the last one and the runs since.
+/// A team's memories, with the consolidation running now, the last one and the runs since.
 pub(super) async fn list(
     State(app): State<Arc<App>>,
     UrlPath(team): UrlPath<String>,
@@ -19,24 +19,24 @@ pub(super) async fn list(
     reply(app.memories(&team, lang)?)
 }
 
-/// Consolidate a team's notes now; the consolidation's run comes back.
+/// Consolidate a team's memories now; the consolidation's run comes back.
 pub(super) async fn consolidate(State(app): State<Arc<App>>, UrlPath(team): UrlPath<String>) -> ApiResult {
     reply(json!({ "run": app.consolidate(&team).await? }))
 }
 
-/// The person rewrites a note: any of `kind`, `title`, `hook` and `body`.
+/// The person rewrites a memory: any of `kind`, `title`, `hook` and `body`.
 pub(super) async fn update(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Body(body): Body<Value>,
 ) -> ApiResult {
     match app.edit_memory(&id, &body)? {
-        Some(note) => reply(note),
-        None => Err(ApiError::not_found(format!("笔记 {id} 不存在"))),
+        Some(memory) => reply(memory),
+        None => Err(ApiError::not_found(format!("记忆 {id} 不存在"))),
     }
 }
 
-/// A note's versions, newest first: as it is now (none when a consolidation took it out) and each
+/// A memory's versions, newest first: as it is now (none when a consolidation took it out) and each
 /// earlier one with what ended it.
 pub(super) async fn history(
     State(app): State<Arc<App>>,
@@ -45,29 +45,29 @@ pub(super) async fn history(
 ) -> ApiResult {
     match app.memory_history(&id, lang)? {
         Some(versions) => reply(versions),
-        None => Err(ApiError::not_found(format!("笔记 {id} 不存在"))),
+        None => Err(ApiError::not_found(format!("记忆 {id} 不存在"))),
     }
 }
 
 #[derive(Deserialize)]
 pub(super) struct RestoreBody {
-    /// The version to put back; none brings back a note a consolidation took out.
+    /// The version to put back; none brings back a memory a consolidation took out.
     seq: Option<i64>,
 }
 
-/// Put a version of a note back, or bring back a note a consolidation took out.
+/// Put a version of a memory back, or bring back a memory a consolidation took out.
 pub(super) async fn restore(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Body(body): Body<RestoreBody>,
 ) -> ApiResult {
     match app.restore_memory(&id, body.seq)? {
-        Some(note) => reply(note),
-        None => Err(ApiError::not_found(format!("笔记 {id} 没有这个版本"))),
+        Some(memory) => reply(memory),
+        None => Err(ApiError::not_found(format!("记忆 {id} 没有这个版本"))),
     }
 }
 
-/// What a consolidation changed, note by note, and whether it can be undone.
+/// What a consolidation changed, memory by memory, and whether it can be undone.
 pub(super) async fn changes(
     State(app): State<Arc<App>>,
     UrlPath(run): UrlPath<String>,
@@ -76,14 +76,14 @@ pub(super) async fn changes(
     reply(app.consolidation_changes(&run, lang)?)
 }
 
-/// Undo a consolidation: the notes it changed that nobody changed since go back.
+/// Undo a consolidation: the memories it changed that nobody changed since go back.
 pub(super) async fn undo(State(app): State<Arc<App>>, UrlPath(run): UrlPath<String>) -> ApiResult {
     reply(app.undo_consolidation(&run)?)
 }
 
 pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     if !app.delete_memory(&id)? {
-        return Err(ApiError::not_found(format!("笔记 {id} 不存在")));
+        return Err(ApiError::not_found(format!("记忆 {id} 不存在")));
     }
     ok()
 }

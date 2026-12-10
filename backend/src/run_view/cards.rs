@@ -3,7 +3,7 @@
 //! read here into the fields a client draws (`Field`), so no client interprets a schema itself.
 // @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 
-use super::board::{InputMode, OpenKind, QuickAction};
+use super::board::{InputMode, PendingKind, QuickAction};
 use super::lines::in_workdir;
 use super::words::{Approval, PermissionKind, Words};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
@@ -184,11 +184,11 @@ pub struct Custom {
 }
 
 /// The cards of every request waiting on the person, in the order they wait.
-pub(super) fn cards(st: &RunState, open: &[super::board::OpenFact], w: &Words) -> Vec<RequestCard> {
+pub(super) fn cards(st: &RunState, open: &[super::board::PendingFact], w: &Words) -> Vec<RequestCard> {
     st.inbox.iter().map(|r| card(st, r, open, w)).collect()
 }
 
-fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) -> RequestCard {
+fn card(st: &RunState, r: &Request, open: &[super::board::PendingFact], w: &Words) -> RequestCard {
     let l = w.lang;
     let d = &r.d;
     let subtask = r.subtask.as_deref().and_then(|t| st.subtask(t));
@@ -302,7 +302,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             c.title = tr!(l, "「{name}」等你拍板：{op}", "{name} needs your call: {op}");
             c.text = ask.description.clone();
             if truthy(&d["command"]) && d["command"] != d["title"] {
-                c.command = format!("$ {}", show_hidden(&in_workdir(&text(&d["command"]), &st.run.cwd)));
+                c.command = format!("$ {}", show_hidden(&in_workdir(&text(&d["command"]), &st.run.workdir)));
             }
             if ask.hidden {
                 c.warning = l
@@ -323,7 +323,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             ));
             c.actions = open
                 .iter()
-                .find(|o| o.you && o.seq == Some(r.seq) && o.kind == OpenKind::Approval)
+                .find(|o| o.you && o.seq == Some(r.seq) && o.kind == PendingKind::Approval)
                 .map(|o| o.actions.clone())
                 .unwrap_or_default();
             c.impact = l
@@ -353,7 +353,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
                 c.url = text(&d["url"]);
             } else {
                 c.kind = CardKind::Form;
-                c.pill.text = l.pick("需要填写", "Form Required").into();
+                c.pill.text = l.pick("等你输入", "Waiting for your input").into();
                 c.title = tr!(l, "「{name}」需要你填一张表", "{name} needs you to fill in a form");
                 c.fields = fields(&d["schema"], w);
                 c.footnote = l.pick("内容原样交回 Agent。", "Your answer goes back to the Agent as written.").into();

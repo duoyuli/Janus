@@ -49,7 +49,7 @@ impl App {
                 attempt: n,
                 actor: member,
                 name: &format!("{id}-a{n}.diff"),
-                kind: OutputKind::GitDiff,
+                kind: OutputKind::SubtaskChanges,
                 bytes: diff.as_bytes(),
                 desc: &desc,
             },
@@ -61,7 +61,7 @@ impl App {
     /// start or its last merge-back, without the branch's own commits the worktree took in): the
     /// lead's own edits, every subtask's, and commits made in the run, which is what the next delivery
     /// brings back. A subtask's diff only covers that subtask, so a lead that did the work itself left none.
-    /// Saved as a `run_diff` output after each of the lead's turns when it differs from the last
+    /// Saved as a `run_changes` output after each of the lead's turns when it differs from the last
     /// one; once everything is back, the delivery lists none.
     // @project-doc docs/domains/20261031-goal_mode.md#traces
     pub(super) fn record_run_changes(&self, run: &Run) -> Result<()> {
@@ -70,23 +70,23 @@ impl App {
         }
         // What the delivery brings: since the last merge-back, without the branch's own commits.
         let from = self.run_changes_from(run);
-        let diff = working_diff(&run.cwd, &from, &[]);
+        let diff = working_diff(&run.workdir, &from, &[]);
         let hash = crate::util::hex(&Sha256::digest(diff.as_bytes()));
         let name = format!("run-{}.diff", &hash[..12]);
         // After a restart nothing is remembered: the same diff saved before is already there.
-        let saved = match &run.st.lock().unwrap().run_diff {
+        let saved = match &run.st.lock().unwrap().run_changes {
             Some((last, _)) => *last == hash,
             None => self.dirs(run).changes().join(&name).exists(),
         };
         if diff.trim().is_empty() {
-            run.st.lock().unwrap().run_diff = None;
+            run.st.lock().unwrap().run_changes = None;
             return Ok(());
         }
         if saved {
             return Ok(());
         }
-        let stat = crate::git::output(&run.cwd, &["diff-index", "--shortstat", &from]);
-        let new_files = crate::git::output(&run.cwd, &["ls-files", "--others", "--exclude-standard"])
+        let stat = crate::git::output(&run.workdir, &["diff-index", "--shortstat", &from]);
+        let new_files = crate::git::output(&run.workdir, &["ls-files", "--others", "--exclude-standard"])
             .lines()
             .filter(|l| !l.is_empty())
             .count();
@@ -105,12 +105,12 @@ impl App {
                 attempt: 0,
                 actor: "janus",
                 name: &name,
-                kind: OutputKind::RunDiff,
+                kind: OutputKind::RunChanges,
                 bytes: diff.as_bytes(),
                 desc: &desc,
             },
         )?;
-        run.st.lock().unwrap().run_diff = Some((hash, output));
+        run.st.lock().unwrap().run_changes = Some((hash, output));
         Ok(())
     }
 
@@ -125,7 +125,7 @@ impl App {
         let sha = crate::util::hex(&Sha256::digest(bytes));
         self.db.insert_output(&OutputRow {
             run_id: &run.id,
-            // The table's column has no empty value of its own: the whole run's has kind `run_diff`.
+            // The table's column has no empty value of its own: the whole run's has kind `run_changes`.
             subtask: subtask.unwrap_or_default(),
             attempt: n,
             name,

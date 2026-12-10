@@ -20,14 +20,14 @@ enum MergeState: String {
     /// Nobody in the run can deal with it (the worktree or the repository gone).
     case blocked
     /// Not a Git repository: the run changed the person's folder directly.
-    case inPlace
+    case inPlace = "in_place"
 }
 
 /// The latest delivery as the review reads it.
 struct Delivery {
-    let result: RunResult
-    var d: JSON { result.d }
-    var n: Int { result.n }
+    let served: ServedDelivery
+    var d: JSON { served.d }
+    var n: Int { served.n }
     /// The lead's conclusion; empty when it left none (it is then the start of the report).
     var headline: String { d["headline"].str }
     var summary: String { d["summary"].str }
@@ -42,7 +42,7 @@ struct Delivery {
     var risks: [(subtask: String?, text: String)] { d["risks"].array.map { ($0["subtask"].string, $0["text"].str) }.filter { !$0.text.isEmpty } }
     var evidence: [JSON] { d["evidence"].array }
 
-    init(_ result: RunResult) { self.result = result }
+    init(_ served: ServedDelivery) { self.served = served }
 }
 
 /// Where a run stands after a delivery. Whether it is reviewed in full, and its colours, are the

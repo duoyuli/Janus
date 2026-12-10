@@ -15,7 +15,7 @@
 use super::conversation::{Answer, Asked};
 use super::view::joined;
 use super::work::Job;
-use crate::db::{BriefLog, LogData, LogEntry, LogKind, Message, MessageKind, SourceCount, Via};
+use crate::db::{Activity, ActivityData, ActivityKind, BriefLog, Message, MessageKind, SourceCount, Via};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -71,7 +71,7 @@ impl App {
         if minute < at || self.steward.briefing.load(SeqCst) {
             return Ok(false);
         }
-        let done_today = self.db.latest_log(LogKind::Brief)?.is_some_and(|e| e.at >= midnight);
+        let done_today = self.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
         let failed = self.steward.failure.lock().unwrap().get(&Job::Brief).is_some_and(|f| f.at >= midnight);
         Ok(!done_today && !failed)
     }
@@ -142,11 +142,11 @@ impl App {
         let now = c.now;
         let none = || tr!(l, "- 没有", "- none");
         let mut changed: Vec<String> = vec![];
-        for e in self.db.log_between(since, now + 1)?.iter().filter(|e| e.undone_at.is_none()) {
+        for e in self.db.activity_between(since, now + 1)?.iter().filter(|e| e.undone_at.is_none()) {
             changed.push(match &e.data {
-                LogData::FollowUp(f) => tr!(l, "- 记了：{}", "- noted: {}", f.text),
-                LogData::FollowUpChanged(f) => tr!(l, "- 改了：{}（{}）", "- changed: {} ({})", f.text, f.why),
-                LogData::FollowUpClosed(f) => tr!(l, "- 关掉了：{}（{}）", "- closed: {} ({})", f.text, f.why),
+                ActivityData::FollowUp(f) => tr!(l, "- 记了：{}", "- noted: {}", f.text),
+                ActivityData::FollowUpChanged(f) => tr!(l, "- 改了：{}（{}）", "- changed: {} ({})", f.text, f.why),
+                ActivityData::FollowUpClosed(f) => tr!(l, "- 关掉了：{}（{}）", "- closed: {} ({})", f.text, f.why),
                 _ => continue,
             });
         }
@@ -214,8 +214,12 @@ impl App {
             })
             .collect();
         self.db.add_message(m)?;
-        self.db.add_log(&LogEntry::new(LogData::Brief(BriefLog { brief: m.id.clone(), collected }), None, m.at))?;
-        self.weixin_brief_written(&m.id)?;
+        self.db.add_activity(&Activity::new(
+            ActivityData::Brief(BriefLog { brief: m.id.clone(), collected }),
+            None,
+            m.at,
+        ))?;
+        self.wechat_brief_written(&m.id)?;
         self.note_failure(Job::Brief, None);
         self.steward_changed();
         Ok(())
@@ -239,9 +243,9 @@ impl App {
         let end = newer.map(|n| n.at).unwrap_or(i64::MAX);
         let start = older.map(|o| o.at).unwrap_or(b.at - DAY_MS);
 
-        // What came in for it since the brief before, as its log row kept it.
-        let collected = self.db.log_between(b.at, b.at + 1)?.into_iter().find_map(|e| match e.data {
-            LogData::Brief(brief) if brief.brief == b.id => Some(brief.collected),
+        // What came in for it since the brief before, as its activity row kept it.
+        let collected = self.db.activity_between(b.at, b.at + 1)?.into_iter().find_map(|e| match e.data {
+            ActivityData::Brief(brief) if brief.brief == b.id => Some(brief.collected),
             _ => None,
         });
         let mut read: Vec<(String, usize)> = vec![];
@@ -255,20 +259,20 @@ impl App {
         });
 
         // What its own run did, and what happened until the next brief.
-        let after = self.db.log_between(start, end)?;
-        let alive = |e: &&LogEntry| e.undone_at.is_none();
-        let by_it = |e: &&LogEntry| e.by.as_deref() == Some(b.id.as_str());
-        let noted = after.iter().filter(alive).filter(by_it).filter(|e| e.kind() == LogKind::FollowUp).count();
+        let after = self.db.activity_between(start, end)?;
+        let alive = |e: &&Activity| e.undone_at.is_none();
+        let by_it = |e: &&Activity| e.by.as_deref() == Some(b.id.as_str());
+        let noted = after.iter().filter(alive).filter(by_it).filter(|e| e.kind() == ActivityKind::FollowUp).count();
         let result = joined(vec![(noted, tr!(l, "记了 {noted} 条跟进", "noted {noted} follow-ups"))], l)
             .map(|s| tr!(l, "这份简报{s}", "With this brief it {s}"));
 
         // From the brief on, with what its own run did just before it was written.
-        let since: Vec<&LogEntry> = after.iter().filter(alive).filter(|e| e.at >= b.at || by_it(e)).collect();
+        let since: Vec<&Activity> = after.iter().filter(alive).filter(|e| e.at >= b.at || by_it(e)).collect();
         let mut lines = vec![];
         let noted: Vec<crate::db::FollowUp> = since
             .iter()
             .filter_map(|e| match &e.data {
-                LogData::FollowUp(f) => self.db.follow_up(&f.follow_up).ok().flatten(),
+                ActivityData::FollowUp(f) => self.db.follow_up(&f.follow_up).ok().flatten(),
                 _ => None,
             })
             .collect();
@@ -285,7 +289,7 @@ impl App {
         }
         let told = since
             .iter()
-            .filter(|e| matches!(&e.data, LogData::Wiki(w) if w.author == super::wiki::store::Author::Relayed))
+            .filter(|e| matches!(&e.data, ActivityData::Wiki(w) if w.author == super::wiki::store::Author::Relayed))
             .count();
         if told > 0 {
             lines.push(tr!(

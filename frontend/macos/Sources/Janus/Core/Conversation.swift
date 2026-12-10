@@ -90,7 +90,7 @@ enum Conversation {
         let all = served.array
         let evs = { (j: JSON) in j.array.compactMap { $0.int.flatMap(events) } }
         // A row the summary shows in brief, as the person left it.
-        let inBrief = { (r: JSON, id: Int) in r["open"].bool.map { Folded(text: r["brief"].string, open: open[id] ?? $0) } }
+        let inSummary = { (r: JSON, id: Int) in r["open"].bool.map { Folded(text: r["summary"].string, open: open[id] ?? $0) } }
         // Each turn's line as it stands: the person's click, else how it starts.
         var folded = Set<Int>()
         for r in all where r["kind"].str == "head" {
@@ -134,11 +134,11 @@ enum Conversation {
             case "text":
                 let shown = evs(r["events"])
                 guard !shown.isEmpty else { continue }
-                out.append(.text(id: id, events: shown, reply: r["reply"].bool ?? false, folded: inBrief(r, id), gap: gap))
+                out.append(.text(id: id, events: shown, reply: r["reply"].bool ?? false, folded: inSummary(r, id), gap: gap))
             case "edits":
                 out.append(.edits(id: id, files: r["files"].array.map(EditedFile.init), gap: gap))
             case "post":
-                out.append(.post(id: id, Post(r["post"]), folded: inBrief(r, id), gap: gap))
+                out.append(.post(id: id, Post(r["post"]), folded: inSummary(r, id), gap: gap))
             default:
                 continue
             }
@@ -189,7 +189,7 @@ enum Conversation {
     }
 
     /// What a section's opening event says about its session: an attempt's note after its
-    /// runtime, and where it works.
+    /// Agent, and where it works.
     struct Note: Equatable {
         let note: String
         let git: String?
@@ -276,7 +276,7 @@ struct ServedDiff: Equatable {
     }
 }
 
-/// A Markdown file of the run, as the side panel's 文件 page lists it (`page.inspector.delivered`,
+/// A Markdown file of the run, as the inspector's 文件 page lists it (`page.inspector.delivered`,
 /// `page.inspector.written`).
 struct RunDoc: Equatable {
     let path: String
@@ -522,7 +522,7 @@ extension Conversation {
     /// in a pill, the buttons, the placeholder (`keys`: add how to paste and send) and whether it
     /// takes a message.
     struct Mode {
-        enum Act: String { case message, interrupt, takeover, release, finish, resumeRun }
+        enum Act: String { case message, interrupt, takeOver, handBack, finish, resumeRun }
         struct Button { let act: Act; let label: String; let primary: Bool; let danger: Bool }
         let state: String
         let tone: Tone
@@ -553,7 +553,7 @@ struct ProposalLine {
     struct Employee: Identifiable {
         let n: String
         let name: String
-        let desc: String
+        let duty: String
         let initials: String
         let color: String
         let lead: Bool
@@ -575,7 +575,7 @@ struct ProposalLine {
         proposal = j["proposal"].int ?? 0
         title = j["title"].str
         employees = j["employees"].array.map {
-            Employee(n: $0["n"].str, name: $0["name"].str, desc: $0["desc"].str, initials: $0["displayInit"].str,
+            Employee(n: $0["n"].str, name: $0["name"].str, duty: $0["duty"].str, initials: $0["displayInitials"].str,
                      color: $0["color"].truthy ? $0["color"].str : "#64748b", lead: $0["lead"].truthy, change: $0["change"].truthy)
         }
         state = State(rawValue: j["state"].str) ?? .replaced

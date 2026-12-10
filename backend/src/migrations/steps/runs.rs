@@ -3,8 +3,11 @@
 //! (79), the verdict of each finished independent verification (80), its members snapshot named
 //! `members` (81), a consolidation's kind, folders and inbox entries named `consolidation` (84),
 //! the working directory an attempt records named `workdir`, without the lines written about
-//! it (87), its members named `member` where they were `agent` (89), and its subtasks named
-//! `subtask` where they were `task` (91).
+//! it (87), its members named `member` where they were `agent` (89), its subtasks named
+//! `subtask` where they were `task` (91), the Agent its members and attempts ran on named as
+//! the screens name it (92), its events, states and the values they hold named as the
+//! screens name them (94), and its record, outputs and folders named as the screens name them
+//! (95).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -559,4 +562,308 @@ pub(crate) fn tasks_become_subtasks(tx: &Transaction) -> Result<usize> {
         }
     }
     Ok(changed)
+}
+
+/// Data version 92: a run says which Agent ran its work as the screens do. Each member of its
+/// snapshot (`runs.config.members[]`) writes its keys in camelCase like the rest of the snapshot,
+/// its Agent's kind (Agent 类型) under `kind` and its digital employee under `employee`, as a
+/// team's members do: `runtime`, `agent_name`, `employee_prompt` and `employee_id` become `kind`,
+/// `agentName`, `employeePrompt` and `employee`. The column of the Agent an attempt ran on,
+/// `attempts.runtime`, is `agent`; `attempt.started` names that Agent `agentName` and the working
+/// directory `workdir`, where they were `runtime` and `path`. What has the new names already is
+/// left alone, so it can run again.
+pub(crate) fn members_and_attempts_name_their_agent(tx: &Transaction) -> Result<usize> {
+    use serde_json::Value;
+    let mut changed = super::rename_column(tx, "attempts", "runtime", "agent")?;
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, config FROM runs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, config) in rows {
+        let Ok(mut config) = serde_json::from_str::<Value>(&config) else { continue };
+        let mut any = false;
+        for m in config.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+            let Some(m) = m.as_object_mut() else { continue };
+            for (from, to) in [
+                ("runtime", "kind"),
+                ("agent_name", "agentName"),
+                ("employee_prompt", "employeePrompt"),
+                ("employee_id", "employee"),
+            ] {
+                if let Some(v) = m.remove(from) {
+                    m.insert(to.into(), v);
+                    any = true;
+                }
+            }
+        }
+        if any {
+            changed += tx.execute("UPDATE runs SET config = ?1 WHERE id = ?2", params![config.to_string(), id])?;
+        }
+    }
+    for (from, to) in [("runtime", "agentName"), ("path", "workdir")] {
+        changed += tx.execute(
+            &format!(
+                "UPDATE events SET data = json_remove(json_set(data, '$.{to}', json_extract(data, '$.{from}')), '$.{from}')
+                 WHERE type = 'attempt.started' AND json_valid(data) AND json_type(data, '$.{from}') IS NOT NULL"
+            ),
+            [],
+        )?;
+    }
+    Ok(changed)
+}
+
+/// Data version 94: a run's events, states and the values they hold are named as the screens name
+/// them. The person accepting a run is `run.accepted` (it was `risk.accepted`); what a member says,
+/// thinks and plans is `member.message`, `member.thought` and `member.plan` (they were `agent.*`),
+/// like `member.status`; taking a session over and handing it back are `session.taken_over` and
+/// `session.handed_back` (they were `control.taken` and `control.released`), and the commands
+/// recorded for those actions are `takeOver` and `handBack` (they were `takeover` and `release`). A
+/// run starting is `starting` where it was `planning`, in `runs.status` and in what a resumed run
+/// restored (`run.recovered`'s `phase`); a session waiting for the person's approval is
+/// `waiting_for_approval` (`member.status`'s `phase`, it was `waiting_approval`); both events then
+/// name the key by what it holds, a run's or a member's status: `status` (it was `phase`); a
+/// delivery that changed the person's folder directly is `in_place` (`run.delivered`'s
+/// `merge.state`, it was `inPlace`); Janus's collaboration text recorded for a session is the channel `collaboration`
+/// (`session.prompt`'s `channel`, it was `system`). What the lead wrote for each subtask is its
+/// `description`: in the subtasks an orchestration accepted (it was `desc`), in a subtask sent back
+/// with new words (`subtask.reopened`), in an orchestration refused (`orchestration.rejected`'s
+/// `submitted`) and in the arguments `orchestrate` and `retry` were called with (`tool.started`'s
+/// and `tool.completed`'s `args`), where it was `instructions`. A key already renamed stays.
+pub(crate) fn events_follow_the_screens(tx: &Transaction) -> Result<usize> {
+    use serde_json::Value;
+    /// Rename key `from` of `v` to `to`, when it has `from` and not `to`.
+    fn rename(v: &mut Value, from: &str, to: &str) -> bool {
+        let Some(o) = v.as_object_mut() else { return false };
+        if o.contains_key(to) {
+            return false;
+        }
+        let Some(x) = o.remove(from) else { return false };
+        o.insert(to.into(), x);
+        true
+    }
+    /// Rename key `from` to `to` in each subtask of the list `v[list]`.
+    fn each(v: &mut Value, list: &str, from: &str, to: &str) -> bool {
+        let mut any = false;
+        for t in v.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+            any |= rename(t, from, to);
+        }
+        any
+    }
+    let mut changed = 0;
+    for (from, to) in [
+        ("risk.accepted", "run.accepted"),
+        ("agent.message", "member.message"),
+        ("agent.thought", "member.thought"),
+        ("agent.plan", "member.plan"),
+        ("control.taken", "session.taken_over"),
+        ("control.released", "session.handed_back"),
+    ] {
+        changed += tx.execute("UPDATE events SET type = ?2 WHERE type = ?1", params![from, to])?;
+    }
+    changed += tx.execute("UPDATE runs SET status = 'starting' WHERE status = 'planning'", [])?;
+    for (from, to) in [("takeover", "takeOver"), ("release", "handBack")] {
+        changed += tx.execute(
+            "UPDATE commands SET result = json_set(result, '$.type', ?2)
+             WHERE json_valid(result) AND json_extract(result, '$.type') = ?1",
+            params![from, to],
+        )?;
+    }
+    for (kind, path, from, to) in [
+        ("member.status", "$.phase", "waiting_approval", "waiting_for_approval"),
+        ("run.recovered", "$.phase", "planning", "starting"),
+        ("run.delivered", "$.merge.state", "inPlace", "in_place"),
+        ("session.prompt", "$.channel", "system", "collaboration"),
+    ] {
+        changed += tx.execute(
+            &format!(
+                "UPDATE events SET data = json_set(data, '{path}', ?2)
+                 WHERE type = ?1 AND json_valid(data) AND json_extract(data, '{path}') = ?3"
+            ),
+            params![kind, to, from],
+        )?;
+    }
+    // With their values renamed, the keys follow.
+    for kind in ["member.status", "run.recovered"] {
+        changed += tx.execute(
+            "UPDATE events SET data = json_remove(json_set(data, '$.status', json_extract(data, '$.phase')), '$.phase')
+             WHERE type = ?1 AND json_valid(data) AND json_type(data, '$.phase') IS NOT NULL
+               AND json_type(data, '$.status') IS NULL",
+            [kind],
+        )?;
+    }
+    // What each event is to the step: 0 an orchestration accepted, 1 a subtask reopened, 2 an
+    // orchestration refused, 3 a tool call.
+    let rows: Vec<(i64, i64, Option<String>, String)> = tx
+        .prepare(
+            "SELECT rowid,
+                    CASE type WHEN 'orchestration.accepted' THEN 0 WHEN 'subtask.reopened' THEN 1
+                              WHEN 'orchestration.rejected' THEN 2 ELSE 3 END,
+                    json_extract(data, '$.tool'), data FROM events
+             WHERE type IN ('orchestration.accepted', 'subtask.reopened', 'orchestration.rejected', 'tool.started', 'tool.completed')
+               AND json_valid(data)",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (rowid, step, tool, data) in rows {
+        let Ok(mut d) = serde_json::from_str::<Value>(&data) else { continue };
+        let renamed = match (step, tool.as_deref()) {
+            (0, _) => each(&mut d, "subtasks", "desc", "description"),
+            (1, _) => rename(&mut d, "instructions", "description"),
+            (2, _) => d.get_mut("submitted").is_some_and(|s| each(s, "subtasks", "instructions", "description")),
+            (_, Some("janus.orchestrate")) => {
+                d.get_mut("args").is_some_and(|a| each(a, "subtasks", "instructions", "description"))
+            }
+            (_, Some("janus.retry")) => d.get_mut("args").is_some_and(|a| rename(a, "instructions", "description")),
+            _ => false,
+        };
+        if renamed {
+            changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
+        }
+    }
+    Ok(changed)
+}
+
+/// Data version 95: a run's record and files are named as the screens and the glossary name them.
+/// The columns `runs.cwd` and `runs.config` are `workdir` (工作目录, where its sessions work) and
+/// `snapshot` (快照), and the dispatch key's index reads the new column; the working directory
+/// `run.created` recorded is `workdir` too (it was `cwd`); in the snapshot, the
+/// language its sessions are told things in is `language` (it was `lang`) and the token usage
+/// reference is `tokenReference` (it was `tokenLimit`). What a subtask's attempt and the whole run
+/// changed are outputs of kind `subtask_changes` and `run_changes` (they were `git_diff` and
+/// `run_diff`), in the table, in the `output.created` that announced each and in the deliverables
+/// of `run.delivered`. A goal run's folders in `data/`, `work/` and `logs/` move from `runs/`, the
+/// word for every kind of run, to `goals/`, and its lead's conversation log from `lead-chat.log`
+/// (a chat is a kind of run) to `lead-conversation.log`; the paths recorded under them follow, git
+/// learns where each worktree went, and Claude Code's projects follow their folders. A setting
+/// `run_token_budget` in `config.toml` is `run_token_reference`. A key already renamed is left
+/// alone; without a home (the dry run) no file moves and no path is rewritten.
+pub(crate) fn run_records_named_as_shown(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    use serde_json::Value;
+    let mut changed = super::rename_column(tx, "runs", "cwd", "workdir")?;
+    changed += super::rename_column(tx, "runs", "config", "snapshot")?;
+    changed += tx.execute(
+        "UPDATE events SET data = json_remove(json_set(data, '$.workdir', json_extract(data, '$.cwd')), '$.cwd')
+         WHERE type = 'run.created' AND json_valid(data) AND json_type(data, '$.cwd') IS NOT NULL
+           AND json_type(data, '$.workdir') IS NULL",
+        [],
+    )?;
+    tx.execute_batch(
+        "DROP INDEX IF EXISTS runs_dispatch_key;
+         CREATE UNIQUE INDEX IF NOT EXISTS runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), dispatch_key)
+           WHERE dispatch_key IS NOT NULL;",
+    )?;
+    let runs: Vec<(String, String, String)> = tx
+        .prepare("SELECT id, kind, snapshot FROM runs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, _, snapshot) in &runs {
+        let Ok(Value::Object(mut s)) = serde_json::from_str::<Value>(snapshot) else { continue };
+        let mut renamed = false;
+        for (from, to) in [("lang", "language"), ("tokenLimit", "tokenReference")] {
+            if !s.contains_key(to)
+                && let Some(v) = s.remove(from)
+            {
+                s.insert(to.into(), v);
+                renamed = true;
+            }
+        }
+        if renamed {
+            changed +=
+                tx.execute("UPDATE runs SET snapshot = ?1 WHERE id = ?2", params![Value::Object(s).to_string(), id])?;
+        }
+    }
+    for (from, to) in [("git_diff", "subtask_changes"), ("run_diff", "run_changes")] {
+        changed += tx.execute("UPDATE outputs SET kind = ?2 WHERE kind = ?1", params![from, to])?;
+        changed += tx.execute(
+            "UPDATE events SET data = json_set(data, '$.kind', ?2)
+             WHERE type = 'output.created' AND json_valid(data) AND json_extract(data, '$.kind') = ?1",
+            params![from, to],
+        )?;
+    }
+    let deliveries: Vec<(i64, String)> = tx
+        .prepare("SELECT rowid, data FROM events WHERE type = 'run.delivered' AND json_valid(data)")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (rowid, data) in deliveries {
+        let Ok(mut d) = serde_json::from_str::<Value>(&data) else { continue };
+        let mut renamed = false;
+        for x in d.get_mut("deliverables").and_then(Value::as_array_mut).into_iter().flatten() {
+            let to = match x["kind"].as_str() {
+                Some("git_diff") => "subtask_changes",
+                Some("run_diff") => "run_changes",
+                _ => continue,
+            };
+            x["kind"] = Value::from(to);
+            renamed = true;
+        }
+        if renamed {
+            changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
+        }
+    }
+    let Some(home) = home else { return Ok(changed) };
+    changed += config_file_names_the_reference(&home.join("config.toml"))?;
+    // The folders as they are at version 95. The lead's log is renamed in its old folder first, so
+    // its recorded path takes both changes.
+    let at = |p: &str| home.join(p);
+    let mut plan = super::super::relocate::Relocation::default();
+    for run in names(&at("logs/runs")) {
+        let logs = at("logs/runs").join(run);
+        plan.mv(logs.join("lead-chat.log"), logs.join("lead-conversation.log"));
+    }
+    for category in ["data", "work", "logs"] {
+        plan.mv(at(category).join("runs"), at(category).join("goals"));
+    }
+    for (id, kind, snapshot) in &runs {
+        if kind != "goal" {
+            continue;
+        }
+        let repo =
+            serde_json::from_str::<Value>(snapshot).unwrap_or_default()["worktree"]["repo"].as_str().map(PathBuf::from);
+        plan.workdir(at("work/runs").join(id), at("work/goals").join(id), repo);
+    }
+    let projects: Vec<PathBuf> =
+        names(&at("data/agents")).iter().map(|a| at("data/agents").join(a).join("config/projects")).collect();
+    let columns: super::super::relocate::PathColumns = &[
+        ("runs", &["workdir", "snapshot"]),
+        ("attempts", &["workdir"]),
+        ("outputs", &["path"]),
+        ("events", &["text", "data"]),
+    ];
+    changed += plan.apply(tx, home, columns, &[at("data/agents"), at("data/library/servers")], &projects)?;
+    Ok(changed)
+}
+
+/// Version 95's change to `config.toml`, a file the person may have written: the line that sets
+/// `run_token_budget` sets `run_token_reference`, the rest of the file as it was. A file that sets
+/// the new name already, or neither, is left alone.
+fn config_file_names_the_reference(file: &Path) -> Result<usize> {
+    let Ok(text) = std::fs::read_to_string(file) else { return Ok(0) };
+    let sets = |line: &str, key: &str| {
+        line.trim_start().strip_prefix(key).is_some_and(|rest| rest.trim_start().starts_with('='))
+    };
+    if !text.lines().any(|l| sets(l, "run_token_budget")) || text.lines().any(|l| sets(l, "run_token_reference")) {
+        return Ok(0);
+    }
+    let renamed: String = text
+        .split_inclusive('\n')
+        .map(|l| match l.find("run_token_budget") {
+            Some(at) if sets(l, "run_token_budget") => {
+                format!("{}run_token_reference{}", &l[..at], &l[at + "run_token_budget".len()..])
+            }
+            _ => l.to_string(),
+        })
+        .collect();
+    std::fs::write(file, renamed).with_context(|| format!("没能改写 {}", file.display()))?;
+    Ok(1)
+}
+
+/// The names in a directory, Finder's `.DS_Store` aside; none when it is not there.
+fn names(dir: &Path) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(dir)
+        .map(|r| {
+            r.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n != ".DS_Store").collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
 }

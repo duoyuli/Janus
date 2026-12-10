@@ -25,7 +25,7 @@ pub struct Step {
 
 /// The latest plan, if the agent published one.
 pub(super) fn plan(evs: &[&Event]) -> Vec<Step> {
-    let Some(e) = evs.iter().rev().find(|e| e.kind() == EventKind::AgentPlan) else { return vec![] };
+    let Some(e) = evs.iter().rev().find(|e| e.kind() == EventKind::MemberPlan) else { return vec![] };
     list(&data(e)["entries"])
         .iter()
         .map(|s| Step { content: text(&s["content"]), status: text(&s["status"]) })
@@ -259,7 +259,7 @@ fn git_note(repo: &str, branch: &str, head: &str, l: Lang) -> Option<String> {
 /// and its Git facts; for the run (`run.created`), where the lead works.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct SectionNote {
-    /// ` · 接上原会话 · 按 V1 的意见返工`: what an attempt's header adds after its runtime.
+    /// ` · 接上原会话 · 按 V1 的意见返工`: what an attempt's header adds after its Agent.
     pub note: String,
     pub git: Option<String>,
 }

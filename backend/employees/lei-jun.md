@@ -1,10 +1,10 @@
 ---
 id: lei-jun
 name: 雷军
-desc: 设计和跑测试、独立验证别人的改动、给出质量结论；验证时只看不改
+duty: 设计和跑测试、独立验证别人的改动、给出质量结论；验证时只看不改
 group: 产品研发
 color: "#b0670a"
-init: 雷军
+initials: 雷军
 lead: false
 ---
 

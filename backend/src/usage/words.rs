@@ -445,7 +445,7 @@ pub(super) mod agent {
                 ));
             }
             let missing = lang.pick("未上报", "not reported");
-            for g in self.subtask_bill(subtask, names, lang) {
+            for g in self.subtask_usage(subtask, names, lang) {
                 let models: Vec<String> = g
                     .models
                     .iter()

@@ -3,7 +3,7 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, ok, reply};
-use crate::library::Item;
+use crate::library::Resource;
 use crate::orchestrator::App;
 use crate::wire::wire_enum;
 use axum::extract::{Path as UrlPath, State};
@@ -19,9 +19,9 @@ pub(super) async fn library(State(app): State<Arc<App>>, Wording(lang): Wording)
     reply(lib)
 }
 
-/// The MCP router's settings: whether it gives `run_code` (code mode).
+/// Code mode: whether the MCP router gives `run_code`.
 // @project-doc docs/interfaces/20261031-http_api.md#library
-pub(super) async fn save_router(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
+pub(super) async fn save_code_mode(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.save_code_mode(&body)?)
 }
 
@@ -31,7 +31,7 @@ pub(super) async fn save_settings(State(app): State<Arc<App>>, Body(body): Body<
     reply(app.save_library_settings(&body)?)
 }
 
-pub(super) async fn item(
+pub(super) async fn resource(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
@@ -72,44 +72,47 @@ pub(super) async fn edit_mcp_draft(Wording(lang): Wording, Body(e): Body<DraftEd
     reply(crate::setup_view::mcp_draft::edit(e.draft, e.line.as_deref(), e.text.as_deref(), lang))
 }
 
-/// The community's picks on the shelf of each library tab, with what the library has already.
-// @project-doc docs/domains/20261116-resource_library.md#catalog
-pub(super) async fn picks(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    reply(crate::setup_view::picks::shelf(&app.library_view()?, lang))
+/// The community's skills and servers 推荐 lists on each library tab, with what the library has
+/// already.
+// @project-doc docs/domains/20261116-resource_library.md#recommended
+pub(super) async fn recommended(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
+    reply(crate::setup_view::recommended::list(&app.library_view()?, lang))
 }
 
 wire_enum! {
-    /// What kind of recommendation `POST /api/library/picks/add` adds.
-    enum PickKind {
+    /// What kind of recommendation `POST /api/library/recommended/add` adds.
+    enum RecommendedKind {
         Skill = "skill",
         Mcp = "mcp",
     }
 }
 
-/// The body of `POST /api/library/picks/add`: which pick to add.
+/// The body of `POST /api/library/recommended/add`: which recommendation to add.
 #[derive(Deserialize)]
-pub(super) struct NewPick {
-    kind: PickKind,
+pub(super) struct AddRecommended {
+    kind: RecommendedKind,
     id: String,
 }
 
-/// Add a pick (`{kind: "skill" | "mcp", id}`). A skill is imported from its GitHub repository,
+/// Add a recommended skill or server (`{kind: "skill" | "mcp", id}`). A skill is imported from its GitHub repository,
 /// through the library's source for the whole repository when there is one, else by adding that
 /// source first. A server that needs nothing is added at once; one that needs a key comes back as
 /// `editor`, the draft and what to fill in, for the MCP editor to open on. `message` says what was
 /// done.
-// @project-doc docs/domains/20261116-resource_library.md#catalog
-pub(super) async fn add_pick(
+// @project-doc docs/domains/20261116-resource_library.md#recommended
+pub(super) async fn add_recommended(
     State(app): State<Arc<App>>,
     Wording(lang): Wording,
-    Body(NewPick { kind, id }): Body<NewPick>,
+    Body(AddRecommended { kind, id }): Body<AddRecommended>,
 ) -> ApiResult {
     use crate::lang::tr;
-    use crate::setup_view::{mcp_draft, picks};
-    let names = |items: &[Item]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>().join(lang.pick("、", ", "));
+    use crate::setup_view::{mcp_draft, recommended};
+    let names =
+        |items: &[Resource]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>().join(lang.pick("、", ", "));
     match kind {
-        PickKind::Skill => {
-            let s = picks::SKILLS.iter().find(|s| s.id() == id).ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
+        RecommendedKind::Skill => {
+            let s =
+                recommended::SKILLS.iter().find(|s| s.id() == id).ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
             let source = app.repo_source(s.repo).await?;
             if !source.offers.iter().any(|o| o.path == s.path) {
                 let (repo, at) = (s.repo, s.location());
@@ -122,11 +125,14 @@ pub(super) async fn add_pick(
             let imported = app.import_from_source(&source.id, &[s.path.to_string()]).await?;
             let what = names(&imported);
             reply(
-                json!({ "items": imported, "message": tr!(lang, "已导入 {what}，全员可用", "Imported {what} · available to everyone") }),
+                json!({ "resources": imported, "message": tr!(lang, "已导入 {what}，全员可用", "Imported {what} · available to everyone") }),
             )
         }
-        PickKind::Mcp => {
-            let s = picks::SERVERS.iter().find(|s| s.name == id).ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
+        RecommendedKind::Mcp => {
+            let s = recommended::SERVERS
+                .iter()
+                .find(|s| s.name == id)
+                .ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
             let draft = s.draft(lang);
             if !s.one_click() {
                 let mut editor = mcp_draft::edit(draft, None, None, lang);
@@ -137,19 +143,19 @@ pub(super) async fn add_pick(
             app.warm_mcp(&item.id);
             let what = names(std::slice::from_ref(&item));
             reply(
-                json!({ "items": [item], "message": tr!(lang, "已添加 {what}，全员可用", "Added {what} · available to everyone") }),
+                json!({ "resources": [item], "message": tr!(lang, "已添加 {what}，全员可用", "Added {what} · available to everyone") }),
             )
         }
     }
 }
 
-pub(super) async fn delete_item(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+pub(super) async fn delete_resource(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     app.delete_item(&id).await?;
     ok()
 }
 
 /// Copy a folder skill again; `text` says whether it changed, in `lang`.
-pub(super) async fn refresh_item(
+pub(super) async fn refresh_resource(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
@@ -196,7 +202,7 @@ pub(super) async fn import_skill(State(app): State<Arc<App>>, Body(f): Body<Skil
 
 /// A server the person just added or changed is prepared right away, in the background.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-fn warmed(app: &Arc<App>, saved: anyhow::Result<Item>) -> ApiResult {
+fn warmed(app: &Arc<App>, saved: anyhow::Result<Resource>) -> ApiResult {
     let item = saved?;
     app.warm_mcp(&item.id);
     reply(item)
@@ -223,7 +229,7 @@ pub(super) struct Pasted {
 
 pub(super) async fn import_mcp(State(app): State<Arc<App>>, Body(p): Body<Pasted>) -> ApiResult {
     let imported = app.import_mcp_config(&p.text).await?;
-    for id in imported["items"].as_array().into_iter().flatten().filter_map(|i| i["id"].as_str()) {
+    for id in imported["resources"].as_array().into_iter().flatten().filter_map(|i| i["id"].as_str()) {
         app.warm_mcp(id);
     }
     reply(imported)

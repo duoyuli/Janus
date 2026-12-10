@@ -119,8 +119,8 @@ struct StewardSuggestionRow: View {
                 Text(suggestion["line"].str).fontWeight(.semibold)
                 if showPage { StewardPageLink(store: store, name: suggestion["page"].str).font(.caption) }
                 Spacer(minLength: 8)
-                Button(L.text("不用")) { answer(id, accept: false) }.controlSize(.small).disabled(busy)
-                Button(L.text("采纳")) { answer(id, accept: true) }.buttonStyle(.primary).controlSize(.small).disabled(busy)
+                Button(L.text("不用")) { answer(id, adopt: false) }.controlSize(.small).disabled(busy)
+                Button(L.text("采纳")) { answer(id, adopt: true) }.buttonStyle(.primary).controlSize(.small).disabled(busy)
             }
             if !suggestion["was"].str.isEmpty {
                 Text(suggestion["was"].str).strikethrough().foregroundStyle(.secondary)
@@ -138,16 +138,16 @@ struct StewardSuggestionRow: View {
         }
     }
 
-    private func answer(_ id: String, accept: Bool) {
+    private func answer(_ id: String, adopt: Bool) {
         busy = true
         Task {
-            await store.answerSuggestion(id, accept: accept)
+            await store.answerSuggestion(id, adopt: adopt)
             busy = false
         }
     }
 }
 
-/// A wiki page named where something hangs on it: a link that opens it on the context page.
+/// A wiki page named where something hangs on it: a link that opens it on the backstage page.
 struct StewardPageLink: View {
     let store: AppStore
     let name: String

@@ -1,8 +1,8 @@
 //! Digital employees' data versions, called roles until data version 86: where a default came
 //! from (2), defaults added after the person's data was seeded (15, 26), the defaults' new ids
 //! (17), groups (25), who proposes digital employees (27), the general digital employee leaving the
-//! defaults (28, which undoes 6), the defaults named after people (32, 33) and `role` becoming
-//! `employee` everywhere (86). Defaults are named as they were at each version and get today's
+//! defaults (28, which undoes 6), the defaults named after people (32, 33), `role` becoming
+//! `employee` everywhere (86) and the fields named as the screens name them (96). Defaults are named as they were at each version and get today's
 //! text (`seed_once_named`).
 
 use crate::agents::{EmployeeSeed, SEEDS};
@@ -52,7 +52,7 @@ pub(crate) fn record_seed_origins(tx: &rusqlite::Transaction) -> Result<usize> {
         }
         // Under the id it had then: data version 17 moves it to the current one.
         let mut seed = json!({ "id": id });
-        for (field, text) in [("desc", &r.file.desc), ("prompt", &r.file.prompt)] {
+        for (field, text) in [("desc", &r.file.duty), ("prompt", &r.file.prompt)] {
             let shipped = text_hash(text);
             let history: Vec<&str> =
                 SEED_HISTORY.iter().filter(|h| h.0 == id && h.1 == field).flat_map(|h| h.2.iter().copied()).collect();
@@ -181,7 +181,7 @@ fn take_name(role: &mut Value, old_name: &str, old_init: &str, r: &EmployeeSeed)
     if role["name"] == old_name {
         role["name"] = json!(r.file.name);
         if role["init"] == old_init {
-            role["init"] = json!(r.file.init);
+            role["init"] = json!(r.file.initials);
         }
     }
 }
@@ -269,7 +269,7 @@ pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
         return Ok(0);
     }
     let r = seed_once_named(id).expect("a default role");
-    let origin = json!({ "id": id, "desc": text_hash(&r.file.desc), "prompt": text_hash(&r.file.prompt) });
+    let origin = json!({ "id": id, "desc": text_hash(&r.file.duty), "prompt": text_hash(&r.file.prompt) });
     let existing: Option<String> = tx
         .query_row("SELECT data FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", id], |row| {
             row.get(0)
@@ -278,15 +278,15 @@ pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
     let role = match existing {
         Some(data) => {
             let mut role: Value = serde_json::from_str(&data)?;
-            if role.get("seed").is_some() || role["desc"] != r.file.desc || role["prompt"] != r.file.prompt {
+            if role.get("seed").is_some() || role["desc"] != r.file.duty || role["prompt"] != r.file.prompt {
                 return Ok(0);
             }
             role["seed"] = origin;
             role
         }
         None => json!({
-            "id": id, "name": r.file.name, "desc": r.file.desc, "group": r.file.group, "prompt": r.file.prompt, "connection": "",
-            "model": "", "effort": "", "session": {}, "lead": r.file.lead, "color": r.file.color, "init": r.file.init, "avatar": "", "seed": origin
+            "id": id, "name": r.file.name, "desc": r.file.duty, "group": r.file.group, "prompt": r.file.prompt, "connection": "",
+            "model": "", "effort": "", "session": {}, "lead": r.file.lead, "color": r.file.color, "init": r.file.initials, "avatar": "", "seed": origin
         }),
     };
     tx.execute(
@@ -444,5 +444,68 @@ pub(crate) fn roles_become_employees(tx: &rusqlite::Transaction, home: Option<&P
     let Some(home) = home else { return Ok(changed) };
     // The files last: a failure above leaves the pictures where the database still says they are.
     changed += super::runs::move_folder(&home.join("data/roles"), &home.join("data/employees"))?;
+    Ok(changed)
+}
+
+/// Rename the keys `pairs` (old, new) of each object in the array `list`; whether any changed.
+fn rename_in_each(list: Option<&mut Value>, pairs: &[(&str, &str)]) -> bool {
+    let mut any = false;
+    for o in list.and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+        for (old, new) in pairs {
+            any |= rename_key(o, old, new);
+        }
+    }
+    any
+}
+
+/// Data version 96: a digital employee's fields take the names the screens give them. Its duty
+/// (职责, Duty) was `desc`, the text on its avatar was `init`, and whether it proposes digital
+/// employees in a chat (可以在对话里提议数字员工, the `propose_employees` tool) was `hires`; the
+/// hash of the duty a default employee was given, kept in its `seed`, moves along. The members of
+/// each run's snapshot carry the same three (`duty`, `initials`, `proposeEmployees`), and the
+/// employees a chat proposed carry the first two, in `employees.proposed` and in the arguments of
+/// the `propose_employees` calls that proposed them (`tool.started`, `tool.completed`). A key
+/// already under its new name stays, so it can run again.
+// @project-doc docs/architecture/20261031-data_model.md#migrations
+pub(crate) fn employee_fields_follow_the_screens(tx: &rusqlite::Transaction) -> Result<usize> {
+    const PROPOSED: &[(&str, &str)] = &[("desc", "duty"), ("init", "initials")];
+    const MEMBERS: &[(&str, &str)] = &[("desc", "duty"), ("init", "initials"), ("hires", "proposeEmployees")];
+    let mut changed = super::super::edit_configs(tx, "employee", |_, e| {
+        let mut any = rename_key(e, "desc", "duty");
+        any |= rename_key(e, "init", "initials");
+        any |= rename_key(e, "hires", "proposeEmployees");
+        if let Some(seed) = e.get_mut("seed").and_then(Value::as_object_mut) {
+            any |= rename_key(seed, "desc", "duty");
+        }
+        any
+    })?;
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, snapshot FROM runs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, config) in rows {
+        let Ok(mut config) = serde_json::from_str::<Value>(&config) else { continue };
+        if rename_in_each(config.get_mut("members"), MEMBERS) {
+            changed +=
+                tx.execute("UPDATE runs SET snapshot = ?1 WHERE id = ?2", rusqlite::params![config.to_string(), id])?;
+        }
+    }
+    let events: Vec<(i64, String)> = tx
+        .prepare(
+            "SELECT rowid, data FROM events
+             WHERE json_valid(data) AND (type = 'employees.proposed'
+               OR (type IN ('tool.started', 'tool.completed') AND json_extract(data, '$.tool') = 'janus.propose_employees'))",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (rowid, data) in events {
+        let Ok(mut d) = serde_json::from_str::<Value>(&data) else { continue };
+        // A call keeps them in its arguments; the proposal itself, at the top.
+        let at = if d.get("args").is_some() { &mut d["args"] } else { &mut d };
+        if rename_in_each(at.get_mut("employees"), PROPOSED) {
+            changed +=
+                tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", rusqlite::params![d.to_string(), rowid])?;
+        }
+    }
     Ok(changed)
 }

@@ -9,7 +9,7 @@
 
 use super::page::{self, Lines};
 use super::store::{Author, INDEX, Store, title};
-use crate::db::{LogData, WikiLog};
+use crate::db::{ActivityData, WikiLog};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::wire::wire_enum;
@@ -458,16 +458,16 @@ impl App {
         for (page, why) in picked {
             let line = tr!(l, "合并了和仓库里的冲突：{why}", "Merged the conflict with the repository: {why}");
             let change = WikiLog { page, commit: sha.clone(), author: Author::Steward, line };
-            super::super::tools::log_by(self, LogData::Wiki(change), None)?;
+            super::super::tools::log_by(self, ActivityData::Wiki(change), None)?;
         }
         for page in both {
             let line = tr!(
                 l,
-                "这一页在两边都改了，两边的内容都留着了，请你整理",
+                "这一页在两边都改了，两边的内容都留着了，请你自己合并",
                 "Both sides changed this page; both are kept for you to tidy"
             );
             let change = WikiLog { page, commit: sha.clone(), author: Author::Sync, line };
-            super::super::tools::log_by(self, LogData::Wiki(change), None)?;
+            super::super::tools::log_by(self, ActivityData::Wiki(change), None)?;
         }
         Ok(None)
     }

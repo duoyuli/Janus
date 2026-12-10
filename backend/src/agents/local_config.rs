@@ -73,7 +73,7 @@ pub(super) fn sanitize_json(text: &str, keep: &[&str], what: &str) -> Result<Str
 
 /// Bring an agent home in line with the rules above, on import: files that are not
 /// configuration-for-a-model are removed.
-fn sanitize_home(runtime: Runtime, home: &Path, person: &Path) -> Result<()> {
+fn sanitize_home(kind: AgentKind, home: &Path, person: &Path) -> Result<()> {
     let rewrite = |name: &str, f: &dyn Fn(&str) -> Result<String>| -> Result<()> {
         let p = home.join(name);
         if p.is_file() {
@@ -82,10 +82,10 @@ fn sanitize_home(runtime: Runtime, home: &Path, person: &Path) -> Result<()> {
         }
         Ok(())
     };
-    match runtime {
-        Runtime::Codex => rewrite("config.toml", &|t| sanitize_codex(t, home, person))?,
-        Runtime::Claude => rewrite("settings.json", &|t| sanitize_json(t, CLAUDE_KEEP, "settings.json"))?,
-        Runtime::Pi => rewrite("settings.json", &|t| sanitize_json(t, PI_KEEP, "settings.json"))?,
+    match kind {
+        AgentKind::Codex => rewrite("config.toml", &|t| sanitize_codex(t, home, person))?,
+        AgentKind::Claude => rewrite("settings.json", &|t| sanitize_json(t, CLAUDE_KEEP, "settings.json"))?,
+        AgentKind::Pi => rewrite("settings.json", &|t| sanitize_json(t, PI_KEEP, "settings.json"))?,
     }
     for global in ["AGENTS.md", "CLAUDE.md"] {
         let _ = std::fs::remove_file(home.join(global));
@@ -94,9 +94,9 @@ fn sanitize_home(runtime: Runtime, home: &Path, person: &Path) -> Result<()> {
 }
 
 /// The folder to copy an agent's setup from: `source`, or the agent's own folder in the `person`'s home.
-pub(super) fn local_source(runtime: Runtime, source: &str, person: &Path) -> PathBuf {
+pub(super) fn local_source(kind: AgentKind, source: &str, person: &Path) -> PathBuf {
     let source = source.trim();
-    expand_home(if source.is_empty() { runtime.user_config_dir() } else { source }, person)
+    expand_home(if source.is_empty() { kind.user_config_dir() } else { source }, person)
 }
 
 /// Claude Code keeps its login in the macOS keychain; Claude Code itself reads it through `security`.
@@ -135,10 +135,10 @@ pub(super) fn shell_env() -> HashMap<String, String> {
 
 /// Environment variables that carry an agent's credentials or endpoint when it is not logged in
 /// through its own store: the standard ones, plus any a Codex config names as a provider's `env_key`.
-pub(super) fn credential_vars(runtime: Runtime, src: &Path) -> Vec<String> {
-    let mut vars: Vec<String> = match runtime {
-        Runtime::Codex => vec!["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID"],
-        Runtime::Claude => vec![
+pub(super) fn credential_vars(kind: AgentKind, src: &Path) -> Vec<String> {
+    let mut vars: Vec<String> = match kind {
+        AgentKind::Codex => vec!["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID"],
+        AgentKind::Claude => vec![
             "ANTHROPIC_API_KEY",
             "ANTHROPIC_AUTH_TOKEN",
             "ANTHROPIC_BASE_URL",
@@ -157,7 +157,7 @@ pub(super) fn credential_vars(runtime: Runtime, src: &Path) -> Vec<String> {
             "CLOUD_ML_REGION",
         ],
         // The keys Pi reads for its built-in providers.
-        Runtime::Pi => vec![
+        AgentKind::Pi => vec![
             "AI_GATEWAY_API_KEY",
             "ANTHROPIC_API_KEY",
             "ANTHROPIC_OAUTH_TOKEN",
@@ -182,7 +182,7 @@ pub(super) fn credential_vars(runtime: Runtime, src: &Path) -> Vec<String> {
     .into_iter()
     .map(str::to_owned)
     .collect();
-    if runtime == Runtime::Codex {
+    if kind == AgentKind::Codex {
         let t: Option<toml::Table> = std::fs::read_to_string(src.join("config.toml")).ok().and_then(|s| s.parse().ok());
         if let Some(providers) = t.as_ref().and_then(|t| t.get("model_providers")).and_then(|v| v.as_table()) {
             for p in providers.values() {
@@ -198,12 +198,12 @@ pub(super) fn credential_vars(runtime: Runtime, src: &Path) -> Vec<String> {
 }
 
 /// What a migration would copy, described without secrets.
-pub(super) fn plan_import(runtime: Runtime, src: &Path, person: &Path) -> Vec<(String, String)> {
+pub(super) fn plan_import(kind: AgentKind, src: &Path, person: &Path) -> Vec<(String, String)> {
     let has = |f: &str| src.join(f).is_file();
     let mut out = vec![];
     let mut add = |name: &str, note: String| out.push((name.to_string(), note));
-    match runtime {
-        Runtime::Codex => {
+    match kind {
+        AgentKind::Codex => {
             if has("config.toml") {
                 let t: Option<toml::Table> =
                     std::fs::read_to_string(src.join("config.toml")).ok().and_then(|s| s.parse().ok());
@@ -220,7 +220,7 @@ pub(super) fn plan_import(runtime: Runtime, src: &Path, person: &Path) -> Vec<(S
                 add("auth.json", if mode == "chatgpt" { "ChatGPT 登录令牌".into() } else { "API Key".into() });
             }
         }
-        Runtime::Claude => {
+        AgentKind::Claude => {
             if has("settings.json") {
                 add("settings.json", "模型与接入点变量".into());
             }
@@ -235,13 +235,13 @@ pub(super) fn plan_import(runtime: Runtime, src: &Path, person: &Path) -> Vec<(S
             if has(".credentials.json") {
                 add(".credentials.json", "登录令牌".into());
             } else if cfg!(target_os = "macos")
-                && src == local_source(runtime, "", person)
+                && src == local_source(kind, "", person)
                 && claude_keychain_credentials().is_some()
             {
                 add(".credentials.json", "登录令牌（来自钥匙串）".into());
             }
         }
-        Runtime::Pi => {
+        AgentKind::Pi => {
             if has("auth.json") {
                 add("auth.json", "登录凭据和 API Key".into());
             }
@@ -258,12 +258,12 @@ pub(super) fn plan_import(runtime: Runtime, src: &Path, person: &Path) -> Vec<(S
 
 /// Preview for the Agent dialog: which files and shell variables would be copied, never their values.
 pub fn local_preview(kind: &str, source: &str, person: &Path) -> Result<Value> {
-    let runtime = Runtime::of(kind)?;
-    let src = local_source(runtime, source, person);
+    let kind = AgentKind::of(kind)?;
+    let src = local_source(kind, source, person);
     let files: Vec<Value> =
-        plan_import(runtime, &src, person).into_iter().map(|(f, n)| json!({ "file": f, "note": n })).collect();
+        plan_import(kind, &src, person).into_iter().map(|(f, n)| json!({ "file": f, "note": n })).collect();
     let shell = shell_env();
-    let env: Vec<Value> = credential_vars(runtime, &src)
+    let env: Vec<Value> = credential_vars(kind, &src)
         .into_iter()
         .filter(|k| shell.get(k).is_some_and(|v| !v.is_empty()))
         .map(|k| json!({ "name": k }))
@@ -273,21 +273,21 @@ pub fn local_preview(kind: &str, source: &str, person: &Path) -> Result<Value> {
 
 /// Copy the files into `home` and return the credential variables found in the user's shell.
 pub(super) fn import_local(
-    runtime: Runtime,
+    kind: AgentKind,
     src: &Path,
     home: &Path,
     person: &Path,
 ) -> Result<(Vec<String>, serde_json::Map<String, Value>)> {
-    let plan = plan_import(runtime, src, person);
+    let plan = plan_import(kind, src, person);
     let shell = shell_env();
-    let env: serde_json::Map<String, Value> = credential_vars(runtime, src)
+    let env: serde_json::Map<String, Value> = credential_vars(kind, src)
         .into_iter()
         .filter_map(|k| shell.get(&k).filter(|v| !v.is_empty()).map(|v| (k, json!(v))))
         .collect();
     for (file, _) in &plan {
         let from = src.join(file);
-        let body: Vec<u8> = match (runtime, file.as_str()) {
-            (Runtime::Claude, ".claude.json") => {
+        let body: Vec<u8> = match (kind, file.as_str()) {
+            (AgentKind::Claude, ".claude.json") => {
                 let path = src
                     .parent()
                     .map(|p| p.join(".claude.json"))
@@ -303,14 +303,14 @@ pub(super) fn import_local(
                 }
                 serde_json::to_vec_pretty(&keep)?
             }
-            (Runtime::Claude, ".credentials.json") if !from.is_file() => {
+            (AgentKind::Claude, ".credentials.json") if !from.is_file() => {
                 claude_keychain_credentials().context("无法从钥匙串读取 Claude 登录令牌")?.into_bytes()
             }
             _ => std::fs::read(&from)?,
         };
         crate::util::write_whole(&home.join(file), &body)?;
     }
-    sanitize_home(runtime, home, person)?;
+    sanitize_home(kind, home, person)?;
     Ok((plan.into_iter().map(|(f, _)| f).collect(), env))
 }
 
@@ -331,15 +331,15 @@ mod tests {
         let settings = r#"{ "defaultProvider": "anthropic", "defaultModel": "m", "packages": ["npm:x"], "extensions": ["./e.ts"], "defaultProjectTrust": "always" }"#;
         std::fs::write(src.join("settings.json"), settings).unwrap();
         std::fs::write(src.join("extensions/e.ts"), "export default () => {}").unwrap();
-        let plan: Vec<String> = plan_import(Runtime::Pi, &src, &src).into_iter().map(|(f, _)| f).collect();
+        let plan: Vec<String> = plan_import(AgentKind::Pi, &src, &src).into_iter().map(|(f, _)| f).collect();
         assert_eq!(plan, ["auth.json", "models.json", "settings.json"]);
         for f in &plan {
             std::fs::copy(src.join(f), home.join(f)).unwrap();
         }
-        sanitize_home(Runtime::Pi, &home, &src).unwrap();
+        sanitize_home(AgentKind::Pi, &home, &src).unwrap();
         let kept: Value = serde_json::from_str(&std::fs::read_to_string(home.join("settings.json")).unwrap()).unwrap();
         assert_eq!(kept, json!({ "defaultProvider": "anthropic", "defaultModel": "m" }));
-        assert!(credential_vars(Runtime::Pi, &src).contains(&"ANTHROPIC_API_KEY".to_string()));
+        assert!(credential_vars(AgentKind::Pi, &src).contains(&"ANTHROPIC_API_KEY".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -353,28 +353,28 @@ mod tests {
         let (codex, claude) = (dir.join("codex"), dir.join(".claude"));
         std::fs::create_dir_all(&codex).unwrap();
         std::fs::create_dir_all(&claude).unwrap();
-        assert!(plan_import(Runtime::Codex, &codex, &person).is_empty());
-        assert!(plan_import(Runtime::Claude, &claude, &person).is_empty());
+        assert!(plan_import(AgentKind::Codex, &codex, &person).is_empty());
+        assert!(plan_import(AgentKind::Claude, &claude, &person).is_empty());
 
         std::fs::write(codex.join("config.toml"), "model = \"gpt\"\n").unwrap();
         std::fs::write(codex.join("auth.json"), r#"{ "auth_mode": "chatgpt", "tokens": { "access_token": "t" } }"#)
             .unwrap();
-        let plan = plan_import(Runtime::Codex, &codex, &person);
+        let plan = plan_import(AgentKind::Codex, &codex, &person);
         assert_eq!(
             plan,
             [("config.toml".into(), "gpt · 默认".into()), ("auth.json".into(), "ChatGPT 登录令牌".into())]
         );
         std::fs::write(codex.join("auth.json"), r#"{ "OPENAI_API_KEY": "sk-secret" }"#).unwrap();
-        assert_eq!(plan_import(Runtime::Codex, &codex, &person)[1].1, "API Key");
+        assert_eq!(plan_import(AgentKind::Codex, &codex, &person)[1].1, "API Key");
 
         std::fs::write(claude.join("settings.json"), "{}").unwrap();
         std::fs::write(dir.join(".claude.json"), "{}").unwrap();
         std::fs::write(claude.join(".credentials.json"), r#"{ "token": "secret" }"#).unwrap();
-        let files: Vec<String> = plan_import(Runtime::Claude, &claude, &person).into_iter().map(|(f, _)| f).collect();
+        let files: Vec<String> = plan_import(AgentKind::Claude, &claude, &person).into_iter().map(|(f, _)| f).collect();
         assert_eq!(files, ["settings.json", ".claude.json", ".credentials.json"]);
         std::fs::remove_file(dir.join(".claude.json")).unwrap();
         std::fs::write(claude.join(".claude.json"), "{}").unwrap();
-        let plan = plan_import(Runtime::Claude, &claude, &person);
+        let plan = plan_import(AgentKind::Claude, &claude, &person);
         assert_eq!(plan[1], (".claude.json".into(), "账号信息".into()));
         assert!(plan.iter().all(|(_, note)| !note.contains("secret")), "{plan:?}");
         let _ = std::fs::remove_dir_all(&dir);

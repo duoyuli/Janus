@@ -14,7 +14,7 @@
 
 use super::connectors::{Preset, Use};
 use super::{JanusRecords, Records, Source, SourceKind, notifications};
-use crate::agents::{Fit, Runtime};
+use crate::agents::{AgentKind, Fit};
 use crate::db::Item;
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -123,7 +123,7 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
 
 /// The record files of a directory, newest first.
 fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
-    fn walk(dir: &Path, depth: u8, of: Runtime, out: &mut Vec<(PathBuf, i64)>) {
+    fn walk(dir: &Path, depth: u8, of: AgentKind, out: &mut Vec<(PathBuf, i64)>) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for e in entries.flatten() {
             let Ok(meta) = e.metadata() else { continue };
@@ -133,7 +133,7 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
                 if depth > 0 && name != "subagents" {
                     walk(&e.path(), depth - 1, of, out);
                 }
-            } else if name.ends_with(".jsonl") && (of != Runtime::Codex || name.starts_with("rollout-")) {
+            } else if name.ends_with(".jsonl") && (of != AgentKind::Codex || name.starts_with("rollout-")) {
                 out.push((e.path(), crate::util::modified_ms(&meta)));
             }
         }
@@ -168,14 +168,14 @@ fn typed_parts(content: &Value) -> Vec<String> {
 }
 
 /// What the person said in one session record, and the project it was in.
-fn said(of: Runtime, file: &Path) -> (Vec<String>, String) {
+fn said(of: AgentKind, file: &Path) -> (Vec<String>, String) {
     let text = std::fs::read_to_string(file).unwrap_or_default();
     let mut said = vec![];
     let mut project = String::new();
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
         match of {
-            Runtime::Claude => {
+            AgentKind::Claude => {
                 if project.is_empty() {
                     project = v["cwd"].as_str().unwrap_or_default().to_string();
                 }
@@ -184,14 +184,14 @@ fn said(of: Runtime, file: &Path) -> (Vec<String>, String) {
                 }
             }
             // The first line says where the session ran; a tool's output is a `toolResult`.
-            Runtime::Pi => {
+            AgentKind::Pi => {
                 if v["type"] == "session" {
                     project = v["cwd"].as_str().unwrap_or_default().to_string();
                 } else if v["type"] == "message" && v["message"]["role"] == "user" {
                     said.extend(typed_parts(&v["message"]["content"]));
                 }
             }
-            Runtime::Codex => {
+            AgentKind::Codex => {
                 if v["type"] == "session_meta" {
                     project = v["payload"]["cwd"].as_str().unwrap_or_default().to_string();
                 } else if v["type"] == "event_msg" && v["payload"]["type"] == "user_message" {
@@ -205,7 +205,7 @@ fn said(of: Runtime, file: &Path) -> (Vec<String>, String) {
 
 /// The agents a sessions source reads, by name: every one, so a new agent shows up by itself.
 fn agent_names(l: Lang) -> String {
-    Runtime::ALL.iter().map(|r| r.product_name()).collect::<Vec<_>>().join(l.pick("、", ", "))
+    AgentKind::ALL.iter().map(|r| r.product_name()).collect::<Vec<_>>().join(l.pick("、", ", "))
 }
 
 /// Where a source sits on the sources page, and its entry in the add menu.
@@ -346,7 +346,7 @@ pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
 pub(super) fn sessions_words(l: Lang) -> Value {
     let all = agent_names(l);
     let homes =
-        Runtime::ALL.iter().map(|r| format!("~/{}", r.home_folder())).collect::<Vec<_>>().join(l.pick("、", ", "));
+        AgentKind::ALL.iter().map(|r| format!("~/{}", r.home_folder())).collect::<Vec<_>>().join(l.pick("、", ", "));
     json!({
         "pick": tr!(
             l,
@@ -393,13 +393,13 @@ pub struct SourceEdit {
 /// the person just picked does not, and is worked out from the folder.
 #[derive(Deserialize)]
 pub struct RecordsAsked {
-    of: Option<Runtime>,
+    of: Option<AgentKind>,
     path: String,
 }
 
 /// A folder the person gave for session records, as it is read: whichever agent's folder it is
 /// (Claude Code's, Codex's or Pi's root, a profile's folder, or the records folder itself), the
-/// records in it (`Runtime::records_from`, `Runtime::fits`). An empty `sessions` folder could be
+/// records in it (`AgentKind::records_from`, `AgentKind::fits`). An empty `sessions` folder could be
 /// Codex's or Pi's: its path says whose (`.codex`, `.pi`).
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
@@ -407,14 +407,14 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
     if !p.is_absolute() || !p.is_dir() {
         anyhow::bail!("目录 {} 不存在", p.display());
     }
-    let agents = r.of.map_or_else(|| Runtime::ALL.to_vec(), |of| vec![of]);
-    let found: Vec<(Runtime, PathBuf, Fit)> = agents
+    let agents = r.of.map_or_else(|| AgentKind::ALL.to_vec(), |of| vec![of]);
+    let found: Vec<(AgentKind, PathBuf, Fit)> = agents
         .into_iter()
         .flat_map(|of| of.records_from(&p).into_iter().map(move |d| (of, d.clone(), of.fits(&d))))
         .collect();
     // Records laid out as an agent's win over an empty folder that could be anyone's.
     let best = found.iter().map(|f| f.2).max().unwrap_or(Fit::No);
-    let found: Vec<(Runtime, PathBuf)> =
+    let found: Vec<(AgentKind, PathBuf)> =
         found.into_iter().filter(|f| best > Fit::No && f.2 == best).map(|(of, d, _)| (of, d)).collect();
     let pick = match found.as_slice() {
         [one] => Some(one.clone()),
@@ -468,7 +468,7 @@ pub struct AppAsked {
 }
 
 impl App {
-    /// Collect every source now, as the person asked (「现在看一遍」): connected accounts too, by
+    /// Collect every source now, as the person asked (「现在收一遍」): connected accounts too, by
     /// the collecting agent. One at a time; the page's button says it is under way (`look`) until
     /// it is done, even when the person's request went away before.
     pub async fn collect_steward_now(self: &Arc<Self>) -> Result<Value> {
@@ -633,7 +633,7 @@ impl App {
         for &records in &source.janus {
             let label = records.label(l);
             for w in self.db.person_words(records.run_kind(), SESSIONS_MAX)? {
-                let goal = (records == JanusRecords::Teams).then(|| (w.goal.clone(), w.created_at));
+                let goal = (records == JanusRecords::Runs).then(|| (w.goal.clone(), w.created_at));
                 let said: Vec<(String, i64)> = goal
                     .into_iter()
                     .chain(w.said)
@@ -690,7 +690,7 @@ impl App {
             // The usual places, where they are; others (another profile's) the person adds.
             SourceKind::Sessions => {
                 source.janus = JanusRecords::ALL.to_vec();
-                source.records = Runtime::ALL
+                source.records = AgentKind::ALL
                     .iter()
                     .flat_map(|&of| {
                         of.records_from(&home.join(of.user_config_dir().trim_start_matches("~/")))
@@ -849,7 +849,7 @@ impl App {
         apps.extend(left.into_iter().map(|app| json!({ "app": app, "count": 0 })));
         let note = tr!(
             l,
-            "勾上的应用，它的通知每分钟收进来一次，整理时记成跟进和 Wiki。通知只存在这台 Mac 上，整理时发给你选的模型。",
+            "勾上的应用，它的通知每分钟收进来一次，归纳时记成跟进和 Wiki。通知只存在这台 Mac 上，归纳时发给你选的模型。",
             "The notifications of the apps ticked come in every minute, and the looks over what came in turn them into follow-ups and the wiki. They stay on this Mac, and go to your model when looked over."
         );
         Ok(json!({ "apps": apps, "line": line, "note": note }))

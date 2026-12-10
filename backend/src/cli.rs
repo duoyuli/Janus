@@ -33,7 +33,7 @@ const USAGE: &str = "用法（说明见 janus guide）：
   janus agent check <agent>
   janus agent login <agent>
   janus employee bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
-  janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--key-env 变量 | --key-stdin]
+  janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--api-key-env 变量 | --api-key-stdin]
   janus steward test
 字段：--source 目录、--base-url 地址、--api 接口格式、--model 默认模型
 凭据：--api-key-env 变量 | --api-key-stdin、--token-env 变量 | --token-stdin、--env-stdin（KEY=value 一行一个）";
@@ -89,8 +89,7 @@ struct Line {
 }
 
 /// The options that take no value.
-const SWITCHES: [&str; 7] =
-    ["--no-check", "--lead", "--no-lead", "--api-key-stdin", "--token-stdin", "--env-stdin", "--key-stdin"];
+const SWITCHES: [&str; 6] = ["--no-check", "--lead", "--no-lead", "--api-key-stdin", "--token-stdin", "--env-stdin"];
 
 impl Line {
     fn parse(args: &[String], allowed: &[&str]) -> Result<Line> {
@@ -165,7 +164,7 @@ fn secret(
 
 /// `--*-stdin` reads all of stdin: one of them per command.
 fn one_stdin(line: &Line) -> Result<()> {
-    let readers = ["--api-key-stdin", "--token-stdin", "--env-stdin", "--key-stdin"];
+    let readers = ["--api-key-stdin", "--token-stdin", "--env-stdin"];
     if readers.iter().filter(|r| line.has(r)).count() > 1 {
         return Err(usage("一条命令只能从标准输入读一样东西"));
     }
@@ -241,7 +240,7 @@ async fn run(
             found?.bind_employee(&Line::parse(&own(rest), &allowed)?).await
         }
         ["steward", "set", rest @ ..] => {
-            let allowed = ["--api", "--base-url", "--model", "--key-env", "--key-stdin"];
+            let allowed = ["--api", "--base-url", "--model", "--api-key-env", "--api-key-stdin"];
             found?.set_steward(&Line::parse(&own(rest), &allowed)?, stdin, env).await
         }
         ["steward", "test"] => Ok((pretty(&found?.send("POST", "/api/steward/test", &json!({})).await?), 0)),
@@ -388,8 +387,8 @@ impl Janus {
     /// Check agent `id` and wait for the check to end. A failed check exits 1.
     async fn check(&self, id: &str) -> Result<(String, i32)> {
         let mut stream = self.changes().await?;
-        self.send("POST", &format!("/api/agents/{id}/test"), &json!({})).await?;
-        let a = self.watch(&mut stream, id, |_, phase| phase != Some(AgentPhase::Testing)).await?;
+        self.send("POST", &format!("/api/agents/{id}/check"), &json!({})).await?;
+        let a = self.watch(&mut stream, id, |_, phase| phase != Some(AgentPhase::Checking)).await?;
         let code = if phase(&a) == Some(AgentPhase::Ok) { 0 } else { 1 };
         Ok((pretty(&a), code))
     }
@@ -575,7 +574,7 @@ impl Janus {
                 body[field] = json!(v);
             }
         }
-        if let Some(key) = secret(line, "--key-env", "--key-stdin", stdin, env)? {
+        if let Some(key) = secret(line, "--api-key-env", "--api-key-stdin", stdin, env)? {
             body["key"] = json!(key);
         }
         if body.as_object().is_none_or(|o| o.is_empty()) {
@@ -605,7 +604,7 @@ fn names_agent(message: &str, id: &str) -> bool {
     }
     match event {
         Some(StreamEvent::Lagged) => true,
-        Some(StreamEvent::Agent) => serde_json::from_str::<AgentNotice>(&data).is_ok_and(|n| n.agent == id),
+        Some(StreamEvent::Agents) => serde_json::from_str::<AgentNotice>(&data).is_ok_and(|n| n.agent == id),
         _ => false,
     }
 }

@@ -145,7 +145,7 @@ impl App {
                 ev(EventKind::SubtaskRetryScheduled, "janus", format!("按重试策略为 {id} 创建第 {} 次尝试", n + 1))
                     .subtask(id)
                     .data(json!({
-                        "next": n + 1, "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务说明、上游结果和上次失败原因"
+                        "next": n + 1, "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务描述、上游结果和上次失败原因"
                     })),
             );
         } else {
@@ -189,7 +189,7 @@ impl App {
         let member_id = start.member.as_str();
         let member = run.member(member_id).context("member missing")?.clone();
         let standing = standing_instructions(&member, run.lang);
-        let channel = member.runtime.instruction_channel();
+        let channel = member.kind.instruction_channel();
         // The collaborator rules, then the person's standing rules, in the system layer. Codex and
         // Claude Code both take HTTP MCP servers, so their sessions always have the board.
         // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
@@ -201,13 +201,13 @@ impl App {
         // server: an agent that cannot reach one could never hand anything in.
         let opening = || self.opening(run, &seat, &member, true, vec![self.mcp_server(run, &seat)], system);
         let mut spec = member_spec(self.spec_for(&member.agent)?, &member, &system_text);
-        if member.runtime.opens_at_launch() {
-            spec = opening().at_launch(member.runtime, spec);
+        if member.kind.opens_at_launch() {
+            spec = opening().at_launch(member.kind, spec);
         }
         let started_ms = now_ms();
         self.db.start_attempt(&run.id, id, n, member_id, &spec.id, started_ms)?;
 
-        let workdir = run.cwd.clone();
+        let workdir = run.workdir.clone();
         let log = self.dirs(run).log(&format!("{id}-a{n}.log"));
         let owner = Owner { session: SessionKey::subtask(id), attempt: n };
         let (conn, mut rx, mut ctl) = self.open_session(run, &owner, member_id, &spec, &log, "Agent ").await?;
@@ -216,7 +216,7 @@ impl App {
             let resume = self.session_resume(run, id, n, start.reopen.as_ref(), start.def.continues.as_deref());
             let held = matches!(&resume, Some(SessionResume::BrokeOff(Reload { held: true, .. })));
             let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
-                if !member.runtime.takes_http_mcp(&conn.capabilities) {
+                if !member.kind.takes_http_mcp(&conn.capabilities) {
                     bail!("{member_id} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
                 }
                 let opening = opening();
@@ -241,7 +241,7 @@ impl App {
                 AttemptUpdate { session: Some(&sid), workdir: Some(&workdir.to_string_lossy()), ..Default::default() },
             )?;
             let mut started_data = json!({
-                "attemptId": attempt_id, "session": sid, "path": workdir, "runtime": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,
+                "attemptId": attempt_id, "session": sid, "workdir": workdir, "agentName": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,
                 "config": applied, "enforcement": enforcement(&applied), "prompt": prompt, "resumed": resumed.is_some()
             });
             if let Some(broke) = &resumed {
@@ -269,7 +269,7 @@ impl App {
                 self.emit(
                     run,
                     ev(
-                        EventKind::ControlTaken,
+                        EventKind::SessionTakenOver,
                         "janus",
                         format!("服务重启前你接管了 {} 的会话，重启后仍等你的消息", run.member_name(member_id)),
                     )
@@ -340,7 +340,7 @@ impl App {
                         .outputs
                         .iter()
                         .rev()
-                        .filter(|a| a.kind == OutputKind::GitDiff)
+                        .filter(|a| a.kind == OutputKind::SubtaskChanges)
                         .map(|a| a.path.clone())
                         .take(2)
                         .collect(),
@@ -549,7 +549,7 @@ impl App {
                         }
                         Some(_) => {
                             ctl.set_hold(run, Hold::Person);
-                            self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member_name(member))).subtask(id).attempt(n).to(member));
+                            self.emit(run, ev(EventKind::SessionTakenOver, "user", format!("接管 {} 的会话", run.member_name(member))).subtask(id).attempt(n).to(member));
                             "（转为人工接管，在会话中继续）".into()
                         }
                     };
@@ -576,7 +576,7 @@ impl App {
         // The files its checks were made on: a verifier, the lead and a later check compare
         // against this to know whether those checks still hold.
         if run.git {
-            result.files = crate::git::FilesState::of(&run.cwd);
+            result.files = crate::git::FilesState::of(&run.workdir);
         }
         let mut submitted_data = json!({
             "attemptId": attempt_id,
@@ -638,8 +638,8 @@ impl App {
         let gaps = {
             let changed = run.git.then(|| {
                 crate::traces::changed_files(
-                    &crate::git::output(&run.cwd, &["diff-index", "--name-only", "HEAD"]),
-                    &crate::git::output(&run.cwd, &["ls-files", "--others", "--exclude-standard"]),
+                    &crate::git::output(&run.workdir, &["diff-index", "--name-only", "HEAD"]),
+                    &crate::git::output(&run.workdir, &["ls-files", "--others", "--exclude-standard"]),
                 )
             });
             let st = run.st.lock().unwrap();
@@ -828,9 +828,9 @@ impl App {
             (target, earlier)
         };
         let target = target.as_str();
-        match (earlier, run.git.then(|| crate::git::FilesState::of(&run.cwd)).flatten()) {
+        match (earlier, run.git.then(|| crate::git::FilesState::of(&run.workdir)).flatten()) {
             (Some(earlier), Some(now)) => {
-                crate::teamwork::FilesSince::of(&earlier, &now).for_verifier(target, run.lang)
+                crate::subtasks::FilesSince::of(&earlier, &now).for_verifier(target, run.lang)
             }
             _ => String::new(),
         }
@@ -856,12 +856,13 @@ fn subtask_collaboration(st: &RunState, t: &Subtask, lang: Lang, files_since: &s
     let v_subtask = t.def.verifies.as_deref().and_then(|v| st.subtasks.iter().find(|x| x.def.id == v));
     match v_subtask {
         Some(vt) => {
-            let diff_path = vt.outputs.iter().rev().find(|a| a.kind == OutputKind::GitDiff).map(|a| a.path.as_str());
+            let diff_path =
+                vt.outputs.iter().rev().find(|a| a.kind == OutputKind::SubtaskChanges).map(|a| a.path.as_str());
             let edited_files: Vec<String> = st.traces.files(&vt.def.id).into_iter().collect();
             let vr = vt.result.as_ref();
             let weak_checks = vr.map(|r| Summary::of_in(&vt.def.accept, &r.checks, lang).reminders).unwrap_or_default();
             let risks = vr.map(|r| r.risks.as_slice()).unwrap_or(&[]);
-            let vc = crate::teamwork::VerifiedContext {
+            let vc = crate::subtasks::VerifiedContext {
                 def: &vt.def,
                 diff_path,
                 edited_files: &edited_files,
@@ -870,9 +871,9 @@ fn subtask_collaboration(st: &RunState, t: &Subtask, lang: Lang, files_since: &s
                 risks,
                 files_since,
             };
-            crate::teamwork::subtask_section(&t.def, Some(&vc), lang)
+            crate::subtasks::subtask_section(&t.def, Some(&vc), lang)
         }
-        None => crate::teamwork::subtask_section(&t.def, None, lang),
+        None => crate::subtasks::subtask_section(&t.def, None, lang),
     }
 }
 

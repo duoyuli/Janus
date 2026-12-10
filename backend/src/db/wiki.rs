@@ -41,7 +41,7 @@ wire_enum! {
 wire_enum! {
     pub enum SuggestionState {
         Open = "open",
-        Accepted = "accepted",
+        Adopted = "adopted",
         /// The person did not want it.
         Dismissed = "dismissed",
         /// A newer suggestion on the same words took its place.
@@ -95,7 +95,7 @@ const CITATION: &str = "SELECT id, item, source, title, quote, body, at, created
 const SUGGESTION: &str =
     "SELECT id, page, item, action, was, text, why, refs, state, created_at, decided_at FROM steward_suggestions";
 const FOLLOW_UP: &str =
-    "SELECT id, text, due, done_at, created_at, team, page, run, closed_why FROM steward_follow_ups";
+    "SELECT id, text, due, done_at, created_at, team, page, run_id, closed_why FROM steward_follow_ups";
 
 fn citation_of(r: &rusqlite::Row) -> rusqlite::Result<Citation> {
     Ok(Citation {
@@ -228,9 +228,9 @@ impl Db {
 
     pub fn put_follow_up(&self, f: &FollowUp) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO steward_follow_ups (id, text, due, done_at, created_at, team, page, run, closed_why)
+            "INSERT INTO steward_follow_ups (id, text, due, done_at, created_at, team, page, run_id, closed_why)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, done_at = ?4, team = ?6, page = ?7, run = ?8, closed_why = ?9",
+             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, done_at = ?4, team = ?6, page = ?7, run_id = ?8, closed_why = ?9",
             params![f.id, f.text, f.due, f.done_at, f.created_at, f.team, f.page, f.run, f.closed_why],
         )?;
         Ok(())
@@ -261,13 +261,13 @@ impl Db {
     }
 
     /// Write `m`, telling the person follow-up `id` is due at `due`, into the conversation (and
-    /// the WeChat outbox as `weixin`), once for that due time: whether it was written.
+    /// the WeChat outbox as `wechat`), once for that due time: whether it was written.
     pub fn add_due_note(
         &self,
         m: &super::Message,
         id: &str,
         due: i64,
-        weixin: Option<super::WeixinDelivery>,
+        wechat: Option<super::WechatDelivery>,
     ) -> Result<bool> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -277,8 +277,8 @@ impl Db {
         )?;
         if n > 0 {
             super::steward::add_message_in(&tx, m)?;
-            if let Some(w) = weixin {
-                super::weixin::put_outbox_in(&tx, &m.id, super::OutboxKind::Due, w, m.at)?;
+            if let Some(w) = wechat {
+                super::wechat::put_outbox_in(&tx, &m.id, super::OutboxKind::Due, w, m.at)?;
             }
         }
         tx.commit()?;
@@ -293,11 +293,10 @@ impl Db {
     /// Note that follow-up `id` went to goal run `run`, while it still went to `was` (none: never
     /// sent; else the run that stopped or failed): whether it was.
     pub fn follow_up_sent(&self, id: &str, run: &str, was: Option<&str>) -> Result<bool> {
-        let n = self
-            .0
-            .lock()
-            .unwrap()
-            .execute("UPDATE steward_follow_ups SET run = ?2 WHERE id = ?1 AND run IS ?3", params![id, run, was])?;
+        let n = self.0.lock().unwrap().execute(
+            "UPDATE steward_follow_ups SET run_id = ?2 WHERE id = ?1 AND run_id IS ?3",
+            params![id, run, was],
+        )?;
         Ok(n > 0)
     }
 

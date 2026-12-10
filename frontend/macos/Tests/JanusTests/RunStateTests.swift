@@ -38,7 +38,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 @Test func theServedViewReadsBack() {
     var log = Log()
     log.add("run.created", actor: "user", data: ["goal": "g"])
-    log.add("agent.message", actor: "m1", subtask: "T2", data: ["text": "在做"])
+    log.add("member.message", actor: "m1", subtask: "T2", data: ["text": "在做"])
     let view: JSON = [
         "run": ["status": "delivered", "goal": "g", "kind": "goal", "start": 1_000_000, "merged": true],
         "subtasks": [servedSubtask("T2", ["session": ["person": true, "idle": true]]), servedSubtask("T1", status: "succeeded")],
@@ -46,7 +46,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
                   ["kind": "session", "key": "", "seq": 10, "member": "lead", "d": [:], "session": "member:lead"]],
         "msgs": [["id": "m9", "text": "顺便", "by": "user", "to": "lead", "seq": 7, "images": [], "delivery": "steer", "deliveredSeq": 8]],
         "deliveries": [["d": ["summary": "完成"], "seq": 11, "n": 1, "since": 0, "accepted": .null]],
-        "board": ["open": [["key": "o9approval", "kind": "approval", "seq": 9, "you": true, "title": "「m1」等你拍板", "text": "rm", "sub": "T2 · T2", "label": "等你审批",
+        "board": ["pending": [["key": "o9approval", "kind": "approval", "seq": 9, "you": true, "title": "「m1」等你拍板", "text": "rm", "sub": "T2 · T2", "label": "等你审批",
                             "subtasks": ["T2"], "members": ["m1"], "actions": [["label": "允许一次", "help": "", "prominent": true, "body": ["type": "approve", "key": "a-1"]]]]]],
         "review": ["stage": "blocked", "conflict": true, "full": true, "tone": "amber", "mergeWaits": true, "signals": [["source": "lead", "kind": "decision", "text": "要不要发版？", "subtask": .null]], "requests": [["seq": 5, "text": "再改"]]],
         "sessions": ["subtask:T2": ["events": [2], "open": true, "human": true, "idle": true, "converse": false, "chat": false, "composer": "human"]],
@@ -54,10 +54,10 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     ]
     let st = RunState(view, events: log.events)
     #expect(st.order == ["T2", "T1"] && st.subtasks["T2"]?.human == true && st.subtasks["T2"]?.idle == true && st.subtasks["T1"]?.live == false)
-    #expect(st.run.status == .delivered && st.run.merged && st.result?.d["summary"] == "完成")
+    #expect(st.run.status == .delivered && st.run.merged && st.latestDelivery?.d["summary"] == "完成")
     #expect(st.inbox.map(\.ref) == [.decision("a-1"), .session(.member("lead"))])
     #expect(st.msgs["m9"]?.delivery == .steer)
-    #expect(st.board.open.first?.actions.first?.body["key"] == "a-1")
+    #expect(st.board.pending.first?.actions.first?.body["key"] == "a-1")
     #expect(st.review?.stage == .blocked(conflict: true) && st.review?.requests.map(\.text) == ["再改"])
     let s = st.session(.subtask("T2"))
     #expect(s.evs.map(\.seq) == [2] && s.composer == .human(idle: true))
@@ -162,9 +162,9 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 
 @Test func everyStatusTheServerSendsIsACase() {
     let scheduler = ["pending", "running", "blocked", "succeeded", "failed", "cancelled", "skipped_by_decision"]
-    let derived = ["ready", "assigned", "verifying", "verification_failed", "waiting_input", "waiting_approval"]
+    let derived = ["ready", "assigned", "verifying", "verification_failed", "waiting_for_input", "waiting_for_approval"]
     for s in scheduler + derived { #expect(SubtaskStatus(rawValue: s) != nil, "\(s)") }
-    let runs = ["queued", "planning", "running", "delivered", "accepted", "cancelled", "failed", "interrupted"]
+    let runs = ["queued", "starting", "running", "delivered", "accepted", "cancelled", "failed", "interrupted"]
     for s in runs { #expect(RunStatus(s) != .unknown, "\(s)") }
     #expect(RunStatus("idle") == .unknown)
 }
@@ -238,7 +238,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 /// The run page reads its conversation's events from the view, not the run's whole log: they are
 /// found by seq, and a seq the view did not bring is none.
 @Test func theViewBringsTheEventsItsConversationIsDrawnFrom() {
-    let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "agent.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(seq) 条")]] }
+    let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(seq) 条")]] }
     let st = RunState(["seq": 40, "events": [e(3), e(7), e(31)],
                        "sessions": ["member:lead": ["events": [3, 5, 7, 31], "rows": []]]])
     #expect(st.event(7)?.data["text"].str == "第 7 条" && st.event(31)?.seq == 31 && st.event(3)?.seq == 3)

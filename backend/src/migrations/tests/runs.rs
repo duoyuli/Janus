@@ -11,7 +11,7 @@ fn loop_id_names_only_the_loop_that_dispatched_a_run() {
     let conn = Connection::open(&path).unwrap();
     for (id, kind) in [("r-session", "loop"), ("r-dispatched", "goal")] {
         conn.execute(
-            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at, origin, loop_id)
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at, origin, loop_id)
              VALUES (?1, ?2, 'g', '/w', '{}', 'running', 0, 'loop', 'l1')",
             params![id, kind],
         )
@@ -63,7 +63,7 @@ fn worktree_runs_record_where_accepting_merges_back() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let worktree = |id: &str| {
-        let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str::<Value>(&c).unwrap()["worktree"].clone()
     };
     assert_eq!(worktree("on-main")["branch"], json!("main"));
@@ -97,7 +97,7 @@ fn runs_lose_their_budget_ceilings() {
     let conn = Connection::open(&path).unwrap();
     let row = |id: &str| {
         let (status, config): (String, String) = conn
-            .query_row("SELECT status, config FROM runs WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row("SELECT status, snapshot FROM runs WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap();
         (status, serde_json::from_str::<Value>(&config).unwrap())
     };
@@ -110,8 +110,13 @@ fn runs_lose_their_budget_ceilings() {
         })
         .unwrap();
     assert_eq!((seq, kind.as_str()), (2, "run.interrupted"));
-    assert_eq!(config, json!({ "members": [], "tokenLimit": 1000, "lang": "zh" }), "only the cost ceiling goes");
-    assert_eq!(row("done"), ("delivered".to_string(), json!({ "members": [], "lang": "zh" })));
+    // Named `tokenReference` and `language` since version 95.
+    assert_eq!(
+        config,
+        json!({ "members": [], "tokenReference": 1000, "language": "zh" }),
+        "only the cost ceiling goes"
+    );
+    assert_eq!(row("done"), ("delivered".to_string(), json!({ "members": [], "language": "zh" })));
 }
 
 /// Runs made before Loops were the person's own; a Loop's dispatch key is unique in its workspace.
@@ -133,7 +138,7 @@ fn runs_record_who_they_are_for() {
     assert_eq!((origin.as_str(), loop_id), ("user", None));
     let dispatch = |id: &str, ws: &str| {
         conn.execute(
-            "INSERT INTO runs (id, goal, cwd, config, status, created_at, origin, loop_id, dispatch_key)
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key)
              VALUES (?1, 'g', '/x', ?2, 'queued', 0, 'loop', 'l1', 'k1')",
             params![id, json!({ "team": { "id": ws } }).to_string()],
         )
@@ -194,7 +199,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
         [("c1", "chat", json!({ "team": [] })), ("c2", "chat", project.clone()), ("g1", "goal", json!({}))]
     {
         conn.execute(
-            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, ?2, '', '/tmp', ?3, 'interrupted', 0)",
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, '', '/tmp', ?3, 'interrupted', 0)",
             params![id, kind, config.to_string()],
         )
         .unwrap();
@@ -204,7 +209,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let chat = |id: &str| -> Value {
-        let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", params![id], |r| r.get(0)).unwrap();
+        let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", params![id], |r| r.get(0)).unwrap();
         serde_json::from_str::<Value>(&c).unwrap()["chat"].clone()
     };
     assert_eq!(chat("c1"), json!({ "with": "employee", "dir": "own" }), "a role until version 86");
@@ -245,7 +250,7 @@ fn run_failures_take_the_reason_their_text_says() {
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'chat', 'g', '/w', '{}', 'failed', 0)",
+        "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES ('r', 'chat', 'g', '/w', '{}', 'failed', 0)",
         [],
     )
     .unwrap();
@@ -318,7 +323,9 @@ fn artifacts_of_attempts_become_outputs() {
 
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let new_report = goal.join("outputs/T1/T1-a1-report.md").to_string_lossy().into_owned();
+    // Version 95 moves a goal run's folder from `runs/` to `goals/`, and its paths along.
+    let goals = |p: &str| p.replace("/data/runs/", "/data/goals/");
+    let new_report = goals(&goal.join("outputs/T1/T1-a1-report.md").to_string_lossy());
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
     assert_eq!(one("SELECT path FROM outputs"), new_report);
     assert_eq!(one("SELECT type FROM events WHERE seq = 1"), "output.created");
@@ -326,7 +333,7 @@ fn artifacts_of_attempts_become_outputs() {
     let data: Value = serde_json::from_str(&one("SELECT data FROM events WHERE seq = 1")).unwrap();
     assert_eq!(data["path"], json!(new_report));
     let data: Value = serde_json::from_str(&one("SELECT data FROM events WHERE seq = 2")).unwrap();
-    assert_eq!(data, json!({ "images": [image], "other": other }), "other folders and runs stay");
+    assert_eq!(data, json!({ "images": [goals(&image)], "other": goals(&other) }), "other folders and runs stay");
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done", "the folder moved");
     assert!(!goal.join("artifacts").exists());
     let tables: i64 = conn
@@ -335,6 +342,7 @@ fn artifacts_of_attempts_become_outputs() {
     assert_eq!(tables, 0);
 
     // Again: nothing left to rename or move.
+    before_run_records(&conn);
     before_subtasks(&conn);
     conn.pragma_update(None, "user_version", 76).unwrap();
     drop(conn);
@@ -356,8 +364,10 @@ fn artifacts_of_attempts_become_outputs() {
             (88, 0),
             (89, 0),
             (90, 0),
-            // Set back to version 76, the columns are named as they were then (`task`).
-            (91, 4)
+            // Set back to version 76, the columns are named as they were then (`task`, `cwd` and
+            // `config`).
+            (91, 4),
+            (95, 2)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -370,7 +380,7 @@ fn board_blockers_become_notes() {
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
+        "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
         [],
     )
     .unwrap();
@@ -401,7 +411,7 @@ fn delivery_evidence_names_its_task_apart() {
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
+        "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
         [],
     )
     .unwrap();
@@ -433,7 +443,7 @@ fn verifications_from_before_get_their_verdict() {
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute(
-        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
+        "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
         [],
     )
     .unwrap();
@@ -485,7 +495,7 @@ fn a_snapshots_team_becomes_its_members() {
     let conn = Connection::open(&path).unwrap();
     for (id, config) in [("old", r#"{"team":[{"id":"lead"}],"git":false}"#), ("new", r#"{"members":[{"id":"m"}]}"#)] {
         conn.execute(
-            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'running', 0)",
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'running', 0)",
             params![id, config],
         )
         .unwrap();
@@ -495,7 +505,7 @@ fn a_snapshots_team_becomes_its_members() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let config = |id: &str| -> serde_json::Value {
-        let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&c).unwrap()
     };
     assert_eq!(config("old"), json!({ "members": [{ "id": "lead" }], "git": false }));
@@ -521,7 +531,7 @@ fn dreams_become_consolidations() {
     std::fs::create_dir_all(home.join("data/consolidations/rn")).unwrap();
     for (id, kind, cwd) in [("rd", "dream", work.as_str()), ("rg", "goal", "/w/dreams/rd")] {
         conn.execute(
-            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, ?2, 'g', ?3, '{}', 'delivered', 0)",
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, 'g', ?3, '{}', 'delivered', 0)",
             params![id, kind, cwd],
         )
         .unwrap();
@@ -545,13 +555,14 @@ fn dreams_become_consolidations() {
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
     let new_work = home.join("work/consolidations/rd").to_string_lossy().into_owned();
     assert_eq!(one("SELECT kind FROM runs WHERE id = 'rd'"), "consolidation");
-    assert_eq!(one("SELECT cwd FROM runs WHERE id = 'rd'"), new_work);
-    assert_eq!(one("SELECT cwd FROM runs WHERE id = 'rg'"), "/w/dreams/rd", "another run's paths stay");
+    assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rd'"), new_work);
+    assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), "/w/dreams/rd", "another run's paths stay");
     let data = |run: &str| -> Value {
         serde_json::from_str(&one(&format!("SELECT data FROM events WHERE run_id = '{run}'"))).unwrap()
     };
-    assert_eq!(data("rd"), json!({ "kind": "consolidation", "cwd": new_work, "git": false }));
-    assert_eq!(data("rg"), json!({ "kind": "goal", "cwd": "/w/dreams/rd" }));
+    // Version 95 names the working directory `workdir`.
+    assert_eq!(data("rd"), json!({ "kind": "consolidation", "workdir": new_work, "git": false }));
+    assert_eq!(data("rg"), json!({ "kind": "goal", "workdir": "/w/dreams/rd" }));
     let keys: Vec<String> = conn
         .prepare("SELECT key FROM inbox_marks ORDER BY key")
         .unwrap()
@@ -568,13 +579,14 @@ fn dreams_become_consolidations() {
     let new_log = home.join("logs/consolidations/rd/consolidation.log");
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 
-    // Again: nothing left to rename or move.
+    // Again: nothing left to rename or move but the columns of `runs`, named as they were then.
+    before_run_records(&conn);
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0)]
+        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0), (95, 2)]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }
@@ -627,8 +639,8 @@ fn working_directories_become_workdirs() {
         "a queued run's team is version 88's"
     );
     assert_eq!(data(2), json!({ "goal": "g", "baseRef": "abc", "worktree": { "repo": "/code" } }));
-    assert_eq!(data(3), json!({ "session": "s", "path": "/w" }));
-    assert_eq!(data(4), events[3].1);
+    assert_eq!(data(3), json!({ "session": "s", "workdir": "/w" }), "version 92 names the working directory `workdir`");
+    assert_eq!(data(4), json!({ "session": "s2", "workdir": "/w" }));
 }
 
 /// Version 89: a run's member is `member` where it was `agent`: the columns of the member an
@@ -680,7 +692,8 @@ fn agents_of_a_run_become_members() {
             .unwrap();
         (kind, to, serde_json::from_str(&d).unwrap())
     };
-    assert_eq!(event(1), ("member.status".into(), Some("m1".into()), json!({ "phase": "thinking" })));
+    // Version 94 names the member's status `status`.
+    assert_eq!(event(1), ("member.status".into(), Some("m1".into()), json!({ "status": "thinking" })));
     assert_eq!(
         event(2).2,
         json!({ "subtasks": [{ "id": "T1", "member": "m1" }, { "id": "T2", "member": "m2" }, { "id": "T3" }] })
@@ -770,7 +783,11 @@ fn tasks_become_subtasks() {
     );
     assert_eq!(event(2), ("subtask.ready".into(), Some("T1".into()), json!({ "subtasks": ["T1"] })));
     assert_eq!(event(3), ("subtask.succeeded".into(), Some("T1".into()), json!({ "verdict": "approved" })));
-    assert_eq!(event(4).2, json!({ "phase": "running", "subtasks": [{ "id": "T1", "status": "succeeded" }] }));
+    assert_eq!(
+        event(4).2,
+        json!({ "status": "running", "subtasks": [{ "id": "T1", "status": "succeeded" }] }),
+        "version 94 names the run's status `status`"
+    );
     assert_eq!(
         event(5).2,
         json!({
@@ -789,4 +806,118 @@ fn tasks_become_subtasks() {
     assert_eq!(event(10).2, events[9].2, "another tool's arguments are its own");
     assert_eq!(event(11).2, events[10].2, "already a subtask");
     assert_eq!(event(12).2, events[11].2, "not about a subtask");
+}
+
+/// Version 94: a run's events, states and values are named as the screens name them: accepting a
+/// run, what a member says, thinks and plans, taking a session over and handing it back (the
+/// events and the commands recorded for them), a run starting, a session waiting for approval, a
+/// delivery in the person's own folder, Janus's collaboration text, and what the lead wrote for
+/// each subtask, where it was accepted, reopened, refused or passed to a tool; the key holding a
+/// member's or a run's status is `status`. A value already renamed, another channel and another
+/// tool's `instructions` stay.
+#[test]
+fn run_events_follow_the_screens() {
+    let path = temp_path("events-follow-the-screens");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 93);
+    conn.execute_batch(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'planning', 0);
+         INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r2', 'goal', 'g', '/w', '{}', 'running', 0);
+         INSERT INTO commands (run_id, command_id, result, created_at, state) VALUES ('r', 'c1', '{\"type\":\"takeover\"}', 0, 'done');
+         INSERT INTO commands (run_id, command_id, result, created_at, state) VALUES ('r', 'c2', '{\"type\":\"release\"}', 0, 'done');
+         INSERT INTO commands (run_id, command_id, result, created_at, state) VALUES ('r', 'c3', '{\"type\":\"accept\"}', 0, 'done');",
+    )
+    .unwrap();
+    let orchestrate =
+        |key: &str| json!({ "tool": "janus.orchestrate", "args": { "subtasks": [{ "id": "T1", key: "写" }] } });
+    let events = [
+        ("risk.accepted", json!({ "branch": "main" })),
+        ("agent.message", json!({ "text": "好" })),
+        ("agent.thought", json!({ "text": "想" })),
+        ("agent.plan", json!({ "entries": [] })),
+        ("control.taken", json!({})),
+        ("control.released", json!({})),
+        ("member.status", json!({ "phase": "waiting_approval" })),
+        ("member.status", json!({ "phase": "thinking" })),
+        ("run.recovered", json!({ "phase": "planning", "subtasks": [] })),
+        ("run.delivered", json!({ "merge": { "state": "inPlace", "note": "n" } })),
+        ("run.delivered", json!({ "merge": { "state": "merged" } })),
+        ("session.prompt", json!({ "channel": "system", "via": "system" })),
+        ("session.prompt", json!({ "channel": "instructions", "via": "system" })),
+        (
+            "orchestration.accepted",
+            json!({ "subtasks": [{ "id": "T1", "desc": "写" }, { "id": "T2", "description": "定" }] }),
+        ),
+        ("subtask.reopened", json!({ "reason": "lead.retry", "instructions": "再写" })),
+        (
+            "orchestration.rejected",
+            json!({ "errors": [], "submitted": { "subtasks": [{ "id": "T1", "instructions": "写" }] } }),
+        ),
+        ("tool.started", orchestrate("instructions")),
+        ("tool.completed", json!({ "tool": "janus.retry", "args": { "subtask": "T1", "instructions": "再写" } })),
+        ("tool.completed", json!({ "tool": "janus.amend", "args": { "subtask": "T1", "instructions": "x" } })),
+        ("member.status", json!({ "status": "thinking", "phase": "x" })),
+    ];
+    for (seq, (kind, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, text, data) VALUES ('r', ?1, 0, ?2, 'lead', '', ?3)",
+            params![seq as i64 + 1, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let status =
+        |id: &str| -> String { conn.query_row("SELECT status FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap() };
+    assert_eq!((status("r"), status("r2")), ("starting".into(), "running".into()));
+    let command = |id: &str| -> serde_json::Value {
+        let result: String =
+            conn.query_row("SELECT result FROM commands WHERE command_id = ?1", [id], |r| r.get(0)).unwrap();
+        serde_json::from_str(&result).unwrap()
+    };
+    assert_eq!(command("c1"), json!({ "type": "takeOver" }));
+    assert_eq!(command("c2"), json!({ "type": "handBack" }));
+    assert_eq!(command("c3"), json!({ "type": "accept" }), "another action");
+    let event = |seq: i64| -> (String, serde_json::Value) {
+        let (kind, d): (String, String) = conn
+            .query_row("SELECT type, data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        (kind, serde_json::from_str(&d).unwrap())
+    };
+    let kinds: Vec<String> = (1..=6).map(|seq| event(seq).0).collect();
+    assert_eq!(
+        kinds,
+        [
+            "run.accepted",
+            "member.message",
+            "member.thought",
+            "member.plan",
+            "session.taken_over",
+            "session.handed_back"
+        ]
+    );
+    assert_eq!(event(7).1, json!({ "status": "waiting_for_approval" }), "the value, then the key");
+    assert_eq!(event(8).1, json!({ "status": "thinking" }), "another status");
+    assert_eq!(event(9).1, json!({ "status": "starting", "subtasks": [] }));
+    assert_eq!(event(10).1, json!({ "merge": { "state": "in_place", "note": "n" } }));
+    assert_eq!(event(11).1, events[10].1, "another merge state");
+    assert_eq!(event(12).1, json!({ "channel": "collaboration", "via": "system" }), "how it went in stays");
+    assert_eq!(event(13).1, events[12].1, "another channel");
+    assert_eq!(
+        event(14).1,
+        json!({ "subtasks": [{ "id": "T1", "description": "写" }, { "id": "T2", "description": "定" }] })
+    );
+    assert_eq!(event(15).1, json!({ "reason": "lead.retry", "description": "再写" }));
+    assert_eq!(
+        event(16).1,
+        json!({ "errors": [], "submitted": { "subtasks": [{ "id": "T1", "description": "写" }] } })
+    );
+    assert_eq!(event(17).1, orchestrate("description"));
+    assert_eq!(event(18).1, json!({ "tool": "janus.retry", "args": { "subtask": "T1", "description": "再写" } }));
+    assert_eq!(event(19).1, events[18].1, "another tool's arguments are its own");
+    assert_eq!(event(20).1, events[19].1, "a status already named so");
 }

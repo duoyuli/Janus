@@ -244,7 +244,7 @@ struct DiffReviewView: View {
             if !output.ofRun {
                 Button(L.text("发给\(name)")) { send(to: member, label: name) }
                     .disabled(!run.canAct || !ready || member.isEmpty)
-                    .help(L.text("直接发给做这个子任务的 Agent：在线就插进这一轮，不在线就下次会话带给它"))
+                    .help(L.text("直接发给做这个子任务的协作者：在线就插进这一轮，不在线就下次会话带给它"))
             }
             Button(L.text("交给负责人")) { send(to: "lead", label: L.text("负责人")) }
                 .buttonStyle(.primary)

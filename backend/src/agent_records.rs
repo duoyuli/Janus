@@ -8,7 +8,7 @@
 //!   (`message.id` with `requestId`, or `requestRef` in later versions) counts once, its last line.
 //! - Codex: `sessions/<yyyy>/<mm>/<dd>/rollout-<time>-<session>.jsonl` (the ACP session id is the
 //!   Codex thread id). `token_count` events carry the thread's running total; its `input_tokens`
-//!   include the cache reads and writes, which are taken out as the adapter does. The model is the
+//!   include the cache reads and writes, which are taken out as the runtime does. The model is the
 //!   latest `turn_context`'s.
 //!
 //! Files are only read, from where the last read stopped; a line still being written waits for the
@@ -16,7 +16,7 @@
 //! `source: "records"`; the usage ledger turns them into increments.
 // @project-doc docs/interfaces/20261031-events.md#usage_records
 
-use crate::agents::Runtime;
+use crate::agents::AgentKind;
 use crate::usage::Tokens;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -109,10 +109,10 @@ enum Totals {
 }
 
 impl Totals {
-    fn runtime(&self) -> Runtime {
+    fn kind(&self) -> AgentKind {
         match self {
-            Totals::Claude(_) => Runtime::Claude,
-            Totals::Codex { .. } => Runtime::Codex,
+            Totals::Claude(_) => AgentKind::Claude,
+            Totals::Codex { .. } => AgentKind::Codex,
         }
     }
 }
@@ -132,15 +132,15 @@ pub struct Reader {
 impl Reader {
     /// A reader of session `sid` in the agent configuration directory `config`; `None` when `sid`
     /// is not a plain file name.
-    pub fn new(runtime: Runtime, config: PathBuf, sid: &str) -> Option<Reader> {
+    pub fn new(kind: AgentKind, config: PathBuf, sid: &str) -> Option<Reader> {
         if sid.is_empty() || Path::new(sid).file_name().and_then(|n| n.to_str()) != Some(sid) {
             return None;
         }
-        let totals = match runtime {
-            Runtime::Claude => Totals::Claude(HashMap::new()),
-            Runtime::Codex => Totals::Codex { last: None, model: String::new(), by_model: BTreeMap::new() },
-            // Janus does not read Pi's session files: its usage is what its adapter reports.
-            Runtime::Pi => return None,
+        let totals = match kind {
+            AgentKind::Claude => Totals::Claude(HashMap::new()),
+            AgentKind::Codex => Totals::Codex { last: None, model: String::new(), by_model: BTreeMap::new() },
+            // Janus does not read Pi's session files: its usage is what its runtime reports.
+            AgentKind::Pi => return None,
         };
         Some(Reader { config, sid: sid.into(), files: vec![], totals, anonymous: 0, shown: None })
     }
@@ -164,8 +164,8 @@ impl Reader {
         }
         if rewritten {
             // A file shrank: read everything again from the start.
-            let runtime = self.totals.runtime();
-            *self = Reader { shown: self.shown.take(), ..Reader::new(runtime, self.config.clone(), &self.sid)? };
+            let kind = self.totals.kind();
+            *self = Reader { shown: self.shown.take(), ..Reader::new(kind, self.config.clone(), &self.sid)? };
             return self.reading(ended);
         }
         for line in &lines {
@@ -194,8 +194,8 @@ impl Reader {
                 files.push(Tail { path, offset: 0 });
             }
         };
-        match self.totals.runtime() {
-            Runtime::Claude => {
+        match self.totals.kind() {
+            AgentKind::Claude => {
                 if self.files.is_empty() {
                     let name = format!("{}.jsonl", self.sid);
                     match find(&self.config.join(CLAUDE_PROJECTS), 2, &|n| n == name) {
@@ -217,7 +217,7 @@ impl Reader {
                     follow(&mut self.files, p);
                 }
             }
-            Runtime::Codex if self.files.is_empty() => {
+            AgentKind::Codex if self.files.is_empty() => {
                 let sid = self.sid.clone();
                 if let Some(p) =
                     find(&self.config.join(CODEX_SESSIONS), 4, &|n| n.starts_with("rollout-") && of_session(n, &sid))
@@ -225,7 +225,7 @@ impl Reader {
                     follow(&mut self.files, p);
                 }
             }
-            Runtime::Codex | Runtime::Pi => {}
+            AgentKind::Codex | AgentKind::Pi => {}
         }
     }
 
@@ -386,7 +386,7 @@ mod tests {
         let project = config.join("projects/-tmp-w");
         std::fs::create_dir_all(&project).unwrap();
         let main = project.join("s1.jsonl");
-        let mut r = Reader::new(Runtime::Claude, config.clone(), "s1").unwrap();
+        let mut r = Reader::new(AgentKind::Claude, config.clone(), "s1").unwrap();
         assert_eq!(r.reading(false), None, "no records yet");
         assert_eq!(r.reading(true), None, "nor at the end of the turn");
 
@@ -429,7 +429,7 @@ mod tests {
             format!("{}\n{}\n", claude_line("a", "", "m", 10, 0, 0, 0), claude_line("b", "", "m", 20, 0, 0, 0)),
         )
         .unwrap();
-        let mut r = Reader::new(Runtime::Claude, config.clone(), "s2").unwrap();
+        let mut r = Reader::new(AgentKind::Claude, config.clone(), "s2").unwrap();
         assert_eq!(total(&r.reading(false).unwrap(), "m"), 30);
         std::fs::write(&main, format!("{}\n", claude_line("c", "", "m", 7, 0, 0, 0))).unwrap();
         assert_eq!(total(&r.reading(false).unwrap(), "m"), 7);
@@ -460,7 +460,7 @@ mod tests {
         ];
         std::fs::write(day.join("rollout-2026-11-26T10-00-00-t1.jsonl"), lines.join("\n") + "\n").unwrap();
         std::fs::write(day.join("rollout-2026-11-26T09-00-00-other.jsonl"), count(9, 0, 0, 9, 0) + "\n").unwrap();
-        let mut r = Reader::new(Runtime::Codex, config.clone(), "t1").unwrap();
+        let mut r = Reader::new(AgentKind::Codex, config.clone(), "t1").unwrap();
         let reading = r.reading(true).unwrap();
         let rows = reading["models"].as_array().unwrap();
         let a = rows.iter().find(|r| r["model"] == "gpt-a").unwrap();
@@ -484,7 +484,7 @@ mod tests {
 
     #[test]
     fn a_session_id_must_be_a_plain_name() {
-        assert!(Reader::new(Runtime::Claude, PathBuf::from("/tmp"), "../x").is_none());
-        assert!(Reader::new(Runtime::Claude, PathBuf::from("/tmp"), "").is_none());
+        assert!(Reader::new(AgentKind::Claude, PathBuf::from("/tmp"), "../x").is_none());
+        assert!(Reader::new(AgentKind::Claude, PathBuf::from("/tmp"), "").is_none());
     }
 }

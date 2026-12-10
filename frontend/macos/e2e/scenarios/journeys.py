@@ -23,7 +23,7 @@ def goal_codex(ctx, c):
     m1, m2 = t.member("m1"), t.member("m2")
     run = t.run("写一份笔记", images=[{"data": PNG, "name": "草图.png", "mimeType": "image/png"}])
     lead = run.lead()
-    system = [e for e in run.events() if e["type"] == "session.prompt" and e.get("to") == "lead" and e["data"].get("channel") == "system"]
+    system = [e for e in run.events() if e["type"] == "session.prompt" and e.get("to") == "lead" and e["data"].get("channel") == "collaboration"]
     brief = json.dumps(system[:1], ensure_ascii=False)
     c(("你是 Janus 团队的负责人" in brief or "You are the lead of the Janus team" in brief) and "janus.orchestrate" not in brief,
       "负责人说明在系统层注入，先于 /goal；说明里不列工具，工具由看板服务器的 instructions 列出")
@@ -32,8 +32,8 @@ def goal_codex(ctx, c):
 
     # Validation first: every problem at once, and nothing starts.
     text, err = lead.call("orchestrate", {"subtasks": [
-        {"id": "T1", "title": "写笔记", "instructions": "写", "member": "nobody"},
-        {"id": "T2", "title": "定名", "instructions": "定", "member": m2, "deps": ["T9"]}]})
+        {"id": "T1", "title": "写笔记", "description": "写", "member": "nobody"},
+        {"id": "T2", "title": "定名", "description": "定", "member": m2, "deps": ["T9"]}]})
     c(err and "nobody" in text and "T9" in text and "accept" in text, "不合格的编排一次列出全部问题")
     c(run.has("orchestration.rejected") and not run.has("subtask.assigned"), "被拒绝的编排一个任务都不启动")
     run.orchestrate(subtask("T1", m1, instructions="在 notes.md 写笔记", owns=["notes.md"]),
@@ -68,7 +68,7 @@ def goal_codex(ctx, c):
     detail, err = lead.call("board", {"subtask": "T1"})
     c(not err and "notes.md" in detail, "janus.board 传 subtask 列出 T1 改过的文件")
 
-    c(read_file(f"{run.cwd()}/notes.md") == "T1\n" and not os.path.exists(f"{t.repo}/notes.md"),
+    c(read_file(f"{run.workdir()}/notes.md") == "T1\n" and not os.path.exists(f"{t.repo}/notes.md"),
       "T1 在这个任务单独的副本里写了文件，交付前团队目录不受影响")
     delivered = run.finish("目标已完成：笔记写好了")
     c("笔记写好了" in delivered["data"]["summary"], "交付摘要来自负责人的最后回复")
@@ -76,7 +76,7 @@ def goal_codex(ctx, c):
 
     # What the run left: outputs, the readable diff, the export and the live stream.
     arts = run.has("output.created", subtask="T1")
-    diff = next((a for a in arts if a["data"]["kind"] == "git_diff"), None)
+    diff = next((a for a in arts if a["data"]["kind"] == "subtask_changes"), None)
     c(diff, "T1 保存了 diff 输出")
     if diff:
         status, body, _ = ctx.api("GET", f"/api/runs/{run.id}/doc?path={quote(diff['data']['path'])}", raw=True)
@@ -106,7 +106,7 @@ def goal_codex(ctx, c):
     # An accepted goal still takes instructions: the lead's session answers.
     run.act("message", text="再检查一遍笔记", member="lead")
     sent = run.wait_event("user.message")["seq"]
-    wait(lambda: [e for e in run.events() if e["type"] == "agent.message" and e["actor"] == "lead" and e["seq"] > sent],
+    wait(lambda: [e for e in run.events() if e["type"] == "member.message" and e["actor"] == "lead" and e["seq"] > sent],
          "负责人回复验收后的消息")
     c(True, "验收后给负责人发消息，负责人照常回复")
     if ctx.app:
@@ -117,7 +117,7 @@ def goal_codex(ctx, c):
         c(st["run"]["written"] == [], f"Git 仓库里右栏「文件」不逐个列 Agent 写或读过的文件（{st['run']['written']}）")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {"T1": "succeeded", "T2": "succeeded"}
            and r["delivered"] and r["accepted"], "T1、T2 已完成，Run 已交付并验收",
-           pages=("board", "audit", "subtask:T2", "member:lead"))
+           pages=("workbench", "audit", "subtask:T2", "member:lead"))
 
 
 def _sse(ctx, run):
@@ -181,28 +181,28 @@ def goal_claude(ctx, c):
     code, text = ctx.api_error("POST", "/api/runs", {"goal": "x", "team": t.ws["id"], "images": [{"data": "bm90IGFuIGltYWdl", "name": "a.png"}]})
     c(code == 400, f"不是图片的附件被拒绝（{text.strip()[:60]}）")
     ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and {x["id"] for x in r["subtasks"]} == {"T1", "T2"},
-           "两个目标的任务都在，Run 已交付", pages=("board", "member:lead"))
+           "两个目标的任务都在，Run 已交付", pages=("workbench", "member:lead"))
     if ctx.app:
         key = f"{run.id}/delivered-{len(run.has('run.delivered'))}"
-        st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("open", [])), "收件箱出现等你验收", "reload", "open inbox")
-        mine = [e["kind"] for e in st["open"] if e["run"] == run.id]
+        st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("pending", [])), "收件箱出现等你验收", "reload", "open inbox")
+        mine = [e["kind"] for e in st["pending"] if e["run"] == run.id]
         c(mine == ["delivered"], f"应用：交付后这个 Run 在收件箱只有「等你验收」一条，负责人这一轮结束不再另算一条（{mine}）")
         st = ctx.app.do("shot inbox-waiting", f"ignore {key}", "shot inbox-ignored")
-        c(all(e["key"] != key for e in st.get("open", []) + st.get("later", [])), "应用：忽略后，等你验收的这一项离开收件箱（inbox-ignored.png）")
+        c(all(e["key"] != key for e in st.get("pending", []) + st.get("later", [])), "应用：忽略后，等你验收的这一项离开收件箱（inbox-ignored.png）")
         c(run.status() == "delivered", "忽略只是不再提醒，Run 仍是已交付、等你验收")
         server = ctx.api("GET", "/api/inbox")
-        c(all(e["key"] != key for e in server["open"] + server["later"]), "服务端：忽略记在服务端，别的客户端读收件箱也没有这一项")
+        c(all(e["key"] != key for e in server["pending"] + server["later"]), "服务端：忽略记在服务端，别的客户端读收件箱也没有这一项")
         # Another client brings it back: the app follows the global stream's `inbox`, no reload.
         ctx.api("POST", "/api/inbox/marks", {"key": key})
-        st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("open", [])), "另一个客户端拿回后，应用不刷新就重新列出")
+        st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("pending", [])), "另一个客户端拿回后，应用不刷新就重新列出")
         server = ctx.api("GET", "/api/inbox")
         mine = lambda es: [(e["key"], e["title"], e["sub"]) for e in es if e["run"] == run.id]
-        c(mine(st["open"]) == mine(server["open"]), f"应用收件箱里这个 Run 的条目和服务端逐项一致（{mine(st['open'])}）")
+        c(mine(st["pending"]) == mine(server["pending"]), f"应用收件箱里这个 Run 的条目和服务端逐项一致（{mine(st['pending'])}）")
 
 
 @scenario("usage")
 def usage(ctx, c):
-    """用量账本：按模型上报、只报上下文、多轮相加、子任务用时按执行验证返工拆开；接口、账单与应用的数字一致"""
+    """用量账本：按模型上报、只报上下文、多轮相加、子任务用时按执行验证返工拆开；接口、时间段用量与应用的数字一致"""
     t = ctx.team("usage", members=("m1", "m2", "m3"), script={"T1": ["usage"], "T2": ["usage-quiet"], "T3": ["usage-turns"]})
     run = t.run("统计用量")
     run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")), subtask("T3", t.member("m3")))
@@ -221,8 +221,8 @@ def usage(ctx, c):
     c(ledger["run"]["completeness"] == "partial", "有会话没上报时 Run 的用量标为部分上报")
     cost = ledger["run"]["cost"]["lines"]
     c(cost and cost[0]["amount"] == 0.25 and cost[0]["currency"] == "USD", f"费用取 Agent 上报的 0.25 USD：{cost}")
-    bill = ctx.api("GET", "/api/usage/receipt?period=week")["bill"]
-    c(bill["runs"] >= 1 and (bill["tokens"]["total"] or 0) >= 5500, f"时间段账单包括这个 Run（{bill['runs']} 个 Run，{bill['tokens']['total']} tokens）")
+    usage = ctx.api("GET", "/api/usage?period=week")["usage"]
+    c(usage["runs"] >= 1 and (usage["tokens"]["total"] or 0) >= 5500, f"时间段用量包括这个 Run（{usage['runs']} 个 Run，{usage['tokens']['total']} tokens）")
     want = ledger["run"]["tokens"]["total"]
     ctx.ui(c, run.id, lambda r, s: r.get("tokens") == want, f"应用算出的 Run 用量与服务一致（{want} tokens）",
            pages=("fold usage open", "subtask:T1"))
@@ -231,6 +231,6 @@ def usage(ctx, c):
     c(tm["workMs"] > 0 and tm["verifyMs"] == 0 and tm["reworkMs"] == 0, f"账本把子任务的时间记为执行（{tm}）")
     ctx.ui(c, run.id, lambda r, s: r.get("subtaskMs") == {"work": tm["workMs"], "verify": 0, "rework": 0}
            and bool(r.get("subtaskTime")),
-           "应用的用量明细写出子任务用时，数字与服务一致", pages=("board", "fold usage open"))
+           "应用的用量明细写出子任务用时，数字与服务一致", pages=("workbench", "fold usage open"))
     if ctx.app:
-        ctx.app.do("open settings:usage", "shot usage-bill", "close-sheet")
+        ctx.app.do("open settings:usage", "shot usage", "close-sheet")

@@ -19,10 +19,20 @@ pub const SHAPES: &[Shape] = &[
     Shape {
         kind: ConfigKind::Employee,
         required: &[
-            "id", "name", "desc", // The group it is listed under; empty for none.
-            "group", "prompt", "agent", "model", "effort", "session", "lead",
+            "id",
+            "name",
+            "duty", // The group it is listed under; empty for none.
+            "group",
+            "prompt",
+            "agent",
+            "model",
+            "effort",
+            "session",
+            "lead",
             // Whether it proposes digital employees in a chat (`propose_employees`).
-            "hires", "color", "init",
+            "proposeEmployees",
+            "color",
+            "initials",
             // The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
             "avatar",
         ],
@@ -40,19 +50,20 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::Language, required: &["language"], optional: &[] },
     // The time zone Janus keeps time in (`zone`, empty for the system's), one row; none follows the system.
     Shape { kind: ConfigKind::TimeZone, required: &["zone"], optional: &[] },
-    // The MCP router's code mode (`run_code`), one row; none means on.
-    Shape { kind: ConfigKind::McpRouter, required: &["code"], optional: &[] },
+    // Code mode: whether the MCP router gives `run_code` (`enabled`), one row; none means on.
+    Shape { kind: ConfigKind::CodeMode, required: &["enabled"], optional: &[] },
     // Whether a Git source with news is updated on its own, one row; none means on.
     Shape { kind: ConfigKind::LibrarySettings, required: &["autoUpdate"], optional: &[] },
-    // Whether phones on the local network may reach Janus (`devices`), one row; none means off.
-    Shape { kind: ConfigKind::LanAccess, required: &["enabled"], optional: &[] },
+    // Phone access: whether phones on the local network may reach Janus (`devices`), one row; none
+    // means off.
+    Shape { kind: ConfigKind::PhoneAccess, required: &["enabled"], optional: &[] },
     Shape {
         kind: ConfigKind::Agent,
-        required: &["id", "base", "name", "auth", "bin", "prompt", "env", "status", "createdAt"],
+        required: &["id", "kind", "name", "auth", "commandPath", "prompt", "env", "status", "createdAt"],
         // Plus the plain (non-secret) fields of the kind's sign-in methods; see `agent_fields`.
         optional: &[
             "importedEnv",
-            "testStartedAt",
+            "checkStartedAt",
             "check",
             "checkedAt",
             "elapsedMs",
@@ -71,7 +82,7 @@ const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
 
 /// The plain fields the agent catalog lets an agent store (e.g. `source`, `baseUrl`).
 fn agent_fields() -> Vec<String> {
-    let mut out: Vec<String> = crate::agents::Runtime::ALL
+    let mut out: Vec<String> = crate::agents::AgentKind::ALL
         .iter()
         .flat_map(|base| crate::agents::kind_of(*base).auths)
         .flat_map(|a| a.fields)
@@ -86,7 +97,7 @@ fn agent_fields() -> Vec<String> {
 /// What is wrong with a stored object of `kind`, in words; empty when it has the latest shape.
 pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
     match kind {
-        ConfigKind::LibraryItem => round_trip::<crate::library::Item>(data),
+        ConfigKind::Resource => round_trip::<crate::library::Resource>(data),
         ConfigKind::LibrarySource => round_trip::<crate::library::Source>(data),
         // A team Loop (`orchestrator/loops.rs`).
         ConfigKind::Loop => round_trip::<crate::orchestrator::LoopDef>(data),
@@ -99,20 +110,20 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone
-        | ConfigKind::McpRouter
+        | ConfigKind::CodeMode
         | ConfigKind::LibrarySettings
-        | ConfigKind::LanAccess
+        | ConfigKind::PhoneAccess
         | ConfigKind::Agent => {
             let shape = SHAPES.iter().find(|s| s.kind == kind).expect("every plain JSON kind has a shape");
             let extra = if kind == ConfigKind::Agent { agent_fields() } else { vec![] };
             let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
             let mut problems = fields(data, shape.required, &[shape.optional, &extra].concat());
             // A private variable is kept as its name with a null value, by the runtimes whose
-            // environment holds secrets (`Runtime::env_holds_secrets`: Claude Code and Pi).
-            let private_ok = data["base"]
+            // environment holds secrets (`AgentKind::env_holds_secrets`: Claude Code and Pi).
+            let private_ok = data["kind"]
                 .as_str()
-                .and_then(|b| crate::agents::Runtime::of(b).ok())
-                .is_some_and(crate::agents::Runtime::env_holds_secrets);
+                .and_then(|b| crate::agents::AgentKind::of(b).ok())
+                .is_some_and(crate::agents::AgentKind::env_holds_secrets);
             if kind == ConfigKind::Agent
                 && !data["env"]
                     .as_object()
@@ -196,7 +207,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<crate::steward::Settings>,
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
-                "briefWeixin": false, "organizeMinutes": 30, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
+                "briefWechat": false, "organizeMinutes": 30, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
             })],
         ),
         (
@@ -218,8 +229,8 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             })],
         ),
         (
-            ConfigKind::LibraryItem,
-            back::<crate::library::Item>,
+            ConfigKind::Resource,
+            back::<crate::library::Resource>,
             vec![
                 item(json!({ "type": "created" }), json!({ "kind": "skill" })),
                 item(

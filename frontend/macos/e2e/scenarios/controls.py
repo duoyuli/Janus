@@ -33,17 +33,17 @@ def controls(ctx, c):
     wait(lambda: any("人工接管" in e["text"] for e in run.has("member.status", subtask="T1")), "T1 转为人工接管")
     c(True, "打断后转为人工接管")
     run.act("message", subtask="T1", text="按原来的说明继续")
-    wait(lambda: len(run.has("agent.message", subtask="T1")) >= 1, "T1 回复用户的消息")
+    wait(lambda: len(run.has("member.message", subtask="T1")) >= 1, "T1 回复用户的消息")
     c(not run.has("subtask.succeeded", subtask="T1"), "人工接管时 Agent 的回复不自动结束任务")
     run.act("finish", subtask="T1")
     run.wait_event("subtask.succeeded", subtask="T1", timeout=60)
     c(run.wait_event("subtask.succeeded", subtask="T3", timeout=60), "用户以当前结果结束 T1，下游 T3 随后完成")
 
     # Take a session over and give it back; switch its controls.
-    run.act("takeover", subtask="T2")
-    run.wait_event("control.taken", subtask="T2")
-    run.act("release", subtask="T2")
-    run.wait_event("control.released", subtask="T2")
+    run.act("takeOver", subtask="T2")
+    run.wait_event("session.taken_over", subtask="T2")
+    run.act("handBack", subtask="T2")
+    run.wait_event("session.handed_back", subtask="T2")
     c(True, "接管并交还 T2 的会话")
     # The lead runs the board, so the person's steps into collaborators' sessions reach it.
     board = run.read_board(lambda b: "交还给" in b, timeout=30)
@@ -62,7 +62,7 @@ def controls(ctx, c):
     c(code == 409, "进行中的 Run 不能删除（409）")
     if ctx.app:
         ctx.ui(c, run.id, lambda r, s: r["status"] == "running" and next(x for x in r["subtasks"] if x["id"] == "T2")["status"] == "running",
-               "运行中：T2 执行中", pages=("board", "subtask:T2"))
+               "运行中：T2 执行中", pages=("workbench", "subtask:T2"))
     run.act("cancel")
     run.wait_status("cancelled")
     c(True, "取消 Run，终止所有会话")
@@ -71,7 +71,7 @@ def controls(ctx, c):
     c(t2 and t2[-1]["state"] == "cancelled", f"用量账本把进行中的 T2 尝试记为已取消：{[a['state'] for a in t2]}")
     code, _ = run.act_error("cancel")
     c(code in (400, 409), "已取消的 Run 不能再取消")
-    ctx.ui(c, run.id, lambda r, s: r["status"] == "cancelled", "Run 显示已停止", pages=("board",))
+    ctx.ui(c, run.id, lambda r, s: r["status"] == "cancelled", "Run 显示已停止", pages=("workbench",))
     ctx.api("DELETE", f"/api/runs/{run.id}")
     code, _ = ctx.api_error("GET", f"/api/runs/{run.id}")
     c(code == 404, "删除后 Run 不存在（404）")
@@ -98,4 +98,4 @@ def controls(ctx, c):
       and not ok["pause"] and not ok["resume"] and ok["accept"],
       f"暂停中交付的 Run 显示已交付、等你验收，不再暂停（{view['capsule']['text']}，{ok}）")
     ctx.ui(c, held.id, lambda r, s: r["status"] == "delivered" and not r["paused"] and r["capsule"] == view["capsule"]["text"],
-           "暂停中交付的任务显示已交付、等你验收，不显示已暂停", pages=("board",))
+           "暂停中交付的任务显示已交付、等你验收，不显示已暂停", pages=("workbench",))

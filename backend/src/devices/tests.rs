@@ -284,7 +284,7 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
     let published = format!("{lan}/artifact/r1/a0000000000000000/1/{}/", "0".repeat(32));
     assert_eq!(status(http().get(format!("{published}index.html"))).await, StatusCode::NOT_FOUND);
     assert_eq!(status(http().get(&published)).await, StatusCode::NOT_FOUND);
-    assert_eq!(status(http().post(&published).json_body(&json!({ "notes": [] }))).await, StatusCode::NOT_FOUND);
+    assert_eq!(status(http().post(&published).json_body(&json!({ "comments": [] }))).await, StatusCode::NOT_FOUND);
 
     let (_, token) = claim(&lan, &code(&app, &local).await).await;
     assert!(!token.is_empty(), "a phone pairs over the network");
@@ -297,7 +297,7 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
         StatusCode::FORBIDDEN,
         "on this Mac too"
     );
-    let r = phone(http().put(format!("{lan}/api/lan-access")))
+    let r = phone(http().put(format!("{lan}/api/phone-access")))
         .json_body(&json!({ "enabled": false }))
         .send()
         .await
@@ -332,10 +332,10 @@ async fn the_switch_opens_and_closes_the_network_listener() {
         let _ = axum::serve(listener, service).await;
     });
     let base = format!("http://{addr}");
-    let off: Value = mac(&app).get(format!("{base}/api/lan-access")).send().await.unwrap().read().await;
+    let off: Value = mac(&app).get(format!("{base}/api/phone-access")).send().await.unwrap().read().await;
     assert_eq!(off["enabled"], false);
     let on: Value = mac(&app)
-        .put(format!("{base}/api/lan-access"))
+        .put(format!("{base}/api/phone-access"))
         .json_body(&json!({ "enabled": true }))
         .send()
         .await
@@ -358,7 +358,7 @@ async fn the_switch_opens_and_closes_the_network_listener() {
     let network = format!("http://[::1]:{}", addr.port());
     let asked = mac(&app).get(format!("{network}/api/inbox")).header("Host", addr.to_string());
     assert_eq!(status(asked).await, StatusCode::UNAUTHORIZED);
-    mac(&app).put(format!("{base}/api/lan-access")).json_body(&json!({ "enabled": false })).send().await.unwrap();
+    mac(&app).put(format!("{base}/api/phone-access")).json_body(&json!({ "enabled": false })).send().await.unwrap();
     let freed = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while std::net::TcpStream::connect(("::1", addr.port())).is_ok() {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -366,7 +366,7 @@ async fn the_switch_opens_and_closes_the_network_listener() {
     })
     .await;
     assert!(freed.is_ok(), "the network listener is gone");
-    let off: Value = mac(&app).get(format!("{base}/api/lan-access")).send().await.unwrap().read().await;
+    let off: Value = mac(&app).get(format!("{base}/api/phone-access")).send().await.unwrap().read().await;
     assert_eq!(off["listening"], false);
 }
 
@@ -488,15 +488,15 @@ async fn the_steward_answers_the_app_on_this_mac_only() {
         ("GET", "/api/steward"),
         ("PUT", "/api/steward/settings"),
         ("POST", "/api/steward/messages"),
-        ("POST", "/api/steward/log/l1/undo"),
+        ("POST", "/api/steward/activity/l1/undo"),
         ("POST", "/api/steward/sources/s1/tidy"),
-        ("POST", "/api/steward/plans/p1/run"),
-        ("POST", "/api/steward/plans/p1/dismiss"),
+        ("POST", "/api/steward/tidy-plans/p1/run"),
+        ("POST", "/api/steward/tidy-plans/p1/dismiss"),
         ("DELETE", "/api/steward"),
-        ("POST", "/api/steward/weixin/connect"),
-        ("POST", "/api/steward/weixin/pin"),
-        ("POST", "/api/steward/weixin/cancel"),
-        ("DELETE", "/api/steward/weixin"),
+        ("POST", "/api/steward/wechat/connect"),
+        ("POST", "/api/steward/wechat/pin"),
+        ("POST", "/api/steward/wechat/cancel"),
+        ("DELETE", "/api/steward/wechat"),
         ("GET", "/api/steward/images/u1/1"),
         ("POST", "/api/steward/wiki/remote"),
         ("DELETE", "/api/steward/wiki/remote"),
@@ -530,7 +530,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     for (method, path, body) in [
         ("POST", "/api/devices/pairing", json!({})),
         ("DELETE", "/api/devices/d1", json!({})),
-        ("PUT", "/api/lan-access", json!({ "enabled": false })),
+        ("PUT", "/api/phone-access", json!({ "enabled": false })),
         ("GET", "/api/host-env", json!({})),
         ("PUT", "/api/host-env", json!({ "hidden": [] })),
         ("POST", "/api/host-env/try", json!({ "command": "true" })),
@@ -547,7 +547,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         assert_eq!(r.status(), StatusCode::FORBIDDEN, "{method} {path} from a paired page on this Mac");
     }
     assert_eq!(
-        status(phone(http().get(format!("{lan}/api/lan-access")))).await,
+        status(phone(http().get(format!("{lan}/api/phone-access")))).await,
         StatusCode::OK,
         "reading the switch is not"
     );

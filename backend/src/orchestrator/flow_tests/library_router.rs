@@ -148,7 +148,8 @@ async fn command_servers_are_served_by_the_runs_router() {
     let near = tool(&h, &at, "call_tool", json!({ "name": "probe__ecko" })).await;
     assert!(near["isError"] == true && text(&near).contains("probe__echo"), "a near name: {near}");
 
-    let cwd = serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["cwd"].as_str().unwrap().to_string();
+    let cwd =
+        serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap().to_string();
     assert_eq!(text(&tool(&h, &at, "probe__cwd", json!({})).await), cwd, "it runs in the run's working directory");
     assert_eq!(
         text(&tool(&h, &at, "probe__roots", json!({})).await),
@@ -422,11 +423,11 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     assert_eq!(text(&again), "got x\nx+two", "the skill logs as the script did: {again}");
 
     // Code mode off: the two other tools only, and the instructions say nothing of it.
-    h.app.save_code_mode(&json!({ "code": false })).unwrap();
+    h.app.save_code_mode(&json!({ "enabled": false })).unwrap();
     assert_eq!(listed(&h, &other).await, ["find_tools", "call_tool"]);
     let init = call(&h, &other, "initialize", json!({})).await.unwrap();
     assert!(!init["instructions"].as_str().unwrap().contains("run_code"));
-    assert_eq!(h.app.library_view().unwrap()["mcpRouter"]["code"], false);
+    assert_eq!(h.app.library_view().unwrap()["codeMode"], false);
     for r in [&run, &second] {
         h.app.action(&h.app.run(r).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
@@ -488,7 +489,7 @@ async fn servers_are_prepared_when_added() {
         .unwrap();
     let warm = |id: &str| {
         let view = app.library_view().unwrap();
-        view["items"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["warm"].clone()
+        view["resources"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["warm"].clone()
     };
     let log = dir.join("http-mcp.log");
     let server = HttpServer::start(&log);

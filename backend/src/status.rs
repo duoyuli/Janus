@@ -23,7 +23,7 @@ wire_enum! {
         Queued = "queued",
         /// Created, the lead's goal session is starting.
         #[default]
-        Planning = "planning",
+        Starting = "starting",
         Running = "running",
         /// Delivered, waiting for the person to accept it.
         Delivered = "delivered",
@@ -57,8 +57,8 @@ wire_enum! {
 
 wire_enum! {
     /// Who asked for a goal run (`runs.origin`): the person on a team's home, a Loop that
-    /// dispatched it (then `runs.loop_id` names the Loop), or the steward, passing on
-    /// what the person asked of it (then `steward_delegations.run` names the run).
+    /// dispatched it (then `runs.loop_id` names the Loop), or the steward, dispatching
+    /// what the person asked of it (then `steward_dispatches.run_id` names the run).
     #[derive(Default)]
     pub enum RunOrigin {
         #[default]
@@ -85,7 +85,7 @@ wire_enum! {
     }
 }
 
-/// A chat's two choices, kept in its snapshot (`runs.config.chat`).
+/// A chat's two choices, kept in its snapshot (`runs.snapshot.chat`).
 // @project-doc docs/domains/20261120-chats.md#chat_model
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChatPlace {
@@ -94,9 +94,9 @@ pub struct ChatPlace {
 }
 
 impl ChatPlace {
-    /// The chat a run's snapshot `config` records; `None` for any other kind of run.
-    pub fn of(config: &serde_json::Value) -> Option<ChatPlace> {
-        serde_json::from_value(config["chat"].clone()).ok()
+    /// The chat a run's snapshot records; `None` for any other kind of run.
+    pub fn of(snapshot: &serde_json::Value) -> Option<ChatPlace> {
+        serde_json::from_value(snapshot["chat"].clone()).ok()
     }
 }
 
@@ -125,7 +125,7 @@ impl RunKind {
     /// The folder its files sit in, in every category of Janus home (`data/<dir>/<id>`, ...).
     pub fn dir(self) -> &'static str {
         match self {
-            RunKind::Goal => "runs",
+            RunKind::Goal => "goals",
             RunKind::Chat => "chats",
             RunKind::Loop => "loops",
             RunKind::Consolidation => "consolidations",
@@ -135,7 +135,7 @@ impl RunKind {
     /// The log of its main session's agent process.
     pub fn conversation_log(self) -> &'static str {
         match self {
-            RunKind::Goal => "lead-chat.log",
+            RunKind::Goal => "lead-conversation.log",
             RunKind::Chat => "chat.log",
             RunKind::Loop => "loop.log",
             RunKind::Consolidation => "consolidation.log",
@@ -180,7 +180,7 @@ impl RunKind {
     }
 
     /// How the record names what Janus tells its main session about working with it, when that
-    /// differs from a goal run's (`None`: the Agent Team's rules).
+    /// differs from a goal run's (`None`: the team's collaboration text).
     pub fn collaboration_label(self) -> Option<&'static str> {
         match self {
             RunKind::Loop => Some("向值班注入值班的工作方式"),
@@ -194,11 +194,11 @@ impl RunStatus {
     /// Work can still start or is in progress: the states in which a run's sessions may still
     /// write, so its data cannot be deleted out from under them.
     pub fn is_active(self) -> bool {
-        matches!(self, RunStatus::Planning | RunStatus::Running)
+        matches!(self, RunStatus::Starting | RunStatus::Running)
     }
 
     /// Whether a pause the person set still holds once the run is in this status. A pause only
-    /// keeps new work from starting, so it ends when the run leaves planning and running
+    /// keeps new work from starting, so it ends when the run leaves starting and running
     /// (delivered, failed, cancelled, interrupted), and a run that goes on afterwards (a message
     /// after its delivery, a continue) is not paused. The service's memory (`App::move_status`),
     /// the run's view (`RunInfo::move_to`) and the restart (`goes_on_after_restart`, which reads
@@ -217,11 +217,11 @@ impl RunStatus {
         matches!(
             (self, to),
             // A queued run starts, is cancelled, or cannot start (its team is gone).
-            (Queued, Planning | Cancelled | Failed)
+            (Queued, Starting | Cancelled | Failed)
                 // One that never got set up goes back on the queue: the service stopped while it
                 // was being set up, or it could not start and the person continues it.
-                | (Planning | Failed, Queued)
-                | (Planning, Running | Delivered | Failed | Cancelled | Interrupted)
+                | (Starting | Failed, Queued)
+                | (Starting, Running | Delivered | Failed | Cancelled | Interrupted)
                 | (Running, Delivered | Failed | Cancelled | Interrupted)
                 | (Delivered, Accepted | Running | Failed | Cancelled | Interrupted)
                 // Continuing an accepted run (a new request or goal in its session) reopens it.
@@ -235,8 +235,8 @@ impl RunStatus {
 
 wire_enum! {
     /// A subtask on the shared board. These are the states the scheduler writes; the run view derives
-    /// display states (`ready`, `assigned`, `verifying`, `verification_failed`, `waiting_input`,
-    /// `waiting_approval`) from events (`run_view::state::SubtaskShown`), see
+    /// display states (`ready`, `assigned`, `verifying`, `verification_failed`, `waiting_for_input`,
+    /// `waiting_for_approval`) from events (`run_view::state::SubtaskShown`), see
     /// `docs/domains/20261031-run_lifecycle.md`.
     #[derive(Default)]
     pub enum SubtaskStatus {
@@ -359,7 +359,7 @@ wire_enum! {
     /// What an agent's session is doing, as `member.status` events report it. The app maps unknown
     /// values to `idle`, but this is the complete set Janus emits.
     #[derive(Default)]
-    pub enum MemberPhase {
+    pub enum MemberStatus {
         #[default]
         Idle = "idle",
         Thinking = "thinking",
@@ -370,29 +370,29 @@ wire_enum! {
         RunningTest = "running_test",
         WaitingForInput = "waiting_for_input",
         WaitingForMember = "waiting_for_member",
-        WaitingApproval = "waiting_approval",
+        WaitingForApproval = "waiting_for_approval",
         /// Every seat for an agent process is taken (`seats`).
         WaitingForSeat = "waiting_for_seat",
         Error = "error",
     }
 }
 
-impl MemberPhase {
+impl MemberStatus {
     /// What an agent reads, in the run's language.
     pub fn label_in(self, lang: Lang) -> &'static str {
         match self {
-            MemberPhase::Idle => lang.pick("空闲", "idle"),
-            MemberPhase::Thinking => lang.pick("思考中", "thinking"),
-            MemberPhase::Coordinating => lang.pick("协调中", "coordinating"),
-            MemberPhase::ReadingFiles => lang.pick("读取文件", "reading files"),
-            MemberPhase::Editing => lang.pick("修改文件", "editing files"),
-            MemberPhase::RunningTool => lang.pick("调用工具", "calling a tool"),
-            MemberPhase::RunningTest => lang.pick("运行测试", "running tests"),
-            MemberPhase::WaitingForInput => lang.pick("等待输入", "waiting for input"),
-            MemberPhase::WaitingForMember => lang.pick("等待协作者", "waiting for a collaborator"),
-            MemberPhase::WaitingApproval => lang.pick("等待用户审批", "waiting for the user's approval"),
-            MemberPhase::WaitingForSeat => lang.pick("等空位", "waiting for a free seat"),
-            MemberPhase::Error => lang.pick("出错", "error"),
+            MemberStatus::Idle => lang.pick("空闲", "idle"),
+            MemberStatus::Thinking => lang.pick("思考中", "thinking"),
+            MemberStatus::Coordinating => lang.pick("协调中", "coordinating"),
+            MemberStatus::ReadingFiles => lang.pick("读取文件", "reading files"),
+            MemberStatus::Editing => lang.pick("修改文件", "editing files"),
+            MemberStatus::RunningTool => lang.pick("调用工具", "calling a tool"),
+            MemberStatus::RunningTest => lang.pick("运行测试", "running tests"),
+            MemberStatus::WaitingForInput => lang.pick("等待输入", "waiting for input"),
+            MemberStatus::WaitingForMember => lang.pick("等待协作者", "waiting for a collaborator"),
+            MemberStatus::WaitingForApproval => lang.pick("等待用户审批", "waiting for the user's approval"),
+            MemberStatus::WaitingForSeat => lang.pick("等空位", "waiting for a free seat"),
+            MemberStatus::Error => lang.pick("出错", "error"),
         }
     }
 }
@@ -415,7 +415,7 @@ wire_enum! {
         /// Nobody in the run can deal with it (the worktree or the repository gone).
         Blocked = "blocked",
         /// Not a Git repository: the run changed the person's folder directly.
-        InPlace = "inPlace",
+        InPlace = "in_place",
     }
 }
 
@@ -557,12 +557,12 @@ mod tests {
     #[test]
     fn each_phase_and_status_reads_its_own_words() {
         for lang in [Lang::Zh, Lang::En] {
-            let phases: std::collections::HashSet<_> = MemberPhase::ALL.iter().map(|p| p.label_in(lang)).collect();
-            assert_eq!(phases.len(), MemberPhase::ALL.len(), "{phases:?}");
+            let phases: std::collections::HashSet<_> = MemberStatus::ALL.iter().map(|p| p.label_in(lang)).collect();
+            assert_eq!(phases.len(), MemberStatus::ALL.len(), "{phases:?}");
             let statuses: std::collections::HashSet<_> = SubtaskStatus::ALL.iter().map(|s| s.label_in(lang)).collect();
             assert_eq!(statuses.len(), SubtaskStatus::ALL.len(), "{statuses:?}");
         }
-        assert_eq!(MemberPhase::WaitingForSeat.label_in(Lang::En), "waiting for a free seat");
+        assert_eq!(MemberStatus::WaitingForSeat.label_in(Lang::En), "waiting for a free seat");
         assert_eq!(SubtaskStatus::Blocked.label(), "依赖失败");
     }
 
@@ -584,7 +584,7 @@ mod tests {
     fn every_state_keeps_its_wire_name() {
         for (s, name) in [
             (RunStatus::Queued, "queued"),
-            (RunStatus::Planning, "planning"),
+            (RunStatus::Starting, "starting"),
             (RunStatus::Running, "running"),
             (RunStatus::Delivered, "delivered"),
             (RunStatus::Accepted, "accepted"),
@@ -612,9 +612,9 @@ mod tests {
 
     #[test]
     fn run_states_only_move_where_the_lifecycle_allows() {
-        assert!(RunStatus::Planning.can_transition_to(RunStatus::Running));
-        assert!(RunStatus::Queued.can_transition_to(RunStatus::Planning));
-        assert!(!RunStatus::Queued.can_transition_to(RunStatus::Running), "a queued run starts by planning");
+        assert!(RunStatus::Starting.can_transition_to(RunStatus::Running));
+        assert!(RunStatus::Queued.can_transition_to(RunStatus::Starting));
+        assert!(!RunStatus::Queued.can_transition_to(RunStatus::Running), "a queued run goes through starting");
         assert!(!RunStatus::Queued.is_active(), "nothing of a queued run is working yet");
         assert!(RunStatus::Running.can_transition_to(RunStatus::Delivered));
         assert!(RunStatus::Delivered.can_transition_to(RunStatus::Accepted));
@@ -622,7 +622,7 @@ mod tests {
         assert!(!RunStatus::Cancelled.can_transition_to(RunStatus::Running));
         assert!(RunStatus::Accepted.can_transition_to(RunStatus::Delivered), "a new goal delivers again");
         assert!(RunStatus::Accepted.can_transition_to(RunStatus::Running), "new work reopens it");
-        assert!(!RunStatus::Planning.can_transition_to(RunStatus::Accepted));
+        assert!(!RunStatus::Starting.can_transition_to(RunStatus::Accepted));
         // Only a delivered run is accepted.
         assert!(!RunStatus::Running.can_transition_to(RunStatus::Accepted));
         assert!(
@@ -632,7 +632,7 @@ mod tests {
         );
         assert!(RunStatus::Running.can_transition_to(RunStatus::Running));
         // Only these states still have work that could write to the run.
-        assert!(RunStatus::Planning.is_active() && RunStatus::Running.is_active());
+        assert!(RunStatus::Starting.is_active() && RunStatus::Running.is_active());
         assert!(
             ![
                 RunStatus::Delivered,

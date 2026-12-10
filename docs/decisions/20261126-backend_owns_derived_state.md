@@ -35,7 +35,7 @@
 
 2026-11-26 清点出的几项都已迁完；新的计算按上面第 6 条先放在服务端。
 
-2026-12-02 又清出几处应用侧的规则，已迁到服务端：会话上下文圆环的警示阈值（`usage.tone`），列表里 Run 有事等你处理时的胶囊、侧栏对话和工作区旁的待处理件数（收件箱的 `byRun`、`workspaceCounts`），团队记忆类型的颜色（`kindTone`）和整理改了的笔记的颜色（`changes[].tone`）。同时删掉了没有调用方的推导：用量的缓存命中率、上下文比例、费用合并的文字和数字格式（`cacheHitRate`、`ratio`、`costDetail`、`usagePercent`、`usageCompact`、`usageNum`、`usageMoney`），以及和服务端 `active` 重复的 `RunState.active`、`RunStatus.isFinished`、`isDone`。
+2026-12-02 又清出几处应用侧的规则，已迁到服务端：会话上下文圆环的警示阈值（`usage.tone`），列表里 Run 有事等你处理时的胶囊、侧栏对话和工作区旁的待处理件数（收件箱的 `byRun`、`workspaceCounts`），团队记忆类型的颜色（`kindTone`）和整理改了的记忆的颜色（`changes[].tone`）。同时删掉了没有调用方的推导：用量的缓存命中率、上下文比例、费用合并的文字和数字格式（`cacheHitRate`、`ratio`、`costDetail`、`usagePercent`、`usageCompact`、`usageNum`、`usageMoney`），以及和服务端 `active` 重复的 `RunState.active`、`RunStatus.isFinished`、`isDone`。
 
 留在客户端的是只在已发来的数据上做的显示算术，不含业务规则：一轮改了的文件的增删行合计（`EditsCard`，每个文件的行数由服务端给出），计划已完成几步和收起时显示进行中的那一步（`PlanStrip`，步骤和状态由服务端给出，按 Agent 的计划原样显示）。
 

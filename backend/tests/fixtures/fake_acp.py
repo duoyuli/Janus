@@ -18,7 +18,7 @@ publishes a plan and its slash commands, runs a tool that stays in progress for 
 reports its context usage and switches its own mode; the prompt response carries token usage). The last outcome repeats.
 Usage outcomes (for the read-only ledger): "usage" reports three context snapshots and a cost, and its prompt response
 carries 1200 input / 300 output / 1500 total for the main loop plus `_meta.quota.model_usage` rows for the main model
-(1500) and a subagent (500), the shape the Claude Code and Codex adapters send; "usage-quiet" reports a context snapshot
+(1500) and a subagent (500), the shape the Claude Code and Codex runtimes send; "usage-quiet" reports a context snapshot
 but no token usage at all; "usage-turns" asks a question in the first turn (1000 tokens) and reports 2500 for the
 answered turn: per-turn numbers that grow, which add up to 3500.
 Records outcomes write the session's transcript as Claude Code does, into
@@ -36,7 +36,7 @@ prompt instead: it logs "lead resumed <sid> <prompt as JSON>", works until lead-
 With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the file is removed), as an agent that dies mid-goal;
 with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
-With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's adapter does: right after the
+With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's runtime does: right after the
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
 reply, then announces "after-load" too), and half a second after each prompt response, between turns
 ("found-skill" added, as a skill found while working).

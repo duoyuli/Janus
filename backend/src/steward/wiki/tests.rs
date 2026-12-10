@@ -4,7 +4,7 @@
 
 use super::page::{self, Lines, PageKind};
 use super::store::Author;
-use crate::db::{LogData, LogKind, WikiLog};
+use crate::db::{ActivityData, ActivityKind, WikiLog};
 use crate::lang::Lang;
 use crate::orchestrator::App;
 use crate::steward::SourceKind;
@@ -174,14 +174,14 @@ async fn tool(app: &Arc<App>, w: &mut Wake, job: Job, name: &str, args: Value) -
     app.steward_tool(w, name, &args, Lang::Zh).await
 }
 
-fn wiki_log(app: &App) -> Vec<crate::db::LogEntry> {
-    app.db.log(100).unwrap().into_iter().filter(|e| e.kind() == LogKind::Wiki).collect()
+fn wiki_log(app: &App) -> Vec<crate::db::Activity> {
+    app.db.activity(100).unwrap().into_iter().filter(|e| e.kind() == ActivityKind::Wiki).collect()
 }
 
 /// The change of the wiki a row of `wiki_log` records.
-fn change(e: &crate::db::LogEntry) -> &WikiLog {
+fn change(e: &crate::db::Activity) -> &WikiLog {
     match &e.data {
-        LogData::Wiki(w) => w,
+        ActivityData::Wiki(w) => w,
         other => panic!("not a change of the wiki: {other:?}"),
     }
 }
@@ -267,7 +267,7 @@ async fn what_it_writes_rests_on_what_it_read() {
     std::fs::write(&file, format!("{was}- 我加的\n")).unwrap();
     let undo = |app: &App| {
         let view = app.steward_view(Lang::Zh, None).unwrap();
-        view["log"][0]["rows"].as_array().unwrap().iter().find(|e| e["id"] == log[0].id.as_str()).unwrap()["action"]
+        view["activity"][0]["rows"].as_array().unwrap().iter().find(|e| e["id"] == log[0].id.as_str()).unwrap()["action"]
             .clone()
     };
     assert!(undo(&app).is_null());
@@ -279,7 +279,7 @@ async fn what_it_writes_rests_on_what_it_read() {
 }
 
 /// What the person wrote, in the app or told in the conversation, the steward does not change:
-/// its rewrite becomes a suggestion they accept or not.
+/// its rewrite becomes a suggestion they adopt or not.
 #[tokio::test]
 async fn what_the_person_wrote_is_theirs() {
     let (app, _d) = with_items("wiki-owner", &[("a.md", "张三下个月起不再管设计评审，改管发布。")]).await;
@@ -322,18 +322,18 @@ async fn what_the_person_wrote_is_theirs() {
     assert_eq!(app.db.open_suggestions().unwrap().len(), 1, "a newer one on the same item replaces it");
     app.dismiss_suggestion(&app.db.open_suggestions().unwrap()[0].id).unwrap();
 
-    // Accepted, the change is made as theirs.
+    // Adopted, the change is made as theirs.
     tool(&app, &mut w, Job::Organize, "edit_page", rewrite("下个月起改管发布")).await;
     let g = app.db.open_suggestions().unwrap()[0].clone();
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert_eq!(view["wiki"]["suggestions"][0]["id"], g.id.as_str(), "{}", view["wiki"]);
     assert_eq!(g.page, "人/张三", "a suggestion names the page by its path");
-    app.accept_suggestion(&g.id).unwrap();
+    app.adopt_suggestion(&g.id).unwrap();
     let p = app.wiki().read("人/张三").unwrap().unwrap();
     assert_eq!(p.parsed.items[0].text, "管发布");
     assert!(p.parsed.note(&p.parsed.items[0].refs[0]).is_some(), "with its source");
     assert_eq!(app.wiki().history("人/张三", 1)[0].author, Some(Author::Person));
-    assert!(app.accept_suggestion(&g.id).is_err(), "once");
+    assert!(app.adopt_suggestion(&g.id).is_err(), "once");
 
     // The same change the person turned down is not suggested again.
     let (text, _) = tool(
@@ -463,7 +463,7 @@ async fn edits_in_another_editor_become_the_person_s() {
     std::fs::remove_file(&file).unwrap();
     assert_eq!(app.sync_wiki().unwrap(), 1);
     assert!(store.names().is_empty());
-    let row = &app.steward_view(Lang::Zh, None).unwrap()["log"][0]["rows"][0];
+    let row = &app.steward_view(Lang::Zh, None).unwrap()["activity"][0]["rows"][0];
     assert!(row["line"].as_str().unwrap().contains("你删了这一页"), "{row}");
 }
 
@@ -531,7 +531,7 @@ async fn the_person_edits_pages_and_undoes_changes() {
     app.delete_wiki_page("主题/跑步").unwrap();
     assert!(app.wiki().names().is_empty());
     let view = app.steward_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["context"]["wiki"], "还没有");
+    assert_eq!(view["backstage"]["wiki"], "还没有");
 }
 
 /// Before the wiki is made, the first look over what came in comes at once and goes a month back.
@@ -750,7 +750,7 @@ async fn a_look_writes_its_log() {
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert_eq!(view["wiki"]["groups"][0]["top"][0]["unseen"], false, "the first look: {}", view["wiki"]);
     let line = view["wiki"]["status"]["line"].as_str().unwrap();
-    assert!(line.contains(" 整理过 · 下次 "), "{line}");
+    assert!(line.contains(" 归纳过 · 下次 "), "{line}");
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
     assert!(log.contains("- 「看过的新内容」：新增 1 条\n- 没建「猫」：只出现过一次\n"), "{log}");
 
@@ -760,35 +760,35 @@ async fn a_look_writes_its_log() {
     assert_eq!(std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap().matches("## ").count(), 2);
 }
 
-/// The nightly review: due once a night when the wiki changed before it, looked into once; what
-/// it changed goes in `log.md` and the steward's log, and the next night has nothing to do when
+/// The nightly revisit: due once a night when the wiki changed before it, looked into once; what
+/// it changed goes in `log.md` and the steward's activity, and the next night has nothing to do when
 /// nothing changed since.
 #[tokio::test]
-async fn the_night_reviews_what_changed() {
-    let (app, _d) = with_items("wiki-review", &[("a.md", "这一条值得记下：网站改版下周上线。")]).await;
+async fn the_night_revisits_what_changed() {
+    let (app, _d) = with_items("wiki-revisit", &[("a.md", "这一条值得记下：网站改版下周上线。")]).await;
     let now = crate::util::now_ms();
-    assert_eq!(app.review_due_for(now - 1).unwrap(), None, "no wiki, nothing to review");
+    assert_eq!(app.revisit_due_for(now - 1).unwrap(), None, "no wiki, nothing to revisit");
     app.steward_organize(0, false, None).await.unwrap();
     // Its 03:00 after the look: what the look wrote is for that night.
     let night = crate::util::now_ms() + 60_000;
-    let since = app.review_due_for(night).unwrap().expect("the wiki changed before that night");
-    assert_eq!(since, night - 24 * 3600 * 1000, "a day back before the first review");
-    assert_eq!(app.review_due_for(night).unwrap(), None, "looked into once a night");
-    app.steward_review(since).await.unwrap();
+    let since = app.revisit_due_for(night).unwrap().expect("the wiki changed before that night");
+    assert_eq!(since, night - 24 * 3600 * 1000, "a day back before the first revisit");
+    assert_eq!(app.revisit_due_for(night).unwrap(), None, "looked into once a night");
+    app.steward_revisit(since).await.unwrap();
     let page = app.wiki_page_view("看过的新内容", Lang::Zh).unwrap();
     assert_eq!(page["summary"], "回看时补上的摘要", "{page}");
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
     assert!(log.contains(" 回看\n\n- 「看过的新内容」"), "{log}");
     let view = app.steward_view(Lang::Zh, None).unwrap();
-    let rows = view["log"][0]["rows"].as_array().unwrap();
+    let rows = view["activity"][0]["rows"].as_array().unwrap();
     assert!(rows.iter().any(|r| r["kind"] == "回看" && r["line"] == "回看了 Wiki：改了 1 处"), "{rows:?}");
-    // The next night: nothing changed since the review (its log and index do not count).
-    assert_eq!(app.review_due_for(night + 24 * 3600 * 1000).unwrap(), None);
-    let prompt = crate::steward::prompts::review(Lang::Zh, "2026-12-05 03:00", "我", "");
+    // The next night: nothing changed since the revisit (its log and index do not count).
+    assert_eq!(app.revisit_due_for(night + 24 * 3600 * 1000).unwrap(), None);
+    let prompt = crate::steward::prompts::revisit(Lang::Zh, "2026-12-05 03:00", "我", "");
     assert!(prompt.starts_with("回看 Wiki") && prompt.contains("不新建页"), "{prompt}");
 }
 
-/// The person's items never fill up what the steward may add; a review folds two pages of
+/// The person's items never fill up what the steward may add; a revisit folds two pages of
 /// one thing into one (items moved with their sources, the names kept) and makes no page; undone,
 /// both pages come back; ids are never given twice; what the person staged in their own git stays
 /// out of the steward's commits; a removed page lets go of what named it.
@@ -829,17 +829,17 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     .await;
     assert!(!error, "{out}");
     let (out, error) =
-        tool(&app, &mut w, Job::Review, "edit_page", json!({ "page": "李四", "kind": "person", "summary": "同事" }))
+        tool(&app, &mut w, Job::Revisit, "edit_page", json!({ "page": "李四", "kind": "person", "summary": "同事" }))
             .await;
     assert!(error && out.contains("不建新页"), "{out}");
-    let (out, error) = tool(&app, &mut w, Job::Review, "edit_page", json!({ "page": "张三", "into": "老张" })).await;
+    let (out, error) = tool(&app, &mut w, Job::Revisit, "edit_page", json!({ "page": "张三", "into": "老张" })).await;
     assert!(error && out.contains("用户写的"), "the person's page is not folded: {out}");
-    let (out, error) = tool(&app, &mut w, Job::Review, "edit_page", json!({ "page": "老张", "into": "张三" })).await;
+    let (out, error) = tool(&app, &mut w, Job::Revisit, "edit_page", json!({ "page": "老张", "into": "张三" })).await;
     assert!(error && out.contains("还有条目"), "{out}");
     let (out, error) = tool(
         &app,
         &mut w,
-        Job::Review,
+        Job::Revisit,
         "edit_page",
         json!({ "page": "老张",
         "move": [{ "id": "i1", "section": "往来", "to": "张三" }], "into": "张三" }),
@@ -854,7 +854,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     assert!(p.parsed.note(&moved.refs[0]).is_some(), "with its source");
     assert_eq!(store.resolve("老张").as_deref(), Some("人/张三"), "links to it still find it");
 
-    // Undone from the log: both pages as they were.
+    // Undone from the activity: both pages as they were.
     let rows: Vec<_> = wiki_log(&app).into_iter().filter(|e| change(e).page == "人/老张").collect();
     app.undo_steward(&rows[0].id).await.unwrap();
     assert!(store.read("人/老张").unwrap().is_some());

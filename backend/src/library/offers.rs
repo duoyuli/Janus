@@ -1,6 +1,6 @@
 //! Discover resources under a local folder or a Git checkout before anything is imported.
 
-use super::{ItemKind, skill, store};
+use super::{ResourceKind, skill, store};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ const MAX_OFFERS: usize = 500;
 /// pasting their config, not discovered (see docs/domains/20261116-resource_library.md#sources).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
-    pub kind: ItemKind,
+    pub kind: ResourceKind,
     pub path: String,
     pub name: String,
     #[serde(default)]
@@ -102,7 +102,7 @@ pub(super) fn discover(root: &Path, start: &Path) -> (Vec<Offer>, Vec<String>) {
         }
         let meta = skill::parse_meta(&text, &folder);
         out.push(Offer {
-            kind: ItemKind::Skill,
+            kind: ResourceKind::Skill,
             path: rel,
             name: meta.name,
             description: skill::short(&meta.description),

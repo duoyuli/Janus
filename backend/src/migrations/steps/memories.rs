@@ -1,4 +1,5 @@
-//! The team memory's data versions: where a note came from and what it rests on (34).
+//! The team memory's data versions: where a memory came from and what it rests on (34), and the
+//! event its writes are announced by (96).
 
 use anyhow::Result;
 use rusqlite::Transaction;
@@ -57,4 +58,11 @@ pub(crate) fn add_note_history(tx: &Transaction) -> Result<usize> {
          CREATE INDEX IF NOT EXISTS memory_revisions_changed_in ON memory_revisions (changed_in);",
     )?;
     Ok(added)
+}
+
+/// Data version 96: a memory is a memory where the screens say so, and what `remember` writes is
+/// announced as `memory.remembered`, beside `memory.recalled` and `memory.forgotten`: the
+/// `memory.saved` events already in each run's log are renamed. Their data is unchanged.
+pub(crate) fn saved_memories_are_remembered(tx: &Transaction) -> Result<usize> {
+    Ok(tx.execute("UPDATE events SET type = 'memory.remembered' WHERE type = 'memory.saved'", [])?)
 }

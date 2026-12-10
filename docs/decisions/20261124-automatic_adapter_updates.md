@@ -1,7 +1,7 @@
 # ADR：自动接受并安装适配器的新版本
 
 - 状态：已采纳（accepted），记录于 2026-11-24。
-- 相关文档：[ACP 适配器管理](../architecture/20261031-adapters.md#update_check)、[适配器安装的安全边界](../operations/20261031-security.md#adapter_install)、[HTTP API](../interfaces/20261031-http_api.md#adapters)、[ADR：ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)。
+- 相关文档：[ACP 适配器管理](../architecture/20261031-runtimes.md#update_check)、[适配器安装的安全边界](../operations/20261031-security.md#adapter_install)、[HTTP API](../interfaces/20261031-http_api.md#adapters)、[ADR：ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)。
 
 ## 背景
 

@@ -27,7 +27,7 @@ def skills(ctx, c):
 
     pointers = [e for e in run.events() if e["type"] == "session.prompt" and e["data"].get("channel") == "skills"]
     c(not pointers, "系统层不再写 janus-skills 的位置：Agent 按自己的方式加载 Skill")
-    routers = glob.glob(os.path.join(ctx.home, "data", "runs", run.id, "bundle", m1, "**", "janus-skills", "SKILL.md"), recursive=True)
+    routers = glob.glob(os.path.join(ctx.home, "data", "goals", run.id, "bundle", m1, "**", "janus-skills", "SKILL.md"), recursive=True)
     c(len(routers) == 1, f"协作者的资源包里有一个 janus-skills：{routers}")
     md = read_file(routers[0])
     desc = next(line for line in md.splitlines() if line.startswith("description: "))
@@ -39,7 +39,7 @@ def skills(ctx, c):
     c(len(used) == 1 and used[0]["actor"] == m1 and used[0]["data"]["item"] == good["id"],
       f"读 Skill 的 SKILL.md 记一条 skill.used，读目录不算：{[u['data'] for u in used]}")
     lib = ctx.api("GET", "/api/library")
-    items = {i["id"]: i for i in lib["items"]}
+    items = {i["id"]: i for i in lib["resources"]}
     c(items[good["id"]]["uses"]["sessions"] == 1 and items[good["id"]]["uses"]["lastAt"], f"资源库记下 e2e-minutes 被 1 个会话读过：{items[good['id']]['uses']}")
     c(items[good["id"]]["hints"] == [], "写清了做什么和什么时候用的 Skill 没有提示")
     hints = items[vague["id"]]["hints"]
@@ -57,7 +57,7 @@ def skills(ctx, c):
         shown = lambda s: {i["name"]: i for i in s.get("skills", {}).get("items", []) if i["name"] in names}  # noqa: E731
         st = ctx.app.until(lambda s: shown(s).get("e2e-minutes", {}).get("sessions") == 1,
                            "应用读到 Skill 的使用次数", "reload", "open settings:library:skill")
-        server = {i["name"]: i for i in ctx.api("GET", "/api/library")["items"] if i["name"] in names}
+        server = {i["name"]: i for i in ctx.api("GET", "/api/library")["resources"] if i["name"] in names}
         app = shown(st)
         for name in names:
             c(app[name]["sessions"] == server[name]["uses"]["sessions"], f"应用：{name} 被几个会话读过和服务端一致（{app[name]['sessions']}）")
@@ -80,7 +80,7 @@ def skills(ctx, c):
         # nothing goes to the Agent.
         conv = lambda s: ((s.get("run") or {}).get("conversations") or {}).get("member:lead") or {}  # noqa: E731
         prompts = len(run.has("session.prompt"))
-        ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:skills 的建议", f"open run:{run.id}", "focus", "draft member:lead /janus:skills")
+        ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:skills 的建议", f"open run:{run.id}", "session-tab", "draft member:lead /janus:skills")
         ctx.app.do("press return")
         st = ctx.app.until(lambda s: conv(s).get("janus") == "skills" and conv(s).get("resources"), "/janus:skills 打开会话的资源")
         served = ctx.api("GET", f"/api/runs/{run.id}/resources?key=member:lead&lang=zh")["skills"]["rows"]

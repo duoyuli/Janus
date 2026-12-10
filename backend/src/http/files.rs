@@ -1,6 +1,6 @@
 //! The files a client shows for a run, read through the service so that a client without this
 //! Mac's disk (the Web app) shows the same: the run's Markdown documents and what they link to,
-//! the images pasted into it, a subtask's diff file by file, and an adapter's install log. Each route
+//! the images pasted into it, a subtask's diff file by file, and a runtime's install log. Each route
 //! serves only what the run names (`run_view::docs`) or Janus stored for it; the rest of the disk,
 //! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
@@ -309,7 +309,7 @@ pub(super) async fn review_message(
         .with_fold(&id, None, |f| f.state.outputs.iter().find(|a| a.path == b.path).cloned())?
         .flatten()
         .ok_or_else(|| ApiError::not_found("这个任务没有这个 diff"))?;
-    let lang = crate::lang::Lang::of_config(&row.config);
+    let lang = crate::lang::Lang::of_snapshot(&row.snapshot);
     let text = super::blocking(move || {
         let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
         let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
@@ -320,13 +320,13 @@ pub(super) async fn review_message(
     reply(json!({ "text": text }))
 }
 
-/// What installing and updating one adapter printed (`logs/adapters/<id>.log`).
+/// What installing and updating one runtime printed (`logs/runtimes/<id>.log`).
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
-pub(super) async fn adapter_log(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    if !crate::adapters::ADAPTERS.iter().any(|a| a.id == id) {
+pub(super) async fn runtime_log(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    if !crate::runtimes::RUNTIMES.iter().any(|a| a.id == id) {
         return Err(ApiError::not_found(format!("没有这个运行组件：{id}")));
     }
-    let path = app.cfg.layout.adapter_log(&id);
+    let path = app.cfg.layout.runtime_log(&id);
     if !path.is_file() {
         return Err(ApiError::not_found("还没有安装记录"));
     }

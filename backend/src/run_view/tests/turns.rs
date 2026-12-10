@@ -14,17 +14,19 @@ fn add(log: &mut Log, kind: &str, d: Value) {
 /// between them, and the reply.
 fn turn() -> Log {
     let mut l = Log::default();
-    l.add(ev("attempt.started").to("m1").subtask("T1").data(json!({ "runtime": "Claude Code", "prompt": "做 T1" })));
-    l.add(ev("session.prompt").to("m1").subtask("T1").data(json!({ "channel": "system", "prompt": "协作约定" })));
+    l.add(ev("attempt.started").to("m1").subtask("T1").data(json!({ "agentName": "Claude Code", "prompt": "做 T1" })));
+    l.add(
+        ev("session.prompt").to("m1").subtask("T1").data(json!({ "channel": "collaboration", "prompt": "协作约定" })),
+    );
     l.add(ev("session.prompt").to("m1").subtask("T1").data(json!({ "channel": "instructions", "prompt": "指令" })));
-    add(&mut l, "agent.thought", json!({ "text": "先跑测试" }));
+    add(&mut l, "member.thought", json!({ "text": "先跑测试" }));
     add(
         &mut l,
         "tool.call",
         json!({ "callId": "c1", "tool": "execute", "input": "pytest -q", "output": "3 passed", "status": "completed" }),
     );
-    add(&mut l, "agent.message", json!({ "text": "测试都过了，" }));
-    add(&mut l, "agent.message", json!({ "text": "接着改导出。" }));
+    add(&mut l, "member.message", json!({ "text": "测试都过了，" }));
+    add(&mut l, "member.message", json!({ "text": "接着改导出。" }));
     add(
         &mut l,
         "tool.call",
@@ -36,8 +38,8 @@ fn turn() -> Log {
         "tool.call",
         json!({ "callId": "c3", "tool": "execute", "input": "pytest -q", "output": "4 passed", "status": "completed" }),
     );
-    add(&mut l, "agent.message", json!({ "text": "导出加好了，" }));
-    add(&mut l, "agent.message", json!({ "text": "测试 4 个都过。" }));
+    add(&mut l, "member.message", json!({ "text": "导出加好了，" }));
+    add(&mut l, "member.message", json!({ "text": "测试 4 个都过。" }));
     l
 }
 
@@ -50,10 +52,10 @@ fn counts(log: &Log) -> impl Fn(i64, usize) -> (usize, usize) + '_ {
 }
 
 /// The rows of `log` at a level, `busy` when its newest turn runs.
-fn rows_of(log: &Log, detail: bool, busy: bool, cwd: &str) -> Vec<Row> {
+fn rows_of(log: &Log, detail: bool, busy: bool, workdir: &str) -> Vec<Row> {
     let evs: Vec<&Event> = log.events.iter().collect();
     let c = counts(log);
-    turns::rows(&evs, &Options { detail, busy, replaying: false, cwd, lang: Lang::Zh, counts: &c })
+    turns::rows(&evs, &Options { detail, busy, replaying: false, workdir, lang: Lang::Zh, counts: &c })
 }
 
 /// What a client shows: the rows with the person's clicks (`open`, by row id) applied.
@@ -222,10 +224,10 @@ fn pinned_items_stay_when_the_turn_folds() {
         "tool.call",
         json!({ "callId": "c4", "tool": "execute", "input": "git push", "status": "completed" }),
     );
-    add(&mut log, "agent.message", json!({ "text": "推上去了。" }));
+    add(&mut log, "member.message", json!({ "text": "推上去了。" }));
     add(&mut log, "result.submitted", json!({ "summary": "完成" }));
     log.add(ev("user.message").actor("user").to("m1").data(json!({ "text": "再看看", "delivery": "prompt" })));
-    add(&mut log, "agent.message", json!({ "text": "好的。" }));
+    add(&mut log, "member.message", json!({ "text": "好的。" }));
     let rows = rows_of(&log, false, false, "");
     assert_eq!(
         kinds(&log, &shown_rows(&rows, &none())),
@@ -262,7 +264,7 @@ fn a_file_counts_once_whatever_its_path() {
         json!({ "callId": "c1", "tool": "edit", "status": "completed", "paths": ["pay.js"],
                 "diffs": [{ "path": "/w/pay.js", "old": "", "new": "x" }] }),
     );
-    add(&mut log, "agent.message", json!({ "text": "改好了" }));
+    add(&mut log, "member.message", json!({ "text": "改好了" }));
     let evs: Vec<&Event> = log.events.iter().collect();
     assert_eq!(Stats::of(&evs, "/w").edited, 1);
 }
@@ -284,7 +286,7 @@ fn the_prompt_carrying_a_message_stays_in_its_turn() {
     let mut log = Log::default();
     log.add(ev("user.message").actor("user").to("lead").data(json!({ "text": "接着做", "delivery": "prompt" })));
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "继续：接着做" })));
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "好。" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "好。" })));
     let rows = rows_of(&log, false, false, "");
     assert_eq!(
         kinds(&log, &shown_rows(&rows, &none())),
@@ -302,7 +304,7 @@ fn a_status_line_is_not_work() {
         ev("member.status")
             .actor("lead")
             .text("会话已打开，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input" })),
+            .data(json!({ "status": "waiting_for_input" })),
     );
     assert_eq!(kinds(&log, &rows_of(&log, false, false, "")), ["item:member.status"]);
 }
@@ -313,7 +315,7 @@ fn a_status_line_is_not_work() {
 #[test]
 fn the_levels_differ_where_a_running_turn_is() {
     let mut log = Log::default();
-    add(&mut log, "agent.thought", json!({ "text": "先看看" }));
+    add(&mut log, "member.thought", json!({ "text": "先看看" }));
     add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "read", "input": "a.py", "status": "completed" }));
     add(&mut log, "tool.call", json!({ "callId": "c2", "tool": "execute", "input": "pytest", "status": "completed" }));
     add(&mut log, "tool.started", json!({ "callId": "c3", "tool": "execute", "input": "curl", "live": true }));
@@ -338,7 +340,7 @@ fn echoes_and_side_facts_are_left_out() {
     log.add(call("tool.started", "mcp.janus.wait", "other"));
     log.add(call("tool.started", "调用 janus.wait，等待返回", "janus.wait"));
     log.add(call("tool.call", "Read calc.py", "read"));
-    log.add(ev("agent.plan").actor("lead").data(json!({ "entries": [] })));
+    log.add(ev("member.plan").actor("lead").data(json!({ "entries": [] })));
     let evs: Vec<&Event> = log.events.iter().collect();
     let shown: Vec<i64> = turns::shown(&evs, &RunState::default(), &[]).iter().map(|e| e.seq).collect();
     assert_eq!(shown, [4], "the board tool's own record came back as done (the read's call id), so it is left out too");
@@ -374,8 +376,10 @@ fn cut_off_calls_show_only_what_they_gave_back() {
     assert_eq!(kinds(&log, &rows_of(&log, true, false, "")), ["head:open", "activity:1:-"], "over");
     let evs: Vec<&Event> = log.events.iter().collect();
     let c = counts(&log);
-    let replay =
-        turns::rows(&evs, &Options { detail: true, busy: false, replaying: true, cwd: "", lang: Lang::Zh, counts: &c });
+    let replay = turns::rows(
+        &evs,
+        &Options { detail: true, busy: false, replaying: true, workdir: "", lang: Lang::Zh, counts: &c },
+    );
     assert_eq!(kinds(&log, &replay), ["head:open", "activity:2:-"], "a replay shows it as it was then");
 }
 
@@ -390,7 +394,7 @@ fn a_skill_read_sits_among_the_calls() {
         "tool.call",
         json!({ "callId": "c2", "tool": "execute", "input": "pdftotext", "status": "completed" }),
     );
-    add(&mut log, "agent.message", json!({ "text": "好了" }));
+    add(&mut log, "member.message", json!({ "text": "好了" }));
     let rows = shown_rows(&rows_of(&log, true, false, ""), &none());
     assert_eq!(kinds(&log, &rows), ["head:open", "activity:3:-", "text:1:reply"]);
 }
@@ -400,7 +404,7 @@ fn a_skill_read_sits_among_the_calls() {
 #[test]
 fn a_steered_message_is_shown_once() {
     let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "kind": "loop", "cwd": "/tmp/ws" })));
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "loop", "workdir": "/tmp/ws" })));
     log.add(ev("loop.woke").data(json!({ "reason": "timer", "n": 3 })));
     log.add(
         ev("user.message")
@@ -428,19 +432,19 @@ fn rounds_that_only_wait_on_the_team_are_one_line() {
         lead(l, "tool.call", json!({ "callId": format!("w{n}"), "tool": "janus.wait", "status": "completed" }));
     };
     l.add(ev("user.message").actor("user").to("lead").data(json!({ "text": "开工" })));
-    lead(&mut l, "agent.message", json!({ "text": "派好了。" }));
+    lead(&mut l, "member.message", json!({ "text": "派好了。" }));
     for n in 0..3 {
         prompt(&mut l);
         wait(&mut l, n);
         lead(&mut l, "tool.call", json!({ "callId": format!("b{n}"), "tool": "janus.board", "status": "completed" }));
     }
     prompt(&mut l);
-    lead(&mut l, "agent.message", json!({ "text": "T1 交了，接着等。" }));
+    lead(&mut l, "member.message", json!({ "text": "T1 交了，接着等。" }));
     // A lone wait between two rounds that said something.
     prompt(&mut l);
     wait(&mut l, 9);
     prompt(&mut l);
-    lead(&mut l, "agent.message", json!({ "text": "都交了。" }));
+    lead(&mut l, "member.message", json!({ "text": "都交了。" }));
     // The running round only waits, and is not folded into anything.
     prompt(&mut l);
     wait(&mut l, 10);
@@ -483,25 +487,25 @@ fn rounds_that_only_wait_on_the_team_are_one_line() {
 fn an_earlier_long_reply_shows_its_opening_in_the_summary() {
     let long = format!("\n\n## 结论\n\n导出功能已经加好，测试全部通过。\n\n{}", "细节说明。".repeat(80));
     let mut l = turn();
-    add(&mut l, "agent.message", json!({ "text": long }));
+    add(&mut l, "member.message", json!({ "text": long }));
     l.add(ev("session.prompt").to("m1").subtask("T1").data(json!({ "channel": "goal", "prompt": "再改一下" })));
-    add(&mut l, "agent.message", json!({ "text": long }));
-    let briefs = |rows: &[Row]| -> Vec<(Option<String>, Option<bool>)> {
+    add(&mut l, "member.message", json!({ "text": long }));
+    let summaries = |rows: &[Row]| -> Vec<(Option<String>, Option<bool>)> {
         rows.iter()
             .filter_map(|r| match r {
-                Row::Text { reply: true, brief, open, .. } => Some((brief.clone(), *open)),
+                Row::Text { reply: true, summary, open, .. } => Some((summary.clone(), *open)),
                 _ => None,
             })
             .collect()
     };
-    let summary = briefs(&rows_of(&l, false, false, "/w"));
+    let summary = summaries(&rows_of(&l, false, false, "/w"));
     assert_eq!(summary, [(Some("导出功能已经加好，测试全部通过。".into()), Some(false)), (None, None)]);
-    assert!(briefs(&rows_of(&l, true, false, "/w")).iter().all(|b| *b == (None, None)));
+    assert!(summaries(&rows_of(&l, true, false, "/w")).iter().all(|b| *b == (None, None)));
     // A reply about as short as its opening has nothing to fold.
     l = turn();
     l.add(ev("session.prompt").to("m1").subtask("T1").data(json!({ "channel": "goal", "prompt": "再改一下" })));
-    add(&mut l, "agent.message", json!({ "text": "好了。" }));
-    assert!(briefs(&rows_of(&l, false, false, "/w")).iter().all(|b| *b == (None, None)));
+    add(&mut l, "member.message", json!({ "text": "好了。" }));
+    assert!(summaries(&rows_of(&l, false, false, "/w")).iter().all(|b| *b == (None, None)));
 }
 
 /// What a client draws of the summary at first: the reply and what stays in view, not the work of
@@ -518,7 +522,7 @@ fn only_what_is_in_view_is_drawn_until_it_is_opened() {
             .seq
     };
     let (thought, test, reply) =
-        (seq("agent.thought", "先跑测试"), seq("tool.call", "c1"), seq("agent.message", "导出加好了"));
+        (seq("member.thought", "先跑测试"), seq("tool.call", "c1"), seq("member.message", "导出加好了"));
     let head = rows.iter().find_map(|r| if let Row::Head { id, .. } = r { Some(*id) } else { None }).unwrap();
     let group = rows
         .iter()

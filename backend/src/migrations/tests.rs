@@ -86,6 +86,15 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 95 {
+        before_run_records(conn);
+    }
+    if version < 93 {
+        before_steward_names(conn);
+    }
+    if version < 92 {
+        conn.execute_batch("ALTER TABLE attempts RENAME COLUMN agent TO runtime;").unwrap();
+    }
     if version < 91 {
         before_subtasks(conn);
     }
@@ -121,10 +130,91 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
     conn.pragma_update(None, "user_version", version).unwrap();
 }
 
+/// The columns version 95 renamed in `runs`, under their names of before, `cwd` and `config`, with
+/// the dispatch key's index of then: what the versions before it read. The data a test puts in is
+/// of its own version's shape, and its folders are the test's to place.
+pub(super) fn before_run_records(conn: &Connection) {
+    conn.execute_batch(
+        "DROP INDEX IF EXISTS runs_dispatch_key;
+         ALTER TABLE runs RENAME COLUMN workdir TO cwd;
+         ALTER TABLE runs RENAME COLUMN snapshot TO config;
+         CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(config, '$.team.id'), dispatch_key)
+           WHERE dispatch_key IS NOT NULL;",
+    )
+    .unwrap();
+}
+
 /// The columns version 91 renamed `subtask`, under their name of before, `task`.
 pub(super) fn before_subtasks(conn: &Connection) {
     for table in ["attempts", "events", "outputs", "verifications"] {
         conn.execute_batch(&format!("ALTER TABLE {table} RENAME COLUMN subtask TO task;")).unwrap();
+    }
+}
+
+/// Undo version 93 on a database at the latest version, for a test of an earlier migration: the
+/// steward's tables, their run columns and indexes, the values it keeps and its settings take the
+/// names they had then. A database undone already (its activity table under its old name) is left
+/// as it is, so `before_steward` can undo it first and `rewind` again.
+pub(super) fn before_steward_names(conn: &Connection) {
+    let has: bool = conn
+        .query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'steward_activity'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    if !has {
+        return;
+    }
+    conn.execute_batch(
+        "DROP INDEX steward_wechat_outbox_kind;
+         DROP INDEX steward_dispatches_run_id;
+         DROP INDEX steward_activity_at;
+         ALTER TABLE steward_dispatches RENAME COLUMN run_id TO run;
+         ALTER TABLE steward_follow_ups RENAME COLUMN run_id TO run;
+         ALTER TABLE steward_team_messages RENAME COLUMN run_id TO run;
+         ALTER TABLE steward_wechat RENAME TO steward_weixin;
+         ALTER TABLE steward_wechat_outbox RENAME TO steward_weixin_outbox;
+         ALTER TABLE steward_wechat_seen RENAME TO steward_weixin_seen;
+         ALTER TABLE steward_dispatches RENAME TO steward_delegations;
+         ALTER TABLE steward_team_messages RENAME TO steward_team_notes;
+         ALTER TABLE steward_activity RENAME TO steward_log;
+         ALTER TABLE steward_conversation RENAME TO steward_context;
+         CREATE INDEX steward_weixin_outbox_kind ON steward_weixin_outbox (kind, outcome);
+         CREATE INDEX steward_delegations_run ON steward_delegations (run);
+         CREATE INDEX steward_log_at ON steward_log (at);
+         UPDATE steward_messages SET via = 'weixin' WHERE via = 'wechat';
+         UPDATE steward_delegations SET via = 'weixin' WHERE via = 'wechat';
+         UPDATE steward_log SET kind = 'delegated' WHERE kind = 'dispatched';
+         UPDATE steward_log SET kind = 'reviewed' WHERE kind = 'revisited';
+         UPDATE steward_log
+           SET data = json_remove(json_set(data, '$.delegation', json_extract(data, '$.dispatch')), '$.dispatch')
+           WHERE kind IN ('delegated', 'drafted') AND json_type(data, '$.dispatch') IS NOT NULL;
+         UPDATE steward_suggestions SET state = 'accepted' WHERE state = 'adopted';
+         UPDATE steward_items SET key = 'janus:teams:' || substr(key, length('janus:runs:') + 1)
+           WHERE key LIKE 'janus:runs:%';",
+    )
+    .unwrap();
+    let rows: Vec<(String, String, String)> = conn
+        .prepare("SELECT kind, id, data FROM configs WHERE kind IN ('steward', 'steward_source')")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    for (kind, id, data) in rows {
+        let mut v: Value = serde_json::from_str(&data).unwrap();
+        let Some(o) = v.as_object_mut() else { continue };
+        if let Some(on) = o.remove("briefWechat") {
+            o.insert("briefWeixin".into(), on);
+        }
+        for r in o.get_mut("janus").and_then(Value::as_array_mut).into_iter().flatten() {
+            if r == "runs" {
+                *r = json!("teams");
+            }
+        }
+        conn.execute("UPDATE configs SET data = ?1 WHERE kind = ?2 AND id = ?3", params![v.to_string(), kind, id])
+            .unwrap();
     }
 }
 
@@ -235,6 +325,7 @@ fn before_employees(conn: &Connection) {
 /// Undo version 53 on a database at the latest version, for a test of an earlier migration: the
 /// steward's tables, settings and sources take the assistant's names they had then.
 fn before_steward(conn: &Connection) {
+    before_steward_names(conn);
     let named = |kind: &str| -> Vec<(String, Option<String>)> {
         conn.prepare("SELECT name, sql FROM sqlite_master WHERE type = ?1 AND name LIKE 'steward\\_%' ESCAPE '\\'")
             .unwrap()
@@ -351,12 +442,12 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
         "the rest of the workspace is left alone"
     );
     let snapshot: Value = serde_json::from_str(
-        &conn.query_row("SELECT config FROM runs WHERE id = 'run-old'", [], |r| r.get::<_, String>(0)).unwrap(),
+        &conn.query_row("SELECT snapshot FROM runs WHERE id = 'run-old'", [], |r| r.get::<_, String>(0)).unwrap(),
     )
     .unwrap();
     for m in snapshot["members"].as_array().unwrap() {
-        assert!(m.get("role").is_none() && m.get("model_label").is_none() && m["employee_id"].is_string(), "{m}");
-        assert_eq!(m["runtime"], "claude", "a member that ran on a custom command reads as Claude Code: {m}");
+        assert!(m.get("role").is_none() && m.get("model_label").is_none() && m["employee"].is_string(), "{m}");
+        assert_eq!(m["kind"], "claude", "a member that ran on a custom command reads as Claude Code: {m}");
     }
     let members: Vec<crate::orchestrator::Member> = serde_json::from_value(snapshot["members"].clone())
         .unwrap_or_else(|e| panic!("the past run's team reads: {e}"));

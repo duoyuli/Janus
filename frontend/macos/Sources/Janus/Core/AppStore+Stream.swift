@@ -41,13 +41,13 @@ extension AppStore {
                         case .named("library", _):
                             self.libraryChanges += 1
                             if self.library != nil { await self.loadLibrary() }
-                        case .named("agent", let c): await self.agentChanged(c["agent"].str)
+                        case .named("agents", let c): await self.agentChanged(c["agent"].str)
                         // A digital employee changed elsewhere (another client, the `janus` command).
                         case .named("employees", _): await self.loadSetup()
-                        case .named("adapters", _): if self.adapters != .null { await self.loadAdapters(quiet: true) }
+                        case .named("runtimes", _): if self.runtimes != .null { await self.loadRuntimes(quiet: true) }
                         // Another client put an inbox entry off, brought it back or ignored it.
                         case .named("inbox", _): await self.inbox.refresh(self)
-                        case .named("devices", _): if self.lanAccess != nil { _ = await self.loadDevices() }
+                        case .named("devices", _): if self.phoneAccess != nil { _ = await self.loadDevices() }
                         case .named("steward", _): if self.steward != nil { await self.loadSteward() }
                         case .named("timeZone", _): await self.timeZoneChanged()
                         case .named("event", let n):
@@ -141,9 +141,9 @@ extension AppStore {
         await loadRuns()
         await inbox.refresh(self)
         if steward != nil { await loadSteward() }
-        // An `adapters` notice sent while the stream was away is gone: what the settings page
+        // A `runtimes` notice sent while the stream was away is gone: what the settings page
         // shows is read again, or a version installed just after a restart stays unseen.
-        if adapters != .null { await loadAdapters(quiet: true) }
+        if runtimes != .null { await loadRuntimes(quiet: true) }
     }
 
     private func note(lists: Bool) {

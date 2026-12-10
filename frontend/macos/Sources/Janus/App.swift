@@ -45,7 +45,7 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        let n = model.store?.inbox.open.count ?? 0
+        let n = model.store?.inbox.pending.count ?? 0
         HStack(spacing: 3) {
             Image(nsImage: MenuBarMark.image)
                 .frame(width: 16, height: 16)
@@ -112,17 +112,17 @@ struct StatusMenu: View {
 
     var body: some View {
         let store = model.store
-        let waiting = store?.inbox.open.count ?? 0
+        let waiting = store?.inbox.pending.count ?? 0
         let active = store?.goalsAtWork.count ?? 0
         Button(waiting > 0 ? L.text("收件箱：\(waiting) 件待处理") : L.text("收件箱：没有待处理")) { show(); store?.open(.inbox) }.disabled(store == nil)
         Button(L.text("打开 Janus")) { show() }
         if active > 0 { Text(L.text("\(active) 个任务在干活")) }
         Divider()
         Button(L.text("新目标")) { show(); model.newGoal() }.disabled(store == nil)
-        Button(L.text("新对话")) { show(); store?.open(.chats) }.disabled(store == nil)
+        Button(L.text("新对话")) { show(); store?.open(.newChat) }.disabled(store == nil)
         Button(L.text("设置…")) { show(); store?.openSettings(store?.settingsTab ?? .general) }.disabled(store == nil)
         Button(L.text("检查更新…")) { show(); store?.openSettings(.updates); Task { await Updater.shared.check() } }
-        Button(L.text("打开 Janus 日志")) { model.openLogs() }
+        Button(L.text("打开日志")) { model.openLogs() }
         Divider()
         Button(L.text("退出 Janus")) { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
@@ -157,19 +157,19 @@ struct JanusCommands: Commands {
         SidebarCommands()
         CommandGroup(replacing: .newItem) {
             Button(L.text("新目标")) { model.newGoal() }.keyboardShortcut("n").disabled(store == nil)
-            Button(L.text("新对话")) { store?.open(.chats) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(store == nil)
+            Button(L.text("新对话")) { store?.open(.newChat) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(store == nil)
             Button(L.text("新建团队…")) { store?.editingTeam = AppStore.blankTeam }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store == nil)
             Divider()
             Button(L.text("打开 Markdown 文件…")) { DocumentWindow.choose() }.keyboardShortcut("o")
         }
         CommandGroup(replacing: .importExport) {
-            Button(L.text("导出事件日志…")) { run?.exportLog() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!onRun)
+            Button(L.text("导出审计日志…")) { run?.exportLog() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!onRun)
         }
         CommandGroup(before: .sidebar) {
-            Button(L.text("工作台")) { run?.show(.board) }.keyboardShortcut("1").disabled(!onGoal)
-            Button(L.text("审计与回放")) { run?.show(.audit) }.keyboardShortcut("2").disabled(!onGoal)
+            Button(L.text("工作台")) { run?.show(.workbench) }.keyboardShortcut("1").disabled(!onGoal)
+            Button(L.text("审计日志")) { run?.show(.audit) }.keyboardShortcut("2").disabled(!onGoal)
             // One way back everywhere (docs/architecture/20261206-macos_ui_conventions.md#navigation): first out of
-            // a subtask's or an agent's page or a collaborator's work log in the middle, then to the
+            // a subtask's or a member's page or a collaborator's session in the middle, then to the
             // page the person came from.
             Button(L.text("返回")) { store?.back() }.keyboardShortcut("[").disabled(!(store?.canGoBack ?? false))
             Button(L.text("前进")) { store?.goForward() }.keyboardShortcut("]").disabled(store?.forwardStack.isEmpty ?? true)
@@ -208,13 +208,13 @@ struct JanusCommands: Commands {
             // As the server allows: a chat or a Loop goes even while it talks; a goal is stopped first.
             .disabled(!(onRun && run?.loaded == true && run?.state.allowed.ok("delete") == true))
             Divider()
-            Button(L.text("复制交付摘要")) { run?.copySummary() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(!onRun || run?.state.result == nil)
+            Button(L.text("复制交付摘要")) { run?.copySummary() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(!onRun || run?.state.latestDelivery == nil)
             Button(L.text("回到实时")) { run?.replay = nil }.disabled(!(run?.isReplaying ?? false))
         }
         CommandGroup(replacing: .help) {
             Button(L.text("新手引导")) { store?.replayGuide() }.disabled(store == nil)
             Button(L.text("反馈问题…")) { store?.openSettings(.feedback) }.disabled(store == nil)
-            Button(L.text("打开 Janus 日志")) { model.openLogs() }
+            Button(L.text("打开日志")) { model.openLogs() }
         }
     }
 }
@@ -277,7 +277,7 @@ final class AppModel {
         guard let s = store else { return }
         await s.loadSetup()
         await s.loadRuns()
-        await s.loadAdapters(quiet: true)
+        await s.loadRuntimes(quiet: true)
         await s.run?.read()
     }
 
@@ -416,14 +416,14 @@ struct StartupView: View {
                 Text(L.text("Janus 服务不是这个版本")).font(.display(.title2))
                 Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
                 HStack {
-                    Button(L.text("打开日志目录")) { model.openLogs() }
+                    Button(L.text("打开日志")) { model.openLogs() }
                     Button(L.text("停止旧服务并重试")) { Task { await model.stopRunningAndStart() } }.buttonStyle(.primary)
                 }
             } else if case .held(let text) = model.backend.phase {
                 Text(L.text("Janus 服务没有应答")).font(.display(.title2))
                 Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
                 HStack {
-                    Button(L.text("打开日志目录")) { model.openLogs() }
+                    Button(L.text("打开日志")) { model.openLogs() }
                     Button(L.text("再等等")) { Task { await model.retry() } }
                     Button(L.text("停止它并重试")) { Task { await model.stopRunningAndStart() } }.buttonStyle(.primary)
                 }
@@ -438,7 +438,7 @@ struct StartupView: View {
                 .multilineTextAlignment(.center).frame(maxWidth: 520).selectable()
                 if problem.hasDetail { CodeBlock(text: problem.detail, maxHeight: 220).frame(maxWidth: 640) }
                 HStack {
-                    Button(L.text("打开日志目录")) { model.openLogs() }
+                    Button(L.text("打开日志")) { model.openLogs() }
                     Button(L.text("反馈这个问题")) { model.report(problem) }
                     Button(L.text("重试")) { Task { await model.retry() } }.buttonStyle(.primary)
                 }

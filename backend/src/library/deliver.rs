@@ -5,8 +5,8 @@
 //! Nothing here writes an agent's configuration.
 // @project-doc docs/domains/20261116-resource_library.md#delivery
 
-use super::{Body, Item, ItemKind, place_skill};
-use crate::agents::Runtime;
+use super::{Body, Resource, ResourceKind, place_skill};
+use crate::agents::AgentKind;
 use crate::lang::Lang;
 use anyhow::Result;
 use serde::Serialize;
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
 
-fn skills(items: &[Item]) -> impl Iterator<Item = &Item> {
+fn skills(items: &[Resource]) -> impl Iterator<Item = &Resource> {
     items.iter().filter(|i| i.body == Body::Skill)
 }
 
@@ -30,22 +30,22 @@ pub const MCP_ROUTER: &str = "janus-tools";
 // @project-doc docs/domains/20261116-resource_library.md#skill_router
 pub fn bundle(
     store: &Path,
-    runtime: Runtime,
-    items: &[Item],
+    kind: AgentKind,
+    items: &[Resource],
     uses: &HashMap<String, u64>,
     dir: &Path,
     lang: Lang,
 ) -> Result<()> {
-    let routed: Vec<&Item> = skills(items).collect();
+    let routed: Vec<&Resource> = skills(items).collect();
     if routed.is_empty() {
         return Ok(());
     }
-    let router = dir.join(runtime.skills_dir()).join(SKILL_ROUTER);
+    let router = dir.join(kind.skills_dir()).join(SKILL_ROUTER);
     for item in &routed {
         place_skill(store, item, &router.join(".skills").join(&item.name))?;
     }
     super::skill_router::write(&router, &routed, uses, lang)?;
-    if runtime.bundle_is_plugin() {
+    if kind.bundle_is_plugin() {
         let manifest = dir.join(".claude-plugin").join("plugin.json");
         std::fs::create_dir_all(manifest.parent().unwrap())?;
         let plugin =
@@ -71,7 +71,7 @@ pub enum Via {
 pub struct Delivery {
     pub item: String,
     pub name: String,
-    pub kind: ItemKind,
+    pub kind: ResourceKind,
     pub revision: String,
     #[serde(flatten)]
     pub via: Via,
@@ -87,15 +87,15 @@ pub struct Launch {
     pub delivered: Vec<Delivery>,
 }
 
-/// The resources of a session of `runtime`; `http` says whether it reaches HTTP MCP servers
-/// (`Runtime::takes_http_mcp`). `router` is the run's MCP router entry for this session: every MCP
+/// The resources of a session of `kind`; `http` says whether it reaches HTTP MCP servers
+/// (`AgentKind::takes_http_mcp`). `router` is the run's MCP router entry for this session: every MCP
 /// server of the member goes through it, so the session gets that one entry whatever the library
 /// holds. An agent that takes no HTTP MCP gets no router and so no server.
-pub fn launch(runtime: Runtime, items: &[Item], http: bool, bundle: &Path, router: Value) -> Launch {
+pub fn launch(kind: AgentKind, items: &[Resource], http: bool, bundle: &Path, router: Value) -> Launch {
     let mut out = Launch { mcp_servers: vec![], meta: json!({}), delivered: vec![] };
     if skills(items).next().is_some() {
         let path = bundle.to_string_lossy();
-        out.meta = runtime.bundle_meta(&path);
+        out.meta = kind.bundle_meta(&path);
     }
     let mut router_used = false;
     for item in items {
@@ -126,8 +126,8 @@ mod tests {
     use super::*;
     use crate::library::{McpServer, Origin};
 
-    fn item(id: &str, name: &str, body: Body) -> Item {
-        Item {
+    fn item(id: &str, name: &str, body: Body) -> Resource {
+        Resource {
             id: id.into(),
             name: name.into(),
             description: "d".into(),
@@ -138,7 +138,7 @@ mod tests {
         }
     }
 
-    fn items() -> Vec<Item> {
+    fn items() -> Vec<Resource> {
         let stdio = McpServer::Stdio { command: "node".into(), args: vec![], env_keys: vec!["TOKEN".into()] };
         let http = McpServer::Http { url: "https://e.example/mcp".into(), header_keys: vec!["Authorization".into()] };
         let sse = McpServer::Sse { url: "https://e.example/sse".into(), header_keys: vec![] };
@@ -159,14 +159,14 @@ mod tests {
     /// grow with the library. Values never reach the session or the record.
     #[test]
     fn every_server_goes_through_the_router() {
-        for runtime in [Runtime::Claude, Runtime::Codex, Runtime::Pi] {
-            let l = launch(runtime, &items(), true, Path::new("/b"), router());
-            assert_eq!(l.mcp_servers, vec![router()], "{runtime:?}");
+        for kind in [AgentKind::Claude, AgentKind::Codex, AgentKind::Pi] {
+            let l = launch(kind, &items(), true, Path::new("/b"), router());
+            assert_eq!(l.mcp_servers, vec![router()], "{kind:?}");
             assert!(l.delivered[1..].iter().all(|d| d.via == Via::McpRouter), "{:?}", l.delivered);
         }
-        let skills_only = launch(Runtime::Claude, &items()[..1], true, Path::new("/b"), router());
+        let skills_only = launch(AgentKind::Claude, &items()[..1], true, Path::new("/b"), router());
         assert!(skills_only.mcp_servers.is_empty(), "no server, no router");
-        let no_http = launch(Runtime::Claude, &items(), false, Path::new("/b"), router());
+        let no_http = launch(AgentKind::Claude, &items(), false, Path::new("/b"), router());
         assert!(no_http.mcp_servers.is_empty());
         assert!(matches!(no_http.delivered[2].via, Via::Skipped(_)));
     }
@@ -175,17 +175,17 @@ mod tests {
     /// skill folder its launcher passes with `--skill`.
     #[test]
     fn the_bundle_follows_the_runtime() {
-        let claude = launch(Runtime::Claude, &items(), true, Path::new("/runs/r1/members/lead/bundle"), router());
+        let claude = launch(AgentKind::Claude, &items(), true, Path::new("/runs/r1/members/lead/bundle"), router());
         assert_eq!(
             claude.meta,
             json!({ "claudeCode": { "options": { "plugins": [{ "type": "local", "path": "/runs/r1/members/lead/bundle" }] } } })
         );
         assert_eq!(claude.delivered[0].via, Via::SkillRouter);
-        let codex = launch(Runtime::Codex, &items(), true, Path::new("/b"), router());
+        let codex = launch(AgentKind::Codex, &items(), true, Path::new("/b"), router());
         assert_eq!(codex.meta, json!({ "additionalRoots": ["/b"] }));
-        let pi = launch(Runtime::Pi, &items(), true, Path::new("/b"), router());
+        let pi = launch(AgentKind::Pi, &items(), true, Path::new("/b"), router());
         assert_eq!(pi.meta, json!({ "pi": { "skills": ["/b/skills"] } }));
-        let none = launch(Runtime::Codex, &items()[1..], true, Path::new("/b"), router());
+        let none = launch(AgentKind::Codex, &items()[1..], true, Path::new("/b"), router());
         assert_eq!(none.meta, json!({}), "no skill, no bundle");
     }
 
@@ -206,7 +206,7 @@ mod tests {
         };
         let list = vec![skill("pdf"), skill("docx")];
         let claude = root.join("claude");
-        bundle(&store, Runtime::Claude, &list, &HashMap::new(), &claude, Lang::Zh).unwrap();
+        bundle(&store, AgentKind::Claude, &list, &HashMap::new(), &claude, Lang::Zh).unwrap();
         assert!(claude.join(".claude-plugin/plugin.json").is_file());
         let router = std::fs::read_to_string(claude.join("skills/janus-skills/SKILL.md")).unwrap();
         assert!(router.starts_with("---\nname: janus-skills\n"), "{router}");
@@ -215,16 +215,16 @@ mod tests {
         assert!(md.starts_with("---\nname: pdf\n"), "the library's name: {md}");
         assert!(!claude.join("skills/pdf").exists() && !claude.join("skills/docx").exists());
         let pi = root.join("pi");
-        bundle(&store, Runtime::Pi, &list[..1], &HashMap::new(), &pi, Lang::Zh).unwrap();
+        bundle(&store, AgentKind::Pi, &list[..1], &HashMap::new(), &pi, Lang::Zh).unwrap();
         assert!(pi.join("skills/janus-skills/.skills/pdf/SKILL.md").is_file() && !pi.join(".claude-plugin").exists());
         let codex = root.join("codex");
-        bundle(&store, Runtime::Codex, &list[..1], &HashMap::new(), &codex, Lang::Zh).unwrap();
+        bundle(&store, AgentKind::Codex, &list[..1], &HashMap::new(), &codex, Lang::Zh).unwrap();
         let copy = codex.join(".agents/skills/janus-skills/.skills/pdf/SKILL.md");
         assert!(copy.is_file());
         std::fs::write(&copy, "changed").unwrap();
         assert!(std::fs::read_to_string(store.join(&rev).join("SKILL.md")).unwrap().contains("original"));
         let empty = root.join("empty");
-        bundle(&store, Runtime::Codex, &items()[1..], &HashMap::new(), &empty, Lang::Zh).unwrap();
+        bundle(&store, AgentKind::Codex, &items()[1..], &HashMap::new(), &empty, Lang::Zh).unwrap();
         assert!(!empty.exists());
         let _ = std::fs::remove_dir_all(&root);
     }

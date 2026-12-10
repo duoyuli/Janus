@@ -1,13 +1,13 @@
 // The frame Janus serves around a published page (`http::artifacts::shell`): the page in a
 // sandboxed iframe, and beside it what the person is to send the agent: comments on spots of the
-// page, a note on the whole of it, and the forms the page handed in (`bridge.js`). They are kept in
+// page, a comment on the whole of it, and the forms the page handed in (`bridge.js`). They are kept in
 // this browser until sent, and sent together as one message (`POST` to this same address). The
 // words come from the server, in the run's language (`#janus-page`).
 // @project-doc docs/domains/20261209-artifacts.md#page_frame
 (() => {
   const data = JSON.parse(document.getElementById("janus-page").textContent);
   const T = data.text;
-  const kept = `janus:artifact:${data.key}:v${data.version}:notes`;
+  const kept = `janus:artifact:${data.key}:v${data.version}:comments`;
   const stateKey = `janus:artifact:${data.key}:state`;
   const MAX_STATE = 1024 * 1024;
 
@@ -30,9 +30,9 @@
   try {
     saved = JSON.parse(store.get(kept) || "{}") || {};
   } catch {}
-  let notes = Array.isArray(saved.notes) ? saved.notes : [];
+  let comments = Array.isArray(saved.comments) ? saved.comments : [];
   let whole = typeof saved.whole === "string" ? saved.whole : "";
-  let next = notes.reduce((m, n) => Math.max(m, n.id || 0), 0) + 1;
+  let next = comments.reduce((m, n) => Math.max(m, n.id || 0), 0) + 1;
   let commenting = false;
   let sending = false;
   let focused = 0;
@@ -79,8 +79,8 @@
   document.body.append(bar, hint, h("div", { class: "main" }, frame, panel));
 
   const toFrame = (m) => frame.contentWindow && frame.contentWindow.postMessage(Object.assign({ janus: 1 }, m), "*");
-  const keep = () => store.set(kept, notes.length || whole.trim() ? JSON.stringify({ notes, whole }) : null);
-  const ready = () => notes.filter((n) => n.kind === "form" || (n.text || "").trim()).length + (whole.trim() ? 1 : 0);
+  const keep = () => store.set(kept, comments.length || whole.trim() ? JSON.stringify({ comments, whole }) : null);
+  const ready = () => comments.filter((n) => n.kind === "form" || (n.text || "").trim()).length + (whole.trim() ? 1 : 0);
   const counts = () => {
     const n = ready();
     countEl.textContent = String(n);
@@ -100,7 +100,7 @@
     hint.hidden = !on;
     toFrame({ type: "mode", on });
   };
-  const pins = () => toFrame({ type: "pins", pins: notes.map((n, i) => ({ n: i + 1, selector: n.anchor ? n.anchor.selector : "" })).filter((p) => p.selector) });
+  const pins = () => toFrame({ type: "pins", pins: comments.map((n, i) => ({ n: i + 1, selector: n.anchor ? n.anchor.selector : "" })).filter((p) => p.selector) });
 
   const where = (n) => {
     if (n.kind === "form") return n.label ? `${T.form}「${n.label}」` : T.form;
@@ -109,11 +109,11 @@
   };
   const render = () => {
     list.replaceChildren();
-    if (!notes.length) list.append(h("div", { class: "empty" }, T.empty));
-    notes.forEach((n, i) => {
+    if (!comments.length) list.append(h("div", { class: "empty" }, T.empty));
+    comments.forEach((n, i) => {
       const head = h(
         "div",
-        { class: "note-head" },
+        { class: "comment-head" },
         h("span", { class: "num" }, String(i + 1)),
         h("span", { class: "where", title: where(n), onclick: () => n.anchor && toFrame({ type: "focus", selector: n.anchor.selector }) }, where(n)),
         h("button", { class: "remove", type: "button", title: T.remove, "aria-label": T.remove, onclick: () => remove(n.id) }, "✕"),
@@ -122,25 +122,25 @@
       if (n.kind === "form") {
         body = h("dl", { class: "fields" }, Object.entries(n.data && typeof n.data === "object" ? n.data : { "": n.data }).map(([k, v]) => [h("dt", {}, k), h("dd", {}, typeof v === "string" ? v : JSON.stringify(v))]));
       } else {
-        body = h("textarea", { placeholder: T.commentPlaceholder, "data-note": String(n.id), oninput: (e) => ((n.text = e.target.value), keep(), counts()) });
+        body = h("textarea", { placeholder: T.commentPlaceholder, "data-comment": String(n.id), oninput: (e) => ((n.text = e.target.value), keep(), counts()) });
         body.value = n.text || "";
       }
-      list.append(h("div", { class: `note${n.id === focused ? " on" : ""}`, "data-n": String(i + 1) }, head, body));
+      list.append(h("div", { class: `comment${n.id === focused ? " on" : ""}`, "data-n": String(i + 1) }, head, body));
     });
     counts();
     pins();
   };
   const remove = (id) => {
-    notes = notes.filter((n) => n.id !== id);
+    comments = comments.filter((n) => n.id !== id);
     keep();
     render();
   };
-  const focusNote = (id) => {
+  const focusComment = (id) => {
     focused = id;
     setPanel(true);
     render();
-    const box = list.querySelector(`[data-note="${id}"]`);
-    const card = box ? box.closest(".note") : list.querySelector(".note.on");
+    const box = list.querySelector(`[data-comment="${id}"]`);
+    const card = box ? box.closest(".comment") : list.querySelector(".comment.on");
     if (card) card.scrollIntoView({ block: "nearest" });
     if (box) box.focus();
   };
@@ -153,23 +153,23 @@
       pins();
     } else if (m.type === "pick" && m.anchor && typeof m.anchor.selector === "string") {
       const a = m.anchor;
-      const note = { id: next++, kind: "comment", text: "", anchor: { selector: String(a.selector).slice(0, 300), quote: String(a.quote || "").slice(0, 1000), html: String(a.html || "").slice(0, 400), label: String(a.label || "").slice(0, 60) } };
-      notes.push(note);
+      const comment = { id: next++, kind: "comment", text: "", anchor: { selector: String(a.selector).slice(0, 300), quote: String(a.quote || "").slice(0, 1000), html: String(a.html || "").slice(0, 400), label: String(a.label || "").slice(0, 60) } };
+      comments.push(comment);
       keep();
       say("");
-      focusNote(note.id);
+      focusComment(comment.id);
     } else if (m.type === "mode") {
       setCommenting(!!m.on);
     } else if (m.type === "open") {
-      const n = notes[(m.n | 0) - 1];
-      if (n) focusNote(n.id);
+      const n = comments[(m.n | 0) - 1];
+      if (n) focusComment(n.id);
     } else if (m.type === "form") {
       const label = String(m.label || "").slice(0, 120);
-      const old = notes.find((n) => n.kind === "form" && n.label === label);
-      const note = { id: old ? old.id : next++, kind: "form", label, data: m.data };
-      notes = old ? notes.map((n) => (n === old ? note : n)) : [...notes, note];
+      const old = comments.find((n) => n.kind === "form" && n.label === label);
+      const comment = { id: old ? old.id : next++, kind: "form", label, data: m.data };
+      comments = old ? comments.map((n) => (n === old ? comment : n)) : [...comments, comment];
       keep();
-      focusNote(note.id);
+      focusComment(comment.id);
       say(T.formAdded);
     } else if (m.type === "save" && typeof m.value === "string" && m.value.length <= MAX_STATE) {
       store.set(stateKey, m.value);
@@ -183,7 +183,7 @@
 
   const send = async () => {
     const out = [];
-    for (const n of notes) {
+    for (const n of comments) {
       if (n.kind === "form") out.push({ kind: "form", label: n.label, data: n.data });
       else if ((n.text || "").trim()) out.push({ kind: "comment", text: n.text.trim(), anchor: n.anchor });
     }
@@ -193,7 +193,7 @@
     counts();
     say(T.sending);
     try {
-      const r = await fetch(location.pathname, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ notes: out }) });
+      const r = await fetch(location.pathname, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comments: out }) });
       if (!r.ok) {
         let why = `${r.status}`;
         try {
@@ -201,7 +201,7 @@
         } catch {}
         throw new Error(why);
       }
-      notes = [];
+      comments = [];
       whole = "";
       wholeBox.value = "";
       keep();
@@ -220,5 +220,5 @@
   render();
   if (ready()) setPanel(true);
   // What the end-to-end tests read of the frame.
-  window.__janusFrame = { state: () => ({ commenting, panel: !panel.hidden, notes: notes.map((n, i) => ({ n: i + 1, kind: n.kind, text: n.text || "", label: n.label || "", anchor: n.anchor || null, data: n.data ?? null })), whole, ready: ready(), status: status.textContent }) };
+  window.__janusFrame = { state: () => ({ commenting, panel: !panel.hidden, comments: comments.map((n, i) => ({ n: i + 1, kind: n.kind, text: n.text || "", label: n.label || "", anchor: n.anchor || null, data: n.data ?? null })), whole, ready: ready(), status: status.textContent }) };
 })();

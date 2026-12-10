@@ -25,7 +25,7 @@
 
 ## 凭据
 
-- 凭据只从标准输入或环境变量传：`--api-key-stdin`、`--api-key-env 变量名`，`--token-*`、`--key-*` 同理。不要写进命令行参数，不要打印，不要写进文件。
+- 凭据只从标准输入或环境变量传：`--api-key-stdin`、`--api-key-env 变量名`，`--token-*` 同理。不要写进命令行参数，不要打印，不要写进文件。
 - 用户的 Key 在你的环境变量里时用 `--*-env`，值不经过对话。
 - 用户要给你一段凭据时，请用户先复制到剪贴板，再用 `pbpaste | janus … --token-stdin`。
 - Claude 订阅：请用户自己在终端运行 `claude setup-token`，复制生成的 token，然后用上一条的办法传进来。
@@ -41,7 +41,7 @@ janus agent set <agent> [--name 名字] [--auth 方式] [字段…] [凭据…] 
 janus agent check <agent>
 janus agent login <agent>
 janus employee bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
-janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--key-env 变量 | --key-stdin]
+janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--api-key-env 变量 | --api-key-stdin]
 janus steward test
 ```
 

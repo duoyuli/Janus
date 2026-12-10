@@ -151,7 +151,7 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
         })
     };
     match s.run.status {
-        Some(RunStatus::Running | RunStatus::Planning) => {
+        Some(RunStatus::Running | RunStatus::Starting) => {
             return (if asking(true) { ReviewStage::Asking } else { ReviewStage::TeamWorking }, false);
         }
         Some(RunStatus::Delivered | RunStatus::Accepted) => {}

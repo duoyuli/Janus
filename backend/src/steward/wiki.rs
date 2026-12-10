@@ -22,7 +22,7 @@ use page::{Lines, PageKind};
 use store::{Author, Commit, Page, Store, title};
 
 use super::work::Job;
-use crate::db::{LogData, Suggestion, SuggestionAction, SuggestionState, WikiLog};
+use crate::db::{ActivityData, Suggestion, SuggestionAction, SuggestionState, WikiLog};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -337,7 +337,7 @@ impl App {
     }
 
     /// Put the pages `commit` changed back as they were before it, while nothing changed them
-    /// since; committed as the person's, and every log row of the commit undone. What the person
+    /// since; committed as the person's, and every activity row of the commit undone. What the person
     /// put back is theirs from then on: the steward suggests, and does not write it again.
     pub(crate) fn restore_wiki(&self, name: &str, commit: &str) -> Result<()> {
         let l = self.language();
@@ -366,7 +366,7 @@ impl App {
             for p in &pages {
                 let change =
                     WikiLog { page: p.clone(), commit: sha.clone(), author: Author::Person, line: line.clone() };
-                super::tools::log_by(self, LogData::Wiki(change), None)?;
+                super::tools::log_by(self, ActivityData::Wiki(change), None)?;
                 if store.read(p)?.is_none() {
                     self.wiki_page_gone(&store, p)?;
                 }
@@ -455,14 +455,14 @@ impl App {
         let sha = store.commit(&[&format!("{name}.md")], author, &tr!(l, "「{t}」：{line}", "{t}: {line}"))?;
         if let Some(sha) = &sha {
             let change = WikiLog { page: name.to_string(), commit: sha.clone(), author, line: line.to_string() };
-            super::tools::log_by(self, LogData::Wiki(change), None)?;
+            super::tools::log_by(self, ActivityData::Wiki(change), None)?;
         }
         Ok(sha)
     }
 
     /// The person takes suggestion `id`: the change is made to their words, as theirs, while
     /// those are still what was suggested against.
-    pub fn accept_suggestion(&self, id: &str) -> Result<Value> {
+    pub fn adopt_suggestion(&self, id: &str) -> Result<Value> {
         let l = self.language();
         let mut g = self.db.suggestion(id)?.context("没有这条建议")?;
         if g.state != SuggestionState::Open {
@@ -518,7 +518,7 @@ impl App {
         }
         store.write(&path, &lines.text())?;
         self.commit_page(&store, &path, Author::Person, &tr!(l, "采纳了管家的建议", "Took the steward's suggestion"))?;
-        g.state = SuggestionState::Accepted;
+        g.state = SuggestionState::Adopted;
         g.decided_at = Some(now_ms());
         self.db.put_suggestion(&g)?;
         self.steward_changed();
@@ -588,8 +588,8 @@ impl App {
     }
 
     /// How the looks over what came in go, as the wiki says above its pages: when the last one
-    /// was and the next comes, or that one (or the nightly review) is under way, and the line
-    /// after the interval saying what a look and the nightly review do. None until the steward is
+    /// was and the next comes, or that one (or the nightly revisit) is under way, and the line
+    /// after the interval saying what a look and the nightly revisit do. None until the steward is
     /// set up.
     fn organize_status(&self, c: &Clock, l: Lang) -> Result<Option<Value>> {
         let s = self.steward_settings()?;
@@ -603,12 +603,12 @@ impl App {
             false => c.date_time(t, l),
         };
         let line = if doing == Some(Job::Organize) {
-            tr!(l, "正在整理新内容…", "Looking over what came in…")
-        } else if doing == Some(Job::Review) {
-            tr!(l, "正在回看 Wiki…", "Reviewing the wiki…")
+            tr!(l, "正在归纳新内容…", "Organizing what came in…")
+        } else if doing == Some(Job::Revisit) {
+            tr!(l, "正在回看 Wiki…", "Revisiting the wiki…")
         } else {
             let every = i64::from(s.organize_minutes) * 60 * 1000;
-            let looked = self.steward.looked.lock().unwrap().map(|t| tr!(l, "{} 整理过", "Organized {}", when(t)));
+            let looked = self.steward.looked.lock().unwrap().map(|t| tr!(l, "{} 归纳过", "Organized {}", when(t)));
             let next = self.steward.organized.lock().unwrap().map(|t| tr!(l, "下次 {}", "next {}", when(t + every)));
             match (looked, next) {
                 (None, None) => super::view::organize_label(s.organize_minutes, l),
@@ -620,12 +620,12 @@ impl App {
             // A look asked for now waits for the background work under way.
             "busy": doing.is_some(),
             // The background's newest failure; it goes once that work goes well.
-            "failure": self.failed_problem(&[Job::Organize, Job::Review, Job::Merge], c, l),
-            "action": tr!(l, "现在整理", "Organize now"),
+            "failure": self.failed_problem(&[Job::Organize, Job::Revisit, Job::Merge], c, l),
+            "action": tr!(l, "现在归纳", "Organize Now"),
             // Read after the interval the person picks: 「每 30 分钟」看一遍…
             "note": tr!(
                 l,
-                "看一遍新收进来的内容：要跟进的记成跟进，值得长期记住的写进 Wiki，到期的文件夹提一份整理方案；没有新内容、也没有到期的文件夹就不调用模型。每天凌晨 3 点回看一遍已有的页：合并重复的、改掉过时的、补上链接；那时 Mac 在睡眠就醒来后补上。",
+                "看一遍新收进来的内容：要跟进的记成跟进，值得长期记住的写进 Wiki，到期的文件夹提一份收拾方案；没有新内容、也没有到期的文件夹就不调用模型。每天凌晨 3 点回看一遍已有的页：合并重复的、改掉过时的、补上链接；那时 Mac 在睡眠就醒来后补上。",
                 "look over what came in: what to follow up becomes a follow-up, what is worth keeping goes into the wiki, and a folder due to be tidied gets a plan; with nothing new and no folder due, no model is called. At 3 AM each night it reviews the pages there are: merging duplicates, fixing what went stale, adding links; if the Mac is asleep then, once it wakes."
             ),
         })))
@@ -671,12 +671,12 @@ impl App {
         let empty = pages.is_empty().then(|| match first {
             true => tr!(
                 l,
-                "正在第一次整理：回看最近 30 天收进来的内容",
+                "正在第一次归纳：看最近 30 天收进来的内容",
                 "First look: going over the last 30 days of what came in"
             ),
             false => tr!(
                 l,
-                "还没有页：管家整理新内容时会写，你也可以自己建",
+                "还没有页：管家归纳新内容时会写，你也可以自己建",
                 "No page yet: the steward writes them as it looks over what came in, and you can add your own"
             ),
         });
@@ -842,7 +842,7 @@ impl App {
             "suggestions": self.suggestion_rows(Some(&path), l)?,
             "tidy": self.kept_both(&store).contains(&path).then(|| tr!(
                 l,
-                "这一页在这台 Mac 和 Git 仓库里都改了，两边的内容都留着，请你整理",
+                "这一页在这台 Mac 和 Git 仓库里都改了，两边的内容都留着，请你自己合并",
                 "This page was changed on this Mac and in the Git repository; both are kept for you to tidy"
             )),
             "note": if p.parsed.private {

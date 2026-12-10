@@ -35,7 +35,7 @@ fn ids(list: &str) -> Vec<i64> {
     list.split(',').filter_map(|id| id.trim().parse().ok()).collect()
 }
 
-/// Run `id`'s subtasks, agents, requests, messages, deliveries, board and review at one position.
+/// Run `id`'s subtasks, members, requests, messages, deliveries, board and review at one position.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 pub(super) async fn run(
     State(app): State<Arc<App>>,

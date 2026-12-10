@@ -1,6 +1,6 @@
 # 部署方案
 
-本文说明 Janus 的目录规范，以及怎样在一台机器上安装、启动、常驻、升级、备份和卸载 Janus。macOS 上最简单的方式是下载安装包，见 [macOS 应用](#macos_app)；以下各节是从源码安装服务的方式。日常排障见[运行手册](20261031-runbook.md)，ACP 适配器的安装与升级机制见 [ACP 适配器管理](../architecture/20261031-adapters.md)。
+本文说明 Janus 的目录规范，以及怎样在一台机器上安装、启动、常驻、升级、备份和卸载 Janus。macOS 上最简单的方式是下载安装包，见 [macOS 应用](#macos_app)；以下各节是从源码安装服务的方式。日常排障见[运行手册](20261031-runbook.md)，运行组件的安装与升级机制见 [运行组件管理](../architecture/20261031-runtimes.md)。
 
 所有命令都在仓库根目录用 [just](https://github.com/casey/just) 执行，`just` 不带参数时列出全部命令。命令定义在仓库根目录的 `justfile`。
 
@@ -32,7 +32,7 @@
 │   ├── secrets/                     # 0700，Janus 保存的全部凭据，文件 0600
 │   │   ├── agents/<agent>.json      # Agent 的凭据字段和环境变量中的私有值
 │   │   ├── steward/key.json       # 管家的模型密钥，保存时写、清空或删除管家的数据时删
-│   │   ├── steward/weixin.json    # 管家连着的微信 ClawBot 的 bot_token 和最近一条消息的 context_token，连上时写、收消息时更新，断开、撤回同意或删除管家的数据时删
+│   │   ├── steward/wechat.json    # 管家连着的微信 ClawBot 的 bot_token 和最近一条消息的 context_token，连上时写、收消息时更新，断开、撤回同意或删除管家的数据时删
 │   │   ├── devices/<设备>.json      # 配对的浏览器和手机：名字、时间和设备令牌的 SHA-256，取消配对时删除
 │   │   ├── local-token              # 本机令牌：Mac 应用和 janus 命令进本机接口用，第一次启动时生成，之后沿用
 │   │   └── library/<资源>.json      # 资源库 MCP 服务器的环境变量和 HTTP header 值
@@ -45,25 +45,25 @@
 │   │   ├── skills/<sha256>/         # Skill 的内容，按内容寻址，存下后不再修改
 │   │   ├── sources/<来源>/repo/     # Git 来源的仓库副本
 │   │   └── servers/<资源>/          # MCP 路由启动的命令服务器的 HOME，跨 Run 保留；同样镜像用户目录
-│   ├── runs/<run>/                  # 任务：Janus 为它记下的内容
+│   ├── goals/<run>/                 # 任务：Janus 为它记下的内容
 │   │   ├── bundle/<成员>/           # 成员的资源包：Run 创建时复制的 Skill
 │   │   ├── attachments/             # 随目标和消息粘贴的图片
 │   │   ├── outputs/<子任务>/        # 每次尝试的回复和 diff
-│   │   └── changes/                 # 整个任务相对开始时的 diff，按内容命名，负责人每一轮结束时有变化就存一份
+│   │   └── changes/                 # 整个任务相对开始时的改动（diff），按内容命名，负责人每一轮结束时有变化就存一份
 │   ├── chats/<对话>/                # 对话：bundle/<成员>/、attachments/
 │   ├── loops/<run>/                 # 团队值班的会话：bundle/<成员>/、attachments/
 │   ├── consolidations/<run>/        # 团队记忆的整理：bundle/<成员>/
 │   ├── deleted-runs/<run>.patch     # 删除 Run 时 worktree 里还没提交的改动
 │   └── app/permissions.json         # macOS 权限引导：安装标识和是否处理过引导（应用写）
 ├── work/                            # Agent 读写的目录
-│   ├── runs/<run>/                  # Git 仓库上每个任务自己的 worktree（元数据在原仓库的 .git/worktrees/）；runs/ 和 loops/ 下各有一个 .metadata_never_index，不让 Spotlight 索引这些副本
+│   ├── goals/<run>/                 # Git 仓库上每个任务自己的 worktree（元数据在原仓库的 .git/worktrees/）；goals/ 和 loops/ 下各有一个 .metadata_never_index，不让 Spotlight 索引这些副本
 │   ├── loops/<run>/                 # Git 仓库上每个值班自己的副本（worktree），每次开工前对齐到团队当前的提交
 │   ├── consolidations/<run>/        # 团队记忆的整理会话自己的空目录，不在团队目录里
 │   └── chats/<对话>/                # 对话的工作目录
 ├── backups/                         # 数据升级前的 janus.db：janus-v<旧数据版本>-<毫秒时间>.db，保留 5 份
 ├── cache/                           # 停止 Janus 后可以整个删掉，用到时重新生成
-│   ├── adapters/<id>/<版本>/        # ACP 适配器，按需下载，自动升级时保留旧版本
-│   ├── adapters/<id>/pinned          # 用户切回并固定的版本号，自动升级不再动它
+│   ├── runtimes/<id>/<版本>/        # 运行组件，按需下载，自动升级时保留旧版本
+│   ├── runtimes/<id>/pinned          # 用户切回并固定的版本号，自动升级不再动它
 │   ├── steward/<版本>/            # 管家的 sidecar（pi SDK，按 lockfile 安装），第一次唤醒时装，装新版本时删掉旧的
 │   ├── prices.json                  # 从 models.dev 同步的模型价格，每天更新
 │   ├── mcp-tools/<资源>/<revision>.json  # MCP 服务器的名片：最近一次说的标题、用途和列出的工具，只留当前 revision
@@ -79,11 +79,11 @@
     ├── janus.log                    # Janus 自己的日志
     ├── janus.out.log                # 以服务方式运行或由应用启动时，进程的标准输出和错误
     ├── update.log                   # 应用内更新替换应用包的记录（应用写）
-    ├── adapters/<id>.log            # 适配器的安装和升级记录
+    ├── runtimes/<id>.log            # 运行组件的安装和升级记录
     ├── steward.log                # 管家 sidecar 的安装输出和每次唤醒的 stderr，追加
-    ├── agents/<agent>/              # 配置检查（test.log）和登录（login.log）的输出
+    ├── agents/<agent>/              # 配置检查（check.log）和登录（login.log）的输出
     ├── library/<资源>.log           # 预先准备命令服务器时它的 stderr
-    ├── runs/<run>/                  # 每个 ACP 子进程的 stderr，MCP 路由启动的服务器的 mcp-<资源名>.log
+    ├── goals/<run>/                 # 每个 ACP 子进程的 stderr，MCP 路由启动的服务器的 mcp-<资源名>.log
     ├── chats/<对话>/                # 同上，对话的
     ├── loops/<run>/                 # 同上，值班会话的（loop.log）
     └── consolidations/<run>/        # 同上，整理会话的（consolidation.log）
@@ -93,7 +93,7 @@
 | --- | --- | --- |
 | `data/` | 不能 | 删掉就丢失全部设置、记录和登录状态。备份时复制它（服务停止时），或至少复制 `janus.db` 和 `secrets/` |
 | `work/` | 不要手动删 | 任务和对话还会用到；删除 Run 时 Janus 先把 worktree 里没提交的改动存成补丁再删，见 [ADR：每个任务在自己的 worktree 中运行](../decisions/20261119-run_worktrees.md) |
-| `cache/` | 停止 Janus 后可以 | 适配器、价格和工具列表用到时重新下载或生成；`updates/previous/` 是手动退回上一个应用版本时用的 |
+| `cache/` | 停止 Janus 后可以 | 运行组件、价格和工具列表用到时重新下载或生成；`updates/previous/` 是手动退回上一个应用版本时用的 |
 | `tmp/` | 可以 | 每次启动时清空 |
 | `logs/` | 可以 | 删除 Run、对话、Agent、资源时它们的日志一起删 |
 | `backups/` | 确认新版本正常后可以 | 退回旧版本或升级出问题时用，见[升级](#upgrade) |
@@ -113,7 +113,7 @@
 | 是凭据（密钥、令牌、带凭据的值）吗？ | `data/secrets/<类别>/<id>.json`，文件 `0600`，写入时先写临时文件再改名 | Agent 的 API Key、MCP 服务器的 header |
 | 是 Agent 读写的工作目录吗？ | `work/<类别>/<id>/` | worktree、对话的工作目录 |
 | 只在一个进程运行期间用，重启后没有意义吗？ | `tmp/<类别>/<id>/` | `TMPDIR`、预先准备服务器时的目录 |
-| 删掉后能从网络或别的数据重新生成吗？ | `cache/<名字>`，写明谁在什么时候重新生成、留多少 | 适配器、价格表、工具列表 |
+| 删掉后能从网络或别的数据重新生成吗？ | `cache/<名字>`，写明谁在什么时候重新生成、留多少 | 运行组件、价格表、工具列表 |
 | 是给人排查问题看的输出吗？ | `logs/<类别>/<id>/` 或 `logs/<类别>/<id>.log` | 子进程的 stderr |
 | 以上都不是：用户的数据或 Janus 的记录 | `data/<类别>/<id>/`；只有应用用的放 `data/app/` | 输出、附件、Skill 内容 |
 
@@ -133,7 +133,7 @@
 
 1. 在 GitHub Release 中下载 `Janus-<版本>.dmg`，打开后把 Janus 拖进「应用程序」。
 2. 第一次打开：安装包没有用 Apple 开发者证书签名，macOS 会提示无法验证开发者。先打开一次 Janus，再到「系统设置 › 隐私与安全性」，在安全性一栏中点「仍要打开」，确认后即可正常使用，以后不再询问。也可以在终端执行 `xattr -dr com.apple.quarantine /Applications/Janus.app` 去掉下载标记。
-3. 只支持 Apple 芯片（M 系列）的 Mac，需要 macOS 15 或更高（只支持最近三个 macOS 大版本，见 [macOS 应用](../architecture/20261031-frontend.md)）。安装包自带 Node.js（运行 ACP 适配器用），不需要 Rust、`just` 和 Node.js。Codex、Claude Code 和 Pi 的适配器在第一次使用时从 npm 下载，并自带对应的 CLI。
+3. 只支持 Apple 芯片（M 系列）的 Mac，需要 macOS 15 或更高（只支持最近三个 macOS 大版本，见 [macOS 应用](../architecture/20261031-frontend.md)）。安装包自带 Node.js（运行组件用它运行），不需要 Rust、`just` 和 Node.js。Codex、Claude Code 和 Pi 的运行组件在第一次使用时从 npm 下载，并自带对应的 CLI。
 
 应用包里带有 Janus 服务，服务里嵌着 Web 客户端。打开应用时，如果 Janus 已经在运行（例如 `just start` 启动的服务），应用直接连接它；否则启动包内的服务，退出应用时停止。配置的端口被其他程序占用时，应用自动改用空闲端口，并在侧栏底部提示。应用启动的服务使用包内的 Node.js；你在 `JANUS_NODE` 或 `config.toml` 的 `node` 中指定了 Node 时，以你的为准。数据都在 Janus home，与从源码安装的 Janus 共用。细节见 [macOS 应用](../architecture/20261031-frontend.md#server_process)。
 
@@ -162,7 +162,7 @@
 | `Contents/MacOS/janus-server` | Janus 服务（release 构建的 `janus`） |
 | `Contents/MacOS/janus-apple` | 管家读日历、提醒事项和备忘录的程序（`frontend/macos/Sources/JanusApple`），由服务按需运行，见[管家：日历、提醒事项和备忘录](../domains/20261206-steward_sources.md#apple_apps) |
 | `Contents/Resources/{en,zh-Hans}.lproj/` | 打包脚本从 `frontend/macos/Sources/Janus/` 原样复制语言目录，保留语言标识的大小写，供 macOS 选择应用语言和本地化权限用途说明 |
-| `Contents/Resources/node/` | Node.js 的 `node`、`npm`、`npx`，供 ACP 适配器运行和安装 |
+| `Contents/Resources/node/` | Node.js 的 `node`、`npm`、`npx`，供运行组件运行和安装 |
 | `Contents/Resources/AppIcon.icns` | 应用图标 |
 | `Contents/Resources/update-parts.json` | 版本号和自带 Node.js 的内容哈希，应用内更新据此判断要不要重新下载 Node.js |
 
@@ -174,11 +174,11 @@
 | Rust 工具链（`cargo`，经 rustup 安装） | 编译 Janus | 版本由 `backend/rust-toolchain.toml` 写定，rustup 第一次在 `backend/` 里运行时自动装上 |
 | `just` | 执行构建和服务命令 | macOS 可用 `brew install just` |
 | Swift 6（Xcode 或命令行工具） | 编译 macOS 应用 | 测试需要 Xcode |
-| Node.js | 运行 ACP 适配器，安装适配器 | 22.19 及以上；安装包中的 Janus.app 自带，不需要另装 |
-| `npm`、`npx` | 安装适配器 | 随 Node.js 安装 |
+| Node.js | 运行和安装运行组件 | 22.19 及以上；安装包中的 Janus.app 自带，不需要另装 |
+| `npm`、`npx` | 安装运行组件 | 随 Node.js 安装 |
 | `git` | 检查工作目录，任务的 worktree 和合并 | 2.38 及以上（合并前试算用 `git merge-tree --write-tree`）；macOS 命令行工具自带的就够 |
 
-安装和检查适配器更新需要访问 npm。
+安装和检查运行组件更新需要访问 npm。
 
 <a id="install"></a>
 ## 安装
@@ -208,7 +208,7 @@ just install
 - 标准输出和错误写入 `~/.janus/logs/janus.out.log`；Janus 自己的日志在 `~/.janus/logs/janus.log`。
 - `just plist` 只打印将要写入的配置，不安装。
 
-启动后打开 Janus 应用（安装包中的 Janus.app，或从源码 `just mac`），它会连接这个服务，然后按顺序配置 Agent、数字员工和团队。第一次检查某个 Agent 时，它需要的 ACP 适配器会自动下载安装，之后由 Janus 在后台保持最新。
+启动后打开 Janus 应用（安装包中的 Janus.app，或从源码 `just mac`），它会连接这个服务，然后按顺序配置 Agent、数字员工和团队。第一次检查某个 Agent 时，它需要的 运行组件会自动下载安装，之后由 Janus 在后台保持最新。
 
 其他系统没有 launchd：用 `just run`，或者把 `~/.janus/bin/janus` 交给 systemd 用户服务等进程管理器，并给它设置包含 `node` 和 Agent CLI 的 `PATH`。
 
@@ -240,7 +240,7 @@ just install
 | --- | --- |
 | Janus 本身（服务） | 更新仓库代码后执行 `just install`，再执行 `just restart` |
 | Janus 本身（macOS 应用） | 默认自动更新（见 [macOS 应用](#macos_app)）；关掉自动更新时在「设置 › 关于 › 更新」中点「更新到 <版本>」，侧栏底部的「可以更新」和菜单栏 Janus 图标菜单中的「检查更新…」都打开这一节。上一个版本保留在 `~/.janus/cache/updates/previous/Janus.app`，需要退回时退出应用、把它拖回「应用程序」。也可以下载 DMG 覆盖安装 |
-| ACP 适配器 | Codex 和 Claude Code 的适配器自动检查并升级，不需要操作；要回旧版本时在「设置 › 数字员工」的 Agent 卡片上「切回历史版本」，切换并固定，选「恢复自动更新」回到最新。不需要重启 Janus。Pi 的适配器固定为这个 Janus 测过的版本，随 Janus 升级，不能切换。见 [ACP 适配器管理](../architecture/20261031-adapters.md) |
+| 运行组件 | Codex 和 Claude Code 的运行组件自动检查并升级，不需要操作；要回旧版本时在「设置 › 数字员工」的 Agent 卡片上「切回历史版本」，切换并固定，选「恢复自动更新」回到最新。不需要重启 Janus。Pi 的运行组件固定为这个 Janus 测过的版本，随 Janus 升级，不能切换。见 [运行组件管理](../architecture/20261031-runtimes.md) |
 | Agent CLI | 用它自己的方式升级（例如 Homebrew），然后在「设置 › 数字员工」重新检查 |
 
 数据随版本自动升级：新版本的服务第一次启动时，先把 `data/janus.db` 备份到 `backups/`，再把表结构、设置对象、Run 快照和默认数字员工升级到这个版本的数据版本，日志 `logs/janus.log` 写明升级了什么和备份位置。不需要单独运行升级脚本；想先看看会改什么，执行 `janus migrate --dry-run`（在副本上执行，不修改数据）。详见[数据升级](../architecture/20261031-data_model.md#migrations)。

@@ -8,13 +8,13 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
   reaching the newest message of the history (none without history), as the sidecar does
   (`compacted`).
 - A prompt line `wait <path>` waits until that file exists: a test holds a wake half way.
-- A look over what came in (its prompt says 「整理新收进的内容」) searches for 「值得记下」: an item
+- A look over what came in (its prompt says 「归纳新收进的内容」) searches for 「值得记下」: an item
   that holds it goes into the wiki's topic page 「看过的新内容」, quoting it, and 「猫」 is let be
-  with a reason; nothing found, nothing written. With a folder due (「到期整理的文件夹「」) it lists
+  with a reason; nothing found, nothing written. With a folder due (「到期收拾的文件夹「」) it lists
   it, then proposes moving each `.dmg` to the Trash (group 「装过的安装包」) and each `.png` into
   「截图」 (made first when it is not there); a change Janus refuses is left out and the rest
   proposed again; with nothing left, it proposes nothing.
-- The nightly review (its prompt says 「回看 Wiki」) lists the pages: when 「看过的新内容」 is one,
+- The nightly revisit (its prompt says 「回看 Wiki」) lists the pages: when 「看过的新内容」 is one,
   it rewrites that page's summary; otherwise it changes nothing.
 - A merge of the wiki's conflicts (its prompt says 「合并 Wiki 的冲突」) picks for every place
   shown: remote when the repository's side holds 「以仓库为准」, local when this Mac's holds
@@ -211,7 +211,7 @@ def tidy(prompt, n):
         if not named:
             break
         changes = [ch for ch in changes if named.group(1) not in (ch.get("path"), ch.get("from"))]
-    return n, r["text"] if changes else "没有要整理的"
+    return n, r["text"] if changes else "没有要收拾的"
 
 
 def collect(system):
@@ -331,7 +331,7 @@ for entry in lines:
 if "收集他连接的账号" in start.get("system", ""):
     collect(start["system"])
     sys.exit(0)
-if "整理新收进的内容" in prompt and not calls_in(prompt):
+if "归纳新收进的内容" in prompt and not calls_in(prompt):
     said = []
     n += 1
     r = call(n, "search_items", {"words": "值得记下"})
@@ -342,8 +342,8 @@ if "整理新收进的内容" in prompt and not calls_in(prompt):
                               "add": [{"section": "概述", "text": "有一条值得记下的新内容", "refs": [{"item": found.group(1), "quote": "值得记下"}]}]})
         n += 1
         call(n, "skip_page", {"page": "猫", "why": "只出现过一次"})
-    said.append("整理好了" if found else "没有要记的")
-    if "到期整理的文件夹「" in prompt:
+    said.append("归纳好了" if found else "没有要记的")
+    if "到期收拾的文件夹「" in prompt:
         n, text = tidy(prompt, n)
         said.append(text)
     send({"type": "done", "text": "\n".join(said)})

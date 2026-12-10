@@ -9,7 +9,7 @@
 use super::*;
 
 fn cwd_of(h: &Harness, run: &str) -> PathBuf {
-    PathBuf::from(serde_json::to_value(h.app.db.run(run).unwrap().unwrap()).unwrap()["cwd"].as_str().unwrap())
+    PathBuf::from(serde_json::to_value(h.app.db.run(run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap())
 }
 
 fn git_out(dir: &Path, args: &[&str]) -> String {
@@ -58,7 +58,7 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     assert_eq!(delivery["changed"], json!(["notes.md"]), "this round's files, listed before the merge took them");
     assert!(git_out(&h.repo, &["branch", "--list", "janus/*"]).trim().is_empty(), "no branch of its own");
     act(&h, &run, json!({ "type": "accept" }));
-    let accepted = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "risk.accepted").unwrap();
+    let accepted = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.accepted").unwrap();
     assert!(accepted.text.contains("结果已在"), "{}", accepted.text);
     assert_eq!(accepted.data.unwrap()["commit"], Value::Null, "nothing more to bring");
     assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim(), tip);
@@ -190,7 +190,7 @@ async fn the_person_chooses_where_the_result_goes() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The whole run's diff (`run_diff`) comes with the delivery and keeps up with the lead's own
+/// The whole run's diff (`run_changes`) comes with the delivery and keeps up with the lead's own
 /// edits, which no subtask's diff has; an edit after the delivery is delivered and merged again.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
@@ -203,12 +203,12 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
     let evs = events(&h.app, &run);
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     let first = &d["deliverables"][0];
-    assert_eq!(first["kind"], "run_diff", "{d}");
+    assert_eq!(first["kind"], "run_changes", "{d}");
     let diff = std::fs::read_to_string(first["path"].as_str().unwrap()).unwrap();
     assert!(diff.contains("notes.md"), "{diff}");
     let created = evs
         .iter()
-        .find(|e| e.kind.as_str() == "output.created" && e.data.as_ref().unwrap()["kind"] == "run_diff")
+        .find(|e| e.kind.as_str() == "output.created" && e.data.as_ref().unwrap()["kind"] == "run_changes")
         .unwrap();
     assert!(created.subtask.is_none(), "the whole run's, not a subtask's");
 
@@ -225,7 +225,7 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
     .await;
     let diff = events(&h.app, &run)
         .into_iter()
-        .rfind(|e| e.kind.as_str() == "output.created" && e.data.as_ref().unwrap()["kind"] == "run_diff")
+        .rfind(|e| e.kind.as_str() == "output.created" && e.data.as_ref().unwrap()["kind"] == "run_changes")
         .unwrap();
     let diff = std::fs::read_to_string(diff.data.unwrap()["path"].as_str().unwrap()).unwrap();
     assert!(diff.contains("lead.md") && !diff.contains("notes.md"), "only what was not merged yet: {diff}");
@@ -286,7 +286,7 @@ async fn a_conflict_at_delivery_goes_to_the_lead() {
         h.app.request_action(&run, &req(json!({ "type": "accept" }))).await.is_ok(),
         "handed to the lead, not refused"
     );
-    assert!(!has(&events(&h.app, &run), "risk.accepted"));
+    assert!(!has(&events(&h.app, &run), "run.accepted"));
     assert_eq!(told(&events(&h.app, &run)).len(), 2, "the person's accept hands it over");
     wait_until(&h.app, &run, "delivered a third time", |evs| {
         evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count() == 3
@@ -376,7 +376,7 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
         assert!(h.app.create_run(bad).await.is_err());
     }
     assert_eq!(count(), before, "git has no worktree left from the failed runs");
-    let left: Vec<_> = std::fs::read_dir(h.app.cfg.layout.home().join("work/runs"))
+    let left: Vec<_> = std::fs::read_dir(h.app.cfg.layout.home().join("work/goals"))
         .map(|d| d.flatten().map(|e| e.file_name()).collect())
         .unwrap_or_default();
     assert!(left.is_empty(), "no worktree directory left: {left:?}");
@@ -426,7 +426,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     let cwd =
-        PathBuf::from(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["cwd"].as_str().unwrap());
+        PathBuf::from(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap());
     assert_ne!(cwd, h.repo.canonicalize().unwrap());
     assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "T1\n", "written in the worktree");
     assert!(!h.repo.join("notes.md").exists(), "the person's checkout is untouched while it works");
@@ -452,7 +452,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
     assert!(brief.contains(&format!("git rebase {branch}")), "{brief}");
     assert!(!brief.contains("Do not commit"), "{brief}");
     let started = evs.iter().find(|e| e.kind.as_str() == "attempt.started").unwrap();
-    assert_eq!(started.data.as_ref().unwrap()["path"], json!(cwd));
+    assert_eq!(started.data.as_ref().unwrap()["workdir"], json!(cwd));
     let git = &started.data.as_ref().unwrap()["git"];
     assert_eq!(
         *git,

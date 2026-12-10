@@ -148,14 +148,14 @@ mod tests {
         let dir = crate::scratch::dir("no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing");
         let app = crate::orchestrator::test_app(&dir);
         // Every agent's config folder variable, set on every kind of agent: none gets through.
-        let text: Vec<String> = Runtime::ALL.iter().map(|r| format!("{}=/outside", r.config_dir_var())).collect();
-        for kind in Runtime::ALL {
+        let text: Vec<String> = AgentKind::ALL.iter().map(|r| format!("{}=/outside", r.config_dir_var())).collect();
+        for kind in AgentKind::ALL {
             let id = format!("own-{}", kind.as_str());
             // Each with the credential it asks for, as the e2e tests' agents have.
             let key = match kind {
-                Runtime::Codex => "",
-                Runtime::Claude => "\nANTHROPIC_AUTH_TOKEN=test-token",
-                Runtime::Pi => "",
+                AgentKind::Codex => "",
+                AgentKind::Claude => "\nANTHROPIC_AUTH_TOKEN=test-token",
+                AgentKind::Pi => "",
             };
             let env_text = text.join("\n") + "\nOWN=mine" + key;
             let body = json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text,
@@ -180,7 +180,7 @@ mod tests {
         assert_eq!(app.credential_check(&saved), (true, "已保存 Base URL 和 API Key".to_string()));
         assert!(!json!(app.agents().unwrap()).to_string().contains("pi-test-key"));
         let env: HashMap<_, _> = app.spec_for("pi-gw").unwrap().env.into_iter().collect();
-        let provider: Value = serde_json::from_str(&env[Runtime::PI_PROVIDER_VAR]).unwrap();
+        let provider: Value = serde_json::from_str(&env[AgentKind::PI_PROVIDER_VAR]).unwrap();
         assert_eq!(
             provider,
             json!({ "api": "anthropic-messages", "baseUrl": "http://127.0.0.1:3425", "apiKey": "pi-test-key", "model": "claude-opus-5-5" })
@@ -200,7 +200,7 @@ mod tests {
         std::fs::write(source.join("models.json"), "{}").unwrap();
         let copied = json!({ "id": "pi-copy", "kind": "pi", "auth": "import", "source": source.to_string_lossy() });
         app.save_agent(&input(copied)).unwrap();
-        assert!(app.spec_for("pi-copy").unwrap().env.iter().all(|(k, _)| k != Runtime::PI_PROVIDER_VAR));
+        assert!(app.spec_for("pi-copy").unwrap().env.iter().all(|(k, _)| k != AgentKind::PI_PROVIDER_VAR));
     }
 
     #[test]

@@ -36,7 +36,7 @@
 ## 后果
 
 - `GET /api/runs/{id}/artifacts/{artifact}/{version}/link` 返回外壳的地址，`/artifact/` 多一个 `GET`（外壳）和一个 `POST`（评论）。
-- 服务端的 `App::artifact_feedback` 改为 `App::artifact_notes`，接收一批带位置的评论和表单；不另建表，发出的消息就是记录。
+- 服务端的 `App::artifact_feedback` 改为 `App::artifact_comments`，接收一批带位置的评论和表单（`PageComment`）；不另建表，发出的消息就是记录。
 - `publish_artifact` 的说明写明页面在外壳里能用的 `data-janus` 表单和 `window.janus`。
 - 应用删除 `ArtifactWindow`、`ArtifactView`、`ArtifactPage`、`ArtifactViewer` 和意见接口的调用。
 - [安全边界：Artifacts](../operations/20261206-security_network.md#artifacts) 写明外壳、注入的脚本和写入接口的限制。

@@ -55,7 +55,7 @@ pub enum RunAction {
         #[serde(default)]
         content: Value,
     },
-    /// A message for a session: an agent's (`agent`) or a subtask's (`subtask`).
+    /// A message for a session: a member's (`member`) or a subtask's (`subtask`).
     Message {
         #[serde(default)]
         text: String,
@@ -87,8 +87,8 @@ pub enum RunAction {
         to: SessionTarget,
     },
     Interrupt(SessionTarget),
-    Takeover(SessionTarget),
-    Release(SessionTarget),
+    TakeOver(SessionTarget),
+    HandBack(SessionTarget),
     Finish(SessionTarget),
     Pause,
     Resume,
@@ -172,8 +172,8 @@ impl RunAction {
             RunAction::Control { .. } => "control",
             RunAction::Retract { .. } => "retract",
             RunAction::Interrupt(_) => "interrupt",
-            RunAction::Takeover(_) => "takeover",
-            RunAction::Release(_) => "release",
+            RunAction::TakeOver(_) => "takeOver",
+            RunAction::HandBack(_) => "handBack",
             RunAction::Finish(_) => "finish",
             RunAction::Pause => "pause",
             RunAction::Resume => "resume",
@@ -480,8 +480,8 @@ impl App {
             }
             RunAction::Retract { id, to } => self.retract(run, id, to),
             RunAction::Interrupt(to) => self.send_steer(run, &to.member, &to.subtask, Steer::Interrupt),
-            RunAction::Takeover(to) => self.send_steer(run, &to.member, &to.subtask, Steer::TakeOver),
-            RunAction::Release(to) => self.send_steer(run, &to.member, &to.subtask, Steer::Release),
+            RunAction::TakeOver(to) => self.send_steer(run, &to.member, &to.subtask, Steer::TakeOver),
+            RunAction::HandBack(to) => self.send_steer(run, &to.member, &to.subtask, Steer::HandBack),
             RunAction::Finish(to) => self.send_steer(run, &to.member, &to.subtask, Steer::Finish),
             RunAction::Accept => self.accept_live(run),
             // The rule above refuses both for a live run.
@@ -631,7 +631,7 @@ impl App {
         // The lead's conversation stays open and works in the worktree, so it stays; the next
         // start removes it once nothing works there (`recover`).
         let (text, data) = self.accept_worktree(&run.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
-        self.emit(run, ev(EventKind::RiskAccepted, "user", text).data(data));
+        self.emit(run, ev(EventKind::RunAccepted, "user", text).data(data));
         self.set_status(run, RunStatus::Accepted);
         let keys: Vec<String> = run
             .st
@@ -658,10 +658,10 @@ impl App {
             bail!("只有已交付的任务 可以验收");
         }
         let row = self.db.run(run_id)?.context("run not found")?;
-        let worktree = WorktreeOf::of_config(&row.config);
-        let base_ref = row.config["baseRef"].as_str().unwrap_or_default();
+        let worktree = WorktreeOf::of_snapshot(&row.snapshot);
+        let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
         let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
-        self.record(run_id, ev(EventKind::RiskAccepted, "user", text).data(data))?;
+        self.record(run_id, ev(EventKind::RunAccepted, "user", text).data(data))?;
         self.set_stored_status(run_id, RunStatus::Accepted)?;
         for (key, _) in super::recovery::open_lead_questions(&self.db.events(run_id, 0)?) {
             self.record(
@@ -690,7 +690,7 @@ impl App {
             kind: row.kind,
             live: false,
             delivered: self.last_delivery_seq(&row.id) > 0,
-            // A goal run that left the queue but never got its snapshot (`config.members`).
+            // A goal run that left the queue but never got its snapshot (`snapshot.members`).
             never_started: never_started(row),
             lead_busy: false,
             asking: false,
@@ -756,10 +756,10 @@ impl From<run_ops::Why> for Refused {
 }
 
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
-/// (`config`, members included) in one update once the worktree and the members' bundle are ready
-/// (`Db::start_run`), so a goal run's config without members is one whose setup did not finish.
+/// (members included) in one update once the worktree and the members' bundle are ready
+/// (`Db::start_run`), so a goal run's snapshot without members is one whose setup did not finish.
 pub(super) fn never_started(row: &RunRow) -> bool {
-    row.kind.delivers() && row.config["members"].is_null()
+    row.kind.delivers() && row.snapshot["members"].is_null()
 }
 
 /// The ids of the messages the person took back (`message.retracted`).
@@ -819,8 +819,8 @@ mod tests {
             "control",
             "retract",
             "interrupt",
-            "takeover",
-            "release",
+            "takeOver",
+            "handBack",
             "finish",
             "pause",
             "resume",

@@ -32,22 +32,22 @@ crate::wire::wire_enum! {
 crate::wire::wire_enum! {
     /// The stored `status` of an agent's check; `AgentCheck` is what it reads as.
     enum CheckStatus {
-        Untested = "untested",
-        Testing = "testing",
+        Unchecked = "unchecked",
+        Checking = "checking",
         Ok = "ok",
         Error = "error",
     }
 }
 
 /// Where an agent's configuration check is. Stored as the agent's `status` (with
-/// `testStartedAt`, `error` and `errorLog`), read and written only through `Agent::check`
+/// `checkStartedAt`, `error` and `errorLog`), read and written only through `Agent::check`
 /// and `set_check`, so a check never reads as running without its start or as failed without its
 /// reason, and a passing check leaves no old error behind.
-// @project-doc docs/domains/20261031-agents_and_employees.md#connection_check
+// @project-doc docs/domains/20261031-agents_and_employees.md#agent_check
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum AgentCheck {
-    Untested,
-    Testing { started: i64 },
+    Unchecked,
+    Checking { started: i64 },
     Ok,
     Error { error: String, log: String },
 }
@@ -70,7 +70,7 @@ struct Login {
     at: i64,
 }
 
-/// One step of a check as it is recorded: its name (`运行组件`, `运行时`, `凭据`, `启动 Agent`,
+/// One step of a check as it is recorded: its name (`运行组件`, `启动命令`, `凭据`, `启动 Agent`,
 /// `打开会话`, `试运行`; a record left by an older Janus may name a step it no longer takes),
 /// whether it passed (`None` while it runs) and what it found.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -89,11 +89,12 @@ pub(crate) struct CheckStep {
 pub struct Agent {
     pub id: String,
     /// What it runs on, which is also its kind in the catalog (`kinds`); it never changes.
-    pub base: Runtime,
+    pub kind: AgentKind,
     pub name: String,
     pub auth: AuthMethod,
-    /// The runtime binary chosen for it; empty for the one its adapter bundles (`configured_bin`).
-    pub bin: String,
+    /// The path of its command (`codex`, `claude`) the person chose; empty for the one its runtime
+    /// bundles (`configured_command`).
+    pub command_path: String,
     /// Standing instructions for every session on it.
     pub prompt: String,
     pub created_at: i64,
@@ -115,7 +116,7 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// Its own environment variables; `None` for a private value, kept in its secrets file
-    /// (`Runtime::env_holds_secrets`).
+    /// (`AgentKind::env_holds_secrets`).
     pub env: BTreeMap<String, Option<String>>,
     /// The names of the credential variables "复制本机配置" found in the person's shell; their
     /// values are secrets.
@@ -123,7 +124,7 @@ pub struct Agent {
     pub imported_env: Option<Vec<String>>,
     /// When the latest check started; kept after it ends, to tell its late writes apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    test_started_at: Option<i64>,
+    check_started_at: Option<i64>,
     /// The latest check's steps so far.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<Vec<CheckStep>>,
@@ -153,16 +154,16 @@ impl Setting for Agent {
 
 impl Agent {
     /// An agent just saved: not checked yet, nothing found about it.
-    fn new(id: String, base: Runtime, name: String, auth: AuthMethod, created_at: i64) -> Agent {
+    fn new(id: String, kind: AgentKind, name: String, auth: AuthMethod, created_at: i64) -> Agent {
         Agent {
             id,
-            base,
+            kind,
             name,
             auth,
-            bin: String::new(),
+            command_path: String::new(),
             prompt: String::new(),
             created_at,
-            status: CheckStatus::Untested,
+            status: CheckStatus::Unchecked,
             error: None,
             error_log: None,
             source: None,
@@ -171,7 +172,7 @@ impl Agent {
             model: None,
             env: BTreeMap::new(),
             imported_env: None,
-            test_started_at: None,
+            check_started_at: None,
             check: None,
             checked_at: None,
             elapsed_ms: None,
@@ -184,8 +185,8 @@ impl Agent {
 
     pub(crate) fn check_state(&self) -> AgentCheck {
         match self.status {
-            CheckStatus::Untested => AgentCheck::Untested,
-            CheckStatus::Testing => AgentCheck::Testing { started: self.test_started_at.unwrap_or_default() },
+            CheckStatus::Unchecked => AgentCheck::Unchecked,
+            CheckStatus::Checking => AgentCheck::Checking { started: self.check_started_at.unwrap_or_default() },
             CheckStatus::Ok => AgentCheck::Ok,
             CheckStatus::Error => AgentCheck::Error {
                 error: self.error.clone().unwrap_or_default(),
@@ -196,8 +197,8 @@ impl Agent {
 
     pub(crate) fn set_check(&mut self, to: AgentCheck) {
         self.status = match to {
-            AgentCheck::Untested => CheckStatus::Untested,
-            AgentCheck::Testing { .. } => CheckStatus::Testing,
+            AgentCheck::Unchecked => CheckStatus::Unchecked,
+            AgentCheck::Checking { .. } => CheckStatus::Checking,
             AgentCheck::Ok => CheckStatus::Ok,
             AgentCheck::Error { .. } => CheckStatus::Error,
         };
@@ -207,14 +208,14 @@ impl Agent {
         };
         // The start of the latest check stays after it ends: a late write from an older check, which
         // started at another time, is told apart by it (`Check::owns`).
-        if let AgentCheck::Testing { started } = to {
-            self.test_started_at = Some(started);
+        if let AgentCheck::Checking { started } = to {
+            self.check_started_at = Some(started);
         }
     }
 
     /// When the latest check started, if one ever did.
-    pub(crate) fn test_started_at(&self) -> Option<i64> {
-        self.test_started_at
+    pub(crate) fn check_started_at(&self) -> Option<i64> {
+        self.check_started_at
     }
 
     /// Where its account login is; `None` before any.
@@ -229,7 +230,7 @@ impl Agent {
     /// Whether Janus drives this agent's account login itself: Codex with a ChatGPT account, which
     /// keeps its credentials in `<home>/auth.json`.
     pub(crate) fn account_login(&self) -> bool {
-        self.base == Runtime::Codex && self.auth == AuthMethod::Chatgpt
+        self.kind == AgentKind::Codex && self.auth == AuthMethod::Chatgpt
     }
 
     /// One value for the UI to switch on, instead of combining `status` with `login` and
@@ -242,8 +243,8 @@ impl Agent {
             AgentPhase::LoggedOut
         } else {
             match self.status {
-                CheckStatus::Untested => AgentPhase::Untested,
-                CheckStatus::Testing => AgentPhase::Testing,
+                CheckStatus::Unchecked => AgentPhase::Unchecked,
+                CheckStatus::Checking => AgentPhase::Checking,
                 CheckStatus::Ok => AgentPhase::Ok,
                 CheckStatus::Error => AgentPhase::Error,
             }
@@ -255,12 +256,12 @@ impl Agent {
         self.options.as_ref().and_then(|o| o["controls"].as_array()).map(Vec::as_slice).unwrap_or_default()
     }
 
-    /// The runtime binary the person chose for this agent, if any. The built-in adapters ship their
-    /// own CLI, so an empty value means "use the bundled one" rather than "look on PATH".
+    /// The path of its command the person chose for this agent, if any. The built-in runtimes ship
+    /// their own CLI, so an empty value means "use the bundled one" rather than "look on PATH".
     /// `~` in it is the `person`'s home.
-    pub(super) fn configured_bin(&self, person: &Path) -> Option<String> {
-        let bin = self.bin.trim();
-        (!bin.is_empty()).then(|| expand_home(bin, person).to_string_lossy().into_owned())
+    pub(super) fn configured_command(&self, person: &Path) -> Option<String> {
+        let path = self.command_path.trim();
+        (!path.is_empty()).then(|| expand_home(path, person).to_string_lossy().into_owned())
     }
 
     /// Set a plain field of its sign-in method (`kinds`, a field that is not `secret`).
@@ -295,7 +296,7 @@ pub struct AgentInput {
     pub name: String,
     /// A sign-in method of the kind; another value takes the kind's first.
     pub auth: String,
-    pub bin: String,
+    pub command_path: String,
     pub prompt: String,
     /// The environment as the editor's text (`parse_env`).
     pub env_text: String,
@@ -341,8 +342,6 @@ impl AgentInput {
 struct AgentView {
     #[serde(flatten)]
     agent: Agent,
-    /// Its kind in the catalog (`kinds`), which is its base runtime.
-    kind: Runtime,
     /// The names of what its secrets file holds.
     secrets_set: Vec<String>,
     /// Its configuration directory.
@@ -421,7 +420,7 @@ impl App {
     }
 
     pub fn agent(&self, id: &str) -> Result<Agent> {
-        self.db.get::<Agent>(id)?.ok_or_else(|| anyhow!("Provider {id} 不存在"))
+        self.db.get::<Agent>(id)?.ok_or_else(|| anyhow!("Agent {id} 不存在"))
     }
 
     /// Agents as the UI sees them (`AgentView`): the record plus derived state, never
@@ -437,9 +436,8 @@ impl App {
                 self.redact(&id, &crate::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
             });
             let mut options = agent.options.take().unwrap_or_default();
-            mark_defaults(&mut options, agent.base);
+            mark_defaults(&mut options, agent.kind);
             out.push(json!(AgentView {
-                kind: agent.base,
                 secrets_set: secrets.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
                 home,
                 phase: agent.phase(logged_in == Some(true)),
@@ -453,15 +451,15 @@ impl App {
     }
 
     pub fn save_agent(&self, input: &AgentInput) -> Result<Agent> {
-        let runtime = Runtime::parse(input.kind.trim())
-            .ok_or_else(|| anyhow!("不支持的 Provider 类型：{}", input.kind.trim()))?;
-        let desc = kind_of(runtime);
+        let kind =
+            AgentKind::parse(input.kind.trim()).ok_or_else(|| anyhow!("不支持的 Agent 类型：{}", input.kind.trim()))?;
+        let desc = kind_of(kind);
         let auth_desc = desc.auth(input.auth.trim());
         let auth = auth_desc.id;
         // Editing keeps its id; a new agent gets a readable one that also names its folder.
         let id = match input.id.trim() {
             "" => match input.new_id.trim() {
-                "" => self.suggest_agent_id(runtime.as_str(), input.name.trim())?,
+                "" => self.suggest_agent_id(kind.as_str(), input.name.trim())?,
                 wanted => {
                     check_id(wanted)?;
                     if self.agent_id_taken(wanted)? {
@@ -477,9 +475,9 @@ impl App {
         };
         let prev = self.db.get::<Agent>(&id)?;
         if let Some(p) = &prev
-            && p.base != runtime
+            && p.kind != kind
         {
-            bail!("不能修改已有 Provider 的类型");
+            bail!("不能修改已有 Agent 的类型");
         }
         let name = match input.name.trim() {
             "" => desc.name.to_string(),
@@ -489,17 +487,17 @@ impl App {
         let secrets_file = self.cfg.layout.agent_secrets(&id);
         let mut secrets = read_secrets(&secrets_file)?;
         let mut env = parse_env(&input.env_text, |name| {
-            if runtime.env_holds_secrets() { private_env_value(&secrets, name) } else { None }
+            if kind.env_holds_secrets() { private_env_value(&secrets, name) } else { None }
         })?;
         // The custom API's key and an `ANTHROPIC_API_KEY` line would share one private slot
         // (`private_env_value`).
-        if runtime == Runtime::Pi && auth == AuthMethod::Apikey && env.contains_key("ANTHROPIC_API_KEY") {
+        if kind == AgentKind::Pi && auth == AuthMethod::Apikey && env.contains_key("ANTHROPIC_API_KEY") {
             bail!("自定义 API 已经有 API Key，环境变量里不要再写 ANTHROPIC_API_KEY");
         }
         // A saved agent is checked again before it runs (`start_check`).
         let created = prev.map_or_else(now_ms, |p| p.created_at);
-        let mut config = Agent::new(id.clone(), runtime, name, auth, created);
-        config.bin = input.bin.trim().to_string();
+        let mut config = Agent::new(id.clone(), kind, name, auth, created);
+        config.command_path = input.command_path.trim().to_string();
         config.prompt = input.prompt.trim().to_string();
 
         // Plain fields are stored as config; secret fields go to the agent's own directory.
@@ -524,7 +522,7 @@ impl App {
             map.retain(|k, _| auth_desc.fields.iter().any(|f| f.key.as_str() == k && f.ty == FieldType::Secret));
         }
 
-        if runtime.env_holds_secrets() {
+        if kind.env_holds_secrets() {
             protect_claude_env(&mut env, &mut secrets);
         }
         config.env = env;
@@ -547,7 +545,7 @@ impl App {
     /// the background, and the app reads the agent again when it hears.
     pub(super) fn put_agent(&self, c: &Agent) -> Result<()> {
         self.db.put(c, now_ms())?;
-        let _ = self.changes.send(crate::orchestrator::Change::Agent(c.id.clone()));
+        let _ = self.changes.send(crate::orchestrator::Change::Agents(c.id.clone()));
         Ok(())
     }
 
@@ -557,8 +555,8 @@ impl App {
         if c.auth != AuthMethod::Import {
             return Ok(None);
         }
-        let src = local_source(c.base, c.source.as_deref().unwrap_or_default(), &self.cfg.host_home);
-        let (copied, env) = import_local(c.base, &src, home, &self.cfg.host_home)?;
+        let src = local_source(c.kind, c.source.as_deref().unwrap_or_default(), &self.cfg.host_home);
+        let (copied, env) = import_local(c.kind, &src, home, &self.cfg.host_home)?;
         if copied.is_empty() && env.is_empty() {
             bail!("在 {} 和你的 shell 环境中都没有找到可以复制的配置", src.display());
         }
@@ -595,7 +593,7 @@ impl App {
         let busy =
             self.runs.lock().unwrap().values().any(|r| r.members.iter().any(|m| m.agent == id) && r.holds_agents());
         if busy {
-            bail!("有正在运行的子任务在使用这个 Provider，请等它结束或取消后再删除");
+            bail!("有正在运行的子任务在使用这个 Agent，请等它结束或取消后再删除");
         }
         // The employees bound to it come out as an employee saved without an agent: nothing chosen for one.
         for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.agent == id) {
@@ -618,7 +616,7 @@ impl App {
     /// How to start this agent's ACP process, with its isolated home and credentials.
     // @project-doc docs/operations/20261031-security.md#agent_isolation
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
-    pub fn spec_for(&self, id: &str) -> Result<RuntimeSpec> {
+    pub fn spec_for(&self, id: &str) -> Result<AgentSpec> {
         let c = self.agent(id)?;
         let s = read_secrets(&self.cfg.layout.agent_secrets(id))?;
         let secret = |k: &str| s[k].as_str().unwrap_or("").to_string();
@@ -627,9 +625,9 @@ impl App {
         // (an empty value unsets one), then its isolation and credentials, so nothing the user
         // typed can point the agent back at the host's own directories.
         // @project-doc docs/domains/20261031-agents_and_employees.md#agent_env
-        let runtime = c.base;
+        let kind = c.kind;
         let mut env = self.sandbox_env(id)?;
-        env.extend(runtime.default_env().into_iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        env.extend(kind.default_env().into_iter().map(|(k, v)| (k.to_string(), v.to_string())));
         for (k, v) in c.env.iter().filter(|(k, _)| !is_sandbox_var(k)) {
             let value = v
                 .as_deref()
@@ -640,17 +638,17 @@ impl App {
         for (k, v) in s["importedEnv"].as_object().into_iter().flatten().filter(|(k, _)| !is_sandbox_var(k)) {
             override_env(&mut env, k, v.as_str().unwrap_or(""));
         }
-        env.push((runtime.config_dir_var().to_string(), home));
-        // The adapter bundles the agent's CLI. A path chosen on the agent overrides it.
-        if let (Some(b), Some(var)) = (c.configured_bin(&self.cfg.host_home), runtime.bin_var()) {
+        env.push((kind.config_dir_var().to_string(), home));
+        // The runtime bundles the agent's CLI. A path chosen on the agent overrides it.
+        if let (Some(b), Some(var)) = (c.configured_command(&self.cfg.host_home), kind.command_var()) {
             env.push((var.to_string(), b));
         }
-        env.extend(runtime.launch_env(&c, secret).into_iter().map(|(k, v)| (k.to_string(), v)));
-        let (entry, version) = self.adapter_entry(runtime.as_str())?;
-        env.extend(self.adapter_env(runtime.as_str(), &entry));
-        Ok(RuntimeSpec {
+        env.extend(kind.launch_env(&c, secret).into_iter().map(|(k, v)| (k.to_string(), v)));
+        let (entry, version) = self.runtime_entry(kind.as_str())?;
+        env.extend(self.runtime_env(kind.as_str(), &entry));
+        Ok(AgentSpec {
             id: id.to_string(),
-            kind: runtime,
+            kind,
             name: c.name.clone(),
             program: self.cfg.node.clone(),
             args: vec![entry.to_string_lossy().to_string()],
@@ -701,11 +699,11 @@ pub(super) const HOST_ENV: &[&str] =
     &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "USER", "LOGNAME", "SHELL", "TZ", "SSH_AUTH_SOCK"];
 
 /// Variables that only Janus may set; an agent's own environment settings cannot override them:
-/// the sandbox's folders, and every agent's config folder (`Runtime::config_dir_var`), so none can
+/// the sandbox's folders, and every agent's config folder (`AgentKind::config_dir_var`), so none can
 /// be pointed back at the person's own.
 pub(crate) fn is_sandbox_var(k: &str) -> bool {
     matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
-        || Runtime::ALL.iter().any(|r| r.config_dir_var() == k)
+        || AgentKind::ALL.iter().any(|r| r.config_dir_var() == k)
         || k.starts_with("JANUS_")
 }
 
@@ -726,7 +724,7 @@ mod tests {
     fn a_stored_agent_writes_back_as_it_was_read() {
         let stored = written_as_json();
         let auths: std::collections::BTreeSet<(String, String)> =
-            stored.iter().map(|c| (str_of(c, "base").to_string(), str_of(c, "auth").to_string())).collect();
+            stored.iter().map(|c| (str_of(c, "kind").to_string(), str_of(c, "auth").to_string())).collect();
         assert_eq!(auths.len(), 8, "every sign-in method of every kind: {auths:?}");
         for c in stored {
             let typed: Agent = serde_json::from_value(c.clone()).unwrap();
@@ -734,13 +732,13 @@ mod tests {
             assert!(crate::data_shape::check(ConfigKind::Agent, &json!(typed)).is_empty());
         }
         // A record from before a check wrote its reason reads, the reason empty.
-        let old = json!({ "id": "claude", "base": "claude", "name": "Claude", "auth": "apikey",
-            "bin": "", "prompt": "", "env": {}, "status": "untested", "createdAt": 1 });
+        let old = json!({ "id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",
+            "commandPath": "", "prompt": "", "env": {}, "status": "unchecked", "createdAt": 1 });
         let typed: Agent = serde_json::from_value(old).unwrap();
         let back = json!(typed);
         assert_eq!(
             (typed.check_state(), back["error"].clone(), back["errorLog"].clone()),
-            (AgentCheck::Untested, Value::Null, Value::Null)
+            (AgentCheck::Unchecked, Value::Null, Value::Null)
         );
     }
 
@@ -775,13 +773,13 @@ mod tests {
             phases,
             [
                 ("cx-chatgpt", "logging_in"),
-                ("cx-api", "testing"),
-                ("cx-import", "untested"),
+                ("cx-api", "checking"),
+                ("cx-import", "unchecked"),
                 ("cc-oauth", "ok"),
                 ("cc-api", "error"),
-                ("cc-import", "untested"),
-                ("pi-api", "untested"),
-                ("pi-import", "untested"),
+                ("cc-import", "unchecked"),
+                ("pi-api", "unchecked"),
+                ("pi-import", "unchecked"),
             ]
         );
         let chatgpt = &views[0];
@@ -794,7 +792,7 @@ mod tests {
     #[test]
     fn every_sign_in_field_has_a_place() {
         let mut agent: Agent = input(crate::agents::test_agent("x", "codex", json!({})));
-        for base in Runtime::ALL {
+        for base in AgentKind::ALL {
             for auth in kind_of(*base).auths {
                 for f in auth.fields {
                     let key = f.key;
@@ -820,7 +818,7 @@ mod tests {
         let suggest = |kind: &str, name: &str| app.suggest_agent_id(kind, name).unwrap();
         assert_eq!(suggest("codex", "Magpie"), "codex");
         assert_eq!(suggest("", ""), "agent");
-        let mut stored = written_as_json().into_iter().find(|c| c["base"] == "codex").unwrap();
+        let mut stored = written_as_json().into_iter().find(|c| c["kind"] == "codex").unwrap();
         stored["id"] = json!("codex");
         app.db.put_config(ConfigKind::Agent, "codex", &stored, 1).unwrap();
         assert_eq!(suggest("codex", "Magpie"), "codex-magpie");

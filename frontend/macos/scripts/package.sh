@@ -7,7 +7,7 @@
 #
 # Janus.app is for Apple silicon only and is built on an Apple silicon Mac. Node.js (NODE_VERSION,
 # an official nodejs.org build checked against its SHASUMS256.txt) goes into
-# Contents/Resources/node, so ACP adapters need no Node on the Mac.
+# Contents/Resources/node, so the runtimes need no Node on the Mac.
 #
 # Signing: JANUS_SIGN_IDENTITY (a certificate's name or SHA-1 in the keychain, optionally from
 # JANUS_SIGN_KEYCHAIN) gives every release the same identity, so macOS keeps the app's permissions
@@ -20,7 +20,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
-# Node.js for the ACP adapters: an LTS release of at least 22.19 (the minimum Janus accepts).
+# Node.js for the runtimes: an LTS release of at least 22.19 (the minimum Janus accepts).
 NODE_VERSION="${NODE_VERSION:-24.22.0}"
 version=""
 make_dmg=1
@@ -91,7 +91,7 @@ got="$(shasum -a 256 "$cache/$tgz" | awk '{ print $1 }')"
 [ -n "$want" ] && [ "$want" = "$got" ] || { echo "Node.js 校验失败：$tgz" >&2; rm -f "$cache/$tgz"; exit 1; }
 mkdir -p "$work/node-dist"
 tar -xzf "$cache/$tgz" -C "$work/node-dist" --strip-components 1
-# Only what the adapters use: node, npm and npx (no headers, docs or corepack).
+# Only what the runtimes use: node, npm and npx (no headers, docs or corepack).
 node_dir="$work/node"
 mkdir -p "$node_dir/bin" "$node_dir/lib/node_modules"
 cp "$work/node-dist/bin/node" "$node_dir/bin/node"

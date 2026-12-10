@@ -23,8 +23,8 @@ def navigation(ctx, c):
     st = ctx.app.do("open inbox", f"open home:{ws}", f"open run:{run.id}", "back", "back", "forward")
     c(st["screen"].endswith(home + ")") and st["history"]["forward"][-1].endswith(page + ")"),
       f"应用：再退一步到收件箱，前进一步回到团队首页（{st['screen']}）")
-    st = ctx.app.do("open inbox", f"open home:{ws}", "back", "open chats")
-    c(st["screen"].endswith("chats)") and st["history"]["forward"] == [], "应用：新的跳转清空前进的记录")
+    st = ctx.app.do("open inbox", f"open home:{ws}", "back", "open new-chat")
+    c(st["screen"].endswith("newChat)") and st["history"]["forward"] == [], "应用：新的跳转清空前进的记录")
     # Inside a run, 返回 first leaves the subtask's page for the workbench, then goes to the page before.
     st = ctx.app.do("open inbox", f"open run:{run.id}", "page subtask:T1", "back")
     c(st["screen"].endswith(page + ")") and st["history"]["back"][-1].endswith(inbox + ")"),

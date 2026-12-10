@@ -6,7 +6,7 @@
 // @project-doc docs/interfaces/20261205-cli.md#status
 
 use super::{catalog_label, dress_agent, s};
-use crate::agents::{Runtime, readiness};
+use crate::agents::{AgentKind, readiness};
 use crate::lang::{Lang, tr};
 use serde_json::{Value, json};
 
@@ -39,14 +39,14 @@ fn agent(c: &Value) -> Value {
         "envText": c["envText"],
         "secretsSet": c["secretsSet"],
         "login": login,
-        "canLead": Runtime::parse(s(&c["base"])).is_some_and(Runtime::can_lead),
+        "canLead": AgentKind::parse(s(&c["kind"])).is_some_and(AgentKind::can_lead),
         "models": choices(&c["options"]["model"]),
         "defaultModel": c["options"]["model"]["current"],
         "efforts": choices(&c["options"]["effort"]),
         "permissions": controls.iter().filter(|x| x["permission"] == true).map(control).collect::<Vec<_>>(),
         "otherControls": controls.iter().filter(|x| x["permission"] != true).map(control).collect::<Vec<_>>(),
-        // The binary chosen for it and its standing instructions.
-        "bin": c["bin"], "prompt": c["prompt"],
+        // The path of its command chosen for it and its standing instructions.
+        "commandPath": c["commandPath"], "prompt": c["prompt"],
     })
 }
 
@@ -72,7 +72,7 @@ fn kinds(lang: Lang) -> Value {
                     .collect();
                 json!({
                     "id": k["id"], "name": k["name"], "note": k["note"],
-                    "canLead": Runtime::parse(s(&k["base"])).is_some_and(Runtime::can_lead),
+                    "canLead": AgentKind::parse(s(&k["id"])).is_some_and(AgentKind::can_lead),
                     "auths": auths,
                 })
             })
@@ -112,14 +112,14 @@ fn agents_left(agents: &[Value], lang: Lang) -> Vec<String> {
                 "Agent \"{name}\" failed its check: {error}",
                 error = s(&c["error"])
             )),
-            "testing" => out.push(tr!(lang, "Agent「{name}」正在检查", "Agent \"{name}\" is being checked")),
+            "checking" => out.push(tr!(lang, "Agent「{name}」正在检查", "Agent \"{name}\" is being checked")),
             "logging_in" => out.push(tr!(
                 lang,
                 "Agent「{name}」在等用户在浏览器里登录",
                 "Agent \"{name}\" is waiting for the person to sign in in the browser"
             )),
             "logged_out" => out.push(tr!(lang, "Agent「{name}」还没有登录", "Agent \"{name}\" is not signed in yet")),
-            "untested" => out.push(tr!(lang, "Agent「{name}」还没有检查", "Agent \"{name}\" has not been checked")),
+            "unchecked" => out.push(tr!(lang, "Agent「{name}」还没有检查", "Agent \"{name}\" has not been checked")),
             _ => {}
         }
     }
@@ -223,7 +223,7 @@ pub fn status(mut agents: Vec<Value>, employees: Vec<Value>, steward: &Value, te
         .iter()
         .map(|employee| {
             json!({
-                "id": employee["id"], "name": employee["name"], "desc": employee["desc"], "group": employee["group"],
+                "id": employee["id"], "name": employee["name"], "duty": employee["duty"], "group": employee["group"],
                 "agent": employee["agent"], "model": employee["model"], "effort": employee["effort"], "session": employee["session"],
                 "lead": employee["lead"], "canLead": readiness::lead_choice(employee, &agents),
                 "setupLine": readiness::setup_line(employee, &agents, lang),
@@ -266,7 +266,7 @@ mod tests {
             ]
         );
 
-        let agents: Vec<Value> = ["ok", "error", "testing", "logging_in", "logged_out", "untested"]
+        let agents: Vec<Value> = ["ok", "error", "checking", "logging_in", "logged_out", "unchecked"]
             .iter()
             .enumerate()
             .map(|(i, phase)| agent(&format!("a{i}"), phase))

@@ -274,10 +274,10 @@ fn only_git_rs_runs_git() {
 }
 
 /// npm installs never run a package's install scripts: every install goes through
-/// `adapters::npm_install`, which adds `--ignore-scripts`.
+/// `runtimes::npm_install`, which adds `--ignore-scripts`.
 #[test]
-fn only_adapters_rs_runs_npm() {
-    only_one_file_runs("npm", "backend/src/adapters.rs", "install with crate::adapters::npm_install");
+fn only_runtimes_rs_runs_npm() {
+    only_one_file_runs("npm", "backend/src/runtimes.rs", "install with crate::runtimes::npm_install");
 }
 
 /// The service code outside `file` that starts `program` itself.
@@ -445,8 +445,8 @@ fn tests_take_their_folders_from_scratch() {
     assert!(direct.is_empty(), "take a test's folder from crate::scratch::dir:\n{}", direct.join("\n"));
 }
 
-/// One Node.js floor: the adapters, the steward and the web build run on the same Node, so the
-/// check in `adapters::check_node`, `package.json`, the scripts and the current docs name one
+/// One Node.js floor: the runtimes, the steward and the web build run on the same Node, so the
+/// check in `runtimes::check_node`, `package.json`, the scripts and the current docs name one
 /// version. ADRs and reviews are records of their day and keep theirs.
 #[test]
 fn every_place_names_one_node_floor() {
@@ -480,8 +480,8 @@ fn every_place_names_one_node_floor() {
             }
         }
     }
-    assert!(floors.contains_key("22.19"), "the floor adapters::check_node holds: {floors:?}");
-    assert_eq!(floors.len(), 1, "name the Node.js floor once, as adapters::check_node does: {floors:#?}");
+    assert!(floors.contains_key("22.19"), "the floor runtimes::check_node holds: {floors:?}");
+    assert_eq!(floors.len(), 1, "name the Node.js floor once, as runtimes::check_node does: {floors:#?}");
 }
 
 /// The foundation: modules that know nothing of `App`, the database or the orchestrator, so each
@@ -489,7 +489,7 @@ fn every_place_names_one_node_floor() {
 /// uses only other foundation modules; something that needs `App` (a setting the person keeps, a
 /// route) lives in a module above, as the language setting does in `prefs.rs`.
 const FOUNDATION: &[&str] = &[
-    "coderun",
+    "code_mode",
     "config",
     "diff",
     "events",
@@ -504,7 +504,7 @@ const FOUNDATION: &[&str] = &[
     "schedule",
     "seats",
     "status",
-    "teamwork",
+    "subtasks",
     "text",
     "traces",
     "util",
@@ -763,6 +763,25 @@ fn errors_are_shown_as_problems() {
     );
 }
 
+/// Each Chinese key of the Mac app's English table (which the web client shares) is written once:
+/// a key written twice takes whichever line the system reads last, so two places that say the
+/// same Chinese say one English, and a text that needs its own English gets its own Chinese key.
+#[test]
+fn localized_keys_are_written_once() {
+    let path = root().join("frontend/macos/Sources/Janus/en.lproj/Localizable.strings");
+    let text = fs::read_to_string(&path).unwrap();
+    let mut seen = std::collections::HashMap::new();
+    let mut found = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let Some(rest) = line.strip_prefix('"') else { continue };
+        let Some(end) = rest.find("\" = \"") else { continue };
+        if let Some(first) = seen.insert(&rest[..end], i + 1) {
+            found.push(format!("{}:{}: \"{}\" is also on line {first}", rel(&path), i + 1, &rest[..end]));
+        }
+    }
+    assert!(found.is_empty(), "write each key once:\n{}", found.join("\n"));
+}
+
 /// Names the code no longer uses, each with the name that took its place (the glossary,
 /// `docs/index.md#glossary`). Each is written so that it catches the old thing alone: not `slot`
 /// (the dispatch queue has slots), `Task` (Swift and tokio have tasks) or `Connection` (rusqlite
@@ -806,8 +825,8 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("/api/roles", "/api/employees", false),
     ("/api/role-groups", "/api/employee-groups", false),
     ("ConfigKind::Role", "ConfigKind::Employee", false),
-    ("role_id", "employee_id", false),
-    ("role_prompt", "employee_prompt", false),
+    ("role_id", "employee", false),
+    ("role_prompt", "employeePrompt", false),
     ("data/roles", "data/employees", false),
     ("lead-role", "lead-employee", false),
     // A team.
@@ -822,7 +841,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("ConfigKind::Connection", "ConfigKind::Agent", false),
     ("ConnectionInput", "AgentInput", false),
     ("ConnectionView", "AgentView", false),
-    ("connection_name", "agent_name", false),
+    ("connection_name", "agentName", false),
     ("\"agent.status\"", "\"member.status\"", false),
     ("AgentStatus", "MemberStatus", false),
     ("waiting_for_agent", "waiting_for_member", false),
@@ -834,6 +853,214 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("\"task:", "\"subtask:", false),
     // The Mac app's own settings keys.
     ("\"janus.ws\"", "\"janus.team\"", false),
+    // The Mac app's run page: the workbench and its inspector (a group is digital employees', a
+    // board the shared board's), the session view every run draws (a chat is one kind of run),
+    // the delivery, the new chat page, and their words on screen.
+    ("GroupView", "WorkbenchView", false),
+    ("GroupHeader", "WorkbenchHeader", false),
+    ("GroupSide", "InspectorPanel", false),
+    ("BoardLayout", "WorkbenchLayout", false),
+    ("ChatCard", "SessionCard", false),
+    ("ChatItem", "SessionItem", false),
+    ("ChatRhythm", "SessionRhythm", false),
+    ("ChatScroll", "SessionScroll", false),
+    ("ChatDensity", "SessionDensity", false),
+    ("ChatWindow", "SessionWindow", false),
+    ("ChatFollow", "SessionFollow", false),
+    ("ChatProbe", "SessionProbe", false),
+    ("janus.chatDensity", "janus.sessionDensity", false),
+    ("WorkLogBar", "SessionBar", false),
+    ("LiveSlot", "LiveRow", false),
+    ("RunResult", "ServedDelivery", false),
+    ("ResultCard", "DeliveryCard", false),
+    ("ChatsView", "NewChatView", false),
+    ("工作记录", "会话", false),
+    ("审计与回放", "审计日志", false),
+    ("稍后处理", "已推迟", false),
+    // An Agent's kind (Agent 类型), its check (检查) and its routes; what it starts through is a
+    // runtime (运行组件), never an adapter (适配器).
+    ("RuntimeSpec", "AgentSpec", false),
+    ("testStartedAt", "checkStartedAt", false),
+    ("test_started_at", "check_started_at", false),
+    ("\"untested\"", "\"unchecked\"", false),
+    ("/api/agent-id", "/api/agents/new-id", false),
+    ("/api/agent-env/template", "/api/agents/env-template", false),
+    ("--key-env", "--api-key-env", false),
+    ("--key-stdin", "--api-key-stdin", false),
+    ("运行时路径", "命令路径", false),
+    ("adapter", "runtime", false),
+    ("Adapter", "Runtime", false),
+    ("ADAPTER", "RUNTIME", false),
+    ("适配器", "运行组件", false),
+    // Settings › 用量 says usage, never a bill, a receipt or a statement.
+    ("/api/usage/receipt", "/api/usage", false),
+    ("PeriodBill", "PeriodUsage", false),
+    ("BillGroup", "UsageGroup", false),
+    ("subtask_bill", "subtask_usage", false),
+    ("UsageBill", "UsageSummary", false),
+    ("UsageReceipt", "UsageSummaryCard", false),
+    ("用量账单", "用量", false),
+    ("复制账单", "复制用量", false),
+    // Settings › 手机访问 (Phone Access).
+    ("/api/lan-access", "/api/phone-access", false),
+    ("lan_access", "phone_access", true),
+    ("LanAccess", "PhoneAccess", false),
+    ("lanAccess", "phoneAccess", false),
+    ("MobileAccessView", "PhoneAccessView", false),
+    // The library's 推荐 (Recommended).
+    ("/api/library/picks", "/api/library/recommended", false),
+    ("setup_view::picks", "setup_view::recommended", false),
+    ("CatalogShelf", "RecommendedSection", false),
+    ("\"janus.catalogOpen\"", "\"janus.recommendedOpen\"", false),
+    ("addPick", "addRecommended", false),
+    // A resource of the library (资源).
+    ("\"library_item\"", "\"resource\"", false),
+    ("LibraryItem", "Resource", false),
+    ("ItemKind", "ResourceKind", true),
+    // A digital employee's fields as the editor names them.
+    ("\"hires\"", "\"proposeEmployees\"", false),
+    ("displayInit", "displayInitials", true),
+    ("display_init", "display_initials", true),
+    ("EmployeeField::Desc", "EmployeeField::Duty", false),
+    ("EmployeeField::Look", "EmployeeField::Avatar", false),
+    ("Caller::Hiring", "Caller::Proposer", false),
+    ("Responsibilities", "Duty", false),
+    // One entry of a team memory is a memory, not a note; the page's comments are comments.
+    ("NoteRef", "MemoryRef", true),
+    ("NoteFacts", "MemoryFacts", true),
+    ("note_view", "memory_view", true),
+    ("TakenOutNotes", "TakenOutMemories", true),
+    ("\"memory.saved\"", "\"memory.remembered\"", false),
+    ("MemorySaved", "MemoryRemembered", true),
+    ("memorySaved", "memoryRemembered", true),
+    ("PageNote", "PageComment", true),
+    ("artifact_notes", "artifact_comments", true),
+    ("notes_refused", "comments_refused", true),
+    ("notes_message", "comments_message", true),
+    ("artifacts::notes", "artifacts::comments", false),
+    // 开始使用 Janus (Get Started).
+    ("OnboardingBar", "GetStartedBar", false),
+    ("SetupProgress", "GetStartedProgress", false),
+    ("SetupStep", "GetStartedStep", false),
+    ("StepId", "GetStartedStep", true),
+    ("\"onboarding\"", "\"getStarted\"", false),
+    // 代码模式 (Code Mode).
+    ("coderun", "code_mode", false),
+    ("run-code-helper", "code-mode-helper", false),
+    ("/api/library/router", "/api/library/code-mode", false),
+    ("\"mcp_router\"", "\"code_mode\"", false),
+    // Routes under the resource they belong to.
+    ("/api/stats/employees", "/api/employees/stats", false),
+    ("/api/inspect", "/api/teams/inspect", false),
+    ("/api/local-config", "/api/agents/local-config", false),
+    // A run's events, states and the values they hold, named as the screens name them.
+    ("\"risk.accepted\"", "\"run.accepted\"", false),
+    ("RiskAccepted", "RunAccepted", false),
+    ("riskAccepted", "runAccepted", false),
+    ("\"agent.message\"", "\"member.message\"", false),
+    ("\"agent.thought\"", "\"member.thought\"", false),
+    ("\"agent.plan\"", "\"member.plan\"", false),
+    ("EventKind::AgentMessage", "EventKind::MemberMessage", false),
+    ("EventKind::AgentThought", "EventKind::MemberThought", false),
+    ("EventKind::AgentPlan", "EventKind::MemberPlan", false),
+    ("agentMessage", "memberMessage", false),
+    ("agentThought", "memberThought", false),
+    ("\"control.taken\"", "\"session.taken_over\"", false),
+    ("\"control.released\"", "\"session.handed_back\"", false),
+    ("ControlTaken", "SessionTakenOver", false),
+    ("ControlReleased", "SessionHandedBack", false),
+    ("\"takeover\"", "\"takeOver\"", false),
+    ("Steer::Release", "Steer::HandBack", false),
+    ("RunAction::Release", "RunAction::HandBack", false),
+    ("Return Control", "Hand Back", false),
+    ("MemberPhase", "MemberStatus", false),
+    ("waiting_approval", "waiting_for_approval", false),
+    ("WaitingApproval", "WaitingForApproval", false),
+    ("waitingApproval", "waitingForApproval", false),
+    ("waiting_input", "waiting_for_input", false),
+    ("WaitingInput", "WaitingForInput", false),
+    ("RunStatus::Planning", "RunStatus::Starting", false),
+    ("\"planning\"", "\"starting\"", false),
+    ("'planning'", "'starting'", false),
+    ("\"inPlace\"", "\"in_place\"", false),
+    ("PromptChannel::System", "PromptChannel::Collaboration", false),
+    ("Agent Team", "team", false),
+    ("OpenKind", "PendingKind", false),
+    ("OpenFact", "PendingFact", false),
+    ("InboxKind::Open", "InboxKind::Pending", false),
+    ("InboxSection", "PendingSection", false),
+    ("Needs You", "Pending", false),
+    ("inBrief", "inSummary", false),
+    ("brief_replies", "summarize_replies", false),
+    ("brief_results", "summarize_results", false),
+    // A run's record and files: its working directory and snapshot, the changes it keeps, its
+    // token usage reference, the lead's conversation log and the collaboration rules' module.
+    ("set_run_cwd", "set_run_workdir", false),
+    ("listed_config", "listed_snapshot", false),
+    ("of_config", "of_snapshot", false),
+    ("\"git_diff\"", "\"subtask_changes\"", false),
+    ("run_diff", "run_changes", false),
+    ("tokenLimit", "tokenReference", false),
+    ("run_token_budget", "run_token_reference", false),
+    ("RUN_TOKEN_BUDGET", "RUN_TOKEN_REFERENCE", false),
+    ("lead-chat.log", "lead-conversation.log", false),
+    ("teamwork", "subtasks", false),
+    // The steward's WeChat; Tencent's own hosts (`*.weixin.qq.com`) keep their name.
+    ("Weixin", "Wechat", false),
+    ("WEIXIN", "WECHAT", false),
+    ("weixin_", "wechat_", false),
+    ("/weixin", "/wechat", false),
+    ("\"weixin\"", "\"wechat\"", false),
+    ("weixin.json", "wechat.json", false),
+    // A goal the steward writes for a team, and the run it starts: a dispatch.
+    ("steward_delegations", "steward_dispatches", false),
+    ("Delegation", "Dispatch", false),
+    ("\"delegate\"", "\"dispatch\"", false),
+    ("\"delegated\"", "\"dispatched\"", false),
+    ("/steward/drafts/", "/steward/dispatches/", false),
+    ("sendStewardDraft", "dispatchStewardDraft", false),
+    ("passed_on", "dispatched_run", true),
+    // The steward's activity (操作记录); `Layout::steward_log` is its sidecar's log file.
+    ("LogKind", "ActivityKind", true),
+    ("LogData", "ActivityData", true),
+    ("LogEntry", "Activity", true),
+    ("StewardLog", "StewardActivity", true),
+    ("FROM steward_log", "FROM steward_activity", true),
+    ("INTO steward_log", "INTO steward_activity", true),
+    ("UPDATE steward_log", "UPDATE steward_activity", true),
+    ("/api/steward/log/", "/api/steward/activity/", false),
+    // A plan to tidy a folder (收拾方案); organizing (归纳) is what came in.
+    ("/api/steward/plans/", "/api/steward/tidy-plans/", false),
+    ("现在看一遍", "现在收一遍", false),
+    // A source's sign-out and the kind it collects from now on (以后收这类).
+    ("/signout", "/sign-out", false),
+    ("/allow\"", "/collect-kind\"", false),
+    ("allow_skipped", "collect_kind", false),
+    ("AllowAsk", "CollectKindAsk", false),
+    // The steward's tools for a run it dispatched.
+    ("team_status", "run_status", false),
+    ("tell_team", "tell_run", false),
+    ("stop_team", "stop_run", false),
+    ("answer_team", "answer_run", false),
+    ("sinceDays", "since_days", false),
+    // The teams' messages in the conversation (团队消息).
+    ("steward_team_notes", "steward_team_messages", false),
+    ("TeamNote", "TeamMessage", false),
+    ("team_notes", "team_messages", false),
+    // The steward's conversation and its backstage (后台).
+    ("steward_context", "steward_conversation", false),
+    ("StewardContext", "StewardBackstage", false),
+    ("stewardContext", "stewardBackstage", false),
+    // The goal runs a sessions source reads (Janus 任务).
+    ("JanusRecords::Teams", "JanusRecords::Runs", false),
+    // The nightly revisit of the wiki (回看).
+    ("Job::Review", "Job::Revisit", true),
+    ("ReviewedLog", "RevisitedLog", false),
+    ("\"reviewed\"", "\"revisited\"", false),
+    // A suggestion the person adopts (采纳).
+    ("accept_suggestion", "adopt_suggestion", false),
+    // One resource of the library (资源).
+    ("/api/library/items", "/api/library/resources", false),
 ];
 
 /// Whether `line` has `name`; as a whole word (no letter, digit or `_` on either side) when `whole`.

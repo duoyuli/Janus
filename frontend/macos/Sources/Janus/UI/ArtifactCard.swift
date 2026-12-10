@@ -26,7 +26,7 @@ struct ArtifactCard: View {
             }
         }
         .padding(12)
-        .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+        .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line))
     }

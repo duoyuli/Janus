@@ -5,7 +5,7 @@ use super::*;
 use crate::agents::EmployeeFile;
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
-    evs.iter().any(|e| e.kind.as_str() == "agent.message" && e.text.contains(&format!("回复：{text}")))
+    evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
 }
 
 /// A command server in the library, so sessions get the library router (`janus-tools`).
@@ -33,12 +33,12 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the session waiting for the person", |evs| {
         evs.iter().any(|e| {
-            e.kind.as_str() == "member.status" && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")
+            e.kind.as_str() == "member.status" && e.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input")
         })
     })
     .await;
     assert!(h.calls().contains("chat session"), "the session opens before anything is said");
-    assert!(!has(&events(&h.app, &id), "agent.message"), "the agent says nothing before the person writes");
+    assert!(!has(&events(&h.app, &id), "member.message"), "the agent says nothing before the person writes");
     assert_eq!(
         serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"],
         "",
@@ -58,11 +58,11 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert_eq!(row["kind"], "chat");
     assert_eq!(row["status"], "running", "the session is open");
     let dir = h.app.cfg.layout.run(RunKind::Chat, &id).work.canonicalize().unwrap();
-    assert_eq!(row["cwd"], json!(dir), "the chat works in its own directory under Janus home");
+    assert_eq!(row["workdir"], json!(dir), "the chat works in its own directory under Janus home");
     assert!(dir.starts_with(h.app.cfg.layout.home().join("work/chats").canonicalize().unwrap()), "apart from the runs");
-    let members = row["config"]["members"].as_array().unwrap();
+    let members = row["snapshot"]["members"].as_array().unwrap();
     assert_eq!(members.len(), 1, "the employee is the only member");
-    assert_eq!(members[0]["employee_id"], "m1");
+    assert_eq!(members[0]["employee"], "m1");
     let log = h.calls();
     assert!(
         log.contains(&format!("chat session {}", dir.display())),
@@ -72,7 +72,8 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert!(
         !events(&h.app, &id)
             .iter()
-            .any(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "system")),
+            .any(|e| e.kind.as_str() == "session.prompt"
+                && e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration")),
         "only the employee's own instructions go into the system layer"
     );
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
@@ -89,7 +90,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     );
     assert!(
         events(&h.app, &id).iter().any(|e| e.kind.as_str() == "member.status"
-            && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")),
+            && e.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input")),
         "after each turn the session waits for the person"
     );
 
@@ -144,11 +145,11 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         let (text, err) = call(other, json!({})).await;
         assert!(err && text.contains("没有这个工具"), "{other}: {text}");
     }
-    let (text, err) = call("propose_employees", json!({ "employees": [{ "name": "审核员", "desc": "审合同" }] })).await;
+    let (text, err) = call("propose_employees", json!({ "employees": [{ "name": "审核员", "duty": "审合同" }] })).await;
     assert!(err && text.contains("第 1 位：没有指令正文"), "{text}");
     assert!(h.app.open_proposal(&id).unwrap().is_none(), "a refused proposal is not on record");
 
-    let employee = |name: &str, lead: bool| json!({ "name": name, "desc": format!("{name}的活"), "group": "律所", "color": "#11845a", "init": "审", "lead": lead, "instructions": format!("你是{name}。") });
+    let employee = |name: &str, lead: bool| json!({ "name": name, "duty": format!("{name}的活"), "group": "律所", "color": "#11845a", "initials": "审", "lead": lead, "instructions": format!("你是{name}。") });
     let (text, err) =
         call("propose_employees", json!({ "employees": [employee("合伙人", true), employee("m1", false)] })).await;
     assert!(!err && text.contains("已交给用户：新建 2 位"), "{text}");
@@ -197,7 +198,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let names: Vec<&str> = made.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["律师", "主办合伙人"]);
     let partner = h.app.employee(&made[1].id).unwrap();
-    assert!(partner.lead && !partner.hires && partner.group == "律所" && partner.agent == "fake");
+    assert!(partner.lead && !partner.propose_employees && partner.group == "律所" && partner.agent == "fake");
     assert_eq!(partner.prompt, "你是主办合伙人。");
     assert!(h.app.open_proposal(&id).unwrap().is_none(), "acted on");
     assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], &none, "fake").is_err(), "created once");
@@ -262,7 +263,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
 
 /// A chat with `m1`, who may propose digital employees, once it has replied: its id, and the token
 /// and seat its session reaches the `janus` MCP server with.
-/// A chat with `m1`, which proposes digital employees when `hires`, after its first reply, with
+/// A chat with `m1`, which proposes digital employees when `proposes`, after its first reply, with
 /// the token its session opened with for the `janus` server.
 pub(super) struct ToolChat<'a> {
     h: &'a Harness,
@@ -271,8 +272,8 @@ pub(super) struct ToolChat<'a> {
     pub(super) seat: SessionKey,
 }
 
-pub(super) async fn tool_chat(h: &Harness, hires: bool) -> ToolChat<'_> {
-    let r = crate::agents::test_employee("m1", json!({ "agent": "fake", "hires": hires }));
+pub(super) async fn tool_chat(h: &Harness, proposes: bool) -> ToolChat<'_> {
+    let r = crate::agents::test_employee("m1", json!({ "agent": "fake", "proposeEmployees": proposes }));
     h.app.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
     let id = chat(h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -304,7 +305,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let id = hc.id.clone();
     let call = |name: &'static str, args: Value| hc.call(name, args);
     for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {
-        let r = json!({ "agent": "fake", "name": name, "desc": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
+        let r = json!({ "agent": "fake", "name": name, "duty": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
         h.app.db.put_config(ConfigKind::Employee, rid, &crate::agents::test_employee(rid, r), now_ms()).unwrap();
     }
 
@@ -312,7 +313,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let listed: Vec<Value> = serde_json::from_str(&text).unwrap();
     let counsel = listed.iter().find(|r| r["id"] == "counsel").unwrap();
     assert!(
-        !err && counsel["name"] == "法务" && counsel["desc"] == "法务的活" && counsel.get("instructions").is_none(),
+        !err && counsel["name"] == "法务" && counsel["duty"] == "法务的活" && counsel.get("instructions").is_none(),
         "{text}"
     );
     let (text, _) = call("list_employees", json!({ "ids": ["counsel"] })).await;
@@ -323,10 +324,10 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     assert!(err && text.contains("nobody"), "{text}");
 
     let refused = [
-        (json!([{ "id": "nobody", "desc": "x" }]), "没有 id 为 nobody"),
-        (json!([{ "id": "counsel", "desc": "法务的活" }]), "没有要改的"),
+        (json!([{ "id": "nobody", "duty": "x" }]), "没有 id 为 nobody"),
+        (json!([{ "id": "counsel", "duty": "法务的活" }]), "没有要改的"),
         (
-            json!([{ "id": "counsel", "desc": "a" }, { "id": "counsel", "desc": "b" }]),
+            json!([{ "id": "counsel", "duty": "a" }, { "id": "counsel", "duty": "b" }]),
             "第 2 位：counsel 在这一批里出现了两次",
         ),
         (json!([{ "name": "新人", "instructions": "你是新人。" }]), "第 1 位：没有职责"),
@@ -338,8 +339,8 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     assert!(h.app.open_proposal(&id).unwrap().is_none());
 
     // Counsel's duty and instructions change, the rest stays; a new paralegal comes along.
-    let change = json!({ "id": "counsel", "desc": "审合同，标出风险", "instructions": "你是法务，逐条审合同。" });
-    let new = json!({ "name": "助理", "desc": "整理案卷", "group": "律所", "instructions": "你整理案卷。" });
+    let change = json!({ "id": "counsel", "duty": "审合同，标出风险", "instructions": "你是法务，逐条审合同。" });
+    let new = json!({ "name": "助理", "duty": "整理案卷", "group": "律所", "instructions": "你整理案卷。" });
     let (text, err) = call("propose_employees", json!({ "employees": [new, change] })).await;
     assert!(!err && text.contains("新建 1 位（助理）") && text.contains("修改 1 位（法务）"), "{text}");
     let open = h.app.open_proposal(&id).unwrap().unwrap();
@@ -347,7 +348,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     assert!(open.employees[0].change.is_none());
     let c = changed.change.as_ref().unwrap();
     assert_eq!(c.id, "counsel");
-    assert_eq!(c.fields, [chat::EmployeeField::Desc, chat::EmployeeField::Instructions]);
+    assert_eq!(c.fields, [chat::EmployeeField::Duty, chat::EmployeeField::Instructions]);
     assert_eq!(changed.employee.name, "法务", "what it does not give stays");
     assert_eq!(c.summary(crate::lang::Lang::Zh), "改动：职责、指令");
     assert!(changed.existing.is_none(), "a change is not a taken name");
@@ -360,7 +361,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     assert_eq!(saved.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["助理", "首席法务"]);
     assert_eq!(saved[1].id, "counsel");
     let counsel = h.app.employee("counsel").unwrap();
-    assert_eq!((counsel.name.as_str(), counsel.desc.as_str()), ("首席法务", "审合同，标出风险"));
+    assert_eq!((counsel.name.as_str(), counsel.duty.as_str()), ("首席法务", "审合同，标出风险"));
     assert_eq!(counsel.prompt, "你是法务，逐条审合同。");
     assert!(counsel.agent == "fake" && counsel.model == "m-x" && counsel.group == "律所");
     let data = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "employees.created").unwrap().data.unwrap();
@@ -470,13 +471,13 @@ async fn a_chat_reopens_with_the_next_message() {
 
 /// A chat whose old session cannot be loaded goes on in a new one that gets the conversation so
 /// far, recorded as history and never as Janus's collaboration instructions. Codex reads its
-/// system layer from its environment, so it gets a new adapter started with the history in it.
+/// system layer from its environment, so it gets a new runtime started with the history in it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
     for kind in ["claude", "codex"] {
         let h = harness(&format!("chat-fresh-{kind}"), &[("lead", false), ("m1", true)], json!({}));
         let mut c = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
-        c["base"] = json!(kind);
+        c["kind"] = json!(kind);
         h.app.db.put_config(ConfigKind::Agent, "fake", &c, now_ms()).unwrap();
         with_instructions(&h, "m1");
         let id = chat(&h, "m1", "你好").await;
@@ -632,7 +633,7 @@ async fn stopping_a_chat_turn_waits_for_the_next_message() {
     wait_until(&h.app, &id, "the stop", |e| has(e, "session.interrupted")).await;
     let stop = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "session.interrupted").unwrap();
     assert!(stop.text.contains("停止") && !stop.text.contains("接管"), "{}", stop.text);
-    assert!(!has(&events(&h.app, &id), "control.taken"));
+    assert!(!has(&events(&h.app, &id), "session.taken_over"));
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "下一条" }));
     wait_until(&h.app, &id, "the next reply", |e| replied(e, "下一条")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -664,7 +665,7 @@ async fn a_queued_slash_command_goes_in_as_a_turn_of_its_own() {
     let evs = events(&h.app, &id);
     let replies: Vec<&str> = evs
         .iter()
-        .filter(|e| e.kind.as_str() == "agent.message")
+        .filter(|e| e.kind.as_str() == "member.message")
         .map(|e| e.data.as_ref().unwrap()["text"].as_str().unwrap())
         .collect();
     assert_eq!(replies, ["回复：[hold] 先等等", "回复：先看 README", "回复：/compact"], "two turns, the command alone");
@@ -735,13 +736,13 @@ async fn a_long_reply_is_kept_whole() {
     let id = chat(&h, "m1", "[long] 写长一点").await;
     wait_until(&h.app, &id, "the reply", |e| {
         e.iter().any(|x| {
-            x.kind.as_str() == "agent.message" && x.data.as_ref().unwrap()["text"].as_str().unwrap().contains("回复：")
+            x.kind.as_str() == "member.message" && x.data.as_ref().unwrap()["text"].as_str().unwrap().contains("回复：")
         })
     })
     .await;
     let said: String = events(&h.app, &id)
         .iter()
-        .filter(|e| e.kind.as_str() == "agent.message")
+        .filter(|e| e.kind.as_str() == "member.message")
         .map(|e| e.data.as_ref().unwrap()["text"].as_str().unwrap().to_string())
         .collect();
     assert!(said.chars().count() > 12_000, "{}", said.chars().count());
@@ -797,7 +798,7 @@ fn command_lists(h: &Harness, run: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The commands a chat's session offers are kept whenever they come, as Claude Code's adapter
+/// The commands a chat's session offers are kept whenever they come, as Claude Code's runtime
 /// sends them: right after the session opens (the chat still waits for the person), between
 /// turns, and after a load, whose replayed history is still swallowed. The composer marks a closed
 /// session's list as the last one, and a conversation whose session has offered none borrows the

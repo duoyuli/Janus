@@ -46,6 +46,21 @@ fn rename_column(tx: &Transaction, table: &str, from: &str, to: &str) -> Result<
     Ok(1)
 }
 
+/// Rename table `from` to `to`, when there is `from` and not `to`, so a version that renames it
+/// can run again; how many it renamed. Its indexes keep their names; the version names them again.
+fn rename_table(tx: &Transaction, from: &str, to: &str) -> Result<usize> {
+    let has = |name: &str| -> Result<bool> {
+        Ok(tx.query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1", [name], |r| {
+            r.get(0)
+        })?)
+    };
+    if !has(from)? || has(to)? {
+        return Ok(0);
+    }
+    tx.execute_batch(&format!("ALTER TABLE {from} RENAME TO {to};"))?;
+    Ok(1)
+}
+
 /// Add the columns `columns` (name, type) a table does not have yet, so a version that adds them
 /// can run again; how many it added.
 fn add_columns(tx: &Transaction, table: &str, columns: &[(&str, &str)]) -> Result<usize> {

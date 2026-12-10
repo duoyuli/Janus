@@ -144,7 +144,7 @@ pub fn employee_session(chosen: &Value, controls: &[Value]) -> Value {
 /// The value a control takes when an employee leaves it open: the runtime's default mode for the agent's
 /// mode control when the agent offers it, otherwise the agent's own current value.
 // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
-pub fn control_default(c: &Value, kind: Runtime) -> Value {
+pub fn control_default(c: &Value, kind: AgentKind) -> Value {
     let preferred = (c["category"] == "mode").then_some(kind.default_mode());
     match preferred {
         Some(v) if c["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == v)) => json!(v),
@@ -154,7 +154,7 @@ pub fn control_default(c: &Value, kind: Runtime) -> Value {
 
 /// Marks each of an agent's controls (in its session `options`) with `default`, the value it
 /// takes when an employee leaves it open.
-pub fn mark_defaults(options: &mut Value, kind: Runtime) {
+pub fn mark_defaults(options: &mut Value, kind: AgentKind) {
     if let Some(controls) = options["controls"].as_array_mut() {
         for c in controls {
             c["default"] = control_default(c, kind);
@@ -168,7 +168,7 @@ pub fn member_session(chosen: &Value, agent: &Agent) -> Value {
     let mut session = employee_session(chosen, agent.controls());
     for c in agent.controls() {
         let id = str_of(c, "id");
-        let default = control_default(c, agent.base);
+        let default = control_default(c, agent.kind);
         if session.get(id).is_none() && default != c["current"] {
             session[id] = default;
         }
@@ -313,10 +313,10 @@ mod session_option_tests {
         assert_eq!(member_session(&json!({}), &older), json!({}));
         // The agents the app sees carry the same default, so the employee editor selects it.
         let mut shown = codex.options.clone().unwrap();
-        mark_defaults(&mut shown, Runtime::Codex);
+        mark_defaults(&mut shown, AgentKind::Codex);
         assert_eq!(shown["controls"][0]["default"], "agent-full-access");
         let mut shown = older.options.clone().unwrap();
-        mark_defaults(&mut shown, Runtime::Codex);
+        mark_defaults(&mut shown, AgentKind::Codex);
         assert_eq!(shown["controls"][0]["default"], "agent");
     }
 }

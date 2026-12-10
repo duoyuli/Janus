@@ -122,7 +122,7 @@ impl App {
         opening: &Opening,
         resume: Option<SessionResume>,
     ) -> Result<Opened> {
-        let workdir = run.cwd.as_path();
+        let workdir = run.workdir.as_path();
         let mut resumed: Option<BrokeOff> = None;
         let mut followup_from: Option<String> = None;
         let mut continuation: Option<Continuation> = None;

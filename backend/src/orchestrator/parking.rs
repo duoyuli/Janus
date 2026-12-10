@@ -1,4 +1,4 @@
-//! Agent processes are a machine's memory: each ACP session's adapter and agent take a seat
+//! Agent processes are a machine's memory: each ACP session's runtime and agent take a seat
 //! (`seats`) while open, and an idle one gives its seat back. A session whose turn is over and
 //! that nothing in its run needs (a chat, a Loop between wakes, a goal run done and not running
 //! subtasks) is parked: its agent process closes, and the next message or wake opens it again from
@@ -108,7 +108,7 @@ impl App {
             SessionKey::Lead => "",
         };
         let seats = self.seats.cap() as u64;
-        let mut e = status_ev(member, MemberPhase::WaitingForSeat, StatusNote::SeatsFull, seats)
+        let mut e = status_ev(member, MemberStatus::WaitingForSeat, StatusNote::SeatsFull, seats)
             .subtask(subtask)
             .also(json!({ "seats": seats }));
         e.attempt = (owner.attempt > 0).then_some(owner.attempt);

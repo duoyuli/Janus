@@ -1,5 +1,5 @@
 //! A digital employee as a file: what the default employees ship as and what export writes. One
-//! Markdown file per employee, `<id>.md`: front matter with its name, duty, group and look, then
+//! Markdown file per employee, `<id>.md`: front matter with its name, duty, group and avatar, then
 //! its instructions. The same checks hold for the employees a chat proposes (`EmployeeFile::checked`),
 //! and those are made the same way (`make_employees`).
 // @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
@@ -16,11 +16,11 @@ pub struct EmployeeFile {
     /// Empty for a proposed employee: making it takes one from its name.
     pub id: String,
     pub name: String,
-    pub desc: String,
+    pub duty: String,
     /// Empty for none.
     pub group: String,
     pub color: String,
-    pub init: String,
+    pub initials: String,
     pub lead: bool,
     pub prompt: String,
 }
@@ -41,7 +41,7 @@ impl EmployeeFile {
         if name.is_empty() {
             return Err("元数据里没有 name".into());
         }
-        let desc = get("desc");
+        let duty = get("duty");
         let lead = match get("lead").as_str() {
             "" | "false" => false,
             "true" => true,
@@ -51,10 +51,10 @@ impl EmployeeFile {
         EmployeeFile {
             id: get("id"),
             name,
-            desc,
+            duty,
             group: get("group"),
             color: get("color"),
-            init: get("init"),
+            initials: get("initials"),
             lead,
             prompt,
         }
@@ -82,8 +82,8 @@ impl EmployeeFile {
             prompt,
             color,
             group,
-            desc: self.desc.trim().to_string(),
-            init: self.init.trim().to_string(),
+            duty: self.duty.trim().to_string(),
+            initials: self.initials.trim().to_string(),
             ..self
         })
     }
@@ -93,10 +93,10 @@ impl EmployeeFile {
         EmployeeFile {
             id: employee.id.clone(),
             name: employee.name.clone(),
-            desc: employee.desc.clone(),
+            duty: employee.duty.clone(),
             group: employee.group.clone(),
             color: employee.color.clone(),
-            init: employee.init.clone(),
+            initials: employee.initials.clone(),
             lead: employee.lead,
             prompt: employee.prompt.clone(),
         }
@@ -105,13 +105,13 @@ impl EmployeeFile {
     pub fn render(&self) -> String {
         let q = front_matter::quote;
         let mut head =
-            vec![format!("id: {}", self.id), format!("name: {}", q(&self.name)), format!("desc: {}", q(&self.desc))];
+            vec![format!("id: {}", self.id), format!("name: {}", q(&self.name)), format!("duty: {}", q(&self.duty))];
         if !self.group.is_empty() {
             head.push(format!("group: {}", q(&self.group)));
         }
         head.extend([
             format!("color: {}", q(&self.color)),
-            format!("init: {}", q(&self.init)),
+            format!("initials: {}", q(&self.initials)),
             format!("lead: {}", self.lead),
         ]);
         format!("---\n{}\n---\n\n{}\n", head.join("\n"), self.prompt.trim())
@@ -129,7 +129,7 @@ impl App {
     /// Save each of `employees` as a new digital employee on `agent` (empty: none
     /// yet). Its id is the one it names, or one made from its name; an id already taken gets
     /// `-2`, `-3`, …: making never replaces anyone. What it may do beyond its instructions
-    /// (`hires`) is never taken from it.
+    /// (`propose_employees`) is never taken from it.
     pub fn make_employees(
         &self,
         employees: impl IntoIterator<Item = EmployeeFile>,
@@ -154,18 +154,18 @@ impl App {
         Ok(made)
     }
 
-    /// Save the digital employee `employee` with what `file` says of it (name, duty, group, look,
+    /// Save the digital employee `employee` with what `file` says of it (name, duty, group, avatar,
     /// whether it may lead, instructions); its agent, model, options and what it may do beyond its
-    /// instructions (`hires`) stay as they are.
+    /// instructions (`propose_employees`) stay as they are.
     pub fn change_employee(&self, employee: &Employee, file: EmployeeFile) -> Result<Employee> {
         let kept = EmployeeInput::from(employee);
         let file = EmployeeInput::from(&file);
         self.save_employee(&EmployeeInput {
             name: file.name,
-            desc: file.desc,
+            duty: file.duty,
             group: file.group,
             color: file.color,
-            init: file.init,
+            initials: file.initials,
             lead: file.lead,
             prompt: file.prompt,
             ..kept
@@ -247,16 +247,16 @@ mod tests {
         let file = EmployeeFile {
             id: "counsel".into(),
             name: "法务 \"顾问\"".into(),
-            desc: "审合同: 找风险".into(),
+            duty: "审合同: 找风险".into(),
             group: "律所".into(),
             color: "#11845a".into(),
-            init: "法".into(),
+            initials: "法".into(),
             lead: true,
             prompt: "逐条读合同。\n\n- 标出风险".into(),
         };
         assert_eq!(EmployeeFile::parse(&file.render()).unwrap(), file);
         assert!(EmployeeFile::parse("no front matter").is_err());
-        assert!(EmployeeFile::parse("---\ndesc: d\n---\nbody").unwrap_err().contains("name"));
+        assert!(EmployeeFile::parse("---\nduty: d\n---\nbody").unwrap_err().contains("name"));
         assert!(EmployeeFile::parse("---\nname: n\n---\n\n").unwrap_err().contains("指令"));
         assert!(EmployeeFile::parse("---\nname: n\nlead: yes\n---\nbody").unwrap_err().contains("lead"));
         let long = format!("---\nname: n\ngroup: {}\n---\nbody", "组".repeat(41));

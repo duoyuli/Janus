@@ -209,15 +209,15 @@ extension AppStore {
 
     /// Collect the kind of what source `id` skipped as `key` from now on: the server adds a
     /// sentence to what the person wants of it.
-    func allowSkipped(_ id: String, key: String) async {
-        if let r = await stewardDo("POST", "/sources/\(API.q(id))/allow", ["key": JSON(key)], failed: L.text("没改成")) {
+    func collectKind(_ id: String, key: String) async {
+        if let r = await stewardDo("POST", "/sources/\(API.q(id))/collect-kind", ["key": JSON(key)], failed: L.text("没改成")) {
             show(r["line"].str)
         }
     }
 
     /// Sign a connector out: its sign-in goes, what it collected stays.
     func signOutConnector(_ s: JSON) async {
-        await stewardDo("POST", "/sources/\(API.q(s["id"].str))/signout", failed: L.text("没退出"))
+        await stewardDo("POST", "/sources/\(API.q(s["id"].str))/sign-out", failed: L.text("没退出"))
     }
 
     /// Save who the person is (`me`, whole).

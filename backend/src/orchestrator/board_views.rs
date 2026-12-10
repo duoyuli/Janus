@@ -32,13 +32,13 @@ impl App {
             tr!(lang, "{id}（{status}）", "{id} ({status})")
         };
         let mine = |e: &&Event| e.subtask.as_deref() == Some(subtask);
-        let (it, who, member, status, tried, desc) = (
+        let (it, who, member, status, tried, description) = (
             titled(lang, subtask, &t.def.title),
             name(&t.member),
             &t.member,
             t.status().label_in(lang),
             t.attempts,
-            &t.def.desc,
+            &t.def.description,
         );
         let mut out = vec![
             tr!(
@@ -46,7 +46,7 @@ impl App {
                 "子任务 {it}· 执行者 {who}（{member}）· {status} · 已尝试 {tried} 次",
                 "Subtask {it} · assignee {who} ({member}) · {status} · {tried} attempts so far"
             ),
-            tr!(lang, "说明：{desc}", "Instructions: {desc}"),
+            tr!(lang, "描述：{description}", "Description: {description}"),
         ];
         let accept = bullets(&t.def.accept, "");
         out.push(tr!(lang, "验收标准：\n{accept}", "Acceptance criteria:\n{accept}"));

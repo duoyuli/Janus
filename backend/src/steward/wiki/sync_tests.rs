@@ -6,7 +6,7 @@
 
 use super::remote::{AnswerAsk, RemoteAsk};
 use super::store::Author;
-use crate::db::LogData;
+use crate::db::ActivityData;
 use crate::orchestrator::App;
 use crate::steward::tests::{ready, typed};
 use serde_json::{Value, json};
@@ -242,9 +242,9 @@ async fn the_steward_picks_between_two_stewards() {
     let text = page(&app, "人/张三");
     assert!(text.contains("周会在周三，以仓库为准 ^i2") && !text.contains("周四"), "{text}");
     assert!(!app.merge_due());
-    let rows = app.db.log(20).unwrap();
+    let rows = app.db.activity(20).unwrap();
     let merged = rows.iter().find_map(|e| match &e.data {
-        LogData::Wiki(w) if w.line.contains("合并了和仓库里的冲突") => Some(w.clone()),
+        ActivityData::Wiki(w) if w.line.contains("合并了和仓库里的冲突") => Some(w.clone()),
         _ => None,
     });
     let merged = merged.expect("logged");

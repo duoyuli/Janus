@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import Janus
 
-/// The usage card and the period bill really draw: the same rows the data tests assert are rendered
+/// The usage card and the period's usage really draw: the same rows the data tests assert are rendered
 /// into PNGs (light and dark), so a person can look at the result instead of trusting the strings
 /// alone.
 @Test @MainActor func usageCardsRenderInBothAppearances() throws {
@@ -16,7 +16,7 @@ import Testing
         if let attempt { j["attempt"] = JSON(attempt) }
         events.append(Event(j))
     }
-    add("run.created", actor: "user", data: ["goal": "统计这次 Run 的用量", "cwd": "/tmp/x"])
+    add("run.created", actor: "user", data: ["goal": "统计这次 Run 的用量", "workdir": "/tmp/x"])
     add("orchestration.accepted", actor: "lead", data: ["subtasks": [
         ["id": "T1", "title": "调研调用方", "member": "researcher", "deps": [], "accept": ["列出调用方"]],
         ["id": "T2", "title": "补充测试", "member": "implementer", "deps": ["T1"], "accept": ["测试通过"]],
@@ -35,7 +35,7 @@ import Testing
 
     let store = testStore
     let run = RunModel(id: "render", store: store)
-    run.runJSON = ["config": ["members": [
+    run.runJSON = ["snapshot": ["members": [
         ["id": "lead", "name": "负责人", "lead": true],
         ["id": "researcher", "name": "调研者", "color": "#6a42d6"],
         ["id": "implementer", "name": "实现者"],
@@ -47,7 +47,7 @@ import Testing
     // The view the server would serve for them (`GET /api/runs/{id}/view`).
     let t1 = events.filter { $0.subtask == "T1" }.map { JSON($0.seq) }
     let st = RunState([
-        "run": ["status": "running", "goal": "统计这次 Run 的用量", "cwd": "/tmp/x", "start": 1_000_000, "now": .number(events.last!.ts)],
+        "run": ["status": "running", "goal": "统计这次 Run 的用量", "workdir": "/tmp/x", "start": 1_000_000, "now": .number(events.last!.ts)],
         "subtasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"], "summary": "三处调用方"],
                   ["id": "T2", "title": "补充测试", "member": "implementer", "status": "running", "deps": ["T1"], "accept": ["测试通过"], "session": ["person": false, "idle": false]]],
         "sessions": ["subtask:T1": ["events": .array(t1), "composer": "replay"]],
@@ -70,28 +70,28 @@ import Testing
         try data.write(to: dir.appendingPathComponent(name))
         return data.count
     }
-    let runCard = try render("group-header-light.png", dark: false, GroupHeader(run: run, st: st))
-    let runCardDark = try render("group-header-dark.png", dark: true, GroupHeader(run: run, st: st))
-    let runCardNarrow = try render("group-header-narrow-light.png", dark: false, GroupHeader(run: run, st: st, wide: false).frame(width: 560))
+    let runCard = try render("workbench-header-light.png", dark: false, WorkbenchHeader(run: run, st: st))
+    let runCardDark = try render("workbench-header-dark.png", dark: true, WorkbenchHeader(run: run, st: st))
+    let runCardNarrow = try render("workbench-header-narrow-light.png", dark: false, WorkbenchHeader(run: run, st: st, wide: false).frame(width: 560))
     let detail = try render("run-usage-detail-light.png", dark: false, Card { UsageSection(run: run, st: st) })
     // The session card's header is the other place the numbers appear: it labels them 本会话/上一轮.
-    let chat = ChatCard(run: run, st: st, title: "调研者", info: st.session(.subtask("T1")), target: .subtask("T1"))
+    let chat = SessionCard(run: run, st: st, title: "调研者", info: st.session(.subtask("T1")), target: .subtask("T1"))
         .frame(width: 560, height: 260)
     let session = try render("session-header-light.png", dark: false, chat)
     #expect(detail > 10_000 && session > 10_000)
-    // The period bill of the settings pane, from a receipt shaped like `GET /api/usage/receipt`.
-    let receipt: JSON = [
-        "title": "用量账单", "meta": [["label": "区间", "value": "2025年10月9日 – 2025年11月7日"]], "headline": "$6,389.62",
-        "headlineCaption": "按 models.dev API 价格折算 · 非账单", "headlineDetail": "6,450,000,000 tokens · Agent 上报费用 12.5 USD（4 个会话）",
+    // The period's usage of the settings pane, from a summary shaped like `GET /api/usage`.
+    let json: JSON = [
+        "title": "用量", "meta": [["label": "区间", "value": "2025年10月9日 – 2025年11月7日"]], "headline": "$6,389.62",
+        "headlineCaption": "按 models.dev API 价格折算 · 仅供参考", "headlineDetail": "6,450,000,000 tokens · Agent 上报费用 12.5 USD（4 个会话）",
         "stats": [["label": "任务", "value": "12 个"]], "groupsTitle": "Agent / 模型", "amountTitle": "估算 · Token",
         "groups": [["name": "Codex", "amount": ["tokens": "5.9B", "estimate": "$5,213.22", "help": "5,900,000,000 tokens · 2900 轮"],
                     "models": [["model": "gpt-6-astra", "amount": ["tokens": "5.1B", "estimate": "$4,418.29", "help": ""]]]]],
         "totals": [["label": "Token 总量", "value": "6,450,000,000"], ["label": "缓存命中率", "value": "97%"]],
-        "notes": ["估算按 models.dev 的 API 价格（不含长上下文加价），不是账单。"], "text": "用量账单",
+        "notes": ["估算按 models.dev 的 API 价格（不含长上下文加价），仅供参考。"], "text": "用量",
     ]
-    let bill = UsageBill(receipt)
-    #expect(bill.headline == "$6,389.62" && bill.totalRows.last?.value == "97%" && bill.groups[0].models[0].name == "gpt-6-astra")
-    let periodCard = try render("period-bill-light.png", dark: false, Card(padding: 22) { UsageReceipt(bill: bill) }.frame(width: 520))
+    let summary = UsageSummary(json)
+    #expect(summary.headline == "$6,389.62" && summary.totalRows.last?.value == "97%" && summary.groups[0].models[0].name == "gpt-6-astra")
+    let periodCard = try render("period-usage-light.png", dark: false, Card(padding: 22) { UsageSummaryCard(summary: summary) }.frame(width: 520))
     #expect(periodCard > 10_000)
     #expect(runCard > 10_000 && runCardDark > 10_000 && runCardNarrow > 10_000, "the cards drew: \(runCard)/\(runCardDark)/\(runCardNarrow) bytes")
     print("usage card screenshots: \(dir.path)")
@@ -103,7 +103,7 @@ import Testing
 /// on every frame, and nothing else: the follow state stays equal, so the conversation is not
 /// built again for each frame.
 @Test func scrollingMidwayLeavesTheFollowStateAlone() {
-    var f = ChatFollow()
+    var f = SessionFollow()
     _ = f.measured(below: 800, last: 10, person: true)
     let before = f
     for below in stride(from: 790, to: 200, by: -37) { _ = f.measured(below: CGFloat(below), last: 10, person: true) }
@@ -113,7 +113,7 @@ import Testing
 }
 
 @Test func aConversationFollowsOnlyFromTheBottom() {
-    var f = ChatFollow()
+    var f = SessionFollow()
     // Opening with the end out of view: the view goes there.
     var again = f.measured(below: 2000, last: 10, person: false)
     #expect(again && f.following)
@@ -144,7 +144,7 @@ import Testing
 /// where they took it instead of going back to the end. Until the view is sent to the end again,
 /// where it is measured decides whether it follows, and it never goes to the end by itself.
 @Test func aSwipeMeasuredLateIsNotUndone() {
-    var f = ChatFollow()
+    var f = SessionFollow()
     // Still landing as the conversation opens.
     var again = f.measured(below: 113, last: 3, person: false)
     #expect(again && f.following)
@@ -174,7 +174,7 @@ import Testing
 /// event reaches the view (`arrived`): it is content growing, not the person leaving, so the view
 /// chases the end again (macOS 15 moves the offset while it measures the new rows).
 @Test func newContentUnderTheEndIsFollowedAfterTheyScrolledBack() {
-    var f = ChatFollow()
+    var f = SessionFollow()
     _ = f.measured(below: 0, last: 3, person: false)
     f.grabbed()
     var again = f.measured(below: 0, last: 3, person: false)
@@ -191,7 +191,7 @@ import Testing
 /// A reply arriving while a swipe the person made is still being measured (the view not at the
 /// very end) does not take the view back down: it stays held where the swipe took it.
 @Test func aReplyDuringALateSwipeLeavesTheViewHeld() {
-    var f = ChatFollow()
+    var f = SessionFollow()
     _ = f.measured(below: 0, last: 3, person: false)
     f.grabbed()
     // Within the slack, so still following, but not at the very end: the swipe is under way.
@@ -207,7 +207,7 @@ import Testing
 /// way; an end it never reaches is let go after a few scrolls and seconds, and the button takes the
 /// person back. Many quick passes (a busy Mac measuring a tall reply) do not use the time up.
 @Test func aJumpToTheNewestLandsBeforeLettingGo() {
-    var f = ChatFollow()
+    var f = SessionFollow()
     _ = f.measured(below: 0, last: 5, person: false, now: 0)
     _ = f.measured(below: 3000, last: 5, person: true, now: 0)
     #expect(!f.following)
@@ -226,9 +226,9 @@ import Testing
     // An end it never reaches is let go once both the scrolls and the seconds are spent.
     var t = 10.0, tries = 0
     while f.measured(below: 5000, last: 5, person: false, now: t) { tries += 1; t += 0.5 }
-    #expect(!f.following && tries == ChatFollow.landingTries && t - 10 > ChatFollow.landingTime)
+    #expect(!f.following && tries == SessionFollow.landingTries && t - 10 > SessionFollow.landingTime)
     // A scroll that stopped short reports nothing more: a look a moment later scrolls again.
-    var g = ChatFollow()
+    var g = SessionFollow()
     _ = g.measured(below: 600, last: 7, person: false, now: 0)
     var more = g.retry(now: 0.2)
     #expect(more && g.following)

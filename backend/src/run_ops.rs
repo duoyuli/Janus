@@ -205,7 +205,7 @@ pub fn gate(f: &OpFacts) -> Result<(), Why> {
     match f.status {
         RunStatus::Queued => Err(Why::Queued),
         RunStatus::Failed if f.never_started => Err(Why::NeverStarted),
-        RunStatus::Planning if f.kind.delivers() => Err(Why::Starting),
+        RunStatus::Starting if f.kind.delivers() => Err(Why::Starting),
         _ => Ok(()),
     }
 }

@@ -16,7 +16,7 @@
 // @project-doc docs/domains/20261206-steward_sources.md#collect
 
 use super::{Busy, Connector, Secrets, ToolInfo, Transport, Use, call, mail};
-use crate::db::{CollectedLog, Item, LogData, LogEntry, Skipped};
+use crate::db::{Activity, ActivityData, CollectedLog, Item, Skipped};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::orchestrator::mcp_client::Backend;
@@ -490,7 +490,7 @@ impl App {
             let new = self.db.keep_items(&r.id, &r.kept, &r.skipped);
             if new.is_ok() && kept + skipped > 0 {
                 let log = CollectedLog { source: r.id.clone(), name: r.name.clone(), kept, skipped };
-                self.db.add_log(&LogEntry::new(LogData::Collected(log), None, now_ms()))?;
+                self.db.add_activity(&Activity::new(ActivityData::Collected(log), None, now_ms()))?;
             }
             // What it kept before the agent failed stays; the card says it failed.
             let result = match (&failed, new) {

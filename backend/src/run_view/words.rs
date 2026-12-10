@@ -4,14 +4,14 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
-use super::board::{BoardFacts, InputMode, OpenFact, OpenKind, QuickAction};
+use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{Signal, SignalKind};
 use super::{RunState, text};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use crate::problem::Problem;
-use crate::status::{MemberPhase, RunFailure};
+use crate::status::{MemberStatus, RunFailure};
 use crate::status::{Pill, Tone};
 use crate::text::{clip, show_hidden};
 use serde_json::{Value, json};
@@ -21,10 +21,10 @@ use std::collections::HashMap;
 pub struct Words {
     pub lang: Lang,
     names: HashMap<String, String>,
-    /// Each member's Agent by name (`agent_name`).
-    runtimes: HashMap<String, String>,
+    /// Each member's Agent by name (`agentName`).
+    agent_names: HashMap<String, String>,
     /// What each member's tile shows without a picture (`setup_view::initials`).
-    inits: HashMap<String, String>,
+    initials: HashMap<String, String>,
     /// How each member runs: its Agent, model, effort and permission mode, in one line.
     setups: HashMap<String, String>,
     /// The run's members in the snapshot's order, each with whether it leads.
@@ -38,23 +38,23 @@ pub struct Words {
 }
 
 impl Words {
-    /// For a run whose snapshot is `config` (its `members`), read in `zone`.
-    pub fn of(lang: Lang, config: &Value, zone: jiff::tz::TimeZone) -> Words {
-        let snapshot = super::list(&config["members"]);
-        let names = snapshot.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
-        let runtimes = snapshot.iter().map(|m| (text(&m["id"]), text(&m["agent_name"]))).collect();
-        let members = snapshot.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
-        let inits = snapshot
+    /// For a run whose snapshot is `snapshot` (its `members`), read in `zone`.
+    pub fn of(lang: Lang, snapshot: &Value, zone: jiff::tz::TimeZone) -> Words {
+        let listed = super::list(&snapshot["members"]);
+        let names = listed.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
+        let agent_names = listed.iter().map(|m| (text(&m["id"]), text(&m["agentName"]))).collect();
+        let members = listed.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
+        let initials = listed
             .iter()
-            .map(|m| (text(&m["id"]), crate::setup_view::initials(&text(&m["init"]), &text(&m["name"]))))
+            .map(|m| (text(&m["id"]), crate::setup_view::initials(&text(&m["initials"]), &text(&m["name"]))))
             .collect();
-        let setups = snapshot.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
-        Words { lang, names, runtimes, inits, setups, members, title: String::new(), loop_title: None, zone }
+        let setups = listed.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
+        Words { lang, names, agent_names, initials, setups, members, title: String::new(), loop_title: None, zone }
     }
 
     /// What member `id`'s tile shows without a picture.
-    pub fn init(&self, id: &str) -> String {
-        self.inits.get(id).cloned().unwrap_or_default()
+    pub fn initials(&self, id: &str) -> String {
+        self.initials.get(id).cloned().unwrap_or_default()
     }
 
     /// How member `id` runs, in one line.
@@ -72,8 +72,8 @@ impl Words {
     }
 
     /// The Agent a member runs on, by name; empty for anyone else.
-    pub fn runtime(&self, id: &str) -> String {
-        self.runtimes.get(id).cloned().unwrap_or_default()
+    pub fn agent_name(&self, id: &str) -> String {
+        self.agent_names.get(id).cloned().unwrap_or_default()
     }
 
     /// The list separator: 「、」 or ", ".
@@ -95,8 +95,8 @@ impl Words {
             Ready => l.pick("待开工", "Ready"),
             Assigned => l.pick("已派活", "Assigned"),
             Running => l.pick("干活中", "Working"),
-            WaitingInput => l.pick("等你回答", "Waiting for your answer"),
-            WaitingApproval => l.pick("等你审批", "Waiting for approval"),
+            WaitingForInput => l.pick("等你回答", "Waiting for your answer"),
+            WaitingForApproval => l.pick("等你审批", "Waiting for your approval"),
             Blocked => l.pick("上游出错", "Upstream failed"),
             SkippedByDecision => l.pick("负责人取消", "Cancelled by lead"),
             Verifying => l.pick("核对中", "Verifying"),
@@ -114,7 +114,7 @@ impl Words {
         let tone = match s {
             Pending | Ready | SkippedByDecision | Cancelled => Tone::Gray,
             Assigned | Running => Tone::Blue,
-            WaitingInput | WaitingApproval | Blocked => Tone::Amber,
+            WaitingForInput | WaitingForApproval | Blocked => Tone::Amber,
             Verifying => Tone::Violet,
             VerificationFailed | Failed => Tone::Red,
             Succeeded => Tone::Green,
@@ -135,8 +135,8 @@ impl Words {
     }
 
     /// What a member is doing, as its pill on the members panel reads.
-    pub fn phase_pill(&self, p: MemberPhase) -> Pill {
-        use MemberPhase::*;
+    pub fn phase_pill(&self, p: MemberStatus) -> Pill {
+        use MemberStatus::*;
         let l = self.lang;
         let (text, tone) = match p {
             Idle => (l.pick("摸鱼中", "Idle"), Tone::Gray),
@@ -146,9 +146,9 @@ impl Words {
             Editing => (l.pick("改文件", "Editing files"), Tone::Blue),
             RunningTool => (l.pick("用工具", "Using tools"), Tone::Blue),
             RunningTest => (l.pick("跑测试", "Running tests"), Tone::Blue),
-            WaitingForInput => (l.pick("等你输入", "Waiting for you"), Tone::Amber),
+            WaitingForInput => (l.pick("等你输入", "Waiting for your input"), Tone::Amber),
             WaitingForMember => (l.pick("等队友", "Waiting on a teammate"), Tone::Amber),
-            WaitingApproval => (l.pick("等你审批", "Waiting for approval"), Tone::Amber),
+            WaitingForApproval => (l.pick("等你审批", "Waiting for your approval"), Tone::Amber),
             WaitingForSeat => (l.pick("等空位", "Waiting for a Seat"), Tone::Amber),
             Error => (l.pick("出错了", "Error"), Tone::Red),
         };
@@ -197,11 +197,11 @@ impl Words {
         .to_string()
     }
 
-    /// Under the run card: the token budget the run was given (its snapshot's `tokenLimit`), as a
-    /// reference for its usage; nothing without one.
-    pub fn token_note(&self, config: &Value) -> Option<String> {
-        let limit = config["tokenLimit"].as_i64().filter(|&n| n > 0)?;
-        let n = crate::text::num(limit);
+    /// Under the run card: the token usage reference the run was given (its snapshot's
+    /// `tokenReference`), shown beside its usage; nothing without one.
+    pub fn token_note(&self, snapshot: &Value) -> Option<String> {
+        let reference = snapshot["tokenReference"].as_i64().filter(|&n| n > 0)?;
+        let n = crate::text::num(reference);
         Some(tr!(self.lang, "Token 用量参考值：{n}", "Token usage reference: {n}"))
     }
 
@@ -226,36 +226,36 @@ impl Words {
 
     /// The board's facts in words.
     pub fn board(&self, f: &mut BoardFacts, st: &RunState) {
-        for o in &mut f.open {
-            self.open_fact(o, st);
+        for o in &mut f.pending {
+            self.pending_fact(o, st);
         }
     }
 
     /// An open item's kind in a word or two.
-    pub fn label(&self, kind: OpenKind) -> String {
+    pub fn label(&self, kind: PendingKind) -> String {
         let l = self.lang;
         match kind {
-            OpenKind::Approval => l.pick("等你审批", "Waiting for approval"),
-            OpenKind::Input => l.pick("等你填写", "Form Required"),
-            OpenKind::Question => l.pick("等你拍板", "Your Call"),
-            OpenKind::Session => l.pick("等你回话", "Waiting for You"),
-            OpenKind::LeadStall => l.pick("负责人可能卡住了", "The lead may be stuck"),
-            OpenKind::LoopTouched => l.pick("值班改了文件", "Loop Changed Files"),
-            OpenKind::LoopFailed => l.pick("值班没能开工", "The Loop could not wake"),
-            OpenKind::Conflict => l.pick("同时改了一个文件", "Concurrent File Edits"),
-            OpenKind::Overstep => l.pick("越界", "Out-of-Scope Edit"),
-            OpenKind::Trace => l.pick("结果和工作目录对不上", "Result Differs from Working Directory"),
-            OpenKind::Stall => l.pick("可能卡住了", "May Be Stuck"),
-            OpenKind::LeadQuestion => l.pick("问负责人", "Question for the Lead"),
-            OpenKind::Failed => l.pick("失败", "Failed"),
-            OpenKind::Blocked => l.pick("等上游", "Waiting on upstream"),
-            OpenKind::SplitRequest => l.pick("请求拆分", "Split Requested"),
+            PendingKind::Approval => l.pick("等你审批", "Waiting for your approval"),
+            PendingKind::Input => l.pick("等你输入", "Waiting for your input"),
+            PendingKind::Question => l.pick("等你拍板", "Your Call"),
+            PendingKind::Session => l.pick("等你回话", "Waiting for You"),
+            PendingKind::LeadStall => l.pick("负责人可能卡住了", "The lead may be stuck"),
+            PendingKind::LoopTouched => l.pick("值班改了文件", "Loop Changed Files"),
+            PendingKind::LoopFailed => l.pick("值班没能开工", "The Loop could not wake"),
+            PendingKind::Conflict => l.pick("同时改了一个文件", "Concurrent File Edits"),
+            PendingKind::Overstep => l.pick("越界", "Out-of-Scope Edit"),
+            PendingKind::Trace => l.pick("结果和工作目录对不上", "Result Differs from Working Directory"),
+            PendingKind::Stall => l.pick("可能卡住了", "May Be Stuck"),
+            PendingKind::LeadQuestion => l.pick("问负责人", "Question for the Lead"),
+            PendingKind::Failed => l.pick("失败", "Failed"),
+            PendingKind::Blocked => l.pick("等上游", "Waiting on upstream"),
+            PendingKind::SplitRequest => l.pick("请求拆分", "Split Requested"),
         }
         .into()
     }
 
     /// An open item's title, the line below it, its badge and its one-click answers.
-    pub fn open_fact(&self, o: &mut OpenFact, st: &RunState) {
+    pub fn pending_fact(&self, o: &mut PendingFact, st: &RunState) {
         let l = self.lang;
         let lead = l.pick("负责人在处理，你不用管", "The lead is on it; nothing for you to do").to_string();
         let who = self.name(&o.who);
@@ -263,31 +263,31 @@ impl Words {
         o.label = self.label(o.kind);
         o.sub = lead.clone();
         match o.kind {
-            OpenKind::Question if !o.subtasks.is_empty() => {
+            PendingKind::Question if !o.subtasks.is_empty() => {
                 o.title = tr!(l, "「{}」问你一个问题", "{} has a question for you", who);
                 o.actions = self.answers(o, &subtask, false);
             }
-            OpenKind::Question => {
+            PendingKind::Question => {
                 o.title =
                     tr!(l, "负责人等你拍板：{}", "The lead needs your call: {}", crate::text::clip(&o.question, 40));
                 o.actions = self.answers(o, "", true);
             }
-            OpenKind::Approval => {
+            PendingKind::Approval => {
                 o.title = tr!(l, "「{}」等你拍板", "{} needs your call", who);
                 o.actions = self.approval_actions(o, &subtask);
             }
-            OpenKind::Input if o.mode == Some(InputMode::Url) => {
+            PendingKind::Input if o.mode == Some(InputMode::Url) => {
                 o.title = tr!(l, "「{}」需要你打开一个链接", "{} needs you to open a link", who);
             }
-            OpenKind::Input => o.title = tr!(l, "「{}」需要你填一张表", "{} needs you to fill in a form", who),
-            OpenKind::Session => {
+            PendingKind::Input => o.title = tr!(l, "「{}」需要你填一张表", "{} needs you to fill in a form", who),
+            PendingKind::Session => {
                 o.title = tr!(l, "「{}」这一轮结束，等你回话", "{} finished its turn and is waiting for you", who)
             }
-            OpenKind::LoopTouched => {
+            PendingKind::LoopTouched => {
                 o.title = l.pick("值班在自己的副本里改了文件", "The Loop changed files in its own copy").into();
                 o.sub = o.lines.iter().take(5).cloned().collect::<Vec<_>>().join(self.and());
             }
-            OpenKind::LoopFailed => {
+            PendingKind::LoopFailed => {
                 o.title = l.pick("值班没能开工", "The Loop could not wake").into();
                 o.sub = l
                     .pick(
@@ -296,7 +296,7 @@ impl Words {
                     )
                     .into();
             }
-            OpenKind::LeadStall => {
+            PendingKind::LeadStall => {
                 o.title = l.pick("负责人可能卡住了", "The lead may be stuck").into();
                 o.sub = l
                     .pick(
@@ -305,8 +305,8 @@ impl Words {
                     )
                     .into();
             }
-            OpenKind::Conflict | OpenKind::Overstep => {
-                let owned = o.kind == OpenKind::Overstep;
+            PendingKind::Conflict | PendingKind::Overstep => {
+                let owned = o.kind == PendingKind::Overstep;
                 o.title = match (o.by_lead, owned) {
                     (true, true) => tr!(l, "负责人改了 {} 负责的文件", "The lead edited files owned by {}", subtask),
                     (true, false) => {
@@ -319,8 +319,8 @@ impl Words {
                 };
                 o.text = o.lines.join(self.and());
             }
-            OpenKind::SplitRequest => o.title = tr!(l, "{} 请求拆分子任务", "{} requested a subtask split", subtask),
-            OpenKind::Trace => {
+            PendingKind::SplitRequest => o.title = tr!(l, "{} 请求拆分子任务", "{} requested a subtask split", subtask),
+            PendingKind::Trace => {
                 o.title = tr!(
                     l,
                     "{} 的结果和工作目录对不上",
@@ -329,9 +329,9 @@ impl Words {
                 );
                 o.text = o.lines.join("\n");
             }
-            OpenKind::Stall => o.title = tr!(l, "{} 可能卡住了", "{} may be stuck", subtask),
-            OpenKind::LeadQuestion => o.title = tr!(l, "{} 问负责人", "{} asked the lead", subtask),
-            OpenKind::Failed => {
+            PendingKind::Stall => o.title = tr!(l, "{} 可能卡住了", "{} may be stuck", subtask),
+            PendingKind::LeadQuestion => o.title = tr!(l, "{} 问负责人", "{} asked the lead", subtask),
+            PendingKind::Failed => {
                 o.title = tr!(l, "{} 失败，等负责人决定", "{} failed. Waiting for the lead to decide.", subtask);
                 if o.text.is_empty() {
                     o.text = o.lines.join(self.semi());
@@ -339,7 +339,7 @@ impl Words {
                 o.sub =
                     l.pick("负责人可以重做、接受结果或取消", "The lead can retry, accept the result, or cancel").into();
             }
-            OpenKind::Blocked => {
+            PendingKind::Blocked => {
                 let id = o.subtasks.last().cloned().unwrap_or_default();
                 o.title = tr!(l, "{} 等待 {}", "{} is waiting for {}", id, o.other);
                 o.text = tr!(
@@ -352,7 +352,7 @@ impl Words {
             }
         }
         // The person's requests name the subtask they are about below the title.
-        if matches!(o.kind, OpenKind::Question | OpenKind::Approval | OpenKind::Input | OpenKind::Session) {
+        if matches!(o.kind, PendingKind::Question | PendingKind::Approval | PendingKind::Input | PendingKind::Session) {
             o.sub = if o.subtask_title.is_empty() && st.subtask(&subtask).is_none() {
                 String::new()
             } else {
@@ -365,7 +365,7 @@ impl Words {
     /// "allow once", or the first "deny" when the agent says refusing is its default (AIR's
     /// `defaultToNo`); an "always" option never is. The first "deny" is also the plain refusal.
     /// While the request holds characters that do not show, "always allow" cannot be picked.
-    fn approval_actions(&self, o: &OpenFact, subtask: &str) -> Vec<QuickAction> {
+    fn approval_actions(&self, o: &PendingFact, subtask: &str) -> Vec<QuickAction> {
         let l = self.lang;
         let (deny_first, hidden) = o.approval.as_ref().map_or((false, false), |a| (a.deny_first, a.hidden));
         let suggested = if deny_first { PermissionKind::RejectOnce } else { PermissionKind::AllowOnce };
@@ -405,7 +405,7 @@ impl Words {
     }
 
     /// A question's options as answers; the recommended one stands out.
-    fn answers(&self, o: &OpenFact, subtask: &str, lead: bool) -> Vec<QuickAction> {
+    fn answers(&self, o: &PendingFact, subtask: &str, lead: bool) -> Vec<QuickAction> {
         super::texts(&o.options)
             .into_iter()
             .map(|a| {
@@ -518,7 +518,7 @@ fn setup_line(m: &Value, lang: Lang) -> String {
     } else {
         permission
     };
-    [text(&m["agent_name"]), model, text(&m["effort"]), permission]
+    [text(&m["agentName"]), model, text(&m["effort"]), permission]
         .into_iter()
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
@@ -538,7 +538,7 @@ pub fn said(e: &Event, l: Lang) -> String {
         }
         EventKind::InputRequested => {
             let what = clip(&text(&d["message"]), 50);
-            tr!(l, "请你填写：{what}", "Asks you to fill in: {what}")
+            tr!(l, "请求输入：{what}", "Asks for input: {what}")
         }
         EventKind::AttemptFailed => {
             let (subtask, n) = (e.subtask.clone().unwrap_or_default(), e.attempt.unwrap_or(1));

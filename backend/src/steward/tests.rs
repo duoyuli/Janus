@@ -40,14 +40,14 @@ async fn a_body_of_the_wrong_shape_is_refused() {
     let tick = format!("/api/steward/follow-ups/{f}");
     let pass = format!("/api/steward/follow-ups/{f}/send");
     for (m, path, body) in [
-        (M::PUT, "/api/steward/settings", json!({ "briefWeixin": "yes" })),
+        (M::PUT, "/api/steward/settings", json!({ "briefWechat": "yes" })),
         (M::PUT, "/api/steward/settings", json!({ "organizeMinutes": "30" })),
         (M::PUT, "/api/steward/settings", json!({ "teams": { "ws": "always" } })),
         (M::POST, "/api/steward/consent", json!({})),
         (M::POST, "/api/steward/messages", json!({ "text": 1 })),
         (M::POST, "/api/steward/sources", json!({ "kind": "mail" })),
         (M::PUT, "/api/steward/sources/s1", json!({ "enabled": "no" })),
-        (M::POST, "/api/steward/drafts/d1/send", json!({ "goal": 1 })),
+        (M::POST, "/api/steward/dispatches/d1/send", json!({ "goal": 1 })),
         (M::PUT, "/api/steward/wiki/page", json!({ "text": "x" })),
         (M::POST, "/api/steward/wiki/page/restore", json!({ "name": "我" })),
         (M::PUT, &tick, json!({})),
@@ -456,9 +456,12 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     assert_eq!(
         s.records,
         vec![
-            Records { of: crate::agents::Runtime::Claude, path: work.join("projects").to_string_lossy().into_owned() },
             Records {
-                of: crate::agents::Runtime::Codex,
+                of: crate::agents::AgentKind::Claude,
+                path: work.join("projects").to_string_lossy().into_owned()
+            },
+            Records {
+                of: crate::agents::AgentKind::Codex,
                 path: d.join("codex-home/sessions").to_string_lossy().into_owned()
             },
         ],
@@ -656,7 +659,7 @@ async fn the_steward_closes_and_changes_follow_ups_and_both_undo() {
         |text: &str| kept.iter().find(|k| k["text"] == text).unwrap_or_else(|| panic!("{text}: {kept:?}")).clone();
     let (close_row, change_row) = (find("关掉：周五前回复王总的报价"), find("改了：周五前把接口文档发给小李"));
     assert!(close_row["canUndo"] == true && change_row["canUndo"] == true && close_row["label"] == "跟进");
-    let log = view["log"].to_string();
+    let log = view["activity"].to_string();
     assert!(log.contains("关掉了跟进「周五前回复王总的报价」：用户说报价昨天已经回了"), "{log}");
 
     app.undo_steward(close_row["id"].as_str().unwrap()).await.unwrap();
@@ -700,14 +703,14 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     app.steward_tick().await.unwrap();
     assert_eq!(app.db.messages(0).unwrap().len(), 1, "once a day");
 
-    // Deleted, it is gone from the list but not written again today; the log still says it was.
+    // Deleted, it is gone from the list but not written again today; the activity still says it was.
     assert!(app.drop_steward_brief(&brief.id).unwrap());
     assert!(!app.drop_steward_brief(&brief.id).unwrap(), "no brief to delete twice");
     app.steward_tick().await.unwrap();
     assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "a deleted brief is not written again the same day");
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
-    let row = &view["log"][0]["rows"][0];
+    let row = &view["activity"][0]["rows"][0];
     assert!(row["line"].as_str().unwrap().ends_with("（已删除）") && row["action"].is_null(), "{row}");
 }
 
@@ -726,8 +729,12 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     // month back (`wiki::tests`).
     app.collect_steward(super::SourceKind::ALL).await.unwrap();
     app.db
-        .add_log(&crate::db::LogEntry::new(
-            crate::db::LogData::Organized(crate::db::OrganizedLog { since: 0, until: crate::util::now_ms(), count: 1 }),
+        .add_activity(&crate::db::Activity::new(
+            crate::db::ActivityData::Organized(crate::db::OrganizedLog {
+                since: 0,
+                until: crate::util::now_ms(),
+                count: 1,
+            }),
             None,
             crate::util::now_ms(),
         ))
@@ -761,7 +768,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     minutes_ago(16);
     app.steward_tick().await.unwrap();
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
-    assert!(prompt.starts_with("整理新收进的内容") && prompt.contains("不写简报"), "{prompt}");
+    assert!(prompt.starts_with("归纳新收进的内容") && prompt.contains("不写简报"), "{prompt}");
     assert!(prompt.contains("new.md") && !prompt.contains("old.md"), "what came in is listed: {prompt}");
     assert!(app.db.messages(0).unwrap().is_empty(), "no brief, no message");
     std::fs::remove_file(&start).unwrap();
@@ -848,7 +855,7 @@ async fn forgetting_the_steward_removes_everything_it_keeps() {
     assert!(app.db.list::<Source>().unwrap().is_empty());
     assert!(app.db.item_counts(0, i64::MAX).unwrap().is_empty() && app.db.follow_ups(0).unwrap().is_empty());
     assert!(!app.cfg.layout.steward_wiki().exists(), "the wiki's files and history go too");
-    assert!(app.db.messages(0).unwrap().is_empty() && app.db.log(10).unwrap().is_empty());
+    assert!(app.db.messages(0).unwrap().is_empty() && app.db.activity(10).unwrap().is_empty());
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["step"], "model");
 }
 
@@ -907,7 +914,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     let changes = brief["changes"].as_array().unwrap();
     assert!(changes.iter().any(|c| c["page"] == "我" && c["who"] == "你（经管家）"), "{brief}");
 
-    // Written again the same day: it takes the first one's place, in the list, the log and the
+    // Written again the same day: it takes the first one's place, in the list, the activity and the
     // conversation's line; a day has one brief.
     std::thread::sleep(std::time::Duration::from_millis(5));
     app.steward_brief().await.unwrap();
@@ -917,17 +924,17 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     assert_ne!(view["brief"]["id"], first.id.as_str(), "the one written again");
     assert!(view["brief"]["meta"].as_str().unwrap().contains("收进了 notes 1 条"), "counted from before today, again");
     let logged: Vec<&Value> =
-        view["log"][0]["rows"].as_array().unwrap().iter().filter(|r| r["action"] == "brief").collect();
+        view["activity"][0]["rows"].as_array().unwrap().iter().filter(|r| r["action"] == "brief").collect();
     assert!(
         logged.len() == 1 && logged[0]["target"] == view["brief"]["id"],
-        "one log row, the new brief's: {logged:?}"
+        "one activity row, the new brief's: {logged:?}"
     );
     let lines: Vec<&Value> = view["messages"].as_array().unwrap().iter().filter(|m| m["kind"] == "brief").collect();
     assert!(lines.len() == 1 && lines[0]["parts"]["brief"] == view["brief"]["id"], "{lines:?}");
 }
 
 /// The conversation shows only what its own agent is at and what failed there; the background's
-/// work and failures show where they land, and 「现在看一遍」 is greyed, saying what holds it.
+/// work and failures show where they land, and 「现在收一遍」 is greyed, saying what holds it.
 #[tokio::test]
 async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere() {
     use super::work::Job;
@@ -943,12 +950,12 @@ async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere(
     doing(None, Some(Job::Organize));
     let v = view();
     assert!(v["working"].is_null());
-    assert_eq!(look(&v), ("整理中".into(), true));
-    assert_eq!(v["wiki"]["status"]["line"], "正在整理新内容…", "it shows on the wiki's line");
+    assert_eq!(look(&v), ("归纳中".into(), true));
+    assert_eq!(v["wiki"]["status"]["line"], "正在归纳新内容…", "it shows on the wiki's line");
     doing(Some(Job::Reply), None);
     let v = view();
     assert_eq!(v["working"], "正在想…");
-    assert_eq!(look(&v), ("现在看一遍".into(), false));
+    assert_eq!(look(&v), ("现在收一遍".into(), false));
     doing(None, None);
 
     // A look that failed is said on the wiki's line, not in the conversation.
@@ -956,7 +963,7 @@ async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere(
     let v = view();
     assert!(v["failure"].is_null(), "{}", v["failure"]);
     assert!(
-        v["wiki"]["status"]["failure"]["title"].as_str().unwrap().ends_with("整理新内容没做成：模型不可用"),
+        v["wiki"]["status"]["failure"]["title"].as_str().unwrap().ends_with("归纳新内容没做成：模型不可用"),
         "{}",
         v["wiki"]["status"]
     );
@@ -969,7 +976,7 @@ async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere(
     assert!(app.collect_steward_now().await.is_err(), "a second waits for the first");
     app.steward.collecting_now.store(false, std::sync::atomic::Ordering::SeqCst);
     app.collect_steward_now().await.unwrap();
-    assert_eq!(look(&view()), ("现在看一遍".into(), false));
+    assert_eq!(look(&view()), ("现在收一遍".into(), false));
 }
 
 #[tokio::test]
@@ -999,7 +1006,7 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
 /// The conversation's agent has one set of tools whatever it answers (the person or the ask for
 /// the brief), changing only with what the person allows; each background wake has what its end
 /// needs, in code: a look keeps follow-ups and the wiki and proposes a plan for a folder, the
-/// nightly review keeps the wiki and the open follow-ups, and only the conversation reaches teams.
+/// nightly revisit keeps the wiki and the open follow-ups, and only the conversation reaches teams.
 #[tokio::test]
 async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     use super::tools::definitions;
@@ -1036,9 +1043,9 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     );
     // A look proposes a plan for a folder once one may be tidied, and never reaches a team.
     let look = names(Job::Organize, true, false, true);
-    assert!(look.contains(&"propose_tidy".to_string()) && !look.contains(&"delegate".to_string()), "{look:?}");
+    assert!(look.contains(&"propose_tidy".to_string()) && !look.contains(&"dispatch".to_string()), "{look:?}");
     assert_eq!(
-        names(Job::Review, true, true, true),
+        names(Job::Revisit, true, true, true),
         read.iter()
             .chain(&["edit_page", "update_follow_up", "close_follow_up"])
             .map(|s| s.to_string())
@@ -1052,7 +1059,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let (app, _d) = ready("purposes");
     let mut w = super::work::Wake::new(Job::Reply, None, None);
     let (text, error) =
-        app.steward_tool(w.with(Job::Review), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
+        app.steward_tool(w.with(Job::Revisit), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(error && text.contains("add_follow_up"), "{text}");
     assert!(app.db.follow_ups(0).unwrap().is_empty(), "nothing noted");
     let (_, error) =
@@ -1126,12 +1133,12 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
 
     let v = app.add_steward_source(typed(json!({ "kind": "sessions", "records": [] }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
-    assert_eq!(v["janus"], json!(["chats", "teams"]), "a new sessions source reads both");
+    assert_eq!(v["janus"], json!(["chats", "runs"]), "a new sessions source reads both");
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let rows = &view["sources"][0]["janus"];
     assert_eq!(
         (rows[0]["label"].as_str(), rows[1]["label"].as_str(), rows[0]["on"].as_bool()),
-        (Some("Janus 对话"), Some("Janus 团队"), Some(true))
+        (Some("Janus 对话"), Some("Janus 任务"), Some(true))
     );
     // They are not folders: the row is marked as Janus's own database and says what of it is read.
     assert_eq!(
@@ -1144,9 +1151,9 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     let chat = items.iter().find(|i| i.title.starts_with("Janus 对话")).unwrap();
     assert!(chat.body.contains("我习惯用表格") && chat.body.contains("/tmp/chat"), "{}", chat.body);
     assert!(!chat.body.contains("删掉的那句"), "taken back: {}", chat.body);
-    let goal = items.iter().find(|i| i.title.starts_with("Janus 团队")).unwrap();
-    assert_eq!(goal.title, "Janus 团队 · 把结账页改成两步，周五前上线");
-    assert!(goal.body.starts_with("Janus 团队 · 官网") && goal.body.contains("顺便把测试补上"), "{}", goal.body);
+    let goal = items.iter().find(|i| i.title.starts_with("Janus 任务")).unwrap();
+    assert_eq!(goal.title, "Janus 任务 · 把结账页改成两步，周五前上线");
+    assert!(goal.body.starts_with("Janus 任务 · 官网") && goal.body.contains("顺便把测试补上"), "{}", goal.body);
     for not in ["Janus 的包装", "Janus 给负责人的说明"] {
         assert!(!goal.body.contains(not), "{not} is not the person's words: {}", goal.body);
     }
@@ -1155,14 +1162,14 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 1, "the chat with something new");
 
     // Leaving the chats out takes their items; added back, they are listed first again.
-    app.update_steward_source(&id, typed(json!({ "janus": ["teams"] }))).unwrap();
+    app.update_steward_source(&id, typed(json!({ "janus": ["runs"] }))).unwrap();
     let left = app.db.find_items(&[], None, 10).unwrap();
     assert_eq!(
         left.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
-        ["Janus 团队 · 把结账页改成两步，周五前上线"]
+        ["Janus 任务 · 把结账页改成两步，周五前上线"]
     );
-    let v = app.update_steward_source(&id, typed(json!({ "janus": ["teams", "chats"] }))).unwrap().unwrap();
-    assert_eq!(v["janus"], json!(["chats", "teams"]));
+    let v = app.update_steward_source(&id, typed(json!({ "janus": ["runs", "chats"] }))).unwrap().unwrap();
+    assert_eq!(v["janus"], json!(["chats", "runs"]));
     let mail = serde_json::from_value::<SourceEdit>(json!({ "janus": ["mail"] }));
     assert!(mail.is_err(), "only Janus's own");
 }

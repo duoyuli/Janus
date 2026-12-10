@@ -423,10 +423,10 @@ pub(super) fn specs(about: String, lang: Lang) -> [Value; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::{Body, Item, McpServer, Origin};
+    use crate::library::{Body, McpServer, Origin, Resource};
 
     fn tool(server: &str, name: &str, desc: &str) -> Routed {
-        let item = Item {
+        let item = Resource {
             id: server.into(),
             name: server.into(),
             description: String::new(),

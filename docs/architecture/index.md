@@ -10,11 +10,11 @@
 
 - [模块与启动顺序](20261116-modules.md)：编排器每个源码模块的职责、`App` 的方法分布和进程的启动顺序。阅读时机：第一次修改编排器，需要确定某项职责在哪个文件，调整模块职责或启动流程。
 - [数据模型与存储](20261031-data_model.md)：Janus home 中的数据、SQLite 表、Run 快照和输出。阅读时机：修改 `backend/src/db.rs`、数据目录结构、输出保存或快照内容。
-- [ACP 适配器管理](20261031-adapters.md)：适配器清单、按版本存放、按需安装、安装步骤、自动升级、固定与回滚、对运行中会话的影响。阅读时机：修改 `backend/src/adapters.rs`、新增内置运行时，或排查适配器安装和升级问题。
+- [运行组件管理](20261031-runtimes.md)：运行组件清单、按版本存放、按需安装、安装步骤、自动升级、固定与回滚、对运行中会话的影响。阅读时机：修改 `backend/src/runtimes.rs`、新增一种 Agent，或排查运行组件安装和升级问题。
 - [Web 客户端](20261126-web.md)：`frontend/web/` 中在手机上跟进任务、回答请求的浏览器客户端：嵌进服务的方式、构建、跟进服务端、各页读什么、共用的翻译、布局和配对。阅读时机：修改 `frontend/web/`、`backend/build.rs` 或 `backend/src/http/web.rs`。
 - [macOS 应用](20261031-frontend.md)：应用的形态、与 Janus 服务的关系（连接或启动包内服务、端口被占用）、源码结构、读服务端的状态、同步方式、系统权限、应用内更新、反馈和系统通知。阅读时机：第一次修改 `frontend/macos/`，排查应用连不上服务或界面状态不对，修改同步、权限检查或更新。
 - [macOS 应用的页面](20261206-macos_screens.md)：每个页面上有什么：侧栏、团队、值班、团队记忆、设置的各栏（含本机环境和手机访问）、跨 Run 的收件箱、新手引导、文档查看和数字员工的权限编辑。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
-- [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、会话卡片和消息、diff 和交付的审阅、验收证据、用量账本和用量账单。阅读时机：修改任务页、`backend/src/run_view/` 给任务页的结果，或审批、表单和提问卡片。
+- [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、会话卡片和消息、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改任务页、`backend/src/run_view/` 给任务页的结果，或审批、表单和提问卡片。
 - [macOS 应用的管家页](20261206-macos_steward_pages.md)：管家的对话、简报、与团队协作、上下文（信息源、连接的账号、Wiki、操作记录）和「设置 › 管家」。阅读时机：修改 `UI/Steward*.swift` 或管家的视图（`backend/src/steward/view.rs`）。
 - [macOS 应用的界面约定](20261206-macos_ui_conventions.md)：界面文案、标题层级、五种弹出层的分工、跳转与返回、动效、控件和快捷键、发送键和 SwiftUI 的实现约束。阅读时机：写或改界面文字，加页面、表单、弹出层、菜单、控件或快捷键，改 SwiftUI 视图结构或性能相关代码。
 
@@ -46,7 +46,7 @@ Rust 编排器（backend/，axum + tokio）
   └── SQLite：配置、Run、事件、尝试、输出
   │  stdio（每个会话一个子进程）
   ▼
-ACP 适配器（~/.janus/cache/adapters/，按需安装）
+运行组件（~/.janus/cache/runtimes/，按需安装）
   ├── @agentclientprotocol/codex-acp         → Codex CLI
   ├── @agentclientprotocol/claude-agent-acp  → Claude Code
   └── pi-acp（版本随 Janus 锁定）            → Pi
@@ -58,11 +58,11 @@ ACP 适配器（~/.janus/cache/adapters/，按需安装）
 | 组件 | 说明 |
 | --- | --- |
 | 编排器进程 | 一个 Rust 二进制 `janus`，默认监听 `127.0.0.1:7878`。进行中的 Run 保存在内存的 `App.runs` 中，事实写入 SQLite |
-| ACP 子进程 | 每个 ACP 会话启动一个独立的适配器子进程（负责人、子任务的尝试、对话、值班各自的会话），总数受座位上限约束、闲置时回收，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats)。环境变量由 Janus 完整构造，见[安全边界](../operations/20261031-security.md#agent_isolation) |
+| ACP 子进程 | 每个 ACP 会话启动一个独立的运行组件子进程（负责人、子任务的尝试、对话、值班各自的会话），总数受座位上限约束、闲置时回收，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats)。环境变量由 Janus 完整构造，见[安全边界](../operations/20261031-security.md#agent_isolation) |
 | 看板 MCP 服务 | 编排器自己提供的 HTTP MCP 端点，供负责人和协作者会话调用，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md) |
 | Web 客户端 | `frontend/web/` 中的浏览器客户端，在手机上跟进任务、回答让任务停下来的请求；编译时嵌进编排器，由编排器提供，见 [Web 客户端](20261126-web.md) |
 | macOS 应用 | `frontend/macos/` 中的 SwiftUI 应用。安装包内带编排器和 Node.js；打开时连接已有的编排器，没有就启动包内的，见 [macOS 应用](20261031-frontend.md) |
-| 适配器管理 | 按需下载、升级、回滚 ACP 适配器，见 [ACP 适配器管理](20261031-adapters.md) |
+| 运行组件管理 | 按需下载、升级、回滚 运行组件，见 [运行组件管理](20261031-runtimes.md) |
 | 管家 sidecar | `backend/pi/steward/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/steward/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[管家](../domains/20261202-steward.md#sidecar) |
 
 <a id="run_data_flow"></a>
@@ -70,7 +70,7 @@ ACP 适配器（~/.janus/cache/adapters/，按需安装）
 
 以默认的目标模式为例：
 
-1. 用户在团队提交目标（`POST /api/runs`）。Janus 把成员、数字员工、模型、权限模式、Skill 和 MCP 做成快照，写入 `runs.config`。
+1. 用户在团队提交目标（`POST /api/runs`）。Janus 把成员、数字员工、模型、权限模式、Skill 和 MCP 做成快照，写入 `runs.snapshot`。
 2. Janus 启动负责人会话，接入看板 MCP 服务，先给负责人一段说明（团队名单、工作目录、协作机制；工具的用法只在工具说明里），再发送 `/goal <目标>`。
 3. 负责人自行推进目标。需要协作时调用 `orchestrate` 提交编排；Janus 校验通过后把子任务写入看板。
 4. 调度器按依赖启动子任务。每次尝试是一个新的 ACP 会话，协作者用 `submit` 交结构化结果，Janus 核对结果的结构（不运行验证命令）并保存输出；需要独立验证时由负责人在编排中安排。

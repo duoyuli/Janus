@@ -45,7 +45,7 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
 
     // The library counts the session, and points at what keeps a skill from being found.
     let lib = h.app.library_view().unwrap();
-    let item = |id: &str| lib["items"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap().clone();
+    let item = |id: &str| lib["resources"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap().clone();
     assert_eq!(item(&notes.id)["uses"]["sessions"], 1);
     assert!(item(&notes.id)["uses"]["lastAt"].is_i64());
     assert_eq!(item(&notes.id)["hints"], json!([]));

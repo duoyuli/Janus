@@ -331,10 +331,8 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 } else {
                     tr!(l, "按 {from} 的意见返工 {id}", "Rework {id} as {from} found")
                 };
-                p.text = [text(&d["note"]), text(&d["instructions"])]
-                    .into_iter()
-                    .find(|s| !s.is_empty())
-                    .unwrap_or_default();
+                p.text =
+                    [text(&d["note"]), text(&d["description"])].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
             } else {
                 p.kind = PostKind::Start;
                 p.by = "janus".into();
@@ -488,9 +486,9 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.group = true;
             p.key = text(&d["key"]);
             p.title = if e.kind() == EventKind::ApprovalRequested {
-                l.pick("请你批准", "Needs your approval")
+                l.pick("等你审批", "Waiting for your approval")
             } else {
-                l.pick("请你填写", "Needs your input")
+                l.pick("等你输入", "Waiting for your input")
             }
             .into();
             p.text = if e.kind() == EventKind::ApprovalRequested {
@@ -623,7 +621,7 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
     let row = |p: &Post| Row::Post {
         id: super::turns::post_id(p.seq),
         post: Box::new(p.clone()),
-        brief: None,
+        summary: None,
         open: None,
         gap: Gap::Round,
     };
@@ -649,18 +647,18 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
 }
 
 /// In the summary, a result or a verdict in the lead's conversation shows its title, the opening
-/// of what it says (`brief`) and its numbers; its checks, handoffs and risks wait until the person
+/// of what it says (`summary`) and its numbers; its checks, handoffs and risks wait until the person
 /// opens it. One that did not pass shows whole: it is what the person reads it for. `checked`:
 /// the post's event carries checks.
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
-pub(super) fn brief_results(rows: &mut [Row], checked: impl Fn(i64) -> bool) {
+pub(super) fn summarize_results(rows: &mut [Row], checked: impl Fn(i64) -> bool) {
     for r in rows {
-        let Row::Post { post, brief, open, .. } = r else { continue };
+        let Row::Post { post, summary, open, .. } = r else { continue };
         if post.kind != PostKind::Result || post.tone == Some(Tone::Red) {
             continue;
         }
-        *brief = crate::text::excerpt(&post.text, super::turns::BRIEF);
-        if brief.is_some() || !post.lines.is_empty() || checked(post.seq) {
+        *summary = crate::text::excerpt(&post.text, super::turns::SUMMARY_CHARS);
+        if summary.is_some() || !post.lines.is_empty() || checked(post.seq) {
             *open = Some(false);
         }
     }

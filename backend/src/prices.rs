@@ -1,4 +1,4 @@
-//! Model prices from models.dev, so the usage bill can show what the tokens would cost at API list
+//! Model prices from models.dev, so the usage page can show what the tokens would cost at API list
 //! prices. Janus downloads `https://models.dev/api.json` (data only: nothing in it is executed),
 //! keeps one price per model in `cache/prices.json` in Janus home, checks every hour and downloads again
 //! once a day. Decision and trust boundary: `docs/decisions/20261115-model_prices.md`,
@@ -9,7 +9,7 @@
 //! price most providers list it at, leaving out free listings. Prices are USD per million tokens;
 //! context tiers above the base price are not applied.
 
-use crate::usage::{BillGroup, Tokens};
+use crate::usage::{Tokens, UsageGroup};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -146,9 +146,9 @@ impl Table {
         self.models.get(&key(model))
     }
 
-    /// Price a bill's models: each model line and each group gets an estimate where the model has a
+    /// Price the models of a usage breakdown: each model line and each group gets an estimate where the model has a
     /// price, and the result says what could not be priced.
-    pub fn price(&self, groups: &mut [BillGroup]) -> Estimate {
+    pub fn price(&self, groups: &mut [UsageGroup]) -> Estimate {
         let mut e = Estimate { source: self.source.clone(), fetched_at: self.fetched_at, ..Default::default() };
         for g in groups.iter_mut() {
             for m in g.models.iter_mut() {
@@ -171,7 +171,7 @@ impl Table {
     }
 }
 
-/// What a bill's tokens would cost at list prices: never an invoice.
+/// What the tokens of a usage breakdown would cost at list prices: never an invoice.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Estimate {
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(p.cost(&Tokens { total: Some(5), ..Default::default() }), None, "a total alone cannot be priced");
 
         let table = Table::from_models_dev(&api(), 7);
-        let mut groups = vec![BillGroup {
+        let mut groups = vec![UsageGroup {
             models: vec![
                 ModelLine {
                     model: "gpt-6-astra".into(),
@@ -378,7 +378,7 @@ mod tests {
                     estimate: None,
                 },
             ],
-            ..BillGroup::new("codex", "Codex")
+            ..UsageGroup::new("codex", "Codex")
         }];
         let e = table.price(&mut groups);
         assert_eq!((e.amount, e.unpriced_turns, e.unpriced_models.clone()), (20.0, 2, vec!["mystery".to_string()]));

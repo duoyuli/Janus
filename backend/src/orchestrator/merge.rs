@@ -1,7 +1,7 @@
 //! Bringing a run's result back (`crate::worktrees::accept`): each time the run is delivered, so
 //! what the run did is on the person's branch when they look at it, the way it would be without a
 //! worktree; and when the person accepts a delivery that could not bring it. Each records the
-//! commit it left (`data.result` of `run.merged` or `risk.accepted`, with the branch), where the
+//! commit it left (`data.result` of `run.merged` or `run.accepted`, with the branch), where the
 //! next one to that branch starts from. Where it goes is the run's merge target: the branch the
 //! person was on when the run started, or the run's own new branch (`janus/<run>`).
 
@@ -71,7 +71,7 @@ impl App {
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     pub(super) fn set_merge_target(&self, run_id: &str, branch: &str) -> Result<()> {
         let row = self.db.run(run_id)?.context("run not found")?;
-        let Some(w) = WorktreeOf::of_config(&row.config) else {
+        let Some(w) = WorktreeOf::of_snapshot(&row.snapshot) else {
             bail!("这个任务不在 Git 仓库的独立副本里，没有合并目标");
         };
         let own = own_branch(run_id);
@@ -227,7 +227,7 @@ impl App {
     }
 
     /// The commit holding the run's result as last brought back, by a delivery (`run.merged`) or
-    /// the person accepting (`risk.accepted`): its `data.result`.
+    /// the person accepting (`run.accepted`): its `data.result`.
     pub(super) fn last_merged(&self, run_id: &str) -> Result<Option<String>> {
         Ok(self.merged_back(run_id)?.into_iter().next_back().and_then(|d| d["result"].as_str().map(str::to_owned)))
     }
@@ -244,7 +244,7 @@ impl App {
     /// What each merge-back recorded, oldest first.
     fn merged_back(&self, run_id: &str) -> Result<Vec<Value>> {
         let mut all = self.db.events_of(run_id, EventKind::RunMerged, 0)?;
-        all.extend(self.db.events_of(run_id, EventKind::RiskAccepted, 0)?);
+        all.extend(self.db.events_of(run_id, EventKind::RunAccepted, 0)?);
         all.sort_by_key(|e| e.seq);
         Ok(all.into_iter().filter_map(|e| e.data).filter(|d| d["result"].is_string()).collect())
     }
@@ -292,8 +292,8 @@ impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub(super) fn redeliver_after_restart(&self, run_id: &str) -> Result<()> {
         let row = self.db.run(run_id)?.context("run not found")?;
-        let w = WorktreeOf::of_config(&row.config).context("the run has no worktree")?;
-        let base_ref = row.config["baseRef"].as_str().unwrap_or_default();
+        let w = WorktreeOf::of_snapshot(&row.snapshot).context("the run has no worktree")?;
+        let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
         let changed = self.unmerged_files(run_id, &w, base_ref);
         let merge = self.merge_at_delivery(run_id, &w, base_ref, row.goal.as_str());
         if let DeliveryMerge::Merged { text, data } = &merge {

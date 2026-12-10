@@ -18,8 +18,8 @@ wire_enum! {
         Running = "running",
         Verifying = "verifying",
         VerificationFailed = "verification_failed",
-        WaitingInput = "waiting_input",
-        WaitingApproval = "waiting_approval",
+        WaitingForInput = "waiting_for_input",
+        WaitingForApproval = "waiting_for_approval",
         Blocked = "blocked",
         Succeeded = "succeeded",
         Failed = "failed",
@@ -69,14 +69,14 @@ impl SubtaskShown {
                 | SubtaskShown::Running
                 | SubtaskShown::Verifying
                 | SubtaskShown::VerificationFailed
-                | SubtaskShown::WaitingInput
-                | SubtaskShown::WaitingApproval
+                | SubtaskShown::WaitingForInput
+                | SubtaskShown::WaitingForApproval
         )
     }
 
     /// Its attempt waits for the person to answer or approve.
     fn waits_on_person(self) -> bool {
-        matches!(self, SubtaskShown::WaitingInput | SubtaskShown::WaitingApproval)
+        matches!(self, SubtaskShown::WaitingForInput | SubtaskShown::WaitingForApproval)
     }
 }
 
@@ -122,8 +122,8 @@ impl SessionTurn {
     /// The turn after `e`.
     pub(super) fn after(self, e: &Event, d: &Value) -> SessionTurn {
         match e.kind() {
-            EventKind::AttemptStarted | EventKind::RunCreated | EventKind::ControlReleased => SessionTurn::OPENED,
-            EventKind::ControlTaken => SessionTurn { person: true, idle: self.idle },
+            EventKind::AttemptStarted | EventKind::RunCreated | EventKind::SessionHandedBack => SessionTurn::OPENED,
+            EventKind::SessionTakenOver => SessionTurn { person: true, idle: self.idle },
             EventKind::SessionInterrupted if truthy(&d["finish"]) => self,
             EventKind::SessionInterrupted => SessionTurn { person: true, idle: self.idle },
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
@@ -150,9 +150,9 @@ pub struct RunInfo {
     pub start: i64,
     /// The time of the newest event.
     pub now: i64,
-    /// Paused by the person; leaving planning and running ends it (`move_to`).
+    /// Paused by the person; leaving starting and running ends it (`move_to`).
     pub paused: bool,
-    pub cwd: String,
+    pub workdir: String,
     /// The repository the run's own worktree was made from; empty for a run working in place.
     pub repo: String,
     /// The branch a run in a worktree started on; empty when it started on a detached HEAD.
@@ -179,7 +179,7 @@ pub struct RunInfo {
 }
 
 impl RunInfo {
-    /// A merge-back's record (`run.merged`, `risk.accepted`): where the result is now.
+    /// A merge-back's record (`run.merged`, `run.accepted`): where the result is now.
     pub(super) fn merged_back(&mut self, d: &Value) {
         if let Some(result) = d["result"].as_str() {
             self.merged_into = text(&d["branch"]);
@@ -194,7 +194,7 @@ impl RunInfo {
 
     /// The status an event moves the run to. Nothing leaves `Cancelled`: an event a driver wrote
     /// after the person cancelled (it had decided before the cancel) leaves it cancelled, as
-    /// `App::set_status` does. Leaving planning and running ends a pause, as in the service's
+    /// `App::set_status` does. Leaving starting and running ends a pause, as in the service's
     /// memory (`RunStatus::holds_pause`).
     fn move_to(&mut self, status: RunStatus) {
         if self.status != Some(RunStatus::Cancelled) {
@@ -258,7 +258,7 @@ pub struct OutputView {
     pub desc: String,
     pub hash: String,
     pub bytes: Option<i64>,
-    /// The subtask it belongs to; empty for the whole run's diff (`run_diff`).
+    /// The subtask it belongs to; empty for the whole run's diff (`run_changes`).
     pub subtask: String,
     pub attempt: i64,
     pub seq: i64,
@@ -282,7 +282,7 @@ pub struct QuestionView {
 pub struct SubtaskView {
     pub id: String,
     pub title: String,
-    pub desc: String,
+    pub description: String,
     pub member: String,
     pub deps: Vec<String>,
     pub accept: Vec<String>,
@@ -324,7 +324,7 @@ impl SubtaskView {
         SubtaskView {
             id: text(&x["id"]),
             title: text(&x["title"]),
-            desc: text(&x["desc"]),
+            description: text(&x["description"]),
             member: text(&x["member"]),
             deps: texts(&x["deps"]),
             accept: texts(&x["accept"]),
@@ -357,7 +357,7 @@ impl SubtaskView {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberView {
-    pub phase: MemberPhase,
+    pub phase: MemberStatus,
     pub note: String,
     /// What Janus said of it in its latest status (`data.note`) and the seat count with it, so
     /// the member line reads in the reader's language; none once something else is noted.
@@ -512,7 +512,7 @@ pub struct RunState {
     pub(super) sessions: sessions::SessionFold,
 }
 
-/// A reply the lead wrote (`agent.message` outside any subtask).
+/// A reply the lead wrote (`member.message` outside any subtask).
 #[derive(Clone, Debug, Serialize)]
 pub struct LeadReply {
     pub seq: i64,
@@ -599,7 +599,7 @@ impl RunState {
             t.session = t.session.map(|s| s.after(e, d));
             let member = t.member.clone();
             self.drop_session(SessionTarget::Subtask(id.into()));
-            self.member(&member).phase = MemberPhase::Thinking;
+            self.member(&member).phase = MemberStatus::Thinking;
         } else if let Some(to) = &e.to {
             self.drop_session(SessionTarget::Member(to.clone()));
         }
@@ -613,7 +613,7 @@ impl RunState {
         self.run.now = e.ts;
         self.seq = e.seq;
         self.sessions.apply(e, d);
-        if e.kind() == EventKind::AgentMessage && e.subtask.is_none() && e.actor == "lead" {
+        if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor == "lead" {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
         }
         self.proposals.apply(e, d);
@@ -643,7 +643,7 @@ impl RunState {
                 self.run.images = image_paths(d);
                 self.run.start = e.ts;
             }
-            EventKind::RunStarting => self.run.move_to(RunStatus::Planning),
+            EventKind::RunStarting => self.run.move_to(RunStatus::Starting),
             EventKind::RunRequeued => self.run.move_to(RunStatus::Queued),
             EventKind::RunCreated => self.on_created(e, d),
             EventKind::OrchestrationAccepted => {
@@ -654,7 +654,7 @@ impl RunState {
                         None => self.subtasks.push(nt),
                     }
                 }
-                self.member("lead").phase = MemberPhase::Coordinating;
+                self.member("lead").phase = MemberStatus::Coordinating;
                 // New work after a delivery: the run is running again until it is delivered anew,
                 // so the earlier delivery is not offered for acceptance meanwhile (FL-10).
                 if self.run.is_done() {
@@ -743,23 +743,23 @@ impl RunState {
             EventKind::ToolStarted => {
                 let a = self.member(&e.actor);
                 a.phase =
-                    if d["tool"] == "janus.wait" { MemberPhase::WaitingForMember } else { MemberPhase::RunningTool };
+                    if d["tool"] == "janus.wait" { MemberStatus::WaitingForMember } else { MemberStatus::RunningTool };
                 a.say(e.text.clone());
             }
             EventKind::ToolCompleted => {
                 if ["janus.wait", "janus.reply", "janus.orchestrate"].contains(&text(&d["tool"]).as_str()) {
                     let lead = e.actor == "lead";
                     let a = self.member(&e.actor);
-                    a.phase = if lead { MemberPhase::Coordinating } else { MemberPhase::Thinking };
+                    a.phase = if lead { MemberStatus::Coordinating } else { MemberStatus::Thinking };
                     a.say(e.text.clone());
                 }
             }
-            EventKind::ControlTaken | EventKind::SessionInterrupted => {
+            EventKind::SessionTakenOver | EventKind::SessionInterrupted => {
                 if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     x.session = x.session.map(|s| s.after(e, d));
                 }
             }
-            EventKind::ControlReleased => {
+            EventKind::SessionHandedBack => {
                 if let Some(id) = t.as_deref() {
                     let x = self.subtask_mut(id).expect("subtask");
                     x.session = x.session.map(|s| s.after(e, d));
@@ -807,14 +807,14 @@ impl RunState {
                 self.drop_key(&key);
                 if let Some(id) = t.as_deref() {
                     let x = self.subtask_mut(id).expect("subtask");
-                    if x.status == SubtaskShown::WaitingInput {
+                    if x.status == SubtaskShown::WaitingForInput {
                         x.status = SubtaskShown::Running;
                     }
                     if let Some(q) = &mut x.question {
                         q.answer = Some(text(&d["answer"]));
                     }
                     let member = x.member.clone();
-                    self.member(&member).phase = MemberPhase::Thinking;
+                    self.member(&member).phase = MemberStatus::Thinking;
                 }
             }
             EventKind::ApprovalRequested | EventKind::InputRequested => self.on_request(e, d, t.as_deref()),
@@ -823,12 +823,12 @@ impl RunState {
                 self.answers.insert(key.clone(), d["action"].clone());
                 self.drop_key(&key);
                 if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
-                    && x.status == SubtaskShown::WaitingInput
+                    && x.status == SubtaskShown::WaitingForInput
                 {
                     x.status = SubtaskShown::Running;
                 }
                 if let Some(to) = &e.to {
-                    self.member(to).phase = MemberPhase::Thinking;
+                    self.member(to).phase = MemberStatus::Thinking;
                 }
             }
             EventKind::ApprovalGranted | EventKind::ApprovalDenied => {
@@ -837,11 +837,11 @@ impl RunState {
                 self.answers.insert(key.clone(), json!(if granted { "granted" } else { "denied" }));
                 self.drop_key(&key);
                 if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
-                    && x.status == SubtaskShown::WaitingApproval
+                    && x.status == SubtaskShown::WaitingForApproval
                 {
                     x.status = SubtaskShown::Running;
                     let member = x.member.clone();
-                    self.member(&member).phase = MemberPhase::RunningTool;
+                    self.member(&member).phase = MemberStatus::RunningTool;
                 }
             }
             // The lead deals with a failure (it reads it on the board), so nothing waits for the
@@ -863,11 +863,11 @@ impl RunState {
                     self.run.move_to(RunStatus::Interrupted);
                 }
                 let a = self.member("lead");
-                a.phase = MemberPhase::Idle;
+                a.phase = MemberStatus::Idle;
                 a.say(e.text.clone());
             }
             EventKind::RunRecovered => {
-                self.run.status = RunStatus::parse(&text(&d["phase"]));
+                self.run.status = RunStatus::parse(&text(&d["status"]));
                 // A resumed run schedules again: whatever pause came before the restart is over
                 // (FL-12).
                 self.run.paused = false;
@@ -897,7 +897,7 @@ impl RunState {
                     }
                     let member = x.member.clone();
                     let a = self.member(&member);
-                    a.phase = MemberPhase::Error;
+                    a.phase = MemberStatus::Error;
                     a.say(text(&d["error"]));
                     a.progress = None;
                 }
@@ -917,7 +917,7 @@ impl RunState {
             EventKind::SubtaskReopened => self.on_reopened(d, t.as_deref()),
             EventKind::SubtaskSucceeded => self.on_succeeded(d, t.as_deref()),
             EventKind::RunDelivered => self.on_delivered(e, d),
-            EventKind::RiskAccepted => {
+            EventKind::RunAccepted => {
                 self.run.move_to(RunStatus::Accepted);
                 if let Some(r) = self.deliveries.last_mut() {
                     r.accepted = Some(e.ts);
@@ -945,7 +945,7 @@ impl RunState {
         self.run.goal = text(&d["goal"]);
         self.run.images = image_paths(d);
         self.run.start = e.ts;
-        self.run.cwd = text(&d["cwd"]);
+        self.run.workdir = text(&d["workdir"]);
         self.run.repo = text(&d["worktree"]["repo"]);
         self.run.branch = text(&d["worktree"]["branch"]);
         self.run.carried = list(&d["worktree"]["carried"]).len();
@@ -955,7 +955,7 @@ impl RunState {
         self.run.git = truthy(&d["git"]);
         self.run.base_ref = text(&d["baseRef"]);
         self.run.kind = RunKind::parse(&text(&d["kind"])).unwrap_or_default();
-        self.member("lead").phase = MemberPhase::Thinking;
+        self.member("lead").phase = MemberStatus::Thinking;
     }
 
     /// An attempt of subtask `t` starting: a new attempt on its page, its agent at work.
@@ -970,7 +970,7 @@ impl RunState {
             x.attempts.push(AttemptView {
                 n,
                 session: text(&d["session"]),
-                workdir: text(&d["path"]),
+                workdir: text(&d["workdir"]),
                 start: e.ts,
                 status: AttemptShown::Running,
                 pill: None,
@@ -985,7 +985,7 @@ impl RunState {
             let member = x.member.clone();
             let a = self.member(&member);
             a.session = session;
-            a.phase = MemberPhase::Thinking;
+            a.phase = MemberStatus::Thinking;
             a.say(String::new());
             a.progress = Some(5.0);
         }
@@ -995,7 +995,7 @@ impl RunState {
     fn on_member_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         let single = self.run.kind.single_session();
         let a = self.member(&e.actor);
-        a.phase = MemberPhase::parse(&text(&d["phase"])).unwrap_or_default();
+        a.phase = MemberStatus::parse(&text(&d["status"])).unwrap_or_default();
         a.say(e.text.clone());
         a.said = StatusNote::parse(&text(&d["note"])).map(|n| (n, d["seats"].as_u64().unwrap_or(0)));
         a.progress = d["progress"].as_f64();
@@ -1080,7 +1080,7 @@ impl RunState {
     fn on_question_asked(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         if let Some(id) = t {
             let x = self.subtask_mut(id).expect("subtask");
-            x.status = SubtaskShown::WaitingInput;
+            x.status = SubtaskShown::WaitingForInput;
             x.question = Some(QuestionView {
                 key: text(&d["key"]),
                 question: text(&d["question"]),
@@ -1091,7 +1091,7 @@ impl RunState {
                 answer: None,
             });
             let a = self.member(&e.actor);
-            a.phase = MemberPhase::WaitingForInput;
+            a.phase = MemberStatus::WaitingForInput;
             a.say(e.text.clone());
         }
     }
@@ -1122,7 +1122,7 @@ impl RunState {
     fn on_request(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         let approval = e.kind() == EventKind::ApprovalRequested;
         if let Some(x) = t.and_then(|id| self.subtask_mut(id)) {
-            x.status = if approval { SubtaskShown::WaitingApproval } else { SubtaskShown::WaitingInput };
+            x.status = if approval { SubtaskShown::WaitingForApproval } else { SubtaskShown::WaitingForInput };
         }
         self.inbox.push(Request {
             kind: if approval { RequestKind::Approval } else { RequestKind::Input },
@@ -1135,7 +1135,7 @@ impl RunState {
             session: None,
         });
         let a = self.member(&e.actor);
-        a.phase = if approval { MemberPhase::WaitingApproval } else { MemberPhase::WaitingForInput };
+        a.phase = if approval { MemberStatus::WaitingForApproval } else { MemberStatus::WaitingForInput };
         a.say(e.text.clone());
     }
 
@@ -1155,7 +1155,7 @@ impl RunState {
             }
         }
         for a in self.members.values_mut() {
-            a.phase = MemberPhase::Idle;
+            a.phase = MemberStatus::Idle;
         }
     }
 
@@ -1190,8 +1190,8 @@ impl RunState {
             x.trace_gaps.clear();
             x.verdict = None;
             x.handoff.clear();
-            if let Some(ins) = d["instructions"].as_str().filter(|s| !s.is_empty()) {
-                x.desc = ins.into();
+            if let Some(description) = d["description"].as_str().filter(|s| !s.is_empty()) {
+                x.description = description.into();
             }
             // Rework with revised criteria: the new checks are about these (FL-11).
             if !list(&d["accept"]).is_empty() {
@@ -1228,7 +1228,7 @@ impl RunState {
             }
             let member = x.member.clone();
             let a = self.member(&member);
-            a.phase = if member == "lead" { MemberPhase::Coordinating } else { MemberPhase::Idle };
+            a.phase = if member == "lead" { MemberStatus::Coordinating } else { MemberStatus::Idle };
             a.say(String::new());
             a.progress = None;
         }
@@ -1247,7 +1247,7 @@ impl RunState {
         });
         self.run.move_to(RunStatus::Delivered);
         let a = self.member("lead");
-        a.phase = MemberPhase::Idle;
+        a.phase = MemberStatus::Idle;
         a.say(String::new());
         self.drop_session(SessionTarget::Member("lead".into()));
     }

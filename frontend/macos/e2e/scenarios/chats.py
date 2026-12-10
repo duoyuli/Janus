@@ -20,9 +20,9 @@ def chats(ctx, c):
 
     h = ctx.open_chat(employee)
     chat = h.id
-    c("chat session" in t.fake.calls() and not h.has("agent.message"),
+    c("chat session" in t.fake.calls() and not h.has("member.message"),
       "点开就通过 ACP 打开了会话，Agent 还没有说话")
-    c("janus-collaboration" not in t.fake.calls() and not h.has("session.prompt", data__channel="system"),
+    c("janus-collaboration" not in t.fake.calls() and not h.has("session.prompt", data__channel="collaboration"),
       "对话只带数字员工自己的指令，不注入 Janus 的协作说明")
     c(ctx.api("GET", f"/api/runs/{chat}")["run"]["goal"] == "", "第一条消息之前对话没有标题")
     if ctx.app:
@@ -39,10 +39,10 @@ def chats(ctx, c):
     row = detail["run"]
     c(row["kind"] == "chat" and row["status"] == "running", f"对话是 chat 类型的 Run，会话打开着（{row['kind']} / {row['status']}）")
     c(row["goal"] == "你好", "第一条消息成为对话的标题")
-    cwd = row["cwd"]
+    cwd = row["workdir"]
     home = os.path.realpath(ctx.home)
     c(os.path.isdir(cwd) and os.path.realpath(cwd) == os.path.join(home, "work", "chats", chat), f"对话在 Janus home 下自己的目录里，和任务分开：{cwd}")
-    c([m["employee_id"] for m in row["config"]["members"]] == [employee], "团队只有选中的数字员工")
+    c([m["employee"] for m in row["snapshot"]["members"]] == [employee], "团队只有选中的数字员工")
     servers = [line for line in t.fake.calls().splitlines() if line.startswith("mcp ")]
     c(servers and '"name": "janus"' in servers[-1], "对话的会话连着 janus 服务器（只有 Artifacts 的工具，没有看板）")
     c(f"chat session {os.path.realpath(cwd)}" in t.fake.calls() or f"chat session {cwd}" in t.fake.calls(), "会话在对话自己的目录里")
@@ -168,7 +168,7 @@ def chats(ctx, c):
         wait(lambda: replied("[ask-diff] 写个长文件"), "批准后数字员工回复", 60)
 
     ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running" and any(x["id"] == chat for x in s["chats"]),
-           "对话页打开，侧栏的对话列表里有它", pages=("draft member:lead 第三条", "open chats"))
+           "对话页打开，侧栏的对话列表里有它", pages=("draft member:lead 第三条", "open new-chat"))
 
     if ctx.app:
         # The send key from Settings › 通用, pressed in the chat's composer: ↩ sends by default.
@@ -247,7 +247,7 @@ def long_chats(ctx, c):
     view = ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")["sessions"]["member:lead"]["rows"]
     served_briefs = {r["id"]: r.get("brief") for r in view if r["kind"] == "text" and r.get("reply")}
     replies = [r for r in st["run"]["conversations"]["member:lead"]["rows"] if r["kind"] == "reply"]
-    shown = [(r["folded"] or {}).get("brief") for r in replies]
+    shown = [(r["folded"] or {}).get("summary") for r in replies]
     c(len(replies) > 2 and shown == [served_briefs.get(r["id"]) for r in replies] and shown[-1] is None
       and all(b and r["folded"]["open"] is False for b, r in zip(shown[:-1], replies[:-1])),
       f"应用：摘要档里更早的长回复显示服务端截好的开头一段，最新一条完整（{len(replies)} 条回复，开头：{shown[0]!r}）")

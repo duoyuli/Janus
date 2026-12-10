@@ -155,7 +155,7 @@ struct ApprovalAsk: View {
             if !card.warning.isEmpty { Note(text: card.warning, tone: .red) }
             if !card.command.isEmpty { CodeBlock(text: card.command) }
             ForEach(diffs.indices, id: \.self) { i in
-                InlineDiff(path: L.inTeam(diffs[i].path, st.run.cwd), lines: diffs[i].lines)
+                InlineDiff(path: L.inTeam(diffs[i].path, st.run.workdir), lines: diffs[i].lines)
             }
         } controls: {
             FlowLayout(spacing: 8) {

@@ -15,7 +15,7 @@
 
 - 服务默认只监听 `127.0.0.1:7878`（`JANUS_ADDR`）。
 - 「设置 › 手机访问」打开后，服务在所有接口的同一端口上再监听一份（`http/lan.rs`，双栈的 `[::]`，没有 IPv6 时 `0.0.0.0`），供局域网和 tailnet 里的手机访问。这扩大了信任边界，见 [ADR：手机在局域网里扫码配对后访问 Janus](../decisions/20261126-lan_access_pairing.md)。
-  - 默认关闭，只有本机应用能打开，开关存在 `configs` 的 `lan_access` 一行。
+  - 默认关闭，只有本机应用能打开，开关存在 `configs` 的 `phone_access` 一行。
   - macOS 把连接交给绑定得最具体的地址，本机的请求仍到回环监听。
   - 关掉时停止接受连接，关闭空闲连接，结束这个监听上打开的事件流。
   - 通配地址覆盖换 Wi-Fi、Tailscale 连上或断开后的新地址，不用重新绑定。
@@ -27,7 +27,7 @@
 - 把 `JANUS_ADDR` 改为非回环地址时，同样只有带设备 cookie 的请求能用接口（本机应用的判断还要求对方地址是回环地址）；但看板 MCP 端点也随之暴露在网络上，所以不要这样做，要手机访问时用开关。
 - 看板 MCP 端点的 URL 带令牌，防止其他 Run 和本机其他进程误用；它不是面向网络的认证机制，所以 MCP 端点只在回环监听上提供，局域网监听上返回 404。登录回来的 `/oauth/` 和 Agent 发布的页面 `/artifact/`（见 [Artifacts](#artifacts)）也是这样。令牌的随机密钥取自 `/dev/urandom`，读不到时负责人的会话不启动，不退回到可猜测的时间戳和进程号。
 - 读文件的接口只给一个 Run 点名的或 Janus 为它存的文件，见[客户端读 Run 的文件](#run_files)；Janus home 中的数据库和凭据不能通过它们读取。选择目录用系统的文件夹选择框，服务不提供目录浏览接口。
-- 看板 MCP 的 URL 中的令牌由 Run 的随机密钥和 `who` 派生，每个会话只能以自己的身份访问看板，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#transport)。对话没有看板：对话中数字员工的令牌只能调用 Artifacts 的工具和它的 MCP 路由（打开了 `hires` 的还能调用 `list_employees` 和 `propose_employees`，见[数字员工文件](20261031-security.md#employee_files)），调用看板的工具返回「没有这个工具」，不能借看板编排子任务或冒充负责人。
+- 看板 MCP 的 URL 中的令牌由 Run 的随机密钥和 `who` 派生，每个会话只能以自己的身份访问看板，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#transport)。对话没有看板：对话中数字员工的令牌只能调用 Artifacts 的工具和它的 MCP 路由（打开了 `proposeEmployees` 的还能调用 `list_employees` 和 `propose_employees`，见[数字员工文件](20261031-security.md#employee_files)），调用看板的工具返回「没有这个工具」，不能借看板编排子任务或冒充负责人。
 
 <a id="paired_devices"></a>
 ## 配对的设备
@@ -73,7 +73,7 @@ Web 客户端（本机浏览器里的，或局域网里手机上的）先配对�
 - 以上两个接口在 Janus home 里只给这个 Run 自己的东西：它的工作目录（worktree、对话的目录）、它的输出和图片；数据库、凭据、别的 Run 的目录都拒绝，即使被事件提到。
 - `GET /api/runs/{id}/image`：贴进这个 Run 的图片（`Layout::is_attachment`，并且在这个 Run 的数据目录下）。
 - `GET /api/runs/{id}/diff` 和 `POST /api/runs/{id}/diff/message`：这个 Run 自己的 diff 输出。
-- `GET /api/adapters/{id}/log`：`logs/adapters/<id>.log`，`id` 必须是 Janus 运行的组件（`codex`、`claude`、`pi`），不从请求拼路径。
+- `GET /api/runtimes/{id}/log`：`logs/runtimes/<id>.log`，`id` 必须是 Janus 运行的组件（`codex`、`claude`、`pi`），不从请求拼路径。
 
 这些范围对每个能调用接口的客户端都一样：本机应用，以及已配对的设备（Web 客户端，包括局域网里的手机）也能读到，见[网络暴露](#network_exposure)。
 

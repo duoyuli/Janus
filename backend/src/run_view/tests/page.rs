@@ -9,7 +9,7 @@ fn page_of(log: &Log, lang: Lang) -> crate::run_view::page::Page {
     let words = Words::of(
         lang,
         &json!({ "members": [
-            { "id": "researcher", "name": "研究员", "agent_name": "Codex" },
+            { "id": "researcher", "name": "研究员", "agentName": "Codex" },
         ]}),
         jiff::tz::TimeZone::system(),
     );
@@ -46,12 +46,12 @@ fn a_subtask_page_has_its_trace_its_downstream_and_its_setting() {
 #[test]
 fn the_inspector_keeps_each_subtasks_newest_and_the_whole_runs_diff_first() {
     let mut log = goal_run();
-    output(&mut log, "T1", "git_diff", "diff", "/a/T1-1.diff");
-    output(&mut log, "T1", "git_diff", "diff", "/a/T1-2.diff");
+    output(&mut log, "T1", "subtask_changes", "diff", "/a/T1-1.diff");
+    output(&mut log, "T1", "subtask_changes", "diff", "/a/T1-2.diff");
     output(&mut log, "T1", "report", "notes.md", "/a/notes.md");
     log.add(
         ev("output.created")
-            .data(json!({ "name": "run.diff", "kind": "run_diff", "path": "/a/run.diff", "hash": "x" })),
+            .data(json!({ "name": "run.diff", "kind": "run_changes", "path": "/a/run.diff", "hash": "x" })),
     );
     let p = page_of(&log, Lang::Zh);
     let diffs: Vec<&str> = p.inspector.diffs.iter().map(|a| a.path.as_str()).collect();
@@ -81,7 +81,7 @@ fn the_inspector_lists_written_documents_outside_git_only() {
     }
     let written = |git: bool| {
         let mut log = Log::default();
-        log.add(ev("run.created").actor("user").data(json!({ "goal": "g", "cwd": dir, "git": git })));
+        log.add(ev("run.created").actor("user").data(json!({ "goal": "g", "workdir": dir, "git": git })));
         log.add(ev("tool.call").actor("lead").data(json!({ "input": "{\"file_path\":\"README.md\"}" })));
         log.add(ev("tool.call").actor("lead").data(json!({ "paths": ["NOTES.md"] })));
         // The view's documents, as the service reads them before the page (`Fold::docs`).
@@ -130,7 +130,7 @@ fn a_run_working_in_place_has_no_branch_of_its_own() {
 fn the_team_page_says_where_the_code_comes_from_and_goes() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({
-        "goal": "g", "cwd": "/h/work/runs/r1", "git": true, "baseRef": "af85866d1234",
+        "goal": "g", "workdir": "/h/work/goals/r1", "git": true, "baseRef": "af85866d1234",
         "worktree": { "repo": "/code/app", "branch": "main", "carried": ["a.md", "b.md"] },
     })));
     let git = |log: &Log| page_of(log, Lang::Zh).git.expect("in a worktree");
@@ -259,7 +259,7 @@ fn a_subtasks_working_directory_is_its_path_in_the_readers_words() {
             .to("researcher")
             .subtask("T1")
             .attempt(2)
-            .data(json!({ "session": "s2", "path": "/w/T1" })),
+            .data(json!({ "session": "s2", "workdir": "/w/T1" })),
     );
     for (lang, place) in [(Lang::Zh, "工作目录 /w/T1"), (Lang::En, "Working directory /w/T1")] {
         let p = page_of(&log, lang);
@@ -286,7 +286,9 @@ fn page_as(log: &Log, lang: Lang, live: bool, loop_title: Option<&str>) -> crate
 
 fn created(kind: &str) -> Log {
     let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "kind": kind, "goal": "g", "cwd": "/tmp/x", "git": false })));
+    log.add(
+        ev("run.created").actor("user").data(json!({ "kind": kind, "goal": "g", "workdir": "/tmp/x", "git": false })),
+    );
     log
 }
 
@@ -326,7 +328,7 @@ fn only_a_read_only_goal_says_so_under_its_title() {
     }
 }
 
-/// A consolidation that ended without finishing says so, and that the notes it changed stay; a
+/// A consolidation that ended without finishing says so, and that the memories it changed stay; a
 /// failure with the agent's words is shown as its problem under that line. One that finished or
 /// is still at work, and other runs, say nothing.
 #[test]
@@ -339,22 +341,22 @@ fn an_unfinished_consolidation_says_the_notes_it_changed_stay() {
     let failed = ended(ev("run.failed").data(json!({ "error": "Agent 进程已退出" })));
     assert_eq!(
         page_as(&failed, Lang::Zh, false, None).unfinished.as_deref(),
-        Some("这次整理没有完成，已经改的笔记保留，可以在团队页重新整理")
+        Some("这次整理没有完成，已经改的记忆保留，可以在团队页重新整理")
     );
     assert_eq!(
         page_as(&failed, Lang::En, false, None).unfinished.as_deref(),
         Some(
-            "This consolidation did not finish. The notes already changed stay; you can consolidate again from the team page"
+            "This consolidation did not finish. The memories already changed stay; you can consolidate again from the team page"
         )
     );
-    let broke_off = "这次整理没有完成：会话中断了。已经改的笔记保留，可以在团队页重新整理。";
+    let broke_off = "这次整理没有完成：会话中断了。已经改的记忆保留，可以在团队页重新整理。";
     for last in [ev("run.failed"), ev("run.interrupted")] {
         assert_eq!(page_as(&ended(last), Lang::Zh, false, None).unfinished.as_deref(), Some(broke_off));
     }
     assert_eq!(
         page_as(&ended(ev("run.interrupted")), Lang::En, false, None).unfinished.as_deref(),
         Some(
-            "This consolidation did not finish: the session broke off. The notes already changed stay; you can consolidate again from the team page."
+            "This consolidation did not finish: the session broke off. The memories already changed stay; you can consolidate again from the team page."
         )
     );
     let mut done = ended(ev("memory.consolidated").data(json!({ "saved": 1, "forgotten": 0, "summary": "" })));

@@ -1,4 +1,4 @@
-//! Setup: agents, employees, teams, the ACP adapters, and what the setup screens
+//! Setup: agents, employees, teams, the ACP runtimes, and what the setup screens
 //! read about this machine.
 
 use super::Wording;
@@ -30,9 +30,9 @@ impl SetupKind {
 }
 
 wire_enum! {
-    /// What `/api/adapters/{id}/{action}` does with an adapter.
-    enum AdapterAction {
-        /// Install a version (the body's, else the newest). On a pinned adapter, this resumes
+    /// What `/api/runtimes/{id}/{action}` does with a runtime.
+    enum RuntimeAction {
+        /// Install a version (the body's, else the newest). On a pinned runtime, this resumes
         /// automatic updates: the pin goes, and the newest version installed is switched to
         /// without downloading it again.
         Install = "install",
@@ -161,7 +161,7 @@ pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath((kind, id)): Url
     ok()
 }
 
-pub(super) async fn test_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+pub(super) async fn check_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.start_check(&id)?)
 }
 
@@ -255,48 +255,50 @@ pub(super) async fn bind_employee_group(State(app): State<Arc<App>>, Body(b): Bo
 }
 
 #[derive(Deserialize)]
-pub(super) struct PreviewQuery {
+pub(super) struct LocalConfigQuery {
     kind: String,
     source: Option<String>,
 }
 
-pub(super) async fn local_preview(State(app): State<Arc<App>>, Params(q): Params<PreviewQuery>) -> ApiResult {
+/// What 「复制本机配置」 would bring into an Agent of `kind`: the files and variable names, never
+/// their values.
+pub(super) async fn local_config(State(app): State<Arc<App>>, Params(q): Params<LocalConfigQuery>) -> ApiResult {
     reply(agents::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.cfg.host_home)?)
 }
 
-/// The ACP adapters: installed versions, the newest known one, and any install in progress.
-/// The adapters, each with its runtime line in `lang` (`setup_view::adapters`).
-fn adapters_in(app: &App, lang: crate::lang::Lang) -> Value {
-    let mut a = app.adapters();
-    crate::setup_view::adapters::dress(&mut a, crate::util::now_ms() as f64, lang);
+/// The ACP runtimes: installed versions, the newest known one, and any install in progress.
+/// The runtimes, each with its runtime line in `lang` (`setup_view::runtimes`).
+fn runtimes_in(app: &App, lang: crate::lang::Lang) -> Value {
+    let mut a = app.runtimes();
+    crate::setup_view::runtimes::dress(&mut a, crate::util::now_ms() as f64, lang);
     a
 }
 
-pub(super) async fn adapters(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    reply(adapters_in(&app, lang))
+pub(super) async fn runtimes(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
+    reply(runtimes_in(&app, lang))
 }
 
 /// `install` (body: optional `version`) or `use` an installed `version`. Installs run in the
-/// background; the app follows `GET /api/adapters`. `use` pins the version; `install` on a pinned
-/// adapter resumes automatic updates.
-pub(super) async fn adapter_action(
+/// background; the app follows `GET /api/runtimes`. `use` pins the version; `install` on a pinned
+/// runtime resumes automatic updates.
+pub(super) async fn runtime_action(
     State(app): State<Arc<App>>,
     UrlPath((id, action)): UrlPath<(String, String)>,
     Wording(lang): Wording,
-    body: Option<Body<AdapterVersion>>,
+    body: Option<Body<RuntimeVersion>>,
 ) -> ApiResult {
-    let action = AdapterAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
+    let action = RuntimeAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
     let version = body.and_then(|Body(b)| b.version).filter(|v| !v.is_empty());
     match action {
-        AdapterAction::Install => app.start_adapter_install(&id, version),
-        AdapterAction::Use => app.use_adapter_version(&id, version.as_deref().unwrap_or("")),
+        RuntimeAction::Install => app.start_runtime_install(&id, version),
+        RuntimeAction::Use => app.use_runtime_version(&id, version.as_deref().unwrap_or("")),
     }?;
-    reply(adapters_in(&app, lang))
+    reply(runtimes_in(&app, lang))
 }
 
-/// The adapter version to install or use: `{version?}`; none installs the pinned one.
+/// The runtime version to install or use: `{version?}`; none installs the pinned one.
 #[derive(Deserialize)]
-pub(super) struct AdapterVersion {
+pub(super) struct RuntimeVersion {
     version: Option<String>,
 }
 
@@ -363,7 +365,7 @@ pub(super) struct EnvText {
 /// The environment text with its auth's template brought in: the template's lines for variables
 /// the text does not set yet, after what is there.
 pub(super) async fn env_template(Body(e): Body<EnvText>) -> ApiResult {
-    let template = agents::Runtime::parse(&e.kind)
+    let template = agents::AgentKind::parse(&e.kind)
         .map(agents::kind_of)
         .and_then(|k| k.auths.into_iter().find(|a| a.id.as_str() == e.auth))
         .and_then(|a| a.template)

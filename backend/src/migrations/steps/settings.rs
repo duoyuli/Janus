@@ -1,5 +1,6 @@
-//! Settings' data versions: a Loop's rhythm becoming a schedule (20), and the per-path sharing of
-//! the person's home that the mirrored HOME replaced (21).
+//! Settings' data versions: a Loop's rhythm becoming a schedule (20), the per-path sharing of the
+//! person's home that the mirrored HOME replaced (21), and phone access named as the app names it
+//! (96).
 
 use super::super::edit_configs;
 use anyhow::Result;
@@ -35,4 +36,14 @@ pub(crate) fn rhythm_to_schedule(tx: &Transaction) -> Result<usize> {
 /// which starts as the defaults; the paths shared one by one before (`host_link`) mean nothing now.
 pub(crate) fn drop_host_links(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute("DELETE FROM configs WHERE kind = 'host_link'", [])?)
+}
+
+/// Data version 96: the switch of Settings › 手机访问 is stored under its name: the kind
+/// `lan_access` becomes `phone_access`.
+pub(crate) fn phone_access_is_named_so(tx: &Transaction) -> Result<usize> {
+    Ok(tx.execute(
+        "UPDATE configs SET kind = 'phone_access' WHERE kind = 'lan_access'
+           AND NOT EXISTS (SELECT 1 FROM configs p WHERE p.kind = 'phone_access' AND p.id = configs.id)",
+        [],
+    )?)
 }

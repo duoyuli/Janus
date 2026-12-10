@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(saved[0]["mimeType"], "image/png", "the type comes from the bytes");
         assert_eq!(saved[0]["name"], "截图.png");
         let path = saved[0]["path"].as_str().unwrap();
-        assert!(path.contains("/data/runs/r1/attachments/"), "{path}");
+        assert!(path.contains("/data/goals/r1/attachments/"), "{path}");
 
         let text = with_lines("看看这个报错", &saved);
         assert_eq!(text, format!("看看这个报错\n\nAttached images:\n[Image 1] {path}"));
@@ -192,7 +192,7 @@ mod tests {
         let other = home.join("secret.png");
         std::fs::write(&other, PNG).unwrap();
         assert_eq!(prompt_blocks(&layout, &format!("[Image 1] {}", other.display()), true).len(), 1);
-        let sneaky = format!("[Image 1] {}/data/runs/r1/attachments/../../../../secret.png", home.display());
+        let sneaky = format!("[Image 1] {}/data/goals/r1/attachments/../../../../secret.png", home.display());
         assert_eq!(prompt_blocks(&layout, &sneaky, true).len(), 1);
 
         // Refused: not an image, too many. Nothing is stored for a refused message.

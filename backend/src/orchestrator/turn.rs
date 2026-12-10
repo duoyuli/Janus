@@ -279,7 +279,7 @@ impl App {
         self.flush_message(run, &s.out, &mut s.flushed, ctx);
     }
 
-    /// Agent text since the last tool call becomes one `agent.message` event, so the session reads like a chat.
+    /// Agent text since the last tool call becomes one `member.message` event, so the session reads like a chat.
     /// Text streams in pieces; each piece keeps its own whitespace, so pieces joined back
     /// together (the app's bubble, the lead's summary) are the text the agent wrote, code blocks
     /// and line breaks included. Kept whole: only the event's one-line text is cut.
@@ -290,7 +290,7 @@ impl App {
         if raw.trim().is_empty() {
             return;
         }
-        let e = ev(EventKind::AgentMessage, ctx.member, clip(raw.trim(), 80)).data(json!({ "text": raw })).scope(ctx);
+        let e = ev(EventKind::MemberMessage, ctx.member, clip(raw.trim(), 80)).data(json!({ "text": raw })).scope(ctx);
         self.emit(run, e);
     }
 
@@ -330,7 +330,7 @@ impl App {
             };
         }
         // The /goal state comes as session info, { goal: { objective, status } } or null once
-        // cleared, under the AIR metadata both official adapters use.
+        // cleared, under the AIR metadata both official runtimes use.
         let goal_meta = u["_meta"]["jetbrains"]["air"].get("goal");
         if matches!(u["sessionUpdate"].as_str(), Some("agent_message_chunk" | "agent_thought_chunk")) {
             turn.live_said = true;
@@ -359,7 +359,7 @@ impl App {
                     out.push_str(t);
                 }
                 run.with_watch(&key, n, |w| {
-                    w.phase = MemberPhase::Thinking;
+                    w.phase = MemberStatus::Thinking;
                     w.last_tool.clear();
                 });
             }
@@ -388,7 +388,7 @@ impl App {
                     let entry = turn.tools.remove(&id).unwrap();
                     if turn.tools.is_empty() {
                         run.with_watch(&key, n, |w| {
-                            w.phase = MemberPhase::Thinking;
+                            w.phase = MemberStatus::Thinking;
                             w.last_tool = clip(&title, 60);
                         });
                     }
@@ -420,7 +420,7 @@ impl App {
                             run,
                             ev(EventKind::MemberStatus, ctx.member, clip(&title, 80))
                                 .scope(ctx)
-                                .data(json!({ "phase": phase })),
+                                .data(json!({ "status": phase })),
                         );
                     }
                 }
@@ -445,8 +445,8 @@ impl App {
         ms: Option<i64>,
         ctx: &Ctx<'_>,
     ) -> (i64, Vec<String>) {
-        let edited = if status == "completed" { edited_paths(call, &run.cwd) } else { vec![] };
-        let mut data = super::calls::record(id, call, status, &run.cwd, ms);
+        let edited = if status == "completed" { edited_paths(call, &run.workdir) } else { vec![] };
+        let mut data = super::calls::record(id, call, status, &run.workdir, ms);
         if !edited.is_empty() {
             data["paths"] = json!(edited);
         }
@@ -513,14 +513,14 @@ impl App {
         self.emit(run, e);
     }
 
-    /// The agent's thinking since it last spoke or acted, as one `agent.thought`, with how long it
+    /// The agent's thinking since it last spoke or acted, as one `member.thought`, with how long it
     /// thought (`ms`, from its first piece until now).
     pub(super) fn flush_thought(&self, run: &Run, thought: &mut crate::acp_view::Thought, ctx: &Ctx<'_>) {
         let (text, ms) = thought.take(now_ms());
         let text = text.trim();
         if !text.is_empty() {
             let data = json!({ "text": clip(text, 8000), "ms": ms });
-            self.show(run, (EventKind::AgentThought, clip(text, 80), data), ctx);
+            self.show(run, (EventKind::MemberThought, clip(text, 80), data), ctx);
         }
     }
 
@@ -528,7 +528,7 @@ impl App {
     /// mentions as `@path` (`acp_view::resource_links`).
     pub(super) fn prompt_blocks(&self, run: &Run, conn: &AcpConn, text: &str) -> Vec<Value> {
         let mut blocks = crate::attachments::prompt_blocks(&self.cfg.layout, text, takes_images(conn));
-        blocks.extend(crate::acp_view::resource_links(text, &run.cwd));
+        blocks.extend(crate::acp_view::resource_links(text, &run.workdir));
         blocks
     }
 }
@@ -618,12 +618,12 @@ pub(super) fn summarize_output(entry: &Value) -> String {
     clip(&parts.join(" · "), 300)
 }
 
-fn tool_phase(kind: &str, title: &str) -> MemberPhase {
+fn tool_phase(kind: &str, title: &str) -> MemberStatus {
     match kind {
-        "read" | "search" | "fetch" => MemberPhase::ReadingFiles,
-        "edit" | "delete" | "move" => MemberPhase::Editing,
-        _ if title.contains("test") || title.contains("测试") => MemberPhase::RunningTest,
-        _ => MemberPhase::RunningTool,
+        "read" | "search" | "fetch" => MemberStatus::ReadingFiles,
+        "edit" | "delete" | "move" => MemberStatus::Editing,
+        _ if title.contains("test") || title.contains("测试") => MemberStatus::RunningTest,
+        _ => MemberStatus::RunningTool,
     }
 }
 

@@ -1,5 +1,5 @@
 //! Where Janus keeps the user's things, and the few settings it reads. Everything that belongs to
-//! this machine's user (database, agent configs, credentials, ACP adapters, run data, logs) lives
+//! this machine's user (database, agent configs, credentials, ACP runtimes, run data, logs) lives
 //! in Janus home; the checkout only holds code.
 //!
 //! A setting comes from its environment variable, else from `<home>/config.toml`, else its default.
@@ -15,7 +15,7 @@ pub struct Settings {
     pub home: PathBuf,
     /// HTTP listen address, also written into the board's MCP URL.
     pub addr: String,
-    /// Node executable the ACP adapters run on and are installed with.
+    /// Node executable the ACP runtimes run on and are installed with.
     pub node: String,
     /// Maximum collaborator subtask attempts running at the same time in one run (`1..=32`, default `3`).
     pub max_concurrent_attempts: usize,
@@ -29,7 +29,7 @@ pub struct Settings {
     /// closes the one used longest ago (`App::trim_chats`).
     pub max_open_chats: usize,
     /// Optional reference for displaying reported token usage.
-    pub run_token_budget: Option<i64>,
+    pub run_token_reference: Option<i64>,
     /// The person's own home folder, which agents' and MCP servers' HOME mirrors but for what is hidden
     /// (`host_env`): `JANUS_HOST_HOME`, default `$HOME`.
     pub host_home: PathBuf,
@@ -37,9 +37,9 @@ pub struct Settings {
     /// tests (`::1`), so a build made a moment ago never waits on the macOS firewall's question.
     /// A value that is not an address is an error, not every interface (`lan_host`).
     pub lan_host: Result<Option<std::net::IpAddr>, String>,
-    /// Where binding the steward to WeChat starts: `JANUS_WEIXIN_URL`, default Tencent's iLink
+    /// Where binding the steward to WeChat starts: `JANUS_WECHAT_URL`, default Tencent's iLink
     /// (`https://ilinkai.weixin.qq.com`). Only the tests set it, to a stand-in on the loopback.
-    pub weixin_url: String,
+    pub wechat_url: String,
     /// Where the steward's connector presets are reached instead of their makers' servers:
     /// `JANUS_CONNECTORS_URL`, each preset under it (`<it>/github`). Empty, the default, for the
     /// makers' own. Only the tests set it, to a stand-in on the loopback.
@@ -72,9 +72,9 @@ pub struct Settings {
 pub struct Timers {
     /// `JANUS_RETRY_AFTER_MS`: how long a failed attempt waits before its subtask is tried again.
     pub retry_after: Option<Duration>,
-    /// `JANUS_ADAPTER_CHECK_AFTER_MS`: how long after start the adapters are first checked for a
+    /// `JANUS_RUNTIME_CHECK_AFTER_MS`: how long after start the runtimes are first checked for a
     /// newer version.
-    pub adapter_check_after: Option<Duration>,
+    pub runtime_check_after: Option<Duration>,
     /// `JANUS_STEWARD_TICK_MS`: how often the steward looks whether its brief or a look over
     /// what came in is due, and reads the notifications.
     pub steward_tick: Option<Duration>,
@@ -145,9 +145,9 @@ pub fn read() -> Settings {
         max_running_runs: count("JANUS_MAX_RUNNING_RUNS", "max_running_runs", DEFAULT_MAX_RUNNING_RUNS, 32),
         max_agent_sessions: count("JANUS_MAX_AGENT_SESSIONS", "max_agent_sessions", DEFAULT_MAX_AGENT_SESSIONS, 64),
         max_open_chats: count("JANUS_MAX_OPEN_CHATS", "max_open_chats", DEFAULT_MAX_OPEN_CHATS, 64),
-        run_token_budget: parse_positive(
-            std::env::var("JANUS_RUN_TOKEN_BUDGET").ok().as_deref(),
-            file.get("run_token_budget"),
+        run_token_reference: parse_positive(
+            std::env::var("JANUS_RUN_TOKEN_REFERENCE").ok().as_deref(),
+            file.get("run_token_reference"),
         ),
         home,
         host_home: std::env::var("JANUS_HOST_HOME")
@@ -156,7 +156,7 @@ pub fn read() -> Settings {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default())),
         // Read lossily: a value that is not text fails as an address instead of reading as unset.
-        weixin_url: pick("JANUS_WEIXIN_URL", "weixin_url", "https://ilinkai.weixin.qq.com"),
+        wechat_url: pick("JANUS_WECHAT_URL", "wechat_url", "https://ilinkai.weixin.qq.com"),
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),
         apple_helper: pick("JANUS_APPLE_HELPER", "apple_helper", ""),
@@ -167,7 +167,7 @@ pub fn read() -> Settings {
             let millis = |env: &str| parse_millis(std::env::var(env).ok().as_deref());
             Timers {
                 retry_after: millis("JANUS_RETRY_AFTER_MS"),
-                adapter_check_after: millis("JANUS_ADAPTER_CHECK_AFTER_MS"),
+                runtime_check_after: millis("JANUS_RUNTIME_CHECK_AFTER_MS"),
                 steward_tick: millis("JANUS_STEWARD_TICK_MS"),
             }
         },
@@ -230,14 +230,14 @@ mod tests {
     #[test]
     fn concurrency_and_token_settings_clamp_and_ignore_non_positive() {
         let t: toml::Table =
-            "max_concurrent_attempts = 6\nmax_running_runs = 2\nrun_token_budget = 500000".parse().unwrap();
+            "max_concurrent_attempts = 6\nmax_running_runs = 2\nrun_token_reference = 500000".parse().unwrap();
         assert_eq!(parse_count(None, t.get("max_concurrent_attempts"), 3, 32), 6);
         assert_eq!(parse_count(None, t.get("max_running_runs"), DEFAULT_MAX_RUNNING_RUNS, 32), 2);
         assert_eq!(parse_count(Some("99"), t.get("max_concurrent_attempts"), 3, 32), 32);
         assert_eq!(parse_count(Some("0"), None, 3, 32), 1);
         assert_eq!(parse_count(None, None, DEFAULT_MAX_RUNNING_RUNS, 32), DEFAULT_MAX_RUNNING_RUNS);
-        assert_eq!(parse_positive(None, t.get("run_token_budget")), Some(500_000));
-        assert_eq!(parse_positive(Some("0"), t.get("run_token_budget")), None);
+        assert_eq!(parse_positive(None, t.get("run_token_reference")), Some(500_000));
+        assert_eq!(parse_positive(Some("0"), t.get("run_token_reference")), None);
     }
 
     /// A wait a test shortens is a positive number of milliseconds; anything else leaves the

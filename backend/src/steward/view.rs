@@ -1,13 +1,13 @@
 //! What the app shows of the steward, written here in the person's language: where setting it up
 //! stands, today (the brief, follow-ups with the team each can go to, what it did), the conversation, the sources, the wiki
-//! and the log. The app only lays it out.
+//! and the activity. The app only lays it out.
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
 use super::sidecar::Install;
 use super::wiki::store::Author;
 use super::work::Job;
 use super::{Source, SourceKind};
-use crate::db::{LogData, LogEntry, LogKind, MessageKind, Via, WeixinDelivery};
+use crate::db::{Activity, ActivityData, ActivityKind, MessageKind, Via, WechatDelivery};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::problem::Problem;
@@ -16,14 +16,14 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
-/// How many log entries and conversation messages the view carries.
-const LOG_MAX: usize = 100;
+/// How many activity rows and conversation messages the view carries.
+const ACTIVITY_MAX: usize = 100;
 const MESSAGES_DAYS: i64 = 7;
 
-/// What log row `e` says it did. Whether it can be undone now is `App::undo_blocked`.
-fn log_line(e: &LogEntry, l: Lang) -> String {
+/// What activity row `e` says it did. Whether it can be undone now is `App::undo_blocked`.
+fn activity_line(e: &Activity, l: Lang) -> String {
     match &e.data {
-        LogData::Wiki(w) => {
+        ActivityData::Wiki(w) => {
             let who = match w.author {
                 Author::Steward => tr!(l, "改了", "Changed"),
                 Author::Person | Author::Relayed => tr!(l, "你改了", "You changed"),
@@ -32,29 +32,29 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
             let page = super::wiki::store::title(&w.page);
             tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", w.line)
         }
-        LogData::Suggested(g) => {
+        ActivityData::Suggested(g) => {
             tr!(l, "建议改你在「{}」里写的：{}", "Suggested changing what you wrote in {}: {}", g.page, g.text)
         }
-        LogData::FollowUp(f) => tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", f.text),
-        LogData::FollowUpChanged(c) => {
+        ActivityData::FollowUp(f) => tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", f.text),
+        ActivityData::FollowUpChanged(c) => {
             tr!(l, "改了跟进「{}」：{}", "Changed the follow-up \"{}\": {}", c.text, c.why)
         }
-        LogData::FollowUpClosed(c) => {
+        ActivityData::FollowUpClosed(c) => {
             tr!(l, "关掉了跟进「{}」：{}", "Closed the follow-up \"{}\": {}", c.text, c.why)
         }
-        LogData::Organized(o) => tr!(l, "整理了 {} 条新内容", "Looked over {} new items", o.count),
-        LogData::Reviewed(r) => match r.changed {
-            0 => tr!(l, "回看了 Wiki：没有要改的", "Reviewed the wiki: nothing needed changing"),
-            n => tr!(l, "回看了 Wiki：改了 {n} 处", "Reviewed the wiki: {n} changes"),
+        ActivityData::Organized(o) => tr!(l, "归纳了 {} 条新内容", "Organized {} new items", o.count),
+        ActivityData::Revisited(r) => match r.changed {
+            0 => tr!(l, "回看了 Wiki：没有要改的", "Revisited the wiki: nothing needed changing"),
+            n => tr!(l, "回看了 Wiki：改了 {n} 处", "Revisited the wiki: {n} changes"),
         },
-        LogData::Collected(c) => match c.skipped {
+        ActivityData::Collected(c) => match c.skipped {
             0 => tr!(l, "收集了「{}」：收进 {} 条", "Collected {}: kept {}", c.name, c.kept),
             n => tr!(l, "收集了「{}」：收进 {} 条，没收 {n} 条", "Collected {}: kept {}, left {n}", c.name, c.kept),
         },
         // The brief's title needs the clock: `log_page` writes this row.
-        LogData::Brief(_) => String::new(),
-        LogData::Delegated(d) => tr!(l, "交给「{}」团队：{}", "Passed to the {} team: {}", d.team, d.goal),
-        LogData::Drafted(d) => tr!(
+        ActivityData::Brief(_) => String::new(),
+        ActivityData::Dispatched(d) => tr!(l, "交给「{}」团队：{}", "Dispatched to the {} team: {}", d.team, d.goal),
+        ActivityData::Drafted(d) => tr!(
             l,
             "起草了给「{}」团队的目标（草稿 {}）：{}，等你确认",
             "Drafted a goal for the {} team (draft {}): {}, for your go",
@@ -62,28 +62,28 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
             d.code,
             d.goal
         ),
-        LogData::Relayed(r) => tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", r.team, r.text),
-        LogData::Answered(a) => {
+        ActivityData::Relayed(r) => tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", r.team, r.text),
+        ActivityData::Answered(a) => {
             tr!(l, "替你回复了「{}」团队的 #{}：{}", "Replied to the {} team's #{} for you: {}", a.team, a.n, a.answer)
         }
-        LogData::Stopped(s) => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s.team),
-        LogData::TidyLooked(t) => match t.plan {
+        ActivityData::Stopped(s) => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s.team),
+        ActivityData::TidyLooked(t) => match t.plan {
             Some(_) => tr!(
                 l,
-                "看了「{}」：提了整理方案，{} 项，等你确认",
+                "看了「{}」：提了收拾方案，{} 项，等你确认",
                 "Looked at {}: proposed a plan of {} changes, for your go",
                 t.name,
                 t.count
             ),
-            None => tr!(l, "看了「{}」：没有要整理的", "Looked at {}: nothing to tidy", t.name),
+            None => tr!(l, "看了「{}」：没有要收拾的", "Looked at {}: nothing to tidy", t.name),
         },
-        LogData::Tidied(t) => match t.skipped.len() {
+        ActivityData::Tidied(t) => match t.skipped.len() {
             0 => {
-                tr!(l, "按你的确认整理了「{}」：{} 项", "Tidied \"{}\" as you said: {} changes", t.title, t.done.len())
+                tr!(l, "按你的确认收拾了「{}」：{} 项", "Tidied \"{}\" as you said: {} changes", t.title, t.done.len())
             }
             m => tr!(
                 l,
-                "按你的确认整理了「{}」：{} 项，跳过 {m} 项",
+                "按你的确认收拾了「{}」：{} 项，跳过 {m} 项",
                 "Tidied \"{}\" as you said: {} changes, {m} left alone",
                 t.title,
                 t.done.len()
@@ -112,7 +112,7 @@ fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collec
     }
 }
 
-/// Counts in words, the ones above zero joined: 「记了 2 条跟进、提了 1 个整理方案」.
+/// Counts in words, the ones above zero joined: 「记了 2 条跟进、提了 1 个收拾方案」.
 pub(super) fn joined(parts: Vec<(usize, String)>, l: Lang) -> Option<String> {
     let parts: Vec<String> = parts.into_iter().filter(|(n, _)| *n > 0).map(|(_, s)| s).collect();
     (!parts.is_empty()).then(|| parts.join(&tr!(l, "、", ", ")))
@@ -132,7 +132,7 @@ fn glance(enabled: usize, last: Option<i64>, c: &Clock, l: Lang) -> String {
 /// The cards at the head of the context page, one line each: how many sources it reads, how many
 /// pages the wiki has, and how many things it did today (collections not counted, as the
 /// operations log does not list them).
-fn context_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> Value {
+fn backstage_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> Value {
     json!({
         "sources": match reading {
             0 => tr!(l, "还没有在读的", "None read yet"),
@@ -142,43 +142,49 @@ fn context_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> Val
             0 => tr!(l, "还没有", "None yet"),
             n => tr!(l, "{n} 页", "{n} pages"),
         },
-        "log": match did_today {
+        "activity": match did_today {
             0 => tr!(l, "今天还没有", "None today"),
             n => tr!(l, "今天 {n} 次", "{n} today"),
         },
     })
 }
 
-/// What a log entry is about, as the log page's column names it; none for a collection.
-fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
+/// What an activity row is about, as the activity page's column names it; none for a collection.
+fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
     Some(match kind {
-        LogKind::Wiki | LogKind::Suggested => "Wiki".to_string(),
-        LogKind::FollowUp | LogKind::FollowUpChanged | LogKind::FollowUpClosed => tr!(l, "跟进", "Follow-up"),
-        LogKind::Brief => tr!(l, "简报", "Brief"),
-        LogKind::Reviewed => tr!(l, "回看", "Review"),
-        LogKind::Collected => tr!(l, "收集", "Collecting"),
-        LogKind::Delegated | LogKind::Drafted | LogKind::Relayed | LogKind::Answered | LogKind::Stopped => {
+        ActivityKind::Wiki | ActivityKind::Suggested => "Wiki".to_string(),
+        ActivityKind::FollowUp | ActivityKind::FollowUpChanged | ActivityKind::FollowUpClosed => {
+            tr!(l, "跟进", "Follow-up")
+        }
+        ActivityKind::Brief => tr!(l, "简报", "Brief"),
+        ActivityKind::Revisited => tr!(l, "回看", "Revisit"),
+        ActivityKind::Collected => tr!(l, "收集", "Collecting"),
+        ActivityKind::Dispatched
+        | ActivityKind::Drafted
+        | ActivityKind::Relayed
+        | ActivityKind::Answered
+        | ActivityKind::Stopped => {
             tr!(l, "团队", "Teams")
         }
-        LogKind::TidyLooked | LogKind::Tidied => tr!(l, "整理文件夹", "Folders"),
-        LogKind::Organized => return None,
+        ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
+        ActivityKind::Organized => return None,
     })
 }
 
 /// What one wake kept, as a reply shows it under its text: each change of the wiki, each
 /// follow-up, to undo where it can be (`can_undo`).
-fn kept(entries: &[&LogEntry], can_undo: impl Fn(&LogEntry) -> bool, l: Lang) -> Vec<Value> {
+fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, l: Lang) -> Vec<Value> {
     entries
         .iter()
         .filter_map(|e| {
             let label = kind_label(e.kind(), l)?;
             let text = match &e.data {
-                LogData::Wiki(w) => format!("「{}」{}", super::wiki::store::title(&w.page), w.line),
-                LogData::Suggested(g) => tr!(l, "建议改「{}」：{}", "Suggests in {}: {}", g.page, g.text),
-                LogData::FollowUp(f) => f.text.clone(),
-                LogData::FollowUpChanged(c) => tr!(l, "改了：{}", "Changed: {}", c.text),
-                LogData::FollowUpClosed(c) => tr!(l, "关掉：{}", "Closed: {}", c.text),
-                _ => log_line(e, l),
+                ActivityData::Wiki(w) => format!("「{}」{}", super::wiki::store::title(&w.page), w.line),
+                ActivityData::Suggested(g) => tr!(l, "建议改「{}」：{}", "Suggests in {}: {}", g.page, g.text),
+                ActivityData::FollowUp(f) => f.text.clone(),
+                ActivityData::FollowUpChanged(c) => tr!(l, "改了：{}", "Changed: {}", c.text),
+                ActivityData::FollowUpClosed(c) => tr!(l, "关掉：{}", "Closed: {}", c.text),
+                _ => activity_line(e, l),
             };
             Some(json!({
                 "id": e.id,
@@ -244,17 +250,17 @@ impl App {
             sources.iter().map(|s| (s.id.as_str(), s.label(l))).collect();
         let follow_ups = self.follow_up_rows(&c, l)?;
         let (midnight, _) = c.today();
-        let entries = self.db.log(LOG_MAX)?;
+        let entries = self.db.activity(ACTIVITY_MAX)?;
 
         // The conversation: the person's messages and the replies, each reply with what its run
         // kept; a brief as a line that opens it on its own page.
         let since = now - MESSAGES_DAYS * DAY_MS;
-        let week = self.db.log_between(since, i64::MAX)?;
+        let week = self.db.activity_between(since, i64::MAX)?;
         let look = self.undo_look();
         // What became of the person's WeChat messages: under the answer, or under the message
         // when it got none.
         let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
-        for (said, reply, d) in self.db.weixin_outcomes(since)? {
+        for (said, reply, d) in self.db.wechat_outcomes(since)? {
             match reply {
                 Some(r) => sent.insert(r, delivery(d, l)),
                 None => unanswered.insert(said, unanswered_because(d, l)),
@@ -267,7 +273,7 @@ impl App {
         let mut messages: Vec<Value> = rows
             .iter()
             .map(|m| {
-                let by: Vec<&LogEntry> = week.iter().filter(|e| e.by.as_deref() == Some(m.id.as_str())).collect();
+                let by: Vec<&Activity> = week.iter().filter(|e| e.by.as_deref() == Some(m.id.as_str())).collect();
                 Ok(json!({
                     "id": m.id,
                     "kind": m.kind,
@@ -285,7 +291,7 @@ impl App {
                     "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), l),
                     "via": m.via,
                     // The person's messages from WeChat are marked so.
-                    "viaLabel": (m.kind == MessageKind::User && m.via == Via::Weixin).then(|| tr!(l, "微信", "WeChat")),
+                    "viaLabel": (m.kind == MessageKind::User && m.via == Via::Wechat).then(|| tr!(l, "微信", "WeChat")),
                     // How an answer to WeChat went back; none while it is being answered or sent.
                     "delivery": sent.get(&m.id).or(unanswered.get(&m.id)).cloned().flatten(),
                     // The pictures the person sent with it, for the app to fetch and show.
@@ -296,7 +302,7 @@ impl App {
                     })).collect::<Vec<_>>(),
                     // A team's note's parts, or the brief a brief's line opens; null for the others.
                     "parts": match m.kind {
-                        MessageKind::Team => self.team_note_parts(m, l)?,
+                        MessageKind::Team => self.team_message_parts(m, l)?,
                         MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
                         _ => Value::Null,
                     },
@@ -315,10 +321,10 @@ impl App {
                 "text": sum.text,
                 "at": c.time(sum.at),
                 "day": c.day(sum.upto_at, l),
-                "line": tr!(l, "之前的对话已整理成摘要", "The conversation before was folded into a summary"),
+                "line": tr!(l, "之前的对话已写成摘要", "The conversation before was folded into a summary"),
                 "detail": tr!(
                     l,
-                    "{} 整理。对话长了，管家把较早的部分整理成这份摘要，之后回答时看它和下面的对话；清空对话时一起清掉。",
+                    "{} 写成。对话长了，管家把较早的部分写成这份摘要，之后回答时看它和下面的对话；清空对话时一起清掉。",
                     "Folded at {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
                     c.date_time(sum.at, l)
                 ),
@@ -403,13 +409,13 @@ impl App {
             Some(at) => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
         };
         // Briefs in WeChat are turned on only while connected; off, always.
-        let brief_weixin_enabled = s.brief_weixin || self.db.weixin_link()?.is_some();
+        let brief_wechat_enabled = s.brief_wechat || self.db.wechat_link()?.is_some();
         let (wiki, pages) = self.wiki_view(&c, l)?;
         let did_today = entries.iter().filter(|e| e.at >= midnight && kind_label(e.kind(), l).is_some()).count();
         let reading = sources.iter().filter(|s| s.enabled).count();
         Ok(json!({
             "name": s.name(),
-            "context": context_lines(reading, pages, did_today, l),
+            "backstage": backstage_lines(reading, pages, did_today, l),
             "look": look_button(self.steward.collecting_now.load(std::sync::atomic::Ordering::SeqCst), doing.back, l),
             "setup": {
                 "name": s.name,
@@ -443,11 +449,11 @@ impl App {
                 },
                 // Where else each brief goes, one row per channel, with the field that saves it.
                 "briefTo": [{
-                    "field": "briefWeixin",
+                    "field": "briefWechat",
                     "label": tr!(l, "微信", "WeChat"),
-                    "on": s.brief_weixin,
-                    "enabled": brief_weixin_enabled,
-                    "note": if brief_weixin_enabled {
+                    "on": s.brief_wechat,
+                    "enabled": brief_wechat_enabled,
+                    "note": if brief_wechat_enabled {
                         tr!(
                             l,
                             "简报全文会经过微信的服务器。微信只在你最后一条消息后的 24 小时内能发，超过时等你下次在微信里说话再发。",
@@ -474,7 +480,7 @@ impl App {
             "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),
             "today": {
                 // The plans to tidy a folder waiting for the person.
-                "plans": plans,
+                "tidyPlans": plans,
                 "followUps": follow_ups,
                 // The teams a follow-up can go to.
                 "sendTo": self.follow_up_targets()?,
@@ -486,21 +492,21 @@ impl App {
             "sources": source_rows,
             "sessions": super::sources::sessions_words(l),
             "wiki": wiki,
-            "log": self.log_page(&entries, &briefs, &c, l)?,
+            "activity": self.activity_page(&entries, &briefs, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
-            "weixin": self.weixin_view(&c, l)?,
+            "wechat": self.wechat_view(&c, l)?,
         }))
     }
 
     /// 操作记录: what it did, by day, newest first, with the briefs it wrote; each row with what
     /// can be done about it (undo it, see the brief while it is kept).
-    fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {
+    fn activity_page(&self, entries: &[Activity], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {
         let look = self.undo_look();
         let rows: Vec<(i64, Value)> = entries
             .iter()
             .filter_map(|e| {
                 let kind = kind_label(e.kind(), l)?;
-                if let LogData::Brief(brief) = &e.data {
+                if let ActivityData::Brief(brief) = &e.data {
                     let id = brief.brief.as_str();
                     let wrote = tr!(l, "写了{}", "Wrote {}", super::briefs::title(e.at, c, l).to_lowercase());
                     let kept = briefs.iter().any(|b| b.id == id);
@@ -511,7 +517,7 @@ impl App {
                                 "action": kept.then_some("brief"), "target": kept.then_some(id), "undone": false }),
                     ));
                 }
-                let line = log_line(e, l);
+                let line = activity_line(e, l);
                 let (action, target) = match self.undo_blocked(e, &look) {
                     None => (Some("undo"), Some(e.id.clone())),
                     Some(_) => (None, None),
@@ -537,9 +543,9 @@ impl App {
 
 /// How an answer went back to WeChat, as it is written under the answer: that it did, or why
 /// not; none while it is on its way.
-fn delivery(d: WeixinDelivery, l: Lang) -> Option<Value> {
+fn delivery(d: WechatDelivery, l: Lang) -> Option<Value> {
     match (d, why_unsent(d, l)) {
-        (WeixinDelivery::Pending | WeixinDelivery::Sending, _) => None,
+        (WechatDelivery::Pending | WechatDelivery::Sending, _) => None,
         (_, None) => Some(json!({ "ok": true, "text": tr!(l, "已发回微信", "Sent to WeChat") })),
         (_, Some(why)) => {
             Some(json!({ "ok": false, "text": tr!(l, "没发回微信：{why}", "Not sent to WeChat: {why}") }))
@@ -548,9 +554,9 @@ fn delivery(d: WeixinDelivery, l: Lang) -> Option<Value> {
 }
 
 /// How a brief went to WeChat, as its page says it: sent, waiting, or why not.
-pub(super) fn brief_delivery(d: WeixinDelivery, l: Lang) -> Value {
+pub(super) fn brief_delivery(d: WechatDelivery, l: Lang) -> Value {
     match (d, why_unsent(d, l)) {
-        (WeixinDelivery::Pending | WeixinDelivery::Sending, _) => json!({ "ok": false, "text": tr!(
+        (WechatDelivery::Pending | WechatDelivery::Sending, _) => json!({ "ok": false, "text": tr!(
             l,
             "还没发到微信：微信只在你说话后的 24 小时内能发，你下次在微信里说话时先发它",
             "Not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
@@ -561,25 +567,25 @@ pub(super) fn brief_delivery(d: WeixinDelivery, l: Lang) -> Value {
 }
 
 /// Why something did not go to WeChat; none when it went, or is still on its way.
-fn why_unsent(d: WeixinDelivery, l: Lang) -> Option<String> {
+fn why_unsent(d: WechatDelivery, l: Lang) -> Option<String> {
     Some(match d {
-        WeixinDelivery::Pending | WeixinDelivery::Sending | WeixinDelivery::Sent => return None,
-        WeixinDelivery::Partial => tr!(l, "只发出了前面一部分", "only its first part went"),
-        WeixinDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
-        WeixinDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
-        WeixinDelivery::Network => tr!(l, "连不上微信", "WeChat could not be reached"),
-        WeixinDelivery::Refused => tr!(l, "微信没有收下", "WeChat did not take it"),
-        WeixinDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
-        WeixinDelivery::Interrupted => tr!(l, "Janus 中途停了", "Janus stopped meanwhile"),
-        WeixinDelivery::Failed => tr!(l, "管家出错了", "the steward failed"),
+        WechatDelivery::Pending | WechatDelivery::Sending | WechatDelivery::Sent => return None,
+        WechatDelivery::Partial => tr!(l, "只发出了前面一部分", "only its first part went"),
+        WechatDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
+        WechatDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
+        WechatDelivery::Network => tr!(l, "连不上微信", "WeChat could not be reached"),
+        WechatDelivery::Refused => tr!(l, "微信没有收下", "WeChat did not take it"),
+        WechatDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
+        WechatDelivery::Interrupted => tr!(l, "Janus 中途停了", "Janus stopped meanwhile"),
+        WechatDelivery::Failed => tr!(l, "管家出错了", "the steward failed"),
     })
 }
 
 /// Why a message from WeChat got no answer; none while it waits for one.
-fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
+fn unanswered_because(d: WechatDelivery, l: Lang) -> Option<Value> {
     let why = match d {
-        WeixinDelivery::Partial => return None,
-        WeixinDelivery::Interrupted => {
+        WechatDelivery::Partial => return None,
+        WechatDelivery::Interrupted => {
             tr!(l, "Janus 中途停了，这条不再回答", "Janus stopped meanwhile; it is not answered")
         }
         // The rest failed as a reply would have.
@@ -588,18 +594,18 @@ fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
     Some(json!({ "ok": false, "text": tr!(l, "没回答：{why}", "Not answered: {why}") }))
 }
 
-/// 「现在看一遍」 on the sources page: greyed with what holds it while a collection the person
+/// 「现在收一遍」 on the sources page: greyed with what holds it while a collection the person
 /// asked for, or the background's work, is under way; a look asked for then would only wait.
 fn look_button(collecting: bool, back: Option<Job>, l: Lang) -> Value {
     let label = match back {
         _ if collecting => Some(tr!(l, "正在收…", "Collecting…")),
         Some(Job::Collect) => Some(tr!(l, "正在收…", "Collecting…")),
-        Some(Job::Organize | Job::Review | Job::Merge) => Some(tr!(l, "整理中", "Organizing")),
+        Some(Job::Organize | Job::Revisit | Job::Merge) => Some(tr!(l, "归纳中", "Organizing")),
         Some(Job::Reply | Job::Brief) | None => None,
     };
     json!({
         "busy": label.is_some(),
-        "label": label.unwrap_or_else(|| tr!(l, "现在看一遍", "Look Now")),
+        "label": label.unwrap_or_else(|| tr!(l, "现在收一遍", "Collect Now")),
     })
 }
 
@@ -612,8 +618,8 @@ impl App {
         let what = match job {
             Job::Reply => tr!(l, "回你的消息", "Answering your message"),
             Job::Brief => tr!(l, "写简报", "Writing the brief"),
-            Job::Organize => tr!(l, "整理新内容", "Looking over what came in"),
-            Job::Review => tr!(l, "回看 Wiki", "Reviewing the wiki"),
+            Job::Organize => tr!(l, "归纳新内容", "Organizing what came in"),
+            Job::Revisit => tr!(l, "回看 Wiki", "Revisiting the wiki"),
             Job::Collect => tr!(l, "收集连接的账号", "Collecting the connected accounts"),
             Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
         };
@@ -662,7 +668,7 @@ pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::WeixinDelivery as D;
+    use crate::db::WechatDelivery as D;
 
     /// Something not sent and a message not answered give the same reasons, except a message
     /// part of whose answer went (answered), and one Janus stopped on (never answered now).
@@ -696,27 +702,31 @@ mod tests {
         assert_eq!((v["ok"].as_bool(), v["text"].as_str()), (Some(false), Some("没回答：管家出错了")));
     }
 
-    /// Each log row says what the steward did, with the names and counts it did it with.
+    /// Each activity row says what the steward did, with the names and counts it did it with.
     #[test]
     fn each_log_row_says_what_was_done() {
         use crate::db::*;
-        let row =
-            |data: LogData| log_line(&LogEntry { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En);
+        let row = |data: ActivityData| {
+            activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
+        };
         let s = |x: &str| x.to_string();
         let wiki = |author| {
-            LogData::Wiki(WikiLog { page: s("people/ada.md"), commit: s("c"), author, line: s("added her role") })
+            ActivityData::Wiki(WikiLog { page: s("people/ada.md"), commit: s("c"), author, line: s("added her role") })
         };
         assert!(row(wiki(Author::Steward)).starts_with("Changed "), "{}", row(wiki(Author::Steward)));
         assert!(row(wiki(Author::Person)).starts_with("You changed "));
         assert!(row(wiki(Author::Sync)).ends_with(": added her role"));
         let rows = [
             (
-                LogData::Suggested(SuggestedLog { suggestion: s("g"), page: s("Ada"), text: s("fix the date") }),
+                ActivityData::Suggested(SuggestedLog { suggestion: s("g"), page: s("Ada"), text: s("fix the date") }),
                 "Suggested changing what you wrote in Ada: fix the date",
             ),
-            (LogData::FollowUp(FollowUpLog { follow_up: s("f"), text: s("call Bob") }), "Noted a follow-up: call Bob"),
             (
-                LogData::FollowUpChanged(FollowUpChangedLog {
+                ActivityData::FollowUp(FollowUpLog { follow_up: s("f"), text: s("call Bob") }),
+                "Noted a follow-up: call Bob",
+            ),
+            (
+                ActivityData::FollowUpChanged(FollowUpChangedLog {
                     follow_up: s("f"),
                     text: s("call Bob"),
                     due: None,
@@ -726,24 +736,28 @@ mod tests {
                 "Changed the follow-up \"call Bob\": moved",
             ),
             (
-                LogData::FollowUpClosed(FollowUpClosedLog { follow_up: s("f"), text: s("call Bob"), why: s("done") }),
+                ActivityData::FollowUpClosed(FollowUpClosedLog {
+                    follow_up: s("f"),
+                    text: s("call Bob"),
+                    why: s("done"),
+                }),
                 "Closed the follow-up \"call Bob\": done",
             ),
-            (LogData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Looked over 4 new items"),
-            (LogData::Reviewed(ReviewedLog { changed: 0 }), "Reviewed the wiki: nothing needed changing"),
-            (LogData::Reviewed(ReviewedLog { changed: 2 }), "Reviewed the wiki: 2 changes"),
+            (ActivityData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Organized 4 new items"),
+            (ActivityData::Revisited(RevisitedLog { changed: 0 }), "Revisited the wiki: nothing needed changing"),
+            (ActivityData::Revisited(RevisitedLog { changed: 2 }), "Revisited the wiki: 2 changes"),
             (
-                LogData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 0 }),
+                ActivityData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 0 }),
                 "Collected Mail: kept 3",
             ),
             (
-                LogData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 1 }),
+                ActivityData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 1 }),
                 "Collected Mail: kept 3, left 1",
             ),
-            (LogData::Brief(BriefLog { brief: s("b"), collected: vec![] }), ""),
+            (ActivityData::Brief(BriefLog { brief: s("b"), collected: vec![] }), ""),
             (
-                LogData::Delegated(DelegatedLog {
-                    from: DelegatedFrom::FollowUp(s("f")),
+                ActivityData::Dispatched(DispatchedLog {
+                    from: DispatchedFrom::FollowUp(s("f")),
                     run: s("r"),
                     team: s("Site"),
                     goal: s("ship"),
@@ -751,20 +765,20 @@ mod tests {
                 "Passed to the Site team: ship",
             ),
             (
-                LogData::Drafted(DraftedLog { delegation: s("d"), team: s("Site"), goal: s("ship"), code: 3 }),
+                ActivityData::Drafted(DraftedLog { dispatch: s("d"), team: s("Site"), goal: s("ship"), code: 3 }),
                 "Drafted a goal for the Site team (draft 3): ship, for your go",
             ),
             (
-                LogData::Relayed(RelayedLog { run: s("r"), team: s("Site"), text: s("hurry") }),
+                ActivityData::Relayed(RelayedLog { run: s("r"), team: s("Site"), text: s("hurry") }),
                 "Passed on to the Site team: hurry",
             ),
             (
-                LogData::Answered(AnsweredLog { run: s("r"), team: s("Site"), n: 2, answer: s("yes") }),
+                ActivityData::Answered(AnsweredLog { run: s("r"), team: s("Site"), n: 2, answer: s("yes") }),
                 "Replied to the Site team's #2 for you: yes",
             ),
-            (LogData::Stopped(StoppedLog { run: s("r"), team: s("Site") }), "Stopped the Site team's run"),
+            (ActivityData::Stopped(StoppedLog { run: s("r"), team: s("Site") }), "Stopped the Site team's run"),
             (
-                LogData::TidyLooked(TidyLookedLog {
+                ActivityData::TidyLooked(TidyLookedLog {
                     source: s("s"),
                     name: s("Downloads"),
                     plan: Some(s("p")),
@@ -773,11 +787,11 @@ mod tests {
                 "Looked at Downloads: proposed a plan of 5 changes, for your go",
             ),
             (
-                LogData::TidyLooked(TidyLookedLog { source: s("s"), name: s("Downloads"), plan: None, count: 0 }),
+                ActivityData::TidyLooked(TidyLookedLog { source: s("s"), name: s("Downloads"), plan: None, count: 0 }),
                 "Looked at Downloads: nothing to tidy",
             ),
             (
-                LogData::Tidied(TidiedLog {
+                ActivityData::Tidied(TidiedLog {
                     plan: s("p"),
                     source: s("s"),
                     path: s("/d"),
@@ -788,7 +802,7 @@ mod tests {
                 "Tidied \"Downloads\" as you said: 0 changes",
             ),
             (
-                LogData::Tidied(TidiedLog {
+                ActivityData::Tidied(TidiedLog {
                     plan: s("p"),
                     source: s("s"),
                     path: s("/d"),

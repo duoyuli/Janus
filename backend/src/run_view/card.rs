@@ -9,7 +9,7 @@ use crate::db::RunRow;
 use crate::lang::Lang;
 use crate::lang::tr;
 use crate::status::RunKind;
-use crate::status::{MemberPhase, Pill, RunStatus, Tone};
+use crate::status::{MemberStatus, Pill, RunStatus, Tone};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -45,8 +45,8 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
         Some(ReviewStage::Accepted) => return pill(l.pick("已验收", "Accepted"), Tone::Green),
         _ => {}
     }
-    if st.run.status == Some(RunStatus::Planning) {
-        return pill(l.pick("负责人正在上岗", "Lead getting started"), Tone::Blue);
+    if st.run.status == Some(RunStatus::Starting) {
+        return pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue);
     }
     if !st.inbox.is_empty() {
         return pending(st.inbox.len(), l);
@@ -67,13 +67,13 @@ pub struct MemberLine {
     /// Its name in the members snapshot.
     pub name: String,
     /// What its tile shows without a picture: its initials, or the first letters of its name.
-    pub display_init: String,
+    pub display_initials: String,
     /// How it runs: its Agent, model, effort and permission mode.
     pub setup: String,
     pub lead: bool,
     /// What it is doing: a collaborator with no subtask in progress is idle, whatever its last
     /// status said; nobody works in a finished run.
-    pub phase: MemberPhase,
+    pub phase: MemberStatus,
     /// `phase` in the reader's words and colour.
     pub pill: Pill,
     /// What it is on, or what it waits for next.
@@ -101,8 +101,8 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             let mine: Vec<_> = st.subtasks.iter().filter(|t| &t.member == id).collect();
             let cur = mine.iter().find(|t| t.status.is_busy());
             let next = mine.iter().find(|t| t.status.is_waiting_to_start());
-            let said = if finished { MemberPhase::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
-            let phase = if !lead && cur.is_none() && said != MemberPhase::Error { MemberPhase::Idle } else { said };
+            let said = if finished { MemberStatus::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
+            let phase = if !lead && cur.is_none() && said != MemberStatus::Error { MemberStatus::Idle } else { said };
             let note = a.map(|a| a.note_in(l)).unwrap_or_default();
             let line = if *lead {
                 if !st.inbox.is_empty() {
@@ -120,8 +120,8 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             } else if let Some(c) = cur {
                 let mut line = format!("{} {}", c.id, c.title);
                 match c.status {
-                    SubtaskShown::WaitingInput => line += l.pick(" · 等你回答", " · Waiting for your answer"),
-                    SubtaskShown::WaitingApproval => line += l.pick(" · 等你审批", " · Waiting for approval"),
+                    SubtaskShown::WaitingForInput => line += l.pick(" · 等你回答", " · Waiting for your answer"),
+                    SubtaskShown::WaitingForApproval => line += l.pick(" · 等你审批", " · Waiting for your approval"),
                     _ if !note.is_empty() => line += &format!(" · {note}"),
                     _ => {}
                 }
@@ -152,7 +152,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             } else {
                 l.pick("待命", "Standing by").into()
             };
-            let beat = a.map(|a| a.beat).filter(|b| phase != MemberPhase::Idle && *b > 0);
+            let beat = a.map(|a| a.beat).filter(|b| phase != MemberStatus::Idle && *b > 0);
             let stats = (!lead).then(|| {
                 let ended: Vec<_> = mine
                     .iter()
@@ -180,7 +180,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             MemberLine {
                 id: id.clone(),
                 name: w.name(id),
-                display_init: w.init(id),
+                display_initials: w.initials(id),
                 setup: w.setup(id),
                 lead: *lead,
                 phase,
@@ -198,7 +198,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
 /// there is one by who it is with.
 pub fn row_title(row: &RunRow, lang: Lang) -> String {
     if row.kind == RunKind::Chat && row.goal.trim().is_empty() {
-        let name = super::text(&row.config["members"][0]["name"]);
+        let name = super::text(&row.snapshot["members"][0]["name"]);
         return tr!(lang, "和 {name} 的新对话", "New chat with {name}");
     }
     goal_title(&row.goal)
@@ -221,7 +221,7 @@ pub fn row_label(row: &RunRow, lang: Lang) -> Pill {
             Some(n) => Pill { text: tr!(l, "排队中 · 第 {n} 位", "Queued · #{n}"), tone: Tone::Gray },
             None => pill(l.pick("排队中", "Queued"), Tone::Gray),
         },
-        RunStatus::Planning => pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue),
+        RunStatus::Starting => pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue),
         RunStatus::Running => pill(l.pick("干活中", "Working"), Tone::Blue),
         RunStatus::Delivered => pill(l.pick("已交付", "Delivered"), Tone::Green),
         RunStatus::Accepted => pill(l.pick("已验收", "Accepted"), Tone::Green),

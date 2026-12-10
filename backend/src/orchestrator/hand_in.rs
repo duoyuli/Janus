@@ -267,7 +267,7 @@ impl App {
                 continue;
             }
             let label = tr!(lang, "建议子任务 {title}", "Proposed subtask {title}");
-            let owns = crate::teamwork::read_owns(&item["owns"], &label, &mut errors, lang);
+            let owns = crate::subtasks::read_owns(&item["owns"], &label, &mut errors, lang);
             let accept: Vec<String> = item["accept"]
                 .as_array()
                 .map(|a| {

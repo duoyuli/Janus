@@ -12,7 +12,7 @@ test("each page has its path", () => {
   assert.deepEqual(match(""), { page: "inbox" });
   assert.deepEqual(match("/runs"), { page: "runs" });
   assert.deepEqual(match("/runs/"), { page: "runs" });
-  assert.deepEqual(match("/new"), { page: "new" });
+  assert.deepEqual(match("/runs/new"), { page: "newRun" });
   assert.deepEqual(match("/runs/r1"), { page: "run", id: "r1" });
   assert.deepEqual(match("/pair/ABC-123"), { page: "pair", code: "ABC-123" });
 });
@@ -22,7 +22,7 @@ test("a run's id and a pairing code are read decoded", () => {
 });
 
 test("any other path is missing", () => {
-  for (const path of ["/tasks", "/pair", "/new/x", "/runs/r1/more", "/settings"]) {
+  for (const path of ["/tasks", "/pair", "/new", "/runs/new/x", "/runs/r1/more", "/settings"]) {
     assert.deepEqual(match(path), { page: "missing" }, path);
   }
 });

@@ -29,7 +29,7 @@ def worktrees(ctx, c):
     # Brought along at the person's choice: the run's copy has it, theirs stays as it was.
     carried = t.run("带上改动的任务", carry=True)
     created = carried.wait_event("run.created")["data"]
-    c(read_file(f"{carried.cwd()}/draft.md") == "half done\n" and created["worktree"]["carried"] == ["draft.md"]
+    c(read_file(f"{carried.workdir()}/draft.md") == "half done\n" and created["worktree"]["carried"] == ["draft.md"]
       and read_file(f"{t.repo}/draft.md") == "half done\n",
       "选了带上改动：任务的副本里有 draft.md，run.created 记下带上的文件，用户目录里的原样不动")
     carried.act("cancel")
@@ -42,7 +42,7 @@ def worktrees(ctx, c):
     second.orchestrate(subtask("T2", t.member("m2")))
     first.wait_event("subtask.succeeded", subtask="T1")
     second.wait_event("subtask.succeeded", subtask="T2")
-    a, b = first.cwd(), second.cwd()
+    a, b = first.workdir(), second.workdir()
     c(a != b and a != t.repo and b != t.repo, "两个任务各有一个 worktree，都不是团队目录")
     c(read_file(f"{a}/a.txt") == "T1\n" and read_file(f"{b}/a.txt") == "T2\n",
       "两个任务同时改同一个文件 a.txt，各改各的")
@@ -55,7 +55,7 @@ def worktrees(ctx, c):
       f"子任务的每次执行记下 Git 信息：分支、开始时的提交和 worktree 路径（{git}）")
     ctx.ui(c, first.id, lambda r, s: any(x["id"] == "T1" and branch in (x.get("git") or "") and start[:8] in (x.get("git") or "")
                                          and os.path.basename(a) not in (x.get("git") or "") for x in r["subtasks"]),
-           "子任务页显示 Git 仓库、分支和提交，不显示 Janus 放副本的路径", pages=("subtask:T1", "board"), on=("page subtask:T1",))
+           "子任务页显示 Git 仓库、分支和提交，不显示 Janus 放副本的路径", pages=("subtask:T1", "workbench"), on=("page subtask:T1",))
 
     # Both leads read the same go file, so both runs deliver now and race to the branch: the one
     # that delivers first merges, the other's change to the same a.txt conflicts with it.
@@ -76,7 +76,7 @@ def worktrees(ctx, c):
       "团队目录里有了结果，用户没提交的 draft.md 原样保留，还在原来的分支上")
     c(not _git(t.repo, "branch", "--list", "janus/*").strip(), "不新建 janus/ 分支")
     ctx.ui(c, won.id, lambda r, s: r["status"] == "delivered" and r.get("branch") == branch and r.get("merged"),
-           "应用显示结果已合并到哪个分支", pages=("board",))
+           "应用显示结果已合并到哪个分支", pages=("workbench",))
 
     # The other run changed the same file: its result conflicts with what the first brought back.
     told = lambda: [e for e in lost.has("user.message", actor="janus") if "a.txt" in e["data"].get("text", "")]
@@ -91,11 +91,11 @@ def worktrees(ctx, c):
       "负责人这一轮没解决时再次交付说明仍是这样，同一个冲突不再自动交给负责人")
     lost.wait_status("delivered")
     lost.act("accept")
-    c(not lost.has("risk.accepted") and lost.status() == "delivered" and len(told()) == 2,
+    c(not lost.has("run.accepted") and lost.status() == "delivered" and len(told()) == 2,
       "用户点验收时仍然冲突：再交给负责人一次，不算验收")
 
     won.act("accept")
-    accepted = won.wait_event("risk.accepted")
+    accepted = won.wait_event("run.accepted")
     c("结果已在" in accepted["text"] and accepted["data"].get("commit") is None
       and _git(t.repo, "rev-parse", "HEAD").strip() == head,
       "验收时结果已经在分支里，不再提交")
@@ -122,7 +122,7 @@ def worktrees(ctx, c):
     c(served["from"].startswith(f"从分支 {branch} 的 {start[:8]} 切出") and served["to"].startswith(f"结果已合并到 {branch}")
       and [t["chosen"] for t in served["targets"]] == [True, False],
       f"服务端写好来源和去向：{served['from']} · {served['to']}")
-    ctx.ui(c, won.id, lambda r, s: r.get("git") == served, "右栏上方的来源和去向、合并目标的选项与服务端一致", pages=("board",))
+    ctx.ui(c, won.id, lambda r, s: r.get("git") == served, "右栏上方的来源和去向、合并目标的选项与服务端一致", pages=("workbench",))
     own = f"janus/{won.id}"
     won.act("mergeTarget", branch=own)
     before = _git(t.repo, "rev-parse", "HEAD").strip()
@@ -142,7 +142,7 @@ def worktrees(ctx, c):
     run = plain.run("非 Git 目录上的任务")
     run.orchestrate(subtask("P1", plain.member("m1")))
     run.wait_event("attempt.started", subtask="P1")
-    c(os.path.realpath(run.cwd()) == os.path.realpath(plain.repo), "非 Git 目录上的任务直接在目录里运行")
+    c(os.path.realpath(run.workdir()) == os.path.realpath(plain.repo), "非 Git 目录上的任务直接在目录里运行")
     warnings = ctx.api("GET", f"/api/runs/preflight?team={plain.ws['id']}")["warnings"]
     c(len(warnings) == 1 and "正在运行的任务" in warnings[0], "非 Git 目录上有任务在跑时，创建前提醒")
     run.act("cancel")

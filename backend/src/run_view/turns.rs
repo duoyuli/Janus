@@ -67,9 +67,9 @@ pub(super) fn role(e: &Event) -> Role {
             }
         }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => Role::Tool,
-        EventKind::AgentMessage => Role::Message,
+        EventKind::MemberMessage => Role::Message,
         // The session's own status lines (`member.status` once a turn is idle) say where it stands: they stay.
-        EventKind::AgentThought
+        EventKind::MemberThought
         | EventKind::SkillUsed
         | EventKind::SessionControl
         | EventKind::BoardPosted
@@ -91,7 +91,7 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
         // A Loop has no goal to open its session with; each wake is marked where it starts.
         EventKind::RunCreated => d["kind"] != "loop",
         // Shown beside the conversation (plan, controls, commands, usage), not in it.
-        EventKind::AgentPlan | EventKind::SessionControls | EventKind::SessionCommands | EventKind::SessionUsage => {
+        EventKind::MemberPlan | EventKind::SessionControls | EventKind::SessionCommands | EventKind::SessionUsage => {
             false
         }
         // Stepping on another subtask's files says more than "both edited it": show only that.
@@ -167,15 +167,15 @@ pub(super) struct Stats {
 }
 
 impl Stats {
-    /// Over the tool calls among `items`; a file named by its path in `cwd` and by its full path
+    /// Over the tool calls among `items`; a file named by its path in `workdir` and by its full path
     /// is one file.
-    pub(super) fn of(items: &[&Event], cwd: &str) -> Stats {
+    pub(super) fn of(items: &[&Event], workdir: &str) -> Stats {
         let mut s = Stats::default();
         let mut calls = HashSet::new();
         let mut paths = HashSet::new();
         let rel = |p: &str| -> String {
-            match p.strip_prefix(cwd).and_then(|r| r.strip_prefix('/')) {
-                Some(r) if !cwd.is_empty() => r.to_string(),
+            match p.strip_prefix(workdir).and_then(|r| r.strip_prefix('/')) {
+                Some(r) if !workdir.is_empty() => r.to_string(),
                 _ => p.to_string(),
             }
         };
@@ -323,7 +323,7 @@ pub enum Row {
         gap: Gap,
     },
     /// The agent's text, `reply` when it is what ended the turn. In the summary, an earlier turn's
-    /// long reply shows its opening (`brief`) until the person opens it (`open` how it starts).
+    /// long reply shows its opening (`summary`) until the person opens it (`open` how it starts).
     #[serde(rename_all = "camelCase")]
     Text {
         id: i64,
@@ -332,7 +332,7 @@ pub enum Row {
         turn: i64,
         fold: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
-        brief: Option<String>,
+        summary: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         open: Option<bool>,
         gap: Gap,
@@ -341,14 +341,14 @@ pub enum Row {
     #[serde(rename_all = "camelCase")]
     Edits { id: i64, turn: i64, files: Vec<EditedFile>, gap: Gap },
     /// A team update in the lead's conversation (`feed::merge`): it stands apart like a
-    /// turn and never folds with one. In the summary, a result shows its opening (`brief`) and its
-    /// numbers until the person opens it (`feed::brief_results`).
+    /// turn and never folds with one. In the summary, a result shows its opening (`summary`) and its
+    /// numbers until the person opens it (`feed::summarize_results`).
     #[serde(rename_all = "camelCase")]
     Post {
         id: i64,
         post: Box<super::feed::Post>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        brief: Option<String>,
+        summary: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         open: Option<bool>,
         gap: Gap,
@@ -454,13 +454,13 @@ impl<'a> Turn<'a> {
     /// The agent's text that ended the turn: the messages after its last piece of work. Pinned
     /// items in between (a result handed in, a request) do not end the reply.
     fn reply_start(&self) -> Option<usize> {
-        let last = self.items.iter().rposition(|e| e.kind() == EventKind::AgentMessage)?;
+        let last = self.items.iter().rposition(|e| e.kind() == EventKind::MemberMessage)?;
         let mut i = last;
         while i > 0 && matches!(role(self.items[i - 1]), Role::Message | Role::Pinned) {
             i -= 1;
         }
         // The first message of the reply: pinned items before it are not part of it.
-        while i < last && self.items[i].kind() != EventKind::AgentMessage {
+        while i < last && self.items[i].kind() != EventKind::MemberMessage {
             i += 1;
         }
         Some(i)
@@ -521,7 +521,7 @@ pub(super) struct Options<'a> {
     /// A past position: its newest turn may have been running then.
     pub replaying: bool,
     /// The session's working directory.
-    pub cwd: &'a str,
+    pub workdir: &'a str,
     pub lang: Lang,
     /// Each changed file's lines by event and change, `(seq, index) → (added, removed)`.
     pub counts: &'a dyn Fn(i64, usize) -> (usize, usize),
@@ -563,30 +563,30 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
     }
     flush_waits(&mut rows, &mut waits, o);
     if !o.detail {
-        brief_replies(&mut rows, evs);
+        summarize_replies(&mut rows, evs);
     }
     gaps(&mut rows, evs);
     rows
 }
 
 /// How many characters of a long reply or result the summary shows before it is opened.
-pub const BRIEF: usize = 200;
+pub const SUMMARY_CHARS: usize = 200;
 
 /// In the summary, each earlier turn's long reply shows its opening, worked out here once
 /// (`text::excerpt`); the newest reply shows whole. A finished run's conversation is mostly the
 /// lead's long reports, and drawing every one whole made its page slow to open.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
-fn brief_replies(rows: &mut [Row], evs: &[&Event]) {
+fn summarize_replies(rows: &mut [Row], evs: &[&Event]) {
     let newest = rows.iter().rposition(|r| matches!(r, Row::Text { reply: true, .. }));
     let by_seq: std::collections::HashMap<i64, &Event> = evs.iter().map(|e| (e.seq, *e)).collect();
     for (k, r) in rows.iter_mut().enumerate() {
-        let Row::Text { events, reply: true, brief, open, .. } = r else { continue };
+        let Row::Text { events, reply: true, summary, open, .. } = r else { continue };
         if Some(k) == newest {
             continue;
         }
         let words: String = events.iter().filter_map(|s| by_seq.get(s)).map(|e| text(&data(e)["text"])).collect();
-        if let Some(b) = crate::text::excerpt(&words, BRIEF) {
-            *brief = Some(b);
+        if let Some(b) = crate::text::excerpt(&words, SUMMARY_CHARS) {
+            *summary = Some(b);
             *open = Some(false);
         }
     }
@@ -608,7 +608,7 @@ fn waits_only(t: &Turn<'_>) -> bool {
             }
             Role::Injected => true,
             Role::Opener => e.kind() == EventKind::SessionPrompt,
-            Role::Work => e.kind() == EventKind::AgentThought,
+            Role::Work => e.kind() == EventKind::MemberThought,
             // Its status, and what Janus pushed into the wait (the team's posts say it).
             Role::Pinned => {
                 e.kind() == EventKind::MemberStatus
@@ -637,7 +637,7 @@ fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) 
     let turns: Vec<Turn<'_>> = std::mem::take(waits);
     let (id, start, end, member) = (turns[0].id, turns[0].start, turns[turns.len() - 1].end, turns[0].member());
     let all: Vec<&Event> = turns.iter().flat_map(|t| t.items.iter().copied()).collect();
-    let stats = Stats::of(&all, o.cwd).text(o.lang);
+    let stats = Stats::of(&all, o.workdir).text(o.lang);
     let n = turns.len();
     let head = tr!(o.lang, "等组员进展 · {n} 轮", "Waited for the team · {n} rounds");
     rows.push(Row::Head {
@@ -682,7 +682,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
     // A turn cut off or with nothing but calls has no reply to show instead: it stays open.
     let open = o.detail || running || reply.is_none();
     if has_work || reply.is_some() {
-        let stats = Stats::of(&t.items, o.cwd).text(o.lang);
+        let stats = Stats::of(&t.items, o.workdir).text(o.lang);
         let summary = if running {
             String::new()
         } else {
@@ -714,7 +714,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
                     reply: true,
                     turn: t.id,
                     fold: false,
-                    brief: None,
+                    summary: None,
                     open: None,
                     gap: Gap::None,
                 });
@@ -722,7 +722,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
             }
         };
         for &e in &t.items[reply..] {
-            let message = e.kind() == EventKind::AgentMessage;
+            let message = e.kind() == EventKind::MemberMessage;
             if message && texts.first().is_none_or(|f| f.actor == e.actor) {
                 texts.push(e);
                 continue;
@@ -744,9 +744,9 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
 
 /// A group of calls' line: `运行 2 条命令 · 读 1 个文件 · 思考`.
 fn activity_summary(events: &[&Event], o: &Options<'_>) -> String {
-    let mut parts: Vec<String> = vec![Stats::of(events, o.cwd).text(o.lang)];
+    let mut parts: Vec<String> = vec![Stats::of(events, o.workdir).text(o.lang)];
     parts.retain(|s| !s.is_empty());
-    if events.iter().any(|e| e.kind() == EventKind::AgentThought) {
+    if events.iter().any(|e| e.kind() == EventKind::MemberThought) {
         parts.push(o.lang.pick("思考", "Thought").into());
     }
     if parts.is_empty() { tr!(o.lang, "{} 个操作", "{} actions", events.len()) } else { parts.join(" · ") }
@@ -787,7 +787,7 @@ fn work_rows(work: &[&Event], turn: i64, running: bool, o: &Options<'_>) -> Vec<
                 reply: false,
                 turn,
                 fold: true,
-                brief: None,
+                summary: None,
                 open: None,
                 gap: Gap::None,
             });
@@ -797,7 +797,7 @@ fn work_rows(work: &[&Event], turn: i64, running: bool, o: &Options<'_>) -> Vec<
     for &e in work {
         let r = role(e);
         // A skill read sits among the calls it came from.
-        if r == Role::Tool || matches!(e.kind(), EventKind::AgentThought | EventKind::SkillUsed) {
+        if r == Role::Tool || matches!(e.kind(), EventKind::MemberThought | EventKind::SkillUsed) {
             flush_text(&mut text, &mut rows);
             group.push(e);
         } else if r == Role::Message {

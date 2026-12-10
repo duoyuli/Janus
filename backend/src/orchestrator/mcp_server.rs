@@ -49,7 +49,7 @@ pub(super) fn rpc_error(id: Value, code: i64, message: impl Into<String>) -> Val
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message.into() } })
 }
 
-pub(super) use crate::coderun::tool_text;
+pub(super) use crate::code_mode::tool_text;
 
 impl App {
     /// The entry a session in `seat` is given for one of the run's servers: `name` as the agent

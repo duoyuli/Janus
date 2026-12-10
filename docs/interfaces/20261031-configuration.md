@@ -9,22 +9,22 @@
 
 | 环境变量 | `config.toml` 键 | 默认值 | 作用 |
 | --- | --- | --- | --- |
-| `JANUS_HOME` | 无 | `$HOME/.janus` | Janus home：数据、适配器、配置和日志，见[部署方案](../operations/20261031-deployment.md#layout) |
+| `JANUS_HOME` | 无 | `$HOME/.janus` | Janus home：数据、运行组件、配置和日志，见[部署方案](../operations/20261031-deployment.md#layout) |
 | `JANUS_ADDR` | `addr` | `127.0.0.1:7878` | HTTP 监听地址；也是写进看板 MCP URL 的地址 |
-| `JANUS_NODE` | `node` | `node` | 运行 ACP 适配器的 Node 可执行文件；安装适配器前也用它检查 Node 版本 |
+| `JANUS_NODE` | `node` | `node` | 运行组件运行用的 Node 可执行文件；安装运行组件前也用它检查 Node 版本 |
 | `JANUS_MAX_CONCURRENT_ATTEMPTS` | `max_concurrent_attempts` | `3` | 单个 Run 同时运行的协作者尝试上限（范围 1 到 32），见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md) |
 | `JANUS_MAX_RUNNING_RUNS` | `max_running_runs` | `8` | 所有团队同时在做的目标 Run 上限（范围 1 到 32），更多的在派发队列里排队，见 [Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
 | `JANUS_MAX_AGENT_SESSIONS` | `max_agent_sessions` | `12` | 同时开着的 Agent 进程上限（范围 1 到 64），目标 Run、对话和值班一起算；实际取它和 `max_running_runs + 1` 中较大的，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats) |
 | `JANUS_MAX_OPEN_CHATS` | `max_open_chats` | `8` | 同时开着会话的对话上限（范围 1 到 64）；再打开一个时关掉最久没用过的对话的 Agent 进程，正在处理一轮的不关，见[对话](../domains/20261120-chats.md#chat_session) |
 | `JANUS_HOST_HOME` | 无 | `$HOME` | 用户自己的用户目录：Agent 和 MCP 服务器的隔离 HOME 镜像它，用户填写的路径（团队、资源库、Agent 的程序和配置来源、管家的信息源、文档链接）里的 `~` 也按它解析，见[安全边界：本机环境](../operations/20261031-security.md#host_env)；端到端测试用它指向替身目录 |
 | `JANUS_LAN_HOST` | 无 | 所有接口 | 手机访问只在这一个地址上监听，代替所有接口；不是 IP 地址时服务不启动，不会退回所有接口。只给测试用：端到端测试的服务（`backend/e2e/lib.py` 的 `Server`）和后端测试都设成 `::1`，每次新构建的服务不会触发 macOS 防火墙「是否允许接受传入的网络连接」的询问，见[安全边界：网络暴露](../operations/20261206-security_network.md#network_exposure) |
-| `JANUS_WEIXIN_URL` | `weixin_url` | `https://ilinkai.weixin.qq.com` | 管家连接微信时最先访问的 iLink 地址（之后用 iLink 返回的地址）。只给测试用：端到端测试设成回环地址上的替身服务；只接受 HTTPS 或回环地址上的 HTTP，见[管家：微信](../domains/20261206-steward_weixin.md#weixin) |
+| `JANUS_WECHAT_URL` | `wechat_url` | `https://ilinkai.weixin.qq.com` | 管家连接微信时最先访问的 iLink 地址（之后用 iLink 返回的地址）。只给测试用：端到端测试设成回环地址上的替身服务；只接受 HTTPS 或回环地址上的 HTTP，见[管家：微信](../domains/20261206-steward_wechat.md#wechat) |
 | `JANUS_CONNECTORS_URL` | `connectors_url` | 空 | 管家的 MCP 连接器预设（GitHub、Notion）连到的地址前缀，设了之后各预设连 `<前缀>/<预设>`。只给测试用：端到端测试设成回环地址上的替身服务，见[管家：连接器](../domains/20261206-steward_sources.md#connectors) |
 | `JANUS_MAIL_URL` | `mail_url` | 空 | 管家的 Gmail 预设连的 IMAP 服务器，空时是 `imaps://imap.gmail.com:993`；回环地址上可以是明文的 `imap://`。只给测试用：端到端测试设成替身服务 |
 | `JANUS_APPLE_HELPER` | `apple_helper` | 空 | 管家读日历、提醒事项和备忘录用的程序，空时是服务旁边的 `janus-apple`（Janus.app 的 `Contents/MacOS/`）。端到端测试设成替身；源码运行的服务设成 `swift build` 构建出的 `janus-apple` |
 | `JANUS_TRASH_DIR` | `trash_dir` | 空 | 管家整理文件夹时「移到废纸篓」改为移进这个目录，空时是系统的废纸篓。只给测试用：后端测试和端到端测试设成临时目录，不碰用户的废纸篓，见[整理文件夹](../domains/20261206-steward_sources.md#tidy) |
 | `JANUS_WIKI_LOCAL_REMOTES` | `wiki_local_remotes` | 空 | 设成 `1` 时，管家的 Wiki 能同步到本机文件夹里的 Git 仓库（`file://` 或绝对路径），平时只接受 https 和 SSH。只给测试用：后端测试和端到端测试用本地的裸仓库代替远端，见[同步到 Git 仓库](../domains/20261206-steward_wiki.md#remote) |
-| `JANUS_RUN_TOKEN_BUDGET` | `run_token_budget` | 无 | 新建 Run 的 Token 用量参考值（正整数，非正数忽略）。应用将它和已上报用量一起展示，达到参考值后继续执行 |
+| `JANUS_RUN_TOKEN_REFERENCE` | `run_token_reference` | 无 | 新建 Run 的 Token 用量参考值（正整数，非正数忽略）。应用将它和已上报用量一起展示，达到参考值后继续执行。数据版本 95 起叫这个名字，升级时把 `config.toml` 里的 `run_token_budget` 改成它 |
 
 `config.toml` 示例：
 
@@ -39,7 +39,7 @@ max_open_chats = 8
 
 不要把 `JANUS_ADDR` 改成非回环地址：接口仍要设备 cookie，但看板 MCP 端点会暴露到网络上；要手机访问时用「设置 › 手机访问」的开关，见[安全边界](../operations/20261206-security_network.md#network_exposure)。
 
-安装适配器时调用的 `npm` 从 Janus 进程的 `PATH` 中查找。
+安装运行组件时调用的 `npm` 从 Janus 进程的 `PATH` 中查找。
 
 <a id="test_timers"></a>
 ### 测试缩短的等待
@@ -49,7 +49,7 @@ max_open_chats = 8
 | 环境变量 | 默认值 | 等的是什么 |
 | --- | --- | --- |
 | `JANUS_RETRY_AFTER_MS` | 30 秒（`RETRY_AFTER`） | 尝试失败后到再试一次，负责人会话断开后到重开，见 [Run 生命周期：重试](../domains/20261031-run_lifecycle.md#retry) |
-| `JANUS_ADAPTER_CHECK_AFTER_MS` | 45 秒（`adapters::FIRST_CHECK_AFTER`） | 服务启动后到第一次检查适配器的新版本，见 [ACP 适配器管理：检查更新](../architecture/20261031-adapters.md#update_check) |
+| `JANUS_RUNTIME_CHECK_AFTER_MS` | 45 秒（`runtimes::FIRST_CHECK_AFTER`） | 服务启动后到第一次检查运行组件的新版本，见 [运行组件管理：检查更新](../architecture/20261031-runtimes.md#update_check) |
 | `JANUS_STEWARD_TICK_MS` | 60 秒（`steward::work::TICK`） | 管家每隔多久检查一次简报、整理、回看和合并冲突到没到时间，读一次系统通知，看一次连接器到没到间隔；它们启动后依次在 1.5、1 和 1.1 个周期开始 |
 
 哪些测试的服务用了多短的值见[测试：端到端验证](../operations/20261031-testing.md#e2e)。
@@ -77,17 +77,17 @@ Agent 子进程的环境由 `spec_for` 完整构造，按以下顺序叠加，�
    - 指向 Agent 自己目录的：`HOME`、`XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_STATE_HOME`、`XDG_CACHE_HOME`、`TMPDIR`。
    - `JANUS_AGENT_ID`。
    - 隔离的 `HOME` 是用户目录的镜像，只挡「挡住的路径」，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
-2. **运行时默认值**（`Runtime::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#request_timeout)），Codex 没有。
-3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值；`HOME`、`XDG_*`、`TMPDIR`、`PATH`、各运行时的配置目录变量和 `JANUS_` 开头的变量在这里设置无效（`is_sandbox_var`）。
-4. **运行时变量**：
+2. **这种 Agent 的默认值**（`AgentKind::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#request_timeout)），Codex 没有。
+3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值；`HOME`、`XDG_*`、`TMPDIR`、`PATH`、各种 Agent 的配置目录变量和 `JANUS_` 开头的变量在这里设置无效（`is_sandbox_var`）。
+4. **这种 Agent 的变量**：
 
-| 运行时 | 变量 |
+| Agent 类型 | 变量 |
 | --- | --- |
-| Codex | `CODEX_HOME`；在 Agent 上选了程序路径时 `CODEX_PATH`；自定义 API 时 `OPENAI_API_KEY`，填写 Base URL 时还有 `CODEX_CONFIG`、`MODEL_PROVIDER` |
+| Codex | `CODEX_HOME`；在 Agent 上填了命令路径（`commandPath`）时 `CODEX_PATH`；自定义 API 时 `OPENAI_API_KEY`，填写 Base URL 时还有 `CODEX_CONFIG`、`MODEL_PROVIDER` |
 | Pi | `PI_CODING_AGENT_DIR`；`PI_ACP_PI_COMMAND`（Janus 的启动器）、`JANUS_NODE` 和这个会话的 `JANUS_PI_LAUNCH`，见 [Pi 的启动](20261031-acp_integration.md#pi_launch)。「自定义 API」的接口格式、地址、Key 和默认模型在 `JANUS_PI_PROVIDER` 里交给启动器，见 [Pi 的自定义 API](20261031-acp_integration.md#pi_gateway)；写在环境变量里的厂商 Key（如 `DEEPSEEK_API_KEY`）取自第 3 步 |
-| Claude Code | `CLAUDE_CONFIG_DIR`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。在 Agent 上选了程序路径时设置 `CLAUDE_CODE_EXECUTABLE`，订阅登录时设置 `CLAUDE_CODE_OAUTH_TOKEN`。选择「自定义 API」时，服务地址、模型和凭据均取自第 3 步，可使用 `ANTHROPIC_AUTH_TOKEN` 或 `ANTHROPIC_API_KEY` |
+| Claude Code | `CLAUDE_CONFIG_DIR`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。在 Agent 上填了命令路径（`commandPath`）时设置 `CLAUDE_CODE_EXECUTABLE`，订阅登录时设置 `CLAUDE_CODE_OAUTH_TOKEN`。选择「自定义 API」时，服务地址、模型和凭据均取自第 3 步，可使用 `ANTHROPIC_AUTH_TOKEN` 或 `ANTHROPIC_API_KEY` |
 
 <a id="adapter_paths"></a>
-## 适配器路径
+## 运行组件路径
 
-适配器装在 `$JANUS_HOME/adapters/<id>/`，会话从 `current` 指向的版本目录启动，入口文件取自包的 `package.json` 的 `bin` 字段。详见 [ACP 适配器管理](../architecture/20261031-adapters.md)。
+运行组件装在 `$JANUS_HOME/cache/runtimes/<id>/`，会话从 `current` 指向的版本目录启动，入口文件取自包的 `package.json` 的 `bin` 字段。详见 [运行组件管理](../architecture/20261031-runtimes.md)。

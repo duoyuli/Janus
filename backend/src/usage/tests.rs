@@ -63,7 +63,7 @@ fn shared_cases_give_the_expected_numbers() {
             let from = window[0].as_i64().unwrap();
             let to = window[1].as_i64().unwrap();
             let total: f64 = l.sessions.iter().flat_map(|s| s.cost_between(from, to)).map(|line| line.amount).sum();
-            assert_eq!(total, window[2].as_f64().unwrap(), "{name}: bill window");
+            assert_eq!(total, window[2].as_f64().unwrap(), "{name}: usage window");
         }
         for (key, state) in want["attempts"].as_object().into_iter().flatten() {
             let a = l
@@ -270,7 +270,7 @@ fn cost_is_never_added_across_currencies() {
 fn the_lead_is_counted_and_shown_apart_from_the_collaborators() {
     let mut e = vec![];
     created(&mut e);
-    e.push(ev(2, 2_000, "member.status", "lead", None, None, json!({ "phase": "thinking", "session": "lead-1" })));
+    e.push(ev(2, 2_000, "member.status", "lead", None, None, json!({ "status": "thinking", "session": "lead-1" })));
     usage(&mut e, 3, 3_000, "lead", None, None, json!({ "totalTokens": 1500 }));
     let only_lead = ledger(&e);
     assert_eq!(only_lead.run.tokens.total, Some(1500));
@@ -579,12 +579,12 @@ fn records_readings_count_each_increment_where_it_is_read() {
         (1, 1),
         "a turn is counted as it ends"
     );
-    let bill = l.subtask_bill("T1", &Names::new(), Lang::Zh);
+    let usage = l.subtask_usage("T1", &Names::new(), Lang::Zh);
     let lines: Vec<(&str, Option<i64>, usize)> =
-        bill[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
+        usage[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
     assert_eq!(lines, [("opus", Some(700), 1)], "two readings of one turn are one turn of the model");
-    assert_eq!(bill[0].turns, 1);
-    // A bill over part of the session takes the increments read in it.
+    assert_eq!(usage[0].turns, 1);
+    // Usage over part of the session takes the increments read in it.
     let early: i64 =
         l.sessions_of("warm").flat_map(|s| &s.spend).filter(|x| x.ts < 4_500).filter_map(|x| x.tokens.total).sum();
     assert_eq!(early, 400);
@@ -683,7 +683,7 @@ fn the_running_ledger_is_the_ledger_of_the_whole_log() {
 }
 
 /// The sessions of a log read only for `SESSION_KINDS` are the sessions of the whole log, so a
-/// bill over many runs (`bill::period`) reads no more of each: for every shared case, and for a
+/// usage over many runs (`period_usage::of`) reads no more of each: for every shared case, and for a
 /// log where everything else the ledger reads (subtasks, attempts' ends, requests, cancels, the
 /// conversation) falls between the session's own events.
 #[test]
@@ -703,9 +703,9 @@ fn sessions_are_made_of_their_kinds_alone() {
         None,
         json!({ "subtasks": [{ "id": "T1", "member": "m1" }] }),
     );
-    push(&mut e, 1_200, "member.status", "lead", None, json!({ "phase": "thinking", "session": "lead-1" }));
+    push(&mut e, 1_200, "member.status", "lead", None, json!({ "status": "thinking", "session": "lead-1" }));
     push(&mut e, 1_300, "session.controls", "lead", None, json!({ "model": { "current": "gpt-6" } }));
-    push(&mut e, 1_400, "agent.message", "lead", None, json!({ "text": "开始" }));
+    push(&mut e, 1_400, "member.message", "lead", None, json!({ "text": "开始" }));
     push(
         &mut e,
         1_500,

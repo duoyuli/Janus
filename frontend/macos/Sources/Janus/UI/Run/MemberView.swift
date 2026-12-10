@@ -17,14 +17,14 @@ struct MemberView: View {
                 Avatar(initials: w.initials, color: w.color, size: 34, employee: w.employee)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(w.name).font(.display(.title2))
-                    Text([w.runtime, w.model].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(.secondary)
+                    Text([w.agentName, w.model].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(.secondary)
                 }
                 Spacer()
             }
             AdaptiveColumns(side: 300) {
                 // A fixed height like the subtask page: the conversation scrolls inside its card,
                 // not the page around it.
-                ChatCard(run: run, st: st, title: L.text("对话"), info: st.session(.member(memberId)), target: .member(memberId))
+                SessionCard(run: run, st: st, title: L.text("会话"), info: st.session(.member(memberId)), target: .member(memberId))
                     .frame(height: 640)
                 Card(padding: 12) {
                     HStack { Text(L.text("负责的子任务")).font(.headline); Spacer(); Text(verbatim: L.text("\(subtasks.count) 个")).font(.caption).foregroundStyle(.secondary) }

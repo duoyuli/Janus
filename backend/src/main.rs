@@ -1,13 +1,11 @@
 mod acp;
 mod acp_view;
-mod adapters;
 mod agent_records;
 mod agents;
 mod artifacts;
 mod attachments;
-mod bill;
 mod cli;
-mod coderun;
+mod code_mode;
 mod config;
 mod data_shape;
 mod db;
@@ -25,11 +23,13 @@ mod layout;
 mod library;
 mod migrations;
 mod orchestrator;
+mod period_usage;
 mod prefs;
 mod prices;
 mod problem;
 mod run_ops;
 mod run_view;
+mod runtimes;
 mod schedule;
 #[cfg(test)]
 mod scratch;
@@ -37,7 +37,7 @@ mod seats;
 mod setup_view;
 mod status;
 mod steward;
-mod teamwork;
+mod subtasks;
 #[cfg(test)]
 mod testkit;
 mod text;
@@ -117,7 +117,7 @@ async fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         // Hidden: the MCP router's code mode runs each script in this, before anything else starts.
-        Some(coderun::COMMAND) => std::process::exit(coderun::main()),
+        Some(code_mode::COMMAND) => std::process::exit(code_mode::main()),
         // Setting Janus up from a terminal: a client of the running service (`cli`).
         Some(command) if cli::COMMANDS.contains(&command) => {
             std::process::exit(cli::main(std::env::args().skip(1).collect()).await)
@@ -142,7 +142,7 @@ async fn main() -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_WIKI_LOCAL_REMOTES (wiki_local_remotes) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WECHAT_URL (wechat_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_WIKI_LOCAL_REMOTES (wiki_local_remotes) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 VERSION
             );
             return Ok(());
@@ -158,6 +158,8 @@ async fn main() -> Result<()> {
     let _ = std::fs::remove_dir_all(layout.tmp());
     migrations::adopt_db(&layout)?;
     let (db, upgrade) = db::Db::open(&layout)?;
+    // A data upgrade may rename a setting in `config.toml` (version 95): read them again after one.
+    let settings = if upgrade.applied.is_empty() { settings } else { config::read() };
     if !upgrade.applied.is_empty() {
         let backup = upgrade.backup.as_ref().map(|b| format!("，升级前的备份：{}", b.display())).unwrap_or_default();
         config::log(format!("数据从版本 {} 升级到 {}{backup}", upgrade.from, upgrade.to));
@@ -177,17 +179,17 @@ async fn main() -> Result<()> {
         goal_settle: goal_settle::SETTLE,
         steer_timeout: orchestrator::STEER_TIMEOUT,
         retry_after: orchestrator::RETRY_AFTER,
-        adapter_check_after: adapters::FIRST_CHECK_AFTER,
+        runtime_check_after: runtimes::FIRST_CHECK_AFTER,
         steward_tick: steward::work::TICK,
         max_concurrent_attempts: settings.max_concurrent_attempts,
         max_running_runs: settings.max_running_runs,
         max_agent_sessions: settings.max_agent_sessions,
         max_open_chats: settings.max_open_chats,
         idle_after: orchestrator::IDLE_AFTER,
-        run_token_budget: settings.run_token_budget,
+        run_token_reference: settings.run_token_reference,
         host_home: settings.host_home.clone(),
         lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)?,
-        weixin_url: settings.weixin_url.clone(),
+        wechat_url: settings.wechat_url.clone(),
         connectors_url: settings.connectors_url.clone(),
         mail_url: settings.mail_url.clone(),
         apple_helper: settings.apple_helper.clone(),
@@ -203,15 +205,15 @@ async fn main() -> Result<()> {
     periodic(&app, "library sources not checked", Duration::from_secs(30), library::CHECK_EVERY, |app| async move {
         app.check_sources().await.map(drop)
     });
-    // ACP adapters: ask npm for newer versions shortly after start, then every few hours, and
+    // ACP runtimes: ask npm for newer versions shortly after start, then every few hours, and
     // install what it finds without asking; a version the person pinned stays.
-    // @project-doc docs/architecture/20261031-adapters.md#update_check
+    // @project-doc docs/architecture/20261031-runtimes.md#update_check
     periodic(
         &app,
-        "adapter update check stopped",
-        app.cfg.adapter_check_after,
-        adapters::CHECK_EVERY,
-        |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_adapter_updates()).await?) },
+        "runtime update check stopped",
+        app.cfg.runtime_check_after,
+        runtimes::CHECK_EVERY,
+        |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_runtime_updates()).await?) },
     );
     // The steward: whether the daily brief is due, every minute; collecting its notifications,
     // every minute, and its other sources, every quarter hour. The three by the minute start one
@@ -240,10 +242,10 @@ async fn main() -> Result<()> {
         steward::work::COLLECT_EVERY,
         |app| async move { app.steward_collect_tick(steward::work::OTHER_SOURCES).await },
     );
-    // What the runs the steward passed on ask and deliver, into its conversation.
-    app.watch_team_notes();
+    // What the runs the steward dispatched ask and deliver, into its conversation.
+    app.watch_team_messages();
     // The steward's WeChat: receive again if it is connected.
-    config::logged(app.weixin_resume(), "WeChat not resumed");
+    config::logged(app.wechat_resume(), "WeChat not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.
     periodic(&app, "model prices not synced", Duration::from_secs(60), prices::CHECK_EVERY, |app| async move {
         app.sync_prices(false).await.map(drop)

@@ -77,7 +77,8 @@ impl Relocation {
         self.emptied.push(dir);
     }
 
-    /// Move, drop, then rewrite: the database rows; the files processes wrote under each of
+    /// Move, drop, then rewrite: the database's `columns` (each table with the columns that record
+    /// paths, by their names at the migration's version); the files processes wrote under each of
     /// `own_files` (agents' settings, transcripts, the tools they installed; servers' caches), text
     /// and symbolic links alike; and the Claude Code projects under each of `projects`. Returns how
     /// many paths moved and records changed.
@@ -85,6 +86,7 @@ impl Relocation {
         &self,
         tx: &Transaction,
         home: &Path,
+        columns: PathColumns,
         own_files: &[PathBuf],
         projects: &[PathBuf],
     ) -> Result<usize> {
@@ -103,7 +105,7 @@ impl Relocation {
             prune_empty(dir);
         }
         let map = prefixes(home, &self.moves);
-        changed += rewrite_rows(tx, &map)?;
+        changed += rewrite_rows(tx, columns, &map)?;
         for dir in projects {
             rename_projects(dir, &self.workdirs, home);
         }
@@ -118,6 +120,19 @@ impl Relocation {
         Ok(changed)
     }
 }
+
+/// The tables and their columns that record paths, by their names at some data version.
+pub(crate) type PathColumns<'a> = &'a [(&'a str, &'a [&'a str])];
+
+/// Where paths were recorded from version 14 until 77 renamed `artifacts` `outputs`: where runs
+/// and attempts worked, outputs, run snapshots and events (the one change made to events: where a
+/// file now is, not what happened).
+pub(crate) const PATH_COLUMNS_14: PathColumns<'static> = &[
+    ("runs", &["cwd", "config"]),
+    ("attempts", &["workspace"]),
+    ("artifacts", &["path"]),
+    ("events", &["text", "data"]),
+];
 
 /// Version 14: the first layout into categories (`data/`, `work/`, `cache/`, `tmp/`, `logs/`).
 pub(crate) fn move_to_categories(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
@@ -192,7 +207,7 @@ pub(crate) fn move_to_categories(tx: &Transaction, home: Option<&Path>) -> Resul
         plan.drop(old("logs/library").join(log));
     }
 
-    plan.mv(old("adapters"), new.adapters());
+    plan.mv(old("adapters"), new.home().join("cache/adapters"));
     plan.mv(old("prices/models.json"), new.prices());
     plan.drop(old("prices"));
     plan.mv(old("updates"), new.updates());
@@ -210,7 +225,7 @@ pub(crate) fn move_to_categories(tx: &Transaction, home: Option<&Path>) -> Resul
     agents.sort();
     agents.dedup();
     let projects: Vec<PathBuf> = agents.iter().map(|a| new.agent_config(a).join("projects")).collect();
-    plan.apply(tx, home, &[old("data/agents"), old("data/library/servers")], &projects)
+    plan.apply(tx, home, PATH_COLUMNS_14, &[old("data/agents"), old("data/library/servers")], &projects)
 }
 
 /// The names in a directory; none when it is not there.
@@ -289,19 +304,14 @@ pub(super) fn replace_paths(text: &str, map: &[(String, String)]) -> Option<Stri
     changed.then_some(out)
 }
 
-/// The recorded paths: where runs and attempts worked, artifacts, run snapshots and events (the
-/// one change made to events: where a file now is, not what happened).
-fn rewrite_rows(tx: &Transaction, map: &[(String, String)]) -> Result<usize> {
+/// The recorded paths in `columns` (`PathColumns`), each row by its `rowid`.
+fn rewrite_rows(tx: &Transaction, columns: PathColumns, map: &[(String, String)]) -> Result<usize> {
     if map.is_empty() {
         return Ok(0);
     }
     let mut changed = 0;
-    for (table, key, columns) in [
-        ("runs", "rowid", &["cwd", "config"][..]),
-        ("attempts", "rowid", &["workspace"][..]),
-        ("artifacts", "rowid", &["path"][..]),
-        ("events", "rowid", &["text", "data"][..]),
-    ] {
+    for &(table, columns) in columns {
+        let key = "rowid";
         let select = format!("SELECT {key}, {} FROM {table}", columns.join(", "));
         let rows: Vec<(i64, Vec<Option<String>>)> = tx
             .prepare(&select)?

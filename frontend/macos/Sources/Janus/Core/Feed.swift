@@ -64,7 +64,7 @@ struct Post: Equatable, Identifiable {
     }
 }
 
-/// What sits beside the group: each subtask's topic, and the posts waiting on the person (their row
+/// What sits beside the lead's conversation: each subtask's topic, and the posts waiting on the person (their row
 /// ids, where 「@你」 jumps).
 struct Feed {
     var topics: [String: [Post]] = [:]
@@ -78,9 +78,9 @@ struct Feed {
     }
 }
 
-/// What the group's side panel shows: the subtasks, the files, or one subtask's topic (its collaborator's
-/// session opens where the group is, `RunModel.focus`).
-enum GroupSide: Hashable {
+/// What the workbench's inspector shows: the subtasks, the files, or one subtask's topic (its
+/// collaborator's session opens in the middle, `RunModel.sessionTab`).
+enum InspectorTab: Hashable {
     case subtasks, files
     case topic(String)
 }

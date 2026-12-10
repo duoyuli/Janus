@@ -44,7 +44,7 @@ fn briefs_get_their_log_rows() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let rows: Vec<(String, String, i64)> = conn
-        .prepare("SELECT kind, data, at FROM steward_log")
+        .prepare("SELECT kind, data, at FROM steward_activity")
         .unwrap()
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .unwrap()
@@ -131,7 +131,7 @@ fn sessions_sources_read_janus_chats_and_teams() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "steward_source", "s1")["janus"], json!(["chats", "teams"]));
+    assert_eq!(config(&conn, "steward_source", "s1")["janus"], json!(["chats", "runs"]), "Janus runs since version 93");
     assert_eq!(config(&conn, "steward_source", "s2")["janus"], json!([]));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -208,11 +208,11 @@ fn messages_say_they_were_said_in_the_app() {
     let (db, _) = open(&path).unwrap();
     let via: Vec<crate::db::Via> = db.messages(0).unwrap().into_iter().map(|m| m.via).collect();
     assert_eq!(via, [crate::db::Via::App, crate::db::Via::App]);
-    assert!(db.weixin_link().unwrap().is_none());
+    assert!(db.wechat_link().unwrap().is_none());
     drop(db);
     let conn = Connection::open(&path).unwrap();
     // What went back is in the outbox since version 67.
-    for (table, n) in [("steward_weixin_seen", 0), ("steward_weixin_outbox", 0)] {
+    for (table, n) in [("steward_wechat_seen", 0), ("steward_wechat_outbox", 0)] {
         let got: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
         assert_eq!(got, n, "{table}");
     }
@@ -303,7 +303,7 @@ fn messages_from_before_pictures_have_none() {
     drop(conn);
     let (db, _) = open(&path).unwrap();
     let m = db.messages(0).unwrap();
-    assert_eq!((m[0].text.as_str(), m[0].via, m[0].images.len()), ("你好", crate::db::Via::Weixin, 0));
+    assert_eq!((m[0].text.as_str(), m[0].via, m[0].images.len()), ("你好", crate::db::Via::Wechat, 0));
 }
 
 /// Version 48: the assistant's settings say briefs do not go to WeChat until the person chooses
@@ -326,9 +326,9 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "steward", "steward")["briefWeixin"], json!(false));
+    assert_eq!(config(&conn, "steward", "steward")["briefWechat"], json!(false), "briefWechat since version 93");
     // What became of the briefs in WeChat is in the outbox since version 67.
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_weixin_outbox", [], |r| r.get(0)).unwrap();
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_wechat_outbox", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -360,11 +360,11 @@ fn todos_become_follow_ups_and_the_memory_goes() {
     let f = db.follow_up("t1").unwrap().unwrap();
     assert_eq!((f.text.as_str(), f.due, f.created_at), ("回复王总", Some(500), 100));
     assert!(f.team.is_none() && f.page.is_none() && f.run.is_none());
-    let log = db.log(10).unwrap();
-    assert_eq!(log.len(), 1, "the memory's row is gone");
-    assert_eq!(log[0].by.as_deref(), Some("a1"));
+    let activity = db.activity(10).unwrap();
+    assert_eq!(activity.len(), 1, "the memory's row is gone");
+    assert_eq!(activity[0].by.as_deref(), Some("a1"));
     let noted = crate::db::FollowUpLog { follow_up: "t1".into(), text: "回复王总".into() };
-    assert_eq!(log[0].data, crate::db::LogData::FollowUp(noted));
+    assert_eq!(activity[0].data, crate::db::ActivityData::FollowUp(noted));
     drop(db);
     let conn = Connection::open(&path).unwrap();
     let tables: i64 = conn
@@ -387,7 +387,7 @@ fn the_assistant_becomes_the_steward() {
     before_steward(&conn);
     conn.execute_batch(
         "INSERT INTO assistant_follow_ups (id, text, created_at) VALUES ('t1', '周五前回复', 0);
-         INSERT INTO runs (id, kind, goal, cwd, config, status, created_at, origin, dispatch_key)
+         INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at, origin, dispatch_key)
            VALUES ('r1', 'goal', 'g', '/w', '{}', 'running', 0, 'assistant', 'assistant:u1'),
                   ('r2', 'goal', 'g', '/w', '{}', 'running', 0, 'assistant', 'follow-up:t1');
          INSERT INTO events (run_id, seq, ts, type, actor, text, data)
@@ -544,6 +544,7 @@ fn briefs_keep_what_came_in_and_looks_read_on() {
     let path = temp_path("brief-collected");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward_names(&conn);
     conn.execute_batch(
         r#"INSERT INTO steward_log (id, kind, data, at) VALUES
              ('c1', 'collected', '{"source":"s1","name":"收件箱","count":2}', 100),
@@ -563,7 +564,7 @@ fn briefs_keep_what_came_in_and_looks_read_on() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let rows: Vec<(String, String, String)> = conn
-        .prepare("SELECT id, kind, data FROM steward_log ORDER BY at, id")
+        .prepare("SELECT id, kind, data FROM steward_activity ORDER BY at, id")
         .unwrap()
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .unwrap()
@@ -610,6 +611,7 @@ fn folder_tidying_goes() {
     let path = temp_path("no-folder-changes");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward_names(&conn);
     conn.execute_batch(
         r#"INSERT INTO steward_log (id, kind, data, at) VALUES
              ('p1', 'proposed', '{"proposal":"p1","title":"t","count":1}', 100),
@@ -624,7 +626,7 @@ fn folder_tidying_goes() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let kinds: Vec<String> = conn
-        .prepare("SELECT kind FROM steward_log")
+        .prepare("SELECT kind FROM steward_activity")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
@@ -771,6 +773,7 @@ fn the_conversation_begins_with_its_oldest_message_after_the_upgrade() {
         let path = temp_path(name);
         drop(open(&path).unwrap());
         let conn = Connection::open(&path).unwrap();
+        before_steward_names(&conn);
         conn.execute_batch(&format!("DROP TABLE steward_context; {rows}")).unwrap();
         rewind(&conn, 73);
         drop(conn);
@@ -778,7 +781,9 @@ fn the_conversation_begins_with_its_oldest_message_after_the_upgrade() {
         open(&path).unwrap();
         let conn = Connection::open(&path).unwrap();
         let (got, summary): (i64, Option<String>) = conn
-            .query_row("SELECT since, summary FROM steward_context WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row("SELECT since, summary FROM steward_conversation WHERE id = 1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
             .unwrap();
         match since {
             Some(at) => assert_eq!(got, at, "{name}"),

@@ -71,9 +71,9 @@ async fn skills_with_code_are_saved_and_kept_through_edits() {
     assert_eq!(app.skill_code(&edited).as_deref(), Some(code), "the edit keeps the code");
 
     assert!(app.code_mode());
-    assert!(app.save_code_mode(&json!({ "code": "no" })).is_err(), "only true or false");
+    assert!(app.save_code_mode(&json!({ "enabled": "no" })).is_err(), "only true or false");
     assert!(app.code_mode(), "a refused change changes nothing");
-    app.save_code_mode(&json!({ "code": false })).unwrap();
+    app.save_code_mode(&json!({ "enabled": false })).unwrap();
     assert!(!app.code_mode());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -241,9 +241,10 @@ async fn mcp_values_stay_out_of_records() {
         .import_mcp_config(r#"{"mcpServers": {"github": {"command": "npx"}, "docs": {"type": "sse", "url": "https://d.example/sse", "headers": {"Authorization": "Bearer h"}}}}"#)
         .await
         .unwrap();
-    let names: Vec<&str> = pasted["items"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> =
+        pasted["resources"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["docs", "github-2"]);
-    let docs = pasted["items"][0]["id"].as_str().unwrap();
+    let docs = pasted["resources"][0]["id"].as_str().unwrap();
     assert_eq!(app.mcp_values(docs).headers["Authorization"], "Bearer h");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -324,7 +325,7 @@ async fn git_sources_offer_import_and_update() {
     assert_eq!(done["source"]["updateAvailable"], false);
     assert_ne!(app.item(&pdf.id).unwrap().revision, pdf.revision);
     let view = app.library_view().unwrap();
-    let gone = view["items"].as_array().unwrap().iter().find(|i| i["id"] == review.id.as_str()).unwrap();
+    let gone = view["resources"].as_array().unwrap().iter().find(|i| i["id"] == review.id.as_str()).unwrap();
     assert_eq!(gone["source"]["inSource"], false);
 
     app.delete_item(&pdf.id).await.unwrap();
@@ -397,7 +398,7 @@ async fn sources_with_news_update_on_their_own() {
 /// Items serialize with their kind beside the other fields, the way the app and run records read them.
 #[test]
 fn items_read_back_as_written() {
-    let item = Item {
+    let item = Resource {
         id: "i1".into(),
         name: "docs".into(),
         description: String::new(),
@@ -411,10 +412,10 @@ fn items_read_back_as_written() {
     assert!(v.get("reach").is_none(), "every item is for every digital employee");
     assert_eq!(v["origin"], json!({ "type": "git", "source": "s1", "path": "mcp.json#docs" }));
     assert_eq!(v["server"]["transport"], "http");
-    assert_eq!(serde_json::from_value::<Item>(v).unwrap(), item);
-    let skill: Item = serde_json::from_value(json!({
+    assert_eq!(serde_json::from_value::<Resource>(v).unwrap(), item);
+    let skill: Resource = serde_json::from_value(json!({
         "id": "i2", "name": "pdf", "origin": { "type": "created" }, "revision": "h", "updatedAt": 0, "kind": "skill"
     }))
     .unwrap();
-    assert_eq!(skill.kind(), ItemKind::Skill);
+    assert_eq!(skill.kind(), ResourceKind::Skill);
 }

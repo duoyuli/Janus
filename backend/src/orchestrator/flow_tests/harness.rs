@@ -101,7 +101,7 @@ pub(super) fn harness_with(
     // What a check of the fake agent reads: whether a member writes follows from its mode.
     let modes: Vec<Value> =
         ["read-only", "ask", "agent", "full"].iter().map(|v| json!({ "value": v, "name": v })).collect();
-    // The scripted agent, through the stand-in Claude Code adapter (`stand_in_adapters`).
+    // The scripted agent, through the stand-in Claude Code runtime (`stand_in_runtimes`).
     app.db.put_config(ConfigKind::Agent, "fake", &crate::agents::test_agent("fake", "claude", json!({
         "name": "Fake",
         "env": { "FAKE_DIR": fake.to_string_lossy() },
@@ -243,7 +243,8 @@ pub(super) fn act(h: &Harness, run: &str, a: Value) {
 }
 
 pub(super) fn subtask(id: &str, member: &str, extra: Value) -> Value {
-    let mut t = json!({ "id": id, "title": id, "instructions": id, "member": member, "accept": [format!("{id} 的结果写清楚")] });
+    let mut t =
+        json!({ "id": id, "title": id, "description": id, "member": member, "accept": [format!("{id} 的结果写清楚")] });
     for (k, v) in extra.as_object().unwrap() {
         t[k] = v.clone();
     }

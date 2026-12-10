@@ -18,7 +18,7 @@ def project_chats(ctx, c):
     project = git_repo(ctx.path("project-chats", "chats", "notes"), {"README.md": "notes\n"})
     with open(os.path.join(project, "todo.md"), "w") as f:
         f.write("not committed\n")
-    ctx.api("POST", f"/api/agents/{agent}/test")
+    ctx.api("POST", f"/api/agents/{agent}/check")
     wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}.get(agent) == "ok", "Agent 检查通过", 90)
 
     note = ctx.api("GET", f"/api/chats/project?path={quote(project)}")
@@ -35,7 +35,7 @@ def project_chats(ctx, c):
     text = "把 README 改短"
     if ctx.app:
         st = ctx.app.until(lambda s: s["newChat"]["line"] == note["line"], "新对话页选好 Agent 和项目，显示服务端写的说明",
-                           "open chats", f"chat-with agent:{agent}", f"chat-project {project}", "shot new-chat-project")
+                           "open new-chat", f"chat-with agent:{agent}", f"chat-project {project}", "shot new-chat-project")
         nc = st["newChat"]
         c(nc["with"] == f"agent:{agent}" and nc["name"] == t.member_agent["name"] and nc["permission"] and nc["project"] == project,
           f"应用：输入框下是 Agent 的名字、开始时的权限模式和选的项目（{nc['name']} · {nc['permission']} · {nc['project']}）")
@@ -50,10 +50,10 @@ def project_chats(ctx, c):
     chat = wait(lambda: next((r["id"] for r in ctx.api("GET", "/api/runs?kind=chat")["runs"] if r["title"] == text), None), "对话以写下的话为标题", 30)
     wait(lambda: ctx.replied(chat, text), "Agent 回复写下的第一条消息", 60)
     row = ctx.api("GET", f"/api/runs/{chat}")["run"]
-    c(os.path.realpath(row["cwd"]) == os.path.realpath(project) and row["config"]["chat"] == {"with": "agent", "dir": "project"},
-      f"对话直接在项目文件夹里，快照记下和 Agent、在项目里（{row['cwd']}，{row['config']['chat']}）")
+    c(os.path.realpath(row["workdir"]) == os.path.realpath(project) and row["snapshot"]["chat"] == {"with": "agent", "dir": "project"},
+      f"对话直接在项目文件夹里，快照记下和 Agent、在项目里（{row['workdir']}，{row['snapshot']['chat']}）")
     c(not os.path.exists(os.path.join(ctx.home, "work", "chats", chat)), "在项目里的对话不另建自己的目录")
-    c(row["config"]["members"][0]["session"].get("mode") == "read-only" and 'set mode "read-only"' in t.fake.calls(),
+    c(row["snapshot"]["members"][0]["session"].get("mode") == "read-only" and 'set mode "read-only"' in t.fake.calls(),
       f"会话一开就用开始前选的模式（{row['config']['members'][0]['session']}）")
     listed = next(r for r in ctx.api("GET", "/api/runs?kind=chat")["runs"] if r["id"] == chat)
     c(listed["project"] == "notes", f"对话列表带着项目名（{listed['project']}）")
@@ -73,11 +73,11 @@ def project_chats(ctx, c):
         employee = t.member("m1")
         ctx.app.do("open settings:employees", f"try-chat {employee}")
         tried = wait(lambda: next((r for r in ctx.api("GET", "/api/runs?kind=chat")["runs"]
-                                   if r["config"]["members"][0]["employee_id"] == employee and r["id"] != chat), None), "试聊开了和数字员工的对话", 30)
+                                   if r["snapshot"]["members"][0]["employee"] == employee and r["id"] != chat), None), "试聊开了和数字员工的对话", 30)
         ctx.wait_open(tried["id"])
         st = ctx.app.until(lambda s: tried["id"] in s["screen"], "应用打开试聊的对话")
         c(st["settings"] is False, "应用：从设置 › 数字员工试聊，跳到对话时设置浮层关上了")
-        c(tried["config"]["chat"] == {"with": "employee", "dir": "own"} and tried["project"] is None and tried["title"] != text,
+        c(tried["snapshot"]["chat"] == {"with": "employee", "dir": "own"} and tried["project"] is None and tried["title"] != text,
           f"应用：试聊直接开了和数字员工的对话，在它自己的目录里，等用户先说（{tried['config']['chat']}）")
         ctx.api("DELETE", f"/api/runs/{tried['id']}")
 

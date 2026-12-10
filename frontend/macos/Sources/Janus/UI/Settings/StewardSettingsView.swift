@@ -29,8 +29,8 @@ struct StewardSettingsView: View {
             Card { StewardNameRow(store: store, name: setup["name"].str, shown: view["name"].str) }
             SectionTitle(title: L.text("模型"))
             Card { StewardModelForm(store: store, setup: setup) }
-            SectionTitle(title: L.text("微信")).id(SettingsSection.weixin)
-            StewardWeixin(store: store, w: view["weixin"])
+            SectionTitle(title: L.text("微信")).id(SettingsSection.wechat)
+            StewardWechat(store: store, w: view["wechat"])
             SectionTitle(title: L.text("隐私")).id(SettingsSection.privacy)
             Card { StewardMe(store: store, privacy: setup["privacy"]) }
             Card { StewardPrivacy(store: store, setup: setup) }
@@ -100,7 +100,7 @@ struct StewardPrivacy: View {
             }
         }
         Divider()
-        SettingRow(title: L.text("删除管家的全部数据"), detail: L.text("设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和日志"), font: .body) {
+        SettingRow(title: L.text("删除管家的全部数据"), detail: L.text("设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录"), font: .body) {
             Button(L.text("全部删除…"), role: .destructive) { Task { await store.forgetSteward() } }
         }
     }

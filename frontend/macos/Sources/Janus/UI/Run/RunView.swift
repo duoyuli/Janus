@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// An open run: the workbench (board), the audit log with replay, and each member's page, plus a
-/// subtask's detail and an agent's conversation.
+/// An open run: the workbench, the audit log with replay, and each member's page, plus a
+/// subtask's detail.
 struct RunView: View {
     let run: RunModel
 
@@ -19,14 +19,14 @@ struct RunView: View {
                 // A Loop's session: the Loop's page.
                 LoopView(run: run)
             } else if run.isConsolidation {
-                // A consolidation of the team memory: one turn of the lead over the notes.
+                // A consolidation of the team memory: one turn of the lead over the memories.
                 ConsolidationView(run: run)
             } else if run.state.run.status == .queued {
                 // Nothing of it has started: what it will do, where it waits, and the two choices.
                 QueuedView(run: run)
             } else {
                 VStack(spacing: 0) {
-                    if run.isReplaying && (run.page == .board || run.page.isDetail) { ReplayBar(run: run) }
+                    if run.isReplaying && (run.page == .workbench || run.page.isDetail) { ReplayBar(run: run) }
                     page
                 }
             }
@@ -38,18 +38,18 @@ struct RunView: View {
                 ToolbarItem {
                     Button { Task { await run.store.deleteRun(run.id) } } label: { Label(L.text("删除对话"), systemImage: "trash") }
                         .disabled(!run.loaded)
-                        .help(run.runJSON["config"]["chat"]["dir"].str == "project"
+                        .help(run.runJSON["snapshot"]["chat"]["dir"].str == "project"
                               ? L.text("删掉这次对话和记录，删了就找不回来；项目文件夹不受影响")
                               : L.text("删掉这次对话、记录和工作目录，删了就找不回来"))
                         .accessibilityLabel(L.text("删除对话"))
                 }
             } else if !run.isLoop && !run.isConsolidation {
-                // Back from a subtask's or an agent's page is the window's own 返回 arrow (MainView).
+                // Back from a subtask's or a member's page is the window's own 返回 arrow (MainView).
                 ToolbarItem(placement: .principal) {
-                    // On a subtask or agent page no segment is selected, so choosing 工作台 goes back.
-                    Picker(L.text("视图"), selection: Binding(get: { tab }, set: { v in run.show(v == "audit" ? .audit : .board) })) {
-                        Text(inboxCount == 0 ? L.text("工作台") : L.text("工作台 · \(inboxCount)")).tag("board")
-                        Text(L.text("审计与回放")).tag("audit")
+                    // On a subtask or member page no segment is selected, so choosing 工作台 goes back.
+                    Picker(L.text("视图"), selection: Binding(get: { tab }, set: { v in run.show(v == "audit" ? .audit : .workbench) })) {
+                        Text(inboxCount == 0 ? L.text("工作台") : L.text("工作台 · \(inboxCount)")).tag("workbench")
+                        Text(L.text("审计日志")).tag("audit")
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 240)
@@ -71,9 +71,9 @@ struct RunView: View {
         // Links to local Markdown files in agent prose open in Janus.
         .environment(\.openURL, OpenURLAction { DocLinks.handle($0, source: .run(run.api, run: run.id)) })
         .onExitCommand {
-            // Esc leaves replay first, then a subtask or agent page.
+            // Esc leaves replay first, then a subtask or member page.
             if run.isChat { return }
-            if run.isReplaying { run.replay = nil } else if run.page.isDetail { run.show(.board) }
+            if run.isReplaying { run.replay = nil } else if run.page.isDetail { run.show(.workbench) }
         }
     }
 
@@ -82,26 +82,26 @@ struct RunView: View {
     private var tab: String {
         switch run.page {
         case .audit: return "audit"
-        case .board: return "board"
+        case .workbench: return "workbench"
         default: return ""
         }
     }
 
     @ViewBuilder private var page: some View {
         switch run.page {
-        // The group stays put under the audit: back on the workbench it is where it was, not built
-        // again (a big run's group took a quarter of a second, and its place was lost). Hidden, it
-        // takes no clicks and no keys.
-        case .board, .audit:
-            let board = run.page == .board
+        // The workbench stays put under the audit: back on it, it is where it was, not built
+        // again (a big run's workbench took a quarter of a second, and its place was lost). Hidden,
+        // it takes no clicks and no keys.
+        case .workbench, .audit:
+            let shown = run.page == .workbench
             ZStack {
-                GroupView(run: run)
-                    .opacity(board ? 1 : 0)
-                    .allowsHitTesting(board)
-                    .accessibilityHidden(!board)
-                if !board { AuditView(run: run).background(Color.page) }
+                WorkbenchView(run: run)
+                    .opacity(shown ? 1 : 0)
+                    .allowsHitTesting(shown)
+                    .accessibilityHidden(!shown)
+                if !shown { AuditView(run: run).background(Color.page) }
             }
-            .onChange(of: board) { if !board { NSApp.keyWindow?.makeFirstResponder(nil) } }
+            .onChange(of: shown) { if !shown { NSApp.keyWindow?.makeFirstResponder(nil) } }
         case .subtask(let id): SubtaskView(run: run, subtaskId: id)
         case .member(let id): MemberView(run: run, memberId: id)
         }

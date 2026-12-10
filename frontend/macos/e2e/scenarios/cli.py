@@ -76,7 +76,7 @@ def cli(ctx, c):
 
         # The steward's model, its key piped in; only the person consents.
         code, shown, said = janus("steward", "set", "--api", "anthropic", "--base-url", "https://api.example.com",
-                                  "--model", "claude-x", "--key-stdin", stdin=STEWARD_KEY + "\n")
+                                  "--model", "claude-x", "--api-key-stdin", stdin=STEWARD_KEY + "\n")
         c(code == 0 and shown["steward"]["keySet"] and shown["steward"]["step"] == "consent" and STEWARD_KEY not in said,
           "janus steward set 保存管家的模型和密钥，同意留给用户")
         c(any("隐私说明" in x for x in shown["left"]), "还差的事里写着请用户在应用里同意")
@@ -95,7 +95,7 @@ def cli(ctx, c):
         c(code == 2 and "--auth" in said, "命令写错时说明用法，退出码 2")
 
         # A ChatGPT sign-in: the command starts it and comes back with its link, or with how it
-        # ended. The stand-in adapter has no sign-in, so here it ends at once and says so.
+        # ended. The stand-in runtime has no sign-in, so here it ends at once and says so.
         code, _, said = janus("agent", "add", "codex", "--id", "cli-gpt", "--auth", "chatgpt", "--no-check")
         c(code == 0, f"用 ChatGPT 登录的 Codex 先保存不检查（{said.strip()[-120:]}）")
         code, gpt, said = janus("agent", "login", "cli-gpt")

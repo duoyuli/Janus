@@ -1,0 +1,184 @@
+//! The daily brief in WeChat, when the person chose it (`Settings::brief_wechat`): WeChat takes
+//! what a ClawBot sends only within 24 hours of the person's latest message, each part with the
+//! context of a message of theirs. So the latest message's context is kept with the token (in
+//! `wechat.json`); a brief written within those 24 hours goes at once, one written after waits,
+//! and when the person next writes, the latest brief still waiting (written in the last 24
+//! hours) goes first. Briefs go in the queue the answers go in, so each goes once. What a team's
+//! run asked or delivered (`steward::teams`) goes the same way, when the person asked from
+//! WeChat.
+// @project-doc docs/domains/20261206-steward_wechat.md#wechat
+
+use super::REPLY_WINDOW;
+use super::receive::{Conn, Reply};
+use crate::db::{Message, OutboxKind, WechatDelivery};
+use crate::lang::tr;
+use crate::orchestrator::App;
+use crate::util::now_ms;
+use anyhow::{Context, Result};
+use serde_json::Value;
+
+impl App {
+    /// The context of the person's latest WeChat message on connection `link`, and when it was
+    /// sent; none when not kept (or the file is another connection's).
+    fn wechat_context(&self, link: &str) -> Option<(String, i64)> {
+        let text = std::fs::read_to_string(self.cfg.layout.steward_wechat()).ok()?;
+        let v: Value = serde_json::from_str(&text).ok()?;
+        if v["link"] != link {
+            return None;
+        }
+        let context = v["context"].as_str().filter(|c| !c.is_empty())?;
+        Some((context.to_string(), v["contextAt"].as_i64()?))
+    }
+
+    /// Keep `context`, of the person's message sent at `at`, as the latest on `conn`: unless a
+    /// later one is kept, or `conn` is no longer the connection. Under the receiving lock a
+    /// disconnect takes before it removes the file, so a file removed stays removed.
+    pub(super) fn keep_wechat_context(&self, conn: &Conn, context: &str, at: i64) {
+        if context.is_empty() {
+            return;
+        }
+        let receiving = self.steward.wechat.receiving.lock().unwrap();
+        if receiving.as_ref().is_none_or(|r| r.era != conn.era) {
+            return;
+        }
+        let file = self.cfg.layout.steward_wechat();
+        let Some(mut v) = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        else {
+            return;
+        };
+        if v["link"] != conn.link.id.as_str() || v["contextAt"].as_i64().is_some_and(|kept| kept > at) {
+            return;
+        }
+        v["context"] = context.into();
+        v["contextAt"] = at.into();
+        if let Err(e) = crate::agents::write_secrets(&file, &v) {
+            crate::config::log(format!("微信：没记下最近一条消息的回复令牌：{e:#}"));
+        }
+    }
+
+    /// Brief `id` was written: when the person wants briefs in WeChat, it waits to go there, and
+    /// goes at once when their latest message is within 24 hours. Not connected, it is noted as
+    /// not sent.
+    pub(crate) fn wechat_brief_written(&self, id: &str) -> Result<()> {
+        if !self.steward_settings()?.brief_wechat {
+            return Ok(());
+        }
+        let now = now_ms();
+        {
+            // Under the receiving lock a disconnect takes before it notes what waited as unsent.
+            let receiving = self.steward.wechat.receiving.lock().unwrap();
+            let outcome = if receiving.is_some() { WechatDelivery::Pending } else { WechatDelivery::Disconnected };
+            self.db.put_outbox(id, OutboxKind::Brief, outcome, now)?;
+        }
+        self.queue_wechat_waiting()
+    }
+
+    /// Send what waits to go (the brief, the teams' notes), if the person's latest WeChat message
+    /// is within 24 hours.
+    pub(crate) fn queue_wechat_waiting(&self) -> Result<()> {
+        let receiving = self.steward.wechat.receiving.lock().unwrap();
+        let Some(r) = receiving.as_ref() else { return Ok(()) };
+        let Some(link) = self.db.wechat_link()? else { return Ok(()) };
+        let Some((context, at)) = self.wechat_context(&link.id).filter(|(_, at)| now_ms() - at < REPLY_WINDOW) else {
+            return Ok(());
+        };
+        for waiting in self.wechat_waiting(&context, at) {
+            if r.tx.send(waiting).is_err() {
+                crate::config::log("微信：等着发的消息没排上发送");
+            }
+        }
+        Ok(())
+    }
+
+    /// After a restart: what waited to go goes, then the answers kept but not yet sent back, then
+    /// the person's messages that waited for their answer are answered, all in the context of
+    /// their latest message while it is within 24 hours. Their words are answered; pictures not
+    /// yet fetched when Janus stopped are not (where to fetch them was only in memory). Past the
+    /// 24 hours, neither goes (`interrupted`).
+    pub(crate) fn resume_wechat(&self) -> Result<()> {
+        self.queue_wechat_waiting()?;
+        let receiving = self.steward.wechat.receiving.lock().unwrap();
+        let link = self.db.wechat_link()?;
+        let context = link.and_then(|l| self.wechat_context(&l.id)).filter(|(_, at)| now_ms() - at < REPLY_WINDOW);
+        let (Some(r), Some((context, at))) = (receiving.as_ref(), context) else {
+            return self.db.outbox_not_sent(&[OutboxKind::Answer], WechatDelivery::Interrupted, now_ms());
+        };
+        for id in self.db.wechat_answers_to_go()? {
+            if r.tx.send(Reply::Waiting { id, context: context.clone(), at }).is_err() {
+                crate::config::log("微信：写好的回答没排上发送");
+            }
+        }
+        for said in self.db.wechat_pending()? {
+            // Only pictures, and none of them fetched: nothing to answer.
+            if said.text.trim().is_empty() && said.images.is_empty() {
+                self.db.set_outbox(&said.id, WechatDelivery::Interrupted, now_ms())?;
+                continue;
+            }
+            if r.tx.send(Reply::Answer { said, pictures: vec![], context: context.clone(), at }).is_err() {
+                crate::config::log("微信：等着回答的消息没排上");
+            }
+        }
+        Ok(())
+    }
+
+    /// What to send first, now that the person wrote (in `context`, at `at`): the latest brief
+    /// waiting, written in the last 24 hours (older ones waiting no longer go), then the teams'
+    /// notes and the follow-ups said due waiting from those 24 hours, oldest first.
+    pub(super) fn wechat_waiting(&self, context: &str, at: i64) -> Vec<Reply> {
+        let now = now_ms();
+        let mut out = vec![];
+        for (kind, latest_only) in [(OutboxKind::Brief, true), (OutboxKind::Team, false), (OutboxKind::Due, false)] {
+            match self.db.outbox_waiting(kind, now - REPLY_WINDOW, now, latest_only) {
+                Ok(ids) => {
+                    out.extend(ids.into_iter().map(|id| Reply::Waiting { id, context: context.to_string(), at }))
+                }
+                Err(e) => crate::config::log(format!("微信：没找到要补发的消息（{kind}）：{e:#}")),
+            }
+        }
+        out
+    }
+
+    /// Send what row `id` of the outbox has to go (a brief, a team's note, an answer kept before
+    /// a restart) to the person in `context` of their message sent at `at`, unless it no longer
+    /// waits (sent already, deleted, the conversation cleared, or the person turned briefs in
+    /// WeChat off). When WeChat's 24 hours ran out meanwhile, a brief or a team's note keeps
+    /// waiting for the person's next message. What the database could not say or keep is an
+    /// error: nothing is sent on a guess.
+    pub(super) async fn send_wechat_waiting(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
+        let Some((kind, m)) = self.db.outbox_to_go(id)? else { return Ok(()) };
+        let text = match m.kind {
+            crate::db::MessageKind::Brief => self.brief_for_wechat(&m),
+            _ => m.text,
+        };
+        let outcome = self.send_wechat(conn, &text, context, at).await;
+        if self.keeps_waiting(kind, outcome)? {
+            return Ok(());
+        }
+        self.db.set_outbox(id, outcome, now_ms()).context("没记下发到微信的结果")?;
+        self.steward_changed();
+        Ok(())
+    }
+
+    /// Whether a brief or a team's note that did not go for `outcome` waits for the next chance:
+    /// WeChat's 24 hours ran out (the person's next message opens them again), or the token is
+    /// paused for its hour (it may come back). Stopped for good, or refused, it does not; nor
+    /// does an answer: it goes back now or not at all.
+    fn keeps_waiting(&self, kind: OutboxKind, outcome: WechatDelivery) -> Result<bool> {
+        Ok(match (kind, outcome) {
+            (OutboxKind::Answer, _) => false,
+            (_, WechatDelivery::Expired) => true,
+            (_, WechatDelivery::Lapsed) => {
+                self.db.wechat_link()?.is_some_and(|l| l.lapse == Some(crate::db::Lapse::Paused))
+            }
+            _ => false,
+        })
+    }
+
+    /// The brief as WeChat gets it: a line naming it and when it was written, then its words.
+    fn brief_for_wechat(&self, b: &Message) -> String {
+        let (c, l) = (self.clock(), self.language());
+        let title = super::super::briefs::title(b.at, &c, l);
+        let time = c.time(b.at);
+        tr!(l, "{title} · {time}\n\n{}", "{title} · {time}\n\n{}", b.text)
+    }
+}

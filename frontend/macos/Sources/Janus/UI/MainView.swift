@@ -88,8 +88,8 @@ struct MainView: View {
         switch store.screen {
         case .inbox:
             InboxView(store: store)
-        case .chats:
-            ChatsView(store: store)
+        case .newChat:
+            NewChatView(store: store)
         case .steward:
             StewardView(store: store)
         case .home(let id):
@@ -145,7 +145,7 @@ struct Sidebar: View {
                         }
                         .foregroundStyle(.secondary)
                     }
-                    SidebarHeading(title: L.text("对话"), plus: L.text("新对话：和一个 Agent 或数字员工一对一聊（⌥⌘N）")) { store.open(.chats) }
+                    SidebarHeading(title: L.text("对话"), plus: L.text("新对话：和一个 Agent 或数字员工一对一聊（⌥⌘N）")) { store.open(.newChat) }
                     chatRows()
                 }
                 .padding(.bottom, 10)
@@ -190,7 +190,7 @@ struct Sidebar: View {
     /// of them: scrolling to the last reads the next page.
     @ViewBuilder private func chatRows() -> some View {
         ForEach(store.chats, id: \.self) { c in
-            let member = c["config"]["members"][0]
+            let member = c["snapshot"]["members"][0]
             let waiting = store.inbox.waiting(run: c["id"].str)
             let (label, _) = runLabel(c)
             let project = c["project"].string
@@ -199,15 +199,15 @@ struct Sidebar: View {
                         help: "\(member["name"].str)\(place) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
                         accessibility: L.text("和 \(member["name"].str) 的对话\(place)，\(label)"),
                         action: { store.open(.run(c["id"].str)) }) {
-                if c["config"]["chat"]["with"].str == "agent" {
+                if c["snapshot"]["chat"]["with"].str == "agent" {
                     AgentMark(selected: shown(c["id"].str))
                 } else {
                     InitialMark(text: member["name"].str, selected: shown(c["id"].str))
                 }
             }
             .contextMenu {
-                if c["config"]["chat"]["dir"].str == "project" {
-                    Button(L.text("在这个项目里开新对话")) { store.chatIn(c["cwd"].str) }
+                if c["snapshot"]["chat"]["dir"].str == "project" {
+                    Button(L.text("在这个项目里开新对话")) { store.chatIn(c["workdir"].str) }
                     Divider()
                 }
                 Button(L.text("删除对话…"), role: .destructive) { Task { await store.deleteRun(c["id"].str) } }
@@ -323,11 +323,11 @@ struct StepMark: View {
     }
 }
 
-/// Steps still missing before a first run can start.
-struct OnboardingBar: View {
+/// 「开始使用 Janus」 (Get Started): steps still missing before a first run can start.
+struct GetStartedBar: View {
     let store: AppStore
     var body: some View {
-        let steps = store.onboarding
+        let steps = store.getStarted
         if !steps.allSatisfy(\.done) {
             Card(tint: .accent) {
                 HStack(spacing: 14) {
@@ -353,7 +353,7 @@ struct NoTeamView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                OnboardingBar(store: store)
+                GetStartedBar(store: store)
                 EmptyState(title: L.text("还没有团队"), detail: L.text("团队 = 一个目录 + 一组数字员工")) {
                     Button(L.text("新建团队")) { store.editingTeam = AppStore.blankTeam }
                         .buttonStyle(.primary)
@@ -418,7 +418,7 @@ struct InboxButton: View {
     }
 
     var body: some View {
-        let n = store.inbox.open.count
+        let n = store.inbox.pending.count
         SidebarItem(title: L.text("收件箱"), selected: on, waiting: n, help: L.text("所有团队的待处理"),
                     accessibility: n > 0 ? L.text("所有团队，\(n) 件待处理") : L.text("所有团队"),
                     action: { store.open(.inbox) }) {

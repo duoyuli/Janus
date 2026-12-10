@@ -462,8 +462,8 @@ impl Store {
         let mut text = std::fs::read_to_string(&path).unwrap_or_else(|_| {
             tr!(
                 l,
-                "# 整理记录\n\n> 管家每次整理新内容，Janus 在这里追加一段：改了哪些页，哪些没建、为什么。\n",
-                "# Log\n\n> Each time the steward looks over what came in, Janus adds a section here: the pages it changed, and the ones it let be and why.\n"
+                "# 归纳记录\n\n> 管家每次归纳新内容，Janus 在这里追加一段：改了哪些页，哪些没建、为什么。\n",
+                "# Log\n\n> Each time the steward organizes what came in, Janus adds a section here: the pages it changed, and the ones it let be and why.\n"
             )
         });
         text.push_str(&format!("\n## {heading}\n\n"));
@@ -471,7 +471,7 @@ impl Store {
             text.push_str(&format!("- {line}\n"));
         }
         self.write_file(LOG, &text)?;
-        self.commit(&[LOG], Author::Steward, &tr!(l, "整理记录：{heading}", "Log: {heading}"))?;
+        self.commit(&[LOG], Author::Steward, &tr!(l, "归纳记录：{heading}", "Log: {heading}"))?;
         Ok(())
     }
 }

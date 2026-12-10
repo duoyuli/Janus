@@ -28,33 +28,33 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/sources", post(add_source))
         .route("/api/steward/sources/{id}", put(update_source).delete(remove_source))
         .route("/api/steward/sources/{id}/apps", get(apps))
-        .route("/api/steward/sources/{id}/allow", post(allow_skipped))
-        .route("/api/steward/sources/{id}/signout", post(sign_out))
+        .route("/api/steward/sources/{id}/collect-kind", post(collect_kind))
+        .route("/api/steward/sources/{id}/sign-out", post(sign_out))
         .route("/api/steward/sources/{id}/tidy", post(tidy_now))
-        .route("/api/steward/plans/{id}/run", post(run_plan))
-        .route("/api/steward/plans/{id}/dismiss", post(dismiss_plan))
+        .route("/api/steward/tidy-plans/{id}/run", post(run_tidy_plan))
+        .route("/api/steward/tidy-plans/{id}/dismiss", post(dismiss_tidy_plan))
         .route("/api/steward/privacy", put(privacy))
         .route("/api/steward/connect", post(connect_begin))
         .route("/api/steward/connect/{flow}", get(connect_view).put(connect_update).delete(connect_cancel))
         .route("/api/steward/connect/{flow}/login", post(connect_login))
         .route("/api/steward/connect/{flow}/preview", post(connect_preview))
         .route("/api/steward/connect/{flow}/finish", post(connect_finish))
-        .route("/api/steward/log/{id}/undo", post(undo))
-        .route("/api/steward/drafts/{id}/send", post(send_draft))
-        .route("/api/steward/drafts/{id}/decline", post(decline_draft))
+        .route("/api/steward/activity/{id}/undo", post(undo))
+        .route("/api/steward/dispatches/{id}/send", post(send_dispatch))
+        .route("/api/steward/dispatches/{id}/decline", post(decline_dispatch))
         .route("/api/steward/wiki/page", get(wiki_page).put(save_page).delete(delete_page))
         .route("/api/steward/wiki/page/restore", post(restore_page))
         .route("/api/steward/wiki/remote", post(connect_remote).delete(disconnect_remote))
         .route("/api/steward/wiki/remote/sync", post(sync_remote))
         .route("/api/steward/wiki/remote/answer", post(answer_remote))
-        .route("/api/steward/suggestions/{id}/accept", post(accept_suggestion))
+        .route("/api/steward/suggestions/{id}/adopt", post(adopt_suggestion))
         .route("/api/steward/suggestions/{id}/dismiss", post(dismiss_suggestion))
         .route("/api/steward/follow-ups/{id}", put(edit_follow_up).delete(drop_follow_up))
         .route("/api/steward/follow-ups/{id}/send", post(send_follow_up))
-        .route("/api/steward/weixin", delete(weixin_disconnect))
-        .route("/api/steward/weixin/connect", post(weixin_connect))
-        .route("/api/steward/weixin/pin", post(weixin_pin))
-        .route("/api/steward/weixin/cancel", post(weixin_cancel))
+        .route("/api/steward/wechat", delete(wechat_disconnect))
+        .route("/api/steward/wechat/connect", post(wechat_connect))
+        .route("/api/steward/wechat/pin", post(wechat_pin))
+        .route("/api/steward/wechat/cancel", post(wechat_cancel))
         .route_layer(from_fn_with_state("管家", app_only))
         // Where the person's browser comes back from signing a connector in: no token (the
         // browser has none), and only on this Mac's loopback listener (`devices::guard`). The
@@ -97,7 +97,7 @@ async fn brief(State(app): State<Arc<App>>) -> ApiResult {
 }
 
 async fn organize(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.steward_organize_now(None)?)
+    reply(app.steward_organize_now()?)
 }
 
 async fn message(State(app): State<Arc<App>>, Body(ask): Body<steward::MessageAsk>) -> ApiResult {
@@ -151,18 +151,18 @@ async fn apps(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiR
 }
 
 async fn tidy_now(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.steward_organize_now(Some(id))?)
+    reply(app.steward_tidy_now(&id)?)
 }
 
-async fn run_plan(
+async fn run_tidy_plan(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(ask): Body<steward::RunPlan>,
+    Body(ask): Body<steward::RunTidyPlan>,
 ) -> ApiResult {
     reply(app.run_tidy_plan(&id, ask)?)
 }
 
-async fn dismiss_plan(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+async fn dismiss_tidy_plan(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.dismiss_tidy_plan(&id)?)
 }
 
@@ -170,7 +170,7 @@ async fn undo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiR
     reply(app.undo_steward(&id).await?)
 }
 
-async fn send_draft(
+async fn send_dispatch(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Body(ask): Body<steward::DraftSend>,
@@ -178,7 +178,7 @@ async fn send_draft(
     reply(app.send_steward_draft(&id, ask)?)
 }
 
-async fn decline_draft(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+async fn decline_dispatch(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.decline_steward_draft(&id)?)
 }
 
@@ -207,8 +207,8 @@ async fn restore_page(State(app): State<Arc<App>>, Body(ask): Body<steward::Page
     reply(app.restore_wiki_page(ask)?)
 }
 
-async fn accept_suggestion(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.accept_suggestion(&id)?)
+async fn adopt_suggestion(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.adopt_suggestion(&id)?)
 }
 
 async fn dismiss_suggestion(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -235,8 +235,8 @@ async fn send_follow_up(
     reply(app.send_follow_up(&id, ask)?)
 }
 
-async fn weixin_connect(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.weixin_connect()?)
+async fn wechat_connect(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.wechat_connect()?)
 }
 
 /// The number the person's phone shows while binding WeChat.
@@ -245,24 +245,24 @@ pub(super) struct Pin {
     code: String,
 }
 
-async fn weixin_pin(State(app): State<Arc<App>>, Body(body): Body<Pin>) -> ApiResult {
-    reply(app.weixin_pin(&body.code)?)
+async fn wechat_pin(State(app): State<Arc<App>>, Body(body): Body<Pin>) -> ApiResult {
+    reply(app.wechat_pin(&body.code)?)
 }
 
-async fn weixin_cancel(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.weixin_cancel()?)
+async fn wechat_cancel(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.wechat_cancel()?)
 }
 
-async fn weixin_disconnect(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.weixin_disconnect()?)
+async fn wechat_disconnect(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.wechat_disconnect()?)
 }
 
-async fn allow_skipped(
+async fn collect_kind(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(ask): Body<crate::steward::connectors::AllowAsk>,
+    Body(ask): Body<crate::steward::connectors::CollectKindAsk>,
 ) -> ApiResult {
-    reply(app.allow_skipped(&id, ask)?)
+    reply(app.collect_kind(&id, ask)?)
 }
 
 async fn sign_out(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {

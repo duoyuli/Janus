@@ -99,8 +99,8 @@ pub fn file_tail(path: &Path, lines: usize) -> String {
     all[all.len().saturating_sub(lines)..].join("\n")
 }
 
-/// A log file to append to, made with its folder when missing: Janus's own log, an adapter's
-/// install log, where a started process writes its stderr (an adapter, a library server, the
+/// A log file to append to, made with its folder when missing: Janus's own log, a runtime's
+/// install log, where a started process writes its stderr (a runtime, a library server, the
 /// steward's sidecar).
 pub fn open_log(path: &Path) -> Result<std::fs::File> {
     if let Some(dir) = path.parent() {

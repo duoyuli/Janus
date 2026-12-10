@@ -61,16 +61,16 @@ impl LeadTool {
         let mut d = match self {
             LeadTool::Board => json!({
                 "description": t(
-                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：说明、验收标准、用量、完整结果（逐条验收、证据方法、全部证据、风险）、独立验证的结果、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。janus.wait 里的完成消息只有摘要，需要细节时传 subtask。",
-                    "See the shared board. Without subtask: the collaborators (names and responsibilities) and the current status of every subtask. With subtask: everything the board holds on that subtask: instructions, acceptance criteria, usage, the full result (each check, the evidence methods, all evidence, risks), independent verification results, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. Completion messages in janus.wait carry only a summary; pass subtask for the details."
+                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：描述、验收标准、用量、完整结果（逐条验收、证据方法、全部证据、风险）、独立验证的结果、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。janus.wait 里的完成消息只有摘要，需要细节时传 subtask。",
+                    "See the shared board. Without subtask: the collaborators (names and duties) and the current status of every subtask. With subtask: everything the board holds on that subtask: its description, acceptance criteria, usage, the full result (each check, the evidence methods, all evidence, risks), independent verification results, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. Completion messages in janus.wait carry only a summary; pass subtask for the details."
                 ),
                 "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
                 "annotations": board_read()
             }),
             LeadTool::Orchestrate => json!({
                 "description": t(
-                    "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠、验证者不是被验证子任务的执行者），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务，其余排队。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或说明长时分几次提交。",
-                    "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files, a verifier is not the assignee of the subtask it verifies); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time while the rest queue. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long instructions, submit them over several calls."
+                    "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠、验证者不是被验证子任务的执行者），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务，其余排队。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或描述长时分几次提交。",
+                    "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files, a verifier is not the assignee of the subtask it verifies); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time while the rest queue. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -81,16 +81,16 @@ impl LeadTool {
                             "minItems": 1,
                             "items": {
                                 "type": "object",
-                                "required": ["id", "title", "instructions", "member", "accept"],
+                                "required": ["id", "title", "description", "member", "accept"],
                                 "properties": {
                                     "id": { "type": "string", "description": t(
                                         "子任务 id：字母、数字、- 和 _，最长 32 个字符，在整个看板里唯一，例如 T1",
                                         "Subtask id: letters, digits, - and _, at most 32 characters, unique across the board, e.g. T1"
                                     ) },
                                     "title": { "type": "string" },
-                                    "instructions": { "type": "string", "description": t(
-                                        "给执行者的完整说明：背景、要做什么、注意什么。执行者看不到你的对话。工作目录里已有的资料写路径，不要整段抄进来。",
-                                        "Complete instructions for the assignee: context, what to do, what to watch for. The assignee cannot see your conversation. Point to material already in the working directory by its path instead of copying it in."
+                                    "description": { "type": "string", "description": t(
+                                        "给执行者的完整描述：背景、要做什么、注意什么。执行者看不到你的对话。工作目录里已有的资料写路径，不要整段抄进来。",
+                                        "A complete description for the assignee: context, what to do, what to watch for. The assignee cannot see your conversation. Point to material already in the working directory by its path instead of copying it in."
                                     ) },
                                     "member": { "type": "string", "description": t("协作者 id", "Collaborator id") },
                                     "deps": { "type": "array", "items": { "type": "string" }, "description": t(
@@ -162,9 +162,9 @@ impl LeadTool {
                             "你对这一轮的补充：判断、取舍、范围上的决定",
                             "Your additions for this round: judgments, trade-offs, decisions on scope"
                         ) },
-                        "instructions": { "type": "string", "description": t(
-                            "新的完整说明；不填则沿用原说明",
-                            "New complete instructions; left out, the current ones stay"
+                        "description": { "type": "string", "description": t(
+                            "新的完整描述；不填则沿用原来的",
+                            "A new complete description; left out, the current one stays"
                         ) },
                         "accept": { "type": "array", "items": { "type": "string" }, "description": t(
                             "新的验收标准；不填则沿用",
@@ -278,8 +278,8 @@ impl MemberTool {
             }),
             MemberTool::Board => json!({
                 "description": t(
-                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整说明、结果和负责人的修订，例如上游子任务的证据。",
-                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full instructions, result and the lead's revisions, for example an upstream subtask's evidence."
+                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整描述、结果和负责人的修订，例如上游子任务的证据。",
+                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full description, result and the lead's revisions, for example an upstream subtask's evidence."
                 ),
                 "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
                 "annotations": board_read()
@@ -417,12 +417,12 @@ pub(super) fn validate_orchestration(
             ));
         }
         let title = t["title"].as_str().unwrap_or("").trim().to_string();
-        let instructions = t["instructions"].as_str().unwrap_or("").trim().to_string();
+        let description = t["description"].as_str().unwrap_or("").trim().to_string();
         if title.is_empty() {
             errors.push(tr!(lang, "{label}：缺少 title", "{label}: title is missing"));
         }
-        if instructions.is_empty() {
-            errors.push(tr!(lang, "{label}：缺少 instructions", "{label}: instructions are missing"));
+        if description.is_empty() {
+            errors.push(tr!(lang, "{label}：缺少 description", "{label}: description is missing"));
         }
         let member = t["member"].as_str().unwrap_or("").trim().to_string();
         if !members.contains(&member.as_str()) {
@@ -441,14 +441,14 @@ pub(super) fn validate_orchestration(
         if accept.is_empty() {
             errors.push(tr!(lang, "{label}：缺少 accept", "{label}: accept is missing"));
         }
-        let owns = crate::teamwork::read_owns(&t["owns"], &label, &mut errors, lang);
+        let owns = crate::subtasks::read_owns(&t["owns"], &label, &mut errors, lang);
         let verifies = t["verifies"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         let continues = t["continues"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         ids.push(id.clone());
         defs.push(SubtaskDef {
             id,
             title,
-            desc: instructions,
+            description,
             // A dependency named twice is one dependency, not a cycle (AT-06).
             deps: strings(&t["deps"]).into_iter().fold(vec![], |mut deps, d| {
                 if !deps.contains(&d) {
@@ -479,7 +479,7 @@ pub(super) fn validate_orchestration(
         }
     }
     if errors.is_empty() {
-        crate::teamwork::check(&mut defs, board, &mut errors, lang);
+        crate::subtasks::check(&mut defs, board, &mut errors, lang);
     }
     if errors.is_empty() { Ok(defs) } else { Err(errors) }
 }

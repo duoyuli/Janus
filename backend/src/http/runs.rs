@@ -1,11 +1,10 @@
-//! Runs and chats: listing, creating, acting on and deleting them, their usage and files, and the
-//! usage bill and model prices across runs.
+//! Runs and chats: listing, creating, acting on and deleting them, their usage and files.
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::orchestrator::{ActionReply, ActionRequest, App, NewChat, NewRun};
 use crate::status::{RunKind, RunStatus};
-use crate::{bill, db, prices, usage};
+use crate::{db, usage};
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
@@ -48,7 +47,7 @@ pub(super) async fn list(
         ),
     };
     use RunStatus::*;
-    let statuses = (q.attention == Some(1)).then(|| vec![Planning, Running, Delivered, Interrupted, Failed]);
+    let statuses = (q.attention == Some(1)).then(|| vec![Starting, Running, Delivered, Interrupted, Failed]);
     let page = db::RunsPage {
         kind,
         team: q.team,
@@ -188,39 +187,6 @@ pub(super) async fn usage(
     reply(j)
 }
 
-#[derive(Deserialize)]
-pub(super) struct ReceiptQuery {
-    /// `week`, `days30`, `thisMonth` or `lastMonth`, in Janus's time zone.
-    period: String,
-}
-
-/// The usage bill of a period as the settings page shows it: its lines worded in `lang`
-/// (`setup_view::bill`), and the bill itself (`bill`).
-// @project-doc docs/architecture/20261206-macos_run_page.md#usage_bill
-pub(super) async fn usage_receipt(
-    State(app): State<Arc<App>>,
-    Params(q): Params<ReceiptQuery>,
-    Wording(lang): Wording,
-) -> ApiResult {
-    use crate::setup_view::bill as receipt;
-    let zone = app.time_zone();
-    let now = crate::util::now_ms();
-    let period = receipt::Period::parse(&q.period)
-        .ok_or_else(|| ApiError::bad_request(format!("没有这个区间：{}", q.period)))?;
-    let (from, to) = receipt::range(period, now, &zone).ok_or_else(|| ApiError::bad_request("算不出这个区间"))?;
-    let prices = app.prices();
-    let bill = bill::period(&app.db, from, to, &zone, prices.as_deref())?;
-    reply(json!({ "receipt": receipt::receipt(&bill, now, &zone, lang), "bill": bill }))
-}
-
-/// Download the models.dev list now instead of waiting for the daily sync: where it came from,
-/// when, and how many models it priced.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#prices
-pub(super) async fn sync_prices(State(app): State<Arc<App>>) -> ApiResult {
-    let table = app.sync_prices(true).await?;
-    reply(json!({ "source": prices::SOURCE, "fetchedAt": table.fetched_at, "count": table.models.len() }))
-}
-
 /// The digital employees a chat proposed and the person has not acted on yet (`null`: none),
 /// numbered, a new one marked with a saved one of the same name and a change with the employee it
 /// changes and what it changes (`change.summary`), and listed in groups the way the settings list
@@ -236,8 +202,10 @@ pub(super) async fn proposal(
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
     for (row, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
-        row["displayInit"] =
-            json!(crate::setup_view::initials(row["init"].as_str().unwrap_or(""), row["name"].as_str().unwrap_or("")));
+        row["displayInitials"] = json!(crate::setup_view::initials(
+            row["initials"].as_str().unwrap_or(""),
+            row["name"].as_str().unwrap_or("")
+        ));
         if let Some(change) = &employee.change {
             row["change"]["summary"] = json!(change.summary(lang));
         }

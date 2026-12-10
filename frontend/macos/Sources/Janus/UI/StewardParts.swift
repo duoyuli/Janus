@@ -1,42 +1,42 @@
 import AppKit
 import SwiftUI
 
-// The steward's context (上下文): what it reads, what it did with that, and the wiki it keeps
+// The steward's backstage (后台): what it reads, what it did with that, and the wiki it keeps
 // from it, each source with its own settings (the notifications source with what it judged today
 // and when it judges). Its name, model, privacy, how often it organizes and WeChat are in its
 // settings sheet (`StewardSettingsSheet`).
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
-/// 上下文: three cards in the order things flow (the sources, the operations log, the wiki that
-/// settles out of them), each with the server's line (`context`), and the chosen one's part under
+/// 后台: three cards in the order things flow (the sources, the activity, the wiki that
+/// settles out of them), each with the server's line (`backstage`), and the chosen one's part under
 /// them.
-struct StewardContextPage: View {
+struct StewardBackstagePage: View {
     let store: AppStore
     let view: JSON
 
     var body: some View {
-        PageHeader(title: L.text("上下文"), subtitle: L.text("它读哪些地方、做了什么、沉淀下什么"))
+        PageHeader(title: L.text("后台"), subtitle: L.text("它读哪些地方、做了什么、沉淀下什么"))
         HStack(spacing: 8) {
-            ForEach(StewardContext.allCases) { part in
-                if part != StewardContext.allCases.first {
+            ForEach(StewardBackstage.allCases) { part in
+                if part != StewardBackstage.allCases.first {
                     Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
                 }
-                StewardContextStep(part: part, line: view["context"][part.rawValue].str, chosen: store.stewardContext == part) {
-                    withAnimation(Motion.quick) { store.stewardContext = part }
+                StewardBackstageStep(part: part, line: view["backstage"][part.rawValue].str, chosen: store.stewardBackstage == part) {
+                    withAnimation(Motion.quick) { store.stewardBackstage = part }
                 }
             }
         }
-        switch store.stewardContext {
+        switch store.stewardBackstage {
         case .sources: StewardSources(store: store, view: view)
         case .wiki: StewardWiki(store: store, view: view)
-        case .log: StewardLog(store: store, view: view)
+        case .activity: StewardActivity(store: store, view: view)
         }
     }
 }
 
-/// One card of the context page: its part, the server's line about it, and whether it is shown.
-struct StewardContextStep: View {
-    let part: StewardContext
+/// One card of the backstage page: its part, the server's line about it, and whether it is shown.
+struct StewardBackstageStep: View {
+    let part: StewardBackstage
     let line: String
     let chosen: Bool
     let pick: () -> Void
@@ -68,8 +68,8 @@ struct StewardContextStep: View {
     }
 }
 
-/// The line a part of the context page starts with: what it is, and what can be done there.
-struct StewardContextLead<Actions: View>: View {
+/// The line a part of the backstage page starts with: what it is, and what can be done there.
+struct StewardBackstageLead<Actions: View>: View {
     let text: String
     @ViewBuilder var actions: Actions
 
@@ -121,7 +121,7 @@ struct StewardSources: View {
                     .help(L.text("马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时系统通知每分钟、账号每 5 或 15 分钟、其他每 15 分钟自动收一次"))
                 Spacer(minLength: 0)
             }
-            Text(L.text("只读；你允许的文件夹会帮你整理。写简报和整理 Wiki 前都会看一遍。"))
+            Text(L.text("只读；你允许的文件夹会帮你收拾。写简报和归纳新内容前都会收一遍。"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             // A card is its source, whatever its line says: collecting rewrites the line, and must not
             // build the card anew under the person's hand.

@@ -139,9 +139,10 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert!(refused.to_string().contains("--control"), "an agent without one permission control: {refused}");
 
     // The steward's model, its key piped in.
-    let (shown, _) = janus(j(), "steward set --api anthropic --model claude-x --key-stdin", "sk-steward-2\n", &no_env)
-        .await
-        .unwrap();
+    let (shown, _) =
+        janus(j(), "steward set --api anthropic --model claude-x --api-key-stdin", "sk-steward-2\n", &no_env)
+            .await
+            .unwrap();
     assert_eq!(
         (shown["steward"]["model"].as_str(), shown["steward"]["keySet"].as_bool()),
         (Some("claude-x"), Some(true))

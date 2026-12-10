@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The usage ledger on the run page and the receipt the settings' usage bill draws
+// The usage ledger on the run page and the card the settings' usage pane draws
 // (docs/architecture/20261206-macos_run_page.md#usage_ledger). The numbers come from `RunState.usage`;
 // these views only lay them out.
 
@@ -79,43 +79,43 @@ struct UsageSection: View {
     }
 }
 
-/// A bill laid out like a receipt: what it covers, the headline total, the numbers behind it, who
-/// paid on which model, the parts of the tokens and the notes. Every value is text, selectable,
+/// A period's usage on one card: what it covers, the headline total, the numbers behind it, which
+/// Agent used tokens on which model, the parts of the tokens and the notes. Every value is text, selectable,
 /// and read by VoiceOver with its label; the dashed rules are decoration.
-struct UsageReceipt: View {
-    let bill: UsageBill
+struct UsageSummaryCard: View {
+    let summary: UsageSummary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(bill.title).font(.display(.title3)).frame(maxWidth: .infinity)
-            ForEach(bill.meta) { ReceiptRow(line: $0) }
-            ReceiptRule()
+            Text(summary.title).font(.display(.title3)).frame(maxWidth: .infinity)
+            ForEach(summary.meta) { SummaryRow(line: $0) }
+            SummaryRule()
             VStack(spacing: 3) {
-                Text(bill.headlineCaption).font(.caption2.weight(.semibold)).tracking(1.5).foregroundStyle(.secondary)
-                Text(bill.headline).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
-                    .help(bill.headlineHelp)
-                Text(bill.headlineDetail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(summary.headlineCaption).font(.caption2.weight(.semibold)).tracking(1.5).foregroundStyle(.secondary)
+                Text(summary.headline).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                    .help(summary.headlineHelp)
+                Text(summary.headlineDetail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .selectable()
             .accessibilityElement(children: .combine)
-            ReceiptRule()
-            ForEach(bill.stats) { ReceiptRow(line: $0) }
-            if !bill.groups.isEmpty {
-                ReceiptRule()
+            SummaryRule()
+            ForEach(summary.stats) { SummaryRow(line: $0) }
+            if !summary.groups.isEmpty {
+                SummaryRule()
                 HStack {
-                    Text(bill.groupsTitle)
+                    Text(summary.groupsTitle)
                     Spacer()
-                    Text(bill.amountTitle)
+                    Text(summary.amountTitle)
                 }
                 .font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
-                ForEach(bill.groups) { g in ReceiptGroup(group: g) }
+                ForEach(summary.groups) { g in SummaryGroup(group: g) }
             }
-            ReceiptRule()
-            ForEach(bill.totalRows) { ReceiptRow(line: $0) }
-            if !bill.notes.isEmpty {
+            SummaryRule()
+            ForEach(summary.totalRows) { SummaryRow(line: $0) }
+            if !summary.notes.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(bill.notes, id: \.self) { Text($0) }
+                    ForEach(summary.notes, id: \.self) { Text($0) }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -124,9 +124,9 @@ struct UsageReceipt: View {
     }
 }
 
-/// One payer of a bill and its models, most tokens first.
-private struct ReceiptGroup: View {
-    let group: UsageBillLine
+/// One Agent of the usage and its models, most tokens first.
+private struct SummaryGroup: View {
+    let group: UsageGroup
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -136,14 +136,14 @@ private struct ReceiptGroup: View {
                     Text(verbatim: cost).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                ReceiptAmount(line: group, bold: true)
+                SummaryAmount(line: group, bold: true)
             }
             ForEach(group.models) { m in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("•").foregroundStyle(.secondary).accessibilityHidden(true)
                     Text(m.name).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
-                    ReceiptAmount(line: m, bold: false)
+                    SummaryAmount(line: m, bold: false)
                 }
                 .padding(.leading, 6)
                 .accessibilityElement(children: .combine)
@@ -153,9 +153,9 @@ private struct ReceiptGroup: View {
     }
 }
 
-/// A payer's or a model's amount: the estimate with the tokens beside it when priced, else the tokens.
-private struct ReceiptAmount: View {
-    let line: UsageBillLine
+/// An Agent's or a model's amount: the estimate with the tokens beside it when priced, else the tokens.
+private struct SummaryAmount: View {
+    let line: UsageGroup
     let bold: Bool
 
     var body: some View {
@@ -172,8 +172,8 @@ private struct ReceiptAmount: View {
     }
 }
 
-/// A label and its value on one line of the receipt.
-private struct ReceiptRow: View {
+/// A label and its value on one line of the summary.
+private struct SummaryRow: View {
     let line: UsageLine
 
     var body: some View {
@@ -188,8 +188,8 @@ private struct ReceiptRow: View {
     }
 }
 
-/// The receipt's dashed rule.
-private struct ReceiptRule: View {
+/// The summary's dashed rule.
+private struct SummaryRule: View {
     var body: some View {
         GeometryReader { g in
             Path { p in

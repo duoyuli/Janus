@@ -1,5 +1,6 @@
-//! The library's data versions: items no longer saying who may use them (11), and command servers
-//! no longer saying how the MCP router runs them (29).
+//! The library's data versions: items no longer saying who may use them (11), command servers no
+//! longer saying how the MCP router runs them (29), and code mode's settings and the library's
+//! resources named as the app names them (96).
 
 use anyhow::Result;
 use serde_json::Value;
@@ -16,6 +17,34 @@ pub(crate) fn drop_mcp_process(tx: &rusqlite::Transaction) -> Result<usize> {
     edit_items(tx, |o| {
         o.get_mut("server").and_then(Value::as_object_mut).is_some_and(|s| s.remove("process").is_some())
     })
+}
+
+/// Data version 96: code mode's one row of settings is named after it, as the library's switch
+/// 「代码模式」 is: the kind `mcp_router` becomes `code_mode`, and its `code` becomes `enabled`.
+pub(crate) fn code_mode_is_named_so(tx: &rusqlite::Transaction) -> Result<usize> {
+    let changed = super::super::edit_configs(tx, "mcp_router", |_, o| match o.remove("code") {
+        Some(on) => {
+            o.insert("enabled".into(), on);
+            true
+        }
+        None => false,
+    })?;
+    tx.execute(
+        "UPDATE configs SET kind = 'code_mode' WHERE kind = 'mcp_router'
+           AND NOT EXISTS (SELECT 1 FROM configs c WHERE c.kind = 'code_mode' AND c.id = configs.id)",
+        [],
+    )?;
+    Ok(changed)
+}
+
+/// Data version 96: a resource of the library is stored as one, as the app's 「资源」 names it: the
+/// kind `library_item` becomes `resource`.
+pub(crate) fn resources_are_named_so(tx: &rusqlite::Transaction) -> Result<usize> {
+    Ok(tx.execute(
+        "UPDATE configs SET kind = 'resource' WHERE kind = 'library_item'
+           AND NOT EXISTS (SELECT 1 FROM configs r WHERE r.kind = 'resource' AND r.id = configs.id)",
+        [],
+    )?)
 }
 
 /// Apply `fill` to every library item: the library's own, and the copies pinned in runs' team

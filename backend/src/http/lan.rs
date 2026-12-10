@@ -15,7 +15,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 /// Start or stop the listener to match the switch. A port someone else holds on the network side
-/// is kept as the reason it does not listen (`App::lan_access`).
+/// is kept as the reason it does not listen (`App::phone_access`).
 pub fn apply(app: &Arc<App>) {
     let want = app.lan_enabled();
     {

@@ -5,18 +5,18 @@ import Foundation
 extension Snapshots {
     static func steward(_ command: String, _ arg: String, store: AppStore) async {
         switch command {
-        // The steward's page as the person uses it: a page (`steward-page home|briefs`, or a part
-        // of the context page `sources|log|wiki`), a source card opened to its settings
-        // (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), undoing a log
+        // The steward's page as the person uses it: a page (`steward-page conversation|briefs`, or a part
+        // of the backstage page `sources|activity|wiki`), a source card opened to its settings
+        // (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), undoing an activity
         // entry (`steward-undo <id>`), ticking a follow-up off (`steward-follow-up-done <id>`),
         // changing a source (`steward-source`), writing in the field (`steward-draft <text>`).
         // Its settings are Settings › 管家 (`open settings:steward`).
         case "steward-page":
-            if let part = StewardContext(rawValue: arg) { store.showStewardContext(part) } else { store.stewardPage = StewardPage(rawValue: arg) ?? .home }
+            if let part = StewardBackstage(rawValue: arg) { store.showStewardBackstage(part) } else { store.stewardPage = StewardPage(rawValue: arg) ?? .conversation }
         case "steward-source-open": store.stewardPanels.sourcesOpen.insert(arg)
         case "steward-brief": await store.showStewardBrief(arg == "latest" ? nil : arg)
         case "steward-draft": store.stewardDraft = arg
-        // Trying the model as the button does (`steward-test`), collecting as 「现在看一遍」 does
+        // Trying the model as the button does (`steward-test`), collecting as 「现在收一遍」 does
         // (`steward-collect`).
         case "steward-test": await store.testSteward()
         case "steward-collect": await store.collectSteward()
@@ -24,7 +24,7 @@ extension Snapshots {
         case "steward-name": await store.setStewardName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
         // interval, as the briefs page's panel and the wiki save them (`steward-brief-at 07:45`, `off`,
-        // `off briefWeixin`; `steward-organize-minutes 30`, `0`).
+        // `off briefWechat`; `steward-organize-minutes 30`, `0`).
         case "steward-brief-at":
             let p = arg.split(separator: " ").map(String.init)
             let at = p.first ?? ""
@@ -37,15 +37,15 @@ extension Snapshots {
         // (`steward-drop-brief <id>`, `steward-clear`).
         case "steward-drop-brief": await store.dropStewardBrief(arg)
         case "steward-clear": await store.clearStewardMessages()
-        // WeChat as its tab's buttons do (`steward-weixin connect`, `cancel`, `disconnect` once
+        // WeChat as its tab's buttons do (`steward-wechat connect`, `cancel`, `disconnect` once
         // confirmed, `pin 123456`).
-        case "steward-weixin":
+        case "steward-wechat":
             let p = arg.split(separator: " ").map(String.init)
             switch p.first {
-            case "connect": await store.connectWeixin()
-            case "cancel": await store.cancelWeixin()
-            case "disconnect": await store.disconnectWeixin()
-            case "pin": await store.weixinPin(p.count > 1 ? p[1] : "")
+            case "connect": await store.connectWechat()
+            case "cancel": await store.cancelWechat()
+            case "disconnect": await store.disconnectWechat()
+            case "pin": await store.wechatPin(p.count > 1 ? p[1] : "")
             default: break
             }
         // Connecting an account as its sheet does: opened from the add menu (`steward-connect
@@ -85,34 +85,34 @@ extension Snapshots {
         case "steward-connect-next": await store.connectNext()
         case "steward-connect-cancel": await store.connectCancel()
         // A connector card's skipped list opened (`steward-skipped <source>`), its first row's
-        // 「以后收这类」 (`steward-allow <source>`), what it wants saved as the card's field does
-        // (`steward-want <source> <text>`), its sign-in out (`steward-signout <source>`, as
+        // 「以后收这类」 (`steward-collect-kind <source>`), what it wants saved as the card's field does
+        // (`steward-want <source> <text>`), its sign-in out (`steward-sign-out <source>`, as
         // its button does once confirmed), the privacy rules saved (`steward-privacy <JSON body>`).
         case "steward-skipped": store.stewardPanels.skippedOpen.insert(arg)
-        case "steward-allow":
+        case "steward-collect-kind":
             if let s = store.steward?["sources"].array.first(where: { $0["id"].str == arg }),
                let row = s["connector"]["today"]["skipped"].array.first {
-                await store.allowSkipped(arg, key: row["key"].str)
+                await store.collectKind(arg, key: row["key"].str)
             }
         case "steward-want":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2 { await store.setConnectorWant(p[0], p[1]) }
-        case "steward-signout":
+        case "steward-sign-out":
             if let s = store.steward?["sources"].array.first(where: { $0["id"].str == arg }) { await store.signOutConnector(s) }
         case "steward-privacy":
             if let body = try? JSON.parse(Data(arg.utf8)) { await store.saveStewardPrivacy(body) }
         case "steward-undo": await store.undoSteward(arg)
         // The teams as their settings tab and the drafts' buttons do: a team's choice
         // (`steward-team <team> off|ask`), a draft opened to edit (`steward-goal-draft
-        // <id>`, empty to close), sent with the goal as edited or as written (`steward-send-draft
+        // <id>`, empty to close), dispatched with the goal as edited or as written (`steward-dispatch-draft
         // <id> [goal]`), let go (`steward-decline-draft <id>`).
         case "steward-team":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 { await store.setStewardTeam(p[0], access: p[1]) }
         case "steward-goal-draft": store.stewardGoalDraft = arg.isEmpty ? nil : arg
-        case "steward-send-draft":
+        case "steward-dispatch-draft":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
-            if let id = p.first { await store.sendStewardDraft(id, goal: p.count > 1 ? p[1] : nil) }
+            if let id = p.first { await store.dispatchStewardDraft(id, goal: p.count > 1 ? p[1] : nil) }
         case "steward-decline-draft": await store.declineStewardDraft(arg)
         // A folder's tidying as its card and the plan's sheet do: how often (`steward-tidy <source>
         // off|daily|weekly`), look now (`steward-tidy-now <source>`), a plan opened (`steward-plan
@@ -159,12 +159,12 @@ extension Snapshots {
                 if let team { store.prepareFollowUpSend(row, team: team) }
             }
         case "steward-follow-up-confirm": await store.confirmFollowUpSend()
-        // A page of the wiki opened on the context page (`steward-wiki-open <name>`), and a
-        // suggestion answered as its buttons do (`steward-suggestion <id> accept|dismiss`).
+        // A page of the wiki opened on the backstage page (`steward-wiki-open <name>`), and a
+        // suggestion answered as its buttons do (`steward-suggestion <id> adopt|dismiss`).
         case "steward-wiki-open": await store.openWikiPage(arg)
         case "steward-suggestion":
             let p = arg.split(separator: " ").map(String.init)
-            if p.count == 2 { await store.answerSuggestion(p[0], accept: p[1] == "accept") }
+            if p.count == 2 { await store.answerSuggestion(p[0], adopt: p[1] == "adopt") }
         // A source changed as its card does (`steward-source <id> <json>`), such as its session folders.
         case "steward-source":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)

@@ -31,7 +31,7 @@ impl App {
             let board: Vec<(&SubtaskDef, SubtaskStatus)> = st.subtasks.iter().map(|t| (&t.def, t.status())).collect();
             let mut owned: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for p in paths {
-                if let Some(o) = crate::teamwork::owner_of(p, subtask, &board) {
+                if let Some(o) = crate::subtasks::owner_of(p, subtask, &board) {
                     owned.entry(o.to_string()).or_default().push(p.clone());
                 }
             }
@@ -138,7 +138,7 @@ impl App {
                         .collect()
                 };
                 let owned_files =
-                    fresh(Overlap::Owned, &|p| t.def.owns.iter().any(|o| crate::teamwork::overlaps(o, p)));
+                    fresh(Overlap::Owned, &|p| t.def.owns.iter().any(|o| crate::subtasks::overlaps(o, p)));
                 if !owned_files.is_empty() {
                     owned.push((id.clone(), owned_files));
                     continue;

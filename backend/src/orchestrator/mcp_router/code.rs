@@ -1,13 +1,13 @@
 //! `run_code`, the router's code mode, after magpie's (`hub_code.go`): a script that calls the
 //! tools behind the router and gives back only what it returns and logs. It runs in a process of
-//! its own (`crate::coderun`); each tool call it makes goes as `call_tool`'s does, recorded as
+//! its own (`crate::code_mode`); each tool call it makes goes as `call_tool`'s does, recorded as
 //! `mcp.routed`. The member's skills with a `code.js` are functions on `skills`; a script that ran
 //! without an error can be saved as one (`save_as`), a skill of the library's for every digital
 //! employee from the next run. The person turns code mode off in the library (`App::code_mode`).
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
 use super::*;
-use crate::coderun::{Limits, Script, Skill};
+use crate::code_mode::{Limits, Script, Skill};
 
 /// The tool of `run_code`.
 pub(super) const CODE: &str = "run_code";
@@ -83,11 +83,11 @@ pub(super) fn spec(skills: &[CodeSkill], lang: Lang) -> Value {
     })
 }
 
-/// The program a script runs in: Janus itself, started again as `coderun::COMMAND`. Unit tests
+/// The program a script runs in: Janus itself, started again as `code_mode::COMMAND`. Unit tests
 /// run as a test binary, so they start the `janus` built beside it.
 fn helper() -> Result<PathBuf> {
     #[cfg(test)]
-    return Ok(crate::coderun::test_exe());
+    return Ok(crate::code_mode::test_exe());
     #[cfg(not(test))]
     std::env::current_exe().context("找不到 Janus 自己的程序")
 }
@@ -98,7 +98,7 @@ impl App {
     pub(super) fn code_skills(&self, run: &Run, seat: &SessionKey) -> Vec<CodeSkill> {
         let mut out: Vec<CodeSkill> = session_member(run, seat)
             .into_iter()
-            .flat_map(|m| m.resources.iter().filter(|i| i.kind() == ItemKind::Skill))
+            .flat_map(|m| m.resources.iter().filter(|i| i.kind() == ResourceKind::Skill))
             .filter_map(|i| {
                 let code = self.skill_code(i)?;
                 Some(CodeSkill { name: i.name.clone(), about: i.description.clone(), code })
@@ -158,7 +158,7 @@ impl App {
             }
         };
         let res = tokio::select! {
-            res = crate::coderun::run(&exe, script, Limits::DEFAULT, call) => res,
+            res = crate::code_mode::run(&exe, script, Limits::DEFAULT, call) => res,
             () = stop.cancelled() => return tool_text(&tr!(lang, "调用已取消", "The call was cancelled"), true),
         };
         match args["save_as"].as_object() {

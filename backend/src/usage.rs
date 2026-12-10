@@ -8,7 +8,7 @@
 //!   ends): running totals by model, of which each reading's increment counts where that reading
 //!   was taken, as cost readings do. A session with records counts nothing else for tokens.
 //! - Otherwise tokens come from `session/prompt` responses. Each one is the work of that prompt
-//!   (ACP's `usage`; the Claude Code and Codex adapters start it again at every prompt), so the
+//!   (ACP's `usage`; the Claude Code and Codex runtimes start it again at every prompt), so the
 //!   turns of a session are added up. When the response carries `_meta.quota.model_usage`, its rows
 //!   also count subagents and compaction, and they replace `usage` for that turn.
 //! - **Context** snapshots (`usage_update`'s `used` / `size`) are the window right now, not
@@ -287,7 +287,7 @@ fn rise<T: Copy + Default + PartialOrd + std::ops::Sub<Output = T>>(previous: &m
 
 /// Convert cumulative native-session readings (reported cost, and tokens from the agent's records)
 /// into increments before assigning them to subtasks: an increment counts for the subtask, attempt and
-/// time of the reading that shows it. The running scheduler and historical bills consume the same
+/// time of the reading that shows it. The running scheduler and usage over past periods consume the same
 /// ordered events.
 #[derive(Clone, Default)]
 pub(crate) struct SessionReadings {
@@ -345,7 +345,7 @@ impl SessionReadings {
         self.sid(e, actor).is_some_and(|sid| self.recorded.contains(&(actor.to_owned(), sid.to_owned())))
     }
 
-    /// A records reading's increments by model, each a bill row (`model` names a row the records
+    /// A records reading's increments by model, each a row of a usage breakdown (`model` names a row the records
     /// left without one), and whether the reading ends a turn.
     fn records(&mut self, e: &Event, actor: &str, data: &Value, model: &str) -> (Vec<Spend>, bool) {
         let Some(sid) = data["session"].as_str() else { return (vec![], false) };
@@ -379,7 +379,7 @@ pub struct Spend {
     pub ts: i64,
     pub model: String,
     pub tokens: Tokens,
-    /// The first row of its turn, so a bill counts turns once.
+    /// The first row of its turn, so a usage breakdown counts turns once.
     pub first: bool,
     /// The first row of its model in its turn, so a model line counts each turn once.
     pub model_first: bool,
@@ -388,7 +388,7 @@ pub struct Spend {
 /// The model name of a turn the agent did not report by model and whose session named none.
 pub const UNKNOWN_MODEL: &str = "未知模型";
 
-/// Tokens and turns on one model, in a bill.
+/// Tokens and turns on one model, in a usage breakdown.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelLine {
@@ -399,11 +399,11 @@ pub struct ModelLine {
     pub estimate: Option<f64>,
 }
 
-/// Who paid in a bill: a member, in a subtask's bill, or an Agent, in a period's bill. Its models are
-/// sorted by tokens, most first.
+/// Who used tokens in a usage breakdown: a member, in a subtask's usage, or an Agent, in a
+/// period's usage. Its models are sorted by tokens, most first.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BillGroup {
+pub struct UsageGroup {
     pub id: String,
     pub name: String,
     pub tokens: Tokens,
@@ -414,9 +414,9 @@ pub struct BillGroup {
     pub estimate: Option<f64>,
 }
 
-impl BillGroup {
-    pub fn new(id: &str, name: &str) -> BillGroup {
-        BillGroup { id: id.to_string(), name: name.to_string(), ..Default::default() }
+impl UsageGroup {
+    pub fn new(id: &str, name: &str) -> UsageGroup {
+        UsageGroup { id: id.to_string(), name: name.to_string(), ..Default::default() }
     }
 
     pub fn spend(&mut self, s: &Spend) {
@@ -433,8 +433,8 @@ impl BillGroup {
         line.turns += usize::from(s.model_first);
     }
 
-    /// Most tokens first, for the groups of a bill and the models of a group.
-    pub fn sort(groups: &mut [BillGroup]) {
+    /// Most tokens first, for the groups of a usage breakdown and the models of a group.
+    pub fn sort(groups: &mut [UsageGroup]) {
         for g in groups.iter_mut() {
             g.models.sort_by(|a, b| b.tokens.total.cmp(&a.tokens.total).then_with(|| a.model.cmp(&b.model)));
         }
@@ -462,10 +462,10 @@ pub struct Session {
     pub cost: Vec<CostLine>,
     pub first_ms: i64,
     pub last_ms: i64,
-    /// Each turn's tokens by model, for bills.
+    /// Each turn's tokens by model, for usage breakdowns.
     #[serde(skip)]
     pub spend: Vec<Spend>,
-    /// Each cost increment (time, currency, delta), for a bill over part of the session.
+    /// Each cost increment (time, currency, delta), for usage over part of the session.
     #[serde(skip)]
     pub readings: Vec<(i64, String, f64)>,
 }
@@ -646,15 +646,15 @@ impl Ledger {
         self.subtasks.iter().find(|t| t.id == id)
     }
 
-    /// A subtask's bill: each member that worked on it, with its tokens by model and its cost, most
+    /// A subtask's usage: each member that worked on it, with its tokens by model and its cost, most
     /// tokens first. A member whose sessions reported nothing is listed with no models.
-    pub fn subtask_bill(&self, subtask: &str, names: &Names, lang: Lang) -> Vec<BillGroup> {
-        let mut groups: Vec<BillGroup> = vec![];
+    pub fn subtask_usage(&self, subtask: &str, names: &Names, lang: Lang) -> Vec<UsageGroup> {
+        let mut groups: Vec<UsageGroup> = vec![];
         for s in self.sessions.iter().filter(|s| s.subtask.as_deref() == Some(subtask)) {
             let i = match groups.iter().position(|g| g.id == s.actor) {
                 Some(i) => i,
                 None => {
-                    groups.push(BillGroup::new(&s.actor, &who(&s.actor, names, lang)));
+                    groups.push(UsageGroup::new(&s.actor, &who(&s.actor, names, lang)));
                     groups.len() - 1
                 }
             };
@@ -663,14 +663,14 @@ impl Ledger {
             }
             groups[i].cost.add(&s.cost);
         }
-        BillGroup::sort(&mut groups);
+        UsageGroup::sort(&mut groups);
         groups
     }
 }
 
 /// The kinds of event a ledger's sessions are made of: where each session ran, its model, its
 /// tokens and its cost readings. The sessions of a log read only for these are those of the whole
-/// log, which is all a bill over many runs needs (`bill::period`); a run's attempts, subtasks and
+/// log, which is all usage over many runs needs (`period_usage::of`); a run's attempts, subtasks and
 /// waits need the rest. A kind `Scan::event` starts to read for a session goes here too.
 pub const SESSION_KINDS: [EventKind; 5] = [
     EventKind::AttemptStarted,

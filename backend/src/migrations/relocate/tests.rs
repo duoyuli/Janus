@@ -26,7 +26,8 @@ fn version_14_moves_the_first_layout_into_categories() {
     let mut conn = Connection::open(p("janus.db")).unwrap();
     crate::migrations::upgrade(&mut conn, None).unwrap();
     conn.pragma_update(None, "user_version", 13).unwrap();
-    // The tables and columns had their names of then (versions 77, 87, 88 and 91 renamed them).
+    // The tables and columns had their names of then (versions 77, 87, 88, 91 and 95 renamed them).
+    crate::migrations::tests::before_run_records(&conn);
     crate::migrations::tests::before_subtasks(&conn);
     crate::migrations::tests::before_teams(&conn);
     conn.execute_batch(
@@ -140,7 +141,7 @@ fn version_14_moves_the_first_layout_into_categories() {
         layout.mcp_tools("i1").join("rev1.json"),
         layout.mcp_values("i1"),
         layout.library_log("i1"),
-        layout.adapters().join("claude/1.0.0/package.json"),
+        layout.home().join("cache/adapters/claude/1.0.0/package.json"),
         layout.prices(),
         layout.updates().join("previous/Janus.app/Info.plist"),
     ] {
@@ -167,11 +168,11 @@ fn version_14_moves_the_first_layout_into_categories() {
         format!("{hs}/logs/rgx/a.log"),
         "a longer name is left alone"
     );
-    assert_eq!(one("SELECT cwd FROM runs WHERE id = 'rg'"), rg.work.to_string_lossy());
-    assert_eq!(one("SELECT cwd FROM runs WHERE id = 'rc'"), rc.work.to_string_lossy());
-    let config: Value = serde_json::from_str(&one("SELECT config FROM runs WHERE id = 'rg'")).unwrap();
-    assert_eq!(config["goalImages"][0]["path"], json!(rg.attachments().join("1.png")));
-    assert_eq!(config["worktree"]["repo"], json!(repo), "what is outside the home stays");
+    assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), rg.work.to_string_lossy());
+    assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rc'"), rc.work.to_string_lossy());
+    let snapshot: Value = serde_json::from_str(&one("SELECT snapshot FROM runs WHERE id = 'rg'")).unwrap();
+    assert_eq!(snapshot["goalImages"][0]["path"], json!(rg.attachments().join("1.png")));
+    assert_eq!(snapshot["worktree"]["repo"], json!(repo), "what is outside the home stays");
 
     // The agent's own files: the project is named after the new folder and names it.
     let project = layout.agent_config("cc").join("projects").join(chat_key(&rc.work.to_string_lossy()));
@@ -200,7 +201,9 @@ fn version_14_moves_the_first_layout_into_categories() {
          ALTER TABLE attempts RENAME COLUMN subtask TO task;
          ALTER TABLE events RENAME COLUMN subtask TO task;
          ALTER TABLE verifications RENAME COLUMN subtask TO task;
-         ALTER TABLE attempts RENAME COLUMN workdir TO workspace;",
+         ALTER TABLE attempts RENAME COLUMN workdir TO workspace;
+         ALTER TABLE runs RENAME COLUMN workdir TO cwd;
+         ALTER TABLE runs RENAME COLUMN snapshot TO config;",
     )
     .unwrap();
     let tx = conn.transaction().unwrap();

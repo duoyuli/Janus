@@ -1,7 +1,8 @@
 //! Agents' data versions, called connections until data version 90: the presets over Claude Code
 //! (7), agents started by a custom command (9), Claude's API key and private variables leaving the
-//! database (13), Pi's API key becoming a custom API (51) and `connection` becoming `agent`
-//! everywhere (90).
+//! database (13), Pi's API key becoming a custom API (51), `connection` becoming `agent`
+//! everywhere (90), and its kind, command path and check, the runtimes' folders and the check's
+//! log taking the screens' words (92).
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -364,4 +365,78 @@ pub(crate) fn connections_become_agents(tx: &rusqlite::Transaction) -> Result<us
         }
     }
     Ok(changed)
+}
+
+/// Move the value of `o`'s key `from` to `to`, replacing what `to` held; whether it moved.
+fn moved(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
+    let Some(v) = o.remove(from) else { return false };
+    o.insert(to.into(), v);
+    true
+}
+
+/// Data version 92: an Agent's record uses the screens' words. Its kind (Agent 类型) is `kind`, it
+/// was `base`; the path of its own command (命令路径) is `commandPath`, it was `bin`; its check
+/// (检查) starts at `checkStartedAt` and stands `unchecked` or `checking`, it was `testStartedAt`,
+/// `untested` and `testing`; the check's step that works out how the Agent starts is 「启动命令」,
+/// it was 「运行时」. An Agent without the old names is left alone, so it can run again.
+// @project-doc docs/architecture/20261031-data_model.md#migrations
+pub(crate) fn agents_use_the_screens_words(tx: &rusqlite::Transaction) -> Result<usize> {
+    super::super::edit_configs(tx, "agent", |_, a| {
+        let mut any = moved(a, "base", "kind");
+        any |= moved(a, "bin", "commandPath");
+        any |= moved(a, "testStartedAt", "checkStartedAt");
+        let status = match a.get("status").and_then(Value::as_str) {
+            Some("untested") => Some("unchecked"),
+            Some("testing") => Some("checking"),
+            _ => None,
+        };
+        if let Some(status) = status {
+            a.insert("status".into(), json!(status));
+            any = true;
+        }
+        for step in a.get_mut("check").and_then(Value::as_array_mut).into_iter().flatten() {
+            if step["step"] == "运行时" {
+                step["step"] = json!("启动命令");
+                any = true;
+            }
+        }
+        any
+    })
+}
+
+/// Data version 92: the components Agents start through are runtimes (运行组件), as the screens
+/// call them; Janus home kept them as adapters. `cache/adapters/` and `logs/adapters/` move to
+/// `cache/runtimes/` and `logs/runtimes/`, each installed version's `.janus-adapter.json` is
+/// `.janus-runtime.json`, and an Agent's check log `logs/agents/<id>/test.log` is `check.log`.
+/// Nothing Janus records names these paths: a session finds its runtime when it starts. Without a
+/// home (the dry run) nothing moves; what moved already is left alone, so it can run again.
+pub(crate) fn runtimes_and_checks_take_their_names(_tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    let Some(home) = home else { return Ok(0) };
+    let mut changed = 0;
+    for category in ["cache", "logs"] {
+        changed +=
+            super::runs::move_folder(&home.join(category).join("adapters"), &home.join(category).join("runtimes"))?;
+    }
+    let rename = |old: &Path, new: &Path| -> Result<usize> {
+        if old.is_file() && !new.exists() {
+            std::fs::rename(old, new).with_context(|| format!("没能把 {} 改名为 {}", old.display(), new.display()))?;
+            return Ok(1);
+        }
+        Ok(0)
+    };
+    for runtime in dirs(&home.join("cache/runtimes")) {
+        for version in dirs(&runtime) {
+            changed += rename(&version.join(".janus-adapter.json"), &version.join(".janus-runtime.json"))?;
+        }
+    }
+    for agent in dirs(&home.join("logs/agents")) {
+        changed += rename(&agent.join("test.log"), &agent.join("check.log"))?;
+    }
+    Ok(changed)
+}
+
+/// The folders directly in `dir`, not following links; none when it is not there.
+fn dirs(dir: &Path) -> Vec<std::path::PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
+    entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()
 }

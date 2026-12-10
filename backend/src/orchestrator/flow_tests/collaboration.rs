@@ -245,7 +245,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         .create_run(NewRun {
             goal: "受控预算".into(),
             team: "ws".into(),
-            max_tokens: Some(1_000),
+            token_reference: Some(1_000),
             ..Default::default()
         })
         .await
@@ -273,7 +273,10 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         .await;
     let live = h.app.run(&run).unwrap();
     assert!(h.app.usage(&live).run.tokens.total.unwrap() >= 1_200);
-    assert_eq!(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["config"]["tokenLimit"], 1_000);
+    assert_eq!(
+        serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["snapshot"]["tokenReference"],
+        1_000
+    );
     // The page says the reference in the reader's words; a run without one says nothing.
     let note = |lang| h.app.run_view(&run, None, lang, crate::run_view::Layout::default()).unwrap().unwrap().token_note;
     assert_eq!(note(crate::lang::Lang::Zh).as_deref(), Some("Token 用量参考值：1,000"));
@@ -390,11 +393,11 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
     // 300 + 80 + 100 for the main response's last line, 80 for the subagent's.
     assert_eq!(ledger.subtask("T_CRASH").unwrap().tokens.total, Some(560), "the crashed turn is counted");
     assert_eq!(ledger.subtask("T_OK").unwrap().tokens.total, Some(560), "the prompt response's 1500 is not added");
-    let bill = ledger.subtask_bill("T_OK", &Default::default(), crate::lang::Lang::Zh);
+    let usage = ledger.subtask_usage("T_OK", &Default::default(), crate::lang::Lang::Zh);
     let models: Vec<(&str, Option<i64>, usize)> =
-        bill[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
+        usage[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
     assert_eq!(models, vec![("claude-main", Some(480), 1), ("claude-sub", Some(80), 1)]);
-    assert_eq!(bill[0].turns, 1);
+    assert_eq!(usage[0].turns, 1);
 
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
@@ -510,8 +513,8 @@ async fn the_lead_hears_when_the_person_steps_into_a_collaborators_session() {
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
 
-    act(&h, &run, json!({ "type": "takeover", "subtask": "T1" }));
-    wait_until(&h.app, &run, "taken over", |e| has(e, "control.taken")).await;
+    act(&h, &run, json!({ "type": "takeOver", "subtask": "T1" }));
+    wait_until(&h.app, &run, "taken over", |e| has(e, "session.taken_over")).await;
     act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先别动 README" }));
     let started = std::time::Instant::now();
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 2 })).await;
@@ -634,19 +637,19 @@ async fn taking_over_a_session_answers_its_open_question() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 asked", |e| subtask_event(e, "question.asked", "T1")).await;
 
-    act(&h, &run, json!({ "type": "takeover", "subtask": "T1" }));
+    act(&h, &run, json!({ "type": "takeOver", "subtask": "T1" }));
     // The takeover is written first, then the question it answers.
     wait_until(&h.app, &run, "taken over, its question answered", |e| {
-        subtask_event(e, "control.taken", "T1") && subtask_event(e, "question.answered", "T1")
+        subtask_event(e, "session.taken_over", "T1") && subtask_event(e, "question.answered", "T1")
     })
     .await;
     let evs = events(&h.app, &run);
     assert_eq!(answered_in_session(&evs, "T1")["answer"], "（转为人工接管，在会话中继续）");
-    let taken = evs.iter().find(|e| subtask_event(std::slice::from_ref(e), "control.taken", "T1")).unwrap();
+    let taken = evs.iter().find(|e| subtask_event(std::slice::from_ref(e), "session.taken_over", "T1")).unwrap();
     assert_eq!(taken.text, "接管 m1 的会话");
     assert!(!subtask_event(&evs, "subtask.succeeded", "T1"), "the agent waits for the person");
 
-    act(&h, &run, json!({ "type": "release", "subtask": "T1" }));
+    act(&h, &run, json!({ "type": "handBack", "subtask": "T1" }));
     wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;

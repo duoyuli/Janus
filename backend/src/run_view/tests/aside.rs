@@ -36,7 +36,7 @@ fn session_state_comes_from_the_latest_events() {
     );
     add(
         &mut log,
-        "agent.plan",
+        "member.plan",
         json!({ "entries": [{ "content": "读", "status": "completed" }, { "content": "改", "status": "in_progress" }] }),
     );
     add(&mut log, "session.control", json!({ "id": "mode", "value": "full", "via": "mode" }));
@@ -323,7 +323,7 @@ fn commands_not_from_the_open_session_say_so() {
 fn live_previews_give_way_to_the_record() {
     let mut p = Previews::default();
     let mut log = Log::default();
-    add(&mut log, "agent.message", json!({ "text": "前半句" }));
+    add(&mut log, "member.message", json!({ "text": "前半句" }));
     p.recorded(&log.events[0]);
     let say = |seq: i64, text: &str| json!({ "kind": "say", "actor": "m1", "subtask": "T1", "seq": seq, "text": text, "thought": "" });
     assert!(
@@ -337,7 +337,7 @@ fn live_previews_give_way_to_the_record() {
                        "tool": "execute", "input": "pytest", "output": "1 passed", "status": "in_progress" });
     p.apply(&tool);
     assert_eq!(p.of(&Conversation::Subtask("T1".into())).unwrap().tools["c9"].output, "1 passed");
-    add(&mut log, "agent.message", json!({ "text": "后半句" }));
+    add(&mut log, "member.message", json!({ "text": "后半句" }));
     assert_eq!(p.recorded(&log.events[1]), [Conversation::Subtask("T1".into()), Conversation::Member("m1".into())]);
     assert_eq!(
         p.of(&Conversation::Subtask("T1".into())).unwrap().text,
@@ -367,14 +367,14 @@ fn run_documents_come_from_deliverables_outputs_and_mentions() {
     log.add(ev("output.created").actor("lead").data(json!({ "path": "/j/outputs/R1-a1-report.md" })));
     log.add(ev("tool.call").actor("lead").data(json!({ "input": "{\"file_path\":\"/w/PRD.md\"}" })));
     log.add(
-        ev("agent.message")
+        ev("member.message")
             .actor("lead")
             .text("现在创建 `PRD.md` 与README.md，见 docs/设计说明.md 和 README.md/PRD.md"),
     );
     log.add(
         ev("run.delivered").actor("lead").data(json!({ "deliverables": [{ "name": "PRD", "path": "/w/PRD.md" }] })),
     );
-    log.add(ev("agent.message").actor("lead").text("改了 src/app.js，没有文档"));
+    log.add(ev("member.message").actor("lead").text("改了 src/app.js，没有文档"));
     let mut docs = DocsFold::default();
     for e in &log.events {
         docs.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
@@ -463,17 +463,17 @@ fn the_files_a_delivery_changed_are_its_deliverables() {
 /// Files in a worktree that is gone are found where accepting brought them (FL-19).
 #[test]
 fn documents_of_a_gone_worktree_are_read_in_the_repository() {
-    let cwd = "/Users/me/.janus/work/runs/r1/apps/client";
-    let work = Path::new("/Users/me/.janus/work/runs/r1");
-    let moved = Moved::of(cwd, "/Users/me/src/app", work, |_| false).unwrap();
-    assert_eq!(moved, Moved { from: "/Users/me/.janus/work/runs/r1".into(), to: "/Users/me/src/app".into() });
+    let workdir = "/Users/me/.janus/work/goals/r1/apps/client";
+    let work = Path::new("/Users/me/.janus/work/goals/r1");
+    let moved = Moved::of(workdir, "/Users/me/src/app", work, |_| false).unwrap();
+    assert_eq!(moved, Moved { from: "/Users/me/.janus/work/goals/r1".into(), to: "/Users/me/src/app".into() });
     let mut log = Log::default();
-    log.add(ev("agent.message").actor("lead").text("写好了 docs/manual.md"));
+    log.add(ev("member.message").actor("lead").text("写好了 docs/manual.md"));
     let mut docs = DocsFold::default();
     docs.apply(&log.events[0], &Value::Null);
-    let found = docs.existing(cwd, std::path::Path::new("/h"), Some(&moved), |_| true);
+    let found = docs.existing(workdir, std::path::Path::new("/h"), Some(&moved), |_| true);
     assert_eq!(found[0].path, "/Users/me/src/app/apps/client/docs/manual.md");
-    assert!(Moved::of(cwd, "/Users/me/src/app", work, |_| true).is_none(), "a worktree still there is read as is");
+    assert!(Moved::of(workdir, "/Users/me/src/app", work, |_| true).is_none(), "a worktree still there is read as is");
 }
 
 /// Paths are found in prose the way people write them.

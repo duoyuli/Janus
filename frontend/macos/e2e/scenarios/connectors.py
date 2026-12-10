@@ -101,7 +101,7 @@ def run(ctx, c, base, log):
     c(drawn(app.picture("steward-connector-card")), "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）")
     want = card["want"]["text"]
     first = card["today"]["skipped"][0]
-    app.do("steward-allow " + gh["id"])
+    app.do("steward-collect-kind " + gh["id"])
     gh = same_card("跳过的一条改成以后收", "GitHub", lambda k: k["want"]["text"] != want)
     added = f"像「{first['title']}」这类也要收（之前因为「{first['reason']}」跳过了）。"
     c(gh["connector"]["want"]["text"].endswith(added) and first["title"] not in [r["title"] for r in gh["connector"]["today"]["skipped"]],
@@ -171,7 +171,7 @@ def run(ctx, c, base, log):
     c(mine["connector"]["want"] is None, "切回只查后不再显示「想收什么」")
 
     # Signing GitHub out: its card says to sign in again, what it collected stays.
-    app.do("steward-signout " + gh["id"])
+    app.do("steward-sign-out " + gh["id"])
     gh = same_card("GitHub 退出登录", "GitHub", lambda k: k["status"]["kind"] == "login")
     c(gh["connector"]["status"]["line"].startswith("登录已失效"), f"退出后卡片说需要登录（{gh['connector']['status']['line']}）")
     app.do("open steward", "steward-page sources", "shot steward-connectors")

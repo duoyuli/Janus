@@ -5,9 +5,9 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261206-test_layout.md#macos_app).
 ///
-///     open inbox | open steward | open run:<id> | open home:<team> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|subtask:<id>|member:<id>
+///     open inbox | open new-chat | open steward | open run:<id> | open home:<team> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|wechat for a section of a pane) | page workbench|audit|subtask:<id>|member:<id>
 ///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
-///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
+///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
@@ -97,13 +97,13 @@ enum Snapshots {
             switch kv.first {
             case "run": store.open(.run(kv.last ?? ""))
             case "inbox": store.open(.inbox)
-            case "chats": store.open(.chats)
+            case "new-chat": store.open(.newChat)
             // The settings panel covers the window: the person closes it before going elsewhere.
             case "steward": store.open(.steward)
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
                 // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:feedback`, `settings:host-env`,
-                // `settings:weixin`, `settings:privacy`).
+                // `settings:wechat`, `settings:privacy`).
                 switch kv.last {
                 case "host-env": store.openSettings(.hostEnv)
                 case let section? where SettingsSection(rawValue: section) != nil: store.openSettings(SettingsSection(rawValue: section)!)
@@ -120,22 +120,22 @@ enum Snapshots {
             case "audit": r.page = .audit
             case "subtask": r.page = .subtask(kv.last ?? "")
             case "member": r.page = .member(kv.last ?? "")
-            case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.page = .board
-            default: r.page = .board; r.replay = nil
+            case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.page = .workbench
+            default: r.page = .workbench; r.replay = nil
             }
-        // The group's side panel (`side subtasks|files|topic:T1`) and 「@你」 (`mention`),
+        // The workbench's inspector (`inspector subtasks|files|topic:T1`) and 「@你」 (`mention`),
         // as the person clicks them.
-        case "side":
+        case "inspector":
             guard let r = store.run else { return }
             switch kv.first {
-            case "files": r.side = .files
-            case "topic": r.side = .topic(kv.last ?? "")
-            default: r.side = .subtasks
+            case "files": r.inspector = .files
+            case "topic": r.inspector = .topic(kv.last ?? "")
+            default: r.inspector = .subtasks
             }
-            r.sideShown = true
-        // A collaborator's session in the group's place (`focus T2`), or the group again (`focus`).
-        case "focus":
-            // As a session tab does: a subtask's work log with its topic, or the lead's with the lists.
+            r.inspectorShown = true
+        // A collaborator's session in the middle of the workbench (`session-tab T2`), or the lead's again (`session-tab`).
+        case "session-tab":
+            // As a session tab does: a subtask's session with its topic, or the lead's with the lists.
             guard let r = store.run else { return }
             r.showSession(arg.isEmpty ? nil : arg)
         // The goal's popover (`goal`), and a new goal sent from it (`goal 只加除法`).
@@ -161,7 +161,7 @@ enum Snapshots {
                 r.usageOpen = open; r.reviewOpen = open
                 for t in r.shown.orderedSubtasks { r.subtaskOpen[t.id] = open }
             case let id? where id.hasPrefix("row:"):
-                if let row = Int(id.dropFirst(4)) { r.chatOpen[r.shownSession, default: [:]][row] = open }
+                if let row = Int(id.dropFirst(4)) { r.sessionOpen[r.shownSession, default: [:]][row] = open }
             case let id? where !id.isEmpty: r.subtaskOpen[id] = open
             default: break
             }
@@ -212,7 +212,7 @@ enum Snapshots {
         // Read settings, the library and the run list again, as a fresh launch would: what a test
         // wrote through the API (instead of the app's own editors) shows up.
         case "reload":
-            await store.loadSetup(); await store.loadLibrary(); await store.loadLoops(); await store.loadRuns(); await store.loadAdapters(quiet: true)
+            await store.loadSetup(); await store.loadLibrary(); await store.loadLoops(); await store.loadRuns(); await store.loadRuntimes(quiet: true)
         // The editor is a sheet of the settings panel, as when a person opens it from there.
         case "employee":
             // Done once its sheet is on the window, so the next command finds it up. Asked for
@@ -239,18 +239,18 @@ enum Snapshots {
         case "shared-context": store.editingSharedContext = store.team(arg)?.json
         // The form for a new Loop in team `arg`.
         case "loop-new": store.editingLoop = AppStore.blankLoop(arg)
-        // A note of a team memory, in its sheet: `memory <id>` (its page must have shown).
+        // One memory of a team memory, in its sheet: `memory <id>` (its page must have shown).
         case "memory": store.editingMemory = store.memories.values.flatMap { $0["memories"].array }.first { $0["id"].str == arg }
         // Consolidate a team memory now, as the button on its page does.
         case "consolidate": await store.consolidate(arg)
-        // The library's MCP editor: `mcp-edit new|<name>|catalog:<pick> [json]`.
+        // The library's MCP editor: `mcp-edit new|<name>|recommended:<id> [json]`.
         case "mcp-edit":
             let p = arg.split(separator: " ").map(String.init)
             store.openLibrary(.mcp)
-            if let pick = p.first, pick.hasPrefix("catalog:") {
-                await store.addPick("mcp", String(pick.dropFirst("catalog:".count)))
+            if let first = p.first, first.hasPrefix("recommended:") {
+                await store.addRecommended("mcp", String(first.dropFirst("recommended:".count)))
             } else {
-                await store.editMcp(store.libraryItems.first { $0["kind"].str == "mcp" && $0["name"].str == p.first }, json: p.last == "json")
+                await store.editMcp(store.libraryResources.first { $0["kind"].str == "mcp" && $0["name"].str == p.first }, json: p.last == "json")
             }
         // The agent editor: `agent-edit <id>` or `agent-edit new [kind auth [template]]`.
         case "agent-edit":
@@ -274,7 +274,7 @@ enum Snapshots {
         // the ticked ones, `proposal-decline` declines the card still open.
         case "artifact-open":
             guard let r = store.run else { break }
-            let cards = ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> ArtifactLine? in
+            let cards = SessionCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> ArtifactLine? in
                 guard case .item(let e, _) = row, case .artifact(let a)? = r.shown.lines[e.seq] else { return nil }
                 return a
             }
@@ -288,7 +288,7 @@ enum Snapshots {
         case "proposal-edit": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open, edit: arg) }
         case "proposal-set":
             let p = arg.split(separator: " ", maxSplits: 2).map(String.init)
-            let keys: [String: WritableKeyPath<EmployeeDraft, String>] = ["name": \.name, "desc": \.desc, "group": \.group, "prompt": \.prompt]
+            let keys: [String: WritableKeyPath<EmployeeDraft, String>] = ["name": \.name, "duty": \.duty, "group": \.group, "prompt": \.prompt]
             if p.count == 3, let key = keys[p[1]] {
                 if store.proposalSheet?.edits[p[0]] == nil, let proposed = store.proposalSheet?.employees.first(where: { $0.n == p[0] }) { store.proposalSheet?.edits[p[0]] = proposed.draft }
                 store.proposalSheet?.edits[p[0]]?[keyPath: key] = p[2]
@@ -318,7 +318,7 @@ enum Snapshots {
             let end = Date().addingTimeInterval(10)
             while sheets > 0, Date() < end { try? await Task.sleep(nanoseconds: 20_000_000) }
         case "snooze-first":
-            if let e = store.inbox.open.first(where: \.canWait) { await store.inbox.snooze(e.key, until: Date().addingTimeInterval(3600), store: store) }
+            if let e = store.inbox.pending.first(where: \.canWait) { await store.inbox.snooze(e.key, until: Date().addingTimeInterval(3600), store: store) }
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
@@ -363,13 +363,13 @@ enum Snapshots {
         case "earlier":
             guard let r = store.run else { return }
             let t = r.shownSession
-            let rows = ChatCard.rows(run: r, st: r.shown, info: r.shown.session(t), target: t)
-            r.chatFrom[t] = ChatWindow.earlier(ChatScroll.ids(rows), from: r.chatFrom[t])
+            let rows = SessionCard.rows(run: r, st: r.shown, info: r.shown.session(t), target: t)
+            r.sessionFrom[t] = SessionWindow.earlier(SessionScroll.ids(rows), from: r.sessionFrom[t])
         // The display level, as the conversation's picker sets it: the server lays the open run's
         // conversations out again at it.
         case "density":
-            UserDefaults.janus.set(arg, forKey: ChatDensity.key)
-            store.run?.chatOpen = [:]
+            UserDefaults.janus.set(arg, forKey: SessionDensity.key)
+            store.run?.sessionOpen = [:]
             store.run?.loadServed()
         // The send key, as Settings › 通用 saves it.
         case "send-key": SendKeySetting.shared.value = SendKey(rawValue: arg) ?? .standard
@@ -414,12 +414,12 @@ enum Snapshots {
         case "dock-answer": store.run?.answerDocked(deny: arg == "deny")
         // By the entry's key, not its place: other runs come and go in the inbox meanwhile.
         case "inbox-act":
-            if kv.count == 2, let n = Int(kv[1]), let e = store.inbox.open.first(where: { $0.key == kv[0] }), n < e.actions.count {
+            if kv.count == 2, let n = Int(kv[1]), let e = store.inbox.pending.first(where: { $0.key == kv[0] }), n < e.actions.count {
                 await store.inbox.act(e, e.actions[n], store: store)
             }
         // The review window for a subtask's latest diff, in the open run.
         case "review":
-            if let run = store.run, let a = run.state.outputs.last(where: { $0.subtask == arg && $0.kind == "git_diff" }) { DiffWindow.open(run: run, output: a) }
+            if let run = store.run, let a = run.state.outputs.last(where: { $0.subtask == arg && $0.kind == "subtask_changes" }) { DiffWindow.open(run: run, output: a) }
         // In the newest review window: search its files by path, or show one file's hunks.
         case "review-search": DiffWindow.reviews.last?.query = arg
         case "review-file": if let r = DiffWindow.reviews.last, let id = Int(arg) { await r.loadFile(id) }

@@ -119,7 +119,7 @@ async fn runs_created_together_get_distinct_ids() {
     for id in &ids {
         // With free slots every request's own run is set up before it is answered.
         let row = serde_json::to_value(h.app.db.run(id).unwrap().unwrap()).unwrap();
-        assert!(row["config"]["members"].is_array(), "{id} has its team when its request returns");
+        assert!(row["snapshot"]["members"].is_array(), "{id} has its team when its request returns");
         h.app.action(&h.app.run(id).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -189,7 +189,7 @@ async fn status_changes_reach_the_global_stream() {
         assert_eq!((changed.as_str(), loop_id), (run.as_str(), None));
         seen.push(status.as_str());
     }
-    assert_eq!(seen, ["queued", "planning", "running", "delivered", "accepted"]);
+    assert_eq!(seen, ["queued", "starting", "running", "delivered", "accepted"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

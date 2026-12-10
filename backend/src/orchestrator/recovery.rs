@@ -45,11 +45,11 @@ impl App {
             bail!("只有中断、失败、已交付或已验收的子任务可以继续");
         }
         let events = self.db.events(run_id, 0)?;
-        let config = &row.config;
+        let config = &row.snapshot;
         let mut members: Vec<Member> =
             serde_json::from_value(config["members"].clone()).context("这个子任务的团队记录无法读取")?;
         for m in members.iter_mut() {
-            // A conversation only needs the lead. A collaborator's adapter may have changed or
+            // A conversation only needs the lead. A collaborator's runtime may have changed or
             // been removed since the run; its subtask will report that if new work uses it.
             if conversation && !m.lead {
                 continue;
@@ -57,10 +57,10 @@ impl App {
             self.spec_for(&m.agent)?;
         }
         let base_ref = config["baseRef"].as_str().unwrap_or("").to_string();
-        let cwd = PathBuf::from(row.cwd.as_str());
+        let workdir = PathBuf::from(row.workdir.as_str());
         // An accepted run's worktree was removed; working again brings it back where the last
         // merge-back left the result (or where the run started).
-        let worktree = WorktreeOf::of_config(config);
+        let worktree = WorktreeOf::of_snapshot(config);
         if let Some(w) = &worktree {
             let merged = self.last_merged(run_id)?;
             let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
@@ -75,14 +75,14 @@ impl App {
             id: run_id.to_string(),
             kind,
             goal: row.goal.as_str().to_string(),
-            cwd,
+            workdir,
             worktree,
             members,
             git: config["git"] == true && !base_ref.is_empty(),
             base_ref,
             shared_context: config["team"]["sharedContext"].as_str().unwrap_or("").trim().to_string(),
             goal_images: config["goalImages"].as_array().cloned().unwrap_or_default(),
-            lang: crate::lang::Lang::of_config(config),
+            lang: crate::lang::Lang::of_snapshot(config),
             last_seq: self.db.max_seq(run_id)?,
             status: if conversation { previous } else { RunStatus::Running },
             asker,
@@ -155,7 +155,7 @@ impl App {
                 actor,
                 format!("{who}从中断处继续：看板上 {done} 个子任务已完成，{open} 个子任务接着做，负责人接着推进目标"),
             )
-            .data(json!({ "phase": "running", "done": done, "open": open, "subtasks": restored, "auto": auto })),
+            .data(json!({ "status": "running", "done": done, "open": open, "subtasks": restored, "auto": auto })),
         );
         self.launch(run.clone(), Phase::Goal { resumed: true });
         Ok(run)
@@ -283,9 +283,9 @@ impl App {
         // merges it. Any other worktree git cannot read (Janus home moved and its repair failed
         // then) is repaired.
         for row in self.db.worktree_runs()? {
-            let Some(repo) = row.config["worktree"]["repo"].as_str() else { continue };
+            let Some(repo) = row.snapshot["worktree"]["repo"].as_str() else { continue };
             let id = row.id.as_str();
-            let base_ref = row.config["baseRef"].as_str().unwrap_or_default();
+            let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
             if row.status == RunStatus::Accepted && self.moved_on_since_merge(id, base_ref) {
                 if let Err(err) = self.redeliver_after_restart(id) {
                     crate::config::log(format!("could not deliver accepted run {id} again: {err:#}"));
@@ -317,7 +317,7 @@ fn restored_subtask(
 ) -> Result<(Subtask, Option<Reload>)> {
     let mut def: SubtaskDef = serde_json::from_value(item.clone())?;
     let id = def.id.clone();
-    // The lead may have retried it with new instructions or acceptance criteria, and in a
+    // The lead may have retried it with a new description or acceptance criteria, and in a
     // chosen session; a verification of reworked work checks it again after it.
     let mut last_reopen_seq = 0i64;
     let mut reopen = None;
@@ -325,8 +325,8 @@ fn restored_subtask(
         events.iter().filter(|e| e.kind() == EventKind::SubtaskReopened && e.subtask.as_deref() == Some(id.as_str()))
     {
         let d = e.data.clone().unwrap_or_default();
-        if let Some(i) = d["instructions"].as_str() {
-            def.desc = i.to_string();
+        if let Some(i) = d["description"].as_str() {
+            def.description = i.to_string();
         }
         if let Some(a) = d["accept"].as_array() {
             def.accept = a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
@@ -593,11 +593,13 @@ pub(super) fn held_when_stopped(events: &[Event], whose: impl Fn(&Event) -> bool
     events
         .iter()
         .rfind(|e| {
-            matches!(e.kind(), EventKind::ControlTaken | EventKind::ControlReleased | EventKind::SessionInterrupted)
-                && whose(e)
+            matches!(
+                e.kind(),
+                EventKind::SessionTakenOver | EventKind::SessionHandedBack | EventKind::SessionInterrupted
+            ) && whose(e)
         })
         .is_some_and(|e| match e.kind() {
-            EventKind::ControlTaken => true,
+            EventKind::SessionTakenOver => true,
             EventKind::SessionInterrupted => e.data.as_ref().is_none_or(|d| d["finish"] != true),
             _ => false,
         })

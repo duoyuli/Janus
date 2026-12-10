@@ -45,7 +45,7 @@ def restart(ctx, c):
         c(not ctx.api("GET", f"/api/runs/{paused.id}")["live"], "等你继续的 Run 不在内存中运行")
         code, _ = paused.act_error("pause")
         c(code == 409, "中断的 Run 不能执行要求它正在运行的操作（409）")
-        st = ctx.ui(c, paused.id, lambda r, s: r["status"] == "interrupted", "应用重新连上服务，显示暂停的 Run 已中断", pages=("board",))
+        st = ctx.ui(c, paused.id, lambda r, s: r["status"] == "interrupted", "应用重新连上服务，显示暂停的 Run 已中断", pages=("workbench",))
         if st:
             ok = same_actions(ctx, c, st, paused.id, "中断的 Run ")
             c(ok["resumeRun"] and not ok["pause"] and not ok["cancel"] and st["run"]["resumeNote"],
@@ -103,7 +103,7 @@ def restart(ctx, c):
             shot = f"{done.id}-replay-draft"
             ctx.app.do(f"open run:{done.id}", "page replay:3", "draft member:lead 回放时写的草稿", f"shot {shot}")
             c(drawn(ctx.app.picture(shot)), f"应用：回放中负责人会话显示「回放中」、输入框只读、草稿保留（{shot}.png）")
-            ctx.app.do("page board")
+            ctx.app.do("page workbench")
             c(not done.has("user.message"), "回放中写的草稿没有发出去")
 
         # A run delivered before the restart takes a message: the lead's session reopens. Two sent at
@@ -116,7 +116,7 @@ def restart(ctx, c):
             s.join()
         said = wait(lambda: done.has("user.message")[1:] and done.has("user.message"), "两条消息都记下")
         sent = max(e["seq"] for e in said)
-        wait(lambda: [e for e in done.events() if e["type"] == "agent.message" and e["actor"] == "lead" and e["seq"] > sent], "负责人回复")
+        wait(lambda: [e for e in done.events() if e["type"] == "member.message" and e["actor"] == "lead" and e["seq"] > sent], "负责人回复")
         c(sum(line.startswith("load ") for line in d.fake.calls().splitlines()) == 1, "两条消息同时发给只有事件记录的历史 Run，只加载一次原会话（session/load）")
 
         def reached(m):
@@ -138,7 +138,7 @@ def restart(ctx, c):
           "恢复的对话没有注入之前的对话，也没有第二份数字员工的指令")
         ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running", "重启后重新打开的对话", pages=("density detail",))
         ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and all(x["status"] == "succeeded" for x in r["subtasks"]),
-               "恢复后的 Run 在应用中已交付，任务都已完成", pages=("board", "audit"))
+               "恢复后的 Run 在应用中已交付，任务都已完成", pages=("workbench", "audit"))
 
 
 def kept_layer(c, calls, what):

@@ -1,24 +1,24 @@
-//! The person's changes to the notes, and the versions each note had: rewriting a note makes it
+//! The person's changes to the memories, and the versions each memory had: rewriting a memory makes it
 //! theirs, deleting it is for good (its versions go with it, only its title stays until the next
-//! consolidation is told); any earlier version, and any note a consolidation took out in the last
+//! consolidation is told); any earlier version, and any memory a consolidation took out in the last
 //! 30 days, can be put back.
 // @project-doc docs/domains/20261123-team_memory.md#memory_history
 
 use super::*;
 use crate::db::{ChangeBy, MemoryChange, MemoryWrite};
 
-/// A note's version as the clients show it: the note's words (`note_words`), with the run it came
+/// A memory's version as the clients show it: the memory's words (`memory_words`), with the run it came
 /// from as the run lists call it.
-pub(super) fn note_view(m: &Memory, lang: Lang) -> Value {
+pub(super) fn memory_view(m: &Memory, lang: Lang) -> Value {
     let title = m.run_goal.as_deref().map(crate::run_view::goal_title);
     let mut v = json!(m);
     v["runTitle"] = json!(title);
-    note_words(&mut v, lang);
+    memory_words(&mut v, lang);
     v
 }
 
 impl App {
-    /// Who made a change to a note, for the person: 「你」, 「整理」 or the run.
+    /// Who made a change to a memory, for the person: 「你」, 「整理」 or the run.
     fn changed_by(&self, run: Option<&str>, lang: Lang) -> String {
         let Some(row) = run.and_then(|r| self.db.run(r).ok().flatten()) else {
             return match run {
@@ -39,11 +39,11 @@ impl App {
     fn ended_words(&self, r: &MemoryRevision, lang: Lang) -> String {
         let (day, who) =
             (self.clock().format(r.changed_at, "%Y-%m-%d"), self.changed_by(r.changed_in.as_deref(), lang));
-        let into = r.into.as_deref().and_then(|i| self.db.memory(i).ok().flatten()).map(|m| m.title);
+        let into = r.into_id.as_deref().and_then(|i| self.db.memory(i).ok().flatten()).map(|m| m.title);
         let what = match r.change {
             MemoryChange::Rewritten => tr!(lang, "{who}改写", "{who} rewrote it"),
             MemoryChange::Merged => {
-                let into = into.unwrap_or_else(|| r.into.clone().unwrap_or_default());
+                let into = into.unwrap_or_else(|| r.into_id.clone().unwrap_or_default());
                 tr!(lang, "{who}把它并进「{into}」", "{who} merged it into \"{into}\"")
             }
             MemoryChange::Removed => tr!(lang, "{who}删掉", "{who} removed it"),
@@ -57,25 +57,26 @@ impl App {
         }
     }
 
-    /// A note a consolidation took out, as the person sees it to bring it back.
+    /// A memory a consolidation took out, as the person sees it to bring it back.
     pub(super) fn taken_out_view(&self, r: &MemoryRevision, lang: Lang) -> Value {
-        let mut v = note_view(&r.note, lang);
+        let mut v = memory_view(&r.memory, lang);
         let until = self.clock().format(r.changed_at + KEEP_TAKEN_OUT_MS, "%Y-%m-%d");
         v["takenOut"] = json!(self.ended_words(r, lang));
         v["keptUntil"] = json!(tr!(lang, "{until} 前可以恢复", "Can be brought back until {until}"));
         v
     }
 
-    /// The person rewrites a note; it is theirs from now on, and no longer marked as written after
+    /// The person rewrites a memory; it is theirs from now on, and no longer marked as written after
     /// reading outside content: they vouch for it. The version it had is kept.
     // @project-doc docs/domains/20261123-team_memory.md#memory_review
     pub fn edit_memory(&self, id: &str, body: &Value) -> Result<Option<Memory>> {
-        let Some(note) = self.db.memory(id)? else { return Ok(None) };
+        let Some(memory) = self.db.memory(id)? else { return Ok(None) };
         let field = |k: &str, old: &str| body[k].as_str().map(str::trim).unwrap_or(old).to_string();
-        let (title, hook, text) = (field("title", &note.title), field("hook", &note.hook), field("body", &note.body));
+        let (title, hook, text) =
+            (field("title", &memory.title), field("hook", &memory.hook), field("body", &memory.body));
         let kind = match body["kind"].as_str() {
-            Some(k) => MemoryKind::parse(k).ok_or_else(|| anyhow!("没有这种笔记：{k}"))?,
-            None => note.kind,
+            Some(k) => MemoryKind::parse(k).ok_or_else(|| anyhow!("没有这种记忆：{k}"))?,
+            None => memory.kind,
         };
         for (name, value, max) in [("标题", &title, TITLE_MAX), ("摘要", &hook, HOOK_MAX), ("正文", &text, BODY_MAX)]
         {
@@ -91,31 +92,31 @@ impl App {
             title: &title,
             hook: &hook,
             body: &text,
-            refs: &note.refs,
+            refs: &memory.refs,
             external: false,
-            run: None,
+            run_id: None,
             who: "user",
             author: "你",
         };
-        let by = ChangeBy { change: MemoryChange::Rewritten, run: None, reason: "", into: None };
+        let by = ChangeBy { change: MemoryChange::Rewritten, changed_in: None, reason: "", into_id: None };
         self.db.update_memory(id, &write, &by, now_ms())?;
-        let _ = self.changes.send(Change::Memory { team: note.team.clone() });
+        let _ = self.changes.send(Change::Memory { team: memory.team.clone() });
         self.db.memory(id)
     }
 
-    /// The person deletes a note, with every version it had: they often delete one for what it
+    /// The person deletes a memory, with every version it had: they often delete one for what it
     /// holds.
     // @project-doc docs/domains/20261123-team_memory.md#memory_review
     pub fn delete_memory(&self, id: &str) -> Result<bool> {
-        let Some(note) = self.db.memory(id)? else { return Ok(false) };
+        let Some(memory) = self.db.memory(id)? else { return Ok(false) };
         self.db.delete_memory(id, now_ms())?;
-        let _ = self.changes.send(Change::Memory { team: note.team });
+        let _ = self.changes.send(Change::Memory { team: memory.team });
         Ok(true)
     }
 
-    /// The versions of a note, newest first, as the note's sheet lists them: the note as it is now
+    /// The versions of a memory, newest first, as the memory's sheet lists them: the memory as it is now
     /// (none when a consolidation took it out), then each earlier version with what ended it.
-    /// `None` when no such note was ever kept.
+    /// `None` when no such memory was ever kept.
     pub fn memory_history(&self, id: &str, lang: Lang) -> Result<Option<Value>> {
         let current = self.db.memory(id)?;
         let earlier = self.db.memory_revisions(id)?;
@@ -126,17 +127,17 @@ impl App {
             .iter()
             .rev()
             .map(|r| {
-                let mut v = note_view(&r.note, lang);
+                let mut v = memory_view(&r.memory, lang);
                 v["seq"] = json!(r.seq);
                 v["ended"] = json!(self.ended_words(r, lang));
                 v
             })
             .collect();
-        Ok(Some(json!({ "current": current.map(|m| note_view(&m, lang)), "versions": versions })))
+        Ok(Some(json!({ "current": current.map(|m| memory_view(&m, lang)), "versions": versions })))
     }
 
-    /// Put a version of a note back: version `seq`, or with none the last version of a note a
-    /// consolidation took out. It keeps who wrote it; the note as it is now is kept as a version.
+    /// Put a version of a memory back: version `seq`, or with none the last version of a memory a
+    /// consolidation took out. It keeps who wrote it; the memory as it is now is kept as a version.
     /// `None` when there is no such version.
     // @project-doc docs/domains/20261123-team_memory.md#memory_history
     pub fn restore_memory(&self, id: &str, seq: Option<i64>) -> Result<Option<Memory>> {
@@ -144,12 +145,12 @@ impl App {
         let from = match seq {
             Some(seq) => earlier.into_iter().find(|r| r.seq == seq),
             None if self.db.memory(id)?.is_none() => earlier.into_iter().last(),
-            None => bail!("笔记 {id} 没有被删掉，要恢复的话选一个更早的版本"),
+            None => bail!("记忆 {id} 没有被删掉，要恢复的话选一个更早的版本"),
         };
         let Some(from) = from.filter(|r| r.change != MemoryChange::UserDeleted) else { return Ok(None) };
-        let by = ChangeBy { change: MemoryChange::Restored, run: None, reason: "", into: None };
+        let by = ChangeBy { change: MemoryChange::Restored, changed_in: None, reason: "", into_id: None };
         self.db.restore_memory(&from, &by, now_ms())?;
-        let _ = self.changes.send(Change::Memory { team: from.note.team.clone() });
+        let _ = self.changes.send(Change::Memory { team: from.memory.team.clone() });
         self.db.memory(id)
     }
 }

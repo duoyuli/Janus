@@ -8,7 +8,7 @@
 //! kept when the description runs out of room.
 // @project-doc docs/domains/20261116-resource_library.md#skill_router
 
-use super::Item;
+use super::Resource;
 use crate::lang::{Lang, tr};
 use anyhow::Result;
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ pub(super) struct Entry {
 
 impl Entry {
     /// From a skill's SKILL.md as the agent gets it (`place_skill`).
-    pub(super) fn read(item: &Item, md: &str) -> Entry {
+    pub(super) fn read(item: &Resource, md: &str) -> Entry {
         let field =
             |key| crate::front_matter::field(md, key).map(|v| crate::text::squash(&v)).filter(|v| !v.is_empty());
         let when = field("when_to_use");
@@ -86,7 +86,7 @@ impl Entry {
 /// Write `janus-skills/SKILL.md`, and `catalog.txt` for a large library, into `router`, whose
 /// `.skills/<name>/` already holds each item's files, in `lang`. `uses` counts the sessions that
 /// read each item before (`Db::skill_uses`), by item id: the most used come first, then by name.
-pub(super) fn write(router: &Path, items: &[&Item], uses: &HashMap<String, u64>, lang: Lang) -> Result<()> {
+pub(super) fn write(router: &Path, items: &[&Resource], uses: &HashMap<String, u64>, lang: Lang) -> Result<()> {
     let mut entries = vec![];
     for item in items {
         let dir = router.join(".skills").join(&item.name);
@@ -198,8 +198,8 @@ mod tests {
     use super::*;
     use crate::library::{Body, Origin};
 
-    fn item(name: &str) -> Item {
-        Item {
+    fn item(name: &str) -> Resource {
+        Resource {
             id: name.into(),
             name: name.into(),
             description: "short".into(),
@@ -225,7 +225,7 @@ mod tests {
                 std::fs::write(d.join(crate::library::SKILL_CODE), "export default async () => 1").unwrap();
             }
         }
-        let items: Vec<Item> = skills.iter().map(|(n, _)| item(n)).collect();
+        let items: Vec<Resource> = skills.iter().map(|(n, _)| item(n)).collect();
         write(&dir, &items.iter().collect::<Vec<_>>(), &HashMap::new(), lang).unwrap();
         dir
     }
@@ -357,7 +357,7 @@ mod tests {
     #[test]
     fn the_most_used_come_first() {
         let dir = crate::scratch::dir("skill-router-uses");
-        let items: Vec<Item> = ["alpha", "beta", "gamma"].map(item).into_iter().collect();
+        let items: Vec<Resource> = ["alpha", "beta", "gamma"].map(item).into_iter().collect();
         for i in &items {
             let d = dir.join(".skills").join(&i.name);
             std::fs::create_dir_all(&d).unwrap();

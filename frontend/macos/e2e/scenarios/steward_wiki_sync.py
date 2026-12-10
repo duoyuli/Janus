@@ -112,7 +112,7 @@ def run(ctx, c):
     c("周四" not in merged, f"管家选了仓库那边（{merged!r}）")
     c(not any("<<<<" in t or ">>>>" in t for t in seen), f"合并期间读了 {len(seen)} 次这一页，一次都没有冲突标记")
     wait(lambda: pushed() == head(), "合并后推到了仓库", 30)
-    rows = [x for d in server()["log"] for x in d["rows"] if "合并了和仓库里的冲突" in x["line"]]
+    rows = [x for d in server()["activity"] for x in d["rows"] if "合并了和仓库里的冲突" in x["line"]]
     c(rows and "用仓库里的" in rows[0]["line"], f"操作记录写明管家怎么合并的（{rows[0]['line'] if rows else None}）")
     st = app.until(lambda s: s.get("steward") is not None and remote(s["steward"]) == remote(server()), "应用的同步状态和服务端一致",
                    "open steward", "steward-page wiki", f"steward-wiki-open {PAGE}")

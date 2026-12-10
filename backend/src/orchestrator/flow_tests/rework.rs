@@ -169,9 +169,12 @@ async fn recovery_uses_the_recorded_plan_boundary_and_preserves_legacy_holds() {
     wait_until(&h.app, &original, "seed delivered", |e| has(e, "run.delivered")).await;
     let row = serde_json::to_value(h.app.db.run(&original).unwrap().unwrap()).unwrap();
     let id = "replay-order";
-    let mut config = row["config"].clone();
+    let mut config = row["snapshot"].clone();
     config["costLimitUsd"] = json!(4.0);
-    h.app.db.insert_run(id, RunKind::Goal, "恢复交错序列", row["cwd"].as_str().unwrap(), &config, now_ms()).unwrap();
+    h.app
+        .db
+        .insert_run(id, RunKind::Goal, "恢复交错序列", row["workdir"].as_str().unwrap(), &config, now_ms())
+        .unwrap();
     let def = |id, agent, deps: &[&str]| json!({"id":id,"title":id,"member":agent,"deps":deps,"accept":["完成"]});
     let mut verifier = def("V1", "m2", &["T1"]);
     verifier["verifies"] = json!("T1");
@@ -259,7 +262,7 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
         &run,
         "lead",
         "retry",
-        json!({ "subtask": "T2", "instructions": "换个做法", "session": "continue" }),
+        json!({ "subtask": "T2", "description": "换个做法", "session": "continue" }),
     )
     .await;
     assert!(!err);
@@ -394,7 +397,7 @@ async fn a_rework_survives_a_restart() {
     let id = "replay-rework";
     h.app
         .db
-        .insert_run(id, RunKind::Goal, "返工后重启", row["cwd"].as_str().unwrap(), &row["config"], now_ms())
+        .insert_run(id, RunKind::Goal, "返工后重启", row["workdir"].as_str().unwrap(), &row["snapshot"], now_ms())
         .unwrap();
     let def = |id, agent, deps: &[&str]| json!({"id":id,"title":id,"member":agent,"deps":deps,"accept":["完成"]});
     let mut verifier = def("V1", "m2", &["T1"]);

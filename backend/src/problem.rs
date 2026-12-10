@@ -46,8 +46,8 @@ crate::wire::wire_enum! {
         /// Settings › 资源库.
         Library = "library",
         /// Settings › 手机访问.
-        Devices = "devices",
-        /// The steward's sources (上下文 › 信息源).
+        PhoneAccess = "phoneAccess",
+        /// The steward's sources (后台 › 信息源).
         StewardSources = "stewardSources",
         /// The steward's wiki.
         StewardWiki = "stewardWiki",
@@ -147,7 +147,7 @@ impl Problem {
         })
     }
 
-    /// A refusal Janus words itself ("目标不能为空", "笔记 n1 不存在"): the person did something
+    /// A refusal Janus words itself ("目标不能为空", "记忆 n1 不存在"): the person did something
     /// this state does not allow, and the words already say what.
     pub fn refusal(text: impl Into<String>) -> Problem {
         Problem::user(text, "")
@@ -238,7 +238,7 @@ pub fn open_label(place: Place, l: Lang) -> String {
         Place::Steward => l.pick("设置 › 管家", "Settings › Steward"),
         Place::Agents => l.pick("设置 › Agent", "Settings › Agents"),
         Place::Library => l.pick("设置 › 资源库", "Settings › Library"),
-        Place::Devices => l.pick("设置 › 手机访问", "Settings › Phone Access"),
+        Place::PhoneAccess => l.pick("设置 › 手机访问", "Settings › Phone Access"),
         Place::StewardSources => l.pick("信息源", "Sources"),
         Place::StewardWiki => "Wiki",
     };
@@ -297,7 +297,7 @@ mod tests {
             Place::Steward,
             Place::Agents,
             Place::Library,
-            Place::Devices,
+            Place::PhoneAccess,
             Place::StewardSources,
             Place::StewardWiki,
         ];

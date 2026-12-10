@@ -8,7 +8,7 @@
 
 - [Agent 类型](#providers)：加一种 Agent 或改它的登录方式时阅读。
 - [能担任负责人的 Agent](#lead_capable)：判断哪些 Agent 能带队，或接入新 Agent 时阅读。
-- [配置检查](#connection_check)：排查 Agent 测试不通过时阅读。
+- [配置检查](#agent_check)：排查 Agent 检查不通过时阅读。
 - [会话控制项与权限模式](#permission_modes)：修改模型、权限模式等会话选项时阅读。
 - [数字员工](#employees)：修改数字员工的字段和默认数字员工时阅读。
 - [分组](#employee_groups)：修改数字员工的分组、整组操作或按组选人时阅读。
@@ -21,9 +21,9 @@
 <a id="providers"></a>
 ## Agent 类型
 
-`agents::kinds()` 定义了可创建的 Agent 类型（类型化的目录在 `agents/catalog.rs`，每个基础运行时一项）。类型就是基础运行时：Agent 的记录只存 `base`，读到的 Agent 上的 `kind` 由它得出（数据版本 68 去掉了存着的 `kind`）：
+`agents::kinds()` 定义了可创建的 Agent 类型（类型化的目录在 `agents/catalog.rs`，`AgentKind` 的每个取值一项）。Agent 的记录存它的类型 `kind`，创建后不能改：
 
-| 类型 | 基础运行时 | 认证方式 | 配置目录变量 |
+| 类型 | 运行组件 | 认证方式 | 配置目录变量 |
 | --- | --- | --- | --- |
 | `codex` | `codex` | 复制本机配置、ChatGPT 登录、自定义 API（OpenAI 或兼容 Responses API 的网关） | `CODEX_HOME` |
 | `claude` | `claude` | 复制本机配置、Claude 订阅 OAuth Token、自定义 API（Anthropic API 或兼容的网关，用环境变量设置） | `CLAUDE_CONFIG_DIR` |
@@ -34,17 +34,17 @@
 规则：
 
 - Agent ID 由名字生成（小写字母和 `-`），可以手动指定，不能重复。已有 Agent 不能修改类型。Agent、数字员工和团队的 id 都只能用小写字母、数字和 `-`，以字母或数字开头，最长 40 个字符（`check_id`）：它们是 Janus home 中目录和文件的名字，保存和删除时都会校验。
-- 内置运行时通过 ACP 适配器启动。适配器在第一次检查用到它的 Agent 时自动安装，见 [ACP 适配器管理](../architecture/20261031-adapters.md#on_demand)。
+- 每种 Agent 通过自己的运行组件（ACP 适配器）启动。运行组件在第一次检查用到它的 Agent 时自动安装，见[运行组件管理](../architecture/20261031-runtimes.md#on_demand)。
 - 有正在运行的任务使用某个 Agent 时，不能删除它。
 - 「复制本机配置」只复制与模型接入有关的配置项和凭据，见[安全边界](../operations/20261031-security.md#local_config_import)。
-- Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的路径（`Runtime::bin_var` 为空），见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。
+- Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的命令路径（`AgentKind::bin_var` 为空），见[锁定版本的运行组件](../architecture/20261031-runtimes.md#fixed_versions)。
 - 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧 Agent 中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。环境变量框里的灰色示例是这种认证方式的 `placeholder`；编辑器里每种 Agent 的环境变量各存各的，切换类型不带过去。
 - Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
 
 <a id="lead_capable"></a>
 ### 能担任负责人的 Agent
 
-负责人用 Agent 自己的 `/goal` 推进目标，所以只有提供 `/goal` 的 Agent 能担任负责人（`Runtime::can_lead`）：现在是 Codex 和 Claude Code，Pi 不能。以后接入的 Agent 同样按这条判断。
+负责人用 Agent 自己的 `/goal` 推进目标，所以只有提供 `/goal` 的 Agent 能担任负责人（`AgentKind::can_lead`）：现在是 Codex 和 Claude Code，Pi 不能。以后接入的 Agent 同样按这条判断。
 
 - 数字员工编辑器读 `POST /api/employees/draft` 的 `canLead` 和 `leadNote`：Agent 不支持 `/goal` 时「可以担任负责人」关掉，下面写明原因；已经开启的仍可以关掉。
 - 保存数字员工（`save_employee`）、保存团队和创建 Run（`save_team`、`members_for`）时都检查（`check_lead_runtime`），换了 Agent 后还开着「可以担任负责人」的数字员工在这些地方被拒绝，提示先关掉它。
@@ -58,17 +58,17 @@
 Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20261031-security.md)），它看到的变量按以下顺序叠加，同名时后面的覆盖前面的：
 
 1. 沙箱变量：`HOME` 和 XDG 目录指向 `~/.janus/data/agents/<id>/home`，`TMPDIR` 指向 `~/.janus/tmp/agents/<id>`。
-2. 运行时的默认值：Claude Code 的 `API_TIMEOUT_MS=120000`，原因见[模型请求的超时](../interfaces/20261031-acp_integration.md#request_timeout)。
-3. 用户在 Agent 上填写的环境变量，以及「复制本机配置」带来的变量。值为空（`KEY=`）表示去掉这个变量，第 2 步的默认值也可以这样改写或去掉。沙箱变量和每一种 Agent 的隔离目录变量（`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR`，取自 `Runtime::config_dir_var`）不能在这里改写，填了也不带进任何 Agent 的进程。
-4. 隔离目录变量（这种 Agent 自己的，如 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`）、运行时路径和所选登录方式的凭据（如 Claude 订阅的 `CLAUDE_CODE_OAUTH_TOKEN`）。Claude 的「自定义 API」使用第 3 步填写的变量。Claude Code 还有两项默认值 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 和 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`，原因见 [Claude Code 会话的环境默认值](../interfaces/20261031-acp_integration.md#background_tasks)。
+2. 这种 Agent 的默认值：Claude Code 的 `API_TIMEOUT_MS=120000`，原因见[模型请求的超时](../interfaces/20261031-acp_integration.md#request_timeout)。
+3. 用户在 Agent 上填写的环境变量，以及「复制本机配置」带来的变量。值为空（`KEY=`）表示去掉这个变量，第 2 步的默认值也可以这样改写或去掉。沙箱变量和每一种 Agent 的隔离目录变量（`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR`，取自 `AgentKind::config_dir_var`）不能在这里改写，填了也不带进任何 Agent 的进程。
+4. 隔离目录变量（这种 Agent 自己的，如 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`）、命令路径（Agent 的 `commandPath`）和所选登录方式的凭据（如 Claude 订阅的 `CLAUDE_CODE_OAUTH_TOKEN`）。Claude 的「自定义 API」使用第 3 步填写的变量。Claude Code 还有两项默认值 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 和 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`，原因见 [Claude Code 会话的环境默认值](../interfaces/20261031-acp_integration.md#background_tasks)。
 
-<a id="connection_check"></a>
+<a id="agent_check"></a>
 ## 配置检查
 
-`test_agent` 按顺序执行以下步骤，结果在应用中逐步显示：
+`run_check` 按顺序执行以下步骤，结果在应用中逐步显示：
 
-1. **运行组件**：Agent 需要的适配器没有安装时当场安装：Codex 和 Claude Code 的装最新版本，Pi 装 Janus 锁定的版本（见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)）。
-2. **运行时**：找到 CLI 和适配器入口。
+1. **运行组件**：Agent 需要的运行组件没有安装时当场安装：Codex 和 Claude Code 的装最新版本，Pi 装 Janus 锁定的版本（见[锁定版本的运行组件](../architecture/20261031-runtimes.md#fixed_versions)）。
+2. **启动命令**：找到 CLI 和运行组件的入口。
 3. **凭据**：检查所选认证方式需要的凭据是否齐全。Claude 的「自定义 API」由 Claude Code 在后续的试运行中验证，网关可以使用自己的变量名。Pi 的「自定义 API」要有 Base URL 和 API Key；地址能不能拉到模型，看下一步打开会话报的模型数。
 4. **启动 Agent**：启动子进程并完成 ACP `initialize`，60 秒超时。
 5. **打开会话**：`session/new`，读取 Agent 声明的模型、推理强度和会话控制项，保存到 Agent 的 `options`。
@@ -76,11 +76,11 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 
 第 5 步读到的控制项是数字员工编辑器的选项来源。Agent 升级后控制项变化时，重新检查即可刷新。
 
-一个 Agent 同一时间只记录一次检查的结果。检查开始时把 `status` 写成 `testing`，`testStartedAt` 写成开始时间；服务在内存中记着每个 Agent 正在跑的检查（`App.checks`）。检查进行中再次发起，返回正在跑的这一次；记录还是 `testing` 但这次检查已经不在跑（检查中途 panic），就开始新的一次。每一步和最终结果只在记录的 `testStartedAt` 仍是自己的开始时间时写入：保存 Agent 会写入不带开始时间的新记录，新检查会写入自己的开始时间，被取代的旧检查跑完后什么也不写，不会用旧配置的结果覆盖新的。应用收到这个 Agent 的 `agent` 通知、读到检查从 `testing` 变为 `untested`（被保存取代或服务重启）时，提示检查没有完成，而不是「检查未通过」。
+一个 Agent 同一时间只记录一次检查的结果。检查开始时把 `status` 写成 `checking`，`checkStartedAt` 写成开始时间；服务在内存中记着每个 Agent 正在跑的检查（`App.checks`）。检查进行中再次发起，返回正在跑的这一次；记录还是 `checking` 但这次检查已经不在跑（检查中途 panic），就开始新的一次。每一步和最终结果只在记录的 `checkStartedAt` 仍是自己的开始时间时写入：保存 Agent 会写入不带开始时间的新记录，新检查会写入自己的开始时间，被取代的旧检查跑完后什么也不写，不会用旧配置的结果覆盖新的。应用收到这个 Agent 的 `agents` 通知、读到检查从 `checking` 变为 `unchecked`（被保存取代或服务重启）时，提示检查没有完成，而不是「检查未通过」。
 
-账号登录（Codex 的 ChatGPT 登录）结束时，服务记下登录的结果，把检查改回 `untested`；本机已有账号的凭据（`auth.json`）时接着开始一次检查（`App::login_ended`，经 `start_check`）。检查由服务发起，不论登录是从应用、`janus agent login` 还是别处发起，也不依赖发起的客户端还连着；应用只显示服务送来的状态。
+账号登录（Codex 的 ChatGPT 登录）结束时，服务记下登录的结果，把检查改回 `unchecked`；本机已有账号的凭据（`auth.json`）时接着开始一次检查（`App::login_ended`，经 `start_check`）。检查由服务发起，不论登录是从应用、`janus agent login` 还是别处发起，也不依赖发起的客户端还连着；应用只显示服务送来的状态。
 
-`GET /api/setup` 的 `agents` 为每个 Agent 额外返回 `phase`，应用只按这一个值显示状态，不再自己组合 `status`、`login.state` 和 `loggedIn`。取值依次为 `logging_in`（登录命令正在运行；服务重启时登录命令随旧进程结束，启动时把留下的 `login.state=running` 改为 `failed`，和中途重启的配置检查改回 `untested` 一样，见 `reset_stale_checks`）、`logged_out`（需要账号登录但本机没有 `auth.json`）、`testing`、`ok`、`error`、`untested`。`GET /api/setup` 的 Agent 另有 `pill`：`phase` 按 `lang` 写的文字和色调（`{text, tone}`，`AgentPhase::pill`），Agent 卡片照着画。
+`GET /api/setup` 的 `agents` 为每个 Agent 额外返回 `phase`，应用只按这一个值显示状态，不再自己组合 `status`、`login.state` 和 `loggedIn`。取值依次为 `logging_in`（登录命令正在运行；服务重启时登录命令随旧进程结束，启动时把留下的 `login.state=running` 改为 `failed`，和中途重启的配置检查改回 `unchecked` 一样，见 `reset_stale_checks`）、`logged_out`（需要账号登录但本机没有 `auth.json`）、`checking`、`ok`、`error`、`unchecked`。`GET /api/setup` 的 Agent 另有 `pill`：`phase` 按 `lang` 写的文字和色调（`{text, tone}`，`AgentPhase::pill`），Agent 卡片照着画。
 
 <a id="permission_modes"></a>
 ## 会话控制项与权限模式
@@ -96,11 +96,11 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 - `category` 是 `mode` 或 `_permission`。
 - id（`-` 视为 `_`）是 `mode`、`permission_mode`、`plan_mode`、`approval_policy` 或 `sandbox`。
 
-各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）。Pi 没有权限模式：它的适配器把思考强度同时报成 `thought_level` 选项和 session modes，模式的取值和某个选项的取值完全相同时不再转换成 `mode` 控制项，所以 Pi 的「权限」区域是空的。具体选项以 Agent 实际声明为准。
+各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）。Pi 没有权限模式：它的运行组件把思考强度同时报成 `thought_level` 选项和 session modes，模式的取值和某个选项的取值完全相同时不再转换成 `mode` 控制项，所以 Pi 的「权限」区域是空的。具体选项以 Agent 实际声明为准。
 
-数字员工没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），由 `Runtime::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进数字员工：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的 Agent 给每个控制项带上 `default`，数字员工编辑器按它选中并标注「默认」，选回默认值时去掉数字员工中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)。
+数字员工没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），由 `AgentKind::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进数字员工：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的 Agent 给每个控制项带上 `default`，数字员工编辑器按它选中并标注「默认」，选回默认值时去掉数字员工中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)。
 
-模式还要在 Agent 启动时给一次（`Runtime::mode_settings`，`member_spec` 合并进适配器进程的 `CODEX_CONFIG`）：Codex 的适配器只把会话模式带进它自己发出的每一轮提示，`/goal` 和 Codex 接着推进目标的各轮用的是线程自己的审批和沙箱设置，这些设置在线程创建时取自配置，没有时是「需要时询问」加「只能写工作目录」的沙箱。所以负责人显示 Full access，`/goal` 里却会弹审批、访问钥匙串和工作目录外的文件失败。Janus 按成员的模式把线程的设置一起给上：Read-only 是 `on-request` 加 `read-only`，Workspace access 是 `on-request` 加 `workspace-write`，Auto review 再加 `approvals_reviewer = auto_review`，Full access 是 `never` 加 `danger-full-access`；Janus 不认识的模式（例如 Codex 的权限配置文件）不给，由 Agent 自己的配置决定。会话中途切换模式时，之后的普通提示照新模式，已经在跑的目标仍按启动时的设置，要整个目标换模式就在下一个会话生效。Claude Code 的适配器把模式设在整个会话上（`setPermissionMode`），`/goal` 也照它执行，不需要这一步。
+模式还要在 Agent 启动时给一次（`AgentKind::mode_settings`，`member_spec` 合并进运行组件进程的 `CODEX_CONFIG`）：Codex 的运行组件只把会话模式带进它自己发出的每一轮提示，`/goal` 和 Codex 接着推进目标的各轮用的是线程自己的审批和沙箱设置，这些设置在线程创建时取自配置，没有时是「需要时询问」加「只能写工作目录」的沙箱。所以负责人显示 Full access，`/goal` 里却会弹审批、访问钥匙串和工作目录外的文件失败。Janus 按成员的模式把线程的设置一起给上：Read-only 是 `on-request` 加 `read-only`，Workspace access 是 `on-request` 加 `workspace-write`，Auto review 再加 `approvals_reviewer = auto_review`，Full access 是 `never` 加 `danger-full-access`；Janus 不认识的模式（例如 Codex 的权限配置文件）不给，由 Agent 自己的配置决定。会话中途切换模式时，之后的普通提示照新模式，已经在跑的目标仍按启动时的设置，要整个目标换模式就在下一个会话生效。Claude Code 的运行组件把模式设在整个会话上（`setPermissionMode`），`/goal` 也照它执行，不需要这一步。
 
 <a id="no_plan_mode"></a>
 ### 不使用 Plan 模式
@@ -118,16 +118,16 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 
 | 字段 | 说明 |
 | --- | --- |
-| `name`、`desc` | 名字和职责。负责人只凭这两项认识协作者，按职责派子任务，见[负责人知道什么](20261031-goal_mode.md#lead_brief) |
+| `name`、`duty` | 名字和职责。负责人只凭这两项认识协作者，按职责派子任务，见[负责人知道什么](20261031-goal_mode.md#lead_brief) |
 | `group` | 分组名，空表示不分组；只给应用管理用，不进任何会话，见[分组](#employee_groups) |
 | `agent` | 绑定的 Agent ID |
 | `model`、`effort` | 模型和推理强度；留空表示使用 Agent 默认值 |
 | `session` | 选定的会话控制项值，`{控制项 id: 值}`；没有选择的控制项用它的默认值，见[会话控制项与权限模式](#permission_modes) |
 | `prompt` | 数字员工的指令，作为用户的长期要求注入：Claude Code 和 Pi 是系统提示，Codex 是开发者指令，见 [ACP 集成](../interfaces/20261031-acp_integration.md#standing_instructions) |
 | `lead` | 是否可以担任负责人 |
-| `hires` | 是否可以在对话里提议数字员工：打开时，和它的[对话](20261120-chats.md#proposed_employees)有 `list_employees` 和 `propose_employees` 工具，能提议新的人，也能提议修改已有的人。只由用户在编辑器里打开，对话提议的人不带它；默认数字员工里只有招聘顾问打开（数据版本 27） |
-| `seed` | 只有默认数字员工有：来自哪个默认数字员工（`id`），以及用户最后拿到的默认职责和指令的哈希（`desc`、`prompt`，SHA-256 前 16 位）。由 Janus 维护，保存数字员工时沿用已存的值，编辑器传来的不生效 |
-| `color`、`init` | 应用中的颜色和缩写 |
+| `proposeEmployees` | 是否可以在对话里提议数字员工：打开时，和它的[对话](20261120-chats.md#proposed_employees)有 `list_employees` 和 `propose_employees` 工具，能提议新的人，也能提议修改已有的人。只由用户在编辑器里打开，对话提议的人不带它；默认数字员工里只有招聘顾问打开（数据版本 27） |
+| `seed` | 只有默认数字员工有：来自哪个默认数字员工（`id`），以及用户最后拿到的默认职责和指令的哈希（`duty`、`prompt`，SHA-256 前 16 位）。由 Janus 维护，保存数字员工时沿用已存的值，编辑器传来的不生效 |
+| `color`、`initials` | 应用中的颜色和头像上的文字 |
 
 规则：
 
@@ -145,11 +145,11 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 
 通用数字员工（`generalist`，「通用」组）不在默认数字员工中。
 
-「招聘顾问」（`recruiter`）也用于对话：陪用户把要做的事聊清楚，为他的行业设计一组数字员工，或者调整已有的人，用 `propose_employees` 交给用户，用户在对话里看过、勾选后保存，见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。它是唯一打开了 `hires` 的默认数字员工（默认数字员工文件写 `hires: true`，这个键只有默认数字员工读）。它的指令写明 Janus 团队怎样运作（负责人只凭名字和职责派活、指令写做事方法而不写协作机制，并列出负责人说明和协作者约定已经写了的内容）、怎样调整已有的人和怎样交出。负责人说明或协作者约定改了内容，这份清单跟着改。入口在「设置 › 数字员工」标题栏的「找招聘顾问…」和新建数字员工表单的顶部，见[对话](20261120-chats.md#chat_app)。
+「招聘顾问」（`recruiter`）也用于对话：陪用户把要做的事聊清楚，为他的行业设计一组数字员工，或者调整已有的人，用 `propose_employees` 交给用户，用户在对话里看过、勾选后保存，见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。它是唯一打开了 `proposeEmployees` 的默认数字员工（默认数字员工文件写 `proposeEmployees: true`，这个键只有默认数字员工读）。它的指令写明 Janus 团队怎样运作（负责人只凭名字和职责派活、指令写做事方法而不写协作机制，并列出负责人说明和协作者约定已经写了的内容）、怎样调整已有的人和怎样交出。负责人说明或协作者约定改了内容，这份清单跟着改。入口在「设置 › 数字员工」标题栏的「找招聘顾问…」和新建数字员工表单的顶部，见[对话](20261120-chats.md#chat_app)。
 
 「老友」（`friend`）用于[对话](20261120-chats.md)：像老朋友一样陪用户把一件事聊透，好奇、会追问、敢说真话，不急着给建议。它不是 Agent Team 的成员设计，没有负责人能力。
 
-专职数字员工仍然保留，需要时加进团队：它们按「一位负责人推进产品从需求到上线」设计。负责人只负责拆解、顺序、分工、跟进和汇总，不定义产品范围和成功标准：产品范围、优先级、成功标准和产品验收归写 PRD 的协作者，市场侧成功指标归做市场的协作者，技术方案归写代码的协作者，质量结论归做质量的协作者。每个默认数字员工一个文件 `backend/employees/<id>.md`，编译时打进 Janus（`EMPLOYEE_FILES`），格式就是[数字员工文件](#employee_files)，只是 `id`（和文件名相同；改名要加一条迁移，见数据版本 17 和 32）、`desc`、`color`、`init` 都必须写；`group` 是首次启动时它所在的组，之后不随版本更新。改职责或指令不需要迁移，按下面的规则随版本更新；新增一名要把文件加进 `EMPLOYEE_FILES`，再加一条迁移（照数据版本 15，用 `add_seed`），老用户升级时才会有它。
+专职数字员工仍然保留，需要时加进团队：它们按「一位负责人推进产品从需求到上线」设计。负责人只负责拆解、顺序、分工、跟进和汇总，不定义产品范围和成功标准：产品范围、优先级、成功标准和产品验收归写 PRD 的协作者，市场侧成功指标归做市场的协作者，技术方案归写代码的协作者，质量结论归做质量的协作者。每个默认数字员工一个文件 `backend/employees/<id>.md`，编译时打进 Janus（`EMPLOYEE_FILES`），格式就是[数字员工文件](#employee_files)，只是 `id`（和文件名相同；改名要加一条迁移，见数据版本 17 和 32）、`duty`、`color`、`initials` 都必须写；`group` 是首次启动时它所在的组，之后不随版本更新。改职责或指令不需要迁移，按下面的规则随版本更新；新增一名要把文件加进 `EMPLOYEE_FILES`，再加一条迁移（照数据版本 15，用 `add_seed`），老用户升级时才会有它。
 
 默认职责和指令随版本更新（`sync_seeds`，设计见 [ADR：数据随版本自动升级](../decisions/20261118-data_migrations.md)）：
 
@@ -202,10 +202,10 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 ---
 id: contract-reviewer
 name: 合同审核员
-desc: 审合同、找风险条款；需要逐条审阅合同时交给它
+duty: 审合同、找风险条款；需要逐条审阅合同时交给它
 group: 律所
 color: "#11845a"
-init: 合同
+initials: 合同
 lead: false
 ---
 
@@ -213,7 +213,7 @@ lead: false
 ```
 
 - 只有 `name` 和指令正文必须有，指令最多 256 KB。`color` 只认 `#` 加 6 位十六进制，其余当作没写。`lead` 只能是 `true` 或 `false`，分组名最多 40 个字（`EmployeeFile::checked`）。
-- Agent、模型、推理强度和会话控制项不进文件：它们是这台机器上的设置。默认数字员工的文件还可以写 `hires: true`，只有它们读这个键。
+- Agent、模型、推理强度和会话控制项不进文件：它们是这台机器上的设置。默认数字员工的文件还可以写 `proposeEmployees: true`，只有它们读这个键。
 - 导出：分组菜单的「导出为文件…」让用户选一个文件夹，在里面新建以分组命名的文件夹，每人写一个 `<id>.md`（`GET /api/employees/{id}/file`），有头像的旁边写同名 PNG。文件由应用写，服务只给出内容。
 
 对话里提议的数字员工按同一套规则核对（`EmployeeFile::checked`），由同一个过程创建（`make_employees`：id 由名字生成，被占用时加 `-2`、`-3`，从不覆盖），见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。
@@ -221,12 +221,12 @@ lead: false
 <a id="avatars"></a>
 ### 头像
 
-数字员工的头像默认是底色（`color`）加文字（`init`）；有自己的图片时，所有显示头像的地方都换成图片：设置页、团队成员、任务的团队和看板、收件箱、对话。
+数字员工的头像默认是底色（`color`）加文字（`initials`）；有自己的图片时，所有显示头像的地方都换成图片：设置页、团队成员、任务的团队和看板、收件箱、对话。
 
 - **存放**：图片是 256×256 的 PNG，存在 `data/employees/<id>/avatar.png`，不进数据库。数字员工记录的 `avatar` 是图片内容的哈希，空字符串表示没有图片（数据版本 16 给已有的数字员工加上这个字段，取空）。删除数字员工时图片一起删除。
 - **更换**：在数字员工编辑器里点标题前的头像，弹出的面板里选颜色（没有图片时显示）、「选择图片…」，有图时还有「移除图片」；也可以把图片文件直接拖到头像上；客户端把选中的图片文件原样上传，服务端从中间裁成正方形、缩到 256 像素、存成 PNG（`agents::employees::square_png`，用 `image` crate 解码 PNG、JPEG、GIF、WebP、BMP），Mac 和 Web 得到同样的头像；和数字员工一起保存，新建的数字员工也可以先选图。接口是 `PUT`、`DELETE`、`GET /api/employees/{id}/avatar`，上传的文件最大 20 MB，不是这几种图片时拒绝（「这个文件不是图片」）。编辑数字员工不会改动图片：`avatar` 只由这组接口改变。
 - **默认头像**：每个默认数字员工在 `backend/employees/<id>.png` 带一张拟人的头像（由 OpenAI ImageGen 生成），首次启动时写入。之后的版本换了默认头像时，按职责和指令同样的规则更新（`seed.avatar` 记录用户拿到的那一张）：用户没换过的换成新的，换成自己的图或移除了的保持不变。
-- **任务里的显示**：成员快照记着它来自哪个数字员工（`employee_id`），头像按这个数字员工现在的图片显示；数字员工被删除后回到文字头像。应用按哈希缓存图片，图片没变不重新读取。
+- **任务里的显示**：成员快照记着它来自哪个数字员工（`employee`），头像按这个数字员工现在的图片显示；数字员工被删除后回到文字头像。应用按哈希缓存图片，图片没变不重新读取。
 
 <a id="teams"></a>
 ## 团队
@@ -244,7 +244,7 @@ lead: false
 - 负责人必须是开启了「可以担任负责人」（数字员工的字段 `lead`）并绑定提供 `/goal` 的 Agent（Claude Code 或 Codex）的数字员工，见[能担任负责人的 Agent](#lead_capable) 和[目标模式](20261031-goal_mode.md#lead_role)。
 - 除负责人外至少还要有一名成员。
 - Run 创建时，负责人的成员 id 变为 `lead`；如果某个数字员工的 id 本身是 `lead` 但不是负责人，改为 `lead-employee`。
-- 协作者 `clones > 1` 时，`members_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与团队中已有数字员工 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `employee_id`，统计仍归到原来的数字员工。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
+- 协作者 `clones > 1` 时，`members_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与团队中已有数字员工 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `employee`，统计仍归到原来的数字员工。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
 
 <a id="team_shared_context"></a>
 ### 团队共享资料
@@ -252,17 +252,17 @@ lead: false
 共享资料是用户为一个团队维护的长期背景：产品定位、目标用户、约定、过去的决定、重要文件的位置。它解决每次 Run 都从零开始的问题：写进共享资料的事实，负责人和协作者不再重新调研，也不再问用户。
 
 - **查看与编辑**：团队首页头部右边的「共享资料」按钮写着有没有内容（「还没写」或「N 字」），点开显示当前的共享资料，标题旁的「?」说明共享资料怎么工作，右边的按钮（「+」或铅笔）打开只编辑共享资料的表单（`SharedContextEditor`），和管理成员的团队设置分开。只有用户能改。Agent 不能直接写入，避免错误的结论一直影响之后的 Run。
-- **快照**：Run 创建时随团队写入 Run 快照（`config.team.sharedContext`），之后的修改不影响这个 Run，从中断处继续时也用快照中的版本。
-- **注入**：`shared_context_section` 把它附在负责人说明（`goal_collaboration`）和每个子任务提示（`subtask_prompt`）中，写明与本次目标或子任务说明冲突时以后者为准；值班的系统层（`loop_collaboration`）在会话打开时附上团队当时的共享资料，冲突时以值班的提示为准。没有共享资料时什么都不加。
-- **积累**：目标 Run 的负责人用团队记忆的 `remember` 记一条笔记时，可以再带一行 `shared_context`，建议把它写进共享资料（每个任务开工时都该知道的事实，一行完整的陈述，最多 200 个字符）；只有负责人的 `remember` 有这个参数，共享资料和团队记忆的区别只写在这个参数的说明里。交付时 Janus 把这一轮（上次交付之后）负责人带了 `shared_context` 的笔记逐条收进 `run.delivered` 的 `sharedContextSuggestions`，相同的一行只列一次（`shared_context_suggestions`），不从回复正文里读。
+- **快照**：Run 创建时随团队写入 Run 快照（`snapshot.team.sharedContext`），之后的修改不影响这个 Run，从中断处继续时也用快照中的版本。
+- **注入**：`shared_context_section` 把它附在负责人说明（`goal_collaboration`）和每个子任务提示（`subtask_prompt`）中，写明与本次目标或子任务描述冲突时以后者为准；值班的系统层（`loop_collaboration`）在会话打开时附上团队当时的共享资料，冲突时以值班的提示为准。没有共享资料时什么都不加。
+- **积累**：目标 Run 的负责人用团队记忆的 `remember` 写一条记忆时，可以再带一行 `shared_context`，建议把它写进共享资料（每个任务开工时都该知道的事实，一行完整的陈述，最多 200 个字符）；只有负责人的 `remember` 有这个参数，共享资料和团队记忆的区别只写在这个参数的说明里。交付时 Janus 把这一轮（上次交付之后）负责人带了 `shared_context` 的记忆逐条收进 `run.delivered` 的 `sharedContextSuggestions`，相同的一行只列一次（`shared_context_suggestions`），不从回复正文里读。
 - **采纳**：应用在交付结果中显示这些条目和「加入共享资料…」按钮，按钮打开共享资料的表单，把条目以 `- ` 开头追加到共享资料末尾；用户可以修改，保存后才生效。
 
-为什么只让用户写入，而不是让 Agent 像 Grok Bot 的共享记忆那样直接维护：Janus 的 Run 由 Agent 自主推进，用户不一定逐条核对过程中的结论。共享资料会进入之后每一次 Run 的每一个会话，一条错误的结论会被反复当作事实使用。由负责人提出、用户确认，既能积累，又保留了用户的把关。Agent 自己在 Run 里摸清、还没到要团队遵守的事，记在下面一层的[团队记忆](20261123-team_memory.md)里：那是 Agent 写、记来源、可以推翻的笔记，用户认可的一条可以从那里加进共享资料。
+为什么只让用户写入，而不是让 Agent 像 Grok Bot 的共享记忆那样直接维护：Janus 的 Run 由 Agent 自主推进，用户不一定逐条核对过程中的结论。共享资料会进入之后每一次 Run 的每一个会话，一条错误的结论会被反复当作事实使用。由负责人提出、用户确认，既能积累，又保留了用户的把关。Agent 自己在 Run 里摸清、还没到要团队遵守的事，记在下面一层的[团队记忆](20261123-team_memory.md)里：那是 Agent 写、记来源、可以推翻的记忆，用户认可的一条可以从那里加进共享资料。
 
 <a id="employee_stats"></a>
 ## 数字员工的执行统计
 
-`employee_stats`（`GET /api/stats/employees`）按数字员工汇总最近 50 个 Run（与 Run 列表相同的范围）中协作者子任务的结果，用来判断该换 Agent 或模型、改数字员工的指令，还是负责人的子任务写法有问题：
+`employee_stats`（`GET /api/employees/stats`）按数字员工汇总最近 50 个 Run（与 Run 列表相同的范围）中协作者子任务的结果，用来判断该换 Agent 或模型、改数字员工的指令，还是负责人的子任务写法有问题：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -272,13 +272,13 @@ lead: false
 | `verificationFailed` | 至少有一次没通过验收核对的子任务数（漏了标准、缺证据或自认没达到） |
 | `avgMinutes` | 成功子任务从第一次开始到完成的平均分钟数 |
 
-子任务按 Run 快照中成员的 `employee_id` 归到数字员工，负责人不计入。统计按数字员工而不是按当时绑定的 Agent 归类，数字员工换过 Agent 或模型后，新旧数据会合在一起。
+子任务按 Run 快照中成员的 `employee` 归到数字员工，负责人不计入。统计按数字员工而不是按当时绑定的 Agent 归类，数字员工换过 Agent 或模型后，新旧数据会合在一起。
 
 数字员工编辑器在标题下显示这些数字；运行页的 Agent 面板在每个协作者的悬停提示中显示本次 Run 的「首次通过 / 已结束」和验证没通过的子任务数。
 
 <a id="member_snapshot"></a>
 ## 成员快照
 
-`members_for` 把团队展开成 Run 的成员（`Member`），每个数字员工先经 `employee_member` 转成成员，[对话](20261120-chats.md)的唯一成员也由它生成。成员包括：数字员工的字段、Agent（`agent`，Agent 的 id，和它当时的名字 `agent_name`）、Agent 跑的是 Codex、Claude Code 还是 Pi（`runtime`）、会话控制项（数字员工的选择加上没有选择的权限模式的默认值）、权限模式标签（`permission`，例如「Full access」，显示在 Run 的审计页）、数字员工的指令和 Provider 的自定义提示词、固定下来的资源（`resources`，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)）、能否在对话里提议数字员工（`hires`）。
+`members_for` 把团队展开成 Run 的成员（`Member`），每个数字员工先经 `employee_member` 转成成员，[对话](20261120-chats.md)的唯一成员也由它生成。成员包括：数字员工的字段、Agent（`agent`，Agent 的 id，和它当时的名字 `agentName`）、Agent 的类型：Codex、Claude Code 还是 Pi（`kind`）、会话控制项（数字员工的选择加上没有选择的权限模式的默认值）、权限模式标签（`permission`，例如「Full access」，显示在 Run 的审计页）、数字员工的指令（`employeePrompt`）和 Agent 的自定义提示词（`prompt`）、固定下来的资源（`resources`，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)）、能否在对话里提议数字员工（`proposeEmployees`）。
 
 这些字段同时用于：打开会话时设置控制项、负责人说明中的协作者名单、应用里成员头像的悬停提示。

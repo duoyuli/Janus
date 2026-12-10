@@ -1,5 +1,5 @@
-//! A team memory (`memories`): notes its runs' agents keep for the runs after them,
-//! each with where it came from, and the versions each note had before (`memory_revisions`). The
+//! A team memory (`memories`): memories its runs' agents keep for the runs after them,
+//! each with where it came from, and the versions each memory had before (`memory_revisions`). The
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 wire_enum! {
-    /// What a note is: a fact about the project, a decision and its reason, a trap someone fell
+    /// What a memory is: a fact about the project, a decision and its reason, a trap someone fell
     /// into, how to do something, or what the person asked for or corrected.
     #[derive(Default)]
     pub enum MemoryKind {
@@ -26,34 +26,34 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What ended a version of a note (`memory_revisions.change`).
+    /// What ended a version of a memory (`memory_revisions.change`).
     pub enum MemoryChange {
         /// A later write replaced it.
         Rewritten = "rewritten",
-        /// The consolidation merged the note into another (`into`) and took it out.
+        /// The consolidation merged the memory into another (`into`) and took it out.
         Merged = "merged",
-        /// The consolidation took the note out.
+        /// The consolidation took the memory out.
         Removed = "removed",
         /// The person (or the undoing of a consolidation) brought an earlier version back over it.
         Restored = "restored",
-        /// The person deleted the note: only its title stays, until the next consolidation is told.
+        /// The person deleted the memory: only its title stays, until the next consolidation is told.
         UserDeleted = "user_deleted",
     }
 }
 
-/// A file a note rests on: its path in the working directory, and a hash of what it held when the
-/// note was written (`orchestrator/memory/refs.rs`).
+/// A file a memory rests on: its path in the working directory, and a hash of what it held when the
+/// memory was written (`orchestrator/memory/refs.rs`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct NoteRef {
+pub struct MemoryRef {
     pub path: String,
     pub hash: String,
 }
 
-/// One note, as stored and as the app and the agents read it. `run` and `who` say who wrote this
+/// One memory, as stored and as the app and the agents read it. `run` and `who` say who wrote this
 /// version: a member of that run (`who` is its member id, `author` its name), or the person
 /// (`who` is `user`, no run); who wrote it first is in its revisions. `external`: a session that
-/// wrote it, or a note merged into it, had read outside content first. `run_goal` and `run_status`
-/// are read from the run beside it: a note from a cancelled run is not handed to later runs, and
+/// wrote it, or a memory merged into it, had read outside content first. `run_goal` and `run_status`
+/// are read from the run beside it: a memory from a cancelled run is not handed to later runs, and
 /// the next consolidation removes it.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -64,9 +64,9 @@ pub struct Memory {
     pub title: String,
     pub hook: String,
     pub body: String,
-    pub refs: Vec<NoteRef>,
+    pub refs: Vec<MemoryRef>,
     pub external: bool,
-    pub run: Option<String>,
+    pub run_id: Option<String>,
     pub who: String,
     pub author: String,
     pub created_at: i64,
@@ -93,34 +93,34 @@ pub struct MemoryWrite<'a> {
     pub title: &'a str,
     pub hook: &'a str,
     pub body: &'a str,
-    pub refs: &'a [NoteRef],
+    pub refs: &'a [MemoryRef],
     pub external: bool,
-    pub run: Option<&'a str>,
+    pub run_id: Option<&'a str>,
     pub who: &'a str,
     pub author: &'a str,
 }
 
-/// An earlier version of a note (`note`: as it was then, with who wrote that version), and what
+/// An earlier version of a memory (`memory`: as it was then, with who wrote that version), and what
 /// ended it: a change (`change`) at `changed_at`, in run `changed_in` (none: the person), for
-/// `reason`, into note `into` for a merge. `seq` orders them.
+/// `reason`, into memory `into` for a merge. `seq` orders them.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryRevision {
     pub seq: i64,
-    pub note: Memory,
+    pub memory: Memory,
     pub change: MemoryChange,
     pub changed_at: i64,
     pub changed_in: Option<String>,
     pub reason: String,
-    pub into: Option<String>,
+    pub into_id: Option<String>,
 }
 
-/// Who changes a note and why, as its revision records it.
+/// Who changes a memory and why, as its revision records it.
 pub struct ChangeBy<'a> {
     pub change: MemoryChange,
-    pub run: Option<&'a str>,
+    pub changed_in: Option<&'a str>,
     pub reason: &'a str,
-    pub into: Option<&'a str>,
+    pub into_id: Option<&'a str>,
 }
 
 const SELECT: &str = "SELECT m.id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.run_id, m.who,
@@ -142,7 +142,7 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
         body: r.get(5)?,
         refs: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
         external: r.get(7)?,
-        run: r.get(8)?,
+        run_id: r.get(8)?,
         who: r.get(9)?,
         author: r.get(10)?,
         created_at: r.get(11)?,
@@ -154,21 +154,21 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
 
 fn revision_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryRevision> {
     Ok(MemoryRevision {
-        note: memory_row(r)?,
+        memory: memory_row(r)?,
         seq: r.get(15)?,
         change: MemoryChange::parse(&r.get::<_, String>(16)?).unwrap_or(MemoryChange::Rewritten),
         changed_at: r.get(17)?,
         changed_in: r.get(18)?,
         reason: r.get(19)?,
-        into: r.get(20)?,
+        into_id: r.get(20)?,
     })
 }
 
-fn refs_json(refs: &[NoteRef]) -> String {
+fn refs_json(refs: &[MemoryRef]) -> String {
     serde_json::to_string(refs).unwrap_or_else(|_| "[]".into())
 }
 
-/// Keep note `id` as it is now as a revision ended by `by`; false when there is no such note.
+/// Keep memory `id` as it is now as a revision ended by `by`; false when there is no such memory.
 fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<bool> {
     let n = tx.execute(
         "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, run_id, who, author,
@@ -176,13 +176,13 @@ fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> 
          SELECT id, team, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at,
                 ?2, ?3, ?4, ?5, ?6
            FROM memories WHERE id = ?1",
-        params![id, by.change.as_str(), now, by.run, by.reason, by.into],
+        params![id, by.change.as_str(), now, by.changed_in, by.reason, by.into_id],
     )?;
     Ok(n > 0)
 }
 
 impl Db {
-    /// A team's notes, the most recently changed first.
+    /// A team's memories, the most recently changed first.
     pub fn memories(&self, team: &str) -> Result<Vec<Memory>> {
         self.rows(&format!("{SELECT} WHERE m.team = ?1 ORDER BY m.updated_at DESC, m.id"), params![team], memory_row)
     }
@@ -205,7 +205,7 @@ impl Db {
                 w.body,
                 refs_json(w.refs),
                 w.external,
-                w.run,
+                w.run_id,
                 w.who,
                 w.author,
                 now
@@ -214,8 +214,8 @@ impl Db {
         Ok(())
     }
 
-    /// Rewrite a note: the version it had is kept as a revision ended by `by`, and this write's
-    /// writer is who the note is from now.
+    /// Rewrite a memory: the version it had is kept as a revision ended by `by`, and this write's
+    /// writer is who the memory is from now.
     pub fn update_memory(&self, id: &str, w: &MemoryWrite<'_>, by: &ChangeBy<'_>, now: i64) -> Result<()> {
         self.after_keeping_version(id, by, now, |tx| {
             tx.execute(
@@ -230,7 +230,7 @@ impl Db {
                 w.body,
                 refs_json(w.refs),
                 w.external,
-                w.run,
+                w.run_id,
                 w.who,
                 w.author,
                 now
@@ -240,7 +240,7 @@ impl Db {
         })
     }
 
-    /// Keep note `id`'s version as a revision ended by `by`, then `change` it, in one transaction.
+    /// Keep memory `id`'s version as a revision ended by `by`, then `change` it, in one transaction.
     fn after_keeping_version(
         &self,
         id: &str,
@@ -251,21 +251,21 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         if !keep_version(&tx, id, by, now)? {
-            bail!("笔记 {id} 不存在");
+            bail!("记忆 {id} 不存在");
         }
         change(&tx)?;
         tx.commit()?;
         Ok(())
     }
 
-    /// Mark a note as written after reading outside content, without a new version: a note merged
+    /// Mark a memory as written after reading outside content, without a new version: a memory merged
     /// into it had been.
     pub fn mark_memory_external(&self, id: &str) -> Result<()> {
         self.0.lock().unwrap().execute("UPDATE memories SET external = 1 WHERE id = ?1", params![id])?;
         Ok(())
     }
 
-    /// Take a note out, keeping it as its last revision (merged or removed by a consolidation), so
+    /// Take a memory out, keeping it as its last revision (merged or removed by a consolidation), so
     /// it can be brought back.
     pub fn take_out_memory(&self, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<()> {
         self.after_keeping_version(id, by, now, |tx| {
@@ -274,11 +274,11 @@ impl Db {
         })
     }
 
-    /// Put version `from` of a note back as the note: over the note as it is now (kept as a
-    /// revision ended by `by`), or as the note again when it was taken out. It keeps the writer it
+    /// Put version `from` of a memory back as the memory: over the memory as it is now (kept as a
+    /// revision ended by `by`), or as the memory again when it was taken out. It keeps the writer it
     /// had and is dated `now`.
     pub fn restore_memory(&self, from: &MemoryRevision, by: &ChangeBy<'_>, now: i64) -> Result<()> {
-        let m = &from.note;
+        let m = &from.memory;
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         keep_version(&tx, &m.id, by, now)?;
@@ -297,7 +297,7 @@ impl Db {
                 m.body,
                 refs_json(&m.refs),
                 m.external,
-                m.run,
+                m.run_id,
                 m.who,
                 m.author,
                 m.created_at,
@@ -308,7 +308,7 @@ impl Db {
         Ok(())
     }
 
-    /// The person deletes a note: it goes with every version it had, leaving only its title for
+    /// The person deletes a memory: it goes with every version it had, leaving only its title for
     /// the next consolidation (so it does not write it back).
     pub fn delete_memory(&self, id: &str, now: i64) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
@@ -326,12 +326,12 @@ impl Db {
         Ok(())
     }
 
-    /// The earlier versions of a note, oldest first.
+    /// The earlier versions of a memory, oldest first.
     pub fn memory_revisions(&self, id: &str) -> Result<Vec<MemoryRevision>> {
         self.rows(&format!("{SELECT_REVISION} WHERE m.memory_id = ?1 ORDER BY m.seq"), params![id], revision_row)
     }
 
-    /// The first version of each note of a team that has been changed since: who wrote it first.
+    /// The first version of each memory of a team that has been changed since: who wrote it first.
     pub fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>> {
         self.rows(
             &format!(
@@ -339,7 +339,7 @@ impl Db {
                AND m.seq = (SELECT MIN(seq) FROM memory_revisions WHERE memory_id = m.memory_id)"
             ),
             params![team],
-            |r| revision_row(r).map(|v| (v.note.id.clone(), v)),
+            |r| revision_row(r).map(|v| (v.memory.id.clone(), v)),
         )
     }
 
@@ -353,7 +353,7 @@ impl Db {
         self.rows(&format!("{SELECT_REVISION} WHERE m.run_id = ?1 ORDER BY m.seq"), params![run], revision_row)
     }
 
-    /// The notes of a team a consolidation took out and nobody brought back, each as its
+    /// The memories of a team a consolidation took out and nobody brought back, each as its
     /// last version, the most recently taken out first.
     pub fn taken_out_memories(&self, team: &str) -> Result<Vec<MemoryRevision>> {
         self.rows(
@@ -369,20 +369,20 @@ impl Db {
         )
     }
 
-    /// How many notes still taken out were merged into each note of a team.
+    /// How many memories still taken out were merged into each memory of a team.
     pub fn merged_into(&self, team: &str) -> Result<HashMap<String, usize>> {
         Ok(self
             .taken_out_memories(team)?
             .into_iter()
             .filter(|r| r.change == MemoryChange::Merged)
-            .filter_map(|r| r.into)
+            .filter_map(|r| r.into_id)
             .fold(HashMap::new(), |mut acc, into| {
                 *acc.entry(into).or_default() += 1;
                 acc
             }))
     }
 
-    /// The titles of the notes of a team the person deleted since its last consolidation.
+    /// The titles of the memories of a team the person deleted since its last consolidation.
     pub fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>> {
         self.rows(
             "SELECT title FROM memory_revisions WHERE team = ?1 AND change = 'user_deleted' ORDER BY changed_at",
@@ -400,7 +400,7 @@ impl Db {
         Ok(())
     }
 
-    /// Drop the notes taken out before `before` that nobody brought back, with their versions.
+    /// Drop the memories taken out before `before` that nobody brought back, with their versions.
     pub fn purge_taken_out_memories(&self, before: i64) -> Result<usize> {
         Ok(self.0.lock().unwrap().execute(
             "DELETE FROM memory_revisions WHERE memory_id IN (
@@ -412,7 +412,7 @@ impl Db {
         )?)
     }
 
-    /// How often each note was handed to a working session by `janus.recall`, and when last, from
+    /// How often each memory was handed to a working session by `janus.recall`, and when last, from
     /// the `memory.recalled` events of every run.
     pub fn memory_recalls(&self) -> Result<HashMap<String, (usize, i64)>> {
         self.rows(
@@ -423,7 +423,7 @@ impl Db {
         )
     }
 
-    /// A deleted team takes its notes and their versions with it.
+    /// A deleted team takes its memories and their versions with it.
     pub fn delete_team_memories(&self, team: &str) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -438,11 +438,11 @@ impl Db {
 mod tests {
     use super::*;
 
-    /// A rewrite keeps the version it replaces as a revision, and taking a note out keeps its last
-    /// version, so either can be brought back; a note that is not there is neither rewritten nor
+    /// A rewrite keeps the version it replaces as a revision, and taking a memory out keeps its last
+    /// version, so either can be brought back; a memory that is not there is neither rewritten nor
     /// taken out, and nothing is recorded for it.
     #[test]
-    fn a_note_keeps_each_version_it_leaves() {
+    fn a_memory_keeps_each_version_it_leaves() {
         let home = crate::scratch::dir("db-memory-versions");
         let db = Db::open(&crate::layout::Layout::new(&home)).unwrap().0;
         let write = |title| MemoryWrite {
@@ -452,18 +452,18 @@ mod tests {
             body: "body",
             refs: &[],
             external: false,
-            run: None,
+            run_id: None,
             who: "lead",
             author: "Ada",
         };
-        let by = |change, reason| ChangeBy { change, run: None, reason, into: None };
+        let by = |change, reason| ChangeBy { change, changed_in: None, reason, into_id: None };
         db.insert_memory("n1", "w", &write("first"), 1).unwrap();
         db.update_memory("n1", &write("second"), &by(MemoryChange::Rewritten, "newer"), 2).unwrap();
         assert_eq!(db.memory("n1").unwrap().unwrap().title, "second");
         let kept = db.memory_revisions("n1").unwrap();
         assert_eq!(kept.len(), 1);
         assert_eq!(
-            (kept[0].note.title.as_str(), kept[0].change, kept[0].reason.as_str()),
+            (kept[0].memory.title.as_str(), kept[0].change, kept[0].reason.as_str()),
             ("first", MemoryChange::Rewritten, "newer")
         );
 
@@ -471,12 +471,12 @@ mod tests {
         assert!(db.memory("n1").unwrap().is_none());
         let out = db.taken_out_memories("w").unwrap();
         assert_eq!(
-            out.iter().map(|r| (r.note.title.as_str(), r.change)).collect::<Vec<_>>(),
+            out.iter().map(|r| (r.memory.title.as_str(), r.change)).collect::<Vec<_>>(),
             [("second", MemoryChange::Removed)]
         );
 
         let missing = db.update_memory("n1", &write("third"), &by(MemoryChange::Rewritten, ""), 4).unwrap_err();
-        assert!(missing.to_string().contains("笔记 n1 不存在"), "{missing}");
+        assert!(missing.to_string().contains("记忆 n1 不存在"), "{missing}");
         assert!(db.take_out_memory("n1", &by(MemoryChange::Removed, ""), 4).is_err());
         assert_eq!(db.memory_revisions("n1").unwrap().len(), 2, "nothing more was kept");
         let _ = std::fs::remove_dir_all(&home);

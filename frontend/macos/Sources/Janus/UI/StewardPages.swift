@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The steward's pages of what it wrote: every brief to look back at, and, on its context page,
+// The steward's pages of what it wrote: every brief to look back at, and, on its backstage page,
 // what it did (操作记录); the wiki it keeps is in `StewardWiki`. Each is the server's view;
 // the page only lays it out.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
@@ -168,7 +168,7 @@ struct StewardBriefs: View {
                     HStack {
                         Button(L.text("就这份问它…")) {
                             store.stewardDraft = L.text("关于\(b["title"].str)：")
-                            store.stewardPage = .home
+                            store.stewardPage = .conversation
                         }
                         .help(L.text("回到对话，带上这份简报接着问"))
                         Spacer()
@@ -240,13 +240,13 @@ struct StewardBriefBlocks: View {
 
 /// 操作记录: what the steward did, by day, newest first, with its briefs: each row with what can be done
 /// about it — undo it, see the brief.
-struct StewardLog: View {
+struct StewardActivity: View {
     let store: AppStore
     let view: JSON
 
     var body: some View {
-        let days = view["log"].array
-        StewardContextLead(text: L.text("管家每一次改 Wiki、记跟进、写简报、派活都记在这里；能撤销的在这里撤销")) { EmptyView() }
+        let days = view["activity"].array
+        StewardBackstageLead(text: L.text("管家每一次改 Wiki、记跟进、写简报、派活都记在这里；能撤销的在这里撤销")) { EmptyView() }
         if days.isEmpty {
             EmptyNote(L.text("还没有操作记录。管家做的每件事都记在这里。"))
         }

@@ -1,4 +1,4 @@
-//! Each run on a git repository works in its own worktree under `<Janus home>/work/runs`, so runs
+//! Each run on a git repository works in its own worktree under `<Janus home>/work/goals`, so runs
 //! on one repository do not write over each other. The worktree starts from the person's `HEAD`,
 //! detached, and each delivery brings the run's result back (`accept`, called by
 //! `orchestrator/merge.rs`; accepting does it for a delivery that could not): one commit, after any
@@ -774,7 +774,7 @@ mod tests {
     #[test]
     fn a_worktree_has_the_code_and_the_included_ignored_files_only() {
         let dir = repo("create");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/r1"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/r1"));
         std::fs::write(r.join("README.md"), "edited, not committed\n").unwrap();
         let copied = create(&r, &w, &head(&r), "r1").unwrap();
         assert_eq!(copied, vec![".env"]);
@@ -800,7 +800,7 @@ mod tests {
     #[test]
     fn accepting_fast_forwards_the_branch_the_person_is_on() {
         let dir = repo("accept");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/r2"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/r2"));
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
         // The repository's hooks are its own code; none runs on Janus's writes.
@@ -846,7 +846,7 @@ mod tests {
     #[test]
     fn a_branch_that_moved_on_gets_the_result_replayed_on_top_or_nothing() {
         let dir = repo("moved");
-        let (r, w1, w2) = (dir.join("repo"), dir.join("home/work/runs/a"), dir.join("home/work/runs/b"));
+        let (r, w1, w2) = (dir.join("repo"), dir.join("home/work/goals/a"), dir.join("home/work/goals/b"));
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
         create(&r, &w1, &base, "a").unwrap();
@@ -899,7 +899,7 @@ mod tests {
     #[test]
     fn a_resolved_conflict_is_not_replayed_again_and_a_halfway_replay_is_refused() {
         let dir = repo("resolved");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/e"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/e"));
         std::fs::write(r.join("a.txt"), "a0\n").unwrap();
         std::fs::write(r.join("c.txt"), "c0\n").unwrap();
         git(&r, &["add", "-A"]);
@@ -955,7 +955,7 @@ mod tests {
     #[test]
     fn the_runs_own_commits_come_back_with_the_rest() {
         let dir = repo("own-commits");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/c"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/c"));
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
         create(&r, &w, &base, "c").unwrap();
@@ -983,7 +983,7 @@ mod tests {
     #[test]
     fn uncommitted_changes_in_the_way_stop_it_and_a_branch_checked_out_nowhere_just_moves() {
         let dir = repo("dirty");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/d"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/d"));
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
         create(&r, &w, &base, "d").unwrap();
@@ -1015,7 +1015,7 @@ mod tests {
     #[test]
     fn uncommitted_changes_that_merge_cleanly_stay_on_top_of_the_result() {
         let dir = repo("clean-overlap");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/o"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/o"));
         std::fs::write(r.join("notes.txt"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
         git(&r, &["add", "notes.txt"]);
         git(&r, &["commit", "-q", "-m", "notes"]);
@@ -1051,7 +1051,7 @@ mod tests {
     #[test]
     fn a_branch_that_is_not_there_is_made_at_the_result() {
         let dir = repo("own-branch");
-        let (r, w, idle) = (dir.join("repo"), dir.join("home/work/runs/x"), dir.join("home/work/runs/y"));
+        let (r, w, idle) = (dir.join("repo"), dir.join("home/work/goals/x"), dir.join("home/work/goals/y"));
         git(&r, &["checkout", "-q", "--detach"]);
         let base = head(&r);
         create(&r, &w, &base, "x").unwrap();
@@ -1081,7 +1081,7 @@ mod tests {
     #[test]
     fn deleting_keeps_the_worktree_when_its_changes_cannot_be_saved() {
         let dir = repo("locked");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/r4"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/r4"));
         let base = head(&r);
         create(&r, &w, &base, "r4").unwrap();
         std::fs::write(w.join("only-here.txt"), "work\n").unwrap();
@@ -1101,7 +1101,7 @@ mod tests {
     #[test]
     fn deleting_keeps_a_patch_and_nothing_changed_brings_nothing() {
         let dir = repo("nothing");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/r3"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/r3"));
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
         create(&r, &w, &base, "r3").unwrap();
@@ -1119,7 +1119,7 @@ mod tests {
     #[test]
     fn a_worktree_removed_by_hand_is_rebuilt_and_deleted_cleanly() {
         let dir = repo("by-hand");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/h"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/h"));
         let base = head(&r);
         create(&r, &w, &base, "h").unwrap();
         // One of the person's own worktrees, gone too but not Janus's to clean.
@@ -1143,7 +1143,7 @@ mod tests {
     fn a_worktree_that_cannot_be_finished_is_taken_back() {
         use std::os::unix::fs::PermissionsExt;
         let dir = repo("half");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/f"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/f"));
         std::fs::set_permissions(r.join(".env"), std::fs::Permissions::from_mode(0o000)).unwrap();
         assert!(create(&r, &w, &head(&r), "f").is_err());
         assert!(!w.exists() && !registered(&r, &w));
@@ -1164,7 +1164,7 @@ mod tests {
         git(&r, &["commit", "-q", "-m", "b"]);
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
-        let w = dir.join("home/work/runs/rw");
+        let w = dir.join("home/work/goals/rw");
         create(&r, &w, &base, "rw").unwrap();
         std::fs::write(w.join("run.txt"), "run\n").unwrap();
         git(&r, &["reset", "-q", "--hard", &first]);
@@ -1188,7 +1188,7 @@ mod tests {
     #[test]
     fn an_ignored_file_in_the_way_is_not_overwritten() {
         let dir = repo("ignored");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/i"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/i"));
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
         create(&r, &w, &base, "i").unwrap();
@@ -1206,7 +1206,7 @@ mod tests {
     #[test]
     fn a_result_already_on_the_branch_is_recorded() {
         let dir = repo("integrated");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/g"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/g"));
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
         create(&r, &w, &base, "g").unwrap();
@@ -1233,7 +1233,7 @@ mod tests {
         let other = dir.join("other");
         git(&r, &["worktree", "add", "-q", "-b", "feat", &other.to_string_lossy()]);
         let base = head(&other);
-        let w = dir.join("home/work/runs/s");
+        let w = dir.join("home/work/goals/s");
         create(&r, &w, &base, "s").unwrap();
         std::fs::write(w.join("s.txt"), "s\n").unwrap();
         std::fs::remove_dir_all(&other).unwrap();
@@ -1248,7 +1248,7 @@ mod tests {
     #[test]
     fn a_worktree_whose_repository_is_gone_is_kept_as_it_is() {
         let dir = repo("gone");
-        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/o"));
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/o"));
         create(&r, &w, &head(&r), "o").unwrap();
         std::fs::write(w.join("work.txt"), "work\n").unwrap();
         std::fs::rename(&r, dir.join("moved")).unwrap();
@@ -1270,7 +1270,7 @@ mod tests {
         git(&r, &["add", "-A"]);
         git(&r, &["commit", "-q", "-m", "names"]);
         std::fs::write(r.join("配置.env"), "k=v\n").unwrap();
-        let w = dir.join("home/work/runs/n");
+        let w = dir.join("home/work/goals/n");
         let mut copied = create(&r, &w, &head(&r), "n").unwrap();
         copied.sort();
         assert_eq!(copied, vec![".env", "配置.env"]);

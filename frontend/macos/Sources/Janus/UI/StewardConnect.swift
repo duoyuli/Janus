@@ -420,7 +420,7 @@ struct ConnectorDetails: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 8)
-                                Button(k["allow"].str) { Task { await store.allowSkipped(id, key: k["key"].str) } }.buttonStyle(.link)
+                                Button(k["collectKind"].str) { Task { await store.collectKind(id, key: k["key"].str) } }.buttonStyle(.link)
                             }
                         }
                     }

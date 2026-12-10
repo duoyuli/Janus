@@ -4,7 +4,7 @@
 //! team (`Origin::Steward`, one per message and team) once the person says so: the go
 //! is the app's button or the person's own words (「派3」), which Janus reads before the model
 //! wakes; the model has no tool for it. The goal carries the person's words as they
-//! were, copied by Janus, apart from what the steward wrote. On a run it passed on, it may pass
+//! were, copied by Janus, apart from what the steward wrote. On a run it dispatched, it may pass
 //! the person's words to the lead, answer a question the person answered, or stop it.
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
@@ -13,8 +13,8 @@ use super::work::Wake;
 use super::{Settings, TeamAccess};
 use crate::agents::Team;
 use crate::db::{
-    AnsweredLog, DelegatedFrom, DelegatedLog, Delegation, DelegationState, DraftedLog, LogData, Message, MessageKind,
-    RelayedLog, RunRow, RunsPage, StoppedLog, Via, WeixinDelivery,
+    ActivityData, AnsweredLog, Dispatch, DispatchState, DispatchedFrom, DispatchedLog, DraftedLog, Message,
+    MessageKind, RelayedLog, RunRow, RunsPage, StoppedLog, Via, WechatDelivery,
 };
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
@@ -36,8 +36,8 @@ const RECENT_GOALS: usize = 5;
 /// The longest goal and background the steward may write.
 const GOAL_MAX: usize = 2000;
 const CONTEXT_MAX: usize = 3000;
-/// How far back the runs it passed on are listed in its prompt and on its page.
-const SENT_DAYS: i64 = 7;
+/// How far back the runs it dispatched are listed in its prompt and on its page.
+const DISPATCHED_DAYS: i64 = 7;
 
 /// The tools for the teams, as the model reads them.
 pub(super) fn definitions(l: Lang) -> Vec<Value> {
@@ -55,17 +55,17 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &[],
         ),
         tool(
-            "team_status",
+            "run_status",
             tr!(
                 l,
                 "看你派出的一个任务现在怎样：状态、在等用户处理的事、交付的结论。",
-                "See where a run you passed on stands: its state, what waits on the person, what it delivered."
+                "See where a run you dispatched stands: its state, what waits on the person, what it delivered."
             ),
             json!({ "run": run }),
             &["run"],
         ),
         tool(
-            "delegate",
+            "dispatch",
             tr!(
                 l,
                 "把用户这条消息要做的事交给一个团队。goal 写要达成什么，第一行是标题；context 只写团队做这件事用得上、而它不知道的背景（可空）。用户的原话由 Janus 附上，不用抄。一条消息给一个团队只派一次；结果会说是已经派出，还是起草了等用户确认。",
@@ -79,20 +79,20 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &["team", "goal"],
         ),
         tool(
-            "tell_team",
+            "tell_run",
             tr!(
                 l,
                 "把用户的话转给你派出的任务的负责人：补充要求、改主意、交付后还要改的。Janus 会附上用户的原话。",
-                "Pass the person's words on to the lead of a run you passed on: more to it, a change of mind, what to change after a delivery. Janus adds the person's own words."
+                "Pass the person's words on to the lead of a run you dispatched: more to it, a change of mind, what to change after a delivery. Janus adds the person's own words."
             ),
             json!({ "run": run, "text": { "type": "string" } }),
             &["run", "text"],
         ),
         tool(
-            "answer_team",
+            "answer_run",
             tr!(
                 l,
-                "用户回复了对话里团队的 #N（提问、等你批准、等你填写）时，按用户的意思处理，不替用户做决定。choice 写用户选的那一项的字母（A、B……，#N 里列着）；批准必须选一项。answer 写选项之外用户要转达的话，没选选项时就是用户的回答；没有就空着。填写时 content 按字段名写要填的值；用户不想填时 decline 为 true。Janus 会附上用户的原话。",
+                "用户回复了对话里团队的 #N（提问、等你审批、等你输入）时，按用户的意思处理，不替用户做决定。choice 写用户选的那一项的字母（A、B……，#N 里列着）；批准必须选一项。answer 写选项之外用户要转达的话，没选选项时就是用户的回答；没有就空着。填写时 content 按字段名写要填的值；用户不想填时 decline 为 true。Janus 会附上用户的原话。",
                 "When the person replied to a team's #N in the conversation (a question, an approval, a form), act on what they meant; never decide for them. `choice` is the letter of the option they picked (A, B, …, as #N lists them); an approval needs one. `answer` is what else they want passed on, or their answer when they picked no option; empty when there is nothing. For a form, `content` holds the values by field name; `decline` true when they will not fill it in. Janus adds the person's own words."
             ),
             json!({
@@ -105,11 +105,11 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &["n"],
         ),
         tool(
-            "stop_team",
+            "stop_run",
             tr!(
                 l,
                 "用户要停掉你派出、还没交付的任务时用。",
-                "Stop a run you passed on that has not delivered, when the person asks to."
+                "Stop a run you dispatched that has not delivered, when the person asks to."
             ),
             json!({ "run": run }),
             &["run"],
@@ -129,7 +129,9 @@ fn draft_words(text: &str) -> Option<(bool, Option<i64>)> {
     let t = text.trim().trim_end_matches(|c: char| "。！!.~～ ".contains(c)).to_lowercase();
     let (go, rest) = if let Some(r) = t.strip_prefix("不派").or_else(|| t.strip_prefix("skip")) {
         (false, r)
-    } else if let Some(r) = t.strip_prefix("派").or_else(|| t.strip_prefix("send")) {
+    } else if let Some(r) =
+        t.strip_prefix("派").or_else(|| t.strip_prefix("dispatch")).or_else(|| t.strip_prefix("send"))
+    {
         (true, r)
     } else {
         return matches!(
@@ -159,17 +161,17 @@ fn draft_words(text: &str) -> Option<(bool, Option<i64>)> {
 /// count; one written in the same millisecond was there first, since the person answers drafts
 /// they have seen.
 fn draft_meant(
-    recent: Vec<Delegation>,
-    open: impl Fn(&Delegation) -> bool,
+    recent: Vec<Dispatch>,
+    open: impl Fn(&Dispatch) -> bool,
     code: Option<i64>,
     said: &Message,
     before: Option<&str>,
-) -> Option<Option<Delegation>> {
+) -> Option<Option<Dispatch>> {
     let mut seen = recent.into_iter().filter(|d| d.created_at <= said.at);
     match code {
         Some(n) => Some(seen.rfind(|d| d.code == Some(n))),
         None => {
-            let mut waiting: Vec<Delegation> = seen.filter(|d| open(d)).collect();
+            let mut waiting: Vec<Dispatch> = seen.filter(|d| open(d)).collect();
             (waiting.len() == 1 && before == Some(waiting[0].said.as_str())).then(|| waiting.pop())
         }
     }
@@ -178,7 +180,7 @@ fn draft_meant(
 /// Where the person said it, in words.
 fn via_name(via: Via, l: Lang) -> String {
     match via {
-        Via::Weixin => tr!(l, "微信", "WeChat"),
+        Via::Wechat => tr!(l, "微信", "WeChat"),
         Via::App => tr!(l, "Janus 应用", "the Janus app"),
     }
 }
@@ -192,7 +194,7 @@ fn quoted(words: &str, via: Via, at: i64, c: &Clock, l: Lang) -> String {
 
 /// The goal the team's lead reads: what the steward wrote, the person's words as Janus copied
 /// them, and the background the steward added, each said for what it is.
-fn goal_text(d: &Delegation, c: &Clock, l: Lang) -> String {
+fn goal_text(d: &Dispatch, c: &Clock, l: Lang) -> String {
     let words = quoted(&d.words, d.via, d.said_at, c, l);
     let mut t = tr!(
         l,
@@ -212,7 +214,7 @@ fn goal_text(d: &Delegation, c: &Clock, l: Lang) -> String {
 }
 
 /// A refusal of a run's action, as the steward reads it.
-/// A draft the person sends (`POST /api/steward/drafts/{id}/send`): the goal as they edited it,
+/// A draft the person dispatches (`POST /api/steward/dispatches/{id}/send`): the goal as they edited it,
 /// none to send it as written.
 #[derive(serde::Deserialize, Default)]
 pub struct DraftSend {
@@ -232,7 +234,7 @@ fn refused(r: Refused) -> anyhow::Error {
     }
 }
 
-/// The person's reply to #N, as the steward passes it on (`answer_team`).
+/// The person's reply to #N, as the steward passes it on (`answer_run`).
 struct Reply {
     n: i64,
     /// The letter of the option they picked, or its words; empty when they picked none.
@@ -260,7 +262,7 @@ fn chosen(options: &[String], c: &str) -> Option<usize> {
 
 /// The values a form is filled in with: every field it must have, given.
 fn form_content(schema: &Value, content: &Value, n: i64, l: Lang) -> Result<Value> {
-    let fields = || super::team_notes::form_fields(schema, l).join("\n");
+    let fields = || super::team_messages::form_fields(schema, l).join("\n");
     let Some(given) = content.as_object() else {
         bail!("#{n} 是一张表：content 按字段名写要填的值，用户不想填时 decline 为 true。字段：\n{}", fields())
     };
@@ -332,10 +334,10 @@ impl App {
             .context("没有这个团队：用 list_teams 看能交给哪些团队")
     }
 
-    /// A run the steward passed on, while its team is still one it may see: what it wrote for
+    /// A run the steward dispatched, while its team is still one it may see: what it wrote for
     /// it, the team, the run's record.
-    fn passed_on(&self, s: &Settings, run: &str) -> Result<(Delegation, Team, RunRow)> {
-        let d = self.db.delegation_of_run(run.trim())?.context("这不是你派出的任务")?;
+    fn dispatched_run(&self, s: &Settings, run: &str) -> Result<(Dispatch, Team, RunRow)> {
+        let d = self.db.dispatch_of_run(run.trim())?.context("这不是你派出的任务")?;
         let (team, _) = self
             .steward_teams(s)?
             .into_iter()
@@ -357,13 +359,13 @@ impl App {
         let settings = self.steward_settings()?;
         match name {
             "list_teams" => self.list_teams(&settings, l),
-            "team_status" => {
-                let (_, team, row) = self.passed_on(&settings, &s("run"))?;
-                self.team_status(&team, &row, l)
+            "run_status" => {
+                let (_, team, row) = self.dispatched_run(&settings, &s("run"))?;
+                self.run_status(&team, &row, l)
             }
-            "delegate" => self.delegate(wake, &settings, &s("team"), &s("goal"), &s("context"), l),
-            "tell_team" => self.tell_team(wake, &settings, &s("run"), &s("text"), l).await,
-            "answer_team" => {
+            "dispatch" => self.dispatch(wake, &settings, &s("team"), &s("goal"), &s("context"), l),
+            "tell_run" => self.tell_run(wake, &settings, &s("run"), &s("text"), l).await,
+            "answer_run" => {
                 let reply = Reply {
                     n: args["n"].as_i64().context("n 要写 #N 的编号")?,
                     choice: s("choice"),
@@ -371,12 +373,12 @@ impl App {
                     content: args["content"].clone(),
                     decline: args["decline"].as_bool().unwrap_or(false),
                 };
-                self.answer_team(wake, &settings, &reply, l).await
+                self.answer_run(wake, &settings, &reply, l).await
             }
-            "stop_team" => {
-                let (_, team, row) = self.passed_on(&settings, &s("run"))?;
-                self.stop_passed_on(&row).await?;
-                log(self, wake, LogData::Stopped(StoppedLog { run: row.id, team: team.name }))?;
+            "stop_run" => {
+                let (_, team, row) = self.dispatched_run(&settings, &s("run"))?;
+                self.stop_dispatched(&row).await?;
+                log(self, wake, ActivityData::Stopped(StoppedLog { run: row.id, team: team.name }))?;
                 Ok(tr!(l, "已停止。", "Stopped."))
             }
             other => bail!("没有这个工具：{other}"),
@@ -395,13 +397,13 @@ impl App {
                 .members
                 .iter()
                 .map(|m| {
-                    let (name, desc) = match self.employee(&m.employee) {
-                        Ok(employee) => (employee.name, employee.desc),
+                    let (name, duty) = match self.employee(&m.employee) {
+                        Ok(employee) => (employee.name, employee.duty),
                         Err(_) => (m.employee.clone(), String::new()),
                     };
                     let lead =
                         if m.employee == team.lead { tr!(l, "（负责人）", " (lead)") } else { String::new() };
-                    format!("  - {name}{lead}：{}", crate::text::one_line(&desc, 120))
+                    format!("  - {name}{lead}：{}", crate::text::one_line(&duty, 120))
                 })
                 .collect();
             let page = RunsPage {
@@ -436,16 +438,18 @@ impl App {
         Ok(out.join("\n\n"))
     }
 
-    /// Where a run it passed on stands, from what the run's page shows: its state, what waits on
+    /// Where a run it dispatched stands, from what the run's page shows: its state, what waits on
     /// the person, the latest delivery.
-    fn team_status(&self, team: &Team, row: &RunRow, l: Lang) -> Result<String> {
+    fn run_status(&self, team: &Team, row: &RunRow, l: Lang) -> Result<String> {
         let asks = self.run_asks(row, l)?;
         let mut out =
             vec![tr!(l, "「{}」团队 · {} · {}", "{} team · {} · {}", team.name, row_title(row, l), state_line(row, l))];
-        for o in &asks.open {
+        for o in &asks.pending {
             out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
             out.extend(
-                super::team_notes::lettered(&super::team_notes::choices(o, l)).into_iter().map(|c| format!("  {c}")),
+                super::team_messages::lettered(&super::team_messages::choices(o, l))
+                    .into_iter()
+                    .map(|c| format!("  {c}")),
             );
         }
         if let Some(r) = &asks.result {
@@ -454,7 +458,7 @@ impl App {
         Ok(out.join("\n"))
     }
 
-    fn delegate(
+    fn dispatch(
         self: &Arc<Self>,
         wake: &Wake,
         s: &Settings,
@@ -463,7 +467,7 @@ impl App {
         context: &str,
         l: Lang,
     ) -> Result<String> {
-        let _one = self.steward.delegating.lock().unwrap();
+        let _one = self.steward.dispatching.lock().unwrap();
         let said = answering(wake)?;
         let (team, _) = self.steward_team(s, team)?;
         if goal.is_empty() {
@@ -472,19 +476,19 @@ impl App {
         if goal.chars().count() > GOAL_MAX || context.chars().count() > CONTEXT_MAX {
             bail!("goal 最多 {GOAL_MAX} 字，context 最多 {CONTEXT_MAX} 字：只写用得上的");
         }
-        if let Some(d) = self.db.delegation_for(&said.id, &team.id)? {
+        if let Some(d) = self.db.dispatch_for(&said.id, &team.id)? {
             return Ok(tr!(
                 l,
                 "这条消息已经交给过这个团队了。{}",
                 "This message went to this team already. {}",
-                self.delegation_line(&d, &team, l)?
+                self.dispatch_line(&d, &team, l)?
             ));
         }
         // One past those of the drafts written within a draft's life, sent or not: a number the
         // person read is not another draft's while it could still be sent.
-        let top = self.db.delegations(now_ms() - DRAFT_LIFE)?.iter().filter_map(|d| d.code).max();
+        let top = self.db.dispatches(now_ms() - DRAFT_LIFE)?.iter().filter_map(|d| d.code).max();
         let code = top.unwrap_or(0) + 1;
-        let d = Delegation {
+        let d = Dispatch {
             id: new_id("d"),
             said: said.id.clone(),
             via: said.via,
@@ -493,22 +497,22 @@ impl App {
             team: team.id.clone(),
             goal: goal.to_string(),
             context: context.to_string(),
-            state: DelegationState::Draft,
+            state: DispatchState::Draft,
             code: Some(code),
             run: None,
             created_at: now_ms(),
             decided_at: None,
         };
-        self.db.put_delegation(&d)?;
-        let drafted = DraftedLog { delegation: d.id.clone(), team: team.name.clone(), goal: goal_title(goal), code };
-        log(self, wake, LogData::Drafted(drafted))?;
+        self.db.put_dispatch(&d)?;
+        let drafted = DraftedLog { dispatch: d.id.clone(), team: team.name.clone(), goal: goal_title(goal), code };
+        log(self, wake, ActivityData::Drafted(drafted))?;
         self.steward_changed();
-        self.delegation_line(&d, &team, l)
+        self.dispatch_line(&d, &team, l)
     }
 
     /// Put the goal of `d` on its team's queue, with the pictures of the person's message `said`
     /// (none once the conversation was cleared); the run's id.
-    fn enqueue_delegation(&self, d: &Delegation, said: Option<&Message>) -> Result<String> {
+    fn enqueue_dispatch(&self, d: &Dispatch, said: Option<&Message>) -> Result<String> {
         let key = format!("steward:{}", d.said);
         if self.db.dispatched(&d.team, &key)?.is_some() {
             bail!("这条消息已经交给过这个团队了");
@@ -519,13 +523,13 @@ impl App {
     }
 
     /// What became of `d`, for the model to tell the person.
-    fn delegation_line(&self, d: &Delegation, team: &Team, l: Lang) -> Result<String> {
+    fn dispatch_line(&self, d: &Dispatch, team: &Team, l: Lang) -> Result<String> {
         let name = &team.name;
         Ok(match (d.state, &d.run, d.code) {
-            (DelegationState::Dispatched, Some(run), _) => {
+            (DispatchState::Dispatched, Some(run), _) => {
                 let state = self.db.run(run)?.map(|r| state_line(&r, l)).unwrap_or_default();
                 let back = match d.via {
-                    Via::Weixin => tr!(l, "对话和微信", "the conversation and WeChat"),
+                    Via::Wechat => tr!(l, "对话和微信", "the conversation and WeChat"),
                     Via::App => tr!(l, "对话", "the conversation"),
                 };
                 tr!(
@@ -534,7 +538,7 @@ impl App {
                     "Passed to the {name} team (run {run}), {state}. When the team asks, delivers or fails, Janus writes it into {back}; no need to tell the person how to follow it."
                 )
             }
-            (DelegationState::Draft, _, Some(code)) => tr!(
+            (DispatchState::Draft, _, Some(code)) => tr!(
                 l,
                 "已起草给「{name}」团队的目标（草稿 {code}），用户确认才派出。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「派{code}」。",
                 "A goal for the {name} team is drafted (draft {code}); it goes once the person says so. Tell the person: press Send in the app, or reply \"send {code}\"; do not say it went. Ask nothing in this answer (not even whether to send it): when the answer has a question mark, a bare \"ok\" does not send it, \"send {code}\" does."
@@ -544,15 +548,15 @@ impl App {
     }
 
     /// Whether draft `d` may still go: not decided, not too old, its team still allowed.
-    fn draft_open(&self, d: &Delegation, s: &Settings, now: i64) -> bool {
-        d.state == DelegationState::Draft
+    fn draft_open(&self, d: &Dispatch, s: &Settings, now: i64) -> bool {
+        d.state == DispatchState::Draft
             && now - d.created_at < DRAFT_LIFE
             && s.team(&d.team) != TeamAccess::Off
             && self.team(&d.team).is_ok()
     }
 
     /// Where draft `d` went as run `run`, and how that stands: 「交给「X」团队（任务 r），排队中。」.
-    fn passed_to(&self, d: &Delegation, run: &str, l: Lang) -> Result<String> {
+    fn passed_to(&self, d: &Dispatch, run: &str, l: Lang) -> Result<String> {
         let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
         let state = match self.db.run(run)? {
             Some(r) => state_line(&r, l),
@@ -563,13 +567,13 @@ impl App {
 
     /// Why draft `d`, which the person named, no longer waits: sent (where to), not sent, its
     /// team no longer open, or too old.
-    fn draft_gone(&self, d: &Delegation, s: &Settings, l: Lang) -> Result<String> {
+    fn draft_gone(&self, d: &Dispatch, s: &Settings, l: Lang) -> Result<String> {
         let code = d.code.unwrap_or_default();
         Ok(match (d.state, &d.run) {
-            (DelegationState::Dispatched, Some(run)) => {
+            (DispatchState::Dispatched, Some(run)) => {
                 tr!(l, "草稿 {code} 已经派出了：{}", "Draft {code} went already: {}", self.passed_to(d, run, l)?)
             }
-            (DelegationState::Declined, _) => tr!(l, "草稿 {code} 已经不派了。", "Draft {code} was dropped."),
+            (DispatchState::Declined, _) => tr!(l, "草稿 {code} 已经不派了。", "Draft {code} was dropped."),
             _ if s.team(&d.team) == TeamAccess::Off || self.team(&d.team).is_err() => tr!(
                 l,
                 "草稿 {code} 的团队已经删了，或者不再让管家派活，不能派了。",
@@ -584,21 +588,21 @@ impl App {
     }
 
     /// The drafts that may still go, oldest first.
-    pub(super) fn open_drafts(&self, s: &Settings) -> Result<Vec<Delegation>> {
+    pub(super) fn open_drafts(&self, s: &Settings) -> Result<Vec<Dispatch>> {
         let now = now_ms();
         Ok(self.db.drafts()?.into_iter().filter(|d| self.draft_open(d, s, now)).collect())
     }
 
     /// Send draft `d` (with the goal the person edited, if any), logged under message `by`; the
     /// run's id.
-    fn send_draft(&self, d: &Delegation, goal: Option<&str>, by: Option<String>) -> Result<String> {
-        let _one = self.steward.delegating.lock().unwrap();
+    fn send_draft(&self, d: &Dispatch, goal: Option<&str>, by: Option<String>) -> Result<String> {
+        let _one = self.steward.dispatching.lock().unwrap();
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             bail!("管家的同意已经撤回");
         }
         // As it is now, not as the caller read it: declined meanwhile, it does not go.
-        let mut d = self.db.delegation(&d.id)?.context("没有这个草稿")?;
+        let mut d = self.db.dispatch(&d.id)?.context("没有这个草稿")?;
         if !self.draft_open(&d, &s, now_ms()) {
             bail!("这个草稿已经过期或处理过了");
         }
@@ -609,14 +613,14 @@ impl App {
             d.goal = g.to_string();
         }
         let said = self.db.message(&d.said)?;
-        let run = self.enqueue_delegation(&d, said.as_ref())?;
+        let run = self.enqueue_dispatch(&d, said.as_ref())?;
         if !self.db.decide_draft(&d.id, Some(&run), &d.goal, now_ms())? {
             bail!("这个草稿已经处理过了");
         }
         let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
         let goal = goal_title(&d.goal);
-        let delegated = DelegatedLog { from: DelegatedFrom::Delegation(d.id), run: run.clone(), team, goal };
-        log_by(self, LogData::Delegated(delegated), by)?;
+        let dispatched = DispatchedLog { from: DispatchedFrom::Dispatch(d.id), run: run.clone(), team, goal };
+        log_by(self, ActivityData::Dispatched(dispatched), by)?;
         Ok(run)
     }
 
@@ -624,7 +628,7 @@ impl App {
     /// Janus's in the conversation says so, as it does for 「派N」, so the agent, which reads the
     /// conversation, does not take the draft for one still waiting.
     pub fn send_steward_draft(&self, id: &str, ask: DraftSend) -> Result<Value> {
-        let d = self.db.delegation(id)?.context("没有这个草稿")?;
+        let d = self.db.dispatch(id)?.context("没有这个草稿")?;
         let note = new_id("a");
         let run = self.send_draft(&d, ask.goal.as_deref(), Some(note.clone()))?;
         let l = self.language();
@@ -653,7 +657,7 @@ impl App {
 
     /// The person does not want draft `id` sent.
     pub fn decline_steward_draft(&self, id: &str) -> Result<Value> {
-        let d = self.db.delegation(id)?.context("没有这个草稿")?;
+        let d = self.db.dispatch(id)?.context("没有这个草稿")?;
         if !self.decline_draft(&d)? {
             bail!("这个草稿已经处理过了");
         }
@@ -662,8 +666,8 @@ impl App {
     }
 
     /// Draft `d` does not go: whether it was still waiting.
-    fn decline_draft(&self, d: &Delegation) -> Result<bool> {
-        let _one = self.steward.delegating.lock().unwrap();
+    fn decline_draft(&self, d: &Dispatch) -> Result<bool> {
+        let _one = self.steward.dispatching.lock().unwrap();
         self.db.decide_draft(&d.id, None, &d.goal, now_ms())
     }
 
@@ -681,7 +685,7 @@ impl App {
         }
         let s = self.steward_settings()?;
         let now = now_ms();
-        let recent = self.db.delegations(now - SENT_DAYS * DAY)?;
+        let recent = self.db.dispatches(now - DISPATCHED_DAYS * DAY)?;
         let earlier = self.db.messages(said.at - DRAFT_LIFE)?;
         let before = earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
         // A bare yes answers only the answer to the message before, said where that was, and
@@ -695,7 +699,7 @@ impl App {
             })
         };
         let before = before.filter(|b| b.via == said.via && !asked(b));
-        let open = |d: &Delegation| self.draft_open(d, &s, now);
+        let open = |d: &Dispatch| self.draft_open(d, &s, now);
         let Some(d) = draft_meant(recent, open, code, said, before.map(|m| m.id.as_str())) else { return Ok(None) };
         let l = self.language();
         let id = new_id("a");
@@ -706,11 +710,11 @@ impl App {
                 let code = d.code.unwrap_or_default();
                 match self.send_draft(&d, None, Some(id.clone())) {
                     Ok(run) => tr!(l, "已派出草稿 {code}：{}", "Draft {code} sent: {}", self.passed_to(&d, &run, l)?),
-                    Err(e) => tr!(l, "草稿 {code} 没派出：{e:#}", "Draft {code} was not sent: {e:#}"),
+                    Err(e) => tr!(l, "草稿 {code} 没派出：{e:#}", "Draft {code} was not dispatched: {e:#}"),
                 }
             }
             (Some(d), false) => match self.decline_draft(&d)? {
-                true => tr!(l, "好，草稿 {} 不派了。", "Fine, draft {} does not go.", d.code.unwrap_or_default()),
+                true => tr!(l, "好，草稿 {} 不派了。", "Fine, draft {} is not dispatched.", d.code.unwrap_or_default()),
                 false => tr!(
                     l,
                     "草稿 {} 刚刚处理过了，没有改。",
@@ -727,9 +731,9 @@ impl App {
         Ok(kept.then_some(m))
     }
 
-    async fn tell_team(self: &Arc<Self>, wake: &Wake, s: &Settings, run: &str, text: &str, l: Lang) -> Result<String> {
+    async fn tell_run(self: &Arc<Self>, wake: &Wake, s: &Settings, run: &str, text: &str, l: Lang) -> Result<String> {
         let said = answering(wake)?;
-        let (_, team, row) = self.passed_on(s, run)?;
+        let (_, team, row) = self.dispatched_run(s, run)?;
         if text.is_empty() {
             bail!("text 要写");
         }
@@ -744,51 +748,55 @@ impl App {
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
-        log(self, wake, LogData::Relayed(RelayedLog { run: row.id, team: team.name.clone(), text: clip(text, 300) }))?;
+        log(
+            self,
+            wake,
+            ActivityData::Relayed(RelayedLog { run: row.id, team: team.name.clone(), text: clip(text, 300) }),
+        )?;
         Ok(tr!(l, "已转给「{}」团队的负责人。", "Passed on to the {} team's lead.", team.name))
     }
 
     /// Act on #N of the conversation as the person replied: answer a question, decide an
-    /// approval, fill in a form or not; only one still open, of a run it passed on, that the
+    /// approval, fill in a form or not; only one still open, of a run it dispatched, that the
     /// person saw before writing.
-    async fn answer_team(self: &Arc<Self>, wake: &Wake, s: &Settings, r: &Reply, l: Lang) -> Result<String> {
-        use crate::db::TeamNoteKind;
+    async fn answer_run(self: &Arc<Self>, wake: &Wake, s: &Settings, r: &Reply, l: Lang) -> Result<String> {
+        use crate::db::TeamMessageKind;
         let said = answering(wake)?;
         let n = r.n;
-        let (note, at, weixin_at) = self.db.team_note_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
+        let (note, at, wechat_at) = self.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
         let event = match note.kind {
-            TeamNoteKind::Question => EventKind::QuestionEscalated,
-            TeamNoteKind::Approval => EventKind::ApprovalRequested,
-            TeamNoteKind::Input => EventKind::InputRequested,
-            _ => bail!("#{n} 不是在等用户回复的提问、批准或填写"),
+            TeamMessageKind::Question => EventKind::QuestionEscalated,
+            TeamMessageKind::Approval => EventKind::ApprovalRequested,
+            TeamMessageKind::Input => EventKind::InputRequested,
+            _ => bail!("#{n} 不是在等用户回复的提问、审批或输入"),
         };
         // Seen where they said it: in WeChat, once it went there before their message.
-        let seen = match (said.via, note.weixin) {
-            (Via::Weixin, Some(WeixinDelivery::Sent | WeixinDelivery::Partial)) => {
-                weixin_at.is_some_and(|w| w <= said.at)
+        let seen = match (said.via, note.wechat) {
+            (Via::Wechat, Some(WechatDelivery::Sent | WechatDelivery::Partial)) => {
+                wechat_at.is_some_and(|w| w <= said.at)
             }
-            (Via::Weixin, Some(_)) => false,
+            (Via::Wechat, Some(_)) => false,
             _ => at <= said.at,
         };
         if !seen {
             bail!("用户写这条消息时还没看到 #{n}");
         }
-        let (_, team, row) = self.passed_on(s, &note.run)?;
+        let (_, team, row) = self.dispatched_run(s, &note.run)?;
         let key = note.key.clone().unwrap_or_default();
         let asks = self.run_asks(&row, l)?;
         let o = asks
-            .open
+            .pending
             .iter()
             .find(|o| o.decision == key)
             .with_context(|| format!("#{n} 已经有人处理过了，或者团队撤回了"))?;
         let e = self.db.events_of_kinds(&row.id, &[event])?.into_iter().find(|e| e.seq == note.seq);
         let subtask = e.as_ref().and_then(|e| e.subtask.clone()).unwrap_or_default();
         let words = quoted(&said.text, said.via, said.at, &self.clock(), l);
-        let options = super::team_notes::choices(o, l);
+        let options = super::team_messages::choices(o, l);
         let picked = match r.choice.as_str() {
             "" => None,
             c => Some(chosen(&options, c).with_context(|| {
-                format!("#{n} 没有选项 {c}。选项：\n{}", super::team_notes::lettered(&options).join("\n"))
+                format!("#{n} 没有选项 {c}。选项：\n{}", super::team_messages::lettered(&options).join("\n"))
             })?),
         };
         // What the person said beyond the option, passed on to the session that asked.
@@ -801,7 +809,7 @@ impl App {
             )
         });
         let (action, more, done) = match note.kind {
-            TeamNoteKind::Question => {
+            TeamMessageKind::Question => {
                 let answer = match (picked, r.answer.as_str()) {
                     (Some(i), "") => options[i].clone(),
                     (Some(i), more) => tr!(l, "{}；{more}", "{}; {more}", options[i]),
@@ -815,11 +823,11 @@ impl App {
                 );
                 (RunAction::Answer { key, subtask, answer: answer.clone(), note: note_text }, None, answer)
             }
-            TeamNoteKind::Approval => {
+            TeamMessageKind::Approval => {
                 let Some(i) = picked else {
                     bail!(
                         "批准要用户选一项，choice 写它的字母。选项：\n{}\n用户没说清选哪项就先问",
-                        super::team_notes::lettered(&options).join("\n")
+                        super::team_messages::lettered(&options).join("\n")
                     )
                 };
                 if o.actions[i].disabled {
@@ -867,22 +875,22 @@ impl App {
                 .map_err(refused)?;
         }
         let answered = AnsweredLog { run: row.id, team: team.name.clone(), n, answer: clip(&done, 300) };
-        log(self, wake, LogData::Answered(answered))?;
+        log(self, wake, ActivityData::Answered(answered))?;
         Ok(tr!(l, "已把 #{n} 的回复转给「{}」团队：{done}", "Passed #{n}'s reply on to the {} team: {done}", team.name))
     }
 
-    /// Why run `row` the steward passed on cannot be stopped: it delivered or ended. None while
+    /// Why run `row` the steward dispatched cannot be stopped: it delivered or ended. None while
     /// it can.
     pub(super) fn stop_blocked(&self, row: &RunRow) -> Option<String> {
         use RunStatus::*;
-        (!matches!(row.status, Queued | Planning | Running | Interrupted)).then(|| {
+        (!matches!(row.status, Queued | Starting | Running | Interrupted)).then(|| {
             let l = self.language();
             tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", state_line(row, l))
         })
     }
 
-    /// Stop run `row` the steward passed on, while it has not delivered.
-    pub(super) async fn stop_passed_on(self: &Arc<Self>, row: &RunRow) -> Result<()> {
+    /// Stop run `row` the steward dispatched, while it has not delivered.
+    pub(super) async fn stop_dispatched(self: &Arc<Self>, row: &RunRow) -> Result<()> {
         if let Some(why) = self.stop_blocked(row) {
             bail!(why);
         }
@@ -890,12 +898,12 @@ impl App {
         self.request_action(&row.id, &req).await.map(drop).map_err(refused)
     }
 
-    /// The runs it passed on and has not seen end (accepted, stopped or failed), newest first,
+    /// The runs it dispatched and has not seen end (accepted, stopped or failed), newest first,
     /// with their teams.
-    fn sent_runs(&self) -> Result<Vec<(Delegation, RunRow)>> {
-        let since = now_ms() - SENT_DAYS * DAY;
+    fn dispatched_lately(&self) -> Result<Vec<(Dispatch, RunRow)>> {
+        let since = now_ms() - DISPATCHED_DAYS * DAY;
         let mut out = vec![];
-        for d in self.db.delegations(since)?.into_iter().rev() {
+        for d in self.db.dispatches(since)?.into_iter().rev() {
             let Some(run) = d.run.as_deref() else { continue };
             if let Some(row) = self.db.run(run)? {
                 out.push((d, row));
@@ -917,26 +925,26 @@ impl App {
             l,
             "团队（用户允许你给它起草目标的那些，详情用 list_teams 查）：\n{list}\n\n\
              把事交给团队：\n\
-             - 用户要你做的事适合交给团队时，用 delegate 起草目标：goal 写清要达成什么，context 只写团队用得上、它又不知道的背景；用户的原话由 Janus 附上。用户确认了才派出。\n\
+             - 用户要你做的事适合交给团队时，用 dispatch 起草目标：goal 写清要达成什么，context 只写团队用得上、它又不知道的背景；用户的原话由 Janus 附上。用户确认了才派出。\n\
              - 拿不准交给哪个团队就先问用户，不要猜；没有合适的团队就直说。你不能新建或修改团队。\n\
-             - 照 delegate 的回答告诉用户怎么确认，不要说已经派出。草稿只有 delegate 起草的才算：不要在回答里自己写一份草稿让用户确认，不要自己给草稿编号，用户回复了也派不出去。\n\
-             - 你不能确认、修改或派出草稿。用户说「确认」「就这样」时，告诉他在应用里点「派出」或回复「派N」，不要说已经确认、会照着执行或「我就发出」。要改草稿就用 delegate 按用户新说的话另起草一份，旧的让用户点「不用了」或回复「不派N」。\n\
+             - 照 dispatch 的回答告诉用户怎么确认，不要说已经派出。草稿只有 dispatch 起草的才算：不要在回答里自己写一份草稿让用户确认，不要自己给草稿编号，用户回复了也派不出去。\n\
+             - 你不能确认、修改或派出草稿。用户说「确认」「就这样」时，告诉他在应用里点「派出」或回复「派N」，不要说已经确认、会照着执行或「我就发出」。要改草稿就用 dispatch 按用户新说的话另起草一份，旧的让用户点「不用了」或回复「不派N」。\n\
              - 草稿和派出的任务以系统提示末尾列的为准：对话里早先说的草稿可能已经派出、不派或过期，用户在应用里派出时 Janus 会在对话里写一句。\n\
-             - 团队的提问、等你批准、等你填写、交付、失败由 Janus 写进对话，前三种带编号 #N。用户回复 #N 时用 answer_team：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求用 tell_team；要停用 stop_team。只对你派出的任务这样做。\n\
+             - 团队的提问、等你审批、等你输入、交付、失败由 Janus 写进对话，前三种带编号 #N。用户回复 #N 时用 answer_run：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求用 tell_run；要停用 stop_run。只对你派出的任务这样做。\n\
              - 验收只能由用户在 Mac 或手机网页上做，你没有这个工具。",
             "Teams (teams the person lets you draft goals for; details with list_teams):\n{list}\n\n\
              Passing work to a team:\n\
-             - When what the person asks suits a team, draft a goal with delegate: `goal` says what is to be achieved, `context` only background the team needs and does not know; Janus adds the person's own words. It goes once the person says so.\n\
+             - When what the person asks suits a team, draft a goal with dispatch: `goal` says what is to be achieved, `context` only background the team needs and does not know; Janus adds the person's own words. It goes once the person says so.\n\
              - When unsure which team, ask the person; never guess. When no team fits, say so. You cannot create teams or change teams.\n\
-             - Tell the person how to send it as delegate's answer says; never say it went. Only what delegate drafts is a draft: never write one out in your answer for the person to confirm, and never number drafts yourself; such a draft cannot be sent whatever the person replies.\n\
+             - Tell the person how to send it as dispatch's answer says; never say it went. Only what dispatch drafts is a draft: never write one out in your answer for the person to confirm, and never number drafts yourself; such a draft cannot be sent whatever the person replies.\n\
              - You cannot confirm, change or send a draft. When the person says \"ok\" or \"go ahead\", tell them to press Send in the app or reply \"send N\"; never say it is confirmed, will be done, or that you will send it. To change a draft, draft another with delegate from what the person now said, and have them drop the old one (No Thanks, or \"skip N\").\n\
              - The drafts and runs listed at the end of this system prompt are how things stand: a draft talked of earlier may have gone, been dropped or lapsed; when the person sends one from the app, Janus writes a line into the conversation.\n\
-             - Janus writes the teams' questions, approvals, forms, deliveries and failures into the conversation, the first three numbered #N. When the person replies to #N, use answer_team: the option they picked as `choice`, anything else they said in `answer`, a form's values by field in `content`; never decide for them, and ask when unsure which option they mean or what to fill in. More to a goal goes with tell_team; stop with stop_team. Only for runs you passed on.\n\
+             - Janus writes the teams' questions, approvals, forms, deliveries and failures into the conversation, the first three numbered #N. When the person replies to #N, use answer_run: the option they picked as `choice`, anything else they said in `answer`, a form's values by field in `content`; never decide for them, and ask when unsure which option they mean or what to fill in. More to a goal goes with tell_run; stop with stop_run. Only for runs you dispatched.\n\
              - Accepting a delivery is for the person, on the Mac or the phone's web page; you have no tool for it."
         )))
     }
 
-    /// The end of the system prompt of an answer: the runs it passed on that have not ended and the
+    /// The end of the system prompt of an answer: the runs it dispatched that have not ended and the
     /// drafts waiting, a line each, so it knows where they stand without a tool.
     pub(super) fn teams_prompt_tail(&self, s: &Settings, l: Lang) -> Result<String> {
         if self.steward_teams(s)?.is_empty() {
@@ -944,7 +952,7 @@ impl App {
         }
         use RunStatus::*;
         let mut lines: Vec<String> = vec![];
-        for (d, row) in self.sent_runs()? {
+        for (d, row) in self.dispatched_lately()? {
             // A team turned off is not the steward's to see.
             if matches!(row.status, Accepted | Cancelled | Failed) || s.team(&d.team) == TeamAccess::Off {
                 continue;
@@ -969,20 +977,20 @@ impl App {
             return Ok(tr!(
                 l,
                 "\n\n（没有等用户确认的草稿，也没有你派出、还没结束的任务。）",
-                "\n\n(No draft waits for the person's go, and no run you passed on is under way.)"
+                "\n\n(No draft waits for the person's go, and no run you dispatched is under way.)"
             ));
         }
         Ok(tr!(
             l,
             "\n\n（你派出、还没结束的任务，和等用户确认的草稿；这里没有的草稿都不在等：\n{}）",
-            "\n\n(Runs you passed on that have not ended, and drafts waiting for the person's go; a draft not here waits no more:\n{})",
+            "\n\n(Runs you dispatched that have not ended, and drafts waiting for the person's go; a draft not here waits no more:\n{})",
             lines.join("\n")
         ))
     }
 
-    /// The steward's teams page: how passing work on goes, each team with what the
+    /// The steward's teams page: how dispatching goes, each team with what the
     /// steward may do there (the choices, and what turning one on sends where), and the runs it
-    /// passed on this week; with the goals waiting for the person's go (shown over the conversation).
+    /// dispatched this week; with the goals waiting for the person's go (shown over the conversation).
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub(super) fn teams_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let rows: Vec<Value> = self
@@ -1009,15 +1017,15 @@ impl App {
                     "words": quoted(&d.words, d.via, d.said_at, c, l),
                     "at": c.date_time(d.created_at, l),
                     "hint": match d.via {
-                        Via::Weixin => Some(tr!(l, "也可以在微信里回复「派{code}」", "Or reply \"send {code}\" in WeChat")),
+                        Via::Wechat => Some(tr!(l, "也可以在微信里回复「派{code}」", "Or reply \"dispatch {code}\" in WeChat")),
                         Via::App => None,
                     },
                 })
             })
             .collect();
-        // The runs passed on this week, newest first, each with how it stands.
-        let sent: Vec<Value> = self
-            .sent_runs()?
+        // The runs dispatched this week, newest first, each with how it stands.
+        let dispatched: Vec<Value> = self
+            .dispatched_lately()?
             .iter()
             .map(|(d, row)| {
                 let pill = row_label(row, l);
@@ -1036,7 +1044,7 @@ impl App {
             "flow": [
                 step(tr!(l, "你说一句", "You say it"), tr!(
                     l,
-                    "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，管家才会把事交给团队；写简报和整理时都不会。",
+                    "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，管家才会把事交给团队；写简报和归纳时都不会。",
                     "On the Mac or in WeChat, say what you want done as you always do. The steward passes work on only when answering you; never while writing a brief or organizing."
                 )),
                 step(tr!(l, "管家选团队、写目标", "It picks a team and writes the goal"), tr!(
@@ -1044,34 +1052,34 @@ impl App {
                     "它按 Wiki 和这次的对话选一个下面打开了的团队，写好目标和用得上的背景。Janus 把你的原话原样附在目标里，负责人以原话为准。",
                     "From its wiki and this conversation it picks one of the teams opened below, and writes the goal with the background that helps. Janus attaches your own words as they are, and the lead goes by them."
                 )),
-                step(tr!(l, "你确认了才派出", "It goes once you say so"), tr!(
+                step(tr!(l, "你确认了才派出", "Dispatched once you say so"), tr!(
                     l,
                     "目标写成草稿列在对话上方，你点「派出」或回复「派N」才进派发队列；不想派就点「不用了」或回复「不派N」。",
-                    "The goal is a draft above the conversation; it goes into the dispatch queue once you click Send or reply \"send N\". Click No Thanks, or reply \"skip N\", to drop it."
+                    "The goal is a draft above the conversation; it goes into the dispatch queue once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it."
                 )),
                 step(tr!(l, "团队做，消息回到对话", "The team works, and you hear back"), tr!(
                     l,
-                    "团队提问、等你批准或填写、交付、失败和停止时，Janus 把消息写进对话，从微信说的也发回微信。回复「#N」就能回答提问、批准或填写，管家照你的话转给团队，不替你拿主意；验收在 Mac 或手机网页上做。",
+                    "团队提问、等你审批或输入、交付、失败和停止时，Janus 把消息写进对话，从微信说的也发回微信。回复「#N」就能回答提问、审批或输入，管家照你的话转给团队，不替你拿主意；验收在 Mac 或手机网页上做。",
                     "When the team asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to WeChat when you asked there. Reply to #N to answer a question, an approval or a form, and the steward passes it on as you said it, deciding nothing for you; acceptance is done on the Mac or the phone's web page."
                 )),
             ],
             "rows": rows,
             "choices": [
                 choice(TeamAccess::Off, tr!(l, "不能派", "Off"), tr!(l, "管家看不到这个团队", "The steward does not see this team")),
-                choice(TeamAccess::Ask, tr!(l, "先问我", "Ask me"), tr!(l, "管家写好目标，你确认了才派出", "It writes the goal; it goes once you say so")),
+                choice(TeamAccess::Ask, tr!(l, "先问我", "Ask me"), tr!(l, "管家写好目标，你确认了才派出", "It writes the goal; dispatched once you say so")),
             ],
             "note": tr!(
                 l,
                 "打开的团队，管家会看到它的名字、成员、共享资料的开头和最近的目标，这些会发给管家的模型（{}）；派出的目标（你的原话和它补充的背景）会发给团队 Agent 的模型。没打开的团队，管家看不到，名字也不会出现。",
-                "For a team turned on, the steward sees its name, members, the start of its shared context and latest goals, which go to the steward's model ({}); a goal it passes on (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name.",
+                "For a team turned on, the steward sees its name, members, the start of its shared context and latest goals, which go to the steward's model ({}); a goal it dispatches (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
             "drafts": drafts,
-            "sent": sent,
-            "sentNote": tr!(
+            "dispatched": dispatched,
+            "dispatchedNote": tr!(
                 l,
-                "最近 {SENT_DAYS} 天管家派出的任务，新的在前",
-                "Runs the steward passed on in the last {SENT_DAYS} days, newest first"
+                "最近 {DISPATCHED_DAYS} 天管家派出的任务，新的在前",
+                "Runs the steward dispatched in the last {DISPATCHED_DAYS} days, newest first"
             ),
         }))
     }
@@ -1080,10 +1088,10 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::{draft_meant, draft_words};
-    use crate::db::{Delegation, DelegationState, Message, MessageKind, Via};
+    use crate::db::{Dispatch, DispatchState, Message, MessageKind, Via};
 
-    fn draft(code: i64, said: &str, at: i64) -> Delegation {
-        Delegation {
+    fn draft(code: i64, said: &str, at: i64) -> Dispatch {
+        Dispatch {
             id: format!("d{code}"),
             said: said.into(),
             via: Via::App,
@@ -1092,7 +1100,7 @@ mod tests {
             team: "site".into(),
             goal: String::new(),
             context: String::new(),
-            state: DelegationState::Draft,
+            state: DispatchState::Draft,
             code: Some(code),
             run: None,
             created_at: at,
@@ -1114,8 +1122,8 @@ mod tests {
 
     #[test]
     fn a_draft_written_in_the_same_millisecond_is_one_the_person_answers() {
-        let id = |d: Option<Option<Delegation>>| d.map(|d| d.map(|d| d.id));
-        let all = |_: &Delegation| true;
+        let id = |d: Option<Option<Dispatch>>| d.map(|d| d.map(|d| d.id));
+        let all = |_: &Dispatch| true;
         // The answer came within the millisecond the draft was kept: it still answers it.
         assert_eq!(
             id(draft_meant(vec![draft(1, "u1", 100)], all, None, &said(100), Some("u1"))),
@@ -1140,14 +1148,14 @@ mod tests {
     /// it; a bare answer counts only the drafts still waiting.
     #[test]
     fn a_number_finds_a_decided_draft_and_a_bare_answer_only_waiting_ones() {
-        let id = |d: Option<Option<Delegation>>| d.map(|d| d.map(|d| d.id));
-        let sent = Delegation { state: DelegationState::Dispatched, run: Some("r1".into()), ..draft(1, "u0", 90) };
-        let waiting = |d: &Delegation| d.state == DelegationState::Draft;
+        let id = |d: Option<Option<Dispatch>>| d.map(|d| d.map(|d| d.id));
+        let sent = Dispatch { state: DispatchState::Dispatched, run: Some("r1".into()), ..draft(1, "u0", 90) };
+        let waiting = |d: &Dispatch| d.state == DispatchState::Draft;
         let recent = || vec![sent.clone(), draft(2, "u1", 95)];
         assert_eq!(id(draft_meant(recent(), waiting, Some(1), &said(100), None)), Some(Some("d1".into())));
         assert_eq!(id(draft_meant(recent(), waiting, None, &said(100), Some("u1"))), Some(Some("d2".into())));
         // The same number again later: the newest is the one meant.
-        let again = Delegation { id: "d1b".into(), ..draft(1, "u1", 96) };
+        let again = Dispatch { id: "d1b".into(), ..draft(1, "u1", 96) };
         assert_eq!(
             id(draft_meant(vec![sent.clone(), again], waiting, Some(1), &said(100), None)),
             Some(Some("d1b".into()))
@@ -1179,8 +1187,8 @@ mod tests {
         let app = crate::orchestrator::test_app(&dir);
         let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
         app.db.put_config(crate::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
-        let employee = |id: &str, name: &str, desc: &str| {
-            let body = json!({ "id": id, "name": name, "desc": desc, "agent": "codex-1", "lead": true });
+        let employee = |id: &str, name: &str, duty: &str| {
+            let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });
             app.save_employee(&crate::agents::input(body)).unwrap();
         };
         employee("ada", "Ada", "Plans the work");

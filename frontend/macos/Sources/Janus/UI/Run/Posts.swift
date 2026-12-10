@@ -57,7 +57,7 @@ struct PostRow: View {
         .overlay(alignment: .leading) {
             if post.you { Rectangle().fill(Tone.amber.color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 1.5)) }
         }
-        .frame(maxWidth: ChatRhythm.reading + 40, alignment: .leading)
+        .frame(maxWidth: SessionRhythm.reading + 40, alignment: .leading)
     }
 
     /// Who, their employee in the run, when, what kind of post, and the topic it came from.
@@ -199,7 +199,7 @@ struct PostRow: View {
     /// The latest delivery is the review itself; one a later delivery took up is a line.
     @ViewBuilder private var delivery: some View {
         if post.n == st.deliveries.count {
-            ResultCard(run: run, st: st, width: ChatRhythm.reading)
+            DeliveryCard(run: run, st: st, width: SessionRhythm.reading)
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 RoundTag(n: post.n)
@@ -210,8 +210,8 @@ struct PostRow: View {
 
     private func open(_ subtask: String?) {
         guard let subtask, st.subtasks[subtask] != nil else { return }
-        run.side = .topic(subtask)
-        run.sideShown = true
+        run.inspector = .topic(subtask)
+        run.inspectorShown = true
     }
 }
 

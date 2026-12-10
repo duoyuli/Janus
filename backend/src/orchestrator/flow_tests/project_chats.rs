@@ -34,12 +34,12 @@ async fn an_agent_itself_works_in_a_project() {
     wait_until(&h.app, &id, "the reply to the first message", |e| replied(e, "你好")).await;
 
     let row = h.app.db.run(&id).unwrap().unwrap();
-    assert_eq!(row.cwd, project.to_string_lossy(), "the chat works in the person's project");
+    assert_eq!(row.workdir, project.to_string_lossy(), "the chat works in the person's project");
     assert_eq!(row.goal, "你好", "the first message titles it");
-    assert_eq!(row.config["chat"], json!({ "with": "agent", "dir": "project" }));
-    let member = &row.config["members"][0];
-    assert_eq!((member["name"].as_str(), member["employee_id"].as_str()), (Some("Fake"), Some("")));
-    assert_eq!(member["employee_prompt"], "", "no employee's instructions");
+    assert_eq!(row.snapshot["chat"], json!({ "with": "agent", "dir": "project" }));
+    let member = &row.snapshot["members"][0];
+    assert_eq!((member["name"].as_str(), member["employee"].as_str()), (Some("Fake"), Some("")));
+    assert_eq!(member["employeePrompt"], "", "no employee's instructions");
     let log = h.calls();
     assert!(log.contains(&format!("chat session {}", project.display())), "the session opens in the project: {log}");
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
@@ -77,7 +77,7 @@ async fn a_chat_with_an_employee_says_it_has_its_own_directory() {
     let h = harness("chat-own", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "你好").await;
     let row = h.app.db.run(&id).unwrap().unwrap();
-    assert_eq!(row.config["chat"], json!({ "with": "employee", "dir": "own" }));
+    assert_eq!(row.snapshot["chat"], json!({ "with": "employee", "dir": "own" }));
     let listed = h.app.listed(vec![row], Lang::Zh).unwrap();
     assert_eq!(listed[0].project, None);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -130,7 +130,7 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
     let id =
         h.app.create_chat(NewChat { employee: "m1".into(), controls: mode_only, ..NewChat::default() }).await.unwrap();
     let row = h.app.db.run(&id).unwrap().unwrap();
-    assert_eq!(row.config["members"][0]["session"]["mode"], "full", "the session opens with the pick");
+    assert_eq!(row.snapshot["members"][0]["session"]["mode"], "full", "the session opens with the pick");
     let employee = h.app.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
     assert_eq!(employee["session"], json!({ "mode": "read-only" }), "the employee keeps its own");
     let _ = std::fs::remove_dir_all(&h.dir);

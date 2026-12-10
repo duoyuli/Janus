@@ -124,7 +124,7 @@ pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
             }
             turn.plan = key;
             let done = entries.iter().filter(|e| e["status"] == "completed").count();
-            Some((EventKind::AgentPlan, format!("计划：{done}/{} 完成", entries.len()), json!({ "entries": entries })))
+            Some((EventKind::MemberPlan, format!("计划：{done}/{} 完成", entries.len()), json!({ "entries": entries })))
         }
         "current_mode_update" => {
             let mode = u["currentModeId"].as_str()?;
@@ -172,7 +172,7 @@ pub fn commands(u: &Value) -> Option<Shown> {
         .iter()
         .filter_map(|c| {
             let name = c["name"].as_str()?.trim_start_matches('/');
-            // The official adapters mark a skill's command for AIR clients, which Janus is.
+            // The official runtimes mark a skill's command for AIR clients, which Janus is.
             let skill = c["_meta"]["jetbrains"]["air"]["kind"] == "skill";
             Some(json!({ "name": name, "description": c["description"], "hint": c["input"]["hint"], "skill": skill }))
         })
@@ -181,9 +181,9 @@ pub fn commands(u: &Value) -> Option<Shown> {
 }
 
 /// The tokens one finished turn used, from the `session/prompt` response. ACP's `usage` is the
-/// work of this prompt alone (the Claude Code and Codex adapters start it again at every prompt),
+/// work of this prompt alone (the Claude Code and Codex runtimes start it again at every prompt),
 /// so the usage ledger adds the turns of a session up. `_meta.quota.model_usage`, which both
-/// adapters send in the same shape, also counts subagents and compaction that `usage` leaves out;
+/// runtimes send in the same shape, also counts subagents and compaction that `usage` leaves out;
 /// its rows are kept per model as `models` and the ledger prefers them
 /// (docs/interfaces/20261031-events.md#usage_accounting).
 // @project-doc docs/interfaces/20261031-events.md#usage_accounting
@@ -381,7 +381,7 @@ mod tests {
         let mut t = Turn::default();
         let plan = json!({ "sessionUpdate": "plan", "entries": [{ "content": "读代码", "status": "completed", "priority": "high" }, { "content": "改代码", "status": "in_progress" }] });
         let (kind, text, data) = event_for(&plan, &mut t).unwrap();
-        assert_eq!((kind.as_str(), text.as_str()), ("agent.plan", "计划：1/2 完成"));
+        assert_eq!((kind.as_str(), text.as_str()), ("member.plan", "计划：1/2 完成"));
         assert_eq!(data["entries"][1]["status"], "in_progress");
         assert!(event_for(&plan, &mut t).is_none(), "an unchanged plan is not recorded again");
         let cmds = json!({ "sessionUpdate": "available_commands_update", "availableCommands": [{ "name": "/compact", "description": "压缩上下文" }, { "name": "review", "description": "审查", "input": { "hint": "目标" }, "_meta": { "jetbrains": { "air": { "kind": "skill" } } } }] });
@@ -461,7 +461,7 @@ mod tests {
             "a missing count is null, not 0"
         );
         assert!(data.get("models").is_none());
-        // The Claude Code adapter: `usage` is the main loop; the quota rows add a subagent.
+        // The Claude Code runtime: `usage` is the main loop; the quota rows add a subagent.
         let claude = json!({
             "stopReason": "end_turn",
             "usage": { "inputTokens": 1200, "outputTokens": 300, "cachedReadTokens": 5000, "cachedWriteTokens": 100, "totalTokens": 6600 },

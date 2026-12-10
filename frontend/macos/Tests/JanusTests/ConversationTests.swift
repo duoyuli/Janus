@@ -12,8 +12,8 @@ private func event(_ seq: Int, _ type: String, data: JSON = [:]) -> Event {
 }
 
 private let events = [
-    event(1, "attempt.started"), event(2, "session.prompt", data: ["channel": "system"]), event(3, "agent.thought"),
-    event(4, "tool.call"), event(5, "agent.message", data: ["text": "好了"]), event(6, "tool.started"),
+    event(1, "attempt.started"), event(2, "session.prompt", data: ["channel": "collaboration"]), event(3, "member.thought"),
+    event(4, "tool.call"), event(5, "member.message", data: ["text": "好了"]), event(6, "tool.started"),
 ]
 
 /// A turn the server laid out folded at the summary level, with its running group split off at
@@ -46,7 +46,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 /// The group's posts come in the lead's rows as the server put them, and never fold with a turn;
 /// the topics, who is at work and what waits on the person decode beside them.
 @Test func groupPostsDecodeInPlaceAndBesideTheRows() {
-    let events = (1...6).map { Event(["seq": .number(Double($0)), "ts": .number(Double($0) * 1000), "type": "agent.message", "actor": "lead", "text": "", "data": ["text": "x"]]) }
+    let events = (1...6).map { Event(["seq": .number(Double($0)), "ts": .number(Double($0) * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": "x"]]) }
     let post: JSON = ["seq": 2, "ts": 2000, "kind": "dispatch", "by": "lead", "group": true, "title": "派了 2 件事",
                       "subtasks": [["id": "T1", "scope": ""], ["id": "T2", "scope": "依赖 T1"]], "you": false]
     let ask: JSON = ["seq": 5, "ts": 5000, "kind": "ask", "by": "lead", "subtask": "T2", "group": true, "key": "q1", "text": "上限多少？", "you": true]
@@ -136,19 +136,19 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(st.page.written.map(\.name) == ["FINAL_REPORT.md"])
     let p = LivePreview(["text": "正在写", "thought": "", "tools": ["c1": ["title": "pytest", "tool": "execute", "input": "", "output": "1 passed", "status": "in_progress"]]])
     #expect(p.text == "正在写" && p.tools["c1"]?.output == "1 passed")
-    let run = Output(["name": "run-1.diff", "kind": "run_diff", "seq": 1, "by": "janus"])
+    let run = Output(["name": "run-1.diff", "kind": "run_changes", "seq": 1, "by": "janus"])
     #expect(run.isDiff && run.ofRun)
 }
 
 /// A member's card says what it is responsible for and how it runs, as the view words it; the
 /// person and Janus have none.
 @Test func aMembersCardSaysItsDutyAndSetup() {
-    let line = MemberLine(["id": "m1", "displayInit": "财", "setup": "Claude · 默认模型 · high · Bypass permissions", "pill": ["text": "", "tone": "gray"]])
+    let line = MemberLine(["id": "m1", "displayInitials": "财", "setup": "Claude · 默认模型 · high · Bypass permissions", "pill": ["text": "", "tone": "gray"]])
     #expect(line.initials == "财" && line.setup == "Claude · 默认模型 · high · Bypass permissions")
-    let m: JSON = ["id": "m1", "name": "何嘉言", "desc": "负责三表分析"]
-    let w = RunModel.Who(id: "m1", name: "何嘉言", initials: line.initials, color: "#8a5a2b", runtime: "Claude", model: "", lead: false, m: m, setup: line.setup)
+    let m: JSON = ["id": "m1", "name": "何嘉言", "duty": "负责三表分析"]
+    let w = RunModel.Who(id: "m1", name: "何嘉言", initials: line.initials, color: "#8a5a2b", agentName: "Claude", model: "", lead: false, m: m, setup: line.setup)
     #expect(w.duty == "负责三表分析")
-    let none = RunModel.Who(id: "janus", name: "Janus", initials: "JN", color: "#8a94a6", runtime: "", model: "", lead: false, m: .null)
+    let none = RunModel.Who(id: "janus", name: "Janus", initials: "JN", color: "#8a94a6", agentName: "", model: "", lead: false, m: .null)
     #expect(none.duty.isEmpty && none.setup.isEmpty)
 }
 
@@ -166,32 +166,32 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 /// The view is read for the one session on screen: the group's (the lead's) on the workbench and
 /// the audit, a collaborator's opened where the group is, a subtask's or an agent's page.
 @Test func theViewIsReadForTheSessionOnScreen() {
-    #expect(RunModel.shown(page: .board, focus: nil) == .member("lead"))
-    #expect(RunModel.shown(page: .audit, focus: nil) == .member("lead"))
-    #expect(RunModel.shown(page: .board, focus: "T2") == .subtask("T2"))
-    #expect(RunModel.shown(page: .subtask("T1"), focus: "T2") == .subtask("T1"))
-    #expect(RunModel.shown(page: .member("m1"), focus: nil) == .member("m1"))
+    #expect(RunModel.shown(page: .workbench, sessionTab: nil) == .member("lead"))
+    #expect(RunModel.shown(page: .audit, sessionTab: nil) == .member("lead"))
+    #expect(RunModel.shown(page: .workbench, sessionTab: "T2") == .subtask("T2"))
+    #expect(RunModel.shown(page: .subtask("T1"), sessionTab: "T2") == .subtask("T1"))
+    #expect(RunModel.shown(page: .member("m1"), sessionTab: nil) == .member("m1"))
 }
 
 /// An opening conversation builds its newest rows first, a step a frame up to the batch; rows
 /// the person loaded (or a row 「@你」 goes to) are built whatever the step.
 @Test func anOpeningConversationBuildsItsNewestRowsFirst() {
     let ids = Array(1...200)
-    #expect(ChatWindow.start(ids, from: nil, step: 0) == 200 - ChatWindow.steps[0])
-    #expect(ChatWindow.start(ids, from: nil, step: 1) == 200 - ChatWindow.steps[1])
-    #expect(ChatWindow.start(ids, from: nil) == 200 - ChatWindow.batch)
-    #expect(ChatWindow.start(ids, from: 51, step: 0) == 50)
+    #expect(SessionWindow.start(ids, from: nil, step: 0) == 200 - SessionWindow.steps[0])
+    #expect(SessionWindow.start(ids, from: nil, step: 1) == 200 - SessionWindow.steps[1])
+    #expect(SessionWindow.start(ids, from: nil) == 200 - SessionWindow.batch)
+    #expect(SessionWindow.start(ids, from: 51, step: 0) == 50)
     // Scrolled away while it opened: the rows built stay as they are, none put above.
-    #expect(ChatWindow.start(ids, from: 197, step: 0) == 196 && ChatWindow.start(ids, from: 197) == 196)
-    #expect(ChatWindow.start(Array(1...3), from: nil, step: 0) == 0)
+    #expect(SessionWindow.start(ids, from: 197, step: 0) == 196 && SessionWindow.start(ids, from: 197) == 196)
+    #expect(SessionWindow.start(Array(1...3), from: nil, step: 0) == 0)
 }
 
 /// A reply and a result the summary shows in brief read back with their opening, closed until the
 /// person opens them; a click opens one whole and leaves the other as it was.
 @Test func repliesAndResultsInBriefOpenOnAClick() {
-    let reply = Event(["seq": 9, "ts": 1, "type": "agent.message", "actor": "lead", "text": "", "data": ["text": "很长的回复"]])
+    let reply = Event(["seq": 9, "ts": 1, "type": "member.message", "actor": "lead", "text": "", "data": ["text": "很长的回复"]])
     let served: JSON = [
-        ["kind": "text", "id": 9, "events": [9], "reply": true, "brief": "开头一段", "open": false, "gap": "none"],
+        ["kind": "text", "id": 9, "events": [9], "reply": true, "summary": "开头一段", "open": false, "gap": "none"],
         ["kind": "post", "id": -100, "post": ["seq": 12, "kind": "result", "by": "m1", "text": "列好了"], "open": false, "gap": "round"],
         ["kind": "text", "id": 13, "events": [9], "reply": true, "gap": "none"],
     ]
@@ -220,8 +220,8 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 /// An opening conversation stops building once its rows fill the view twice over; a group of calls
 /// shows its newest few, all of them when only a couple more.
 @Test func anOpeningConversationStopsOnceItFillsTheView() {
-    #expect(ChatWindow.fills(content: 1800, view: 900) && !ChatWindow.fills(content: 1799, view: 900))
-    #expect(!ChatWindow.fills(content: 500, view: 0), "no view yet")
+    #expect(SessionWindow.fills(content: 1800, view: 900) && !SessionWindow.fills(content: 1799, view: 900))
+    #expect(!SessionWindow.fills(content: 500, view: 0), "no view yet")
     #expect(ActivityRow.hidden(312, all: false) == 306 && ActivityRow.hidden(312, all: true) == 0)
     #expect(ActivityRow.hidden(8, all: false) == 0 && ActivityRow.hidden(9, all: false) == 3)
 }

@@ -25,9 +25,10 @@ wire_enum! {
 
 /// How much of a file `read_artifact` gives back at once.
 const READ_CHARS: usize = 200_000;
-/// What a batch of notes from a page may hold: notes, a comment's characters, and a form's JSON.
-const MAX_NOTES: usize = 50;
-const MAX_COMMENT: usize = 4000;
+/// What one send of comments from a page may hold: comments (written ones and forms), a written
+/// comment's characters, and a form's JSON.
+const MAX_COMMENTS: usize = 50;
+const MAX_COMMENT_CHARS: usize = 4000;
 const MAX_FORM_BYTES: usize = 64 * 1024;
 
 impl ArtifactTool {
@@ -254,12 +255,14 @@ fn lines_from(text: &str, path: &str, offset: usize, limit: Option<usize>, lang:
     out
 }
 
-/// A note the person left on a page, as its frame sends it (`POST /artifact/…`): a comment, on a
-/// spot of the page or on the whole of it, or what a form or the page handed in.
+/// One comment the person left on a page, as its frame sends it (`POST /artifact/…`): words written
+/// on a spot of the page or on the whole of it (`kind` `comment`), or what a form of the page handed
+/// in (`form`). The frame lists both as comments.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum PageNote {
-    Comment {
+pub enum PageComment {
+    #[serde(rename = "comment")]
+    Text {
         text: String,
         #[serde(default)]
         anchor: Option<Anchor>,
@@ -283,33 +286,33 @@ pub struct Anchor {
     pub html: String,
 }
 
-/// Why a batch of notes cannot be sent, if it cannot.
-fn notes_refused(notes: &[PageNote]) -> Option<String> {
-    if notes.is_empty() {
+/// Why a send of comments cannot go, if it cannot.
+fn comments_refused(comments: &[PageComment]) -> Option<String> {
+    if comments.is_empty() {
         return Some("没有要发的评论或表单".into());
     }
-    if notes.len() > MAX_NOTES {
-        return Some(format!("一次最多发 {MAX_NOTES} 条"));
+    if comments.len() > MAX_COMMENTS {
+        return Some(format!("一次最多发 {MAX_COMMENTS} 条"));
     }
-    notes.iter().find_map(|n| match n {
-        PageNote::Comment { text, .. } if text.trim().is_empty() => Some("评论不能是空的".to_string()),
-        PageNote::Comment { text, .. } if text.chars().count() > MAX_COMMENT => {
-            Some(format!("一条评论最多 {MAX_COMMENT} 个字"))
+    comments.iter().find_map(|n| match n {
+        PageComment::Text { text, .. } if text.trim().is_empty() => Some("评论不能是空的".to_string()),
+        PageComment::Text { text, .. } if text.chars().count() > MAX_COMMENT_CHARS => {
+            Some(format!("一条评论最多 {MAX_COMMENT_CHARS} 个字"))
         }
-        PageNote::Form { data, .. } if serde_json::to_vec(data).map_or(0, |b| b.len()) > MAX_FORM_BYTES => {
+        PageComment::Form { data, .. } if serde_json::to_vec(data).map_or(0, |b| b.len()) > MAX_FORM_BYTES => {
             Some(format!("一份表单最多 {} KB", MAX_FORM_BYTES / 1024))
         }
         _ => None,
     })
 }
 
-/// The message a batch of notes on `title` (`artifact` v`version`) is to the agent: what came,
+/// The message the comments on `title` (`artifact` v`version`) is to the agent: what came,
 /// then each comment with where it is, and each form with what was filled in.
-// @project-doc docs/domains/20261209-artifacts.md#feedback
-fn notes_message(title: &str, artifact: &str, version: u32, notes: &[PageNote], lang: Lang) -> String {
-    let comments = notes.iter().filter(|n| matches!(n, PageNote::Comment { .. })).count();
-    let forms = notes.len() - comments;
-    let what = match (comments, forms) {
+// @project-doc docs/domains/20261209-artifacts.md#comments
+fn comments_message(title: &str, artifact: &str, version: u32, comments: &[PageComment], lang: Lang) -> String {
+    let written = comments.iter().filter(|n| matches!(n, PageComment::Text { .. })).count();
+    let forms = comments.len() - written;
+    let what = match (written, forms) {
         (c, 0) => tr!(lang, "{c} 条评论", "{c} comment(s)"),
         (0, f) => tr!(lang, "{f} 份表单", "{f} form(s)"),
         (c, f) => tr!(lang, "{c} 条评论和 {f} 份表单", "{c} comment(s) and {f} form(s)"),
@@ -320,10 +323,10 @@ fn notes_message(title: &str, artifact: &str, version: u32, notes: &[PageNote], 
         "The person sent {what} from the page of the artifact you published, \"{title}\" ({artifact} v{version}):"
     );
     let mut c = 0;
-    for note in notes {
+    for comment in comments {
         out.push_str("\n\n");
-        match note {
-            PageNote::Comment { text, anchor } => {
+        match comment {
+            PageComment::Text { text, anchor } => {
                 c += 1;
                 match anchor.as_ref().filter(|a| !a.selector.trim().is_empty()) {
                     None => out.push_str(&tr!(lang, "评论 {c} · 整个页面", "Comment {c} · the whole page")),
@@ -343,7 +346,7 @@ fn notes_message(title: &str, artifact: &str, version: u32, notes: &[PageNote], 
                 out.push('\n');
                 out.push_str(text.trim());
             }
-            PageNote::Form { label, data } => {
+            PageComment::Form { label, data } => {
                 let label = one_line(label, 120);
                 if label.is_empty() {
                     out.push_str(lang.pick("表单", "Form"));
@@ -457,16 +460,16 @@ impl App {
     /// What the person left on version `version` of `artifact`'s page (`POST /artifact/…`): their
     /// comments and the forms they filled in, as one message to the session that published it,
     /// the same as a message typed in its conversation.
-    // @project-doc docs/domains/20261209-artifacts.md#feedback
-    pub async fn artifact_notes(
+    // @project-doc docs/domains/20261209-artifacts.md#comments
+    pub async fn artifact_comments(
         self: &Arc<Self>,
         run_id: &str,
         artifact: &str,
         version: u32,
-        notes: &[PageNote],
+        comments: &[PageComment],
     ) -> Result<ActionReply, Refused> {
         let Some(row) = self.db.run(run_id)? else { return Err(Refused::NotFound) };
-        if let Some(why) = notes_refused(notes) {
+        if let Some(why) = comments_refused(comments) {
             return Err(Refused::Invalid(anyhow!(why)));
         }
         let published = self.db.events_of(run_id, EventKind::ArtifactPublished, 0)?;
@@ -478,8 +481,8 @@ impl App {
             return Err(Refused::Invalid(anyhow!("这个任务没有发布过 {artifact} v{version}")));
         };
         let title = e.data.as_ref().and_then(|d| d["title"].as_str()).unwrap_or("");
-        let lang: Lang = serde_json::from_value(row.config["lang"].clone()).unwrap_or_default();
-        let text = notes_message(title, artifact, version, notes, lang);
+        let lang = Lang::of_snapshot(&row.snapshot);
+        let text = comments_message(title, artifact, version, comments, lang);
         let to = match &e.subtask {
             Some(subtask) => SessionTarget { member: String::new(), subtask: subtask.clone() },
             None => SessionTarget { member: e.actor.clone(), subtask: String::new() },

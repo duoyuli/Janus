@@ -14,7 +14,7 @@ import threading
 
 import lib
 from app import App, drawn
-from lib import Server, free_addr, stand_in_adapters
+from lib import Server, free_addr, stand_in_runtimes
 
 
 class Scenario:
@@ -64,7 +64,7 @@ class Ctx(lib.Ctx):
         shared server also writes."""
         home = self.path(name, "home")
         host_home = self.path(name, "host-home") if own_host_home else self.host_home
-        stand_in_adapters(home, self.python)
+        stand_in_runtimes(home, self.python)
         addr = free_addr()
         server = Server(self.server_bin, home, os.path.join(self.report, f"janus-{name}.log"), addr=addr, env=dict(self.server_env, **env),
                         host_home=host_home)
@@ -95,7 +95,7 @@ class Ctx(lib.Ctx):
         """The stand-in agent's replies to `text` in run `run_id` (it answers 「回复：<text>」). An
         event's own text is a summary of a long message; the whole of it is in `data.text`."""
         evs = self.api("GET", f"/api/runs/{run_id}")["events"]
-        return [e for e in evs if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
+        return [e for e in evs if e["type"] == "member.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
 
     def chat(self, employee, text):
         """A new conversation with `employee`, `text` said in it and answered; its run id."""
@@ -107,7 +107,7 @@ class Ctx(lib.Ctx):
     def ui(self, c, run_id, pred, what, pages=(), timeout=60, on=()):
         """The app shows run `run_id` as `pred` expects, checked after the commands `on` (the
         page where the person sees it: the view is read for the session on screen); pictures each
-        page in `pages` (`board`, `audit`, `subtask:<id>`, `member:<id>`, or a full command)."""
+        page in `pages` (`workbench`, `audit`, `subtask:<id>`, `member:<id>`, or a full command)."""
         if not self.app:
             return None
         st = self.app.until(lambda s: (s.get("run") or {}).get("id") == run_id and s["run"]["loaded"] and pred(s["run"], s),
@@ -132,4 +132,4 @@ def same_actions(ctx, c, st, run_id, what):
 
 
 # The scenario modules register themselves on import, in this order.
-from scenarios import setup, cli, journeys, review, decisions, failures, controls, sessions, chats, project_chats, retract, artifacts, employees, skills, adapters, worktrees, queue, seats, chat_pool, pi, loops, memory, host_env, devices, restart, app_server, language, time_zone, navigation, feedback, problems, guide, steward, steward_teams, steward_tidy, steward_wiki_sync, weixin, connectors, apple_apps, real, real_pi, real_steward  # noqa: E402,F401
+from scenarios import setup, cli, journeys, review, decisions, failures, controls, sessions, chats, project_chats, retract, artifacts, employees, skills, runtimes, worktrees, queue, seats, chat_pool, pi, loops, memory, host_env, devices, restart, app_server, language, time_zone, navigation, feedback, problems, guide, steward, steward_teams, steward_tidy, steward_wiki_sync, wechat, connectors, apple_apps, real, real_pi, real_steward  # noqa: E402,F401

@@ -680,7 +680,7 @@ impl App {
             .map(|p| {
                 tr!(
                     l,
-                    "「{}」在两边都改了，两边的内容都留着，请你整理",
+                    "「{}」在两边都改了，两边的内容都留着，请你自己合并",
                     "{} was changed on both sides; both are kept for you to tidy",
                     title(p)
                 )

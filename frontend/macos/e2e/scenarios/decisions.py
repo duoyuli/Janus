@@ -33,7 +33,7 @@ def decisions(ctx, c):
                                and s["run"].get("elapsedMs") is not None, "应用打开这个 Run，任务标题下有耗时", f"open run:{run.id}")
         first = opened["run"]
         time.sleep(3)
-        second = ctx.app.do(f"open run:{run.id}", "page board", f"shot {run.id}-elapsed")["run"]
+        second = ctx.app.do(f"open run:{run.id}", "page workbench", f"shot {run.id}-elapsed")["run"]
         c(first["live"] and second["live"] and first["status"] == second["status"] == "running",
           "按秒推进：等待用户时两次读取都是实时、执行中的 Run")
         c(first["events"] == second["events"],
@@ -41,9 +41,9 @@ def decisions(ctx, c):
         a, b = first.get("elapsedMs"), second.get("elapsedMs")
         c(a is not None and b is not None and b - a >= 2000, f"应用：没有新事件时，任务标题下的耗时仍按秒推进（{a} → {b} ms）")
         c(drawn(ctx.app.picture(f"{run.id}-elapsed")), f"应用：任务页画出来了（{run.id}-elapsed.png）")
-        st = ctx.app.until(lambda s: len([e for e in s["open"] if e["run"] == run.id]) >= 3, "收件箱列出三个等用户处理的事项",
+        st = ctx.app.until(lambda s: len([e for e in s["pending"] if e["run"] == run.id]) >= 3, "收件箱列出三个等用户处理的事项",
                            "open inbox", timeout=60)
-        mine = [e for e in st["open"] if e["run"] == run.id]
+        mine = [e for e in st["pending"] if e["run"] == run.id]
         c(True, f"应用：收件箱有 {len(mine)} 个事项：{[e['kind'] for e in mine]}")
         # The team's number in the sidebar, and the pill the run's record shows while it waits,
         # are the server's (`teamCounts`, `byRun`), not counted again in the app.
@@ -65,9 +65,9 @@ def decisions(ctx, c):
         # Approve in the app, through the same code as a click on the inbox's quick answer. The
         # parallel scenarios deliver meanwhile and reorder the inbox, so the entry goes by its key.
         fresh = ctx.app.do("open inbox")
-        e = next((e for e in fresh["open"] if e["run"] == run.id and e["kind"] == "approval"), None)
+        e = next((e for e in fresh["pending"] if e["run"] == run.id and e["kind"] == "approval"), None)
         if e is None:
-            raise Failure(f"收件箱里找不到这个 Run 的审批事项：{[e['kind'] for e in fresh['open'] if e['run'] == run.id]}")
+            raise Failure(f"收件箱里找不到这个 Run 的审批事项：{[e['kind'] for e in fresh['pending'] if e['run'] == run.id]}")
         c(True, f"应用：审批的就地按钮 {e['actions']}")
         approve_docked(ctx, c, run, approval["data"]["key"])
     else:
@@ -113,7 +113,7 @@ def decisions(ctx, c):
     ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("stage") == "awaiting"
            and r["review"]["decisions"] == delivered["decisions"]
            and (r["review"]["signals"] or [{}])[0] == {"source": "lead", "text": "要不要顺便发版？"},
-           "交付卡片把要你决定的事排在最前，交付照样等你验收", pages=("board",))
+           "交付卡片把要你决定的事排在最前，交付照样等你验收", pages=("workbench",))
     # Answered after the delivery: nobody reads the board, so the answer goes to the lead as a message.
     run.act("answer", key=unanswered, subtask="", answer="发")
     told = wait(lambda: [m for m in run.has("user.message", actor="janus", to="lead")
@@ -122,11 +122,11 @@ def decisions(ctx, c):
       f"交付后的回答作为消息发给负责人，不再进看板（{told[0]['data']['text']}）")
     if ctx.app:
         def questions(s):
-            return [e for e in s["open"] + s["later"] if e["run"] == run.id and e["kind"] == "question"]
+            return [e for e in s["pending"] + s["later"] if e["run"] == run.id and e["kind"] == "question"]
         ctx.app.until(lambda s: not questions(s), "应用：收件箱里没有这个 Run 的提问", "open inbox", timeout=30)
         c(True, "应用：回答之后，收件箱里没有这个 Run 的提问")
     ctx.ui(c, run.id, lambda r, s: all(i["kind"] == "session" for i in r["inbox"]) and all(x["status"] == "succeeded" for x in r["subtasks"]),
-           "没有待处理的事项，T1–T3 都已完成", pages=("board", "subtask:T1", "audit"))
+           "没有待处理的事项，T1–T3 都已完成", pages=("workbench", "subtask:T1", "audit"))
 
 
 def approve_docked(ctx, c, run, key):
@@ -171,7 +171,7 @@ def answer_in_app(ctx, c, run, fk, ak):
         c(shown[k]["body"] == served[k]["body"] and shown[k]["missing"] == [n["title"] for n in served[k]["needs"]],
           f"应用：{shown[k]['kind']} 卡片要发的请求体是服务端给的骨架，没填的必填项和服务端一致（{shown[k]['missing']}）")
     ctx.app.do(f"card-field {fk} name \"e2e-name\"", f"card-pick {ak} 测试", f"card-note {ak} 先在测试环境试",
-               "page board", f"shot {run.id}-cards")
+               "page workbench", f"shot {run.id}-cards")
     c(drawn(ctx.app.picture(f"{run.id}-cards")), f"应用：填好的卡片画出来了（{run.id}-cards.png）")
     # The drafts stay with the app while the run's view is read again; the cards come back with it.
     shown = cards(ctx.app.until(lambda s: {fk, ak} <= cards(s).keys(), "应用的任务页仍列出填好的两张卡片", f"open run:{run.id}"))
@@ -194,7 +194,7 @@ def answer_in_words(ctx, c, run, key):
     shown = card(ctx.app.until(lambda s: card(s) and not card(s)["missing"], "应用：只写了回答，提问可以提交",
                                f"card-note {key} gamma", f"open run:{run.id}"))
     c((shown["body"]["answer"], shown["body"]["note"]) == ("gamma", ""), "应用：不选选项时写的字就是回答，不是补充说明")
-    ctx.app.do("page board", f"shot {run.id}-words")
+    ctx.app.do("page workbench", f"shot {run.id}-words")
     c(drawn(ctx.app.picture(f"{run.id}-words")), f"应用：只写了字的提问卡片画出来了（{run.id}-words.png）")
     ctx.app.do(f"card-send {key}")
     answered = run.wait_event("question.answered", data__key=key, timeout=30)

@@ -8,12 +8,12 @@
 use crate::lang::{Lang, tr};
 use serde_json::{Value, json};
 
-pub mod adapters;
-pub mod bill;
 pub mod library;
 pub mod mcp_draft;
-pub mod picks;
+pub mod recommended;
+pub mod runtimes;
 pub mod status;
+pub mod usage;
 
 #[cfg(test)]
 mod tests;
@@ -21,7 +21,7 @@ mod tests;
 /// The steps of an agent's check, in order, by the name the check records them under.
 const CHECK_STEPS: [(&str, &str); 6] = [
     ("运行组件", "Runtime"),
-    ("运行时", "Runtime"),
+    ("启动命令", "Launch Command"),
     ("凭据", "Credentials"),
     ("启动 Agent", "Start Agent"),
     ("打开会话", "Open Session"),
@@ -44,7 +44,7 @@ fn s(v: &Value) -> &str {
 }
 
 /// What a library item as the library lists it is (`kind`), when it says something Janus knows.
-fn item_kind(item: &Value) -> Option<crate::library::ItemKind> {
+fn resource_kind(item: &Value) -> Option<crate::library::ResourceKind> {
     serde::Deserialize::deserialize(&item["kind"]).ok()
 }
 
@@ -108,7 +108,7 @@ pub fn check_steps(c: &Value, lang: Lang) -> Vec<Value> {
     if done.is_empty() {
         return vec![];
     }
-    let testing = c["status"] == "testing";
+    let checking = c["status"] == "checking";
     CHECK_STEPS
         .iter()
         .filter_map(|(zh, en)| {
@@ -117,7 +117,7 @@ pub fn check_steps(c: &Value, lang: Lang) -> Vec<Value> {
                 Some(Value::Bool(true)) => "ok",
                 Some(Value::Bool(false)) => "failed",
                 Some(_) => "running",
-                None if testing => "pending",
+                None if checking => "pending",
                 None => return None,
             };
             Some(json!({
@@ -217,7 +217,7 @@ fn check_note(c: &Value, lang: Lang) -> Option<String> {
     let name = s(&c["name"]);
     let error = s(&c["error"]);
     match s(&c["status"]) {
-        "testing" => None,
+        "checking" => None,
         "ok" => Some(tr!(lang, "{name} 检查通过", "{name} passed the check")),
         "error" => Some(tr!(lang, "{name} 检查未通过：{error}", "{name} failed the check: {error}")),
         _ => Some(tr!(
@@ -249,7 +249,7 @@ fn check_problem(c: &Value, lang: Lang) -> Option<crate::problem::Problem> {
 /// Add what the setup screens show of an agent (`c`, as `App::agents` gives it).
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
-    let phase = crate::agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::AgentPhase::Untested);
+    let phase = crate::agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::AgentPhase::Unchecked);
     c["pill"] = json!(phase.pill(lang));
     c["checkNote"] = json!(check_note(c, lang));
     c["problem"] = json!(check_problem(c, lang));
@@ -290,13 +290,13 @@ pub fn initials(given: &str, name: &str) -> String {
 /// line of its model.
 pub fn dress_employee(employee: &mut Value, agents: &[Value], lang: Lang) {
     let c = agents.iter().find(|c| c["id"] == employee["agent"] && !s(&employee["agent"]).is_empty());
-    employee["displayInit"] = json!(initials(s(&employee["init"]), s(&employee["name"])));
-    let desc = s(&employee["desc"]);
+    employee["displayInitials"] = json!(initials(s(&employee["initials"]), s(&employee["name"])));
+    let duty = s(&employee["duty"]);
     let permissions = crate::agents::readiness::perm_label(employee, agents, lang);
-    let mut line = vec![if desc.is_empty() {
-        lang.pick("还没有填写职责", "No responsibilities specified").to_string()
+    let mut line = vec![if duty.is_empty() {
+        lang.pick("还没有填写职责", "No duty specified").to_string()
     } else {
-        desc.to_string()
+        duty.to_string()
     }];
     line.push(permissions);
     if !s(&employee["prompt"]).is_empty() {
@@ -345,7 +345,7 @@ pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
 
 /// What the digital employee editor shows of the draft being edited (`POST /api/employees/draft`):
 /// what its tile shows without a picture, whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
-/// Code, not Pi, `Runtime::can_lead`) and the line under that switch, and its Agent's session controls split into permission
+/// Code, not Pi, `AgentKind::can_lead`) and the line under that switch, and its Agent's session controls split into permission
 /// modes and other options, each with the value the draft gives it (the control's default when the
 /// draft leaves it open). A select left with one option (Codex's Collaboration mode once Plan is
 /// taken out) offers no choice and is not shown, as in a session's controls.
@@ -365,11 +365,11 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
         .collect();
     let permissions: Vec<Value> = all.iter().filter(|x| is_permission(x)).map(with_value).collect();
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
-    let runtime = c.and_then(|c| crate::agents::Runtime::of(s(&c["base"])).ok());
+    let kind = c.and_then(|c| crate::agents::AgentKind::of(s(&c["kind"])).ok());
     json!({
-        "displayInit": initials(s(&draft["init"]), s(&draft["name"])),
-        "canLead": runtime.is_some_and(crate::agents::Runtime::can_lead),
-        "leadNote": match runtime {
+        "displayInitials": initials(s(&draft["initials"]), s(&draft["name"])),
+        "canLead": kind.is_some_and(crate::agents::AgentKind::can_lead),
+        "leadNote": match kind {
             Some(r) if r.can_lead() => {
                 lang.pick("用 /goal 推进目标，需要时编排协作者", "Use /goal to pursue the goal and coordinate collaborators as needed")
             }
@@ -402,7 +402,7 @@ pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<V
         team["sharedContextStatus"] = json!(readiness::shared_context_status(team, lang));
     }
     let new_team = readiness::new_team(&employees, &agents);
-    let onboarding = readiness::onboarding(&agents, &employees, teams.len(), lang);
+    let get_started = readiness::get_started(&agents, &employees, teams.len(), lang);
     let employee_groups = readiness::employee_groups(&employees, lang);
     for employee in employees.iter_mut() {
         dress_employee(employee, &agents, lang);
@@ -423,12 +423,12 @@ pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<V
     }
     json!({
         "agents": agents, "employees": employees, "teams": teams, "newTeam": new_team,
-        "onboarding": onboarding, "employeeGroups": employee_groups,
+        "getStarted": get_started, "employeeGroups": employee_groups,
         "limits": { "clones": agents::MAX_CLONES, "sharedContext": agents::SHARED_CONTEXT_LIMIT },
     })
 }
 
-/// What the team editor shows about a folder (`GET /api/inspect`): whether it exists, its
+/// What the team editor shows about a folder (`GET /api/teams/inspect`): whether it exists, its
 /// Git branch and uncommitted changes, and that in a line (`text`) written in `lang`.
 pub async fn folder(path: &std::path::Path, l: Lang) -> Value {
     if !path.is_dir() {

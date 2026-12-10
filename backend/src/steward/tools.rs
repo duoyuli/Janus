@@ -11,25 +11,25 @@
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
-//! | teams | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
-//! | teams | `delegate` | approved first | draft the person's ask for a team; it goes once they say so (`teams`) |
-//! | teams | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, their reply to its question, approval or form, or stop it |
+//! | teams | `list_teams`, `run_status` | read | the teams the person lets it see, a run it dispatched |
+//! | teams | `dispatch` | approved first | draft the person's ask for a team; it goes once they say so (`teams`) |
+//! | teams | `tell_run`, `answer_run`, `stop_run` | done then reported | the person's words to a run it dispatched, their reply to its question, approval or form, or stop it |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //! | collecting | `keep_item`, `skip_item` | logged | a collection keeps what it read in a connected account as an item, or leaves it and says why (`collect`) |
 //!
 //! There is no tool to send, publish, delete for good or pay, nor to accept a team's work or run
-//! a plan; a team's approval or form goes only as the person's own reply says (`answer_team`),
+//! a plan; a team's approval or form goes only as the person's own reply says (`answer_run`),
 //! never on the steward's judgment. The conversation's agent has one set of tools whatever it
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
-//! folder, the nightly review keeps the wiki and the open follow-ups true, a collection only has
+//! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
 //! the accounts' read-only tools and its own, and only the conversation reaches the teams.
 // @project-doc docs/domains/20261202-steward.md#tools
 
 use super::work::{Job, Wake};
 use super::{Source, teams};
-use crate::db::{Item, LogData, LogEntry};
+use crate::db::{Activity, ActivityData, Item};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -78,7 +78,7 @@ pub fn purpose(name: &str) -> Option<Purpose> {
         "skip_page" => Purpose::Skip,
         "add_follow_up" => Purpose::FollowUp,
         "update_follow_up" | "close_follow_up" => Purpose::Keep,
-        "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
+        "list_teams" | "run_status" | "dispatch" | "tell_run" | "answer_run" | "stop_run" => Purpose::Team,
         "source_tools" | "use_source_tool" => Purpose::Look,
         "list_folder" | "propose_tidy" => Purpose::Folder,
         "resolve_conflicts" => Purpose::Merge,
@@ -121,12 +121,12 @@ fn all_definitions(l: Lang) -> Value {
             "search_items",
             tr!(
                 l,
-                "在信息源收集的条目里找：words 里的每个词都要出现（不分大小写），按时间从新到旧；不给 words 就列最新的。sinceDays 只看最近几天。",
-                "Search the items the sources collected: every word in `words` must appear (any case), newest first; without words, the newest. `sinceDays` keeps the last days only."
+                "在信息源收集的条目里找：words 里的每个词都要出现（不分大小写），按时间从新到旧；不给 words 就列最新的。since_days 只看最近几天。",
+                "Search the items the sources collected: every word in `words` must appear (any case), newest first; without words, the newest. `since_days` keeps the last days only."
             ),
             json!({
                 "words": { "type": "string", "description": tr!(l, "空格分开的词", "Words separated by spaces") },
-                "sinceDays": { "type": "integer", "minimum": 1 },
+                "since_days": { "type": "integer", "minimum": 1 },
             }),
             &[],
         ),
@@ -195,7 +195,7 @@ fn all_definitions(l: Lang) -> Value {
                     "id": { "type": "string" }, "section": { "type": "string" },
                     "to": { "type": "string", "description": tr!(l, "挪到另一页时写那一页", "Another page to move it to") },
                 }, "required": ["id", "section"] } },
-                "into": { "type": "string", "description": tr!(l, "回看时把这一页并进的那一页", "Reviewing: the page to fold this one into") },
+                "into": { "type": "string", "description": tr!(l, "回看时把这一页并进的那一页", "Revisiting: the page to fold this one into") },
             }),
             &["page"],
         ),
@@ -203,7 +203,7 @@ fn all_definitions(l: Lang) -> Value {
             "skip_page",
             tr!(
                 l,
-                "记下你决定不建的页和原因（例如只出现过一次、和用户没有往来），写进这次整理的记录。",
+                "记下你决定不建的页和原因（例如只出现过一次、和用户没有往来），写进这次归纳的记录。",
                 "Note a page you chose not to make and why (it came up once, the person has no dealings with it): it goes in this look's log."
             ),
             json!({ "page": { "type": "string" }, "why": { "type": "string" } }),
@@ -283,20 +283,20 @@ pub(super) fn items_text(app: &App, items: &[Item], more: usize, l: Lang) -> Res
     };
     Ok(tr!(
         l,
-        "\n\n上次整理以来收进或改过的条目 {n} 条{more}（时间是事情发生的时间，用 read_item 读全文）：\n{}",
+        "\n\n上次归纳以来收进或改过的条目 {n} 条{more}（时间是事情发生的时间，用 read_item 读全文）：\n{}",
         "\n\nItems that came in or changed since the last look: {n}{more} (the time is when it happened; read one in full with read_item):\n{}",
         lines.join("\n")
     ))
 }
 
 /// Log what a tool did, with the message of the wake that did it (`by`).
-pub(super) fn log(app: &App, wake: &Wake, data: LogData) -> Result<()> {
+pub(super) fn log(app: &App, wake: &Wake, data: ActivityData) -> Result<()> {
     log_by(app, data, wake.by.clone())
 }
 
 /// Log what was done, shown under message `by` (none: under no message).
-pub(super) fn log_by(app: &App, data: LogData, by: Option<String>) -> Result<()> {
-    app.db.add_log(&LogEntry::new(data, by, now_ms()))
+pub(super) fn log_by(app: &App, data: ActivityData, by: Option<String>) -> Result<()> {
+    app.db.add_activity(&Activity::new(data, by, now_ms()))
 }
 
 /// A due date as the agent writes it, in Janus's time zone.
@@ -378,7 +378,7 @@ impl App {
         match name {
             "search_items" => {
                 let words: Vec<String> = s("words").split_whitespace().map(str::to_string).collect();
-                let since = args["sinceDays"].as_i64().map(|d| now_ms() - d * 24 * 3600 * 1000);
+                let since = args["since_days"].as_i64().map(|d| now_ms() - d * 24 * 3600 * 1000);
                 let found = self.db.find_items(&words, since, FOUND_MAX)?;
                 if found.is_empty() {
                     return Ok(tr!(l, "没有找到。", "Nothing found."));

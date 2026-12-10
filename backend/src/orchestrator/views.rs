@@ -26,24 +26,24 @@ use std::path::Path;
 #[serde(rename_all = "camelCase")]
 pub struct Inbox {
     /// What waits now, newest first.
-    pub open: Vec<InboxEntry>,
+    pub pending: Vec<InboxEntry>,
     /// What the person put off, the soonest back first.
     pub later: Vec<InboxEntry>,
     /// When the next entry put off comes back (ms): ask again then.
     pub next_wake: Option<i64>,
-    /// What waits in each team, by its id: one row per goal or Loop, in `open`'s order.
+    /// What waits in each team, by its id: one row per goal or Loop, in `pending`'s order.
     pub by_team: BTreeMap<String, Vec<Waiting>>,
-    /// How many of `open` wait in each team (its goals' and its Loops'), by its id: the
+    /// How many of `pending` wait in each team (its goals' and its Loops'), by its id: the
     /// number beside it in the sidebar and on its page.
     pub team_counts: BTreeMap<String, usize>,
-    /// What waits in each run with something in `open`, by its id.
+    /// What waits in each run with something in `pending`, by its id.
     pub by_run: BTreeMap<String, RunWaiting>,
-    /// What the app's system notifications say: each entry of `open`, and each chat whose reply
+    /// What the app's system notifications say: each entry of `pending`, and each chat whose reply
     /// waits for the person.
     pub alerts: Vec<Alert>,
 }
 
-/// What waits in one run: how many of `open`, and the pill its row in the lists shows instead of
+/// What waits in one run: how many of `pending`, and the pill its row in the lists shows instead of
 /// its own `label` meanwhile.
 #[derive(Serialize)]
 pub struct RunWaiting {
@@ -66,7 +66,7 @@ pub struct Waiting {
     pub label: String,
     /// Red when an agent is held up until the person answers, amber when every entry can wait.
     pub tone: crate::status::Tone,
-    /// Its entries in `open`, by key.
+    /// Its entries in `pending`, by key.
     pub entries: Vec<String>,
 }
 
@@ -83,7 +83,7 @@ pub struct ListedRun {
     pub delete: run_ops::OpAnswer,
     /// At work now (`RunStatus::is_active`: its lead starting, or running): the lists mark it live
     /// and the inbox counts it among those at work.
-    pub active: bool,
+    pub at_work: bool,
     /// The team it is one of (`team_of`), by id; `None` for a chat, a deleted
     /// team's run, or one whose folder no team has.
     pub team: Option<String>,
@@ -95,24 +95,24 @@ pub struct ListedRun {
     pub project: Option<String>,
 }
 
-/// What a list shows of a run's snapshot (`config`): its team, and its members by name
+/// What a list shows of a run's snapshot (`snapshot`): its team, and its members by name
 /// and face. The whole snapshot, every member's instructions and resources, is the run page's
 /// (`GET /api/runs/{id}`); a page of thirty runs with it came to hundreds of kilobytes.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
-fn listed_config(config: &Value) -> Value {
+fn listed_snapshot(snapshot: &Value) -> Value {
     let pick = |v: &Value, keys: &[&str]| -> Value {
         Value::Object(keys.iter().filter_map(|k| v.get(*k).map(|x| (k.to_string(), x.clone()))).collect())
     };
     let mut out = serde_json::Map::new();
-    if config.get("team").is_some() {
-        out.insert("team".into(), pick(&config["team"], &["id", "name", "path"]));
+    if snapshot.get("team").is_some() {
+        out.insert("team".into(), pick(&snapshot["team"], &["id", "name", "path"]));
     }
-    if let Some(snapshot) = config["members"].as_array() {
+    if let Some(members) = snapshot["members"].as_array() {
         let members =
-            snapshot.iter().map(|m| pick(m, &["id", "name", "employee_id", "color", "init", "lead"])).collect();
+            members.iter().map(|m| pick(m, &["id", "name", "employee", "color", "initials", "lead"])).collect();
         out.insert("members".into(), Value::Array(members));
     }
-    if let Some(chat) = config.get("chat") {
+    if let Some(chat) = snapshot.get("chat") {
         out.insert("chat".into(), chat.clone());
     }
     Value::Object(out)
@@ -125,21 +125,25 @@ pub fn team_of(row: &RunRow, teams: &[crate::agents::Team]) -> Option<String> {
     if row.kind == RunKind::Chat {
         return None;
     }
-    let id = crate::run_view::text(&row.config["team"]["id"]);
-    if id.is_empty() { teams.iter().find(|team| team.path == row.cwd).map(|team| team.id.clone()) } else { Some(id) }
+    let id = crate::run_view::text(&row.snapshot["team"]["id"]);
+    if id.is_empty() {
+        teams.iter().find(|team| team.path == row.workdir).map(|team| team.id.clone())
+    } else {
+        Some(id)
+    }
 }
 
 /// The name of the project chat `row` works in, if it works in one of the person's.
 // @project-doc docs/domains/20261120-chats.md#chat_app
 pub fn chat_project(row: &RunRow) -> Option<String> {
-    ChatPlace::of(&row.config).filter(|c| c.dir == ChatDir::Project)?;
-    Some(super::chat::project_name(Path::new(&row.cwd)))
+    ChatPlace::of(&row.snapshot).filter(|c| c.dir == ChatDir::Project)?;
+    Some(super::chat::project_name(Path::new(&row.workdir)))
 }
 
-/// What waits in each run of `open`: its count, and the pill its row shows while it waits.
-fn waiting_by_run(open: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWaiting> {
+/// What waits in each run of `pending`: its count, and the pill its row shows while it waits.
+fn waiting_by_run(entries: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWaiting> {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for e in open {
+    for e in entries {
         *counts.entry(e.run.clone()).or_default() += 1;
     }
     counts.into_iter().map(|(run, count)| (run, RunWaiting { count, label: pending(count, lang) })).collect()
@@ -161,27 +165,27 @@ impl App {
                 let team = team_of(&row, &teams);
                 let team_name = team.as_ref().map(|id| {
                     let now = teams.iter().find(|team| &team.id == id).map(|team| team.name.clone());
-                    now.unwrap_or_else(|| crate::run_view::text(&row.config["team"]["name"]))
+                    now.unwrap_or_else(|| crate::run_view::text(&row.snapshot["team"]["name"]))
                 });
-                let active = row.status.is_active();
+                let at_work = row.status.is_active();
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
                 let project = chat_project(&row);
-                let row = RunRow { config: listed_config(&row.config), ..row };
-                ListedRun { title, label, row, delete, active, team, team_name, project }
+                let row = RunRow { snapshot: listed_snapshot(&row.snapshot), ..row };
+                ListedRun { title, label, row, delete, at_work, team, team_name, project }
             })
             .collect();
         Ok(listed)
     }
 
     /// The teams with something at work now: a goal of theirs (`team_of`) that is queued,
-    /// planning or running, or one of their Loops awake. The sidebar marks them.
+    /// starting or running, or one of their Loops awake. The sidebar marks them.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens
     pub fn working_teams(&self) -> Result<Vec<String>> {
         use RunStatus::*;
         let page = RunsPage {
             kind: RunKind::Goal,
             team: None,
-            statuses: Some(vec![Queued, Planning, Running]),
+            statuses: Some(vec![Queued, Starting, Running]),
             loop_id: None,
             before: None,
             limit: 500,
@@ -202,7 +206,7 @@ impl App {
     /// laid out as `layout` asks. `None` when there is no such run.
     pub fn run_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RunView>> {
         let Some(row) = self.db.run(id)? else { return Ok(None) };
-        let mut words = Words::of(lang, &row.config, self.time_zone());
+        let mut words = Words::of(lang, &row.snapshot, self.time_zone());
         words.title = row_title(&row, lang);
         if row.kind == RunKind::Loop {
             words.loop_title = self.loop_of(id).map(|def| def.title());
@@ -219,7 +223,7 @@ impl App {
             let mut view = f.view(live, replaying, &words, layout.clone());
             view.docs = f.docs(&work, &self.cfg.host_home);
             view.title = words.title.clone();
-            view.token_note = words.token_note(&row.config);
+            view.token_note = words.token_note(&row.snapshot);
             view.page = f.page(&view, &words, layout.session.as_deref());
             view
         };
@@ -311,13 +315,13 @@ impl App {
         if menu.commands.is_empty()
             && let Some(member) = member
         {
-            let snapshot = row.config["members"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let snapshot = row.snapshot["members"].as_array().map(Vec::as_slice).unwrap_or_default();
             let agent = snapshot.iter().find(|m| m["id"] == member.as_str()).and_then(|m| m["agent"].as_str());
             if let Some(d) = agent.map(|c| self.db.last_commands(c)).transpose()?.flatten() {
                 menu = suggest::Menu { commands: crate::run_view::commands_in(&d), said: suggest::Said::Elsewhere };
             }
         }
-        let cwd = Path::new(&row.cwd);
+        let cwd = Path::new(&row.workdir);
         Ok(Some(suggest::suggestions(&menu, draft, lang, |q| self.files.search(cwd, q, 20))))
     }
 
@@ -336,7 +340,7 @@ impl App {
             .rev()
             .filter(|e| matches!(e.kind(), AttemptStarted | MemberStatus))
             .find_map(|e| e.data.as_ref().map(|d| &d["config"]["resources"]).filter(|r| r.is_array()));
-        let library: HashMap<String, Value> = match self.library_view()?["items"].take() {
+        let library: HashMap<String, Value> = match self.library_view()?["resources"].take() {
             Value::Array(items) => {
                 items.into_iter().map(|i| (i["id"].as_str().unwrap_or_default().to_string(), i)).collect()
             }
@@ -346,9 +350,9 @@ impl App {
     }
 
     /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it
-    /// (`Fold::asks`); the steward reads it for the runs it passed on.
+    /// (`Fold::asks`); the steward reads it for the runs it dispatched.
     pub(crate) fn run_asks(&self, row: &RunRow, lang: Lang) -> Result<Asks> {
-        let words = Words::of(lang, &row.config, self.time_zone());
+        let words = Words::of(lang, &row.snapshot, self.time_zone());
         let live = self.run(&row.id).is_some();
         self.views.current(&row.id, |after| self.db.events(&row.id, after), |f| f.asks(live, &words))
     }
@@ -362,7 +366,7 @@ impl App {
             let page = RunsPage {
                 kind,
                 team: None,
-                statuses: Some(vec![Planning, Running, Delivered, Interrupted, Failed]),
+                statuses: Some(vec![Starting, Running, Delivered, Interrupted, Failed]),
                 loop_id: None,
                 before: None,
                 limit: 500,
@@ -381,14 +385,14 @@ impl App {
         let mut replies = vec![];
         let mut read = HashSet::new();
         for row in &candidates {
-            let team_id = crate::run_view::text(&row.config["team"]["id"]);
+            let team_id = crate::run_view::text(&row.snapshot["team"]["id"]);
             let team_name = if row.kind == RunKind::Chat {
                 lang.pick("对话", "Chat").to_string()
             } else {
-                names.get(&team_id).cloned().unwrap_or_else(|| crate::run_view::text(&row.config["team"]["name"]))
+                names.get(&team_id).cloned().unwrap_or_else(|| crate::run_view::text(&row.snapshot["team"]["name"]))
             };
             let c = Candidate { row, team_name };
-            let words = Words::of(lang, &row.config, self.time_zone());
+            let words = Words::of(lang, &row.snapshot, self.time_zone());
             let asks = if c.reads_events() {
                 read.insert(row.id.clone());
                 Some(self.run_asks(row, lang)?)
@@ -402,7 +406,7 @@ impl App {
         let keys: HashSet<String> = all.iter().map(|e| e.key.clone()).collect();
         self.db.keep_inbox_marks(&keys)?;
         let marks = self.db.inbox_marks()?;
-        let (mut open, mut later) = (vec![], vec![]);
+        let (mut pending, mut later) = (vec![], vec![]);
         for mut e in all {
             let mark = marks.get(&e.key).copied().unwrap_or_default();
             if mark.ignored {
@@ -413,35 +417,35 @@ impl App {
                     e.snoozed_until = Some(until);
                     later.push(e);
                 }
-                None => open.push(e),
+                None => pending.push(e),
             }
         }
-        open.sort_by_key(|e| std::cmp::Reverse(e.ts));
+        pending.sort_by_key(|e| std::cmp::Reverse(e.ts));
         later.sort_by_key(|e| e.snoozed_until);
         let next_wake = later.first().and_then(|e| e.snoozed_until);
-        let by_team = self.waiting_by_team(&open, &candidates, &teams, lang)?;
+        let by_team = self.waiting_by_team(&pending, &candidates, &teams, lang)?;
         let team_counts =
             by_team.iter().map(|(team, rows)| (team.clone(), rows.iter().map(|w| w.entries.len()).sum())).collect();
-        let by_run = waiting_by_run(&open, lang);
-        let alerts = open.iter().map(Alert::of).chain(replies).collect();
-        Ok(Inbox { open, later, next_wake, by_team, team_counts, by_run, alerts })
+        let by_run = waiting_by_run(&pending, lang);
+        let alerts = pending.iter().map(Alert::of).chain(replies).collect();
+        Ok(Inbox { pending, later, next_wake, by_team, team_counts, by_run, alerts })
     }
 
-    /// What waits in each team: `open` folded into one row per goal of the team (its
+    /// What waits in each team: `pending` folded into one row per goal of the team (its
     /// record names the team, or works in its folder) or per Loop of it, newest first, so the
     /// team's page, its count in the sidebar and the inbox agree. Chats and consolidations
     /// are not a team's rows.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens
     fn waiting_by_team(
         &self,
-        open: &[InboxEntry],
+        pending: &[InboxEntry],
         rows: &[RunRow],
         teams: &[crate::agents::Team],
         lang: Lang,
     ) -> Result<BTreeMap<String, Vec<Waiting>>> {
         let loops = self.loops(None)?;
         let mut out: BTreeMap<String, Vec<Waiting>> = BTreeMap::new();
-        for e in open {
+        for e in pending {
             let place = match e.run_kind {
                 RunKind::Goal => rows
                     .iter()
@@ -470,10 +474,10 @@ impl App {
         }
         for w in out.values_mut().flatten() {
             // The most pressing of its entries' colours, in the inbox's own words.
-            let tones = w.entries.iter().filter_map(|k| open.iter().find(|e| &e.key == k)).map(|e| e.tone);
+            let tones = w.entries.iter().filter_map(|k| pending.iter().find(|e| &e.key == k)).map(|e| e.tone);
             w.tone = tones.max_by_key(|t| pressing(*t)).unwrap_or(crate::status::Tone::Amber);
             w.label = match w.entries.as_slice() {
-                [one] => open.iter().find(|e| &e.key == one).map(|e| e.label.clone()).unwrap_or_default(),
+                [one] => pending.iter().find(|e| &e.key == one).map(|e| e.label.clone()).unwrap_or_default(),
                 many => {
                     let n = many.len();
                     crate::lang::tr!(lang, "{n} 件事", "{n} Items")

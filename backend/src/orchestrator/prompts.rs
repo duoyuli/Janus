@@ -9,7 +9,7 @@ use crate::lang::{Lang, tr};
 pub(super) fn standing_instructions(m: &Member, lang: Lang) -> String {
     let mut parts = vec![];
     if !m.prompt.trim().is_empty() {
-        let from = if m.agent_name.is_empty() { m.runtime.as_str() } else { &m.agent_name };
+        let from = if m.agent_name.is_empty() { m.kind.as_str() } else { &m.agent_name };
         let prompt = m.prompt.trim();
         parts.push(tr!(lang, "Agent 设置（{from}）：\n{prompt}", "Agent settings ({from}):\n{prompt}"));
     }
@@ -29,9 +29,9 @@ pub(super) fn standing_instructions(m: &Member, lang: Lang) -> String {
 }
 
 /// Codex takes developer instructions, and its thread's approval and sandbox settings, only from
-/// its config: merge `settings` into the one this adapter process starts with. Janus starts a
+/// its config: merge `settings` into the one this runtime process starts with. Janus starts a
 /// process per session, so each member gets its own.
-fn with_codex_config(mut spec: crate::acp::RuntimeSpec, settings: &[(&str, Value)]) -> crate::acp::RuntimeSpec {
+fn with_codex_config(mut spec: crate::acp::AgentSpec, settings: &[(&str, Value)]) -> crate::acp::AgentSpec {
     if settings.is_empty() {
         return spec;
     }
@@ -62,15 +62,15 @@ pub(super) fn subtask_prompt(
     last_error: Option<&str>,
 ) -> String {
     let lang = run.lang;
-    let (goal, id, title, desc) = (&run.goal, &def.id, &def.title, &def.desc);
+    let (goal, id, title, description) = (&run.goal, &def.id, &def.title, &def.description);
     let accept = criteria(&def.accept);
-    let workdir = run.cwd.display();
+    let workdir = run.workdir.display();
     let note = workdir_note(run, def.verifies.is_some());
     let shared_context = shared_context_section(&run.shared_context, Wins::Subtask, lang);
     let mut p = tr!(
         lang,
         "你的子任务 {id}：{title}
-说明：{desc}
+描述：{description}
 
 验收标准：
 {accept}{collaboration}
@@ -78,7 +78,7 @@ pub(super) fn subtask_prompt(
 总目标：{goal}
 工作目录：{workdir}{note}{shared_context}",
         "Your subtask {id}: {title}
-Instructions: {desc}
+Description: {description}
 
 Acceptance criteria:
 {accept}{collaboration}
@@ -312,11 +312,11 @@ pub(super) fn continued_prompt(
     };
     p.push_str(&reopen_section(reopen, review, lang));
     if let Reopen::Retry { revised: true, .. } = reopen {
-        let desc = &def.desc;
+        let description = &def.description;
         p.push_str(&tr!(
             lang,
-            "\n\n子任务说明已更新，以这一版为准：\n{desc}",
-            "\n\nThe subtask's instructions were revised; this version holds:\n{desc}"
+            "\n\n子任务描述已更新，以这一版为准：\n{description}",
+            "\n\nThe subtask's description was revised; this version holds:\n{description}"
         ));
     }
     if let Some(err) = last_error {
@@ -345,7 +345,7 @@ pub(super) fn collaborator_rules(lang: Lang) -> String {
 
 工作方式：
 - 直接在工作目录里工作，改动对其他成员立即可见；不要改工作目录之外的文件。Janus 会拿你的结果和你实际改过的文件对账。
-- 只在子任务说明要求时 commit、push 或部署，并且只做到要求的程度。
+- 只在子任务描述要求时 commit、push 或部署，并且只做到要求的程度。
 
 需要决定时：遇到超出你权限的决定，向负责人提问，然后结束这一轮；回答会作为下一条消息送来。
 
@@ -354,7 +354,7 @@ pub(super) fn collaborator_rules(lang: Lang) -> String {
 
 How you work:
 - Work directly in the working directory; your changes are visible to other members at once. Do not change files outside it. Janus checks your result against the files you actually changed.
-- Commit, push, or deploy only when your subtask's instructions ask for it, and only as far as they ask.
+- Commit, push, or deploy only when your subtask's description asks for it, and only as far as it asks.
 
 When you need a decision: If a decision is beyond your authority, ask the lead and end your turn; the answer comes as your next message.
 
@@ -369,16 +369,16 @@ pub(super) fn system_layer(parts: &[&str]) -> String {
     parts.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 
-/// How the adapter starts for `member`'s session: with the system layer when its agent takes it
+/// How the runtime starts for `member`'s session: with the system layer when its agent takes it
 /// from the environment (Codex's developer instructions; Claude Code takes it in `session/new`),
-/// and with the settings its permission mode needs from the start (`Runtime::mode_settings`).
-pub(super) fn member_spec(spec: crate::acp::RuntimeSpec, member: &Member, system: &str) -> crate::acp::RuntimeSpec {
+/// and with the settings its permission mode needs from the start (`AgentKind::mode_settings`).
+pub(super) fn member_spec(spec: crate::acp::AgentSpec, member: &Member, system: &str) -> crate::acp::AgentSpec {
     let mut settings: Vec<(&str, Value)> = vec![];
-    if member.runtime.instruction_channel() == InstructionChannel::Developer && !system.is_empty() {
+    if member.kind.instruction_channel() == InstructionChannel::Developer && !system.is_empty() {
         settings.push(("developer_instructions", json!(system)));
     }
     let mode = member.session["mode"].as_str().unwrap_or_default();
-    settings.extend(member.runtime.mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
+    settings.extend(member.kind.mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
     with_codex_config(spec, &settings)
 }
 

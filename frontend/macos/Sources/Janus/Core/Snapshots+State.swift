@@ -37,9 +37,9 @@ extension Snapshots {
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.
             "hostEnv": store.hostEnv.map { ["hidden": JSON.array(store.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
             // 手机访问 as the settings page shows it: the switch and the paired devices.
-            "lanAccess": store.lanAccess ?? .null, "devices": JSON.array(store.devices),
+            "phoneAccess": store.phoneAccess ?? .null, "devices": JSON.array(store.devices),
             "hostTry": store.hostTry ?? .null, "permissionsReview": JSON(model.permissions.reviewPresented),
-            "open": entries(store.inbox.open), "later": entries(store.inbox.later),
+            "pending": entries(store.inbox.pending), "later": entries(store.inbox.later),
             "dock": JSON(NSApp.activationPolicy() == .regular),
             // Windows with a sheet on them (`close-sheet` waits for none).
             "sheets": JSON(sheets),
@@ -85,7 +85,7 @@ extension Snapshots {
                  "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
             }),
             // The steward's page as the app last read it, and the tab shown.
-            "steward": store.steward ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardContext": JSON(store.stewardContext.rawValue),
+            "steward": store.steward ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardBackstage": JSON(store.stewardBackstage.rawValue),
             // The connect sheet: the step shown, the connection as the server last said, the
             // preview, what the person wants collected as typed, and why the last request was refused.
             "stewardConnect": store.stewardConnect.map { c in
@@ -107,7 +107,7 @@ extension Snapshots {
             // The guide: whether it shows and was seen, the line it gives to copy, the app's
             // language, and the first steps the server counts.
             "guide": ["shown": JSON(store.guide.shown), "seen": JSON(store.guide.seen), "prompt": store.byAgent["prompt"], "language": JSON(L.serverLanguage),
-                      "steps": JSON.array(store.onboarding.map { ["id": JSON($0.step.rawValue), "text": JSON($0.text), "done": JSON($0.done)] })],
+                      "steps": JSON.array(store.getStarted.map { ["id": JSON($0.step.rawValue), "text": JSON($0.text), "done": JSON($0.done)] })],
             // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
             "agentSetup": ["open": store.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
             // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
@@ -148,18 +148,18 @@ extension Snapshots {
             "avatars": .object(AvatarImages.shared.images.mapValues { img in
                 JSON(img.representations.first.map { $0.pixelsWide } ?? 0)
             }),
-            // Each team memory as its page shows it: the notes (kind, title, the
-            // line under them, the lines beside them), the notes a consolidation took out, and
+            // Each team memory as its page shows it: the memories (kind, title, the
+            // line under them, the lines beside them), the memories a consolidation took out, and
             // the consolidation, by team.
             "memories": .object(store.memories.mapValues { m in
-                ["notes": JSON.array(m["memories"].array.map {
+                ["memories": JSON.array(m["memories"].array.map {
                     ["id": $0["id"], "kind": $0["kindLabel"], "tone": JSON(MemoryText.tone($0).rawValue), "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
                      "facts": JSON.array(MemoryText.facts($0).map(JSON.init))]
                  }),
                  "takenOut": JSON.array(m["takenOut"].array.map { $0["id"] }),
                  "running": m["consolidation"]["running"], "last": m["consolidation"]["last"]["run"]]
             }),
-            // What each consolidation page shown lists: the notes it changed (what it did,
+            // What each consolidation page shown lists: the memories it changed (what it did,
             // whether still so), whether it can be undone and what undoing it did.
             "consolidationChanges": .object(store.consolidationChanges.mapValues { d in
                 ["changes": JSON.array(d["changes"].array.map { ["id": $0["id"], "did": $0["did"], "tone": JSON(MemoryText.didTone($0).rawValue), "still": $0["still"]] }),
@@ -197,14 +197,14 @@ extension Snapshots {
                 return .object(home)
             }(),
             // Each Agent card's runtime line as the settings page shows it
-            // (docs/architecture/20261031-adapters.md#api_shape): what the server says, the
+            // (docs/architecture/20261031-runtimes.md#api_shape): what the server says, the
             // state word the line derives, what its version menu holds, and — for a failed
             // install — exactly the two texts the popover shows (the server-worded reason and
             // Janus's own recent steps), so a test can check neither names the install tool.
-            "adapters": JSON.array(store.adapters["adapters"].array.map { a in
+            "runtimes": JSON.array(store.runtimes["runtimes"].array.map { a in
                 ["id": a["id"], "current": a["current"], "versions": JSON.array(a["versions"].array.map { $0["version"] }),
                  "pinned": a["pinned"], "latest": a["latest"], "job": a["job"],
-                 "state": JSON(AdapterText.state(a, seen: store.autoUpdateSeen)),
+                 "state": JSON(RuntimeText.state(a, seen: store.autoUpdateSeen)),
                  "menuShown": JSON(!a["line"]["menu"].array.isEmpty),
                  "menu": JSON.array(a["line"]["menu"].array.map { item -> JSON in
                      item["action"].str == "use" ? JSON("switch:\(item["version"].str)") : JSON("resume:\(a["latest"].str)")
@@ -214,7 +214,7 @@ extension Snapshots {
             // The library's MCP tab as shown: the code-mode switch, and each server's line on how
             // preparing it went and the tools it listed.
             "mcp": ["codeMode": JSON(store.codeMode),
-                    "servers": JSON.array(store.libraryItems.filter { $0["kind"].str == "mcp" }.map {
+                    "servers": JSON.array(store.libraryResources.filter { $0["kind"].str == "mcp" }.map {
                         ["name": $0["name"], "warm": $0["warmStatus"]["text"], "toolsTitle": $0["toolsTitle"], "tools": JSON.array($0["tools"].array.map { $0["name"] })]
                     })],
             // The library's skill tab as shown: the sources' auto-update switch, the router
@@ -223,10 +223,10 @@ extension Snapshots {
             "skills": [
                 "autoUpdate": JSON(store.autoUpdateSources),
                 "searched": JSON(Library.searched(store.library)),
-                "groups": JSON.array(Library.skillGroups(store.library, skills: store.libraryItems.filter { $0["kind"].str == "skill" }).map {
+                "groups": JSON.array(Library.skillGroups(store.library, skills: store.libraryResources.filter { $0["kind"].str == "skill" }).map {
                     ["key": JSON(LibraryView.key($0.origin)), "items": JSON.array($0.items.map { $0["name"] })]
                 }),
-                "items": JSON.array(Library.catalogOrder(store.library, skills: store.libraryItems.filter { $0["kind"].str == "skill" }).map {
+                "items": JSON.array(Library.catalogOrder(store.library, skills: store.libraryResources.filter { $0["kind"].str == "skill" }).map {
                     ["name": $0["name"], "sessions": $0["uses"]["sessions"], "usage": JSON(Library.usage($0, now: L.nowMs())),
                      "hints": JSON.array($0["hints"].array.map { $0["kind"] }), "hintText": $0["hintTexts"],
                      "warning": $0["warning"]]
@@ -237,21 +237,21 @@ extension Snapshots {
             let s = r.state
             // The proposals of digital employees drawn in the lead's conversation, as their
             // cards read: where each stands, who is on it and who was made from it.
-            let proposals = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
+            let proposals = JSON.array(SessionCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                 guard case .item(let e, _) = row, case .proposal(let p)? = r.shown.lines[e.seq] else { return nil }
                 return ["proposal": JSON(p.proposal), "title": JSON(p.title), "state": JSON(p.state.rawValue), "status": JSON(p.status),
                         "employees": JSON.array(p.employees.map { JSON($0.name) }), "created": JSON.array(p.created.map { JSON($0.name) }),
                         "changes": JSON.array(p.employees.filter(\.change).map { JSON($0.name) }), "updated": JSON.array(p.updated.map { JSON($0.name) })]
             })
             // The artifacts drawn in the lead's conversation, as their cards read.
-            let artifacts = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
+            let artifacts = JSON.array(SessionCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                 guard case .item(let e, _) = row, case .artifact(let a)? = r.shown.lines[e.seq] else { return nil }
                 return ["artifact": JSON(a.artifact), "version": JSON(a.version), "title": JSON(a.title), "description": JSON(a.description),
                         "meta": JSON(a.meta), "newest": JSON(a.newest), "status": JSON(a.status)]
             })
             j["run"] = [
                 "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),
-                // What the run's menu and the group's header offer, as the server allows at the shown position.
+                // What the run's menu and the workbench header offer, as the server allows at the shown position.
                 "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
                 // The cards waiting on the person, each with the answer its controls would send now
                 // and the needs it still lacks (what keeps its submit button off).
@@ -272,20 +272,20 @@ extension Snapshots {
                 "log": r.log.map { JSON($0.count) } ?? .null,
                 // The audit page's system rules, kept or not.
                 "audit": JSON.array(r.state.audit.map { ["text": JSON($0.0), "ok": .bool($0.1), "note": JSON($0.2)] }),
-                // The group header's status and the members' rows, as drawn.
+                // The workbench header's status and the members' rows, as drawn.
                 "capsule": JSON(r.shown.capsule.text),
                 "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats)] }),
-                // The group as drawn: each post in the lead's conversation (kind, by, subtask, text,
+                // The team's posts as drawn in the lead's conversation (kind, by, subtask, text,
                 // whether it waits on the person), each subtask's topic, who is at work, and the
                 // composer's addressee (docs/architecture/20261206-macos_run_page.md#run_group).
-                "group": JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
+                "posts": JSON.array(SessionCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                     guard case .post(_, let p, _, _) = row else { return nil }
                     return Self.post(p)
                 }),
                 "topics": .object(r.shown.feed.topics.mapValues { JSON.array($0.map(Self.post)) }),
                 "mentions": JSON(r.shown.feed.mentions.count),
-                "side": JSON(String(describing: r.side)),
-                "focus": r.focus.map(JSON.init) ?? .null,
+                "inspector": JSON(String(describing: r.inspector)),
+                "sessionTab": r.sessionTab.map(JSON.init) ?? .null,
                 "jump": r.jump.map { JSON($0.row) } ?? .null,
                 "git": r.shown.page.git.map { g in .object(["from": JSON(g.from), "to": JSON(g.to),
                     "targets": .array(g.targets.map { .object(["label": JSON($0.label), "chosen": .bool($0.chosen)]) })]) } ?? .null,
@@ -294,7 +294,7 @@ extension Snapshots {
                 "chat": JSON(r.isChat), "consolidation": JSON(r.isConsolidation),
                 "proposals": proposals,
                 "artifacts": artifacts,
-                // The side panel's 交付物 under 文件.
+                // The inspector's 交付物 under 文件.
                 "deliverables": JSON.array(r.shown.page.delivered.map { JSON($0.path) }),
                 "written": JSON.array(r.shown.page.written.map { JSON($0.path) }),
                 // A consolidation's outcome as its page shows it.
@@ -327,7 +327,7 @@ extension Snapshots {
                     // What the server offered for this very draft (an answer for an earlier one is stale).
                     let offered = r.suggestions[target].flatMap { $0.draft == draft ? $0 : nil }
                     return (target.label, [
-                        "rows": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).map(Self.row)),
+                        "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map(Self.row)),
                         // The requests waiting above the composer, each with the row of the step it is about,
                         // and the tool calls that say they wait for the person's approval.
                         "requests": JSON.array(info.requests.map { ["key": JSON($0.key), "row": $0.row.map { JSON($0) } ?? .null] }),
@@ -344,17 +344,17 @@ extension Snapshots {
                         "resources": r.janusPanel[target].flatMap { c in r.sessionResources[target].map { $0[c == "mcp" ? "mcp" : "skills"] } } ?? .null,
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
-                        "bubbles": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
+                        "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .item(let e, _) = row, case .bubbles(let items)? = s.lines[e.seq] else { return [] }
                             return items.map { ["text": JSON($0.text), "via": JSON($0.via)] }
                         }),
                         // Janus's own one-line notes shown, as the server words and colours them.
-                        "notes": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
+                        "notes": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .item(let e, _) = row, case .note(let text, let tone)? = s.lines[e.seq] else { return [] }
                             return [["text": JSON(text), "tone": JSON(tone?.rawValue)]]
                         }),
                         // The calls and thoughts in the groups drawn, as their lines read.
-                        "calls": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
+                        "calls": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .activity(_, let es, _, _, _) = row else { return [] }
                             return es.compactMap { Self.call(s.lines[$0.seq]) }
                         }),
@@ -368,11 +368,11 @@ extension Snapshots {
                         "controlsState": JSON(info.controlsState.rawValue),
                     ] as JSON)
                 })),
-                "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.result != nil),
+                "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.latestDelivery != nil),
                 "goal": JSON(s.run.goal), "queuePosition": r.queuePosition.map { JSON($0) } ?? .null,
-                "accepted": JSON(s.result?.accepted != nil), "events": JSON(r.replay ?? r.lastSeq),
+                "accepted": JSON(s.latestDelivery?.accepted != nil), "events": JSON(r.replay ?? r.lastSeq),
                 // The delivery under review as its card shows it (docs/architecture/20261206-macos_run_page.md#review).
-                "review": s.result.map { res -> JSON in
+                "review": s.latestDelivery.map { res -> JSON in
                     let d = Delivery(res)
                     let strings = { (xs: [String]) in JSON.array(xs.map { JSON($0) }) }
                     let stage = s.review?.stage
@@ -413,10 +413,10 @@ extension Snapshots {
                 // second without new events (docs/operations/20261206-e2e_tests.md#product_e2e).
                 "elapsedMs": r.elapsedMs(at: L.nowMs()).map { JSON($0) } ?? .null,
                 // Where the run works and where its accepted result went, as the delivery shows it.
-                "worktree": JSON(s.run.repo.isEmpty ? nil : s.run.cwd), "branch": JSON(s.run.branch.isEmpty ? nil : s.run.branch), "merged": .bool(s.run.merged),
+                "worktree": JSON(s.run.repo.isEmpty ? nil : s.run.workdir), "branch": JSON(s.run.branch.isEmpty ? nil : s.run.branch), "merged": .bool(s.run.merged),
                 // The blocks the last agent message is drawn as (`MarkdownText`).
-                "lastReply": JSON.array(MD.blocks(s.events.last { $0.type == .agentMessage }?.data["text"].str ?? "").map { JSON(block($0)) }),
-                "conversation": ChatProbe.json,
+                "lastReply": JSON.array(MD.blocks(s.events.last { $0.type == .memberMessage }?.data["text"].str ?? "").map { JSON(block($0)) }),
+                "conversation": SessionProbe.json,
             ]
         }
         try? j.data(pretty: true).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name.isEmpty ? "state" : name).json"))
@@ -463,7 +463,7 @@ extension Snapshots {
 
     /// How the summary shows a row in brief: its opening and whether it is open; null when whole.
     static func folded(_ f: Conversation.Folded?) -> JSON {
-        f.map { ["brief": JSON($0.text), "open": .bool($0.open)] } ?? .null
+        f.map { ["summary": JSON($0.text), "open": .bool($0.open)] } ?? .null
     }
 
     /// A block as the state names it: its kind, and for a table its header, for code its language.
@@ -486,7 +486,7 @@ extension Snapshots {
 /// that rows do not overlap and that the newest one is in view. Measured only while a test drives
 /// the app.
 @MainActor
-enum ChatProbe {
+enum SessionProbe {
     static var rows: [Int: CGRect] = [:]
     static var visible: CGRect = .zero
     static var content: CGFloat = 0
@@ -517,8 +517,8 @@ enum ChatProbe {
         func body(content: Content) -> some View {
             if Snapshots.active {
                 content
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { ChatProbe.rows[id] = $0; ChatProbe.order[id] = order }
-                    .onDisappear { ChatProbe.rows[id] = nil }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { SessionProbe.rows[id] = $0; SessionProbe.order[id] = order }
+                    .onDisappear { SessionProbe.rows[id] = nil }
             } else {
                 content
             }
@@ -531,12 +531,12 @@ enum ChatProbe {
             if Snapshots.active {
                 content
                     .onScrollGeometryChange(for: CGRect.self) { g in CGRect(x: 0, y: g.contentOffset.y, width: g.contentSize.height, height: g.visibleRect.height) } action: { _, r in
-                        ChatProbe.visible = CGRect(x: 0, y: r.minY, width: 0, height: r.height)
-                        ChatProbe.content = r.width
-                        ChatProbe.trail.append((L.nowMs(), r.minY, r.width, ChatProbe.following))
-                        if ChatProbe.trail.count > 600 { ChatProbe.trail.removeFirst(ChatProbe.trail.count - 600) }
+                        SessionProbe.visible = CGRect(x: 0, y: r.minY, width: 0, height: r.height)
+                        SessionProbe.content = r.width
+                        SessionProbe.trail.append((L.nowMs(), r.minY, r.width, SessionProbe.following))
+                        if SessionProbe.trail.count > 600 { SessionProbe.trail.removeFirst(SessionProbe.trail.count - 600) }
                     }
-                    .onChange(of: following, initial: true) { ChatProbe.following = following }
+                    .onChange(of: following, initial: true) { SessionProbe.following = following }
             } else {
                 content
             }

@@ -2,8 +2,9 @@
 //! translate between HTTP and `App`: they read the request, call one `App` method and shape its
 //! answer. Every failure is an `ApiError`, a status with a message meant to be shown as it is.
 //!
-//! The routes are grouped by what they serve: `setup` (agents, employees, teams, adapters),
-//! `library`, `runs` (runs, chats, usage, files) and `streams` (event streams and MCP).
+//! The routes are grouped by what they serve: `setup` (agents, employees, teams, runtimes),
+//! `library`, `runs` (runs, chats, their usage, files), `usage` (usage across runs) and `streams`
+//! (event streams and MCP).
 
 use crate::lang::Lang;
 use crate::orchestrator::{App, Refused};
@@ -29,6 +30,7 @@ mod setup;
 mod steward;
 mod streams;
 pub(crate) use streams::{AgentNotice, StreamEvent};
+mod usage;
 mod views;
 mod web;
 
@@ -347,30 +349,30 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/devices/me", get(devices::me))
         .route("/api/devices/{id}", delete(devices::revoke).route_layer(from_fn_with_state("取消配对", app_only)))
         .route(
-            "/api/lan-access",
-            get(devices::lan_access)
-                .merge(put(devices::save_lan_access).route_layer(from_fn_with_state("手机访问的开关", app_only))),
+            "/api/phone-access",
+            get(devices::phone_access)
+                .merge(put(devices::save_phone_access).route_layer(from_fn_with_state("手机访问的开关", app_only))),
         )
         .route("/api/meta", get(setup::meta))
-        .route("/api/inspect", get(setup::inspect))
-        .route("/api/local-config", get(setup::local_preview))
-        .route("/api/adapters", get(setup::adapters))
-        .route("/api/adapters/{id}/{action}", post(setup::adapter_action))
-        .route("/api/adapters/{id}/log", get(files::adapter_log))
+        .route("/api/teams/inspect", get(setup::inspect))
+        .route("/api/agents/local-config", get(setup::local_config))
+        .route("/api/runtimes", get(setup::runtimes))
+        .route("/api/runtimes/{id}/{action}", post(setup::runtime_action))
+        .route("/api/runtimes/{id}/log", get(files::runtime_log))
         .route("/api/library", get(library::library))
-        .route("/api/library/items/{id}", get(library::item).delete(library::delete_item))
-        .route("/api/library/items/{id}/refresh", post(library::refresh_item))
+        .route("/api/library/resources/{id}", get(library::resource).delete(library::delete_resource))
+        .route("/api/library/resources/{id}/refresh", post(library::refresh_resource))
         .route("/api/library/skills", post(library::create_skill))
         .route("/api/library/skills/scan", post(library::scan_skill_folder))
         .route("/api/library/skills/import", post(library::import_skill))
         .route("/api/library/skills/{id}", put(library::edit_skill))
         .route("/api/library/mcp", post(library::create_mcp))
-        .route("/api/library/router", put(library::save_router))
+        .route("/api/library/code-mode", put(library::save_code_mode))
         .route("/api/library/settings", put(library::save_settings))
         .route("/api/library/mcp/import", post(library::import_mcp))
         .route("/api/library/mcp/draft", post(library::edit_mcp_draft))
-        .route("/api/library/picks", get(library::picks))
-        .route("/api/library/picks/add", post(library::add_pick))
+        .route("/api/library/recommended", get(library::recommended))
+        .route("/api/library/recommended/add", post(library::add_recommended))
         .route("/api/library/mcp/{id}", put(library::edit_mcp))
         .route("/api/library/mcp/{id}/warm", post(library::warm_mcp))
         .route("/api/library/mcp/{id}/draft", get(library::mcp_draft))
@@ -379,8 +381,8 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/library/sources/{id}", delete(library::delete_source))
         .route("/api/library/sources/{id}/import", post(library::import_from_source))
         .route("/api/library/sources/{id}/update", post(library::update_source))
-        .route("/api/agent-id", get(setup::suggest_id))
-        .route("/api/agent-env/template", post(setup::env_template))
+        .route("/api/agents/new-id", get(setup::suggest_id))
+        .route("/api/agents/env-template", post(setup::env_template))
         .route("/api/employees/draft", post(setup::employee_draft))
         .route(
             "/api/host-env",
@@ -397,16 +399,16 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/employees/{id}/file", get(setup::employee_file))
         .route("/api/employee-groups/rename", post(setup::rename_employee_group))
         .route("/api/employee-groups/bind", post(setup::bind_employee_group))
-        .route("/api/agents/{id}/test", post(setup::test_agent))
+        .route("/api/agents/{id}/check", post(setup::check_agent))
         .route("/api/agents/{id}/env", get(setup::agent_env))
         .route(
             "/api/employees/{id}/avatar",
             get(setup::employee_avatar).put(setup::set_employee_avatar).delete(setup::remove_employee_avatar),
         )
         .route("/api/agents/{id}/login", post(setup::login_agent))
-        .route("/api/stats/employees", get(setup::employee_stats))
-        .route("/api/usage/receipt", get(runs::usage_receipt))
-        .route("/api/prices/sync", post(runs::sync_prices))
+        .route("/api/employees/stats", get(setup::employee_stats))
+        .route("/api/usage", get(usage::usage))
+        .route("/api/prices/sync", post(usage::sync_prices))
         .route("/api/runs", get(runs::list).post(runs::create))
         .route("/api/chats", post(runs::create_chat))
         .route("/api/chats/draft", post(runs::chat_draft))
@@ -450,7 +452,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
             "/api/runs/{id}/artifacts/{artifact}/{version}/link",
             get(artifacts::link).route_layer(from_fn_with_state("Artifact 的地址", app_only)),
         )
-        .route("/artifact/{run}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::notes))
+        .route("/artifact/{run}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
         .route("/artifact/{run}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
         .route("/mcp/{run}/{token}/lead", post(streams::lead_board).get(streams::no_stream))
         .route("/mcp/{run}/{token}/subtask/{subtask}", post(streams::subtask_board).get(streams::no_stream))
@@ -608,7 +610,7 @@ mod tests {
         let p = e.problem(Lang::Zh);
         assert_eq!((e.status, p.title.as_str()), (StatusCode::BAD_REQUEST, "重试失败"));
         assert!(p.detail.contains("没有这个子任务"));
-        assert!(!ApiError::not_found("笔记 n1 不存在").problem(Lang::Zh).fix.is_empty(), "a 404 says what to do");
+        assert!(!ApiError::not_found("记忆 n1 不存在").problem(Lang::Zh).fix.is_empty(), "a 404 says what to do");
     }
 
     /// What a refused request says, read as the clients read it.
@@ -662,22 +664,23 @@ mod tests {
         let (status, text) = said(http.post(format!("{base}/api/loops/l1/nap")).send().await.unwrap()).await;
         assert_eq!(status, reqwest::StatusCode::NOT_FOUND);
         assert!(text.starts_with("没有这个操作：nap"), "{text}");
-        let pick = |body: &'static str| {
-            http.post(format!("{base}/api/library/picks/add"))
+        let add = |body: &'static str| {
+            http.post(format!("{base}/api/library/recommended/add"))
                 .header("content-type", "application/json")
                 .body(body)
                 .send()
         };
-        let (status, text) = said(pick(r#"{"kind":"plugin","id":"x"}"#).await.unwrap()).await;
+        let (status, text) = said(add(r#"{"kind":"plugin","id":"x"}"#).await.unwrap()).await;
         assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
         assert!(text.contains("unknown variant `plugin`, expected `skill` or `mcp`"), "{text}");
-        // A pick without its id is a body the route cannot read, not a pick that does not exist.
-        let (status, text) = said(pick(r#"{"kind":"skill"}"#).await.unwrap()).await;
+        // A recommendation without its id is a body the route cannot read, not one that does not
+        // exist.
+        let (status, text) = said(add(r#"{"kind":"skill"}"#).await.unwrap()).await;
         assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
         assert!(text.contains("missing field `id`"), "{text}");
-        let year = said(http.get(format!("{base}/api/usage/receipt?period=year")).send().await.unwrap()).await;
+        let year = said(http.get(format!("{base}/api/usage?period=year")).send().await.unwrap()).await;
         assert_eq!(year, (reqwest::StatusCode::BAD_REQUEST, "没有这个区间：year".into()));
-        let week = http.get(format!("{base}/api/usage/receipt?period=week")).send().await.unwrap();
+        let week = http.get(format!("{base}/api/usage?period=week")).send().await.unwrap();
         assert_eq!(week.status(), reqwest::StatusCode::OK);
     }
 
@@ -697,14 +700,14 @@ mod tests {
         let (status, text) = refused(mark("text/plain", r#"{"key": "k"}"#).await.unwrap()).await;
         assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
         assert!(text.starts_with("请求体要是 JSON（Content-Type: application/json）：这不是你做错了什么"), "{text}");
-        let (status, text) = refused(http.get(format!("{base}/api/usage/receipt")).send().await.unwrap()).await;
+        let (status, text) = refused(http.get(format!("{base}/api/usage")).send().await.unwrap()).await;
         assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
         assert!(text.starts_with("查询参数不对：missing field `period`"), "{text}");
         let ok = mark("application/json", r#"{"key": "k"}"#).await.unwrap();
         assert_eq!(ok.status(), reqwest::StatusCode::OK);
         // A field of the wrong type is refused, not read as if it were left out.
         let env = |body: &'static str| {
-            http.post(format!("{base}/api/agent-env/template"))
+            http.post(format!("{base}/api/agents/env-template"))
                 .header("content-type", "application/json")
                 .body(body)
                 .send()

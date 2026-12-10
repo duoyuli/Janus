@@ -39,7 +39,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         evs.iter().any(|e| {
             e.kind.as_str() == "session.prompt"
                 && e.to.as_deref() == Some("lead")
-                && e.data.as_ref().is_some_and(|d| d["channel"] == "system" && d["via"] == "system")
+                && e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration" && d["via"] == "system")
         }),
         "the collaboration text goes in the system layer"
     );
@@ -128,17 +128,17 @@ async fn goal_mode_orchestrates_through_the_board() {
         "lead",
         "orchestrate",
         json!({ "subtasks": [
-        { "id": "T1", "title": "写笔记", "instructions": "写", "member": "nobody" },
-        { "id": "T2", "title": "定名", "instructions": "定", "member": "m2", "deps": ["T9"] },
-        { "id": "T3", "title": "查", "instructions": "查", "member": "m1" }] }),
+        { "id": "T1", "title": "写笔记", "description": "写", "member": "nobody" },
+        { "id": "T2", "title": "定名", "description": "定", "member": "m2", "deps": ["T9"] },
+        { "id": "T3", "title": "查", "description": "查", "member": "m1" }] }),
     )
     .await;
     assert!(err && text.contains("nobody") && text.contains("T9") && text.contains("子任务 T3：缺少 accept"), "{text}");
     assert!(h.app.run(&run).unwrap().st.lock().unwrap().subtasks.is_empty());
 
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [
-        { "id": "T1", "title": "写笔记", "instructions": "在 notes.md 写笔记", "member": "m1", "accept": ["notes.md 里有笔记"] },
-        { "id": "T2", "title": "定名", "instructions": "给笔记定个名字", "member": "m2", "deps": ["T1"], "accept": ["给出一个名字"] }] })).await;
+        { "id": "T1", "title": "写笔记", "description": "在 notes.md 写笔记", "member": "m1", "accept": ["notes.md 里有笔记"] },
+        { "id": "T2", "title": "定名", "description": "给笔记定个名字", "member": "m2", "deps": ["T1"], "accept": ["给出一个名字"] }] })).await;
     assert!(!err, "{text}");
     let evs = events(&h.app, &run);
     assert!(evs.iter().any(|e| {
@@ -153,7 +153,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         &run,
         "lead",
         "orchestrate",
-        json!({ "subtasks": [{ "id": "T1", "title": "x", "instructions": "x", "member": "m1" }] }),
+        json!({ "subtasks": [{ "id": "T1", "title": "x", "description": "x", "member": "m1" }] }),
     )
     .await;
     assert!(err && text.contains("重复"), "ids stay unique across orchestrations: {text}");
@@ -215,7 +215,7 @@ async fn goal_mode_orchestrates_through_the_board() {
     let delivered = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
     assert!(delivered.data.as_ref().unwrap()["summary"].as_str().unwrap().contains("笔记写好了"));
     let cwd =
-        PathBuf::from(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["cwd"].as_str().unwrap());
+        PathBuf::from(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap());
     assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "T1\n");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -233,7 +233,7 @@ async fn questions_left_by_the_lead_go_to_the_person() {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "定名", "instructions": "定个名字", "member": "m1", "accept": ["给出一个名字"] }] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "定名", "description": "定个名字", "member": "m1", "accept": ["给出一个名字"] }] })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "question", |e| has(e, "question.asked")).await;
     assert!(!has(&events(&h.app, &run), "question.escalated"), "the lead answers while it is there");
@@ -280,7 +280,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
         }
     };
     logged("goal 两步完成").await;
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "第一步", "instructions": "做第一步", "member": "m1", "accept": ["第一步完成"] }] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "第一步", "description": "做第一步", "member": "m1", "accept": ["第一步完成"] }] })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     assert!(
@@ -343,7 +343,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     assert!(after.iter().any(|e| e.kind.as_str() == "session.prompt"
         && e.data.as_ref().is_some_and(|d| d["channel"] == "resume" && d["session"] == lead_sid.as_str())));
     assert!(!after.iter().any(|e| e.kind.as_str() == "session.prompt"
-        && e.data.as_ref().is_some_and(|d| d["channel"] == "system" || d["channel"] == "goal")));
+        && e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration" || d["channel"] == "goal")));
     assert!(after.iter().any(|e| e.kind.as_str() == "member.status" && e.text.contains("恢复了原来的会话")));
 
     // It builds on the board it found.
@@ -352,7 +352,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
         e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2
     })
     .await;
-    let (text, err) = tool(&app2, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T2", "title": "第二步", "instructions": "做第二步", "member": "m1", "deps": ["T1"], "accept": ["第二步完成"] }] })).await;
+    let (text, err) = tool(&app2, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T2", "title": "第二步", "description": "做第二步", "member": "m1", "deps": ["T1"], "accept": ["第二步完成"] }] })).await;
     assert!(!err, "{text}");
     wait_until(&app2, &run, "T2", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     let (board, _) = tool(&app2, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
@@ -383,7 +383,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
         }
     };
     lead_started(1).await;
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "第一步", "instructions": "做第一步", "member": "m1", "accept": ["第一步完成"] }] })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [{ "id": "T1", "title": "第一步", "description": "做第一步", "member": "m1", "accept": ["第一步完成"] }] })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
 
@@ -398,7 +398,9 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     let restart = evs.iter().rposition(|e| e.kind.as_str() == "run.recovered").unwrap();
     let brief = evs[restart..]
         .iter()
-        .find(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "system"))
+        .find(|e| {
+            e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration")
+        })
         .and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
         .unwrap();
     assert!(brief.contains("这是一个新会话"), "{brief}");

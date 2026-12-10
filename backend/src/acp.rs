@@ -1,9 +1,9 @@
 //! ACP client built on the official `agent-client-protocol` SDK: JSON-RPC 2.0 over the agent's
 //! stdio, one JSON object per line. Janus is the ACP client; the Codex, Claude Code and Pi
-//! (`pi-acp`) ACP adapters are the agents.
+//! (`pi-acp`) ACP runtimes are the agents.
 //!
 //! The SDK owns framing, request ids, response routing and cancellation. Janus still starts the
-//! subprocess itself, because an agent must see only `RuntimeSpec.env` (nothing inherited), run in
+//! subprocess itself, because an agent must see only `AgentSpec.env` (nothing inherited), run in
 //! the Run's team and write stderr to its own log file.
 
 use agent_client_protocol::{
@@ -26,18 +26,18 @@ const ACP_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 pub type RequestId = RawJsonRpcId;
 
 #[derive(Clone, Debug)]
-pub struct RuntimeSpec {
+pub struct AgentSpec {
     pub id: String,
-    /// Decides adapter-specific session settings.
-    pub kind: crate::agents::Runtime,
+    /// Decides runtime-specific session settings.
+    pub kind: crate::agents::AgentKind,
     pub name: String,
     pub program: String,
     pub args: Vec<String>,
     /// The complete environment. Nothing is inherited from Janus's own process: an agent sees
     /// only these variables, so the user's shell setup, credentials and agent settings cannot leak in.
     pub env: Vec<(String, String)>,
-    /// The adapter version the session runs from, kept installed while the session lives.
-    pub pin: Option<Arc<crate::adapters::VersionPin>>,
+    /// The runtime version the session runs from, kept installed while the session lives.
+    pub pin: Option<Arc<crate::runtimes::VersionPin>>,
 }
 
 pub enum Incoming {
@@ -59,8 +59,8 @@ pub struct AcpConn {
     pub capabilities: Value,
     /// The agent accepts `_session/steering` mid-turn (top-level `_meta.steering`).
     pub steering: bool,
-    /// Keeps the adapter version this session was started from (`RuntimeSpec::pin`).
-    _pin: Option<Arc<crate::adapters::VersionPin>>,
+    /// Keeps the runtime version this session was started from (`AgentSpec::pin`).
+    _pin: Option<Arc<crate::runtimes::VersionPin>>,
     /// The place this process takes among the open agent processes (`seats`), given back when it is
     /// killed or dropped.
     seat: StdMutex<Option<crate::seats::Seat>>,
@@ -71,10 +71,10 @@ pub struct AcpConn {
 
 impl AcpConn {
     // @project-doc docs/interfaces/20261031-acp_integration.md#transport
-    /// Start the adapter in `cwd`; its stderr goes to the file `stderr_log` opens (`open_log`, or
+    /// Start the runtime in `cwd`; its stderr goes to the file `stderr_log` opens (`open_log`, or
     /// one that first checks the run still has folders to write in).
     pub async fn spawn(
-        spec: &RuntimeSpec,
+        spec: &AgentSpec,
         cwd: &Path,
         stderr_log: impl FnOnce() -> Result<std::fs::File>,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>)> {
@@ -208,9 +208,9 @@ impl AcpConn {
         Ok((Arc::new(conn), rx))
     }
 
-    /// Swallow the startup banner an adapter sends right after `session/new` (`session`, its
+    /// Swallow the startup banner a runtime sends right after `session/new` (`session`, its
     /// response): `pi-acp` names it in `_meta.piAcp.startupInfo` and sends it as the agent's text
-    /// before anything else. It describes the adapter's own setup (Pi's version, its context
+    /// before anything else. It describes the runtime's own setup (Pi's version, its context
     /// files, an update notice), not the agent's work, so it is neither part of the first turn's
     /// reply nor a sign that the model answered. Anything else that comes first goes back, behind
     /// whatever arrived meanwhile: `pi-acp` sends the banner before anything else, so that does
@@ -321,8 +321,8 @@ impl AcpConn {
             task.abort();
         }
         let mut child = self.child.lock().await;
-        // The adapter runs in its own process group with the agent it started: the whole group is
-        // ended, so the agent does not outlive its adapter (AT-02), even when the adapter goes first.
+        // The runtime runs in its own process group with the agent it started: the whole group is
+        // ended, so the agent does not outlive its runtime (AT-02), even when the runtime goes first.
         if let Some(pid) = child.id() {
             stop_group(pid);
         }
@@ -392,7 +392,7 @@ enum Signal {
     Kill,
 }
 
-/// Signal the process group `pid` leads (a process started with `process_group(0)`: an adapter
+/// Signal the process group `pid` leads (a process started with `process_group(0)`: a runtime
 /// and the agent it started, a command MCP server and what it spawned). Through the system call,
 /// not the `kill` command: procps-ng's `kill` (Debian, 4.0) reads `kill -TERM -<group>` as a
 /// signal to every process it may signal, which ended the whole test run on Linux; BSD `kill`

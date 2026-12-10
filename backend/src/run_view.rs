@@ -39,13 +39,13 @@ use crate::db::Event;
 use crate::events::{Delivery, EventKind, OutputKind, PromptChannel};
 use crate::evidence::Verdict;
 use crate::lang::Lang;
-use crate::status::{MemberPhase, RunKind, RunStatus, StatusNote};
+use crate::status::{MemberStatus, RunKind, RunStatus, StatusNote};
 use crate::wire::wire_enum;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-pub use board::{BoardFacts, InputMode, OpenFact, OpenKind};
+pub use board::{BoardFacts, InputMode, PendingFact, PendingKind};
 pub use card::{pending, row_label, row_title};
 pub use inbox::{Alert, Candidate, InboxEntry, inbox_entries};
 pub use review::Review;
@@ -147,8 +147,8 @@ impl Fold {
     pub fn docs(&self, work: &std::path::Path, home: &std::path::Path) -> Vec<docs::Doc> {
         let run = &self.state.run;
         let exists = |p: &str| std::path::Path::new(p).exists();
-        let moved = docs::Moved::of(&run.cwd, &run.repo, work, exists);
-        self.docs.existing(&run.cwd, home, moved.as_ref(), exists)
+        let moved = docs::Moved::of(&run.workdir, &run.repo, work, exists);
+        self.docs.existing(&run.workdir, home, moved.as_ref(), exists)
     }
 
     /// The commands the agent of conversation `key` offered and whether its session is open
@@ -210,7 +210,7 @@ impl Fold {
                 .collect();
             feed::merge(&mut lead.rows, &posts, &pushes);
             if !detail {
-                feed::brief_results(&mut lead.rows, |seq| self.checks.contains_key(&seq));
+                feed::summarize_results(&mut lead.rows, |seq| self.checks.contains_key(&seq));
             }
         }
         // The events of the session shown: only their lines and diffs are written out.
@@ -242,7 +242,7 @@ impl Fold {
             clock,
             only: in_view.as_ref().or(keep.as_ref()),
         });
-        let cards = cards::cards(&self.state, &board.open, words);
+        let cards = cards::cards(&self.state, &board.pending, words);
         // A waiting request's card shows its diff wherever it is answered.
         let diffs = match &keep {
             Some(keep) => self
@@ -285,7 +285,7 @@ impl Fold {
             delivery,
             check_table,
             live,
-            active: status.is_some_and(RunStatus::is_active),
+            at_work: status.is_some_and(RunStatus::is_active),
             actions: BTreeMap::new(),
             title: String::new(),
             read_only,
@@ -306,18 +306,18 @@ impl Fold {
         page::page(&self.state, &self.traces, view, words, only)
     }
 
-    /// Only what the inbox reads: the person's open items and the latest delivery's review,
+    /// Only what the inbox reads: what waits on the person and the latest delivery's review,
     /// without copying the run's state or working out the rest of the board and the sessions.
     pub fn asks(&self, live: bool, words: &Words) -> Asks {
-        let mut open = self.board.yours(&self.state);
-        for o in &mut open {
-            words.open_fact(o, &self.state);
+        let mut pending = self.board.yours(&self.state);
+        for o in &mut pending {
+            words.pending_fact(o, &self.state);
         }
         let mut review = review::review(&self.state, live);
         for s in review.iter_mut().flat_map(|r| r.signals.iter_mut()) {
             words.signal(s);
         }
-        Asks { open, review, result: self.state.result().cloned(), reply: self.state.reply_waiting().cloned() }
+        Asks { pending, review, result: self.state.result().cloned(), reply: self.state.reply_waiting().cloned() }
     }
 }
 
@@ -340,8 +340,8 @@ pub struct Layout {
 
 /// What a run asks of the person, as the inbox reads it (`Fold::asks`).
 pub struct Asks {
-    /// The person's open items, worded.
-    pub open: Vec<board::OpenFact>,
+    /// What waits on the person, worded.
+    pub pending: Vec<board::PendingFact>,
     pub review: Option<Review>,
     /// The latest delivery.
     pub result: Option<DeliveryView>,
@@ -459,7 +459,7 @@ pub struct RunView {
     pub live: bool,
     /// At work at this position (`RunStatus::is_active`: its lead starting, or running): its
     /// elapsed time ticks and the lists mark it live.
-    pub active: bool,
+    pub at_work: bool,
     /// What can be done to the whole run now, by `RunOp` (`run_ops::answers`); filled in by the
     /// service, which knows its memory of the run.
     pub actions: BTreeMap<&'static str, crate::run_ops::OpAnswer>,
@@ -471,11 +471,11 @@ pub struct RunView {
     /// Above the run card while it stopped short and can go on: what happened and what to do.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resume_note: Option<String>,
-    /// Under the run card: the token budget it was given, as a reference (`Words::token_note`).
+    /// Under the run card: the token usage reference it was given (`Words::token_note`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token_note: Option<String>,
-    /// A consolidation of the team memory that finished: how many notes it changed and removed,
-    /// and its note in a sentence (`text`); `null` before it finishes and for other runs.
+    /// A consolidation of the team memory that finished: how many memories it changed and
+    /// removed, and its summary in a sentence (`text`); `null` before it finishes and for other runs.
     pub consolidated: Option<Consolidated>,
     /// The run page's lines and lists around the board (`page`).
     pub page: page::Page,
@@ -625,7 +625,7 @@ fn verdict(v: &Value) -> Option<Verdict> {
 /// Whether a `member.status` says the session's turn is over and it waits for the next message:
 /// Janus writes `waiting_for_input` only then.
 pub(super) fn turn_over(d: &Value) -> bool {
-    d["phase"].as_str().and_then(MemberPhase::parse) == Some(MemberPhase::WaitingForInput)
+    d["status"].as_str().and_then(MemberStatus::parse) == Some(MemberStatus::WaitingForInput)
 }
 
 /// How a message went into a session (`messages::Delivery`).

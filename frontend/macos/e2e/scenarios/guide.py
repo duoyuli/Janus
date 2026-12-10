@@ -14,7 +14,7 @@ def guide(ctx, c):
         return
     with ctx.private("guide", settings={"janus.guideSeen": None}) as ctx:
         served = ctx.api("GET", "/api/setup?lang=zh")
-        c(not any(s["done"] for s in served["onboarding"]), f"新装的 Janus 一步都还没做：{[(s['id'], s['done']) for s in served['onboarding']]}")
+        c(not any(s["done"] for s in served["getStarted"]), f"新装的 Janus 一步都还没做：{[(s['id'], s['done']) for s in served['getStarted']]}")
         line = served["byAgent"]["prompt"]
         c(line.startswith("帮我配置 Janus。先运行 `") and line.endswith(" guide` 看说明，照说明做。") and served["byAgent"]["command"] in line,
           f"服务端写好交给 Agent 的那句话，带这个 Janus 的完整路径：{line}")

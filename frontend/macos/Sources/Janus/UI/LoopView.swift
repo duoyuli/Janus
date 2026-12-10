@@ -384,14 +384,14 @@ struct LoopView: View {
                 ProblemNote(problem: p.within(L.text("会话已结束，下次开工时再接上")), store: run.store)
             }
             HStack(alignment: .top, spacing: 14) {
-                ChatCard(run: run, st: st, title: loop["title"].str, info: info, target: .member("lead"))
+                SessionCard(run: run, st: st, title: loop["title"].str, info: info, target: .member("lead"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // One scroll for the whole column: a request with a long diff scrolls with the
                 // dispatched runs instead of pushing the page past the window.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         // Its questions are answered here, with the same cards as the inbox.
-                        InboxSection(run: run, st: st)
+                        PendingSection(run: run, st: st)
                         Text(L.text("派出的任务")).font(.headline)
                         if run.loopDispatched.isEmpty {
                             EmptyNote(L.text("还没有派出过任务"))
@@ -445,16 +445,16 @@ struct LoopView: View {
 }
 
 /// What waits on the person in a Loop's session, each with its card.
-struct InboxSection: View {
+struct PendingSection: View {
     let run: RunModel
     let st: RunState
 
     var body: some View {
-        let open = st.cards
+        let pending = st.cards
         // Nothing to do shows nothing; the toolbar's 工作台 count says the same.
-        if !open.isEmpty {
-            SectionTitle(title: L.text("待处理"), waiting: open.count)
-            ForEach(open, id: \.seq) { card in RequestCard(run: run, st: st, card: card) }
+        if !pending.isEmpty {
+            SectionTitle(title: L.text("待处理"), waiting: pending.count)
+            ForEach(pending, id: \.seq) { card in RequestCard(run: run, st: st, card: card) }
         }
     }
 }

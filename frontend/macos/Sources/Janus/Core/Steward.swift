@@ -4,7 +4,7 @@ import Foundation
 /// elsewhere (and a test can open it). Only the pages' own state; nothing the server knows.
 @Observable @MainActor
 final class StewardPanels {
-    /// The source cards on the context page opened to their settings, by source id.
+    /// The source cards on the backstage page opened to their settings, by source id.
     var sourcesOpen: Set<String> = []
     /// The session folders just added, shown a moment where they went.
     var freshFolders: Set<String> = []
@@ -15,34 +15,35 @@ final class StewardPanels {
 }
 
 /// The steward's pages, in the order of the toolbar's segments: the conversation (with what
-/// waits for approval and the follow-ups at its head), the briefs to look back at, its context
-/// (`StewardContext`), and how it works with the teams. Its name, model, WeChat
+/// waits for approval and the follow-ups at its head), the briefs to look back at, its backstage
+/// (`StewardBackstage`), and how it works with the teams. Its name, model, WeChat
 /// and privacy are Settings › 管家 (`StewardSettingsView`); the rest is set on the page it belongs to.
 enum StewardPage: String, CaseIterable, Identifiable {
-    case home, briefs, context, teams
+    case conversation, briefs, backstage, teams
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .home: L.text("对话")
+        // 「对话」 is a run's chat too, but in English the steward's is a Conversation.
+        case .conversation: L.text(key: "对话（管家）", "对话")
         case .briefs: L.text("简报")
-        case .context: L.text("上下文")
+        case .backstage: L.text("后台")
         case .teams: L.text("与团队协作")
         }
     }
 }
 
-/// The parts of the context page, in the order things flow: what it reads, the wiki it writes from
-/// that (shown as Wiki), and what it did.
-enum StewardContext: String, CaseIterable, Identifiable {
-    case sources, log, wiki
+/// The parts of the backstage page, in the order things flow: what it reads, the wiki it writes
+/// from that (shown as Wiki), and what it did.
+enum StewardBackstage: String, CaseIterable, Identifiable {
+    case sources, activity, wiki
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .sources: L.text("信息源")
         case .wiki: "Wiki"
-        case .log: L.text("操作记录")
+        case .activity: L.text("操作记录")
         }
     }
 
@@ -50,7 +51,7 @@ enum StewardContext: String, CaseIterable, Identifiable {
         switch self {
         case .sources: "tray.and.arrow.down"
         case .wiki: "book.closed"
-        case .log: "checklist"
+        case .activity: "checklist"
         }
     }
 }
@@ -123,7 +124,7 @@ extension AppStore {
     /// Look over what came in now, not at the next interval: the server starts it and the page
     /// follows it through the steward's events.
     func organizeStewardNow() async {
-        await stewardDo("POST", "/organize", failed: L.text("没开始整理"))
+        await stewardDo("POST", "/organize", failed: L.text("没开始归纳"))
     }
 
     /// Try the model; what came back is shown beside the button, not as a toast: the answer and
@@ -205,22 +206,22 @@ extension AppStore {
     }
 
     /// Start connecting WeChat: the server fetches a code to scan, and the stream brings each step.
-    func connectWeixin() async {
-        await stewardDo("POST", "/weixin/connect", failed: L.text("没开始连接"))
+    func connectWechat() async {
+        await stewardDo("POST", "/wechat/connect", failed: L.text("没开始连接"))
     }
 
     /// The number WeChat shows on the phone, when the server asks for it.
-    func weixinPin(_ code: String) async {
-        await stewardDo("POST", "/weixin/pin", ["code": JSON(code)], failed: L.text("没提交上"))
+    func wechatPin(_ code: String) async {
+        await stewardDo("POST", "/wechat/pin", ["code": JSON(code)], failed: L.text("没提交上"))
     }
 
-    func cancelWeixin() async {
-        await stewardDo("POST", "/weixin/cancel", failed: L.text("没取消"))
+    func cancelWechat() async {
+        await stewardDo("POST", "/wechat/cancel", failed: L.text("没取消"))
     }
 
     /// Disconnect WeChat, once the person confirmed (the button asks first).
-    func disconnectWeixin() async {
-        await stewardDo("DELETE", "/weixin", failed: L.text("没断开"))
+    func disconnectWechat() async {
+        await stewardDo("DELETE", "/wechat", failed: L.text("没断开"))
     }
 
     /// Read again which apps Notification Center has notifications of, most first, or why it
@@ -241,42 +242,42 @@ extension AppStore {
     }
 
     /// Send a goal the steward drafted, with the goal as the person edited it (none: as written).
-    func sendStewardDraft(_ id: String, goal: String? = nil) async {
+    func dispatchStewardDraft(_ id: String, goal: String? = nil) async {
         let body: JSON = goal.map { ["goal": JSON($0)] } ?? [:]
-        if await stewardDo("POST", "/drafts/\(API.q(id))/send", body, failed: L.text("没派出")) != nil {
+        if await stewardDo("POST", "/dispatches/\(API.q(id))/send", body, failed: L.text("没派出")) != nil {
             show(L.text("已派出"))
         }
     }
 
     func declineStewardDraft(_ id: String) async {
-        await stewardDo("POST", "/drafts/\(API.q(id))/decline", failed: L.text("没存上"))
+        await stewardDo("POST", "/dispatches/\(API.q(id))/decline", failed: L.text("没存上"))
     }
 
     /// Undo one thing the steward did; what could not come back (a tidied file the Trash keeps)
     /// says so in the toast.
     func undoSteward(_ id: String) async {
-        guard let r = await stewardDo("POST", "/log/\(API.q(id))/undo", failed: L.text("没撤销成")) else { return }
+        guard let r = await stewardDo("POST", "/activity/\(API.q(id))/undo", failed: L.text("没撤销成")) else { return }
         let left = r["left"].array.map(\.str)
         show(left.isEmpty ? L.text("已撤销") : L.text("已撤销，有几项没能放回：\(left.joined(separator: "；"))"))
     }
 
     /// Look at a folder now for a tidying plan, not at its next turn; it goes on its own.
     func tidyStewardNow(_ source: String) async {
-        await stewardDo("POST", "/sources/\(API.q(source))/tidy", failed: L.text("没开始看"))
+        await stewardDo("POST", "/sources/\(API.q(source))/tidy", failed: L.text("没开始收拾"))
     }
 
     /// Run a waiting plan but for the changes at `skip`; the toast says what was done and what
     /// was skipped and why.
     func runStewardPlan(_ id: String, skip: [Int]) async {
-        guard let r = await stewardDo("POST", "/plans/\(API.q(id))/run", ["skip": .array(skip.map { JSON($0) })], timeout: 120,
-                                      failed: L.text("没整理成")) else { return }
+        guard let r = await stewardDo("POST", "/tidy-plans/\(API.q(id))/run", ["skip": .array(skip.map { JSON($0) })], timeout: 120,
+                                      failed: L.text("没收拾成")) else { return }
         let skipped = r["skipped"].array.map(\.str)
         show(skipped.isEmpty ? r["line"].str : "\(r["line"].str)：\(skipped.joined(separator: "；"))")
     }
 
     /// Set a waiting plan aside, nothing done.
     func dismissStewardPlan(_ id: String) async {
-        await stewardDo("POST", "/plans/\(API.q(id))/dismiss", failed: L.text("没存上"))
+        await stewardDo("POST", "/tidy-plans/\(API.q(id))/dismiss", failed: L.text("没存上"))
     }
 
     /// Delete a brief; the page goes on with the latest. The button asks first.
@@ -322,12 +323,12 @@ extension AppStore {
         }
     }
 
-    /// Show page `name` of the wiki on the context page.
+    /// Show page `name` of the wiki on the backstage page.
     func openWikiPage(_ name: String) async {
         if stewardWikiName != name { stewardWikiPage = nil }
         stewardWikiName = name
-        stewardContext = .wiki
-        stewardPage = .context
+        stewardBackstage = .wiki
+        stewardPage = .backstage
         await loadWikiPage()
     }
 
@@ -402,22 +403,22 @@ extension AppStore {
         await stewardDo("POST", "/wiki/remote/answer", ["choice": JSON(choice)], timeout: 150, failed: L.text("没同步成"))
     }
 
-    /// Take a suggestion of the steward's on what the person wrote (`accept`), or let it go.
-    func answerSuggestion(_ id: String, accept: Bool) async {
-        await stewardDo("POST", "/suggestions/\(API.q(id))/\(accept ? "accept" : "dismiss")", failed: L.text("没存上"))
+    /// Take a suggestion of the steward's on what the person wrote (`adopt`), or let it go.
+    func answerSuggestion(_ id: String, adopt: Bool) async {
+        await stewardDo("POST", "/suggestions/\(API.q(id))/\(adopt ? "adopt" : "dismiss")", failed: L.text("没存上"))
     }
 
-    /// Show a part of the context page.
-    func showStewardContext(_ part: StewardContext) {
-        stewardContext = part
-        stewardPage = .context
+    /// Show a part of the backstage page.
+    func showStewardBackstage(_ part: StewardBackstage) {
+        stewardBackstage = part
+        stewardPage = .backstage
     }
 
     func forgetSteward() async {
-        guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和日志都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
+        guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
         await stewardDo("DELETE", "", failed: L.text("没删掉"))
-        stewardPage = .home
-        stewardContext = .wiki
+        stewardPage = .conversation
+        stewardBackstage = .wiki
         stewardBrief = nil
         stewardWikiName = nil
         stewardWikiPage = nil

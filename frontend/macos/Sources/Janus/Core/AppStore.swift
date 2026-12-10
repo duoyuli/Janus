@@ -6,7 +6,7 @@ import SwiftUI
 /// Where the main window is.
 enum Screen: Hashable {
     case inbox                 // what every run waits on the person for
-    case chats                 // talk with one digital employee: start a chat, the recent ones
+    case newChat               // start a chat with an Agent or a digital employee
     case steward             // the steward, apart from teams and chats
     case home(String)          // team id
     case run(String)           // run id
@@ -22,7 +22,7 @@ enum SettingsSection: String, Hashable {
     /// 权限 › 本机环境: what of the home folder agents may use.
     case hostEnv
     /// 管家 › 微信.
-    case weixin
+    case wechat
     /// 管家 › 隐私: who the person is and what is never read.
     case privacy
 
@@ -30,12 +30,12 @@ enum SettingsSection: String, Hashable {
         switch self {
         case .updates, .feedback: .about
         case .hostEnv: .permissions
-        case .weixin, .privacy: .steward
+        case .wechat, .privacy: .steward
         }
     }
 }
 
-/// Global state: setup objects (Agents, employees, teams), runs, adapters and the resource library.
+/// Global state: setup objects (Agents, employees, teams), runs, runtimes and the resource library.
 /// Everything is read from the orchestrator; nothing here is the source of truth.
 @Observable @MainActor
 final class AppStore {
@@ -62,10 +62,10 @@ final class AppStore {
     var loops: [JSON] = []
     /// Loop sessions that may ask the person something (`GET /api/runs?kind=loop&attention=1`).
     var loopAttention: [JSON] = []
-    /// Each team memory whose page has shown (`loadMemories`): its notes and its
+    /// Each team memory whose page has shown (`loadMemories`): its memories and its
     /// consolidation, read again when the global stream says it changed.
     var memories: [String: JSON] = [:]
-    /// What each consolidation whose page has shown changed, note by note (`loadConsolidationChanges`),
+    /// What each consolidation whose page has shown changed, memory by memory (`loadConsolidationChanges`),
     /// read again when the team memory changes.
     var consolidationChanges: [String: JSON] = [:]
     /// The steward's page as the server writes it (`GET /api/steward`), once it has
@@ -76,9 +76,9 @@ final class AppStore {
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
     var timeZonePick = TimeZonePick()
     /// The part of the steward's page shown.
-    var stewardPage: StewardPage = .home
+    var stewardPage: StewardPage = .conversation
     /// The part of the context page shown.
-    var stewardContext: StewardContext = .wiki
+    var stewardBackstage: StewardBackstage = .wiki
     /// The wiki page open on the context page (its name), and the page as the server last wrote it
     /// (`GET /api/steward/wiki/page`), read again with the steward's view.
     var stewardWikiName: String?
@@ -117,13 +117,13 @@ final class AppStore {
     /// The teams with something at work now (`working` of `GET /api/runs/teams`).
     var workingTeams: Set<String> = []
     var employeeStats: JSON = .null
-    var adapters: JSON = .null
+    var runtimes: JSON = .null
     /// The resource library (Settings › 资源库): `items` (skills and MCP servers) and `sources`.
     var library: JSON?
     /// Sources being fetched, so every screen shows the same progress.
     var updatingSources: Set<String> = []
-    /// The community's picks on the library's shelves, as the service lists them.
-    var picks: JSON = .null
+    /// 推荐 on the library's tabs, as the service lists it.
+    var recommended: JSON = .null
     var screen: Screen?
     /// The run the window shows, if it shows one.
     var shownRun: String? {
@@ -168,7 +168,7 @@ final class AppStore {
     var editingSharedContext: JSON?
     /// Loop made or edited in the sheet (empty id for a new one).
     var editingLoop: JSON?
-    /// Team memory note read or changed in the sheet.
+    /// A team memory's entry read or changed in the sheet.
     var editingMemory: JSON?
     /// What the person is writing in Settings › 关于 › 反馈, kept while they look at other panes.
     var feedbackText = ""
@@ -188,7 +188,7 @@ final class AppStore {
     var hostEnv: JSON?
     /// The phone access switch and the paired devices, while the settings page shows them
     /// (`AppStore+Devices.swift`).
-    var lanAccess: JSON?
+    var phoneAccess: JSON?
     var devices: [JSON] = []
     /// The last command tried as the person and as an agent (`tryOnHost`).
     var hostTry: JSON?
@@ -199,7 +199,7 @@ final class AppStore {
     /// Counts the clicks that open a proposal's sheet: only the latest one opens it.
     @ObservationIgnored var proposalAsks = 0
     /// Automatic updates already shown: leaving the settings page and coming back does not show
-    /// "已自动更新" again (docs/architecture/20261031-adapters.md#update_check).
+    /// "已自动更新" again (docs/architecture/20261031-runtimes.md#update_check).
     var autoUpdateSeen: Set<String> = []
     /// Employee edited in the sheet (empty id for a new one). The sheet belongs to the settings panel,
     /// so it opens only through `editEmployee`, which opens the panel too.
@@ -209,7 +209,7 @@ final class AppStore {
     let inbox = InboxModel()
 
     /// The background tasks in flight, by name, so a second start replaces the first: the global
-    /// stream and the adapters' one wake (`wake`).
+    /// stream and the runtimes' one wake (`wake`).
     @ObservationIgnored var polls: [String: Task<Void, Never>] = [:]
     /// Whether the lists changed since the last batch of news from the global stream, gathered
     /// for one read a moment later.
@@ -262,7 +262,7 @@ final class AppStore {
     /// work. It goes behind Settings if the person opened them meanwhile, leaving them open.
     func land() {
         guard screen == nil else { return }
-        if !inbox.open.isEmpty || attention.contains(where: { $0["active"].truthy }) { present(.inbox) }
+        if !inbox.pending.isEmpty || attention.contains(where: { $0["atWork"].truthy }) { present(.inbox) }
         else if let team = currentTeam { present(.home(team.id)) }
         else { present(.newTeam) }
     }
@@ -306,16 +306,16 @@ final class AppStore {
     }
 
     /// Goals and chats still at work: quitting the server Janus started would interrupt them.
-    var working: [JSON] { (attention + chatAttention + loopAttention).filter { $0["active"].truthy } }
-    /// The goals at work (the server's `active`), which the inbox and the menu bar count as
+    var working: [JSON] { (attention + chatAttention + loopAttention).filter { $0["atWork"].truthy } }
+    /// The goals at work (the server's `atWork`), which the inbox and the menu bar count as
     /// "N 个任务在干活"; chats and Loops are not counted there.
-    var goalsAtWork: [JSON] { attention.filter { $0["active"].truthy } }
+    var goalsAtWork: [JSON] { attention.filter { $0["atWork"].truthy } }
 
     /// The lead and members a new team starts with, and each group's (`newTeam` of `GET /api/setup`).
     var newTeam: JSON = .null
-    /// The steps a first goal still needs (`onboarding`) and the digital employees by group
+    /// The steps of Get Started (`getStarted`) and the digital employees by group
     /// (`employeeGroups`), as `GET /api/setup` says.
-    var setupSteps: [JSON] = []
+    var servedGetStarted: [JSON] = []
     var servedEmployeeGroups: [JSON] = []
     /// The server's limits on a team (`GET /api/setup` `limits`): how many of one digital
     /// employee its team runs at once, and how long its shared context may be.
@@ -335,14 +335,14 @@ final class AppStore {
             employees = s["employees"].array.map(Employee.init)
             teams = s["teams"].array.map(Team.init)
             newTeam = s["newTeam"]
-            setupSteps = s["onboarding"].array
+            servedGetStarted = s["getStarted"].array
             servedEmployeeGroups = s["employeeGroups"].array
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
         } catch { fail(error, context: L.text("读取设置失败")) }
         await AvatarImages.shared.sync(employees, api: api)
         // How each employee's subtasks went in recent runs; the list works without it.
-        employeeStats = (try? await api.get("/api/stats/employees")) ?? .null
+        employeeStats = (try? await api.get("/api/employees/stats")) ?? .null
     }
 
     // MARK: Navigation state
@@ -358,7 +358,7 @@ final class AppStore {
     /// phone access), what chats and teams run on (the Agents, the digital employees, the resource
     /// library, usage), the steward, and 关于 at the foot.
     enum SettingsTab: String, CaseIterable {
-        case general, permissions, devices, agents, employees, library, usage, steward, about
+        case general, permissions, phoneAccess, agents, employees, library, usage, steward, about
     }
 
     /// The settings page's pane. The last one opened comes back.
@@ -404,7 +404,7 @@ final class AppStore {
             Notifier.shared.withdraw(run: id)
             // The sidebar follows: a run opened from the inbox, a notification or another
             // team's page shows its own team's runs around it.
-            if let teamId = runs.first(where: { $0["id"].str == id })?["config"]["team"]["id"].string, !teamId.isEmpty, teamId != currentTeamId {
+            if let teamId = runs.first(where: { $0["id"].str == id })?["snapshot"]["team"]["id"].string, !teamId.isEmpty, teamId != currentTeamId {
                 rememberTeam(teamId)
             }
             if run?.id != id {
@@ -436,13 +436,14 @@ final class AppStore {
     /// The newest goals of team `team`, by the team the server says each is one of.
     func runs(of team: Team) -> [JSON] { runs.filter { $0["team"].str == team.id } }
 
-    /// What a first run needs, in order, and what of it is done (`take` goes where each is done).
-    var onboarding: [SetupProgress] { setupSteps.compactMap(SetupProgress.init) }
+    /// Get Started: what a first run needs, in order, and what of it is done (`take` goes where
+    /// each is done).
+    var getStarted: [GetStartedProgress] { servedGetStarted.compactMap(GetStartedProgress.init) }
 
-    /// What the service makes of folder `path` for a team (`GET /api/inspect`); nil when it
+    /// What the service makes of folder `path` for a team (`GET /api/teams/inspect`); nil when it
     /// cannot say.
     func inspectFolder(_ path: String) async -> JSON? {
-        try? await api.get("/api/inspect?path=\(API.q(path))")
+        try? await api.get("/api/teams/inspect?path=\(API.q(path))")
     }
 
     // MARK: Setup objects
@@ -450,7 +451,7 @@ final class AppStore {
     static let employeeColors = ["#c96442", "#7b6cc2", "#3f7d5b", "#b5852b", "#2f7f8c", "#b04d6d", "#5f6b7a", "#8a6a4f"]
 
     func newEmployee(agent: String = "") {
-        editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "desc": "", "group": "", "agent": JSON(agent.isEmpty ? okAgents.first?["id"].str ?? "" : agent), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.employeeColors[employees.count % Self.employeeColors.count]), "init": "", "prompt": "", "resources": []])
+        editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "duty": "", "group": "", "agent": JSON(agent.isEmpty ? okAgents.first?["id"].str ?? "" : agent), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.employeeColors[employees.count % Self.employeeColors.count]), "initials": "", "prompt": "", "resources": []])
     }
 
     /// Opens an employee in the editor, over the settings pane it belongs to.
@@ -539,7 +540,7 @@ final class AppStore {
     /// A chat goes with its directory; one still talking is stopped, there is nothing to stop first.
     private func deleteChat(_ row: JSON) async {
         let id = row["id"].str
-        guard confirmDeleteChat(row["title"].str, employee: row["config"]["members"][0]["name"].str, project: row["project"].string) else { return }
+        guard confirmDeleteChat(row["title"].str, employee: row["snapshot"]["members"][0]["name"].str, project: row["project"].string) else { return }
         await removeRun(id, done: L.text("已删除对话"))
     }
 

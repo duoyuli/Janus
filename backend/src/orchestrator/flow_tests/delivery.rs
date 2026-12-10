@@ -140,7 +140,7 @@ async fn a_run_delivered_before_a_restart_is_accepted() {
     let before = loads();
     assert!(matches!(h.app.request_action(&run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
     assert_eq!(status(&h.app, &run), "accepted");
-    assert!(has(&events(&h.app, &run), "risk.accepted"));
+    assert!(has(&events(&h.app, &run), "run.accepted"));
     assert!(h.app.run(&run).is_none() && loads() == before, "accepting opened no session");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -164,7 +164,7 @@ fn history_leaves_out_the_message_still_waiting() {
     let events = vec![
         e(1, "user.message", "先做这个", json!({ "id": "a" })),
         e(2, "message.routed", "", json!({ "id": "a", "delivery": "prompt" })),
-        e(3, "agent.message", "做好了", json!({})),
+        e(3, "member.message", "做好了", json!({})),
         e(4, "user.message", "还在吗？", json!({ "id": "b" })),
         e(5, "message.routed", "", json!({ "id": "b", "delivery": "next" })),
     ];
@@ -189,7 +189,7 @@ async fn work_after_delivery_outside_git_is_delivered_again() {
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
     assert_eq!(second["leadEdits"], json!(["extra.md"]), "{second}");
     assert_eq!(second["changed"], json!(["extra.md"]), "{second}");
-    assert_eq!(second["merge"]["state"], "inPlace", "{second}");
+    assert_eq!(second["merge"]["state"], "in_place", "{second}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -217,7 +217,7 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
         })
     })
     .await;
-    let cwd = h.app.run(&run).unwrap().cwd.clone();
+    let cwd = h.app.run(&run).unwrap().workdir.clone();
     std::fs::write(cwd.join("half.md"), "half\n").unwrap();
     act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &run, "the person holds the lead", |e| {

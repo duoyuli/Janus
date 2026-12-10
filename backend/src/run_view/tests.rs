@@ -104,9 +104,9 @@ impl Log {
 pub(super) fn goal_run() -> Log {
     let mut log = Log::default();
     log.add(
-        ev("run.created")
-            .actor("user")
-            .data(json!({ "mode": "goal", "goal": "给 divide 增加除零保护\n细节……", "cwd": "/tmp/x", "git": true })),
+        ev("run.created").actor("user").data(
+            json!({ "mode": "goal", "goal": "给 divide 增加除零保护\n细节……", "workdir": "/tmp/x", "git": true }),
+        ),
     );
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "调研", "member": "researcher", "deps": [], "accept": ["列出调用方"] },
@@ -118,7 +118,7 @@ pub(super) fn goal_run() -> Log {
             .to("researcher")
             .subtask("T1")
             .attempt(1)
-            .data(json!({ "session": "s1", "path": "/tmp/x" })),
+            .data(json!({ "session": "s1", "workdir": "/tmp/x" })),
     );
     log
 }
@@ -131,7 +131,7 @@ fn msg<'a>(s: &'a RunState, id: &str) -> &'a MsgView {
     s.msgs.iter().find(|m| m.id == id).unwrap()
 }
 
-fn phase(s: &RunState, member: &str) -> MemberPhase {
+fn phase(s: &RunState, member: &str) -> MemberStatus {
     s.members[member].phase
 }
 
@@ -144,7 +144,7 @@ fn a_goal_run_tracks_its_subtasks_and_agents() {
     assert_eq!(status(&s1, "T1"), SubtaskShown::Running);
     assert!(s1.subtask("T1").unwrap().session.is_some());
     assert_eq!(status(&s1, "T2"), SubtaskShown::Pending);
-    assert_eq!(phase(&s1, "researcher"), MemberPhase::Thinking);
+    assert_eq!(phase(&s1, "researcher"), MemberStatus::Thinking);
 
     let checks = json!([{ "criterion": "列出调用方", "passed": true, "evidence": "calc.py:3" }]);
     log.add(
@@ -166,7 +166,7 @@ fn a_goal_run_tracks_its_subtasks_and_agents() {
     assert_eq!(t1.checks[0]["passed"], true);
     assert!(t1.session.is_none());
     assert_eq!(t1.attempts.last().unwrap().status, AttemptShown::Succeeded);
-    assert_eq!(phase(&s2, "researcher"), MemberPhase::Idle);
+    assert_eq!(phase(&s2, "researcher"), MemberStatus::Idle);
 }
 
 #[test]
@@ -180,10 +180,10 @@ fn requests_enter_and_leave_the_inbox() {
     })));
     let s = log.state();
     assert_eq!(s.inbox.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["a-1", "q-lead-1"]);
-    assert_eq!(status(&s, "T1"), SubtaskShown::WaitingApproval);
+    assert_eq!(status(&s, "T1"), SubtaskShown::WaitingForApproval);
     assert!(s.inbox[1].subtask.is_none());
     assert_eq!(s.inbox[1].d["options"], json!(["A", "B"]));
-    assert_eq!(phase(&s, "researcher"), MemberPhase::WaitingApproval);
+    assert_eq!(phase(&s, "researcher"), MemberStatus::WaitingForApproval);
 
     log.add(ev("approval.granted").actor("user").to("researcher").subtask("T1").data(json!({ "key": "a-1" })));
     log.add(ev("question.answered").actor("user").to("lead").data(json!({ "key": "q-lead-1", "answer": "A" })));
@@ -202,7 +202,7 @@ fn failures_stay_with_the_lead() {
     assert_eq!(status(&v.state, "T1"), SubtaskShown::Failed);
     // The lead deals with failures: the person is not asked.
     assert!(v.state.inbox.is_empty());
-    let failed = v.board.open.iter().find(|o| o.key == "failed:T1").unwrap();
+    let failed = v.board.pending.iter().find(|o| o.key == "failed:T1").unwrap();
     assert!(!failed.you);
     assert_eq!(failed.title, "T1 失败，等负责人决定");
     assert_eq!(failed.text, "用完重试次数");
@@ -236,7 +236,7 @@ fn a_delivery_is_accepted() {
     let s = log.state();
     assert_eq!(s.run.status, Some(RunStatus::Delivered));
     assert_eq!(s.result().unwrap().d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md"]));
-    log.add(ev("risk.accepted").actor("user"));
+    log.add(ev("run.accepted").actor("user"));
     let s = log.state();
     assert_eq!(s.run.status, Some(RunStatus::Accepted));
     assert!(s.result().unwrap().accepted.is_some());
@@ -260,11 +260,11 @@ fn a_reopened_subtask_drops_its_amendments() {
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "x" })));
     log.add(ev("result.amended").actor("lead").subtask("T1").data(json!({ "text": "以修订为准" })));
     assert_eq!(log.state().subtask("T1").unwrap().amendments, ["以修订为准"]);
-    log.add(ev("subtask.reopened").actor("lead").subtask("T1").data(json!({ "instructions": "再查一遍" })));
+    log.add(ev("subtask.reopened").actor("lead").subtask("T1").data(json!({ "description": "再查一遍" })));
     let s = log.state();
     let t1 = s.subtask("T1").unwrap();
     assert!(t1.amendments.is_empty());
-    assert_eq!(t1.desc, "再查一遍");
+    assert_eq!(t1.description, "再查一遍");
     assert_eq!(t1.status, SubtaskShown::Pending);
 }
 
@@ -372,17 +372,17 @@ fn a_rework_clears_the_old_verdict() {
 fn a_worktree_run_says_where_its_result_is() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({
-        "goal": "g", "cwd": "/h/work/runs/r1", "git": true,
+        "goal": "g", "workdir": "/h/work/goals/r1", "git": true,
         "worktree": { "repo": "/code/app", "included": [".env"], "branch": "main" },
     })));
     let s = log.state();
     assert!(s.run.repo == "/code/app" && s.run.branch == "main" && !s.run.merged);
-    log.add(ev("risk.accepted").actor("user").data(json!({ "branch": "main", "commit": "abc", "repo": "/code/app" })));
+    log.add(ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": "abc", "repo": "/code/app" })));
     assert!(log.state().run.merged);
     // A delivery merged before the person accepted: the result is on the branch.
     let mut delivered = Log::default();
     delivered.add(ev("run.created").actor("user").data(json!({
-        "goal": "g", "cwd": "/h/work/runs/r3", "git": true, "worktree": { "repo": "/code/app", "branch": "main" },
+        "goal": "g", "workdir": "/h/work/goals/r3", "git": true, "worktree": { "repo": "/code/app", "branch": "main" },
     })));
     delivered
         .add(ev("run.merged").data(json!({ "branch": "main", "commit": "def", "result": "def", "repo": "/code/app" })));
@@ -391,10 +391,9 @@ fn a_worktree_run_says_where_its_result_is() {
     // Started on a detached HEAD; an acceptance with nothing new merges nothing.
     let mut detached = Log::default();
     detached.add(ev("run.created").actor("user").data(json!({
-        "goal": "g", "cwd": "/h/work/runs/r2", "git": true, "worktree": { "repo": "/code/app", "branch": null },
+        "goal": "g", "workdir": "/h/work/goals/r2", "git": true, "worktree": { "repo": "/code/app", "branch": null },
     })));
-    detached
-        .add(ev("risk.accepted").actor("user").data(json!({ "branch": null, "commit": null, "repo": "/code/app" })));
+    detached.add(ev("run.accepted").actor("user").data(json!({ "branch": null, "commit": null, "repo": "/code/app" })));
     let s = detached.state();
     assert!(s.run.branch.is_empty() && !s.run.merged);
 }
@@ -407,14 +406,14 @@ fn a_sessions_turn_follows_its_events() {
         turn.after(&e, &d)
     };
     let mut turn = SessionTurn::OPENED;
-    turn = after(turn, "member.status", json!({ "phase": "waiting_for_input" }));
+    turn = after(turn, "member.status", json!({ "status": "waiting_for_input" }));
     assert_eq!(turn, SessionTurn { person: false, idle: true });
-    turn = after(turn, "control.taken", json!({}));
+    turn = after(turn, "session.taken_over", json!({}));
     assert!(turn.person && turn.idle, "taking over keeps the turn's state");
     turn = after(turn, "user.message", json!({ "delivery": "prompt" }));
     assert_eq!(turn, SessionTurn { person: true, idle: false });
     assert_eq!(after(turn, "session.interrupted", json!({ "finish": true })), turn, "finishing is not taking over");
-    assert_eq!(after(turn, "control.released", json!({})), SessionTurn::OPENED);
+    assert_eq!(after(turn, "session.handed_back", json!({})), SessionTurn::OPENED);
 }
 
 /// A queued run is only its goal until it starts.
@@ -430,8 +429,8 @@ fn a_queued_run_shows_its_goal_until_it_starts() {
     assert_eq!(q.run.status, Some(RunStatus::Queued));
     assert_eq!(q.run.goal, "修复导出乱码");
     log.add(ev("run.starting").text("有了名额，开始准备"));
-    assert_eq!(log.state().run.status, Some(RunStatus::Planning));
-    log.add(ev("run.created").actor("user").data(json!({ "goal": "修复导出乱码", "cwd": "/tmp/x", "git": true })));
+    assert_eq!(log.state().run.status, Some(RunStatus::Starting));
+    log.add(ev("run.created").actor("user").data(json!({ "goal": "修复导出乱码", "workdir": "/tmp/x", "git": true })));
     assert_eq!(log.state().run.status, Some(RunStatus::Running));
     let mut again = Log::default();
     again.add(ev("run.queued").actor("user").data(json!({ "goal": "g", "images": [] })));
@@ -445,16 +444,18 @@ fn a_queued_run_shows_its_goal_until_it_starts() {
 #[test]
 fn a_subtask_named_lead_keeps_its_own_inbox_entry() {
     let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "g", "cwd": "/tmp/x", "git": true })));
+    log.add(
+        ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "g", "workdir": "/tmp/x", "git": true })),
+    );
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "lead", "title": "叫 lead 的子任务", "member": "m1", "deps": [], "accept": [] },
     ]})));
     log.add(ev("attempt.started").to("m1").subtask("lead").attempt(1).data(json!({ "session": "s1" })));
-    log.add(ev("member.status").actor("m1").subtask("lead").data(json!({ "phase": "waiting_for_input" })));
-    log.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
+    log.add(ev("member.status").actor("m1").subtask("lead").data(json!({ "status": "waiting_for_input" })));
+    log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
     let refs = |s: &RunState| s.inbox.iter().map(|r| (r.subtask.clone(), r.member.clone())).collect::<Vec<_>>();
     assert_eq!(refs(&log.state()), [(Some("lead".to_string()), None), (None, Some("lead".to_string()))]);
-    log.add(ev("control.released").actor("user").to("lead"));
+    log.add(ev("session.handed_back").actor("user").to("lead"));
     assert_eq!(refs(&log.state()), [(Some("lead".to_string()), None)]);
 }
 
@@ -463,7 +464,7 @@ fn a_subtask_named_lead_keeps_its_own_inbox_entry() {
 pub(super) fn chat_opened() -> Log {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({
-        "kind": "chat", "cwd": "/Users/me/.janus/chats/r1", "git": false, "employee": { "id": "m1", "name": "研究员" },
+        "kind": "chat", "workdir": "/Users/me/.janus/chats/r1", "git": false, "employee": { "id": "m1", "name": "研究员" },
     })));
     log.add(
         ev("user.message")
@@ -476,14 +477,14 @@ pub(super) fn chat_opened() -> Log {
         ev("member.status")
             .actor("lead")
             .text("开始对话")
-            .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
+            .data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })),
     );
-    log.add(ev("agent.message").actor("lead").text("回复：你好").data(json!({ "text": "回复：你好" })));
+    log.add(ev("member.message").actor("lead").text("回复：你好").data(json!({ "text": "回复：你好" })));
     log.add(
         ev("member.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input" })),
+            .data(json!({ "status": "waiting_for_input" })),
     );
     log
 }
@@ -494,7 +495,7 @@ fn a_chat_waiting_for_the_next_message_asks_nothing() {
     assert_eq!(v.state.run.kind, RunKind::Chat);
     assert_eq!(v.state.run.status, Some(RunStatus::Running));
     assert!(v.state.inbox.is_empty());
-    assert!(v.board.open.is_empty());
+    assert!(v.board.pending.is_empty());
 }
 
 /// A chat's session closing reads as interrupted; it opening again means it is going; a failure
@@ -508,7 +509,7 @@ fn a_chat_reopens_and_keeps_its_failure() {
         ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
-            .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
+            .data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })),
     );
     assert_eq!(log.state().run.status, Some(RunStatus::Running));
     log.add(ev("run.failed").text("对话的会话结束了").data(json!({ "error": "Agent 进程已退出" })));
@@ -516,7 +517,7 @@ fn a_chat_reopens_and_keeps_its_failure() {
     assert_eq!(s.run.status, Some(RunStatus::Failed));
     assert_eq!(s.run.error, "Agent 进程已退出");
     let mut new = Log::default();
-    new.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "cwd": "/c", "git": false })));
+    new.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "workdir": "/c", "git": false })));
     assert_eq!(new.state().run.status, Some(RunStatus::Running), "run.created starts it, like any run");
 }
 
@@ -525,7 +526,7 @@ fn a_chat_reopens_and_keeps_its_failure() {
 #[test]
 fn new_work_after_a_delivery_runs_again() {
     let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "cwd": "/tmp/x" })));
+    log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "workdir": "/tmp/x" })));
     log.add(ev("run.delivered").data(json!({ "summary": "第一次" })));
     assert_eq!(log.state().run.status, Some(RunStatus::Delivered));
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
@@ -543,7 +544,7 @@ fn new_work_after_a_delivery_runs_again() {
 #[test]
 fn rework_and_resume_show_what_the_server_does() {
     let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "cwd": "/tmp/x" })));
+    log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "workdir": "/tmp/x" })));
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "t", "member": "m1", "deps": [], "accept": ["A"] },
     ]})));
@@ -557,7 +558,7 @@ fn rework_and_resume_show_what_the_server_does() {
             .data(json!({ "reason": "lead.retry", "session": "new", "accept": ["B", "C"] })),
     );
     log.add(ev("run.interrupted"));
-    log.add(ev("run.recovered").actor("user").data(json!({ "phase": "running", "subtasks": [] })));
+    log.add(ev("run.recovered").actor("user").data(json!({ "status": "running", "subtasks": [] })));
     let after = log.state();
     assert_eq!(after.subtask("T1").unwrap().accept, ["B", "C"]);
     assert!(!after.run.paused);
@@ -572,14 +573,14 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
     log.add(
         ev("run.created")
             .actor("user")
-            .data(json!({ "kind": "loop", "cwd": "/repo", "git": false, "loop": { "id": "l1", "name": "巡检" } })),
+            .data(json!({ "kind": "loop", "workdir": "/repo", "git": false, "loop": { "id": "l1", "name": "巡检" } })),
     );
     log.add(ev("loop.woke").data(json!({ "reason": "manual", "n": 1 })));
     log.add(
         ev("member.status")
             .actor("lead")
             .text("开始对话")
-            .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
+            .data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })),
     );
     log.add(ev("question.escalated").actor("lead").to("user").text("负责人请你决定：先修哪个？").data(json!({
         "key": "q1", "question": "先修哪个？", "options": ["导出"], "from": "lead",
@@ -588,7 +589,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
         ev("member.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input" })),
+            .data(json!({ "status": "waiting_for_input" })),
     );
     let s = log.state();
     assert!(s.run.kind == RunKind::Loop && s.run.kind.single_session());
@@ -605,7 +606,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
         ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
-            .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
+            .data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })),
     );
     assert_eq!(log.state().run.status, Some(RunStatus::Running));
 }
@@ -751,12 +752,12 @@ fn a_consolidation_says_what_it_changed() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "goal": "整理团队记忆" })));
     assert!(log.view().consolidated.is_none());
-    log.add(ev("memory.consolidated").data(json!({ "saved": 2, "forgotten": 1, "summary": "合并了重复的笔记。" })));
+    log.add(ev("memory.consolidated").data(json!({ "saved": 2, "forgotten": 1, "summary": "合并了重复的记忆。" })));
     let done = log.view().consolidated.unwrap();
     assert_eq!((done.saved, done.forgotten), (2, 1));
-    assert_eq!(done.text, "整理完了：改了 2 条，删了 1 条。合并了重复的笔记。");
+    assert_eq!(done.text, "整理完了：改了 2 条，删了 1 条。合并了重复的记忆。");
     let en = log.view_in(Lang::En, true, &json!({})).consolidated.unwrap();
-    assert_eq!(en.text, "Consolidated: 2 changed, 1 removed. 合并了重复的笔记。");
+    assert_eq!(en.text, "Consolidated: 2 changed, 1 removed. 合并了重复的记忆。");
 }
 
 /// The lead's newest reply in its own conversation is the view's `leadReply`; a collaborator's
@@ -765,9 +766,11 @@ fn a_consolidation_says_what_it_changed() {
 fn the_view_has_the_leads_last_reply_and_each_members_name() {
     let mut log = goal_run();
     assert!(log.view().state.lead_reply.is_none());
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "T1 在调研。" })));
-    log.add(ev("agent.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "先派两件。" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "T1 在调研。" })));
+    log.add(
+        ev("member.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })),
+    );
     let snapshot =
         json!({ "members": [{ "id": "lead", "name": "林黛", "lead": true }, { "id": "researcher", "name": "王研" }] });
     let v = log.view_in(Lang::Zh, true, &snapshot);
@@ -784,12 +787,12 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
 fn each_member_has_its_initials_and_how_it_runs() {
     let log = goal_run();
     let snapshot = json!({ "members": [
-        { "id": "lead", "name": "dev ops", "lead": true, "agent_name": "Codex", "model": "gpt-5", "init": "" },
-        { "id": "researcher", "name": "何嘉言", "init": "财", "agent_name": "Claude", "effort": "high",
+        { "id": "lead", "name": "dev ops", "lead": true, "agentName": "Codex", "model": "gpt-5", "initials": "" },
+        { "id": "researcher", "name": "何嘉言", "initials": "财", "agentName": "Claude", "effort": "high",
           "permission": "Bypass permissions" },
     ] });
     let zh = log.view_in(Lang::Zh, true, &snapshot);
-    let rows: Vec<(&str, &str)> = zh.members.iter().map(|m| (m.display_init.as_str(), m.setup.as_str())).collect();
+    let rows: Vec<(&str, &str)> = zh.members.iter().map(|m| (m.display_initials.as_str(), m.setup.as_str())).collect();
     assert_eq!(
         rows,
         [("DE", "Codex · gpt-5 · Agent 没有权限模式"), ("财", "Claude · 默认模型 · high · Bypass permissions")]
@@ -803,9 +806,11 @@ fn each_member_has_its_initials_and_how_it_runs() {
 #[test]
 fn the_view_brings_the_events_its_conversation_is_drawn_from() {
     let mut log = goal_run();
-    log.add(ev("agent.thought").actor("lead").data(json!({ "text": "先想想" })));
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
-    log.add(ev("agent.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    log.add(ev("member.thought").actor("lead").data(json!({ "text": "先想想" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "先派两件。" })));
+    log.add(
+        ev("member.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "找到三处调用。" })),
+    );
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let layout = |events| Layout { detail: false, session: Some("member:lead".into()), events, open: vec![] };
     let v = fold(&log.events).view(true, false, &words, layout(true));
@@ -824,7 +829,7 @@ fn the_view_brings_the_events_its_conversation_is_drawn_from() {
 #[test]
 fn a_proposal_is_a_card_in_the_conversation() {
     let mut log = goal_run();
-    let employee = json!({ "name": "律师", "desc": "看合同", "group": "律所", "lead": false, "prompt": "你是律师。" });
+    let employee = json!({ "name": "律师", "duty": "看合同", "group": "律所", "lead": false, "prompt": "你是律师。" });
     let card = |log: &Log, seq: i64| {
         let v = log.view();
         let rows = &v.sessions["member:lead"].rows;
@@ -891,7 +896,7 @@ fn an_artifact_is_a_card_where_it_was_published() {
 fn opening_rows_brings_only_what_they_draw() {
     let mut log = goal_run();
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "goal", "prompt": "做" })));
-    log.add(ev("agent.thought").actor("lead").data(json!({ "text": "想想" })));
+    log.add(ev("member.thought").actor("lead").data(json!({ "text": "想想" })));
     for c in ["c1", "c2"] {
         log.add(
             ev("tool.call")
@@ -899,9 +904,9 @@ fn opening_rows_brings_only_what_they_draw() {
                 .data(json!({ "callId": c, "tool": "execute", "input": "ls", "status": "completed" })),
         );
     }
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "好了。" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "好了。" })));
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "goal", "prompt": "再做" })));
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "又好了。" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "又好了。" })));
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let f = fold(&log.events);
     let view = |open: Vec<i64>| {

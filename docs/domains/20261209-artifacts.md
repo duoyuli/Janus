@@ -10,7 +10,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 - [对话里的卡片](#artifact_card)：修改卡片上写什么、怎样标出新版本时阅读。
 - [打开页面](#viewer)：修改页面的地址、何时在浏览器里打开时阅读。
 - [外壳和页面](#page_frame)：修改外壳的样子、评论怎样选位置、表单和 `window.janus` 时阅读。
-- [意见](#feedback)：修改评论和表单怎样回到 Agent 时阅读。
+- [发回评论](#comments)：修改评论和表单怎样回到 Agent 时阅读。
 
 <a id="who_publishes"></a>
 ## 谁能发布
@@ -19,7 +19,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 
 | 调用者 | 发布在哪个会话 |
 | --- | --- |
-| 对话（`Caller::Chat`、`Caller::Hiring`） | 对话的主会话 |
+| 对话（`Caller::Chat`、`Caller::Proposer`） | 对话的主会话 |
 | 目标 Run 的负责人、值班 | 负责人的会话 |
 | 协作者 | 它的子任务的会话（事件带子任务） |
 
@@ -100,10 +100,10 @@ Web 客户端不显示 Artifacts。
 
 待发送的内容存在浏览器里（外壳的 `localStorage`，按版本存），刷新、关掉标签页都还在，发出后清空。
 
-<a id="feedback"></a>
-## 意见
+<a id="comments"></a>
+## 发回评论
 
-点「发给 Agent」时，外壳把评论（空的不发）、表单和整体意见一次 `POST` 到外壳自己的地址（`App::artifact_notes`）。服务端找到这一版的 `artifact.published`，用 Run 的语言写成一条消息：
+点「发给 Agent」时，外壳把评论（空的不发）、表单和整体意见一次 `POST` 到外壳自己的地址（`App::artifact_comments`）。服务端找到这一版的 `artifact.published`，用 Run 的语言写成一条消息：
 
 ````text
 用户在你发布的 Artifact「季度报告」（a0123456789abcdef v1）的页面上发来 2 条评论和 1 份表单：

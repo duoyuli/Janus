@@ -33,7 +33,7 @@ mod rework;
 mod seats;
 mod skill_router;
 mod steward;
-mod teamwork;
+mod subtasks;
 mod usage;
 mod worktrees;
 
@@ -175,7 +175,7 @@ async fn watchdog_reports_stalled_subtasks() {
         json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "subtask": "T3", "allow": true }),
     );
 
-    // The person interrupts T1 and holds its session (no `control.taken`): the silence is theirs.
+    // The person interrupts T1 and holds its session (no `session.taken_over`): the silence is theirs.
     act(&h, &run, json!({ "type": "interrupt", "subtask": "T1" }));
     wait_until(&h.app, &run, "T1 held", |e| subtask_event(e, "session.interrupted", "T1")).await;
     tokio::time::sleep(Duration::from_millis(2500)).await;
@@ -210,7 +210,7 @@ async fn lead_resolves_failed_subtasks() {
         &run,
         "lead",
         "orchestrate",
-        json!({ "subtasks": [{ "id": "T1", "title": "T1", "instructions": "T1", "member": "m1" }] }),
+        json!({ "subtasks": [{ "id": "T1", "title": "T1", "description": "T1", "member": "m1" }] }),
     )
     .await;
     assert!(err && text.contains("缺少 accept"), "{text}");
@@ -273,7 +273,7 @@ async fn lead_resolves_failed_subtasks() {
         &run,
         "lead",
         "retry",
-        json!({ "subtask": "T3", "session": "new", "instructions": "换个做法再做一次", "accept": ["换了做法"] }),
+        json!({ "subtask": "T3", "session": "new", "description": "换个做法再做一次", "accept": ["换了做法"] }),
     )
     .await;
     assert!(!err && text.contains("因它被取消的 T4 也恢复了"), "{text}");
@@ -288,7 +288,7 @@ async fn lead_resolves_failed_subtasks() {
         .into_iter()
         .find(|e| e.kind.as_str() == "subtask.reopened" && e.subtask.as_deref() == Some("T3"))
         .unwrap();
-    assert_eq!(reopened.data.as_ref().unwrap()["instructions"], "换个做法再做一次");
+    assert_eq!(reopened.data.as_ref().unwrap()["description"], "换个做法再做一次");
     assert_eq!(reopened.data.as_ref().unwrap()["accept"], json!(["换了做法"]));
 
     // A decision only the person can make: the answer reaches the lead through wait.
@@ -371,12 +371,12 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     std::fs::write(h.repo.join("pay.js"), "a\n").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
-    act(&h, &run, json!({ "type": "takeover", "subtask": "T1", "member": "" }));
+    act(&h, &run, json!({ "type": "takeOver", "subtask": "T1", "member": "" }));
     wait_until(&h.app, &run, "T1 waits for the person", |e| {
         e.iter().any(|e| {
             e.kind.as_str() == "member.status"
                 && e.subtask.as_deref() == Some("T1")
-                && e.data.as_ref().unwrap()["phase"] == "waiting_for_input"
+                && e.data.as_ref().unwrap()["status"] == "waiting_for_input"
         })
     })
     .await;
@@ -389,8 +389,8 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
             .clone()
             .unwrap()
     };
-    assert_eq!(one("agent.thought")["text"], "先看看 pay.js 再改。");
-    assert!(one("agent.thought")["ms"].is_i64(), "how long it thought");
+    assert_eq!(one("member.thought")["text"], "先看看 pay.js 再改。");
+    assert!(one("member.thought")["ms"].is_i64(), "how long it thought");
     let call = |id: &str| {
         evs.iter()
             .find(|e| e.kind == "tool.call" && e.data.as_ref().is_some_and(|d| d["callId"] == id))
@@ -401,7 +401,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     assert_eq!((cmd["status"].as_str(), cmd["exit"].as_i64()), (Some("failed"), Some(2)), "{cmd}");
     assert_eq!((cmd["output"].as_str(), cmd["about"].as_str()), (Some("1 failing"), Some("跑一遍测试")));
     assert_eq!(call("rich-3")["mcp"], json!({ "server": "github", "tool": "get_issue", "via": "router" }));
-    assert_eq!(one("agent.plan")["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(one("member.plan")["entries"].as_array().unwrap().len(), 2);
     assert_eq!(one("session.commands")["commands"][1]["name"], "review");
     assert!(
         one("session.controls")["controls"].as_array().unwrap().iter().any(|c| c["id"] == "mode"),

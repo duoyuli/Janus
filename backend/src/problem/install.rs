@@ -1,6 +1,6 @@
 //! Installing an Agent's runtime (npm, Node) that failed: Node missing or too old, no network to
 //! the npm registry, no room on the disk, no right to write. What the person reads names no npm,
-//! package or command (`docs/architecture/20261031-adapters.md`): the tool's output is read to
+//! package or command (`docs/architecture/20261031-runtimes.md`): the tool's output is read to
 //! know which, and left to the log.
 
 use super::{Problem, Target, net, says};

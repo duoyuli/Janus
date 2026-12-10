@@ -59,7 +59,7 @@ def loops(ctx, c):
     c(v["status"]["phase"] == "sleeping" and v["status"]["nextWakeAt"] == slept["until"] and v["status"]["wakes"] == 1
       and slept["until"] % 3_600_000 == 0 and v["status"]["nextWakeReason"] == "timer",
       "值班睡到时间表的下一个整点，下次醒来的时刻就是 loop.slept 记下的")
-    layer = next(e for e in events() if e["type"] == "session.prompt" and (e.get("data") or {}).get("channel") == "system")["data"]["prompt"]
+    layer = next(e for e in events() if e["type"] == "session.prompt" and (e.get("data") or {}).get("channel") == "collaboration")["data"]["prompt"]
     c(v["name"] == "" and v["title"] == "看看有什么新 issue" and "janus.dispatch" not in layer,
       "会话标题不当名字；没起名时用提示的第一行称呼，值班的系统层不列工具")
     c((v["status"]["lastSummary"] or "").startswith("看过了："), f"这次醒来的摘要是最后一条消息的第一行（{v['status']['lastSummary']}）")
@@ -136,18 +136,18 @@ def loops(ctx, c):
     c(not err, "值班用 ask_user 问用户，不等回答")
     asked = wait(lambda: kinds("question.escalated"), "问题记在值班的会话里", 30)[0]
     if ctx.app:
-        s = ctx.app.until(lambda s: any(e["run"] == run and e["kind"] == "question" for e in s["open"]), "问题进了收件箱", "open inbox")
+        s = ctx.app.until(lambda s: any(e["run"] == run and e["kind"] == "question" for e in s["pending"]), "问题进了收件箱", "open inbox")
         c(True, "应用：值班的问题在收件箱里")
         # The team page lists it under 待处理 as the Loop's row, the sidebar counts it, and no
         # run is listed both there and in the run records.
-        mine = [e for e in s["open"] if e["run"] == run]
+        mine = [e for e in s["pending"] if e["run"] == run]
         home = ctx.app.until(lambda h: any(w["loop"] == loop_id for w in ((h.get("home") or {}).get("waiting") or [])),
                              "团队页的待处理列出值班", "reload", f"open home:{ws}")
         w = next(w for w in home["home"]["waiting"] if w["loop"] == loop_id)
         c(w["run"] == run and w["items"] == len(mine) and (len(mine) > 1 or w["label"] in ("等你拍板", "Your Call")),
           f"应用：团队页的待处理有值班这一行，写它在等什么（{w['label']}）")
         here = sum(x["items"] for x in home["home"]["waiting"])
-        c(home["sidebar"].get(ws) == here == len([e for e in home["open"] if e["run"] in {x["run"] for x in home["home"]["waiting"]}]),
+        c(home["sidebar"].get(ws) == here == len([e for e in home["pending"] if e["run"] in {x["run"] for x in home["home"]["waiting"]}]),
           f"应用：侧栏的团队数字算上值班的事，和团队页一致（{here}）")
         c(not {x["run"] for x in home["home"]["waiting"]} & set(home["home"]["records"]), "应用：待处理的任务不在任务记录里重复列出")
         ctx.app.do("shot loops-waiting")
@@ -156,7 +156,7 @@ def loops(ctx, c):
         c(True, "应用：值班页列出待回答的问题")
         # Answer with the inbox's first quick answer, as the person would.
         s = ctx.app.do("open inbox")
-        key = next(e["key"] for e in s["open"] if e["run"] == run and e["kind"] == "question")
+        key = next(e["key"] for e in s["pending"] if e["run"] == run and e["kind"] == "question")
         ctx.app.do(f"inbox-act {key}:0")
     else:
         ctx.api("POST", f"/api/runs/{run}/actions", {"type": "answer", "key": asked["data"]["key"], "answer": "导出"})
@@ -171,7 +171,7 @@ def loops(ctx, c):
     c(paused["state"] == "paused" and paused["status"]["phase"] == "paused" and paused["status"]["nextWakeAt"] is None, "暂停后没有下次醒来的时刻")
     if ctx.app:
         ctx.ui(c, run, lambda r, s: any(l["id"] == loop_id and l["phase"] == "paused" for l in s.get("loops", [])),
-               "值班页显示已暂停", pages=("board",))
+               "值班页显示已暂停", pages=("workbench",))
     mark = last_seq()
     ctx.api("POST", f"/api/loops/{loop_id}/wake", {})
     wake_for("manual", mark, "暂停时手动唤醒")

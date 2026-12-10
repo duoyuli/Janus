@@ -5,7 +5,7 @@
 //! prompt names (`call <tool> <args>`).
 
 use super::*;
-use crate::db::{MessageKind, TeamNoteKind};
+use crate::db::{MessageKind, TeamMessageKind};
 use crate::steward::tests::typed;
 
 /// Set up the steward of `h`'s app with the team of its team at `access`, and note what
@@ -13,7 +13,7 @@ use crate::steward::tests::typed;
 fn steward(h: &Harness, access: &str) {
     crate::testkit::stand_in_steward(&h.app);
     crate::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": access } }));
-    h.app.watch_team_notes();
+    h.app.watch_team_messages();
 }
 
 /// The person writes `text` in the app; the steward's answer, once its run has ended. The
@@ -25,22 +25,22 @@ async fn say(app: &Arc<App>, text: &str) -> String {
     app.db.messages(0).unwrap().into_iter().find(|m| m.id == id).expect("the answer is kept").text
 }
 
-fn delegate(goal: &str) -> String {
-    format!("call delegate {}", json!({ "team": "ws", "goal": goal, "context": "用户上周提过这个" }))
+fn dispatch(goal: &str) -> String {
+    format!("call dispatch {}", json!({ "team": "ws", "goal": goal, "context": "用户上周提过这个" }))
 }
 
 /// The steward drafts `goal` for the team on the person's `words`, and they send it by its
 /// number: the run it became.
 async fn sent(app: &Arc<App>, words: &str, goal: &str) -> String {
-    let answer = say(app, &format!("{words}\n{}", delegate(goal))).await;
+    let answer = say(app, &format!("{words}\n{}", dispatch(goal))).await;
     assert!(answer.contains("草稿 1"), "{answer}");
     let went = say(app, "派1").await;
     assert!(went.starts_with("已派出草稿 1"), "{went}");
-    passed_on(app)
+    dispatched_run(app)
 }
 
-/// The run of the team passed on for the person's latest message.
-fn passed_on(app: &App) -> String {
+/// The run dispatched to the team for the person's latest message.
+fn dispatched_run(app: &App) -> String {
     let page = crate::db::RunsPage {
         kind: RunKind::Goal,
         team: Some("ws".into()),
@@ -49,10 +49,10 @@ fn passed_on(app: &App) -> String {
         before: None,
         limit: 10,
     };
-    app.db.runs_page(&page).unwrap().0.first().map(|r| r.id.clone()).expect("a run passed on")
+    app.db.runs_page(&page).unwrap().0.first().map(|r| r.id.clone()).expect("a run dispatched")
 }
 
-async fn wait_note(app: &App, kind: TeamNoteKind) -> crate::db::Message {
+async fn wait_note(app: &App, kind: TeamMessageKind) -> crate::db::Message {
     for _ in 0..300 {
         let found = app
             .db
@@ -60,7 +60,7 @@ async fn wait_note(app: &App, kind: TeamNoteKind) -> crate::db::Message {
             .unwrap()
             .into_iter()
             .filter(|m| m.kind == MessageKind::Team)
-            .find(|m| app.db.team_note(&m.id).unwrap().is_some_and(|n| n.kind == kind));
+            .find(|m| app.db.team_message(&m.id).unwrap().is_some_and(|n| n.kind == kind));
         if let Some(m) = found {
             return m;
         }
@@ -102,7 +102,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
         tool(&h.app, &run, "lead", "ask_user", json!({ "question": "换正则还是加 polyfill？", "why": "只有你能定" }))
             .await;
     assert!(!err, "{text}");
-    let asked = wait_note(&h.app, TeamNoteKind::Question).await;
+    let asked = wait_note(&h.app, TeamMessageKind::Question).await;
     assert!(asked.text.starts_with("ws 团队 · 提问 #1"), "{}", asked.text);
     assert!(asked.text.contains("换正则还是加 polyfill？"), "{}", asked.text);
     let view = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap();
@@ -111,13 +111,13 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     assert_eq!(card["parts"]["src"], "提问 #1");
 
     // The person answers in the conversation; the steward passes it on with their words.
-    let answer = say(&h.app, &format!("换正则\ncall answer_team {}", json!({ "n": 1, "answer": "换正则" }))).await;
+    let answer = say(&h.app, &format!("换正则\ncall answer_run {}", json!({ "n": 1, "answer": "换正则" }))).await;
     assert!(answer.contains("已把 #1 的回复转给「ws」团队：换正则"), "{answer}");
     let answered = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.answered").unwrap();
     let d = answered.data.unwrap();
     assert_eq!(d["answer"], "换正则");
     assert!(d["note"].as_str().unwrap().contains("「换正则"), "{d}");
-    let again = say(&h.app, &format!("call answer_team {}", json!({ "n": 1, "answer": "加 polyfill" }))).await;
+    let again = say(&h.app, &format!("call answer_run {}", json!({ "n": 1, "answer": "加 polyfill" }))).await;
     assert!(again.contains("已经有人处理过了"), "a question is answered once: {again}");
 
     // Its next answer knows where the run stands without a tool.
@@ -128,7 +128,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     // The delivery comes back the same way.
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
-    let delivered = wait_note(&h.app, TeamNoteKind::Delivered).await;
+    let delivered = wait_note(&h.app, TeamMessageKind::Delivered).await;
     assert!(delivered.text.contains("目标已完成"), "{}", delivered.text);
     assert_eq!(
         h.app.db.messages(0).unwrap().iter().filter(|m| m.kind == MessageKind::Team).count(),
@@ -158,18 +158,18 @@ async fn the_person_approves_and_fills_in_by_replying() {
     let reply = |n: i64, args: Value| {
         let mut args = args;
         args["n"] = json!(n);
-        format!("call answer_team {args}")
+        format!("call answer_run {args}")
     };
     let said = |subtask: &'static str, what: &'static str| {
         move |e: &[Event]| {
             e.iter()
-                .any(|e| e.subtask.as_deref() == Some(subtask) && e.kind.as_str() == "agent.message" && e.text == what)
+                .any(|e| e.subtask.as_deref() == Some(subtask) && e.kind.as_str() == "member.message" && e.text == what)
         }
     };
 
     // The form lists its fields; what it must have is asked for, not made up.
-    let form = wait_note(&h.app, TeamNoteKind::Input).await;
-    let n = h.app.db.team_note(&form.id).unwrap().unwrap().n;
+    let form = wait_note(&h.app, TeamMessageKind::Input).await;
+    let n = h.app.db.team_message(&form.id).unwrap().unwrap().n;
     assert!(form.text.contains("- Name（name），必填") && form.text.contains("不想填就说不填"), "{}", form.text);
     assert!(!form.text.contains("只能在 Mac"), "{}", form.text);
     let missing = say(&h.app, &reply(n, json!({ "content": {} }))).await;
@@ -179,8 +179,8 @@ async fn the_person_approves_and_fills_in_by_replying() {
     wait_until(&h.app, &run, "T1 filled in", said("T1", "accept janus")).await;
 
     // The approval lists its options by letter, to answer in words.
-    let asked = wait_note(&h.app, TeamNoteKind::Approval).await;
-    let n = h.app.db.team_note(&asked.id).unwrap().unwrap().n;
+    let asked = wait_note(&h.app, TeamMessageKind::Approval).await;
+    let n = h.app.db.team_message(&asked.id).unwrap().unwrap().n;
     for line in ["rm -rf build", "A. 允许一次", "B. 始终允许（之后同类操作不再询问", "C. 拒绝", "直接回复就行。"]
     {
         assert!(asked.text.contains(line), "{line}: {}", asked.text);
@@ -207,8 +207,8 @@ async fn the_person_approves_and_fills_in_by_replying() {
     assert!(more.text.contains("用户的原话") && more.text.contains("「始终允许，别删 src"), "{}", more.text);
     let again = say(&h.app, &reply(n, json!({ "choice": "A" }))).await;
     assert!(again.contains("已经有人处理过了"), "decided once: {again}");
-    let log = h.app.db.log(20).unwrap();
-    assert_eq!(log.iter().filter(|e| e.kind() == crate::db::LogKind::Answered).count(), 2);
+    let log = h.app.db.activity(20).unwrap();
+    assert_eq!(log.iter().filter(|e| e.kind() == crate::db::ActivityKind::Answered).count(), 2);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -217,7 +217,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
 async fn a_message_goes_to_a_team_once() {
     let h = harness("steward-once", &[("lead", false)], json!({}));
     steward(&h, "ask");
-    let twice = format!("{}\n{}", delegate("修 A"), delegate("修 A 的另一种写法"));
+    let twice = format!("{}\n{}", dispatch("修 A"), dispatch("修 A 的另一种写法"));
     let answer = say(&h.app, &twice).await;
     assert!(answer.contains("这条消息已经交给过这个团队了"), "{answer}");
     assert_eq!(h.app.db.drafts().unwrap().len(), 1);
@@ -230,7 +230,7 @@ async fn a_message_goes_to_a_team_once() {
 async fn a_draft_goes_only_when_the_person_says_so() {
     let h = harness("steward-draft", &[("lead", false)], json!({}));
     steward(&h, "ask");
-    let answer = say(&h.app, &delegate("整理发布说明")).await;
+    let answer = say(&h.app, &dispatch("整理发布说明")).await;
     assert!(answer.contains("草稿 1") && answer.contains("派1"), "{answer}");
     assert_eq!(h.app.db.drafts().unwrap().len(), 1);
     let page = |app: &App| app.steward_view(crate::lang::Lang::Zh, None).unwrap()["teams"]["drafts"].clone();
@@ -246,7 +246,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     let sent = say(&h.app, "派1").await;
     assert!(sent.starts_with("已派出草稿 1"), "{sent}");
     assert!(h.app.db.drafts().unwrap().is_empty());
-    let run = passed_on(&h.app);
+    let run = dispatched_run(&h.app);
     assert!(h.app.db.run(&run).unwrap().unwrap().goal.starts_with("整理发布说明"));
     // A draft goes once; named again, the person hears where it went.
     let gone = say(&h.app, "派1").await;
@@ -254,18 +254,18 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     assert!(say(&h.app, "派9").await.contains("没有编号 9 的草稿"));
 
     // Declined, a draft does not go, whoever had read it before. Its number is not the sent one's.
-    let drafted = say(&h.app, &delegate("写周报")).await;
+    let drafted = say(&h.app, &dispatch("写周报")).await;
     assert!(drafted.contains("草稿 2"), "{drafted}");
     let d = h.app.db.drafts().unwrap().pop().unwrap();
     h.app.decline_steward_draft(&d.id).unwrap();
     assert!(h.app.decline_steward_draft(&d.id).is_err(), "declined once");
     assert!(h.app.send_steward_draft(&d.id, typed(json!({}))).is_err());
-    assert_eq!(passed_on(&h.app), run, "no run for it");
+    assert_eq!(dispatched_run(&h.app), run, "no run for it");
     assert_eq!(say(&h.app, "派2").await, "草稿 2 已经不派了。");
-    assert_eq!(passed_on(&h.app), run, "still none");
+    assert_eq!(dispatched_run(&h.app), run, "still none");
 
     // A bare 「好」 to an answer that asked something else answers that, not the draft.
-    let drafted = say(&h.app, &delegate("写月报")).await;
+    let drafted = say(&h.app, &dispatch("写月报")).await;
     assert!(drafted.contains("草稿 3"), "numbered past every draft of the day: {drafted}");
     let asked = crate::db::Message {
         id: "a-asked".into(),
@@ -300,7 +300,7 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
         serde_json::from_str(&std::fs::read_to_string(h.app.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap()
     };
-    say(&h.app, &delegate("整理发布说明")).await;
+    say(&h.app, &dispatch("整理发布说明")).await;
     assert!(start()["system"].as_str().unwrap().contains("没有等用户确认的草稿"), "{}", start()["system"]);
     let d = h.app.db.drafts().unwrap().pop().unwrap();
     let run = h.app.send_steward_draft(&d.id, typed(json!({}))).unwrap()["run"].as_str().unwrap().to_string();
@@ -330,23 +330,23 @@ async fn it_reaches_only_the_teams_and_runs_it_may() {
         serde_json::from_str(&std::fs::read_to_string(h.app.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap()
     };
-    let answer = say(&h.app, &delegate("做点什么")).await;
+    let answer = say(&h.app, &dispatch("做点什么")).await;
     assert!(answer.contains("没有这个团队"), "{answer}");
-    assert!(h.app.db.delegations(0).unwrap().is_empty());
+    assert!(h.app.db.dispatches(0).unwrap().is_empty());
     let tools = start()["tools"].to_string();
     assert!(
-        !tools.contains("delegate") && !start()["system"].to_string().contains("list_teams"),
+        !tools.contains("dispatch") && !start()["system"].to_string().contains("list_teams"),
         "a steward that may see no team is told of none"
     );
 
     h.app.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
     let theirs = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
     let theirs = theirs.unwrap();
-    let told = say(&h.app, &format!("call tell_team {}", json!({ "run": theirs, "text": "停下" }))).await;
+    let told = say(&h.app, &format!("call tell_run {}", json!({ "run": theirs, "text": "停下" }))).await;
     assert!(told.contains("这不是你派出的任务"), "{told}");
-    let stopped = say(&h.app, &format!("call stop_team {}", json!({ "run": theirs }))).await;
+    let stopped = say(&h.app, &format!("call stop_run {}", json!({ "run": theirs }))).await;
     assert!(stopped.contains("这不是你派出的任务"), "{stopped}");
-    assert!(say(&h.app, "call answer_team {\"n\": 9, \"answer\": \"A\"}").await.contains("对话里没有 #9"));
+    assert!(say(&h.app, "call answer_run {\"n\": 9, \"answer\": \"A\"}").await.contains("对话里没有 #9"));
     assert!(
         h.app.save_steward_settings(typed(json!({ "teams": { "nope": "ask" } }))).is_err(),
         "a team that is not there"
@@ -354,10 +354,10 @@ async fn it_reaches_only_the_teams_and_runs_it_may() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The steward's page lists how the runs it passed on stand, so their status changes tell the
+/// The steward's page lists how the runs it dispatched stand, so their status changes tell the
 /// stream the steward changed; a run the person started does not.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_runs_it_passed_on_change_its_view() {
+async fn the_runs_it_dispatched_change_its_view() {
     let h = harness("steward-sent", &[("lead", false)], json!({}));
     steward(&h, "ask");
     let mut rx = h.app.changes.subscribe();
@@ -435,18 +435,19 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
         view["brief"].is_null() || view["brief"]["send"].as_array().unwrap().is_empty(),
         "sent, not listed to send"
     );
-    let log = h.app.db.log(10).unwrap();
-    let delegated = log.iter().find(|e| e.kind() == crate::db::LogKind::Delegated).unwrap();
-    let crate::db::LogData::Delegated(d) = &delegated.data else { unreachable!() };
-    assert_eq!(d.from, crate::db::DelegatedFrom::FollowUp(id.to_string()));
+    let log = h.app.db.activity(10).unwrap();
+    let dispatched = log.iter().find(|e| e.kind() == crate::db::ActivityKind::Dispatched).unwrap();
+    let crate::db::ActivityData::Dispatched(d) = &dispatched.data else { unreachable!() };
+    assert_eq!(d.from, crate::db::DispatchedFrom::FollowUp(id.to_string()));
     // Out with the team, the follow-up is not taken back: the run is stopped first.
-    let noting = log.iter().find(|e| matches!(&e.data, crate::db::LogData::FollowUp(f) if f.follow_up == id)).unwrap();
+    let noting =
+        log.iter().find(|e| matches!(&e.data, crate::db::ActivityData::FollowUp(f) if f.follow_up == id)).unwrap();
     let kept = h.app.undo_steward(&noting.id).await.unwrap_err().to_string();
     assert!(kept.contains("先停止"), "{kept}");
 
     // Its run stopped, it can go again, under a key of its own; the stopped run cannot be undone.
     lead_ready(&h.app, run).await;
-    h.app.undo_steward(&delegated.id).await.unwrap();
+    h.app.undo_steward(&dispatched.id).await.unwrap();
     for _ in 0..300 {
         if h.app.db.run(run).unwrap().unwrap().status == RunStatus::Cancelled {
             break;
@@ -463,7 +464,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     assert_eq!(key.as_deref(), Some(format!("follow-up:{id}:{run}").as_str()));
     let view = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["today"]["followUps"][0]["sendable"], false, "out again");
-    let stopped = h.app.db.log(20).unwrap().into_iter().find(|e| e.id == delegated.id).unwrap();
+    let stopped = h.app.db.activity(20).unwrap().into_iter().find(|e| e.id == dispatched.id).unwrap();
     assert!(h.app.undo_steward(&stopped.id).await.is_err(), "undone once");
 
     // A follow-up done is not sent.

@@ -28,7 +28,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // The team's own problems below say the same, more precisely.
-                if problems.isEmpty { OnboardingBar(store: store) }
+                if problems.isEmpty { GetStartedBar(store: store) }
                 // Who the team is, and what its runs know beside it; under it when there is no room.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 24) {
@@ -130,8 +130,8 @@ struct HomeView: View {
         .task(id: id) { await store.loadMemories(id) }
     }
 
-    /// What the two tiles say there is: how long the shared context is, how many notes the team
-    /// memory holds (or that it is being consolidated).
+    /// What the two tiles say there is: how long the shared context is, how many memories the
+    /// team memory holds (or that it is being consolidated).
     static func knowledge(_ team: Team, store: AppStore) -> (sharedContext: String, memory: String) {
         (team.json["sharedContextStatus"].str, store.memories[team.id]?["status"].str ?? "")
     }
@@ -527,7 +527,7 @@ struct TeamEditor: View {
         }
     }
 
-    /// What the folder is, as the server says it (`text` of `GET /api/inspect`).
+    /// What the folder is, as the server says it (`text` of `GET /api/teams/inspect`).
     private var inspectLine: String {
         if path.trimmingCharacters(in: .whitespaces).isEmpty { return L.text("先选一个目录") }
         return inspect?["text"].string ?? L.text("检查中…")

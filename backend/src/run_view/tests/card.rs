@@ -34,7 +34,7 @@ fn the_card_says_the_first_state_that_applies() {
     assert_eq!(log.view().capsule.text, "已中断");
 }
 
-/// A pause ends when the run leaves planning and running, as in the service's memory: a run
+/// A pause ends when the run leaves starting and running, as in the service's memory: a run
 /// paused until its delivery shows the delivery, and new work after it is not paused.
 #[test]
 fn leaving_running_ends_the_pause() {
@@ -66,9 +66,9 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["lead", "researcher", "implementer", "idle"]);
     assert_eq!(r[0].line, "按依赖调度子任务");
     assert_eq!(r[1].line, "T1 调研");
-    assert_eq!(r[1].phase, MemberPhase::Thinking);
+    assert_eq!(r[1].phase, MemberStatus::Thinking);
     assert_eq!(r[2].line, "下一步 T2 · 等待 T1");
-    assert_eq!(r[2].phase, MemberPhase::Idle, "no subtask in progress is idle");
+    assert_eq!(r[2].phase, MemberStatus::Idle, "no subtask in progress is idle");
     assert_eq!(r[3].line, "负责人没有给它派子任务");
     assert!(r[1].stats.is_none(), "nothing ended yet");
 
@@ -93,7 +93,7 @@ fn the_leads_line_reads_janus_notes_in_the_readers_language() {
         ev("member.status")
             .actor("lead")
             .text("开始推进目标")
-            .data(json!({ "phase": "thinking", "note": "goal_started" })),
+            .data(json!({ "status": "thinking", "note": "goal_started" })),
     );
     let lead = |log: &Log, l: Lang| log.view_in(l, true, &snapshot()).members[0].line.clone();
     assert_eq!(lead(&log, Lang::Zh), "开始推进目标");

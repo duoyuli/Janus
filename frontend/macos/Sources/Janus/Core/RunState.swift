@@ -63,7 +63,7 @@ struct Attempt {
 struct Output: Hashable {
     let name, kind, path, desc, hash: String
     let bytes: Int?
-    /// The subtask it belongs to; empty for the whole run's diff (`run_diff`).
+    /// The subtask it belongs to; empty for the whole run's changes (`run_changes`).
     let subtask: String
     let attempt: Int
     let seq: Int
@@ -78,10 +78,11 @@ struct Output: Hashable {
         by = j["by"].str
     }
 
-    /// A diff to review: a subtask's (`git_diff`) or the whole run's against where it started (`run_diff`).
-    var isDiff: Bool { kind == "git_diff" || ofRun }
-    /// The whole run's diff: everything accepting brings back, the lead's own edits included.
-    var ofRun: Bool { kind == "run_diff" }
+    /// Changes to review: a subtask's (`subtask_changes`) or the whole run's against where it started
+    /// (`run_changes`).
+    var isDiff: Bool { kind == "subtask_changes" || ofRun }
+    /// The whole run's changes: everything accepting brings back, the lead's own edits included.
+    var ofRun: Bool { kind == "run_changes" }
 }
 
 struct Question {
@@ -121,7 +122,7 @@ enum SessionTurn: Equatable {
 
 struct SubtaskState {
     let id: String
-    let title, desc, member: String
+    let title, description, member: String
     let deps: [String]
     let accept: [String]
     /// The scheduler's status: the page draws `pill`; the end-to-end state reports this one.
@@ -154,7 +155,7 @@ struct SubtaskState {
     let traceGaps: [String]
 
     init(_ j: JSON) {
-        id = j["id"].str; title = j["title"].str; desc = j["desc"].str; member = j["member"].str
+        id = j["id"].str; title = j["title"].str; description = j["description"].str; member = j["member"].str
         deps = j["deps"].strings
         accept = j["accept"].strings
         status = SubtaskStatus(j["status"].str)
@@ -242,7 +243,7 @@ struct RunInfo {
     var start: Double = 0
     var now: Double = 0
     var paused = false
-    var cwd = ""
+    var workdir = ""
     /// The repository this run's own worktree was made from; empty for a run working in place.
     var repo = ""
     /// The branch a run in a worktree started on, where accepting merges its result back; empty
@@ -272,7 +273,7 @@ struct RunInfo {
         start = j["start"].double ?? 0
         now = j["now"].double ?? 0
         paused = j["paused"].bool ?? false
-        cwd = j["cwd"].str
+        workdir = j["workdir"].str
         repo = j["repo"].str
         branch = j["branch"].str
         merged = j["merged"].bool ?? false
@@ -284,7 +285,7 @@ struct RunInfo {
 }
 
 /// One delivery (`run.delivered`): what the lead handed over at the end of a round.
-struct RunResult {
+struct ServedDelivery {
     let d: JSON
     let seq: Int
     let accepted: Double?
@@ -310,10 +311,10 @@ struct RunState {
     var outputs: [Output] = []
     var answers: [String: JSON] = [:]
     var msgs: [String: Msg] = [:]
-    /// Every delivery, oldest first; the last is `result`.
-    var deliveries: [RunResult] = []
+    /// Every delivery, oldest first; the last is `latestDelivery`.
+    var deliveries: [ServedDelivery] = []
     /// The latest delivery, the one under review.
-    var result: RunResult? { deliveries.last }
+    var latestDelivery: ServedDelivery? { deliveries.last }
     var board = BoardFacts()
     /// Where the latest delivery's review stands; nil before the first one, and for a chat or a Loop.
     var review: ServedReview?
@@ -345,7 +346,7 @@ struct RunState {
     var auditLine = (ok: true, text: "", note: "")
     /// Nothing can be done in it any more: a stopped run the service no longer holds.
     var readOnly = false
-    /// At work at this position (its lead starting, or running), as the server says (`active`).
+    /// At work at this position (its lead starting, or running), as the server says (`atWork`).
     var atWork = false
     /// A finished consolidation of the team memory, as the server says it (`saved`, `forgotten`, `text`); `null` before.
     var consolidated: JSON = .null
@@ -357,7 +358,7 @@ struct RunState {
     /// The checks events carry (a result, a verification), by seq, as the server writes them
     /// (the view's `checks`, lines of its `checkLines`).
     var checks: [Int: [CheckView]] = [:]
-    /// Each subtask's topic, who is at work and what waits on the person, beside the group.
+    /// Each subtask's topic, who is at work and what waits on the person, beside the lead's conversation.
     var feed = Feed()
     /// The newest event the server folded in.
     var seq = 0
@@ -380,7 +381,7 @@ struct RunState {
         outputs = j["outputs"].array.map(Output.init)
         answers = j["answers"].object
         msgs = Dictionary(j["msgs"].array.map(Msg.init).map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
-        deliveries = j["deliveries"].array.map(RunResult.init)
+        deliveries = j["deliveries"].array.map(ServedDelivery.init)
         board = BoardFacts(j["board"])
         review = j["review"].isNull ? nil : ServedReview(j["review"])
         sessions = j["sessions"].object
@@ -396,7 +397,7 @@ struct RunState {
         delivery = j["delivery"].isNull ? nil : DeliveryEvidence(j["delivery"], lines: lines)
         allowed = RunActions(answers: j["actions"].object)
         readOnly = j["readOnly"].bool ?? false
-        atWork = j["active"].bool ?? false
+        atWork = j["atWork"].bool ?? false
         consolidated = j["consolidated"]
         title = j["title"].str
         resumeNote = j["resumeNote"].string
@@ -424,7 +425,7 @@ struct RunState {
     var orderedSubtasks: [SubtaskState] { order.compactMap { subtasks[$0] } }
     /// The one-click answers the server gives for request `item`.
     func actions(of item: InboxItem) -> [QuickAction] {
-        board.open.first { $0.you && $0.seq == item.seq && $0.kind == item.kind }?.actions ?? []
+        board.pending.first { $0.you && $0.seq == item.seq && $0.kind == item.kind }?.actions ?? []
     }
     /// The event `seq` among those the view brought: they are in seq order.
     func event(_ seq: Int) -> Event? {
@@ -447,7 +448,7 @@ struct MemberLine {
     let setup: String
     let lead: Bool
     /// What it is doing as a phase: the panel draws `pill`; the end-to-end state reports this one.
-    let phase: MemberPhase
+    let phase: MemberStatus
     /// What it is doing, in the server's words and colour.
     let pill: (String, Tone)
     let line: String
@@ -459,10 +460,10 @@ struct MemberLine {
 
     init(_ j: JSON) {
         id = j["id"].str
-        initials = j["displayInit"].str
+        initials = j["displayInitials"].str
         setup = j["setup"].str
         lead = j["lead"].bool ?? false
-        phase = MemberPhase(j["phase"].str)
+        phase = MemberStatus(j["phase"].str)
         pill = servedPill(j["pill"])
         line = j["line"].str
         beat = j["beat"].double
@@ -484,7 +485,7 @@ struct RunActions {
 // MARK: - Shared board
 
 /// Something that holds work up until someone acts, as the server words it.
-struct OpenFact: Identifiable {
+struct PendingFact: Identifiable {
     let id: String
     let seq: Int?
     let title: String
@@ -538,14 +539,14 @@ struct QuickAction: Equatable {
 }
 
 /// What the shared board holds up, as the server words it; the board's results, handoffs and
-/// decisions reach the app as the group's posts (`Feed`).
+/// decisions reach the app as posts in the lead's conversation (`Feed`).
 struct BoardFacts {
-    var open: [OpenFact] = []
+    var pending: [PendingFact] = []
 
     init() {}
 
     init(_ j: JSON) {
-        open = j["open"].array.map(OpenFact.init)
+        pending = j["pending"].array.map(PendingFact.init)
     }
 }
 /// What the run page shows around the board, as the server writes it (`page` of the view,
@@ -631,7 +632,7 @@ struct ServedPage {
 /// `backend/src/run_view/page.rs`): an attempt's header, or an event with its mark, who did it, its
 /// text and what it shows under that.
 struct TraceRow: Identifiable {
-    struct Attempt { let title, runtime, session, place: String }
+    struct Attempt { let title, agentName, session, place: String }
     /// Under the row: `checks` shows the view's `checks` at the row's seq, with the risks as `text`.
     struct Detail { let kind, text: String; let tone: Tone }
 
@@ -648,7 +649,7 @@ struct TraceRow: Identifiable {
         seq = j["seq"].int ?? 0
         ts = j["ts"].double ?? 0
         let a = j["attempt"]
-        attempt = a.isNull ? nil : Attempt(title: a["title"].str, runtime: a["runtime"].str, session: a["session"].str, place: a["place"].str)
+        attempt = a.isNull ? nil : Attempt(title: a["title"].str, agentName: a["agentName"].str, session: a["session"].str, place: a["place"].str)
         mark = EventMark(j["mark"])
         who = j["who"].str
         text = j["text"].str

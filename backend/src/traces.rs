@@ -9,7 +9,7 @@
 // @project-doc docs/domains/20261031-goal_mode.md#traces
 
 use crate::lang::{Lang, tr};
-use crate::teamwork::{SubtaskDef, covers};
+use crate::subtasks::{SubtaskDef, covers};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// What two subtasks' edits overlap in, as reported to the lead (`subtask.conflict`).
@@ -260,7 +260,7 @@ mod tests {
         SubtaskDef {
             id: "T1".into(),
             title: "T1".into(),
-            desc: String::new(),
+            description: String::new(),
             deps: vec![],
             accept: vec![],
             member: "m1".into(),

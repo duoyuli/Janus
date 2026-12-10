@@ -1,7 +1,7 @@
 # ADR：管家的对话是一个常驻的 Agent，长了由 sidecar 整理成摘要
 
 - 状态：已采纳（accepted），记录于 2026-12-08。
-- 相关文档：[管家：对话的上下文](../domains/20261202-steward.md#context)、[管家：sidecar](../domains/20261202-steward.md#sidecar)、[管家的存储](../domains/20261206-steward_storage.md#storage)、[管家接入微信](../domains/20261206-steward_weixin.md#weixin)。
+- 相关文档：[管家：对话的上下文](../domains/20261202-steward.md#context)、[管家：sidecar](../domains/20261202-steward.md#sidecar)、[管家的存储](../domains/20261206-steward_storage.md#storage)、[管家接入微信](../domains/20261206-steward_wechat.md#wechat)。
 - 修改了 [ADR：个人管家](20261202-personal_steward.md) 里「每次唤醒开一个短会话」的约定：对话不再是短会话，其他唤醒照旧。
 
 ## 背景

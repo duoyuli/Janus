@@ -1,6 +1,6 @@
 //! Setup objects: agents → employees → teams.
 //!
-//! An agent is one coding agent: Codex or Claude Code, through its ACP adapter. Each
+//! An agent is one coding agent: Codex or Claude Code, through its ACP runtime. Each
 //! agent owns an isolated home under
 //! `data/agents/<id>/config` in Janus home that is handed to the agent as CODEX_HOME / CLAUDE_CONFIG_DIR, so
 //! neither the user's own `~/.codex`, `~/.claude` nor their shell credentials leak in.
@@ -12,7 +12,7 @@
 //! rule) and `local_config` (copying this machine's agent setup). The skills and MCP servers a
 //! employee uses are the library's (`crate::library`).
 
-use crate::acp::{AcpConn, Incoming, RuntimeSpec};
+use crate::acp::{AcpConn, AgentSpec, Incoming};
 use crate::db::ConfigKind;
 use crate::lang::Lang;
 use crate::orchestrator::{App, Member};
@@ -25,6 +25,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod agent;
+mod agent_kind;
 mod catalog;
 mod checks;
 mod employee_files;
@@ -32,13 +33,13 @@ mod employees;
 mod environment;
 mod local_config;
 pub mod readiness;
-mod runtime;
 mod session_options;
 mod teams;
 
 pub(crate) use agent::{
     Agent, AgentCheck, AgentInput, AuthMethod, CheckStep, LoginState, ModelApi, is_sandbox_var, sandbox_vars,
 };
+pub use agent_kind::{AgentKind, Fit, InstructionChannel};
 pub use catalog::kinds;
 use catalog::*;
 pub(crate) use catalog::{FieldKey, FieldType, kind_of};
@@ -49,7 +50,6 @@ pub(crate) use employees::{EmployeeSeed, SEEDS};
 pub(crate) use environment::write_secrets;
 pub use local_config::local_preview;
 use local_config::*;
-pub use runtime::{Fit, InstructionChannel, Runtime};
 use session_options::*;
 pub use session_options::{is_plan_value, member_session, plan_off_value, session_label, session_options};
 pub use teams::{MAX_CLONES, SHARED_CONTEXT_LIMIT, Team};
@@ -94,8 +94,8 @@ crate::wire::wire_enum! {
     pub(crate) enum AgentPhase {
         LoggingIn = "logging_in",
         LoggedOut = "logged_out",
-        Untested = "untested",
-        Testing = "testing",
+        Unchecked = "unchecked",
+        Checking = "checking",
         Ok = "ok",
         Error = "error",
     }
@@ -108,8 +108,8 @@ impl AgentPhase {
         let (zh, en, tone) = match self {
             AgentPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
             AgentPhase::LoggedOut => ("未登录", "Signed out", Tone::Amber),
-            AgentPhase::Untested => ("未检查", "Not checked", Tone::Gray),
-            AgentPhase::Testing => ("检查中…", "Checking…", Tone::Blue),
+            AgentPhase::Unchecked => ("未检查", "Not checked", Tone::Gray),
+            AgentPhase::Checking => ("检查中…", "Checking…", Tone::Blue),
             AgentPhase::Ok => ("可用", "Ready", Tone::Green),
             AgentPhase::Error => ("失败", "Failed", Tone::Red),
         };
@@ -136,9 +136,9 @@ pub(crate) fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
 
 /// An agent with every field a saved one has, plus `extra`, for tests that write one directly.
 #[cfg(test)]
-pub(crate) fn test_agent(id: &str, base: &str, extra: Value) -> Value {
+pub(crate) fn test_agent(id: &str, kind: &str, extra: Value) -> Value {
     let mut c = json!({
-        "id": id, "base": base, "name": id, "auth": "apikey", "bin": "", "prompt": "", "env": {},
+        "id": id, "kind": kind, "name": id, "auth": "apikey", "commandPath": "", "prompt": "", "env": {},
         "status": "ok", "createdAt": 1,
     });
     for (k, v) in extra.as_object().cloned().unwrap_or_default() {
@@ -151,8 +151,8 @@ pub(crate) fn test_agent(id: &str, base: &str, extra: Value) -> Value {
 #[cfg(test)]
 pub(crate) fn test_employee(id: &str, extra: Value) -> Value {
     let mut r = json!({
-        "id": id, "name": id, "desc": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
-        "session": {}, "lead": false, "hires": false, "color": "#64748b", "init": "", "avatar": "",
+        "id": id, "name": id, "duty": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
+        "session": {}, "lead": false, "proposeEmployees": false, "color": "#64748b", "initials": "", "avatar": "",
     });
     for (k, v) in extra.as_object().cloned().unwrap_or_default() {
         r[k] = v;

@@ -4,7 +4,7 @@
 //! Janus). Worked out here for every client.
 // @project-doc docs/domains/20261116-resource_library.md#skill_router
 
-use super::{Item, Origin};
+use super::{Origin, Resource};
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -28,16 +28,16 @@ pub enum SkillGroup {
 }
 
 /// `skills` by id in catalog order, given each one's sessions in `uses`.
-pub(super) fn catalog_order(skills: &[&Item], uses: &HashMap<String, u64>) -> Vec<String> {
-    let mut list: Vec<&&Item> = skills.iter().collect();
-    let used = |i: &Item| uses.get(&i.id).copied().unwrap_or(0);
+pub(super) fn catalog_order(skills: &[&Resource], uses: &HashMap<String, u64>) -> Vec<String> {
+    let mut list: Vec<&&Resource> = skills.iter().collect();
+    let used = |i: &Resource| uses.get(&i.id).copied().unwrap_or(0);
     list.sort_by(|a, b| by_use((used(a), &a.name), (used(b), &b.name)));
     list.into_iter().map(|i| i.id.clone()).collect()
 }
 
 /// `skills` by where they came from; `sources` are the GitHub sources' ids in their order (each
 /// gets a group, empty until a skill is imported from it).
-pub(super) fn groups(skills: &[&Item], sources: &[String]) -> Vec<SkillGroup> {
+pub(super) fn groups(skills: &[&Resource], sources: &[String]) -> Vec<SkillGroup> {
     let mut by_source: Vec<(String, Vec<String>)> = sources.iter().map(|s| (s.clone(), vec![])).collect();
     let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut created = vec![];
@@ -68,8 +68,8 @@ mod tests {
     use super::*;
     use crate::library::Body;
 
-    fn skill(id: &str, origin: Origin) -> Item {
-        Item {
+    fn skill(id: &str, origin: Origin) -> Resource {
+        Resource {
             id: id.into(),
             name: id.into(),
             description: String::new(),
@@ -89,7 +89,7 @@ mod tests {
             skill("d", Origin::Git { source: "s9".into(), path: "d".into() }),
             skill("e", Origin::Folder { path: "/a/e".into() }),
         ];
-        let refs: Vec<&Item> = items.iter().collect();
+        let refs: Vec<&Resource> = items.iter().collect();
         let uses = HashMap::from([("c".to_string(), 3), ("e".to_string(), 3)]);
         assert_eq!(catalog_order(&refs, &uses), ["c", "e", "a", "b", "d"]);
         let g = groups(&refs, &["s1".into(), "s2".into()]);

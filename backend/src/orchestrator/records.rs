@@ -20,7 +20,7 @@ impl App {
     pub(super) fn records_turn<'a>(&'a self, run: &'a Run, ctx: &'a Ctx<'a>, sid: &str) -> RecordsTurn<'a> {
         let reader = run.records.lock().unwrap().remove(sid).or_else(|| {
             let member = run.member(ctx.member)?;
-            crate::agent_records::Reader::new(member.runtime, self.cfg.layout.agent_config(&member.agent), sid)
+            crate::agent_records::Reader::new(member.kind, self.cfg.layout.agent_config(&member.agent), sid)
         });
         let next = tokio::time::Instant::now() + crate::agent_records::EVERY;
         RecordsTurn { app: self, run, ctx, reader, next }

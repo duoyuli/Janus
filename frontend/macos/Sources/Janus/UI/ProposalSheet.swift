@@ -62,8 +62,8 @@ struct ProposalSheetView: View {
                         }
                         if changed { Pill(L.text("已修改"), .blue) }
                     }
-                    let desc = edit?.desc ?? proposed.desc
-                    Text(desc.isEmpty ? L.text("没有写职责") : desc).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    let duty = edit?.duty ?? proposed.duty
+                    Text(duty.isEmpty ? L.text("没有写职责") : duty).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     if let c = proposed.change {
                         Text(verbatim: c.summary).font(.caption).foregroundStyle(c.gone ? Tone.red.color : .secondary)
                     }
@@ -124,7 +124,7 @@ struct ProposalSheetView: View {
                 }
                 GridRow {
                     Text(L.text("职责")).foregroundStyle(.secondary)
-                    TextField(L.text("一句话说清它做什么"), text: field(\.desc)).textFieldStyle(.roundedBorder)
+                    TextField(L.text("一句话说清它做什么"), text: field(\.duty)).textFieldStyle(.roundedBorder)
                 }
                 GridRow {
                     Text(L.text("分组")).foregroundStyle(.secondary)
@@ -221,7 +221,7 @@ struct ProposalCard: View {
             }
         }
         .padding(12)
-        .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+        .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(open ? Color.accent.opacity(0.35) : Color.line))
     }
@@ -235,7 +235,7 @@ struct ProposalCard: View {
                     if proposed.lead { Pill(L.text("负责人"), .violet) }
                     if proposed.change { Pill(L.text("修改已有"), .green) }
                 }
-                if !proposed.desc.isEmpty { Text(verbatim: proposed.desc).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !proposed.duty.isEmpty { Text(verbatim: proposed.duty).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
             if open { Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary) }

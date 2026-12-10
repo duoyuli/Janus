@@ -176,7 +176,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
         (Some("只是关注的仓库发版"), Some("以后收这类"))
     );
     let key = release["key"].as_str().unwrap();
-    app.allow_skipped(&id, serde_json::from_value(json!({ "key": key })).unwrap()).unwrap();
+    app.collect_kind(&id, serde_json::from_value(json!({ "key": key })).unwrap()).unwrap();
     let c = card(&app, &id);
     assert!(
         c["want"]["text"]
@@ -186,7 +186,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
         "{c}"
     );
     assert!(c["today"]["skipped"].as_array().unwrap().iter().all(|r| r["title"] != "Release v2.3"), "{c}");
-    assert!(app.allow_skipped(&id, serde_json::from_value(json!({ "key": key })).unwrap()).is_err(), "once");
+    assert!(app.collect_kind(&id, serde_json::from_value(json!({ "key": key })).unwrap()).is_err(), "once");
     app.steward.collected.lock().unwrap().remove(&id);
     let again = app.collect_accounts(Some(&id), true).await.unwrap();
     assert!(again[0].1.is_ok(), "{again:?}");

@@ -89,7 +89,7 @@ async fn a_fold_is_kept_and_the_next_answer_goes_on_from_it() {
     assert_eq!(kinds, ["user", "reply", "user", "reply", "summary", "user", "reply", "user", "reply"]);
     let row = &view["messages"][4];
     assert_eq!(row["text"], "用户说了两句");
-    assert_eq!(row["line"], "之前的对话已整理成摘要");
+    assert_eq!(row["line"], "之前的对话已写成摘要");
     assert!(row["detail"].as_str().unwrap().contains("清空对话时一起清掉"), "{}", row["detail"]);
 
     // A fold that reached less far than the one before keeps the summary, not the boundary.

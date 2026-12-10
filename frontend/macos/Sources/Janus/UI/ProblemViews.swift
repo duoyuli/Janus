@@ -194,7 +194,7 @@ struct ServiceLost: View {
                          : L.text("服务重启时会这样，一般几秒就好，正在做的事不会丢。"))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if gone >= Self.long {
-                        Button(L.text("打开服务日志")) {
+                        Button(L.text("打开日志")) {
                             NSWorkspace.shared.open(JanusHome.current(ProcessInfo.processInfo.environment).serviceLog)
                         }
                         .controlSize(.small)

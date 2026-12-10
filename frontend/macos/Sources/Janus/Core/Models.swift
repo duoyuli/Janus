@@ -9,7 +9,7 @@ struct Employee: Hashable, Identifiable {
     let id: String
     let name: String
     /// What it is responsible for.
-    let desc: String
+    let duty: String
     /// The group it is listed under; empty for none.
     let group: String
     /// Its standing instructions.
@@ -25,8 +25,6 @@ struct Employee: Hashable, Identifiable {
     let initials: String
     /// The hash of its picture; empty shows the initials.
     let avatar: String
-    /// Whether it is one of Janus's default employees.
-    let isDefault: Bool
     /// The record as the server sent it, the editor's starting draft.
     let json: JSON
     /// Why it cannot run now (no Agent, or its Agent not checked), as the server says; nil when it can.
@@ -36,7 +34,7 @@ struct Employee: Hashable, Identifiable {
         json = j
         id = j["id"].str
         name = j["name"].str
-        desc = j["desc"].str
+        duty = j["duty"].str
         group = j["group"].str
         prompt = j["prompt"].str
         agent = j["agent"].str
@@ -44,13 +42,12 @@ struct Employee: Hashable, Identifiable {
         session = j["session"]
         lead = j["lead"].truthy
         color = j["color"].str
-        initials = j["init"].str
+        initials = j["initials"].str
         avatar = j["avatar"].str
-        isDefault = !j["seed"].isNull
     }
 
-    /// What its tile shows without a picture, as the service writes it (`displayInit`).
-    var displayInitials: String { json["displayInit"].str }
+    /// What its tile shows without a picture, as the service writes it (`displayInitials`).
+    var displayInitials: String { json["displayInitials"].str }
     /// What it does, its permission choices and whether it has instructions, in one line.
     var line: String { json["line"].str }
     /// The model it runs, and its effort; nil until it is bound to an Agent.

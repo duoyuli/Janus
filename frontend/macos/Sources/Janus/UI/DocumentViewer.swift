@@ -3,16 +3,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Where a document window reads its file. A run's documents and what they link to, and an
-/// adapter's log, come from the service (`GET /api/runs/{id}/doc`, `/doc/asset`,
-/// `/api/adapters/{id}/log`), as any client reads them; only a file the person picked on this Mac
+/// runtime's log, come from the service (`GET /api/runs/{id}/doc`, `/doc/asset`,
+/// `/api/runtimes/{id}/log`), as any client reads them; only a file the person picked on this Mac
 /// is read from the disk.
 enum DocSource {
     /// One of the run's Markdown documents or outputs.
     case run(API, run: String)
     /// A file a run's document links to (`doc`).
     case linked(API, run: String, doc: String)
-    /// An adapter's install log (`path` is only its name for the window).
-    case adapterLog(API, id: String)
+    /// A runtime's install log (`path` is only its name for the window).
+    case runtimeLog(API, id: String)
     /// A skill's SKILL.md in the resource library, read only (`id` is the item's).
     case skill(API, id: String)
     /// A file the person chose on this Mac.
@@ -23,7 +23,7 @@ enum DocSource {
         switch self {
         case .run(let api, let run): return try await api.text("/api/runs/\(run)/doc?path=\(API.q(path))")
         case .linked(let api, let run, let doc): return try await api.text("/api/runs/\(run)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))")
-        case .adapterLog(let api, let id): return try await api.text("/api/adapters/\(API.q(id))/log")
+        case .runtimeLog(let api, let id): return try await api.text("/api/runtimes/\(API.q(id))/log")
         case .skill(let api, let id): return try await Library.skillText(api, id: id)
         case .local: return try String(contentsOfFile: path, encoding: .utf8)
         }
@@ -33,7 +33,7 @@ enum DocSource {
     func linked(from doc: String) -> DocSource {
         switch self {
         case .run(let api, let run), .linked(let api, let run, _): return .linked(api, run: run, doc: doc)
-        case .adapterLog, .skill, .local: return .local
+        case .runtimeLog, .skill, .local: return .local
         }
     }
 
@@ -42,7 +42,7 @@ enum DocSource {
         switch self {
         case .run(let api, let run), .linked(let api, let run, _):
             return { path in try? await api.data("/api/runs/\(run)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))") }
-        case .adapterLog, .skill, .local: return nil
+        case .runtimeLog, .skill, .local: return nil
         }
     }
 }

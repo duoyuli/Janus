@@ -86,14 +86,14 @@ pub(super) fn replies_from_last(events: &[Event]) -> Vec<String> {
         e.in_lead_session()
             && !matches!(
                 e.kind(),
-                EventKind::MemberStatus | EventKind::SessionUsage | EventKind::AgentThought | EventKind::MessageRouted
+                EventKind::MemberStatus | EventKind::SessionUsage | EventKind::MemberThought | EventKind::MessageRouted
             )
     };
     let mut replies = vec![];
     let mut part: Vec<&str> = vec![];
     for e in events.iter().filter(lead).rev() {
         match e.kind() {
-            EventKind::AgentMessage => part.extend(e.data.as_ref().and_then(|d| d["text"].as_str())),
+            EventKind::MemberMessage => part.extend(e.data.as_ref().and_then(|d| d["text"].as_str())),
             _ if !part.is_empty() => {
                 replies.push(part.drain(..).rev().collect::<String>().trim().to_string());
             }
@@ -111,7 +111,7 @@ pub(super) fn replies_from_last(events: &[Event]) -> Vec<String> {
 // @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
 pub(super) fn shared_context_suggestions(events: &[Event], since: i64) -> Vec<String> {
     let mut lines: Vec<String> = vec![];
-    for e in events.iter().filter(|e| e.seq > since && e.kind() == EventKind::MemorySaved && e.actor == "lead") {
+    for e in events.iter().filter(|e| e.seq > since && e.kind() == EventKind::MemoryRemembered && e.actor == "lead") {
         if let Some(line) = e.data.as_ref().and_then(|d| d["sharedContext"].as_str()).filter(|l| !l.is_empty())
             && !lines.iter().any(|l| l == line)
         {

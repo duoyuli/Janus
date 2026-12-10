@@ -53,7 +53,7 @@ fn a_chat_always_takes_the_next_message() {
         ev("member.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input" })),
+            .data(json!({ "status": "waiting_for_input" })),
     );
     let stopped = session(&log, "member:lead", true, false);
     assert!(!stopped.human);
@@ -68,7 +68,7 @@ fn a_chat_always_takes_the_next_message() {
         ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
-            .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
+            .data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })),
     );
     log.add(ev("run.failed").text("对话的会话结束了").data(json!({ "error": "Agent 进程已退出" })));
     assert_eq!(session(&log, "member:lead", false, false).composer, Composer::Converse);
@@ -79,9 +79,9 @@ fn a_chat_always_takes_the_next_message() {
 #[test]
 fn a_new_chat_takes_the_first_message_while_it_opens() {
     let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "cwd": "/c", "git": false })));
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "workdir": "/c", "git": false })));
     let mut st = log.state();
-    st.run.status = Some(RunStatus::Planning);
+    st.run.status = Some(RunStatus::Starting);
     let s = &sessions(&st, true, false)["member:lead"];
     assert!(s.open && s.idle);
     assert_eq!(s.composer, Composer::Converse);
@@ -107,7 +107,7 @@ fn a_chats_controls_stay_and_grey_while_its_session_opens() {
         ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
-            .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
+            .data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })),
     );
     assert_eq!(session(&log, "member:lead", true, false).controls_state, ControlsState::Ready, "open again");
 
@@ -137,7 +137,7 @@ fn a_chat_shows_the_persons_message_not_the_prompt_carrying_it() {
     let s = session(&log, "member:lead", true, false);
     let shown: Vec<&str> = s.events.iter().map(|seq| log.events[*seq as usize - 1].kind.as_str()).collect();
     assert!(!shown.contains(&"session.prompt"), "{shown:?}");
-    assert!(shown.contains(&"user.message") && shown.contains(&"agent.message"));
+    assert!(shown.contains(&"user.message") && shown.contains(&"member.message"));
     assert!(shown.contains(&"run.created"), "the run it works on opens the lead's conversation");
 }
 
@@ -146,9 +146,9 @@ fn a_chat_shows_the_persons_message_not_the_prompt_carrying_it() {
 fn a_loop_and_a_consolidation_are_conversations() {
     for kind in ["loop", "consolidation"] {
         let mut log = Log::default();
-        log.add(ev("run.created").actor("user").data(json!({ "kind": kind, "cwd": "/repo", "git": false })));
+        log.add(ev("run.created").actor("user").data(json!({ "kind": kind, "workdir": "/repo", "git": false })));
         log.add(ev("loop.woke").data(json!({ "reason": "manual", "n": 1 })));
-        log.add(ev("agent.message").actor("lead").data(json!({ "text": "看过了" })));
+        log.add(ev("member.message").actor("lead").data(json!({ "text": "看过了" })));
         log.add(ev("loop.slept").data(json!({ "until": null, "reason": null, "summary": "看过了" })));
         log.add(ev("loop.failed").text("没能醒来"));
         let s = session(&log, "member:lead", true, false);
@@ -206,7 +206,7 @@ fn a_subtasks_conversation_follows_its_session() {
         "a subtask not started takes nothing"
     );
 
-    log.add(ev("control.taken").actor("user").to("researcher").subtask("T1"));
+    log.add(ev("session.taken_over").actor("user").to("researcher").subtask("T1"));
     let held = session(&log, "subtask:T1", true, false);
     assert!(held.human);
     assert_eq!(held.composer, Composer::Human);
@@ -227,11 +227,11 @@ fn a_subtasks_conversation_follows_its_session() {
 #[test]
 fn an_agents_conversation_is_what_it_did_in_the_run() {
     let mut log = goal_run();
-    log.add(ev("agent.message").actor("researcher").subtask("T1").data(json!({ "text": "读完了" })));
-    log.add(ev("member.status").actor("researcher").subtask("T1").data(json!({ "phase": "thinking" })));
+    log.add(ev("member.message").actor("researcher").subtask("T1").data(json!({ "text": "读完了" })));
+    log.add(ev("member.status").actor("researcher").subtask("T1").data(json!({ "status": "thinking" })));
     let s = session(&log, "member:researcher", true, false);
     let shown: Vec<&str> = s.events.iter().map(|seq| log.events[*seq as usize - 1].kind.as_str()).collect();
-    assert_eq!(shown, ["attempt.started", "agent.message"], "a status without an idle turn is not shown");
+    assert_eq!(shown, ["attempt.started", "member.message"], "a status without an idle turn is not shown");
     assert!(s.open, "its subtask's session is open");
     log.add(ev("subtask.succeeded").subtask("T1").data(json!({ "summary": "x" })));
     let done = session(&log, "member:researcher", true, false);
@@ -246,7 +246,7 @@ fn a_delivery_ends_the_leads_turn_for_the_review_and_the_composer() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "上线支付页" })));
     log.add(ev("run.status").data(json!({ "status": "running" })));
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "开始" })));
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "开始" })));
     log.add(ev("run.delivered").data(json!({ "headline": "做完了" })));
     let lead = session(&log, "member:lead", true, false);
     assert!(lead.idle && !lead.human, "the composer sends a plain message");

@@ -98,19 +98,19 @@ pub fn problems(team: &Value, employees: &[Value], agents: &[Value], lang: Lang)
         let names = unbound.join(and);
         out.push(fix(tr!(l, "还没绑 Agent：{names}", "No Agent yet: {names}"), settings, FixAt::Employees));
     }
-    let mut untested: Vec<(&str, Vec<&str>)> = vec![];
+    let mut unchecked: Vec<(&str, Vec<&str>)> = vec![];
     for employee in &present {
         let Some(c) = agent(agents, s(&employee["agent"])) else { continue };
         if s(&c["phase"]) == "ok" {
             continue;
         }
         let name = s(&c["name"]);
-        match untested.iter_mut().find(|(n, _)| *n == name) {
+        match unchecked.iter_mut().find(|(n, _)| *n == name) {
             Some((_, employees)) => employees.push(s(&employee["name"])),
-            None => untested.push((name, vec![s(&employee["name"])])),
+            None => unchecked.push((name, vec![s(&employee["name"])])),
         }
     }
-    for (agent, names) in untested {
+    for (agent, names) in unchecked {
         let affected = names.join(and);
         out.push(fix(
             tr!(
@@ -201,49 +201,51 @@ pub fn setup_line(employee: &Value, agents: &[Value], lang: Lang) -> String {
 }
 
 /// Whether `employee` can be chosen to lead a team: marked to lead and bound to an Agent Janus
-/// knows. Saving refuses the mark on an Agent without /goal (`Runtime::can_lead`), so the mark
+/// knows. Saving refuses the mark on an Agent without /goal (`AgentKind::can_lead`), so the mark
 /// says the Agent can lead.
 pub fn lead_choice(employee: &Value, agents: &[Value]) -> bool {
     employee["lead"].as_bool().unwrap_or(false) && agent(agents, s(&employee["agent"])).is_some()
 }
 
-/// Which of the first steps one is: the app's guide has a page for each, and takes the person
-/// where it is done (Settings › Agent, Settings › 数字员工, a new team).
+/// Which step of 「开始使用 Janus」 (Get Started) one is: the app takes the person where it is done
+/// (Settings › Agent, Settings › 数字员工, a new team).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum StepId {
+pub enum GetStartedStep {
     Agent,
     Employees,
     Team,
 }
 
-/// One step still to take before a first goal can run, and whether it is done.
+/// One step of Get Started, as the app shows it, and whether it is done.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Step {
-    pub id: StepId,
+pub struct GetStartedProgress {
+    pub id: GetStartedStep,
     pub text: String,
     pub done: bool,
 }
 
-/// What a first goal needs, in order: an Agent that passed its check, digital employees bound to
-/// an Agent (at least two, one of them able to lead), a team.
+/// Get Started: what a first goal needs, in order: an Agent that passed its check, digital
+/// employees bound to an Agent (at least two, one of them able to lead), a team.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
-pub fn onboarding(agents: &[Value], employees: &[Value], teams: usize, lang: Lang) -> Vec<Step> {
+pub fn get_started(agents: &[Value], employees: &[Value], teams: usize, lang: Lang) -> Vec<GetStartedProgress> {
     let bound: Vec<&Value> =
         employees.iter().filter(|employee| agent(agents, s(&employee["agent"])).is_some()).collect();
     let l = lang;
     vec![
-        Step {
-            id: StepId::Agent,
+        GetStartedProgress {
+            id: GetStartedStep::Agent,
             text: l.pick("接入一个 Agent", "Connect an Agent").into(),
             done: agents.iter().any(|c| s(&c["phase"]) == "ok"),
         },
-        Step {
-            id: StepId::Employees,
+        GetStartedProgress {
+            id: GetStartedStep::Employees,
             text: l.pick("定义数字员工（含一个负责人）", "Create Digital Employees, Including a Lead").into(),
             done: bound.iter().any(|employee| employee["lead"].as_bool().unwrap_or(false)) && bound.len() >= 2,
         },
-        Step { id: StepId::Team, text: l.pick("新建团队", "New Team").into(), done: teams > 0 },
+        GetStartedProgress {
+            id: GetStartedStep::Team, text: l.pick("新建团队", "New Team").into(), done: teams > 0
+        },
     ]
 }
 
@@ -353,17 +355,20 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn the_first_steps_groups_and_team_lines_read_as_the_lists_show_them() {
+    fn get_started_groups_and_team_lines_read_as_the_lists_show_them() {
         let employees = vec![
             json!({ "id": "pm", "name": "负责人", "agent": "c1", "lead": true, "group": "组10" }),
             json!({ "id": "dev", "name": "开发", "agent": "c1", "group": "组9" }),
             json!({ "id": "x", "name": "X", "agent": "", "group": "" }),
         ];
-        let steps = onboarding(&agents(), &employees, 0, Lang::Zh);
+        let steps = get_started(&agents(), &employees, 0, Lang::Zh);
         assert_eq!(steps.iter().map(|s| s.done).collect::<Vec<_>>(), [true, true, false]);
-        assert_eq!(steps.iter().map(|s| s.id).collect::<Vec<_>>(), [StepId::Agent, StepId::Employees, StepId::Team]);
+        assert_eq!(
+            steps.iter().map(|s| s.id).collect::<Vec<_>>(),
+            [GetStartedStep::Agent, GetStartedStep::Employees, GetStartedStep::Team]
+        );
         assert_eq!(serde_json::to_value(&steps[2]).unwrap()["id"], "team");
-        assert!(!onboarding(&agents(), &employees[1..], 1, Lang::En)[1].done);
+        assert!(!get_started(&agents(), &employees[1..], 1, Lang::En)[1].done);
         let groups = employee_groups(&employees, Lang::En);
         let names: Vec<(&str, &str)> = groups.iter().map(|g| (g.group.as_str(), g.title.as_str())).collect();
         assert_eq!(names, [("组9", "组9"), ("组10", "组10"), ("", "No Group")]);
@@ -399,7 +404,7 @@ mod tests {
     fn agents() -> Vec<Value> {
         vec![
             json!({ "id": "c1", "name": "Claude", "phase": "ok" }),
-            json!({ "id": "c2", "name": "Codex", "phase": "untested" }),
+            json!({ "id": "c2", "name": "Codex", "phase": "unchecked" }),
         ]
     }
 

@@ -3,9 +3,9 @@
 //! from working; and each GitHub source's name, its line and the skills not imported from it yet.
 // @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 
-use super::{item_kind, s};
+use super::{resource_kind, s};
 use crate::lang::{Lang, tr};
-use crate::library::{ItemKind, Warm};
+use crate::library::{ResourceKind, Warm};
 use crate::status::{Pill, Tone};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -26,7 +26,9 @@ pub fn origin(item: &Value, lang: Lang) -> String {
                 tr!(lang, "来自 {from} · 来源中已删除", "From {from} · Removed upstream")
             }
         }
-        _ if item_kind(item) == Some(ItemKind::Skill) => lang.pick("在 Janus 中新建", "Created in Janus").into(),
+        _ if resource_kind(item) == Some(ResourceKind::Skill) => {
+            lang.pick("在 Janus 中新建", "Created in Janus").into()
+        }
         _ => lang.pick("手动添加", "Added Manually").into(),
     }
 }
@@ -166,7 +168,7 @@ pub fn tools_title(n: usize, lang: Lang) -> String {
 /// `varsComplete`, `usageText` (a skill), `hintTexts` and `warning`, the one line of what keeps
 /// it from working (values not filled in, gone from its source, a description to improve).
 pub fn dress_item(item: &mut Value, lang: Lang) {
-    let mcp = item_kind(item) == Some(ItemKind::Mcp);
+    let mcp = resource_kind(item) == Some(ResourceKind::Mcp);
     item["originText"] = json!(origin(item, lang));
     if mcp {
         item["endpoint"] = json!(endpoint(item));
@@ -233,7 +235,7 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
 
 /// The library as `GET /api/library` returns it, in words for `lang`.
 pub fn dress_library(lib: &mut Value, lang: Lang) {
-    for i in lib["items"].as_array_mut().into_iter().flatten() {
+    for i in lib["resources"].as_array_mut().into_iter().flatten() {
         dress_item(i, lang);
     }
     for src in lib["sources"].as_array_mut().into_iter().flatten() {
@@ -284,7 +286,7 @@ pub fn updated_text(result: &Value, lang: Lang) -> String {
     text
 }
 
-/// What refreshing a folder skill did (`POST /api/library/items/{id}/refresh`).
+/// What refreshing a folder skill did (`POST /api/library/resources/{id}/refresh`).
 pub fn refreshed_text(name: &str, changed: bool, lang: Lang) -> String {
     if changed {
         tr!(lang, "已刷新 {name}，下个任务起生效", "Refreshed {name} · applies from the next run")

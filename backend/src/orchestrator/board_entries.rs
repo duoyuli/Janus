@@ -109,8 +109,8 @@ fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
             let text = clip(d["text"].as_str().unwrap_or(&e.text), INLINE_SUMMARY);
             tr!(lang, "对 {name} 说：{text}", "said to {name}: {text}")
         }
-        EventKind::ControlTaken => tr!(lang, "接管了 {name} 的会话", "took over {name}'s session"),
-        EventKind::ControlReleased => tr!(
+        EventKind::SessionTakenOver => tr!(lang, "接管了 {name} 的会话", "took over {name}'s session"),
+        EventKind::SessionHandedBack => tr!(
             lang,
             "把会话交还给 {name}，它继续自主完成",
             "handed the session back to {name}, which carries on by itself"
@@ -474,7 +474,7 @@ fn succeeded_entry(
         && let Some(earlier) =
             st.subtasks.iter().find(|x| &x.def.id == target).and_then(|x| x.result.as_ref()?.files.as_ref())
     {
-        msg.push_str(&format!("\n  {}", crate::teamwork::FilesSince::of(earlier, now).for_lead(target, lang)));
+        msg.push_str(&format!("\n  {}", crate::subtasks::FilesSince::of(earlier, now).for_lead(target, lang)));
     }
     if !risks.is_empty() {
         msg.push_str(&tr!(lang, "\n  风险：{risks}", "\n  Risks: {risks}"));

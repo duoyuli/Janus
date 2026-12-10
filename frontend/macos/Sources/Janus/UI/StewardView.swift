@@ -25,7 +25,7 @@ struct StewardView: View {
                     }
                     .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
                 }
-            } else if store.stewardPage == .home {
+            } else if store.stewardPage == .conversation {
                 // The frame of a chat: who it is above, the conversation as a card under it.
                 VStack(alignment: .leading, spacing: 14) {
                     StewardIdentity(store: store, view: a)
@@ -54,12 +54,12 @@ struct StewardView: View {
             }
         }
         .sheet(isPresented: Binding(get: { store.stewardPlan != nil }, set: { if !$0 { store.stewardPlan = nil } })) {
-            if let p = a["today"]["plans"].array.first(where: { $0["id"].str == store.stewardPlan }) {
+            if let p = a["today"]["tidyPlans"].array.first(where: { $0["id"].str == store.stewardPlan }) {
                 StewardPlanSheet(store: store, plan: p) { store.stewardPlan = nil }
             } else {
                 // Run, set aside or replaced meanwhile.
                 VStack(spacing: 12) {
-                    Text(L.text("这份方案已经处理过了")).foregroundStyle(.secondary)
+                    Text(L.text("这份收拾方案已经处理过了")).foregroundStyle(.secondary)
                     Button(L.text("关闭")) { store.stewardPlan = nil }
                 }
                 .padding(24).frame(width: 360)
@@ -89,9 +89,9 @@ struct StewardView: View {
     @ViewBuilder private func page(_ a: JSON) -> some View {
         switch store.stewardPage {
         case .briefs: StewardBriefs(store: store, view: a)
-        case .context: StewardContextPage(store: store, view: a)
+        case .backstage: StewardBackstagePage(store: store, view: a)
         case .teams: StewardTeamsPage(store: store, teams: a["teams"])
-        case .home: EmptyView()
+        case .conversation: EmptyView()
         }
     }
 }
@@ -116,8 +116,8 @@ struct StewardIdentity: View {
     let view: JSON
 
     var body: some View {
-        let w = view["weixin"]
-        let linked = WeixinState.of(w).linked
+        let w = view["wechat"]
+        let linked = WechatState.of(w).linked
         HStack(alignment: .center, spacing: 12) {
             StewardAvatar(size: 34)
             VStack(alignment: .leading, spacing: 2) {
@@ -127,7 +127,7 @@ struct StewardIdentity: View {
             }
             Spacer()
             if linked {
-                Button { store.openSettings(.weixin) } label: {
+                Button { store.openSettings(.wechat) } label: {
                     HStack(spacing: 5) {
                         Circle().fill(w.tone().color).frame(width: 7, height: 7)
                         Text(L.text("微信 · \(w["title"].str)"))
@@ -167,11 +167,11 @@ struct StewardConversation: View {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         if view["sources"].array.isEmpty {
                             EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，管家才有东西可读。"), tint: .accent) {
-                                Button(L.text("去加信息源")) { store.showStewardContext(.sources) }.buttonStyle(.primary)
+                                Button(L.text("去加信息源")) { store.showStewardBackstage(.sources) }.buttonStyle(.primary)
                             }
                         }
                         if messages.isEmpty {
-                            Text(L.text("跟它说说你的事，让它记下；或者让它整理，比如「这周我答应过谁什么事？」"))
+                            Text(L.text("跟它说说你的事，让它记下；或者让它归纳，比如「这周我答应过谁什么事？」"))
                                 .foregroundStyle(.secondary).padding(.top, 8)
                         }
                         ForEach(Array(messages.enumerated()), id: \.element["id"].str) { i, m in
@@ -208,7 +208,7 @@ struct StewardConversation: View {
                      placeholder: L.text("发消息给 \(store.stewardName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
                      disabled: !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
-                Text(L.text("你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
+                Text(L.text("你说的它会记进 Wiki，在「后台」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(L.text("清空对话…")) { clear() }
                     .disabled(waiting > 0 || view["messages"].array.isEmpty)
@@ -258,7 +258,7 @@ struct StewardStrip: View {
     var body: some View {
         let t = view["today"]
         let drafts = view["teams"]["drafts"].array
-        let plans = t["plans"].array
+        let plans = t["tidyPlans"].array
         let followUps = t["followUps"].array
         if !drafts.isEmpty || !plans.isEmpty || !followUps.isEmpty {
             // As tall as it is while the card has room, scrolling in place when not: a long list of
@@ -404,7 +404,7 @@ struct StewardMessage: View {
             }
             StewardMessageVia(message: message)
         }
-        .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+        .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
         .help(message["at"].str)
     }
 }
@@ -438,7 +438,7 @@ struct StewardSummaryRow: View {
                     MarkdownText(text: message["text"].str)
                 }
                 .padding(12)
-                .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+                .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
                 .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
             }
         }
@@ -590,7 +590,7 @@ struct StewardConsent: View {
                     L.text("你给它的信息源（文件夹、和编码 Agent 的对话、系统通知）里有大量私人内容。"),
                     L.text("它干活时会把读到的内容发给你配置的模型接口：\(setup["baseUrl"].str.isEmpty ? L.text("默认地址") : setup["baseUrl"].str)。"),
                     L.text("收进来的内容存在本机的 Janus 数据库里，不加密；随时可以在「设置」里全部删掉。"),
-                    L.text("它只会读、记、提方案：改你的文件夹要你逐项批准，没有发消息、删除、付款的能力。"),
+                    L.text("它只会读、记、提收拾方案：改你的文件夹要你逐项批准，没有发消息、删除、付款的能力。"),
                 ], id: \.self) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: "·").foregroundStyle(.secondary)

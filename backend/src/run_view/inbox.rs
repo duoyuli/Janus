@@ -4,7 +4,7 @@
 // @project-doc docs/architecture/20261206-macos_screens.md#inbox
 
 use super::Asks;
-use super::board::{OpenKind, QuickAction};
+use super::board::{PendingKind, QuickAction};
 use super::review::ReviewStage;
 use super::words::Words;
 use crate::db::RunRow;
@@ -17,7 +17,7 @@ use serde::Serialize;
 /// run's own record asks. It goes out as one string (the open item's kind, or its own).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InboxKind {
-    Open(OpenKind),
+    Pending(PendingKind),
     /// A delivery waiting for acceptance.
     Delivered,
     /// A delivery whose result did not reach the person's branch.
@@ -34,7 +34,7 @@ pub enum InboxKind {
 impl InboxKind {
     pub fn as_str(self) -> &'static str {
         match self {
-            InboxKind::Open(k) => k.as_str(),
+            InboxKind::Pending(k) => k.as_str(),
             InboxKind::Delivered => "delivered",
             InboxKind::MergeBlocked => "merge_blocked",
             InboxKind::Held => "held",
@@ -53,8 +53,8 @@ impl InboxKind {
             InboxKind::MergeBlocked | InboxKind::Held => Tone::Amber,
             InboxKind::Interrupted => Tone::Gray,
             InboxKind::Failed | InboxKind::ConsolidationFailed => Tone::Red,
-            InboxKind::Open(_) if can_wait => Tone::Amber,
-            InboxKind::Open(_) => Tone::Red,
+            InboxKind::Pending(_) if can_wait => Tone::Amber,
+            InboxKind::Pending(_) => Tone::Red,
         }
     }
 }
@@ -122,7 +122,7 @@ impl Alert {
     /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
     pub fn reply(row: &RunRow, asks: &Asks, lang: Lang) -> Option<Alert> {
         let reply = asks.reply.as_ref().filter(|_| row.kind == RunKind::Chat)?;
-        let name = super::text(&row.config["members"][0]["name"]);
+        let name = super::text(&row.snapshot["members"][0]["name"]);
         let said = crate::text::first_line(&super::plain(&reply.text));
         Some(Alert {
             key: format!("{}/reply-{}", row.id, reply.seq),
@@ -162,7 +162,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             run_kind: row.kind,
             goal: row.goal.clone(),
             run_title: super::row_title(row, words.lang),
-            team: super::text(&row.config["team"]["id"]),
+            team: super::text(&row.snapshot["team"]["id"]),
             team_name: c.team_name.clone(),
             kind,
             label,
@@ -178,9 +178,9 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
     let l = words.lang;
     let mut out = vec![];
     if let Some(v) = asks {
-        for f in &v.open {
+        for f in &v.pending {
             let mut e = entry(
-                InboxKind::Open(f.kind),
+                InboxKind::Pending(f.kind),
                 &f.key,
                 f.label.clone(),
                 f.title.clone(),
@@ -188,8 +188,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 f.sub.clone(),
                 f.ts.unwrap_or(row.created_at),
             );
-            e.can_wait = matches!(f.kind, OpenKind::LeadStall | OpenKind::LoopTouched | OpenKind::LoopFailed)
-                || (f.kind == OpenKind::Question && f.subtasks.is_empty());
+            e.can_wait = matches!(f.kind, PendingKind::LeadStall | PendingKind::LoopTouched | PendingKind::LoopFailed)
+                || (f.kind == PendingKind::Question && f.subtasks.is_empty());
             e.actions = f.actions.clone();
             out.push(e);
         }

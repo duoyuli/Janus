@@ -7,11 +7,12 @@ use serde::{Deserialize, Serialize};
 
 /// A digital employee, as stored (`configs` kind `employee`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct Employee {
     pub id: String,
     pub name: String,
     /// What it is responsible for, shown to the lead.
-    pub desc: String,
+    pub duty: String,
     /// The group it is listed under, to manage people by team or trade; empty for none. Only
     /// the app shows it: no session is told.
     pub group: String,
@@ -27,9 +28,9 @@ pub struct Employee {
     pub lead: bool,
     /// Whether, in a chat, it may propose new digital employees for the person to create
     /// (`propose_employees`). Only the person turns it on, in the editor: an employee file never does.
-    pub hires: bool,
+    pub propose_employees: bool,
     pub color: String,
-    pub init: String,
+    pub initials: String,
     /// The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
     pub avatar: String,
     /// The default it came from and the text it was given, for a default employee.
@@ -49,7 +50,7 @@ impl Setting for Employee {
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct SeedMark {
     pub id: String,
-    pub desc: String,
+    pub duty: String,
     pub prompt: String,
     /// Default employees have shipped pictures since data version 16; one given none has no hash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,11 +60,11 @@ pub struct SeedMark {
 /// An employee as the editor sends it (`POST /api/setup/employees`): what the person sets. Where a default
 /// employee came from and its picture are Janus's records, not something the editor sends.
 #[derive(Deserialize, Default)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct EmployeeInput {
     pub id: String,
     pub name: String,
-    pub desc: String,
+    pub duty: String,
     pub group: String,
     pub prompt: String,
     pub agent: String,
@@ -71,9 +72,9 @@ pub struct EmployeeInput {
     pub effort: String,
     pub session: Value,
     pub lead: bool,
-    pub hires: bool,
+    pub propose_employees: bool,
     pub color: String,
-    pub init: String,
+    pub initials: String,
 }
 
 impl From<&Employee> for EmployeeInput {
@@ -82,7 +83,7 @@ impl From<&Employee> for EmployeeInput {
         EmployeeInput {
             id: employee.id.clone(),
             name: employee.name.clone(),
-            desc: employee.desc.clone(),
+            duty: employee.duty.clone(),
             group: employee.group.clone(),
             prompt: employee.prompt.clone(),
             agent: employee.agent.clone(),
@@ -90,9 +91,9 @@ impl From<&Employee> for EmployeeInput {
             effort: employee.effort.clone(),
             session: employee.session.clone(),
             lead: employee.lead,
-            hires: employee.hires,
+            propose_employees: employee.propose_employees,
             color: employee.color.clone(),
-            init: employee.init.clone(),
+            initials: employee.initials.clone(),
         }
     }
 }
@@ -100,17 +101,17 @@ impl From<&Employee> for EmployeeInput {
 /// The texts of a default employee that follow the build's defaults until the person edits them.
 #[derive(Clone, Copy)]
 enum SeedText {
-    Desc,
+    Duty,
     Prompt,
 }
 
 impl SeedText {
-    const ALL: [SeedText; 2] = [SeedText::Desc, SeedText::Prompt];
+    const ALL: [SeedText; 2] = [SeedText::Duty, SeedText::Prompt];
 
     /// The field as the editor and `seedUpdates` name it.
     fn name(self) -> &'static str {
         match self {
-            SeedText::Desc => "desc",
+            SeedText::Duty => "duty",
             SeedText::Prompt => "prompt",
         }
     }
@@ -121,35 +122,35 @@ impl SeedText {
 
     fn of(self, f: &EmployeeFile) -> &str {
         match self {
-            SeedText::Desc => &f.desc,
+            SeedText::Duty => &f.duty,
             SeedText::Prompt => &f.prompt,
         }
     }
 
     fn mark(self, m: &SeedMark) -> &str {
         match self {
-            SeedText::Desc => &m.desc,
+            SeedText::Duty => &m.duty,
             SeedText::Prompt => &m.prompt,
         }
     }
 
     fn employee(self, employee: &Employee) -> &str {
         match self {
-            SeedText::Desc => &employee.desc,
+            SeedText::Duty => &employee.duty,
             SeedText::Prompt => &employee.prompt,
         }
     }
 
     fn in_employee(self, employee: &mut Employee) -> &mut String {
         match self {
-            SeedText::Desc => &mut employee.desc,
+            SeedText::Duty => &mut employee.duty,
             SeedText::Prompt => &mut employee.prompt,
         }
     }
 
     fn in_mark(self, m: &mut SeedMark) -> &mut String {
         match self {
-            SeedText::Desc => &mut m.desc,
+            SeedText::Duty => &mut m.duty,
             SeedText::Prompt => &mut m.prompt,
         }
     }
@@ -161,12 +162,12 @@ impl From<&EmployeeFile> for EmployeeInput {
         EmployeeInput {
             id: f.id.clone(),
             name: f.name.clone(),
-            desc: f.desc.clone(),
+            duty: f.duty.clone(),
             group: f.group.clone(),
             prompt: f.prompt.clone(),
             lead: f.lead,
             color: f.color.clone(),
-            init: f.init.clone(),
+            initials: f.initials.clone(),
             ..Default::default()
         }
     }
@@ -221,7 +222,7 @@ impl App {
             "" => json!({}),
             c => employee_session(&input.session, self.agent(c)?.controls()),
         };
-        let init = match input.init.as_str() {
+        let initials = match input.initials.as_str() {
             "" => name.chars().filter(|c| !c.is_whitespace()).take(2).collect::<String>().to_uppercase(),
             i => i.to_string(),
         };
@@ -229,7 +230,7 @@ impl App {
         let employee = Employee {
             id: id.clone(),
             name: name.to_string(),
-            desc: input.desc.clone(),
+            duty: input.duty.clone(),
             group: super::employee_files::group_name(&input.group)?,
             prompt: input.prompt.trim().to_string(),
             agent: input.agent.clone(),
@@ -237,9 +238,9 @@ impl App {
             effort: input.effort.clone(),
             session,
             lead: input.lead,
-            hires: input.hires,
+            propose_employees: input.propose_employees,
             color: if input.color.is_empty() { "#64748b".into() } else { input.color.clone() },
-            init,
+            initials,
             // The picture changes through `set_employee_avatar`.
             avatar: prev.as_ref().map(|p| p.avatar.clone()).unwrap_or_default(),
             seed: prev.and_then(|p| p.seed),
@@ -248,15 +249,15 @@ impl App {
         Ok(employee)
     }
 
-    /// A digital employee may lead only on an Agent that runs `/goal` (`Runtime::can_lead`); one
+    /// A digital employee may lead only on an Agent that runs `/goal` (`AgentKind::can_lead`); one
     /// bound to nothing yet is checked once it is bound.
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub(crate) fn check_lead_runtime(&self, name: &str, agent: &str) -> Result<()> {
         if agent.is_empty() {
             return Ok(());
         }
-        let runtime = self.agent(agent)?.base;
-        if !runtime.can_lead() {
+        let kind = self.agent(agent)?.kind;
+        if !kind.can_lead() {
             bail!("数字员工「{name}」的 Agent 不支持 /goal，不能担任负责人：先关掉「可以担任负责人」");
         }
         Ok(())
@@ -346,7 +347,7 @@ impl App {
     }
 
     /// The default employees. A first start creates them, each remembering in `seed` which default
-    /// it came from and the hash of the text it was given. On later starts an employee's `desc` or
+    /// it came from and the hash of the text it was given. On later starts an employee's `duty` or
     /// `prompt` the person never edited moves to the text this build ships; an edited one stays as
     /// it is, and the app offers the new text (`seed_updates`). A default employee the person deleted
     /// stays deleted.
@@ -354,11 +355,13 @@ impl App {
     pub fn sync_seeds(&self) -> Result<()> {
         if self.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
             for default in SEEDS.iter() {
-                let mut employee =
-                    self.save_employee(&EmployeeInput { hires: default.hires, ..EmployeeInput::from(&default.file) })?;
+                let mut employee = self.save_employee(&EmployeeInput {
+                    propose_employees: default.propose_employees,
+                    ..EmployeeInput::from(&default.file)
+                })?;
                 employee.seed = Some(SeedMark {
                     id: default.file.id.clone(),
-                    desc: text_hash(&default.file.desc),
+                    duty: text_hash(&default.file.duty),
                     prompt: text_hash(&default.file.prompt),
                     avatar: None,
                 });
@@ -428,7 +431,7 @@ impl App {
             .into_iter()
             .find(|(default, _)| default.file.id == id)
             .ok_or_else(|| anyhow!("{id} 不是默认数字员工"))?;
-        let field = SeedText::parse(field).context("只能更新职责（desc）或指令（prompt）")?;
+        let field = SeedText::parse(field).context("只能更新职责（duty）或指令（prompt）")?;
         let text = field.of(&default.file);
         if adopt {
             *field.in_employee(&mut employee) = text.to_string();
@@ -492,8 +495,8 @@ pub(crate) struct EmployeeSeed {
     /// What its file says, every field filled in.
     pub(crate) file: EmployeeFile,
     /// Whether it proposes digital employees in a chat; a default employee's file says so with
-    /// `hires: true`, which only default employees are read for.
-    pub(crate) hires: bool,
+    /// `proposeEmployees: true`, which only default employees are read for.
+    pub(crate) propose_employees: bool,
     /// Its picture, a square PNG.
     pub(crate) avatar: &'static [u8],
 }
@@ -534,17 +537,19 @@ pub(crate) static SEEDS: std::sync::LazyLock<Vec<EmployeeSeed>> = std::sync::Laz
 });
 
 impl EmployeeSeed {
-    /// An employee file (`EmployeeFile`) that also names its `id`, `desc`, `color` and `init`: a default
+    /// An employee file (`EmployeeFile`) that also names its `id`, `duty`, `color` and `initials`: a default
     /// employee leaves nothing to fill in.
     fn parse(text: &str, avatar: &'static [u8]) -> Result<EmployeeSeed, String> {
         let file = EmployeeFile::parse(text)?;
-        for (key, value) in [("id", &file.id), ("desc", &file.desc), ("color", &file.color), ("init", &file.init)] {
+        for (key, value) in
+            [("id", &file.id), ("duty", &file.duty), ("color", &file.color), ("initials", &file.initials)]
+        {
             if value.is_empty() {
                 return Err(format!("缺少 {key}"));
             }
         }
-        let hires = crate::front_matter::field(text, "hires").is_some_and(|v| v == "true");
-        Ok(EmployeeSeed { file, hires, avatar })
+        let propose_employees = crate::front_matter::field(text, "proposeEmployees").is_some_and(|v| v == "true");
+        Ok(EmployeeSeed { file, propose_employees, avatar })
     }
 }
 
@@ -688,7 +693,7 @@ mod seed_tests {
         assert_eq!(ids.len(), SEEDS.len());
         assert!(EmployeeSeed::parse("---\nid: x\n---\n\n指令", b"").err().is_some_and(|e| e.contains("name")));
         assert!(
-            EmployeeSeed::parse("---\nid: x\nname: n\n---\n\n指令", b"").err().is_some_and(|e| e.contains("缺少 desc"))
+            EmployeeSeed::parse("---\nid: x\nname: n\n---\n\n指令", b"").err().is_some_and(|e| e.contains("缺少 duty"))
         );
         assert!(EmployeeSeed::parse("id: x", b"").is_err());
         for default in SEEDS.iter() {
@@ -711,7 +716,7 @@ mod seed_tests {
                 (default.file.prompt.as_str(), text_hash(&default.file.prompt).as_str())
             );
             assert_eq!(
-                employee["hires"],
+                employee["proposeEmployees"],
                 default.file.id == "recruiter",
                 "only 招聘顾问 proposes employees: {}",
                 default.file.id
@@ -725,11 +730,11 @@ mod seed_tests {
     }
 
     /// A default employee as an earlier build left it: given `old` for both texts.
-    fn given(app: &App, id: &str, desc: &str, prompt: &str) {
+    fn given(app: &App, id: &str, duty: &str, prompt: &str) {
         let mut stored = employee(app, id).unwrap();
-        stored["desc"] = json!(desc);
+        stored["duty"] = json!(duty);
         stored["prompt"] = json!(prompt);
-        stored["seed"]["desc"] = json!(text_hash("旧职责"));
+        stored["seed"]["duty"] = json!(text_hash("旧职责"));
         stored["seed"]["prompt"] = json!(text_hash("旧指令"));
         app.db.put_config(ConfigKind::Employee, id, &stored, 1).unwrap();
     }
@@ -747,14 +752,14 @@ mod seed_tests {
 
         let stored = employee(&app, "qiu-bojun").unwrap();
         assert_eq!(
-            (stored["desc"].as_str().unwrap(), stored["prompt"].as_str().unwrap()),
-            (developer.file.desc.as_str(), developer.file.prompt.as_str())
+            (stored["duty"].as_str().unwrap(), stored["prompt"].as_str().unwrap()),
+            (developer.file.duty.as_str(), developer.file.prompt.as_str())
         );
         assert!(seed_updates(&crate::agents::input(stored.clone())).is_empty());
         let qa = SEEDS.iter().find(|default| default.file.id == "lei-jun").unwrap();
         let stored = employee(&app, "lei-jun").unwrap();
         assert_eq!(stored["prompt"], "我改过的指令", "edited text is the person's");
-        assert_eq!(stored["desc"], qa.file.desc, "the untouched field still moves");
+        assert_eq!(stored["duty"], qa.file.duty, "the untouched field still moves");
         assert_eq!(
             Value::Object(seed_updates(&crate::agents::input(stored.clone()))),
             json!({ "prompt": qa.file.prompt })
@@ -777,10 +782,10 @@ mod seed_tests {
         assert!(seed_updates(&crate::agents::input(stored.clone())).is_empty());
 
         // Taking the new text replaces it.
-        given(&app, "lei-jun", &qa.file.desc, "又改了一次");
+        given(&app, "lei-jun", &qa.file.duty, "又改了一次");
         let taken = app.seed_choice("lei-jun", "prompt", true).unwrap();
         assert_eq!(taken.prompt, qa.file.prompt);
-        assert!(app.seed_choice("lei-jun", "name", true).is_err(), "only desc and prompt have default text");
+        assert!(app.seed_choice("lei-jun", "name", true).is_err(), "only duty and prompt have default text");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

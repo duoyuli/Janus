@@ -8,7 +8,8 @@
 use super::TeamAccess;
 use super::work::Wake;
 use crate::db::{
-    DelegatedFrom, DelegatedLog, FollowUp, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas, LogData,
+    ActivityData, DispatchedFrom, DispatchedLog, FollowUp, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog,
+    FollowUpWas,
 };
 use crate::lang::{Lang, tr};
 use crate::orchestrator::{App, Origin};
@@ -99,7 +100,7 @@ impl App {
             closed_why: None,
         };
         self.db.put_follow_up(&f)?;
-        super::tools::log(self, wake, LogData::FollowUp(FollowUpLog { follow_up: f.id, text: f.text }))?;
+        super::tools::log(self, wake, ActivityData::FollowUp(FollowUpLog { follow_up: f.id, text: f.text }))?;
         Ok(tr!(
             l,
             "已记进跟进：用户能看到，可以一键派给团队，也能撤回。",
@@ -153,7 +154,7 @@ impl App {
         super::tools::log(
             self,
             wake,
-            LogData::FollowUpChanged(FollowUpChangedLog { follow_up: f.id, text: f.text, due: f.due, was, why }),
+            ActivityData::FollowUpChanged(FollowUpChangedLog { follow_up: f.id, text: f.text, due: f.due, was, why }),
         )?;
         Ok(tr!(
             l,
@@ -173,7 +174,7 @@ impl App {
         super::tools::log(
             self,
             wake,
-            LogData::FollowUpClosed(FollowUpClosedLog { follow_up: f.id, text: f.text, why }),
+            ActivityData::FollowUpClosed(FollowUpClosedLog { follow_up: f.id, text: f.text, why }),
         )?;
         Ok(tr!(
             l,
@@ -202,7 +203,7 @@ impl App {
     /// Why what the steward did to follow-up `id` (`did`) cannot be undone now; none when it can.
     /// A change is undone while the follow-up is as the change left it; a close while it is still
     /// closed by it. Neither once the follow-up is out with a team.
-    pub(super) fn follow_up_undo_blocked(&self, id: &str, did: &LogData) -> Result<Option<String>> {
+    pub(super) fn follow_up_undo_blocked(&self, id: &str, did: &ActivityData) -> Result<Option<String>> {
         let Some(f) = self.db.follow_up(id)? else {
             return Ok(Some("这条跟进已经删了".into()));
         };
@@ -210,9 +211,9 @@ impl App {
             return Ok(Some("这条跟进已经派给团队了：先停止那个任务".into()));
         }
         Ok(match did {
-            LogData::FollowUpChanged(_) if f.done_at.is_some() => Some("这条跟进已经关掉了".into()),
-            LogData::FollowUpChanged(c) if c.text != f.text || c.due != f.due => Some("这条跟进之后又改过".into()),
-            LogData::FollowUpClosed(_) if f.done_at.is_none() || f.closed_why.is_none() => {
+            ActivityData::FollowUpChanged(_) if f.done_at.is_some() => Some("这条跟进已经关掉了".into()),
+            ActivityData::FollowUpChanged(c) if c.text != f.text || c.due != f.due => Some("这条跟进之后又改过".into()),
+            ActivityData::FollowUpClosed(_) if f.done_at.is_none() || f.closed_why.is_none() => {
                 Some("这条跟进已经重新打开或被你勾掉了".into())
             }
             _ => None,
@@ -243,7 +244,7 @@ impl App {
                     line.push_str(&tr!(l, "，{} 团队的事", ", the {} team's", team.name));
                 }
                 if self.follow_up_out(f).unwrap_or(false) {
-                    line.push_str(&tr!(l, "，已派给团队", ", passed to the team"));
+                    line.push_str(&tr!(l, "，已派给团队", ", dispatched to the team"));
                 }
                 line.push_str(&tr!(l, "）", ")"));
                 line
@@ -266,7 +267,7 @@ impl App {
     pub(super) fn remind_due_follow_ups(&self) -> Result<()> {
         let now = now_ms();
         let (c, l) = (self.clock(), self.language());
-        let weixin = self.db.weixin_link()?.is_some().then_some(crate::db::WeixinDelivery::Pending);
+        let wechat = self.db.wechat_link()?.is_some().then_some(crate::db::WechatDelivery::Pending);
         let mut told = false;
         for f in self.db.follow_ups_due(now, now - DUE_LATE_MS)? {
             let Some(due) = f.due.filter(|d| *d > f.created_at) else { continue };
@@ -285,11 +286,11 @@ impl App {
                 images: vec![],
                 looked: vec![],
             };
-            told |= self.db.add_due_note(&m, &f.id, due, weixin)?;
+            told |= self.db.add_due_note(&m, &f.id, due, wechat)?;
         }
         if told {
-            if weixin.is_some() {
-                self.queue_weixin_waiting()?;
+            if wechat.is_some() {
+                self.queue_wechat_waiting()?;
             }
             self.steward_changed();
         }
@@ -341,7 +342,7 @@ impl App {
     /// The person passes follow-up `id` to team `team` with `goal` (the one they were shown,
     /// maybe edited): a goal run of that team, once.
     pub fn send_follow_up(&self, id: &str, ask: FollowUpSend) -> Result<Value> {
-        let _one = self.steward.delegating.lock().unwrap();
+        let _one = self.steward.dispatching.lock().unwrap();
         let f = self.db.follow_up(id)?.context("没有这条跟进")?;
         if f.done_at.is_some() {
             bail!("这条跟进已经完成了");
@@ -372,13 +373,13 @@ impl App {
         let mut sent = self.db.follow_up(&f.id)?.context("这条跟进刚被删了")?;
         sent.team = Some(team.id.clone());
         self.db.put_follow_up(&sent)?;
-        let delegated = DelegatedLog {
-            from: DelegatedFrom::FollowUp(f.id.clone()),
+        let dispatched = DispatchedLog {
+            from: DispatchedFrom::FollowUp(f.id.clone()),
             run: run.clone(),
             team: team.name.clone(),
             goal: goal_title(goal),
         };
-        super::tools::log_by(self, LogData::Delegated(delegated), None)?;
+        super::tools::log_by(self, ActivityData::Dispatched(dispatched), None)?;
         self.steward_changed();
         Ok(json!({ "run": run }))
     }
@@ -415,7 +416,7 @@ impl App {
         }
         goal.push_str(&tr!(
             l,
-            "\n\n这件事是用户的管家从用户的信息里整理出的跟进，用户确认后派来。拿不准的地方问用户。",
+            "\n\n这件事是用户的管家从用户的信息里找出的跟进，用户确认后派来。拿不准的地方问用户。",
             "\n\nThe person's steward found this follow-up in their information; the person sent it. Ask the person when unsure."
         ));
         goal

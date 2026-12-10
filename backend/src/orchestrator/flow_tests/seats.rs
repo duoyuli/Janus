@@ -4,7 +4,7 @@
 use super::*;
 
 fn replied(evs: &[Event], text: &str) -> bool {
-    evs.iter().any(|e| e.kind.as_str() == "agent.message" && e.text.contains(&format!("回复：{text}")))
+    evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
 }
 
 fn parked(evs: &[Event], why: &str) -> bool {
@@ -75,7 +75,7 @@ async fn chats_beyond_the_limit_close_the_one_used_longest_ago() {
         e.iter()
             .rev()
             .find(|x| x.kind.as_str() == "member.status")
-            .is_some_and(|x| x.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input"))
+            .is_some_and(|x| x.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input"))
     })
     .await;
     assert_eq!(status(&h.app, &a), "running");
@@ -157,10 +157,8 @@ async fn a_full_house_parks_the_idlest_session() {
     assert!(parked(&events(&h.app, &first), "full"), "the idlest gave its seat up");
     assert!(!has(&events(&h.app, &second), "session.parked"), "only as many as needed");
     assert!(
-        events(&h.app, &third)
-            .iter()
-            .any(|e| e.kind.as_str() == "member.status"
-                && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_seat")),
+        events(&h.app, &third).iter().any(|e| e.kind.as_str() == "member.status"
+            && e.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_seat")),
         "the waiting session says it waits for a seat"
     );
     gone(&h, &first).await;
@@ -199,7 +197,7 @@ async fn a_goal_lead_is_parked_only_after_delivery() {
     let message = json!({ "type": "message", "member": "lead", "text": "结果是什么？" });
     assert!(h.app.request_action(&run, &req(message)).await.is_ok());
     wait_until(&h.app, &run, "the lead answers again", |e| {
-        e.iter().filter(|x| x.kind.as_str() == "agent.message").count() >= 2
+        e.iter().filter(|x| x.kind.as_str() == "member.message").count() >= 2
     })
     .await;
     let _ = std::fs::remove_dir_all(&h.dir);

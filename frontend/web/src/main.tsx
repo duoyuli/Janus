@@ -10,7 +10,7 @@ import { connected, follow, inbox } from "./lib/live.ts";
 import { link, route } from "./lib/router.ts";
 import "./lib/drawn.ts";
 import { Inbox } from "./pages/inbox.tsx";
-import { New } from "./pages/new.tsx";
+import { NewRun } from "./pages/new-run.tsx";
 import { Pair, Unpaired } from "./pages/pair.tsx";
 import { Run } from "./pages/run.tsx";
 import { Runs } from "./pages/runs.tsx";
@@ -26,8 +26,8 @@ function Page() {
       return <Runs />;
     case "run":
       return <Run id={r.id} />;
-    case "new":
-      return <New />;
+    case "newRun":
+      return <NewRun />;
     default:
       return <Empty>{t`找不到这个页面。`}</Empty>;
   }
@@ -46,7 +46,7 @@ function App() {
           Janus
         </a>
         {!connected.value && <span class="meta">{t`连接中…`}</span>}
-        <a class="btn primary" {...link("/new")}>
+        <a class="btn primary" {...link("/runs/new")}>
           {t`新任务`}
         </a>
       </header>

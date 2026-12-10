@@ -3,7 +3,7 @@
 use super::*;
 use crate::run_view::review::{ReviewStage, SignalKind};
 
-const IDLE: &str = r#"{ "phase": "waiting_for_input" }"#;
+const IDLE: &str = r#"{ "status": "waiting_for_input" }"#;
 
 fn idle() -> Value {
     serde_json::from_str(IDLE).unwrap()
@@ -58,7 +58,7 @@ fn a_delivery_is_reviewed_only_while_it_waits_for_the_person() {
     assert!(review.full && review.tone == Tone::Green && !review.merge_waits, "reviewed in full, in green");
     assert_eq!(review.requests.iter().map(|a| a.text.as_str()).collect::<Vec<_>>(), ["顺便改一下文案"]);
     assert!(v.state.round_requests(&v.state.deliveries[0]).is_empty(), "the first delivery answers the goal");
-    log.add(ev("risk.accepted").actor("user"));
+    log.add(ev("run.accepted").actor("user"));
     assert_eq!(stage(&log, true), Some(ReviewStage::Accepted));
 }
 
@@ -74,7 +74,7 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     assert_eq!(stage(&held, true), Some(ReviewStage::Held));
     let review = held.view().review.unwrap();
     assert!(!review.full && review.tone == Tone::Amber, "held folds to an amber line");
-    held.add(ev("control.released").actor("user").to("lead"));
+    held.add(ev("session.handed_back").actor("user").to("lead"));
     assert_eq!(stage(&held, true), Some(ReviewStage::LeadWorking));
     // The lead hands out subtasks: the collaborators work, the run is running again.
     let mut team = first.clone();

@@ -6,7 +6,7 @@
 //!   then, and the page gets a footnote with the quote;
 //! - what the person wrote (in the app or their own editor) it does not change, and what it
 //!   wrote down of what they told it is theirs too once it looks over what came in: a rewrite or
-//!   retraction of it becomes a suggestion the person accepts or not. Answering the person, what
+//!   retraction of it becomes a suggestion the person adopts or not. Answering the person, what
 //!   it writes is what they said (`Relayed`) unless it cites items, which makes it the steward's;
 //! - a page the person is still writing (changed in the last minutes, not committed) waits;
 //! - a new page names its kind (which puts it in that kind's folder) and is not another name of
@@ -15,7 +15,7 @@
 //!   beginning with its date, at most `TIMELINE_MAX` of its own, the oldest merged into one when
 //!   full; the person's items do not count against it;
 //! - a link (`[[页名]]`) names a page there is, and one it may read;
-//! - the nightly review makes no page; it may move its items to another page and fold a page wholly
+//! - the nightly revisit makes no page; it may move its items to another page and fold a page wholly
 //!   its own into another (its names become the other's), so two pages of one thing become one.
 //!
 //! Each call is one commit, logged, and undone by putting the page back.
@@ -24,7 +24,7 @@
 use super::super::work::{Job, Wake};
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
-use crate::db::{Citation, LogData, SuggestedLog, Suggestion, SuggestionAction, SuggestionState, WikiLog};
+use crate::db::{ActivityData, Citation, SuggestedLog, Suggestion, SuggestionAction, SuggestionState, WikiLog};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
@@ -112,7 +112,7 @@ pub(super) fn check_new_page(pages: &[Page], name: &str, kind: PageKind, aliases
     Ok(())
 }
 
-/// What one `edit_page` call changed, for the commit, the log and the model.
+/// What one `edit_page` call changed, for the commit, the activity and the model.
 #[derive(Default)]
 struct Done {
     added: usize,
@@ -296,8 +296,8 @@ impl App {
                 let text = store.read(&p.name)?.context("这一页刚被删了")?.text;
                 (p.name.clone(), p.kind, Lines::of(&text))
             }
-            None if job == Job::Review => {
-                bail!("没有「{asked}」这一页。回看只整理已有的页，不建新页")
+            None if job == Job::Revisit => {
+                bail!("没有「{asked}」这一页。回看只改已有的页，不建新页")
             }
             None => {
                 let kind = PageKind::parse(&s("kind")).filter(|k| *k != PageKind::Other).with_context(|| {
@@ -498,7 +498,7 @@ impl App {
                 continue;
             };
             if job.front() {
-                bail!("回答时不把条目挪到别的页：整理和回看时再做");
+                bail!("回答时不把条目挪到别的页：归纳和回看时再做");
             }
             let o = self.other_page(&store, &pages, &mut others, &target)?;
             if o.kind != PageKind::Other && o.kind.rank(section).is_none() {
@@ -576,7 +576,7 @@ impl App {
         let into = s("into");
         let mut folded = false;
         if !into.is_empty() {
-            if job != Job::Review {
+            if job != Job::Revisit {
                 bail!("把一页并进另一页只在回看时做");
             }
             if existing.is_none() || (0..blame.len()).any(&protected) {
@@ -629,7 +629,7 @@ impl App {
             if let Some(sha) = &commit {
                 for (page, line) in &changed {
                     let change = WikiLog { page: page.clone(), commit: sha.clone(), author, line: line.clone() };
-                    super::super::tools::log(self, wake, LogData::Wiki(change))?;
+                    super::super::tools::log(self, wake, ActivityData::Wiki(change))?;
                     // New to the person until they open it; not what the first look writes, or
                     // every page would be.
                     let gone = folded && *page == name;
@@ -640,8 +640,8 @@ impl App {
                 if folded {
                     self.wiki_page_gone(&store, &name)?;
                 }
-                // A look over what came in, or the nightly review, lists it in the wiki's log.
-                if matches!(wake.job, Job::Organize | Job::Review) {
+                // A look over what came in, or the nightly revisit, lists it in the wiki's log.
+                if matches!(wake.job, Job::Organize | Job::Revisit) {
                     wake.wiki_lines.push(message);
                 }
             }
@@ -657,7 +657,7 @@ impl App {
             let text =
                 if g.text.is_empty() { tr!(l, "撤回「{}」", "Retract \"{}\"", g.was) } else { g.text.clone() };
             let suggested = SuggestedLog { suggestion: g.id.clone(), page: title.to_string(), text };
-            super::super::tools::log(self, wake, LogData::Suggested(suggested))?;
+            super::super::tools::log(self, wake, ActivityData::Suggested(suggested))?;
         }
         let mut out = match (commit.is_some(), words.is_empty()) {
             (true, _) => tr!(l, "已改「{title}」：{words}。", "Changed {title}: {words}."),
@@ -705,7 +705,7 @@ impl App {
             let message = tr!(l, "「{name}」：{line}", "{name}: {line}");
             if let Some(sha) = store.commit(&[&format!("{name}.md")], Author::Person, &message)? {
                 let change = WikiLog { page: name.clone(), commit: sha, author: Author::Person, line };
-                super::super::tools::log_by(self, LogData::Wiki(change), None)?;
+                super::super::tools::log_by(self, ActivityData::Wiki(change), None)?;
                 if store.read(name)?.is_none() {
                     self.wiki_page_gone(store, name)?;
                 }

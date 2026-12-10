@@ -35,7 +35,7 @@ struct NumberedEmployee: Hashable {
     /// Its number in the proposal: what the person ticks.
     let n: String
     let name: String
-    let desc: String
+    let duty: String
     let group: String
     let prompt: String
     let initials: String
@@ -51,15 +51,15 @@ struct NumberedEmployee: Hashable {
     init(_ j: JSON) {
         n = j["n"].str
         name = j["name"].str
-        desc = j["desc"].str
+        duty = j["duty"].str
         group = j["group"].str
         prompt = j["prompt"].str
-        initials = j["displayInit"].str
+        initials = j["displayInitials"].str
         color = j["color"].truthy ? j["color"].str : "#64748b"
         lead = j["lead"].truthy
         existing = j["existing"].truthy
         change = j["change"].isNull ? nil : ProposedChange(j["change"])
-        draft = EmployeeDraft(name: name, desc: desc, group: group, lead: lead, prompt: prompt, color: j["color"].str, initial: j["init"].str)
+        draft = EmployeeDraft(name: name, duty: duty, group: group, lead: lead, prompt: prompt, color: j["color"].str, initials: j["initials"].str)
     }
 }
 
@@ -82,18 +82,18 @@ struct ProposedChange: Hashable {
 
 /// A proposed employee as the person changes it in the sheet: what goes back with Create
 /// (`POST /api/runs/{id}/proposal`, `edits`), whole, for the server to check as it checked the
-/// proposal. Its color and avatar letter stay as proposed.
+/// proposal. Its color and initials stay as proposed.
 struct EmployeeDraft: Hashable {
     var name: String
-    var desc: String
+    var duty: String
     var group: String
     var lead: Bool
     var prompt: String
     let color: String
-    let initial: String
+    let initials: String
 
     var json: JSON {
-        ["name": JSON(name), "desc": JSON(desc), "group": JSON(group), "lead": JSON(lead), "prompt": JSON(prompt),
-         "color": JSON(color), "init": JSON(initial)]
+        ["name": JSON(name), "duty": JSON(duty), "group": JSON(group), "lead": JSON(lead), "prompt": JSON(prompt),
+         "color": JSON(color), "initials": JSON(initials)]
     }
 }

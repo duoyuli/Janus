@@ -34,7 +34,7 @@ async fn a_session_previews_what_it_is_doing() {
     assert!(evs.iter().all(|e| !e.kind.as_str().starts_with("live")), "frames are not stored");
     assert!(
         evs.iter()
-            .any(|e| e.kind.as_str() == "agent.thought" && e.data.as_ref().unwrap()["text"] == "先看看 pay.js 再改。"),
+            .any(|e| e.kind.as_str() == "member.thought" && e.data.as_ref().unwrap()["text"] == "先看看 pay.js 再改。"),
         "the thought is on record as before"
     );
     finish_lead(&h);

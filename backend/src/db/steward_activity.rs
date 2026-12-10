@@ -1,0 +1,405 @@
+//! The steward's activity (`steward_activity`, 操作记录): one row for each thing the steward or the person did, its
+//! kind in a column and its data as JSON of the kind's own shape. Writers build a `ActivityData`,
+//! readers match on it; a row whose data does not fit its kind is an error, as no release wrote
+//! one (version 69 dropped those there were).
+// @project-doc docs/domains/20261206-steward_storage.md#storage
+
+use crate::steward::wiki::store::Author;
+use crate::wire::wire_enum;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+wire_enum! {
+    /// What an activity row records; the shape of its data is `ActivityData`'s variant of the same name.
+    pub enum ActivityKind {
+        Wiki = "wiki",
+        Suggested = "suggested",
+        FollowUp = "follow_up",
+        FollowUpChanged = "follow_up_changed",
+        FollowUpClosed = "follow_up_closed",
+        Organized = "organized",
+        Revisited = "revisited",
+        Collected = "collected",
+        Brief = "brief",
+        Dispatched = "dispatched",
+        Drafted = "drafted",
+        Relayed = "relayed",
+        Answered = "answered",
+        Stopped = "stopped",
+        TidyLooked = "tidy_looked",
+        Tidied = "tidied",
+    }
+}
+
+/// A page of the wiki changed in one commit; undoing it puts the page back as it was before,
+/// while nothing changed it since.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WikiLog {
+    /// The page's path.
+    pub page: String,
+    pub commit: String,
+    pub author: Author,
+    /// What changed, in words.
+    pub line: String,
+}
+
+/// The steward would change what the person wrote in the wiki, and asks them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SuggestedLog {
+    pub suggestion: String,
+    /// The page's title.
+    pub page: String,
+    pub text: String,
+}
+
+/// The steward noted a follow-up.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUpLog {
+    pub follow_up: String,
+    pub text: String,
+}
+
+/// The steward changed an open follow-up's words or due time because what it learned changed it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUpChangedLog {
+    pub follow_up: String,
+    /// The words and due time as it made them.
+    pub text: String,
+    pub due: Option<i64>,
+    pub was: FollowUpWas,
+    pub why: String,
+}
+
+/// A follow-up's words and due time before the steward changed them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FollowUpWas {
+    pub text: String,
+    pub due: Option<i64>,
+}
+
+/// The steward closed an open follow-up: done, no longer needed or overtaken.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUpClosedLog {
+    pub follow_up: String,
+    pub text: String,
+    pub why: String,
+}
+
+/// A look over what came in woke the agent and went well. The next look reads from `until`;
+/// before the first, it goes a month back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OrganizedLog {
+    /// What it read, by when items came in: from `since` until the look began.
+    pub since: i64,
+    pub until: i64,
+    /// How many were new.
+    pub count: usize,
+}
+
+/// The steward revisited the wiki at night; the row is what says tonight's revisit was done.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RevisitedLog {
+    /// How many of its commits.
+    pub changed: usize,
+}
+
+/// A collection read a connected account with the model: what it kept as items and what it
+/// left, and why (`steward_skips`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollectedLog {
+    pub source: String,
+    /// The source's name then, for a source deleted since.
+    pub name: String,
+    pub kept: usize,
+    pub skipped: usize,
+}
+
+/// The steward wrote a brief; the row stays when the person deletes the brief, and it is what
+/// says today's brief was written.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BriefLog {
+    /// The brief's message.
+    pub brief: String,
+    /// How many items each source took in since the brief before.
+    pub collected: Vec<SourceCount>,
+}
+
+/// How many items one source took in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SourceCount {
+    pub source: String,
+    /// Its name then, for a source deleted since.
+    pub name: String,
+    pub count: usize,
+}
+
+/// A goal went to a team; undoing it stops the run, while it is not delivered.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DispatchedLog {
+    #[serde(flatten)]
+    pub from: DispatchedFrom,
+    pub run: String,
+    /// The team's name.
+    pub team: String,
+    pub goal: String,
+}
+
+/// Where a goal that went to a team came from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DispatchedFrom {
+    /// The steward wrote it from the person's message.
+    #[serde(rename = "dispatch")]
+    Dispatch(String),
+    /// The person passed a follow-up on.
+    #[serde(rename = "followUp")]
+    FollowUp(String),
+}
+
+/// The steward wrote a goal for a team, to go once the person says so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DraftedLog {
+    pub dispatch: String,
+    pub team: String,
+    pub goal: String,
+    /// The draft's number, the N of 「派N」.
+    pub code: i64,
+}
+
+/// The steward passed the person's words on to a team's lead.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RelayedLog {
+    pub run: String,
+    pub team: String,
+    pub text: String,
+}
+
+/// The steward answered a team's question with the person's words.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AnsweredLog {
+    pub run: String,
+    pub team: String,
+    /// The question's number in the conversation.
+    pub n: i64,
+    pub answer: String,
+}
+
+/// The steward stopped a team's run the person asked it to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StoppedLog {
+    pub run: String,
+    pub team: String,
+}
+
+/// The steward looked at a folder to tidy it: the plan it proposed, or none when nothing needed
+/// tidying. The newest says when the folder is due again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TidyLookedLog {
+    pub source: String,
+    /// The folder's name then, for a source deleted since.
+    pub name: String,
+    pub plan: Option<String>,
+    /// How many changes the plan holds; 0 without one.
+    pub count: usize,
+}
+
+/// The person ran a plan, and Janus made what of it still held; undoing it puts back what it did,
+/// newest first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TidiedLog {
+    pub plan: String,
+    pub source: String,
+    /// The folder it ran on: undone only while the source still reads it.
+    pub path: String,
+    pub title: String,
+    pub done: Vec<TidyDone>,
+    /// What was left alone, and why, in words.
+    pub skipped: Vec<String>,
+}
+
+/// One change that was made, and where a file moved to the Trash went.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TidyDone {
+    #[serde(flatten)]
+    pub op: super::tidy::TidyOp,
+    /// Where the Trash put it (an absolute path); none for the other changes.
+    pub trashed: Option<String>,
+}
+
+/// Declare `ActivityData` with one variant for each `ActivityKind`, of the same name, and the way between
+/// a variant and the row's kind and JSON.
+macro_rules! activity_data {
+    ($($kind:ident($shape:ty)),+ $(,)?) => {
+        /// What an activity row records, in its kind's shape: what the view writes it with and what
+        /// undoing it needs.
+        #[derive(Clone, Debug, PartialEq)]
+        pub enum ActivityData {
+            $($kind($shape)),+
+        }
+
+        impl ActivityData {
+            pub fn kind(&self) -> ActivityKind {
+                match self {
+                    $(ActivityData::$kind(_) => ActivityKind::$kind),+
+                }
+            }
+
+            fn to_json(&self) -> serde_json::Result<Value> {
+                match self {
+                    $(ActivityData::$kind(d) => serde_json::to_value(d)),+
+                }
+            }
+
+            fn of_json(kind: ActivityKind, data: Value) -> serde_json::Result<ActivityData> {
+                Ok(match kind {
+                    $(ActivityKind::$kind => ActivityData::$kind(serde_json::from_value(data)?)),+
+                })
+            }
+        }
+    };
+}
+
+activity_data! {
+    Wiki(WikiLog),
+    Suggested(SuggestedLog),
+    FollowUp(FollowUpLog),
+    FollowUpChanged(FollowUpChangedLog),
+    FollowUpClosed(FollowUpClosedLog),
+    Organized(OrganizedLog),
+    Revisited(RevisitedLog),
+    Collected(CollectedLog),
+    Brief(BriefLog),
+    Dispatched(DispatchedLog),
+    Drafted(DraftedLog),
+    Relayed(RelayedLog),
+    Answered(AnsweredLog),
+    Stopped(StoppedLog),
+    TidyLooked(TidyLookedLog),
+    Tidied(TidiedLog),
+}
+
+/// One row of the activity.
+#[derive(Clone, Debug)]
+pub struct Activity {
+    pub id: String,
+    /// The message it is shown under: the one whose wake did it; none for what no message asked
+    /// for. Stored in the data, as `by`.
+    pub by: Option<String>,
+    pub data: ActivityData,
+    pub at: i64,
+    pub undone_at: Option<i64>,
+}
+
+impl Activity {
+    /// A new entry, done at `at`.
+    pub fn new(data: ActivityData, by: Option<String>, at: i64) -> Activity {
+        Activity { id: crate::util::new_id("l"), by, data, at, undone_at: None }
+    }
+
+    pub fn kind(&self) -> ActivityKind {
+        self.data.kind()
+    }
+
+    /// The row's `data`: the kind's shape, with `by` when there is one.
+    pub(super) fn stored(&self) -> serde_json::Result<String> {
+        let mut data = self.data.to_json()?;
+        if let (Some(by), Value::Object(o)) = (&self.by, &mut data) {
+            o.insert("by".into(), Value::String(by.clone()));
+        }
+        Ok(data.to_string())
+    }
+}
+
+/// A activity row (`id, kind, data, at, undone_at`).
+pub(super) fn activity_of(r: &rusqlite::Row) -> rusqlite::Result<Activity> {
+    let kind: String = r.get(1)?;
+    let data: String = r.get(2)?;
+    let bad = |i: usize, e: Box<dyn std::error::Error + Send + Sync>| {
+        rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, e)
+    };
+    let kind = ActivityKind::parse(&kind).ok_or_else(|| bad(1, format!("log kind {kind}").into()))?;
+    let (by, data) = parsed(kind, &data).map_err(|e| bad(2, e.into()))?;
+    Ok(Activity { id: r.get(0)?, by, data, at: r.get(3)?, undone_at: r.get(4)? })
+}
+
+/// A row's `data` as the shape of `kind`, and its `by`.
+fn parsed(kind: ActivityKind, data: &str) -> serde_json::Result<(Option<String>, ActivityData)> {
+    let mut data: Value = serde_json::from_str(data)?;
+    let by = match data.as_object_mut().and_then(|o| o.remove("by")) {
+        Some(by) => serde_json::from_value(by)?,
+        None => None,
+    };
+    Ok((by, ActivityData::of_json(kind, data)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each kind's data is stored as the JSON its readers before typing read, `by` beside it.
+    #[test]
+    fn data_keeps_its_stored_shape() {
+        let cases = [
+            (
+                ActivityData::Wiki(WikiLog {
+                    page: "人/张三".into(),
+                    commit: "abc".into(),
+                    author: Author::Relayed,
+                    line: "加了一句".into(),
+                }),
+                r#"{"author":"relayed@janus.local","by":"m1","commit":"abc","line":"加了一句","page":"人/张三"}"#,
+            ),
+            (
+                ActivityData::FollowUpChanged(FollowUpChangedLog {
+                    follow_up: "t1".into(),
+                    text: "b".into(),
+                    due: None,
+                    was: FollowUpWas { text: "a".into(), due: Some(5) },
+                    why: "w".into(),
+                }),
+                r#"{"by":"m1","due":null,"followUp":"t1","text":"b","was":{"due":5,"text":"a"},"why":"w"}"#,
+            ),
+            (
+                ActivityData::Dispatched(DispatchedLog {
+                    from: DispatchedFrom::FollowUp("t1".into()),
+                    run: "r".into(),
+                    team: "T".into(),
+                    goal: "g".into(),
+                }),
+                r#"{"by":"m1","followUp":"t1","goal":"g","run":"r","team":"T"}"#,
+            ),
+            (
+                ActivityData::Brief(BriefLog {
+                    brief: "b1".into(),
+                    collected: vec![SourceCount { source: "s".into(), name: "文件夹".into(), count: 2 }],
+                }),
+                r#"{"brief":"b1","by":"m1","collected":[{"count":2,"name":"文件夹","source":"s"}]}"#,
+            ),
+        ];
+        for (data, json) in cases {
+            let e = Activity::new(data.clone(), Some("m1".into()), 0);
+            let stored: Value = serde_json::from_str(&e.stored().unwrap()).unwrap();
+            assert_eq!(stored, serde_json::from_str::<Value>(json).unwrap());
+            assert_eq!(parsed(data.kind(), json).unwrap(), (Some("m1".into()), data));
+        }
+        let gone = Activity::new(ActivityData::Stopped(StoppedLog { run: "r".into(), team: "T".into() }), None, 0);
+        assert_eq!(
+            serde_json::from_str::<Value>(&gone.stored().unwrap()).unwrap(),
+            serde_json::json!({ "run": "r", "team": "T" })
+        );
+    }
+
+    /// Data that does not fit its kind is not read as something else.
+    #[test]
+    fn data_that_does_not_fit_its_kind_is_an_error() {
+        assert!(parsed(ActivityKind::Organized, r#"{"since":1,"until":2}"#).is_err());
+        assert!(parsed(ActivityKind::Dispatched, r#"{"run":"r","team":"T","goal":"g"}"#).is_err());
+        assert!(
+            parsed(ActivityKind::Wiki, r#"{"page":"p","commit":"c","author":"assistant@janus.local","line":"l"}"#)
+                .is_err()
+        );
+        assert!(parsed(ActivityKind::Brief, "null").is_err());
+    }
+}

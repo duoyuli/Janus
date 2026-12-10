@@ -98,7 +98,7 @@ struct Wake {
     msg: String,
     woke: i64,
     /// Where its changes are seen: its worktree's root (or the team's directory outside git).
-    cwd: PathBuf,
+    workdir: PathBuf,
     /// The commit its worktree was moved to for this wake; `None` outside git.
     base: Option<String>,
     /// Files already changed there when the wake began (its worktree was not moved because the
@@ -111,7 +111,7 @@ struct Wake {
 /// Where a Loop works for a wake (`App::loop_place`).
 struct LoopPlace {
     /// The directory its session starts in.
-    cwd: PathBuf,
+    workdir: PathBuf,
     /// Its worktree's root, the repository and the commit and branch (if any) the worktree is on;
     /// `None` outside git, where it works in the team's directory.
     copy: Option<(PathBuf, PathBuf, String, Option<String>)>,
@@ -221,9 +221,9 @@ impl App {
         let team = self.team(team_id)?;
         let employee = self.db.get::<Employee>(&team.lead)?.context("团队没有负责人，先在团队设置里选一名负责人")?;
         let member = self.single_member(&employee)?;
-        let cwd = PathBuf::from(&team.path);
-        if !cwd.is_dir() {
-            bail!("工作目录不存在：{}", cwd.display());
+        let workdir = PathBuf::from(&team.path);
+        if !workdir.is_dir() {
+            bail!("工作目录不存在：{}", workdir.display());
         }
         let id = crate::util::new_id("l");
         let run_id = crate::util::new_id("r");
@@ -239,11 +239,11 @@ impl App {
         let title = def.title();
         let config = json!({ "team": { "id": team.id, "name": team.name } });
         // Its session lives in the team's directory; it opens the first time the Loop wakes.
-        self.single_member_run(RunKind::Loop, &run_id, member, cwd.clone(), &title, config)?;
+        self.single_member_run(RunKind::Loop, &run_id, member, workdir.clone(), &title, config)?;
         self.record(
             &run_id,
             ev(EventKind::RunCreated, "user", format!("新建值班：{title}")).data(json!({
-                "kind": RunKind::Loop, "cwd": cwd, "git": false, "loop": { "id": id, "name": title },
+                "kind": RunKind::Loop, "workdir": workdir, "git": false, "loop": { "id": id, "name": title },
                 "employee": { "id": employee.id, "name": employee.name },
             })),
         )?;
@@ -412,10 +412,10 @@ impl App {
         let woke = async {
             let team = self.team(&def.team)?;
             let place = self.loop_place(&def, Path::new(&team.path)).await?;
-            self.follow_team(&def, &place.cwd).await?;
+            self.follow_team(&def, &place.workdir).await?;
             let (seen_at, base) = match &place.copy {
                 Some((root, _, commit, _)) => (root.clone(), Some(commit.clone())),
-                None => (place.cwd.clone(), None),
+                None => (place.workdir.clone(), None),
             };
             let dirty: Option<HashSet<String>> = base
                 .as_ref()
@@ -432,7 +432,7 @@ impl App {
             };
             let run = self.resume_run_by(&def.run, asker).await?;
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
-                w.cwd = seen_at;
+                w.workdir = seen_at;
                 w.base = base;
                 w.dirty_before = dirty.clone();
             }
@@ -476,7 +476,7 @@ impl App {
     // @project-doc docs/domains/20261121-loops.md#loop_worktree
     async fn loop_place(&self, def: &LoopDef, team: &Path) -> Result<LoopPlace> {
         let Some(checkout) = crate::worktrees::Checkout::of(team).await?.filter(|c| !c.head.is_empty()) else {
-            return Ok(LoopPlace { cwd: team.to_path_buf(), copy: None });
+            return Ok(LoopPlace { workdir: team.to_path_buf(), copy: None });
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
         let path = self.cfg.layout.run(RunKind::Loop, &def.run).work;
@@ -495,8 +495,8 @@ impl App {
         let root = path.canonicalize().unwrap_or(path);
         // Where it is now: `head`, or where it stayed while the person talks to it.
         let at = crate::worktrees::head_of(&root).unwrap_or(head);
-        let cwd = checkout.start_in(root.clone());
-        Ok(LoopPlace { cwd, copy: Some((root, top.clone(), at, crate::worktrees::current_branch(&top))) })
+        let workdir = checkout.start_in(root.clone());
+        Ok(LoopPlace { workdir, copy: Some((root, top.clone(), at, crate::worktrees::current_branch(&top))) })
     }
 
     /// Remove a Loop's worktree and its entry in the repository (its team's, or the one the
@@ -522,10 +522,10 @@ impl App {
     /// A Loop's team moved to another directory: its session follows it there, so it looks
     /// where its runs work. The open session is finished (a turn in it is stopped) and the next
     /// one opens in the new directory.
-    async fn follow_team(&self, def: &LoopDef, cwd: &Path) -> Result<()> {
+    async fn follow_team(&self, def: &LoopDef, workdir: &Path) -> Result<()> {
         let Some(row) = self.db.run(&def.run)? else { bail!("值班的会话不存在") };
-        let was = PathBuf::from(row.cwd.as_str());
-        if was == cwd {
+        let was = PathBuf::from(row.workdir.as_str());
+        if was == workdir {
             return Ok(());
         }
         if let Some(run) = self.run(&def.run) {
@@ -540,11 +540,11 @@ impl App {
                 bail!("值班的会话没有结束，没法移到团队的新目录");
             }
         }
-        self.db.set_run_cwd(&def.run, &cwd.to_string_lossy())?;
+        self.db.set_run_workdir(&def.run, &workdir.to_string_lossy())?;
         self.record(
             &def.run,
-            ev(EventKind::LoopMoved, "janus", format!("团队目录改为 {}，值班的会话随之移过去", cwd.display()))
-                .data(json!({ "from": was, "to": cwd })),
+            ev(EventKind::LoopMoved, "janus", format!("团队目录改为 {}，值班的会话随之移过去", workdir.display()))
+                .data(json!({ "from": was, "to": workdir })),
         )?;
         Ok(())
     }
@@ -689,7 +689,7 @@ impl App {
         run.watch.lock().unwrap().remove(&SessionKey::Lead);
         // In its own worktree every change is the Loop's: nobody else works there.
         if let (Some(before), Some(base)) = (&wake.dirty_before, &wake.base) {
-            let touched: Vec<String> = crate::worktrees::changed_since(&wake.cwd, base)
+            let touched: Vec<String> = crate::worktrees::changed_since(&wake.workdir, base)
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|f| !before.contains(f))
@@ -716,7 +716,7 @@ impl App {
             .flatten()
             .map_or(0, |e| e.seq);
         let summary = crate::config::logged(
-            self.db.events_of(&run.id, EventKind::AgentMessage, woke),
+            self.db.events_of(&run.id, EventKind::MemberMessage, woke),
             "reading what a wake said",
         )
         .unwrap_or_default()
@@ -947,7 +947,7 @@ Decisions:
         let status = row.status;
         let mine = row.loop_id.as_deref() == Some(def.id.as_str());
         let live = match status {
-            RunStatus::Planning | RunStatus::Running if mine => self.run(id),
+            RunStatus::Starting | RunStatus::Running if mine => self.run(id),
             _ => None,
         };
         if let Some(run) = live {
@@ -974,7 +974,7 @@ Decisions:
             out.push_str(
                 lang.pick(" 它不是你派出的，转告不了。", " You did not dispatch it, so nothing was passed on."),
             );
-        } else if matches!(status, RunStatus::Queued | RunStatus::Planning | RunStatus::Interrupted) {
+        } else if matches!(status, RunStatus::Queued | RunStatus::Starting | RunStatus::Interrupted) {
             out.push_str(lang.pick(
                 " 它现在没有在工作，转告不了；等它开始工作后再转告。",
                 " It is not at work now, so nothing was passed on; pass it on once it is.",
@@ -1004,7 +1004,7 @@ Decisions:
     fn dispatches_at_work(&self, def: &LoopDef) -> Result<Vec<Dispatched>> {
         let mut runs = self.db.dispatched_runs(&def.id, None, 50)?;
         runs.retain(|r| {
-            matches!(r.status, RunStatus::Queued | RunStatus::Planning | RunStatus::Running | RunStatus::Interrupted)
+            matches!(r.status, RunStatus::Queued | RunStatus::Starting | RunStatus::Running | RunStatus::Interrupted)
         });
         runs.reverse();
         Ok(runs
@@ -1061,7 +1061,7 @@ fn wake_prompt(
             let (run, key) = (&d.run, &d.key);
             let what = match d.status {
                 RunStatus::Queued => lang.pick("排队中", "queued"),
-                RunStatus::Planning => lang.pick("正在开始", "starting"),
+                RunStatus::Starting => lang.pick("正在开始", "starting"),
                 RunStatus::Interrupted => lang.pick("中断了，等待恢复", "interrupted, waiting to resume"),
                 _ => lang.pick("进行中", "at work"),
             };

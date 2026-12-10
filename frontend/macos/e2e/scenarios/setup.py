@@ -7,7 +7,7 @@ import os
 import subprocess
 
 from app import drawn
-from lib import ADAPTER_PACKAGES, Fake, ROOT, STAND_IN_VERSION, Team, git_repo, subtask, wait
+from lib import RUNTIME_PACKAGES, Fake, ROOT, STAND_IN_VERSION, Team, git_repo, subtask, wait
 from scenarios import scenario
 
 SECRET = "secret-e2e-value-7f3a"
@@ -22,8 +22,8 @@ def setup(ctx, c):
     c({k["id"] for k in meta["kinds"]} == {"codex", "claude", "pi"}, "Agent 类型是 Codex、Claude Code 和 Pi")
     code, _ = ctx.api_error("POST", "/api/setup/agents", {"kind": "custom", "name": "x", "command": "true"})
     c(code == 400, f"不能再添加自定义命令的 Agent（{code}）")
-    adapters = {a["id"]: a for a in ctx.api("GET", "/api/adapters")["adapters"]}
-    c(all(adapters[i]["current"] == STAND_IN_VERSION for i in ADAPTER_PACKAGES), "Codex 和 Claude Code 的适配器是替身版本，不联网安装")
+    runtimes = {a["id"]: a for a in ctx.api("GET", "/api/runtimes")["runtimes"]}
+    c(all(runtimes[i]["current"] == STAND_IN_VERSION for i in RUNTIME_PACKAGES), "Codex 和 Claude Code 的运行组件是替身版本，不联网安装")
 
     setup_ = ctx.api("GET", "/api/setup")
     seeded = {r["id"] for r in setup_["employees"]}
@@ -50,7 +50,7 @@ def setup(ctx, c):
     for body in conns:
         saved = ctx.api("POST", "/api/setup/agents", body)
         c(SECRET not in json.dumps(saved), f"保存 {body['name']} 的响应隐藏凭据")
-        ctx.api("POST", f"/api/agents/{body['id']}/test")
+        ctx.api("POST", f"/api/agents/{body['id']}/check")
     def checked():
         cs = {x["id"]: x for x in ctx.api("GET", "/api/setup")["agents"]}
         phases = {i["id"]: cs[i["id"]].get("phase") for i in conns}
@@ -69,7 +69,7 @@ def setup(ctx, c):
     c("unknown ok" in fake.calls(), "配置检查发出了试运行消息")
 
     # A lead needs an agent.
-    ctx.api("POST", "/api/setup/employees", {"id": "setup-unbound-lead", "name": "没绑定的负责人", "desc": "x", "agent": "", "lead": True})
+    ctx.api("POST", "/api/setup/employees", {"id": "setup-unbound-lead", "name": "没绑定的负责人", "duty": "x", "agent": "", "lead": True})
     repo = git_repo(ctx.path("setup", "repo"))
     code, text = ctx.api_error("POST", "/api/setup/teams", {
         "id": "setup-bad", "name": "bad", "path": repo, "lead": "setup-unbound-lead", "members": [{"employee": "setup-unbound-lead"}, {"employee": "qiu-bojun"}]})
@@ -83,7 +83,7 @@ def setup(ctx, c):
     mcp = ctx.api("POST", "/api/library/mcp", {"name": "e2e-mcp", "description": "", "transport": "stdio", "command": "/usr/bin/true",
                                                "vars": [{"name": "E2E_TOKEN", "value": SECRET}]})
     lib = ctx.api("GET", "/api/library")
-    item = next(i for i in lib["items"] if i["id"] == mcp["id"])
+    item = next(i for i in lib["resources"] if i["id"] == mcp["id"])
     c(item["vars"] == [{"name": "E2E_TOKEN", "set": True}] and SECRET not in json.dumps(lib), "资源库只说 MCP 的值已填写，不返回值")
     env_url = "/api/agents/setup-claude/env"
     c(ctx.api("GET", env_url)["env"]["ANTHROPIC_AUTH_TOKEN"] == SECRET, "Agent 编辑器从本机读到保存的令牌")
@@ -97,7 +97,7 @@ def setup(ctx, c):
                          ({"Sec-Fetch-Site": "same-origin"}, "浏览器发来的请求")):
         code, text = ctx.api_error("GET", values, headers=headers)
         c(code == 401 and SECRET not in text, f"{why}读不到 MCP 的值（{code}）")
-    c(ctx.api("GET", f"/api/library/items/{skill['id']}")["content"].startswith("---"), "Skill 保存了 SKILL.md 全文")
+    c(ctx.api("GET", f"/api/library/resources/{skill['id']}")["content"].startswith("---"), "Skill 保存了 SKILL.md 全文")
     c("reach" not in skill and "reach" not in mcp, "资源没有「给谁用」：每项都给所有数字员工")
     # A command server: served by each run's MCP router, not handed to sessions.
     starts = os.path.join(ctx.path("setup"), "route-starts.log")
@@ -105,7 +105,7 @@ def setup(ctx, c):
                                                   "command": f"{ctx.python} {os.path.join(ROOT, 'backend', 'tests', 'fixtures', 'fake_mcp.py')}",
                                                   "vars": [{"name": "FAKE_MCP_LOG", "value": starts}]})
     for path, body in (("reach", {"reach": "picked"}), ("employees", {"employees": ["qiu-bojun"]})):
-        code, _ = ctx.api_error("POST", f"/api/library/items/{routed['id']}/{path}", body)
+        code, _ = ctx.api_error("POST", f"/api/library/resources/{routed['id']}/{path}", body)
         c(code in (404, 405), f"不能再把资源收口或勾给个别数字员工（{path}：{code}）")
     # A Streamable HTTP server with a credential header: Janus reaches it, the agent never sees it.
     http_log = os.path.join(ctx.path("setup"), "http-mcp.log")
@@ -116,13 +116,13 @@ def setup(ctx, c):
     remote = ctx.api("POST", "/api/library/mcp", {"name": "e2e-http", "description": "HTTP 路由测试", "transport": "http",
                                                   "url": f"{http_base}/mcp", "vars": [{"name": "Authorization", "value": "Bearer good"}]})
     def prepared(item_id):
-        item = next(i for i in ctx.api("GET", "/api/library")["items"] if i["id"] == item_id)
+        item = next(i for i in ctx.api("GET", "/api/library")["resources"] if i["id"] == item_id)
         return item.get("warm") if (item.get("warm") or {}).get("state") in ("ready", "failed") else None
     warm = wait(lambda: prepared(routed["id"]), "新添加的 MCP 服务器预先准备完", 60)
     c(warm.get("state") == "ready" and warm.get("tools", 0) > 0, f"添加后预先启动一次并数出工具：{warm}")
     warm = wait(lambda: prepared(remote["id"]), "新添加的 HTTP 服务器预先连接完", 60)
     c(warm.get("state") == "ready" and warm.get("tools") == 2, f"HTTP 服务器添加后预先连接一次并数出工具：{warm}")
-    item = next(i for i in ctx.api("GET", "/api/library")["items"] if i["id"] == remote["id"])
+    item = next(i for i in ctx.api("GET", "/api/library")["resources"] if i["id"] == remote["id"])
     c(item["warmStatus"]["text"] == "已准备好 · 2 个工具" and item["toolsTitle"] == "2 个工具" and len(item["tools"]) == 2,
       f"服务端写好准备状态和工具列表：{item['warmStatus']} {item['tools']}")
     c("Bearer good" not in json.dumps(item), "资源库返回的服务器不带 Header 的值")
@@ -137,9 +137,9 @@ def setup(ctx, c):
     ws = ctx.api("POST", "/api/setup/teams", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。",
                                                    "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
     c(ws["path"] == repo, "团队保存规范化的绝对路径")
-    insp = ctx.api("GET", f"/api/inspect?path={repo}&lang=zh")
+    insp = ctx.api("GET", f"/api/teams/inspect?path={repo}&lang=zh")
     c(insp.get("git") is True and insp.get("text", "").startswith("✓ Git 仓库 · 当前分支 "), f"检查目录识别出 Git 仓库，并写好一行说明：{insp}")
-    gone = ctx.api("GET", "/api/inspect?path=/no/such/dir&lang=en")
+    gone = ctx.api("GET", "/api/teams/inspect?path=/no/such/dir&lang=en")
     c(gone.get("exists") is False and gone.get("text") == "Directory does not exist", f"不存在的目录按语言说明：{gone}")
     code, _ = ctx.api_error("DELETE", "/api/setup/employees/qiu-bojun")
     c(code == 400, "被团队使用的数字员工不能删除")
@@ -179,7 +179,7 @@ def setup(ctx, c):
     c(started() == 2, f"第一次调用才启动，之后的调用用同一个进程（{started()} 次）")
     ran = rpc("tools/call", {"name": "run_code", "arguments": {"code": 'const a = await tools.e2e_route__echo({text: "x"}); return a + "!"'}})
     c(ran["content"][0]["text"] == "x!" and not ran.get("isError"), f"run_code 在一段脚本里调用路由的工具：{ran}")
-    c(got["content"][0]["text"] == run.cwd(), "路由背后的服务器在 Run 的工作目录（worktree）里启动")
+    c(got["content"][0]["text"] == run.workdir(), "路由背后的服务器在 Run 的工作目录（worktree）里启动")
     seen = json.loads(rpc("tools/call", {"name": "call_tool", "arguments": {"name": "e2e-http__whoami"}})["content"][0]["text"])
     c(seen.get("authorization") == "Bearer good", f"Janus 带着保存的 header 调用 HTTP 服务器：{seen}")
     lead_path = path.rsplit("/", 2)[0] + "/lead/tools"
@@ -214,7 +214,7 @@ def setup_settings(ctx, c):
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["agents"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
     c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["employees"]}, "应用：读到默认数字员工")
-    for tab in ("general", "permissions", "devices", "agents", "employees", "library:skill", "library:mcp", "usage", "steward", "about", "feedback", "updates"):
+    for tab in ("general", "permissions", "phoneAccess", "agents", "employees", "library:skill", "library:mcp", "usage", "steward", "about", "feedback", "updates"):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")
@@ -222,7 +222,7 @@ def setup_settings(ctx, c):
     ctx.app.do("size 1280x1600", "open settings:library:mcp", "shot settings-library-mcp-servers")
     c(_drawn(ctx, "settings-library-mcp-servers"), "应用：资源库 MCP 标签的服务器列表画出来了，一个服务器一行，不再套一层组")
     # The code-mode switch, under the router guide: on by default, and the server keeps what it says.
-    server = lambda: ctx.api("GET", "/api/library")["mcpRouter"]["code"]  # noqa: E731
+    server = lambda: ctx.api("GET", "/api/library")["codeMode"]  # noqa: E731
     st = ctx.app.do("open settings:library:mcp")
     c(st["mcp"]["codeMode"] is True and server() is True, f"应用：代码模式默认开着，和服务端一致（{st['mcp']['codeMode']}）")
     shown = next((x for x in st["mcp"]["servers"] if x["name"] == "e2e-http"), None)
@@ -284,7 +284,7 @@ def setup_editors(ctx, c):
       "应用：编辑 Agent 时环境变量全部显示值，令牌也在（本机优先）")
     ctx.app.do("close-sheet")
     # The MCP editor: a saved server as the form and as JSON, and a new one.
-    for cmd, shot in (("mcp-edit e2e-mcp", "mcp-editor"), ("mcp-edit e2e-mcp json", "mcp-editor-json"), ("mcp-edit new", "mcp-editor-new"), ("mcp-edit catalog:github", "mcp-editor-catalog")):
+    for cmd, shot in (("mcp-edit e2e-mcp", "mcp-editor"), ("mcp-edit e2e-mcp json", "mcp-editor-json"), ("mcp-edit new", "mcp-editor-new"), ("mcp-edit recommended:github", "mcp-editor-recommended")):
         ctx.app.do(cmd, f"shot {shot}", "close-sheet")
         c(_drawn(ctx, shot), f"应用：MCP 编辑器 {cmd} 画出来了")
     # Digital employees' pictures: the default ones come with theirs; one of your own, cropped
@@ -324,7 +324,7 @@ def setup_run(ctx, c):
         return
     run_id = next(r["id"] for r in ctx.api("GET", "/api/runs?team=setup")["runs"] if r["goal"] == "写一个 hello.py")
     listed = ctx.api("GET", "/api/runs?team=setup")["runs"]
-    c(listed and all(r["config"]["team"]["id"] == "setup" for r in listed), "按团队读取它的任务记录")
+    c(listed and all(r["snapshot"]["team"]["id"] == "setup" for r in listed), "按团队读取它的任务记录")
     # The team's page lists its run records, newest first; the sidebar lists the teams.
     want = [r["id"] for r in listed]
     # The app started before setup made the team: it reads the settings again first.
@@ -337,11 +337,11 @@ def setup_run(ctx, c):
     # what the shared context and the team memory hold.
     chars = len("共享资料：用 Python 3。")
     st = ctx.app.until(lambda s: (s.get("home") or {}).get("goalFocused"), "团队页的目标输入框拿到键盘", "open inbox", "open home:setup")
-    c(st["home"]["sharedContext"] in (f"{chars} 字", f"{chars} characters") and st["home"]["memory"] in ("还没有笔记", "No notes yet"),
-      f"应用：名称旁的共享资料写着它的长度，团队记忆写着还没有笔记（{st['home']['sharedContext']}，{st['home']['memory']}）")
+    c(st["home"]["sharedContext"] in (f"{chars} 字", f"{chars} characters") and st["home"]["memory"] in ("还没有记忆", "No memories yet"),
+      f"应用：名称旁的共享资料写着它的长度，团队记忆写着还没有记忆（{st['home']['sharedContext']}，{st['home']['memory']}）")
     ctx.ui(c, run_id, lambda r, s: r["status"] == "delivered" and {t["id"]: t["status"] for t in r["subtasks"]} == {"T1": "succeeded", "V1": "succeeded"}
            and next(t for t in r["subtasks"] if t["id"] == "V1")["verdict"] == "approved",
-           "Run 已交付，T1、V1 已完成，V1 判定通过", pages=("board", "audit", "subtask:T1", "subtask:V1", "member:lead"))
+           "Run 已交付，T1、V1 已完成，V1 判定通过", pages=("workbench", "audit", "subtask:T1", "subtask:V1", "member:lead"))
 
 
 def _drawn(ctx, name):

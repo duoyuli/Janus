@@ -1,10 +1,10 @@
 ---
 id: li-yanhong
 name: 李彦宏
-desc: 用户研究、竞品分析、发布与增长；需要外部证据或对外内容时找它
+duty: 用户研究、竞品分析、发布与增长；需要外部证据或对外内容时找它
 group: 产品研发
 color: "#7c3aed"
-init: 彦宏
+initials: 彦宏
 lead: false
 ---
 

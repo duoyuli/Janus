@@ -125,11 +125,11 @@ pub struct ArtifactLine {
 pub struct ProposedLine {
     pub n: String,
     pub name: String,
-    pub desc: String,
+    pub duty: String,
     pub group: String,
     pub color: String,
     /// What its tile shows without a picture (`setup_view::initials`).
-    pub display_init: String,
+    pub display_initials: String,
     pub lead: bool,
     /// A change to a saved digital employee, not a new one.
     pub change: bool,
@@ -303,21 +303,21 @@ pub fn verb(kind: &str, running: bool, l: Lang) -> &'static str {
     if running { now } else { done }
 }
 
-/// Paths inside the working directory `cwd` written relative to it, as the agent's own interface shows
+/// Paths inside the working directory `workdir` written relative to it, as the agent's own interface shows
 /// them.
-pub fn in_workdir(t: &str, cwd: &str) -> String {
-    if cwd.is_empty() {
+pub fn in_workdir(t: &str, workdir: &str) -> String {
+    if workdir.is_empty() {
         return t.to_string();
     }
-    let root = cwd.strip_suffix('/').unwrap_or(cwd);
+    let root = workdir.strip_suffix('/').unwrap_or(workdir);
     t.replace(&format!("{root}/"), "")
 }
 
 /// A call in one line: a verb for its kind and what it worked on, the command itself for a
 /// command and the file's name for a file. An unknown kind reads as its own title.
-pub fn label(kind: &str, input: &str, title: &str, running: bool, cwd: &str, l: Lang) -> (String, String, bool) {
+pub fn label(kind: &str, input: &str, title: &str, running: bool, workdir: &str, l: Lang) -> (String, String, bool) {
     let v = verb(kind, running, l).to_string();
-    let path = in_workdir(input, cwd);
+    let path = in_workdir(input, workdir);
     match kind {
         "execute" => (v, input.split('\n').next().unwrap_or(input).to_string(), true),
         "read" | "edit" | "delete" | "move" => {
@@ -363,7 +363,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::ApprovalGranted => "✓",
         K::ApprovalDenied => "✕",
         K::RunDelivered => "★",
-        K::RiskAccepted => "✓",
+        K::RunAccepted => "✓",
         K::RunMerged => "✓",
         K::SubtaskFailed => "✕",
         K::SubtaskBlocked => "⊘",
@@ -382,12 +382,12 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::RunRecovered => "↻",
         K::MessageRouted => "↪",
         K::DecisionWithdrawn => "↩",
-        K::AgentMessage => "❝",
+        K::MemberMessage => "❝",
         K::UserMessage => "✎",
         K::MessageDelivered => "↪",
         K::SessionParked => "◌",
-        K::ControlTaken => "✋",
-        K::ControlReleased => "↻",
+        K::SessionTakenOver => "✋",
+        K::SessionHandedBack => "↻",
         K::SessionInterrupted => "‖",
         K::SubtaskConflict => "⚠",
         K::LeadStalled | K::SubtaskStalled => "⏳",
@@ -446,8 +446,8 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
     match kind {
         EventKind::AttemptStarted => attempt_line(c, e, d),
         EventKind::RunCreated => created_line(c, e, d),
-        EventKind::AgentMessage => None,
-        EventKind::AgentThought => Some(Line::Thought { label: thought_label(d["ms"].as_i64(), l) }),
+        EventKind::MemberMessage => None,
+        EventKind::MemberThought => Some(Line::Thought { label: thought_label(d["ms"].as_i64(), l) }),
         // A session option switched, written from its data in the reader's language.
         EventKind::SessionControl => {
             let failed = truthy(&d["failed"]);
@@ -644,24 +644,24 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
     }
 }
 
-/// An attempt starting: its title, with the runtime and model.
+/// An attempt starting: its title, with its Agent and model.
 fn attempt_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let n = super::aside::section_note(e, l);
     let prefix = e.subtask.as_ref().map(|t| format!("{t} · ")).unwrap_or_default();
     let attempt = e.attempt.unwrap_or(0);
-    let runtime = text(&d["runtime"]);
+    let agent = text(&d["agentName"]);
     let model = text(&d["config"]["model"]);
     let model = if model.is_empty() { String::new() } else { format!(" · {model}") };
     let note = n.as_ref().map(|n| n.note.clone()).unwrap_or_default();
     Some(Line::Attempt {
         title: tr!(
             l,
-            "{prefix}尝试 {attempt} · {runtime}{model}{note}",
-            "{prefix}Attempt {attempt} · {runtime}{model}{note}"
+            "{prefix}尝试 {attempt} · {agent}{model}{note}",
+            "{prefix}Attempt {attempt} · {agent}{model}{note}"
         ),
         git: n.and_then(|n| n.git),
-        prompt_label: l.pick("Janus 发出的子任务说明", "Subtask prompt from Janus").into(),
+        prompt_label: l.pick("Janus 发出的子任务提示", "Subtask prompt from Janus").into(),
     })
 }
 
@@ -680,21 +680,21 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
                 _ => text(&d["employee"]["name"]),
             };
             let at = when(e.ts);
-            let cwd = super::docs::tilde(&text(&d["cwd"]));
+            let workdir = super::docs::tilde(&text(&d["workdir"]));
             let project = chat.is_some_and(|c| c.dir == ChatDir::Project);
             Some(Line::Divider {
                 text: tr!(l, "对话 · {name} · {at}", "Chat · {name} · {at}"),
                 sub: Some(if project {
                     tr!(
                         l,
-                        "在 {cwd} 里直接改，不另建副本 · 删对话不影响这个文件夹",
-                        "Works in {cwd} itself, no copy · deleting the chat leaves the folder as it is"
+                        "在 {workdir} 里直接改，不另建副本 · 删对话不影响这个文件夹",
+                        "Works in {workdir} itself, no copy · deleting the chat leaves the folder as it is"
                     )
                 } else {
                     tr!(
                         l,
-                        "工作目录 {cwd} · 对话专用，删对话时一起删",
-                        "Working directory {cwd} · just for this chat, deleted with it"
+                        "工作目录 {workdir} · 对话专用，删对话时一起删",
+                        "Working directory {workdir} · just for this chat, deleted with it"
                     )
                 }),
                 git: None,
@@ -740,7 +740,7 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 "The digital employee's instructions plus the Agent's custom prompt. A one-on-one chat gets only this.",
             ),
         ),
-        Some(PromptChannel::System) => match run_kind {
+        Some(PromptChannel::Collaboration) => match run_kind {
             RunKind::Loop => (
                 tr!(l, "值班的工作方式 · {via}", "How a Loop works · {via}"),
                 l.pick(
@@ -751,12 +751,12 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             RunKind::Consolidation => (
                 tr!(l, "怎么整理团队记忆 · {via}", "How to consolidate team memory · {via}"),
                 l.pick(
-                    "只动笔记：合并重复的、改正过时的、删掉没用的；附带全部笔记的索引。",
-                    "Notes only: merge duplicates, correct what is outdated, remove what is of no use; with the index of every note.",
+                    "只动记忆：合并重复的、改正过时的、删掉没用的；附带全部记忆的索引。",
+                    "Memories only: merge duplicates, correct what is outdated, remove what is of no use; with the index of every memory.",
                 ),
             ),
             _ => (
-                tr!(l, "团队协作指令 · {via}", "Team Instructions · {via}"),
+                tr!(l, "团队协作说明 · {via}", "Team Collaboration · {via}"),
                 l.pick(
                     "团队任务专属：分工、看板、派工和验证规则。",
                     "Team runs only: employees, the board, dispatching, and verification rules.",
@@ -1009,11 +1009,11 @@ fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {
 /// A tool call in one line. Janus's own tools read as what they did on the board.
 fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let l = c.words.lang;
-    let cwd = &c.st.run.cwd;
+    let workdir = &c.st.run.workdir;
     let name = text(&d["tool"]);
     let state = CallState::of(e, d);
     let running = state.running();
-    let output = in_workdir(&text(&d["output"]), cwd);
+    let output = in_workdir(&text(&d["output"]), workdir);
     let input = if truthy(&d["input"]) { text(&d["input"]) } else { e.text.clone() };
     // The first line that says something: not a Markdown fence around the output.
     let first =
@@ -1021,8 +1021,11 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let n = list(&d["diffs"]).len();
     let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
-    let asks =
-        if awaits_approval(c.st, e, d) { l.pick("等你审批", "Awaiting approval").into() } else { String::new() };
+    let asks = if awaits_approval(c.st, e, d) {
+        l.pick("等你审批", "Waiting for your approval").into()
+    } else {
+        String::new()
+    };
     let cut = cut(&d["full"], l);
     let took = match d["ms"].as_i64() {
         Some(ms) if ms >= SLOW && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),
@@ -1032,7 +1035,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         .iter()
         .map(|f| {
             let path = text(&f["path"]);
-            let name = in_workdir(&path, cwd);
+            let name = in_workdir(&path, workdir);
             let name = if name == path { super::docs::tilde(&path) } else { name };
             CallFile { path, name, line: f["line"].as_u64() }
         })
@@ -1069,7 +1072,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         let at = [text(&mcp["server"]), text(&mcp["tool"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
         (l.pick("用", "Used").to_string(), at.join(" · "), false)
     } else {
-        label(&name, &input, &e.text, running, cwd, l)
+        label(&name, &input, &e.text, running, workdir, l)
     };
     ToolLine {
         board: false,
@@ -1145,7 +1148,7 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
         "retry" => {
             let subtask = t("subtask");
             let ins =
-                if truthy(&a["instructions"]) { l.pick("（改了说明）", " (instructions changed)") } else { "" };
+                if truthy(&a["description"]) { l.pick("（改了描述）", " (description changed)") } else { "" };
             let acc = if truthy(&a["accept"]) {
                 l.pick("（改了验收标准）", " (acceptance criteria changed)")
             } else {
@@ -1215,10 +1218,10 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
         .map(|(i, employee)| ProposedLine {
             n: (i + 1).to_string(),
             name: text(&employee["name"]),
-            desc: text(&employee["desc"]),
+            duty: text(&employee["duty"]),
             group: text(&employee["group"]),
             color: text(&employee["color"]),
-            display_init: crate::setup_view::initials(&text(&employee["init"]), &text(&employee["name"])),
+            display_initials: crate::setup_view::initials(&text(&employee["initials"]), &text(&employee["name"])),
             lead: truthy(&employee["lead"]),
             change: employee["changes"].is_string(),
         })
@@ -1312,8 +1315,8 @@ mod tests {
         assert_eq!(said(&en, "reply", json!({ "subtask": "T1", "text": "ok" })).0, "Reply to T1: ok");
         assert_eq!(said(&en, "retry", json!({ "subtask": "T1" })).0, "Retry T1");
         assert_eq!(
-            said(&en, "retry", json!({ "subtask": "T1", "instructions": "x", "accept": ["y"] })).0,
-            "Retry T1 (instructions changed) (acceptance criteria changed)"
+            said(&en, "retry", json!({ "subtask": "T1", "description": "x", "accept": ["y"] })).0,
+            "Retry T1 (description changed) (acceptance criteria changed)"
         );
         assert_eq!(said(&zh, "retry", json!({ "subtask": "T1", "accept": ["y"] })).0, "重新执行 T1（改了验收标准）");
         assert_eq!(said(&en, "amend", json!({ "subtask": "T2", "text": "fix" })).0, "Amend T2: fix");

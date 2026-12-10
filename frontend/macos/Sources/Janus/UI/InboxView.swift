@@ -10,22 +10,22 @@ struct InboxView: View {
 
     var body: some View {
         let inbox = store.inbox
-        let open = inbox.open
+        let pending = inbox.pending
         let later = inbox.later
         let working = store.goalsAtWork
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(title: L.text("收件箱"),
-                           subtitle: open.isEmpty ? L.text("所有团队的待处理") : L.text("所有团队的待处理 · \(open.count) 件"))
-                if open.isEmpty {
+                           subtitle: pending.isEmpty ? L.text("所有团队的待处理") : L.text("所有团队的待处理 · \(pending.count) 件"))
+                if pending.isEmpty {
                     EmptyState(title: L.text("清空了，没有待处理的事。"),
                                detail: working.isEmpty ? L.text("也没有在干活的任务。") : L.text("\(working.count) 个任务在干活，需要你拍板时会出现在这里。"))
                 } else {
                     Card(padding: 4) {
-                        ForEach(open) { e in
+                        ForEach(pending) { e in
                             row(e, now: L.nowMs())
                             quick(e)
-                            if e != open.last { Divider() }
+                            if e != pending.last { Divider() }
                         }
                     }
                 }
@@ -46,7 +46,7 @@ struct InboxView: View {
                         }
                         .padding(.top, 6)
                     } label: {
-                        Text(L.text("稍后处理（\(later.count)）")).font(.headline)
+                        Text(L.text("已推迟（\(later.count)）")).font(.headline)
                     }
                 }
 
@@ -82,7 +82,7 @@ struct InboxView: View {
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
             // An answered or put-off entry slides out instead of the rows below jumping up.
-            .animation(Motion.quick, value: open.map(\.key) + later.map(\.key))
+            .animation(Motion.quick, value: pending.map(\.key) + later.map(\.key))
         }
         .navigationTitle(L.text("收件箱"))
     }
@@ -139,8 +139,8 @@ struct InboxView: View {
         }
         // A plain menu: the glyph keeps its gray, as the ignore glyph beside it.
         .quietMenu(hover: 5)
-        .help(L.text("稍后：先放一放，到点再提醒。没人在等，推迟不会卡住任务"))
-        .accessibilityLabel(L.text("稍后"))
+        .help(L.text("推迟：先放一放，到点再提醒。没人在等，推迟不会卡住任务"))
+        .accessibilityLabel(L.text("推迟"))
     }
 
     /// A plain choice is answered right here: the agent waiting on it goes on at once.
@@ -163,13 +163,13 @@ struct InboxView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(e.title).font(.body.weight(.medium)).lineLimit(2)
             if !e.text.isEmpty { Text(e.text).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
-            Text(verbatim: [e.team, e.runTitle, e.sub, e.ts > 0 ? L.ago(e.ts, now) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text(verbatim: [e.teamName, e.runTitle, e.sub, e.ts > 0 ? L.ago(e.ts, now) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 
     private func teamName(_ r: JSON) -> String {
-        store.team(r["config"]["team"]["id"].str)?.name ?? r["cwd"].str
+        store.team(r["snapshot"]["team"]["id"].str)?.name ?? r["workdir"].str
     }
 
     private static func tomorrowMorning() -> Date {

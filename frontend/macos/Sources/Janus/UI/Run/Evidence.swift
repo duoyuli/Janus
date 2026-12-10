@@ -144,7 +144,7 @@ struct DeliverySubtaskView: View {
         // The person's switch wins for this opening of the run; otherwise the row's own default.
         let open = run.subtaskOpen[record.subtask] ?? row.needsAttention
         VStack(alignment: .leading, spacing: 6) {
-            if BoardLayout.deliveryRowStacks(width) {
+            if WorkbenchLayout.deliveryRowStacks(width) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         header(row, open: open, titleLimit: 1)
@@ -172,7 +172,7 @@ struct DeliverySubtaskView: View {
             SubtaskTag(id: record.subtask).fixedSize()
             Text(record.title).font(.callout.weight(.semibold)).selectable()
                 .lineLimit(titleLimit).truncationMode(.tail)
-            if !BoardLayout.deliveryRowStacks(width) {
+            if !WorkbenchLayout.deliveryRowStacks(width) {
                 Text(verbatim: row.metrics).font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 StrengthBar(strength: record.strength)

@@ -6,7 +6,7 @@ use super::tests::{folder, ready, say, typed};
 use super::tidy::ops;
 use super::work::{Job, Wake};
 use super::*;
-use crate::db::{LogData, PlanState, TidyOp};
+use crate::db::{ActivityData, PlanState, TidyOp};
 use crate::lang::Lang;
 use std::path::Path;
 use std::sync::Arc;
@@ -49,8 +49,8 @@ async fn a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes()
     let dl = downloads(&d);
     let id = folder(&app, &dl);
     assert_eq!(app.tidy_due().unwrap(), None, "off by default: the steward only reads it");
-    assert_eq!(card(&app, &id)["line"], "管家只读这个文件夹，不整理");
-    assert!(app.steward_organize_now(Some(id.clone())).is_err(), "not allowed: not taken along");
+    assert_eq!(card(&app, &id)["line"], "管家只读这个文件夹，不收拾");
+    assert!(app.steward_tidy_now(&id).is_err(), "not allowed: not taken along");
 
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     assert_eq!(card(&app, &id)["line"], "很快会看一次");
@@ -60,28 +60,28 @@ async fn a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes()
     assert!(dl.join("app.dmg").exists() && dl.join("shot.png").exists(), "nothing changed yet");
 
     let view = app.steward_view(Lang::Zh, None).unwrap();
-    let plan = &view["today"]["plans"][0];
+    let plan = &view["today"]["tidyPlans"][0];
     assert_eq!(plan["title"], "收拾下载");
     assert_eq!(plan["source"], "Downloads");
     let groups: Vec<&str> = plan["groups"].as_array().unwrap().iter().map(|g| g["name"].as_str().unwrap()).collect();
     assert_eq!(groups, ["装过的安装包", "截图"]);
     assert_eq!(plan["groups"][0]["line"], "1 项移到废纸篓（9 B）");
     assert_eq!(plan["groups"][1]["line"], "新建 1 个文件夹、移动 1 项");
-    assert_eq!(card(&app, &id)["line"], "有一份整理方案等你看");
+    assert_eq!(card(&app, &id)["line"], "有一份收拾方案等你看");
     let rows: Vec<String> =
-        view["log"][0]["rows"].as_array().unwrap().iter().map(|r| r["line"].as_str().unwrap().into()).collect();
-    assert!(rows.iter().any(|r| r == "看了「Downloads」：提了整理方案，3 项，等你确认"), "{rows:?}");
+        view["activity"][0]["rows"].as_array().unwrap().iter().map(|r| r["line"].as_str().unwrap().into()).collect();
+    assert!(rows.iter().any(|r| r == "看了「Downloads」：提了收拾方案，3 项，等你确认"), "{rows:?}");
 
     let pid = plan["id"].as_str().unwrap().to_string();
-    let done = app.run_tidy_plan(&pid, RunPlan::default()).unwrap();
-    assert_eq!(done["line"], "整理好了：做了 3 项");
+    let done = app.run_tidy_plan(&pid, RunTidyPlan::default()).unwrap();
+    assert_eq!(done["line"], "收拾好了：做了 3 项");
     let trash = std::path::PathBuf::from(&app.cfg.trash_dir);
     assert!(!dl.join("app.dmg").exists() && trash.join("app.dmg").exists(), "the installer went to the Trash");
     assert!(dl.join("截图/shot.png").exists() && dl.join("notes.txt").exists());
-    assert!(app.run_tidy_plan(&pid, RunPlan::default()).is_err(), "a plan runs once");
-    assert!(app.steward_view(Lang::Zh, None).unwrap()["today"]["plans"].as_array().unwrap().is_empty());
+    assert!(app.run_tidy_plan(&pid, RunTidyPlan::default()).is_err(), "a plan runs once");
+    assert!(app.steward_view(Lang::Zh, None).unwrap()["today"]["tidyPlans"].as_array().unwrap().is_empty());
 
-    let tidied = app.db.log(10).unwrap().into_iter().find(|e| matches!(e.data, LogData::Tidied(_))).unwrap();
+    let tidied = app.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
     let undone = app.undo_steward(&tidied.id).await.unwrap();
     assert_eq!(undone["left"], json!([]));
     assert!(dl.join("app.dmg").exists() && dl.join("shot.png").exists(), "all back where it was");
@@ -111,14 +111,14 @@ async fn running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left
     // Since it was proposed: the screenshot changed, the old installer the person keeps.
     std::fs::write(dl.join("shot.png"), "changed").unwrap();
     let skip = vec![at("Trash", "old.dmg")];
-    let done = app.run_tidy_plan(&plan.id, RunPlan { skip }).unwrap();
+    let done = app.run_tidy_plan(&plan.id, RunTidyPlan { skip }).unwrap();
     assert_eq!(done["line"], "做了 2 项，跳过 1 项");
     assert_eq!(done["skipped"], json!(["「shot.png」在提方案之后改过"]));
     assert!(dl.join("old.dmg").exists(), "left out");
     assert!(dl.join("shot.png").exists() && dl.join("截图").is_dir());
     assert!(!dl.join("app.dmg").exists());
-    let row = app.steward_view(Lang::Zh, None).unwrap()["log"][0]["rows"][0]["line"].clone();
-    assert_eq!(row, "按你的确认整理了「收拾下载」：2 项，跳过 1 项");
+    let row = app.steward_view(Lang::Zh, None).unwrap()["activity"][0]["rows"][0]["line"].clone();
+    assert_eq!(row, "按你的确认收拾了「收拾下载」：2 项，跳过 1 项");
 
     // Another plan, set aside: nothing changes.
     look(&app, &id).await;
@@ -126,7 +126,7 @@ async fn running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left
     app.dismiss_tidy_plan(&next.id).unwrap();
     assert_eq!(app.db.tidy_plan(&next.id).unwrap().unwrap().state, PlanState::Dismissed);
     assert!(dl.join("old.dmg").exists());
-    assert!(app.run_tidy_plan(&next.id, RunPlan::default()).is_err());
+    assert!(app.run_tidy_plan(&next.id, RunTidyPlan::default()).is_err());
 }
 
 /// A new plan for a folder takes the place of the one still waiting; a folder no longer allowed
@@ -151,14 +151,14 @@ async fn one_plan_waits_per_folder_and_a_look_reaches_only_its_own() {
     // The prompt said a plan was waiting.
     assert!(super::tests::started(&app)["prompt"].as_str().unwrap().contains("还有一份等用户处理的方案「收拾下载」"));
 
-    // Not a folder the person no longer lets it tidy; nor in the nightly review.
+    // Not a folder the person no longer lets it tidy; nor in the nightly revisit.
     app.update_steward_source(&id, typed(json!({ "tidy": "off" }))).unwrap();
     let mut w = Wake::new(Job::Organize, None, None);
     let (text, error) = app.steward_tool(&mut w, "list_folder", &json!({ "source": id }), Lang::Zh).await;
-    assert!(error && text.contains("没有允许整理"), "{text}");
-    let mut w = Wake::new(Job::Review, None, None);
+    assert!(error && text.contains("没有允许收拾"), "{text}");
+    let mut w = Wake::new(Job::Revisit, None, None);
     let (_, error) = app.steward_tool(&mut w, "list_folder", &json!({ "source": other }), Lang::Zh).await;
-    assert!(error, "the review has no folder tools");
+    assert!(error, "the revisit has no folder tools");
 }
 
 /// A plan cannot leave the folder, overwrite, or send to the Trash what changed this week; the
@@ -207,9 +207,9 @@ async fn undo_names_what_it_could_not_put_back() {
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     look(&app, &id).await;
     let plan = app.db.open_tidy_plans().unwrap().remove(0);
-    app.run_tidy_plan(&plan.id, RunPlan::default()).unwrap();
+    app.run_tidy_plan(&plan.id, RunTidyPlan::default()).unwrap();
     std::fs::write(dl.join("app.dmg"), "another").unwrap();
-    let tidied = app.db.log(10).unwrap().into_iter().find(|e| matches!(e.data, LogData::Tidied(_))).unwrap();
+    let tidied = app.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
     let undone = app.undo_steward(&tidied.id).await.unwrap();
     assert_eq!(undone["left"], json!(["「app.dmg」那里已经有了别的，它留在废纸篓里"]));
     assert!(dl.join("shot.png").exists(), "the rest came back");
@@ -220,11 +220,11 @@ async fn undo_names_what_it_could_not_put_back() {
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     look(&app, &id).await;
     let plan = app.db.open_tidy_plans().unwrap().remove(0);
-    app.run_tidy_plan(&plan.id, RunPlan::default()).unwrap();
+    app.run_tidy_plan(&plan.id, RunTidyPlan::default()).unwrap();
     let elsewhere = d.join("Elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
     app.update_steward_source(&id, typed(json!({ "path": elsewhere }))).unwrap();
-    let tidied = app.db.log(10).unwrap().into_iter().find(|e| matches!(e.data, LogData::Tidied(_))).unwrap();
+    let tidied = app.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
     assert!(app.undo_steward(&tidied.id).await.is_err());
 }
 

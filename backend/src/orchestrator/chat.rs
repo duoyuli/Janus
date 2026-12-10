@@ -25,13 +25,13 @@ impl App {
         };
         let member = self.single_member(&employee)?;
         let id = crate::util::new_id("r");
-        let (dir, cwd) = match project {
+        let (dir, workdir) = match project {
             Some(project) => (ChatDir::Project, project),
             None => (ChatDir::Own, self.own_workdir(RunKind::Chat, &id)?),
         };
         let place = ChatPlace { with, dir };
         // Titled by its first message, once there is one (`title_chat`).
-        let run = self.single_member_run(RunKind::Chat, &id, member, cwd, "", json!({ "chat": place }))?;
+        let run = self.single_member_run(RunKind::Chat, &id, member, workdir, "", json!({ "chat": place }))?;
         let name = run.members[0].name.clone();
         let mut data = created(&run, &employee.id);
         data["chat"] = json!(place);
@@ -146,30 +146,30 @@ impl App {
         Ok(member)
     }
 
-    /// Record a run whose only member is `member` (a chat, a Loop's session), working in `cwd`:
+    /// Record a run whose only member is `member` (a chat, a Loop's session), working in `workdir`:
     /// its skills bundled, its snapshot (`extra` adds to it) and the run, not yet live.
     pub(super) fn single_member_run(
         &self,
         kind: RunKind,
         id: &str,
         member: Member,
-        cwd: PathBuf,
+        workdir: PathBuf,
         goal: &str,
         extra: Value,
     ) -> Result<Arc<Run>> {
         let members = vec![member];
         let lang = self.language();
         self.bundle_members(&self.cfg.layout.run(kind, id), &members, lang)?;
-        let mut config = json!({ "members": members, "git": false, "baseRef": "", "lang": lang });
+        let mut config = json!({ "members": members, "git": false, "baseRef": "", "language": lang });
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }
-        self.db.insert_run(id, kind, goal, &cwd.to_string_lossy(), &config, now_ms())?;
+        self.db.insert_run(id, kind, goal, &workdir.to_string_lossy(), &config, now_ms())?;
         Ok(Arc::new(Run::new(RunRecord {
             id: id.to_string(),
             kind,
             goal: goal.to_string(),
-            cwd,
+            workdir,
             worktree: None,
             members,
             git: false,
@@ -178,7 +178,7 @@ impl App {
             goal_images: vec![],
             lang,
             last_seq: 0,
-            status: RunStatus::Planning,
+            status: RunStatus::Starting,
             asker: Asker::Person,
         })))
     }
@@ -398,9 +398,9 @@ wire_enum! {
     /// What a proposed change sets on a digital employee, as the person reads it.
     pub enum EmployeeField {
         Name = "name",
-        Desc = "desc",
+        Duty = "duty",
         Group = "group",
-        Look = "look",
+        Avatar = "avatar",
         Lead = "lead",
         Instructions = "instructions",
     }
@@ -410,9 +410,9 @@ impl EmployeeField {
     fn label(self, lang: Lang) -> &'static str {
         match self {
             EmployeeField::Name => lang.pick("名字", "name"),
-            EmployeeField::Desc => lang.pick("职责", "duty"),
+            EmployeeField::Duty => lang.pick("职责", "duty"),
             EmployeeField::Group => lang.pick("分组", "group"),
-            EmployeeField::Look => lang.pick("头像", "picture"),
+            EmployeeField::Avatar => lang.pick("头像", "avatar"),
             EmployeeField::Lead => lang.pick("能否担任负责人", "whether it may lead"),
             EmployeeField::Instructions => lang.pick("指令", "instructions"),
         }
@@ -425,9 +425,9 @@ impl EmployeeField {
             .copied()
             .filter(|f| match f {
                 EmployeeField::Name => from.name != to.name,
-                EmployeeField::Desc => from.desc != to.desc,
+                EmployeeField::Duty => from.duty != to.duty,
                 EmployeeField::Group => from.group != to.group,
-                EmployeeField::Look => from.color != to.color || from.init != to.init,
+                EmployeeField::Avatar => from.color != to.color || from.initials != to.initials,
                 EmployeeField::Lead => from.lead != to.lead,
                 EmployeeField::Instructions => from.prompt != to.prompt,
             })
@@ -481,16 +481,16 @@ impl App {
             let employee = EmployeeFile {
                 id: String::new(),
                 name: text("name", &was.name),
-                desc: text("desc", &was.desc),
+                duty: text("duty", &was.duty),
                 group: text("group", &was.group),
                 color: text("color", &was.color),
-                init: text("init", &was.init),
+                initials: text("initials", &was.initials),
                 lead: e["lead"].as_bool().unwrap_or(was.lead),
                 prompt: text("instructions", &was.prompt),
             }
             .checked()
             .map_err(at)?;
-            if changes.is_none() && employee.desc.is_empty() {
+            if changes.is_none() && employee.duty.is_empty() {
                 return Err(at(lang.pick("没有职责", "It has no duty").into()));
             }
             if changes.is_some() && employee == was {
@@ -540,7 +540,7 @@ impl App {
         let saved = self.db.list::<Employee>().map_err(|e| e.to_string())?;
         let one = |employee: &Employee, full: bool| {
             let mut v = json!({
-                "id": employee.id, "name": employee.name, "desc": employee.desc, "group": employee.group, "color": employee.color, "init": employee.init, "lead": employee.lead,
+                "id": employee.id, "name": employee.name, "duty": employee.duty, "group": employee.group, "color": employee.color, "initials": employee.initials, "lead": employee.lead,
             });
             if full {
                 v["instructions"] = json!(employee.prompt);
@@ -705,7 +705,7 @@ impl App {
 }
 
 wire_enum! {
-    /// A tool a chat has, for what its digital employee may do (`Caller::Hiring`).
+    /// A tool a chat has, for what its digital employee may do (`Caller::Proposer`).
     pub(super) enum ChatTool {
         ListEmployees = "list_employees",
         ProposeEmployees = "propose_employees",
@@ -722,7 +722,7 @@ impl ChatTool {
             ChatTool::ListEmployees => json!({
                 "description": t(
                     "列出用户已有的数字员工：每位的 id、名字、职责、分组、颜色、头像字、能不能当负责人。给了 ids 时只列这几位，并附上指令全文。要修改已有的人之前先用它看看。",
-                    "List the person's digital employees: each one's id, name, duty, group, color, picture characters and whether it may lead. With ids, only those, with their full instructions. Use it before changing anyone."
+                    "List the person's digital employees: each one's id, name, duty, group, avatar color and initials, and whether it may lead. With ids, only those, with their full instructions. Use it before changing anyone."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "ids": { "type": "array", "items": { "type": "string" }, "description": t("要看指令全文的数字员工的 id。", "The ids of the digital employees whose instructions to read.") }
@@ -738,10 +738,10 @@ impl ChatTool {
                     "employees": { "type": "array", "items": { "type": "object", "properties": {
                         "id": s("要修改的数字员工的 id（list_employees 列出的）。新的人不写。", "The id of the digital employee to change (as list_employees gives it). Leave out for a new one."),
                         "name": s("名字。新的人必填。", "Name. Required for a new one."),
-                        "desc": s("一句话写什么样的子任务交给它：负责人只凭名字和这句话派活。新的人必填。", "One sentence on which subtasks go to it: a lead assigns work by name and this alone. Required for a new one."),
+                        "duty": s("一句话写什么样的子任务交给它：负责人只凭名字和这句话派活。新的人必填。", "One sentence on which subtasks go to it: a lead assigns work by name and this alone. Required for a new one."),
                         "group": s("分组名，同一支团队用同一个。", "Group name, the same for one team."),
-                        "color": s("头像颜色，# 加 6 位十六进制，每人不同。", "Picture color, # and 6 hex digits, different for each."),
-                        "init": s("头像上的一两个字。", "One or two characters on the picture."),
+                        "color": s("头像颜色，# 加 6 位十六进制，每人不同。", "Avatar color, # and 6 hex digits, different for each."),
+                        "initials": s("头像上的一两个字。", "One or two characters on the avatar."),
                         "lead": { "type": "boolean", "description": t("能不能当负责人。", "Whether it may lead a team.") },
                         "instructions": s("指令全文：用第二人称写给它，怎样做事、做到什么程度算完、怎样核对、什么时候停下来问人。新的人必填；修改时写改好后的全文。", "Its full instructions, addressed to it: how it works, when it is done, how it checks its work, when it stops to ask. Required for a new one; for a change, the whole text as changed.")
                     } } }
@@ -755,8 +755,8 @@ impl ChatTool {
 }
 
 /// What Janus adds to a chat's system layer: nothing of its own, since a chat's agent works only by
-/// the digital employee's instructions (the standing ones that follow), and not by Janus's teamwork
-/// rules, which are for an Agent Team. Only a chat that goes on in a new session (its old one could
+/// the digital employee's instructions (the standing ones that follow), and not by Janus's
+/// collaboration rules, which are for a team's sessions. Only a chat that goes on in a new session (its old one could
 /// not be loaded) gets what was said so far, so it knows where it left off.
 // @project-doc docs/domains/20261120-chats.md#chat_session
 pub(super) fn chat_history(events: &[Event], lang: Lang) -> String {
@@ -774,6 +774,6 @@ pub(super) fn chat_history(events: &[Event], lang: Lang) -> String {
 /// What `run.created` says of a single-member run: its kind, directory and the employee it is.
 pub(super) fn created(run: &Run, employee: &str) -> Value {
     json!({
-        "kind": run.kind, "cwd": run.cwd, "git": false, "employee": { "id": employee, "name": run.members[0].name },
+        "kind": run.kind, "workdir": run.workdir, "git": false, "employee": { "id": employee, "name": run.members[0].name },
     })
 }

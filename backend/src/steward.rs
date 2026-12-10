@@ -44,14 +44,14 @@ mod prompts;
 pub mod sidecar;
 mod sources;
 pub use sources::{NewSource, SourceEdit};
-mod team_notes;
+mod team_messages;
 mod teams;
 pub use teams::DraftSend;
 mod tidy;
-pub use tidy::RunPlan;
+pub use tidy::RunTidyPlan;
 mod tools;
 mod view;
-pub mod weixin;
+pub mod wechat;
 pub mod wiki;
 pub use wiki::{AnswerAsk, PageRestore, PageSave, RemoteAsk};
 pub mod work;
@@ -178,8 +178,8 @@ wire_enum! {
     pub enum JanusRecords {
         /// The chats (对话): the person's messages.
         Chats = "chats",
-        /// The team runs (团队): each goal, and the person's messages to the team after it.
-        Teams = "teams",
+        /// The goal runs (任务): each goal, and the person's messages to the team after it.
+        Runs = "runs",
     }
 }
 
@@ -188,7 +188,7 @@ impl JanusRecords {
     pub fn run_kind(self) -> crate::status::RunKind {
         match self {
             JanusRecords::Chats => crate::status::RunKind::Chat,
-            JanusRecords::Teams => crate::status::RunKind::Goal,
+            JanusRecords::Runs => crate::status::RunKind::Goal,
         }
     }
 
@@ -196,7 +196,7 @@ impl JanusRecords {
     pub fn label(self, l: crate::lang::Lang) -> String {
         match self {
             JanusRecords::Chats => crate::lang::tr!(l, "Janus 对话", "Janus chats"),
-            JanusRecords::Teams => crate::lang::tr!(l, "Janus 团队", "Janus teams"),
+            JanusRecords::Runs => crate::lang::tr!(l, "Janus 任务", "Janus runs"),
         }
     }
 
@@ -204,8 +204,8 @@ impl JanusRecords {
     pub fn reads(self, l: crate::lang::Lang) -> String {
         match self {
             JanusRecords::Chats => crate::lang::tr!(l, "你在对话里发的消息", "What you sent in chats"),
-            JanusRecords::Teams => {
-                crate::lang::tr!(l, "团队的目标和你之后发的消息", "Team goals and what you sent after")
+            JanusRecords::Runs => {
+                crate::lang::tr!(l, "任务的目标和你之后发的消息", "Run goals and what you sent after")
             }
         }
     }
@@ -228,9 +228,9 @@ pub struct Settings {
     /// The local time of the daily brief; none for no brief.
     pub brief_at: Option<DayMinute>,
     /// Whether each brief also goes to the person's WeChat, within WeChat's 24 hours.
-    pub brief_weixin: bool,
+    pub brief_wechat: bool,
     /// Every how many minutes it looks at what came in and keeps the wiki up to date (one of
-    /// `Settings::ORGANIZE_CHOICES`); the nightly review is apart from it.
+    /// `Settings::ORGANIZE_CHOICES`); the nightly revisit is apart from it.
     pub organize_minutes: u32,
     /// The version of the key in `key.json`, written with it: a key read is used only with the
     /// settings that name its version, so a run never goes to one endpoint with the key saved
@@ -257,7 +257,7 @@ impl Default for Settings {
             model: String::new(),
             consented_at: None,
             brief_at: Some(DayMinute(8 * 60 + 30)),
-            brief_weixin: false,
+            brief_wechat: false,
             organize_minutes: 30,
             key_version: String::new(),
             teams: Default::default(),
@@ -305,7 +305,7 @@ impl Setting for Settings {
 /// they are; each agent's files are read differently.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Records {
-    pub of: crate::agents::Runtime,
+    pub of: crate::agents::AgentKind,
     pub path: String,
 }
 
@@ -407,12 +407,12 @@ pub struct StewardState {
     pub(crate) failure: Mutex<HashMap<work::Job, Failure>>,
     /// When it last began to look over what came in, for the interval: none since the service
     /// started or the interval changed, when the next look waits a whole interval. Where a look
-    /// starts reading is the last look's log row (`Organized`), not this.
+    /// starts reading is the last look's activity row (`Organized`), not this.
     pub(crate) organized: Mutex<Option<i64>>,
     /// Whether the brief was asked for and is not answered yet: a second (the person's "write
     /// now", or the minute's check) is not asked.
     pub(crate) briefing: std::sync::atomic::AtomicBool,
-    /// Whether a collection the person asked for (「现在看一遍」) is under way: a second waits for
+    /// Whether a collection the person asked for (「现在收一遍」) is under way: a second waits for
     /// it, and the page says so until it is done.
     pub(crate) collecting_now: std::sync::atomic::AtomicBool,
     /// How each source's last collection went, by source id.
@@ -426,8 +426,8 @@ pub struct StewardState {
     /// and writes nothing, even when its wake was stopped too late to stop the tool; and one
     /// change never writes back what another (a withdrawn consent, an app no longer read) replaced.
     pub(crate) acting: Mutex<()>,
-    /// The WeChat connection's binding and receiving (`weixin`).
-    pub(crate) weixin: weixin::WeixinState,
+    /// The WeChat connection's binding and receiving (`wechat`).
+    pub(crate) wechat: wechat::WechatState,
     /// Held while the wiki's files and history are written, by the steward, the person's
     /// routes, or the minute's commit of what they wrote elsewhere: one change at a time.
     pub(crate) wiki: Mutex<()>,
@@ -435,12 +435,12 @@ pub struct StewardState {
     pub(crate) wiki_sync: wiki::remote::WikiSync,
     /// Held while a goal goes to a team or a draft is decided, from the check to the record: a
     /// draft sent and declined at once, or a follow-up sent twice, does one of them.
-    pub(crate) delegating: Mutex<()>,
+    pub(crate) dispatching: Mutex<()>,
     /// When the last look over what came in ended; none since the service started.
     pub(crate) looked: Mutex<Option<i64>>,
-    /// The night (its 03:00) whose review was last looked into: done, not needed, or failed, it
+    /// The night (its 03:00) whose revisit was last looked into: done, not needed, or failed, it
     /// is not looked into again before the next night.
-    pub(crate) review_checked: Mutex<Option<i64>>,
+    pub(crate) revisit_checked: Mutex<Option<i64>>,
     /// The connectors' sign-ins under way and what they keep between their requests.
     pub(crate) connectors: connectors::ConnectorState,
     /// Held while a plan is run or undone: one change of the person's folders at a time.
@@ -494,7 +494,7 @@ pub struct SettingsAsk {
     pub base_url: Option<String>,
     pub model: Option<String>,
     pub brief_at: Option<String>,
-    pub brief_weixin: Option<bool>,
+    pub brief_wechat: Option<bool>,
     pub organize_minutes: Option<u32>,
     #[serde(default)]
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
@@ -567,19 +567,19 @@ impl App {
                 at => Some(DayMinute::parse(at).context("简报时间要写成 HH:MM，例如 08:30")?),
             };
         }
-        if let Some(on) = ask.brief_weixin {
-            if on && !before.brief_weixin && self.db.weixin_link()?.is_none() {
+        if let Some(on) = ask.brief_wechat {
+            if on && !before.brief_wechat && self.db.wechat_link()?.is_none() {
                 bail!("先在「微信」页签连上微信，再让简报发到微信");
             }
             if !on {
                 // What waited to go is not sent.
-                self.db.forget_unsent_weixin_briefs()?;
+                self.db.forget_unsent_wechat_briefs()?;
             }
-            s.brief_weixin = on;
+            s.brief_wechat = on;
         }
         if let Some(every) = ask.organize_minutes {
             if !Settings::ORGANIZE_CHOICES.contains(&every) {
-                bail!("整理间隔只能是 {:?} 分钟之一", Settings::ORGANIZE_CHOICES);
+                bail!("归纳间隔只能是 {:?} 分钟之一", Settings::ORGANIZE_CHOICES);
             }
             s.organize_minutes = every;
             // The next look is a whole interval from now; it reads from where the last one
@@ -617,7 +617,7 @@ impl App {
             s
         };
         if s.consented_at.is_none() {
-            self.weixin_stop()?;
+            self.wechat_stop()?;
             self.end_steward_conversation();
         }
         self.steward_changed();
@@ -646,7 +646,7 @@ impl App {
             let mut s = self.steward_settings()?;
             s.consented_at = None;
             self.db.put(&s, now_ms())?;
-            self.weixin_stop()?;
+            self.wechat_stop()?;
             self.db.forget_steward()?;
             self.end_steward_conversation();
             self.steward.connectors.clear();
@@ -660,10 +660,10 @@ impl App {
         self.steward.collected.lock().unwrap().clear();
         self.steward.failure.lock().unwrap().clear();
         *self.steward.wiki_sync.state.lock().unwrap() = Default::default();
-        // Set up again, it starts afresh: the first look a month back, tonight's review.
+        // Set up again, it starts afresh: the first look a month back, tonight's revisit.
         *self.steward.organized.lock().unwrap() = None;
         *self.steward.looked.lock().unwrap() = None;
-        *self.steward.review_checked.lock().unwrap() = None;
+        *self.steward.revisit_checked.lock().unwrap() = None;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }

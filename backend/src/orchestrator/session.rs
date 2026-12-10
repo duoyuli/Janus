@@ -23,11 +23,11 @@ impl Opening {
         json!({ "sessionId": session, "cwd": cwd, "mcpServers": self.mcp_servers, "_meta": self.meta })
     }
 
-    /// The adapter of a session whose agent takes its opening when it starts (Pi,
-    /// `Runtime::opens_at_launch`) starts with it in its environment; any other adapter as it is.
+    /// The runtime of a session whose agent takes its opening when it starts (Pi,
+    /// `AgentKind::opens_at_launch`) starts with it in its environment; any other runtime as it is.
     // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
-    pub(super) fn at_launch(&self, runtime: Runtime, mut spec: crate::acp::RuntimeSpec) -> crate::acp::RuntimeSpec {
-        if let Some((k, v)) = runtime.launch_opening(&self.meta, &self.mcp_servers) {
+    pub(super) fn at_launch(&self, kind: AgentKind, mut spec: crate::acp::AgentSpec) -> crate::acp::AgentSpec {
+        if let Some((k, v)) = kind.launch_opening(&self.meta, &self.mcp_servers) {
             spec.env.retain(|(n, _)| n != k);
             spec.env.push((k.to_string(), v));
         }
@@ -47,7 +47,7 @@ impl App {
         run: &Run,
         owner: &Owner,
         member: &str,
-        spec: &crate::acp::RuntimeSpec,
+        spec: &crate::acp::AgentSpec,
         log: &Path,
         who: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
@@ -64,7 +64,7 @@ impl App {
             }
             crate::util::open_log(log)
         };
-        let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &run.cwd, open))
+        let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &run.workdir, open))
             .await
             .map_err(|_| anyhow!("{who}启动超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
         conn.hold(seat);
@@ -100,7 +100,7 @@ impl App {
         let now = now_ms();
         run.watch.lock().unwrap().insert(
             key.clone(),
-            Watch { attempt, started_ms: now, last_ms: now, phase: MemberPhase::Thinking, ..Default::default() },
+            Watch { attempt, started_ms: now, last_ms: now, phase: MemberStatus::Thinking, ..Default::default() },
         );
     }
 
@@ -220,7 +220,7 @@ pub(super) async fn new_session(
 
 impl App {
     /// The opening of a member's session. `http` says whether its agent reaches HTTP MCP servers
-    /// (`Runtime::takes_http_mcp`); `system` is the system layer: Janus's instructions for this
+    /// (`AgentKind::takes_http_mcp`); `system` is the system layer: Janus's instructions for this
     /// session, then the person's standing rules. Claude Code takes it in
     /// `_meta.systemPrompt.append`, Pi from Janus's launcher (`Opening::at_launch`); Codex has it
     /// in its process environment already (`member_spec`).
@@ -234,9 +234,9 @@ impl App {
         system: Option<&str>,
     ) -> Opening {
         let bundle = self.dirs(run).bundle(&m.id);
-        let launch = crate::library::launch(m.runtime, &m.resources, http, &bundle, self.tools_server(run, seat));
+        let launch = crate::library::launch(m.kind, &m.resources, http, &bundle, self.tools_server(run, seat));
         let mut meta = launch.meta;
-        m.runtime.open_meta(&mut meta, system);
+        m.kind.open_meta(&mut meta, system);
         let mut mcp_servers = launch.mcp_servers;
         mcp_servers.extend(extra);
         Opening { mcp_servers, meta, resources: launch.delivered }

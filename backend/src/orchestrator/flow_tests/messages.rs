@@ -115,7 +115,7 @@ async fn an_accepted_goal_still_takes_instructions() {
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     act(&h, &run, json!({ "type": "accept" }));
-    wait_until(&h.app, &run, "accepted", |e| has(e, "risk.accepted")).await;
+    wait_until(&h.app, &run, "accepted", |e| has(e, "run.accepted")).await;
 
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再补一份说明" }));
     wait_until(&h.app, &run, "follow-up prompt", |evs| {
@@ -270,7 +270,7 @@ async fn lead_reply_does_not_wait_for_a_long_turn() {
         && e.subtask.as_deref() == Some("T2")
         && e.data.as_ref().is_some_and(|d| d["delivery"] == "queued")));
     assert!(!subtask_event(&evs, "message.delivered", "T2"), "nothing goes in while the person holds the session");
-    act(&h, &run, json!({ "type": "release", "subtask": "T2" }));
+    act(&h, &run, json!({ "type": "handBack", "subtask": "T2" }));
     wait_until(&h.app, &run, "T2 after release", |e| {
         subtask_event(e, "message.delivered", "T2") && subtask_event(e, "subtask.succeeded", "T2")
     })
@@ -297,7 +297,9 @@ async fn a_takeover_outlives_a_restart() {
     app2.recover().unwrap();
     app2.resume_run(&run).await.unwrap();
     wait_until(&app2, &run, "T1 held again", |e| {
-        e.iter().any(|e| e.kind.as_str() == "control.taken" && e.actor == "janus" && e.subtask.as_deref() == Some("T1"))
+        e.iter().any(|e| {
+            e.kind.as_str() == "session.taken_over" && e.actor == "janus" && e.subtask.as_deref() == Some("T1")
+        })
     })
     .await;
     tokio::time::sleep(Duration::from_millis(800)).await;
@@ -306,7 +308,7 @@ async fn a_takeover_outlives_a_restart() {
     assert!(started.data.as_ref().unwrap()["prompt"].is_null(), "nothing goes in until the person writes");
     assert!(!subtask_event(&evs, "subtask.succeeded", "T1"), "the agent does not carry on alone");
 
-    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "release", "subtask": "T1" }))).unwrap();
+    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "subtask": "T1" }))).unwrap();
     wait_until(&app2, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -335,7 +337,8 @@ async fn a_leads_takeover_outlives_a_restart() {
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
     app2.resume_run(&run).await.unwrap();
-    let held = |e: &Event| e.kind.as_str() == "control.taken" && e.actor == "janus" && e.to.as_deref() == Some("lead");
+    let held =
+        |e: &Event| e.kind.as_str() == "session.taken_over" && e.actor == "janus" && e.to.as_deref() == Some("lead");
     wait_until(&app2, &run, "the lead held again", |e| e.iter().any(held)).await;
     let to_lead_after = |evs: &[Event]| -> usize {
         let at = evs.iter().position(held).unwrap();
@@ -344,7 +347,7 @@ async fn a_leads_takeover_outlives_a_restart() {
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert_eq!(to_lead_after(&events(&app2, &run)), 0, "nothing goes in until the person writes");
 
-    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "release", "member": "lead" }))).unwrap();
+    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
     wait_until(&app2, &run, "the lead told after the hand-back", |e| to_lead_after(e) > 0).await;
     app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -390,7 +393,9 @@ async fn pasted_images_reach_the_agent() {
     assert_eq!(std::fs::read(&goal_image).unwrap(), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-goal");
     let brief = evs
         .iter()
-        .find(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "system"))
+        .find(|e| {
+            e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration")
+        })
         .unwrap();
     assert!(
         brief.data.as_ref().unwrap()["prompt"].as_str().unwrap().contains(&format!("[Image 1] {goal_image}")),
@@ -509,11 +514,13 @@ async fn a_queued_command_runs_before_the_session_is_handed_back() {
         e.iter().any(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("人工接管"))
     })
     .await;
-    act(&h, &run, json!({ "type": "release", "member": "lead" }));
+    act(&h, &run, json!({ "type": "handBack", "member": "lead" }));
     let prompts = |evs: &[Event]| -> Vec<String> {
         evs.iter()
             .filter(|e| e.kind.as_str() == "session.prompt" && e.to.as_deref() == Some("lead"))
-            .filter(|e| e.data.as_ref().is_some_and(|d| d["channel"] != "system" && d["channel"] != "instructions"))
+            .filter(|e| {
+                e.data.as_ref().is_some_and(|d| d["channel"] != "collaboration" && d["channel"] != "instructions")
+            })
             .filter_map(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
             .filter(|p| !p.starts_with("/goal "))
             .collect()

@@ -1,27 +1,6 @@
 import Foundation
 import Observation
 
-/// One of the first steps the server counts (`onboarding` of `GET /api/setup`, `StepId` in
-/// `backend/src/agents/readiness.rs`): an Agent that passed its check, digital employees with a
-/// lead, a team.
-enum SetupStep: String, CaseIterable {
-    case agent, employees, team
-}
-
-/// A first step as the server words it, and whether it is done.
-struct SetupProgress: Equatable {
-    let step: SetupStep
-    let text: String
-    let done: Bool
-
-    init?(_ j: JSON) {
-        guard let step = SetupStep(rawValue: j["id"].str) else { return nil }
-        self.step = step
-        text = j["text"].str
-        done = j["done"].bool == true
-    }
-}
-
 /// The guide for a new Janus (docs/architecture/20261206-macos_screens.md#guide): one page that hands
 /// the setting up to an agent on this Mac, with the line to give it. It opens by itself once, on a
 /// Janus with first steps still to take; Settings › 关于 and the Help menu open it again.
@@ -43,7 +22,7 @@ final class Guide {
 
     /// Whether the guide opens by itself: never seen, and a first step still to take. A Janus
     /// already set up (an update from a version without the guide) is not shown it.
-    nonisolated static func opensByItself(seen: Bool, steps: [SetupProgress]) -> Bool {
+    nonisolated static func opensByItself(seen: Bool, steps: [GetStartedProgress]) -> Bool {
         !seen && steps.contains { !$0.done }
     }
 
@@ -57,15 +36,6 @@ final class Guide {
 }
 
 extension AppStore {
-    /// Take the person where `step` is done.
-    func take(_ step: SetupStep) {
-        switch step {
-        case .agent: openSettings(.agents)
-        case .employees: openSettings(.employees)
-        case .team: editingTeam = AppStore.blankTeam
-        }
-    }
-
     /// The guide, as Settings › 关于 and the Help menu open it.
     func replayGuide() {
         showingSettings = false
@@ -76,8 +46,8 @@ extension AppStore {
     /// permissions review when that is showing. A Janus already set up never shows it by itself.
     func openGuideIfNew() {
         guard !guide.seen else { return }
-        guard Guide.opensByItself(seen: false, steps: onboarding) else {
-            if !setupSteps.isEmpty { guide.seen = true }
+        guard Guide.opensByItself(seen: false, steps: getStarted) else {
+            if !servedGetStarted.isEmpty { guide.seen = true }
             return
         }
         if permissions.reviewPresented { guide.pending = true } else { guide.open() }

@@ -89,7 +89,7 @@ struct LibraryView: View {
     }
 
     private func items(_ kind: AppStore.LibraryKind) -> [JSON] {
-        store.libraryItems.filter { $0["kind"].str == kind.rawValue }
+        store.libraryResources.filter { $0["kind"].str == kind.rawValue }
     }
 
     private func count(_ kind: AppStore.LibraryKind) -> Int { items(kind).count }
@@ -121,7 +121,7 @@ struct LibraryView: View {
     // MARK: Skill tab
 
     /// Three parts, top to bottom: how the Skill router works; the skills added, by where they came
-    /// from, with the ways to add one; the community's picks.
+    /// from, with the ways to add one; 推荐.
     // @project-doc docs/domains/20261116-resource_library.md#skill_router
     @ViewBuilder private var skillTab: some View {
         let skills = items(.skill)
@@ -171,7 +171,7 @@ struct LibraryView: View {
             }
             ForEach(shown) { skillGroup($0) }
         }
-        CatalogShelf(store: store, kind: .skill, query: query)
+        RecommendedSection(store: store, kind: .skill, query: query)
     }
 
     /// A part's title: what it holds, how many, a word on how it is laid out, and its actions.
@@ -293,7 +293,7 @@ struct LibraryView: View {
     // MARK: MCP tab
 
     /// Three parts, top to bottom: how the MCP router works; the servers added, with the way to add
-    /// one; the community's picks.
+    /// one; 推荐.
     /// Code mode: whether the router gives agents `run_code`, a script that calls the servers' tools.
     private var codeModeRow: some View {
         switchRow(L.text("代码模式"), L.text("Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。"),
@@ -346,7 +346,7 @@ struct LibraryView: View {
                 }
             }
         }
-        CatalogShelf(store: store, kind: .mcp, query: query)
+        RecommendedSection(store: store, kind: .mcp, query: query)
     }
 
     // MARK: Pieces
@@ -525,13 +525,13 @@ struct LibraryView: View {
     }
 
     private func refresh(_ i: JSON) {
-        Task { await store.refreshLibraryItem(i["id"].str) }
+        Task { await store.refreshResource(i["id"].str) }
     }
 
     private func remove(_ i: JSON) {
         let note = L.text("进行中的任务不受影响；这个服务器会停下，它的值一起删除。")
         guard confirm(L.text("删除 \(i["name"].str)？"), note, ok: L.text("删除")) else { return }
-        Task { await store.deleteLibraryItem(i["id"].str) }
+        Task { await store.deleteResource(i["id"].str) }
     }
 
     private func scanFolder() {

@@ -1,0 +1,277 @@
+import SwiftUI
+
+// The workbench's inspector, beside the conversation: the subtasks and the files while the lead's
+// tab is open; a subtask's topic, with what was said about it, while its tab is open
+// (docs/architecture/20261206-macos_run_page.md#run_group).
+
+struct InspectorPanel: View {
+    let run: RunModel
+    let st: RunState
+
+    var body: some View {
+        VStack(spacing: 0) {
+            switch run.inspector {
+            case .topic(let id) where st.subtasks[id] != nil: TopicView(run: run, st: st, subtaskId: id)
+            default: lists
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color.page)
+        .clipped()
+    }
+
+    private var tab: Binding<InspectorTab> {
+        Binding(get: { if case .topic = run.inspector { return .subtasks }; return run.inspector }, set: { run.inspector = $0 })
+    }
+
+    private var lists: some View {
+        VStack(spacing: 0) {
+            if let git = st.page.git {
+                GitPlaceRow(run: run, git: git)
+                Divider()
+            }
+            Picker(L.text("查看"), selection: tab) {
+                Text(verbatim: L.text("子任务 \(st.order.count)")).tag(InspectorTab.subtasks)
+                Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + st.page.written.count)")).tag(InspectorTab.files)
+            }
+            // Its natural width, as every tab switch in the app, not stretched across the panel.
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            Divider()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    switch run.inspector {
+                    case .files: FileList(run: run, st: st)
+                    default: SubtaskList(run: run, st: st)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+            }
+        }
+    }
+}
+
+/// Where the run's code was made from and where its result goes, as the server words it, and the
+/// choice of where: the branch it started on or its own new one.
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
+struct GitPlaceRow: View {
+    let run: RunModel
+    let git: ServedPage.GitPlace
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label { Text(verbatim: git.from) } icon: { Image(systemName: "arrow.triangle.branch") }
+                Label { Text(verbatim: git.to) } icon: { Image(systemName: "arrow.turn.down.right") }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .selectable()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if git.targets.count > 1 {
+                MoreMenu(label: L.text("结果合并到哪里")) {
+                    ForEach(git.targets, id: \.label) { t in
+                        Button { Task { await run.act(.served(t.body)) } } label: {
+                            if t.chosen { Label(t.label, systemImage: "checkmark") } else { Text(verbatim: t.label) }
+                        }
+                        .disabled(t.chosen)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+    }
+}
+
+/// The subtasks in the order the lead put them on the board; a click opens one's topic in the inspector.
+struct SubtaskList: View {
+    let run: RunModel
+    let st: RunState
+
+    var body: some View {
+        ForEach(Array(st.orderedSubtasks.enumerated()), id: \.element.id) { i, t in
+            if i > 0 { Divider() }
+            let (label, tone) = t.pill
+            let w = run.who(t.member)
+            Button { run.inspector = .topic(t.id) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        SubtaskTag(id: t.id)
+                        Text(t.title).font(.callout.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            Avatar(initials: w.initials, color: w.color, size: 14, employee: w.employee)
+                            Text(w.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .padding(.vertical, 3).padding(.trailing, 6)
+                        .memberHover(w)
+                        Pill(label, tone)
+                        Spacer(minLength: 0)
+                        if let n = st.feed.topics[t.id]?.count, n > 0 {
+                            Text(verbatim: L.text("\(n) 条")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .hoverable(6)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(t.id) \(t.title) · \(w.name) · \(label)")
+        }
+    }
+}
+
+/// The run's changes and files: what the deliveries hand over; outside Git, the documents the
+/// agents wrote; the whole run's diff first, each subtask's newest; each subtask's own files. Files the
+/// agents only read are not listed.
+struct FileList: View {
+    let run: RunModel
+    let st: RunState
+
+    var body: some View {
+        let delivered = st.page.delivered, written = st.page.written
+        if !delivered.isEmpty {
+            heading(L.text("交付物"))
+            docs(delivered)
+        }
+        // What the agents wrote before it is delivered, outside Git: the lead's final report is
+        // one of them while it is being written. In Git the diffs below show it once a subtask is done.
+        if !written.isEmpty {
+            heading(L.text("文档"))
+            docs(written)
+        }
+        heading(L.text("改动"))
+        outputs(st.page.diffs, empty: L.text("还没有改动。"))
+        if !st.page.files.isEmpty {
+            heading(L.text("输出"))
+            outputs(st.page.files, empty: "")
+        }
+    }
+
+    /// Files by name, each opened in its own window.
+    private func docs(_ list: [RunDoc]) -> some View {
+        ForEach(Array(list.enumerated()), id: \.element.path) { i, d in
+            if i > 0 { Divider() }
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(d.name).font(.callout.weight(.medium)).lineLimit(1)
+                    Text(d.dir).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                }
+                .help(L.tilde(d.path))
+                Spacer()
+                Button(L.text("查看")) { DocumentWindow.open(run: run, path: d.path, title: d.name) }.buttonStyle(.link)
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func heading(_ s: String) -> some View {
+        Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
+    }
+
+    @ViewBuilder private func outputs(_ list: [Output], empty: String) -> some View {
+        if list.isEmpty && !empty.isEmpty { Text(empty).font(.callout).foregroundStyle(.secondary).padding(.vertical, 6) }
+        ForEach(Array(list.enumerated()), id: \.element.seq) { i, a in
+            if i > 0 { Divider() }
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        if a.ofRun { Text(L.text("整个任务")).font(.callout.weight(.medium)) } else { SubtaskTag(id: a.subtask) }
+                        Text(a.name).font(.callout.weight(a.ofRun ? .regular : .medium)).foregroundStyle(a.ofRun ? .secondary : .primary).lineLimit(1)
+                    }
+                    if !a.desc.isEmpty { Text(a.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                }
+                Spacer()
+                Button(a.isDiff ? L.text("审阅") : L.text("查看")) {
+                    if a.isDiff { DiffWindow.open(run: run, output: a) } else { DocumentWindow.open(run: run, path: a.path, title: a.name) }
+                }
+                .buttonStyle(.link)
+            }
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+/// One subtask as a topic: what it is, then everything said about it. Its collaborator's session
+/// opens in the middle, as its tab does.
+struct TopicView: View {
+    let run: RunModel
+    let st: RunState
+    let subtaskId: String
+
+    var body: some View {
+        let t = st.subtasks[subtaskId]
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Button { run.inspector = .subtasks } label: { Label(L.text("全部子任务"), systemImage: "chevron.backward").font(.caption) }
+                        .buttonStyle(.link)
+                    Spacer()
+                    // The collaborator's session opens in the middle column, as its tab does, wide
+                    // enough to follow it and step in; the topic stays here beside it.
+                    if !open {
+                        Button(L.text("看会话")) { run.sessionTab = subtaskId }
+                            .controlSize(.small)
+                            .help(L.text("在左边打开 \(subtaskId) 的会话：看它每一步，插话或接管"))
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    SubtaskTag(id: subtaskId)
+                    Text(t?.title ?? subtaskId).font(.display(.headline)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                }
+                if let t {
+                    let w = run.who(t.member)
+                    let (label, tone) = t.pill
+                    HStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            Avatar(initials: w.initials, color: w.color, size: 16, employee: w.employee)
+                            Text(w.name).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 3).padding(.trailing, 6)
+                        .memberHover(w)
+                        Pill(label, tone)
+                        AttemptPill(subtask: t)
+                        Spacer(minLength: 0)
+                        Text(verbatim: L.text("话题 \(st.feed.topics[subtaskId]?.count ?? 0)")).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(12)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let t { brief(t) }
+                    ForEach(st.feed.topics[subtaskId] ?? []) { p in PostRow(run: run, st: st, post: p, inTopic: true) }
+                }
+                .padding(12)
+            }
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+        }
+    }
+
+    /// Its session is open in the middle.
+    private var open: Bool { run.sessionTab == subtaskId }
+
+    /// What the lead asked for: the description, the criteria, what the subtask covers.
+    private func brief(_ t: SubtaskState) -> some View {
+        let lead = run.who("lead")
+        let structure = st.page.subtasks[t.id]?.structure ?? ""
+        return Card(padding: 10, spacing: 6) {
+            HStack(spacing: 6) {
+                Avatar(initials: lead.initials, color: lead.color, size: 16, employee: lead.employee)
+                Text(verbatim: L.text("\(lead.name) 派的活")).font(.caption.weight(.semibold))
+            }
+            if !t.description.isEmpty { MarkdownText(text: t.description) }
+            if !t.accept.isEmpty {
+                Text(L.text("验收标准")).font(.caption).foregroundStyle(.secondary)
+                ForEach(Array(t.accept.enumerated()), id: \.offset) { _, a in
+                    Text(MD.inline("· " + a)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !structure.isEmpty { Text(verbatim: structure).font(.caption).foregroundStyle(.secondary).selectable() }
+        }
+    }
+}

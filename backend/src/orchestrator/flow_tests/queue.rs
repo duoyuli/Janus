@@ -39,7 +39,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(queued.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), ["run.queued"]);
     assert_eq!(queued[0].data.as_ref().unwrap()["goal"], "第二个");
     assert!(
-        serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap()["config"]["members"].is_null(),
+        serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap()["snapshot"]["members"].is_null(),
         "no team snapshot while queued"
     );
     assert_eq!(app.db.queued_runs().unwrap(), [second.clone(), third.clone()], "oldest first");
@@ -57,8 +57,8 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     let listed = app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
     // A list shows the snapshot's team and who its members are, not each member's setup.
-    let full = app.db.run(&first).unwrap().unwrap().config;
-    let shown = &listed[0].row.config;
+    let full = app.db.run(&first).unwrap().unwrap().snapshot;
+    let shown = &listed[0].row.snapshot;
     assert_eq!(shown["team"]["id"], full["team"]["id"]);
     let named = app.teams().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].team.as_ref());
     assert_eq!(listed[0].team_name, named.map(|w| w.name), "the row names its team for the web client");
@@ -66,7 +66,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(shown["members"].as_array().map(Vec::len), full["members"].as_array().map(Vec::len));
     let keys: Vec<&String> = shown["members"][0].as_object().unwrap().keys().collect();
     assert!(
-        keys.iter().all(|k| ["id", "name", "employee_id", "color", "init", "lead"].contains(&k.as_str())),
+        keys.iter().all(|k| ["id", "name", "employee", "color", "initials", "lead"].contains(&k.as_str())),
         "{keys:?}"
     );
     assert!(full["members"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
@@ -74,8 +74,8 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!((queued[0].title.as_str(), queued[0].label.text.as_str()), ("第二个", "Queued · #1"));
     assert_eq!(app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text, "干活中");
     // At work is the running one, not the one still waiting for a slot: lists and views agree.
-    assert!(listed[0].active && !queued[0].active);
-    assert!(view.active && !app.run_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().active);
+    assert!(listed[0].at_work && !queued[0].at_work);
+    assert!(view.at_work && !app.run_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work);
     let talk = app.request_action(&second, &req(json!({ "type": "message", "text": "你好" }))).await;
     assert!(matches!(talk, Err(Refused::Conflict(_))), "a queued run has no one to talk to");
     app.request_action(&third, &req(json!({ "type": "cancel" }))).await.map_err(|e| format!("{e:?}")).unwrap();
@@ -88,7 +88,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     act_on(&app, &first, json!({ "type": "pause" }));
     wait_live(&app, &second).await;
     let started = serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap();
-    assert!(started["config"]["members"].is_array(), "the team is taken when the run starts");
+    assert!(started["snapshot"]["members"].is_array(), "the team is taken when the run starts");
     let log: Vec<String> = events(&app, &second).into_iter().map(|e| e.kind).collect();
     assert_eq!(log[..2], ["run.queued", "run.starting"], "leaving the queue is on record before the setup");
     assert!(log.contains(&"run.created".to_string()));
@@ -148,7 +148,7 @@ async fn a_run_that_never_got_set_up_queues_again() {
     let first = new_run(&app, "占着位置").await;
     let second = new_run(&app, "被领走但没准备好").await;
     // As if a pump took it off the queue and the service stopped before its setup.
-    app.db.set_run_status(&second, RunStatus::Planning).unwrap();
+    app.db.set_run_status(&second, RunStatus::Starting).unwrap();
     stop(&app).await;
     // Two slots after the restart: the first run goes on in one, the second may take the other.
     let restarted = served_app(&h.dir, |c| c.max_running_runs = 2);
@@ -159,7 +159,7 @@ async fn a_run_that_never_got_set_up_queues_again() {
     // continuing, whose own pump may take the run off the queue at once: broken after, the run
     // sometimes started with the agent that still worked and never failed.
     let mut agent = restarted.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
-    agent["bin"] = json!("/nonexistent/claude-acp");
+    agent["commandPath"] = json!("/nonexistent/claude-acp");
     restarted.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     let mut ws = restarted.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["path"] = json!(h.dir.join("gone").to_string_lossy());

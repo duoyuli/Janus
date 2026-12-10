@@ -242,6 +242,7 @@ fn what_goes_to_wechat_is_in_one_outbox() {
     let path = temp_path("weixin-outbox");
     drop(super::tests::open(&path).unwrap());
     let mut conn = Connection::open(&path).unwrap();
+    super::tests::before_steward_names(&conn);
     // As version 66 left them.
     conn.execute_batch(
         "DROP TABLE steward_weixin_outbox;
@@ -297,6 +298,8 @@ fn log_rows_fit_their_kind_or_go() {
     let path = temp_path("log-shapes");
     drop(super::tests::open(&path).unwrap());
     let mut conn = Connection::open(&path).unwrap();
+    // As version 92 named them; opening the database again takes them to the latest names.
+    super::tests::rewind(&conn, 92);
     let rows = [
         // As each release wrote them: they stay as they are.
         ("w1", "wiki", r#"{"page":"人/张三","commit":"c1","author":"steward@janus.local","line":"加了","by":"a1"}"#),
@@ -344,7 +347,7 @@ fn log_rows_fit_their_kind_or_go() {
     drop(conn);
     // What is left reads as its kind.
     let (db, _) = super::tests::open(&path).unwrap();
-    assert_eq!(db.log(100).unwrap().len(), 9, "every row but the look over what came in");
+    assert_eq!(db.activity(100).unwrap().len(), 9, "every row but the look over what came in");
 }
 
 #[test]
@@ -352,6 +355,7 @@ fn answers_kept_but_not_sent_back_are_sending() {
     let path = temp_path("weixin-sending");
     drop(super::tests::open(&path).unwrap());
     let mut conn = Connection::open(&path).unwrap();
+    super::tests::before_steward_names(&conn);
     conn.execute_batch(
         "INSERT INTO steward_weixin_outbox (message, kind, reply, outcome, at) VALUES
            ('u1', 'answer', 'r1', 'pending', 1), ('u2', 'answer', NULL, 'pending', 2),
@@ -399,4 +403,104 @@ fn what_never_read_left_aside_goes() {
         .map(Result::unwrap)
         .collect();
     assert_eq!(keys, ["b"]);
+}
+
+/// Version 93: the steward's tables, the values it keeps and its settings take the names its
+/// screens use, and the WeChat token's file follows; what reads them reads what was there. Run
+/// again, it changes nothing.
+#[test]
+fn steward_names_follow_the_screens() {
+    let path = temp_path("steward-names");
+    let home = super::tests::home_of(&path).to_path_buf();
+    drop(super::tests::open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    super::tests::rewind(&conn, 92);
+    conn.execute_batch(
+        r#"INSERT INTO steward_messages (id, kind, text, at, via, images, looked) VALUES ('u1', 'user', '帮我', 1, 'weixin', '[]', '[]');
+           INSERT INTO steward_delegations (id, said, via, said_at, words, team, goal, context, state, code, run, created_at)
+             VALUES ('d1', 'u1', 'weixin', 1, '帮我', 'w', 'g', '', 'dispatched', NULL, 'r1', 1);
+           INSERT INTO steward_follow_ups (id, text, created_at, run) VALUES ('f1', '回复', 0, 'r1');
+           INSERT INTO steward_team_notes (message, run, seq, kind, n, key) VALUES ('u1', 'r1', 1, 'asked', 1, NULL);
+           INSERT INTO steward_log (id, kind, data, at) VALUES
+             ('l1', 'delegated', '{"delegation":"d1","run":"r1","team":"T","goal":"g"}', 1),
+             ('l2', 'drafted', '{"delegation":"d1","team":"T","goal":"g","code":1}', 2),
+             ('l3', 'reviewed', '{"changed":2}', 3);
+           INSERT INTO steward_suggestions (id, page, item, action, was, text, why, refs, state, created_at)
+             VALUES ('g1', '我', NULL, 'edit', '', 't', 'w', '[]', 'accepted', 0);
+           INSERT INTO steward_items (id, source, key, title, body, at, seen_at, link) VALUES
+             ('i1', 's1', 'janus:teams:r1', 'Janus 团队 · 做', 'Janus 团队 · /w', 0, 0, ''),
+             ('i2', 's1', 'janus:teams:r2', 'Janus teams · do', 'Janus teams · /w', 0, 0, ''),
+             ('i3', 's1', 'janus:chats:c1', 'Janus 对话 · 你好', 'Janus 对话 · /w', 0, 0, '');"#,
+    )
+    .unwrap();
+    let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+    let o = s.as_object_mut().unwrap();
+    o.remove("briefWechat");
+    o.insert("briefWeixin".into(), json!(true));
+    let source = json!({ "id": "s1", "kind": "sessions", "name": "", "enabled": true, "path": "", "records": [],
+                         "janus": ["chats", "teams"], "apps": [], "tidy": "off", "createdAt": 0 });
+    for (kind, id, data) in [("steward", "steward", s), ("steward_source", "s1", source)] {
+        conn.execute(
+            "INSERT OR REPLACE INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 0)",
+            params![kind, id, data.to_string()],
+        )
+        .unwrap();
+    }
+    crate::util::write_private(&home.join("data/secrets/steward/weixin.json"), b"{}").unwrap();
+    drop(conn);
+
+    let (db, _) = super::tests::open(&path).unwrap();
+    assert_eq!(db.messages(0).unwrap()[0].via, crate::db::Via::Wechat);
+    let d = db.dispatch("d1").unwrap().unwrap();
+    assert_eq!((d.via, d.run.as_deref()), (crate::db::Via::Wechat, Some("r1")));
+    assert_eq!(db.follow_up("f1").unwrap().unwrap().run.as_deref(), Some("r1"));
+    let kinds: Vec<(String, crate::db::ActivityKind)> = db
+        .activity(10)
+        .unwrap()
+        .into_iter()
+        .filter(|a| a.id.starts_with('l'))
+        .map(|a| (a.id.clone(), a.kind()))
+        .collect();
+    use crate::db::ActivityKind::{Dispatched, Drafted, Revisited};
+    assert_eq!(kinds, [("l3".into(), Revisited), ("l2".into(), Drafted), ("l1".into(), Dispatched)]);
+    drop(db);
+    assert!(home.join("data/secrets/steward/wechat.json").exists());
+    assert!(!home.join("data/secrets/steward/weixin.json").exists());
+    let mut conn = Connection::open(&path).unwrap();
+    let state: String =
+        conn.query_row("SELECT state FROM steward_suggestions WHERE id = 'g1'", [], |r| r.get(0)).unwrap();
+    assert_eq!(state, "adopted");
+    let items: Vec<(String, String, String)> = conn
+        .prepare("SELECT key, title, body FROM steward_items ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let item = |k: &str, t: &str, b: &str| (k.to_string(), t.to_string(), b.to_string());
+    assert_eq!(
+        items,
+        [
+            item("janus:runs:r1", "Janus 任务 · 做", "Janus 任务 · /w"),
+            item("janus:runs:r2", "Janus runs · do", "Janus runs · /w"),
+            item("janus:chats:c1", "Janus 对话 · 你好", "Janus 对话 · /w"),
+        ]
+    );
+    let s = super::tests::config(&conn, "steward", "steward");
+    assert_eq!((s.get("briefWeixin"), &s["briefWechat"]), (None, &json!(true)));
+    assert_eq!(super::tests::config(&conn, "steward_source", "s1")["janus"], json!(["chats", "runs"]));
+    let old: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%weixin%' OR name LIKE '%delegation%'
+               OR name IN ('steward_log', 'steward_log_at', 'steward_team_notes', 'steward_context')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(old, 0, "no table or index keeps an old name");
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::names_follow_the_screens);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    let step = Step::Home(steps::steward::wechat_token_file);
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "run again, nothing to move");
 }

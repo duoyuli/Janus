@@ -83,7 +83,7 @@ def same_view(ctx, what, pick):
 
 @scenario("steward", budget=75)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；文件夹默认只读，不提整理方案；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在整理」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次整理记进 Wiki 的 log.md，index.md 列着这一页；整理间隔在 Wiki 上改；对话长了整理成摘要，下一次回答从摘要和之后的对话接着，对话里在整理处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；文件夹默认只读，不提收拾方案；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「后台」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
@@ -146,7 +146,7 @@ def steward(ctx, c):
     # Other scenarios share the server and may have chats and teams of their own: those are read
     # too, so the count is at least the two sessions here.
     c(new >= 5 and counts["folder"] == 3 and counts["sessions"] >= 2 and view["setup"]["step"] is None and agents == ["Claude Code", "Pi"]
-      and janus == [("chats", True), ("teams", True)],
+      and janus == [("chats", True), ("runs", True)],
       f"同意后加了文件夹和 Agent 会话（默认读 Janus 的对话和团队 {janus}，再读 {agents} 的目录），收进 {new} 条（{counts}）")
     # Taken off the card as its minus does, Janus's records go and only the sessions here stay,
     # and collecting again (as the quarter hour's collection may be doing meanwhile) does not
@@ -216,17 +216,17 @@ def steward(ctx, c):
     # for; the shared server's minute is 2 seconds (`product.SHORT_WAITS`).
     notification_db(usernoted, [("com.tencent.xinwechat", "王总", "改到下午三点")])
     count = lambda: next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["kind"] == "notifications")["count"]
-    c(wait(lambda: count() == 3, "自动读一次系统通知", 30), "新来的一条微信通知自己收进来了，没有点「现在看一遍」")
+    c(wait(lambda: count() == 3, "自动读一次系统通知", 30), "新来的一条微信通知自己收进来了，没有点「现在收一遍」")
     st = same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["janus"], s["apps"]) for s in a["sources"]])
     janus = [(j["label"], j["on"]) for j in next(s for s in st["steward"]["sources"] if s["kind"] == "sessions")["janus"]]
-    c(janus == [("Janus 对话", False), ("Janus 团队", False)], f"Agent 会话的卡片最前面是 Janus 自己的对话和团队，关掉的也列着，可以加回：{janus}")
+    c(janus == [("Janus 对话", False), ("Janus 任务", False)], f"Agent 会话的卡片最前面是 Janus 自己的对话和任务，关掉的也列着，可以加回：{janus}")
     rows = next(s for s in st["steward"]["sources"] if s["kind"] == "sessions")["janus"]
     c([r["reads"] for r in rows] == ["你在对话里发的消息", "团队的目标和你之后发的消息"]
       and all(r["tag"] == "Janus 数据库" and r["path"].endswith("/data/janus.db") for r in rows),
       f"Janus 的对话和团队不是目录：标着「Janus 数据库」，写读其中的什么（{rows[0]['tag']} · {rows[0]['reads']}）")
-    app.do("open steward", "steward-page sources", f"steward-source {sessions['id']} {json.dumps({'janus': ['chats', 'teams']})}")
+    app.do("open steward", "steward-page sources", f"steward-source {sessions['id']} {json.dumps({'janus': ['chats', 'runs']})}")
     st = app.until(lambda s: all(j["on"] for j in next(x for x in s["steward"]["sources"] if x["kind"] == "sessions")["janus"]),
-                   "加回 Janus 的对话和团队", "open steward", "steward-page sources")
+                   "加回 Janus 的对话和任务", "open steward", "steward-page sources")
     st = same("应用的「添加」菜单、分组和选目录的说明和服务端一致", lambda a: (a["setup"]["parts"], a["sessions"]))
     parts = st["steward"]["setup"]["parts"]
     mine, notifications = parts[0]["items"], parts[1]["items"][0]
@@ -236,9 +236,9 @@ def steward(ctx, c):
       and all(n in st["steward"]["sessions"]["pick"] for n in ("Claude Code", "Codex", "Pi")),
       f"「添加」菜单：Agent 会话加另一个账号的目录到已有的卡片上，系统通知置灰写着「已添加」，选目录的说明列出全部三个 Agent（{parts[:2]}）")
     st = app.do("open steward", "steward-page sources", f"steward-source-open {sessions['id']}", "shot steward-sources")
-    c(drawn(app.picture("steward-sources")) and st["stewardPage"] == "context" and st["stewardContext"] == "sources"
+    c(drawn(app.picture("steward-sources")) and st["stewardPage"] == "backstage" and st["stewardBackstage"] == "sources"
       and st["settings"] is False and st["stewardSourcesOpen"] == [sessions["id"]],
-      "应用：信息源在管家页「上下文」的「信息源」里，不在全局设置里；Agent 会话的卡片展开了它的设置（steward-sources.png）")
+      "应用：信息源在管家页「后台」的「信息源」里，不在全局设置里；Agent 会话的卡片展开了它的设置（steward-sources.png）")
     # Trying the model, in Settings › 管家: the answer and how long it took beside the button, not a toast.
     st = app.until(lambda s: (s.get("stewardTest") or {}).get("ok") is True, "试连有结果", "open settings:steward", "steward-test")
     c(re.fullmatch(r"模型回了「.+」· 用时 \d+\.\d 秒", st["stewardTest"]["text"]) is not None, f"应用：试连的结果写在按钮旁边，带用时：{st['stewardTest']['text']}")
@@ -265,14 +265,14 @@ def steward(ctx, c):
     kept = [(k["label"], k["text"]) for k in view["messages"][-1]["kept"]]
     c([k for k, _ in kept] == ["Wiki", "跟进"] and kept[0][1].startswith("「我」") and kept[1][1] == "周五前把第三季度营收报表发给王总",
       f"回复下面列出这次记下的：{kept}")
-    c(view["today"]["plans"] == [] and all(x["tidy"]["every"] == "off" for x in view["sources"] if x["kind"] == "folder"),
-      "文件夹默认只读：没允许整理时没有整理方案（整理在 steward-tidy）")
-    st = same("应用的主页（对话、跟进、Wiki）和上下文的三张卡片和服务端一致",
-              lambda a: (a["messages"], a["today"]["followUps"], a["wiki"], a["glance"], a["context"]))
+    c(view["today"]["tidyPlans"] == [] and all(x["tidy"]["every"] == "off" for x in view["sources"] if x["kind"] == "folder"),
+      "文件夹默认只读：没允许收拾时没有收拾方案（收拾在 steward-tidy）")
+    st = same("应用的主页（对话、跟进、Wiki）和后台的三张卡片和服务端一致",
+              lambda a: (a["messages"], a["today"]["followUps"], a["wiki"], a["glance"], a["backstage"]))
     reading = sum(1 for s in st["steward"]["sources"] if s["enabled"])
-    c(st["steward"]["context"]["wiki"] == "1 页" and st["steward"]["context"]["sources"] == f"{reading} 个在读",
-      f"上下文的卡片写着在读几个、Wiki 有几页：{st['steward']['context']}")
-    app.do("open steward", "steward-page home", "shot steward-home")
+    c(st["steward"]["backstage"]["wiki"] == "1 页" and st["steward"]["backstage"]["sources"] == f"{reading} 个在读",
+      f"后台的卡片写着在读几个、Wiki 有几页：{st['steward']['backstage']}")
+    app.do("open steward", "steward-page conversation", "shot steward-home")
     c(drawn(app.picture("steward-home")), "应用：主页（对话卡片，卡片头下是跟进）画出来了（steward-home.png）")
 
     # What came later says the follow-up is done: the steward closes it with its grounds, the
@@ -282,20 +282,20 @@ def steward(ctx, c):
     closed = next(f for f in view["today"]["followUps"] if f["id"] == follow_up["id"])
     c(closed["done"] and closed["closed"] == "管家关掉：你说报表今天上午已经发给王总了",
       f"管家按后来的信息关掉了这条跟进，列表写着原因：{closed['closed']}")
-    shut = next(r for d in view["log"] for r in d["rows"] if r["kind"] == "跟进" and r["action"] == "undo" and r["line"].startswith("关掉了跟进"))
+    shut = next(r for d in view["activity"] for r in d["rows"] if r["kind"] == "跟进" and r["action"] == "undo" and r["line"].startswith("关掉了跟进"))
     c(shut["line"] == "关掉了跟进「周五前把第三季度营收报表发给王总」：你说报表今天上午已经发给王总了",
       f"「操作记录」记下关掉了哪条、为什么：{shut['line']}")
-    same("应用的跟进和「操作记录」和服务端一致", lambda a: (a["today"]["followUps"], a["log"]))
-    st = app.do("open steward", "steward-page log", "shot steward-log")
-    c(drawn(app.picture("steward-log")) and st["stewardPage"] == "context" and st["stewardContext"] == "log",
-      "应用：「上下文」的「操作记录」画出来了（steward-log.png）")
+    same("应用的跟进和「操作记录」和服务端一致", lambda a: (a["today"]["followUps"], a["activity"]))
+    st = app.do("open steward", "steward-page activity", "shot steward-activity")
+    c(drawn(app.picture("steward-activity")) and st["stewardPage"] == "backstage" and st["stewardBackstage"] == "activity",
+      "应用：「后台」的「操作记录」画出来了（steward-activity.png）")
     app.do("open steward", f"steward-undo {shut['target']}")
     wait(lambda: not next(f for f in ctx.api("GET", "/api/steward?lang=zh")["today"]["followUps"] if f["id"] == follow_up["id"])["done"],
          "撤销后跟进重新打开", 30)
     view = ctx.api("GET", "/api/steward?lang=zh")
     reopened = next(f for f in view["today"]["followUps"] if f["id"] == follow_up["id"])
     c(reopened["closed"] is None, "在应用里撤销：这条跟进重新打开，不再写着管家关掉的原因")
-    same("应用显示这一步已撤销", lambda a: [(r["id"], r["undone"]) for d in a["log"] for r in d["rows"]])
+    same("应用显示这一步已撤销", lambda a: [(r["id"], r["undone"]) for d in a["activity"] for r in d["rows"]])
 
     ctx.api("POST", "/api/steward/brief", timeout=120)
     ctx.api("PUT", "/api/steward/settings", {"briefAt": "08:30"})
@@ -306,14 +306,14 @@ def steward(ctx, c):
     line = next((m for m in view["messages"] if m["kind"] == "brief"), {})
     c(line.get("text") == "写了今天的简报" and (line.get("parts") or {}).get("brief") == brief.get("id"),
       f"对话里有一行「写了今天的简报」，点开是简报页的这一份：{line}")
-    c(any(r["action"] == "brief" and r["target"] == brief.get("id") for r in view["log"][0]["rows"]), "「操作记录」里有写简报这一行，能点过去看")
+    c(any(r["action"] == "brief" and r["target"] == brief.get("id") for r in view["activity"][0]["rows"]), "「操作记录」里有写简报这一行，能点过去看")
     same("应用的简报和服务端一致", lambda a: (a["brief"], a["briefs"]))
     st = app.until(lambda s: s.get("stewardWikiPage") is not None and s["stewardWikiPage"] == wiki_page("我"),
                    "应用打开的 Wiki 页和服务端一致", "open steward", "steward-page wiki", "steward-wiki-open 我")
-    c(st["stewardContext"] == "wiki" and st["stewardWikiName"] == "我", "应用：「上下文」的「Wiki」打开了「我」这一页")
+    c(st["stewardBackstage"] == "wiki" and st["stewardWikiName"] == "我", "应用：「后台」的「Wiki」打开了「我」这一页")
     app.do("open steward", "steward-page wiki", "steward-wiki-open 我", "shot steward-wiki", "steward-page briefs", "shot steward-briefs")
     c(drawn(app.picture("steward-wiki")) and drawn(app.picture("steward-briefs")),
-      "应用：「上下文」的「Wiki」（「我」这一页）和简报页画出来了（steward-wiki.png、steward-briefs.png）")
+      "应用：「后台」的「Wiki」（「我」这一页）和简报页画出来了（steward-wiki.png、steward-briefs.png）")
 
     # The person edits the page (as the app's editor saves it): theirs in the history, the new
     # line numbered, and undone from the operations log.
@@ -323,7 +323,7 @@ def steward(ctx, c):
     c(items[-1] == ("i2", "喜欢简洁的界面", True) and me["history"][0]["who"] == "你" and me["history"][0]["canUndo"],
       f"用户改的这一页：新的一行编了号，历史写着是你改的，能撤销（{items}）")
     view = ctx.api("GET", "/api/steward?lang=zh")
-    edited = next(r for d in view["log"] for r in d["rows"] if r["kind"] == "Wiki" and r["action"] == "undo" and "你改了这一页" in r["line"])
+    edited = next(r for d in view["activity"] for r in d["rows"] if r["kind"] == "Wiki" and r["action"] == "undo" and "你改了这一页" in r["line"])
     app.do("open steward", f"steward-undo {edited['target']}")
     me = wait(lambda: (lambda p: p if len([i for sec in p["sections"] for i in sec["items"]]) == 1 else None)(
         wiki_page("我")), "撤销用户的修改", 30)
@@ -341,47 +341,47 @@ def steward(ctx, c):
 
     # How often it organizes what came in is chosen on the wiki itself, from 15 minutes to 4 hours
     # (half an hour by default), in the line saying what a look and the nightly review do.
-    st = same("应用的整理间隔和服务端一致", lambda a: a["setup"]["organizeMinutes"])
+    st = same("应用的归纳间隔和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     choices = [x["label"] for x in st["steward"]["setup"]["organizeChoices"]]
     status = st["steward"]["wiki"]["status"]
     c(st["steward"]["setup"]["organizeMinutes"] == 30 and choices == ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时"],
-      f"Wiki 上能选多久整理一次新内容，默认每 30 分钟：{choices}")
+      f"Wiki 上能选多久归纳一次新内容，默认每 30 分钟：{choices}")
     c("没有新内容、也没有到期的文件夹就不调用模型" in status["note"] and "每天凌晨 3 点回看" in status["note"] and "inspect" not in status,
-      f"间隔后面写着整理做什么、夜里的回看做什么，回看没有手动的按钮：{status['note']}")
+      f"间隔后面写着归纳做什么、夜里的回看做什么，回看没有手动的按钮：{status['note']}")
     app.do("open steward", "steward-page wiki", "steward-organize-minutes 60")
-    st = same("应用改了整理间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
-    c(st["steward"]["setup"]["organizeMinutes"] == 60, "把整理新内容设成每小时，服务端存下了")
+    st = same("应用改了归纳间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
+    c(st["steward"]["setup"]["organizeMinutes"] == 60, "把归纳新内容设成每小时，服务端存下了")
     app.do("open steward", "steward-page wiki", "shot steward-organize")
-    c(drawn(app.picture("steward-organize")), "应用：Wiki 上面一行下面是多久整理一次和说明（steward-organize.png）")
+    c(drawn(app.picture("steward-organize")), "应用：Wiki 上面一行下面是多久归纳一次和说明（steward-organize.png）")
     app.do("open steward", "steward-organize-minutes 30")
-    same("整理间隔改回每 30 分钟，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
+    same("归纳间隔改回每 30 分钟，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
 
-    # 「现在整理」: what came in goes into a page of its kind's folder, marked for the person until
+    # 「现在归纳」: what came in goes into a page of its kind's folder, marked for the person until
     # they open it; the look's changes and the pages it let be go in the wiki's log.md, and the
     # index lists the page.
     with open(os.path.join(folder, "改版笔记.txt"), "w") as f:
         f.write("这一条值得记下：网站改版下周上线。")
     status = ctx.api("GET", "/api/steward?lang=zh")["wiki"]["status"]
-    c(status["action"] == "现在整理" and status["busy"] is False, f"Wiki 上面一行写着整理的时间，旁边是「现在整理」：{status['line']}")
+    c(status["action"] == "现在归纳" and status["busy"] is False, f"Wiki 上面一行写着归纳的时间，旁边是「现在归纳」：{status['line']}")
     ctx.api("POST", "/api/steward/organize")
     topic = "主题/看过的新内容"
     log_md = os.path.join(view["wiki"]["path"], "log.md")
     view = wait(lambda: (lambda v: v if os.path.exists(log_md) and not v["wiki"]["status"]["busy"]
                          and any(p["name"] == topic for g in v["wiki"]["groups"] for p in g["top"]) else None)(ctx.api("GET", "/api/steward?lang=zh")),
-                "现在整理写了一页", 60)
+                "现在归纳写了一页", 60)
     group = next(g for g in view["wiki"]["groups"] if g["kind"] == "topic")
     row = next(p for p in group["top"] if p["name"] == topic)
     c(group["label"] == "主题" and group["count"] == 1 and row["title"] == "看过的新内容" and row["unseen"] is True
       and os.path.exists(os.path.join(view["wiki"]["path"], "主题", "看过的新内容.md")),
-      f"「现在整理」后管家把新内容写进「主题」文件夹的一页，列表上标着你还没看：{row}")
-    c(re.fullmatch(r"\d\d:\d\d 整理过 · 下次 .+", view["wiki"]["status"]["line"]) is not None,
-      f"Wiki 上面一行写着刚整理过和下一次的时间：{view['wiki']['status']['line']}")
+      f"「现在归纳」后管家把新内容写进「主题」文件夹的一页，列表上标着你还没看：{row}")
+    c(re.fullmatch(r"\d\d:\d\d 归纳过 · 下次 .+", view["wiki"]["status"]["line"]) is not None,
+      f"Wiki 上面一行写着刚归纳过和下一次的时间：{view['wiki']['status']['line']}")
     with open(log_md) as f:
         logged = f.read()
     with open(os.path.join(view["wiki"]["path"], "index.md")) as f:
         index = f.read()
     c("「看过的新内容」：新增 1 条" in logged and "没建「猫」：只出现过一次" in logged and "## 主题\n\n- [[看过的新内容]]" in index,
-      "这次整理写进了 Wiki 的 log.md（改了哪页、哪页没建和原因），index.md 列着这一页")
+      "这次归纳写进了 Wiki 的 log.md（改了哪页、哪页没建和原因），index.md 列着这一页")
     st = same("应用的 Wiki 列表和服务端一致", lambda a: a["wiki"])
     st = app.until(lambda s: s.get("stewardWikiName") == topic and s.get("stewardWikiPage") is not None,
                    "应用打开了新写的一页", "open steward", "steward-page wiki", f"steward-wiki-open {topic}")
@@ -398,10 +398,10 @@ def steward(ctx, c):
     # What the app tells the person comes in at the top right, worded by the server.
     st = app.do("open steward", "steward-page sources", "steward-collect", "shot steward-notice")
     c(re.fullmatch(r"收进 \d+ 条新内容|没有新内容", st.get("toast") or "") is not None and drawn(app.picture("steward-notice")),
-      f"「现在看一遍」之后右上角的通知写着服务端给的「{st.get('toast')}」（steward-notice.png）")
-    st = same("「现在看一遍」收完后按钮回来，和服务端一致", lambda a: a["look"])
-    c(st["steward"]["look"] == {"label": "现在看一遍", "busy": False} and st["steward"]["working"] is None,
-      "收完之后「现在看一遍」又能点；收集不算对话里的 Agent 在干活，对话里不写")
+      f"「现在收一遍」之后右上角的通知写着服务端给的「{st.get('toast')}」（steward-notice.png）")
+    st = same("「现在收一遍」收完后按钮回来，和服务端一致", lambda a: a["look"])
+    c(st["steward"]["look"] == {"label": "现在收一遍", "busy": False} and st["steward"]["working"] is None,
+      "收完之后「现在收一遍」又能点；收集不算对话里的 Agent 在干活，对话里不写")
     app.do("open steward", "steward-brief-at 07:45")
     st = same("应用改了简报时间，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
     c(st["steward"]["setup"]["briefAt"] == "07:45" and st["steward"]["setup"]["briefLine"] == "每天 07:45",
@@ -416,7 +416,7 @@ def steward(ctx, c):
     app.do("open steward", "steward-page briefs", f"steward-drop-brief {brief['id']}")
     st = same("应用删了简报，和服务端一致", lambda a: (a["briefs"], a["brief"]))
     view = ctx.api("GET", "/api/steward?lang=zh")
-    wrote = [r for d in view["log"] for r in d["rows"] if r["kind"] == "简报"]
+    wrote = [r for d in view["activity"] for r in d["rows"] if r["kind"] == "简报"]
     c(st["steward"]["briefs"] == [] and wrote and wrote[0]["line"].endswith("（已删除）") and wrote[0]["action"] is None,
       f"在简报页删掉了今天的简报，「操作记录」里还记着：{wrote[0]['line'] if wrote else None}")
 
@@ -426,7 +426,7 @@ def steward(ctx, c):
     with open(pic, "wb") as f:
         f.write(PNG)
     before = len(ctx.api("GET", "/api/steward?lang=zh")["messages"])
-    app.do("open steward", "steward-page home", f"paste {pic}", "press command-return")
+    app.do("open steward", "steward-page conversation", f"paste {pic}", "press command-return")
     wait(lambda: len(ctx.api("GET", "/api/steward?lang=zh")["messages"]) >= before + 2, "图片那条回答了", 60)
     start = json.load(open(os.path.join(ctx.home, "tmp", "steward", "start.json")))
     sent = next(m for m in reversed(ctx.api("GET", "/api/steward?lang=zh")["messages"]) if m["kind"] == "user")
@@ -447,12 +447,12 @@ def steward(ctx, c):
     ask(ctx, "摘要之后的一句")
     start = json.load(open(os.path.join(ctx.home, "tmp", "steward", "start.json")))
     c(start["summary"] == "用户提过周四要给客户演示，还有季度报表" and [h["text"] for h in start["history"]][:1] == ["compact 用户提过周四要给客户演示，还有季度报表"],
-      f"整理成摘要之后再问，带着摘要和摘要之后的对话（{len(start['history'])} 条），更早的不再逐句带上")
+      f"写成摘要之后再问，带着摘要和摘要之后的对话（{len(start['history'])} 条），更早的不再逐句带上")
     st = same("应用里对话的摘要行和服务端一致", lambda a: a["messages"])
     row = next((m for m in st["steward"]["messages"] if m["kind"] == "summary"), None)
-    c(row is not None and row["line"] == "之前的对话已整理成摘要" and "清空对话时一起清掉" in row["detail"],
-      f"对话里在整理处有一行「{row and row['line']}」，点开写着服务端给的说明和摘要")
-    app.do("open steward", "steward-page home", "shot steward-summary")
+    c(row is not None and row["line"] == "之前的对话已写成摘要" and "清空对话时一起清掉" in row["detail"],
+      f"对话里在摘要处有一行「{row and row['line']}」，点开写着服务端给的说明和摘要")
+    app.do("open steward", "steward-page conversation", "shot steward-summary")
     c(drawn(app.picture("steward-summary")), "应用：对话里画着摘要那一行（steward-summary.png）")
 
     # The conversation's agent stays from one message to the next, and a message written in the
@@ -463,7 +463,7 @@ def steward(ctx, c):
     slow.start()
     wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["working"] is not None, "管家在回答", 30)
     before = len(ctx.api("GET", "/api/steward?lang=zh")["messages"])
-    app.do("open steward", "steward-page home", "steward-draft 回答的时候再补一句", "press command-return")
+    app.do("open steward", "steward-page conversation", "steward-draft 回答的时候再补一句", "press command-return")
     wait(lambda: len(ctx.api("GET", "/api/steward?lang=zh")["messages"]) == before + 1, "补的那句进了对话", 30)
     time.sleep(0.5)
     open(go, "w").close()
@@ -476,13 +476,13 @@ def steward(ctx, c):
       and start["prompt"] == "回答的时候再补一句" and start["pid"] == agent,
       f"管家回答时在应用里补的一句进了同一轮，一条回答答了两句（{[k for k, _ in tail]}），还是同一个 Agent")
     st = same("应用里插进来的那句和服务端一致", lambda a: a["messages"])
-    app.do("open steward", "steward-page home", "shot steward-steer")
+    app.do("open steward", "steward-page conversation", "shot steward-steer")
     c(drawn(app.picture("steward-steer")) and [m["text"] for m in st["steward"]["messages"][-2:]] == [tail[1][1], tail[2][1]],
       "应用：对话里补的那句后面跟着这一轮的回答（steward-steer.png）")
 
     # Clearing the conversation: its messages go and are not sent again; what it kept stays.
     kept = sum(len(g["top"] + g["rest"]) for g in view["wiki"]["groups"]) + 1
-    app.do("open steward", "steward-page home", "steward-clear")
+    app.do("open steward", "steward-page conversation", "steward-clear")
     st = same("应用清空了对话，和服务端一致", lambda a: a["messages"])
     view = ctx.api("GET", "/api/steward?lang=zh")
     c(st["steward"]["messages"] == [] and sum(len(g["top"] + g["rest"]) for g in view["wiki"]["groups"]) + 1 == kept and kept > 1,

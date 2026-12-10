@@ -38,7 +38,7 @@ impl App {
 
     /// The language run `run_id` was created in, from its record.
     pub fn run_lang(&self, run_id: &str) -> Lang {
-        self.db.run(run_id).ok().flatten().map(|r| Lang::of_config(&r.config)).unwrap_or_default()
+        self.db.run(run_id).ok().flatten().map(|r| Lang::of_snapshot(&r.snapshot)).unwrap_or_default()
     }
 
     /// Keep the app's language for the runs created from now on.

@@ -11,11 +11,11 @@ struct NavigationTests {
     @Test func backAndForwardRetraceThePages() {
         let s = store()
         s.open(.inbox)
-        s.open(.chats)
+        s.open(.newChat)
         s.open(.newTeam)
         #expect(s.canGoBack)
         s.back()
-        #expect(s.screen == .chats)
+        #expect(s.screen == .newChat)
         s.back()
         #expect(s.screen == .inbox)
         #expect(!s.canGoBack)
@@ -23,7 +23,7 @@ struct NavigationTests {
         s.back()
         #expect(s.screen == .inbox)
         s.goForward()
-        #expect(s.screen == .chats)
+        #expect(s.screen == .newChat)
         s.goForward()
         #expect(s.screen == .newTeam)
         #expect(s.forwardStack.isEmpty)
@@ -36,9 +36,9 @@ struct NavigationTests {
         s.open(.inbox)
         s.openSettings(.agents)
         #expect(s.showingSettings)
-        s.open(.chats)
+        s.open(.newChat)
         #expect(!s.showingSettings)
-        #expect(s.screen == .chats)
+        #expect(s.screen == .newChat)
     }
 
     /// A section opens the pane it is in: updates and feedback in 关于, an employee over 数字员工.
@@ -71,9 +71,9 @@ struct NavigationTests {
     @Test func goingSomewhereNewDropsTheWayForward() {
         let s = store()
         s.open(.inbox)
-        s.open(.chats)
+        s.open(.newChat)
         s.back()
-        #expect(s.forwardStack == [.chats])
+        #expect(s.forwardStack == [.newChat])
         s.open(.newTeam)
         #expect(s.forwardStack.isEmpty)
         #expect(s.backStack == [.inbox])
@@ -90,12 +90,12 @@ struct NavigationTests {
     @Test func aPageThatIsGoneLeavesTheHistory() {
         let s = store()
         s.open(.inbox)
-        s.open(.chats)
+        s.open(.newChat)
         s.open(.inbox)
         s.open(.newTeam)
         s.back()
         // On the inbox, with the chats page behind it and the new team ahead.
-        s.leave(.chats)
+        s.leave(.newChat)
         // inbox, (chats gone), inbox: the two inboxes in a row are one step, and that step is the
         // page shown, so there is nowhere back.
         #expect(s.backStack.isEmpty)
@@ -106,15 +106,15 @@ struct NavigationTests {
     @Test func leavingThePageShownGoesBackAStep() {
         let s = store()
         s.open(.inbox)
-        s.open(.chats)
-        s.leave(.chats)
+        s.open(.newChat)
+        s.leave(.newChat)
         #expect(s.screen == .inbox)
         #expect(s.backStack.isEmpty)
     }
 
     @Test func theHistoryStaysShort() {
         let s = store()
-        for i in 0..<(AppStore.historyLimit + 10) { s.open(i.isMultiple(of: 2) ? .inbox : .chats) }
+        for i in 0..<(AppStore.historyLimit + 10) { s.open(i.isMultiple(of: 2) ? .inbox : .newChat) }
         #expect(s.backStack.count == AppStore.historyLimit)
     }
 }

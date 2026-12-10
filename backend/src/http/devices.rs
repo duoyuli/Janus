@@ -211,16 +211,16 @@ pub(super) async fn revoke(State(app): State<Arc<App>>, UrlPath(id): UrlPath<Str
     }
 }
 
-pub(super) async fn lan_access(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.lan_access(app.language()))
+pub(super) async fn phone_access(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.phone_access(app.language()))
 }
 
 /// Turn the network switch: only the app on this Mac may, so a paired device cannot open Janus to
 /// the network it is on. The listener starts or stops at once.
-pub(super) async fn save_lan_access(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    app.save_lan_access(&body)?;
+pub(super) async fn save_phone_access(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
+    app.save_phone_access(&body)?;
     super::lan::apply(&app);
-    reply(app.lan_access(app.language()))
+    reply(app.phone_access(app.language()))
 }
 
 #[cfg(test)]

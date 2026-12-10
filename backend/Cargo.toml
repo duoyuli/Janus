@@ -30,7 +30,7 @@ rquickjs = "0.15"
 # Decoding the picture a person chose for a digital employee, to crop it square on the server
 # (`agents::employees::square_png`); only the still-image formats a browser or the Mac offers.
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
-# Decrypting a picture sent to the steward in WeChat (AES-128-ECB, `steward::weixin::ilink`):
+# Decrypting a picture sent to the steward in WeChat (AES-128-ECB, `steward::wechat::ilink`):
 # RustCrypto's block cipher alone, the mode written out there (docs/decisions/20261203-steward_images.md).
 aes = "=0.9.4"
 # OAuth for the steward's connectors (discovery, dynamic registration, PKCE, refresh): the official

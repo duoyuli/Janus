@@ -40,7 +40,7 @@ impl App {
     /// A conversation in the run's main session. For a delivered or accepted run it is the lead's
     /// regular conversation after the goal; for a chat, the conversation with its one digital
     /// employee, without board, goal or delivery. The session is restored with `session/load`
-    /// when the adapter still has it, with the system layer it already has, so it is told nothing
+    /// when the runtime still has it, with the system layer it already has, so it is told nothing
     /// again; otherwise a new session starts with a compact account of what was said so far (and,
     /// for a goal, the delivery).
     // @project-doc docs/domains/20261120-chats.md#chat_session
@@ -49,7 +49,7 @@ impl App {
         let chat = run.kind.single_session();
         let lead = run.lead()?.clone();
         let standing = standing_instructions(&lead, run.lang);
-        let channel = lead.runtime.instruction_channel();
+        let channel = lead.kind.instruction_channel();
         let events = self.db.events(&run.id, 0)?;
         let old_session = last_lead_session(&events);
         // How to work with Janus (the lead's collaboration text after delivery, a Loop's rules), and for a chat
@@ -99,7 +99,7 @@ impl App {
             };
             self.emit(
                 run,
-                status_ev("lead", MemberPhase::Thinking, opened, 0)
+                status_ev("lead", MemberStatus::Thinking, opened, 0)
                     .also(json!({ "session": sid, "config": applied, "mode": "chat" })),
             );
             {
@@ -139,7 +139,7 @@ impl App {
             if prompt.is_empty() {
                 if chat {
                     // A new chat, or one reopened without a message waiting: the person writes first.
-                    self.emit(run, status_ev("lead", MemberPhase::WaitingForInput, StatusNote::SessionOpen, 0));
+                    self.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::SessionOpen, 0));
                 }
                 match self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
                     Some(text) => prompt.push(Msg { id: "chat-open".into(), text, from: Sender::User }),
@@ -239,7 +239,7 @@ impl App {
     /// after a restart). `old` is the session to load and the system layer it already has: it is
     /// loaded with exactly that layer. When it cannot be loaded, a new session starts with
     /// `fresh`, which carries what the agent needs to know. Codex reads its layer from the
-    /// environment its adapter starts with, so that new session needs a new adapter process.
+    /// environment its runtime starts with, so that new session needs a new runtime process.
     /// The agent's output goes to `log` in the run's log directory.
     pub(super) async fn open_conversation(
         &self,
@@ -255,9 +255,9 @@ impl App {
         if let Some((sid, kept)) = old {
             let (conn, mut rx, ctl) = self.start_conversation_agent(run, lead, kept, log).await?;
             if conn.capabilities["loadSession"] == true {
-                let http = lead.runtime.takes_http_mcp(&conn.capabilities);
+                let http = lead.kind.takes_http_mcp(&conn.capabilities);
                 let opening = self.conversation_opening(run, lead, http, channel, kept);
-                let params = opening.load_params(sid, &run.cwd);
+                let params = opening.load_params(sid, &run.workdir);
                 if let Ok(Ok(session)) =
                     tokio::time::timeout(STARTUP_TIMEOUT, load_session(&conn, &mut rx, params, sid)).await
                 {
@@ -265,7 +265,7 @@ impl App {
                     return Ok(Conversation { conn, rx, ctl, session, loaded: true, resources });
                 }
             }
-            if lead.runtime.system_at_launch() && kept != fresh {
+            if lead.kind.system_at_launch() && kept != fresh {
                 self.close_session(run, &owner, Some(&conn), "重新打开会话，撤回这个请求").await;
                 self.keep_unread(run, ctl);
             } else {
@@ -276,9 +276,9 @@ impl App {
             Some(started) => started,
             None => self.start_conversation_agent(run, lead, fresh, log).await?,
         };
-        let http = lead.runtime.takes_http_mcp(&conn.capabilities);
+        let http = lead.kind.takes_http_mcp(&conn.capabilities);
         let opening = self.conversation_opening(run, lead, http, channel, fresh);
-        let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &mut rx, &run.cwd, &opening))
+        let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &mut rx, &run.workdir, &opening))
             .await
             .map_err(|_| anyhow!("负责人打开会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))
             .and_then(|r| r);
@@ -291,7 +291,7 @@ impl App {
         }
     }
 
-    /// Start the adapter of a conversation's main session, with `system` as its system layer where
+    /// Start the runtime of a conversation's main session, with `system` as its system layer where
     /// the agent reads it from its environment (Codex) and the settings of its permission mode.
     pub(super) async fn start_conversation_agent(
         &self,
@@ -301,9 +301,9 @@ impl App {
         log: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
         let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system);
-        if lead.runtime.trusts_workspaces() {
+        if lead.kind.trusts_workspaces() {
             // Claude Code only runs /goal in a workspace it trusts, in a chat too.
-            self.trust_claude_workspace(&lead.agent, &run.cwd)?;
+            self.trust_claude_workspace(&lead.agent, &run.workdir)?;
         }
         // The library router's URL carries this secret; a run reopened after a restart has none yet.
         let token = random_token()?;
@@ -313,9 +313,9 @@ impl App {
                 st.mcp_token = token;
             }
         }
-        if lead.runtime.opens_at_launch() {
-            let channel = lead.runtime.instruction_channel();
-            spec = self.conversation_opening(run, lead, true, &channel, system).at_launch(lead.runtime, spec);
+        if lead.kind.opens_at_launch() {
+            let channel = lead.kind.instruction_channel();
+            spec = self.conversation_opening(run, lead, true, &channel, system).at_launch(lead.kind, spec);
         }
         let log = self.dirs(run).log(log);
         let who = if run.kind.single_session() { lead.name.as_str() } else { "负责人" };
@@ -377,7 +377,7 @@ impl App {
                         self.park(run, why);
                         return Ok(None);
                     }
-                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt | Steer::Release | Steer::Redirect(_)) => {}
+                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt | Steer::HandBack | Steer::Redirect(_)) => {}
                 },
                 () = &mut idle => {
                     if run.kind.closes_when_idle() && self.parkable(run) {
@@ -442,7 +442,7 @@ pub(super) fn has_controls(controls: &Value) -> bool {
 
 /// Where a delivered goal stands, for a lead whose conversation goes on in a new session: after its
 /// collaboration text (the same as the goal's), the goal, the delivery and the last things said. Used when the
-/// adapter cannot load the original session.
+/// runtime cannot load the original session.
 pub(super) fn conversation_collaboration(run: &Run, events: &[Event]) -> String {
     let lang = run.lang;
     let summary = delivery_summary(events);
@@ -516,7 +516,7 @@ pub(super) fn recent_exchanges(events: &[Event], speakers: Speakers, lang: Lang)
         .rev()
         .filter(|&(i, e)| e.subtask.is_none() && e.attempt.is_none() && !waiting(i, e))
         .filter_map(|(_, e)| match e.kind() {
-            EventKind::AgentMessage if !e.text.trim().is_empty() => {
+            EventKind::MemberMessage if !e.text.trim().is_empty() => {
                 Some(format!("{agent}{}", clip(e.text.trim(), 500)))
             }
             EventKind::UserMessage if !e.text.trim().is_empty() => Some(format!("{user}{}", clip(e.text.trim(), 500))),
@@ -546,7 +546,7 @@ pub(super) fn previous_system<'a>(events: &[Event], sid: Option<&'a str>, standi
 
 /// The system layer session `sid` last opened with, put back together from what Janus recorded of
 /// it (`session.prompt` events with a `via`). Loading the session with exactly this layer changes
-/// nothing in it: the adapter re-sends instructions only when the layer differs (codex-acp treats
+/// nothing in it: the runtime re-sends instructions only when the layer differs (codex-acp treats
 /// a different one as a system prompt change). A session recorded twice keeps its last layer.
 // @project-doc docs/interfaces/20261031-acp_integration.md#standing_instructions
 pub(super) fn recorded_system(events: &[Event], sid: &str) -> Option<String> {

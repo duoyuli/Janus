@@ -1,10 +1,10 @@
 """Pi as an Agent (docs/decisions/20261202-pi_runtime.md): its kind in the editor, its runtime that
-Janus fixes, why it can't lead, and a collaborator and a chat on it. The stand-in Pi adapter runs
+Janus fixes, why it can't lead, and a collaborator and a chat on it. The stand-in Pi runtime runs
 the scripted agent the way pi-acp runs Pi (`as_pi` in backend/tests/fixtures/fake_acp.py)."""
 
 import json
 
-from lib import FIXED_ADAPTERS, subtask, wait
+from lib import FIXED_RUNTIMES, subtask, wait
 from scenarios import scenario
 
 # The startup banner the stand-in sends after `session/new`, as pi-acp does.
@@ -23,11 +23,11 @@ def pi(ctx, c):
       f"Pi 的类型写明不能担任负责人，认证是复制本机配置和自定义 API（{list(auths)}，{fields}）")
 
     # The runtime is the version Janus fixes; switching to another is refused.
-    version = FIXED_ADAPTERS["pi"][1]
-    adapter = next(a for a in ctx.api("GET", "/api/adapters")["adapters"] if a["id"] == "pi")
-    c(adapter["fixed"] and adapter["current"] == version and adapter["latest"] == version and not adapter["updateAvailable"],
-      f"Pi 的运行组件是 Janus 锁定的 {version}，没有可升级项（{adapter['current']}/{adapter['latest']}）")
-    code, text = ctx.api_error("POST", "/api/adapters/pi/use", {"version": version})
+    version = FIXED_RUNTIMES["pi"][1]
+    runtime = next(a for a in ctx.api("GET", "/api/runtimes")["runtimes"] if a["id"] == "pi")
+    c(runtime["fixed"] and runtime["current"] == version and runtime["latest"] == version and not runtime["updateAvailable"],
+      f"Pi 的运行组件是 Janus 锁定的 {version}，没有可升级项（{runtime['current']}/{runtime['latest']}）")
+    code, text = ctx.api_error("POST", "/api/runtimes/pi/use", {"version": version})
     c(code == 400 and "锁定" in text, f"手动切换 Pi 的运行组件版本被拒绝（{code} {text.strip()[:60]}）")
 
     t = ctx.team("pi", members=("m1",), member_kind="pi")
@@ -36,7 +36,7 @@ def pi(ctx, c):
     # It may not lead: the editor says why, and saving one as a lead is refused.
     draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"agent": agent, "session": {}})
     c(draft["canLead"] is False and "/goal" in draft["leadNote"], f"Pi 的数字员工不能担任负责人，并写明原因（{draft['leadNote']}）")
-    code, text = ctx.api_error("POST", "/api/setup/employees", {"id": "pi-lead", "name": "Pi 负责人", "desc": "x", "agent": agent, "lead": True})
+    code, text = ctx.api_error("POST", "/api/setup/employees", {"id": "pi-lead", "name": "Pi 负责人", "duty": "x", "agent": agent, "lead": True})
     c(code == 400 and "/goal" in text, f"把 Pi 的数字员工存为负责人被拒绝（{code} {text.strip()[:60]}）")
 
     # A collaborator on Pi: its board comes with the launch, and it hands its result in on it.
@@ -55,7 +55,7 @@ def pi(ctx, c):
     # A chat on Pi answers with its reply alone.
     chat = ctx.open_chat(member, opened=False)
     chat.act("message", member="lead", text="你好")
-    said = wait(lambda: chat.has("agent.message"), "Pi 对话的回复", 60)
+    said = wait(lambda: chat.has("member.message"), "Pi 对话的回复", 60)
     c(said[0]["text"].startswith("回复：你好") and BANNER not in json.dumps(said, ensure_ascii=False),
       f"Pi 对话的第一句就是回复，没有启动横幅（{said[0]['text'][:40]}）")
 
@@ -73,18 +73,18 @@ def pi(ctx, c):
       f"应用：Pi 的数字员工不能担任负责人，开关下的说明和服务端一致（{shown['leadNote']}）")
     ctx.app.do("shot pi-employee-editor", "close-sheet")
     # Its runtime line: the fixed version, with no versions to switch to.
-    st = ctx.app.until(lambda s: any(a["id"] == "pi" for a in s.get("adapters", [])), "设置页读到 Pi 的运行组件",
+    st = ctx.app.until(lambda s: any(a["id"] == "pi" for a in s.get("runtimes", [])), "设置页读到 Pi 的运行组件",
                        "reload", "open settings:agents")
-    row = next(a for a in st["adapters"] if a["id"] == "pi")
+    row = next(a for a in st["runtimes"] if a["id"] == "pi")
     c(row["current"] == version and row["menuShown"] is False, f"应用：Pi 的运行组件是 {version}，没有切换版本的菜单（{row['menu']}）")
-    ctx.app.do("shot pi-adapters", "close-sheet")
+    ctx.app.do("shot pi-runtimes", "close-sheet")
 
     # The collaborator's session and the chat as the app shows them: no banner in either.
     def conv(s):
         return ((s.get("run") or {}).get("conversations") or {}).get("subtask:T1") or {"rows": []}
 
     st = ctx.app.until(lambda s: any(r.get("type") == "result.submitted" for r in conv(s)["rows"]), "Pi 协作者的会话",
-                       f"open run:{run.id}", "page board", "focus T1", "shot pi-collaborator")
+                       f"open run:{run.id}", "page workbench", "session-tab T1", "shot pi-collaborator")
     c(BANNER not in json.dumps(conv(st)["rows"], ensure_ascii=False), "应用：Pi 协作者的会话里有交回的结果，没有启动横幅")
     ctx.ui(c, chat.id, lambda r, s: "回复：你好" in json.dumps(r, ensure_ascii=False) and BANNER not in json.dumps(r, ensure_ascii=False),
            "Pi 对话显示回复，没有启动横幅", pages=("member:lead",))

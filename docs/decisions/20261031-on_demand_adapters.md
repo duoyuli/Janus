@@ -1,7 +1,7 @@
 # ADR：ACP 适配器按需安装，按版本存放
 
 - 状态：已采纳（accepted），记录于 2026-10-30。
-- 相关文档：[ACP 适配器管理](../architecture/20261031-adapters.md)、[部署方案](../operations/20261031-deployment.md#upgrade)、[ADR：用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)。
+- 相关文档：[ACP 适配器管理](../architecture/20261031-runtimes.md)、[部署方案](../operations/20261031-deployment.md#upgrade)、[ADR：用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)。
 
 ## 背景
 

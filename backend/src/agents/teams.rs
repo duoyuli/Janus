@@ -150,7 +150,7 @@ impl App {
 
     /// Snapshot the environment into the run's members. The lead keeps the fixed member id "lead";
     /// a collaborator employee with `clones > 1` expands into multiple independent members that all
-    /// record the same `employee_id`.
+    /// record the same `employee`.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
     pub fn members_for(&self, team: &Team) -> Result<(PathBuf, Vec<Member>)> {
         let mut reserved: std::collections::HashSet<String> = ["lead".to_string()].into_iter().collect();
@@ -206,7 +206,12 @@ impl App {
     /// pinned for the run. The id is the lead's fixed `lead` when `lead` is set, otherwise the
     /// employee's id; a team renames the instances of an employee with several clones.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
-    pub fn employee_member(&self, employee: &Employee, library: &[crate::library::Item], lead: bool) -> Result<Member> {
+    pub fn employee_member(
+        &self,
+        employee: &Employee,
+        library: &[crate::library::Resource],
+        lead: bool,
+    ) -> Result<Member> {
         let agent_id = employee.agent.as_str();
         if agent_id.is_empty() {
             bail!("数字员工「{}」还没有绑定 Agent", employee.name);
@@ -217,22 +222,22 @@ impl App {
         Ok(Member {
             id: if lead { "lead".into() } else { employee.id.clone() },
             name: employee.name.clone(),
-            desc: employee.desc.clone(),
+            duty: employee.duty.clone(),
             agent: agent_id.into(),
             lead,
             color: employee.color.clone(),
-            init: employee.init.clone(),
+            initials: employee.initials.clone(),
             model: employee.model.clone(),
             effort: employee.effort.clone(),
             session,
             permission,
-            runtime: agent.base,
+            kind: agent.kind,
             prompt: agent.prompt.clone(),
             employee_prompt: employee.prompt.clone(),
             resources: library.to_vec(),
-            employee_id: employee.id.clone(),
+            employee: employee.id.clone(),
             agent_name: agent.name,
-            hires: employee.hires,
+            propose_employees: employee.propose_employees,
         })
     }
 }
@@ -370,7 +375,7 @@ mod team_tests {
     }
 
     #[test]
-    fn collaborator_clones_expand_with_shared_employee_id_and_avoid_id_collisions() {
+    fn collaborator_clones_expand_with_shared_employee_and_avoid_id_collisions() {
         let dir = crate::scratch::dir("team-clones");
         let app = test_app(&dir);
         app.db
@@ -398,7 +403,7 @@ mod team_tests {
         let (_, members) = app.members_for(&team).unwrap();
         let ids: Vec<&str> = members.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, vec!["lead", "dev-1-2", "dev-2", "dev-3", "dev-1"]);
-        let devs: Vec<&Member> = members.iter().filter(|m| m.employee_id == "dev").collect();
+        let devs: Vec<&Member> = members.iter().filter(|m| m.employee == "dev").collect();
         assert_eq!(devs.len(), 3);
         assert_eq!(devs[0].name, "研发 #1");
         let _ = std::fs::remove_dir_all(&dir);

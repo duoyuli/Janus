@@ -1,19 +1,19 @@
 use super::*;
 
-fn notes(v: Value) -> Vec<PageNote> {
+fn comments(v: Value) -> Vec<PageComment> {
     serde_json::from_value(v).unwrap()
 }
 
 /// A batch from a page is one message: what came, each comment with where it is on the page, a
 /// comment on the whole page, and each form with what was filled in as JSON, in the order it was filled in.
 #[test]
-fn the_notes_are_one_message_saying_where_each_is() {
-    let batch = notes(json!([
+fn the_comments_are_one_message_saying_where_each_is() {
+    let batch = comments(json!([
         { "kind": "comment", "text": " 标题再大一点 ", "anchor": { "selector": "h1#t", "quote": "季度报告 v1", "html": "<h1 id=\"t\">季度报告 v1</h1>" } },
         { "kind": "comment", "text": "配色太暗" },
         { "kind": "form", "label": "报名", "data": { "name": "张三", "days": ["一", "三"] } }
     ]));
-    let said = notes_message("季度报告", "a0123456789abcdef", 1, &batch, Lang::Zh);
+    let said = comments_message("季度报告", "a0123456789abcdef", 1, &batch, Lang::Zh);
     assert_eq!(
         said,
         "用户在你发布的 Artifact「季度报告」（a0123456789abcdef v1）的页面上发来 2 条评论和 1 份表单：\n\n\
@@ -21,8 +21,8 @@ fn the_notes_are_one_message_saying_where_each_is() {
          评论 2 · 整个页面\n配色太暗\n\n\
          表单「报名」\n```json\n{\n  \"name\": \"张三\",\n  \"days\": [\n    \"一\",\n    \"三\"\n  ]\n}\n```"
     );
-    let form = notes(json!([{ "kind": "form", "data": { "pick": "B" } }]));
-    let said = notes_message("Plan", "a0123456789abcdef", 2, &form, Lang::En);
+    let form = comments(json!([{ "kind": "form", "data": { "pick": "B" } }]));
+    let said = comments_message("Plan", "a0123456789abcdef", 2, &form, Lang::En);
     assert!(
         said.starts_with("The person sent 1 form(s) from the page of the artifact you published, \"Plan\""),
         "{said}"
@@ -33,16 +33,17 @@ fn the_notes_are_one_message_saying_where_each_is() {
 /// What a batch may not be: empty, too many, an empty or too long comment, a form too big.
 #[test]
 fn a_batch_is_checked() {
-    assert!(notes_refused(&[]).is_some());
-    assert!(notes_refused(&notes(json!([{ "kind": "comment", "text": " " }]))).is_some());
-    let long = "字".repeat(MAX_COMMENT + 1);
-    assert!(notes_refused(&notes(json!([{ "kind": "comment", "text": long }]))).is_some());
+    assert!(comments_refused(&[]).is_some());
+    assert!(comments_refused(&comments(json!([{ "kind": "comment", "text": " " }]))).is_some());
+    let long = "字".repeat(MAX_COMMENT_CHARS + 1);
+    assert!(comments_refused(&comments(json!([{ "kind": "comment", "text": long }]))).is_some());
     let big = "x".repeat(MAX_FORM_BYTES);
-    assert!(notes_refused(&notes(json!([{ "kind": "form", "data": { "v": big } }]))).is_some());
-    let many: Vec<Value> = (0..=MAX_NOTES).map(|_| json!({ "kind": "comment", "text": "x" })).collect();
-    assert!(notes_refused(&notes(Value::Array(many))).is_some());
+    assert!(comments_refused(&comments(json!([{ "kind": "form", "data": { "v": big } }]))).is_some());
+    let many: Vec<Value> = (0..=MAX_COMMENTS).map(|_| json!({ "kind": "comment", "text": "x" })).collect();
+    assert!(comments_refused(&comments(Value::Array(many))).is_some());
     assert!(
-        notes_refused(&notes(json!([{ "kind": "form", "data": {} }, { "kind": "comment", "text": "x" }]))).is_none()
+        comments_refused(&comments(json!([{ "kind": "form", "data": {} }, { "kind": "comment", "text": "x" }])))
+            .is_none()
     );
 }
 

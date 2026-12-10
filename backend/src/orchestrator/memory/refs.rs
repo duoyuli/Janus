@@ -1,15 +1,15 @@
-//! The files a note rests on (`refs`): named by the session that writes the note, each kept with a
-//! hash of what it held then, and compared with the working directory whenever the note is read,
+//! The files a memory rests on (`refs`): named by the session that writes the memory, each kept with a
+//! hash of what it held then, and compared with the working directory whenever the memory is read,
 //! so a reader knows which of them changed since.
 // @project-doc docs/domains/20261123-team_memory.md#memory_refs
 
 use super::*;
-use crate::db::NoteRef;
+use crate::db::MemoryRef;
 
-/// How many files a note may rest on.
+/// How many files a memory may rest on.
 pub(super) const REFS_MAX: usize = 5;
 
-/// What a file a note rests on is like now, against what it held when the note was written.
+/// What a file a memory rests on is like now, against what it held when the memory was written.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum RefState {
     Same,
@@ -17,7 +17,7 @@ pub(super) enum RefState {
     Gone,
 }
 
-/// A path a note may name: relative to the working directory and inside it.
+/// A path a memory may name: relative to the working directory and inside it.
 fn inside(rel: &str) -> bool {
     let p = Path::new(rel);
     !rel.is_empty()
@@ -26,11 +26,11 @@ fn inside(rel: &str) -> bool {
 }
 
 /// The files `paths` names, as found under `root` now; or why one cannot be named.
-pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Result<Vec<NoteRef>, String> {
+pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Result<Vec<MemoryRef>, String> {
     if paths.len() > REFS_MAX {
         return Err(tr!(lang, "refs 最多 {REFS_MAX} 个文件", "refs names at most {REFS_MAX} files"));
     }
-    let mut out: Vec<NoteRef> = vec![];
+    let mut out: Vec<MemoryRef> = vec![];
     for rel in paths.iter().map(|p| p.trim().trim_start_matches("./")) {
         let hash = inside(rel).then(|| root.join(rel)).filter(|p| p.is_file()).and_then(|p| crate::git::file_hash(&p));
         let Some(hash) = hash else {
@@ -41,14 +41,14 @@ pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Re
             ));
         };
         if !out.iter().any(|r| r.path == rel) {
-            out.push(NoteRef { path: rel.to_string(), hash });
+            out.push(MemoryRef { path: rel.to_string(), hash });
         }
     }
     Ok(out)
 }
 
-/// What each file a note rests on is like under `root` now.
-pub(super) fn states(root: &Path, refs: &[NoteRef]) -> Vec<(String, RefState)> {
+/// What each file a memory rests on is like under `root` now.
+pub(super) fn states(root: &Path, refs: &[MemoryRef]) -> Vec<(String, RefState)> {
     refs.iter()
         .map(|r| {
             let now = inside(&r.path)
@@ -65,9 +65,9 @@ pub(super) fn states(root: &Path, refs: &[NoteRef]) -> Vec<(String, RefState)> {
         .collect()
 }
 
-/// The files a note rests on and how each is now, in a line: 「依据：a.rs（没变）、b.md（和写下时不一样了）」.
-/// Empty for a note that names none.
-pub(super) fn line(root: &Path, refs: &[NoteRef], lang: Lang) -> String {
+/// The files a memory rests on and how each is now, in a line: 「依据：a.rs（没变）、b.md（和写下时不一样了）」.
+/// Empty for a memory that names none.
+pub(super) fn line(root: &Path, refs: &[MemoryRef], lang: Lang) -> String {
     if refs.is_empty() {
         return String::new();
     }
@@ -91,7 +91,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_note_rests_on_files_inside_the_working_directory_and_sees_them_change() {
+    fn a_memory_rests_on_files_inside_the_working_directory_and_sees_them_change() {
         let root = crate::scratch::dir("refs");
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(root.join("src/a.rs"), "fn a() {}").unwrap();

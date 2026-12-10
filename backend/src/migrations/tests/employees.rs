@@ -78,10 +78,10 @@ fn default_roles_take_ids_that_name_what_they_do() {
     let members: Vec<&str> =
         ws["members"].as_array().unwrap().iter().map(|m| m["employee"].as_str().unwrap()).collect();
     assert_eq!(&members[..3], ["coordinator", "qiu-bojun", "lei-jun"]);
-    let snapshot: String = conn.query_row("SELECT config FROM runs WHERE id = 'run-old'", [], |r| r.get(0)).unwrap();
+    let snapshot: String = conn.query_row("SELECT snapshot FROM runs WHERE id = 'run-old'", [], |r| r.get(0)).unwrap();
     let snapshot: Value = serde_json::from_str(&snapshot).unwrap();
     let roles: Vec<&str> =
-        snapshot["members"].as_array().unwrap().iter().map(|m| m["employee_id"].as_str().unwrap()).collect();
+        snapshot["members"].as_array().unwrap().iter().map(|m| m["employee"].as_str().unwrap()).collect();
     assert_eq!(roles, ["coordinator", "qiu-bojun"], "past runs show the roles they came from");
     assert!(
         !picture.exists() && home.join("data/employees/qiu-bojun/avatar.png").exists(),
@@ -235,7 +235,7 @@ fn only_the_recruiter_proposes_employees() {
         assert_eq!(config(&conn, "employee", id)["hires"], hires, "{id}");
     }
     let snapshots: Vec<String> = conn
-        .prepare("SELECT config FROM runs")
+        .prepare("SELECT snapshot FROM runs")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
@@ -394,10 +394,10 @@ fn roles_become_employees() {
     let named = json!([{ "employee": "pm" }, { "employee": "dev", "clones": 2 }]);
     assert_eq!(config(&conn, "team", "w")["members"], named);
     let run = |id: &str| -> Value {
-        let config: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        let config: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&config).unwrap()
     };
-    let snapshot = json!([{ "id": "lead", "employee_id": "pm", "employee_prompt": "只写测试" }]);
+    let snapshot = json!([{ "id": "lead", "employee": "pm", "employeePrompt": "只写测试" }]);
     assert_eq!(run("rg"), json!({ "team": { "id": "w", "lead": "pm", "members": named }, "members": snapshot }));
     assert_eq!(run("rc"), json!({ "chat": { "with": "employee", "dir": "own" }, "members": snapshot }));
     assert_eq!(run("ra")["chat"]["with"], "agent", "a chat with an Agent itself stays one");
@@ -425,12 +425,13 @@ fn roles_become_employees() {
     );
     assert!(!picture.exists() && home.join("data/employees/pm/avatar.png").is_file(), "the picture moves along");
 
-    // Again: nothing left to rename or move.
+    // Again: nothing left to rename or move but the columns of `runs`, named as they were then.
+    super::before_run_records(&conn);
     conn.pragma_update(None, "user_version", 85).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0)]
+        [(86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0), (95, 2)]
     );
 }

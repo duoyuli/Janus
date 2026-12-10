@@ -108,7 +108,7 @@ impl App {
         self.cfg.layout.run(RunKind::Goal, run_id).work
     }
 
-    /// The top of a run's worktree as the agents' tools report it. The run's `cwd` is a folder in
+    /// The top of a run's worktree as the agents' tools report it. The run's `workdir` is a folder in
     /// it when its team is a folder inside the repository; git works on the whole worktree.
     pub(super) fn worktree_root(&self, run_id: &str) -> PathBuf {
         let dir = self.worktree_dir(run_id);
@@ -131,14 +131,14 @@ impl App {
     ) -> Result<()> {
         let uses = self.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect();
         for m in members {
-            crate::library::bundle(&self.store_dir(), m.runtime, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
+            crate::library::bundle(&self.store_dir(), m.kind, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
         }
         Ok(())
     }
 
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         let mut data = json!({
-            "goal": run.goal, "cwd": run.cwd, "git": run.git, "baseRef": run.base_ref, "images": run.goal_images
+            "goal": run.goal, "workdir": run.workdir, "git": run.git, "baseRef": run.base_ref, "images": run.goal_images
         });
         if let Some(w) = &run.worktree {
             data["worktree"] =
@@ -461,7 +461,7 @@ impl App {
             let subtasks: Vec<&Subtask> = st.subtasks.iter().filter(|t| round.contains(t.def.id.as_str())).collect();
             // Everything the round changed comes first: with a lead that did the work itself, it
             // is the only diff there is.
-            let mut deliverables: Vec<Value> = st.run_diff.iter().map(|(_, a)| json!(a)).collect();
+            let mut deliverables: Vec<Value> = st.run_changes.iter().map(|(_, a)| json!(a)).collect();
             let mut evidence = vec![];
             let mut risks: Vec<Value> = vec![];
             let mut acceptance = vec![];
@@ -478,7 +478,7 @@ impl App {
                     risks.push(json!({ "subtask": t.def.id, "text": format!("{}：{state}，没有交付结果", t.def.id) }));
                 }
                 let r = t.result.clone().unwrap_or_default();
-                for a in t.outputs.iter().filter(|a| a.kind == OutputKind::GitDiff) {
+                for a in t.outputs.iter().filter(|a| a.kind == OutputKind::SubtaskChanges) {
                     deliverables.push(json!(a));
                 }
                 // Every piece of evidence the subtask reported, not only the first.
@@ -523,8 +523,8 @@ impl App {
                 let gaps = if t.trace_gaps.is_empty() { trace_gaps(&t.def.id) } else { t.trace_gaps.clone() };
                 // A finished subtask that changed files and that no verification checks: the lead may
                 // have checked it itself, which its summary has to say.
-                let changed =
-                    !st.traces.files(&t.def.id).is_empty() || t.outputs.iter().any(|a| a.kind == OutputKind::GitDiff);
+                let changed = !st.traces.files(&t.def.id).is_empty()
+                    || t.outputs.iter().any(|a| a.kind == OutputKind::SubtaskChanges);
                 let unverified = t.def.verifies.is_none()
                     && t.status() == SubtaskStatus::Succeeded
                     && changed
@@ -577,7 +577,7 @@ impl App {
             let merge = match &merge {
                 Some((merge, _)) => merge.clone(),
                 None => {
-                    json!({ "state": MergeState::InPlace, "note": format!("改动直接在工作目录 {} 中，Janus 没有提交。", run.cwd.display()) })
+                    json!({ "state": MergeState::InPlace, "note": format!("改动直接在工作目录 {} 中，Janus 没有提交。", run.workdir.display()) })
                 }
             };
             // The questions the lead handed the person and nobody answered yet: they stay open,
@@ -651,7 +651,7 @@ impl App {
             drop(run.files.write().unwrap_or_else(|p| p.into_inner()));
         }
         // The run's worktree goes too; changes never committed are kept as a patch first.
-        if let Some(repo) = row.config["worktree"]["repo"].as_str() {
+        if let Some(repo) = row.snapshot["worktree"]["repo"].as_str() {
             let kept = self.cfg.layout.deleted_runs();
             let removed = {
                 let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
@@ -669,7 +669,7 @@ impl App {
         // The files go before the rows: the row is what lets a second request find the run, so a
         // file that could not be removed is removed by trying again.
         let agents: HashSet<&str> =
-            row.config["members"].as_array().into_iter().flatten().filter_map(|m| m["agent"].as_str()).collect();
+            row.snapshot["members"].as_array().into_iter().flatten().filter_map(|m| m["agent"].as_str()).collect();
         let sessions = self.db.run_sessions(run_id)?;
         for agent in agents {
             self.forget_sessions(agent, &sessions)?;

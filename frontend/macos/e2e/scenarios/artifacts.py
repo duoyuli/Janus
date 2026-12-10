@@ -85,17 +85,17 @@ def artifacts(ctx, c):
         c(drawn(ctx.app.picture(f"{chat}-cards")), f"应用：对话里的两张卡片画出来了（{chat}-cards.png）")
 
     # What the person leaves on v1's page goes from its frame, as one message to the agent.
-    notes = {"notes": [{"kind": "comment", "text": "标题再大一点", "anchor": {"selector": "#t", "quote": "", "html": '<h1 id="t">季度报告 v1</h1>'}},
+    comments = {"comments": [{"kind": "comment", "text": "标题再大一点", "anchor": {"selector": "#t", "quote": "", "html": '<h1 id="t">季度报告 v1</h1>'}},
                        {"kind": "form", "label": "确认", "data": {"owner": "王五"}}]}
     own = f"http://{ctx.addr}"
     for origin, what in (("null", "页面自己的脚本（不透明的源）"), ("https://evil.example", "别的网站")):
         try:
-            http(ctx.addr, "POST", link, notes, local=False, headers={"Origin": origin})
+            http(ctx.addr, "POST", link, comments, local=False, headers={"Origin": origin})
             got = 200
         except ApiError as e:
             got = e.code
         c(got == 403, f"{what}发不了评论（{got}）")
-    http(ctx.addr, "POST", link, notes, local=False, headers={"Origin": own})
+    http(ctx.addr, "POST", link, comments, local=False, headers={"Origin": own})
     said = (f"用户在你发布的 Artifact「季度报告」（{artifact} v1）的页面上发来 1 条评论和 1 份表单：\n\n"
             f"评论 1 · 在 `#t` 上\n元素：`<h1 id=\"t\">季度报告 v1</h1>`\n标题再大一点\n\n表单「确认」\n```json\n{{\n  \"owner\": \"王五\"\n}}\n```")
     wait(lambda: ctx.replied(chat, said.split("\n")[0]), "Agent 收到评论并回复", 60)
@@ -114,12 +114,12 @@ def artifacts(ctx, c):
     c(changes["reportOnly"], "服务端：这一轮只交付了报告，卡片用报告呈现结果")
     if ctx.app:
         link = ctx.api("GET", f"/api/runs/{run.id}/artifacts/{report['artifact']}/1/link")["path"]
-        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == served and r["review"].get("reportOnly"), "交付卡片用报告代替结论，列出的报告和服务端一致", pages=("page board",))
+        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == served and r["review"].get("reportOnly"), "交付卡片用报告代替结论，列出的报告和服务端一致", pages=("page workbench",))
         st = ctx.app.until(lambda s: any(u.endswith(link) for u in s.get("artifactsOpened", [])), "负责人发布报告后应用在浏览器里打开它")
         c(True, "应用：负责人发布的报告也自动在浏览器里打开")
         before = len(st["artifactsOpened"])
         st = ctx.app.do(f"open run:{run.id}", "report-open")
         st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) > before, "点交付卡片上报告的「打开」")
         c(st["artifactsOpened"][-1].endswith(link), "应用：交付卡片上报告的「打开」在浏览器里打开它")
-        ctx.app.do(f"open run:{run.id}", "page board", f"shot {run.id}-report")
+        ctx.app.do(f"open run:{run.id}", "page workbench", f"shot {run.id}-report")
         c(drawn(ctx.app.picture(f"{run.id}-report")), f"应用：带报告的交付卡片画出来了（{run.id}-report.png）")

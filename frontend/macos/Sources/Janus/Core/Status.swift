@@ -5,7 +5,7 @@ import Foundation
 enum RunStatus: String {
     /// Waiting in the dispatch queue for a free slot; nothing of it has started.
     case queued
-    case planning, running
+    case starting, running
     case delivered, accepted, cancelled, failed, interrupted
     /// Nothing read yet (before `run.created`), or a value this app does not know.
     case unknown
@@ -19,8 +19,8 @@ enum RunStatus: String {
 enum SubtaskStatus: String {
     case pending, ready, assigned, running, verifying
     case verificationFailed = "verification_failed"
-    case waitingInput = "waiting_input"
-    case waitingApproval = "waiting_approval"
+    case waitingForInput = "waiting_for_input"
+    case waitingForApproval = "waiting_for_approval"
     case blocked, succeeded, failed, cancelled
     case skippedByDecision = "skipped_by_decision"
 
@@ -50,10 +50,10 @@ enum RunOrigin: String, CaseIterable {
     init(_ raw: String) { self = RunOrigin(rawValue: raw) ?? .user }
 }
 
-/// What an agent's session is doing (`backend/src/status.rs`, `MemberPhase`): what its
+/// What an agent's session is doing (`backend/src/status.rs`, `MemberStatus`): what its
 /// `member.status` events say, and what the app reads from its tool calls on the way. A value this
 /// app does not know reads as idle.
-enum MemberPhase: String, CaseIterable {
+enum MemberStatus: String, CaseIterable {
     case idle, thinking, coordinating
     case readingFiles = "reading_files"
     case editing
@@ -61,11 +61,11 @@ enum MemberPhase: String, CaseIterable {
     case runningTest = "running_test"
     case waitingForInput = "waiting_for_input"
     case waitingForMember = "waiting_for_member"
-    case waitingApproval = "waiting_approval"
+    case waitingForApproval = "waiting_for_approval"
     case waitingForSeat = "waiting_for_seat"
     case error
 
-    init(_ raw: String) { self = MemberPhase(rawValue: raw) ?? .idle }
+    init(_ raw: String) { self = MemberStatus(rawValue: raw) ?? .idle }
 }
 
 /// How a sent message went into a session (`message.routed` / `user.message`, `data.delivery`;
@@ -86,7 +86,7 @@ enum SourceKind: String, CaseIterable {
 
 /// Where an Agent's configuration check is (`agents/agent.rs`, `CheckStatus`).
 enum CheckStatus: String, CaseIterable {
-    case untested, testing, ok, error
+    case unchecked, checking, ok, error
 
     /// Agent `c`'s check; nil for a state this app does not know, which offers no action.
     static func of(_ c: JSON) -> CheckStatus? { CheckStatus(rawValue: c["status"].str) }
@@ -100,8 +100,8 @@ enum LoginState: String, CaseIterable {
     static func of(_ c: JSON) -> LoginState? { LoginState(rawValue: c["login"]["state"].str) }
 }
 
-/// An adapter's job (`backend/src/adapters.rs`): where it is and who started it.
-enum AdapterJob {
+/// A runtime's job (`backend/src/runtimes.rs`): where it is and who started it.
+enum RuntimeJob {
     enum State: String, CaseIterable {
         case idle, running, ok, error
 
@@ -116,12 +116,12 @@ enum AdapterJob {
     }
 }
 
-/// The WeChat connection as the steward view gives it (`steward/weixin.rs`, `weixin_view`).
-enum WeixinState: String, CaseIterable {
+/// The WeChat connection as the steward view gives it (`steward/wechat.rs`, `wechat_view`).
+enum WechatState: String, CaseIterable {
     case off, binding, connected, lapsed
 
-    /// Of the view's `weixin`; a state this app does not know reads as not connected.
-    static func of(_ w: JSON) -> WeixinState { WeixinState(rawValue: w["state"].str) ?? .off }
+    /// Of the view's `wechat`; a state this app does not know reads as not connected.
+    static func of(_ w: JSON) -> WechatState { WechatState(rawValue: w["state"].str) ?? .off }
 
     /// Connected once, whether or not the connection still holds.
     var linked: Bool { self == .connected || self == .lapsed }

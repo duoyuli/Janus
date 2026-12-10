@@ -129,11 +129,11 @@ test("the runs tab lists the newest goals as the service names them", async ({ p
 test("a new goal in one sentence goes to the lead", async ({ page, request }, info) => {
   await page.goto("/");
   await page.getByRole("link", { name: "新任务" }).click();
-  await expect.poll(async () => (await drawn(page)).pages.new?.teams).toContain(data.newTeam);
+  await expect.poll(async () => (await drawn(page)).pages.newRun?.teams).toContain(data.newTeam);
   await page.locator("select").selectOption(data.newTeam);
   await page.locator("textarea").fill("网页上提的目标");
   await fits(page);
-  await shot(page, info, "new");
+  await shot(page, info, "new-run");
   await page.getByRole("button", { name: "交给负责人" }).click();
   await expect(page).toHaveURL(/\/runs\/[^/]+$/);
   const id = decodeURIComponent(new URL(page.url()).pathname.split("/").pop()!);

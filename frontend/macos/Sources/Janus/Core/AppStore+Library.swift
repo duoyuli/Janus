@@ -4,13 +4,13 @@ import Foundation
 /// the pages only say what to do and show what came back.
 // @project-doc docs/domains/20261116-resource_library.md#sources
 extension AppStore {
-    var libraryItems: [JSON] { library?["items"].array ?? [] }
+    var libraryResources: [JSON] { library?["resources"].array ?? [] }
     var librarySources: [JSON] { library?["sources"].array ?? [] }
 
     func loadLibrary() async {
         if let l = try? await api.get("/api/library") { library = l }
-        else if library == nil { library = ["items": [], "sources": []] }
-        picks = (try? await api.get("/api/library/picks")) ?? picks
+        else if library == nil { library = ["resources": [], "sources": []] }
+        recommended = (try? await api.get("/api/library/recommended")) ?? recommended
     }
 
     /// One request of the library's, then the library read again; a refusal shows as a toast. The
@@ -37,12 +37,12 @@ extension AppStore {
     var sourceUpdates: [JSON] { librarySources.filter { $0["updateAvailable"].truthy } }
 
     /// Whether the MCP router gives agents `run_code` (code mode); on unless turned off.
-    var codeMode: Bool { library?["mcpRouter"]["code"].bool ?? true }
+    var codeMode: Bool { library?["codeMode"].bool ?? true }
 
     /// Turn code mode on or off for the sessions that start from now on.
     // @project-doc docs/domains/20261116-resource_library.md#mcp_router
     func setCodeMode(_ on: Bool) async {
-        await saveLibrarySetting("/api/library/router", ["code": JSON(on)]) { r in self.library?["mcpRouter"] = ["code": r["code"]] }
+        await saveLibrarySetting("/api/library/code-mode", ["enabled": JSON(on)]) { r in self.library?["codeMode"] = r["enabled"] }
     }
 
     /// Whether a GitHub source with new commits is updated on its own; on unless turned off.
@@ -85,7 +85,7 @@ extension AppStore {
 
     /// An MCP server open in the library's editor: what the editor starts from, the server as the
     /// library lists it (nil for a new one), whether it opens on the form or the JSON, and what to
-    /// fill in (a pick from the catalog that needs a key).
+    /// fill in (a recommended server that needs a key).
     struct McpEditing: Identifiable {
         /// The server the editor opens on, as the service wrote it out.
         let edit: McpEdit
@@ -107,11 +107,11 @@ extension AppStore {
         } catch { fail(error) }
     }
 
-    /// Adds a pick (`kind`: skill or mcp): the service imports or adds it, or hands back the editor
+    /// Adds a recommended skill or server (`kind`: skill or mcp): the service imports or adds it, or hands back the editor
     /// for a server that needs a key.
-    func addPick(_ kind: String, _ id: String) async {
+    func addRecommended(_ kind: String, _ id: String) async {
         do {
-            let r = try await api.post("/api/library/picks/add", ["kind": JSON(kind), "id": JSON(id)], timeout: 240)
+            let r = try await api.post("/api/library/recommended/add", ["kind": JSON(kind), "id": JSON(id)], timeout: 240)
             if r["editor"].exists {
                 editingMcp = McpEditing(edit: McpEdit(r["editor"]), item: nil, note: r["editor"]["note"].str)
                 return
@@ -126,16 +126,16 @@ extension AppStore {
 
     /// A skill read whole, for its editor.
     func librarySkill(_ id: String) async throws -> JSON {
-        try await api.get("/api/library/items/\(API.q(id))")
+        try await api.get("/api/library/resources/\(API.q(id))")
     }
 
     /// Copy a folder skill again; the server says whether it changed.
-    func refreshLibraryItem(_ id: String) async {
-        if let r = await libraryDo({ try await api.post("/api/library/items/\(API.q(id))/refresh") }) { show(r["text"].str) }
+    func refreshResource(_ id: String) async {
+        if let r = await libraryDo({ try await api.post("/api/library/resources/\(API.q(id))/refresh") }) { show(r["text"].str) }
     }
 
-    func deleteLibraryItem(_ id: String) async {
-        await libraryDo { try await api.delete("/api/library/items/\(API.q(id))"); return [:] }
+    func deleteResource(_ id: String) async {
+        await libraryDo { try await api.delete("/api/library/resources/\(API.q(id))"); return [:] }
     }
 
     /// The skills a folder on this Mac holds, and which of them are imported already.

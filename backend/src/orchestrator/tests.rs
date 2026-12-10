@@ -4,10 +4,10 @@ use super::lead_tools::wait_limit;
 use super::*;
 use crate::lang::Lang;
 
-fn member_with(kind: Runtime, provider: &str, employee: &str) -> Member {
+fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
     let mut m = test_run(1).members.remove(0);
     m.name = "Reviewer".into();
-    m.runtime = kind;
+    m.kind = kind;
     m.agent_name = "Codex".into();
     m.prompt = provider.into();
     m.employee_prompt = employee.into();
@@ -24,7 +24,7 @@ async fn sessions_open_with_the_members_resources() {
     let server = app.save_mcp(None, &docs).await.unwrap();
     let skill = app.create_skill(&json!({ "name": "notes", "description": "d", "content": "x" })).await.unwrap();
     let run = test_run(1);
-    let mut m = member_with(Runtime::Claude, "", "");
+    let mut m = member_with(AgentKind::Claude, "", "");
     m.resources = vec![skill, server];
     let board = json!({ "type": "http", "name": "janus", "url": "http://board" });
     let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
@@ -41,23 +41,23 @@ async fn sessions_open_with_the_members_resources() {
     let opened = serde_json::to_string(&o.resources).unwrap() + &serde_json::to_string(&o.mcp_servers).unwrap();
     assert!(!opened.contains("Bearer t"), "values reach neither the session nor the record");
 
-    m.runtime = Runtime::Codex;
+    m.kind = AgentKind::Codex;
     let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![], Some("规则"));
     assert_eq!(o.meta, json!({ "additionalRoots": [bundle] }), "Codex has its system layer in its environment");
 
     // Pi takes all of it when its process starts: Janus's launcher reads it from the environment.
-    m.runtime = Runtime::Pi;
+    m.kind = AgentKind::Pi;
     let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
-    let spec = crate::acp::RuntimeSpec {
+    let spec = crate::acp::AgentSpec {
         id: "pi".into(),
-        kind: Runtime::Pi,
+        kind: AgentKind::Pi,
         name: "Pi".into(),
         program: "node".into(),
         args: vec![],
         env: vec![("JANUS_PI_LAUNCH".into(), "stale".into())],
         pin: None,
     };
-    let spec = o.at_launch(Runtime::Pi, spec);
+    let spec = o.at_launch(AgentKind::Pi, spec);
     let launch: Vec<&String> = spec.env.iter().filter(|(k, _)| k == "JANUS_PI_LAUNCH").map(|(_, v)| v).collect();
     assert_eq!(launch.len(), 1, "one opening, the session's own");
     let launch: Value = serde_json::from_str(launch[0]).unwrap();
@@ -65,7 +65,7 @@ async fn sessions_open_with_the_members_resources() {
     assert_eq!(launch["skills"], json!([format!("{}/skills", bundle.display())]));
     assert_eq!(launch["mcpServers"], json!([app.tools_server(&run, &SessionKey::Lead), board]));
     assert!(!launch.to_string().contains("Bearer t"), "values stay behind the router");
-    let codex = o.at_launch(Runtime::Codex, crate::acp::RuntimeSpec { env: vec![], ..spec });
+    let codex = o.at_launch(AgentKind::Codex, crate::acp::AgentSpec { env: vec![], ..spec });
     assert!(codex.env.is_empty(), "other agents take their opening in session/new");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -76,7 +76,7 @@ fn subtask_prompts_carry_the_shared_context() {
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
-        desc: "d".into(),
+        description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
         member: run.members[1].id.clone(),
@@ -88,13 +88,13 @@ fn subtask_prompts_carry_the_shared_context() {
     assert!(!subtask_prompt(&run, &def, "", &[], &[], None).contains("团队共享资料"));
     run.shared_context = "目标用户是独立开发者".into();
     let p = subtask_prompt(&run, &def, "", &[], &[], None);
-    assert!(p.starts_with("你的子任务 T1：t\n说明：d\n\n验收标准：\n- a"), "the subtask comes first: {p}");
-    assert!(p.ends_with("团队共享资料（用户维护；和子任务说明冲突时以说明为准）：\n目标用户是独立开发者"), "{p}");
+    assert!(p.starts_with("你的子任务 T1：t\n描述：d\n\n验收标准：\n- a"), "the subtask comes first: {p}");
+    assert!(p.ends_with("团队共享资料（用户维护；和子任务描述冲突时以描述为准）：\n目标用户是独立开发者"), "{p}");
     run.lang = Lang::En;
     let p = subtask_prompt(&run, &def, "", &[], &[], None);
     assert!(
         p.starts_with("Your subtask T1: t")
-            && p.ends_with("Shared team context (kept by the user; your subtask's instructions win where they conflict):\n目标用户是独立开发者"),
+            && p.ends_with("Shared team context (kept by the user; your subtask's description wins where they conflict):\n目标用户是独立开发者"),
         "{p}"
     );
 }
@@ -127,11 +127,15 @@ fn a_delivery_reads_as_its_conclusion_report_and_merge() {
 
 #[test]
 fn standing_instructions_go_in_the_system_layer() {
-    assert_eq!(Runtime::Claude.instruction_channel(), InstructionChannel::System);
-    assert_eq!(Runtime::Codex.instruction_channel(), InstructionChannel::Developer);
-    assert_eq!(Runtime::Pi.instruction_channel(), InstructionChannel::System);
-    assert!(Runtime::Pi.system_at_launch() && Runtime::Codex.system_at_launch() && !Runtime::Claude.system_at_launch());
-    let m = member_with(Runtime::Codex, "用中文回答", "只报有依据的问题");
+    assert_eq!(AgentKind::Claude.instruction_channel(), InstructionChannel::System);
+    assert_eq!(AgentKind::Codex.instruction_channel(), InstructionChannel::Developer);
+    assert_eq!(AgentKind::Pi.instruction_channel(), InstructionChannel::System);
+    assert!(
+        AgentKind::Pi.system_at_launch()
+            && AgentKind::Codex.system_at_launch()
+            && !AgentKind::Claude.system_at_launch()
+    );
+    let m = member_with(AgentKind::Codex, "用中文回答", "只报有依据的问题");
     assert_eq!(
         standing_instructions(&m, Lang::En),
         "The following standing instructions from the user apply throughout the session.\n\n\
@@ -141,15 +145,15 @@ fn standing_instructions_go_in_the_system_layer() {
         standing_instructions(&m, Lang::Zh),
         "以下是用户的长期要求，整个会话都有效。\n\nAgent 设置（Codex）：\n用中文回答\n\n数字员工的指令（Reviewer）：\n只报有依据的问题"
     );
-    assert!(standing_instructions(&member_with(Runtime::Codex, " ", ""), Lang::Zh).is_empty());
+    assert!(standing_instructions(&member_with(AgentKind::Codex, " ", ""), Lang::Zh).is_empty());
 }
 
-/// Codex starts with its system layer and its permission mode's thread settings in the adapter's
+/// Codex starts with its system layer and its permission mode's thread settings in the runtime's
 /// config, next to the gateway's; Claude Code takes neither from there. A goal runs under the
 /// thread's settings, so Full access starts as never asking and no sandbox.
 #[test]
 fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
-    let spec = |kind: Runtime, env: Vec<(String, String)>| crate::acp::RuntimeSpec {
+    let spec = |kind: AgentKind, env: Vec<(String, String)>| crate::acp::AgentSpec {
         id: "c".into(),
         kind,
         name: "Codex".into(),
@@ -158,14 +162,14 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
         env,
         pin: None,
     };
-    let with_mode = |kind: Runtime, mode: &str| {
+    let with_mode = |kind: AgentKind, mode: &str| {
         let mut m = member_with(kind, "", "");
         m.session = json!({ "mode": mode });
         m
     };
     let gw = r#"{"model_provider":"janus"}"#.to_string();
-    let codex = with_mode(Runtime::Codex, "agent-full-access");
-    let out = member_spec(spec(Runtime::Codex, vec![("CODEX_CONFIG".into(), gw)]), &codex, "规则");
+    let codex = with_mode(AgentKind::Codex, "agent-full-access");
+    let out = member_spec(spec(AgentKind::Codex, vec![("CODEX_CONFIG".into(), gw)]), &codex, "规则");
     let cfg: Value = serde_json::from_str(&out.env[0].1).unwrap();
     assert_eq!(cfg["model_provider"], "janus", "the gateway config stays");
     assert_eq!(cfg["developer_instructions"], "规则");
@@ -174,7 +178,7 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
         (Some("never"), Some("danger-full-access"))
     );
     let cfg: Value = serde_json::from_str(
-        &member_spec(spec(Runtime::Codex, vec![]), &with_mode(Runtime::Codex, "read-only"), "").env[0].1,
+        &member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "read-only"), "").env[0].1,
     )
     .unwrap();
     assert_eq!(
@@ -183,20 +187,20 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
         "no instructions, still the mode"
     );
     let cfg: Value = serde_json::from_str(
-        &member_spec(spec(Runtime::Codex, vec![]), &with_mode(Runtime::Codex, "agent"), "").env[0].1,
+        &member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "agent"), "").env[0].1,
     )
     .unwrap();
     assert_eq!(cfg["approvals_reviewer"], "auto_review");
     // A mode Janus does not know (a permission profile), or none: the agent's own config decides.
     assert!(
-        member_spec(spec(Runtime::Codex, vec![]), &with_mode(Runtime::Codex, "permission-profile:x"), "")
+        member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "permission-profile:x"), "")
             .env
             .is_empty()
     );
-    assert!(member_spec(spec(Runtime::Codex, vec![]), &member_with(Runtime::Codex, "", ""), "").env.is_empty());
+    assert!(member_spec(spec(AgentKind::Codex, vec![]), &member_with(AgentKind::Codex, "", ""), "").env.is_empty());
     // Claude Code applies its mode to the whole session and takes its system layer in session/new.
-    let claude = with_mode(Runtime::Claude, "bypassPermissions");
-    assert!(member_spec(spec(Runtime::Claude, vec![]), &claude, "规则").env.is_empty());
+    let claude = with_mode(AgentKind::Claude, "bypassPermissions");
+    assert!(member_spec(spec(AgentKind::Claude, vec![]), &claude, "规则").env.is_empty());
 }
 
 /// Janus's rules for a collaborator lead its system layer, the person's standing rules follow,
@@ -218,28 +222,28 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
     assert!(rules.is_ascii(), "{rules}");
     let zh = collaborator_rules(Lang::Zh);
     assert!(zh.starts_with("你是 Janus 团队的协作者，") && !zh.contains("协作工具") && !zh.contains("```json"), "{zh}");
-    // Committing, pushing and deploying follow the subtask's instructions, not a ban of Janus's own.
-    assert!(rules.contains("Commit, push, or deploy only when your subtask's instructions ask for it"), "{rules}");
+    // Committing, pushing and deploying follow the subtask's description, not a ban of Janus's own.
+    assert!(rules.contains("Commit, push, or deploy only when your subtask's description asks for it"), "{rules}");
     assert!(!rules.contains("Do not commit"), "{rules}");
-    let standing = standing_instructions(&member_with(Runtime::Codex, "", "先运行现有测试"), Lang::En);
+    let standing = standing_instructions(&member_with(AgentKind::Codex, "", "先运行现有测试"), Lang::En);
     let text = system_layer(&[&rules, "", &standing]);
     assert!(text.starts_with("You are a collaborator on the Janus team:"));
     assert!(text.ends_with("Employee instructions (Reviewer):\n先运行现有测试"));
     assert_eq!(system_layer(&[" ", ""]), "");
-    let spec = || crate::acp::RuntimeSpec {
+    let spec = || crate::acp::AgentSpec {
         id: "c".into(),
-        kind: Runtime::Codex,
+        kind: AgentKind::Codex,
         name: "Codex".into(),
         program: "node".into(),
         args: vec![],
         env: vec![],
         pin: None,
     };
-    let codex = member_spec(spec(), &member_with(Runtime::Codex, "", ""), &text);
+    let codex = member_spec(spec(), &member_with(AgentKind::Codex, "", ""), &text);
     let cfg: Value = serde_json::from_str(&codex.env[0].1).unwrap();
     assert_eq!(cfg["developer_instructions"], text);
     assert!(
-        member_spec(spec(), &member_with(Runtime::Claude, "", ""), &text).env.is_empty(),
+        member_spec(spec(), &member_with(AgentKind::Claude, "", ""), &text).env.is_empty(),
         "Claude Code takes it in session/new"
     );
 
@@ -247,7 +251,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
-        desc: "d".into(),
+        description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
         member: run.members[1].id.clone(),
@@ -279,16 +283,16 @@ fn the_lead_summary_joins_the_last_reply_back_together() {
         data: Some(json!({ "text": text })),
     };
     let evs = vec![
-        e(1, "agent.message", "先看看代码。"),
+        e(1, "member.message", "先看看代码。"),
         e(2, "tool.call", "Read"),
-        e(3, "agent.message", "已完成：\n```console\n$ python3"),
-        e(4, "agent.thought", "想一想"),
-        e(5, "agent.message", " -m unittest\nOK\n```\n"),
+        e(3, "member.message", "已完成：\n```console\n$ python3"),
+        e(4, "member.thought", "想一想"),
+        e(5, "member.message", " -m unittest\nOK\n```\n"),
     ];
     // A prompt from Janus in between starts a new reply.
     let mut asked = evs.clone();
     asked.push(Event { actor: "janus".into(), to: Some("lead".into()), ..e(6, "session.prompt", "[Janus] …") });
-    asked.push(e(7, "agent.message", "GOAL_DONE\n好了"));
+    asked.push(e(7, "member.message", "GOAL_DONE\n好了"));
     assert_eq!(replies_from_last(&asked).first().map(String::as_str), Some("GOAL_DONE\n好了"));
     assert_eq!(
         replies_from_last(&evs).first().map(String::as_str),
@@ -302,7 +306,7 @@ fn the_lead_summary_joins_the_last_reply_back_together() {
     assert_eq!((all[0].as_str(), all[2].as_str()), ("GOAL_DONE\n好了", "先看看代码。"));
 }
 
-/// Both official adapters report /goal under `_meta.jetbrains.air`.
+/// Both official runtimes report /goal under `_meta.jetbrains.air`.
 #[test]
 fn goal_status_comes_from_the_air_metadata() {
     let dir = crate::scratch::dir("goal-meta");
@@ -426,7 +430,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
-        desc: "d".into(),
+        description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
         member: "m1".into(),
@@ -478,28 +482,28 @@ fn test_run(team_size: usize) -> Run {
         id: "r-test".into(),
         kind: RunKind::Goal,
         goal: "测试目标".into(),
-        cwd: PathBuf::from("/tmp"),
+        workdir: PathBuf::from("/tmp"),
         worktree: None,
         members: (0..team_size)
             .map(|i| Member {
                 id: format!("m{i}"),
                 name: format!("成员{i}"),
-                desc: String::new(),
+                duty: String::new(),
                 agent: String::new(),
                 agent_name: String::new(),
                 lead: i == 0,
                 color: String::new(),
-                init: String::new(),
+                initials: String::new(),
                 model: String::new(),
                 effort: String::new(),
                 session: json!({}),
                 permission: String::new(),
-                runtime: Runtime::Claude,
+                kind: AgentKind::Claude,
                 prompt: String::new(),
                 employee_prompt: String::new(),
                 resources: vec![],
-                employee_id: String::new(),
-                hires: false,
+                employee: String::new(),
+                propose_employees: false,
             })
             .collect(),
         git: false,
@@ -508,7 +512,7 @@ fn test_run(team_size: usize) -> Run {
         goal_images: vec![],
         lang: crate::lang::Lang::Zh,
         last_seq: 0,
-        status: RunStatus::Planning,
+        status: RunStatus::Starting,
         asker: Asker::Person,
     })
 }
@@ -516,14 +520,14 @@ fn test_run(team_size: usize) -> Run {
 #[test]
 fn the_lead_is_told_each_collaborator() {
     let mut run = test_run(2);
-    run.members[1].desc = "独立检查变更，寻找风险与反例".into();
+    run.members[1].duty = "独立检查变更，寻找风险与反例".into();
     run.members[1].agent_name = "Codex".into();
     run.members[1].permission = "Full access".into();
     let lines = member_lines(&run);
     assert_eq!(lines, "- m1：成员1 · 职责：独立检查变更，寻找风险与反例", "only who and what for");
     assert!(!lines.contains("m0"), "the lead is not its own collaborator: {lines}");
     run.lang = Lang::En;
-    assert_eq!(member_lines(&run), "- m1: 成员1 · Responsibilities: 独立检查变更，寻找风险与反例");
+    assert_eq!(member_lines(&run), "- m1: 成员1 · Duty: 独立检查变更，寻找风险与反例");
 }
 
 /// Events written at the same time from several threads reach the stream in seq order;
@@ -650,7 +654,7 @@ fn a_subtasks_state_carries_its_own_data() {
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
-        desc: "d".into(),
+        description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
         member: "m1".into(),
@@ -685,7 +689,7 @@ fn a_new_verdict_holds_back_work_planned_before_it_is_stored() {
     let def = |id: &str, deps: &[&str], verifies: Option<&str>| SubtaskDef {
         id: id.into(),
         title: "t".into(),
-        desc: "d".into(),
+        description: "d".into(),
         deps: deps.iter().map(|d| d.to_string()).collect(),
         accept: vec!["a".into()],
         member: "m1".into(),
@@ -772,7 +776,7 @@ fn wait_returns_before_the_agent_gives_up_on_it() {
     }
 }
 
-/// A lead that packs every subtask's long instructions into one `orchestrate` call can run past
+/// A lead that packs every subtask's long description into one `orchestrate` call can run past
 /// its model's output limit, and the call is lost whole before Janus sees it: the tool says to
 /// split the submission and to point to material already in the working directory, in both
 /// languages.
@@ -785,9 +789,9 @@ fn orchestrate_says_to_keep_one_call_within_one_reply() {
     ] {
         let d = LeadTool::Orchestrate.definition(lang);
         assert!(d["description"].as_str().unwrap().contains(split), "{lang:?}");
-        let instructions =
-            &d["inputSchema"]["properties"]["subtasks"]["items"]["properties"]["instructions"]["description"];
-        assert!(instructions.as_str().unwrap().contains(point), "{lang:?}");
+        let description =
+            &d["inputSchema"]["properties"]["subtasks"]["items"]["properties"]["description"]["description"];
+        assert!(description.as_str().unwrap().contains(point), "{lang:?}");
     }
 }
 
@@ -811,7 +815,7 @@ fn the_board_speaks_the_runs_language() {
         }
     }
     let cjk = |s: &str| s.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
-    for caller in [Caller::Lead, Caller::Member, Caller::Hiring] {
+    for caller in [Caller::Lead, Caller::Member, Caller::Proposer] {
         for (lang, chinese) in [(Lang::Zh, true), (Lang::En, false)] {
             let mut all = vec![];
             texts(&json!(caller.tools(lang)), &mut all);
@@ -832,7 +836,7 @@ fn the_board_speaks_the_runs_language() {
     let def = SubtaskDef {
         id: "T1".into(),
         title: "Parser".into(),
-        desc: "d".into(),
+        description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
         member: "m1".into(),
@@ -897,7 +901,7 @@ fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
-        desc: "d".into(),
+        description: "d".into(),
         deps: vec![],
         accept: vec!["页面能打开".into()],
         member: "m1".into(),
@@ -923,7 +927,7 @@ fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
 #[test]
 fn settings_shorten_only_the_waits_they_name() {
     assert_eq!(RETRY_AFTER, Duration::from_secs(30));
-    assert_eq!(crate::adapters::FIRST_CHECK_AFTER, Duration::from_secs(45));
+    assert_eq!(crate::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
     assert_eq!(crate::steward::work::TICK, Duration::from_secs(60));
 
     let short = Duration::from_millis(250);
@@ -931,7 +935,7 @@ fn settings_shorten_only_the_waits_they_name() {
     let dir = crate::scratch::dir("shortened-waits");
     let app = test_app_with(&dir, |c| c.shorten(&timers));
     assert_eq!((app.cfg.retry_after, app.cfg.steward_tick), (short, short));
-    assert_eq!(app.cfg.adapter_check_after, crate::adapters::FIRST_CHECK_AFTER);
+    assert_eq!(app.cfg.runtime_check_after, crate::runtimes::FIRST_CHECK_AFTER);
 }
 
 /// A lead's goal is followed again after a restart only when the agent last said it was active

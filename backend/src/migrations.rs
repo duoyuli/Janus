@@ -574,6 +574,41 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "子任务在代码和存储里改叫 subtask，和界面上的「子任务」（Subtask）一致，把「任务」留给 Run：attempts、events、outputs、verifications 表的 task 列改名 subtask，子任务的事件 task.* 改为 subtask.*，orchestration.accepted、task.ready 和 run.recovered 里的 tasks 改名 subtasks，run.delivered 里风险、证据、验收记录和其中独立验证的 task 改名 subtask，负责人和协作者调用看板工具时记下的参数（tool.started、tool.completed 的 args）里的 task、tasks 改名 subtask、subtasks，orchestrate 每个子任务的 assignee 改名 member",
         steps: &[Step::Custom(steps::runs::tasks_become_subtasks)],
     },
+    Migration {
+        version: 92,
+        name: "Agent 和运行组件在代码和存储里用界面上的词：Agent 的 base 改名 kind（Agent 类型）、bin 改名 commandPath（命令路径）、testStartedAt 改名 checkStartedAt，检查状态 untested、testing 改为 unchecked、checking，检查的「运行时」一步改叫「启动命令」；Run 快照成员的键改用驼峰并和团队成员同名（runtime、agent_name、employee_prompt、employee_id 改名 kind、agentName、employeePrompt、employee）；attempts 表的 runtime 列改名 agent，attempt.started 里的 runtime、path 改名 agentName、workdir；Janus home 的 cache/adapters/、logs/adapters/ 改名 cache/runtimes/、logs/runtimes/，各版本目录的 .janus-adapter.json 改名 .janus-runtime.json，Agent 的检查日志 test.log 改名 check.log",
+        steps: &[
+            Step::Custom(steps::agents::agents_use_the_screens_words),
+            Step::Custom(steps::runs::members_and_attempts_name_their_agent),
+            Step::Home(steps::agents::runtimes_and_checks_take_their_names),
+        ],
+    },
+    Migration {
+        version: 93,
+        name: "管家的表、值和设置在代码和存储里改用界面上的名字：微信 weixin 改为 wechat（steward_weixin、steward_weixin_outbox、steward_weixin_seen 表和发件箱的索引，消息和派活记下的 via，设置 briefWeixin 改名 briefWechat，Janus home 里的 data/secrets/steward/weixin.json 改名 wechat.json）；派活 steward_delegations 表改名 steward_dispatches，操作记录里的 delegated 改为 dispatched、其中的 delegation 改名 dispatch；日志 steward_log 改名操作记录 steward_activity；团队的消息 steward_team_notes 改名 steward_team_messages；对话 steward_context 改名 steward_conversation；夜里的回看 reviewed 改为 revisited；采纳的建议 accepted 改为 adopted；Agent 会话信息源读的 Janus 团队 teams 改为 Janus 任务 runs，它收进的条目的键、标题和正文跟着改；派活、跟进和团队消息里指向 Run 的 run 列改名 run_id",
+        steps: &[Step::Custom(steps::steward::names_follow_the_screens), Step::Home(steps::steward::wechat_token_file)],
+    },
+    Migration {
+        version: 94,
+        name: "Run 的事件、状态和其中的取值改用界面上的名字：用户验收的 risk.accepted 改为 run.accepted；成员说的话、思考和计划 agent.message、agent.thought、agent.plan 改为 member.*，和 member.status 一致；接管和交还的 control.taken、control.released 改为 session.taken_over、session.handed_back，记下的这两个操作 takeover、release 改为 takeOver、handBack；Run 的状态 planning 改为 starting（runs.status 和 run.recovered 的 phase）；member.status 的 waiting_approval 改为 waiting_for_approval；member.status 和 run.recovered 里存状态的 phase 改名 status；run.delivered 里 merge.state 的 inPlace 改为 in_place；session.prompt 里 Janus 注入的协作说明的 channel 从 system 改为 collaboration；负责人给每个子任务写的内容改叫 description：orchestration.accepted 各子任务的 desc、subtask.reopened 和 orchestration.rejected 的 submitted 里的 instructions、调用 orchestrate 和 retry 时记下的参数（tool.started、tool.completed 的 args）里的 instructions 都改名 description",
+        steps: &[Step::Custom(steps::runs::events_follow_the_screens)],
+    },
+    Migration {
+        version: 95,
+        name: "Run 的记录、输出和目录按界面和词汇表命名：runs 表的 cwd 列改名 workdir（工作目录）、config 列改名 snapshot（快照，按团队去重的派发 key 索引跟着改），run.created 记下的 cwd 也改名 workdir，快照里的 lang 改名 language、tokenLimit 改名 tokenReference（Token 用量参考值）；子任务和整个任务的改动这两种输出 git_diff、run_diff 改为 subtask_changes、run_changes（输出表、output.created 和 run.delivered 的交付物里一起改）；Janus home 里 data、work、logs 下目标 Run 的 runs/ 目录改名 goals/，负责人继续对话的会话日志 lead-chat.log 改名 lead-conversation.log，记下的路径、worktree 在仓库里的登记和 Claude Code 的项目跟着改；config.toml 里的 run_token_budget 改名 run_token_reference",
+        steps: &[Step::Home(steps::runs::run_records_named_as_shown)],
+    },
+    Migration {
+        version: 96,
+        name: "设置里的功能在存储里和界面上的名字一致：手机访问的开关（设置种类 lan_access）改为 phone_access；资源库的资源（设置种类 library_item）改为 resource；代码模式的开关（设置种类 mcp_router）改为 code_mode，它的 code 改名 enabled；数字员工的职责 desc 改名 duty、头像上的文字 init 改名 initials、「可以在对话里提议数字员工」hires 改名 proposeEmployees（默认数字员工记下的 seed.desc 跟着改），Run 快照成员的 desc、init、hires 改名 duty、initials、proposeEmployees，对话提议数字员工的 employees.proposed 和 propose_employees 调用的参数里每位的 desc、init 改名 duty、initials；团队记忆的写入事件 memory.saved 改为 memory.remembered，和工具 remember 以及 memory.recalled、memory.forgotten 对得上，已有 Run 事件里的类型跟着改",
+        steps: &[
+            Step::Custom(steps::settings::phone_access_is_named_so),
+            Step::Custom(steps::library::resources_are_named_so),
+            Step::Custom(steps::library::code_mode_is_named_so),
+            Step::Custom(steps::employees::employee_fields_follow_the_screens),
+            Step::Custom(steps::memories::saved_memories_are_remembered),
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.
@@ -902,12 +937,12 @@ pub fn problems(conn: &Connection) -> Result<Vec<String>> {
         out.extend(problems.into_iter().map(|p| format!("{kind} {id}: {p}")));
     }
     let runs: Vec<(String, String)> = conn
-        .prepare("SELECT id, config FROM runs ORDER BY id")?
+        .prepare("SELECT id, snapshot FROM runs ORDER BY id")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    for (id, config) in runs {
-        let config: Value = serde_json::from_str(&config).unwrap_or(Value::Null);
-        for m in config["members"].as_array().into_iter().flatten() {
+    for (id, snapshot) in runs {
+        let snapshot: Value = serde_json::from_str(&snapshot).unwrap_or(Value::Null);
+        for m in snapshot["members"].as_array().into_iter().flatten() {
             out.extend(
                 crate::data_shape::check_member(m)
                     .into_iter()

@@ -47,7 +47,9 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     // Its system layer says how a Loop works; the person's prompt comes only in the wake's prompt.
     let layer = evs
         .iter()
-        .find(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "system"))
+        .find(|e| {
+            e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration")
+        })
         .and_then(|e| e.data.as_ref().unwrap()["prompt"].as_str().map(str::to_owned))
         .unwrap();
     assert!(layer.starts_with("你是团队「") && !layer.contains("看看有什么新 issue"), "{layer}");
@@ -124,7 +126,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let before = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone();
     h.app.action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 你好" }))).unwrap();
     wait_until(&h.app, &run, "its reply", |e| {
-        e.iter().any(|e| e.kind.as_str() == "agent.message" && e.text.contains("回复：你好"))
+        e.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains("回复：你好"))
     })
     .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -132,7 +134,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert_eq!(view["status"]["nextWakeAt"], before);
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 2);
     assert_eq!(
-        view["status"]["dispatched"]["planning"].as_i64().or(view["status"]["dispatched"]["running"].as_i64()),
+        view["status"]["dispatched"]["starting"].as_i64().or(view["status"]["dispatched"]["running"].as_i64()),
         Some(1)
     );
 
@@ -173,7 +175,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     // Each wake starts from a clean copy: the second one wrote the file again, it did not add to it.
     assert_eq!(std::fs::read_to_string(copy.join("loop-notes.md")).unwrap(), "loop\n");
     let session_cwd =
-        serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["cwd"].as_str().unwrap().to_string();
+        serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap().to_string();
     assert_eq!(PathBuf::from(&session_cwd), copy.canonicalize().unwrap(), "its session works in the copy");
     // The person commits meanwhile: the next wake starts from that commit, without its old file.
     std::fs::write(h.repo.join("new.md"), "new\n").unwrap();

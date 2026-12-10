@@ -145,8 +145,8 @@ impl App {
         match super::fault_of(e) {
             super::Fault::Login => tr!(
                 l,
-                "登录已失效，要在「上下文 › 信息源」里重新登录",
-                "Its sign-in has expired; sign in again under Context › Sources"
+                "登录已失效，要在「后台 › 信息源」里重新登录",
+                "Its sign-in has expired; sign in again under Backstage › Sources"
             ),
             super::Fault::Limited => tr!(l, "服务器拒绝了：权限不够", "The server refused: not enough access"),
             super::Fault::Down => {

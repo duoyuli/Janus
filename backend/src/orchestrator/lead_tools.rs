@@ -132,7 +132,7 @@ impl App {
             .iter()
             .map(|d| {
                 let mut obj = json!({
-                    "id": d.id, "title": d.title, "desc": d.desc, "deps": d.deps,
+                    "id": d.id, "title": d.title, "description": d.description, "deps": d.deps,
                     "accept": d.accept, "maxAttempts": d.max_attempts, "member": d.member,
                     "owns": d.owns, "verifies": d.verifies,
                 });
@@ -339,7 +339,7 @@ impl App {
         let lang = run.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();
         let text = |k: &str| args[k].as_str().map(str::trim).filter(|s| !s.is_empty());
-        let instructions = text("instructions");
+        let description = text("description");
         let note = text("note");
         let from = text("from");
         let accept = args["accept"].is_array().then(|| strings(&args["accept"]));
@@ -404,7 +404,7 @@ impl App {
                 // `from` checks the reworked result after it, so `subtask` must not wait on `from`.
                 let deps: HashMap<&str, &[String]> =
                     st.subtasks.iter().map(|x| (x.def.id.as_str(), x.def.deps.as_slice())).collect();
-                if crate::teamwork::upstream_of(subtask, &deps).contains(v) {
+                if crate::subtasks::upstream_of(subtask, &deps).contains(v) {
                     return Err(tr!(
                         lang,
                         "{subtask} 依赖 {v}，{v} 不能在 {subtask} 返工之后再复审它；去掉 from，或返工 {v} 验证的子任务",
@@ -427,10 +427,10 @@ impl App {
                 session,
                 from: from.map(str::to_owned),
                 note: note.map(str::to_owned),
-                revised: instructions.is_some() || accept.is_some(),
+                revised: description.is_some() || accept.is_some(),
             });
-            if let Some(i) = instructions {
-                t.def.desc = i.to_string();
+            if let Some(i) = description {
+                t.def.description = i.to_string();
             }
             if let Some(a) = &accept {
                 t.def.accept = a.clone();
@@ -456,8 +456,8 @@ impl App {
             }
         }
         let mut data = json!({ "reason": ReopenReason::LeadRetry.as_str(), "session": session.as_str() });
-        if let Some(i) = instructions {
-            data["instructions"] = json!(i);
+        if let Some(i) = description {
+            data["description"] = json!(i);
         }
         if let Some(a) = &accept {
             data["accept"] = json!(a);
@@ -700,7 +700,7 @@ impl App {
         let (status, refused) = {
             let st = run.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == subtask);
-            (t.map(|t| t.status()), t.and_then(|t| crate::teamwork::amend_refused(&t.def, lang)))
+            (t.map(|t| t.status()), t.and_then(|t| crate::subtasks::amend_refused(&t.def, lang)))
         };
         if let Some(why) = refused {
             return Err(why);
@@ -877,7 +877,7 @@ impl App {
 /// One-line live heartbeat per running subtask (plus pending count) when `janus.wait` times out.
 fn running_pulse(run: &Run) -> String {
     let now = now_ms();
-    let watches: HashMap<SessionKey, (i64, MemberPhase, String)> = run
+    let watches: HashMap<SessionKey, (i64, MemberStatus, String)> = run
         .watch
         .lock()
         .unwrap()

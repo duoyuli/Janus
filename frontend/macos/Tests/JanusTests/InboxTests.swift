@@ -15,7 +15,7 @@ import Testing
         "canWait": true, "snoozedUntil": 2_000_000,
         "actions": [["label": "海外", "help": "负责人建议", "prominent": true, "body": ["type": "answer", "key": "q-lead-1", "subtask": "", "answer": "海外", "note": ""]]],
     ])
-    #expect(e.team == "商城" && e.kind == "question" && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
+    #expect(e.teamName == "商城" && e.kind == "question" && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
     #expect(e.actions.first?.prominent == true && e.actions.first?.body["key"] == "q-lead-1")
     #expect(e.actions.first?.disabled == false && e.actions.first?.deny == false, "an answer is pickable and no refusal unless the server says")
 }
@@ -48,8 +48,8 @@ import Testing
     #expect(two.symbol == "tray.full.fill" && two.tone == .red)
 }
 
-/// Where a note came from: who and which run as the server says it, then when.
-@Test func aNoteSaysWhoWroteItWhere() {
+/// Where a memory came from: who and which run as the server says it, then when.
+@Test func aMemorySaysWhoWroteItWhere() {
     let byLead: JSON = ["source": "PMO · 修复导出", "updatedAt": 0]
     #expect(MemoryText.source(byLead).hasPrefix("PMO · 修复导出 · "))
 }

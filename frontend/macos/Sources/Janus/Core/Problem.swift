@@ -52,7 +52,7 @@ struct Problem: Equatable, Identifiable {
     var actions: [Action] = []
     var owner: Owner = .unknown
     var detail: String = ""
-    /// What failed, as the place it is shown says it (「保存笔记失败」, 「没存上」), above the title.
+    /// What failed, as the place it is shown says it (「保存记忆失败」, 「没存上」), above the title.
     var context: String?
 
     init(title: String, fix: String = "", actions: [Action] = [], owner: Owner = .unknown, detail: String = "") {
@@ -176,7 +176,7 @@ struct APIError: LocalizedError {
 extension AppStore {
     /// Shows what went wrong: a card at the top right that stays until it is closed, with what to do,
     /// its buttons, the details and a way to report it. `context` says what failed above the server's
-    /// words (「保存笔记失败」); `retry` is what its 「重试」 does. The newest three stay.
+    /// words (「保存记忆失败」); `retry` is what its 「重试」 does. The newest three stay.
     func fail(_ error: Error, context: String? = nil, retry: (@MainActor () async -> Void)? = nil) {
         // The service gone is said once, by `ServiceLost`, not by every request that met it.
         if let api = error as? APIError, api.status == 0, serviceLostAt != nil { return }
@@ -231,15 +231,15 @@ extension AppStore {
         case "agents":
             if let item, !item.isEmpty { editAgent(.existing(item)) } else { openSettings(.agents) }
         case "library": openSettings(.library)
-        case "devices": openSettings(.devices)
+        case "phoneAccess": openSettings(.phoneAccess)
         case "stewardSources":
             showingSettings = false
             open(.steward)
-            showStewardContext(.sources)
+            showStewardBackstage(.sources)
         case "stewardWiki":
             showingSettings = false
             open(.steward)
-            showStewardContext(.wiki)
+            showStewardBackstage(.wiki)
         default: break
         }
     }

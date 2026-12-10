@@ -25,7 +25,7 @@ Teams, the Steward's sources and its privacy consent, and deleting anything are 
 
 ## Credentials
 
-- Credentials come only from stdin or an environment variable: `--api-key-stdin` or `--api-key-env NAME`, likewise `--token-*` and `--key-*`. Never put one in an argument, print it, or write it to a file.
+- Credentials come only from stdin or an environment variable: `--api-key-stdin` or `--api-key-env NAME`, likewise `--token-*`. Never put one in an argument, print it, or write it to a file.
 - When the person's key is in your environment, use `--*-env`: its value never enters the conversation.
 - When the person gives you a credential, have them copy it to the clipboard and run `pbpaste | janus … --token-stdin`.
 - A Claude subscription: the person runs `claude setup-token` in their own terminal and copies the token; pass it in the same way.
@@ -41,7 +41,7 @@ janus agent set <agent> [--name NAME] [--auth WAY] [fields…] [credentials…] 
 janus agent check <agent>
 janus agent login <agent>
 janus employee bind <employee> [--agent ID] [--model MODEL] [--effort EFFORT] [--permission VALUE] [--control ID=VALUE]… [--lead | --no-lead]
-janus steward set [--api openai|openai_responses|anthropic] [--base-url URL] [--model MODEL] [--key-env NAME | --key-stdin]
+janus steward set [--api openai|openai_responses|anthropic] [--base-url URL] [--model MODEL] [--api-key-env NAME | --api-key-stdin]
 janus steward test
 ```
 

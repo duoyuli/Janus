@@ -12,7 +12,7 @@ pub(crate) enum Origin {
     User,
     /// A Loop's `dispatch`: which Loop, its key for what the run is about, where that came from.
     Loop { id: String, key: String, source: Option<String> },
-    /// The steward, passing on what the person asked of it (`steward::teams`): its
+    /// The steward, dispatching what the person asked of it (`steward::teams`): its
     /// key names the person's message, so one message is one run a team.
     Steward { key: String },
 }
@@ -65,7 +65,7 @@ impl App {
             "" => "按附图完成",
             g => g,
         };
-        self.enqueue(&req.team, goal, &req.images, req.max_tokens, req.carry, Origin::User).await
+        self.enqueue(&req.team, goal, &req.images, req.token_reference, req.carry, Origin::User).await
     }
 
     /// Put a goal on the queue of `team`. What can be checked now is checked now (the
@@ -77,13 +77,13 @@ impl App {
         team: &str,
         goal: &str,
         images: &[Value],
-        max_tokens: Option<i64>,
+        token_reference: Option<i64>,
         carry: bool,
         origin: Origin,
     ) -> Result<String> {
         // Until this request has had its own turn at the slots, no other pump hands this run out,
         // so with a free slot it is set up before whoever asked is answered.
-        let id = self.queue_goal(team, goal, images, max_tokens, carry, origin, true)?;
+        let id = self.queue_goal(team, goal, images, token_reference, carry, origin, true)?;
         let mine = self.take_slots(Some(&id)).into_iter().fold(false, |mine, other| {
             if other == id {
                 return true;
@@ -119,23 +119,23 @@ impl App {
         team: &str,
         goal: &str,
         images: &[Value],
-        max_tokens: Option<i64>,
+        token_reference: Option<i64>,
         carry: bool,
         origin: Origin,
         hold: bool,
     ) -> Result<String> {
         let team = self.team(team)?;
-        let (cwd, _) = self.startable_members(&team)?;
+        let (workdir, _) = self.startable_members(&team)?;
         // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
         let id = crate::util::new_id("r");
         let dirs = self.cfg.layout.run(RunKind::Goal, &id);
         let goal_images = crate::attachments::save(&dirs, images).inspect_err(|_| {
             crate::layout::remove(&dirs.data);
         })?;
-        let token_limit = max_tokens.filter(|&n| n > 0).or(self.cfg.run_token_budget).unwrap_or(0);
-        let mut config = json!({ "team": team, "goalImages": goal_images, "lang": self.language() });
-        if token_limit > 0 {
-            config["tokenLimit"] = json!(token_limit);
+        let reference = token_reference.filter(|&n| n > 0).or(self.cfg.run_token_reference).unwrap_or(0);
+        let mut config = json!({ "team": team, "goalImages": goal_images, "language": self.language() });
+        if reference > 0 {
+            config["tokenReference"] = json!(reference);
         }
         if carry {
             config["carry"] = json!(true);
@@ -149,7 +149,7 @@ impl App {
         if hold {
             self.fresh.lock().unwrap().insert(id.clone());
         }
-        let queued = self.db.insert_queued_run(goal, &cwd.to_string_lossy(), &config, &origin.row(), &first);
+        let queued = self.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin.row(), &first);
         if let Err(err) = queued {
             self.fresh.lock().unwrap().remove(&id);
             crate::layout::remove(&dirs.data);
@@ -163,18 +163,18 @@ impl App {
     /// The team's directory and members, when a run could start there now: the directory exists
     /// and every member's agent can run.
     fn startable_members(&self, team: &Team) -> Result<(PathBuf, Vec<Member>)> {
-        let (cwd, members) = self.members_for(team)?;
-        if !cwd.is_dir() {
-            bail!("工作目录不存在：{}", cwd.display());
+        let (workdir, members) = self.members_for(team)?;
+        if !workdir.is_dir() {
+            bail!("工作目录不存在：{}", workdir.display());
         }
         for m in &members {
             self.spec_for(&m.agent)?;
         }
-        Ok((cwd, members))
+        Ok((workdir, members))
     }
 
     /// Hand free slots to the queued runs that have waited longest. Called whenever a run's status
-    /// changes and a run is paused or resumed: only planning and running goal runs that are not
+    /// changes and a run is paused or resumed: only starting and running goal runs that are not
     /// paused hold a slot.
     pub(crate) fn pump(&self) {
         for id in self.take_slots(None) {
@@ -182,7 +182,7 @@ impl App {
         }
     }
 
-    /// The queued runs that get the free slots, oldest first, each taken off the queue (`planning`,
+    /// The queued runs that get the free slots, oldest first, each taken off the queue (`starting`,
     /// `run.starting`) so no other pump hands it out again. A run still being queued by its own
     /// request is left to that request (`own`). Nothing is handed out when the slots cannot be
     /// counted.
@@ -199,7 +199,7 @@ impl App {
         if queued.is_empty() {
             return vec![];
         }
-        // A slot is held by a planning or running goal run that is not paused, and by a run
+        // A slot is held by a starting or running goal run that is not paused, and by a run
         // continuing after a restart while it is set up again (still `interrupted` in the table).
         let continuing = self.continuing.lock().unwrap().clone();
         let held: HashSet<&str> = working
@@ -218,7 +218,7 @@ impl App {
             if fresh.contains(&id) && own != Some(id.as_str()) {
                 continue;
             }
-            match self.claim(&id, RunStatus::Planning, ev(EventKind::RunStarting, "janus", "有了名额，开始准备"))
+            match self.claim(&id, RunStatus::Starting, ev(EventKind::RunStarting, "janus", "有了名额，开始准备"))
             {
                 Ok(true) => {
                     free -= 1;
@@ -251,7 +251,7 @@ impl App {
     /// Start queued run `id` now, past the slots: the person decided it should not wait.
     pub(super) fn start_now(&self, id: &str) -> Result<(), Refused> {
         let _queue = self.gates.queue.lock().unwrap_or_else(|p| p.into_inner());
-        if !self.claim(id, RunStatus::Planning, ev(EventKind::RunStarting, "user", "立即开始，不等名额"))? {
+        if !self.claim(id, RunStatus::Starting, ev(EventKind::RunStarting, "user", "立即开始，不等名额"))? {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
         self.spawn_start(id.to_string());
@@ -303,17 +303,17 @@ impl App {
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.db.run(id)?.context("任务不存在")?;
-        let queued = &row.config;
+        let queued = &row.snapshot;
         let team = self.team(queued["team"]["id"].as_str().unwrap_or(""))?;
-        let (cwd, members) = self.startable_members(&team)?;
-        let checkout = crate::worktrees::Checkout::of(&cwd).await?;
+        let (workdir, members) = self.startable_members(&team)?;
+        let checkout = crate::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
         // A run on a git repository works in its own worktree, so runs on one repository do not
         // write over each other; one without commits yet, or outside git, works in place. The
         // worktree is of the whole repository; a team that is a folder inside it
         // (`apps/client`) has its sessions start in that folder of the worktree.
-        let (cwd, worktree) = if let Some(checkout) = checkout.filter(|c| !c.head.is_empty()) {
+        let (workdir, worktree) = if let Some(checkout) = checkout.filter(|c| !c.head.is_empty()) {
             let top = checkout.top.clone();
             let path = self.worktree_dir(id);
             let branch = crate::worktrees::current_branch(&top);
@@ -343,11 +343,11 @@ impl App {
             let start = checkout.start_in(path.canonicalize().unwrap_or(path));
             (start, Some(WorktreeOf { repo: top, branch, included, carried }))
         } else {
-            (cwd, None)
+            (workdir, None)
         };
         // A run that cannot start leaves no worktree behind.
         let dirs = self.cfg.layout.run(RunKind::Goal, id);
-        if let Err(err) = self.bundle_members(&dirs, &members, crate::lang::Lang::of_config(queued)) {
+        if let Err(err) = self.bundle_members(&dirs, &members, crate::lang::Lang::of_snapshot(queued)) {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();
                 let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
@@ -358,22 +358,22 @@ impl App {
             return Err(err);
         }
         let goal_images = queued["goalImages"].as_array().cloned().unwrap_or_default();
-        let lang = crate::lang::Lang::of_config(queued);
+        let lang = crate::lang::Lang::of_snapshot(queued);
         let mut config = json!({
-            "members": members, "git": is_git, "baseRef": base_ref, "team": team, "goalImages": goal_images, "lang": lang,
+            "members": members, "git": is_git, "baseRef": base_ref, "team": team, "goalImages": goal_images, "language": lang,
         });
-        if let Some(limit) = queued.get("tokenLimit") {
-            config["tokenLimit"] = limit.clone();
+        if let Some(reference) = queued.get("tokenReference") {
+            config["tokenReference"] = reference.clone();
         }
         if let Some(w) = &worktree {
             config["worktree"] = json!({ "repo": w.repo, "branch": w.branch });
         }
-        self.db.start_run(id, &cwd.to_string_lossy(), &config)?;
+        self.db.start_run(id, &workdir.to_string_lossy(), &config)?;
         let run = Arc::new(Run::new(RunRecord {
             id: id.to_string(),
             kind: RunKind::Goal,
             goal: row.goal.as_str().to_string(),
-            cwd,
+            workdir,
             worktree,
             members,
             git: is_git && !base_ref.is_empty(),
@@ -382,7 +382,7 @@ impl App {
             goal_images,
             lang,
             last_seq: self.db.max_seq(id)?,
-            status: RunStatus::Planning,
+            status: RunStatus::Starting,
             asker: Asker::Schedule,
         }));
         self.runs.lock().unwrap().insert(id.to_string(), run.clone());
