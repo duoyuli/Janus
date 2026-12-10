@@ -1,13 +1,17 @@
 //! What holds sessions in memory: a goal run or a Solo. The session layer serves both through
 //! `Holder`; the HTTP API and the MCP servers reach one by its id, which names either, and act on
-//! it with a `match` over the two (`on_holding!` for what both do the same way).
+//! it with a `match` over the two (`on_holding!` for what both do the same way). Where the two
+//! meet is here too: the `janus` MCP server of their sessions (`janus`).
+
+pub(crate) mod janus;
 
 use crate::agent::record::LogOwner;
 use crate::agent::run::orchestrator::Run;
-use crate::agent::run::orchestrator::board::Tools;
+use crate::agent::session::mcp::session_token;
 use crate::agent::session::{Ev, Holder, SessionKey};
 use crate::agent::solo::Solo;
 use crate::app::App;
+use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -60,18 +64,22 @@ impl Holding {
     pub(crate) fn seat_member(&self, seat: &SessionKey) -> Option<String> {
         on_holding!(self, h => h.seat_member(seat))
     }
-
-    /// The `janus` tools of the session in `seat`: a goal's board for its lead or a collaborator,
-    /// or what a Solo's kind gives its one session.
-    pub(crate) fn tools(&self, seat: &SessionKey) -> Tools {
-        match self {
-            Holding::Run(_) => crate::team::goal::tools(seat),
-            Holding::Solo(solo) => solo.kind.tools(&solo.hub.members[0]),
-        }
-    }
 }
 
 impl App {
+    /// The live run or Solo a request to its MCP servers comes from, when the URL's token is the
+    /// one Janus gave the session in `seat`. The token is bound to its seat, so a collaborator
+    /// cannot make itself the lead or another subtask: only the session Janus started holds the
+    /// token for it.
+    pub(crate) fn session_holder(&self, owner: LogOwner, id: &str, token: &str, seat: &SessionKey) -> Result<Holding> {
+        let holding = self.holding(id).filter(|h| h.owner() == owner).context("这个任务不在运行")?;
+        let secret = on_holding!(&holding, h => h.hub.st.lock().unwrap().mcp_token.clone());
+        if secret.is_empty() || token != session_token(&secret, seat) {
+            bail!("token 不对");
+        }
+        Ok(holding)
+    }
+
     pub(crate) fn solo(&self, id: &str) -> Option<Arc<Solo>> {
         self.solos.get(id)
     }

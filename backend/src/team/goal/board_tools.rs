@@ -275,6 +275,11 @@ pub(crate) fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// A tool named a subtask the board does not have.
+pub(crate) fn no_subtask(lang: Lang, subtask: &str) -> String {
+    tr!(lang, "看板上没有子任务 {subtask}", "There is no subtask {subtask} on the board")
+}
+
 /// What one collaborator call may put on the board: enough for any real report, not enough to
 /// flood the database or the lead's context (AT-17). The tools' schemas state them too.
 pub(crate) const POST_MAX_CHARS: usize = 8000;

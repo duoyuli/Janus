@@ -4,10 +4,10 @@
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
 use super::Solo;
+use crate::agent::holding::janus::{Tools, Toolset};
 use crate::agent::record::RecordKind;
 pub(crate) use crate::agent::record::SoloKind;
 use crate::agent::record::status::RunStatus;
-use crate::agent::run::orchestrator::board::{Tools, Toolset};
 use crate::agent::session::Member;
 use crate::agent::session::converse::Next;
 use crate::agent::session::status::StatusNote;

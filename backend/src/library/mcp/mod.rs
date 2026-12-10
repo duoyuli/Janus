@@ -4,6 +4,7 @@
 
 pub(crate) mod code_mode;
 pub(crate) mod router;
+pub(crate) mod rpc;
 pub mod view;
 
 use super::reserved_mcp_name;

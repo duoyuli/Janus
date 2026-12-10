@@ -5,7 +5,6 @@
 
 use crate::agent::acp::client::AcpConn;
 use crate::agent::run::model::status::SubtaskStatus;
-use crate::agent::run::orchestrator::board::no_subtask;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::Decision;
@@ -21,6 +20,7 @@ use crate::base::text::span;
 use crate::base::util::now_ms;
 use crate::team::goal::attempt_session::*;
 use crate::team::goal::board_entries::*;
+use crate::team::goal::board_tools::no_subtask;
 use crate::team::goal::board_tools::*;
 use crate::team::goal::lead::*;
 use crate::team::goal::model::evidence::Verdict;

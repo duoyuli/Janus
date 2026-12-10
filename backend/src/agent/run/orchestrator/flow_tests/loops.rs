@@ -5,6 +5,7 @@
 use super::*;
 use crate::agent::record::RecordKind;
 use crate::agent::solo::SoloKind;
+use crate::team::loops::LoopTool;
 use crate::team::loops::WakeReason;
 
 fn count(evs: &[Event], kind: &str) -> usize {

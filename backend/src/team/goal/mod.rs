@@ -15,8 +15,8 @@ pub(crate) mod queue;
 pub(crate) mod report;
 pub(crate) mod resume;
 
+use crate::agent::holding::janus::{Tools, Toolset};
 use crate::agent::run::orchestrator::Run;
-use crate::agent::run::orchestrator::board::{Tools, Toolset};
 use crate::agent::session::SessionKey;
 use crate::app::App;
 use crate::store::db::Event;

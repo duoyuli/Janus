@@ -5,8 +5,8 @@
 //! the tools it listed. A request the router stops waiting for is cancelled on the server.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
-use crate::agent::run::orchestrator::mcp_server::*;
 use crate::base::text::clip;
+use crate::library::mcp::rpc::*;
 use crate::library::{McpServer, McpValues};
 use anyhow::Context;
 use anyhow::Result;

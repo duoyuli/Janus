@@ -1,14 +1,27 @@
-//! The `janus` MCP server of a run's sessions: which tools each has (`Tools`), what it tells each,
-//! and how a tool call is recorded and dispatched. The tools themselves are in `lead_tools`,
-//! `hand_in`, `board_views`, `loops`, `memory` and `chat`.
+//! The `janus` MCP server of every held session, a goal run's or a Solo's: which tools each session
+//! has (`Tools`), what the server tells it, and how a call is recorded and handed to the tool's
+//! own module (`team::goal`'s board, `team::loops`, `team::memory`, `chat`,
+//! `library::artifacts`).
+// @project-doc docs/interfaces/20261031-board_mcp.md#transport
 
-use super::*;
+use super::{Holding, on_holding};
+use crate::agent::record::LogOwner;
+use crate::agent::session::events::EventKind;
+use crate::agent::session::turn::summarize_input;
+use crate::agent::session::{SessionKey, ev};
+use crate::app::App;
 use crate::base::lang::{Lang, tr};
-
-/// A tool named a subtask the board does not have.
-pub(crate) fn no_subtask(lang: Lang, subtask: &str) -> String {
-    tr!(lang, "看板上没有子任务 {subtask}", "There is no subtask {subtask} on the board")
-}
+use crate::base::text::clip;
+use crate::chat::ChatTool;
+use crate::library::artifacts::tool::ArtifactTool;
+use crate::library::mcp::code_mode::tool_text;
+use crate::library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
+use crate::team::goal::board_tools::{LeadTool, MemberTool};
+use crate::team::loops::LoopTool;
+use crate::team::memory::{MemoryAccess, MemoryTool};
+use anyhow::Result;
+use serde_json::{Value, json};
+use std::sync::Arc;
 
 /// One session's tools on the `janus` server: the set of its own, what it may do with the team's
 /// memories, and whether it publishes artifacts. Its holder gives each session one
@@ -233,23 +246,15 @@ impl App {
             | (Some(Toolset::Lead | Toolset::Member), Holding::Solo(_)) => missing(),
         }
     }
+}
 
-    /// The run's usage ledger, from its events (rules live in `usage`). Read-only: a failure to
-    /// read the log gives an empty ledger, never an error, so nothing a person or the lead does
-    /// depends on usage being available.
-    pub(crate) fn usage(&self, run: &Run) -> crate::usage::Ledger {
-        match self.usage_ledger(&run.hub.id, None) {
-            Ok(Some(ledger)) => ledger,
-            Ok(None) => crate::usage::ledger(&[]),
-            Err(err) => {
-                crate::base::config::log(format!("usage of {} unavailable: {err:#}", run.hub.id));
-                crate::usage::ledger(&[])
-            }
+impl Holding {
+    /// The `janus` tools of the session in `seat`: a goal's board for its lead or a collaborator,
+    /// or what a Solo's kind gives its one session.
+    pub(crate) fn tools(&self, seat: &SessionKey) -> Tools {
+        match self {
+            Holding::Run(_) => crate::team::goal::tools(seat),
+            Holding::Solo(solo) => solo.kind.tools(&solo.hub.members[0]),
         }
-    }
-
-    /// Agent ids to display names, for the usage text. Empty when the run is gone (history).
-    pub(crate) fn usage_names(run: &Run) -> crate::usage::Names {
-        run.hub.members.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
     }
 }

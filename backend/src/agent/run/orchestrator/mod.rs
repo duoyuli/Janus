@@ -16,7 +16,6 @@
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
 use crate::agent::holding::{Holding, on_holding};
-use crate::agent::record::LogOwner;
 use crate::agent::record::ops;
 use crate::agent::record::ops::{OpFacts, RunOp};
 use crate::agent::record::status::{CommandState, RunStatus};
@@ -46,21 +45,15 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 pub(crate) mod actions;
-pub(crate) mod board;
 pub(crate) mod changes;
 pub(crate) mod conversation;
 mod edits;
 #[cfg(test)]
 mod flow_tests;
 mod lifecycle;
-pub(crate) mod mcp_server;
 pub(crate) mod merge;
 pub(crate) mod recovery;
 pub(crate) mod run_state;
-use crate::chat::ChatTool;
-use crate::library::artifacts::tool::ArtifactTool;
-use crate::team::loops::LoopTool;
-use crate::team::memory::{MemoryAccess, MemoryTool};
 use merge::DeliveryMerge;
 pub(crate) mod parking;
 pub(crate) mod prompts;
@@ -69,25 +62,26 @@ mod tests;
 mod views;
 
 use crate::agent::action::{ActionReply, ActionRequest, RecordAction, Refused, SessionAction};
+#[cfg(test)]
+use crate::agent::holding::janus::{Tools, Toolset};
+#[cfg(test)]
+use crate::agent::record::LogOwner;
+#[cfg(test)]
+use crate::agent::session::mcp::session_token;
 use crate::team::goal::board_entries::*;
-use crate::team::goal::board_tools::*;
 use crate::team::goal::lead::*;
 #[cfg(test)]
 pub(crate) use crate::team::goal::report::delivery_text;
 use crate::team::goal::report::*;
 #[cfg(test)]
-use board::{Tools, Toolset};
-#[cfg(test)]
 use changes::*;
-use mcp_server::*;
 use prompts::*;
 
 pub use crate::agent::session::requests::cancelled_reply;
-use crate::agent::session::turn::*;
 pub use run_state::*;
 
 pub(crate) use crate::agent::session::converse::*;
-pub(crate) use crate::agent::session::mcp::{random_token, session_token};
+pub(crate) use crate::agent::session::mcp::random_token;
 pub(crate) use crate::agent::session::{
     Ask, Control, Ctx, Ev, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own, Owner, Parked,
     PromptSession, ev, status_ev,

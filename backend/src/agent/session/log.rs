@@ -3,9 +3,9 @@
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 
 use crate::agent::record::LogOwner;
-use crate::agent::session::Holder;
 use crate::agent::session::events::EventKind;
 use crate::agent::session::status::{MemberStatus, StatusNote};
+use crate::agent::session::{Holder, SessionKey};
 use crate::app::App;
 use crate::base::util::now_ms;
 use crate::store::db::Event;
@@ -163,5 +163,16 @@ impl App {
         let event = self.write(&hub.id, &hub.log, e)?;
         h.written(&event);
         Some(event.seq)
+    }
+}
+
+impl Ev {
+    /// The event happens in the session in `seat`: a collaborator's is its subtask's, the lead's
+    /// belongs to no subtask.
+    pub(crate) fn in_session(self, seat: &SessionKey) -> Ev {
+        match seat {
+            SessionKey::Lead => self,
+            SessionKey::Subtask(id) => self.subtask(id),
+        }
     }
 }

@@ -2,7 +2,6 @@
 //! and a collaborator's view of the others (`board`).
 
 use crate::agent::run::model::status::SubtaskStatus;
-use crate::agent::run::orchestrator::board::no_subtask;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::BoardPostKind;
 use crate::agent::session::events::EventKind;
@@ -11,6 +10,7 @@ use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::store::db::Event;
 use crate::team::goal::board_entries::*;
+use crate::team::goal::board_tools::no_subtask;
 use crate::team::goal::model::evidence::Summary;
 use serde_json::Value;
 use serde_json::json;

@@ -13,7 +13,6 @@
 
 use crate::agent::holding::Holding;
 use crate::agent::record::LogOwner;
-use crate::agent::run::orchestrator::mcp_server::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
 use crate::app::App;
@@ -22,6 +21,7 @@ use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;
 use crate::library::mcp::code_mode::tool_text;
 use crate::library::mcp::router::client::Backend;
+use crate::library::mcp::rpc::*;
 use crate::library::{McpServer, Resource, ResourceKind};
 use anyhow::Result;
 use anyhow::anyhow;
