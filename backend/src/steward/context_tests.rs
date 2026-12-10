@@ -180,14 +180,19 @@ async fn a_message_written_while_it_answers_goes_into_the_same_run() {
         let app = app.clone();
         tokio::spawn(async move { app.steward_message(typed(json!({ "text": "再加一句" }))).await.unwrap() })
     };
-    // Put in while the first waits: the stand-in takes it as the run goes.
-    for _ in 0..200 {
-        if app.db.messages(0).unwrap().len() == 2 {
+    // Put in while the first waits: the first goes on once the stand-in has taken it in.
+    let steered = app.cfg.layout.steward_tmp().join("steered");
+    let taken = || {
+        let second = app.db.messages(0).unwrap().get(1).map(|m| m.id.clone());
+        second.is_some_and(|id| std::fs::read_to_string(&steered).unwrap_or_default().lines().any(|l| l == id))
+    };
+    for _ in 0..600 {
+        if taken() {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(taken(), "the second message is taken in: {:?}", std::fs::read_to_string(&steered));
     std::fs::write(&go, "").unwrap();
     let (a, b) = (first.await.unwrap(), second.await.unwrap());
     assert_eq!(a["id"], b["id"], "one answer for both");

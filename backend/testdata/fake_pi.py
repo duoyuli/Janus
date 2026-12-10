@@ -34,8 +34,9 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 
 The conversation (`"conversation": true` in start) stays: each `prompt` line is a run over its
 messages, one after another, with the lines above (`call`, `fail`, `compact`, `wait`, the lines
-file); a message put in meanwhile (`steer`) is taken in while the run goes, even while it waits,
-and answered with the run's one reply, to the newest message taken in. `compact` folds what came
+file); a message put in meanwhile (`steer`) is taken in while the run goes, even while it waits (its
+id appended to `steered` in the working directory), and answered with the run's one reply, to
+the newest message taken in. `compact` folds what came
 before the message into the summary <words>, as the sidecar would. Janus's ask for the daily brief
 (「写今天的简报」) searches the newest items and briefs the first; when an item holds a promise
 (「答应」), it notes a follow-up. The run ends with `done`.
@@ -100,6 +101,9 @@ def converse(start, lines_file):
             ok = run["open"]
             if ok:
                 steered.append(msg["message"])
+                # For tests to wait on: taken in, it is answered in this run.
+                with open("steered", "a") as f:
+                    f.write(msg["message"]["id"] + "\n")
             send({"type": "steered", "id": msg["message"]["id"], "ok": ok})
             return None
         return msg
