@@ -762,3 +762,110 @@ fn errors_are_shown_as_problems() {
         found.join("\n")
     );
 }
+
+/// Names the code no longer uses, each with the name that took its place (the glossary,
+/// `docs/index.md#glossary`). Each is written so that it catches the old thing alone: not `slot`
+/// (the dispatch queue has slots), `Task` (Swift and tokio have tasks) or `Connection` (rusqlite
+/// and ACP have connections), but the forms only the old names took. `true`: a whole word only.
+const RETIRED_NAMES: &[(&str, &str, bool)] = &[
+    // A run is a Run in English, and the web client lists runs at `/runs`.
+    ("/tasks", "/runs", false),
+    ("New Task", "New Run", false),
+    // A run's members (`members_for`).
+    ("startable_team", "startable_members", false),
+    ("bundle_team", "bundle_members", false),
+    // A team memory consolidation.
+    ("dream", "consolidation", false),
+    ("Dream", "Consolidation", false),
+    ("DREAM", "CONSOLIDATION", false),
+    // A collaborator's clones.
+    ("MAX_SLOTS", "MAX_CLONES", false),
+    ("\"slots\"", "\"clones\"", false),
+    // A chat's project.
+    ("chat_folders", "chat_projects", false),
+    ("/api/chats/folder", "/api/chats/project", false),
+    ("ProjectFolder", "Project", false),
+    // The steward's notifications source.
+    ("steward_notice_cursors", "steward_notification_cursors", false),
+    ("NoticeCursor", "NotificationCursor", false),
+    ("collect_notices", "collect_notifications", false),
+    // A team's shared context; `brief` is the steward's.
+    ("/brief/draft", "/shared-context/draft", false),
+    ("BRIEF_LIMIT", "SHARED_CONTEXT_LIMIT", false),
+    ("briefStatus", "sharedContextStatus", false),
+    ("BriefEditor", "SharedContextEditor", false),
+    // The collaboration text Janus injects.
+    ("goal_brief", "goal_collaboration", false),
+    ("task_brief", "subtask_collaboration", false),
+    ("loop_brief", "loop_collaboration", false),
+    ("resume_brief", "resume_collaboration", false),
+    ("conversation_brief", "conversation_collaboration", false),
+    ("workdir_brief", "workdir_collaboration", false),
+    ("chat_brief", "chat_history", false),
+    // A digital employee.
+    ("/api/roles", "/api/employees", false),
+    ("/api/role-groups", "/api/employee-groups", false),
+    ("ConfigKind::Role", "ConfigKind::Employee", false),
+    ("role_id", "employee_id", false),
+    ("role_prompt", "employee_prompt", false),
+    ("data/roles", "data/employees", false),
+    ("lead-role", "lead-employee", false),
+    // A team.
+    ("/api/workspaces", "/api/teams", false),
+    ("/api/runs/workspaces", "/api/runs/teams", false),
+    ("ConfigKind::Workspace", "ConfigKind::Team", false),
+    ("Workspace", "Team", true),
+    ("WorkspaceMember", "TeamMember", false),
+    // An Agent, and a run's member where the code said agent.
+    ("/api/connections", "/api/agents", false),
+    ("/api/setup/connections", "/api/setup/agents", false),
+    ("ConfigKind::Connection", "ConfigKind::Agent", false),
+    ("ConnectionInput", "AgentInput", false),
+    ("ConnectionView", "AgentView", false),
+    ("connection_name", "agent_name", false),
+    ("\"agent.status\"", "\"member.status\"", false),
+    ("AgentStatus", "MemberStatus", false),
+    ("waiting_for_agent", "waiting_for_member", false),
+    // A subtask.
+    ("TaskDef", "SubtaskDef", false),
+    ("\"task.", "\"subtask.", false),
+    ("EventKind::Task", "EventKind::Subtask", false),
+    ("SessionKey::Task", "SessionKey::Subtask", false),
+    ("\"task:", "\"subtask:", false),
+];
+
+/// Whether `line` has `name`; as a whole word (no letter, digit or `_` on either side) when `whole`.
+fn names(line: &str, name: &str, whole: bool) -> bool {
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    line.match_indices(name).any(|(at, _)| {
+        !whole || (!word(line[..at].chars().next_back()) && !word(line[at + name.len()..].chars().next()))
+    })
+}
+
+/// A name the glossary retired stays retired: the service, the Mac app and the web client do not
+/// bring it back. Migrations are history and keep the names of their time.
+#[test]
+fn retired_names_stay_retired() {
+    let mut found = Vec::new();
+    let dirs = [
+        ("backend/src", &["rs"][..]),
+        ("frontend/macos/Sources", &["swift", "strings"]),
+        ("frontend/web/src", &["ts", "tsx"]),
+    ];
+    for (dir, exts) in dirs {
+        for path in sources(dir, exts) {
+            if rel(&path).starts_with("backend/src/migrations") {
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap();
+            for (i, line) in text.lines().enumerate() {
+                for (old, new, whole) in RETIRED_NAMES {
+                    if names(line, old, *whole) {
+                        found.push(format!("{}:{}: `{old}` is now `{new}`", rel(&path), i + 1));
+                    }
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "use the glossary's names (docs/index.md#glossary):\n{}", found.join("\n"));
+}
