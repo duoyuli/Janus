@@ -464,7 +464,7 @@ impl App {
                 "" => self.suggest_agent_id(runtime.as_str(), input.name.trim())?,
                 wanted => {
                     check_id(wanted)?;
-                    if self.db.get_config(ConfigKind::Agent, wanted)?.is_some() || self.agent_dir(wanted).exists() {
+                    if self.agent_id_taken(wanted)? {
                         bail!("ID「{wanted}」已被占用，换一个");
                     }
                     wanted.to_string()
@@ -565,12 +565,14 @@ impl App {
         Ok(Some(env))
     }
 
-    /// Deleting an agent unbinds the employees that used it; only a run at work keeps it alive.
+    /// Whether an agent has `id`, or a folder already goes by it.
+    fn agent_id_taken(&self, id: &str) -> Result<bool> {
+        Ok(self.db.get_config(ConfigKind::Agent, id)?.is_some() || self.agent_dir(id).exists())
+    }
+
     /// `codex`, then `codex-magpie` (from the name) or `codex-2`: short, readable, unique.
     pub fn suggest_agent_id(&self, kind: &str, name: &str) -> Result<String> {
-        let taken = |id: &str| -> Result<bool> {
-            Ok(self.db.get_config(ConfigKind::Agent, id)?.is_some() || self.agent_dir(id).exists())
-        };
+        let taken = |id: &str| self.agent_id_taken(id);
         let base = crate::text::slug(kind, 32).unwrap_or_else(|| "agent".into());
         if !taken(&base)? {
             return Ok(base);
@@ -584,6 +586,7 @@ impl App {
         (2..1000).map(|i| format!("{base}-{i}")).find(|id| !taken(id).unwrap_or(true)).context("没有可用的 ID")
     }
 
+    /// Deleting an agent unbinds the employees that used it; only a run at work keeps it alive.
     pub fn delete_agent(&self, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;
@@ -806,5 +809,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A new agent is named for its kind, then for its kind and name, then numbered, never taking
+    /// an id an agent or a leftover folder already has.
+    #[test]
+    fn a_new_agent_gets_a_short_id_no_one_has() {
+        let dir = crate::scratch::dir("a_new_agent_gets_a_short_id_no_one_has");
+        let app = crate::orchestrator::test_app(&dir);
+        let suggest = |kind: &str, name: &str| app.suggest_agent_id(kind, name).unwrap();
+        assert_eq!(suggest("codex", "Magpie"), "codex");
+        assert_eq!(suggest("", ""), "agent");
+        let mut stored = written_as_json().into_iter().find(|c| c["base"] == "codex").unwrap();
+        stored["id"] = json!("codex");
+        app.db.put_config(ConfigKind::Agent, "codex", &stored, 1).unwrap();
+        assert_eq!(suggest("codex", "Magpie"), "codex-magpie");
+        assert_eq!(suggest("codex", "Codex Work"), "codex-work");
+        assert_eq!(suggest("codex", "codex"), "codex-2");
+        assert_eq!(suggest("codex", ""), "codex-2");
+        std::fs::create_dir_all(app.agent_dir("codex-magpie")).unwrap();
+        assert_eq!(suggest("codex", "Magpie"), "codex-2");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
