@@ -429,7 +429,7 @@ fn a_queued_run_shows_its_goal_until_it_starts() {
     let q = log.state();
     assert_eq!(q.run.status, Some(RunStatus::Queued));
     assert_eq!(q.run.goal, "修复导出乱码");
-    log.add(ev("run.starting").text("有了空位，开始准备"));
+    log.add(ev("run.starting").text("有了名额，开始准备"));
     assert_eq!(log.state().run.status, Some(RunStatus::Planning));
     log.add(ev("run.created").actor("user").data(json!({ "goal": "修复导出乱码", "cwd": "/tmp/x", "git": true })));
     assert_eq!(log.state().run.status, Some(RunStatus::Running));

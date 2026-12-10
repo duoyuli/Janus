@@ -43,7 +43,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 输出 | Output | `outputs` 表 | 尝试结束时保存的回复和 diff |
 | 交付物 | Delivery | `run.delivered` 事件 | 负责人最后交给用户的结果 |
 | Artifact | Artifact | `publish_artifact` 工具、`artifact.published` 事件、`RunDirs::artifacts` | Agent 交给用户看的 HTML 页面，每次发布一个不可变的版本 |
-| 排队 | Queued | 派发队列：`max_running_runs`，状态 `queued`，`orchestrator/queue.rs` | 目标 Run 等派发队列的槽位（同时在做的目标数） |
+| 排队 | Queued | 派发队列：`max_running_runs`，状态 `queued`，`orchestrator/queue.rs` | 目标 Run 等派发队列的名额（同时在做的目标数） |
 | 等空位 | Waiting for a Seat | 座位：`max_agent_sessions`，`member.status` 的 `waiting_for_seat` | 会话等 Agent 进程的座位 |
 | 管家 | Steward | `steward`，接口 `/api/steward/*` | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[管家](domains/20261202-steward.md) |
 | 简报 | Briefs | 管家的 `brief`（`steward/briefs.rs`、`/api/steward/brief`、`/api/steward/briefs`） | 管家每天写给用户的简报 |
@@ -57,7 +57,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 - **任务 / 子任务**：「任务」只指 Run（英文 Run，代码 `run`）；看板上的一项工作是「子任务」（Subtask，`subtask`）。代码里还有别人的 task：Swift 的 `Task` 和 `.task`、tokio 的 task、MCP 的 task 方式调用，它们不是 Janus 的概念。
 - **说明 / 指令 / 简报 / 共享资料**：说明是 Janus 注入的协作机制（`*_collaboration`）；指令是数字员工自己的做事方法（`Employee.prompt`）；简报是管家写给用户的（`brief`）；共享资料是用户写给团队每个任务的背景（`sharedContext`）。Agent 级的「自定义提示词」（`Agent.prompt`）又是另一样。
 - **工作目录 / 团队**：工作目录（`workdir`）是 Run 或尝试实际修改文件的目录；团队（`team`）是一个本机目录加一组数字员工，团队的目录是 `Team.path`。
-- **槽位 / 座位 / 分身**：槽位是派发队列同时在做的目标数（`max_running_runs`）；座位是同时开着的 Agent 进程数（`max_agent_sessions`）；分身是一名协作者在一个团队里能同时开的会话数（`clones`）。代码里不把分身叫 slot。
+- **名额 / 座位 / 分身**：名额是派发队列同时在做的目标数（英文 slot，`max_running_runs`），目标 Run 等名额叫「排队」；座位是同时开着的 Agent 进程数（英文 Seat，`max_agent_sessions`），会话等座位叫「等空位」；分身是一名协作者在一个团队里能同时开的会话数（`clones`）。代码里的 `slot` 只指派发队列的名额，不把分身叫 slot。
 - **Agent / 成员 / 运行组件**：Agent 是用户配置的编码 Agent（`agent`）；成员是 Run 里数字员工的快照（`member`），成员的 `agent` 字段指向它用的 Agent；运行组件是启动 Agent 用的 ACP 适配器（adapter）。代码里的 `Connection` 只指数据库、网络和 ACP 连接。
 - **对话 / 会话**：对话是一种 Run（`chat`）；会话是和 Agent 的一次 ACP 连接（session），任何 Run 都有会话。
 - **整理（团队记忆）/ 整理（管家）**：团队记忆的整理是 `consolidation`；管家整理下载等文件夹是 `tidy`。

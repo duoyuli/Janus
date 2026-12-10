@@ -17,11 +17,11 @@
 <a id="create_run"></a>
 ## 创建 Run
 
-每个目标 Run 都先进[派发队列](#dispatch_queue)，有空位时立即开始。`App::create_run`（`orchestrator/queue.rs`）依次执行：
+每个目标 Run 都先进[派发队列](#dispatch_queue)，有名额时立即开始。`App::create_run`（`orchestrator/queue.rs`）依次执行：
 
 1. 目标不能为空（只附了图片时目标记为「按附图完成」），团队和工作目录必须存在，每个成员都能构建运行环境（`spec_for`）；缺少 CLI 或适配器没有安装时直接报错，不排队。
 2. 保存随目标粘贴的图片，写入状态为 `queued` 的 Run（快照只有团队、`goalImages` 和可选的 Token 展示参考值 `tokenLimit`），记一条 `run.queued`。
-3. 有空位时这个 Run 立即离开队列并开始，开始完才返回，和不排队时一样；否则留在队列里，返回 id。
+3. 有名额时这个 Run 立即离开队列并开始，开始完才返回，和不排队时一样；否则留在队列里，返回 id。
 
 开始（`start_run`）时按团队当时的设置准备：
 
@@ -39,13 +39,13 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 
 一个 Janus 服务只有一个派发队列，跨所有团队，先进先出（`orchestrator/queue.rs`）。它限制的是同时在做的目标 Run 数，和 Run 内部的[并发上限](#scheduling) `max_concurrent_attempts` 是两层。
 
-- **槽位**：`max_running_runs`（`JANUS_MAX_RUNNING_RUNS`，默认 8，范围 1 到 32，见[配置](../interfaces/20261031-configuration.md#settings)）。只有状态是 `planning` 或 `running`、且没有暂停的目标 Run 占槽位，服务重启后正在[自动继续](#recovery)的 Run 在重新开始之前也算；已交付、已验收、等用户继续的已中断 Run，对话，暂停中的 Run 都不占（它们开着的 Agent 进程算在[座位](#agent_seats)里）。
+- **名额**：`max_running_runs`（`JANUS_MAX_RUNNING_RUNS`，默认 8，范围 1 到 32，见[配置](../interfaces/20261031-configuration.md#settings)）。只有状态是 `planning` 或 `running`、且没有暂停的目标 Run 占名额，服务重启后正在[自动继续](#recovery)的 Run 在重新开始之前也算；已交付、已验收、等用户继续的已中断 Run，对话，暂停中的 Run 都不占（它们开着的 Agent 进程算在[座位](#agent_seats)里）。
 - **排队的 Run** 只有记录和 `run.queued` 事件：没有 worktree、团队快照和会话，团队、资源库和基线都在开始时才确定。队列就是状态为 `queued` 的 Run 按创建时间排序，不另存，服务重启后原样保留。
 - **进队**：Run 的记录和第一条事件 `run.queued`（序号 1）在同一个数据库事务里写入，进队之前没有任何人能把它领走。
-- **补位**（`pump`）：有 Run 状态变化（`set_status`）、暂停或继续时，把空出的槽位按顺序交给排队最久的 Run。数不清槽位（读数据库出错）时这一次不派。领走是带条件的更新（只改仍是 `queued` 的行）加一条 `run.starting`，在同一个事务里；没领到就不开始，所以同一个 Run 不会被开始两次。服务在开始监听之后才补位，启动失败不会消耗队首。
-- **有空位时准备好才返回**：创建请求自己的 Run 在这个请求轮到补位之前不会被别的补位领走（`App.fresh`），所以有空位时请求返回时 Run 已经准备好、在运行；没轮上就立即再补位一次，不会空等。管家派的 Run 例外（`enqueue_now`）：进队就返回，补位在后台，管家的一轮不等 worktree。
+- **补位**（`pump`）：有 Run 状态变化（`set_status`）、暂停或继续时，把空出的名额按顺序交给排队最久的 Run。数不清名额（读数据库出错）时这一次不派。领走是带条件的更新（只改仍是 `queued` 的行）加一条 `run.starting`，在同一个事务里；没领到就不开始，所以同一个 Run 不会被开始两次。服务在开始监听之后才补位，启动失败不会消耗队首。
+- **有名额时准备好才返回**：创建请求自己的 Run 在这个请求轮到补位之前不会被别的补位领走（`App.fresh`），所以有名额时请求返回时 Run 已经准备好、在运行；没轮上就立即再补位一次，不会空等。管家派的 Run 例外（`enqueue_now`）：进队就返回，补位在后台，管家的一轮不等 worktree。
 - **准备没完成的 Run**：领走后、写入快照前服务停了的 Run，重启时回到队列原来的位置（`run.requeued`），不记为中断；准备失败（团队不在、Agent 不能运行）的记为 `failed`，用户「从中断处继续」时重新排队。这类 Run 没有快照，不能直接恢复，也不能发消息。开始准备时如果发现上次留下的同名 worktree，先移走再重建。
-- **用户操作**：排队的 Run 只接受 `start`（立即开始，不等空位）和 `cancel`（取消，`run.cancelled` 和状态在同一个事务里），其余操作返回 409；已经被领走时这两个操作也返回 409。也可以删除。「从中断处继续」和给中断的任务发消息同「马上开工」一样，是用户直接要求开始，不等空位。暂停一个 Run 会让出槽位，继续后它照常进行，这时同时在做的 Run 可能超过槽位数，新的 Run 继续排队直到有空位。
+- **用户操作**：排队的 Run 只接受 `start`（立即开始，不等名额）和 `cancel`（取消，`run.cancelled` 和状态在同一个事务里），其余操作返回 409；已经被领走时这两个操作也返回 409。也可以删除。「从中断处继续」和给中断的任务发消息同「马上开工」一样，是用户直接要求开始，不等名额。暂停一个 Run 会让出名额，继续后它照常进行，这时同时在做的 Run 可能超过名额数，新的 Run 继续排队直到有名额。
 - **排位**：`GET /api/runs` 和 `GET /api/runs/{id}` 中排队的 Run 带 `queuePosition`（1 是下一个），和状态在同一条查询里算出，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_list)。删除 Run 也发全局事件流通知，排在后面的 Run 的排位随之更新。
 
 <a id="agent_seats"></a>
@@ -95,7 +95,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 - 状态为 `pending`。
 - 所有依赖（`deps`）都已 `succeeded`，并且没有被未通过的独立验证挡住（见下文）。
 - 执行者当前没有别的子任务在执行。每个成员实例同一时间只做一个子任务，派给同一实例的子任务排队；团队中配置了 `clones > 1` 的数字员工会展开为多个成员实例，可并行执行不同子任务，见 [Agent、数字员工与团队](20261031-agents_and_employees.md#teams)。
-- 当前正在运行的协作者尝试总数低于 `max_concurrent_attempts`（默认 3，见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)）。超出上限时，已就绪的子任务保持 `pending`，等有槽位空出后自动启动。
+- 当前正在运行的协作者尝试总数低于 `max_concurrent_attempts`（默认 3，见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)）。超出上限时，已就绪的子任务保持 `pending`，等正在运行的尝试结束后自动启动。
 - Run 没有暂停、没有取消。
 
 依赖失败（失败、取消、阻塞或被跳过）时，下游子任务变为 `blocked`（`subtask.blocked`）。有多个依赖失败时，处理好一个后子任务仍保持 `blocked`，并再写一条 `subtask.blocked` 指向还没处理的依赖。
@@ -239,7 +239,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 
 | 状态 | 含义 |
 | --- | --- |
-| `queued` | 在[派发队列](#dispatch_queue)里等空位，还没有开始任何东西 |
+| `queued` | 在[派发队列](#dispatch_queue)里等名额，还没有开始任何东西 |
 | `planning` | 刚开始，负责人会话正在启动 |
 | `running` | 运行中；暂停时状态也保持 `running` |
 | `delivered` | 已交付，等待验收 |
@@ -282,7 +282,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 
 - 仍在进行的尝试标记为 `interrupted`。
 - 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启时它仍在用户的暂停中（按 Run 的视图回放，规则见 [Run 状态](#run_statuses)）为 `paused`；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理团队记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
-- 服务开始监听后（`continue_after_restart`），`goes_on` 的 Run 逐个从中断处继续，和用户「从中断处继续」走同一条路，只是由「时间表」发起（`Asker::Schedule`，座位排在用户在等的会话之后）：`run.recovered` 的 `actor` 为 `janus`、`data.auto` 为 `true`。它们重新开始之前就算作在做（`App.continuing`），[补位](#dispatch_queue)不会先把槽位交给排队的新 Run。自动继续失败时 Run 保持中断，再记一条 `run.interrupted`（`after` 为 `person`，带 `error`），等用户处理。
+- 服务开始监听后（`continue_after_restart`），`goes_on` 的 Run 逐个从中断处继续，和用户「从中断处继续」走同一条路，只是由「时间表」发起（`Asker::Schedule`，座位排在用户在等的会话之后）：`run.recovered` 的 `actor` 为 `janus`、`data.auto` 为 `true`。它们重新开始之前就算作在做（`App.continuing`），[补位](#dispatch_queue)不会先把名额交给排队的新 Run。自动继续失败时 Run 保持中断，再记一条 `run.interrupted`（`after` 为 `person`，带 `error`），等用户处理。
 - 等待中的决定只在服务进程里，重启后没有人再等：日志中仍未回答或撤回的提问、审批和表单（`Db::open_requests`）一律撤回（`decision.withdrawn`，`withdraw_stale_requests`），包括没有 `run.interrupted` 的已交付 Run 留下的。负责人和值班用 `ask_user` 交出的提问除外（`question.escalated` 的 `data.from` 为 `lead`），它们重启后重新等待回答，回答时先把 Run 重新打开，见[提问的流转](20261031-goal_mode.md#question_routing)。
 - 已验收的 Run 留下的 worktree 被移除（结果已经合并回源分支）。worktree 里有上次合并之后的改动或提交时保留，Run 再次交付（`redeliver_after_restart`，带上一次交付的内容）并合并回源分支，等用户验收。
 

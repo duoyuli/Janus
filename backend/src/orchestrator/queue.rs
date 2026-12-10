@@ -218,7 +218,7 @@ impl App {
             if fresh.contains(&id) && own != Some(id.as_str()) {
                 continue;
             }
-            match self.claim(&id, RunStatus::Planning, ev(EventKind::RunStarting, "janus", "有了空位，开始准备"))
+            match self.claim(&id, RunStatus::Planning, ev(EventKind::RunStarting, "janus", "有了名额，开始准备"))
             {
                 Ok(true) => {
                     free -= 1;
@@ -251,7 +251,7 @@ impl App {
     /// Start queued run `id` now, past the slots: the person decided it should not wait.
     pub(super) fn start_now(&self, id: &str) -> Result<(), Refused> {
         let _queue = self.gates.queue.lock().unwrap_or_else(|p| p.into_inner());
-        if !self.claim(id, RunStatus::Planning, ev(EventKind::RunStarting, "user", "立即开始，不等空位"))? {
+        if !self.claim(id, RunStatus::Planning, ev(EventKind::RunStarting, "user", "立即开始，不等名额"))? {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
         self.spawn_start(id.to_string());
