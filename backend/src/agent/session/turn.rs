@@ -1,7 +1,26 @@
 //! One prompt turn in an ACP session: streaming its updates into events. What the person does to
 //! the turn is in `steer`, the agent's requests in `agent_requests`, the files it edited in `edits`.
 
-use super::*;
+use crate::agent::acp::client::{AcpConn, Incoming};
+use crate::agent::session::events::*;
+use crate::agent::session::status::*;
+use crate::agent::session::*;
+use crate::agent::session::{open::*, requests::*};
+use crate::app::App;
+use crate::base::text::clip;
+use crate::base::util::now_ms;
+use anyhow::{Result, bail};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::time::Duration;
+
+/// How long a request Janus answers in the session loop may hold it up: a steered message (after
+/// which Janus stops waiting and the message stands as possibly read, `Config::steer_timeout`),
+/// clearing a goal.
+pub const STEER_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// How long an agent's text may sit unshown after its last chunk.
+pub(crate) const MESSAGE_QUIET: Duration = Duration::from_secs(1);
 
 /// What a turn has streamed so far, and where following an active goal stands.
 struct Streaming<'t> {
@@ -88,9 +107,9 @@ impl App {
             let unshown = s.out.len() > s.flushed || !s.turn.thought.is_empty();
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
             let settle_wait =
-                s.following && s.turn.tools.is_empty() && s.asks < crate::team::goal::model::goal_settle::ASKS;
+                s.following && s.turn.tools.is_empty() && s.asks < crate::agent::session::goal_settle::ASKS;
             let settle = until(settle_wait.then_some(s.heard + self.cfg.goal_settle));
-            let live_tick = until(super::live::live_due(s.turn));
+            let live_tick = until(crate::agent::session::live::live_due(s.turn));
             let records_tick = until(records.due());
             let next = tokio::select! {
                 _ = live_tick => {
@@ -172,7 +191,7 @@ impl App {
         s.heard = tokio::time::Instant::now();
         // The lead answered Janus's ask: a confirmation ends the goal here.
         if let Some(from) = s.asked_at.take()
-            && let Some(summary) = crate::team::goal::model::goal_settle::confirmed(&s.out[from..])
+            && let Some(summary) = crate::agent::session::goal_settle::confirmed(&s.out[from..])
         {
             let _ = conn
                 .send_request("_session/goal", json!({ "sessionId": sid, "action": "clear" }), Some(STEER_TIMEOUT))
@@ -209,7 +228,7 @@ impl App {
         s: &mut Streaming<'_>,
     ) -> Next {
         s.asks += 1;
-        let text = crate::team::goal::model::goal_settle::ask(h.hub().lang);
+        let text = crate::agent::session::goal_settle::ask(h.hub().lang);
         self.record_session_prompt(h, ctx, sid, PromptChannel::GoalCheck, &text);
         self.flush_said(h, s, ctx);
         s.asked_at = Some(s.out.len());
@@ -297,7 +316,7 @@ impl App {
     /// together (the app's bubble, the lead's summary) are the text the agent wrote, code blocks
     /// and line breaks included. Kept whole: only the event's one-line text is cut.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
-    pub(super) fn flush_message<H: Holder + ?Sized>(&self, h: &H, out: &str, flushed: &mut usize, ctx: &Ctx<'_>) {
+    pub(crate) fn flush_message<H: Holder + ?Sized>(&self, h: &H, out: &str, flushed: &mut usize, ctx: &Ctx<'_>) {
         let raw = &out[*flushed..];
         *flushed = out.len();
         if raw.trim().is_empty() {
@@ -307,7 +326,7 @@ impl App {
         self.emit(h, e);
     }
 
-    pub(super) fn on_update<H: Holder + ?Sized>(
+    pub(crate) fn on_update<H: Holder + ?Sized>(
         &self,
         h: &H,
         u: &Value,
@@ -386,7 +405,7 @@ impl App {
                 turn.started.entry(id.clone()).or_insert_with(now_ms);
                 let entry = turn.tools.entry(id.clone()).or_insert_with(|| json!({}));
                 crate::agent::acp::updates::merge_call(entry, u);
-                let ended = super::calls::ended(entry);
+                let ended = crate::agent::session::calls::ended(entry);
                 let title = entry["title"].as_str().unwrap_or("工具调用").to_string();
                 let phase = tool_phase(entry["kind"].as_str().unwrap_or(""), &title);
                 // A call still running is shown at once, like in the agent's own interface; its
@@ -453,7 +472,7 @@ impl App {
         ctx: &Ctx<'_>,
     ) -> (i64, Vec<String>) {
         let edited = if status == "completed" { edited_paths(call, &h.hub().workdir) } else { vec![] };
-        let mut data = super::calls::record(id, call, status, &h.hub().workdir, ms);
+        let mut data = crate::agent::session::calls::record(id, call, status, &h.hub().workdir, ms);
         if !edited.is_empty() {
             data["paths"] = json!(edited);
         }
@@ -468,7 +487,7 @@ impl App {
     /// The turn is over, however it ended: a call still not back never will be, and is recorded
     /// cancelled, as ACP asks a client to when it cancels a turn.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
-    pub(super) fn end_calls<H: Holder + ?Sized>(
+    pub(crate) fn end_calls<H: Holder + ?Sized>(
         &self,
         h: &H,
         turn: &mut crate::agent::acp::updates::Turn,
@@ -486,7 +505,7 @@ impl App {
     /// said. They come when the agent likes: in a turn, between turns (a skill it found), and right
     /// after a `session/load`, so the session's other readers call this too.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
-    pub(super) fn record_commands<H: Holder + ?Sized>(&self, h: &H, u: &Value, ctx: &Ctx<'_>) {
+    pub(crate) fn record_commands<H: Holder + ?Sized>(&self, h: &H, u: &Value, ctx: &Ctx<'_>) {
         let Some(shown) = crate::agent::acp::updates::commands(u) else { return };
         let said = shown.2.to_string();
         let before =
@@ -540,7 +559,7 @@ impl App {
 
     /// The agent's thinking since it last spoke or acted, as one `member.thought`, with how long it
     /// thought (`ms`, from its first piece until now).
-    pub(super) fn flush_thought<H: Holder + ?Sized>(
+    pub(crate) fn flush_thought<H: Holder + ?Sized>(
         &self,
         h: &H,
         thought: &mut crate::agent::acp::updates::Thought,
@@ -556,7 +575,7 @@ impl App {
 
     /// A message's ACP prompt: its text, the images pasted with it, and the working-directory files it
     /// mentions as `@path` (`acp_view::resource_links`).
-    pub(super) fn prompt_blocks<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, text: &str) -> Vec<Value> {
+    pub(crate) fn prompt_blocks<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, text: &str) -> Vec<Value> {
         let mut blocks = crate::attachments::prompt_blocks(&self.cfg.layout, text, takes_images(conn));
         blocks.extend(crate::agent::acp::updates::resource_links(text, &h.hub().workdir));
         blocks
@@ -565,7 +584,7 @@ impl App {
 
 /// The files a finished tool call changed, relative to the working directory: its ACP `locations`, or the
 /// path in its input. Only edits count (`edit`, `delete`, `move`), not reads.
-pub(super) fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
+pub(crate) fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
     if !matches!(entry["kind"].as_str(), Some("edit" | "delete" | "move")) {
         return vec![];
     }
@@ -598,7 +617,7 @@ pub(super) fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
 }
 
 /// The command a call's input ran, as one line: its `command`, a list of words or a string.
-pub(super) fn command_text(input: &Value) -> Option<String> {
+pub(crate) fn command_text(input: &Value) -> Option<String> {
     match &input["command"] {
         Value::Array(parts) => Some(parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")),
         Value::String(s) => Some(s.clone()),
@@ -606,7 +625,7 @@ pub(super) fn command_text(input: &Value) -> Option<String> {
     }
 }
 
-pub(super) fn summarize_input(raw: &Value, title: &str) -> String {
+pub(crate) fn summarize_input(raw: &Value, title: &str) -> String {
     let s = match raw {
         Value::Null => title.to_string(),
         Value::String(s) => s.clone(),
@@ -635,8 +654,8 @@ impl<H: Holder + ?Sized> Drop for LiveEnd<'_, H> {
 }
 
 /// What a call gave back in one line: its output's text and the files it changed.
-pub(super) fn summarize_output(entry: &Value) -> String {
-    let text = super::calls::output_text(entry);
+pub(crate) fn summarize_output(entry: &Value) -> String {
+    let text = crate::agent::session::calls::output_text(entry);
     let mut parts: Vec<String> = vec![];
     if !text.trim().is_empty() {
         parts.push(text.trim().to_string());
@@ -666,7 +685,7 @@ async fn until(at: Option<tokio::time::Instant>) {
 }
 
 /// The person's next command for the session; with no control over it, none ever comes.
-pub(super) async fn next_steer(ctl: &mut Option<&mut Control>) -> Option<Steer> {
+pub(crate) async fn next_steer(ctl: &mut Option<&mut Control>) -> Option<Steer> {
     match ctl {
         Some(c) => c.rx.recv().await,
         None => std::future::pending().await,

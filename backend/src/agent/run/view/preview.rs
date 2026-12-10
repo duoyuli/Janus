@@ -112,7 +112,7 @@ impl Previews {
         }
     }
 
-    /// A frame from the sessions (`orchestrator::live`). The conversations whose preview changed.
+    /// A frame from the sessions (`session::live`). The conversations whose preview changed.
     pub fn apply(&mut self, f: &Value) -> Vec<Conversation> {
         let k: Session = (text(&f["actor"]), f["subtask"].as_str().map(str::to_owned));
         let seq = f["seq"].as_i64().unwrap_or(0);

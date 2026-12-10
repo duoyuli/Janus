@@ -13,12 +13,12 @@ use std::path::Path;
 /// latest) are kept on record. Agents cut what they read of a command's output themselves (Claude
 /// Code at 30000 characters); 16000 keeps a test run's failures and summary in a few kilobytes per
 /// call.
-pub(super) const FULL: usize = 16_000;
+pub(crate) const FULL: usize = 16_000;
 
 /// How the call ended, once it did: `completed`, `failed` or `cancelled`. A call Claude Code
 /// stopped because the turn was interrupted comes back as failed with
 /// `_meta.claudeCode.nonExecutionKind`; ACP v2 says `cancelled` itself.
-pub(super) fn ended(call: &Value) -> Option<&'static str> {
+pub(crate) fn ended(call: &Value) -> Option<&'static str> {
     let aborted = matches!(call["_meta"]["claudeCode"]["nonExecutionKind"].as_str(), Some("interrupted" | "cancelled"));
     match call["status"].as_str()? {
         "completed" => Some("completed"),
@@ -30,7 +30,7 @@ pub(super) fn ended(call: &Value) -> Option<&'static str> {
 }
 
 /// The record of call `id` that ended as `status`; `ms` is how long it ran, when Janus saw it start.
-pub(super) fn record(id: &str, call: &Value, status: &str, cwd: &Path, ms: Option<i64>) -> Value {
+pub(crate) fn record(id: &str, call: &Value, status: &str, cwd: &Path, ms: Option<i64>) -> Value {
     let title = call["title"].as_str().unwrap_or("工具调用");
     let input = summarize_input(&call["rawInput"], title);
     let output = summarize_output(call);
@@ -92,7 +92,7 @@ fn full_input(raw: &Value) -> String {
 /// Everything a call gave back as text: what its content says, the output its command wrote
 /// (`_meta.terminal_output`), else its raw output. Codex wraps a command's output in a JSON
 /// envelope and an MCP call's in `{result, error}`; the text a person would read comes out.
-pub(super) fn output_text(call: &Value) -> String {
+pub(crate) fn output_text(call: &Value) -> String {
     let mut parts: Vec<String> = call["content"]
         .as_array()
         .into_iter()
@@ -124,7 +124,7 @@ fn raw_text(v: &Value) -> Option<String> {
 
 /// Codex's command envelope (`formatted_output`, `output` or `stdout`, and `exit_code`) as its text;
 /// anything else as it is.
-pub(super) fn unwrap(s: &str) -> String {
+pub(crate) fn unwrap(s: &str) -> String {
     match serde_json::from_str::<Value>(s) {
         Ok(v) if v.is_object() && ["formatted_output", "output", "stdout"].iter().any(|k| v[*k].is_string()) => v
             .get("formatted_output")

@@ -100,7 +100,7 @@ pub struct App {
     /// team memory), so its lists follow without polling.
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record (`live`).
-    pub live: broadcast::Sender<crate::agent::run::orchestrator::live::Live>,
+    pub live: broadcast::Sender<crate::agent::session::live::Live>,
     /// The `Arc` this `App` lives in, for work a status change starts in the background (the next
     /// queued run, a Loop's wake).
     pub(crate) me: std::sync::Weak<App>,

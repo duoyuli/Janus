@@ -3,9 +3,10 @@
 //! read here into the fields a client draws (`Field`), so no client interprets a schema itself.
 // @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 
+use super::PermissionKind;
 use super::board::{InputMode, PendingKind, QuickAction};
 use super::lines::in_workdir;
-use super::words::{Approval, PermissionKind, Words};
+use super::words::{Approval, Words};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use crate::agent::run::model::status::{Pill, Tone};
 use crate::base::lang::tr;

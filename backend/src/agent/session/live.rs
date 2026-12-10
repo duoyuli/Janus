@@ -5,7 +5,12 @@
 //! a tool call once it is done), and replays, the ledger and the board read only those.
 // @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
 
-use super::*;
+use crate::agent::session::*;
+use crate::app::App;
+use crate::base::text::clip;
+use crate::base::util::now_ms;
+use serde_json::{Value, json};
+use std::time::Duration;
 
 /// A preview of one session's output not yet on record.
 #[derive(Clone, Debug)]
@@ -15,7 +20,7 @@ pub struct Live {
 }
 
 /// How often a session's preview is sent while it streams.
-pub(super) const LIVE_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const LIVE_EVERY: Duration = Duration::from_millis(100);
 
 /// A running command's output in a preview: its last lines, as the agent's own terminal ends.
 const TAIL_LINES: usize = 16;
@@ -26,7 +31,7 @@ const SAID_CHARS: usize = 8000;
 impl App {
     /// Send one frame of a session's preview. `seq` is the run's newest event when the frame is
     /// made: the app shows a frame only while no newer record of the same output has reached it.
-    pub(super) fn live<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, mut data: Value) {
+    pub(crate) fn live<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, mut data: Value) {
         if self.live.receiver_count() == 0 {
             return;
         }
@@ -39,7 +44,7 @@ impl App {
 
     /// The preview of what changed since the last frame: the text and thought not yet recorded,
     /// and each tool call still running that moved.
-    pub(super) fn live_frame<H: Holder + ?Sized>(
+    pub(crate) fn live_frame<H: Holder + ?Sized>(
         &self,
         h: &H,
         ctx: &Ctx<'_>,
@@ -75,13 +80,13 @@ impl App {
     }
 
     /// The session's turn is over: whatever it previewed is now on record or gone.
-    pub(super) fn live_end<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>) {
+    pub(crate) fn live_end<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>) {
         self.live(h, ctx, json!({ "kind": "end" }));
     }
 }
 
 /// When the next frame is due, if anything waits for one.
-pub(super) fn live_due(turn: &crate::agent::acp::updates::Turn) -> Option<tokio::time::Instant> {
+pub(crate) fn live_due(turn: &crate::agent::acp::updates::Turn) -> Option<tokio::time::Instant> {
     if !turn.live_said && turn.live_tools.is_empty() {
         return None;
     }
@@ -103,8 +108,8 @@ fn said_tail(unshown: &str) -> String {
 }
 
 /// A running tool's output so far (`calls::output_text`), as its last lines.
-pub(super) fn tool_tail(entry: &Value) -> String {
-    let text = super::calls::output_text(entry);
+pub(crate) fn tool_tail(entry: &Value) -> String {
+    let text = crate::agent::session::calls::output_text(entry);
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let start = lines.len().saturating_sub(TAIL_LINES);
     crate::base::text::tail(&lines[start..].join("\n"), TAIL_CHARS)

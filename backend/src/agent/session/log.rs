@@ -3,6 +3,7 @@
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 
 use crate::agent::session::events::EventKind;
+use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::app::App;
 use crate::base::util::now_ms;
 use crate::store::db::Event;
@@ -130,4 +131,11 @@ impl Ev {
             data: self.data,
         }
     }
+}
+
+/// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
+/// number); the event's text is the log's, each reader words the note in their own language.
+pub(crate) fn status_ev(member: &str, status: MemberStatus, note: StatusNote, seats: u64) -> Ev {
+    ev(EventKind::MemberStatus, member, note.text(crate::base::lang::Lang::Zh, seats))
+        .data(json!({ "status": status, "note": note }))
 }

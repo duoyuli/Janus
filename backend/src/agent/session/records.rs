@@ -1,11 +1,13 @@
 //! The tokens of a turn from the agent's own records (`agent_records`): read while the turn runs
 //! and once more when it ends, however it ends, and recorded as `session.usage` readings.
 
-use super::*;
+use crate::agent::session::events::*;
+use crate::agent::session::*;
+use crate::app::App;
 
 /// One turn's reading of its session's records. Dropping it takes the last reading and keeps the
 /// reader for the session's next turn.
-pub(super) struct RecordsTurn<'a, H: Holder + ?Sized> {
+pub(crate) struct RecordsTurn<'a, H: Holder + ?Sized> {
     app: &'a App,
     h: &'a H,
     ctx: &'a Ctx<'a>,
@@ -17,7 +19,7 @@ impl App {
     /// The records of session `sid` for the turn about to start, in the member's agent configuration
     /// directory.
     // @project-doc docs/interfaces/20261031-events.md#usage_records
-    pub(super) fn records_turn<'a, H: Holder + ?Sized>(
+    pub(crate) fn records_turn<'a, H: Holder + ?Sized>(
         &'a self,
         h: &'a H,
         ctx: &'a Ctx<'a>,
@@ -34,12 +36,12 @@ impl App {
 
 impl<H: Holder + ?Sized> RecordsTurn<'_, H> {
     /// When the next reading is due while the turn runs.
-    pub(super) fn due(&self) -> Option<tokio::time::Instant> {
+    pub(crate) fn due(&self) -> Option<tokio::time::Instant> {
         self.reader.as_ref().map(|_| self.next)
     }
 
     /// Record what changed since the last reading.
-    pub(super) fn poll(&mut self) {
+    pub(crate) fn poll(&mut self) {
         self.next = tokio::time::Instant::now() + crate::agent::agent_records::EVERY;
         self.read(false);
     }

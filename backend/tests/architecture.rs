@@ -543,6 +543,7 @@ const FOUNDATION: &[&str] = &[
     "agent::run::model::status",
     "agent::run::model::worktrees",
     "agent::session::events",
+    "agent::session::goal_settle",
     "agent::session::status",
     "base::config",
     "base::front_matter",
@@ -556,7 +557,6 @@ const FOUNDATION: &[&str] = &[
     "base::wire",
     "library::mcp::code_mode",
     "team::goal::model::evidence",
-    "team::goal::model::goal_settle",
     "team::goal::model::subtasks",
     "team::goal::model::traces",
     "team::loops::model::schedule",
@@ -586,6 +586,27 @@ fn the_foundation_does_not_reach_above_itself() {
     up.sort();
     up.dedup();
     assert!(up.is_empty(), "a foundation module uses a module above it:\n{}", up.join("\n"));
+}
+
+/// What the session layer must not name: its holders (goal runs and Solos) and the domains that
+/// build them. It is asked upward only through `Holder`; the resources and controls a session
+/// applies (`library`, `employee`) it does use (ADR 20261210-solos_and_session_layer).
+const ABOVE_THE_SESSION_LAYER: &[&str] = &["agent::run", "agent::solo", "team", "chat", "steward", "api"];
+
+#[test]
+fn the_session_layer_knows_no_holder() {
+    let mut up = Vec::new();
+    for path in sources("backend/src/agent/session", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for used in crate_paths(&production(&path, &text)) {
+            if ABOVE_THE_SESSION_LAYER.iter().any(|m| used == *m || used.starts_with(&format!("{m}::"))) {
+                up.push(format!("{} uses crate::{used}", rel(&path)));
+            }
+        }
+    }
+    up.sort();
+    up.dedup();
+    assert!(up.is_empty(), "ask the holder through `session::Holder` instead:\n{}", up.join("\n"));
 }
 
 /// What a migration step may name through `crate::`, and why. Steps hold their own copy of the

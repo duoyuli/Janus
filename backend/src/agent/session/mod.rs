@@ -4,20 +4,37 @@
 //! or boards: what only a holder knows it is given.
 
 pub(crate) mod ask;
+pub(crate) mod calls;
+pub(crate) mod ctx;
 pub(crate) mod events;
+pub(crate) mod goal_settle;
 pub(crate) mod holder;
 pub(crate) mod hub;
+pub(crate) mod live;
 pub(crate) mod log;
+pub(crate) mod member;
+pub(crate) mod messages;
+pub(crate) mod open;
+pub(crate) mod records;
+pub(crate) mod requests;
 pub(crate) mod state;
 pub(crate) mod status;
 pub(crate) mod steer;
+pub(crate) mod steering;
+pub(crate) mod turn;
+pub(crate) mod watch;
 
 pub(crate) use ask::{Ask, Awaited, Decision, Owner, Pending};
 pub use ask::{InputAction, SessionKey};
+pub(crate) use ctx::{Ctx, PromptSession};
 pub use holder::Cancelled;
 pub(crate) use holder::{Holder, Own};
 pub(crate) use hub::Hub;
-pub(crate) use log::{Ev, Log, ev};
+pub(crate) use log::{Ev, Log, ev, status_ev};
+pub use member::Member;
+pub(crate) use open::STARTUP_TIMEOUT;
 pub(crate) use state::{HubState, OpenSession};
+pub(crate) use steer::{Control, Hold, Note, Parked};
 pub use steer::{ControlVia, Msg, Sender, SessionControl, Steer};
-pub(crate) use steer::{Hold, Note, Parked};
+pub use turn::STEER_TIMEOUT;
+pub(crate) use watch::{LOOP_REPEAT, Watch};

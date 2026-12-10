@@ -46,12 +46,14 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub use crate::agent::session::messages::visible_text;
+pub use crate::agent::session::requests::PermissionKind;
 pub use board::{BoardFacts, InputMode, PendingFact, PendingKind};
 pub use card::{pending, row_label, row_title};
 pub use inbox::{Alert, Candidate, InboxEntry, inbox_entries};
 pub use review::Review;
 pub use state::*;
-pub use words::{PermissionKind, Words, said};
+pub use words::{Words, said};
 
 /// Everything one fold keeps: the run's state, what the board needs besides it, the events the
 /// conversations show, the lines each of their changes shows, and the run's Markdown files.
@@ -681,26 +683,4 @@ fn plain(t: &str) -> String {
 pub fn goal_title(g: &str) -> String {
     let first = g.split('\n').map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     plain(first).trim().to_string()
-}
-
-/// A message's text without the lines that name its attached images.
-pub fn visible_text(t: &str) -> String {
-    let image_line = |l: &str| {
-        l.strip_prefix("[Image ")
-            .and_then(|rest| rest.split_once("] "))
-            .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-    };
-    let lines: Vec<&str> = t.split('\n').collect();
-    let kept: Vec<&str> = lines
-        .iter()
-        .copied()
-        .filter(|line| {
-            let l = line.trim_matches(' ');
-            !image_line(l) && l != "Attached images:" && l != "Review the user's attached images:"
-        })
-        .collect();
-    if kept.len() == lines.len() {
-        return t.to_string();
-    }
-    kept.join("\n").trim().to_string()
 }

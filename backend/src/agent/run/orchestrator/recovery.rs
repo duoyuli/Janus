@@ -533,7 +533,9 @@ fn restore_notes(st: &mut RunSt, events: &[Event], lang: crate::base::lang::Lang
         let Some(id) = d["id"].as_str() else { continue };
         if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
             let text = match d["replaces"].as_str().and_then(said) {
-                Some(before) => format!("{}{}", super::messages::after_retract(&before, lang), text_of(&d)),
+                Some(before) => {
+                    format!("{}{}", crate::agent::session::messages::after_retract(&before, lang), text_of(&d))
+                }
                 None => text_of(&d),
             };
             let from = Sender::parse(e.actor.as_str()).unwrap_or(Sender::User);

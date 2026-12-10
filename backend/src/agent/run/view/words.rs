@@ -6,7 +6,7 @@
 
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{Signal, SignalKind};
-use super::{RunState, text};
+use super::{PermissionKind, RunState, text};
 use crate::agent::run::model::status::RunFailure;
 use crate::agent::run::model::status::{Pill, Tone};
 use crate::agent::session::events::EventKind;
@@ -590,26 +590,7 @@ impl Approval {
     }
 }
 
-crate::base::wire::wire_enum! {
-    /// What an approval option does, as ACP names it (`PermissionOptionKind`).
-    pub enum PermissionKind {
-        AllowOnce = "allow_once",
-        AllowAlways = "allow_always",
-        RejectOnce = "reject_once",
-        RejectAlways = "reject_always",
-    }
-}
-
 impl PermissionKind {
-    /// The kind of an option as the agent sent it; none for one ACP does not name.
-    pub fn of(option: &Value) -> Option<PermissionKind> {
-        option["kind"].as_str().and_then(PermissionKind::parse)
-    }
-
-    pub fn allows(self) -> bool {
-        matches!(self, PermissionKind::AllowOnce | PermissionKind::AllowAlways)
-    }
-
     /// The option in the same words whatever the agent wrote.
     fn word(self, l: Lang) -> &'static str {
         match self {

@@ -1108,7 +1108,7 @@ fn awaits_approval(st: &RunState, e: &Event, d: &Value) -> bool {
         })
 }
 
-/// What a call's record (`full`, `orchestrator::calls`) left out: the end of a long input, the
+/// What a call's record (`full`, `session::calls`) left out: the end of a long input, the
 /// start of a long output.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_messages
 fn cut(full: &Value, l: Lang) -> Vec<String> {

@@ -208,7 +208,7 @@ pub struct QuickAction {
     /// An approval option's kind as the agent gave it; none for an answer to a question, or a
     /// kind ACP does not name.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub kind: Option<super::words::PermissionKind>,
+    pub kind: Option<super::PermissionKind>,
     /// What `POST /api/runs/{id}/actions` takes for it.
     pub body: Value,
 }

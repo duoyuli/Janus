@@ -21,7 +21,7 @@ pub struct Turn {
     pub last_status: i64,
     pub thought: Thought,
     pub skills_read: std::collections::HashSet<String>,
-    /// The live preview (`orchestrator::live`): when the last frame went out, whether text or
+    /// The live preview (`session::live`): when the last frame went out, whether text or
     /// thought arrived since, and the running tool calls that moved since.
     pub live_at: i64,
     pub live_said: bool,

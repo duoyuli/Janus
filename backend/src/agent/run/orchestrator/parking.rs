@@ -86,7 +86,7 @@ impl App {
     /// A seat for an agent of `run` (`owner`'s session), waiting in line as `asker` when every
     /// seat is taken: the idlest session is asked to close, and the agent's status says it waits.
     /// A run cancelled or deleted meanwhile stops waiting.
-    pub(super) async fn take_seat<H: Holder + ?Sized>(
+    pub(crate) async fn take_seat<H: Holder + ?Sized>(
         &self,
         h: &H,
         owner: &Owner,

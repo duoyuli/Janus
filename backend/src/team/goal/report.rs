@@ -23,7 +23,7 @@ impl App {
         let events = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the lead's last reply");
         let mut replies = events.as_deref().map(replies_from_last).unwrap_or_default().into_iter();
         let Some(last) = replies.next() else { return text.to_string() };
-        match crate::team::goal::model::goal_settle::confirmed(&last) {
+        match crate::agent::session::goal_settle::confirmed(&last) {
             Some(rest) if !rest.is_empty() => rest,
             Some(_) => replies.next().unwrap_or(last),
             None => last,

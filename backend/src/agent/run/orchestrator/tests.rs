@@ -1,6 +1,7 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
+use crate::agent::agent_kind::AgentKind;
 use crate::agent::session::hub::Driving;
 use crate::agent::session::state::MainSession;
 use crate::base::lang::Lang;
@@ -350,7 +351,10 @@ fn a_commands_terminal_output_is_its_output() {
             &mut turn,
         );
     }
-    assert!(super::live::tool_tail(&turn.tools["c1"]).ends_with("test result: FAILED"), "the preview shows it");
+    assert!(
+        crate::agent::session::live::tool_tail(&turn.tools["c1"]).ends_with("test result: FAILED"),
+        "the preview shows it"
+    );
     update(
         json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "failed", "_meta": { "terminal_exit": { "terminal_id": "c1", "exit_code": 101 } } }),
         &mut turn,

@@ -153,7 +153,7 @@ async fn main() -> Result<()> {
         addr: settings.addr.clone(),
         node: settings.node.clone(),
         stall_after: crate::agent::run::orchestrator::STALL_AFTER,
-        goal_settle: crate::team::goal::model::goal_settle::SETTLE,
+        goal_settle: crate::agent::session::goal_settle::SETTLE,
         steer_timeout: crate::agent::run::orchestrator::STEER_TIMEOUT,
         retry_after: crate::agent::run::orchestrator::RETRY_AFTER,
         runtime_check_after: crate::agent::runtimes::FIRST_CHECK_AFTER,

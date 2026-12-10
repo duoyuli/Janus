@@ -2,6 +2,5 @@
 //! what the work left in the working directory, and when a lead's goal settles.
 
 pub(crate) mod evidence;
-pub(crate) mod goal_settle;
 pub(crate) mod subtasks;
 pub(crate) mod traces;

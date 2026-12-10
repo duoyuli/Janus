@@ -5,12 +5,6 @@
 use super::*;
 use crate::team::goal::hand_in;
 
-/// Spawning the runtime and opening the session; separate from the turn clock so a hung start fails fast.
-pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-/// How long a request Janus answers in the session loop may hold it up: a steered message (after
-/// which Janus stops waiting and the message stands as possibly read, `Config::steer_timeout`),
-/// clearing a goal.
-pub const STEER_TIMEOUT: Duration = Duration::from_secs(15);
 /// The watchdog tells the lead about an attempt whose session has shown no sign of work this long.
 pub const STALL_AFTER: Duration = Duration::from_secs(10 * 60);
 /// A session idle this long (its turn over, nothing at work in its run) closes its agent process;
@@ -74,8 +68,6 @@ impl BrokeOff {
     }
 }
 
-/// The watchdog tells the lead about an attempt that made the same tool call this many times in a row.
-pub(crate) const LOOP_REPEAT: u32 = 5;
 /// Board events that need the lead are gathered this long before they go into its session, so
 /// a burst arrives as one message.
 pub(crate) const PUSH_SETTLE: Duration = Duration::from_secs(2);
@@ -90,44 +82,6 @@ pub(crate) enum Phase {
     Start,
     Execute,
     Goal { resumed: bool },
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Member {
-    pub id: String,
-    pub name: String,
-    pub duty: String,
-    /// The agent it runs on (`configs` kind `agent`), and its name then.
-    pub agent: String,
-    pub agent_name: String,
-    pub lead: bool,
-    pub color: String,
-    pub initials: String,
-    /// Model and reasoning effort chosen on the employee; applied with session/set_config_option.
-    pub model: String,
-    pub effort: String,
-    /// Session controls the employee chose from what its agent declares (permission mode, plan, ...),
-    /// by control id. Applied to every session this member opens.
-    pub session: Value,
-    /// The permission mode in the agent's own words, e.g. "Full access", shown in the run's audit
-    /// view; Janus itself does not check it.
-    pub permission: String,
-    /// Codex, Claude Code or Pi: what its agent runs.
-    pub kind: AgentKind,
-    /// The agent's custom prompt, appended to every prompt this member receives.
-    pub prompt: String,
-    /// The employee's instructions.
-    pub employee_prompt: String,
-    /// The library items the employee uses, as they were when the run started. Skills are copied into
-    /// the member's bundle (`RunDirs::bundle`); MCP values are read when a session opens and never
-    /// appear here.
-    pub resources: Vec<crate::library::Resource>,
-    /// The digital employee it was made from (`configs` kind `employee`).
-    pub employee: String,
-    /// Whether the employee may propose digital employees, as it was when the run started: a chat
-    /// with such a member gets `propose_employees`.
-    pub propose_employees: bool,
 }
 
 /// A goal for a team (`POST /api/runs`). A field this build does not know is refused, so a
@@ -182,61 +136,6 @@ pub struct NewChat {
     #[serde(default)]
     pub controls: serde_json::Map<String, Value>,
 }
-
-/// The person's side of an open session: their commands, who holds it, and the messages that
-/// wait for the turn to end. Changing who holds it also tells the watchdog, so the two never
-/// disagree.
-pub(crate) struct Control {
-    pub(crate) rx: mpsc::UnboundedReceiver<Steer>,
-    /// The agent takes messages into a running turn (`_session/steering`).
-    pub(super) steering: bool,
-    pub(super) hold: Hold,
-    /// Janus cancelled the running turn itself, so the `cancelled` it ends with is expected.
-    /// Cleared when the turn returns.
-    pub(super) interrupted: bool,
-    pub(super) queued: Vec<Msg>,
-    /// The words that hand the session back to the agent, waiting for the slash commands queued
-    /// ahead of them to run first (`wait_for_person`): they go in with the messages after them.
-    pub(super) resume: Option<String>,
-    /// A new goal that stopped the running turn: the next prompt, on its own and before the
-    /// messages queued (a command joined to other words is not one).
-    pub(crate) goal: Option<Msg>,
-    pub(super) owner: Owner,
-}
-
-impl Control {
-    pub(super) fn new(rx: mpsc::UnboundedReceiver<Steer>, steering: bool, owner: Owner) -> Control {
-        Control { rx, steering, hold: Hold::Agent, interrupted: false, queued: vec![], resume: None, goal: None, owner }
-    }
-
-    /// Something waits for the turn to end: a queued message, or the words handing the session back.
-    pub(crate) fn has_queued(&self) -> bool {
-        !self.queued.is_empty() || self.resume.is_some()
-    }
-
-    pub(crate) fn held_by_person(&self) -> bool {
-        self.hold == Hold::Person
-    }
-
-    pub(crate) fn finishing(&self) -> bool {
-        self.hold == Hold::Finish
-    }
-
-    /// Hand the session to `hold`; the watchdog leaves a session the person holds alone.
-    pub(crate) fn set_hold<H: Holder + ?Sized>(&mut self, h: &H, hold: Hold) {
-        self.hold = hold;
-        h.hub().set_human(&self.owner.session, self.owner.attempt, hold == Hold::Person);
-    }
-
-    /// A finished turn of the main session's conversation: the next one starts with the agent in charge.
-    pub(crate) fn next_turn<H: Holder + ?Sized>(&mut self, h: &H) {
-        self.interrupted = false;
-        self.set_hold(h, Hold::Agent);
-    }
-}
-
-/// How long an agent's text may sit unshown after its last chunk.
-pub(super) const MESSAGE_QUIET: Duration = Duration::from_secs(1);
 
 pub(crate) fn release_prompt(lang: crate::base::lang::Lang) -> &'static str {
     lang.pick(
@@ -766,43 +665,6 @@ pub struct Run {
     pub(crate) lead_nudge: Notify,
     /// Any board-relevant event or subtask terminal change arrived (wakes `board_wait` immediately).
     pub(crate) board_wake: Notify,
-}
-
-/// What the watchdog knows about a running attempt: when its session last showed any sign of
-/// work, what phase/tool it is currently in, and recent tool calls for loop detection.
-#[derive(Default)]
-pub(crate) struct Watch {
-    pub(crate) attempt: i64,
-    pub(crate) started_ms: i64,
-    pub(crate) last_ms: i64,
-    /// This quiet spell was already reported; any sign of work starts a new one.
-    pub(super) idle_noticed: bool,
-    /// The person holds the session (takeover or interrupt), so its silence is theirs.
-    pub(crate) human: bool,
-    /// Questions, approvals and forms of this attempt waiting on a person (`Held` guards).
-    pub(crate) waits: u32,
-    /// Current phase and latest tool title, shown in `janus.wait` live pulse on timeout.
-    pub(crate) phase: MemberStatus,
-    pub(crate) last_tool: String,
-    /// Recent finished tool calls, for loop detection.
-    pub(super) calls: lifecycle::CallLoop,
-}
-
-/// While alive, the session waits on a person and the watchdog leaves it alone; dropping it
-/// starts the quiet clock again.
-pub(crate) struct Held<'a> {
-    pub(crate) watch: &'a StdMutex<HashMap<SessionKey, Watch>>,
-    pub(crate) session: SessionKey,
-    pub(crate) attempt: i64,
-}
-
-impl Drop for Held<'_> {
-    fn drop(&mut self) {
-        crate::agent::session::hub::with_watch(self.watch, &self.session, self.attempt, |w| {
-            w.waits = w.waits.saturating_sub(1);
-            w.last_ms = now_ms();
-        });
-    }
 }
 
 impl Run {

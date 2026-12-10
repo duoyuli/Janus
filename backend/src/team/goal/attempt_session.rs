@@ -3,9 +3,9 @@
 
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::client::Incoming;
-use crate::agent::run::orchestrator::session::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
+use crate::agent::session::open::*;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;

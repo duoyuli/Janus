@@ -49,7 +49,7 @@
 | `backend/src/agent/acp/seats.rs` 的 `tests` | Agent 进程的座位满时，空出的座位依次给用户、时间表、团队，不再等的跳过，交出的座位不重复计数 |
 | `backend/src/agent/run/model/run_ops.rs` 的 `tests` | 各状态下 Run 能做的操作和原因：排队的 Run 只能马上开始、取消或删除；不在运行的已结束目标按服务允许的方式继续；在运行的 Run 只在第一次交付前能停止、空闲时才能验收；在做的目标先停再删，对话在说话时也能删；回放的位置什么都不能做，并用客户端的语言写明原因 |
 | `backend/src/agent/run/orchestrator/lifecycle.rs` 的 `loop_tests`、`delete_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次；还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
-| `backend/src/agent/run/orchestrator/live.rs` 的 `tests` | 工具调用的实时预览保留最后几行，一帧要等到间隔才发出 |
+| `backend/src/agent/session/live.rs` 的 `tests` | 工具调用的实时预览保留最后几行，一帧要等到间隔才发出 |
 | `backend/src/team/loops/mod.rs`、`loops/words.rs` 的 `tests` | 值班自己约的醒来时刻只在时间表的下一次之前才算；醒来的提示用 Run 的语言；值班列表把需要用户处理的排在前面；时间表按表单的样子读出，值班写明自己的状态和下次醒来的时刻 |
 | `backend/src/team/memory/mod.rs`、`memory/consolidation.rs`、`memory/refs.rs` 的 `tests` | 团队记忆：查询按词和中文的相邻两字搜索，每种记忆类型有自己的颜色，像凭据的内容不存，和旧记忆相近的新记忆被指向旧的那条，Janus 在记忆旁写的说明；整理时告诉它上次整理以来的 Run，只给最新的几个；记忆依据工作目录里的文件，并能看出它们变了 |
 | `backend/src/steward/tests.rs` | [管家](../domains/20261202-steward.md)：设置先选模型、再同意读取，密钥不外露；同意之前什么都不读、不发；文件夹逐个文件收集并跟随变化，会话只留用户说的话，会话目录可以是别的配置，选的目录认得出是哪种 Agent 的会话，移除后它的条目一起删；消息唤醒 Agent，只带模型、历史和它自己的工具；跟进和每次改动都能撤回；文件夹的改动等批准、只做批准的，不出文件夹、不删除、不覆盖；简报每天到点写一次，按选的间隔归纳新内容；清空对话保留记下的、不再发历史；忘掉管家时删掉它存的一切；试连写明用时；没起名字时叫 Janus；Janus 自己的对话和任务从 Janus 的记录读；撤回同意后保存设置不会恢复它，之后的工具调用什么都不留；图片只随它自己的消息发出，清空对话前一直保留 |
@@ -58,7 +58,7 @@
 | `backend/src/steward/wechat/tests.rs`、`wechat/ilink.rs`、`wechat/receive.rs` 的 `tests` | 管家接微信：绑定先给二维码、再保存令牌并开始接收，手机要的数字随下一次轮询发出、错了重问，二维码最多续三次；只回答扫码的人，重新取到的消息只答一次并从游标继续，文件不读，来晚的回答留在 Mac 上，微信收不了的回答重试几次后写明；令牌失效后暂停一小时，再试一次后停止；断开、撤回同意或忘掉时停止并删除令牌；微信里说的话不能批准任何东西；陌生人的消息不唤醒管家；只连腾讯的 HTTPS（只对替身用明文 HTTP），失败信息不带令牌和地址；图片从 CDN 取来、解密后随消息显示；简报只在选了时、24 小时内发到微信，否则等用户下次说话时发最新的一份；长回答按行切成几段 |
 | `backend/tests/architecture.rs` | 能对着源码核对的约定，一条一个测试，列表见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules) |
 | `backend/src/team/goal/model/subtasks.rs` 的 `tests` | `owns` 的路径规则、可能同时执行的子任务不能负责同一批文件、验证者的规则、谁负责某个文件（上下游和已结束的子任务不算）、`amend` 对验证子任务被拒绝、子任务提示中的段落 |
-| `backend/src/team/goal/model/goal_settle.rs` 的 `tests` | 只有第一行以 `GOAL_DONE` 开头的回复算负责人确认目标完成，摘要去掉标记 |
+| `backend/src/agent/session/goal_settle.rs` 的 `tests` | 只有第一行以 `GOAL_DONE` 开头的回复算负责人确认目标完成，摘要去掉标记 |
 | `backend/src/agent/acp/updates.rs` 的 `tests` | 会话更新转成事件（计划和命令相同时不重复记录、思考累积、模式切换）、一轮的用量（缺的计数写 `null`，Claude Code 和 Codex 的 `_meta.quota.model_usage` 按 ACP 字段名记为 `models`）、工具调用的 diff、`@路径` 只引用团队内存在的文件 |
 | `backend/src/team/goal/model/traces.rs` 的 `tests` | 结果与痕迹对账（只改负责的文件、用命令改的、负责的文件没有改动、改了范围以外的文件、不是 Git 仓库、验证者改了文件、没有 `owns`）、完成后又被别人改过的文件、diff 的范围 |
 | `backend/src/team/goal/model/evidence.rs` 的 `tests` | 五种证据方法的读取与原样记录、没有方法的结果显示「未说明」且不算缺口、不合法的方法原样保留并让核对失败、缺 check / 缺证据 / 自认未达到仍被核对出来、推理判断和未核实只提醒 |

@@ -49,7 +49,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         // The stand-in runtimes are Python scripts: see `stand_in_runtimes`.
         node: "python3".into(),
         stall_after: STALL_AFTER,
-        goal_settle: crate::team::goal::model::goal_settle::SETTLE,
+        goal_settle: crate::agent::session::goal_settle::SETTLE,
         steer_timeout: STEER_TIMEOUT,
         // Tests retry at once; the one about the pause sets it.
         retry_after: Duration::ZERO,

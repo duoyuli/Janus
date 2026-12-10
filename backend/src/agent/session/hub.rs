@@ -3,10 +3,11 @@
 //! of its sessions. A goal run holds one for its lead and its collaborators; a Solo holds one for
 //! its one agent.
 
+use super::Member;
 use super::SessionKey;
+use super::watch::{Held, Watch, with_watch};
 use super::{HubState, Log};
 use crate::agent::acp::seats::Asker;
-use crate::agent::run::orchestrator::{Held, Member, Watch};
 use crate::base::lang::Lang;
 use crate::base::util::now_ms;
 use anyhow::{Context, Result};
@@ -102,16 +103,6 @@ impl<X> Hub<X> {
             w.last_ms = now_ms();
         });
     }
-}
-
-/// Change what the watchdog knows about attempt `n` of a session, if that attempt is open.
-pub(crate) fn with_watch<T>(
-    watch: &Mutex<HashMap<SessionKey, Watch>>,
-    session: &SessionKey,
-    n: i64,
-    f: impl FnOnce(&mut Watch) -> T,
-) -> Option<T> {
-    watch.lock().unwrap().get_mut(session).filter(|w| w.attempt == n).map(f)
 }
 
 /// Whether a driver subtask (the goal or the scheduler) is alive for a run, and a way to wait until

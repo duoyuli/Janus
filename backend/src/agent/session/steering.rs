@@ -1,8 +1,14 @@
 //! What the person does to a running turn: steering a message into it, interrupting it,
 //! taking the session over or handing it back, and switching its controls.
 
-use super::messages::Taken;
-use super::*;
+use crate::agent::acp::client::AcpConn;
+use crate::agent::session::events::*;
+use crate::agent::session::messages::Taken;
+use crate::agent::session::*;
+use crate::app::App;
+use crate::base::text::clip;
+use anyhow::Result;
+use serde_json::json;
 
 impl App {
     /// Put a message into the turn that is already running, through the agreed
@@ -32,7 +38,7 @@ impl App {
     /// not sent again; the person sees that it may not have gone in.
     fn steered_unsure<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, id: &str) {
         let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-        let mut e = super::messages::routed_event(ctx.member, subtask, n, id, Delivery::Steer);
+        let mut e = crate::agent::session::messages::routed_event(ctx.member, subtask, n, id, Delivery::Steer);
         e.text = format!("没等到 {} 确认插话", ctx.member);
         if let Some(d) = e.data.as_mut() {
             d["unconfirmed"] = json!(true);
@@ -142,7 +148,7 @@ impl App {
 
     /// Apply one session command while a turn is running.
     // @project-doc docs/interfaces/20261031-acp_integration.md#steering
-    pub(super) async fn steer_turn<H: Holder + ?Sized>(
+    pub(crate) async fn steer_turn<H: Holder + ?Sized>(
         &self,
         h: &H,
         conn: &AcpConn,
@@ -233,7 +239,7 @@ impl App {
     /// Switch one of the session's controls while it is open: an ACP session mode, or a config
     /// option (the model, the effort, a permission mode). The agent's answer is the new state.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_controls
-    pub(super) async fn apply_control<H: Holder + ?Sized>(
+    pub(crate) async fn apply_control<H: Holder + ?Sized>(
         &self,
         h: &H,
         conn: &AcpConn,

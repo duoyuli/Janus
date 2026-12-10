@@ -1,7 +1,22 @@
 //! Opening an ACP session for a member: MCP servers, the system prompt, and the controls the employee
 //! asks for.
 
-use super::*;
+use crate::agent::acp::client::{AcpConn, Incoming};
+use crate::agent::acp::seats::Asker;
+use crate::agent::agent_kind::AgentKind;
+use crate::agent::session::status::*;
+use crate::agent::session::*;
+use crate::app::App;
+use crate::base::util::now_ms;
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+
+/// Spawning the runtime and opening the session; separate from the turn clock so a hung start fails fast.
+pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// What a session opens with besides its working directory: the member's resources the way its
 /// agent takes them, Janus's own servers (the board), and the system layer. A reloaded session
@@ -15,7 +30,7 @@ pub(crate) struct Opening {
 }
 
 impl Opening {
-    pub(super) fn new_params(&self, cwd: &Path) -> Value {
+    pub(crate) fn new_params(&self, cwd: &Path) -> Value {
         json!({ "cwd": cwd, "mcpServers": self.mcp_servers, "_meta": self.meta })
     }
 
@@ -109,28 +124,6 @@ impl App {
         );
     }
 
-    /// A turn of a goal run's lead is watched for stalls until it ends (`lead_off_turn`). The
-    /// scheduler checks while it runs; between subtasks after a delivery nothing else would, so
-    /// the turn checks on its own then.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
-    pub(super) fn watch_lead_turn(&self, run: &Run) {
-        self.watch_session(run, &SessionKey::Lead, 0);
-        let (Some(app), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id)) else { return };
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_secs(2)).await;
-                if !run.hub.st.lock().unwrap().main.in_turn()
-                    || !run.hub.watch.lock().unwrap().contains_key(&SessionKey::Lead)
-                {
-                    return;
-                }
-                if !run.hub.driving.active() {
-                    app.watchdog(&run);
-                }
-            }
-        });
-    }
-
     /// Take back what `open_session` and `watch_session` set up, withdraw the decisions the
     /// session still waited on, and stop its agent. Entries a newer session of the same key put
     /// in place stay.
@@ -164,7 +157,7 @@ impl App {
 }
 
 /// Whether the agent declared image input (`promptCapabilities.image`) when it started.
-pub(super) fn takes_images(conn: &AcpConn) -> bool {
+pub(crate) fn takes_images(conn: &AcpConn) -> bool {
     conn.capabilities["promptCapabilities"]["image"] == true
 }
 
@@ -250,7 +243,7 @@ impl App {
 
 /// The control values a session of this member opens with: exactly what its employee chose. Read
 /// subtasks get no override; they run in a disposable snapshot whatever the mode.
-pub(super) fn session_values(m: &Member) -> Value {
+pub(crate) fn session_values(m: &Member) -> Value {
     match &m.session {
         Value::Object(o) => Value::Object(o.clone()),
         _ => json!({}),
@@ -342,12 +335,12 @@ pub(crate) async fn configure_session(conn: &AcpConn, session: &Value, m: &Membe
     Ok(applied)
 }
 
-pub(super) fn str_of_value<'a>(v: &'a Value, fallback: &'a str) -> &'a str {
+pub(crate) fn str_of_value<'a>(v: &'a Value, fallback: &'a str) -> &'a str {
     v.as_str().filter(|s| !s.is_empty()).unwrap_or(fallback)
 }
 
 /// "Agent · Plan 关闭": the permission controls a session actually runs with, by display name.
-pub(super) fn applied_label(opts: &Value, values: &Value) -> String {
+pub(crate) fn applied_label(opts: &Value, values: &Value) -> String {
     crate::employee::session_options::session_label(
         values,
         opts["controls"].as_array().map(Vec::as_slice).unwrap_or_default(),

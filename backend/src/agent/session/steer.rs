@@ -1,9 +1,12 @@
 //! What reaches an open session from outside: the person's and the lead's messages, and the
 //! commands that steer it.
 
+use super::Owner;
+use super::holder::Holder;
 use crate::base::wire::wire_enum;
 use serde::Serialize;
 use serde_json::Value;
+use tokio::sync::mpsc;
 
 /// What a person can do inside a running attempt's ACP session.
 pub enum Steer {
@@ -105,4 +108,56 @@ pub(crate) enum Parked {
     Full,
     /// More than `max_open_chats` chats were open and it was used longest ago.
     Chats,
+}
+
+/// The person's side of an open session: their commands, who holds it, and the messages that
+/// wait for the turn to end. Changing who holds it also tells the watchdog, so the two never
+/// disagree.
+pub(crate) struct Control {
+    pub(crate) rx: mpsc::UnboundedReceiver<Steer>,
+    /// The agent takes messages into a running turn (`_session/steering`).
+    pub(crate) steering: bool,
+    pub(crate) hold: Hold,
+    /// Janus cancelled the running turn itself, so the `cancelled` it ends with is expected.
+    /// Cleared when the turn returns.
+    pub(crate) interrupted: bool,
+    pub(crate) queued: Vec<Msg>,
+    /// The words that hand the session back to the agent, waiting for the slash commands queued
+    /// ahead of them to run first (`wait_for_person`): they go in with the messages after them.
+    pub(crate) resume: Option<String>,
+    /// A new goal that stopped the running turn: the next prompt, on its own and before the
+    /// messages queued (a command joined to other words is not one).
+    pub(crate) goal: Option<Msg>,
+    pub(crate) owner: Owner,
+}
+
+impl Control {
+    pub(crate) fn new(rx: mpsc::UnboundedReceiver<Steer>, steering: bool, owner: Owner) -> Control {
+        Control { rx, steering, hold: Hold::Agent, interrupted: false, queued: vec![], resume: None, goal: None, owner }
+    }
+
+    /// Something waits for the turn to end: a queued message, or the words handing the session back.
+    pub(crate) fn has_queued(&self) -> bool {
+        !self.queued.is_empty() || self.resume.is_some()
+    }
+
+    pub(crate) fn held_by_person(&self) -> bool {
+        self.hold == Hold::Person
+    }
+
+    pub(crate) fn finishing(&self) -> bool {
+        self.hold == Hold::Finish
+    }
+
+    /// Hand the session to `hold`; the watchdog leaves a session the person holds alone.
+    pub(crate) fn set_hold<H: Holder + ?Sized>(&mut self, h: &H, hold: Hold) {
+        self.hold = hold;
+        h.hub().set_human(&self.owner.session, self.owner.attempt, hold == Hold::Person);
+    }
+
+    /// A finished turn of the main session's conversation: the next one starts with the agent in charge.
+    pub(crate) fn next_turn<H: Holder + ?Sized>(&mut self, h: &H) {
+        self.interrupted = false;
+        self.set_hold(h, Hold::Agent);
+    }
 }

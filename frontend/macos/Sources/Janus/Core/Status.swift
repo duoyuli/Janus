@@ -69,7 +69,7 @@ enum MemberStatus: String, CaseIterable {
 }
 
 /// How a sent message went into a session (`message.routed` / `user.message`, `data.delivery`;
-/// `backend/src/agent/run/orchestrator/messages.rs`, `Delivery`), and `pending` before the server said.
+/// `backend/src/agent/session/events.rs`, `Delivery`), and `pending` before the server said.
 enum MessageDelivery: String, CaseIterable {
     case pending, steer, queued, interrupt, prompt, next
 

@@ -1,8 +1,15 @@
 //! Requests an agent sends the client mid-turn (a permission request, an elicitation): put in
 //! front of the person and answered in the request's own terms.
 
-use super::*;
-use crate::agent::run::view::PermissionKind;
+use crate::agent::acp::client::AcpConn;
+use crate::agent::session::events::*;
+use crate::agent::session::turn::*;
+use crate::agent::session::*;
+use crate::app::App;
+use crate::base::text::clip;
+use crate::base::util::now_ms;
+use anyhow::Result;
+use serde_json::{Value, json};
 
 impl App {
     /// Put an agent's request in front of the person and answer it in the request's own terms:
@@ -12,7 +19,7 @@ impl App {
     /// ask lands here. While waiting, the session stays responsive: an interrupt or finish
     /// withdraws the request, an abort ends the attempt, and messages queue for the end of the turn.
     // @project-doc docs/interfaces/20261031-acp_integration.md#user_request_replies
-    pub(super) async fn user_request<H: Holder + ?Sized>(
+    pub(crate) async fn user_request<H: Holder + ?Sized>(
         &self,
         h: &H,
         conn: &AcpConn,
@@ -122,7 +129,7 @@ impl App {
     }
 
     /// Drop a pending decision nobody can act on any more, and tell the app to remove its card.
-    pub(super) fn withdraw<H: Holder + ?Sized>(&self, h: &H, key: &str, subtask: &str, n: i64, text: &str) {
+    pub(crate) fn withdraw<H: Holder + ?Sized>(&self, h: &H, key: &str, subtask: &str, n: i64, text: &str) {
         h.hub().st.lock().unwrap().pending.remove(key);
         let mut e = ev(EventKind::DecisionWithdrawn, "janus", text).data(json!({ "key": key }));
         if !subtask.is_empty() {
@@ -133,14 +140,14 @@ impl App {
 }
 
 /// A request the agent sent the client mid-turn: a permission request or an elicitation.
-pub(super) struct AgentRequest<'a> {
-    pub(super) method: &'a str,
-    pub(super) params: &'a Value,
+pub(crate) struct AgentRequest<'a> {
+    pub(crate) method: &'a str,
+    pub(crate) params: &'a Value,
 }
 
 /// The reply to an agent request Janus cannot put in front of anyone: a session that is closing,
 /// or an agent check.
-pub(super) fn is_user_request(method: &str) -> bool {
+pub(crate) fn is_user_request(method: &str) -> bool {
     matches!(method, "session/request_permission" | "elicitation/create")
 }
 
@@ -148,5 +155,26 @@ pub fn cancelled_reply(method: &str) -> Value {
     match method {
         "elicitation/create" => json!({ "action": "cancel" }),
         _ => json!({ "outcome": { "outcome": "cancelled" } }),
+    }
+}
+
+crate::base::wire::wire_enum! {
+    /// What an approval option does, as ACP names it (`PermissionOptionKind`).
+    pub enum PermissionKind {
+        AllowOnce = "allow_once",
+        AllowAlways = "allow_always",
+        RejectOnce = "reject_once",
+        RejectAlways = "reject_always",
+    }
+}
+
+impl PermissionKind {
+    /// The kind of an option as the agent sent it; none for one ACP does not name.
+    pub fn of(option: &Value) -> Option<PermissionKind> {
+        option["kind"].as_str().and_then(PermissionKind::parse)
+    }
+
+    pub fn allows(self) -> bool {
+        matches!(self, PermissionKind::AllowOnce | PermissionKind::AllowAlways)
     }
 }

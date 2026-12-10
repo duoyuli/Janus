@@ -18,7 +18,7 @@
 
 use crate::agent::acp::client::{AcpConn, Incoming};
 use crate::agent::acp::seats::Asker;
-use crate::agent::agent_kind::{AgentKind, InstructionChannel};
+use crate::agent::agent_kind::InstructionChannel;
 use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
 use crate::agent::run::model::status::{AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus, SubtaskStatus};
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, PromptChannel, ReopenReason};
@@ -39,44 +39,38 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc, oneshot};
 
 pub(crate) mod actions;
-pub(crate) mod agent_requests;
 pub(crate) mod board;
-mod calls;
 pub(crate) mod changes;
 pub(crate) mod conversation;
 mod edits;
 #[cfg(test)]
 mod flow_tests;
 mod lifecycle;
-pub(crate) mod live;
 pub(crate) mod mcp_server;
 pub(crate) mod merge;
-mod records;
 pub(crate) mod recovery;
 pub(crate) mod registry;
+mod retract;
 pub(crate) mod run_state;
 use crate::chat::ChatTool;
 use crate::library::artifacts::tool::ArtifactTool;
 use crate::team::loops::LoopTool;
 use crate::team::memory::{MemoryAccess, MemoryTool};
 use merge::DeliveryMerge;
-pub(crate) mod messages;
 pub(crate) mod parking;
 pub(crate) mod prompts;
-pub(crate) mod session;
-mod steer;
 #[cfg(test)]
 mod tests;
-pub(crate) mod turn;
 mod views;
 
+use crate::agent::session::requests::*;
 use crate::team::goal::board_entries::*;
 use crate::team::goal::board_tools::*;
 use crate::team::goal::lead::*;
@@ -85,7 +79,6 @@ pub(crate) use crate::team::goal::report::delivery_text;
 use crate::team::goal::report::*;
 pub use crate::team::loops::WakeReason;
 pub use actions::{ActionReply, ActionRequest, Refused, RunAction, SessionTarget};
-use agent_requests::*;
 #[cfg(test)]
 use board::{Tools, Toolset};
 #[cfg(test)]
@@ -93,22 +86,18 @@ use changes::*;
 use mcp_server::*;
 use prompts::*;
 
-pub use agent_requests::cancelled_reply;
+use crate::agent::session::open::*;
+pub use crate::agent::session::requests::cancelled_reply;
+use crate::agent::session::turn::*;
 pub use run_state::*;
-use session::*;
-use turn::*;
 
 pub(crate) use crate::agent::session::{
-    Ask, Awaited, Decision, Ev, Hold, Holder, Hub, HubState, Note, OpenSession, Own, Owner, Parked, Pending, ev,
+    Ask, Awaited, Control, Ctx, Decision, Ev, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own,
+    Owner, Parked, Pending, PromptSession, STARTUP_TIMEOUT, ev, status_ev,
 };
-pub use crate::agent::session::{Cancelled, ControlVia, InputAction, Msg, Sender, SessionControl, SessionKey, Steer};
-
-/// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
-/// number); the event's text is the log's, each reader words the note in their own language.
-pub(crate) fn status_ev(member: &str, status: MemberStatus, note: StatusNote, seats: u64) -> Ev {
-    ev(EventKind::MemberStatus, member, note.text(crate::base::lang::Lang::Zh, seats))
-        .data(json!({ "status": status, "note": note }))
-}
+pub use crate::agent::session::{
+    Cancelled, ControlVia, InputAction, Msg, STEER_TIMEOUT, Sender, SessionControl, SessionKey, Steer,
+};
 
 /// A run failing for `reason` with `error`: the reason is kept apart, so each reader words it in
 /// their own language (`RunFailure::text`); the event's text is the log's.
@@ -124,34 +113,6 @@ impl Ev {
         self.attempt = ctx.attempt.filter(|n| *n > 0);
         self
     }
-}
-
-pub(crate) struct Ctx<'a> {
-    pub(crate) member: &'a str,
-    pub(crate) subtask: Option<&'a str>,
-    pub(crate) attempt: Option<i64>,
-    /// The lead's goal session: a prompt that returns while the agent's goal is still active
-    /// does not end the turn; the session is followed until the goal settles.
-    pub(crate) goal: bool,
-}
-
-impl Ctx<'_> {
-    /// The session this context speaks in: its subtask's, or the lead's.
-    pub(crate) fn session(&self) -> SessionKey {
-        self.subtask.map_or(SessionKey::Lead, SessionKey::subtask)
-    }
-
-    /// Who the session's pending decisions belong to.
-    pub(crate) fn owner(&self) -> Owner {
-        Owner { session: self.session(), attempt: self.attempt.unwrap_or(0) }
-    }
-}
-
-/// The open ACP session a prompt turn runs in: its connection, its incoming messages and its id.
-pub(crate) struct PromptSession<'a> {
-    pub(crate) conn: &'a Arc<AcpConn>,
-    pub(crate) rx: &'a mut mpsc::UnboundedReceiver<Incoming>,
-    pub(crate) sid: &'a str,
 }
 
 /// A file an attempt produced, saved under the run's outputs (`save_output`).
@@ -332,7 +293,7 @@ impl App {
 
     /// Withdraw every decision `owner` was waiting on: its session ended, so nobody can act on
     /// them any more, and the app removes their cards.
-    fn withdraw_owned<H: Holder + ?Sized>(&self, h: &H, owner: &Owner, text: &str) {
+    pub(crate) fn withdraw_owned<H: Holder + ?Sized>(&self, h: &H, owner: &Owner, text: &str) {
         // The lead's questions to the person are not about its session (`Pending::outlives_session`).
         let keys: Vec<String> = {
             let mut st = h.hub().st.lock().unwrap();
