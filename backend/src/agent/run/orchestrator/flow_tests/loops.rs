@@ -111,6 +111,10 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(!err, "{text}");
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
     let key = asked.data.unwrap()["key"].as_str().unwrap().to_string();
+    // The team's page lists it under 待处理 as the Loop's row.
+    let inbox = h.app.inbox(crate::base::lang::Lang::Zh, now_ms()).unwrap();
+    let row = inbox.by_team.values().flatten().find(|w| w.run == run).expect("the Loop's row on its team's page");
+    assert_eq!(row.r#loop.as_deref(), Some(id.as_str()));
     let live = h.app.solo(&run).unwrap();
     h.app.solo_action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
     wait_until(&h.app, &run, "the answer wakes it", |e| count(e, "loop.slept") == 2).await;

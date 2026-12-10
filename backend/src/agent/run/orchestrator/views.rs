@@ -453,7 +453,7 @@ impl App {
                     .find(|r| r.id == e.run)
                     .and_then(|r| team_of(r, teams))
                     .map(|team| (team, None, e.run_title.clone())),
-                RecordKind::Solo(SoloKind::Loop) => loops.iter().find(|l| l["run"] == e.run.as_str()).map(|l| {
+                RecordKind::Solo(SoloKind::Loop) => loops.iter().find(|l| l["solo"] == e.run.as_str()).map(|l| {
                     let text = |k: &str| crate::agent::run::view::text(&l[k]);
                     (text("team"), Some(text("id")), text("title"))
                 }),
