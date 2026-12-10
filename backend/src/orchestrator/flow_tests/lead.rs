@@ -209,7 +209,7 @@ async fn goal_mode_orchestrates_through_the_board() {
     assert!(!has(&evs, "run.delivered"), "not before the lead is done");
 
     // The lead finishes; the run is delivered with its summary.
-    std::fs::write(h.dir.join("fake/lead-go"), "目标已完成：笔记写好了").unwrap();
+    release(&h, "lead-go", "目标已完成：笔记写好了");
     wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     let delivered = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
@@ -238,7 +238,7 @@ async fn questions_left_by_the_lead_go_to_the_person() {
     wait_until(&h.app, &run, "question", |e| has(e, "question.asked")).await;
     assert!(!has(&events(&h.app, &run), "question.escalated"), "the lead answers while it is there");
 
-    std::fs::write(h.dir.join("fake/lead-go"), "目标已完成").unwrap();
+    release(&h, "lead-go", "目标已完成");
     wait_until(&h.app, &run, "escalation", |e| has(e, "question.escalated")).await;
     let evs = events(&h.app, &run);
     assert!(!has(&evs, "run.delivered"), "the run waits for the answer");
@@ -357,7 +357,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     wait_until(&app2, &run, "T2", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     let (board, _) = tool(&app2, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[完成] T2"), "only what is new: {board}");
-    std::fs::write(h.dir.join("fake/lead-go"), "两步都完成了").unwrap();
+    release(&h, "lead-go", "两步都完成了");
     wait_delivered(&app2, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -408,7 +408,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     // An app update waits for it: its lead is at work.
     assert_eq!(app2.at_work(), vec![run.clone()]);
 
-    std::fs::write(h.dir.join("fake/lead-go"), "两步都完成了").unwrap();
+    release(&h, "lead-go", "两步都完成了");
     wait_delivered(&app2, &run).await;
     // Delivered, its lead waiting for the person: nothing an update would cut off.
     for _ in 0..50 {
@@ -617,7 +617,7 @@ async fn a_bare_confirmation_keeps_the_report_before_it() {
     });
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
     std::fs::write(h.dir.join("fake/goal-check-bare"), "").unwrap();
-    std::fs::write(h.dir.join("fake/lead-go"), "## 结论\n目标已完成，报告在这里").unwrap();
+    release(&h, "lead-go", "## 结论\n目标已完成，报告在这里");
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);

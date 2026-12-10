@@ -378,8 +378,11 @@ class Fake:
             json.dump(steps, f, ensure_ascii=False)
 
     def touch(self, name, text=""):
-        with open(os.path.join(self.dir, name), "w") as f:
+        """Put file `name` in place whole: the stand-in agent reads it as soon as it is there."""
+        part = os.path.join(self.dir, name + ".part")
+        with open(part, "w") as f:
             f.write(text)
+        os.replace(part, os.path.join(self.dir, name))
 
     def remove(self, name):
         p = os.path.join(self.dir, name)

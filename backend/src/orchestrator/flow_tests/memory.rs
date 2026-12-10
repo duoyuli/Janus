@@ -355,7 +355,7 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     );
 
     // One turn: on record with what changed, delivered, its session closed.
-    std::fs::write(h.dir.join("fake/consolidation-go"), "合并了 1 条，改正了 1 条\n- m-b 并入 m-a").unwrap();
+    release(&h, "consolidation-go", "合并了 1 条，改正了 1 条\n- m-b 并入 m-a");
     wait_until(&h.app, &consolidation, "the consolidation ends", |e| has(e, "memory.consolidated")).await;
     let done = events(&h.app, &consolidation)
         .into_iter()
@@ -394,7 +394,9 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     );
     assert!(out[0]["keptUntil"].as_str().unwrap().ends_with("前可以恢复"));
     assert_eq!(h.app.memories("ws", Lang::En).unwrap()["status"], "3 notes");
-    // It is one turn: it does not go on as a conversation.
+    // It is one turn: once its session has closed and it has left memory, it does not go on as
+    // a conversation.
+    assert!(settle(&h.app, Duration::from_secs(60), || h.app.run(&consolidation).is_none()).await, "it leaves memory");
     assert!(h.app.resume_run(&consolidation).await.is_err());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -452,7 +454,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
         ) && !prompt.contains("Janus 的提醒"),
         "{prompt}"
     );
-    std::fs::write(h.dir.join("fake/consolidation-go"), "没有要改的").unwrap();
+    release(&h, "consolidation-go", "没有要改的");
     wait_until(&h.app, &consolidation, "it ends", |_| status(&h.app, &consolidation) == "delivered").await;
     // Another delivered run soon after does not start another: the last one is less than a day old.
     let sixth = delivered(5);
@@ -515,7 +517,7 @@ async fn a_run_in_english_hears_about_its_notes_in_english() {
     assert!(brief.contains("You are consolidating") && brief.contains("Note index (1):"), "{brief}");
     let sent = events(&h.app, &consolidation).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     assert!(sent.data.unwrap()["text"].as_str().unwrap().starts_with("Consolidate the team memory now."));
-    std::fs::write(h.dir.join("fake/consolidation-go"), "Nothing to change").unwrap();
+    release(&h, "consolidation-go", "Nothing to change");
     wait_until(&h.app, &consolidation, "the consolidation ends", |e| has(e, "memory.consolidated")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

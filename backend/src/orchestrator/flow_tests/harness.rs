@@ -226,7 +226,15 @@ pub(super) async fn start(h: &Harness, subtasks: Value) -> String {
 }
 
 pub(super) fn finish_lead(h: &Harness) {
-    std::fs::write(h.dir.join("fake/lead-go"), "目标已完成").unwrap();
+    release(h, "lead-go", "目标已完成");
+}
+
+/// Let the scripted agent go on past file `name` it waits for in its folder, with `text`, what it
+/// says next. Put in place whole: it reads the file as soon as it is there.
+pub(super) fn release(h: &Harness, name: &str, text: &str) {
+    let (fake, part) = (h.dir.join("fake"), h.dir.join(format!("fake/{name}.part")));
+    std::fs::write(&part, text).unwrap();
+    std::fs::rename(&part, fake.join(name)).unwrap();
 }
 
 pub(super) fn act(h: &Harness, run: &str, a: Value) {

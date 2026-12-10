@@ -404,7 +404,7 @@ async fn pasted_images_reach_the_agent() {
     assert!(d["text"].as_str().unwrap().contains(&format!("[Image 1] {path}")), "{d}");
     assert_eq!(d["images"][0]["name"], "报错.png");
     assert!(!serde_json::to_string(&evs).unwrap().contains(&shot), "events hold paths, not bytes");
-    std::fs::write(h.dir.join("fake/lead-go"), "看过了").unwrap();
+    release(&h, "lead-go", "看过了");
     logged("images image/png", 1).await;
     assert!(h.calls().contains(&format!("images image/png:{}", shot.len())));
 

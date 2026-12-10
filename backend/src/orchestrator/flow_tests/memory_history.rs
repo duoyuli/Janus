@@ -39,7 +39,7 @@ async fn a_consolidation_is_listed_note_by_note_and_undone_whole() {
     assert!(err, "{said}");
     assert!(matches!(h.app.undo_consolidation(&consolidation), Err(Refused::Conflict(_))), "not while it works");
 
-    std::fs::write(h.dir.join("fake/consolidation-go"), "合并 1 条，改正 1 条，新写 1 条").unwrap();
+    release(&h, "consolidation-go", "合并 1 条，改正 1 条，新写 1 条");
     wait_until(&h.app, &consolidation, "it is delivered", |_| status(&h.app, &consolidation) == "delivered").await;
 
     // Its page lists each note it changed, before and after.
