@@ -122,7 +122,7 @@ impl App {
         opening: &Opening,
         resume: Option<SessionResume>,
     ) -> Result<Opened> {
-        let workspace = run.cwd.as_path();
+        let workdir = run.cwd.as_path();
         let mut resumed: Option<BrokeOff> = None;
         let mut followup_from: Option<String> = None;
         let mut continuation: Option<Continuation> = None;
@@ -133,18 +133,18 @@ impl App {
                 if matches!(broke, BrokeOff::Failure(_)) && self.session_too_full(run, &old).is_some() =>
             {
                 continuation = Some(Continuation::new_session(id, Some(&old), Fallback::ContextOverLimit));
-                new_session(conn, rx, workspace, opening).await?
+                new_session(conn, rx, workdir, opening).await?
             }
             Some(SessionResume::BrokeOff(Reload { session: old, broke, .. }))
                 if conn.capabilities["loadSession"] == true =>
             {
                 // The reload replays history as updates; it is already in the event log.
-                match load_session(conn, rx, opening.load_params(&old, workspace), &old).await {
+                match load_session(conn, rx, opening.load_params(&old, workdir), &old).await {
                     Ok(r) => {
                         resumed = Some(broke);
                         r
                     }
-                    Err(_) => new_session(conn, rx, workspace, opening).await?,
+                    Err(_) => new_session(conn, rx, workdir, opening).await?,
                 }
             }
             Some(SessionResume::Followup { from, session: old }) => {
@@ -158,9 +158,9 @@ impl App {
                 match unloaded {
                     Some(why) => {
                         continuation = Some(Continuation::new_session(&from, Some(&old), why));
-                        new_session(conn, rx, workspace, opening).await?
+                        new_session(conn, rx, workdir, opening).await?
                     }
-                    None => match load_session(conn, rx, opening.load_params(&old, workspace), &old).await {
+                    None => match load_session(conn, rx, opening.load_params(&old, workdir), &old).await {
                         Ok(r) => {
                             followup_from = Some(from.clone());
                             continuation = Some(Continuation::loaded(&from, &old));
@@ -168,16 +168,16 @@ impl App {
                         }
                         Err(_) => {
                             continuation = Some(Continuation::new_session(&from, Some(&old), Fallback::LoadFailed));
-                            new_session(conn, rx, workspace, opening).await?
+                            new_session(conn, rx, workdir, opening).await?
                         }
                     },
                 }
             }
             Some(SessionResume::Missing { from }) => {
                 continuation = Some(Continuation::new_session(&from, None, Fallback::NoSession));
-                new_session(conn, rx, workspace, opening).await?
+                new_session(conn, rx, workdir, opening).await?
             }
-            _ => new_session(conn, rx, workspace, opening).await?,
+            _ => new_session(conn, rx, workdir, opening).await?,
         };
         Ok(Opened { session, resumed, followup_from, continuation })
     }

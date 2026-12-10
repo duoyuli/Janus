@@ -1,7 +1,7 @@
 # ADR：Codex 和 Claude Code 默认不受限运行
 
 - 状态：已采纳（accepted），记录于 2026-11-18。
-- 相关文档：[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)、[会话设置](../interfaces/20261031-acp_integration.md#session_setup)、[工作目录访问](../operations/20261031-security.md#workspace_access)、[ADR：权限交给 Agent 原生模式](20261031-agent_native_permissions.md)。
+- 相关文档：[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)、[会话设置](../interfaces/20261031-acp_integration.md#session_setup)、[工作目录访问](../operations/20261031-security.md#workdir_access)、[ADR：权限交给 Agent 原生模式](20261031-agent_native_permissions.md)。
 
 ## 背景
 

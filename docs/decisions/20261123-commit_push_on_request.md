@@ -3,7 +3,7 @@
 - 状态：已采纳（accepted），记录于 2026-11-23。
 - 修订：[ADR：验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md) 的第 2 条「每次验收在源分支上是一个提交」：Run 自己的提交也一起带回。
 - 修订：第 4 条「从 worktree 推送」被 [ADR：交付时把结果合并回分支](20261123-merge_back_on_delivery.md) 修订：推送前先在 worktree 里变基到最新的分支，交付时用户的分支快进到同一个提交；Agent 的提交随交付带回。
-- 相关文档：[谁来做决定](../domains/20261031-goal_mode.md#decision_ownership)、[协作者的约定](../domains/20261031-goal_mode.md#collaborator_rules)、[Run 生命周期](../domains/20261206-run_workspace.md#workspace_model)、[安全边界](../operations/20261031-security.md#workspace_access)。
+- 相关文档：[谁来做决定](../domains/20261031-goal_mode.md#decision_ownership)、[协作者的约定](../domains/20261031-goal_mode.md#collaborator_rules)、[Run 生命周期](../domains/20261206-run_workdir.md#workdir_model)、[安全边界](../operations/20261031-security.md#workdir_access)。
 
 ## 背景
 
@@ -17,7 +17,7 @@
 2. **协作者听子任务说明**：协作者的约定改为「只在子任务说明要求时提交、推送或部署，并且只做到说明要求的程度」。协作者看不到用户的目标，授权经负责人的说明传下去。「不改工作目录之外的文件」不变。
 3. **worktree 里的提交随验收带回**：没有要求提交时，改动保持未提交，验收时由 Janus 提交。Run 自己的提交在验收时连同 Janus 为剩下的改动做的那一个提交一起带回源分支；源分支在这期间有了新提交时，它们会被变基重放，提交号随之改变（`worktrees::accept` 本来就重放任务开始或上次验收之后的全部提交，代码不用改）。
 4. **从 worktree 推送**：worktree 处于 detached HEAD，不在任何分支上。负责人说明写明推送的方法（`git push origin HEAD:<分支>`，源分支已知时写出分支名），任务提示告诉协作者把 HEAD 推到说明指定的分支。
-5. **Janus 自己仍不推送、不部署**：Janus 的 Git 写操作范围不变，见[安全边界](../operations/20261031-security.md#workspace_access)。
+5. **Janus 自己仍不推送、不部署**：Janus 的 Git 写操作范围不变，见[安全边界](../operations/20261031-security.md#workdir_access)。
 
 ## 取舍
 

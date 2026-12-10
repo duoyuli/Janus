@@ -126,7 +126,7 @@ impl App {
     }
 
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
-        let workspace_note = match &run.worktree {
+        let workdir_note = match &run.worktree {
             Some(w) => format!(
                 "Git 仓库 {} 的独立副本，从{} {} 开始{}",
                 w.repo.display(),
@@ -137,7 +137,7 @@ impl App {
             None => "非 Git 目录：子任务直接在这个目录中执行，没有 diff".to_string(),
         };
         let mut data = json!({
-            "goal": run.goal, "cwd": run.cwd, "git": run.git, "baseRef": run.base_ref, "workspace": workspace_note,
+            "goal": run.goal, "cwd": run.cwd, "git": run.git, "baseRef": run.base_ref, "workdir": workdir_note,
             "images": run.goal_images
         });
         if let Some(w) = &run.worktree {
@@ -409,7 +409,7 @@ impl App {
     /// tasks (their evidence, acceptance record, independent verification, trace gaps and risks),
     /// the files the round changed and the lead's own edits, and unfinished tasks listed as risks.
     /// A round is what happened since the last delivery: the person reviews only that.
-    // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     pub(super) fn deliver(&self, run: &Run) {
         let since = self.last_delivery_seq(&run.id);
@@ -435,7 +435,7 @@ impl App {
             (json!({ "state": state, "note": note }), hand_back)
         });
         let result = {
-            // Where a finished task's result disagreed with the workspace, from its own event.
+            // Where a finished task's result disagreed with the working directory, from its own event.
             // Delivered whatever: without its events the note leaves out the round's tasks.
             let events =
                 crate::config::logged(self.db.events(&run.id, 0), "reading the round to deliver").unwrap_or_default();

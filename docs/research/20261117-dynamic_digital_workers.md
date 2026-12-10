@@ -343,7 +343,7 @@ ADR 的决策是：Janus 读取 Agent 在 ACP 会话中声明的控制项，角�
 资源绑定授权决定的是**哪些第三方 Skill / MCP 定义可以进入员工会话**。两者是不同层次：
 
 - 不能用原生权限 ADR 替代资源绑定授权；权限模式再严格，也不回答「这个来自未审查 Git 来源的 MCP 是否允许被负责人自动装进会话」。
-- 不能把资源绑定授权做成 Janus 的文件读写开关。Janus 不做文件读写校验，也不提供操作系统级沙箱（`docs/operations/20261031-security.md#workspace_access`、`#scope_limits`）。
+- 不能把资源绑定授权做成 Janus 的文件读写开关。Janus 不做文件读写校验，也不提供操作系统级沙箱（`docs/operations/20261031-security.md#workdir_access`、`#scope_limits`）。
 - 资源绑定授权是「装配来源与委托范围」的授权，不是「Agent 能不能写文件」的授权。
 
 ### 7.5 反例与处置
@@ -500,7 +500,7 @@ ADR 的决策是：Janus 读取 Agent 在 ACP 会话中声明的控制项，角�
 
 现有约束还包括：资源只在会话启动时注入，不写 Agent 的配置文件（[ADR：资源库统一管理 Skill 和 MCP，在会话启动时注入](../decisions/20261116-launch_time_resources.md) 决策 5）；凭据不进入 SQLite、Run 快照和事件，值只在打开会话时读取（`docs/operations/20261031-security.md#secrets`）；信任边界变更要先写 ADR、更新安全文档，不能混在功能提交里。
 
-**无法完全缓解的判断**：第三方 Skill / MCP 内容 + Agent 原生权限这一组风险无法被 Janus 完全消除。Janus 不做文件、网络或终端限制，权限模式不是 Janus 的强制安全策略（`security.md#workspace_access`、`#scope_limits`）；一旦用户允许某个资源进入会话，资源内容就可能在 Agent 的权限范围内执行。能做的只是来源可见、默认最小授权、用户确认、审计和撤销。
+**无法完全缓解的判断**：第三方 Skill / MCP 内容 + Agent 原生权限这一组风险无法被 Janus 完全消除。Janus 不做文件、网络或终端限制，权限模式不是 Janus 的强制安全策略（`security.md#workdir_access`、`#scope_limits`）；一旦用户允许某个资源进入会话，资源内容就可能在 Agent 的权限范围内执行。能做的只是来源可见、默认最小授权、用户确认、审计和撤销。
 
 **用户必须接受的风险**：
 

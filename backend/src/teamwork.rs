@@ -51,9 +51,9 @@ fn default_max_attempts() -> i64 {
     MAX_ATTEMPTS
 }
 
-/// The `owns` of one submitted task: paths relative to the workspace, a directory covering
+/// The `owns` of one submitted task: paths relative to the working directory, a directory covering
 /// everything under it. Leading `./` and trailing `/` are dropped; `..` and absolute paths are
-/// reported, since a task may only change files inside the workspace.
+/// reported, since a task may only change files inside the working directory.
 pub fn read_owns(v: &Value, label: &str, errors: &mut Vec<String>, lang: Lang) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for raw in v.as_array().into_iter().flatten().filter_map(|x| x.as_str()) {
@@ -249,7 +249,7 @@ pub fn owner_of<'a>(path: &str, me: &str, board: &[(&'a TaskDef, TaskStatus)]) -
         .map(|(d, _)| d.id.as_str())
 }
 
-/// Targeted workspace facts handed to an independent verifier about the task it checks: its scoped
+/// Targeted working-directory facts handed to an independent verifier about the task it checks: its scoped
 /// diff output, the files it actually edited, any trace discrepancies, weak-evidence reminders
 /// (`reasoning` / `unverified` / unspecified), and risks the executor reported.
 pub struct VerifiedContext<'a> {
@@ -442,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn owns_are_workspace_paths() {
+    fn owns_are_workdir_paths() {
         let mut e = vec![];
         let owns = read_owns(
             &json!(["./src/", "src", "README.md", "/etc/passwd", "../x", "a/../../b", ""]),

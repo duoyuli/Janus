@@ -233,7 +233,7 @@
 | Remote Control 式的远程访问 | **F**：厂商云中转、TLS、短期且按用途分开的凭据、Trusted Devices 步进、吊销 | 局域网 + tailnet + 扫码配对（[ADR](../decisions/20261126-lan_access_pairing.md)）、设备令牌 | 默认关闭、明文、400 天、配对设备可读凭据 | **观察**（P2-11）：不新增机制；只在「要出内网」或设备丢失时重谈 TLS / 步进 / 有效期 |
 | Octri 的工具搜索 | **F** 自报：403k → 1.5k token；529 个匹配、正确工具排第 4 | `janus-tools` 三工具、`find_tools` 的 `score`（`find.rs:148`） | 路由方向一致；排序质量未在大库上验证 | **已有方向 + 观察**（P2-9）：不做检索/排序的重写，先等真实大库的证据 |
 | Codex 的 hosted subagent hook | **F**：按继承的会话 id 识别 worker，派发 `SubagentStart` / `SubagentStop` | Janus 的协作者是独立 Run 内成员，不是宿主子 Agent | 没有对应层 | **不引入** |
-| Codex Command Center 的 worktree 后台分组 | **F**：最多四个 worker，避免慢挂载卡住界面 | 任务开始时就建好 worktree（[工作目录](../domains/20261206-run_workspace.md#workspace_model)） | 不在界面里做 git 查询 | **不引入** |
+| Codex Command Center 的 worktree 后台分组 | **F**：最多四个 worker，避免慢挂载卡住界面 | 任务开始时就建好 worktree（[工作目录](../domains/20261206-run_workdir.md#workdir_model)） | 不在界面里做 git 查询 | **不引入** |
 | 「Claude 破坏 ML 研究」 | **U**：只有一条 X 帖 | —— | —— | **不引入**：没有可核证据 |
 
 <a id="worth_doing"></a>
@@ -441,9 +441,9 @@
 **文档**
 
 - [Web 客户端](../architecture/20261126-web.md)、[一个页面一条流](../architecture/20261126-web.md)、[明文 HTTP 下可用的浏览器接口](../architecture/20261126-web.md#plain_http)、[配对](../architecture/20261126-web.md#pairing)。
-- [安全边界：网络暴露](../operations/20261206-security_network.md#network_exposure)、[配对的设备](../operations/20261206-security_network.md#paired_devices)、[资源库](../operations/20261031-security.md#library)、[凭据保存](../operations/20261031-security.md#secrets)、[工作目录访问](../operations/20261031-security.md#workspace_access)。
+- [安全边界：网络暴露](../operations/20261206-security_network.md#network_exposure)、[配对的设备](../operations/20261206-security_network.md#paired_devices)、[资源库](../operations/20261031-security.md#library)、[凭据保存](../operations/20261031-security.md#secrets)、[工作目录访问](../operations/20261031-security.md#workdir_access)。
 - [目标模式：团队结构](../domains/20261031-goal_mode.md#team_structure)、[审批和表单](../domains/20261031-goal_mode.md#user_requests_in_goal_mode)、[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)。
-- [Run 生命周期：中断与恢复](../domains/20261031-run_lifecycle.md#recovery)、[工作目录](../domains/20261206-run_workspace.md#workspace_model)、[重试](../domains/20261031-run_lifecycle.md#retry)。
+- [Run 生命周期：中断与恢复](../domains/20261031-run_lifecycle.md#recovery)、[工作目录](../domains/20261206-run_workdir.md#workdir_model)、[重试](../domains/20261031-run_lifecycle.md#retry)。
 - [资源库：MCP 路由](../domains/20261116-resource_library.md#mcp_router)、[Skill 路由](../domains/20261116-resource_library.md#skill_router)；[看板 MCP：编排校验](../interfaces/20261031-board_mcp.md#orchestration_validation)；[证据方法](../interfaces/20261031-events.md#evidence_methods)、[用量口径](../interfaces/20261031-events.md#usage_accounting)。
 - [ADR：手机在局域网里扫码配对后访问 Janus](../decisions/20261126-lan_access_pairing.md)、[ADR：MCP 的值和 Agent 的环境变量也给配对的设备](../decisions/20261126-credentials_to_paired_devices.md)、[ADR：Web 客户端用 TypeScript、Vite 和 Preact](../decisions/20261126-web_client.md)、[ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md)、[ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)、[ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)、[ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](../decisions/20261120-library_routed_only.md)、[ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)、[ADR：工作没有时间和费用上限](../decisions/20261121-no_work_limits.md)、[ADR：通过 MCP 看板协作](../decisions/20261031-board_over_mcp.md)、[ADR：只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。
 - [`LESSONS.md` 的 L-48](../../LESSONS.md#l48)、[L-49](../../LESSONS.md#l49)；[默认 PMO 指令](../../backend/roles/pmo.md)。

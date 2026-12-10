@@ -109,7 +109,7 @@ pub struct Db(Mutex<Connection>);
 #[derive(Default)]
 pub struct AttemptUpdate<'a> {
     pub session: Option<&'a str>,
-    pub workspace: Option<&'a str>,
+    pub workdir: Option<&'a str>,
     pub error: Option<&'a str>,
     pub ended: Option<i64>,
 }
@@ -750,13 +750,13 @@ impl Db {
         status: AttemptStatus,
         update: AttemptUpdate<'_>,
     ) -> Result<()> {
-        let AttemptUpdate { session, workspace, error, ended } = update;
+        let AttemptUpdate { session, workdir, error, ended } = update;
         self.0.lock().unwrap().execute(
             "UPDATE attempts SET status = ?4,
-               session = COALESCE(?5, session), workspace = COALESCE(?6, workspace),
+               session = COALESCE(?5, session), workdir = COALESCE(?6, workdir),
                error = COALESCE(?7, error), ended_at = COALESCE(?8, ended_at)
              WHERE run_id = ?1 AND task = ?2 AND n = ?3",
-            params![run_id, task, n, status.as_str(), session, workspace, error, ended],
+            params![run_id, task, n, status.as_str(), session, workdir, error, ended],
         )?;
         Ok(())
     }

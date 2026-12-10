@@ -450,7 +450,7 @@ pub(super) struct Task {
     pub(super) retry_base: i64,
     /// The lead's corrections to this task's conclusion, handed on with it (`result.amended`).
     pub(super) amendments: Vec<String>,
-    /// Where the finished task's result disagreed with the workspace (`traces::gaps`).
+    /// Where the finished task's result disagreed with the working directory (`traces::gaps`).
     pub(super) trace_gaps: Vec<String>,
     /// Why the next attempt starts after the task had ended, and in which session; taken when
     /// that attempt starts (see `Reopen`).
@@ -722,7 +722,7 @@ pub(super) struct RunState {
     /// The command list each session last recorded (`session.commands`), so an unchanged one is
     /// not recorded again; a new session of the key starts without one (`open_session`).
     pub(super) commands: HashMap<SessionKey, String>,
-    /// What each task left in the workspace: the files it edited, who edited each file last,
+    /// What each task left in the working directory: the files it edited, who edited each file last,
     /// and the conflicts already reported (see `traces`).
     pub(super) traces: crate::traces::Traces,
 }

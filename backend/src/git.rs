@@ -261,7 +261,7 @@ const INHERITED: [&str; 10] = [
 /// `git` on a directory the person or an agent owns (`cwd`), apart from the environment Janus was
 /// started in: variables that point it elsewhere are dropped, it never waits for an answer on a
 /// terminal, and the repository's file-system monitor, a program it would run, stays off.
-// @project-doc docs/operations/20261031-security.md#workspace_access
+// @project-doc docs/operations/20261031-security.md#workdir_access
 pub fn command(cwd: &Path) -> Command {
     let mut cmd = Command::new("git");
     for name in INHERITED {

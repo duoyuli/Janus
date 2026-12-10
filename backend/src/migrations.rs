@@ -549,6 +549,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "数字员工在代码和存储里改叫 employee，和界面上的「数字员工」（Digital Employee）一致：设置对象的种类 role 改为 employee，工作区和 Run 快照里工作区成员的 role 改名 employee，Run 快照成员的 role_id、role_prompt 改名 employee_id、employee_prompt，对话的 chat.with 的 role 改为 employee，对话提议数字员工的事件 roles.proposed、roles.created、roles.declined 改为 employees.*（roles.created 里的 roles 改名 employees），单成员 Run 的 run.created 里的 role 改名 employee，Janus home 里放头像的 data/roles/ 目录改名 data/employees/",
         steps: &[Step::Home(steps::employees::roles_become_employees)],
     },
+    Migration {
+        version: 87,
+        name: "任务和尝试记下的工作目录改叫 workdir，和词汇表的「工作目录」一致，把 workspace 让给团队：attempts 表的 workspace 列改名 workdir，attempt.started 和目标 Run 的 run.created 里描述工作目录的 workspace 改名 workdir",
+        steps: &[Step::Custom(steps::runs::workdirs_are_workdirs)],
+    },
 ];
 
 /// The data version this build reads and writes.

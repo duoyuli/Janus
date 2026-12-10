@@ -300,7 +300,7 @@ impl App {
 
     /// Take the snapshot a queued run works with, from its workspace as it is now (team, library,
     /// base commit), make its worktree and start its lead.
-    // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.db.run(id)?.context("任务不存在")?;
         let queued = &row.config;

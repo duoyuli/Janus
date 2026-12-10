@@ -68,7 +68,7 @@ fn tool_calls_read_as_a_verb_and_their_object() {
         ("改".into(), "改 a.rs".into(), false)
     );
     assert_eq!(lines::label("other", "x", "自定义", false, "/w", Lang::Zh), (String::new(), "自定义".into(), false));
-    assert_eq!(lines::in_workspace("/w/a/b.rs and /w/c", "/w/"), "a/b.rs and c");
+    assert_eq!(lines::in_workdir("/w/a/b.rs and /w/c", "/w/"), "a/b.rs and c");
 
     let mut log = goal_run();
     log.add(ev("tool.call").actor("researcher").task("T1").text("读 lib.rs").data(json!({

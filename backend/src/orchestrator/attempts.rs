@@ -207,7 +207,7 @@ impl App {
         let started_ms = now_ms();
         self.db.start_attempt(&run.id, id, n, agent, &spec.id, started_ms)?;
 
-        let workspace = run.cwd.clone();
+        let workdir = run.cwd.clone();
         let log = self.dirs(run).log(&format!("{id}-a{n}.log"));
         let owner = Owner { session: SessionKey::task(id), attempt: n };
         let (conn, mut rx, mut ctl) = self.open_session(run, &owner, agent, &spec, &log, "Agent ").await?;
@@ -238,10 +238,10 @@ impl App {
                 id,
                 n,
                 AttemptStatus::Running,
-                AttemptUpdate { session: Some(&sid), workspace: Some(&workspace.to_string_lossy()), ..Default::default() },
+                AttemptUpdate { session: Some(&sid), workdir: Some(&workdir.to_string_lossy()), ..Default::default() },
             )?;
             let mut started_data = json!({
-                "attemptId": attempt_id, "session": sid, "workspace": format!("工作目录 {}", workspace.display()), "path": workspace, "runtime": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,
+                "attemptId": attempt_id, "session": sid, "workdir": format!("工作目录 {}", workdir.display()), "path": workdir, "runtime": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,
                 "config": applied, "enforcement": enforcement(&applied), "prompt": prompt, "resumed": resumed.is_some()
             });
             if let Some(broke) = &resumed {
@@ -302,7 +302,7 @@ impl App {
         self.close_session(run, &owner, Some(&conn), &format!("{id} 的这次尝试已经结束，撤回待处理的请求")).await;
         let finished = outcome?;
         self.check_aborted(run, id, &mut ctl)?;
-        self.record_changes(run, id, n, agent, &workspace)?;
+        self.record_changes(run, id, n, agent, &workdir)?;
         self.attempt_succeeded(run, &ctx, attempt_id, &brief.def, finished, started_ms);
         Ok(())
     }
@@ -634,7 +634,7 @@ impl App {
     ) {
         let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let Finished { result, sid } = finished;
-        // The result against what the task left in the workspace: the lead sees where they differ.
+        // The result against what the task left in the working directory: the lead sees where they differ.
         let gaps = {
             let changed = run.git.then(|| {
                 crate::traces::changed_files(

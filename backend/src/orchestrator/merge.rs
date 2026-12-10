@@ -55,7 +55,7 @@ fn on_branch(w: &WorktreeOf, branch: &str) -> String {
 impl App {
     /// Where the run's result goes: the branch the person chose for it (`run.merge_target`), else
     /// the one they were on when it started, else the run's own new branch.
-    // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     /// A choice that cannot be read is an error: going on without it would put the result on a
     /// branch the person moved it away from.
     pub(super) fn merge_target(&self, run_id: &str, w: &WorktreeOf) -> Result<String> {
@@ -68,7 +68,7 @@ impl App {
 
     /// The person chooses where the run's result goes from its next merge-back on: the branch it
     /// started on, or its own new branch (`run.merge_target`). Any time, live or not.
-    // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     pub(super) fn set_merge_target(&self, run_id: &str, branch: &str) -> Result<()> {
         let row = self.db.run(run_id)?.context("run not found")?;
         let Some(w) = WorktreeOf::of_config(&row.config) else {
@@ -139,7 +139,7 @@ impl App {
     }
 
     /// The run is delivered: its result goes back to its branch now (see `DeliveryMerge`).
-    // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     pub(super) fn merge_at_delivery(&self, run_id: &str, w: &WorktreeOf, base_ref: &str, goal: &str) -> DeliveryMerge {
         match self.merge_back(run_id, w, base_ref, &commit_message(goal, run_id), false) {
             Ok(m) if m.accepted.result == m.since => DeliveryMerge::Nothing,
@@ -193,7 +193,7 @@ impl App {
     /// The person accepts a run: what a delivery could not bring back is committed and brought
     /// back now, and with `remove` (no session works there) the worktree goes (see
     /// `crate::worktrees::accept`). The acceptance's text and data.
-    // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     pub(super) fn accept_worktree(
         &self,
         run_id: &str,

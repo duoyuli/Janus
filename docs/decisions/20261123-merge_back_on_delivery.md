@@ -4,7 +4,7 @@
 - 部分取代：[ADR：验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md) 中合并的时机：结果在每次交付时带回，验收只在交付没能带回时再合并；合并的做法（提交、变基到最新的分支、只快进、关掉钩子、什么情况下不动）不变。
 - 修订：[ADR：验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md)：交付时的冲突同样交给负责人，同一个冲突只自动交一次，命令改为 `git rebase <分支现在的提交>`，没做完的变基、合并也交给负责人；[ADR：用户要求时 Agent 提交、推送和部署](20261123-commit_push_on_request.md) 的第 4 条「从 worktree 推送」：推送前先在 worktree 里变基到最新的分支。
 - 部分取代：第 2 条被 [ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md) 取代（superseded，2026-11-28）：停止点不限次数地交给负责人，只在负责人一轮之后仍是同一个停止点时停下等人；用户那边挡住时也交给负责人，由它在对话里问用户。
-- 相关文档：[Run 生命周期](../domains/20261206-run_workspace.md#workspace_model)、[交付条件](../domains/20261031-run_lifecycle.md#delivery_conditions)、[事件](../interfaces/20261031-events.md)、[安全边界](../operations/20261031-security.md#workspace_access)。
+- 相关文档：[Run 生命周期](../domains/20261206-run_workdir.md#workdir_model)、[交付条件](../domains/20261031-run_lifecycle.md#delivery_conditions)、[事件](../interfaces/20261031-events.md)、[安全边界](../operations/20261031-security.md#workdir_access)。
 
 ## 背景
 
@@ -38,4 +38,4 @@ Git 仓库上的 Run 在 Janus 自己的 worktree 里工作，原来只有用户
 
 - 新事件 `run.merged`，应用把它显示为「交付时合并到你的分支」，交付卡片和「团队与权限」写「交付时合并到 …」或「已合并到 …」。
 - `worktrees::Conflict` 不再带任务提交的起点；`worktrees::Unfinished` 表示 worktree 里有没做完的操作。
-- 安全边界中，快进用户的分支从「用户验收时」变为「每次交付时」，包括[值班](../domains/20261121-loops.md)派出、没有人看着的任务，写成明确接受的风险，见[安全边界](../operations/20261031-security.md#workspace_access)。
+- 安全边界中，快进用户的分支从「用户验收时」变为「每次交付时」，包括[值班](../domains/20261121-loops.md)派出、没有人看着的任务，写成明确接受的风险，见[安全边界](../operations/20261031-security.md#workdir_access)。

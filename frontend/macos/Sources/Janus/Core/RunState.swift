@@ -36,7 +36,7 @@ struct Event: Identifiable, Hashable {
 struct Attempt {
     let n: Int
     let session: String
-    let workspace: String
+    let workdir: String
     let start: Double
     let status: AttemptStatus
     /// Its status in the server's words and colour.
@@ -51,7 +51,7 @@ struct Attempt {
     init(_ j: JSON) {
         n = j["n"].int ?? 0
         session = j["session"].str
-        workspace = j["workspace"].str
+        workdir = j["workdir"].str
         start = j["start"].double ?? 0
         status = AttemptStatus(rawValue: j["status"].str) ?? .running
         pill = servedPill(j["pill"])
@@ -152,7 +152,7 @@ struct TaskState {
     let verifies: String
     let handoff: String
     let verdict: Verdict?
-    /// Where the finished result disagrees with what the task left in the workspace.
+    /// Where the finished result disagrees with what the task left in the working directory.
     let traceGaps: [String]
 
     init(_ j: JSON) {
@@ -253,7 +253,7 @@ struct RunInfo {
     /// Set once an acceptance merged a result back.
     var merged = false
     var git = false
-    var workspace = ""
+    var workdir = ""
     var error = ""
     /// What `error` means and what to do, as the server read it.
     var problem: Problem?
@@ -280,7 +280,7 @@ struct RunInfo {
         branch = j["branch"].str
         merged = j["merged"].bool ?? false
         git = j["git"].bool ?? false
-        workspace = j["workspace"].str
+        workdir = j["workdir"].str
         error = j["error"].str
         problem = Problem(j["problem"])
         kind = RunKind(j["kind"].str)

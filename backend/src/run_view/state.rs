@@ -168,7 +168,7 @@ pub struct RunInfo {
     pub carried: usize,
     pub git: bool,
     pub base_ref: String,
-    pub workspace: String,
+    pub workdir: String,
     pub error: String,
     /// What `error` means for the person; the view fills it in (`Words::problems`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -229,7 +229,7 @@ impl RunInfo {
 pub struct AttemptView {
     pub n: i64,
     pub session: String,
-    pub workspace: String,
+    pub workdir: String,
     pub start: i64,
     pub status: AttemptShown,
     /// Its status in the reader's words and colour; the view fills it in (`Words::pills`).
@@ -311,7 +311,7 @@ pub struct TaskView {
     pub continues: String,
     pub handoff: String,
     pub verdict: Option<Verdict>,
-    /// Where the finished result disagrees with what the task left in the workspace.
+    /// Where the finished result disagrees with what the task left in the working directory.
     pub trace_gaps: Vec<String>,
 }
 
@@ -948,7 +948,7 @@ impl RunState {
         }
         self.run.git = truthy(&d["git"]);
         self.run.base_ref = text(&d["baseRef"]);
-        self.run.workspace = text(&d["workspace"]);
+        self.run.workdir = text(&d["workdir"]);
         self.run.kind = RunKind::parse(&text(&d["kind"])).unwrap_or_default();
         self.agent("lead").phase = AgentPhase::Thinking;
     }
@@ -965,7 +965,7 @@ impl RunState {
             x.attempts.push(AttemptView {
                 n,
                 session: text(&d["session"]),
-                workspace: text(&d["workspace"]),
+                workdir: text(&d["workdir"]),
                 start: e.ts,
                 status: AttemptShown::Running,
                 pill: None,

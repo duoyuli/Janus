@@ -32,6 +32,20 @@ fn drop_columns(tx: &Transaction, table: &str, columns: &[&str]) -> Result<usize
     Ok(dropped)
 }
 
+/// Rename column `from` of a table `to`, when it still has `from` and not `to`, so a version that
+/// renames it can run again; how many it renamed.
+fn rename_column(tx: &Transaction, table: &str, from: &str, to: &str) -> Result<usize> {
+    let has: Vec<String> = tx
+        .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if !has.iter().any(|c| c == from) || has.iter().any(|c| c == to) {
+        return Ok(0);
+    }
+    tx.execute_batch(&format!("ALTER TABLE {table} RENAME COLUMN {from} TO {to};"))?;
+    Ok(1)
+}
+
 /// Add the columns `columns` (name, type) a table does not have yet, so a version that adds them
 /// can run again; how many it added.
 fn add_columns(tx: &Transaction, table: &str, columns: &[(&str, &str)]) -> Result<usize> {

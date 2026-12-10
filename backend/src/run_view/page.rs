@@ -102,7 +102,7 @@ pub struct TaskPage {
     pub downstream: Vec<String>,
     /// 「负责 a、b · 独立验证 T1」, empty when it owns and verifies nothing.
     pub structure: String,
-    /// Its latest attempt's setting: runtime, isolation, session and workspace.
+    /// Its latest attempt's setting: runtime, isolation, session and working directory.
     pub env: Vec<Line>,
 }
 
@@ -133,7 +133,7 @@ pub struct AttemptHead {
     pub runtime: String,
     /// The ACP session id, cut short.
     pub session: String,
-    /// Where it works: its Git facts, else its workspace line.
+    /// Where it works: its Git facts, else its working directory line.
     pub place: String,
 }
 
@@ -607,8 +607,8 @@ fn task_page(
             line(l.pick("隔离方式", "Isolation"), if enforcement.is_empty() { "—".into() } else { enforcement }),
             line(l.pick("会话", "Sessions"), last.map(|a| a.session.clone()).unwrap_or_else(|| "—".into())),
             line(
-                l.pick("工作区", "Workspace"),
-                last.map(|a| a.workspace.clone()).unwrap_or_else(|| l.pick("工作目录", "Working Directory").into()),
+                l.pick("工作目录", "Working Directory"),
+                last.map(|a| a.workdir.clone()).unwrap_or_else(|| l.pick("工作目录", "Working Directory").into()),
             ),
         ],
     }
@@ -671,7 +671,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             title: tr!(l, "尝试 {n}", "Attempt {n}"),
             runtime: format!("{}{}", text(&d["runtime"]), note.map(|x| x.note.as_str()).unwrap_or("")),
             session: clip(&text(&d["session"]), 40),
-            place: note.and_then(|x| x.git.clone()).unwrap_or_else(|| text(&d["workspace"])),
+            place: note.and_then(|x| x.git.clone()).unwrap_or_else(|| text(&d["workdir"])),
         }
     });
     let plain = |kind: &'static str, text: String, tone: Tone| Some(Detail { kind, text, tone });

@@ -2,7 +2,7 @@
 
 本文说明 Run 在哪里改文件：Git 仓库上的 Run 在自己的 worktree 里工作、worktree 里有什么、合并目标、交付时合并回分支和合并不下去时怎样处理、验收和整个 Run 的 diff，以及非 Git 目录上的 Run。Run 的状态机见 [Run 生命周期](20261031-run_lifecycle.md)。
 
-<a id="workspace_model"></a>
+<a id="workdir_model"></a>
 ## 工作目录
 
 - **Git 仓库（有提交）**：每个 Run 在自己的 worktree 中运行（`crate::worktrees`），位置是 `<Janus home>/work/runs/<run>`，从创建时的 `HEAD` 开始、处于 detached HEAD、用 `git worktree lock` 锁住。Run 的负责人和所有子任务共用这个 worktree，改动彼此立即可见；同一个仓库上的其他 Run 和用户自己的目录都不受影响。`runs.cwd` 是 worktree 的路径（规范化后的真实路径，和 Agent 自己的工具报告的路径一致），`runs.config.worktree.repo` 是原仓库，`runs.config.worktree.branch` 是创建时检出的分支（处于 detached HEAD 时为 `null`）。

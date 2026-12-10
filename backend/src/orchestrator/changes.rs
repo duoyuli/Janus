@@ -12,7 +12,7 @@ impl App {
     /// of either does it cover the whole tree, and then nothing is saved when the tree is as the
     /// last task left it.
     // @project-doc docs/domains/20261031-goal_mode.md#traces
-    pub(super) fn record_changes(&self, run: &Run, id: &str, n: i64, agent: &str, workspace: &Path) -> Result<()> {
+    pub(super) fn record_changes(&self, run: &Run, id: &str, n: i64, agent: &str, workdir: &Path) -> Result<()> {
         if !run.git {
             return Ok(());
         }
@@ -21,16 +21,15 @@ impl App {
             let t = st.tasks.iter().find(|t| t.def.id == id).context("task missing")?;
             crate::traces::scope(&t.def, &st.traces.files(id))
         };
-        let whole = working_diff(workspace, "HEAD", &[]);
+        let whole = working_diff(workdir, "HEAD", &[]);
         let unchanged = std::mem::replace(&mut run.st.lock().unwrap().last_diff, whole.clone()) == whole;
-        let diff = if scope.is_empty() { whole } else { working_diff(workspace, "HEAD", &scope) };
+        let diff = if scope.is_empty() { whole } else { working_diff(workdir, "HEAD", &scope) };
         if diff.trim().is_empty() || (scope.is_empty() && unchanged) {
             return Ok(());
         }
-        let stat = crate::git::scoped_output(workspace, &["diff-index", "--shortstat", "HEAD"], &scope);
-        let new_files = crate::git::scoped_output(workspace, &["ls-files", "--others", "--exclude-standard"], &scope)
-            .lines()
-            .count();
+        let stat = crate::git::scoped_output(workdir, &["diff-index", "--shortstat", "HEAD"], &scope);
+        let new_files =
+            crate::git::scoped_output(workdir, &["ls-files", "--others", "--exclude-standard"], &scope).lines().count();
         let desc = [
             Some(crate::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
             Some(if scope.is_empty() {

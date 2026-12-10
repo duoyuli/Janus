@@ -211,7 +211,7 @@ pub struct ToolLine {
     pub preview: String,
 }
 
-/// A file a call named: where it is, and how its line names it (inside the workspace relative
+/// A file a call named: where it is, and how its line names it (inside the working directory relative
 /// to it, else from the person's home), with the line it pointed at.
 #[derive(Clone, Debug, Serialize)]
 pub struct CallFile {
@@ -303,9 +303,9 @@ pub fn verb(kind: &str, running: bool, l: Lang) -> &'static str {
     if running { now } else { done }
 }
 
-/// Paths inside the workspace `cwd` written relative to it, as the agent's own interface shows
+/// Paths inside the working directory `cwd` written relative to it, as the agent's own interface shows
 /// them.
-pub fn in_workspace(t: &str, cwd: &str) -> String {
+pub fn in_workdir(t: &str, cwd: &str) -> String {
     if cwd.is_empty() {
         return t.to_string();
     }
@@ -317,7 +317,7 @@ pub fn in_workspace(t: &str, cwd: &str) -> String {
 /// command and the file's name for a file. An unknown kind reads as its own title.
 pub fn label(kind: &str, input: &str, title: &str, running: bool, cwd: &str, l: Lang) -> (String, String, bool) {
     let v = verb(kind, running, l).to_string();
-    let path = in_workspace(input, cwd);
+    let path = in_workdir(input, cwd);
     match kind {
         "execute" => (v, input.split('\n').next().unwrap_or(input).to_string(), true),
         "read" | "edit" | "delete" | "move" => {
@@ -1055,7 +1055,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let name = text(&d["tool"]);
     let state = CallState::of(e, d);
     let running = state.running();
-    let output = in_workspace(&text(&d["output"]), cwd);
+    let output = in_workdir(&text(&d["output"]), cwd);
     let input = if truthy(&d["input"]) { text(&d["input"]) } else { e.text.clone() };
     // The first line that says something: not a Markdown fence around the output.
     let first =
@@ -1074,7 +1074,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         .iter()
         .map(|f| {
             let path = text(&f["path"]);
-            let name = in_workspace(&path, cwd);
+            let name = in_workdir(&path, cwd);
             let name = if name == path { super::docs::tilde(&path) } else { name };
             CallFile { path, name, line: f["line"].as_u64() }
         })

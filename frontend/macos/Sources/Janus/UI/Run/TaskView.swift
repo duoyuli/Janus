@@ -64,7 +64,7 @@ struct TaskView: View {
                     }
                     .frame(maxWidth: .infinity)
                     VStack(alignment: .leading, spacing: 14) {
-                        // What the task came back with, first: where it disagrees with the workspace,
+                        // What the task came back with, first: where it disagrees with the working directory,
                         // then each criterion with its evidence method and the whole evidence. What the
                         // executor added, the independent verification, the risks and the reminders stay
                         // apart from each other.

@@ -84,7 +84,7 @@ struct PlanStrip: View {
     }
 }
 
-/// Above the composer while typing: the agent's slash commands after `/`, workspace files after `@`,
+/// Above the composer while typing: the agent's slash commands after `/`, working-directory files after `@`,
 /// as the server offers them for the draft (`GET /api/runs/{id}/suggest`). ↑ ↓ move, Tab or ↩
 /// takes one, Esc closes the list; a click takes one too.
 struct Suggestions: View {

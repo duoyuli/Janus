@@ -244,7 +244,7 @@ impl App {
     /// Accepting stopped on something that takes judgement (`crate::worktrees::Stop`). Nothing
     /// changed on the person's side, so the run stays delivered and its lead deals with it
     /// (`hand_merge_to_lead`), as often as the person accepts.
-    // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     async fn hand_back_to_lead(self: &Arc<Self>, run_id: &str, hand: &HandBack) -> Result<(), Refused> {
         let run = self.resume_run(run_id).await?;
         self.hand_merge_to_lead(&run, hand)?;

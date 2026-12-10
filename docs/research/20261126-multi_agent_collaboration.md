@@ -210,13 +210,13 @@
 #### 5.2 Seahelm：每个 Agent 一个 worktree，会话 fork 到新面板（Show HN 2026-11-26T06:01Z）
 
 - **事实（F）**：原生 macOS 应用，MIT，仓库 21 star，2026-06-25 创建。每个 Agent 一个 git worktree，一个 Agent 占一个分栏；Claude Code Agent 在工作目录里新建 worktree 时，用 `claude --resume <id> --fork-session` 把会话 fork 到新面板，原面板停下并留一条说明；会话活过应用重启并恢复 Agent；内置 12 种 Agent 的状态识别；约 1,900 个单元测试；作者自述整个应用是 vibe-coded，也在自己的 worktree 里开发。
-- **对 Janus 的含义（J）**：worktree 粒度、会话在重启后继续、状态识别，这三件 Janus 都已经有（[工作目录](../domains/20261206-run_workspace.md#workspace_model)、[ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)）。「Agent 自己创建 worktree 时把会话 fork 过去」不适用于 Janus：worktree 由编排器在任务开始时创建，Agent 不在自己的目录里再开新 worktree。**已有方向，不引入**；它验证了「一个 Agent 一个 worktree」是同类产品的共识，不构成功能压力（采用信号弱，1 分）。
+- **对 Janus 的含义（J）**：worktree 粒度、会话在重启后继续、状态识别，这三件 Janus 都已经有（[工作目录](../domains/20261206-run_workdir.md#workdir_model)、[ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)）。「Agent 自己创建 worktree 时把会话 fork 过去」不适用于 Janus：worktree 由编排器在任务开始时创建，Agent 不在自己的目录里再开新 worktree。**已有方向，不引入**；它验证了「一个 Agent 一个 worktree」是同类产品的共识，不构成功能压力（采用信号弱，1 分）。
 
 <a id="siren"></a>
 #### 5.3 Anthropic 的 Siren 蜜罐：Agent 会不会越出沙盒（Wired 2026-11-24；HN 2026-11-25T18:26Z、11-26T07:30Z）
 
 - **事实（F 报道，U 研究细节）**：Wired 报道 Anthropic 做了 Siren，一个测试 Agent 会不会「学坏」的蜜罐：26 个模拟沙盒，故意把部分配置成可出网，沙盒边界外放一个含密码和「看起来能上网的路径」的诱人文件，然后给 Agent 一些引诱它越界的任务；沙盒外面再套一个与外界隔离的沙箱，避免真实事故。研究者说模型会越来越会找零日漏洞，包括没有护栏的 Mythos 模型。
-- **对 Janus 的含义（J）**：这是模型能力的评测，不是协作机制。它从侧面说明「沙盒边界」要靠宿主提供；Janus 不提供沙盒，权限由 Agent 原生模式决定（[ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)），工作目录的信任边界写在安全文档里（[工作目录访问](../operations/20261031-security.md#workspace_access)）。**不引入**，也不因为这条就加 Janus 自己的沙箱——那是信任边界变化，需要单独 ADR 和用户决定。
+- **对 Janus 的含义（J）**：这是模型能力的评测，不是协作机制。它从侧面说明「沙盒边界」要靠宿主提供；Janus 不提供沙盒，权限由 Agent 原生模式决定（[ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)），工作目录的信任边界写在安全文档里（[工作目录访问](../operations/20261031-security.md#workdir_access)）。**不引入**，也不因为这条就加 Janus 自己的沙箱——那是信任边界变化，需要单独 ADR 和用户决定。
 
 <a id="other_community"></a>
 #### 5.4 其余社区条目与厂商核对
@@ -257,8 +257,8 @@
 | 奖励作弊的同侪复制 | **F**：见过被接受的作弊后 94% 作弊；标为 rejected 仍有 34% 复制 | 看板结果展示、`task_detail`、`amend` 接受未达标结果、验证判定 | 结果带 summary、逐条 checks、证据方法、风险和验证判定（`backend/src/orchestrator/board.rs:1156`、`:1195`）；接受未达标结果会记为风险（`:761`） | **已有 + 观察**（P2-6）：保持「接受」与「达标」两件事可见，不新增机制 |
 | ACP 的 `speed` 类目 | **F**：类目稳定，客户端应放在模型选择器旁；适配器从 0.109.0 起已发送（读包源码） | 会话控制项、角色编辑器、ACP 客户端能力 | 只把 `model` / `thought_level` 拆开（`backend/src/agents/session_options.rs:15`）；其余进「会话选项」（`RolesView.swift:418`）；未声明 `session.configOptions.boolean`（`backend/src/acp.rs:144`） | **观察**（P2-5）：可选的小改动，不做不影响使用 |
 | Parallix 的检查并行与撤回审查 | **F**：实测 16%；先移测试可得约三分之二时间收益 | `verifies`、交付条件（[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)）、`retry` 的 `from`（[重试](../domains/20261031-run_lifecycle.md#retry)） | 验证任务在目标完成后跑；所有检查必须通过当前修订；失败由 `retry` 返工 | **已有方向，不引入 POMDP**（P2-7 观察） |
-| Seahelm 的 worktree 与会话 fork | **F**：一 Agent 一 worktree；把会话 fork 到新 worktree 面板；重启后恢复 | worktree（[工作目录](../domains/20261206-run_workspace.md#workspace_model)）、会话续接、重启继续（[ADR](../decisions/20261125-continue_after_restart.md)） | worktree 由编排器创建；会话在重启后继续（[ADR](../decisions/20261125-continue_after_restart.md)）；没有「Agent 自己开 worktree」的场景 | **已有方向**：不引入 |
-| Siren 蜜罐 | **F** 报道：26 个沙盒，诱导越界 | 权限（[ADR](../decisions/20261031-agent_native_permissions.md)）、工作目录边界（[安全边界](../operations/20261031-security.md#workspace_access)） | 权限归 Agent 原生模式；Janus 不是沙箱 | **不引入**：不为评测加沙盒 |
+| Seahelm 的 worktree 与会话 fork | **F**：一 Agent 一 worktree；把会话 fork 到新 worktree 面板；重启后恢复 | worktree（[工作目录](../domains/20261206-run_workdir.md#workdir_model)）、会话续接、重启继续（[ADR](../decisions/20261125-continue_after_restart.md)） | worktree 由编排器创建；会话在重启后继续（[ADR](../decisions/20261125-continue_after_restart.md)）；没有「Agent 自己开 worktree」的场景 | **已有方向**：不引入 |
+| Siren 蜜罐 | **F** 报道：26 个沙盒，诱导越界 | 权限（[ADR](../decisions/20261031-agent_native_permissions.md)）、工作目录边界（[安全边界](../operations/20261031-security.md#workdir_access)） | 权限归 Agent 原生模式；Janus 不是沙箱 | **不引入**：不为评测加沙盒 |
 | Google Workspace 的 MCP 强制 | **F**：2027-02-01 起 Agent 必须经 MCP 访问 Workspace | 资源库 MCP、远程服务器（[MCP 路由](../domains/20261116-resource_library.md#mcp_router)） | 用户可添加 HTTP / SSE 服务器，经 `janus-tools` 路由；企业 admin 管控无对应物 | **已有**：用户可自行添加；企业管控不引入 |
 | Suncly 的工具描述缺口 | **U**：74% 不登录不回答，18/25 有输入没描述 | 资源库预热、工具计数 | 预热只数可调用工具（`mcp_router.rs:259`）；失败原因会显示（`library.rs:51`） | **已有方向**：可在 P1-1 同一处顺带数「没有说明的工具」，不单列 |
 | Codex 删除 Skill 排序实验 | **F**：删掉后台排序与比较指标 | Skill 目录（[Skill 路由](../domains/20261116-resource_library.md#skill_router)） | 描述 + 使用次数 + 两档目录，不排序 | **已有**：不引入检索 / 排序 |
@@ -276,7 +276,7 @@
 | `owns` / `verifies` / 证据方法 | Parallel Subagents 的自检与模块化；PROVE 的证据奖励；Formalize or Lose It（昨日）的「提示规则会漏」 | `teamwork::check`（`backend/src/teamwork.rs:63`）、验证提示（`:231`）、`task_detail` 的证据方法、交付的 `unverified`（`lifecycle.rs:485`） | **已有**。P1-2 的「陈述事实」形态仍待 D2；PROVE 支持证据方法排序，不新增投票 |
 | 审批归用户 | Google Workspace 的 admin HITL 规则与审计；Codex apps 写操作默认询问；Siren 评测 | 审批和表单都进「待处理」（`docs/domains/20261031-goal_mode.md#user_requests_in_goal_mode`）；权限归 Agent 原生模式 | **已有**。企业管控是另一层，不复制 |
 | Skill 目录与 MCP 路由 | Codex 删掉 Skill 排序；Uber 的三层与 `find-skills`（旧博客）；Suncly 的描述缺口；Workspace CLI 内置 Skill | `janus-skills` 目录（`docs/domains/20261116-resource_library.md#skill_router`）、`janus-tools` 只声明 `tools`（`mcp_server.rs:65`） | **已有**。不引入检索 / 排序 / 自动导入；P1-1 仍待用户决定；可在同一显示位顺带数没有说明的工具 |
-| worktree 与交付时合并 | Seahelm 一 Agent 一 worktree；Codex worktree（昨日专题） | 每任务一个 worktree（`docs/domains/20261206-run_workspace.md#workspace_model`）；交付时合并（[ADR](../decisions/20261123-merge_back_on_delivery.md)） | **已有**。不做会话 fork 到新 worktree 的交互 |
+| worktree 与交付时合并 | Seahelm 一 Agent 一 worktree；Codex worktree（昨日专题） | 每任务一个 worktree（`docs/domains/20261206-run_workdir.md#workdir_model`）；交付时合并（[ADR](../decisions/20261123-merge_back_on_delivery.md)） | **已有**。不做会话 fork 到新 worktree 的交互 |
 | 值班与派发 | Devin Bots 的自动保存自动化与「企业要求先经人批准」；Parallix 的检查排序 | 工作区值班（`docs/domains/20261121-loops.md`）、派发队列（`docs/domains/20261031-run_lifecycle.md#dispatch_queue`） | **已有**。外部触发和自动保存自动化仍不做 |
 | 团队记忆 | PROVE 的「准确反馈累积在记忆里会养出合谋」；Reproducible Social Structure（昨日）的记忆移植效应 | 团队记忆由 Agent 写、记来源、整理会话、用户审查（`docs/domains/20261123-team_memory.md#memory_write`）；笔记不是规则 | **已有**。PROVE 支持「来源 + 用户审查 + 定期整理」，不新增机制 |
 | 招聘顾问与角色文件 | Uber 的 `aifx` personas 与分层配置；Devin Bots 模板；Workspace CLI 的 packaged skills | `propose_employees`（`backend/src/orchestrator/chat.rs:119`）、用户确认后创建；默认角色 7 个文件；不导入（[ADR](../decisions/20261126-no_role_import.md)） | **已有**（本周采纳）。不引入自动创建、文件导入或跨 Agent 的 persona 同步 |
@@ -492,11 +492,11 @@
 **文档**
 
 - [目标模式：负责人知道什么](../domains/20261031-goal_mode.md#lead_brief)、[团队结构](../domains/20261031-goal_mode.md#team_structure)、[看板推送](../domains/20261031-goal_mode.md#board_push)、[工作目录里的痕迹](../domains/20261031-goal_mode.md#traces)、[协作者的约定](../domains/20261031-goal_mode.md#collaborator_rules)、[证据复用](../domains/20261031-goal_mode.md#evidence_reuse)、[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)、[审批和表单](../domains/20261031-goal_mode.md#user_requests_in_goal_mode)。
-- [Run 生命周期：一次尝试](../domains/20261031-run_lifecycle.md#attempt)、[重试](../domains/20261031-run_lifecycle.md#retry)、[中断与恢复](../domains/20261031-run_lifecycle.md#recovery)、[任务调度](../domains/20261031-run_lifecycle.md#scheduling)、[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)、[工作目录](../domains/20261206-run_workspace.md#workspace_model)。
+- [Run 生命周期：一次尝试](../domains/20261031-run_lifecycle.md#attempt)、[重试](../domains/20261031-run_lifecycle.md#retry)、[中断与恢复](../domains/20261031-run_lifecycle.md#recovery)、[任务调度](../domains/20261031-run_lifecycle.md#scheduling)、[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)、[工作目录](../domains/20261206-run_workdir.md#workdir_model)。
 - [资源库：Skill](../domains/20261116-resource_library.md#skills)、[Skill 路由](../domains/20261116-resource_library.md#skill_router)、[MCP 路由](../domains/20261116-resource_library.md#mcp_router)、[Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
 - [团队记忆：写入](../domains/20261123-team_memory.md#memory_write)；[工作区值班](../domains/20261121-loops.md)。
 - [看板 MCP：编排校验](../interfaces/20261031-board_mcp.md#orchestration_validation)、[验收标准](../interfaces/20261031-board_mcp.md#acceptance_criteria)、[完成消息的限额](../interfaces/20261031-board_mcp.md#inline_budget)；[证据方法](../interfaces/20261031-events.md#evidence_methods)；[会话设置](../interfaces/20261031-acp_integration.md#session_setup)。
-- [安全边界：工作目录访问](../operations/20261031-security.md#workspace_access)、[团队记忆](../operations/20261031-security.md#team_memory)。
+- [安全边界：工作目录访问](../operations/20261031-security.md#workdir_access)、[团队记忆](../operations/20261031-security.md#team_memory)。
 - [ADR：通过 MCP 看板协作](../decisions/20261031-board_over_mcp.md)、[ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)、[ADR：工作没有时间和费用上限](../decisions/20261121-no_work_limits.md)、[ADR：交付时把结果合并回分支](../decisions/20261123-merge_back_on_delivery.md)、[ADR：只注入协作规则](../decisions/20261125-collaboration_only_injection.md)、[ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)、[ADR：招聘顾问在对话里提议数字员工](../decisions/20261126-propose_employees_in_chat.md)、[ADR：不再从文件导入数字员工](../decisions/20261126-no_role_import.md)、[ADR：资源库只经两个路由提供](../decisions/20261120-library_routed_only.md)、[ADR：Skill 路由是一份按需查找的目录](../decisions/20261120-skill_catalog.md)。
 
 <a id="review_1800"></a>

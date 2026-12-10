@@ -429,5 +429,5 @@ fn roles_become_employees() {
     conn.pragma_update(None, "user_version", 85).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(86, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(86, 0), (87, 0)]);
 }

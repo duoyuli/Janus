@@ -25,11 +25,11 @@ Content-Type: application/json
 | `workspace` | 是 | 工作区 id |
 | `images` | 否 | 随目标粘贴的图片，见[图片](#images) |
 | `maxTokens` | 否 | 本次 Run 的 Token 用量参考值（正整数），默认取 `JANUS_RUN_TOKEN_BUDGET`。达到参考值后所有任务照常运行 |
-| `carry` | 否 | `true` 时任务的 worktree 带上工作区里还没提交的改动（跟踪文件的改动和没纳入版本、没被忽略的新文件），用户目录里的改动原样保留，见[工作目录](../domains/20261206-run_workspace.md#workspace_model)；默认 `false`，从 `HEAD` 开始 |
+| `carry` | 否 | `true` 时任务的 worktree 带上工作区里还没提交的改动（跟踪文件的改动和没纳入版本、没被忽略的新文件），用户目录里的改动原样保留，见[工作目录](../domains/20261206-run_workdir.md#workdir_model)；默认 `false`，从 `HEAD` 开始 |
 
 请求体只能有上表的字段，多出的字段（例如已经去掉的 `maxCostUsd`）返回 400，不创建 Run。Run 先进[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)：有空位时开始准备好才返回；没有空位时返回 id，Run 的状态是 `queued`，空出位置后自动开始。工作区、团队或 Agent 不能用时直接返回 400，不排队。
 
-返回 `{"id": "<run id>"}`。校验规则见 [Run 生命周期](../domains/20261031-run_lifecycle.md#create_run)。工作区是有提交的 Git 仓库时，Run 在自己的 worktree 中运行，`GET /api/runs/{id}` 的 `run.cwd` 是 worktree 的路径，`run.config.worktree.repo` 是原仓库，见[工作目录](../domains/20261206-run_workspace.md#workspace_model)。
+返回 `{"id": "<run id>"}`。校验规则见 [Run 生命周期](../domains/20261031-run_lifecycle.md#create_run)。工作区是有提交的 Git 仓库时，Run 在自己的 worktree 中运行，`GET /api/runs/{id}` 的 `run.cwd` 是 worktree 的路径，`run.config.worktree.repo` 是原仓库，见[工作目录](../domains/20261206-run_workdir.md#workdir_model)。
 
 <a id="run_list"></a>
 ### 列表
@@ -243,8 +243,8 @@ Content-Type: application/json
 | `pause` / `resume` | 无 | 暂停时进行中的尝试继续完成，不再启动新任务；暂停的 Run 让出派发队列的槽位。只在 `planning`、`running` 时有效；已暂停时 `pause`、没暂停时 `resume` 返回 400。交付、失败、取消、中断结束暂停 |
 | `start` | 无 | 让排队的 Run 立即开始，不等空位。只对 `queued` 的 Run 有效 |
 | `cancel` | 无 | 取消 Run，终止所有会话；排队的 Run 取消后不再开始。交付过的 Run（结果已在用户的分支或目录里）和 `accepted`、`cancelled` 等已结束的 Run 返回错误，见[用户操作](../domains/20261031-run_lifecycle.md#user_actions) |
-| `accept` | 无 | 验收，只对 `delivered` 的 Run 有效；Run 不在运行时也可以执行。在 worktree 中的 Run，结果通常在交付时已经合并回源分支（`run.merged`），验收不再提交，验收说明写明结果已在哪个提交；交付时没能合并的，验收时 Janus 提交全部改动，把结果快进到合并目标（必要时先变基到最新的分支上，`risk.accepted` 的 `data.branch`、`data.commit`）；没有新的改动时不提交。合并不下去（变基冲突、worktree 里有没做完的操作、分支或 worktree 的历史被改写、用户目录里未提交的改动或没纳入版本管理的同名文件挡路）时返回成功：用户的目录和分支不变，给负责人发一条消息（`user.message`，`actor` 为 `janus`），要它在 worktree 里处理、需要时问用户，之后它的每一轮结束都再次交付并合并（[ADR](../decisions/20261128-lead_handles_merge_back.md)）。失败（Git 没有配置提交身份、worktree 或仓库不在了）返回 400，错误信息说明原因，Run 仍是 `delivered`，见[工作目录](../domains/20261206-run_workspace.md#workspace_model) |
-| `mergeTarget` | `branch` | 结果从下一次合并起合并到哪里：任务开始时检出的分支，或任务自己的新分支 `janus/<run>`，别的分支返回 400；不在 Git 仓库副本里的 Run 也返回 400。记一条 `run.merge_target`（`actor` 为 `user`），Run 在不在运行都可以，选的和现在相同时什么都不记；负责人的会话开着时，Janus 给它发一句说明（结果合并到哪里、推送到哪里），之后新开的会话说明里就是新的去向。视图的 `page.team.git` 写好来源、去向和这两个选项（`targets` 的 `body` 就是这个请求），见[工作目录](../domains/20261206-run_workspace.md#workspace_model) |
+| `accept` | 无 | 验收，只对 `delivered` 的 Run 有效；Run 不在运行时也可以执行。在 worktree 中的 Run，结果通常在交付时已经合并回源分支（`run.merged`），验收不再提交，验收说明写明结果已在哪个提交；交付时没能合并的，验收时 Janus 提交全部改动，把结果快进到合并目标（必要时先变基到最新的分支上，`risk.accepted` 的 `data.branch`、`data.commit`）；没有新的改动时不提交。合并不下去（变基冲突、worktree 里有没做完的操作、分支或 worktree 的历史被改写、用户目录里未提交的改动或没纳入版本管理的同名文件挡路）时返回成功：用户的目录和分支不变，给负责人发一条消息（`user.message`，`actor` 为 `janus`），要它在 worktree 里处理、需要时问用户，之后它的每一轮结束都再次交付并合并（[ADR](../decisions/20261128-lead_handles_merge_back.md)）。失败（Git 没有配置提交身份、worktree 或仓库不在了）返回 400，错误信息说明原因，Run 仍是 `delivered`，见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
+| `mergeTarget` | `branch` | 结果从下一次合并起合并到哪里：任务开始时检出的分支，或任务自己的新分支 `janus/<run>`，别的分支返回 400；不在 Git 仓库副本里的 Run 也返回 400。记一条 `run.merge_target`（`actor` 为 `user`），Run 在不在运行都可以，选的和现在相同时什么都不记；负责人的会话开着时，Janus 给它发一句说明（结果合并到哪里、推送到哪里），之后新开的会话说明里就是新的去向。视图的 `page.team.git` 写好来源、去向和这两个选项（`targets` 的 `body` 就是这个请求），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `resumeRun` | 无 | 从中断处继续，只对 `interrupted`、`failed`、`delivered`、`accepted` 的 Run 有效；Run 正在运行时返回 409 |
 | `open` | 无 | 用户在应用里打开了这个对话：会话关着（被对话池或座位关掉、服务重启、出错结束）时重新打开，不发任何消息；开着时记为刚用过，排到对话池里最后才关。已停止的对话什么都不做，返回成功。只对对话有效，其他 Run 返回 400，见[对话](../domains/20261120-chats.md#chat_session) |
 

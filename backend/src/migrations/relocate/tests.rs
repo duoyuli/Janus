@@ -26,8 +26,12 @@ fn version_14_moves_the_first_layout_into_categories() {
     let mut conn = Connection::open(p("janus.db")).unwrap();
     crate::migrations::upgrade(&mut conn, None).unwrap();
     conn.pragma_update(None, "user_version", 13).unwrap();
-    // The table had its name of then (version 77 renamed it).
-    conn.execute_batch("ALTER TABLE outputs RENAME TO artifacts;").unwrap();
+    // The table and the column had their names of then (versions 77 and 87 renamed them).
+    conn.execute_batch(
+        "ALTER TABLE outputs RENAME TO artifacts;
+         ALTER TABLE attempts RENAME COLUMN workdir TO workspace;",
+    )
+    .unwrap();
     let report = format!("{hs}/artifacts/rg/T1/T1-a1-report.md");
     let goal = json!({ "team": [{ "id": "lead", "runtime": "cc" }], "worktree": { "repo": repo },
         "goalImages": [{ "path": format!("{hs}/runs/rg/attachments/1.png") }] });
@@ -187,7 +191,12 @@ fn version_14_moves_the_first_layout_into_categories() {
     // Again: everything is in place already.
     drop(db);
     let mut conn = Connection::open(layout.db()).unwrap();
-    conn.execute_batch("ALTER TABLE outputs RENAME TO artifacts;").unwrap(); // its name in version 14
+    // Their names in version 14.
+    conn.execute_batch(
+        "ALTER TABLE outputs RENAME TO artifacts;
+         ALTER TABLE attempts RENAME COLUMN workdir TO workspace;",
+    )
+    .unwrap();
     let tx = conn.transaction().unwrap();
     assert_eq!(move_to_categories(&tx, Some(&h)).unwrap(), 0, "a second run changes nothing");
     drop(tx);

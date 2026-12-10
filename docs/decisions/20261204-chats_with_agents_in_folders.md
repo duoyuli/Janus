@@ -1,7 +1,7 @@
 # ADR：对话可以直接用 Agent，在用户的项目文件夹里做
 
 - 状态：已采纳（accepted），记录于 2026-12-04。
-- 相关文档：[对话](../domains/20261120-chats.md)、[HTTP API：对话](../interfaces/20261206-http_api_runs.md#chats)、[安全边界：工作目录访问](../operations/20261031-security.md#workspace_access)、[数据模型：数据升级](../architecture/20261031-data_model.md#migrations)。
+- 相关文档：[对话](../domains/20261120-chats.md)、[HTTP API：对话](../interfaces/20261206-http_api_runs.md#chats)、[安全边界：工作目录访问](../operations/20261031-security.md#workdir_access)、[数据模型：数据升级](../architecture/20261031-data_model.md#migrations)。
 - 修改：[ADR：和一名数字员工的对话是一种 Run](20261120-chats_as_runs.md) 的第 3 条（工作目录只在 Janus home）、第 6 条（新建对话只选数字员工、由用户先说）和取舍「工作目录是空的临时目录」。
 
 ## 背景
@@ -33,6 +33,6 @@
 
 ## 后果
 
-- 读写用户目录的范围扩大到对话：在项目文件夹里的对话按 Agent 的权限模式直接改用户的文件，安全边界见[工作目录访问](../operations/20261031-security.md#workspace_access)。
+- 读写用户目录的范围扩大到对话：在项目文件夹里的对话按 Agent 的权限模式直接改用户的文件，安全边界见[工作目录访问](../operations/20261031-security.md#workdir_access)。
 - 同一个文件夹里的对话、目标 Run（非 Git 目录或用户检出的分支）可能改同一批文件，Janus 只提醒。
 - 侧栏对话行尾的项目名、删除确认的说明由服务端给出的 `folder` 和快照决定，客户端不自己判断。

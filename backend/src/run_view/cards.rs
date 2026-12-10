@@ -4,7 +4,7 @@
 // @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 
 use super::board::{InputMode, OpenKind, QuickAction};
-use super::lines::in_workspace;
+use super::lines::in_workdir;
 use super::words::{Approval, PermissionKind, Words};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use crate::lang::tr;
@@ -53,7 +53,7 @@ pub struct RequestCard {
     /// Why it came to the person.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
-    /// The command an approval would run, relative to the workspace.
+    /// The command an approval would run, relative to the working directory.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub command: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -302,7 +302,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             c.title = tr!(l, "「{name}」等你拍板：{op}", "{name} needs your call: {op}");
             c.text = ask.description.clone();
             if truthy(&d["command"]) && d["command"] != d["title"] {
-                c.command = format!("$ {}", show_hidden(&in_workspace(&text(&d["command"]), &st.run.cwd)));
+                c.command = format!("$ {}", show_hidden(&in_workdir(&text(&d["command"]), &st.run.cwd)));
             }
             if ask.hidden {
                 c.warning = l

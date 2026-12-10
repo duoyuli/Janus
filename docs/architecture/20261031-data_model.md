@@ -192,6 +192,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 84 | 团队记忆的整理从 `dream` 改叫 `consolidation`，和界面上的「整理」（Consolidate）、路由和事件一致：`runs.kind` 和宣布它的 `run.created` 里的 `kind` 改为 `consolidation`；收件箱里推迟或忽略过的条目，键 `<run>/dream`、`<run>/dream_failed` 改为 `<run>/consolidated`、`<run>/consolidation_failed`；`data/`、`work/`、`logs/` 下的 `dreams/` 改名 `consolidations/`（新目录已经存在时逐个移进去），会话日志 `dream.log` 改名 `consolidation.log`，这些 Run 记下的路径跟着改（`dreams_become_consolidations`）。见[团队记忆：整理](../domains/20261123-team_memory.md#consolidation) |
 | 85 | 工作区的共享资料从 `brief` 改名 `sharedContext`，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报同名：工作区和 Run 快照里的工作区（`config.workspace`）一起改；负责人用 `remember` 建议写进共享资料的一行（`memory.saved` 的 `data.brief`）改为 `data.sharedContext`，交付列出的这些建议（`run.delivered` 的 `briefSuggestions`）改为 `sharedContextSuggestions`（`workspaces_have_shared_context`）。见[工作区共享资料](../domains/20261031-agents_and_employees.md#workspace_shared_context) |
 | 86 | 数字员工从 `role` 改叫 `employee`，和界面上的「数字员工」（Digital Employee）一致：`configs.kind` 的 `role` 改为 `employee`；工作区和 Run 快照里的工作区（`config.workspace.members`）的成员 `{role}` 改为 `{employee}`；Run 快照成员的 `role_id`、`role_prompt` 改为 `employee_id`、`employee_prompt`；对话的 `config.chat.with` 和宣布它的 `run.created` 里的 `role` 改为 `employee`，单成员 Run 的 `run.created` 的 `data.role` 改为 `data.employee`；对话提议数字员工的事件 `roles.proposed`、`roles.created`、`roles.declined` 改为 `employees.*`，`employees.created` 的 `data.roles` 改为 `data.employees`；Janus home 里的 `data/roles/` 改名 `data/employees/`，新位置已有的条目保留（`roles_become_employees`） |
+| 87 | 工作目录从 `workspace` 改叫 `workdir`，和词汇表的「工作目录」一致，把 `workspace` 让给团队：`attempts` 表的 `workspace` 列改名 `workdir`；`attempt.started` 和目标 Run 的 `run.created` 里描述工作目录的 `data.workspace`（一行文字）改为 `data.workdir`，`run.queued` 里的团队不变（`workdirs_are_workdirs`） |
 
 <a id="snapshots"></a>
 ## Run 快照
@@ -200,7 +201,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 
 - 团队成员（数字员工、模型、会话控制项、权限摘要和资源）写入 `runs.config.members`，工作区（含[共享资料](../domains/20261031-agents_and_employees.md#workspace_shared_context)）写入 `runs.config.workspace`。对话的快照只有一名成员（`members`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有工作区。
 - 成员的资源（`resources`）是整个资源库当时的完整记录，Skill 复制到成员的资源包 `data/runs/<run>/bundle/<member>/`（对话在 `data/chats/<run>/` 下），之后修改资源库不影响已有 Run，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
-- Git 仓库上的 Run 在自己的 worktree 中运行：`runs.cwd` 是 worktree 的路径，`runs.config.worktree.repo` 是原仓库，`runs.config.worktree.branch` 是开始时检出的分支（结果默认合并回这里；detached HEAD 时为 `null`，结果放到新分支 `janus/<run>`），没有 `worktree` 的 Run 直接在工作区目录中运行（非 Git 目录，或者这个功能之前创建的 Run）。见[工作目录](../domains/20261206-run_workspace.md#workspace_model)。
+- Git 仓库上的 Run 在自己的 worktree 中运行：`runs.cwd` 是 worktree 的路径，`runs.config.worktree.repo` 是原仓库，`runs.config.worktree.branch` 是开始时检出的分支（结果默认合并回这里；detached HEAD 时为 `null`，结果放到新分支 `janus/<run>`），没有 `worktree` 的 Run 直接在工作区目录中运行（非 Git 目录，或者这个功能之前创建的 Run）。见[工作目录](../domains/20261206-run_workdir.md#workdir_model)。
 - 随目标粘贴的图片保存在 `data/runs/<run>/attachments/`，路径列表写入 `runs.config.goalImages`，从中断处继续时负责人说明里仍有这些图片，见[图片附件](../domains/20261031-run_lifecycle.md#attachments)。
 - 怎样连上 Agent（启动命令、凭据、环境变量、适配器版本）不进快照，属于 Agent 的设置：每次打开会话时按当前设置读取（`spec_for`），凭据也因此不会写进 `runs.config`。快照冻结的是数字员工要求的东西。
 - MCP 服务器的快照只有名称、命令、地址和 `envKeys` / `headerKeys`；值在会话启动时从 `data/secrets/library/` 读取，直接放进会话参数，所以 `runs.config` 和事件中没有值。

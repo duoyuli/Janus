@@ -24,7 +24,7 @@
 
 - **本日不是「无重大进展」。** Anthropic 发布 Claude Ship（[官方文章](https://claude.com/resources/articles/introducing-claude-ship)，2026-11-23，访问 2026-11-24），把 PR 的审查、修复和策略审批做成三个 Agent：Code Review（正式可用）、PR Steward（公开测试）、Claude Approvals（公开测试）。这是本窗口最重要的一条。
 - **最值得 Janus 借的不是自动批准，而是「策略文件 + 受保护文件 + observe 模式」。** Claude Approvals 用 `.claude/approvals.yml` 按路径规定需要几个人批准、Claude 能否批准，并把策略文件、`REVIEW.md`、`CODEOWNERS`、`.gitattributes`、符号链接和子模块指针列为受保护文件；它自己警告，策略不要求真人时自动合并可以在没有人操作的情况下合入（[策略参考](https://code.claude.com/docs/en/approvals-policy)，访问 2026-11-24）。这与 Janus「审批始终归用户」冲突，不能照搬自动批准，但受保护路径的分类可以立即用上。
-- **Janus 刚在 2026-11-23 把合并时机从验收改到交付**（[ADR](../decisions/20261123-merge_back_on_delivery.md)），包括值班派出、没有人看着的 Run；安全文档已把它写成明确接受的风险（[工作目录访问](../operations/20261031-security.md#workspace_access)）。同一天 Claude Ship 的受保护文件设计正好指出这条路径上缺的可见性：**交付摘要应单列受保护路径的改动**，但不改变合并行为。
+- **Janus 刚在 2026-11-23 把合并时机从验收改到交付**（[ADR](../decisions/20261123-merge_back_on_delivery.md)），包括值班派出、没有人看着的 Run；安全文档已把它写成明确接受的风险（[工作目录访问](../operations/20261031-security.md#workdir_access)）。同一天 Claude Ship 的受保护文件设计正好指出这条路径上缺的可见性：**交付摘要应单列受保护路径的改动**，但不改变合并行为。
 - **验证正在变成产品默认，而不是建议。** 仓库开通 Code Review 后，Claude 会按仓库设置在 PR 上审查并做对抗性核实；Google DeepMind 在同日让多支 Gemini 4 Agent 团队的改进先经 Lean 证明，才进入共享笔记本（[DeepMind 博客](https://deepmind.google/blog/finding-faster-quantum-algorithms-with-agents-and-formal-verification/)，2026-11-23，访问 2026-11-24）。Janus 已有 `verifies`、证据方法和交付汇总，但编排校验不会提醒「改了文件却没有独立验证」，这一点仍是 2026-11-16 报告 P0-1 的未完成部分。
 - **多 Agent 的收益仍然有限。** 补充窗口的 DiscernBench 显示角色化多 Agent  deliberation 把过度升级从 3.79% 提高到 28.27%，并出现「少数派信号覆盖」；REPA 显示错误会沿中间消息传播（[DiscernBench](https://arxiv.org/abs/2611.28787)，[REPA](https://arxiv.org/abs/2611.31063)，访问 2026-11-24）。这些证据支持 Janus 的小团队、清晰 `owns`、独立验证和负责人裁决，不支持扩大团队规模。
 - **协议层只有小幅前进。** ACP 在 2026-11-23 发布 schema 1.35.0 和 2.0.0-beta.4，为不稳定的 `mcp/message` 请求增加可选的 `sessionId` 和 `toolCallId`；PR 明确说还没有实现发送或校验这两个字段（[PR #2988](https://github.com/agentclientprotocol/agent-client-protocol/pull/2988)，访问 2026-11-24）。Janus 用 HTTP MCP 而不是 `mcp/message`，本日无需改动。
@@ -49,7 +49,7 @@
 
 - **已落地**：Janus 在 worktree 池根写 `.metadata_never_index`（`backend/src/worktrees.rs:86`）；所有 Git 调用关掉 `core.fsmonitor`，并清理继承的 `GIT_DIR`、`GIT_CONFIG_PARAMETERS` 等变量（`backend/src/git.rs:85-106`）。这两条对应上一份报告的 Spotlight 索引和 Git 环境加固建议。
 - **未见变化**：worktree 路径仍是 `<Janus home>/work/runs/<run>`，没有把仓库目录名放进路径；变基失败时把提交绑定到命名 ref 的做法也没有在 `backend/src/worktrees.rs` 中看到。上一份报告自己把它们标为建议，不是缺陷。
-- **没有新增结论**：worktree 的创建参数、`.worktreeinclude`、清理和冲突处理不再重复；本报告只引用[工作目录](../domains/20261206-run_workspace.md#workspace_model)的现状。
+- **没有新增结论**：worktree 的创建参数、`.worktreeinclude`、清理和冲突处理不再重复；本报告只引用[工作目录](../domains/20261206-run_workdir.md#workdir_model)的现状。
 
 **相对 2026-11-16 市场研究的状态变化**
 
@@ -256,7 +256,7 @@
 
 | 候选 | 证据 | 对应 Janus 概念 | Janus 当前状态 | 结论 |
 | --- | --- | --- | --- | --- |
-| Claude Ship 的受保护文件 | F：策略文件和 `.claude/`、`REVIEW.md`、`.gitmodules`、`.gitattributes`、符号链接、子模块指针、`CODEOWNERS` 改动需要真人 | 交付摘要、验收、worktree 合并 | 交付有 `changed` 文件列表，但没有路径分类；交付时合并是明确接受的风险（[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)、[安全边界](../operations/20261031-security.md#workspace_access)） | **P0-1**：只显示，不改变合并 |
+| Claude Ship 的受保护文件 | F：策略文件和 `.claude/`、`REVIEW.md`、`.gitmodules`、`.gitattributes`、符号链接、子模块指针、`CODEOWNERS` 改动需要真人 | 交付摘要、验收、worktree 合并 | 交付有 `changed` 文件列表，但没有路径分类；交付时合并是明确接受的风险（[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)、[安全边界](../operations/20261031-security.md#workdir_access)） | **P0-1**：只显示，不改变合并 |
 | Claude Code Review 的多视角和对抗性核实 | F：多角度读 PR，收集发现后对抗性核实，分 Important / Nit / Pre-existing | 独立验证、证据方法 | 已有 `verifies`、`method`、`traceGaps`；验证者提示没有多视角要求（`backend/src/teamwork.rs`） | **P1-1** 的一部分：在验证者提示和编排校验里使用，不新增事件 |
 | Claude Approvals 的策略文件 | F：按路径设 `seats`、`approves` / `comments` / `blocks`、`override`、observe 模式 | 验收规则、交付条件 | 没有路径级验收策略，验收由用户点按钮（[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)）；单用户没有 `seats` 对应物 | **P2-1**：observe-only 的策略文件，需用户决定；不引入自动批准 |
 | ACP 1.35 的 `sessionId` / `toolCallId` | F：可选字段，PR 说没有实现发送或校验 | ACP 集成、MCP 路由 | 用 HTTP MCP，不经过 `mcp/message`（[传输](../interfaces/20261031-acp_integration.md#transport)） | **P2-2**：观察，等适配器实现 |
@@ -265,7 +265,7 @@
 | DeepMind 的 Lean 验证门禁 | F：团队改进先经 Lean 证明，再进共享笔记本 | 独立验证、交付条件 | 验证不通过时下游 `blocked`（[任务调度](../domains/20261031-run_lifecycle.md#scheduling)）；证据方法没有 `proof`（[证据方法](../interfaces/20261031-events.md#evidence_methods)） | **不引入（现在）**：机制已有等价物，新增证据方法需要数据升级 |
 | Uber 的 Skill 规模数据 | F：5,000+ Skill、100 万次调用 / 月、描述路由、`find-skills`、质量分 | Skill 路由、使用记录 | 描述 + 使用次数 + 两档目录（[Skill 路由](../domains/20261116-resource_library.md#skill_router)） | **P2-3**：设规模阈值，超过再评估；不现在做 |
 | REPA 错误传播模型 | F：局部响应到系统错误，0.84 vs 0.47 相关 | 验证、重试、痕迹 | `traceGaps`（[工作目录里的痕迹](../domains/20261031-goal_mode.md#traces)）、验证者逐条证据、`retry` 的 `from`（[重试](../domains/20261031-run_lifecycle.md#retry)） | **不引入**：定位能力已够；可作为验证者提示的一句话 |
-| Agent Hive | F 产品行为，U 采用信号：本地、worktree、最后合并、触发、每日预算、无遥测 | 工作区、worktree、值班 | 本地、worktree（[工作目录](../domains/20261206-run_workspace.md#workspace_model)）、交付合并、工作区值班（[值班](../domains/20261121-loops.md)）；没有事件触发和每日预算 | **已有方向，不追功能**：29 star，信任边界变化需要单独决定 |
+| Agent Hive | F 产品行为，U 采用信号：本地、worktree、最后合并、触发、每日预算、无遥测 | 工作区、worktree、值班 | 本地、worktree（[工作目录](../domains/20261206-run_workdir.md#workdir_model)）、交付合并、工作区值班（[值班](../domains/20261121-loops.md)）；没有事件触发和每日预算 | **已有方向，不追功能**：29 star，信任边界变化需要单独决定 |
 | TalkTo | F：Agent 消息板，频道和直接聊天都对有权限的人可见，Agent 间聊天人类只读 | 看板 | 看板是唯一通道，没有私聊（[ADR](../decisions/20261031-board_over_mcp.md)） | **不引入**：不增加私有通道；「不私密」这一点与 Janus 一致 |
 | Shirudo | F：Linux eBPF 运行时，Agent 生成临时防护，需操作者批准 | 权限、沙箱 | 权限归 Agent 原生模式（[权限模式](../domains/20261031-agents_and_employees.md#permission_modes)）；macOS 本地 | **不引入**：不在同一层 |
 | Anthropic 企业安全指南 | F：deny / ask / allow、托管 deny、沙箱严格模式、出口白名单、高 stakes 人工批准 | 权限模式、应用说明 | 权限由 Agent 原生模式决定（[ADR](../decisions/20261031-agent_native_permissions.md)） | **不引入**：不复制权限层；可作为说明文字 |
@@ -276,8 +276,8 @@
 <a id="p0_protected_paths"></a>
 #### P0-1 交付摘要单列受保护路径的改动（只显示，不改变合并）
 
-- **为什么**：Janus 从 2026-11-23 起在每次交付时把结果合并回用户的分支，包括值班派出、没有人看着的 Run；安全文档把「Agent 写的代码在用户核对之前就进分支」写成明确接受的风险（[ADR](../decisions/20261123-merge_back_on_delivery.md)、[安全边界](../operations/20261031-security.md#workspace_access)）。Claude Ship 在同一天把策略文件、评审说明、`.gitattributes`、符号链接和子模块指针列为受保护文件，并在文档里警告「策略不要求真人时，自动合并可以在没有人操作的情况下合入」（[策略参考](https://code.claude.com/docs/en/approvals-policy)，访问 2026-11-24）。Janus 不需要自动批准，但需要让用户在交付卡片上看到「这一轮改了会改变自动化或信任边界的文件」。
-- **落点**：`frontend/Sources/Janus/UI/Run/RunView.swift` 的交付卡片（现有 `ReviewBody.factsLine` 和 `acceptance` 汇总旁边）；[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode) 增加一段说明；[安全边界](../operations/20261031-security.md#workspace_access) 写明这是显示项、不是阻断。数据从 `run.delivered` 的 `changed` 和当前工作目录推导，不新增事件类型，不改数据库。
+- **为什么**：Janus 从 2026-11-23 起在每次交付时把结果合并回用户的分支，包括值班派出、没有人看着的 Run；安全文档把「Agent 写的代码在用户核对之前就进分支」写成明确接受的风险（[ADR](../decisions/20261123-merge_back_on_delivery.md)、[安全边界](../operations/20261031-security.md#workdir_access)）。Claude Ship 在同一天把策略文件、评审说明、`.gitattributes`、符号链接和子模块指针列为受保护文件，并在文档里警告「策略不要求真人时，自动合并可以在没有人操作的情况下合入」（[策略参考](https://code.claude.com/docs/en/approvals-policy)，访问 2026-11-24）。Janus 不需要自动批准，但需要让用户在交付卡片上看到「这一轮改了会改变自动化或信任边界的文件」。
+- **落点**：`frontend/Sources/Janus/UI/Run/RunView.swift` 的交付卡片（现有 `ReviewBody.factsLine` 和 `acceptance` 汇总旁边）；[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode) 增加一段说明；[安全边界](../operations/20261031-security.md#workdir_access) 写明这是显示项、不是阻断。数据从 `run.delivered` 的 `changed` 和当前工作目录推导，不新增事件类型，不改数据库。
 - **受保护路径的第一版建议**：`.github/workflows/**`、`AGENTS.md`、`CLAUDE.md`、`.claude/**`、`.agents/**`、`.mcp.json`、`.gitmodules`、`.gitattributes`、`.worktreeinclude`、符号链接和子模块指针。列表要用户确认；不要把它说成「安全 / 不安全」的判定，只说「会改变自动化或信任边界」。
 - **成功指标**：交付卡片中，改动命中受保护路径的交付 100% 出现单独一行；用户从交付到验收的时间不显著增加；没有因为这一行产生自动阻断；端到端场景覆盖一次 `.github/workflows/` 或 `.gitattributes` 改动。
 - **风险 / 边界**：路径分类是启发式，符号链接和子模块指针需要读工作目录；不要把它做成新的审批门，也不要改交付时合并的行为——那会推翻 2026-11-23 的 ADR，属于待用户决定。
@@ -311,7 +311,7 @@
 - **独立验证和证据**：`verifies`、验证者不能改文件、证据方法 `test` / `command` / `inspection` / `reasoning` / `unverified`、`traceGaps`、交付 `acceptance.verifications` 和 `unverified`（[团队结构](../domains/20261031-goal_mode.md#team_structure)、[证据方法](../interfaces/20261031-events.md#evidence_methods)）。Claude Ship 和 DeepMind 的做法与这条路线一致。
 - **审批归用户、权限归 Agent 原生模式**：审批和表单始终交给用户，负责人不能代批（[审批和表单](../domains/20261031-goal_mode.md#user_requests_in_goal_mode)）；Janus 不另加读写开关（[ADR](../decisions/20261031-agent_native_permissions.md)）。Claude Approvals 的自动批准和 Anthropic 的 deny/ask/allow 都不复制。
 - **看板是唯一通道**：任务、进展、阻塞、提问都走看板；没有 Agent 间私聊（[ADR](../decisions/20261031-board_over_mcp.md)）。TalkTo 的「直接聊天也对所有人可见」从侧面确认了不做私密通道。
-- **worktree 和交付合并**：每个 Git Run 在自己的 worktree 中运行，交付时提交、必要时变基并快进用户的分支，冲突交给负责人一次（[工作目录](../domains/20261206-run_workspace.md#workspace_model)、`backend/src/worktrees.rs:340` 的 `accept`）。Agent Hive 在团队内部合并并行结果，Codex 把 Git 交接留给用户；Janus 是交付时合并回源分支并把冲突交给负责人。
+- **worktree 和交付合并**：每个 Git Run 在自己的 worktree 中运行，交付时提交、必要时变基并快进用户的分支，冲突交给负责人一次（[工作目录](../domains/20261206-run_workdir.md#workdir_model)、`backend/src/worktrees.rs:340` 的 `accept`）。Agent Hive 在团队内部合并并行结果，Codex 把 Git 交接留给用户；Janus 是交付时合并回源分支并把冲突交给负责人。
 - **并发和资源上限**：`max_concurrent_attempts` 默认 3、`max_running_runs` 默认 8、`max_agent_sessions` 默认 12，外加派发队列和闲置回收（[任务调度](../domains/20261031-run_lifecycle.md#scheduling)、[座位](../domains/20261031-run_lifecycle.md#agent_seats)、[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)）。这比 MAC Bench 的 8 Agent 团队更克制。
 - **团队记忆**：Agent 直接写笔记、记来源、按需 `recall`、定期整理；共享资料仍只有用户写（[团队记忆](../domains/20261123-team_memory.md#memory_write)、[整理](../domains/20261123-team_memory.md#consolidation)）。窗口外线索中的 Devin Bots 持久记忆（2026-11-17，[官方博客](https://devin.ai/blog/introducing-devin-bots)，访问 2026-11-24）没有改变这套机制的必要性。
 - **Skill / MCP 路由**：Skill 走描述目录和使用记录（[Skill 路由](../domains/20261116-resource_library.md#skill_router)）；MCP 走 `janus-tools` 单端点、按需启动、支持到协议 `2025-11-25`（[MCP 路由](../domains/20261116-resource_library.md#mcp_router)）。Uber 的数据支持描述路由，ACP 1.35 不影响 HTTP 路由。
@@ -455,11 +455,11 @@
 本报告引用的 Janus 文档和代码：
 
 - [交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)；[团队结构](../domains/20261031-goal_mode.md#team_structure)；[审批和表单](../domains/20261031-goal_mode.md#user_requests_in_goal_mode)。
-- [任务调度](../domains/20261031-run_lifecycle.md#scheduling)；[座位](../domains/20261031-run_lifecycle.md#agent_seats)；[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)；[工作目录](../domains/20261206-run_workspace.md#workspace_model)；[一次尝试](../domains/20261031-run_lifecycle.md#attempt)。
+- [任务调度](../domains/20261031-run_lifecycle.md#scheduling)；[座位](../domains/20261031-run_lifecycle.md#agent_seats)；[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)；[工作目录](../domains/20261206-run_workdir.md#workdir_model)；[一次尝试](../domains/20261031-run_lifecycle.md#attempt)。
 - [证据方法](../interfaces/20261031-events.md#evidence_methods)；[校验规则](../interfaces/20261031-board_mcp.md#orchestration_validation)；[完成消息的限额](../interfaces/20261031-board_mcp.md#inline_budget)。
 - [ACP 传输](../interfaces/20261031-acp_integration.md#transport)；[ACP 的 `_meta` 扩展](../interfaces/20261031-acp_integration.md#session_meta)。
 - [Skill 路由](../domains/20261116-resource_library.md#skill_router)；[Skill 使用记录](../domains/20261116-resource_library.md#skill_uses)；[MCP 路由](../domains/20261116-resource_library.md#mcp_router)。
 - [团队记忆](../domains/20261123-team_memory.md#memory_write)；[整理](../domains/20261123-team_memory.md#consolidation)。
-- [工作区值班](../domains/20261121-loops.md)；[安全边界](../operations/20261031-security.md#workspace_access)。
+- [工作区值班](../domains/20261121-loops.md)；[安全边界](../operations/20261031-security.md#workdir_access)。
 - [ADR：交付时合并](../decisions/20261123-merge_back_on_delivery.md)；[ADR：工作没有时间和费用上限](../decisions/20261121-no_work_limits.md)；[ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)；[ADR：看板](../decisions/20261031-board_over_mcp.md)；[ADR：团队记忆](../decisions/20261123-team_memory.md)；[ADR：Skill 目录](../decisions/20261120-skill_catalog.md)。
 - 代码：`backend/src/teamwork.rs`（`check`、验证者提示）、`backend/src/worktrees.rs`（`accept`）、`backend/src/config.rs`（并发和座位）、`backend/src/orchestrator/mcp_router.rs`、`backend/src/orchestrator/memory.rs`、`backend/src/library/skill_router.rs`、`frontend/Sources/Janus/UI/Run/RunView.swift`。

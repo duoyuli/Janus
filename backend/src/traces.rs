@@ -1,11 +1,11 @@
-//! What the work left in the workspace, read back instead of taken on the agents' word.
+//! What the work left in the working directory, read back instead of taken on the agents' word.
 //!
 //! Collaborators share one working directory, so what each did is visible there: the files its
 //! tool calls edited, and the working tree against HEAD. Janus keeps those traces per task and
 //! uses them where a report could drift from reality: a task's diff covers its own files, a
 //! finished task whose files someone changed afterwards is marked as possibly out of date, and
 //! a result is checked against the files the task owns and edited (`gaps`). The board carries
-//! intent and decisions; facts the workspace already holds are read from it.
+//! intent and decisions; facts the working directory already holds are read from it.
 // @project-doc docs/domains/20261031-goal_mode.md#traces
 
 use crate::lang::{Lang, tr};
@@ -21,7 +21,7 @@ pub enum Overlap {
     Owned,
 }
 
-/// Who edited a file in the workspace: the lead session or a specific board task. Kept as an enum
+/// Who edited a file in the working directory: the lead session or a specific board task. Kept as an enum
 /// rather than a string so a task literally named `lead` never collides with the lead itself.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Actor {
@@ -45,7 +45,7 @@ impl Actor {
 
 #[derive(Default)]
 pub struct Traces {
-    /// Files each task edited (relative to the workspace), from its tool calls.
+    /// Files each task edited (relative to the working directory), from its tool calls.
     touched: HashMap<String, BTreeSet<String>>,
     /// Files the lead edited directly in its own session, each with the seq of its last edit.
     lead_touched: BTreeMap<String, i64>,

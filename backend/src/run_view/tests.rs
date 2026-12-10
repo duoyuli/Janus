@@ -118,7 +118,7 @@ pub(super) fn goal_run() -> Log {
             .to("researcher")
             .task("T1")
             .attempt(1)
-            .data(json!({ "session": "s1", "workspace": "工作目录 /tmp/x" })),
+            .data(json!({ "session": "s1", "workdir": "工作目录 /tmp/x" })),
     );
     log
 }

@@ -285,7 +285,7 @@ pub fn controls(session: &Value, applied: &Value) -> Value {
     c
 }
 
-/// Files the person mentioned as `@path` in a message, inside the workspace, as ACP resource
+/// Files the person mentioned as `@path` in a message, inside the working directory, as ACP resource
 /// links: every agent takes them, and reads the file itself.
 pub fn resource_links(text: &str, cwd: &Path) -> Vec<Value> {
     let Ok(root) = cwd.canonicalize() else { return vec![] };
@@ -309,27 +309,27 @@ pub fn resource_links(text: &str, cwd: &Path) -> Vec<Value> {
     out
 }
 
-/// The files of each workspace the composer's `@` menu searched lately (`App::files`), kept for
+/// The files of each working directory the composer's `@` menu searched lately (`App::files`), kept for
 /// `FileIndex::FRESH`: a draft asks again at every pause in typing, and listing a big repository
 /// each time (`git ls-files`) and lowering every path cost more than the search itself.
 #[derive(Default)]
 pub struct FileIndex(std::sync::Mutex<HashMap<std::path::PathBuf, (std::time::Instant, Listing)>>);
 
-/// A workspace's paths, each with its lowercase form.
+/// A working directory's paths, each with its lowercase form.
 type Listing = std::sync::Arc<Vec<(String, String)>>;
 
 impl FileIndex {
-    /// How long a listing stands for the workspace: agents add files as they work.
+    /// How long a listing stands for the working directory: agents add files as they work.
     pub const FRESH: std::time::Duration = std::time::Duration::from_secs(3);
 
-    /// Files in the workspace at `cwd` whose path contains `q`, for the `@` menu: Git's tracked
+    /// Files in the working directory `cwd` whose path contains `q`, for the `@` menu: Git's tracked
     /// and untracked (not ignored) files, through the read-only probe.
     pub fn search(&self, cwd: &Path, q: &str, limit: usize) -> Vec<String> {
         search(&self.files(cwd), q, limit)
     }
 
     /// The listing of `cwd`, listed again once it is `FRESH` no more. The lock is held only to look
-    /// it up and to keep a new one: listing a big repository must not hold up another workspace's
+    /// it up and to keep a new one: listing a big repository must not hold up another working directory's
     /// ask. A listing that failed is not kept.
     fn files(&self, cwd: &Path) -> Listing {
         {

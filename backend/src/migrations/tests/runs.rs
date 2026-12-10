@@ -340,7 +340,7 @@ fn artifacts_of_attempts_become_outputs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (85, 0), (86, 0)]
+        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (85, 0), (86, 0), (87, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
@@ -554,6 +554,50 @@ fn dreams_become_consolidations() {
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(84, 0), (85, 0), (86, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(84, 0), (85, 0), (86, 0), (87, 0)]);
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
+}
+
+/// Version 87: the working directory an attempt ran in is its `workdir`: the column of
+/// `attempts`, and the line `attempt.started` and a goal run's `run.created` write about it. The
+/// team a queued run names (`run.queued`) and an event that has `workdir` already stay.
+#[test]
+fn working_directories_become_workdirs() {
+    let path = temp_path("workdirs");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 86);
+    conn.execute_batch(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0);
+         INSERT INTO attempts (run_id, task, n, agent, runtime, workspace, status, started_at)
+           VALUES ('r', 'T1', 1, 'm1', 'claude', '/w', 'succeeded', 0);",
+    )
+    .unwrap();
+    let events = [
+        ("run.queued", json!({ "goal": "g", "workspace": { "id": "w", "name": "W" } })),
+        ("run.created", json!({ "goal": "g", "workspace": "非 Git 目录" })),
+        ("attempt.started", json!({ "session": "s", "workspace": "工作目录 /w" })),
+        ("attempt.started", json!({ "session": "s2", "workdir": "工作目录 /w" })),
+    ];
+    for (seq, (kind, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, text, data) VALUES ('r', ?1, 0, ?2, 'janus', '', ?3)",
+            params![seq as i64 + 1, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let workdir: String = conn.query_row("SELECT workdir FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
+    assert_eq!(workdir, "/w");
+    let data = |seq: i64| -> serde_json::Value {
+        let d: String =
+            conn.query_row("SELECT data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| r.get(0)).unwrap();
+        serde_json::from_str(&d).unwrap()
+    };
+    assert_eq!(data(1), events[0].1, "a queued run's team stays");
+    assert_eq!(data(2), json!({ "goal": "g", "workdir": "非 Git 目录" }));
+    assert_eq!(data(3), json!({ "session": "s", "workdir": "工作目录 /w" }));
+    assert_eq!(data(4), events[3].1);
 }

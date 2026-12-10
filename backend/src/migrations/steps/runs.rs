@@ -1,7 +1,8 @@
 //! Runs' data versions: the branch a worktree run goes back to (10), who a goal run is for (19),
 //! what an attempt leaves called its outputs (77), the task of each piece of a delivery's evidence
 //! (79), the verdict of each finished independent verification (80), its members snapshot named
-//! `members` (81), and a consolidation's kind, folders and inbox entries named `consolidation` (84).
+//! `members` (81), a consolidation's kind, folders and inbox entries named `consolidation` (84),
+//! and the working directory an attempt and a run record named `workdir` (87).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -408,4 +409,20 @@ pub(super) fn move_folder(old: &Path, new: &Path) -> Result<usize> {
     let _ = std::fs::remove_file(old.join(".DS_Store"));
     let _ = std::fs::remove_dir(old);
     Ok(moved)
+}
+
+/// Data version 87: the working directory an attempt ran in is its `workdir`, as the glossary
+/// calls it (工作目录); it was `workspace`, the word the screens' teams were called by. The column
+/// `attempts.workspace`, the line `attempt.started` writes about it and the line `run.created`
+/// writes about a goal run's (`data.workspace`, a text; the team a queued run is for is
+/// `run.queued`'s and stays) are renamed. A row or event that has `workdir` already is left alone.
+pub(crate) fn workdirs_are_workdirs(tx: &Transaction) -> Result<usize> {
+    let mut changed = super::rename_column(tx, "attempts", "workspace", "workdir")?;
+    changed += tx.execute(
+        "UPDATE events SET data = json_remove(json_set(data, '$.workdir', json_extract(data, '$.workspace')), '$.workspace')
+         WHERE type IN ('attempt.started', 'run.created') AND json_valid(data)
+           AND json_type(data, '$.workspace') = 'text' AND json_type(data, '$.workdir') IS NULL",
+        [],
+    )?;
+    Ok(changed)
 }

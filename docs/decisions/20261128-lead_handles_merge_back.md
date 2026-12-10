@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-11-28。
 - 部分取代：[ADR：交付时把结果合并回分支](20261123-merge_back_on_delivery.md) 的第 2 条：冲突不再「只交一次」，用户那边挡住时也交给负责人；[ADR：验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md) 的第 4 条「其他失败仍交给用户」；[ADR：验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md) 中 detached HEAD 的处理和「不建 `janus/` 分支」。
-- 相关文档：[Run 生命周期](../domains/20261206-run_workspace.md#workspace_model)、[事件](../interfaces/20261031-events.md)、[安全边界](../operations/20261031-security.md#workspace_access)。
+- 相关文档：[Run 生命周期](../domains/20261206-run_workdir.md#workdir_model)、[事件](../interfaces/20261031-events.md)、[安全边界](../operations/20261031-security.md#workdir_access)。
 
 ## 背景
 
@@ -32,4 +32,4 @@
 
 - 新事件 `run.merge_target`（`data.branch`，原分支不在时还有 `data.gone`）。`run.delivered` 的 `merge.state`：`resolving` 是负责人在处理，`conflict` 是负责人这一轮之后仍是同一个停止点，`blocked` 只剩谁都处理不了的情况。
 - 原来的 `worktrees::Conflict`、`worktrees::Unfinished` 并入 `worktrees::Stop`；`LeadState` 的 `redeliver` 和 `merge_handed_back` 合成 `merge_stop`。
-- Janus 写用户仓库的范围多了一项：新建 `janus/<run>` 分支，见[安全边界](../operations/20261031-security.md#workspace_access)。
+- Janus 写用户仓库的范围多了一项：新建 `janus/<run>` 分支，见[安全边界](../operations/20261031-security.md#workdir_access)。

@@ -1,12 +1,12 @@
 # Run 生命周期
 
-本文说明 Run 和任务的状态机：创建、调度、尝试、验证、重试、交付、用户操作和恢复。Run 在哪里改文件、怎样合并回分支见 [Run 的工作目录](20261206-run_workspace.md)。负责人与协作者之间的协作规则见[目标模式与共享看板](20261031-goal_mode.md)，事件字段见[事件参考](../interfaces/20261031-events.md)。
+本文说明 Run 和任务的状态机：创建、调度、尝试、验证、重试、交付、用户操作和恢复。Run 在哪里改文件、怎样合并回分支见 [Run 的工作目录](20261206-run_workdir.md)。负责人与协作者之间的协作规则见[目标模式与共享看板](20261031-goal_mode.md)，事件字段见[事件参考](../interfaces/20261031-events.md)。
 
 ## 导航
 
 - [创建 Run](#create_run)、[派发队列](#dispatch_queue)：修改 `create_run`、快照内容，或同时在做的 Run 数和排队规则时阅读。
 - [图片附件](#attachments)：修改 `backend/src/attachments.rs`、目标或消息的图片、提示中的图片块时阅读。
-- [工作目录](20261206-run_workspace.md#workspace_model)：涉及任务在哪里读写、diff 和 Git 时阅读。
+- [工作目录](20261206-run_workdir.md#workdir_model)：涉及任务在哪里读写、diff 和 Git 时阅读。
 - [任务调度](#scheduling)、[一次尝试](#attempt)、[验证](#verification)、[重试、返工与失败](#retry)：修改调度循环、尝试流程或 `retry` 时阅读。
 - [停滞检测](#watchdog)：修改 `watchdog`、`watch_call`，或调整什么算「没有进展」时阅读。
 - [交付条件](#delivery_conditions)：修改 `execute` 的结果判断时阅读。
@@ -26,7 +26,7 @@
 开始（`start_run`）时按工作区当时的设置准备：
 
 1. 重新读取工作区和团队，检查目录和每个成员的运行环境；工作区已被删除或 Agent 不能用时，Run 记为 `failed`（`run.failed`，「任务没能开始」）。
-2. 判断工作目录是不是 Git 仓库；是则记录当前 `HEAD` 作为基线和当前检出的分支（交付时合并回这里），并为这个 Run 创建 worktree（`worktrees::create`），见[工作目录](20261206-run_workspace.md#workspace_model)。
+2. 判断工作目录是不是 Git 仓库；是则记录当前 `HEAD` 作为基线和当前检出的分支（交付时合并回这里），并为这个 Run 创建 worktree（`worktrees::create`），见[工作目录](20261206-run_workdir.md#workdir_model)。
 3. 复制 Skill，写入完整的 Run 快照（团队、是否 Git、基线、工作区、worktree），见[数据模型与存储](../architecture/20261031-data_model.md#snapshots)和[图片附件](#attachments)。
 4. 启动驱动任务，记 `run.created`，进入负责人的目标会话（`goal`）。
 
@@ -213,7 +213,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_em
 | 条件 | 结果 |
 | --- | --- |
 | 没有可执行任务，且负责人会话异常结束 | Run 失败（`run.failed`），可以从中断处继续 |
-| 没有可执行任务，且负责人结束了一轮、留下了要交付的报告（`LeadPhase::Ready`） | 交付（`run.delivered`），摘要取这一轮负责人最后一条回复；worktree 中的 Run 同时合并回源分支，见[工作目录](20261206-run_workspace.md#workspace_model)。交付后进入 `LeadPhase::Delivered` |
+| 没有可执行任务，且负责人结束了一轮、留下了要交付的报告（`LeadPhase::Ready`） | 交付（`run.delivered`），摘要取这一轮负责人最后一条回复；worktree 中的 Run 同时合并回源分支，见[工作目录](20261206-run_workdir.md#workdir_model)。交付后进入 `LeadPhase::Delivered` |
 | 交付后的对话里，负责人通过看板提交了新任务或返工 | 回到运行；任务完成时负责人这一轮还没结束的，调度循环不交付，等这一轮结束后用这一轮的回复再次交付（只交付一次）。应用在新任务开始时就不再提供上一次交付的验收 |
 | 交付后的一轮里负责人的会话异常结束，没有可执行任务 | 交付这一轮的子任务，不带负责人的报告（上一次的报告不是这一轮的） |
 | 已交付或已验收的 Run，对话中的一轮改了文件：worktree 中的 Run 有未提交的改动或做了提交（`worktrees::moved_on`：`HEAD` 不再是上次合并带到的提交或任务开始的提交），不是 Git 目录的 Run 负责人在上一次交付之后有编辑工具调用（`Traces::lead_edited_since`） | 再次交付，审的是这一轮；worktree 中的 Run 交付时把新改动合并回源分支，等用户再验收。只是问问结果、没有改文件的一轮不再次交付，这一轮结束时记一条 `agent.status`（`turn` 为 `idle`，「这一轮已结束，等待你的消息」），应用据此知道交付仍然有效。上一次交付没能合并（用户那边挡住、仍然冲突）时，之后每一轮结束都会再次交付、再试一次 |

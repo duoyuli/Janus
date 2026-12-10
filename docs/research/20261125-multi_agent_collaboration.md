@@ -414,9 +414,9 @@
 **文档**
 
 - [目标模式：负责人知道什么](../domains/20261031-goal_mode.md#lead_brief)、[团队结构](../domains/20261031-goal_mode.md#team_structure)、[工作目录里的痕迹](../domains/20261031-goal_mode.md#traces)、[协作者的约定](../domains/20261031-goal_mode.md#collaborator_rules)、[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)。
-- [Run 生命周期：一次尝试](../domains/20261031-run_lifecycle.md#attempt)、[重试、返工与失败](../domains/20261031-run_lifecycle.md#retry)、[中断与恢复](../domains/20261031-run_lifecycle.md#recovery)、[任务调度](../domains/20261031-run_lifecycle.md#scheduling)、[工作目录](../domains/20261206-run_workspace.md#workspace_model)。
+- [Run 生命周期：一次尝试](../domains/20261031-run_lifecycle.md#attempt)、[重试、返工与失败](../domains/20261031-run_lifecycle.md#retry)、[中断与恢复](../domains/20261031-run_lifecycle.md#recovery)、[任务调度](../domains/20261031-run_lifecycle.md#scheduling)、[工作目录](../domains/20261206-run_workdir.md#workdir_model)。
 - [资源库：Skill](../domains/20261116-resource_library.md#skills)、[Skill 路由](../domains/20261116-resource_library.md#skill_router)、[MCP 路由](../domains/20261116-resource_library.md#mcp_router)、[Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
 - [看板 MCP：编排校验](../interfaces/20261031-board_mcp.md#orchestration_validation)、[验收标准](../interfaces/20261031-board_mcp.md#acceptance_criteria)；[证据方法](../interfaces/20261031-events.md#evidence_methods)。
-- [安全边界：工作目录访问](../operations/20261031-security.md#workspace_access)。
+- [安全边界：工作目录访问](../operations/20261031-security.md#workdir_access)。
 - [ADR：只注入协作规则](../decisions/20261125-collaboration_only_injection.md)、[ADR：断掉的会话回到原处继续](../decisions/20261125-resume_after_failure.md)、[ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)、[ADR：注入文字跟随应用语言](../decisions/20261125-prompt_language.md)。
 - [ADR：交付时把结果合并回分支](../decisions/20261123-merge_back_on_delivery.md)；[ADR：用户要求时提交、推送和部署](../decisions/20261123-commit_push_on_request.md)。
