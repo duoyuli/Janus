@@ -11,7 +11,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：Wiki 里的「往来」按日期排，新的在上面，从别的页挪过来的条目也放在对应日期的位置。
 - 修复：在团队里连点「交给负责人」或连按 ⌘↩，同一个目标会建出好几个任务；现在发出期间按钮变灰，写着「正在交给负责人…」。
 - 修复：任务页不再提到一个不存在的「待处理」区域，成员页的会话标题不再写成「对话」。
-- 改进：界面上的叫法进一步统一：团队记忆的一条叫「记忆」，管家把新内容写进 Wiki 叫「归纳」，收拾下载等文件夹叫「收拾」，「设置 › 用量」不再出现账单一类的说法。
+- 改进：界面上的叫法进一步统一：团队记忆的一条叫「记忆」，管家把新内容写进 Wiki 叫「归纳」，收拾下载等文件夹叫「收拾」，Web 版等你处理的事和 Mac 应用一样叫「待处理」，「设置 › 用量」不再出现账单一类的说法。
 - 改进：Janus 的数据随这一版自动升级（升级前照常备份），存储里的名字和界面统一。
 
 - Fixed: when the steward organized new information into the wiki, it could make a second page for a person, organization, project or topic that already had one, with the kind after the name (such as 「张三（人）」), and could not remove it when asked. It no longer does; the copies already made are folded back into their pages before the nightly revisit, their items and sources moved along and links to them pointed at the page.
@@ -19,7 +19,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: a wiki page's timeline runs by date, newest first, and items moved from another page land at their date.
 - Fixed: clicking Send to Lead again, or pressing ⌘↩ again, in a team created the same goal several times; the button now greys out and reads Sending to Lead… while it goes out.
 - Fixed: the run page no longer points at a Pending section it does not have, and the member page no longer titles its session Chat.
-- Improved: more of the app's wording is consistent: one team memory is a memory, the steward organizes new information into the wiki and tidies folders such as Downloads, and Settings › Usage no longer speaks of bills.
+- Improved: more of the app's wording is consistent: one team memory is a memory, the steward organizes new information into the wiki and tidies folders such as Downloads, the web client calls what waits on you Pending as the Mac app does, and Settings › Usage no longer speaks of bills.
 - Improved: Janus's data is upgraded with this version (backed up first, as always), so the names in storage match the screens.
 
 ## 2026.12.10.2
