@@ -187,7 +187,7 @@ pub struct Parsed {
     pub sections: Vec<(String, usize)>,
     pub items: Vec<Item>,
     /// Footnotes by id: their line and words.
-    pub notes: Vec<(String, usize, String)>,
+    pub footnotes: Vec<(String, usize, String)>,
     /// Lines in sections that are neither items nor footnotes: the person's own text.
     pub free: Vec<(String, usize, String)>,
 }
@@ -197,8 +197,8 @@ impl Parsed {
         self.items.iter().find(|i| i.id == id)
     }
 
-    pub fn note(&self, id: &str) -> Option<&str> {
-        self.notes.iter().find(|(n, _, _)| n == id).map(|(_, _, t)| t.as_str())
+    pub fn footnote(&self, id: &str) -> Option<&str> {
+        self.footnotes.iter().find(|(n, _, _)| n == id).map(|(_, _, t)| t.as_str())
     }
 
     /// The next free item id.
@@ -317,7 +317,7 @@ pub fn parse(text: &str) -> Parsed {
             section = h.trim().to_string();
             p.sections.push((section.clone(), n));
         } else if let Some((id, words)) = footnote(l) {
-            p.notes.push((id, n, words));
+            p.footnotes.push((id, n, words));
         } else if let Some((id, text, refs)) = item_line(l) {
             // A second item with the same id is the person's copy: only the first counts, the
             // copy is their own text until it is given an id of its own (`number_bullets`).

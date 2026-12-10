@@ -578,8 +578,8 @@ impl App {
             o.next += 1;
             o.lines.add_item(o.kind, section, page::render_item(&new_id, &it.text, &it.refs));
             for r in &it.refs {
-                if let Some(words) = parsed.note(r)
-                    && page::parse(&o.lines.text()).note(r).is_none()
+                if let Some(words) = parsed.footnote(r)
+                    && page::parse(&o.lines.text()).footnote(r).is_none()
                 {
                     o.lines.add_note(r, words);
                 }

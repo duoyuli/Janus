@@ -772,7 +772,7 @@ impl App {
                                     "title": ct.title,
                                     "at": c.date_time(ct.at, l),
                                 }),
-                                None => json!({ "id": r, "n": n, "quote": p.parsed.note(r).unwrap_or_default(), "source": "", "title": "", "at": "" }),
+                                None => json!({ "id": r, "n": n, "quote": p.parsed.footnote(r).unwrap_or_default(), "source": "", "title": "", "at": "" }),
                             }
                         })
                         .collect();

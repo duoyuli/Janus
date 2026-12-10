@@ -42,7 +42,7 @@ fn a_page_reads_as_its_parts() {
     assert_eq!((p.items[0].id.as_str(), p.items[0].text.as_str()), ("i1", "负责 Janus 的设计评审"));
     assert_eq!(p.items[0].refs, ["e1"]);
     assert_eq!(p.items[2].section, "关系");
-    assert_eq!(p.note("e1"), Some("「下周的设计评审还是张三来主持」——Janus 对话 · 2026-12-03"));
+    assert_eq!(p.footnote("e1"), Some("「下周的设计评审还是张三来主持」——Janus 对话 · 2026-12-03"));
     assert_eq!(p.free.len(), 1, "the person's own line is kept apart");
     assert_eq!(p.next_id(), 4);
     let block = page::parse("---\nprivate: true\naliases:\n  - 小周\n---\n# 我\n");
@@ -74,7 +74,7 @@ fn a_change_leaves_every_other_line_as_it_was() {
     assert_eq!(p.item("i4").unwrap().section, "工作");
     assert_eq!(p.item("i5").unwrap().section, "偏好", "a new section");
     assert_eq!(p.item("i2").unwrap().text, "周会改到周三");
-    assert!(p.note("e9").is_some() && p.note("e1").is_some());
+    assert!(p.footnote("e9").is_some() && p.footnote("e1").is_some());
     for kept in
         ["用户自己写的一段话", "- 和李四是同学 ^i3", "aliases: [老张, \"Zhang San\"]", "产品负责人，管设计评审。"]
     {
@@ -242,7 +242,7 @@ async fn what_it_writes_rests_on_what_it_read() {
     assert_eq!((it.id.as_str(), it.text.as_str()), ("i1", "主持设计评审"));
     let cite = app.db.citation(&it.refs[0]).unwrap().unwrap();
     assert!(cite.quote == "张三来主持" && cite.body.contains("三楼") && cite.source == "notes", "{cite:?}");
-    assert!(p.parsed.note(&it.refs[0]).unwrap().starts_with("「张三来主持」——notes · "), "{}", p.text);
+    assert!(p.parsed.footnote(&it.refs[0]).unwrap().starts_with("「张三来主持」——notes · "), "{}", p.text);
     // One commit by the steward, logged and undone by putting the page back.
     let log = wiki_log(&app);
     assert_eq!(log.len(), 1);
@@ -331,7 +331,7 @@ async fn what_the_person_wrote_is_theirs() {
     app.adopt_suggestion(&g.id).unwrap();
     let p = app.wiki().read("人/张三").unwrap().unwrap();
     assert_eq!(p.parsed.items[0].text, "管发布");
-    assert!(p.parsed.note(&p.parsed.items[0].refs[0]).is_some(), "with its source");
+    assert!(p.parsed.footnote(&p.parsed.items[0].refs[0]).is_some(), "with its source");
     assert_eq!(app.wiki().history("人/张三", 1)[0].author, Some(Author::Person));
     assert!(app.adopt_suggestion(&g.id).is_err(), "once");
 
@@ -856,7 +856,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     let p = store.read("人/张三").unwrap().unwrap();
     assert_eq!(p.parsed.aliases, ["老张"], "its name is the other's now");
     let moved = p.parsed.items.iter().find(|it| it.text.contains("周五发布")).unwrap();
-    assert!(p.parsed.note(&moved.refs[0]).is_some(), "with its source");
+    assert!(p.parsed.footnote(&moved.refs[0]).is_some(), "with its source");
     assert_eq!(store.resolve("老张").as_deref(), Some("人/张三"), "links to it still find it");
 
     // Undone from the activity: both pages as they were.
@@ -1011,7 +1011,7 @@ async fn copies_named_with_their_kind_fold_back() {
     let p = store.read("人/张三").unwrap().unwrap();
     let order: Vec<&str> = p.parsed.items.iter().map(|it| it.text.as_str()).collect();
     assert_eq!(order, ["2026-12-09 见面", "2026-12-05 过了评审", "2026-12-01 初识"]);
-    assert!(p.parsed.note(&p.parsed.items[1].refs[0]).is_some(), "with its source");
+    assert!(p.parsed.footnote(&p.parsed.items[1].refs[0]).is_some(), "with its source");
     assert!(p.parsed.aliases.is_empty(), "the copy's name is no name of the page");
     let journal = store.read("日记/2026-12-05").unwrap().unwrap().text;
     assert!(journal.contains("和 [[张三]] 过了评审"), "{journal}");
