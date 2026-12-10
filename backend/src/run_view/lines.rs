@@ -334,7 +334,8 @@ pub fn label(kind: &str, input: &str, title: &str, running: bool, cwd: &str, l: 
     }
 }
 
-/// The mark and the colour of an event noted in one line.
+/// The mark and the colour of an event noted in one line: the page's colour, and a glyph for its
+/// icon.
 fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
     use EventKind as K;
     let icon = match kind {
@@ -393,36 +394,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::SubtaskSplitRequested => "✂",
         _ => "·",
     };
-    let tone = match kind {
-        K::SubtaskSucceeded
-        | K::ApprovalGranted
-        | K::InputAnswered
-        | K::RunDelivered
-        | K::RiskAccepted
-        | K::RunMerged => Some(Tone::Green),
-        K::QuestionAsked
-        | K::QuestionEscalated
-        | K::ApprovalRequested
-        | K::InputRequested
-        | K::RunPaused
-        | K::ControlTaken
-        | K::SessionInterrupted
-        | K::UserMessage
-        | K::SubtaskConflict
-        | K::LeadStalled
-        | K::SubtaskStalled
-        | K::SubtaskSplitRequested => Some(Tone::Amber),
-        K::AttemptFailed
-        | K::ApprovalDenied
-        | K::RunCancelled
-        | K::SubtaskFailed
-        | K::RunFailed
-        | K::RunInterrupted => Some(Tone::Red),
-        K::MemberStatus | K::ToolCall | K::ToolCompleted | K::SubtaskReady | K::SessionParked => Some(Tone::Gray),
-        K::ToolStarted | K::SessionPrompt => Some(Tone::Blue),
-        _ => None,
-    };
-    (icon, tone)
+    (icon, super::page::event_tone(kind))
 }
 
 /// What one run's conversations need to word their events.
@@ -1312,4 +1284,33 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
         }
     };
     Line::Proposal { proposal: e.seq, title, employees, state, status, created, updated }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// Kinds the page draws with one icon read with one glyph in a line, in that icon's colour.
+    /// A published artifact is left out, its line being the artifact's card, and so is a subtask let
+    /// go after a block: its line reads ↺ where the page draws the quiet dot.
+    #[test]
+    fn a_line_marks_an_event_as_the_page_does() {
+        let mut glyphs: BTreeMap<&str, BTreeMap<&str, Vec<EventKind>>> = BTreeMap::new();
+        for &kind in EventKind::ALL {
+            let (glyph, tone) = mark(kind);
+            let page = super::super::page::event_mark(kind);
+            assert_eq!(tone, page.tone, "{kind}");
+            if kind != EventKind::ArtifactPublished && kind != EventKind::SubtaskUnblocked {
+                glyphs.entry(page.icon).or_default().entry(glyph).or_default().push(kind);
+            }
+        }
+        for (icon, by_glyph) in &glyphs {
+            assert_eq!(by_glyph.len(), 1, "{icon}: {by_glyph:?}");
+        }
+        assert_eq!(glyphs["fail"].keys().next(), Some(&"✕"));
+        assert_eq!(glyphs["done"].keys().next(), Some(&"✓"));
+        assert_eq!(glyphs["dot"].keys().next(), Some(&"·"));
+        assert_eq!(mark(EventKind::SubtaskUnblocked).0, "↺", "a subtask let go reads as reopened");
+    }
 }

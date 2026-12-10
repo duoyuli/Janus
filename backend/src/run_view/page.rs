@@ -220,7 +220,13 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::SubtaskSplitRequested => "split",
         _ => "dot",
     };
-    let tone = match kind {
+    EventMark { icon, tone: event_tone(kind) }
+}
+
+/// The colour of an event of `kind`, the same on the page and in a conversation's lines; none
+/// for the quiet ones.
+pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
+    match kind {
         EventKind::SubtaskSucceeded
         | EventKind::ApprovalGranted
         | EventKind::InputAnswered
@@ -252,8 +258,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         | EventKind::SessionParked => Some(Tone::Gray),
         EventKind::ToolStarted | EventKind::SessionPrompt => Some(Tone::Blue),
         _ => None,
-    };
-    EventMark { icon, tone }
+    }
 }
 
 /// One labelled line.
