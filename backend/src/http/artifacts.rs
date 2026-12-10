@@ -1,7 +1,7 @@
 //! Artifacts in the person's browser on this Mac. The app asks for a version's address
 //! (`app_only`); whoever holds it gets, on this Mac's loopback listener only (`devices::guard`):
 //! Janus's frame around the page (`shell`), the page's files in a sandbox (`page`), with a small
-//! script put into each HTML file that lets the page talk to the frame (`artifact_frame/bridge.js`),
+//! script put into each HTML file that lets the page talk to the frame (`assets/artifact_frame/bridge.js`),
 //! and the way to send the person's comments on the page to the agent (`comments`).
 // @project-doc docs/operations/20261206-security_network.md#artifacts
 
@@ -22,9 +22,9 @@ use std::sync::Arc;
 /// own, so it reaches neither Janus's address as Janus nor what the browser keeps for it.
 const SANDBOX: &str = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads";
 /// The frame's parts, served inline under this response's nonce.
-const SHELL_JS: &str = include_str!("artifact_frame/shell.js");
-const SHELL_CSS: &str = include_str!("artifact_frame/shell.css");
-const BRIDGE_JS: &str = include_str!("artifact_frame/bridge.js");
+const SHELL_JS: &str = include_str!("../assets/artifact_frame/shell.js");
+const SHELL_CSS: &str = include_str!("../assets/artifact_frame/shell.css");
+const BRIDGE_JS: &str = include_str!("../assets/artifact_frame/bridge.js");
 
 /// The secret in a version's address: derived from the local token, so it holds across restarts
 /// without being kept anywhere, opens that one version and nothing else, and gives nothing of

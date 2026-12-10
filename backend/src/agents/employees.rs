@@ -501,7 +501,7 @@ pub(crate) struct EmployeeSeed {
     pub(crate) avatar: &'static [u8],
 }
 
-/// The default employees, two files each in `backend/employees/`: `<id>.md` with the metadata in a `---`
+/// The default employees, two files each in `backend/src/assets/employees/`: `<id>.md` with the metadata in a `---`
 /// header and the employee's instructions as the body, and `<id>.png`, its picture (256×256). They
 /// are built into Janus,
 /// in this order: the 产品研发 group, a lead and the specialists (research and market, PRD,
@@ -511,19 +511,19 @@ pub(crate) struct EmployeeSeed {
 const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     (
         "zhang-yiming",
-        include_str!("../../employees/zhang-yiming.md"),
-        include_bytes!("../../employees/zhang-yiming.png"),
+        include_str!("../assets/employees/zhang-yiming.md"),
+        include_bytes!("../assets/employees/zhang-yiming.png"),
     ),
-    ("li-yanhong", include_str!("../../employees/li-yanhong.md"), include_bytes!("../../employees/li-yanhong.png")),
+    ("li-yanhong", include_str!("../assets/employees/li-yanhong.md"), include_bytes!("../assets/employees/li-yanhong.png")),
     (
         "zhang-xiaolong",
-        include_str!("../../employees/zhang-xiaolong.md"),
-        include_bytes!("../../employees/zhang-xiaolong.png"),
+        include_str!("../assets/employees/zhang-xiaolong.md"),
+        include_bytes!("../assets/employees/zhang-xiaolong.png"),
     ),
-    ("qiu-bojun", include_str!("../../employees/qiu-bojun.md"), include_bytes!("../../employees/qiu-bojun.png")),
-    ("lei-jun", include_str!("../../employees/lei-jun.md"), include_bytes!("../../employees/lei-jun.png")),
-    ("friend", include_str!("../../employees/friend.md"), include_bytes!("../../employees/friend.png")),
-    ("recruiter", include_str!("../../employees/recruiter.md"), include_bytes!("../../employees/recruiter.png")),
+    ("qiu-bojun", include_str!("../assets/employees/qiu-bojun.md"), include_bytes!("../assets/employees/qiu-bojun.png")),
+    ("lei-jun", include_str!("../assets/employees/lei-jun.md"), include_bytes!("../assets/employees/lei-jun.png")),
+    ("friend", include_str!("../assets/employees/friend.md"), include_bytes!("../assets/employees/friend.png")),
+    ("recruiter", include_str!("../assets/employees/recruiter.md"), include_bytes!("../assets/employees/recruiter.png")),
 ];
 
 // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
@@ -531,7 +531,7 @@ pub(crate) static SEEDS: std::sync::LazyLock<Vec<EmployeeSeed>> = std::sync::Laz
     EMPLOYEE_FILES
         .iter()
         .map(|(file, text, avatar)| {
-            EmployeeSeed::parse(text, avatar).unwrap_or_else(|err| panic!("backend/employees/{file}.md：{err}"))
+            EmployeeSeed::parse(text, avatar).unwrap_or_else(|err| panic!("backend/src/assets/employees/{file}.md：{err}"))
         })
         .collect()
 });
@@ -670,7 +670,7 @@ mod seed_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Every employee file in `backend/employees/` is built in and reads: its id is its file name, ids
+    /// Every employee file in `backend/src/assets/employees/` is built in and reads: its id is its file name, ids
     /// are unique, and a file that breaks the format says what is wrong.
     #[test]
     fn every_employee_file_is_built_in() {

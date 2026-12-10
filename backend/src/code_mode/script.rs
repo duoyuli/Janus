@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 /// What the script finds before its code: `tools`, `skills`, `args`, `console`.
-const PRELUDE: &str = include_str!("prelude.js");
+const PRELUDE: &str = include_str!("../assets/code_mode/prelude.js");
 
 /// How deep the script's native stack may grow: QuickJS throws past it.
 const STACK: usize = 512 * 1024;

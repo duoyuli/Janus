@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for the steward's sidecar (backend/pi/steward/sidecar.mjs) in tests: it speaks the
+"""A stand-in for the steward's sidecar (backend/src/steward/sidecar/sidecar.mjs) in tests: it speaks the
 same lines on stdin and stdout, and does what the prompt says instead of asking a model.
 
 - Each prompt line `call <tool> <json args>` calls that tool and waits for Janus's answer.

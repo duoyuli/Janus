@@ -1,4 +1,4 @@
-//! The steward's agent process: the pi SDK in a Node.js sidecar (`backend/pi/steward/`), compiled
+//! The steward's agent process: the pi SDK in a Node.js sidecar (`backend/src/steward/sidecar/`), compiled
 //! into Janus and installed on demand into `cache/steward/<version>/` with `npm ci` from its own
 //! lockfile, so every package is the one the lockfile names, with the hash it records, and no
 //! install script runs. The version is the hash of its files; a new Janus with a different
@@ -23,11 +23,11 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-const SCRIPT: &str = include_str!("../../pi/steward/sidecar.mjs");
+const SCRIPT: &str = include_str!("sidecar/sidecar.mjs");
 /// How the context is kept within the model's window (`context.mjs`), imported by the script.
-const CONTEXT: &str = include_str!("../../pi/steward/context.mjs");
-const PACKAGE: &str = include_str!("../../pi/steward/package.json");
-const LOCK: &str = include_str!("../../pi/steward/package-lock.json");
+const CONTEXT: &str = include_str!("sidecar/context.mjs");
+const PACKAGE: &str = include_str!("sidecar/package.json");
+const LOCK: &str = include_str!("sidecar/package-lock.json");
 /// The marker of a finished install.
 const MARKER: &str = ".janus-sidecar.json";
 /// How long one wake may take, all tool calls included.
@@ -318,11 +318,11 @@ pub(crate) fn stand_in(layout: &crate::layout::Layout, script: &Path) {
 
 #[cfg(test)]
 mod tests {
-    /// The context module's own tests (`backend/pi/steward/context.test.mjs`), with the Node.js on
+    /// The context module's own tests (`backend/src/steward/sidecar/context.test.mjs`), with the Node.js on
     /// the path: they need no package.
     #[test]
     fn the_context_module_passes_its_tests() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("pi/steward");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steward/sidecar");
         let out = std::process::Command::new("node")
             .args(["--test", "context.test.mjs"])
             .current_dir(&dir)

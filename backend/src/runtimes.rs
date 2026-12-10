@@ -77,10 +77,10 @@ const PI: Fixed = Fixed {
     version: "0.0.35-pi1.7.0-j2",
     packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
     files: &[
-        ("janus-pi", include_str!("../pi/runtimes/janus-pi"), true),
-        ("janus-pi.mjs", include_str!("../pi/runtimes/janus-pi.mjs"), false),
-        ("janus-pi-ext.mjs", include_str!("../pi/runtimes/janus-pi-ext.mjs"), false),
-        ("janus-pi-gateway.mjs", include_str!("../pi/runtimes/janus-pi-gateway.mjs"), false),
+        ("janus-pi", include_str!("agent/pi/janus-pi"), true),
+        ("janus-pi.mjs", include_str!("agent/pi/janus-pi.mjs"), false),
+        ("janus-pi-ext.mjs", include_str!("agent/pi/janus-pi-ext.mjs"), false),
+        ("janus-pi-gateway.mjs", include_str!("agent/pi/janus-pi-gateway.mjs"), false),
     ],
     env: |dir, node| {
         vec![
