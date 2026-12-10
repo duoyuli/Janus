@@ -5,7 +5,7 @@
 ## 导航
 
 - [创建 Run](#create_run)、[派发队列](#dispatch_queue)：修改 `create_run`、快照内容，或同时在做的 Run 数和排队规则时阅读。
-- [图片附件](#attachments)：修改 `backend/src/attachments.rs`、目标或消息的图片、提示中的图片块时阅读。
+- [图片附件](#attachments)：修改 `backend/src/attachments/`、目标或消息的图片、提示中的图片块时阅读。
 - [工作目录](20261206-run_workdir.md#workdir_model)：涉及任务在哪里读写、diff 和 Git 时阅读。
 - [子任务调度](#scheduling)、[一次尝试](#attempt)、[验证](#verification)、[重试、返工与失败](#retry)：修改调度循环、尝试流程或 `retry` 时阅读。
 - [停滞检测](#watchdog)：修改 `watchdog`、`watch_call`，或调整什么算「没有进展」时阅读。
@@ -62,7 +62,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 <a id="attachments"></a>
 ## 图片附件
 
-用户可以在目标和发给会话的消息里粘贴图片。实现在 `backend/src/attachments.rs`，接口见 [HTTP API](../interfaces/20261206-http_api_runs.md#images)。
+用户可以在目标和发给会话的消息里粘贴图片。实现在 `backend/src/attachments/`，接口见 [HTTP API](../interfaces/20261206-http_api_runs.md#images)。
 
 - **保存**：图片随请求以 base64 上传，按文件头识别类型（PNG、JPEG、GIF、WebP，声明的类型不作数），每张最多 10 MB，一次最多 10 张；任何一张不合格时整条请求拒绝，不保存任何文件。文件写入 `~/.janus/data/goals/<run>/attachments/`（对话在 `data/chats/<run>/attachments/`），和这个 Run 的 Skill 快照放在一起。
 - **点名**：Agent 收到的文字中，每张图片单独占一行 `[Image N] <路径>`。只有图片的消息会带英文查看提示。目标的图片写进负责人说明，并提示负责人把路径写进子任务描述，方便协作者参考。

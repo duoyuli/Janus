@@ -26,7 +26,7 @@
 | `backend/src/agent/mod.rs` 的 `tests` | 改成结构体之前写下的 Agent（`backend/tests/fixtures/agents.json`）经 `Agent` 读回再写出不变；设置接口返回的 Agent 带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和 Agent 记录里都有位置 |
 | `backend/src/agent/checks.rs` 的 `tests` | 重启后留下的检查和登录不再卡在进行中；检查进行中再次发起返回正在跑的这一次，不在跑的重新开始；被保存或新检查取代的旧检查不写结果 |
 | `backend/src/team/mod.rs` 的 `team_tests` | 只有开启了「可以担任负责人」的数字员工能做团队的负责人 |
-| `backend/src/attachments.rs` 的 `tests` | 图片保存、在文字中点名，并且只从 Run 或对话的附件目录读取后发送 |
+| `backend/src/attachments/tests.rs` | 图片保存、在文字中点名，并且只从 Run 或对话的附件目录读取后发送 |
 | `backend/src/base/layout/tests.rs` | 认得出 Run 的输出、只有存下的附件能发出、顶层不是 Janus 的东西被认出 |
 | `backend/src/store/migrations/relocate/tests.rs` | 数据版本 14 把一个旧布局的 home（任务在真实的 worktree 中、对话、Agent、资源库各一个）整理进新布局：每个文件到了新位置，数据库、事件、Agent 的会话记录和设置、它在 HOME 里装的工具（文本和符号链接）里的旧路径改成新路径（只替换完整的名字），Claude Code 的项目目录跟着改名，原仓库知道 worktree 的新位置，再执行一次什么都不改 |
 | `backend/src/employee/mod.rs` 的 `seed_tests`、`id_tests` | `backend/src/assets/employees/` 中每个文件都加进了 `EMPLOYEE_FILES`、格式正确、`id` 与文件名一致、头像是 PNG，格式错的文件说明缺什么；头像只收大小合适的 PNG，编辑数字员工不丢图片，移除后回到文字，删除数字员工时图片一起删；默认头像首次启动写入，升级时没换过的跟着更新，移除的和自己换的保持不变；首次启动写入默认数字员工并记录来源；删掉的默认数字员工不会恢复；新版本只替换用户没改过的默认职责和指令，改过的保留并提示新版，可以采用或保留；编辑器不能改写来源；会离开自己目录的数字员工和团队 id 在保存时被拒，按这样的 id 删除数字员工碰不到目录以外的东西 |
