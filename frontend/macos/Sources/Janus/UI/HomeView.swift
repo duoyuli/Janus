@@ -91,13 +91,13 @@ struct HomeView: View {
         let empty = store.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.goalImages.isEmpty
         return VStack(alignment: .leading, spacing: 10) {
             Composer(text: Binding(get: { store.goalDraft }, set: { store.goalDraft = $0 }), images: Binding(get: { store.goalImages }, set: { store.goalImages = $0 }),
-                     placeholder: L.text("想要什么结果？"), minHeight: 110, focusOnAppear: true) { start(problems) } footer: {
+                     placeholder: L.text("想要什么结果？"), disabled: store.startingRun, minHeight: 110, focusOnAppear: true) { start(problems) } footer: {
                 Text(L.text("可以 ⌘V 贴截图")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
-                Button(L.text("交给负责人")) { start(problems) }
+                Button(store.startingRun ? L.text("正在交给负责人…") : L.text("交给负责人")) { start(problems) }
                     .buttonStyle(.primary)
-                    .disabled(!problems.isEmpty || empty)
+                    .disabled(!problems.isEmpty || empty || store.startingRun)
                     .help(!problems.isEmpty ? L.text("还有数字员工不能运行") : empty ? L.text("先写下你想要的结果") : sendKey.symbol)
             }
             // Examples only help before the first run.
@@ -202,7 +202,7 @@ struct HomeView: View {
     private func start(_ problems: [(text: String, action: String, tab: AppStore.SettingsTab)]) {
         let goal = store.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = store.goalImages
-        guard !goal.isEmpty || !images.isEmpty, problems.isEmpty else { return }
+        guard !goal.isEmpty || !images.isEmpty, problems.isEmpty, !store.startingRun else { return }
         Task { await store.createRun(goal: goal, team: team.id, images: images) }
     }
 }

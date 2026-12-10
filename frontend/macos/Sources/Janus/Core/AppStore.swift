@@ -136,6 +136,9 @@ final class AppStore {
     var goalDraft = ""
     /// Images pasted into the goal, sent with it.
     var goalImages: [PastedImage] = []
+    /// A goal being handed to the lead, from the check before it to the run created: 交给负责人
+    /// waits for it, so a second click or ⌘↩ does not start the same goal twice.
+    var startingRun = false
     /// Who a new chat is with (`ChatWith`). The last one picked comes back.
     var chatWith = ChatWith(UserDefaults.janus.string(forKey: "janus.chatWith") ?? "") {
         didSet {
@@ -496,6 +499,9 @@ final class AppStore {
     }
 
     func createRun(goal: String, team: String, images: [PastedImage] = []) async {
+        guard !startingRun else { return }
+        startingRun = true
+        defer { startingRun = false }
         do {
             // What the person should know before it starts (changes not committed yet, which the
             // run can start from too; another run in a directory outside git); they may go ahead.

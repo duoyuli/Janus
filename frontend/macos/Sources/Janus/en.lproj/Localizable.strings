@@ -126,6 +126,7 @@
 "事件类别" = "Event Category";
 "交付物" = "Delivery";
 "交给负责人" = "Send to Lead";
+"正在交给负责人…" = "Sending to Lead…";
 "交还托管" = "Hand Back";
 "产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。" = "Positioning, users, conventions, key files… The team gets this at the start of every run, so it won't re-research or ask again.";
 "什么时候用，例如：写发布说明时使用" = "When to use the skill, for example when writing release notes";
