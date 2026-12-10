@@ -221,6 +221,7 @@ impl App {
         let work = self.cfg.layout.run(row.kind, id).work;
         let show = |f: &Fold, replaying: bool| {
             let mut view = f.view(live, replaying, &words, layout.clone());
+            view.state.report_problems_with_logs(id);
             view.docs = f.docs(&work, &self.cfg.host_home);
             view.title = words.title.clone();
             view.token_note = words.token_note(&row.snapshot);

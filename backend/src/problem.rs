@@ -10,7 +10,7 @@
 // @project-doc docs/interfaces/20261031-http_api.md#errors
 
 use crate::lang::{Lang, tr};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub mod account;
 pub mod agent;
@@ -72,6 +72,21 @@ pub enum Target {
     Link { url: String },
 }
 
+/// Whose logs go with a problem when the person reports it (`App::feedback_logs`), besides
+/// Janus's own log: the object that failed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Logs {
+    /// A run's: the stderr of the processes it started.
+    Run { id: String },
+    /// An agent's check and login.
+    Agent { id: String },
+    /// A runtime's install and updates.
+    Runtime { id: String },
+    /// The steward's sidecar.
+    Steward,
+}
+
 /// A button: its words, and where it goes.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Action {
@@ -93,6 +108,9 @@ pub struct Problem {
     pub owner: Owner,
     /// The tool's or the service's own words, for the details; empty when there are none.
     pub detail: String,
+    /// Whose logs go with it when it is reported; none when only Janus's own log tells more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logs: Option<Logs>,
 }
 
 /// The most of a failure's first line kept as its title.
@@ -103,7 +121,7 @@ const DETAIL_CHARS: usize = 2000;
 
 impl Problem {
     pub fn new(owner: Owner, title: impl Into<String>, fix: impl Into<String>) -> Problem {
-        Problem { title: title.into(), fix: fix.into(), actions: vec![], owner, detail: String::new() }
+        Problem { title: title.into(), fix: fix.into(), actions: vec![], owner, detail: String::new(), logs: None }
     }
 
     /// Something the person can make right.
@@ -162,6 +180,12 @@ impl Problem {
     /// With a button to a place in the app.
     pub fn open(self, label: impl Into<String>, place: Place, item: Option<&str>) -> Problem {
         self.action(label, Target::Open { place, item: item.map(str::to_string) })
+    }
+
+    /// With the logs that go with it when it is reported.
+    pub fn logs(mut self, of: Logs) -> Problem {
+        self.logs = Some(of);
+        self
     }
 
     /// With the tool's own words for the details, cut to `DETAIL_CHARS`.
@@ -276,6 +300,10 @@ mod tests {
         assert_eq!(p.line(), "模型接口的地址不对：把地址末尾的 /v1 去掉。");
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["owner"], "user");
+        assert!(v.get("logs").is_none(), "a problem of no object names no logs: {v}");
+        let run = serde_json::to_value(p.clone().logs(Logs::Run { id: "r1".into() })).unwrap();
+        assert_eq!(run["logs"], serde_json::json!({ "kind": "run", "id": "r1" }));
+        assert_eq!(serde_json::to_value(Logs::Steward).unwrap(), serde_json::json!({ "kind": "steward" }));
         assert_eq!(v["actions"][0]["to"], serde_json::json!({ "kind": "open", "place": "steward" }));
         assert_eq!(v["actions"][1]["to"]["kind"], "retry");
         assert_eq!(Problem::refusal("目标不能为空").line(), "目标不能为空");

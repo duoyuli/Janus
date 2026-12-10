@@ -156,6 +156,7 @@ pub fn line(a: &Value, now: f64, lang: Lang) -> Value {
         let raw = a["job"]["detail"].as_str().unwrap_or_default();
         let name = a["name"].as_str().or(a["id"].as_str()).unwrap_or_default();
         crate::problem::install::read(raw, a["log"].as_str().unwrap_or_default(), name, title, lang)
+            .logs(crate::problem::Logs::Runtime { id: a["id"].as_str().unwrap_or_default().to_string() })
     });
     json!({
         "state": state,

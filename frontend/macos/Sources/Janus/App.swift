@@ -290,12 +290,11 @@ final class AppModel {
         NSWorkspace.shared.open(backend.home.logs)
     }
 
-    /// GitHub's new-issue page filled in with a start-up problem and the app's version.
+    /// GitHub's new-issue page filled in with a start-up problem and the app's version; the end of
+    /// the log is already in its details, as the page shows it.
     func report(_ problem: Problem) {
         let body = Feedback.body(problem.report, info: Feedback.info(version: Updater.shared.current))
-        let (url, clipboard) = Feedback.link(repo: Feedback.repo, title: Feedback.title(problem.title), body: body)
-        if let clipboard { copyText(clipboard) }
-        NSWorkspace.shared.open(url)
+        _ = Feedback.open(title: Feedback.title(problem.report), body: body)
     }
 }
 
@@ -428,8 +427,8 @@ struct StartupView: View {
                     Button(L.text("停止它并重试")) { Task { await model.stopRunningAndStart() } }.buttonStyle(.primary)
                 }
             } else if case .failed(let problem) = model.backend.phase {
-                // Without the service there is no feedback box: 「反馈这个问题」 opens GitHub's
-                // new-issue page filled in, to read and edit there before submitting.
+                // Without the service there are no logs to ask for: 「反馈这个问题」 opens GitHub's
+                // new-issue page with the problem, whose details already end with the log's last lines.
                 Text(L.text("Janus 服务没有启动")).font(.display(.title2))
                 VStack(spacing: 6) {
                     Text(problem.title).font(.headline)

@@ -41,11 +41,20 @@ import Testing
     #expect(Problem.of(APIError(status: 0, message: "refused")).owner == .wait, "the service gone is waited out")
 }
 
-/// 「反馈这个问题」 fills the box with what failed, what to do and the details, for the person to
-/// read and edit before anything is sent.
+/// 「反馈这个问题」 writes what failed, what to do and the details in the issue.
 @Test func reportingAProblemWritesWhatFailedAndItsDetails() {
     var p = Problem(title: "找不到 Claude Code 的程序", fix: "点「检查」。", owner: .user, detail: "No such file or directory")
     p.context = "没法开始检查"
     #expect(p.report == "没法开始检查：找不到 Claude Code 的程序\n点「检查」。\n\n\(L.text("详细信息："))\nNo such file or directory")
     #expect(p.line == "找不到 Claude Code 的程序：点「检查」。")
+}
+
+/// The logs the server names for a problem come back as it sent them, to be handed back when the
+/// problem is reported; a problem without them names none.
+@Test func aProblemKeepsWhoseLogsGoWithIt() throws {
+    let run = try #require(Problem(try JSON.parse(Data(#"{"title":"子任务失败","logs":{"kind":"run","id":"r1"}}"#.utf8))))
+    #expect(run.logs == ["kind": "run", "id": "r1"])
+    #expect(Problem(run.json) == run)
+    let none = try #require(Problem(try JSON.parse(Data(#"{"title":"目标不能为空"}"#.utf8))))
+    #expect(none.logs.isNull)
 }

@@ -182,8 +182,10 @@ final class AppStore {
     var problems: [Problem] = []
     /// What each problem's 「重试」 does, for the ones shown with one.
     @ObservationIgnored var problemRetries: [UUID: @MainActor () async -> Void] = [:]
-    /// The GitHub new-issue page the last feedback opened.
+    /// The GitHub new-issue page the last feedback or reported problem opened.
     var feedbackLink: URL?
+    /// What of it did not fit the link and went on the clipboard (a test's app leaves the clipboard be).
+    var feedbackClipboard: String?
     /// The pages an app a test drives would have opened in the browser, oldest first
     /// (`openArtifact`).
     var artifactsOpened: [URL] = []

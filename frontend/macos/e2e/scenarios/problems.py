@@ -1,6 +1,9 @@
 """What went wrong, said so the person knows what to do next: a refused request, a failed attempt,
-the problem shown until it is closed and reported from the app
+the problem shown until it is closed and reported from the app with its logs
 (docs/interfaces/20261031-http_api.md#errors, docs/architecture/20261031-ui_conventions.md#errors)."""
+
+import os
+from urllib.parse import parse_qs, urlsplit
 
 from app import drawn
 from lib import subtask
@@ -9,7 +12,7 @@ from scenarios import scenario
 
 @scenario("problems")
 def problems(ctx, c):
-    """报错有指引：被拒的请求返回发生了什么、该怎么办和按钮，按请求的语言写；子任务因为 Agent 没登录失败时，任务页说去「设置 › Agent」重新登录并给出按钮；应用里出错的卡片留着直到关掉，「反馈这个问题」把原话填进反馈框等人确认"""
+    """报错有指引：被拒的请求返回发生了什么、该怎么办和按钮，按请求的语言写；子任务因为 Agent 没登录失败时，任务页说去「设置 › Agent」重新登录并给出按钮；它的日志随问题一起反馈；应用里出错的卡片留着直到关掉，「反馈这个问题」直接打开填好问题、版本和日志的 GitHub 新建 issue 页"""
     # A refused request: what happened and what to do, in the language asked.
     code, text = ctx.api_error("GET", "/api/runs/no-such-run")
     c(code == 404 and text.startswith("任务不存在：") and "刷新" in text, f"不存在的任务：说不存在，也说可能刚被删掉、刷新再看（{text}）")
@@ -35,6 +38,12 @@ def problems(ctx, c):
       f"Agent 没登录：说去「设置 › Agent」重新登录，按钮打开那里，原话在详细信息里（{p}）")
     ctx.ui(c, run.id, lambda r, s: any(x["id"] == "T1" and (x.get("problem") or {}).get("title") == p["title"] for x in r["subtasks"]),
            "子任务的失败显示服务端的说法和该做什么", pages=("subtask:T1",))
+    c(p.get("logs") == {"kind": "run", "id": run.id}, f"子任务的问题带着这个任务的日志去反馈（{p.get('logs')}）")
+    logs = ctx.api("POST", "/api/feedback/logs", {"of": p["logs"]})["text"]
+    run_logs = os.path.join(ctx.home, "logs", "goals", run.id)
+    written = [f for f in os.listdir(run_logs) if os.path.getsize(os.path.join(run_logs, f))] if os.path.isdir(run_logs) else []
+    c(logs.startswith("<details>") and "`logs/janus.log`" in logs and (not written or f"`logs/goals/{run.id}/" in logs),
+      f"反馈的日志：这个任务写下的（{written}）和 Janus 自己的，各取最后几行（{logs[:160]}）")
 
     if not ctx.app:
         return
@@ -49,7 +58,11 @@ def problems(ctx, c):
     st = app.do("open settings:general")
     c(st["problems"] and st["problems"][-1] == shown, "应用：卡片不会自己消失，等人关掉")
     st = app.do("problem-report")
-    c(st["feedback"]["open"] and st["feedback"]["text"].startswith("改时区失败：") and shown["title"] in st["feedback"]["text"],
-      f"应用：「反馈这个问题」打开设置 › 关于的反馈一节，把原话填进去等人确认（{st['feedback']['text'][:80]}）")
+    link = urlsplit(st["feedback"]["link"] or "")
+    q = {k: v[0] for k, v in parse_qs(link.query).items()}
+    issue = q.get("body", "") + "\n" + (st["feedback"]["clipboard"] or "")
+    c(link.netloc == "github.com" and link.path.endswith("/issues/new") and q.get("title", "").startswith("改时区失败：")
+      and shown["title"] in issue and "\n---\nJanus " in issue and "`logs/janus.log`" in issue and st["toast"],
+      f"应用：「反馈这个问题」直接打开 GitHub 新建 issue 页，填好问题、版本和 Janus 的日志（{q.get('title')}，{st['toast']}）")
     st = app.do("problem-close")
     c(not st["problems"], "应用：关掉以后卡片没了")

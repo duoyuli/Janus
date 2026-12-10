@@ -60,7 +60,7 @@ struct ProblemView: View {
                             .controlSize(.small)
                     }
                     if reportable && !problem.hasDetail {
-                        Button(L.text("反馈这个问题")) { store.reportProblem(problem) }.controlSize(.small)
+                        Button(L.text("反馈这个问题")) { Task { await store.reportProblem(problem) } }.controlSize(.small)
                     }
                     Spacer(minLength: 0)
                     if problem.hasDetail {
@@ -79,7 +79,7 @@ struct ProblemView: View {
                     .frame(maxHeight: 140)
                     HStack(spacing: 8) {
                         Button(L.text("复制")) { copyText(problem.copied); store.show(L.text("已复制")) }
-                        Button(L.text("反馈这个问题")) { store.reportProblem(problem) }
+                        Button(L.text("反馈这个问题")) { Task { await store.reportProblem(problem) } }
                     }
                     .controlSize(.small)
                 }

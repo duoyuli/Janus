@@ -236,7 +236,8 @@ fn check_problem(c: &Value, lang: Lang) -> Option<crate::problem::Problem> {
     let (name, error) = (s(&c["name"]), s(&c["error"]));
     let who = crate::problem::agent::Who { name, agent: Some(s(&c["id"])) };
     let p = crate::problem::agent::failed(error, who, lang)
-        .unwrap_or_else(|| crate::problem::Problem::failure(error, lang));
+        .unwrap_or_else(|| crate::problem::Problem::failure(error, lang))
+        .logs(crate::problem::Logs::Agent { id: s(&c["id"]).to_string() });
     Some(match s(&c["errorLog"]) {
         "" => p,
         log => {

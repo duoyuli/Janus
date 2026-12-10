@@ -518,8 +518,8 @@ async fn the_steward_answers_the_app_on_this_mac_only() {
 }
 
 /// What decides who gets in or what agents reach is the app's, refused to a paired phone and to a
-/// paired page on this Mac alike, at every route that does it, and so are the pages agents publish;
-/// reading whether phone access is on is not.
+/// paired page on this Mac alike, at every route that does it, and so are the pages agents publish
+/// and the logs a reported problem takes along; reading whether phone access is on is not.
 #[tokio::test]
 async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     let (app, local) = served("app-only", Via::Local).await;
@@ -535,6 +535,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         ("PUT", "/api/host-env", json!({ "hidden": [] })),
         ("POST", "/api/host-env/try", json!({ "command": "true" })),
         ("GET", "/api/runs/r1/artifacts/a0000000000000000/1/link", json!({})),
+        ("POST", "/api/feedback/logs", json!({ "of": { "kind": "steward" } })),
     ] {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&body).send().await.unwrap();
@@ -552,6 +553,15 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         "reading the switch is not"
     );
     assert_eq!(status(mac(&app).get(format!("{local}/api/host-env"))).await, StatusCode::OK, "the app reads it");
+    let logs: Value = mac(&app)
+        .post(format!("{local}/api/feedback/logs"))
+        .json_body(&json!({ "of": { "kind": "steward" } }))
+        .send()
+        .await
+        .unwrap()
+        .read()
+        .await;
+    assert!(logs["text"].is_string(), "the app reads a problem's logs: {logs}");
 }
 
 /// Unpairing a device that is not there is 404; one whose file cannot be removed stays paired and

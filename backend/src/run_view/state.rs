@@ -527,6 +527,18 @@ impl Default for SessionTurn {
 }
 
 impl RunState {
+    /// Every failure's problem reported with run `id`'s logs (`problem::Logs::Run`).
+    pub fn report_problems_with_logs(&mut self, id: &str) {
+        let logs = crate::problem::Logs::Run { id: id.to_string() };
+        let attempts = self
+            .subtasks
+            .iter_mut()
+            .flat_map(|t| std::iter::once(&mut t.problem).chain(t.attempts.iter_mut().map(|a| &mut a.problem)));
+        for p in std::iter::once(&mut self.run.problem).chain(attempts).flatten() {
+            p.logs = Some(logs.clone());
+        }
+    }
+
     /// The newest version of `artifact` published so far.
     pub fn newest_version(&self, artifact: &str) -> u32 {
         self.artifacts.iter().filter(|p| p.artifact == artifact).map(|p| p.version).max().unwrap_or(0)

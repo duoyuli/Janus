@@ -54,6 +54,8 @@ struct Problem: Equatable, Identifiable {
     var detail: String = ""
     /// What failed, as the place it is shown says it (「保存记忆失败」, 「没存上」), above the title.
     var context: String?
+    /// Whose logs go with it when it is reported, as the server named them; handed back as is.
+    var logs: JSON = .null
 
     init(title: String, fix: String = "", actions: [Action] = [], owner: Owner = .unknown, detail: String = "") {
         self.title = title
@@ -72,11 +74,12 @@ struct Problem: Equatable, Identifiable {
         owner = Owner(rawValue: j["owner"].str) ?? .unknown
         detail = j["detail"].str
         context = j["context"].string
+        logs = j["logs"]
     }
 
     static func == (a: Problem, b: Problem) -> Bool {
         (a.title, a.fix, a.owner, a.detail) == (b.title, b.fix, b.owner, b.detail)
-            && (a.actions, a.context) == (b.actions, b.context)
+            && (a.actions, a.context, a.logs) == (b.actions, b.context, b.logs)
     }
 
     /// The same problem under `context` (what failed, as the place says it).
@@ -93,7 +96,8 @@ struct Problem: Equatable, Identifiable {
     /// shows, and read back whole by `init?(JSON)`.
     var json: JSON {
         ["title": JSON(title), "fix": JSON(fix), "owner": JSON(owner.rawValue), "detail": JSON(detail),
-         "context": JSON(context), "actions": .array(actions.map { ["label": JSON($0.label), "to": $0.target.json] })]
+         "context": JSON(context), "logs": logs,
+         "actions": .array(actions.map { ["label": JSON($0.label), "to": $0.target.json] })]
     }
 
     /// Whether there is anything to read past the title and the fix.
@@ -136,7 +140,7 @@ struct Problem: Equatable, Identifiable {
         return Problem(title: L.text("网络请求没有成功"), fix: fix, owner: .user, detail: e.localizedDescription)
     }
 
-    /// What 「反馈这个问题」 puts in the feedback box for the person to read and edit before sending.
+    /// What 「反馈这个问题」 writes in the issue, above the version and the logs.
     var report: String {
         var lines = [context.map { "\($0)：\(title)" } ?? title]
         if !fix.isEmpty { lines.append(fix) }
@@ -242,12 +246,5 @@ extension AppStore {
             showStewardBackstage(.wiki)
         default: break
         }
-    }
-
-    /// 「反馈这个问题」: the feedback box filled in with the problem, for the person to read and edit
-    /// before anything leaves the Mac.
-    func reportProblem(_ problem: Problem) {
-        feedbackText = problem.report
-        openSettings(.feedback)
     }
 }

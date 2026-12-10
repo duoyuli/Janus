@@ -95,7 +95,7 @@ impl Layout {
     }
 
     /// The credentials Janus keeps, one owner-only directory for all of them.
-    fn secrets(&self) -> PathBuf {
+    pub fn secrets(&self) -> PathBuf {
         self.data().join("secrets")
     }
 

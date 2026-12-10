@@ -37,3 +37,20 @@ private func query(_ url: URL) -> [String: String] {
     #expect(query(url)["title"] == "长")
     #expect(query(url)["body"] != body)
 }
+
+/// A reported problem's logs go below the body; when they make the link too long, they alone go
+/// on the clipboard and the link keeps the body and says where to paste them.
+@Test func feedbackLogsGoOnTheClipboardWhenTheyDoNotFit() {
+    let body = "改时区失败：没有这个时区\n\n---\nJanus 1 · macOS 15.0.0 · zh"
+    let short = "<details><summary>日志</summary>\n\nok\n\n</details>"
+    let (url, clipboard) = Feedback.link(repo: "o/r", title: "改时区失败", body: body, logs: short)
+    #expect(clipboard == nil)
+    #expect(query(url)["body"] == "\(body)\n\n\(short)")
+
+    let long = String(repeating: "2026-12-10T02:43:45Z 一行很长的日志\n", count: 400)
+    let (cut, pasted) = Feedback.link(repo: "o/r", title: "改时区失败", body: body, logs: long)
+    #expect(pasted == long)
+    #expect(cut.absoluteString.count <= Feedback.maxLink)
+    #expect(query(cut)["body"]?.hasPrefix(body) == true)
+    #expect(query(cut)["body"] != "\(body)\n\n\(long)")
+}

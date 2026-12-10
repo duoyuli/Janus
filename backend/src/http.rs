@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 mod artifacts;
 mod devices;
+mod feedback;
 mod files;
 pub mod lan;
 mod library;
@@ -388,6 +389,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
             "/api/host-env",
             get(setup::host_env).put(setup::save_host_env).route_layer(from_fn_with_state("本机环境", app_only)),
         )
+        .route("/api/feedback/logs", post(feedback::logs).route_layer(from_fn_with_state("问题的日志", app_only)))
         .route("/api/language", get(setup::language).put(setup::save_language))
         .route("/api/time-zone", get(setup::time_zone).put(setup::save_time_zone))
         .route("/api/host-env/try", post(setup::try_host_command).route_layer(from_fn_with_state("试命令", app_only)))

@@ -13,6 +13,7 @@ mod devices;
 mod diff;
 mod events;
 mod evidence;
+mod feedback;
 mod front_matter;
 mod git;
 mod goal_settle;

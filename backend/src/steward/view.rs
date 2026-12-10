@@ -237,7 +237,8 @@ impl App {
                 let p = crate::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);
                 Some(
                     Problem { title: title.into(), ..p }
-                        .action(l.pick("重试", "Try Again"), crate::problem::Target::Retry),
+                        .action(l.pick("重试", "Try Again"), crate::problem::Target::Retry)
+                        .logs(crate::problem::Logs::Steward),
                 )
             }
             // The conversation's newest, saying which and when: a brief that failed in the morning
@@ -626,7 +627,8 @@ impl App {
         let when = c.date_time(f.at, l);
         let p = Problem::of_error(&f.error, l);
         let why = &p.title;
-        Some(Problem { title: tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}"), ..p })
+        let title = tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}");
+        Some(Problem { title, ..p }.logs(crate::problem::Logs::Steward))
     }
 }
 

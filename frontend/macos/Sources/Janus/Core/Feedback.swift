@@ -1,9 +1,10 @@
 import AppKit
 import Foundation
 
-/// Feedback from the app: what the person writes becomes a new issue on Janus's GitHub repository,
-/// filled in on GitHub's new-issue page in the browser, where they submit it with their own GitHub
-/// account. The app holds no GitHub credential and sends nothing itself.
+/// Feedback from the app: what the person writes, or a problem they report with its logs, becomes a
+/// new issue on Janus's GitHub repository, filled in on GitHub's new-issue page in the browser, where
+/// they read it and submit it with their own GitHub account. The app holds no GitHub credential and
+/// sends nothing itself.
 // @project-doc docs/architecture/20261031-frontend.md#feedback
 enum Feedback {
     /// Where issues go: the update source when the build has one, else the project's own repository.
@@ -30,12 +31,35 @@ enum Feedback {
         return "\(text)\n\n---\n\(info)"
     }
 
-    /// GitHub's new-issue page with the title and body filled in. When that link would be too long,
-    /// the body stays out of it and comes back as `clipboard`, for the person to paste.
-    static func link(repo: String, title: String, body: String) -> (url: URL, clipboard: String?) {
-        let full = page(repo, title: title, body: body)
+    /// GitHub's new-issue page with the title and body filled in, and `logs` (a reported problem's,
+    /// as the service wrote them) below the body. What does not fit the link comes back as
+    /// `clipboard`, for the person to paste: the logs alone when the body fits without them, else
+    /// all of it.
+    static func link(repo: String, title: String, body: String, logs: String = "") -> (url: URL, clipboard: String?) {
+        let whole = logs.isEmpty ? body : "\(body)\n\n\(logs)"
+        let full = page(repo, title: title, body: whole)
         if full.absoluteString.count <= maxLink { return (full, nil) }
-        return (page(repo, title: title, body: L.text("正文太长，放进了剪贴板：粘贴到这里")), body)
+        if !logs.isEmpty {
+            let without = page(repo, title: title, body: "\(body)\n\n\(L.text("日志放进了剪贴板：粘贴到这里"))")
+            if without.absoluteString.count <= maxLink { return (without, logs) }
+        }
+        return (page(repo, title: title, body: L.text("正文太长，放进了剪贴板：粘贴到这里")), whole)
+    }
+
+    /// Opens the new-issue page `link` makes and puts what did not fit on the clipboard; an app a
+    /// test drives opens nothing. What to tell the person comes back.
+    @MainActor static func open(title: String, body: String, logs: String = "") -> (url: URL, clipboard: String?, said: String) {
+        let (url, clipboard) = link(repo: repo, title: title, body: body, logs: logs)
+        if !Snapshots.active {
+            if let clipboard { copyText(clipboard) }
+            NSWorkspace.shared.open(url)
+        }
+        let said = switch clipboard {
+        case nil: L.text("已在浏览器打开 GitHub，点提交就好")
+        case logs: L.text("已在浏览器打开 GitHub，日志在剪贴板里，粘贴进正文再提交")
+        default: L.text("已在浏览器打开 GitHub，正文在剪贴板里")
+        }
+        return (url, clipboard, said)
     }
 
     private static func page(_ repo: String, title: String, body: String) -> URL {
@@ -49,17 +73,25 @@ enum Feedback {
 }
 
 extension AppStore {
-    /// Opens GitHub's new-issue page with what the person wrote, puts an over-long body on the
-    /// clipboard, and clears what was written. An app a test drives keeps the link instead of opening it.
+    /// Opens GitHub's new-issue page with what the person wrote, and clears what was written.
     func sendFeedback(_ text: String, withInfo: Bool) {
         let body = Feedback.body(text, info: withInfo ? Feedback.info(version: Updater.shared.current) : nil)
-        let (url, clipboard) = Feedback.link(repo: Feedback.repo, title: Feedback.title(text), body: body)
-        feedbackLink = url
+        opened(Feedback.open(title: Feedback.title(text), body: body))
         feedbackText = ""
-        if !Snapshots.active {
-            if let clipboard { copyText(clipboard) }
-            NSWorkspace.shared.open(url)
-        }
-        show(clipboard == nil ? L.text("已在浏览器打开 GitHub，点提交就好") : L.text("已在浏览器打开 GitHub，正文在剪贴板里"))
+    }
+
+    /// 「反馈这个问题」: GitHub's new-issue page filled in with the problem, the app's version and
+    /// the logs the service picks for it (`POST /api/feedback/logs`), read there before submitting.
+    /// Without the service it goes without the logs.
+    func reportProblem(_ problem: Problem) async {
+        let logs = (try? await api.post("/api/feedback/logs", ["of": problem.logs]))?["text"].str ?? ""
+        let body = Feedback.body(problem.report, info: Feedback.info(version: Updater.shared.current))
+        opened(Feedback.open(title: Feedback.title(problem.report), body: body, logs: logs))
+    }
+
+    private func opened(_ issue: (url: URL, clipboard: String?, said: String)) {
+        feedbackLink = issue.url
+        feedbackClipboard = issue.clipboard
+        show(issue.said)
     }
 }

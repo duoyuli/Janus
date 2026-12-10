@@ -1756,6 +1756,8 @@
 "正文太长，放进了剪贴板：粘贴到这里" = "The text was too long for the link and is on your clipboard: paste it here";
 "已在浏览器打开 GitHub，点提交就好" = "GitHub is open in your browser: just submit";
 "已在浏览器打开 GitHub，正文在剪贴板里" = "GitHub is open in your browser, with the text on your clipboard";
+"已在浏览器打开 GitHub，日志在剪贴板里，粘贴进正文再提交" = "GitHub is open in your browser, with the logs on your clipboard: paste them into the text, then submit";
+"日志放进了剪贴板：粘贴到这里" = "The logs were too long for the link and are on your clipboard: paste them here";
 "第 %lld 步" = "Step %lld";
 "上一步" = "Back";
 "下一步" = "Next";
