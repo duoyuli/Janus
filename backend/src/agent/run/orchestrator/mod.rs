@@ -42,7 +42,6 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::sync::{Notify, mpsc, oneshot};
@@ -101,20 +100,7 @@ pub use run_state::*;
 use session::*;
 use turn::*;
 
-/// Builder for an event before the orchestrator stamps it with seq and time.
-pub struct Ev {
-    kind: EventKind,
-    actor: String,
-    text: String,
-    to: Option<String>,
-    subtask: Option<String>,
-    attempt: Option<i64>,
-    data: Option<Value>,
-}
-
-pub fn ev(kind: EventKind, actor: &str, text: impl Into<String>) -> Ev {
-    Ev { kind, actor: actor.into(), text: text.into(), to: None, subtask: None, attempt: None, data: None }
-}
+pub(crate) use crate::agent::session::{Ev, Log, ev};
 
 /// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.
@@ -131,45 +117,6 @@ pub(crate) fn failed_event(reason: crate::agent::run::model::status::RunFailure,
 }
 
 impl Ev {
-    pub(crate) fn to(mut self, to: &str) -> Ev {
-        self.to = Some(to.into());
-        self
-    }
-    pub(crate) fn subtask(mut self, subtask: &str) -> Ev {
-        self.subtask = (!subtask.is_empty()).then(|| subtask.into());
-        self
-    }
-    pub(crate) fn attempt(mut self, n: i64) -> Ev {
-        self.attempt = (n > 0).then_some(n);
-        self
-    }
-    pub(crate) fn data(mut self, data: Value) -> Ev {
-        self.data = Some(data);
-        self
-    }
-    /// Add the fields of `more` (an object) to the event's data.
-    pub(crate) fn also(mut self, more: Value) -> Ev {
-        let data = self.data.get_or_insert_with(|| json!({}));
-        if let (Some(data), Value::Object(more)) = (data.as_object_mut(), more) {
-            data.extend(more);
-        }
-        self
-    }
-    /// The event for `run_id`'s log, stamped now; the database gives it its seq when it is stored.
-    pub(crate) fn into_event(self, run_id: &str) -> Event {
-        Event {
-            run_id: run_id.into(),
-            seq: 0,
-            ts: now_ms(),
-            kind: self.kind.as_str().into(),
-            actor: self.actor,
-            to: self.to,
-            subtask: self.subtask,
-            attempt: self.attempt,
-            text: self.text,
-            data: self.data,
-        }
-    }
     /// The event happens in the session `ctx` speaks in: its subtask and attempt, if it has them.
     pub(crate) fn scope(mut self, ctx: &Ctx<'_>) -> Ev {
         self.subtask = ctx.subtask.filter(|t| !t.is_empty()).map(str::to_owned);
@@ -249,42 +196,15 @@ impl App {
     /// `emit` for an event that what follows depends on: `None` when it could not be stored (nor
     /// broadcast), so the caller does not act as if it were on record.
     pub(crate) fn emit_kept(&self, run: &Run, e: Ev) -> Option<i64> {
-        let deleted = run.emitting.lock().unwrap_or_else(|p| p.into_inner());
-        if *deleted {
-            return None;
-        }
-        let event = e.into_event(&run.id);
-        let nudge = needs_lead(&event);
-        let wakes_board = wakes_board_wait(&event);
-        let seq = self.store(event)?;
-        run.last_seq.store(seq, Ordering::SeqCst);
-        drop(deleted);
-        if wakes_board {
+        let event = self.write(&run.id, &run.log, e)?;
+        // What the board waits on and what the lead has to hear about wake them.
+        if wakes_board_wait(&event) {
             run.board_wake.notify_waiters();
         }
-        if nudge {
+        if needs_lead(&event) {
             run.lead_nudge.notify_one();
         }
-        Some(seq)
-    }
-
-    /// Write an event as the next in its run's log, then broadcast it with the seq it was given.
-    /// The log is the source of truth: an event that could not be written is not broadcast either,
-    /// so the app never shows what a reload would not find.
-    fn store(&self, event: Event) -> Option<i64> {
-        match self.db.insert_event(&event) {
-            Ok(seq) => {
-                let _ = self.tx.send(Event { seq, ..event });
-                Some(seq)
-            }
-            Err(err) => {
-                crate::base::config::log(format!(
-                    "failed to persist {} event of {}: {err:#}",
-                    event.kind, event.run_id
-                ));
-                None
-            }
-        }
+        Some(event.seq)
     }
 
     /// Write an event to run `run_id`, live or not.
@@ -297,7 +217,7 @@ impl App {
 
     /// Write an event to a run that is not live (queued, interrupted, delivered before a restart).
     pub(crate) fn record(&self, run_id: &str, e: Ev) -> Result<i64> {
-        self.store(e.into_event(run_id)).with_context(|| format!("任务 {run_id} 的事件没有写入"))
+        self.store(e.into_event(run_id)).map(|e| e.seq).with_context(|| format!("任务 {run_id} 的事件没有写入"))
     }
 
     /// Tell the global stream a run's status changed, with the Loop that dispatched it; a run the

@@ -578,16 +578,16 @@ fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast(
         text: text.into(),
         data: None,
     };
-    assert_eq!(app.store(event("first")), Some(1));
+    assert_eq!(app.store(event("first")).map(|e| e.seq), Some(1));
     // Another writer of the same log (a queued run leaving the queue, say) takes the next seq...
     assert_eq!(app.db.insert_event(&event("elsewhere")).unwrap(), 2);
     // ...and the next event after it, not the same seq again.
-    assert_eq!(app.store(event("third")), Some(3));
+    assert_eq!(app.store(event("third")).map(|e| e.seq), Some(3));
     let heard: Vec<(i64, String)> = std::iter::from_fn(|| rx.try_recv().ok()).map(|e| (e.seq, e.text)).collect();
     assert_eq!(heard, [(1, "first".to_string()), (3, "third".to_string())]);
     // The database is gone: nothing is written, and nobody hears of it.
     app.db.detach();
-    assert_eq!(app.store(event("refused")), None);
+    assert!(app.store(event("refused")).is_none());
     assert!(rx.try_recv().is_err(), "a refused event is not broadcast");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -583,7 +583,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     assert!(h.app.delete_run(&id).await.is_ok(), "the chat is deleted once the log is made");
     assert!(making.join().unwrap(), "the folders waited for the log being made");
     assert!(!dirs.logs.exists() && !dirs.work.exists(), "with the log made meanwhile");
-    assert!(*run.emitting.lock().unwrap(), "what still opens for it sees the mark and makes no log");
+    assert!(run.log.closed(), "what still opens for it sees the mark and makes no log");
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(!dirs.logs.exists(), "nothing writes there again");
     let _ = std::fs::remove_dir_all(&h.dir);

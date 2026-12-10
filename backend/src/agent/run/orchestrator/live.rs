@@ -33,7 +33,7 @@ impl App {
         data["actor"] = json!(ctx.member);
         data["subtask"] = json!(ctx.subtask);
         data["attempt"] = json!(ctx.attempt);
-        data["seq"] = json!(run.last_seq.load(Ordering::SeqCst));
+        data["seq"] = json!(run.log.last_seq());
         let _ = self.live.send(Live { run: run.id.clone(), data });
     }
 

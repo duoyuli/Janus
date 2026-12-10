@@ -634,7 +634,7 @@ impl App {
         let live = self.runs.remove(run_id);
         self.views.forget(run_id);
         if let Some(run) = live {
-            *run.emitting.lock().unwrap_or_else(|p| p.into_inner()) = true;
+            run.log.close();
             let conns: Vec<Arc<AcpConn>> = {
                 let mut st = run.st.lock().unwrap();
                 st.pending.clear();

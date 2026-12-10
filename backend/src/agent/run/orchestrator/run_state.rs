@@ -964,7 +964,7 @@ pub(crate) struct RunRecord {
     pub(crate) shared_context: String,
     pub(crate) goal_images: Vec<Value>,
     pub(crate) lang: crate::base::lang::Lang,
-    /// The last event already in the log (see `Run::last_seq`).
+    /// The last event already in the log (see `Log::last_seq`).
     pub(crate) last_seq: i64,
     pub(crate) status: RunStatus,
     pub(crate) asker: Asker,
@@ -992,13 +992,8 @@ pub struct Run {
     pub(crate) goal_images: Vec<Value>,
     /// What its sessions are told is in this language: the app's when the run was created.
     pub lang: crate::base::lang::Lang,
-    /// The seq of the newest event in its log, as the database numbered it (`Db::insert_event`):
-    /// what a reader asks for when it wants "where the log stands now".
-    pub(crate) last_seq: AtomicI64,
-    /// Held while an event takes its seq, is stored and broadcast, so the stream carries a
-    /// run's events in seq order; the app reads a gap as missed events and reloads the run.
-    /// `true` once the run is deleted: what its sessions still say on the way out is not written.
-    pub(super) emitting: StdMutex<bool>,
+    /// Its event log (`session::Log`).
+    pub(crate) log: Log,
     /// Held (shared) while a session or library server of the run makes its log file, after
     /// checking the run is not being deleted; `delete_run` takes it alone before removing the run's
     /// folders, so nothing new appears in them while they go.
@@ -1152,8 +1147,7 @@ impl Run {
             shared_context: r.shared_context,
             goal_images: r.goal_images,
             lang: r.lang,
-            last_seq: AtomicI64::new(r.last_seq),
-            emitting: StdMutex::new(false),
+            log: Log::new(r.last_seq),
             files: std::sync::RwLock::new(()),
             orchestrating: StdMutex::new(()),
             st: StdMutex::new(RunState { status: r.status, ..Default::default() }),

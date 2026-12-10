@@ -11,6 +11,7 @@ pub(crate) mod host_env;
 pub(crate) mod local_config;
 pub(crate) mod run;
 pub(crate) mod runtimes;
+pub(crate) mod session;
 pub mod view;
 
 use crate::agent::acp::client::AgentSpec;

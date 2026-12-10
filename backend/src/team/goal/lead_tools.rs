@@ -29,7 +29,6 @@ use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -171,7 +170,7 @@ impl App {
         // The record comes first: subtasks go on the board only once their orchestration is in the
         // log, which is what a restart rebuilds the board from (FL-08).
         // @project-doc docs/interfaces/20261031-board_mcp.md#orchestrate
-        let planned = run.last_seq.load(Ordering::SeqCst);
+        let planned = run.log.last_seq();
         let n = run.st.lock().unwrap().subtasks.len() + defs.len();
         let kept = self.emit_kept(
             run,

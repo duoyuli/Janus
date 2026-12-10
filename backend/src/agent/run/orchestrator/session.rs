@@ -63,7 +63,7 @@ impl App {
         // The log goes in the run's folders: never once `delete_run` has marked the run (`Run.files`).
         let open = || {
             let _files = run.files.read().unwrap_or_else(|p| p.into_inner());
-            if *run.emitting.lock().unwrap_or_else(|p| p.into_inner()) {
+            if run.log.closed() {
                 return Err(Cancelled.into());
             }
             crate::base::util::open_log(log)
@@ -78,7 +78,7 @@ impl App {
             let mut st = run.st.lock().unwrap();
             // A run being deleted (`delete_run` marks it, then stops what is registered) takes no
             // new agent either: checked while registering, so none slips in between the two.
-            let deleted = *run.emitting.lock().unwrap_or_else(|p| p.into_inner());
+            let deleted = run.log.closed();
             if !st.cancelled() && !deleted {
                 st.conns.insert(key.clone(), conn.clone());
                 st.live.insert(key.clone(), tx);

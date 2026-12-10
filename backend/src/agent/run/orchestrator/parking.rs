@@ -117,7 +117,7 @@ impl App {
             tokio::select! {
                 seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
                 () = tokio::time::sleep(SEAT_RETRY) => {
-                    let gone = run.st.lock().unwrap().cancelled() || *run.emitting.lock().unwrap_or_else(|p| p.into_inner());
+                    let gone = run.st.lock().unwrap().cancelled() || run.log.closed();
                     if gone {
                         return Err(Cancelled.into());
                     }

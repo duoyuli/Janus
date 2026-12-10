@@ -28,7 +28,6 @@ use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 /// What Janus puts in a session's system layer before the person's standing instructions.
 #[derive(Clone, Copy)]
@@ -91,7 +90,7 @@ impl App {
             }
             // Continuing: the restarted lead is told the board so far; `wait` brings only what is new.
             if resumed {
-                st.lead.cursor = run.last_seq.load(Ordering::SeqCst);
+                st.lead.cursor = run.log.last_seq();
             }
             if st.mcp_token.is_empty() {
                 st.mcp_token = token;
@@ -144,9 +143,9 @@ impl App {
                 if r.st.lock().unwrap().cancelled() {
                     return;
                 }
-                since = Some(r.last_seq.load(Ordering::SeqCst));
+                since = Some(r.log.last_seq());
                 // It is told where the board stands now; `wait` brings only what happens next.
-                r.st.lock().unwrap().lead.cursor = r.last_seq.load(Ordering::SeqCst);
+                r.st.lock().unwrap().lead.cursor = r.log.last_seq();
                 outcome = match app.db.events(&r.id, 0) {
                     Ok(events) => {
                         let board = board_on_resume(&r, &events);
