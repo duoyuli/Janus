@@ -3,7 +3,7 @@
 //! browser page (its `Origin` and `Sec-Fetch-Site`) and a phone on the network listener.
 
 use crate::api::{Via, router};
-use crate::{app::App, app::test_app};
+use crate::app::{App, test_app};
 use reqwest::{Client as Http, StatusCode};
 use serde_json::{Value, json};
 use std::sync::Arc;

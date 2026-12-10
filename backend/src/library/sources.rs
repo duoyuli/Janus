@@ -8,11 +8,9 @@
 use super::offers::{self, Offer};
 use crate::app::App;
 use crate::base::util::now_ms;
+use crate::library::skill::store;
+use crate::library::{Origin, Resource, ResourceKind, imported_offer, skill};
 use crate::store::db::ConfigKind;
-use crate::{
-    library::Origin, library::Resource, library::ResourceKind, library::imported_offer, library::skill,
-    library::skill::store,
-};
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

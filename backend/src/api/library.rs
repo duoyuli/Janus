@@ -106,7 +106,8 @@ pub(super) async fn add_recommended(
     Body(AddRecommended { kind, id }): Body<AddRecommended>,
 ) -> ApiResult {
     use crate::base::lang::tr;
-    use crate::{library::mcp::view, library::view::recommended};
+    use crate::library::mcp::view;
+    use crate::library::view::recommended;
     let names =
         |items: &[Resource]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>().join(lang.pick("、", ", "));
     match kind {

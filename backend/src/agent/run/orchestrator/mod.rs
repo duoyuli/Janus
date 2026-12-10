@@ -17,6 +17,7 @@
 
 use crate::agent::acp::client::{AcpConn, Incoming};
 use crate::agent::acp::seats::Asker;
+use crate::agent::agent_kind::{AgentKind, InstructionChannel};
 use crate::agent::run::model::events::{Delivery, EventKind, OutputKind, PromptChannel, ReopenReason};
 use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
 use crate::agent::run::model::status::{
@@ -34,7 +35,6 @@ use crate::store::db::{AttemptUpdate, Event, OutputRow, RunRow};
 use crate::team::goal::model::evidence::{Check, SubtaskAcceptance, Summary, Verdict, Verification};
 use crate::team::goal::model::subtasks::SubtaskDef;
 use crate::team::goal::model::traces::Overlap;
-use crate::{agent::agent_kind::AgentKind, agent::agent_kind::InstructionChannel};
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

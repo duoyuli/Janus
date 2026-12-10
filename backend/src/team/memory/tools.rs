@@ -4,10 +4,7 @@
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 
 use super::*;
-use crate::{
-    team::memory::store::ChangeBy, team::memory::store::MemoryChange, team::memory::store::MemoryRef,
-    team::memory::store::MemoryWrite,
-};
+use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryRef, MemoryWrite};
 
 /// How many memories on the same topic a new memory is pointed at.
 const ALIKE_MAX: usize = 3;

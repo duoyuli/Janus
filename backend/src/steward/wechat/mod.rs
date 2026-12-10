@@ -19,9 +19,7 @@ use crate::base::problem::{Problem, Target};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
-use crate::{
-    steward::store::wechat::Lapse, steward::store::wechat::WechatDelivery, steward::store::wechat::WechatLink,
-};
+use crate::steward::store::wechat::{Lapse, WechatDelivery, WechatLink};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::path::Path;

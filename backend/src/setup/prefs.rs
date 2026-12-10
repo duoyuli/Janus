@@ -7,10 +7,10 @@
 // @project-doc docs/domains/20261202-time_zone.md#rules
 // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
 
+use crate::app::{App, Change};
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::store::db::{ConfigKind, Setting};
-use crate::{app::App, app::Change};
 use anyhow::{Context, Result};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;

@@ -1,5 +1,5 @@
 //! The usage over a period, across runs, for the app's 「用量」 settings pane. It applies the
-//! run ledger's rules (`backend/src/usage.rs`) to every run with usage in the period and keeps only
+//! run ledger's rules (`backend/src/usage/mod.rs`) to every run with usage in the period and keeps only
 //! what happened inside it: the turns in the period, and the part of each session's running cost
 //! reached in the period. Payers are Agents (a member's runtime, such as Codex or Claude Code),
 //! each with its models. Read-only, computed from the event log on request; nothing is stored.

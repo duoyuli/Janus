@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::api::{Via, router};
-use crate::{app::App, app::test_app};
+use crate::app::{App, test_app};
 use std::sync::Arc;
 
 /// A served test app, and how the command reaches it.

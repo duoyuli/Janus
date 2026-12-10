@@ -26,7 +26,7 @@ use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::team::goal::board_tools::*;
-use crate::{team::memory::store::Memory, team::memory::store::MemoryKind, team::memory::store::MemoryRevision};
+use crate::team::memory::store::{Memory, MemoryKind, MemoryRevision};
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;

@@ -13,7 +13,8 @@ use super::receive::{Conn, Reply};
 use crate::app::App;
 use crate::base::lang::tr;
 use crate::base::util::now_ms;
-use crate::{steward::store::Message, steward::store::wechat::OutboxKind, steward::store::wechat::WechatDelivery};
+use crate::steward::store::Message;
+use crate::steward::store::wechat::{OutboxKind, WechatDelivery};
 use anyhow::{Context, Result};
 use serde_json::Value;
 

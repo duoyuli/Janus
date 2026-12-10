@@ -5,7 +5,7 @@
 // @project-doc docs/domains/20261123-team_memory.md#memory_history
 
 use super::*;
-use crate::{team::memory::store::ChangeBy, team::memory::store::MemoryChange, team::memory::store::MemoryWrite};
+use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 
 /// A memory's version as the clients show it: the memory's words (`memory_words`), with the run it came
 /// from as the run lists call it.

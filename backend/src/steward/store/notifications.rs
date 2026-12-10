@@ -2,10 +2,8 @@
 //! together, page by page.
 // @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
 
-use crate::{
-    steward::store::Item, steward::store::put_item_in, steward::store::source_kept, store::db::ConfigKind,
-    store::db::Db,
-};
+use crate::steward::store::{Item, put_item_in, source_kept};
+use crate::store::db::{ConfigKind, Db};
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 

@@ -21,10 +21,10 @@
 //! the sources hold is sent to that model (`consented_at`).
 // @project-doc docs/domains/20261202-steward.md#model
 
+use crate::app::{App, Change};
 use crate::base::util::{new_id, now_ms};
 use crate::base::wire::wire_enum;
 use crate::store::db::{ConfigKind, Setting};
-use crate::{app::App, app::Change};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

@@ -3,11 +3,11 @@
 //! scanned heard, each message answered once and back in its context, the 24 hours, a lapsed
 //! token, and disconnecting from every way it ends.
 
+use crate::app::{App, test_app_with};
 use crate::base::lang::Lang;
 use crate::base::testkit::until;
 use crate::steward::store::wechat::Lapse;
 use crate::steward::tests::typed;
-use crate::{app::App, app::test_app_with};
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
@@ -672,7 +672,8 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
 /// past the 24 hours, it is said under it that it was not sent. It never stays on its way.
 #[tokio::test]
 async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
-    use crate::{steward::store::Via, steward::store::wechat::OutboxKind, steward::store::wechat::WechatDelivery};
+    use crate::steward::store::Via;
+    use crate::steward::store::wechat::{OutboxKind, WechatDelivery};
     let (url, s) = stand_in().await;
     let app = ready("restart-kept", &url);
     connected(&app, &url, &s).await;
@@ -1234,10 +1235,10 @@ async fn the_brief_written_again_today_is_the_one_that_goes_when_the_person_writ
 /// else when the person next writes; one asked from the app stays in the app.
 #[tokio::test]
 async fn a_team_delivery_goes_back_where_it_was_asked() {
-    use crate::{
-        steward::store::Via, steward::store::teams::Dispatch, steward::store::teams::DispatchState,
-        steward::store::teams::TeamMessageKind, steward::store::wechat::WechatDelivery, store::db::Event,
-    };
+    use crate::steward::store::Via;
+    use crate::steward::store::teams::{Dispatch, DispatchState, TeamMessageKind};
+    use crate::steward::store::wechat::WechatDelivery;
+    use crate::store::db::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-notes", &url);
     // The team is one the steward may see: notes of a team turned off are not written.
@@ -1349,10 +1350,10 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
 /// takes the token again.
 #[tokio::test]
 async fn a_note_waits_out_a_paused_token() {
-    use crate::{
-        steward::store::Via, steward::store::teams::Dispatch, steward::store::teams::DispatchState,
-        steward::store::teams::TeamMessageKind, steward::store::wechat::WechatDelivery, store::db::Event,
-    };
+    use crate::steward::store::Via;
+    use crate::steward::store::teams::{Dispatch, DispatchState, TeamMessageKind};
+    use crate::steward::store::wechat::WechatDelivery;
+    use crate::store::db::Event;
     let (url, s) = stand_in().await;
     let app = ready("paused-note", &url);
     let mut settings = app.steward_settings().unwrap();

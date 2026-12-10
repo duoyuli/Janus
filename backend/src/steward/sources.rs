@@ -14,10 +14,10 @@
 
 use super::connectors::{Preset, Use};
 use super::{JanusRecords, Records, Source, SourceKind, notifications};
+use crate::agent::agent_kind::{AgentKind, Fit};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::steward::store::Item;
-use crate::{agent::agent_kind::AgentKind, agent::agent_kind::Fit};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};

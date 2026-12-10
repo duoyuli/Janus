@@ -585,7 +585,7 @@ impl EmployeeSeed {
 #[cfg(test)]
 mod seed_tests {
     use super::*;
-    use crate::{app::App, app::test_app};
+    use crate::app::{App, test_app};
     use std::path::PathBuf;
     use std::sync::Arc;
 
@@ -704,7 +704,7 @@ mod seed_tests {
     /// are unique, and a file that breaks the format says what is wrong.
     #[test]
     fn every_employee_file_is_built_in() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("employees");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/assets/employees");
         let mut files: Vec<String> = std::fs::read_dir(&dir)
             .unwrap()
             .flatten()

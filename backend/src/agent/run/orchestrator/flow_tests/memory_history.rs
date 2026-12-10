@@ -4,7 +4,7 @@
 use super::memory::{layer, remember, write_memory};
 use super::*;
 use crate::base::lang::Lang;
-use crate::{team::memory::store::ChangeBy, team::memory::store::MemoryChange};
+use crate::team::memory::store::{ChangeBy, MemoryChange};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {

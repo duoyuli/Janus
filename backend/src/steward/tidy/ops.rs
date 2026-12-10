@@ -5,7 +5,8 @@
 // @project-doc docs/domains/20261206-steward_sources.md#tidy
 
 use crate::base::lang::{Lang, tr};
-use crate::{steward::store::activity::TidyDone, steward::store::tidy::TidyChange, steward::store::tidy::TidyOp};
+use crate::steward::store::activity::TidyDone;
+use crate::steward::store::tidy::{TidyChange, TidyOp};
 use anyhow::{Context, Result, bail};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};

@@ -16,11 +16,8 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
-use crate::{
-    steward::store::activity::ActivityData, steward::store::activity::TidiedLog,
-    steward::store::activity::TidyLookedLog, steward::store::tidy::PlanState, steward::store::tidy::TidyOp,
-    steward::store::tidy::TidyPlan,
-};
+use crate::steward::store::activity::{ActivityData, TidiedLog, TidyLookedLog};
+use crate::steward::store::tidy::{PlanState, TidyOp, TidyPlan};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};

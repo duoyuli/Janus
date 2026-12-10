@@ -14,10 +14,8 @@ use crate::app::App;
 use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::conversation::Asked;
-use crate::{
-    steward::store::Message, steward::store::Via, steward::store::wechat::Lapse,
-    steward::store::wechat::WechatDelivery, steward::store::wechat::WechatIn, steward::store::wechat::WechatLink,
-};
+use crate::steward::store::wechat::{Lapse, WechatDelivery, WechatIn, WechatLink};
+use crate::steward::store::{Message, Via};
 use anyhow::Result;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;

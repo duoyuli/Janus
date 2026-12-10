@@ -3,11 +3,10 @@
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::agent::run::model::status::{RunKind, RunStatus};
-use crate::{
-    agent::run::orchestrator::ActionReply, agent::run::orchestrator::ActionRequest, agent::run::orchestrator::NewChat,
-    agent::run::orchestrator::NewRun, app::App,
-};
-use crate::{store::db, usage};
+use crate::agent::run::orchestrator::{ActionReply, ActionRequest, NewChat, NewRun};
+use crate::app::App;
+use crate::store::db;
+use crate::usage;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
@@ -169,7 +168,7 @@ pub(super) struct Until {
 }
 
 /// The run's read-only usage ledger over its event log up to and including seq `until` (all of it
-/// without), from `backend/src/usage.rs`: the app reads it for the live run and for each replayed
+/// without), from `backend/src/usage/mod.rs`: the app reads it for the live run and for each replayed
 /// position. A run always has its `run.created` event, so no events means no such run.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_usage
 pub(super) async fn usage(

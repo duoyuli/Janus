@@ -6,8 +6,9 @@
 // @project-doc docs/interfaces/20261205-cli.md#status
 
 use super::{catalog_label, dress_agent, s};
+use crate::agent::agent_kind::AgentKind;
 use crate::base::lang::{Lang, tr};
-use crate::{agent::agent_kind::AgentKind, setup::readiness};
+use crate::setup::readiness;
 use serde_json::{Value, json};
 
 /// The choices of an option the agent declared: `{value, name}` each.

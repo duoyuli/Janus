@@ -12,7 +12,7 @@ use super::store::{Author, INDEX, Store, title};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
-use crate::{steward::store::activity::ActivityData, steward::store::activity::WikiLog};
+use crate::steward::store::activity::{ActivityData, WikiLog};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::collections::HashMap;

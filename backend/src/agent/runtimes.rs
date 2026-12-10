@@ -22,9 +22,9 @@
 //! Pi's runtime is the exception (`Fixed`): `pi-acp` and Pi run in the versions Janus tested
 //! together, with Janus's launcher and extension beside them, and change only with Janus.
 
+use crate::app::{App, Change};
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
-use crate::{app::App, app::Change};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;

@@ -42,7 +42,7 @@ check = Checks("升级")
 
 
 # Default digital employees whose id changed in data version 17 (`RENAMED`, in
-# backend/src/migrations/steps/employees.rs),
+# backend/src/store/migrations/steps/employees.rs),
 # the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`) and the one that took
 # another person's name in data version 33 (`RENAMED_PEOPLE`).
 RENAMED = {"coordinator": "pmo", "researcher": "marketing", "implementer": "developer", "reviewer": "qa", "inner-grill": "friend"}

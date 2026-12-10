@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::agent::run::model::status::Tone;
-use crate::{team::memory::store::ChangeBy, team::memory::store::MemoryChange};
+use crate::team::memory::store::{ChangeBy, MemoryChange};
 
 /// A consolidation starts on its own once this many goal runs were delivered since the last one,
 /// and that one is at least `CONSOLIDATE_EVERY_MS` old.

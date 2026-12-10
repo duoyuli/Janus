@@ -2,8 +2,8 @@
 //! `tests/fixtures/fake_pi.py`), and what it may and may not do to a folder.
 
 use super::*;
+use crate::app::{App, test_app};
 use crate::base::lang::Lang;
-use crate::{app::App, app::test_app};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

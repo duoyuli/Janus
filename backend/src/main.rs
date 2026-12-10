@@ -14,7 +14,7 @@ mod store;
 mod team;
 mod usage;
 
-use crate::{app::App, app::Config};
+use crate::app::{App, Config};
 use anyhow::Result;
 use std::path::PathBuf;
 use std::sync::Arc;

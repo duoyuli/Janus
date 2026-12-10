@@ -16,7 +16,7 @@ use super::work::{Awake, Job, MAX_TURNS, Wake};
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::util::{new_id, now_ms};
-use crate::{steward::store::Message, steward::store::MessageKind};
+use crate::steward::store::{Message, MessageKind};
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

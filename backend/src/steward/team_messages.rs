@@ -12,11 +12,10 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{clip, one_line};
 use crate::base::util::{new_id, now_ms};
-use crate::{
-    steward::store::Message, steward::store::MessageKind, steward::store::Via, steward::store::teams::Dispatch,
-    steward::store::teams::TeamMessage, steward::store::teams::TeamMessageKind, steward::store::wechat::WechatDelivery,
-    store::db::Event,
-};
+use crate::steward::store::teams::{Dispatch, TeamMessage, TeamMessageKind};
+use crate::steward::store::wechat::WechatDelivery;
+use crate::steward::store::{Message, MessageKind, Via};
+use crate::store::db::Event;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::sync::Arc;

@@ -7,12 +7,10 @@ use super::store::Author;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::steward::SourceKind;
+use crate::steward::store::activity::{ActivityData, ActivityKind, WikiLog};
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;
 use crate::steward::work::{Job, Wake};
-use crate::{
-    steward::store::activity::ActivityData, steward::store::activity::ActivityKind, steward::store::activity::WikiLog,
-};
 use serde_json::{Value, json};
 use std::sync::Arc;
 

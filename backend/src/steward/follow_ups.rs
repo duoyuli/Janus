@@ -9,16 +9,15 @@ use super::TeamAccess;
 use super::work::Wake;
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::view::{goal_title, row_label};
+use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
-use crate::{app::App, team::goal::queue::Origin};
-use crate::{
-    steward::store::activity::ActivityData, steward::store::activity::DispatchedFrom,
-    steward::store::activity::DispatchedLog, steward::store::activity::FollowUpChangedLog,
-    steward::store::activity::FollowUpClosedLog, steward::store::activity::FollowUpLog,
-    steward::store::activity::FollowUpWas, steward::store::wiki::FollowUp,
+use crate::steward::store::activity::{
+    ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
 };
+use crate::steward::store::wiki::FollowUp;
+use crate::team::goal::queue::Origin;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 

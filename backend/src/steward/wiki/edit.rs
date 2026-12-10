@@ -29,11 +29,8 @@ use super::store::{Author, Page, Store};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::{new_id, now_ms};
-use crate::{
-    steward::store::activity::ActivityData, steward::store::activity::SuggestedLog, steward::store::activity::WikiLog,
-    steward::store::wiki::Citation, steward::store::wiki::Suggestion, steward::store::wiki::SuggestionAction,
-    steward::store::wiki::SuggestionState,
-};
+use crate::steward::store::activity::{ActivityData, SuggestedLog, WikiLog};
+use crate::steward::store::wiki::{Citation, Suggestion, SuggestionAction, SuggestionState};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 

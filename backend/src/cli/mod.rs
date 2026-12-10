@@ -5,8 +5,10 @@
 //! prints a credential: those come in from stdin or from an environment variable it reads.
 // @project-doc docs/interfaces/20261205-cli.md#commands
 
+use crate::agent::AgentInput;
+use crate::agent::catalog::FieldKey;
 use crate::api::{AgentNotice, StreamEvent};
-use crate::{agent::AgentInput, agent::catalog::FieldKey, setup::AgentPhase};
+use crate::setup::AgentPhase;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

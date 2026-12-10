@@ -5,8 +5,9 @@
 //! prompt names (`call <tool> <args>`).
 
 use super::*;
+use crate::steward::store::MessageKind;
+use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::tests::typed;
-use crate::{steward::store::MessageKind, steward::store::teams::TeamMessageKind};
 
 /// Set up the steward of `h`'s app with the team of its team at `access`, and note what
 /// its runs do.

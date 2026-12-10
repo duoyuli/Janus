@@ -6,11 +6,11 @@
 //! it holds anything a request could be made with.
 // @project-doc docs/operations/20261206-security_network.md#paired_devices
 
+use crate::app::{App, Change};
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::Problem;
 use crate::base::util::{hex, now_ms, random_bytes};
 use crate::store::db::{ConfigKind, Setting};
-use crate::{app::App, app::Change};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

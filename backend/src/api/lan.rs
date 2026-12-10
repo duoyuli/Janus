@@ -10,7 +10,7 @@
 // @project-doc docs/operations/20261206-security_network.md#network_exposure
 
 use super::{Via, router};
-use crate::{app::App, app::Change};
+use crate::app::{App, Change};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 

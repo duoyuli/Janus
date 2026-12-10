@@ -1,6 +1,7 @@
 //! Discover resources under a local folder or a Git checkout before anything is imported.
 
-use crate::{library::ResourceKind, library::skill, library::skill::store};
+use crate::library::skill::store;
+use crate::library::{ResourceKind, skill};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::{Path, PathBuf};

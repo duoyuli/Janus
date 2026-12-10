@@ -19,11 +19,8 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
-use crate::{
-    steward::store::Message, steward::store::MessageKind, steward::store::Via, steward::store::activity::Activity,
-    steward::store::activity::ActivityData, steward::store::activity::ActivityKind, steward::store::activity::BriefLog,
-    steward::store::activity::SourceCount,
-};
+use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount};
+use crate::steward::store::{Message, MessageKind, Via};
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;

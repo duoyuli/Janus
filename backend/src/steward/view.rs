@@ -11,11 +11,9 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::Problem;
 use crate::base::text::Clock;
-use crate::{
-    steward::store::MessageKind, steward::store::Via, steward::store::activity::Activity,
-    steward::store::activity::ActivityData, steward::store::activity::ActivityKind,
-    steward::store::wechat::WechatDelivery,
-};
+use crate::steward::store::activity::{Activity, ActivityData, ActivityKind};
+use crate::steward::store::wechat::WechatDelivery;
+use crate::steward::store::{MessageKind, Via};
 use anyhow::Result;
 use serde_json::{Value, json};
 

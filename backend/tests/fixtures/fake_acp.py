@@ -158,7 +158,7 @@ METHODS = ["test", "command", "inspection", "reasoning", "unverified"]
 METHOD_EVIDENCE = {
     "test": "运行 cargo test，全部通过",
     "command": "运行 just status，输出正常",
-    "inspection": "读了 backend/src/evidence.rs 的解析逻辑",
+    "inspection": "读了 backend/src/team/goal/model/evidence.rs 的解析逻辑",
     "reasoning": "根据调用方推断不会影响其他路径",
     "unverified": "本机没有 Xcode，暂时无法核实界面",
 }

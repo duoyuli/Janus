@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::base::lang::Lang;
-use crate::{team::memory::store::MemoryKind, team::memory::store::MemoryWrite};
+use crate::team::memory::store::{MemoryKind, MemoryWrite};
 
 /// A memory the lead of no run in particular wrote.
 pub(super) fn write_memory(h: &Harness, team: &str, id: &str, title: &str) {

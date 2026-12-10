@@ -102,13 +102,13 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
     assert!(kept.is_empty(), "delete what is not used (AGENTS.md rule 7):\n{}", kept.join("\n"));
 }
 
-/// A conversation's key (`subtask:<id>`, `member:<id>`) is written in `run_view/sessions.rs` alone, and
+/// A conversation's key (`subtask:<id>`, `member:<id>`) is written in `agent/run/view/sessions.rs` alone, and
 /// never taken apart again: code that knows the subtask or the member keeps it as such (rule 10).
 #[test]
 fn conversation_keys_are_made_in_one_place() {
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/run_view/sessions.rs" {
+        if rel(&path) == "backend/src/agent/run/view/sessions.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -130,7 +130,11 @@ fn conversation_keys_are_made_in_one_place() {
 #[test]
 fn routes_read_the_language_through_wording() {
     let mut found = Vec::new();
-    for path in sources("backend/src/http", &["rs"]) {
+    for path in sources("backend/src/api", &["rs"]) {
+        // `api/mod.rs` is where `Wording` reads it.
+        if rel(&path) == "backend/src/api/mod.rs" {
+            continue;
+        }
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             if line.trim_start().starts_with("lang: Option<String>") || line.contains("Lang::parse(") {
@@ -146,7 +150,7 @@ fn routes_read_the_language_through_wording() {
 #[test]
 fn routes_read_bodies_and_queries_through_janus_extractors() {
     let mut found = Vec::new();
-    for path in sources("backend/src/http", &["rs"]) {
+    for path in sources("backend/src/api", &["rs"]) {
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             if [": Json<", ": Query<", "Option<Json<", "Option<Query<"].iter().any(|p| line.contains(p)) {
@@ -163,7 +167,7 @@ fn routes_read_bodies_and_queries_through_janus_extractors() {
 #[test]
 fn routes_name_the_body_fields_they_read() {
     let mut found = Vec::new();
-    for path in sources("backend/src/http", &["rs"]) {
+    for path in sources("backend/src/api", &["rs"]) {
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             if ["body[", "body.get("].iter().any(|p| line.contains(p)) {
@@ -179,8 +183,7 @@ fn routes_name_the_body_fields_they_read() {
 #[test]
 fn the_route_table_lists_every_route() {
     let mut routes = std::collections::BTreeSet::new();
-    let mut files = sources("backend/src/http", &["rs"]);
-    files.push(root().join("backend/src/http.rs"));
+    let files = sources("backend/src/api", &["rs"]);
     for path in files {
         let text = fs::read_to_string(&path).unwrap();
         for part in production(&path, &text).split(".route(").skip(1) {
@@ -234,7 +237,7 @@ fn no_database_write_is_thrown_away() {
 fn the_log_prefix_is_written_once() {
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/config.rs" {
+        if rel(&path) == "backend/src/base/config.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -253,7 +256,7 @@ fn the_log_prefix_is_written_once() {
 fn logs_are_opened_in_one_place() {
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/util.rs" {
+        if rel(&path) == "backend/src/base/util.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -263,21 +266,21 @@ fn logs_are_opened_in_one_place() {
             }
         }
     }
-    assert!(found.is_empty(), "open a log with crate::util::open_log:\n{}", found.join("\n"));
+    assert!(found.is_empty(), "open a log with crate::base::util::open_log:\n{}", found.join("\n"));
 }
 
 /// `git.rs` is where the service runs `git`: its `command` clears the variables that point
 /// elsewhere, never waits for a terminal and keeps out of the agents' `index.lock`.
 #[test]
 fn only_git_rs_runs_git() {
-    only_one_file_runs("git", "backend/src/git.rs", "run git through crate::git");
+    only_one_file_runs("git", "backend/src/base/git/mod.rs", "run git through crate::base::git");
 }
 
 /// npm installs never run a package's install scripts: every install goes through
 /// `runtimes::npm_install`, which adds `--ignore-scripts`.
 #[test]
 fn only_runtimes_rs_runs_npm() {
-    only_one_file_runs("npm", "backend/src/runtimes.rs", "install with crate::runtimes::npm_install");
+    only_one_file_runs("npm", "backend/src/agent/runtimes.rs", "install with crate::agent::runtimes::npm_install");
 }
 
 /// The service code outside `file` that starts `program` itself.
@@ -304,7 +307,7 @@ fn only_one_file_runs(program: &str, file: &str, fix: &str) {
 fn only_util_rs_writes_hex_and_reads_randomness() {
     let mut elsewhere = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/util.rs" {
+        if rel(&path) == "backend/src/base/util.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -314,7 +317,11 @@ fn only_util_rs_writes_hex_and_reads_randomness() {
             }
         }
     }
-    assert!(elsewhere.is_empty(), "use crate::util::hex and crate::util::random_bytes:\n{}", elsewhere.join("\n"));
+    assert!(
+        elsewhere.is_empty(),
+        "use crate::base::util::hex and crate::base::util::random_bytes:\n{}",
+        elsewhere.join("\n")
+    );
 }
 
 /// `text.rs` writes numbers for people (`num`, `compact`, `money`): a count reads the same on the
@@ -323,7 +330,7 @@ fn only_util_rs_writes_hex_and_reads_randomness() {
 fn only_text_rs_writes_numbers_for_people() {
     let mut elsewhere = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/text.rs" {
+        if rel(&path) == "backend/src/base/text.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -333,7 +340,7 @@ fn only_text_rs_writes_numbers_for_people() {
             }
         }
     }
-    assert!(elsewhere.is_empty(), "use crate::text::{{num, compact, money}}:\n{}", elsewhere.join("\n"));
+    assert!(elsewhere.is_empty(), "use crate::base::text::{{num, compact, money}}:\n{}", elsewhere.join("\n"));
 }
 
 /// An event's kind is `EventKind` everywhere but where it is declared: a kind matched as a string
@@ -341,7 +348,7 @@ fn only_text_rs_writes_numbers_for_people() {
 /// history and name the kinds of their time.
 #[test]
 fn event_kinds_are_matched_as_eventkind() {
-    let declared = fs::read_to_string(root().join("backend/src/events.rs")).unwrap();
+    let declared = fs::read_to_string(root().join("backend/src/agent/run/model/events.rs")).unwrap();
     let kinds: Vec<String> = declared
         .lines()
         .filter_map(|l| l.split_once(" = \"").and_then(|(_, r)| r.split_once('"')).map(|(k, _)| format!("\"{k}\"")))
@@ -350,7 +357,9 @@ fn event_kinds_are_matched_as_eventkind() {
     assert!(kinds.len() > 50, "read the kinds from events.rs: {kinds:?}");
     let mut strings = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/events.rs" || rel(&path).starts_with("backend/src/migrations") {
+        if rel(&path) == "backend/src/agent/run/model/events.rs"
+            || rel(&path).starts_with("backend/src/store/migrations")
+        {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -360,7 +369,11 @@ fn event_kinds_are_matched_as_eventkind() {
             }
         }
     }
-    assert!(strings.is_empty(), "match crate::events::EventKind, not its string:\n{}", strings.join("\n"));
+    assert!(
+        strings.is_empty(),
+        "match crate::agent::run::model::events::EventKind, not its string:\n{}",
+        strings.join("\n")
+    );
 }
 
 /// A read of a run's event log that fails is not taken for an empty log: the decisions made from it
@@ -413,7 +426,7 @@ fn a_failed_read_of_the_event_log_is_not_taken_for_nothing() {
 fn only_config_rs_reads_home() {
     let mut direct = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/config.rs" {
+        if rel(&path) == "backend/src/base/config.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -434,7 +447,7 @@ fn only_config_rs_reads_home() {
 fn tests_take_their_folders_from_scratch() {
     let mut direct = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if ["backend/src/scratch.rs", "backend/src/migrations.rs"].contains(&rel(&path).as_str()) {
+        if ["backend/src/base/scratch.rs", "backend/src/store/migrations/mod.rs"].contains(&rel(&path).as_str()) {
             continue;
         }
         for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
@@ -443,7 +456,7 @@ fn tests_take_their_folders_from_scratch() {
             }
         }
     }
-    assert!(direct.is_empty(), "take a test's folder from crate::scratch::dir:\n{}", direct.join("\n"));
+    assert!(direct.is_empty(), "take a test's folder from crate::base::scratch::dir:\n{}", direct.join("\n"));
 }
 
 /// One Node.js floor: the runtimes, the steward and the web build run on the same Node, so the
@@ -490,60 +503,45 @@ fn every_place_names_one_node_floor() {
 /// uses only other foundation modules; something that needs `App` (a setting the person keeps, a
 /// route) lives in a module above, as the language setting does in `prefs.rs`.
 const FOUNDATION: &[&str] = &[
-    "code_mode",
-    "config",
-    "diff",
-    "events",
-    "evidence",
-    "front_matter",
-    "git",
-    "goal_settle",
-    "lang",
-    "layout",
-    "problem",
-    "run_ops",
-    "schedule",
-    "seats",
-    "status",
-    "subtasks",
-    "text",
-    "traces",
-    "util",
-    "wire",
-    "worktrees",
+    "agent::acp::seats",
+    "agent::run::model::diff",
+    "agent::run::model::events",
+    "agent::run::model::run_ops",
+    "agent::run::model::status",
+    "agent::run::model::worktrees",
+    "base::config",
+    "base::front_matter",
+    "base::git",
+    "base::lang",
+    "base::layout",
+    "base::problem",
+    "base::text",
+    "base::util",
+    "base::wire",
+    "library::mcp::code_mode",
+    "team::goal::model::evidence",
+    "team::goal::model::goal_settle",
+    "team::goal::model::subtasks",
+    "team::goal::model::traces",
+    "team::loops::model::schedule",
 ];
 
-/// The top-level modules a piece of Rust names through `crate::`, including the ones inside a
-/// grouped `use crate::{a, b::c}`.
-fn crate_modules(text: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("crate::") {
-        rest = &rest[at + "crate::".len()..];
-        if let Some(group) = rest.strip_prefix('{') {
-            let end = group.find('}').unwrap_or(group.len());
-            for part in group[..end].split(',') {
-                let name: String = part.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-                found.push(name);
-            }
-        } else {
-            found.push(rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect());
-        }
-    }
-    found.retain(|n| !n.is_empty());
-    found
+/// The foundation module a path named through `crate::` (without the `crate::`) is in, if any.
+fn in_foundation(path: &str) -> Option<&'static str> {
+    FOUNDATION.iter().copied().find(|m| path == *m || path.starts_with(&format!("{m}::")))
 }
 
 #[test]
 fn the_foundation_does_not_reach_above_itself() {
     let mut up = Vec::new();
     for module in FOUNDATION {
-        let mut files = sources(&format!("backend/src/{module}"), &["rs"]);
-        files.push(root().join(format!("backend/src/{module}.rs")));
+        let dir = module.replace("::", "/");
+        let mut files = sources(&format!("backend/src/{dir}"), &["rs"]);
+        files.push(root().join(format!("backend/src/{dir}.rs")));
         for path in files.into_iter().filter(|p| p.exists()) {
             let text = fs::read_to_string(&path).unwrap();
-            for used in crate_modules(production(&path, &text)) {
-                if used != *module && !FOUNDATION.contains(&used.as_str()) {
+            for used in crate_paths(production(&path, &text)) {
+                if in_foundation(&used).is_none() {
                     up.push(format!("{} uses crate::{used}", rel(&path)));
                 }
             }
@@ -560,15 +558,15 @@ fn the_foundation_does_not_reach_above_itself() {
 /// changed, and a data version must keep doing what it did. What is left is mechanism that
 /// holds no rule of Janus's data.
 const STEPS_MAY_USE: &[(&str, &str)] = &[
-    ("util::", "ids, hex digits, the time and owner-only file writes"),
-    ("git::", "every git command goes through git.rs (`only_git_rs_runs_git`)"),
-    ("layout::remove", "removes a file or folder; which one is written in the step"),
+    ("base::util::", "ids, hex digits, the time and owner-only file writes"),
+    ("base::git::", "every git command goes through base/git (`only_git_rs_runs_git`)"),
+    ("base::layout::remove", "removes a file or folder; which one is written in the step"),
 ];
 
 /// Business code a step names on purpose: `(file under steps/, path, reason)`.
 const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[
-    ("employees.rs", "agents::EmployeeSeed", "older versions give a default today's text (`seed_once_named`)"),
-    ("employees.rs", "agents::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
+    ("employees.rs", "employee::EmployeeSeed", "older versions give a default today's text (`seed_once_named`)"),
+    ("employees.rs", "employee::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
 ];
 
 /// The paths a piece of Rust names through `crate::`, without the `crate::`, each item of a
@@ -600,7 +598,7 @@ fn crate_paths(text: &str) -> Vec<String> {
 #[test]
 fn migration_steps_do_not_call_business_code() {
     let mut called = Vec::new();
-    for path in sources("backend/src/migrations/steps", &["rs"]) {
+    for path in sources("backend/src/store/migrations/steps", &["rs"]) {
         let file = path.file_name().unwrap().to_string_lossy().to_string();
         let text = fs::read_to_string(&path).unwrap();
         for used in crate_paths(production(&path, &text)) {
@@ -666,11 +664,11 @@ fn every_doc_anchor_names_a_section() {
 }
 
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
-/// listens in `main.rs` (its address) and `http/lan.rs` (the phone pairing on the local network);
+/// listens in `main.rs` (its address) and `api/lan.rs` (the phone pairing on the local network);
 /// a listener anywhere else comes with an ADR and is added here.
 #[test]
 fn only_main_and_lan_listen_on_the_network() {
-    let allowed = ["backend/src/main.rs", "backend/src/http/lan.rs"];
+    let allowed = ["backend/src/main.rs", "backend/src/api/lan.rs"];
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
         if allowed.contains(&rel(&path).as_str()) {
@@ -697,12 +695,12 @@ fn only_main_and_lan_listen_on_the_network() {
 fn running_state_is_held_by_app() {
     let allowed = [
         // The ids made from the clock only go up within the process.
-        ("backend/src/util.rs", "LAST"),
+        ("backend/src/base/util.rs", "LAST"),
         // Janus's own log file, named once when the server starts; lines are logged without an `App`.
-        ("backend/src/config.rs", "LOG_FILE"),
+        ("backend/src/base/config.rs", "LOG_FILE"),
         // The tests' folders: one root per test process, each name taken once in it.
-        ("backend/src/scratch.rs", "ROOT"),
-        ("backend/src/scratch.rs", "TAKEN"),
+        ("backend/src/base/scratch.rs", "ROOT"),
+        ("backend/src/base/scratch.rs", "TAKEN"),
     ];
     let mutable = ["Mutex<", "RwLock<", "Atomic", "OnceLock<", "OnceCell<", "RefCell<", "Cell<"];
     let mut found = Vec::new();
@@ -1084,7 +1082,7 @@ fn retired_names_stay_retired() {
     ];
     for (dir, exts) in dirs {
         for path in sources(dir, exts) {
-            if rel(&path).starts_with("backend/src/migrations") {
+            if rel(&path).starts_with("backend/src/store/migrations") {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();

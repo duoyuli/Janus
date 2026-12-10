@@ -4,9 +4,10 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
+use crate::app::App;
 use crate::base::wire::wire_enum;
 use crate::team::loops::model::schedule::Schedule;
-use crate::{app::App, team::loops::WakeReason, team::loops::words};
+use crate::team::loops::{WakeReason, words};
 use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::{Value, json};

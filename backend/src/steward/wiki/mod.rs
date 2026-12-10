@@ -26,10 +26,8 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
-use crate::{
-    steward::store::activity::ActivityData, steward::store::activity::WikiLog, steward::store::wiki::Suggestion,
-    steward::store::wiki::SuggestionAction, steward::store::wiki::SuggestionState,
-};
+use crate::steward::store::activity::{ActivityData, WikiLog};
+use crate::steward::store::wiki::{Suggestion, SuggestionAction, SuggestionState};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 

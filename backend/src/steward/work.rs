@@ -18,11 +18,8 @@ use crate::app::App;
 use crate::attachments::Checked;
 use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
-use crate::{
-    steward::store::Message, steward::store::MessageKind, steward::store::Picture, steward::store::Via,
-    steward::store::activity::Activity, steward::store::activity::ActivityData, steward::store::activity::ActivityKind,
-    steward::store::activity::OrganizedLog, steward::store::activity::RevisitedLog,
-};
+use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
+use crate::steward::store::{Message, MessageKind, Picture, Via};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
