@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.10.5
+
+- 改进：出错时点「反馈这个问题」，浏览器里直接打开填好的 GitHub issue，不用再到「设置 › 关于」里转一道。里面有问题的说明、版本和相关日志：任务失败带这个任务的日志，Agent 检查没过带它的检查和登录日志，运行组件或管家没装好带它们的安装日志，另加 Janus 自己日志的最后几行。日志里的密钥、令牌和你的用户目录已经去掉，提交前你能看到、能改全部内容；链接放不下时日志放进剪贴板，粘贴进去就行。「设置 › 关于」里自己写的反馈照旧不带日志。
+- 修复（内部）：数据升级的端到端测试按 2026.12.10.3 起的数据结构写旧任务，从最近的版本升级重新测得到。
+
+- Improved: Report This Problem now opens a GitHub issue in your browser filled in at once, without going through Settings › About. It holds the problem, the version and the logs that go with it: a failed run's own logs, an agent's check and sign-in logs when its check failed, the install log when a runtime or the steward did not install, and the last lines of Janus's own log. Keys, tokens and your home folder are taken out, and you see and can edit everything before submitting; when the link cannot hold the logs, they go on your clipboard to paste in. Feedback you write in Settings › About still goes without logs.
+- Fixed (internal): the data upgrade end-to-end test writes old runs in the data shape used since 2026.12.10.3, so upgrading from the latest versions is tested again.
+
 ## 2026.12.10.4
 
 - 修复：2026.12.10.3 只在夜里回看前才把 Wiki 里名字带种类的副本（比如「张三（人）」）并回原页，更新后这些副本整天还在，管家归纳时还会往里写。现在 Janus 启动后一分钟内就并回；管家之前已经手动抄到原页的条目不再挪第二份。
