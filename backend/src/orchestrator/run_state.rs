@@ -806,6 +806,14 @@ impl LeadState {
         self.session = LeadSession::Open { sid: sid.to_string(), in_turn: false, used: now_ms() };
     }
 
+    /// Its turn ended with `report` to deliver. The turn is over from here, under the same lock:
+    /// the delivery that follows takes the person's acceptance as soon as it shows, instead of
+    /// telling them the lead is still at work (`lead_off_turn` does the rest of ending the turn).
+    pub(super) fn ready(&mut self, report: String) {
+        self.phase = LeadPhase::Ready(report);
+        self.set_in_turn(false);
+    }
+
     /// A prompt went in (`true`), or the turn it started ended (`false`).
     pub(super) fn set_in_turn(&mut self, on: bool) {
         if let LeadSession::Open { in_turn, .. } = &mut self.session {

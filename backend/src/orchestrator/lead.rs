@@ -558,7 +558,7 @@ impl App {
             let mut st = run.st.lock().unwrap();
             // A goal that was ended by hand must not make the next chat turn follow it.
             st.lead.goal_active = false;
-            st.lead.phase = LeadPhase::Ready(report);
+            st.lead.ready(report);
         }
         run.lead_nudge.notify_one();
         run.wake.notify_one();
@@ -773,7 +773,7 @@ impl App {
     pub(super) fn turn_after_delivery(&self, run: &Run, text: &str, goal_turn: bool) {
         if self.delivers_again(run) || goal_turn {
             let report = self.lead_report(run, text);
-            run.st.lock().unwrap().lead.phase = LeadPhase::Ready(report);
+            run.st.lock().unwrap().lead.ready(report);
             run.wake.notify_one();
             if !run.driving.active() {
                 self.deliver(run);

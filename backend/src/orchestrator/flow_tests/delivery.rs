@@ -414,6 +414,24 @@ async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A turn of the lead's that delivers again ends before its delivery shows: the person accepting it
+/// at once is not told the lead is still at work. (The turn used to count as going until its last
+/// steps ran, after the delivery.)
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delivery_from_a_turn_is_accepted_as_soon_as_it_shows() {
+    let h = harness("deliver-turn-over", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = delivered(&h).await;
+    let r = h.app.run(&run).unwrap();
+    r.driving.idle().await;
+    // A turn with a new goal ends: it delivers at once, no driver being left.
+    r.st.lock().unwrap().lead.set_in_turn(true);
+    h.app.turn_after_delivery(&r, "新的目标完成了", true);
+    assert_eq!((status(&h.app, &run).as_str(), deliveries(&h, &run)), ("delivered", 2));
+    act(&h, &run, json!({ "type": "accept" }));
+    assert_eq!(status(&h.app, &run), "accepted");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The lead hands out work just as the scheduler is on its way out, past deciding it is done:
 /// `ensure_driver` finds that driver still alive and leaves the work to it, so the one ending
 /// starts another for it. Before, the work waited for a driver that never came.
