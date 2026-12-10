@@ -325,27 +325,37 @@ async fn it_reaches_only_the_teams_and_runs_it_may() {
 async fn the_runs_it_passed_on_change_its_view() {
     let h = harness("steward-sent", &[("lead", false)], json!({}));
     steward(&h, "ask");
+    let mut rx = h.app.changes.subscribe();
     let passed = sent(&h.app, "", "修 A").await;
     let own = h
         .app
         .create_run(NewRun { goal: "我自己的目标".into(), team: "ws".into(), ..Default::default() })
         .await
         .unwrap();
-    // Both settled (their leads at work), so nothing else moves while the stream is watched.
-    lead_ready(&h.app, &passed).await;
-    lead_ready(&h.app, &own).await;
-    let mut rx = h.app.changes.subscribe();
-    let told = |rx: &mut tokio::sync::broadcast::Receiver<Change>| {
+    // Both settled, their leads at work: each run's move to running told on the stream (a lead
+    // has its token before that), and the steward's answers over (`say`). Nothing else moves.
+    let mut running = vec![];
+    while running.len() < 2 {
+        let c = tokio::time::timeout(Duration::from_secs(30), rx.recv()).await.expect("both runs start").unwrap();
+        if let Change::Run { run, status: RunStatus::Running, .. } = c
+            && [&passed, &own].contains(&&run)
+            && !running.contains(&run)
+        {
+            running.push(run);
+        }
+    }
+    // What `run_changed` tells, after what was told before it is let go.
+    let told = |rx: &mut tokio::sync::broadcast::Receiver<Change>, run: &str| {
+        while rx.try_recv().is_ok() {}
+        h.app.run_changed(run, RunStatus::Running);
         let mut seen = vec![];
         while let Ok(c) = rx.try_recv() {
             seen.push(matches!(c, Change::Steward));
         }
         seen
     };
-    h.app.run_changed(&passed, RunStatus::Running);
-    assert_eq!(told(&mut rx), [false, true], "the run's change, then the steward's");
-    h.app.run_changed(&own, RunStatus::Running);
-    assert_eq!(told(&mut rx), [false], "only the run's change");
+    assert_eq!(told(&mut rx, &passed), [false, true], "the run's change, then the steward's");
+    assert_eq!(told(&mut rx, &own), [false], "only the run's change");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
