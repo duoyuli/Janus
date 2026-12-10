@@ -561,6 +561,11 @@ impl App {
         Ok(Some((n, before.is_none_or(|b| collected.shows_otherwise_than(&b)))))
     }
 
+    /// The lock collecting source `id` holds (`StewardState::collecting`).
+    fn collecting_lock(&self, id: &str) -> Arc<std::sync::Mutex<()>> {
+        self.steward.collecting.lock().unwrap().entry(id.to_string()).or_default().clone()
+    }
+
     /// Collect source `id` now, as its first collection once it was connected.
     pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
         let account = self.db.get::<Source>(id)?.and_then(|s| s.connector).is_some_and(|c| c.preset.is_account());
@@ -584,7 +589,7 @@ impl App {
     /// off or removed, or consent withdrawn. How many items are new or changed comes back; none
     /// when it was not collected.
     fn collect_source(&self, id: &str) -> Result<Option<usize>> {
-        let lock = self.steward.collecting.lock().unwrap().entry(id.to_string()).or_default().clone();
+        let lock = self.collecting_lock(id);
         let _one = lock.lock().unwrap();
         let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
         if self.steward_settings()?.consented_at.is_none() {
@@ -709,6 +714,10 @@ impl App {
     /// Change a source: what `ask` names.
     pub fn update_steward_source(self: &Arc<Self>, id: &str, ask: SourceEdit) -> Result<Option<Value>> {
         let _acting = self.steward.acting.lock().unwrap();
+        // Changed between its collections: one under way, which read the source as it was, keeps
+        // what it read before what is no longer read goes; the next reads it as changed.
+        let lock = self.collecting_lock(id);
+        let _collecting = lock.lock().unwrap();
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
         let was = source.connector.as_ref().map(|c| c.uses);
         self.edit_source(&mut source, ask)?;

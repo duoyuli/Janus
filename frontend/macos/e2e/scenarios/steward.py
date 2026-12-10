@@ -148,13 +148,18 @@ def steward(ctx, c):
     c(new >= 5 and counts["folder"] == 3 and counts["sessions"] >= 2 and view["setup"]["step"] is None and agents == ["Claude Code", "Pi"]
       and janus == [("chats", True), ("teams", True)],
       f"同意后加了文件夹和 Agent 会话（默认读 Janus 的对话和团队 {janus}，再读 {agents} 的目录），收进 {new} 条（{counts}）")
-    # Taken off the card as its minus does, Janus's records go and only the sessions here stay.
+    # Taken off the card as its minus does, Janus's records go and only the sessions here stay,
+    # and collecting again (as the quarter hour's collection may be doing meanwhile) does not
+    # bring them back.
     app.do("open steward", "steward-page sources", f"steward-source {sessions['id']} {json.dumps({'janus': []})}")
-    wait(lambda: not any(j["on"] for j in next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["kind"] == "sessions")["janus"]),
-         "关掉 Janus 的对话和团队", 30)
+
+    def janus_off():
+        s = next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["kind"] == "sessions")
+        return not any(j["on"] for j in s["janus"]) and s["count"] == 2
+    wait(janus_off, "关掉 Janus 的对话和团队，收进的只剩两个会话", 30)
     ctx.api("POST", "/api/steward/collect", timeout=60)
     counts = {s["kind"]: s["count"] for s in ctx.api("GET", "/api/steward?lang=zh")["sources"]}
-    c(counts["sessions"] == 2, f"关掉 Janus 的对话和团队后，收进的只剩两个 Agent 目录里的会话（{counts}）")
+    c(counts["sessions"] == 2, f"关掉 Janus 的对话和团队后，收进的只剩两个 Agent 目录里的会话，再收一遍也没回来（{counts}）")
     ask(ctx, call("search_items", {"words": "演示"}), call("search_items", {"words": "AGENT-REPLY-NOT-COLLECTED"}),
         call("search_items", {"words": "周报"}), call("search_items", {"words": "PI-REPLY-NOT-COLLECTED"}))
     reply = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]["text"]

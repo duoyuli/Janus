@@ -1167,6 +1167,47 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     assert!(mail.is_err(), "only Janus's own");
 }
 
+/// Left out while a collection of the source is under way, Janus's chats stay out: the change
+/// waits for the collection, which read them before, and takes what it kept.
+#[tokio::test]
+async fn janus_chats_left_out_during_a_collection_stay_out() {
+    use crate::status::RunKind;
+    let (app, _d) = ready("janus-left-out");
+    app.db.insert_run("c1", RunKind::Chat, "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
+    let e = crate::db::Event {
+        run_id: "c1".into(),
+        seq: 1,
+        ts: 1_001,
+        kind: "user.message".into(),
+        actor: "user".into(),
+        to: Some("lead".into()),
+        subtask: None,
+        attempt: None,
+        text: String::new(),
+        data: Some(json!({ "id": "m1", "text": "周报怎么写" })),
+    };
+    app.db.insert_event(&e).unwrap();
+    let v = app.add_steward_source(typed(json!({ "kind": "sessions", "records": [] }))).unwrap();
+    let id = v["id"].as_str().unwrap().to_string();
+    app.collect_steward(SourceKind::ALL).await.unwrap();
+    let read = app.db.find_items(&[], None, 10).unwrap();
+    assert_eq!(read.len(), 1);
+
+    // A collection under way: it read the chat while it was in, and keeps it once it is done.
+    let lock = app.steward.collecting.lock().unwrap().entry(id.clone()).or_default().clone();
+    let collecting = lock.lock().unwrap();
+    let leaving = {
+        let (app, id) = (app.clone(), id.clone());
+        std::thread::spawn(move || app.update_steward_source(&id, typed(json!({ "janus": [] }))).unwrap().is_some())
+    };
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!leaving.is_finished(), "the change waits for the collection under way");
+    app.db.keep_items(&id, &read, &[]).unwrap();
+    drop(collecting);
+    assert!(leaving.join().unwrap());
+    assert!(app.db.find_items(&[], None, 10).unwrap().is_empty(), "what it kept goes with the chats");
+}
+
 /// Saving the settings while the consent is withdrawn: the save reads and writes under `acting`
 /// as the withdrawal does, so it never writes back the consent read before.
 #[test]
