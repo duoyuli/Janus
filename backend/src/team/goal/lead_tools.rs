@@ -69,9 +69,9 @@ impl Takers {
             running: downstream
                 .iter()
                 .filter_map(|x| {
-                    st.live
+                    st.sessions
                         .get(&SessionKey::subtask(&x.def.id))
-                        .map(|tx| (x.def.id.clone(), x.member.clone(), tx.clone()))
+                        .map(|s| (x.def.id.clone(), x.member.clone(), s.steer.clone()))
                 })
                 .collect(),
             between: downstream
@@ -79,7 +79,7 @@ impl Takers {
                 .filter(|x| {
                     x.attempts > 0
                         && matches!(x.status(), SubtaskStatus::Pending | SubtaskStatus::Running)
-                        && !st.live.contains_key(&SessionKey::subtask(&x.def.id))
+                        && !st.sessions.contains_key(&SessionKey::subtask(&x.def.id))
                 })
                 .map(|x| (x.def.id.clone(), x.member.clone()))
                 .collect(),
@@ -299,7 +299,7 @@ impl App {
                 .iter()
                 .find(|(_, p)| p.ask == Ask::Question && p.owner.session == session)
                 .map(|(k, _)| k.clone());
-            (t.member.clone(), question, st.live.get(&session).cloned())
+            (t.member.clone(), question, st.sessions.get(&session).map(|s| s.steer.clone()))
         };
         if let Some(key) = question {
             self.emit(
@@ -824,8 +824,10 @@ impl App {
                     queue.push((d.def.id.clone(), Some(id.clone())));
                 }
             }
-            let conns: Vec<Arc<AcpConn>> =
-                dropped.iter().filter_map(|(id, _)| st.conns.remove(&SessionKey::subtask(id))).collect();
+            let conns: Vec<Arc<AcpConn>> = dropped
+                .iter()
+                .filter_map(|(id, _)| st.sessions.remove(&SessionKey::subtask(id)).map(|s| s.conn))
+                .collect();
             (dropped, conns)
         };
         for conn in conns {

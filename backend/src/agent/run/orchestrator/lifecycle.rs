@@ -638,8 +638,7 @@ impl App {
             let conns: Vec<Arc<AcpConn>> = {
                 let mut st = run.st.lock().unwrap();
                 st.pending.clear();
-                st.live.clear();
-                st.conns.drain().map(|(_, c)| c).collect()
+                st.sessions.drain().map(|(_, s)| s.conn).collect()
             };
             for c in conns {
                 c.kill().await;

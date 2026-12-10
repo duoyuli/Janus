@@ -80,13 +80,14 @@ impl App {
             // new agent either: checked while registering, so none slips in between the two.
             let deleted = run.log.closed();
             if !st.cancelled() && !deleted {
-                st.conns.insert(key.clone(), conn.clone());
-                st.live.insert(key.clone(), tx);
-                st.live_member.insert(member.to_string(), key.clone());
-                st.commands.remove(key);
-                if conn.steering {
-                    st.steerable.insert(key.clone());
-                }
+                let open = OpenSession {
+                    conn: conn.clone(),
+                    steer: tx,
+                    member: member.to_string(),
+                    opened: now_ms(),
+                    commands: None,
+                };
+                st.sessions.insert(key.clone(), open);
             }
             st.cancelled() || deleted
         };
@@ -142,18 +143,11 @@ impl App {
         }
         let stopped = {
             let mut st = run.st.lock().unwrap();
-            let mine = match (st.conns.get(key), conn) {
-                (Some(registered), Some(conn)) => Arc::ptr_eq(registered, conn),
+            let mine = match (st.sessions.get(key), conn) {
+                (Some(registered), Some(conn)) => Arc::ptr_eq(&registered.conn, conn),
                 _ => true,
             };
-            if mine {
-                st.live.remove(key);
-                st.live_member.retain(|_, k| k != key);
-                st.steerable.remove(key);
-                st.conns.remove(key)
-            } else {
-                None
-            }
+            if mine { st.sessions.remove(key).map(|s| s.conn) } else { None }
         };
         self.withdraw_owned(run, owner, why);
         if let Some(conn) = stopped.or_else(|| conn.cloned()) {

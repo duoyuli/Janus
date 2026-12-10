@@ -618,8 +618,7 @@ impl App {
             let mut st = run.st.lock().unwrap();
             run_ops::allowed(&facts_in(run, &st, delivered), RunOp::Cancel)?;
             st.pending.clear();
-            st.live.clear();
-            let conns: Vec<Arc<AcpConn>> = st.conns.drain().map(|(_, c)| c).collect();
+            let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
             (conns, self.move_status(run, &mut st, RunStatus::Cancelled))
         };

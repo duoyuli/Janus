@@ -261,7 +261,7 @@ async fn taking_back_a_steered_message_stops_a_subtask_for_the_person() {
     wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = h.app.run(&run).unwrap();
     for _ in 0..100 {
-        if r.st.lock().unwrap().steerable.contains(&SessionKey::subtask("T1")) {
+        if r.st.lock().unwrap().sessions.get(&SessionKey::subtask("T1")).is_some_and(|s| s.steerable()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

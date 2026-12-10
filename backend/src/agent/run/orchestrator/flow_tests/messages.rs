@@ -482,7 +482,7 @@ async fn a_message_sent_while_the_session_opens_joins_the_first_turn() {
 async fn wait_steerable(h: &Harness, run: &str, subtask: &str) {
     let r = h.app.run(run).unwrap();
     for _ in 0..600 {
-        if r.st.lock().unwrap().steerable.contains(&SessionKey::subtask(subtask)) {
+        if r.st.lock().unwrap().sessions.get(&SessionKey::subtask(subtask)).is_some_and(|s| s.steerable()) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

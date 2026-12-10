@@ -291,10 +291,17 @@ impl App {
         let (tx, cursor, sid) = {
             let st = run.st.lock().unwrap();
             // After delivery, an idle lead hears about the board when the person writes to it.
-            if st.lead.waiting || !st.lead.on_duty() || !st.steerable.contains(&SessionKey::Lead) {
+            if st.lead.waiting
+                || !st.lead.on_duty()
+                || !st.sessions.get(&SessionKey::Lead).is_some_and(OpenSession::steerable)
+            {
                 return;
             }
-            (st.live.get(&SessionKey::Lead).cloned(), st.lead.cursor, st.lead.sid().map(str::to_owned))
+            (
+                st.sessions.get(&SessionKey::Lead).map(|s| s.steer.clone()),
+                st.lead.cursor,
+                st.lead.sid().map(str::to_owned),
+            )
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
         let Some(events) = crate::base::config::logged(self.db.events(&run.id, cursor), "reading the board to push")

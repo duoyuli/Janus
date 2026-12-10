@@ -699,11 +699,8 @@ pub(crate) struct RunState {
     pub(crate) subtasks: Vec<Subtask>,
     /// Decisions a session waits on, by the key the app and the lead answer them with.
     pub(crate) pending: HashMap<String, Pending>,
-    pub(crate) conns: HashMap<SessionKey, Arc<AcpConn>>,
-    /// Control channels of open ACP sessions.
-    pub(crate) live: HashMap<SessionKey, mpsc::UnboundedSender<Steer>>,
-    /// Which open session each agent is in, so a person can talk to an agent without knowing its subtask.
-    pub(crate) live_member: HashMap<String, SessionKey>,
+    /// The run's open sessions (`open_session` to `close_session`).
+    pub(crate) sessions: HashMap<SessionKey, OpenSession>,
     /// Messages for an agent that had no open session, by agent; delivered with its next session
     /// (one about a subtask, with that subtask's).
     pub(crate) notes: HashMap<String, Vec<Note>>,
@@ -719,12 +716,6 @@ pub(crate) struct RunState {
     /// Secret in this run's MCP URL, so only its lead reaches the team tools.
     pub(crate) mcp_token: String,
     pub(crate) lead: LeadState,
-    /// Sessions whose agent can take a message into the running turn. Only they get board pushes
-    /// and conflict notices: queued until the turn ends, a notice would arrive after the fact.
-    pub(crate) steerable: HashSet<SessionKey>,
-    /// The command list each session last recorded (`session.commands`), so an unchanged one is
-    /// not recorded again; a new session of the key starts without one (`open_session`).
-    pub(crate) commands: HashMap<SessionKey, String>,
     /// What each subtask left in the working directory: the files it edited, who edited each file last,
     /// and the conflicts already reported (see `traces`).
     pub(crate) traces: crate::team::goal::model::traces::Traces,
@@ -741,9 +732,17 @@ impl RunState {
 
     /// The control channel of the session a message to `agent` (or to `subtask`) goes to now.
     pub(super) fn session_for(&self, member: &str, subtask: &str) -> Option<mpsc::UnboundedSender<Steer>> {
-        let key =
-            if subtask.is_empty() { self.live_member.get(member).cloned() } else { Some(SessionKey::subtask(subtask)) };
-        key.and_then(|k| self.live.get(&k).cloned())
+        let key = if subtask.is_empty() {
+            // The member's newest session, when it has more than one (a collaborator's clones).
+            self.sessions
+                .iter()
+                .filter(|(_, s)| s.member == member)
+                .max_by_key(|(_, s)| s.opened)
+                .map(|(k, _)| k.clone())
+        } else {
+            Some(SessionKey::subtask(subtask))
+        };
+        key.and_then(|k| self.sessions.get(&k).map(|s| s.steer.clone()))
     }
 
     /// Cancelling is the run's status, not a flag of its own: nothing leaves `Cancelled`.
@@ -763,6 +762,26 @@ impl RunState {
         }
         self.paused = on;
         Ok(())
+    }
+}
+
+/// An open session: its agent's connection, where the person's commands reach it, whose it is,
+/// and the command list it last recorded.
+pub(crate) struct OpenSession {
+    pub(crate) conn: Arc<AcpConn>,
+    pub(crate) steer: mpsc::UnboundedSender<Steer>,
+    pub(crate) member: String,
+    /// When it opened (ms): a message for its member that names no subtask goes to the newest.
+    pub(crate) opened: i64,
+    /// What it last recorded as `session.commands`, so an unchanged list is not recorded again.
+    pub(crate) commands: Option<String>,
+}
+
+impl OpenSession {
+    /// Its agent takes a message into the running turn. Only such sessions get board pushes and
+    /// conflict notices: queued until the turn ends, a notice would arrive after the fact.
+    pub(crate) fn steerable(&self) -> bool {
+        self.conn.steering
     }
 }
 
@@ -1164,7 +1183,7 @@ impl Run {
     /// Whether the run still needs its agents: it works, or keeps a session open.
     pub fn holds_agents(&self) -> bool {
         let st = self.st.lock().unwrap();
-        st.status.is_active() || !st.conns.is_empty()
+        st.status.is_active() || !st.sessions.is_empty()
     }
 
     pub(crate) fn member(&self, id: &str) -> Option<&Member> {

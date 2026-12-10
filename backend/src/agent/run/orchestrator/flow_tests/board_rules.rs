@@ -313,7 +313,7 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     let r = h.app.run(&run).unwrap();
     let ready = || {
         let st = r.st.lock().unwrap();
-        st.steerable.contains(&SessionKey::Lead) && st.lead.sid().is_some()
+        st.sessions.get(&SessionKey::Lead).is_some_and(|s| s.steerable()) && st.lead.sid().is_some()
     };
     for _ in 0..100 {
         if ready() {
@@ -324,7 +324,7 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     assert!(ready(), "the lead's session is open and takes steering");
     // The session's own sender is kept, so only this push finds the channel closed.
     let (gone, _) = tokio::sync::mpsc::unbounded_channel();
-    let _open = r.st.lock().unwrap().live.insert(SessionKey::Lead, gone);
+    let _open = std::mem::replace(&mut r.st.lock().unwrap().sessions.get_mut(&SessionKey::Lead).unwrap().steer, gone);
     // Something the lead has to act on: a stall of T1.
     h.app.emit(
         &r,

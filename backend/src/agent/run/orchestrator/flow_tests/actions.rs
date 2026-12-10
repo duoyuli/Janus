@@ -138,7 +138,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
 
     // Only the event log is left, as after a restart.
     let old = h.app.runs.remove(&run).unwrap();
-    let conns: Vec<Arc<AcpConn>> = old.st.lock().unwrap().conns.drain().map(|(_, c)| c).collect();
+    let conns: Vec<Arc<AcpConn>> = old.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
     for c in conns {
         c.kill().await;
     }

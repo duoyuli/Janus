@@ -71,7 +71,7 @@ pub(super) async fn stop(app: &App) {
     app.db.detach();
     let runs = app.runs.drain();
     for run in runs {
-        let conns: Vec<_> = run.st.lock().unwrap().conns.drain().map(|(_, c)| c).collect();
+        let conns: Vec<_> = run.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
         for c in conns {
             c.kill().await;
         }

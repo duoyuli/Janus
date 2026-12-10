@@ -482,7 +482,9 @@ impl App {
     pub(super) fn record_commands(&self, run: &Run, u: &Value, ctx: &Ctx<'_>) {
         let Some(shown) = crate::agent::acp::updates::commands(u) else { return };
         let said = shown.2.to_string();
-        if run.st.lock().unwrap().commands.insert(ctx.session(), said.clone()).is_some_and(|before| before == said) {
+        let before =
+            run.st.lock().unwrap().sessions.get_mut(&ctx.session()).and_then(|s| s.commands.replace(said.clone()));
+        if before.is_some_and(|before| before == said) {
             return;
         }
         self.show(run, shown, ctx);

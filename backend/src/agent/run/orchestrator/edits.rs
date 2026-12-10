@@ -212,7 +212,7 @@ impl App {
         let tx = {
             let st = run.st.lock().unwrap();
             let key = SessionKey::subtask(subtask);
-            st.steerable.contains(&key).then(|| st.live.get(&key).cloned()).flatten()
+            st.sessions.get(&key).filter(|s| s.steerable()).map(|s| s.steer.clone())
         };
         let Some(tx) = tx else { return };
         let id = crate::base::util::new_id("notice");
