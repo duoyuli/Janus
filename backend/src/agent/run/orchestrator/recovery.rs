@@ -5,9 +5,10 @@
 //! ones start again (reopening their old session when possible), and the lead goes on in its own
 //! session when its agent can load it, or in a new one told where the board stands.
 
-use super::actions::{never_started, reached_agent, taken_back};
+use super::actions::never_started;
 use super::*;
 use crate::agent::record::RecordKind;
+use crate::agent::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 
 /// What a restart left for the person to pick up says on record.
 const INTERRUPTED_FOR_THE_PERSON: &str =
@@ -519,38 +520,6 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
     }
 }
 
-/// The messages in run `events` that never reached their agent, queued for it again.
-pub(crate) fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: crate::base::lang::Lang) {
-    let taken = taken_back(events);
-    let said = |id: &str| {
-        events.iter().find_map(|e| {
-            let d = e.data.as_ref()?;
-            (e.kind() == EventKind::UserMessage && d["id"] == id).then(|| text_of(d))
-        })
-    };
-    for (i, e) in events.iter().enumerate() {
-        let Some(member) = e.to.as_deref() else {
-            continue;
-        };
-        let d = e.data.clone().unwrap_or_default();
-        if e.kind() != EventKind::UserMessage {
-            continue;
-        }
-        let Some(id) = d["id"].as_str() else { continue };
-        if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
-            let text = match d["replaces"].as_str().and_then(said) {
-                Some(before) => {
-                    format!("{}{}", crate::agent::session::messages::after_retract(&before, lang), text_of(&d))
-                }
-                None => text_of(&d),
-            };
-            let from = Sender::parse(e.actor.as_str()).unwrap_or(Sender::User);
-            let msg = Msg { id: id.to_string(), text, from };
-            st.notes.entry(member.to_string()).or_default().push(Note::new(msg, e.subtask.as_deref().unwrap_or("")));
-        }
-    }
-}
-
 wire_enum! {
     /// What a restart leaves an unfinished run to (`run.interrupted`'s `data.after`).
     pub enum AfterRestart {
@@ -565,52 +534,4 @@ wire_enum! {
         /// next message or wake opens it, or the person continues it.
         Person = "person",
     }
-}
-
-fn text_of(d: &Value) -> String {
-    d["text"].as_str().unwrap_or_default().to_string()
-}
-
-/// Whether the person held a session when Janus stopped: the last of its takeovers, stopped
-/// turns and hand-backs among `events` (`whose` picks the session's) left it with them. A turn
-/// stopped to finish with the result so far does not.
-/// A question the lead handed the person (`ask_user`): the escalation says it is from the lead.
-/// A collaborator's question that went to the person is escalated by Janus for its subtask.
-fn is_lead_question(e: &Event) -> bool {
-    e.kind() == EventKind::QuestionEscalated && e.data.as_ref().is_some_and(|d| d["from"] == "lead")
-}
-
-/// The questions the lead handed the person that nobody has answered or withdrawn, oldest first:
-/// their keys and what they ask (`Pending::outlives_session`).
-// @project-doc docs/domains/20261031-goal_mode.md#question_routing
-pub(crate) fn open_lead_questions(events: &[Event]) -> Vec<(String, String)> {
-    let key_of = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
-    events
-        .iter()
-        .filter(|e| is_lead_question(e))
-        .filter_map(|asked| {
-            let key = key_of(asked)?;
-            let settled = events.iter().any(|e| {
-                e.seq > asked.seq && EventKind::SETTLES_REQUEST.contains(&e.kind()) && key_of(e).as_ref() == Some(&key)
-            });
-            let question = asked.data.as_ref().and_then(|d| d["question"].as_str()).unwrap_or_default().to_string();
-            (!settled).then_some((key, question))
-        })
-        .collect()
-}
-
-pub(crate) fn held_when_stopped(events: &[Event], whose: impl Fn(&Event) -> bool) -> bool {
-    events
-        .iter()
-        .rfind(|e| {
-            matches!(
-                e.kind(),
-                EventKind::SessionTakenOver | EventKind::SessionHandedBack | EventKind::SessionInterrupted
-            ) && whose(e)
-        })
-        .is_some_and(|e| match e.kind() {
-            EventKind::SessionTakenOver => true,
-            EventKind::SessionInterrupted => e.data.as_ref().is_none_or(|d| d["finish"] != true),
-            _ => false,
-        })
 }

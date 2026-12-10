@@ -176,3 +176,10 @@ impl Ev {
         }
     }
 }
+
+/// A record failing for `reason` with `error`: the reason is kept apart, so each reader words it in
+/// their own language (`RunFailure::text`); the event's text is the log's.
+pub(crate) fn failed_event(reason: crate::agent::record::status::RunFailure, error: &str) -> Ev {
+    ev(EventKind::RunFailed, "janus", reason.text(crate::base::lang::Lang::Zh, error))
+        .data(json!({ "error": error, "reason": reason }))
+}

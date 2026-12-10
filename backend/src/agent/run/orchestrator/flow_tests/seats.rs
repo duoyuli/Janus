@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::agent::action::ActionReply;
+use crate::chat::NewChat;
 
 fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))

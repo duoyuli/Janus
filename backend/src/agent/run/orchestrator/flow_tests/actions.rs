@@ -6,6 +6,7 @@ use crate::agent::action::ActionReply;
 use crate::agent::action::ActionRequest;
 use crate::agent::action::Settled;
 use crate::base::lang::Lang;
+use crate::chat::NewChat;
 
 /// One `commandId` acts once even when two requests carry it at the same time, a repeat after it
 /// took effect is a duplicate, one whose first request a restart cut off is refused instead of

@@ -4,6 +4,8 @@
 use super::chats::{chat, replied, restart};
 use super::*;
 use crate::agent::action::ActionReply;
+use crate::agent::session::history::Speakers;
+use crate::agent::session::history::recent_exchanges;
 use crate::agent::view::Layout;
 use crate::base::lang::Lang;
 
@@ -189,11 +191,7 @@ async fn a_closed_chat_takes_a_message_back_on_record() {
     assert!(h.app.holding(&id).is_none(), "nothing reopened to take it back");
     let taken = retraction(&events(&h.app, &id), &old).expect("on record at once");
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(true), Some(false)));
-    let history = super::super::conversation::recent_exchanges(
-        &events(&h.app, &id),
-        super::super::conversation::Speakers::You,
-        Lang::Zh,
-    );
+    let history = recent_exchanges(&events(&h.app, &id), Speakers::You, Lang::Zh);
     assert!(!history.contains("用户：旧的说法"), "{history}");
 
     let body = json!({ "type": "message", "member": "lead", "text": "新的说法" });

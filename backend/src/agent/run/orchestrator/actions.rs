@@ -318,7 +318,7 @@ impl App {
         let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
         self.record(run_id, ev(EventKind::RunAccepted, "user", text).data(data))?;
         self.set_stored_status(run_id, RunStatus::Accepted)?;
-        for (key, _) in super::recovery::open_lead_questions(&self.db.events(run_id, 0)?) {
+        for (key, _) in crate::agent::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
             self.record(
                 run_id,
                 ev(EventKind::DecisionWithdrawn, "janus", Self::ACCEPTED_LEFT_QUESTION).data(json!({ "key": key })),
@@ -369,32 +369,6 @@ impl App {
 /// (`Db::start_run`), so a goal run's snapshot without members is one whose setup did not finish.
 pub(super) fn never_started(row: &RecordRow) -> bool {
     row.kind == RecordKind::Goal && row.snapshot["members"].is_null()
-}
-
-/// The ids of the messages the person took back (`message.retracted`).
-pub(super) fn taken_back(events: &[Event]) -> HashSet<&str> {
-    events
-        .iter()
-        .filter(|e| e.kind() == EventKind::MessageRetracted)
-        .filter_map(|e| e.data.as_ref().and_then(|d| d["id"].as_str()))
-        .collect()
-}
-
-/// Whether the person's message `id` reached its agent according to the events after it: joined
-/// into a turn (steer / prompt) or delivered with a session. One that did not is still waiting.
-pub(crate) fn reached_agent(id: &str, later: &[Event]) -> bool {
-    let routed = later
-        .iter()
-        .rev()
-        .find(|x| x.kind() == EventKind::MessageRouted && x.data.as_ref().is_some_and(|x| x["id"] == id));
-    let joined = routed.is_some_and(|x| {
-        x.data.as_ref().unwrap()["delivery"].as_str().and_then(Delivery::parse).is_some_and(Delivery::reached_turn)
-    });
-    joined
-        || later.iter().any(|x| {
-            x.kind() == EventKind::MessageDelivered
-                && x.data.as_ref().is_some_and(|x| x["ids"].as_array().is_some_and(|ids| ids.iter().any(|v| v == id)))
-        })
 }
 
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by

@@ -723,7 +723,7 @@ impl App {
                 self.db.events(&run.hub.id, wake.woke),
                 "reading whether a wake reached the agent",
             )
-            .is_some_and(|later| crate::agent::run::orchestrator::actions::reached_agent(&wake.msg, &later));
+            .is_some_and(|later| crate::agent::session::history::reached_agent(&wake.msg, &later));
         if !reached {
             return;
         }

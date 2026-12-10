@@ -4,9 +4,10 @@
 // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
 
 use crate::agent::run::model::status::SubtaskStatus;
-use crate::agent::run::orchestrator::conversation::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
+use crate::agent::session::history::Speakers;
+use crate::agent::session::history::recent_exchanges;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;

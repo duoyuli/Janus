@@ -20,7 +20,7 @@ use crate::agent::record::ops;
 use crate::agent::record::ops::{OpFacts, RunOp};
 use crate::agent::record::status::RunStatus;
 use crate::agent::run::model::status::{AttemptStatus, RunOrigin, SubtaskStatus};
-use crate::agent::session::events::{Delivery, EventKind, OutputKind, ReopenReason};
+use crate::agent::session::events::{EventKind, OutputKind, ReopenReason};
 use crate::agent::session::status::StatusNote;
 use crate::app::{App, Change};
 #[cfg(test)]
@@ -87,13 +87,6 @@ pub(crate) use crate::agent::session::{
     PromptSession, ev, status_ev,
 };
 pub use crate::agent::session::{Cancelled, Msg, STEER_TIMEOUT, Sender, SessionKey, Steer};
-
-/// A run failing for `reason` with `error`: the reason is kept apart, so each reader words it in
-/// their own language (`RunFailure::text`); the event's text is the log's.
-pub(crate) fn failed_event(reason: crate::agent::record::status::RunFailure, error: &str) -> Ev {
-    ev(EventKind::RunFailed, "janus", reason.text(crate::base::lang::Lang::Zh, error))
-        .data(json!({ "error": error, "reason": reason }))
-}
 
 impl Ev {
     /// The event happens in the session `ctx` speaks in: its subtask and attempt, if it has them.

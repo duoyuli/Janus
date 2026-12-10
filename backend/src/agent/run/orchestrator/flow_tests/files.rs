@@ -6,6 +6,7 @@
 use super::*;
 use crate::agent::view::Layout;
 use crate::base::lang::Lang;
+use crate::chat::NewChat;
 
 /// A client that asks as the app on this Mac asks.
 fn mac(app: &App) -> reqwest::Client {

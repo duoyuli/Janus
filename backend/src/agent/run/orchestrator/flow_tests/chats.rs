@@ -4,6 +4,7 @@
 use super::*;
 use crate::agent::action::ActionReply;
 use crate::agent::record::{RecordKind, SoloKind};
+use crate::chat::NewChat;
 use crate::employee::employee_files::EmployeeFile;
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {

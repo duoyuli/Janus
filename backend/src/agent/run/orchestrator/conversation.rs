@@ -3,9 +3,7 @@
 //! is its `Conversant`. The lead's session after delivery opens (loading the old session when it
 //! can), takes the person's messages turn by turn and closes when the run leaves memory.
 
-use super::actions::{reached_agent, taken_back};
 use super::*;
-use crate::base::lang::Lang;
 
 impl App {
     /// The lead's conversation after its goal was delivered, in the background
@@ -28,51 +26,6 @@ impl App {
         run.hub.driving.idle().await;
         self.runs.remove(&run.hub.id);
     }
-}
-
-/// What the agent of the main session is called in its recent exchanges.
-#[derive(Clone, Copy)]
-pub(crate) enum Speakers {
-    /// It reads its own words.
-    You,
-    /// The lead of a delivered goal.
-    Lead,
-}
-
-/// The last twelve things the person and the main session's agent (called `agent`) said, one
-/// line each, for a new session that cannot load the old one.
-pub(crate) fn recent_exchanges(events: &[Event], speakers: Speakers, lang: Lang) -> String {
-    let agent = match speakers {
-        Speakers::You => lang.pick("你：", "You: "),
-        Speakers::Lead => lang.pick("负责人：", "Lead: "),
-    };
-    let user = lang.pick("用户：", "User: ");
-    // A message still waiting for the agent is not history: it is the prompt the new session gets.
-    // One the person took back is not either: they wanted it gone.
-    let taken = taken_back(events);
-    let waiting = |i: usize, e: &Event| {
-        e.kind() == EventKind::UserMessage
-            && e.data
-                .as_ref()
-                .and_then(|d| d["id"].as_str())
-                .is_some_and(|id| taken.contains(id) || !reached_agent(id, &events[i + 1..]))
-    };
-    let mut recent: Vec<String> = events
-        .iter()
-        .enumerate()
-        .rev()
-        .filter(|&(i, e)| e.subtask.is_none() && e.attempt.is_none() && !waiting(i, e))
-        .filter_map(|(_, e)| match e.kind() {
-            EventKind::MemberMessage if !e.text.trim().is_empty() => {
-                Some(format!("{agent}{}", clip(e.text.trim(), 500)))
-            }
-            EventKind::UserMessage if !e.text.trim().is_empty() => Some(format!("{user}{}", clip(e.text.trim(), 500))),
-            _ => None,
-        })
-        .take(12)
-        .collect();
-    recent.reverse();
-    recent.join("\n")
 }
 
 impl Run {

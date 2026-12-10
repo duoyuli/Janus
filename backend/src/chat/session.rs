@@ -1,6 +1,8 @@
 //! What a chat's session is told when it opens anew: what was said so far.
 
 use super::*;
+use crate::agent::session::history::Speakers;
+use crate::agent::session::history::recent_exchanges;
 
 /// What Janus adds to a chat's system layer: nothing of its own, since a chat's agent works only by
 /// the digital employee's instructions (the standing ones that follow), and not by Janus's

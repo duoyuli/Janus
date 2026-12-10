@@ -5,6 +5,7 @@ use super::chats::{chat, replied, with_library_server};
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::base::lang::Lang;
+use crate::chat::NewChat;
 
 /// A project of the person's with a file in it, outside Git. The scripted agent answers
 /// as in a chat in a folder under a `chats` one.

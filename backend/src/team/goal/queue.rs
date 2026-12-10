@@ -12,6 +12,7 @@ use crate::agent::record::status::RunStatus;
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
+use crate::agent::session::failed_event;
 use crate::app::App;
 use crate::base::turn::Turns;
 use crate::team::Team;

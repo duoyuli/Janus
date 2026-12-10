@@ -3,6 +3,7 @@
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::MergeState;
+use crate::agent::session::failed_event;
 use crate::agent::session::watch::call_fingerprint;
 use crate::base::lang::tr;
 
@@ -585,7 +586,7 @@ impl App {
             // The questions the lead handed the person and nobody answered yet: they stay open,
             // and the delivery lists them for the person to decide.
             let decisions: Vec<String> =
-                super::recovery::open_lead_questions(&events).into_iter().map(|(_, q)| q).collect();
+                crate::agent::session::history::open_lead_questions(&events).into_iter().map(|(_, q)| q).collect();
             json!({
                 "headline": report.headline,
                 "summary": report.summary,

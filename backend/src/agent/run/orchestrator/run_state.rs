@@ -114,30 +114,6 @@ pub struct Preflight {
     pub uncommitted: Vec<String>,
 }
 
-/// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`employee`)
-/// or an Agent itself (`agent`, an agent's id), exactly one of the two; the project it works
-/// in (`project`, none for a directory of its own); and its first message, if the person
-/// wrote one before it started (`text`, `images`), which goes to it as soon as its session is open.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct NewChat {
-    #[serde(default)]
-    pub employee: String,
-    #[serde(default)]
-    pub agent: String,
-    #[serde(default)]
-    pub project: String,
-    #[serde(default)]
-    pub text: String,
-    #[serde(default)]
-    pub images: Vec<Value>,
-    /// The session controls picked on the new-chat page, by control id (the model and the effort
-    /// by theirs): this chat's session opens with them, the employee keeps its own.
-    #[serde(default)]
-    pub controls: serde_json::Map<String, Value>,
-}
-
 pub(crate) fn release_prompt(lang: crate::base::lang::Lang) -> &'static str {
     lang.pick(
         "人工介入结束。请结合上面的对话，自主完成原来的子任务。",

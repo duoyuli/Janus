@@ -6,10 +6,10 @@
 use super::{Solo, SoloKind, SoloRecord, SoloState};
 use crate::agent::acp::seats::Asker;
 use crate::agent::record::status::{RunFailure, RunStatus};
-use crate::agent::run::orchestrator::failed_event;
-use crate::agent::run::orchestrator::recovery::{open_lead_questions, restore_notes};
 use crate::agent::session::converse::{Conversant, Next};
 use crate::agent::session::events::{Delivery, EventKind};
+use crate::agent::session::failed_event;
+use crate::agent::session::history::{open_lead_questions, restore_notes};
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::agent::session::{Ask, Cancelled, HubState, Member, Msg, Owner, Parked, SessionKey, Steer, ev, status_ev};
 use crate::app::App;

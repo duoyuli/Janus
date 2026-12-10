@@ -24,8 +24,8 @@ use crate::agent::record::chat::ChatDir;
 use crate::agent::record::chat::ChatPlace;
 use crate::agent::record::chat::ChatWith;
 use crate::agent::record::status::RunStatus;
-use crate::agent::run::orchestrator::conversation::*;
-use crate::agent::run::orchestrator::*;
+use crate::agent::session::Member;
+use crate::agent::session::ev;
 use crate::agent::session::events::EventKind;
 use crate::agent::solo::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
@@ -50,6 +50,30 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+/// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`employee`)
+/// or an Agent itself (`agent`, an agent's id), exactly one of the two; the project it works
+/// in (`project`, none for a directory of its own); and its first message, if the person
+/// wrote one before it started (`text`, `images`), which goes to it as soon as its session is open.
+// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NewChat {
+    #[serde(default)]
+    pub employee: String,
+    #[serde(default)]
+    pub agent: String,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub images: Vec<Value>,
+    /// The session controls picked on the new-chat page, by control id (the model and the effort
+    /// by theirs): this chat's session opens with them, the employee keeps its own.
+    #[serde(default)]
+    pub controls: serde_json::Map<String, Value>,
+}
 
 impl App {
     /// Start a chat with a digital employee or an Agent itself (`NewChat`): snapshot it as the

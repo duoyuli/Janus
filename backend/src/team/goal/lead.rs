@@ -4,11 +4,12 @@
 use crate::agent::record::status::RunStatus;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::changes::*;
-use crate::agent::run::orchestrator::conversation::*;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
 use crate::agent::session::events::PromptChannel;
+use crate::agent::session::history::Speakers;
+use crate::agent::session::history::recent_exchanges;
 use crate::agent::session::status::MemberStatus;
 use crate::agent::session::status::StatusNote;
 use crate::app::App;
@@ -428,7 +429,7 @@ impl App {
             // them, and handing it back tells the lead what happened meanwhile.
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
             if loaded
-                && crate::agent::run::orchestrator::recovery::held_when_stopped(&events[since..], |e| {
+                && crate::agent::session::history::held_when_stopped(&events[since..], |e| {
                     e.subtask.is_none() && e.to.as_deref() == Some("lead")
                 })
             {
