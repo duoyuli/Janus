@@ -243,7 +243,7 @@ Pi 的适配器 `pi-acp` 忽略 `session/new` 的 `mcpServers` 和 `_meta`，`in
 2. `pi-acp` 用 `--mode rpc` 启动 `janus-pi`。启动器读出并删除 `JANUS_PI_LAUNCH` 和 `JANUS_PI_PROVIDER`（自定义 API，见[下一节](#pi_gateway)），把 MCP 服务器放进进程内的全局变量，加上 `--no-approve -e janus-pi-ext.mjs --skill <目录> --append-system-prompt <系统层>`，在同一个进程里运行版本目录中的 Pi。
 3. Janus 的扩展 `janus-pi-ext.mjs` 把服务器逐个注册进 Pi 自带的 MCP（`registerMcpServer`，`exposure: "direct"`），工具名是 `mcp__<服务器>__<工具>`；有自定义 API 时再注册它的模型。
 
-启动器和扩展在 `backend/adapters/pi/`，安装时写进 Pi 的版本目录，见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。不写任何配置文件。一个进程只开一个会话，开场随进程定下：对话恢复时系统层变了，就像 Codex 一样重启进程（见[恢复会话时的系统层](#reload_system_layer)）。Pi 没有 `/goal`，不能担任负责人，所以不会有 Pi 的负责人、值班或整理会话，见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
+启动器和扩展在 `backend/pi/adapters/`，安装时写进 Pi 的版本目录，见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。不写任何配置文件。一个进程只开一个会话，开场随进程定下：对话恢复时系统层变了，就像 Codex 一样重启进程（见[恢复会话时的系统层](#reload_system_layer)）。Pi 没有 `/goal`，不能担任负责人，所以不会有 Pi 的负责人、值班或整理会话，见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
 
 `pi-acp` 在 `session/new` 返回时带 `_meta.piAcp.startupInfo`，随后把同一段文字（Pi 的版本、加载的上下文文件、可能的更新提示）作为第一段 `agent_message_chunk` 发出。Janus 在打开会话和配置检查的试运行时等下一条消息（最多 5 秒），正好是这段文字就丢掉，别的消息照常交回（`AcpConn::skip_startup_banner`），所以它不会成为 Agent 的第一句话。
 

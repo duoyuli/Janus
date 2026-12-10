@@ -66,7 +66,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 
 ## 仓库结构
 
-- `backend/`：Rust 编排器（Cargo 包名 `janus`），各模块的职责见[模块与启动顺序](architecture/20261116-modules.md#modules)。`employees/` 是默认数字员工，一人一个 Markdown 文件，格式见[默认数字员工](domains/20261031-agents_and_employees.md#product_launch_employees)；`steward/` 是管家的 sidecar（Node.js，pi SDK），编译进 `janus`、用到时安装；`testdata/` 放替身 ACP Agent、用量用例、数据结构快照和旧版本的样本数据；`e2e/` 是各端共用的端到端测试工具，`all.py` 是 `just e2e` 的入口。
+- `backend/`：Rust 编排器（Cargo 包名 `janus`），各模块的职责见[模块与启动顺序](architecture/20261116-modules.md#modules)。`employees/` 是默认数字员工，一人一个 Markdown 文件，格式见[默认数字员工](domains/20261031-agents_and_employees.md#product_launch_employees)；`pi/` 放和 Pi 有关、编译进 `janus` 的 Node.js 脚本：`pi/adapters/` 是 Pi 运行组件的启动器和扩展，安装 Pi 时写进它的版本目录；`pi/steward/` 是管家的 sidecar（pi SDK），用到时安装；`testdata/` 放替身 ACP Agent、用量用例、数据结构快照和旧版本的样本数据；`e2e/` 是各端共用的端到端测试工具，`all.py` 是 `just e2e` 的入口。
 - `frontend/`：所有客户端，一个客户端一个目录，各自的端到端测试在自己的 `e2e/` 里，总体见[端到端验证](operations/20261031-testing.md#e2e)。
   - `frontend/macos/`：macOS 应用（SwiftUI），源码结构见 [macOS 应用](architecture/20261031-frontend.md#source_layout)。
   - `frontend/web/`：Web 客户端（TypeScript、Vite、Preact），在手机上跟进任务、回答让任务停下来的请求，构建后嵌进编排器，见 [Web 客户端](architecture/20261126-web.md)。

@@ -49,7 +49,7 @@
 <a id="dependency_updates"></a>
 ## 依赖更新
 
-`.github/dependabot.yml` 让 GitHub 的 Dependabot 每周检查一次依赖，按生态和目录各开一个合并了所有更新的 Pull Request：Rust crate（`backend/`）、Web 客户端的 npm 包（`frontend/web/`）、管家 sidecar 的 npm 包（`backend/steward/`，用户第一次用管家时装到他的 Mac 上）和工作流用到的 Actions，每类最多同时开 2 个。
+`.github/dependabot.yml` 让 GitHub 的 Dependabot 每周检查一次依赖，按生态和目录各开一个合并了所有更新的 Pull Request：Rust crate（`backend/`）、Web 客户端的 npm 包（`frontend/web/`）、管家 sidecar 的 npm 包（`backend/pi/steward/`，用户第一次用管家时装到他的 Mac 上）和工作流用到的 Actions，每类最多同时开 2 个。
 
 - **按普通分支对待**：Dependabot 的分支在本仓库里，不是外部贡献者的 fork，它的 Pull Request 和其他 Pull Request 一样触发 CI（只有托管的 macOS 腿），不需要也不涉及外部贡献者工作流的审批。它的运行拿不到 Actions secrets，CI 也用不到。
 - **合并前照常验证**：CI 通过只说明能编译、测试通过。管家 sidecar 的包（pi SDK）升级会改变用户装到的版本，合并前跑 `just e2e`；改了工作流 Actions 的大版本时看一眼它的发布说明。

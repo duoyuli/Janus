@@ -24,7 +24,7 @@
 
 1. **管家单独成一块，Agent 是 pi SDK，不走 ACP**：管家不是数字员工，不进团队、对话和收件箱。它的 Agent 是 `@earendil-works/pi-ai` 和 `@earendil-works/pi-agent-core`（MIT）组成的一个 Node.js 子进程（sidecar），Janus 通过标准输入输出一行一个 JSON 驱动它。sidecar 只有 Janus 给的工具，不读文件、不读环境变量里的密钥、不连模型接口以外的地方；pi 没有轮数上限，sidecar 自己限制工具调用的次数，Janus 限制每次唤醒的总时长。
 2. **sidecar 用 Janus 自带的 Node.js，不用 Bun**：之前定的「先试 Bun 单文件」是为了不另带一份 Node 运行时（约 150 MB）；Janus 的安装包本来就带 Node.js（ACP 适配器也用它），这个理由不成立了，改为直接用它，安装包不变大。
-3. **按 lockfile 锁定，按需安装，不自动升级**：sidecar 的脚本、`package.json` 和 `package-lock.json` 在仓库的 `backend/steward/`，编译进 Janus。第一次唤醒时 Janus 在 `cache/steward/<版本>/` 执行 `npm ci --omit=dev --ignore-scripts`：每个包的版本和完整性哈希都由 lockfile 定死，不执行任何安装脚本。版本是这三个文件内容的哈希，只随 Janus 的新版本变化；和 ACP 适配器不同，它不向 npm 查询新版本，也不自动升级。
+3. **按 lockfile 锁定，按需安装，不自动升级**：sidecar 的脚本、`package.json` 和 `package-lock.json` 在仓库的 `backend/pi/steward/`，编译进 Janus。第一次唤醒时 Janus 在 `cache/steward/<版本>/` 执行 `npm ci --omit=dev --ignore-scripts`：每个包的版本和完整性哈希都由 lockfile 定死，不执行任何安装脚本。版本是这三个文件内容的哈希，只随 Janus 的新版本变化；和 ACP 适配器不同，它不向 npm 查询新版本，也不自动升级。
 4. **模型由用户配置**：接口类型（OpenAI Chat Completions、OpenAI Responses 或 Anthropic Messages；OpenAI Responses 是 2026-12-03 加的）、地址、模型名和密钥。密钥存在 `data/secrets/steward/key.json`（`0600`），只在启动 sidecar 时写进它的标准输入，不进数据库、日志和任何接口的返回值。
 5. **先同意，再读、再发**：设置的第二步用文字告诉用户信息源里有大量隐私，这些内容会发给他配置的模型接口，由用户自己选择同意（记下时间）。没有同意之前不收集、不唤醒；撤回同意即停止，已收集的条目留着，由用户删除。
 6. **信息源是插件，都只读**：
@@ -46,7 +46,7 @@
 
 ## 后果
 
-- 新增 `backend/src/steward/`、`backend/src/db/steward.rs`、`backend/src/http/steward.rs`、`backend/steward/`（sidecar 和 lockfile）、数据版本 36（六张 `steward_*` 表）和 `configs` 的两种类型（`steward`、`steward_source`）。
+- 新增 `backend/src/steward/`、`backend/src/db/steward.rs`、`backend/src/http/steward.rs`、`backend/pi/steward/`（sidecar 和 lockfile）、数据版本 36（六张 `steward_*` 表）和 `configs` 的两种类型（`steward`、`steward_source`）。
 - Mac 应用侧栏新增「管家」，Web 客户端不做。
 - 以后加 Gmail、X 等联网的信息源，或给管家加任何发送、删除类的工具，需要新的 ADR。Gmail 的接法先调研各家 Agent 产品的连接器再定。
-- 升级 pi SDK 要更新 `backend/steward/package-lock.json`，在提交说明里写明版本变化。
+- 升级 pi SDK 要更新 `backend/pi/steward/package-lock.json`，在提交说明里写明版本变化。

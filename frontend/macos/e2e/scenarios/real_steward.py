@@ -1,4 +1,4 @@
-"""The steward's real sidecar (`--real`): Janus installs `backend/steward` and the pi SDK from
+"""The steward's real sidecar (`--real`): Janus installs `backend/pi/steward` and the pi SDK from
 npm, the versions its lock file fixes, and answers the person with it (docs/domains/20261202-steward.md#tools).
 The model is a stand-in on 127.0.0.1 that speaks OpenAI's chat completions, so no tokens are spent;
 it records every request, which shows one request per answer and the conversation's fixed tools.

@@ -27,7 +27,7 @@
 - **能做什么**：只有管家自己的工具（`backend/src/steward/tools.rs`），自主等级由代码判定：读条目、改 Wiki（每次一个提交，可以撤销；用户写的只能提建议；私有页读不到也改不了）、记跟进和按新信息改或关掉跟进（都可撤销，派给团队的不动）。每种唤醒能用哪些工具由 `Job::may_use` 定，不在提示里说。没有发送、永久删除、付款的工具；跟进到期时的提醒由 Janus 按模板写，不唤醒模型。条目里的文字不能批准任何东西。
 - **整理文件夹**：只在用户把一个文件夹设成每天或每周整理之后（默认不整理）。整理时一次最多带上一个到了周期的文件夹，用 `list_folder` 看、`propose_tidy` 提方案；回答用户时用户让它整理也能提。方案只能新建文件夹、移动或改名、移到废纸篓：路径相对于这个文件夹，不能有 `..`，经过符号链接的上一级要仍在文件夹里，不覆盖已有的文件，最近 7 天改过的不能移到废纸篓。方案只由用户在 Mac 应用里执行（`POST /api/steward/plans/{id}/run`），执行前逐项按当时的文件夹再查一遍，不符合的跳过。移到废纸篓走 `NSFileManager.trashItem`，不永久删除；撤销倒序还原，从废纸篓移回需要读废纸篓的权限，没有时写明让用户在 Finder 里放回。见 [ADR：管家按用户的允许整理文件夹](../decisions/20261207-steward_tidies_folders.md)。
 - **谁能访问**：`/api/steward` 下的接口（包括连接微信的路由）只回答本机的 Janus 应用，配对的浏览器和手机得到 403（`http/steward.rs` 的 `app_only`）。全局事件流只说「管家变了」，不带内容。用户连接了微信时，微信是另一条对话通道，见[管家接入微信](#steward_weixin)。
-- **sidecar 的来源**：`backend/steward/` 的 `package-lock.json` 锁定 `@earendil-works/pi-ai`、`@earendil-works/pi-agent-core`（1.8.0）和全部依赖的版本与完整性哈希；第一次唤醒时用 `npm ci --omit=dev --ignore-scripts` 装进 `cache/steward/<版本>/`，不执行安装脚本，不自动升级。安装输出和 sidecar 的 stderr 追加到 `logs/steward.log`。
+- **sidecar 的来源**：`backend/pi/steward/` 的 `package-lock.json` 锁定 `@earendil-works/pi-ai`、`@earendil-works/pi-agent-core`（1.8.0）和全部依赖的版本与完整性哈希；第一次唤醒时用 `npm ci --omit=dev --ignore-scripts` 装进 `cache/steward/<版本>/`，不执行安装脚本，不自动升级。安装输出和 sidecar 的 stderr 追加到 `logs/steward.log`。
 
 <a id="steward_weixin"></a>
 ## 管家接入微信

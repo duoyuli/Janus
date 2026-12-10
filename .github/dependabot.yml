@@ -25,7 +25,7 @@ updates:
 
   # The pi SDK and what it needs; installed on the person's Mac when the steward is first used.
   - package-ecosystem: npm
-    directory: /backend/steward
+    directory: /backend/pi/steward
     schedule:
       interval: weekly
     open-pull-requests-limit: 2
