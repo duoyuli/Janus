@@ -225,7 +225,6 @@
 "另一个 Janus 正在使用 %@，但 %lld 秒没有应答（%@），可能卡住了。停止它，应用就启动自己的服务。" = "Another Janus is using %@ but hasn't answered for %lld seconds (%@). It may be stuck. Stop it, and the app will start its own service.";
 "绑定 Agent 后才能担任负责人" = "Bind an Agent before this employee can lead";
 "只读 · 当时的状态" = "Read-only · As it was then";
-"只读 · 这个任务已停止" = "Read-only · This run was stopped";
 "可以继续对话" = "Conversation can continue";
 "可以担任负责人" = "Can Be Lead";
 "可能卡住了" = "May Be Stuck";
@@ -1308,7 +1307,6 @@
 "正文" = "Note";
 "这是 Agent 记的笔记，之后的任务读到后会先核对再用。要团队必须遵守，加入共享资料。" = "Agents keep these notes, and later runs check them before relying on them. To make something a rule for the team, add it to the shared context.";
 "把这条笔记作为一行加进共享资料，保存后每个任务都按它来" = "Add this note to the shared context as a line; once saved, every run follows it";
-"整理团队记忆" = "Consolidate Team Memory";
 "%@ · %@" = "%1$@ · %2$@";
 "打开团队" = "Open Team";
 
@@ -1920,8 +1918,6 @@
 "同步价格失败" = "Couldn't Sync the Prices";
 "读取用量失败" = "Couldn't Read the Usage";
 "会话已结束，下次开工时再接上" = "Session ended; it picks up at the next wake";
-"这次整理没有完成，已经改的笔记保留，可以在团队页重新整理" = "This consolidation did not finish. The notes already changed stay; you can consolidate again from the team page";
-"这次整理没有完成：会话中断了。已经改的笔记保留，可以在团队页重新整理。" = "This consolidation did not finish: the session broke off. The notes already changed stay; you can consolidate again from the team page.";
 "读不到本机配置" = "Couldn't Read the Local Configuration";
 "Janus 正从隔离位置运行，不能自动更新" = "Janus is running from a quarantined location and can't update itself";
 "先把 Janus 拖到「应用程序」文件夹，再从那里打开。" = "Move Janus to Applications and open it from there.";

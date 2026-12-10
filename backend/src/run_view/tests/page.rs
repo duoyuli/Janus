@@ -271,3 +271,97 @@ fn a_subtasks_working_directory_is_its_path_in_the_readers_words() {
         assert_eq!(p.subtasks["T2"].env[3].value, "—", "not started: no path yet");
     }
 }
+
+/// The page of a run of `kind` as the service shows it: `live` while it holds the run, with the
+/// Loop's name as it is now when there is one.
+fn page_as(log: &Log, lang: Lang, live: bool, loop_title: Option<&str>) -> crate::run_view::page::Page {
+    let f = fold(&log.events);
+    let mut words = Words::of(lang, &json!({}), jiff::tz::TimeZone::system());
+    words.title = "列表里的标题".into();
+    words.loop_title = loop_title.map(str::to_string);
+    let mut view = f.view(live, false, &words, Layout::default());
+    view.title = words.title.clone();
+    f.page(&view, &words, None)
+}
+
+fn created(kind: &str) -> Log {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": kind, "goal": "g", "cwd": "/tmp/x", "git": false })));
+    log
+}
+
+/// The page's title: a goal and a chat as the lists call them; a consolidation by what it does; a
+/// Loop's session by the Loop's name as it is now, or as the lists call it once the Loop is gone.
+#[test]
+fn the_page_title_follows_the_kind_of_run() {
+    for kind in ["goal", "chat"] {
+        assert_eq!(page_as(&created(kind), Lang::Zh, true, None).title, "列表里的标题", "{kind}");
+    }
+    let consolidation = created("consolidation");
+    assert_eq!(page_as(&consolidation, Lang::Zh, true, None).title, "整理团队记忆");
+    assert_eq!(page_as(&consolidation, Lang::En, true, None).title, "Consolidate Team Memory");
+    let a_loop = created("loop");
+    assert_eq!(page_as(&a_loop, Lang::Zh, true, Some("每日巡检")).title, "每日巡检");
+    assert_eq!(page_as(&a_loop, Lang::Zh, true, None).title, "列表里的标题", "its Loop deleted");
+}
+
+/// Under the title of a stopped goal the service no longer holds: that nothing can be done in it.
+/// Chats, Loops and consolidations show their own state on the page instead.
+#[test]
+fn only_a_read_only_goal_says_so_under_its_title() {
+    let stopped = |kind: &str| {
+        let mut log = created(kind);
+        log.add(ev("run.cancelled").actor("user"));
+        log
+    };
+    assert_eq!(page_as(&stopped("goal"), Lang::Zh, false, None).subtitle.as_deref(), Some("只读 · 这个任务已停止"));
+    assert_eq!(
+        page_as(&stopped("goal"), Lang::En, false, None).subtitle.as_deref(),
+        Some("Read-only · This run was stopped")
+    );
+    assert_eq!(page_as(&stopped("goal"), Lang::Zh, true, None).subtitle, None, "held: not read-only");
+    assert_eq!(page_as(&created("goal"), Lang::Zh, false, None).subtitle, None, "not stopped");
+    for kind in ["chat", "loop", "consolidation"] {
+        assert_eq!(page_as(&stopped(kind), Lang::Zh, false, None).subtitle, None, "{kind}");
+    }
+}
+
+/// A consolidation that ended without finishing says so, and that the notes it changed stay; a
+/// failure with the agent's words is shown as its problem under that line. One that finished or
+/// is still at work, and other runs, say nothing.
+#[test]
+fn an_unfinished_consolidation_says_the_notes_it_changed_stay() {
+    let ended = |last: E| {
+        let mut log = created("consolidation");
+        log.add(last);
+        log
+    };
+    let failed = ended(ev("run.failed").data(json!({ "error": "Agent 进程已退出" })));
+    assert_eq!(
+        page_as(&failed, Lang::Zh, false, None).unfinished.as_deref(),
+        Some("这次整理没有完成，已经改的笔记保留，可以在团队页重新整理")
+    );
+    assert_eq!(
+        page_as(&failed, Lang::En, false, None).unfinished.as_deref(),
+        Some(
+            "This consolidation did not finish. The notes already changed stay; you can consolidate again from the team page"
+        )
+    );
+    let broke_off = "这次整理没有完成：会话中断了。已经改的笔记保留，可以在团队页重新整理。";
+    for last in [ev("run.failed"), ev("run.interrupted")] {
+        assert_eq!(page_as(&ended(last), Lang::Zh, false, None).unfinished.as_deref(), Some(broke_off));
+    }
+    assert_eq!(
+        page_as(&ended(ev("run.interrupted")), Lang::En, false, None).unfinished.as_deref(),
+        Some(
+            "This consolidation did not finish: the session broke off. The notes already changed stay; you can consolidate again from the team page."
+        )
+    );
+    let mut done = ended(ev("memory.consolidated").data(json!({ "saved": 1, "forgotten": 0, "summary": "" })));
+    done.add(ev("run.interrupted"));
+    assert_eq!(page_as(&done, Lang::Zh, false, None).unfinished, None, "it finished: what it changed is said");
+    assert_eq!(page_as(&created("consolidation"), Lang::Zh, true, None).unfinished, None, "at work");
+    let mut goal = created("goal");
+    goal.add(ev("run.interrupted"));
+    assert_eq!(page_as(&goal, Lang::Zh, false, None).unfinished, None, "not a consolidation");
+}

@@ -267,11 +267,6 @@ struct ChatView: View {
     }
 }
 
-extension RunModel {
-    /// A chat's title, as the server names it: its first message, otherwise who it is with.
-    var chatTitle: String { state.title }
-}
-
 /// What stands for an Agent itself where a digital employee has its picture: a prompt in an
 /// outlined square, so a chat with Codex is told apart from one with an employee at a glance.
 struct AgentMark: View {

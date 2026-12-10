@@ -13,7 +13,7 @@ use super::{DeliveryView, OutputView, RunState, SubtaskShown, list, text, texts}
 use crate::db::Event;
 use crate::events::{EventKind, OutputKind};
 use crate::lang::tr;
-use crate::status::Tone;
+use crate::status::{RunKind, RunStatus, Tone};
 use crate::text::{clip, short_sha};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -23,6 +23,14 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Page {
+    /// The page's title: a goal and a chat as the lists call them, a consolidation by what it
+    /// does, a Loop's session by the Loop's name as it is now.
+    pub title: String,
+    /// Under the title of a stopped goal the service no longer holds: nothing can be done in it.
+    pub subtitle: Option<String>,
+    /// A consolidation that ended without finishing: that the notes it changed stay. `None` for one
+    /// that finished or is at work, and for other runs.
+    pub unfinished: Option<String>,
     /// The latest delivery in one line, at every stage but the two that wait for the person's
     /// review (`awaiting`, `blocked`); `None` then and before any delivery.
     pub review_line: Option<String>,
@@ -302,6 +310,10 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: 
         (view.review.as_ref(), view.delivery.as_ref(), &view.docs, view.title.as_str(), &view.sessions);
     let result = st.result().filter(|_| !st.run.kind.single_session());
     Page {
+        title: page_title(st.run.kind, title, w),
+        subtitle: (st.run.kind == RunKind::Goal && view.read_only)
+            .then(|| w.lang.pick("只读 · 这个任务已停止", "Read-only · This run was stopped").to_string()),
+        unfinished: unfinished(st, view, w),
         review_line: match (result, review) {
             (Some(r), Some(rv)) => review_line(r, rv.stage, w),
             _ => None,
@@ -325,6 +337,41 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: 
             })
             .collect(),
         git: (!st.run.repo.is_empty()).then(|| git_place(&st.run, w)),
+    }
+}
+
+/// The page's title for a run of `kind` the lists call `listed`.
+fn page_title(kind: RunKind, listed: &str, w: &Words) -> String {
+    match kind {
+        RunKind::Goal | RunKind::Chat => listed.to_string(),
+        RunKind::Consolidation => w.lang.pick("整理团队记忆", "Consolidate Team Memory").to_string(),
+        RunKind::Loop => w.loop_title.clone().unwrap_or_else(|| listed.to_string()),
+    }
+}
+
+/// What a consolidation's page says when it ended without finishing: why, when the agent's
+/// words make a problem of it the page shows under this line, and that the notes it changed stay.
+fn unfinished(st: &RunState, view: &super::RunView, w: &Words) -> Option<String> {
+    if st.run.kind != RunKind::Consolidation || view.consolidated.is_some() {
+        return None;
+    }
+    let l = w.lang;
+    match st.run.status {
+        Some(RunStatus::Failed) if !st.run.error.is_empty() => Some(
+            l.pick(
+                "这次整理没有完成，已经改的笔记保留，可以在团队页重新整理",
+                "This consolidation did not finish. The notes already changed stay; you can consolidate again from the team page",
+            )
+            .into(),
+        ),
+        Some(RunStatus::Failed | RunStatus::Interrupted) => Some(
+            l.pick(
+                "这次整理没有完成：会话中断了。已经改的笔记保留，可以在团队页重新整理。",
+                "This consolidation did not finish: the session broke off. The notes already changed stay; you can consolidate again from the team page.",
+            )
+            .into(),
+        ),
+        _ => None,
     }
 }
 

@@ -556,6 +556,12 @@ struct ServedPage {
         var env: [(String, String)] = []
     }
 
+    /// The page's title, as the server names a run of its kind (`title`).
+    var title = ""
+    /// Under the title of a stopped goal nothing can be done in (`subtitle`).
+    var subtitle: String?
+    /// A consolidation that ended without finishing: what its page says (`unfinished`).
+    var unfinished: String?
     var reviewLine: String?
     var summary: String?
     var progress: String?
@@ -588,6 +594,9 @@ struct ServedPage {
     init() {}
 
     init(_ j: JSON) {
+        title = j["title"].str
+        subtitle = j["subtitle"].string
+        unfinished = j["unfinished"].string
         reviewLine = j["reviewLine"].string
         summary = j["summary"].string
         progress = j["progress"].string

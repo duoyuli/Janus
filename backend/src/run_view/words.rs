@@ -31,6 +31,8 @@ pub struct Words {
     pub members: Vec<(String, bool)>,
     /// What the run is called in the lists (`row_title`), when the service knows its record.
     pub title: String,
+    /// A Loop's session: the Loop's name as it is now (`LoopDef::title`), while the Loop exists.
+    pub loop_title: Option<String>,
     /// The time zone the reader's times are written in (`App::time_zone`).
     pub zone: jiff::tz::TimeZone,
 }
@@ -47,7 +49,7 @@ impl Words {
             .map(|m| (text(&m["id"]), crate::setup_view::initials(&text(&m["init"]), &text(&m["name"]))))
             .collect();
         let setups = snapshot.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
-        Words { lang, names, runtimes, inits, setups, members, title: String::new(), zone }
+        Words { lang, names, runtimes, inits, setups, members, title: String::new(), loop_title: None, zone }
     }
 
     /// What member `id`'s tile shows without a picture.

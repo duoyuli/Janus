@@ -31,8 +31,8 @@ struct RunView: View {
                 }
             }
         }
-        .navigationTitle(run.isChat ? run.chatTitle : run.isConsolidation ? L.text("整理团队记忆") : run.isLoop ? (run.store.loop(ofRun: run.id)?["name"].str ?? run.runJSON["goal"].str) : run.state.title)
-        .navigationSubtitle(run.isChat || run.isLoop || run.isConsolidation || !run.readOnly ? "" : L.text("只读 · 这个任务已停止"))
+        .navigationTitle(run.state.page.title)
+        .navigationSubtitle(run.state.page.subtitle ?? "")
         .toolbar {
             if run.isChat {
                 ToolbarItem {

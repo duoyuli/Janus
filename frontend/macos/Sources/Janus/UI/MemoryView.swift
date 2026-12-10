@@ -190,7 +190,7 @@ struct ConsolidationView: View {
             HStack(alignment: .center, spacing: 12) {
                 Avatar(initials: me.initials, color: me.color, size: 34, employee: me.employee)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L.text("整理团队记忆")).font(.display(.title3))
+                    Text(verbatim: st.page.title).font(.display(.title3))
                     Text(L.text("\(me.name) · \(run.runJSON["config"]["team"]["name"].str)")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -199,10 +199,9 @@ struct ConsolidationView: View {
             }
             if let done = st.consolidated["text"].string {
                 Note(text: done, tone: .green)
-            } else if st.run.status == .failed, let p = st.run.problem {
-                ProblemNote(problem: p.within(L.text("这次整理没有完成，已经改的笔记保留，可以在团队页重新整理")), store: run.store)
-            } else if st.run.status == .failed || st.run.status == .interrupted {
-                Note(text: L.text("这次整理没有完成：会话中断了。已经改的笔记保留，可以在团队页重新整理。"), tone: .amber)
+            } else if let unfinished = st.page.unfinished {
+                // The agent's words, when it failed with some, are the problem under the server's line.
+                if let p = st.run.problem { ProblemNote(problem: p.within(unfinished), store: run.store) } else { Note(text: unfinished, tone: .amber) }
             }
             ConsolidationChanges(store: run.store, run: run.id)
             ChatCard(run: run, st: st, title: me.name, info: info, target: .member("lead"))

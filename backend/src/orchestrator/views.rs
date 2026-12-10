@@ -204,6 +204,9 @@ impl App {
         let Some(row) = self.db.run(id)? else { return Ok(None) };
         let mut words = Words::of(lang, &row.config, self.time_zone());
         words.title = row_title(&row, lang);
+        if row.kind == RunKind::Loop {
+            words.loop_title = self.loop_of(id).map(|def| def.title());
+        }
         let held = self.run(id);
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && held.is_some();
