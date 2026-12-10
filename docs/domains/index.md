@@ -4,12 +4,12 @@
 
 ## 范围
 
-本分类记录 Janus 的业务规则和状态机：Run 与任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、团队和权限模式之间的规则，以及对话、团队值班、团队记忆和管家各自的规则。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
+本分类记录 Janus 的业务规则和状态机：Run 与子任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、团队和权限模式之间的规则，以及对话、团队值班、团队记忆和管家各自的规则。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
 
 ## 文档列表
 
 - [协作三方：负责人、协作者和编排器](20261119-collaboration_roles.md)：三方的分工（负责人判断、协作者执行、编排器只做机械的部分），负责人和协作者的全部看板工具，以及编排器在后台自动做的事，每项链接到细节。阅读时机：想知道一个 Run 中谁能做什么、增删看板工具、或想让编排器自动做一件事之前。
-- [Run 生命周期](20261031-run_lifecycle.md)：创建、派发队列、Agent 进程的上限、任务调度、尝试、结构化结果、验证、重试、交付条件、Run 状态、用户操作和恢复。阅读时机：修改 `create_run`、`execute`、`attempt`、`verify_result`、`deliver`、`action`、`resume_run`，或涉及任何 Run / 任务状态。
+- [Run 生命周期](20261031-run_lifecycle.md)：创建、派发队列、Agent 进程的上限、子任务调度、尝试、结构化结果、验证、重试、交付条件、Run 状态、用户操作和恢复。阅读时机：修改 `create_run`、`execute`、`attempt`、`verify_result`、`deliver`、`action`、`resume_run`，或涉及任何 Run / 子任务状态。
 - [Run 的工作目录](20261206-run_workdir.md)：Git 仓库上的 Run 在自己的 worktree 里工作：worktree 里有什么、合并目标、交付时合并回分支、合并不下去时交给负责人、提交和推送、整个 Run 的 diff、删除，以及非 Git 目录上的 Run。阅读时机：修改 `backend/src/worktrees.rs`、`backend/src/orchestrator/merge.rs`、`run_diff` 事件，或涉及任务在哪里读写、diff 和 Git。
 - [目标模式与共享看板](20261031-goal_mode.md)：负责人的职责与会话、负责人说明的内容、看板的信息流（含看板推送、同时改同一个文件、负责的文件、拆分提议和独立验证、工作目录里的痕迹）、协作者接入条件、提问转交、审批归属、失败处理和交付。阅读时机：修改 `goal`、`lead_goal`、`goal_collaboration`、`board_*`、`push_board`、`record_edits`、`subtask_detail`、`escalate_open_questions`、`record_changes`、`backend/src/teamwork.rs`、`backend/src/traces.rs`，或调整负责人与协作者之间的信息流。
 - [Agent、数字员工与团队](20261031-agents_and_employees.md)：Agent 类型、配置检查、会话控制项与权限模式、数字员工和团队规则、分组与数字员工文件（默认和导出）、提议数字员工的开关、成员快照。阅读时机：修改 `backend/src/agents.rs` 或 `backend/src/agents/`、数字员工编辑器或团队设置，或新增一种 Agent。

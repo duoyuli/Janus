@@ -57,7 +57,7 @@ struct Employee: Hashable, Identifiable {
     var modelLine: String? { json["modelLine"].string }
 }
 
-/// A team: a folder, its shared context and its team (`backend/src/agents/teams.rs`).
+/// A team: a folder, its shared context, its lead and members (`backend/src/agents/teams.rs`).
 struct Team: Hashable, Identifiable {
     /// An employee in the team.
     struct Member: Hashable {
@@ -72,7 +72,7 @@ struct Team: Hashable, Identifiable {
     let members: [Member]
     /// The shared context every session of it reads.
     let sharedContext: String
-    /// What keeps its team from running, one per cause, as the server says.
+    /// What keeps it from running, one per cause, as the server says.
     var problems: [(text: String, action: String, tab: AppStore.SettingsTab)] {
         json["problems"].array.map { ($0["text"].str, $0["action"].str, AppStore.SettingsTab(rawValue: $0["tab"].str) ?? .agents) }
     }

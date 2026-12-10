@@ -121,7 +121,7 @@ struct GroupHeader: View {
         .background(Color.page)
     }
 
-    /// Who is in the team, each with a dot for what it is doing; a hover says who it is, what it
+    /// Who the run's members are, each with a dot for what it is doing; a hover says who it is, what it
     /// is responsible for and what it is at.
     private var faces: some View {
         HStack(spacing: -6) {

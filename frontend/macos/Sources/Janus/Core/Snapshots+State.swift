@@ -13,7 +13,7 @@ extension Snapshots {
         }
         let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "pill": $0["pill"], "status": $0["status"], "label": JSON(runLabel($0).0), "origin": $0["origin"], "loopId": $0["loopId"]] }) }
         // Runs as a list draws them: also how many wait in each (the sidebar's number beside a
-        // chat) and the pill a task record shows (`RunRows.label`).
+        // chat) and the pill a run record shows (`RunRows.label`).
         let runRows = { (xs: [JSON]) in JSON.array(zip(ids(xs).array, xs).map { row, r in
             var row = row
             row["waiting"] = JSON(store.inbox.waiting(run: r["id"].str))
@@ -166,14 +166,14 @@ extension Snapshots {
                  "canUndo": d["canUndo"], "undone": d["undone"]]
             }),
             "editingMemory": store.editingMemory?["id"] ?? .null,
-            // The task records each team page read, by team.
+            // The run records each team page read, by team.
             "histories": .object(store.histories.mapValues { runRows($0.runs) }),
             // Each team's count in the sidebar (its goals' and its Loops' open items).
             "sidebar": .object(Dictionary(uniqueKeysWithValues: store.teams.map { w in
                 (w.id, JSON(store.inbox.waiting(team: w.id)))
             })),
             // The open team page as shown: what waits on the person, one row per goal or
-            // Loop, and the task records listed below it (those waiting are not listed again).
+            // Loop, and the run records listed below it (those waiting are not listed again).
             "home": {
                 guard case .home(let id) = store.screen, let w = store.team(id) else { return .null }
                 let waiting = store.waiting(in: w)

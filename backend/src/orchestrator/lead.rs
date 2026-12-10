@@ -7,7 +7,7 @@ use crate::lang::{Lang, tr};
 /// What Janus puts in a session's system layer before the person's standing instructions.
 #[derive(Clone, Copy)]
 pub(super) enum SystemPart {
-    /// How to work with Janus and the team: the lead's collaboration text, a collaborator's rules. Only an
+    /// How to work with Janus and the other members: the lead's collaboration text, a collaborator's rules. Only an
     /// Agent Team session gets it; a chat has the digital employee's instructions alone.
     Collaboration,
     /// A chat reopened: its recent exchanges, so the new session knows the conversation.
@@ -48,7 +48,7 @@ impl PromptChannel {
 
 impl App {
     /// Goal mode: the lead pursues the goal in its own session (Claude Code and Codex `/goal`) and
-    /// does it alone or brings in the team. Bringing them in means submitting an orchestration
+    /// does it alone or brings in its collaborators. Bringing them in means submitting an orchestration
     /// (subtasks, assignees, dependencies) through Janus's MCP tools; Janus validates it, runs it
     /// with the same scheduler as a plan, and the shared board carries everything in between.
     // @project-doc docs/domains/20261031-goal_mode.md#lead_session
@@ -357,7 +357,7 @@ impl App {
         }
     }
 
-    /// The lead's goal session: `/goal <goal>` in the team directory, with the team and the
+    /// The lead's goal session: `/goal <goal>` in the team directory, with its collaborators and the
     /// board tools in reach. Open to the person like any session: steering, takeover, messages.
     /// `resume` is set when the lead goes back into its goal after a restart or after its session
     /// broke off: where its subtasks stand (`board_on_resume`) and what broke it off.
@@ -614,7 +614,7 @@ impl App {
     }
 }
 
-/// What the lead knows about its team and how to work with it. Everything it learns about
+/// What the lead knows about its collaborators and how to work with them. Everything it learns about
 /// the collaborators comes from here (and `janus.board`, which repeats it). The recruiter's
 /// instructions (`employees/recruiter.md`) list what it covers, so employees' own don't repeat it.
 // @project-doc docs/domains/20261031-goal_mode.md#lead_brief

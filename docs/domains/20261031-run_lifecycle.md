@@ -1,18 +1,18 @@
 # Run 生命周期
 
-本文说明 Run 和任务的状态机：创建、调度、尝试、验证、重试、交付、用户操作和恢复。Run 在哪里改文件、怎样合并回分支见 [Run 的工作目录](20261206-run_workdir.md)。负责人与协作者之间的协作规则见[目标模式与共享看板](20261031-goal_mode.md)，事件字段见[事件参考](../interfaces/20261031-events.md)。
+本文说明 Run 和子任务的状态机：创建、调度、尝试、验证、重试、交付、用户操作和恢复。Run 在哪里改文件、怎样合并回分支见 [Run 的工作目录](20261206-run_workdir.md)。负责人与协作者之间的协作规则见[目标模式与共享看板](20261031-goal_mode.md)，事件字段见[事件参考](../interfaces/20261031-events.md)。
 
 ## 导航
 
 - [创建 Run](#create_run)、[派发队列](#dispatch_queue)：修改 `create_run`、快照内容，或同时在做的 Run 数和排队规则时阅读。
 - [图片附件](#attachments)：修改 `backend/src/attachments.rs`、目标或消息的图片、提示中的图片块时阅读。
 - [工作目录](20261206-run_workdir.md#workdir_model)：涉及任务在哪里读写、diff 和 Git 时阅读。
-- [任务调度](#scheduling)、[一次尝试](#attempt)、[验证](#verification)、[重试、返工与失败](#retry)：修改调度循环、尝试流程或 `retry` 时阅读。
+- [子任务调度](#scheduling)、[一次尝试](#attempt)、[验证](#verification)、[重试、返工与失败](#retry)：修改调度循环、尝试流程或 `retry` 时阅读。
 - [停滞检测](#watchdog)：修改 `watchdog`、`watch_call`，或调整什么算「没有进展」时阅读。
 - [交付条件](#delivery_conditions)：修改 `execute` 的结果判断时阅读。
 - [Run 状态](#run_statuses)、[用户操作](#user_actions)、[中断与恢复](#recovery)：修改 Run 状态的含义、停止和暂停等操作，或服务重启后的恢复时阅读。
 
-每个目标 Run 都以负责人用 `/goal` 推进目标开始，任务全部来自负责人的编排，见[目标模式与共享看板](20261031-goal_mode.md)。和一个 Agent 或一名数字员工的对话也是 Run（`kind` 为 `chat`），没有看板、调度和交付，规则见[对话](20261120-chats.md)；团队值班的会话也是（`kind` 为 `loop`），见[团队值班](20261121-loops.md)；本文其余部分说的都是目标 Run。目标 Run 由用户在团队首页提交，或由值班派发，或由[管家](20261206-steward_teams.md#teams)替用户派出（`origin`），三者走同一个[派发队列](#dispatch_queue)。调度循环（`execute`）只负责执行看板上的任务并判断何时交付。
+每个目标 Run 都以负责人用 `/goal` 推进目标开始，子任务全部来自负责人的编排，见[目标模式与共享看板](20261031-goal_mode.md)。和一个 Agent 或一名数字员工的对话也是 Run（`kind` 为 `chat`），没有看板、调度和交付，规则见[对话](20261120-chats.md)；团队值班的会话也是（`kind` 为 `loop`），见[团队值班](20261121-loops.md)；本文其余部分说的都是目标 Run。目标 Run 由用户在团队首页提交，或由值班派发，或由[管家](20261206-steward_teams.md#teams)替用户派出（`origin`），三者走同一个[派发队列](#dispatch_queue)。调度循环（`execute`）只负责执行看板上的子任务并判断何时交付。
 
 <a id="create_run"></a>
 ## 创建 Run
@@ -28,7 +28,7 @@
 1. 重新读取团队和成员，检查目录和每个成员的运行环境；团队已被删除或 Agent 不能用时，Run 记为 `failed`（`run.failed`，「任务没能开始」）。
 2. 判断工作目录是不是 Git 仓库；是则记录当前 `HEAD` 作为基线和当前检出的分支（交付时合并回这里），并为这个 Run 创建 worktree（`worktrees::create`），见[工作目录](20261206-run_workdir.md#workdir_model)。
 3. 复制 Skill，写入完整的 Run 快照（团队、是否 Git、基线、团队、worktree），见[数据模型与存储](../architecture/20261031-data_model.md#snapshots)和[图片附件](#attachments)。
-4. 启动驱动任务，记 `run.created`，进入负责人的目标会话（`goal`）。
+4. 启动驱动它的后台任务，记 `run.created`，进入负责人的目标会话（`goal`）。
 
 Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；同一毫秒内创建的 Run 依次加一，id 不会重复。
 
@@ -55,7 +55,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 
 - **座位**：`max_agent_sessions`（`JANUS_MAX_AGENT_SESSIONS`，默认 12，范围 1 到 64，见[配置](../interfaces/20261031-configuration.md#settings)），实际取它和 `max_running_runs + 1` 中较大的：在做的目标 Run 的负责人一直占着座位，至少留一个给它们的协作者。每个会话在启动进程前拿一个座位（`open_session` 的 `take_seat`），进程被关掉或释放时还回。配置检查和登录这类一次性的进程不占座位。
 - **满了的时候**：先请闲得最久的、可以关掉的会话让出座位（`Steer::Park`），新会话等空位，它的 Agent 状态是「等空位」（`member.status`，`phase` 为 `waiting_for_seat`）；空出的座位按谁在等分先后：你在等的（对话或交付后的消息、「现在开工」、回答值班的问题、手动继续任务）最先，按时间表来的（排到的目标、值班按时开工）其次，协作者的尝试最后，同一类按先后。等的时候 Run 被取消或删除就不再等；每 10 秒再找一次可以关掉的会话。
-- **闲置回收**：会话一轮结束后闲着超过 `IDLE_AFTER`（10 分钟），且 Run 里没有别的事需要它时，关掉它的 Agent 进程（`park`）：两次开工之间的值班，以及目标已经完成、没有任务在跑的目标 Run 的负责人。目标还在做（负责人在等协作者）、这一轮还没结束、人工接管中的会话都不关。对话不按闲置回收（`RunKind::closes_when_idle`），用户停在一个对话上时它的控件一直在。
+- **闲置回收**：会话一轮结束后闲着超过 `IDLE_AFTER`（10 分钟），且 Run 里没有别的事需要它时，关掉它的 Agent 进程（`park`）：两次开工之间的值班，以及目标已经完成、没有子任务在跑的目标 Run 的负责人。目标还在做（负责人在等协作者）、这一轮还没结束、人工接管中的会话都不关。对话不按闲置回收（`RunKind::closes_when_idle`），用户停在一个对话上时它的控件一直在。
 - **对话池**：同时开着的对话最多 `max_open_chats`（`JANUS_MAX_OPEN_CHATS`，默认 8，范围 1 到 64）。一个对话的会话打开或一轮结束时（`trim_chats`），超出的部分关掉最久没用过的对话（按会话最后一次用过的时刻 `LeadState::idle_since`，在应用里打开对话也算用过），不关刚用过的这个和正在处理一轮的；都忙时暂时超出，下一个闲下来的对话会再检查一次。对话同时也占座位，座位满了照上面的规则关。见[对话](20261120-chats.md#chat_session)。
 - **关掉以后**：记一条 `session.parked`（`data.reason` 为 `idle`、`full` 或 `chats`）；对话和值班的会话 Run 记为 `interrupted`，和服务重启后一样，界面上显示已关闭，退出 Janus 时不算在进行中；目标 Run 的状态不变。下一条消息、下一次开工，或在应用里打开对话（`open` 操作）照常打开它（`resume_run_by`），能加载原会话就加载，否则带上之前的对话新开；关闭过程中发来的消息等它离开内存后进入新会话，没送达的消息在重新打开时补上。负责人和值班交给用户的提问不受影响。
 
@@ -65,16 +65,16 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 用户可以在目标和发给会话的消息里粘贴图片。实现在 `backend/src/attachments.rs`，接口见 [HTTP API](../interfaces/20261206-http_api_runs.md#images)。
 
 - **保存**：图片随请求以 base64 上传，按文件头识别类型（PNG、JPEG、GIF、WebP，声明的类型不作数），每张最多 10 MB，一次最多 10 张；任何一张不合格时整条请求拒绝，不保存任何文件。文件写入 `~/.janus/data/runs/<run>/attachments/`（对话在 `data/chats/<run>/attachments/`），和这个 Run 的 Skill 快照放在一起。
-- **点名**：Agent 收到的文字中，每张图片单独占一行 `[Image N] <路径>`。只有图片的消息会带英文查看提示。目标的图片写进负责人说明，并提示负责人把路径写进任务说明，方便协作者参考。
+- **点名**：Agent 收到的文字中，每张图片单独占一行 `[Image N] <路径>`。只有图片的消息会带英文查看提示。目标的图片写进负责人说明，并提示负责人把路径写进子任务说明，方便协作者参考。
 - **发送**：每次 `session/prompt` 和 `_session/steering` 发出前，`prompt_blocks` 找出文字点名的附件，在 Agent 声明了 `promptCapabilities.image` 时作为 ACP 图片块附在文字后面。只读取 `runs/*/attachments/` 下的文件，所以文字里看起来像附图行的内容不能让 Janus 发出任意文件。官方 Claude 和 Codex 适配器都声明了这项能力；没有声明的 Agent 只收到路径，由 Agent 自己打开文件。
 - **跟随消息流转**：图片行就是消息文字的一部分，所以插话、排队、留言、交还托管和中断后恢复的消息都带着它们，不需要另外处理。
 - **事件**：`run.created` 和 `user.message` 的 `data.images` 列出保存的图片（`path`、`mimeType`、`name`、`size`），事件只记录路径，不包含图片数据。
 
 <a id="scheduling"></a>
-## 任务调度
+## 子任务调度
 
 <a id="task_states"></a>
-### 任务状态
+### 子任务状态
 
 | 状态 | 含义 | 终态 |
 | --- | --- | --- |
@@ -84,25 +84,25 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 | `succeeded` | 成功；负责人用 `retry` 让它返工时回到 `pending` | 是 |
 | `failed` | 用完尝试次数 | 是 |
 | `cancelled` | Run 被取消时正在执行 | 是 |
-| `skipped_by_decision` | 被负责人取消（`cancel`）；连带取消的任务随上游的 `retry` 回到 `pending` | 是 |
+| `skipped_by_decision` | 被负责人取消（`cancel`）；连带取消的子任务随上游的 `retry` 回到 `pending` | 是 |
 
-这 7 个是调度器写出的状态（`SubtaskStatus`，`backend/src/status.rs`），合法转移集中在 `SubtaskStatus::can_transition_to`。调度器内部用 `SubtaskPhase` 记录任务状态，只在某个状态下才有的数据放在这个状态里：`running` 带它当前的尝试，`blocked` 带它在等的失败依赖，`succeeded` 带这次完成的 `subtask.succeeded` 的序号（从定下完成到事件写入之间为空），`skipped_by_decision` 带连带取消它的上游任务。离开一个状态时这些数据随之消失，不会残留到别的状态。任务最近一次完成的位置（`last_success_seq`）是历史，返工后仍保留，用来判断下游拿到的是不是旧结果；「现在是否已完成、在哪里完成」只看状态。服务端的视图另外从事件推出几个只用于显示的状态（`SubtaskShown`，`backend/src/run_view/state.rs`），它们不参与调度：`ready`（`subtask.ready`）、`assigned`（`subtask.assigned`）、`verifying`（`verification.started`）、`verification_failed`（`verification.failed`）、`waiting_input`（`question.asked` / `input.requested`）、`waiting_approval`（`approval.requested`）；每个任务连同写好的字和色调（`pill`）发给客户端。改变调度器状态的事件（`subtask.succeeded`、`subtask.failed`、`subtask.blocked`、`subtask.unblocked`、`subtask.skipped_by_decision`、`subtask.reopened`）由 `SubtaskStatus::after` 一处换算，重启恢复和视图都用它，所以回放到任一事件时视图和当时调度器的状态一致，只在这之上叠加显示用的状态。应用只读这 13 个值（`SubtaskStatus`，`frontend/macos/Sources/Janus/Core/Status.swift`），Run 的状态是 `RunStatus`；一个状态下能做什么、Run 是否在做都由服务端给出（视图的 `actions`、`active`），应用不自己判断。
+这 7 个是调度器写出的状态（`SubtaskStatus`，`backend/src/status.rs`），合法转移集中在 `SubtaskStatus::can_transition_to`。调度器内部用 `SubtaskPhase` 记录子任务状态，只在某个状态下才有的数据放在这个状态里：`running` 带它当前的尝试，`blocked` 带它在等的失败依赖，`succeeded` 带这次完成的 `subtask.succeeded` 的序号（从定下完成到事件写入之间为空），`skipped_by_decision` 带连带取消它的上游子任务。离开一个状态时这些数据随之消失，不会残留到别的状态。子任务最近一次完成的位置（`last_success_seq`）是历史，返工后仍保留，用来判断下游拿到的是不是旧结果；「现在是否已完成、在哪里完成」只看状态。服务端的视图另外从事件推出几个只用于显示的状态（`SubtaskShown`，`backend/src/run_view/state.rs`），它们不参与调度：`ready`（`subtask.ready`）、`assigned`（`subtask.assigned`）、`verifying`（`verification.started`）、`verification_failed`（`verification.failed`）、`waiting_input`（`question.asked` / `input.requested`）、`waiting_approval`（`approval.requested`）；每个子任务连同写好的字和色调（`pill`）发给客户端。改变调度器状态的事件（`subtask.succeeded`、`subtask.failed`、`subtask.blocked`、`subtask.unblocked`、`subtask.skipped_by_decision`、`subtask.reopened`）由 `SubtaskStatus::after` 一处换算，重启恢复和视图都用它，所以回放到任一事件时视图和当时调度器的状态一致，只在这之上叠加显示用的状态。应用只读这 13 个值（`SubtaskStatus`，`frontend/macos/Sources/Janus/Core/Status.swift`），Run 的状态是 `RunStatus`；一个状态下能做什么、Run 是否在做都由服务端给出（视图的 `actions`、`active`），应用不自己判断。
 
 ### 启动条件
 
-一个任务可以启动，需要同时满足：
+一个子任务可以启动，需要同时满足：
 
 - 状态为 `pending`。
 - 所有依赖（`deps`）都已 `succeeded`，并且没有被未通过的独立验证挡住（见下文）。
-- 执行者当前没有别的任务在执行。每个成员实例同一时间只做一个任务，派给同一实例的任务排队；团队中配置了 `clones > 1` 的数字员工会展开为多个成员实例，可并行执行不同任务，见 [Agent、数字员工与团队](20261031-agents_and_employees.md#teams)。
-- 当前正在运行的协作者尝试总数低于 `max_concurrent_attempts`（默认 3，见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)）。超出上限时，已就绪的任务保持 `pending`，等有槽位空出后自动启动。
+- 执行者当前没有别的子任务在执行。每个成员实例同一时间只做一个子任务，派给同一实例的子任务排队；团队中配置了 `clones > 1` 的数字员工会展开为多个成员实例，可并行执行不同子任务，见 [Agent、数字员工与团队](20261031-agents_and_employees.md#teams)。
+- 当前正在运行的协作者尝试总数低于 `max_concurrent_attempts`（默认 3，见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)）。超出上限时，已就绪的子任务保持 `pending`，等有槽位空出后自动启动。
 - Run 没有暂停、没有取消。
 
-依赖失败（失败、取消、阻塞或被跳过）时，下游任务变为 `blocked`（`subtask.blocked`）。有多个依赖失败时，处理好一个后任务仍保持 `blocked`，并再写一条 `subtask.blocked` 指向还没处理的依赖。
+依赖失败（失败、取消、阻塞或被跳过）时，下游子任务变为 `blocked`（`subtask.blocked`）。有多个依赖失败时，处理好一个后子任务仍保持 `blocked`，并再写一条 `subtask.blocked` 指向还没处理的依赖。
 
-独立验证任务判定 `rejected` 或 `inconclusive` 时自身是 `succeeded`，但被验证的工作没有得到确认。在判定写入之前就编排好、依赖这个验证任务的任务，是按「验证会通过」安排的，同样变为 `blocked`（`subtask.blocked` 带 `data.verdict`），不会在没确认的工作上继续；负责人读到判定之后再编排、依赖它的任务（例如修复任务）照常开始。判断依据是任务写入看板时的事件序号（`Subtask::planned_seq`）和验证任务这次 `subtask.succeeded` 的序号（`DepGate::holds`）；这次的事件还没写入时，验证任务按「判定在所有任务之后」处理，不会拿返工前那次完成的序号放行。重启后从 `orchestration.accepted` 的序号重建。
+独立验证子任务判定 `rejected` 或 `inconclusive` 时自身是 `succeeded`，但被验证的工作没有得到确认。在判定写入之前就编排好、依赖这个验证子任务的子任务，是按「验证会通过」安排的，同样变为 `blocked`（`subtask.blocked` 带 `data.verdict`），不会在没确认的工作上继续；负责人读到判定之后再编排、依赖它的子任务（例如修复子任务）照常开始。判断依据是子任务写入看板时的事件序号（`Subtask::planned_seq`）和验证子任务这次 `subtask.succeeded` 的序号（`DepGate::holds`）；这次的事件还没写入时，验证子任务按「判定在所有子任务之后」处理，不会拿返工前那次完成的序号放行。重启后从 `orchestration.accepted` 的序号重建。
 
-尝试结束、负责人 `cancel` / `retry` / `amend`（接受没通过验收核对的结果）都会改任务状态。尝试结束时，确认这次尝试仍是任务当前的尝试（`running` 状态带的尝试 id）和写入结果在同一把锁内完成；负责人已经取消或重试了这个任务时，这次尝试的结果按过期处理（`attempt.late_result`），尝试记录标为 `cancelled`，不会覆盖负责人的决定。
+尝试结束、负责人 `cancel` / `retry` / `amend`（接受没通过验收核对的结果）都会改子任务状态。尝试结束时，确认这次尝试仍是子任务当前的尝试（`running` 状态带的尝试 id）和写入结果在同一把锁内完成；负责人已经取消或重试了这个子任务时，这次尝试的结果按过期处理（`attempt.late_result`），尝试记录标为 `cancelled`，不会覆盖负责人的决定。
 
 <a id="attempt"></a>
 ## 一次尝试
@@ -110,12 +110,12 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 每次尝试是一个新的 ACP 子进程和会话（`App::attempt`）：
 
 1. 打开会话（或续接原会话），默认调用 `session/new`，有两种续接：
-   - 回到断掉的会话（`SessionResume::BrokeOff`）：服务重启时正在执行的尝试，Agent 支持 `loadSession` 时直接 `session/load` 加载被中断的会话，不看上下文占用；上一次尝试失败的，原会话上下文不超过 75% 时加载它（见[重试、返工与失败](#retry)）。加载失败或不支持时新建会话。要回到的会话记在任务上（`Subtask.reload`），属于断掉的那次尝试：任务进入终态（成功、失败、取消）或被负责人 `retry`、复审重新打开时一并丢掉，所以负责人重新派这个任务时，按它选的 `session` 开会话，说明也照样送到。
-   - 续接已经结束的会话：任务声明了 `continues`（只在首次尝试，加载前置任务的会话）；负责人 `retry` 选了 `session: "continue"`（加载这个任务自己上一次的会话）；独立验证因被验证的任务返工而复审（加载验证者自己上一次的会话）。目标会话最新上下文占用严格大于 75%（`CONTINUE_CONTEXT_LIMIT`）、Agent 不支持 `loadSession`、加载失败，或要接着的任务从来没开过会话（例如开始前就被取消）时新建会话，否则 `session/load` 复用原会话；新建还是复用、新建的原因都记在 `attempt.started` 的 `data.continuation`（原因是 `Fallback`，见 [ADR：热会话续接](../decisions/20261118-session_continuation.md)）。负责人的 `retry` 选了 `continue` 而原会话已超过 75% 时，`retry` 当场拒绝，不会走到这里，见[重试、返工与失败](#retry)。其余原因新建会话时，看板上这次尝试的「开始」写明没能回到原会话和原因，负责人需要时用 `reply` 补上下文。这次尝试为什么开始（负责人的重试或复审）记在 `data.reopen`。
+   - 回到断掉的会话（`SessionResume::BrokeOff`）：服务重启时正在执行的尝试，Agent 支持 `loadSession` 时直接 `session/load` 加载被中断的会话，不看上下文占用；上一次尝试失败的，原会话上下文不超过 75% 时加载它（见[重试、返工与失败](#retry)）。加载失败或不支持时新建会话。要回到的会话记在子任务上（`Subtask.reload`），属于断掉的那次尝试：子任务进入终态（成功、失败、取消）或被负责人 `retry`、复审重新打开时一并丢掉，所以负责人重新派这个子任务时，按它选的 `session` 开会话，说明也照样送到。
+   - 续接已经结束的会话：子任务声明了 `continues`（只在首次尝试，加载前置子任务的会话）；负责人 `retry` 选了 `session: "continue"`（加载这个子任务自己上一次的会话）；独立验证因被验证的子任务返工而复审（加载验证者自己上一次的会话）。目标会话最新上下文占用严格大于 75%（`CONTINUE_CONTEXT_LIMIT`）、Agent 不支持 `loadSession`、加载失败，或要接着的子任务从来没开过会话（例如开始前就被取消）时新建会话，否则 `session/load` 复用原会话；新建还是复用、新建的原因都记在 `attempt.started` 的 `data.continuation`（原因是 `Fallback`，见 [ADR：热会话续接](../decisions/20261118-session_continuation.md)）。负责人的 `retry` 选了 `continue` 而原会话已超过 75% 时，`retry` 当场拒绝，不会走到这里，见[重试、返工与失败](#retry)。其余原因新建会话时，看板上这次尝试的「开始」写明没能回到原会话和原因，负责人需要时用 `reply` 补上下文。这次尝试为什么开始（负责人的重试或复审）记在 `data.reopen`。
 
    接入数字员工配置的 MCP 服务器；Agent 声明支持 HTTP MCP 时，还接入共享看板。
 2. 按数字员工设置模型、推理强度和权限模式等会话控制项，见 [ACP 集成](../interfaces/20261031-acp_integration.md#session_setup)。
-3. 发送任务提示（`subtask_prompt`）。回到这个任务自己的会话时（`retry` 的 `continue` 或复审），会话里已经有任务说明，只发新的内容（`continued_prompt`）：验证意见或上一轮的判定、负责人的说明、改过的说明、上次失败的原因和验收标准，见[重试、返工与失败](#retry)。其他情况发完整的任务提示：总目标、团队共享资料（有时，与任务说明冲突时以任务说明为准）、任务说明、验收标准、工作目录、上游结果（含一句话摘要、专门给下游的 `handoff` 交接说明、前 5 条上游风险、负责人的修订、改过的文件及后续被他人或负责人修改的提醒）、同时进行的任务和上次失败原因；独立验证任务还会收到被验证任务的专属 diff 路径、实际改动文件、痕迹核对异常、弱证据条目提醒和风险（`teamwork::VerifiedContext`）。怎样提问和交结果的约定，以及数字员工的指令和 Provider 的自定义提示词，都在会话的[系统层](../interfaces/20261031-acp_integration.md#standing_instructions)中，见[协作者的约定](20261031-goal_mode.md#collaborator_rules)；只有没有系统层入口的 Agent 才附在任务提示末尾。
+3. 发送子任务提示（`subtask_prompt`）。回到这个子任务自己的会话时（`retry` 的 `continue` 或复审），会话里已经有子任务说明，只发新的内容（`continued_prompt`）：验证意见或上一轮的判定、负责人的说明、改过的说明、上次失败的原因和验收标准，见[重试、返工与失败](#retry)。其他情况发完整的子任务提示：总目标、团队共享资料（有时，与子任务说明冲突时以子任务说明为准）、子任务说明、验收标准、工作目录、上游结果（含一句话摘要、专门给下游的 `handoff` 交接说明、前 5 条上游风险、负责人的修订、改过的文件及后续被他人或负责人修改的提醒）、同时进行的子任务和上次失败原因；独立验证子任务还会收到被验证子任务的专属 diff 路径、实际改动文件、痕迹核对异常、弱证据条目提醒和风险（`teamwork::VerifiedContext`）。怎样提问和交结果的约定，以及数字员工的指令和 Provider 的自定义提示词，都在会话的[系统层](../interfaces/20261031-acp_integration.md#standing_instructions)中，见[协作者的约定](20261031-goal_mode.md#collaborator_rules)；只有没有系统层入口的 Agent 才附在子任务提示末尾。
 4. 收集流式输出、工具调用、审批请求和表单请求。这一轮进行时每 20 秒、结束时（包括出错、超时、Agent 进程退出和被取消）再一次，从 Agent 自己的会话记录读这个会话到目前为止的 token，记为 `session.usage`，崩溃的一轮也照样计入，见[会话记录](../interfaces/20261031-events.md#usage_records)。
 5. 这一轮结束时，取协作者这一轮用工具交上来的东西（`hand_in`）：结果（`janus.submit`）、给负责人的问题（`janus.ask`），或者什么也没交。Janus 不从回复正文里读结果。
 
@@ -138,13 +138,13 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
   ```
 
   - `handoff` 可选（最长 1200 个字符，超过时不收下），供上游执行者写给下游的接口签名、边界约定和注意事项，与给负责人扫读的一句话 `summary` 分离。
-  - `verdict` 只由独立验证任务（带 `verifies`）填写：`approved`（达标）、`rejected`（存在阻断问题，需原执行者修改）或 `inconclusive`（当前环境证据不足），验证任务必填：`checks` 推不出 `inconclusive`，所以不填的结果不收下，Janus 不替它判。
+  - `verdict` 只由独立验证子任务（带 `verifies`）填写：`approved`（达标）、`rejected`（存在阻断问题，需原执行者修改）或 `inconclusive`（当前环境证据不足），验证子任务必填：`checks` 推不出 `inconclusive`，所以不填的结果不收下，Janus 不替它判。
   - `checks` 按验收标准的顺序逐条给出，验证方式由 Agent 自己决定；每项对应哪条标准按位置定，收下时 Janus 把标准原文写进它的 `criterion`，Agent 不复述。`evidence` 是不属于某条标准的其他证据，不填就是没有，Janus 不拿最终回复的文件名替它补。`method` 可选，说明这条依据的类型：`test`、`command`、`inspection`、`reasoning`、`unverified`，含义见[证据方法](../interfaces/20261031-events.md#evidence_methods)；省略时按「未说明」处理，不当作 `reasoning`，也不因此判失败。证据方法由 `backend/src/evidence.rs` 解析和汇总，工具参数和事件里记录的结果用同一个读取函数（`result_from_json`）。
-  - **当场核对格式**：`summary` 为空、漏了某条标准、某条没有证据、`method` 不是允许值、验证任务没有 `verdict`、`verdict` 不是允许值或和 `checks` 矛盾、`handoff` 超长时，工具不收下，返回全部问题（`evidence::gaps_for`），Agent 在同一轮里改好再交。
+  - **当场核对格式**：`summary` 为空、漏了某条标准、某条没有证据、`method` 不是允许值、验证子任务没有 `verdict`、`verdict` 不是允许值或和 `checks` 矛盾、`handoff` 超长时，工具不收下，返回全部问题（`evidence::gaps_for`），Agent 在同一轮里改好再交。
   - **没达到的标准多给一次机会**：收下的结果里有标准写了 `passed: false` 时，第一次交会提醒它可以修好后再交一次，做不到就结束这一轮；同一次尝试里再交就照收。
   - 收下后，这一轮结束时这份结果才算交上；同一轮里再交会替换上一份。
-- **`janus.ask`**：向负责人提问，参数是 `text`、`options`、`recommend`。问题在这一轮结束时转给负责人（`question.asked`），回答作为下一轮提示发回同一个会话。可以附上拆分提议 `split`，提议当场送到负责人那里，见 [`ask`](../interfaces/20261031-board_mcp.md#ask)。同一次尝试最多普通提问 4 次，多了任务失败，交给负责人（`reason: "no_result"`，不再自动重试；伴有拆分提议的暂停不计入这 4 次，总暂停硬上限为 8 次）。提问由谁回答见[提问的流转](20261031-goal_mode.md#question_routing)。
-- **什么也没交**：这一轮结束时既没交结果也没提问，提醒一次（`session.prompt`，`channel: "fix"`，「还没有交结果」）；下一轮仍然没交，任务失败（`subtask.failed`，`reason: "no_result"`），交给负责人。会话本身没坏，再开一次尝试也是回到这个会话、请它接着做，多半同样结束，所以不自动重试（`NoResult`）。
+- **`janus.ask`**：向负责人提问，参数是 `text`、`options`、`recommend`。问题在这一轮结束时转给负责人（`question.asked`），回答作为下一轮提示发回同一个会话。可以附上拆分提议 `split`，提议当场送到负责人那里，见 [`ask`](../interfaces/20261031-board_mcp.md#ask)。同一次尝试最多普通提问 4 次，多了子任务失败，交给负责人（`reason: "no_result"`，不再自动重试；伴有拆分提议的暂停不计入这 4 次，总暂停硬上限为 8 次）。提问由谁回答见[提问的流转](20261031-goal_mode.md#question_routing)。
+- **什么也没交**：这一轮结束时既没交结果也没提问，提醒一次（`session.prompt`，`channel: "fix"`，「还没有交结果」）；下一轮仍然没交，子任务失败（`subtask.failed`，`reason: "no_result"`），交给负责人。会话本身没坏，再开一次尝试也是回到这个会话、请它接着做，多半同样结束，所以不自动重试（`NoResult`）。
 - 用户在会话中直接以当前结果结束时，有交上来的结果就用它，照常核对（`Ending::by_person`）。没有交结果时不读回复正文，也不逐条核对验收标准：记一份只写明「你在会话中直接结束了这个子任务，Agent 没有交结果」的结果，以这一条原因作为没通过验收核对交给负责人（`subtask.failed`，`reason` 为 `verification`），由负责人用 `amend`（带 `accept: true`）接受或 `retry` 返工，不自动重试。
 
 工具属于协作者：负责人调用会得到「没有这个工具」。看板服务器按 URL 里的席位（`SessionKey`）分辨负责人和子任务，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#transport)。
@@ -152,26 +152,26 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 <a id="verification"></a>
 ## 验证
 
-这一轮交上的结果，Janus 再核对一次并记下（`verify_result` / `evidence::gaps_for`，`verification.*` 事件）。Janus 不运行任何验证命令，验证由协作者按验收标准自己完成，见[验收标准](../interfaces/20261031-board_mcp.md#acceptance_criteria)。核对将「任务自身是否完成了核查工作」与「独立验证者对目标输出的审批结论」分开：
+这一轮交上的结果，Janus 再核对一次并记下（`verify_result` / `evidence::gaps_for`，`verification.*` 事件）。Janus 不运行任何验证命令，验证由协作者按验收标准自己完成，见[验收标准](../interfaces/20261031-board_mcp.md#acceptance_criteria)。核对将「子任务自身是否完成了核查工作」与「独立验证者对目标输出的审批结论」分开：
 
 - `summary` 不能为空。
-- 普通执行任务：每条验收标准都有对应的 check（按顺序），check 有证据，且没有 `passed: false`。
-- 独立验证任务（带 `verifies`）：每条标准都必须核对并给出具体证据，`verdict` 若填写必须是允许值，且 `verdict: "approved"` 不能与 `passed: false` 矛盾。只读验证者发现真实缺陷并给出可复现证据、填 `passed: false` 或 `verdict: "rejected"` / `"inconclusive"` 时，它的核查工作已经完成，通过核对并标记验证任务完成（`subtask.succeeded`）；同时在看板和交付中把目标输出标为未通过确认（`[验证未通过]`、`Verification.passed == false`），唤醒负责人派修复任务和复验任务。
-- `reasoning`、`unverified` 和没有 `method` 只记提醒，不阻断：提醒随核对结果记录在 `verification.*` 和 `subtask.succeeded` 的 `data.acceptance` 中，看板的完成消息、`board` 的任务详情和交付都显示。
+- 普通执行子任务：每条验收标准都有对应的 check（按顺序），check 有证据，且没有 `passed: false`。
+- 独立验证子任务（带 `verifies`）：每条标准都必须核对并给出具体证据，`verdict` 若填写必须是允许值，且 `verdict: "approved"` 不能与 `passed: false` 矛盾。只读验证者发现真实缺陷并给出可复现证据、填 `passed: false` 或 `verdict: "rejected"` / `"inconclusive"` 时，它的核查工作已经完成，通过核对并标记验证子任务完成（`subtask.succeeded`）；同时在看板和交付中把目标输出标为未通过确认（`[验证未通过]`、`Verification.passed == false`），唤醒负责人派修复和复验的子任务。
+- `reasoning`、`unverified` 和没有 `method` 只记提醒，不阻断：提醒随核对结果记录在 `verification.*` 和 `subtask.succeeded` 的 `data.acceptance` 中，看板的完成消息、`board` 的子任务详情和交付都显示。
 
-格式问题在 `janus.submit` 时已经当场退回，所以这里没通过的只会是自认没达到的标准，而交的时候已经提醒过一次可以修好再交。没通过时任务失败（`subtask.failed`，`reason: "verification"`），不再另开一轮修复，也不自动开新会话重试，由负责人决定接受结果（`amend`）、修改后重试（可以选回到这个会话）还是取消，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#amend_tool)。
+格式问题在 `janus.submit` 时已经当场退回，所以这里没通过的只会是自认没达到的标准，而交的时候已经提醒过一次可以修好再交。没通过时子任务失败（`subtask.failed`，`reason: "verification"`），不再另开一轮修复，也不自动开新会话重试，由负责人决定接受结果（`amend`）、修改后重试（可以选回到这个会话）还是取消，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#amend_tool)。
 
 <a id="retry"></a>
 ## 重试、返工与失败
 
-- 每个任务最多尝试 2 次（`MAX_ATTEMPTS`）。尝试中断（Agent 进程退出、服务商报错、连接中断、自行取消等，不含验证没通过和没交结果）后还有剩余次数时，先等 30 秒（`RETRY_AFTER`，即 `Config.retry_after`），让启动失败、连接中断、服务商短暂故障这类原因过去，再让任务回到 `pending`（`subtask.retry_scheduled`）。下一次尝试回到这个任务最近打开的会话（`Reload`，`BrokeOff::Failure` 带失败原因，和任务回到 `pending` 在同一把锁里记下）：`session/load` 后只告诉它上一次因为什么中断、之前做过和读过的都还在、从中断的地方继续，不重发任务说明。原会话上下文已超过 75%、Agent 不支持加载、加载失败，或这个任务从来没打开过会话时，新开会话，发完整的任务提示并带上上次失败的原因。等待期间负责人的取消或重试照常生效。见 [ADR：断掉的会话回到原处继续](../decisions/20261125-resume_after_failure.md)。
-- 用完次数或验证没通过后任务变为 `failed`（`subtask.failed`），Run 不停下，由负责人在看板上读到后用 `retry`、`amend`（接受没通过验收核对的结果）、`cancel` 处理。负责人已经派出了子任务，不自己接手（见[负责人的职责](20261031-goal_mode.md#lead_role)）。被它阻塞的任务不需要重新编排。
-- 只有负责人能让结束的任务再做一次（看板的 [`retry`](../interfaces/20261031-board_mcp.md#retry_tool)）：失败、已取消、被负责人取消的任务，以及已完成但需要返工的任务。重试重新给满尝试次数（`subtask.reopened`，`reason: "lead.retry"`），依赖它的 `blocked` 任务在它成功后自动恢复。用户想重做某个任务时，给负责人发消息。
-- **会话由负责人每次选择**：`session` 必填，`continue` 回到这个任务自己上一次的会话，`new` 新开会话（`SessionChoice`）。不设默认值，让负责人每次判断原来的上下文还有没有用。原会话上下文已超过 75% 时，`continue` 当场返回错误，说明占用多少、新会话不记得之前做过什么，让负责人改用 `new` 并在 `note` 里写清这一轮要知道的：做到哪一步、改过哪些文件、还差什么。这样负责人不会误以为执行者还记得之前的工作。一个协作者可以同时有多个会话，每个任务一个；返工回到的是被返工任务自己的会话。
-- **返工**：独立验证判定没通过时，Janus 不自动返工，由负责人判断问题出在哪个任务，用 `retry` 发回原来的执行者，`from` 指向这个验证。验证的判定、没通过的标准和证据、交接说明和风险原样进入提示，负责人只在 `note` 里写自己的判断，不新建子任务。
-- **复审**：被返工的任务已完成的独立验证，以及 `from`，回到 `pending`，在被返工的任务完成后重新核对（`subtask.reopened`，`reason: "target.reworked"`）。`from` 验证的不是被返工的任务（例如问题在上游）时，把被返工的任务加入 `from` 的依赖。复审回到验证者自己的会话，提示附上它上一轮的判定、被验证任务这次的结果，以及现在和上一轮的 diff 输出，验收标准仍逐条回答，没受返工影响的可以沿用上一轮的证据；先核对什么、怎样回归由验证者的指令决定。复审期间，因原判定被挡住的下游任务回到 `pending` 等待；复审通过后开始，再次没通过时重新被挡住。
-- **用了旧结果的下游**：依赖被返工任务的其他任务不会被重做或停下。还没开始的自动等返工完成；正在执行的收到一条 Janus 的通知（「[Janus] 上游子任务 … 正在返工」），说明上游在返工、文件可能会变（编排时 `owns` 按上下游先后执行校验，返工让两者可能同时改同一批文件）；已经完成的列给负责人。是否让它们返工或取消，由负责人决定，和 `amend` 修订结论时的处理相同。
-- 重开的原因、会话选择和 `from` 是任务上的 `Reopen`（`Retry` 或 `Reverify`），在下一次尝试开始时取走；服务重启时从最后一条 `subtask.reopened` 重建，之后已经有尝试开始的不再重建。设计取舍见 [ADR：返工由负责人用 `retry` 发回原任务](../decisions/20261119-rework_in_original_session.md)。
+- 每个子任务最多尝试 2 次（`MAX_ATTEMPTS`）。尝试中断（Agent 进程退出、服务商报错、连接中断、自行取消等，不含验证没通过和没交结果）后还有剩余次数时，先等 30 秒（`RETRY_AFTER`，即 `Config.retry_after`），让启动失败、连接中断、服务商短暂故障这类原因过去，再让子任务回到 `pending`（`subtask.retry_scheduled`）。下一次尝试回到这个子任务最近打开的会话（`Reload`，`BrokeOff::Failure` 带失败原因，和子任务回到 `pending` 在同一把锁里记下）：`session/load` 后只告诉它上一次因为什么中断、之前做过和读过的都还在、从中断的地方继续，不重发子任务说明。原会话上下文已超过 75%、Agent 不支持加载、加载失败，或这个子任务从来没打开过会话时，新开会话，发完整的子任务提示并带上上次失败的原因。等待期间负责人的取消或重试照常生效。见 [ADR：断掉的会话回到原处继续](../decisions/20261125-resume_after_failure.md)。
+- 用完次数或验证没通过后子任务变为 `failed`（`subtask.failed`），Run 不停下，由负责人在看板上读到后用 `retry`、`amend`（接受没通过验收核对的结果）、`cancel` 处理。负责人已经派出了子任务，不自己接手（见[负责人的职责](20261031-goal_mode.md#lead_role)）。被它阻塞的子任务不需要重新编排。
+- 只有负责人能让结束的子任务再做一次（看板的 [`retry`](../interfaces/20261031-board_mcp.md#retry_tool)）：失败、已取消、被负责人取消的子任务，以及已完成但需要返工的子任务。重试重新给满尝试次数（`subtask.reopened`，`reason: "lead.retry"`），依赖它的 `blocked` 子任务在它成功后自动恢复。用户想重做某个子任务时，给负责人发消息。
+- **会话由负责人每次选择**：`session` 必填，`continue` 回到这个子任务自己上一次的会话，`new` 新开会话（`SessionChoice`）。不设默认值，让负责人每次判断原来的上下文还有没有用。原会话上下文已超过 75% 时，`continue` 当场返回错误，说明占用多少、新会话不记得之前做过什么，让负责人改用 `new` 并在 `note` 里写清这一轮要知道的：做到哪一步、改过哪些文件、还差什么。这样负责人不会误以为执行者还记得之前的工作。一个协作者可以同时有多个会话，每个子任务一个；返工回到的是被返工子任务自己的会话。
+- **返工**：独立验证判定没通过时，Janus 不自动返工，由负责人判断问题出在哪个子任务，用 `retry` 发回原来的执行者，`from` 指向这个验证。验证的判定、没通过的标准和证据、交接说明和风险原样进入提示，负责人只在 `note` 里写自己的判断，不新建子任务。
+- **复审**：被返工的子任务已完成的独立验证，以及 `from`，回到 `pending`，在被返工的子任务完成后重新核对（`subtask.reopened`，`reason: "target.reworked"`）。`from` 验证的不是被返工的子任务（例如问题在上游）时，把被返工的子任务加入 `from` 的依赖。复审回到验证者自己的会话，提示附上它上一轮的判定、被验证子任务这次的结果，以及现在和上一轮的 diff 输出，验收标准仍逐条回答，没受返工影响的可以沿用上一轮的证据；先核对什么、怎样回归由验证者的指令决定。复审期间，因原判定被挡住的下游子任务回到 `pending` 等待；复审通过后开始，再次没通过时重新被挡住。
+- **用了旧结果的下游**：依赖被返工子任务的其他子任务不会被重做或停下。还没开始的自动等返工完成；正在执行的收到一条 Janus 的通知（「[Janus] 上游子任务 … 正在返工」），说明上游在返工、文件可能会变（编排时 `owns` 按上下游先后执行校验，返工让两者可能同时改同一批文件）；已经完成的列给负责人。是否让它们返工或取消，由负责人决定，和 `amend` 修订结论时的处理相同。
+- 重开的原因、会话选择和 `from` 是子任务上的 `Reopen`（`Retry` 或 `Reverify`），在下一次尝试开始时取走；服务重启时从最后一条 `subtask.reopened` 重建，之后已经有尝试开始的不再重建。设计取舍见 [ADR：返工由负责人用 `retry` 发回原任务](../decisions/20261119-rework_in_original_session.md)。
 - 被打断而没有任何输出的一轮不保存回复输出。
 - 尝试结束后，它名下未处理的提问、审批和表单被撤回（`decision.withdrawn`）。过期尝试返回的结果被忽略（`attempt.late_result`）。
 
@@ -208,25 +208,25 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 <a id="delivery_conditions"></a>
 ## 交付条件
 
-调度循环每次唤醒都重新判断结果。「没有可执行任务」指没有任务在执行，也没有 `pending` 任务的依赖已全部成功。因暂停或并发上限而没有启动的任务仍算可执行：负责人在暂停期间结束时，Run 等用户继续，不会丢下这些任务直接交付。
+调度循环每次唤醒都重新判断结果。「没有可执行子任务」指没有子任务在执行，也没有 `pending` 子任务的依赖已全部成功。因暂停或并发上限而没有启动的子任务仍算可执行：负责人在暂停期间结束时，Run 等用户继续，不会丢下这些子任务直接交付。
 
 | 条件 | 结果 |
 | --- | --- |
-| 没有可执行任务，且负责人会话异常结束 | Run 失败（`run.failed`），可以从中断处继续 |
-| 没有可执行任务，且负责人结束了一轮、留下了要交付的报告（`LeadPhase::Ready`） | 交付（`run.delivered`），摘要取这一轮负责人最后一条回复；worktree 中的 Run 同时合并回源分支，见[工作目录](20261206-run_workdir.md#workdir_model)。交付后进入 `LeadPhase::Delivered` |
-| 交付后的对话里，负责人通过看板提交了新任务或返工 | 回到运行；任务完成时负责人这一轮还没结束的，调度循环不交付，等这一轮结束后用这一轮的回复再次交付（只交付一次）。应用在新任务开始时就不再提供上一次交付的验收 |
-| 交付后的一轮里负责人的会话异常结束，没有可执行任务 | 交付这一轮的子任务，不带负责人的报告（上一次的报告不是这一轮的） |
+| 没有可执行子任务，且负责人会话异常结束 | Run 失败（`run.failed`），可以从中断处继续 |
+| 没有可执行子任务，且负责人结束了一轮、留下了要交付的报告（`LeadPhase::Ready`） | 交付（`run.delivered`），摘要取这一轮负责人最后一条回复；worktree 中的 Run 同时合并回源分支，见[工作目录](20261206-run_workdir.md#workdir_model)。交付后进入 `LeadPhase::Delivered` |
+| 交付后的对话里，负责人通过看板提交了新子任务或返工 | 回到运行；子任务完成时负责人这一轮还没结束的，调度循环不交付，等这一轮结束后用这一轮的回复再次交付（只交付一次）。应用在新子任务开始时就不再提供上一次交付的验收 |
+| 交付后的一轮里负责人的会话异常结束，没有可执行子任务 | 交付这一轮的子任务，不带负责人的报告（上一次的报告不是这一轮的） |
 | 已交付或已验收的 Run，对话中的一轮改了文件：worktree 中的 Run 有未提交的改动或做了提交（`worktrees::moved_on`：`HEAD` 不再是上次合并带到的提交或任务开始的提交），不是 Git 目录的 Run 负责人在上一次交付之后有编辑工具调用（`Traces::lead_edited_since`） | 再次交付，审的是这一轮；worktree 中的 Run 交付时把新改动合并回源分支，等用户再验收。只是问问结果、没有改文件的一轮不再次交付，这一轮结束时记一条 `member.status`（`turn` 为 `idle`，「这一轮已结束，等待你的消息」），应用据此知道交付仍然有效。上一次交付没能合并（用户那边挡住、仍然冲突）时，之后每一轮结束都会再次交付、再试一次 |
-| 交付后的一轮通过看板提交过新任务或返工（`orchestration.accepted`、`subtask.reopened` 在上次交付之后） | 这一轮结束时再次交付，即使没有改文件 |
+| 交付后的一轮通过看板提交过新子任务或返工（`orchestration.accepted`、`subtask.reopened` 在上次交付之后） | 这一轮结束时再次交付，即使没有改文件 |
 | 交付或验收时合并不下去，Janus 交给了负责人 | 之后负责人的每一轮结束都再次交付（`merge_stop`，从 `run.merge_handed_back` 推出），交付时合并，直到合并成功 |
-| 用户暂停，且没有任务在执行 | 暂停 |
+| 用户暂停，且没有子任务在执行 | 暂停 |
 | 其他 | 继续运行 |
 
-任务失败不会让 Run 停下来等用户。负责人结束时还有协作者在等负责人回答的，提问转给用户，见[目标模式与共享看板](20261031-goal_mode.md#question_routing)。
+子任务失败不会让 Run 停下来等用户。负责人结束时还有协作者在等负责人回答的，提问转给用户，见[目标模式与共享看板](20261031-goal_mode.md#question_routing)。
 
-用量不是交付条件：交付结果里没有用量，应用在 Run 页从 `GET /api/runs/{id}/usage` 读账本，和看板 `board` 的任务详情读同一份，见[用量口径](../interfaces/20261031-events.md#usage_accounting)。没有会话上报 token、费用缺失或口径未知时，Run 照常交付。
+用量不是交付条件：交付结果里没有用量，应用在 Run 页从 `GET /api/runs/{id}/usage` 读账本，和看板 `board` 的子任务详情读同一份，见[用量口径](../interfaces/20261031-events.md#usage_accounting)。没有会话上报 token、费用缺失或口径未知时，Run 照常交付。
 
-交付后负责人的会话不结束，而是保留为常规对话：用户可以直接写下一轮任务，或用 `/goal` 设置新的目标。负责人空闲等消息时不接收看板推送，协作者的提问转给用户；处理一条消息的这一轮里，看板推送和提问照第一个目标处理（见[提问的流转](20261031-goal_mode.md#question_routing)）。它在对话中通过看板提交的新任务会重新启动调度循环，完成后再次交付。
+交付后负责人的会话不结束，而是保留为常规对话：用户可以直接写接下来做什么，或用 `/goal` 设置新的目标。负责人空闲等消息时不接收看板推送，协作者的提问转给用户；处理一条消息的这一轮里，看板推送和提问照第一个目标处理（见[提问的流转](20261031-goal_mode.md#question_routing)）。它在对话中通过看板提交的新子任务会重新启动调度循环，完成后再次交付。
 
 验收要等交付真的定下来：负责人正在处理用户在交付后交代的一轮，或还有等用户回答的请求时，`accept` 返回错误，说明先等它结束或先回答。
 
@@ -260,9 +260,9 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 - **控制 Run**：`pause`、`resume`、`cancel`（界面上叫「停止」）、`accept`、`resumeRun`。交付过一次之后 `cancel` 返回错误：结果已经在用户的分支或目录里，停止只会关掉负责人的对话、把 Run 记为已取消，撤不回结果；要停下负责人这一轮用 `interrupt`，不想要这个结果就让负责人回退（新的一轮）。
 - **删除 Run**：应用里删除一个已结束的 Run（`DELETE /api/runs/{id}`，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)）。删除会移除它的事件、派生索引，以及 `~/.janus` 下的输出、日志、附件和成员资源包，不可恢复；工作目录中的文件不动。`planning`、`running` 的 Run 不能删除，要先停止；排队中的 Run 可以删除，先离开队列（记 `run.cancelled`），不会在删除期间开始。删除不是取消，也不影响其他 Run。
 
-取消 Run（`run.cancelled`）和取消任务（`subtask.skipped_by_decision`）在用量账本里的范围不同：前者把取消时刻仍在跑的所有尝试记「已取消」，备注「任务被取消」；后者只影响那个任务的尝试，备注「负责人取消了这个子任务」，同一个 Run 里其他任务的尝试保持「未完成」。两者都不改动取消前已经结束的尝试（失败、验证没通过、过期保持原状态），已经上报的用量照常计入。Janus 不为这两类取消写尝试级事件，杀连接后可能还有一条失败事件，也不算真的失败。见[用量口径](../interfaces/20261031-events.md#usage_accounting)。
+取消 Run（`run.cancelled`）和取消子任务（`subtask.skipped_by_decision`）在用量账本里的范围不同：前者把取消时刻仍在跑的所有尝试记「已取消」，备注「任务被取消」；后者只影响那个子任务的尝试，备注「负责人取消了这个子任务」，同一个 Run 里其他子任务的尝试保持「未完成」。两者都不改动取消前已经结束的尝试（失败、验证没通过、过期保持原状态），已经上报的用量照常计入。Janus 不为这两类取消写尝试级事件，杀连接后可能还有一条失败事件，也不算真的失败。见[用量口径](../interfaces/20261031-events.md#usage_accounting)。
 
-任务的重试、接受和取消由负责人通过看板处理，用户不直接操作任务；用户可以给负责人发消息提出要求。
+子任务的重试、接受和取消由负责人通过看板处理，用户不直接操作子任务；用户可以给负责人发消息提出要求。
 
 <a id="retract"></a>
 ## 撤回消息
@@ -286,11 +286,11 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 - 等待中的决定只在服务进程里，重启后没有人再等：日志中仍未回答或撤回的提问、审批和表单（`Db::open_requests`）一律撤回（`decision.withdrawn`，`withdraw_stale_requests`），包括没有 `run.interrupted` 的已交付 Run 留下的。负责人和值班用 `ask_user` 交出的提问除外（`question.escalated` 的 `data.from` 为 `lead`），它们重启后重新等待回答，回答时先把 Run 重新打开，见[提问的流转](20261031-goal_mode.md#question_routing)。
 - 已验收的 Run 留下的 worktree 被移除（结果已经合并回源分支）。worktree 里有上次合并之后的改动或提交时保留，Run 再次交付（`redeliver_after_restart`，带上一次交付的内容）并合并回源分支，等用户验收。
 
-自动继续、用户「从中断处继续」（`resumeRun`），或直接给某个 Agent 发消息时，`resume_run_by` 从 `runs.config` 重建团队，从事件日志重建任务；在 worktree 中的 Run，worktree 不在了就先重建。恢复、验收历史交付（`accept_archived`）和删除一个不在运行的 Run 先拿 `App.gates.revival`，一次只做一件：两条消息同时发给已中断或已交付的 Run 时，第二条等第一条把 Run 恢复好，再发进同一个 Run，不会各自恢复出一个负责人会话；恢复期间到达的验收按运行中的 Run 处理：
+自动继续、用户「从中断处继续」（`resumeRun`），或直接给某个 Agent 发消息时，`resume_run_by` 从 `runs.config` 重建团队，从事件日志重建子任务；在 worktree 中的 Run，worktree 不在了就先重建。恢复、验收历史交付（`accept_archived`）和删除一个不在运行的 Run 先拿 `App.gates.revival`，一次只做一件：两条消息同时发给已中断或已交付的 Run 时，第二条等第一条把 Run 恢复好，再发进同一个 Run，不会各自恢复出一个负责人会话；恢复期间到达的验收按运行中的 Run 处理：
 
-- 从所有 `orchestration.accepted` 事件重建看板任务（含 `owns`、`verifies`、`continues`）。编排事件的 `plannedSeq` 保存任务加入看板时的事件序号，恢复后沿用同一序号判断依赖的验证结论。旧事件缺少该字段时采用接纳前的序号，若已有明确的验证阻塞记录则保留该阻塞。Token 参考值只用于显示。已成功的任务从它的 `subtask.succeeded` 读回完整结果（摘要、`handoff`、验证判定 `verdict`、证据、风险、`traceGaps`、`checks` 及每条的证据方法，负责人用 `amend` 接受的还有接受理由），证据方法计数和提醒随之重建，所以重启后看板、`board` 的任务详情和交付给出的证据汇总不变；没有完成的任务读回最后一次 `result.submitted`。失败和阻塞的任务保持原状态（任务的状态取它最后一条结论事件，`subtask.unblocked` 之后的任务不算阻塞），尝试次数按 `attempt.launch_requested` 计数（会话没开起来的尝试也占一个编号），被连带取消的任务记住是因哪个上游取消的，未完成的任务重新开始（负责人重试时选的会话和 `from`、复审的对象都从最后一条 `subtask.reopened` 重建，复审对象被加回验证的依赖）；重启前仍在进行的尝试，Agent 支持 `session/load` 时重新打开原会话；这次尝试里用户接管或打断后还没交还（最后一条 `control.taken`、`control.released`、`session.interrupted` 是前两者之一，以当前结果完成的打断除外，`held_when_stopped`），会话重新打开后仍由用户接管：不发继续的提示，记一条 `actor` 为 `janus` 的 `control.taken`，等用户发消息或交还。协作者和负责人的文件改动痕迹（`Actor::Subtask` 与 `Actor::Lead`）及已报告的冲突一并从事件日志恢复。
+- 从所有 `orchestration.accepted` 事件重建看板上的子任务（含 `owns`、`verifies`、`continues`）。编排事件的 `plannedSeq` 保存子任务加入看板时的事件序号，恢复后沿用同一序号判断依赖的验证结论。旧事件缺少该字段时采用接纳前的序号，若已有明确的验证阻塞记录则保留该阻塞。Token 参考值只用于显示。已成功的子任务从它的 `subtask.succeeded` 读回完整结果（摘要、`handoff`、验证判定 `verdict`、证据、风险、`traceGaps`、`checks` 及每条的证据方法，负责人用 `amend` 接受的还有接受理由），证据方法计数和提醒随之重建，所以重启后看板、`board` 的子任务详情和交付给出的证据汇总不变；没有完成的子任务读回最后一次 `result.submitted`。失败和阻塞的子任务保持原状态（子任务的状态取它最后一条结论事件，`subtask.unblocked` 之后的子任务不算阻塞），尝试次数按 `attempt.launch_requested` 计数（会话没开起来的尝试也占一个编号），被连带取消的子任务记住是因哪个上游取消的，未完成的子任务重新开始（负责人重试时选的会话和 `from`、复审的对象都从最后一条 `subtask.reopened` 重建，复审对象被加回验证的依赖）；重启前仍在进行的尝试，Agent 支持 `session/load` 时重新打开原会话；这次尝试里用户接管或打断后还没交还（最后一条 `control.taken`、`control.released`、`session.interrupted` 是前两者之一，以当前结果完成的打断除外，`held_when_stopped`），会话重新打开后仍由用户接管：不发继续的提示，记一条 `actor` 为 `janus` 的 `control.taken`，等用户发消息或交还。协作者和负责人的文件改动痕迹（`Actor::Subtask` 与 `Actor::Lead`）及已报告的冲突一并从事件日志恢复。
 - 排队但还没送达的消息保留下来，用户撤回的除外。
-- 负责人接着推进目标（`lead_goal`，看板的状况在调度重新开始任务之前取下，`board_on_resume`）。Agent 支持 `loadSession` 时用 `session/load` 加载负责人原来的会话，用的是它打开时的那份系统层（`recorded_system`，和交付后的对话相同，见[恢复会话时的系统层](../interfaces/20261031-acp_integration.md#reload_system_layer)），不再发 `/goal`：目标随会话保留（Claude Code 从会话记录中恢复），负责人最后报告的目标状态（`goal.status`）是进行中、之后也没有交付时，Janus 按目标进行中跟随会话（`goal_was_active`）。第一条提示（`session.prompt`，`channel: "resume"`）告诉它编排器重启过、之前的上下文都在、不要重做已完成的部分，列出重启时看板上每个子任务的状况，附上这期间留给它的消息。负责人的会话在上次交付之后被用户接管、还没交还，而原会话加载成功时，同样仍由用户接管：记一条 `control.taken`，这条恢复提示留到用户交还时作为交还的话发出，用户先发消息则先发那条消息。加载失败或不支持时新建会话，重新发 `/goal`，负责人说明中写明这是新会话、之前做过和读过的都不在了，列出同样的看板状况和最近与用户的对话（`recent_exchanges`）。
+- 负责人接着推进目标（`lead_goal`，看板的状况在调度重新开始子任务之前取下，`board_on_resume`）。Agent 支持 `loadSession` 时用 `session/load` 加载负责人原来的会话，用的是它打开时的那份系统层（`recorded_system`，和交付后的对话相同，见[恢复会话时的系统层](../interfaces/20261031-acp_integration.md#reload_system_layer)），不再发 `/goal`：目标随会话保留（Claude Code 从会话记录中恢复），负责人最后报告的目标状态（`goal.status`）是进行中、之后也没有交付时，Janus 按目标进行中跟随会话（`goal_was_active`）。第一条提示（`session.prompt`，`channel: "resume"`）告诉它编排器重启过、之前的上下文都在、不要重做已完成的部分，列出重启时看板上每个子任务的状况，附上这期间留给它的消息。负责人的会话在上次交付之后被用户接管、还没交还，而原会话加载成功时，同样仍由用户接管：记一条 `control.taken`，这条恢复提示留到用户交还时作为交还的话发出，用户先发消息则先发那条消息。加载失败或不支持时新建会话，重新发 `/goal`，负责人说明中写明这是新会话、之前做过和读过的都不在了，列出同样的看板状况和最近与用户的对话（`recent_exchanges`）。
 - 看板状况逐个子任务写：已完成的写摘要（独立验证带判定）；未完成的写负责人 `retry` 发回的会话选择、依据哪个验证和 `note`，或在复审谁，重启时是否正在执行（接回自己的会话继续，不能加载时新开），以及更早一次尝试的结果（标明是更早的，不是现在的状态）；还没结束的子任务附上负责人最后一次对它说的话。
 
 `run.failed` 之后同样可以从中断处继续；停止（`cancelled`）的 Run 不能。恢复后调度照常进行，重启前的暂停不保留（`run.recovered` 之后应用也不再显示暂停）。已交付的 Run 在重启后仍可验收（`accept`），不需要恢复。

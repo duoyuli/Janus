@@ -4,7 +4,7 @@ import SwiftUI
 /// A team, all of it on one page (the sidebar only lists teams). The goal to start is
 /// what the page is for: a wide box right under who the team is, with the keyboard in it.
 /// Beside the name, what the team's runs know (the shared context every run is given, the
-/// team memory its agents search); under the box, what waits on the person and the task records,
+/// team memory its agents search); under the box, what waits on the person and the run records,
 /// with the Loops in a column of their own.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct HomeView: View {
@@ -23,7 +23,7 @@ struct HomeView: View {
         let problems = ws.problems
         let runs = store.runs(of: ws)
         // What waits on the person, the same as the inbox and the count in the sidebar; those runs
-        // are listed there only, not again in the task records.
+        // are listed there only, not again in the run records.
         let waiting = store.waiting(in: ws)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -75,7 +75,7 @@ struct HomeView: View {
     }
 
     /// What waits on the person here, the same as the inbox and the count in the sidebar; those
-    /// runs are listed here only, not again in the task records.
+    /// runs are listed here only, not again in the run records.
     @ViewBuilder private func waitingBlock(_ waiting: [WaitingRow]) -> some View {
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
@@ -137,7 +137,7 @@ struct HomeView: View {
     }
 
     /// The team's shared context, in the popover of its tile. It is edited in its own sheet
-    /// (`SharedContextEditor`), apart from the team.
+    /// (`SharedContextEditor`), apart from the team settings.
     // @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
     private func sharedContext(_ text: String, leave: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -166,7 +166,7 @@ struct HomeView: View {
         }
     }
 
-    /// The name, the folder and the team, one under the other; models, permissions and tools are in the
+    /// The name, the folder and the members, one under the other; models, permissions and tools are in the
     /// team settings, reached from the 「团队操作」 menu beside the name (one way in, not two).
     private func identity(_ members: [(Team.Member, Employee?)]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -248,7 +248,7 @@ struct KnowledgeTile<Content: View>: View {
     }
 }
 
-/// Every task record of a team, newest first, read a page at a time as the list scrolls; it
+/// Every run record of a team, newest first, read a page at a time as the list scrolls; it
 /// follows the run list, which the global stream keeps current. Also the page of a deleted
 /// team, whose runs stay.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
@@ -280,7 +280,7 @@ struct TeamHistory: View {
 }
 
 /// A team that was deleted but whose runs stay: its name and folder as the runs recorded them,
-/// and every one of its task records, to open, review or delete.
+/// and every one of its run records, to open, review or delete.
 struct PastTeamView: View {
     let store: AppStore
     let ws: JSON
@@ -550,12 +550,12 @@ struct TeamEditor: View {
         let members = rawMembers.map { $0["employee"].str }
         // Saved as the server keeps them: within the limit, the lead with one.
         clones = Dictionary(rawMembers.map { ($0["employee"].str, $0["clones"].int ?? 1) }) { a, _ in a }
-        // A new team starts with the team the server proposes (the lead's group).
+        // A new team starts with the members the server proposes (the lead's group).
         lead = original["lead"].truthy ? original["lead"].str : store.newTeam["lead"].str
         on = Set(isNew ? store.newTeam["members"].strings : members)
     }
 
-    /// Take group `g` as the team: its members bound to an Agent, one of them that can lead as
+    /// Take group `g` as the team's members: those bound to an Agent, one of them that can lead as
     /// the lead (the current lead when it is in the group).
     private func useGroup(_ g: String) {
         let group = store.newTeam["groups"][g]
@@ -604,7 +604,7 @@ struct TeamEditor: View {
 
 /// A team's shared context, on its own: what every goal and Loop of the team is given.
 /// Opened from the team page, or from a delivered run with the lead's suggested lines added
-/// (those count as unsaved). The team stays in the team settings.
+/// (those count as unsaved). The members stay in the team settings.
 // @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
 struct SharedContextEditor: View {
     let store: AppStore

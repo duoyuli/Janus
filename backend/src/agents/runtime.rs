@@ -70,7 +70,7 @@ impl Runtime {
     /// the adapter is told (`session/set_config_option`). Codex's adapter applies a mode only to
     /// the prompts it sends; `/goal`, and the turns Codex continues a goal with, run under the
     /// thread's own approval and sandbox settings, which come from its config (`CODEX_CONFIG`)
-    /// and otherwise default to asking and to a team sandbox. So the thread starts with the
+    /// and otherwise default to asking and to a workspace-write sandbox. So the thread starts with the
     /// settings of the member's mode, one of the presets Codex's adapter declares. Claude Code
     /// applies its mode to the whole session and needs none.
     // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
@@ -313,7 +313,7 @@ impl Runtime {
         }
     }
 
-    /// The runtime runs `/goal` only in a team it trusts, recorded in its own config
+    /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config
     /// (Claude Code), so Janus records the trust in the agent's isolated config first.
     pub fn trusts_workspaces(self) -> bool {
         self == Runtime::Claude

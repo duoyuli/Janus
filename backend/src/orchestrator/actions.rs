@@ -756,8 +756,8 @@ impl From<run_ops::Why> for Refused {
 }
 
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
-/// (`config`, team included) in one update once the worktree and the team's bundle are ready
-/// (`Db::start_run`), so a goal run's config without a team is one whose setup did not finish.
+/// (`config`, members included) in one update once the worktree and the members' bundle are ready
+/// (`Db::start_run`), so a goal run's config without members is one whose setup did not finish.
 pub(super) fn never_started(row: &RunRow) -> bool {
     row.kind.delivers() && row.config["members"].is_null()
 }

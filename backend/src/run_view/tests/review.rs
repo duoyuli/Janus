@@ -76,7 +76,7 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     assert!(!review.full && review.tone == Tone::Amber, "held folds to an amber line");
     held.add(ev("control.released").actor("user").to("lead"));
     assert_eq!(stage(&held, true), Some(ReviewStage::LeadWorking));
-    // The lead hands out subtasks: the team works, the run is running again.
+    // The lead hands out subtasks: the collaborators work, the run is running again.
     let mut team = first.clone();
     team.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T2", "title": "改", "member": "m1", "deps": [], "accept": ["好"] },

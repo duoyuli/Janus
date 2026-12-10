@@ -1,4 +1,4 @@
-//! What the run card and the team panel say: the run's status in a word or two (the first of the
+//! What the run card and the members panel say: the run's status in a word or two (the first of the
 //! states that applies), and for each member what it is doing, what it is on and how its work went.
 // @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
@@ -14,7 +14,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 /// The run card's status: stopped, failed or interrupted first, then paused, then where the
-/// delivery's review stands, then the lead starting, then what waits on the person, else the team
+/// delivery's review stands, then the lead starting, then what waits on the person, else the collaborators
 /// at work.
 pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill {
     let l = w.lang;
@@ -59,12 +59,12 @@ pub fn pending(n: usize, l: Lang) -> Pill {
     Pill { text: tr!(l, "{n} 件待处理", "{n} pending"), tone: Tone::Amber }
 }
 
-/// One member's row in the team panel.
+/// One member's row in the members panel.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberLine {
     pub id: String,
-    /// Its name in the team snapshot.
+    /// Its name in the members snapshot.
     pub name: String,
     /// What its tile shows without a picture: its initials, or the first letters of its name.
     pub display_init: String,
@@ -89,7 +89,7 @@ pub struct MemberLine {
     pub progress: Option<f64>,
 }
 
-/// Each member of the run's team in the snapshot's order; `failed_checks` counts each subtask's
+/// Each of the run's members in the snapshot's order; `failed_checks` counts each subtask's
 /// failed verifications.
 pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w: &Words) -> Vec<MemberLine> {
     let l = w.lang;

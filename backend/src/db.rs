@@ -225,7 +225,7 @@ pub struct RunRow {
     /// The goal; a chat's first message.
     pub goal: String,
     pub cwd: String,
-    /// The snapshot the run started with (`runs.config`): its team, the team, its worktree.
+    /// The snapshot the run started with (`runs.config`): its team, its members, its worktree.
     pub config: Value,
     pub status: RunStatus,
     pub created_at: i64,
@@ -550,7 +550,7 @@ impl Db {
 
     /// The newest command list (a `session.commands` event's data) that a session on Agent
     /// `agent` offered, in any run: what a conversation's composer offers before
-    /// its own session has said. The member that recorded it is found in its run's team.
+    /// its own session has said. The member that recorded it is found among its run's members.
     // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
     pub fn last_commands(&self, agent: &str) -> Result<Option<Value>> {
         let said = sql_kinds(&[EventKind::SessionCommands]);

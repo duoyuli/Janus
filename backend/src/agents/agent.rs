@@ -502,7 +502,7 @@ impl App {
         config.bin = input.bin.trim().to_string();
         config.prompt = input.prompt.trim().to_string();
 
-        // Plain fields are stored as config; secret fields go to the provider's own directory.
+        // Plain fields are stored as config; secret fields go to the agent's own directory.
         for f in &auth_desc.fields {
             let (key, value) = (f.key.as_str(), input.field(f.key));
             if f.ty == FieldType::Secret {
@@ -565,7 +565,7 @@ impl App {
         Ok(Some(env))
     }
 
-    /// Deleting a provider unbinds the employees that used it; only a running task keeps it alive.
+    /// Deleting an agent unbinds the employees that used it; only a run at work keeps it alive.
     /// `codex`, then `codex-magpie` (from the name) or `codex-2`: short, readable, unique.
     pub fn suggest_agent_id(&self, kind: &str, name: &str) -> Result<String> {
         let taken = |id: &str| -> Result<bool> {
@@ -612,7 +612,7 @@ impl App {
         Ok(())
     }
 
-    /// How to start this provider's ACP agent, with its isolated home and credentials.
+    /// How to start this agent's ACP process, with its isolated home and credentials.
     // @project-doc docs/operations/20261031-security.md#agent_isolation
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
     pub fn spec_for(&self, id: &str) -> Result<RuntimeSpec> {

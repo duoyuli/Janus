@@ -139,7 +139,7 @@ def loops(ctx, c):
         s = ctx.app.until(lambda s: any(e["run"] == run and e["kind"] == "question" for e in s["open"]), "问题进了收件箱", "open inbox")
         c(True, "应用：值班的问题在收件箱里")
         # The team page lists it under 待处理 as the Loop's row, the sidebar counts it, and no
-        # run is listed both there and in the task records.
+        # run is listed both there and in the run records.
         mine = [e for e in s["open"] if e["run"] == run]
         home = ctx.app.until(lambda h: any(w["loop"] == loop_id for w in ((h.get("home") or {}).get("waiting") or [])),
                              "团队页的待处理列出值班", "reload", f"open home:{ws}")

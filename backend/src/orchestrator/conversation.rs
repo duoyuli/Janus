@@ -302,7 +302,7 @@ impl App {
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
         let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system);
         if lead.runtime.trusts_workspaces() {
-            // Claude Code only runs /goal in a team it trusts, in a chat too.
+            // Claude Code only runs /goal in a workspace it trusts, in a chat too.
             self.trust_claude_workspace(&lead.agent, &run.cwd)?;
         }
         // The library router's URL carries this secret; a run reopened after a restart has none yet.
@@ -325,7 +325,7 @@ impl App {
     /// The opening of a conversation's main session, with `system` as its system layer where the
     /// agent takes it in the session's parameters (Claude Code). Every conversation reaches the
     /// `janus` server, with the tools of its caller (`Caller::of_run`): a chat has no board, since
-    /// its one member has no team to lead, but it publishes artifacts.
+    /// its one member has no collaborators to lead, but it publishes artifacts.
     pub(super) fn conversation_opening(
         &self,
         run: &Run,

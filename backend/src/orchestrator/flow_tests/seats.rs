@@ -176,7 +176,7 @@ fn working_leads_never_take_every_seat() {
     assert_eq!(app.seats.cap(), 9);
 }
 
-/// A goal's lead is not parked while the goal is worked on, however long it waits for its team;
+/// A goal's lead is not parked while the goal is worked on, however long it waits for its collaborators;
 /// once delivered and idle it is, keeps the run's status, and a message opens it again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_goal_lead_is_parked_only_after_delivery() {

@@ -108,7 +108,7 @@ Codex：
 <a id="standing_instructions"></a>
 ## 系统层：Janus 的说明和用户的长期要求
 
-一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于任务说明：
+一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于各轮提示：
 
 1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理团队记忆的会话是整理说明（`consolidation_collaboration`）。团队里能写笔记的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段；对话、值班和整理新开会话时另有最近的对话（`chat_history`）。
 2. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。
@@ -132,7 +132,7 @@ Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system`
 
 `session/load` 恢复的会话已经有自己的系统层，Janus 原样交回它打开时的那一份，不重新拼：`recorded_system` 从事件日志中取这个会话最近一次记下的各段（带 `via` 的 `session.prompt`），按原顺序拼回。系统层一变，适配器就会把它当作新的指令再交给模型（codex-acp 在 `thread/resume` 时把不同的 `developer_instructions` 当作修改系统提示词），所以恢复时只要有一个字不同，Agent 就会收到第二份指令。恢复成功时 Janus 不记新的 `session.prompt`，会话页不会出现第二份注入。
 
-负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`chat_history`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex 和 Pi 的系统层在适配器启动时就定了（`Runtime::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动适配器去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个适配器，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个适配器新开即可。任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
+负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`chat_history`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex 和 Pi 的系统层在适配器启动时就定了（`Runtime::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动适配器去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个适配器，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个适配器新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
 
 Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己的机制生效，系统层不提它们，见[资源库](../domains/20261116-resource_library.md#delivery)。
 
@@ -199,7 +199,7 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 - 每帧都带 `actor`、`subtask`、`attempt`，说明是哪个会话的；还带 `seq`，即发出这一帧时这个 Run 最新事件的序号。
 - 事件流为它自己发出的东西维护每个会话的预览（`run_view/preview.rs` 的 `Previews`），只把比客户端已经收到的同一会话记录更新的内容放进去：`say` 帧的 `seq` 小于这个会话最新一条 `agent.message` 或 `agent.thought` 时丢弃，发出更新的这两种事件时清掉预览；`tool` 帧在同一 `callId` 的 `tool.call` 发出后丢弃；`end` 帧清掉这个会话的预览。事件和帧走两路广播，到达顺序不固定，靠 `seq` 判断而不靠先后。
 - 预览变了时，事件流发一条 `event: live`，`data` 是 `{"previews": {"<会话>": <预览> | null}, "seq": <事件序号>}`。`seq` 是这一帧对应的最新事件：事件流已经发出的最新事件，帧本身是在更新的事件之后做出的时取帧的 `seq`；因记录到达而清掉预览的帧就是那条记录的序号。客户端等它显示的视图覆盖了这条事件再换上预览，让预览和取代它的记录在同一次重画里交接。
-- 预览的内容：会话按 `subtask:<id>`、`member:<id>` 命名（一个子任务会话的帧同时改变它的子任务会话和执行它的成员的会话），预览是 `{text, thought, tools}`，`tools` 按 `callId` 给出每个运行中的调用 `{title, tool, input, output, status, verb, what, mono}`（后三项是这次调用写成一行的动词和对象，按事件流的 `lang` 写好，`mono` 表示对象是命令或文件名）；`null` 表示这个会话没有要预览的了。客户端原样放进去，不自己合并或丢弃。一个 Agent 的会话优先显示它任务之外的预览。
+- 预览的内容：会话按 `subtask:<id>`、`member:<id>` 命名（一个子任务会话的帧同时改变它的子任务会话和执行它的成员的会话），预览是 `{text, thought, tools}`，`tools` 按 `callId` 给出每个运行中的调用 `{title, tool, input, output, status, verb, what, mono}`（后三项是这次调用写成一行的动词和对象，按事件流的 `lang` 写好，`mono` 表示对象是命令或文件名）；`null` 表示这个会话没有要预览的了。客户端原样放进去，不自己合并或丢弃。一个 Agent 的会话优先显示它子任务之外的预览。
 - 同一会话最多每 100 毫秒一帧：回复或思考有新片段、或某个运行中的调用有更新时才发，第一帧不等。写入事件的时机和内容不变，所以回放、用量账本、看板和收件箱都和没有实时帧时完全一样；实时帧只是预览，Run 不在内存中时没有，回放时应用也不显示。
 - 没有应用订阅时不发帧。
 

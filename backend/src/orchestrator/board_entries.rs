@@ -34,7 +34,7 @@ pub(super) fn needs_lead(e: &Event) -> bool {
         | EventKind::LeadEdited
         | EventKind::LeadRouted => true,
         EventKind::SubtaskStalled => field("resolved") != true,
-        // A result that disagrees with the team, or an independent verification that rejected/questioned the target.
+        // A result that disagrees with the working directory, or an independent verification that rejected/questioned the target.
         EventKind::SubtaskSucceeded => {
             field("traceGaps").as_array().is_some_and(|g| !g.is_empty())
                 || matches!(

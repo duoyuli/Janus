@@ -54,7 +54,7 @@ wire_enum! {
 
 impl LeadTool {
     /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
-    /// description carries how the tool is used and its limits: no brief explains the tools.
+    /// description carries how the tool is used and its limits: no collaboration text explains the tools.
     // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
     pub(super) fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
@@ -378,7 +378,7 @@ impl MemberTool {
     }
 }
 
-/// Check an orchestration the lead submitted, against the team and the subtasks already on the
+/// Check an orchestration the lead submitted, against the run's members and the subtasks already on the
 /// board. Every problem is reported at once, so one round of fixes is enough.
 // @project-doc docs/interfaces/20261031-board_mcp.md#orchestration_validation
 pub(super) fn validate_orchestration(

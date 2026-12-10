@@ -4,7 +4,7 @@
 use super::*;
 use serde::Serialize;
 
-/// One kind of agent in the "New provider" dialog: its runtime and its sign-in methods.
+/// One kind of agent in the "Add Agent" dialog: its runtime and its sign-in methods.
 pub(crate) struct Kind {
     pub base: Runtime,
     pub name: &'static str,
@@ -240,7 +240,7 @@ pub(crate) fn kind_of(base: Runtime) -> Kind {
     }
 }
 
-/// Provider types for the "New provider" dialog: Codex, Claude Code and Pi.
+/// Agent types for the "Add Agent" dialog: Codex, Claude Code and Pi.
 // @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub fn kinds() -> Value {
     Value::Array(Runtime::ALL.iter().map(|base| kind_of(*base).to_json()).collect())

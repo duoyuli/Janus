@@ -180,7 +180,7 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The drafts for team `team` do not go: the person turned its team off. How many.
+    /// The drafts for team `team` do not go: the person turned the team off. How many.
     pub fn decline_drafts_of(&self, team: &str, at: i64) -> Result<usize> {
         Ok(self.0.lock().unwrap().execute(
             "UPDATE steward_delegations SET state = 'declined', code = NULL, decided_at = ?2

@@ -132,7 +132,7 @@ impl Words {
         Pill { text: text.into(), tone }
     }
 
-    /// What a member is doing, as its pill on the team panel reads.
+    /// What a member is doing, as its pill on the members panel reads.
     pub fn phase_pill(&self, p: MemberPhase) -> Pill {
         use MemberPhase::*;
         let l = self.lang;

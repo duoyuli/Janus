@@ -19,7 +19,7 @@ wire_enum! {
     #[derive(Default)]
     pub enum RunStatus {
         /// Waiting in the dispatch queue for a free slot (`orchestrator/queue.rs`): nothing of it
-        /// has started, no worktree, no team snapshot, no session.
+        /// has started, no worktree, no members snapshot, no session.
         Queued = "queued",
         /// Created, the lead's goal session is starting.
         #[default]
@@ -36,7 +36,7 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What a Run is: a goal the lead pursues with its team, a conversation with one digital
+    /// What a Run is: a goal the lead pursues with its collaborators, a conversation with one digital
     /// employee, a team Loop's session, or a consolidation of a team memory
     /// (`runs.kind`). A chat has one member, no board, no goal and no delivery; it works in its own
     /// scratch directory under Janus home. A Loop's session is the team lead alone, in the
@@ -110,7 +110,7 @@ impl RunKind {
     }
 
     /// Whether it pursues a goal to a delivery: it goes through the dispatch queue, has a
-    /// snapshot of its team, records what it changed for the delivery, counts towards its
+    /// snapshot of its members, records what it changed for the delivery, counts towards its
     /// team memory, carries on by itself after a restart, and is stopped before it
     /// is deleted.
     pub fn delivers(self) -> bool {
@@ -154,7 +154,7 @@ impl RunKind {
     }
 
     /// Whether its main session's agent may close while nothing happens in it, given whether a
-    /// goal run still needs its lead (its goal not ended, or its team at work).
+    /// goal run still needs its lead (its goal not ended, or its collaborators at work).
     pub fn parks_when_idle(self, lead_needed: bool) -> bool {
         self.single_session() || !lead_needed
     }

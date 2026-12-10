@@ -327,7 +327,7 @@ struct RunState {
     var cards: [ServedCard] = []
     /// The run card's status, as the server words it.
     var capsule = (text: "", tone: Tone.gray)
-    /// The team panel's rows, in the team's order.
+    /// The members panel's rows, in the snapshot's order.
     var members: [MemberLine] = []
     /// The audit page's system rules over the log: what each says, whether it is kept, and what it
     /// was checked over.
@@ -433,7 +433,7 @@ struct RunState {
     }
 }
 
-/// One member's row in the team panel, as the server works it out (`backend/src/run_view/card.rs`):
+/// One member's row in the members panel, as the server works it out (`backend/src/run_view/card.rs`):
 /// what it is doing, what it is on, and how its work in this run went.
 struct MemberLine {
     let id: String

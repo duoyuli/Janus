@@ -123,7 +123,7 @@ pub struct Member {
     pub permission: String,
     /// Codex, Claude Code or Pi: what its agent runs.
     pub runtime: Runtime,
-    /// The provider's custom prompt, appended to every prompt this member receives.
+    /// The agent's custom prompt, appended to every prompt this member receives.
     pub prompt: String,
     /// The employee's instructions.
     pub employee_prompt: String,
@@ -953,7 +953,7 @@ pub(super) struct RunRecord {
 
 pub struct Run {
     pub id: String,
-    /// A goal for the lead and its team, or a conversation with one digital employee.
+    /// A goal for the lead and its collaborators, or a conversation with one digital employee.
     pub kind: RunKind,
     /// The goal. A chat has none: it is listed by its first message (`runs.goal`, `title_chat`).
     pub goal: String,

@@ -1,4 +1,4 @@
-//! The run card's status and the team panel's rows.
+//! The run card's status and the members panel's rows.
 
 use super::*;
 use crate::status::{Pill, Tone};

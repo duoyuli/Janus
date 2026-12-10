@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// An open run: the workbench (board), the audit log with replay, and the team snapshot, plus a
+/// An open run: the workbench (board), the audit log with replay, and each member's page, plus a
 /// subtask's detail and an agent's conversation.
 struct RunView: View {
     let run: RunModel
@@ -13,7 +13,7 @@ struct RunView: View {
             } else if !run.loaded {
                 ProgressView(L.text("正在读取…")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if run.isChat {
-                // A chat is one conversation: no workbench, audit or team pages.
+                // A chat is one conversation: no workbench, audit or member pages.
                 ChatView(run: run)
             } else if run.isLoop {
                 // A Loop's session: the Loop's page.
@@ -146,8 +146,8 @@ struct QueuedView: View {
 }
 
 extension RunModel {
-    /// Switches the run's page. The audit and team pages show the live run, so they end a replay;
-    /// subtask and agent pages show the replayed moment.
+    /// Switches the run's page. The audit page shows the live run, so it ends a replay;
+    /// subtask and member pages show the replayed moment.
     func show(_ p: RunPage) {
         if p == .audit { replay = nil }
         page = p

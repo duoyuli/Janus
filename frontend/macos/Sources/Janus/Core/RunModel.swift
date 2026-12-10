@@ -216,7 +216,7 @@ final class RunModel {
     var usageOpen = false
     /// Each acceptance row's own switch; a subtask without an entry uses its default.
     var subtaskOpen: [String: Bool] = [:]
-    /// The delivery folded to one line (the lead at work, the team at work…) is opened to read.
+    /// The delivery folded to one line (the lead at work, the collaborators at work…) is opened to read.
     var reviewOpen = false
     /// Bumped to put the cursor in the lead's composer (「让负责人改…」).
     var leadFocus = 0
@@ -267,7 +267,7 @@ final class RunModel {
     /// Each conversation's first row built, by id, once the person loaded older rows or scrolled
     /// up (`ChatWindow`); none shows the newest batch.
     var chatFrom: [SessionTarget: Int] = [:]
-    /// What the run page's side panel shows: the team's lists, or one subtask's topic.
+    /// What the run page's side panel shows: the subtasks and files, or one subtask's topic.
     var side = GroupSide.subtasks
     /// A window too narrow for the side panel shows it over the conversation on request.
     var sideShown = false
@@ -569,7 +569,7 @@ final class RunModel {
         return false
     }
 
-    // MARK: Team
+    // MARK: Members
 
     struct Who {
         let id, name, initials, color, runtime, model: String; let lead: Bool; let m: JSON
@@ -579,7 +579,7 @@ final class RunModel {
         /// words it (`MemberLine.setup`); empty for the person and Janus.
         var setup = ""
 
-        /// What it is responsible for (the team snapshot's `desc`).
+        /// What it is responsible for (the members snapshot's `desc`).
         var duty: String { m["desc"].str }
     }
 

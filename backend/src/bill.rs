@@ -88,8 +88,8 @@ pub fn period(db: &Db, from: i64, to: i64, zone: &TimeZone, prices: Option<&Tabl
     Ok(bill)
 }
 
-/// The Agent a run's member runs on, from the run's team snapshot: its agent id and name.
-/// Every session's actor is a member of its run's team.
+/// The Agent a run's member runs on, from the run's members snapshot: its agent id and name.
+/// Every session's actor is one of its run's members.
 fn agent_of(config: &Value, actor: &str) -> (String, String) {
     let member = config["members"].as_array().into_iter().flatten().find(|m| m["id"] == actor);
     match member {

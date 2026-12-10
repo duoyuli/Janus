@@ -50,7 +50,7 @@ final class AppStore {
     /// not part of any team.
     let chatList: RunPager
     var chats: [JSON] { chatList.runs }
-    /// Each team's task records, newest first, read a page at a time once its page has shown
+    /// Each team's run records, newest first, read a page at a time once its page has shown
     /// (`loadHistory`); refreshed with the other lists.
     private(set) var histories: [String: RunPager] = [:]
     /// Every run and chat that may need the person (working, delivered, stopped part-way), however
@@ -159,7 +159,7 @@ final class AppStore {
     var chatProjectNote: JSON?
     /// The projects the new-chat page offers (`GET /api/chats/projects`).
     var chatProjects: [JSON] = []
-    /// Team edited in the sheet (nil id for a new one): its folder, name and team.
+    /// Team edited in the sheet (nil id for a new one): its folder, name, lead and members.
     var editingTeam: JSON?
     /// The guide for setting Janus up and using it.
     let guide = Guide()
@@ -271,7 +271,7 @@ final class AppStore {
         do { meta = try await api.get("/api/meta") } catch { fail(error) }
     }
 
-    /// Read a team's task records the first time its page shows; later reads come with `loadRuns`.
+    /// Read a team's run records the first time its page shows; later reads come with `loadRuns`.
     func loadHistory(_ team: String) async {
         guard histories[team] == nil else { return }
         let pager = RunPager(query: "team=\(team.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")", api: api)
@@ -308,10 +308,10 @@ final class AppStore {
     /// Goals and chats still at work: quitting the server Janus started would interrupt them.
     var working: [JSON] { (attention + chatAttention + loopAttention).filter { $0["active"].truthy } }
     /// The goals at work (the server's `active`), which the inbox and the menu bar count as
-    /// "N 个任务在干活"; chats and Loops are not tasks.
+    /// "N 个任务在干活"; chats and Loops are not counted there.
     var goalsAtWork: [JSON] { attention.filter { $0["active"].truthy } }
 
-    /// The team a new team starts with, and each group's (`newTeam` of `GET /api/setup`).
+    /// The lead and members a new team starts with, and each group's (`newTeam` of `GET /api/setup`).
     var newTeam: JSON = .null
     /// The steps a first goal still needs (`onboarding`) and the digital employees by group
     /// (`employeeGroups`), as `GET /api/setup` says.
@@ -436,7 +436,7 @@ final class AppStore {
     /// The newest goals of team `ws`, by the team the server says each is one of.
     func runs(of ws: Team) -> [JSON] { runs.filter { $0["team"].str == ws.id } }
 
-    /// What a first task needs, in order, and what of it is done (`take` goes where each is done).
+    /// What a first run needs, in order, and what of it is done (`take` goes where each is done).
     var onboarding: [SetupProgress] { setupSteps.compactMap(SetupProgress.init) }
 
     /// What the service makes of folder `path` for a team (`GET /api/inspect`); nil when it

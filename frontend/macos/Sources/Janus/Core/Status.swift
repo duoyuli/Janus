@@ -34,7 +34,7 @@ enum AttemptStatus: String {
 }
 
 /// What a run is (`backend/src/status.rs`, `RunKind`, `runs.kind`): a goal the lead pursues
-/// with its team, a chat with one digital employee, a team Loop's session, or a team memory
+/// with its collaborators, a chat with one digital employee, a team Loop's session, or a team memory
 /// consolidation. A value this app does not know reads as a goal.
 enum RunKind: String, CaseIterable {
     case goal, chat, loop, consolidation

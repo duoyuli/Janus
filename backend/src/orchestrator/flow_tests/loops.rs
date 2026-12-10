@@ -165,7 +165,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 2, "the two waiting wakes were one");
     // It works in its own copy of the repository: the file it wrote is noticed there, and the
-    // person's team never had it.
+    // person's folder never had it.
     let copy = h.app.cfg.layout.run(RunKind::Loop, &run).work;
     let touched = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "loop.touched").unwrap();
     assert_eq!(touched.data.unwrap()["files"], json!(["loop-notes.md"]));

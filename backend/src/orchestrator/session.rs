@@ -40,7 +40,7 @@ impl App {
     /// run kills it), the person's commands reach it, its agent can be found by name, and Janus
     /// pushes into it when it takes steering. `who` names it in the timeout message. Everything
     /// here is taken back by `close_session`.
-    /// Its process takes a seat first (`take_seat`): a collaborator's waits in line as the team's,
+    /// Its process takes a seat first (`take_seat`): a collaborator's waits in line as the collaborators',
     /// the lead's as its run's (`Run::asker`).
     pub(super) async fn open_session(
         &self,

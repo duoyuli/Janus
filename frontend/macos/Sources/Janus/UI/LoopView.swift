@@ -387,7 +387,7 @@ struct LoopView: View {
                 ChatCard(run: run, st: st, title: loop["title"].str, info: info, target: .member("lead"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // One scroll for the whole column: a request with a long diff scrolls with the
-                // dispatched tasks instead of pushing the page past the window.
+                // dispatched runs instead of pushing the page past the window.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         // Its questions are answered here, with the same cards as the inbox.

@@ -142,8 +142,8 @@ struct JanusCommands: Commands {
         let store = model.store
         let run = store?.run
         let onRun: Bool = { if case .run = store?.screen { return run != nil } else { return false } }()
-        // A chat's or a Loop's page has no workbench, audit or team views, and nothing to pause or
-        // stop as a task: a Loop is paused on its own page.
+        // A chat's or a Loop's page has no workbench, audit or member views, and nothing to pause or
+        // stop as a goal run: a Loop is paused on its own page.
         let onGoal = onRun && run?.isChat != true && run?.isLoop != true
         CommandGroup(after: .appInfo) {
             Button(L.text("检查更新…")) {

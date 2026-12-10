@@ -443,7 +443,7 @@ pub struct RunView {
     pub docs: Vec<docs::Doc>,
     /// The run card's status.
     pub capsule: crate::status::Pill,
-    /// The team panel: each member's row.
+    /// The members panel: each member's row.
     pub members: Vec<card::MemberLine>,
     /// The audit page's system rules over the log, each kept or not.
     pub audit: Vec<audit::Rule>,

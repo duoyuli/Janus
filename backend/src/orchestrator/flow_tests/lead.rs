@@ -314,7 +314,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     let recovered = evs.iter().rev().find(|e| e.kind.as_str() == "run.recovered").unwrap();
     assert_eq!(recovered.data.as_ref().unwrap()["subtasks"][0]["status"], "pending");
 
-    // Its own session, loaded with the layer it had: no new brief, no second /goal.
+    // Its own session, loaded with the layer it had: no new collaboration text, no second /goal.
     let resumed = logged("lead resumed").await;
     assert!(resumed.starts_with(&format!("lead resumed {lead_sid} ")), "{resumed}");
     for told in [
@@ -363,7 +363,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
 }
 
 /// When the lead's agent cannot load its old session, a new one starts with the goal again and a
-/// brief that says it is new: where each subtask stands, and the conversation so far.
+/// collaboration text that says it is new: where each subtask stands, and the conversation so far.
 #[tokio::test(flavor = "multi_thread")]
 async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     let h = harness("goal-resume-new", &[("lead", false), ("m1", true)], json!({}));

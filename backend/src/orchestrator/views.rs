@@ -95,7 +95,7 @@ pub struct ListedRun {
     pub project: Option<String>,
 }
 
-/// What a list shows of a run's snapshot (`config`): its team, and who is in its team by name
+/// What a list shows of a run's snapshot (`config`): its team, and its members by name
 /// and face. The whole snapshot, every member's instructions and resources, is the run page's
 /// (`GET /api/runs/{id}`); a page of thirty runs with it came to hundreds of kilobytes.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list

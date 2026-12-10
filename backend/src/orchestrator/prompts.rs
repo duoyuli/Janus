@@ -4,7 +4,7 @@
 use super::*;
 use crate::lang::{Lang, tr};
 
-/// The person's standing rules for this member: the provider's prompt, then the employee's.
+/// The person's standing rules for this member: the agent's custom prompt, then the employee's instructions.
 /// Skills and MCP are not here: they reach the agent through its own mechanisms.
 pub(super) fn standing_instructions(m: &Member, lang: Lang) -> String {
     let mut parts = vec![];

@@ -463,7 +463,7 @@ def stage(lang, server_bin, app_bin, node, raw):
         fake.touch("content.json", json.dumps(given, ensure_ascii=False))
         fake.script({tid: ["content"] for tid in given["subtasks"]})
 
-        # Agents, checked the way Settings does; the default team, bound to them.
+        # Agents, checked the way Settings does; the default digital employees, bound to them.
         envtext = f"FAKE_DIR={fake.dir}"
         api("POST", "/api/setup/agents", {"id": "codex", "kind": "codex", "name": "Codex", "auth": "apikey", "apiKey": "sk-demo-not-a-key", "envText": envtext})
         api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude Code", "auth": "apikey",

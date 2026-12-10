@@ -88,7 +88,7 @@ final class Updater {
     private(set) var state: State = .idle
     private(set) var latest: Release?
     private(set) var checkedAt: Date?
-    /// Set while installing, so quitting does not ask about running tasks a second time.
+    /// Set while installing, so quitting does not ask about runs at work a second time.
     private(set) var quitting = false
     /// Stops the server the app started before it exits to install a new version.
     var onQuit: (() -> Void)?
@@ -136,7 +136,7 @@ final class Updater {
     static let automaticKey = "janus.autoUpdate"
     static let channelKey = "janus.updateChannel"
     /// How long the runs stay without news before a staged version asks whether anything is at
-    /// work: a task that is only starting (created, not yet listed as working) has news in that time.
+    /// work: a run that is only starting (created, not yet listed as working) has news in that time.
     static let quietWindow: UInt64 = 30
 
     init(defaults: UserDefaults = .janus) {

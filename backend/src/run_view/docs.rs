@@ -71,7 +71,7 @@ impl DocsFold {
                     self.add(&text(&a["path"]), Source::Deliverable, e.seq, None);
                 }
                 // The files the round changed are what it delivers too, Git or not: without Git
-                // they are the only record of what the team wrote (a report in the work folder).
+                // they are the only record of what the members wrote (a report in the work folder).
                 for p in super::texts(&d["changed"]) {
                     self.add(&p, Source::Deliverable, e.seq, None);
                 }
@@ -86,7 +86,7 @@ impl DocsFold {
                     self.add(&p, Source::Written, e.seq, None);
                 }
             }
-            // Janus's own prompts quote instructions, not files the team produced; status lines
+            // Janus's own prompts quote instructions, not files the members produced; status lines
             // repeat tool calls.
             EventKind::SessionPrompt | EventKind::MemberStatus => return,
             _ => {}

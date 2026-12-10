@@ -69,7 +69,7 @@ impl App {
     }
 
     /// Put a goal on the queue of `team`. What can be checked now is checked now (the
-    /// team, its team, their agents), so whoever asked hears at once; the run starts when a
+    /// team, its members, their agents), so whoever asked hears at once; the run starts when a
     /// slot is free, which with a free slot is right away.
     // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
     pub(super) async fn enqueue(
@@ -110,7 +110,7 @@ impl App {
         Ok(id)
     }
 
-    /// Check what can be checked now (the team, its team, their agents) and write the queued
+    /// Check what can be checked now (the team, its members, their agents) and write the queued
     /// run with its first event. `hold` keeps it out of other pumps (`fresh`) until the caller
     /// takes its own turn at the slots.
     #[allow(clippy::too_many_arguments)] // the goal's parts and who asked, each its own
@@ -160,7 +160,7 @@ impl App {
         Ok(id)
     }
 
-    /// The team's directory and team, when a run could start there now: the directory exists
+    /// The team's directory and members, when a run could start there now: the directory exists
     /// and every member's agent can run.
     fn startable_members(&self, ws: &Team) -> Result<(PathBuf, Vec<Member>)> {
         let (cwd, members) = self.members_for(ws)?;
@@ -298,7 +298,7 @@ impl App {
         }
     }
 
-    /// Take the snapshot a queued run works with, from its team as it is now (team, library,
+    /// Take the snapshot a queued run works with, from its team as it is now (members, library,
     /// base commit), make its worktree and start its lead.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {

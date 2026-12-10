@@ -5,7 +5,7 @@ use crate::db::Setting;
 use serde::{Deserialize, Serialize};
 
 /// A team, as stored (`configs` kind `team`): a folder, the shared context every
-/// session of it reads, and its team.
+/// session of it reads, its lead and its members.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Team {
@@ -148,7 +148,7 @@ impl App {
         self.delete_loops_of(id).await
     }
 
-    /// Snapshot the environment into the run's team. The lead keeps the fixed member id "lead";
+    /// Snapshot the environment into the run's members. The lead keeps the fixed member id "lead";
     /// a collaborator employee with `clones > 1` expands into multiple independent members that all
     /// record the same `employee_id`.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot

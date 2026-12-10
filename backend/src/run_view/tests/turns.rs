@@ -416,7 +416,7 @@ fn a_steered_message_is_shown_once() {
     assert_eq!(shown, [2, 4], "the wake, and the message where it was inserted");
 }
 
-/// The lead's rounds that only waited on the team are one folded line, under the first round's
+/// The lead's rounds that only waited on the collaborators are one folded line, under the first round's
 /// id, in either level; it opens to every call. A round that says something, a lone wait and the
 /// running round stay as they are.
 #[test]

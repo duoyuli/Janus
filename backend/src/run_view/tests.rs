@@ -760,7 +760,7 @@ fn a_consolidation_says_what_it_changed() {
 }
 
 /// The lead's newest reply in its own conversation is the view's `leadReply`; a collaborator's
-/// reply in a subtask is not the lead's. Each member's row carries its name from the team snapshot.
+/// reply in a subtask is not the lead's. Each member's row carries its name from the members snapshot.
 #[test]
 fn the_view_has_the_leads_last_reply_and_each_members_name() {
     let mut log = goal_run();

@@ -59,7 +59,7 @@ max_open_chats = 8
 
 | 名称（`orchestrator/run_state.rs`） | 值 | 作用 |
 | --- | --- | --- |
-| `MAX_ATTEMPTS` | 2 | 每个委派任务的尝试次数 |
+| `MAX_ATTEMPTS` | 2 | 每个委派子任务的尝试次数 |
 | `STARTUP_TIMEOUT` | 10 分钟 | Agent 启动和打开会话 |
 | `IDLE_AFTER` | 10 分钟 | 会话闲置这么久、Run 里没有别的事需要它时，关掉它的 Agent 进程，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats) |
 | `STEER_TIMEOUT` | 15 秒 | 发送打断、插入消息等控制指令 |

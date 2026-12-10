@@ -139,7 +139,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 - **带代码的 Skill**：目录里有 `code.js` 的 Skill，在它的一行末尾标出「带代码：MCP 路由的 run_code 里用 skills.<名字>(args) 调用」（名字里的 `-` 写成 `_`），见 [MCP 路由](#mcp_router)的 `run_code`。
 - **顺序**：被读过的会话多的在前（见[使用记录](#skill_uses)），一样多的按名字。描述放不下时先保住常用的。
 - **语言**：`janus-skills` 的描述和正文按 Run 的语言写中文或英文（`bundle_members` 生成资源包时传入 Run 的语言；资源库页判断目录分档时用应用当前的语言）。
-- **描述**：`janus-skills` 自己的描述是 Agent 一直看得到的唯一部分，所以第一句写何时读它（「每项任务开始时，先读这份目录，看 Janus 资源库的 N 个 Skill 中有没有适用的……」，英文是「At the start of each subtask, read this catalog……」），再按顺序列出「名字（描述片段）」。片段依次取 100、50、24 个字符，取能让全部 Skill 都放下的最长一种；名字都放不下时列出放得下的名字和总数。总长不超过 1000 个字节（Codex 拒绝超过 1024 个字节的描述）。
+- **描述**：`janus-skills` 自己的描述是 Agent 一直看得到的唯一部分，所以第一句写何时读它（「每项任务开始时，先读这份目录，看 Janus 资源库的 N 个 Skill 中有没有适用的……」，英文是「At the start of each task, read this catalog……」），再按顺序列出「名字（描述片段）」。片段依次取 100、50、24 个字符，取能让全部 Skill 都放下的最长一种；名字都放不下时列出放得下的名字和总数。总长不超过 1000 个字节（Codex 拒绝超过 1024 个字节的描述）。
 - **正文**：先说明怎样用（按任务找描述相符的 Skill，读它的 `SKILL.md` 照着做，没有相符的就不用），并写一次路径规则 `<资源包>/…/janus-skills/.skills/<名字>/SKILL.md`。目录分两档（`listed`）：每个 Skill 一行加起来不超过 16 KB（约 5k token，和两种 Agent 自己的 Skill 列表预算相当）时，正文逐行列出；超过时正文只列名字，描述写进同一目录的 `catalog.txt`（每行「名字、制表符、描述」），正文给出 `grep -i -E` 的用法，让 Agent 用中英文关键词和同义词搜索，再读最相符的一两个。这样资源库再大，读一次目录的开销也大致不变。
 - **不在系统层指路**：Janus 不在系统层写 `janus-skills` 的位置或用法。Agent 按原生方式加载它（Claude Code 作为本地插件，Codex 作为额外的根目录，Pi 经启动参数 `--skill`，见[交付方式](#delivery)），靠它的描述决定何时读。Agent 自己的 Skill 列表有预算（Claude Code 占上下文的 1%，超出时从最少用的开始只留名字；Codex 占 2%，超出时先截短再去掉描述），所以描述把何时读放在最前面。
 

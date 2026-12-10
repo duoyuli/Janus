@@ -44,7 +44,7 @@ pub(super) fn role(e: &Event) -> Role {
         EventKind::RunCreated | EventKind::AttemptStarted | EventKind::LoopWoke => Role::Section,
         EventKind::ContextHandoff => Role::Injected,
         EventKind::SessionPrompt => match PromptChannel::of(d) {
-            // The system layer: how to work with the team, the employee's own instructions, a
+            // The system layer: how to work with the other members, the employee's own instructions, a
             // reopened chat's recent exchanges.
             Some(c) if c.in_system_layer() => Role::Injected,
             // Pushed into the turn already running, like a message cut into it.
@@ -532,7 +532,7 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
     let parts = parts(evs);
     let last_turn = parts.iter().rposition(|p| matches!(p, Part::Turn(_)));
     let mut rows: Vec<Row> = vec![];
-    // Finished turns that only waited on the team, gathered until something else happens.
+    // Finished turns that only waited on the collaborators, gathered until something else happens.
     let mut waits: Vec<Turn<'_>> = vec![];
     for (k, p) in parts.into_iter().enumerate() {
         let running = o.busy && Some(k) == last_turn;
@@ -592,7 +592,7 @@ fn brief_replies(rows: &mut [Row], evs: &[&Event]) {
     }
 }
 
-/// A finished turn that only waited on the team: Janus woke it or it went on by itself (no
+/// A finished turn that only waited on the collaborators: Janus woke it or it went on by itself (no
 /// message from the person opened it), it only called `janus.wait` and `janus.board`, said nothing
 /// and asked nothing. A lead between dispatching and the results does many of these.
 fn waits_only(t: &Turn<'_>) -> bool {

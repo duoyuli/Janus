@@ -161,7 +161,7 @@ impl TidyEvery {
 }
 
 wire_enum! {
-    /// What the steward may do with one of the person's teams (a team). Every team starts
+    /// What the steward may do with one of the person's teams. Every team starts
     /// off; the person turns each one on.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub enum TeamAccess {
@@ -288,7 +288,7 @@ impl Settings {
         if self.name.is_empty() { "Janus" } else { &self.name }
     }
 
-    /// What it may do with the team of team `id`.
+    /// What it may do with team `id`.
     pub fn team(&self, id: &str) -> TeamAccess {
         self.teams.get(id).copied().unwrap_or(TeamAccess::Off)
     }

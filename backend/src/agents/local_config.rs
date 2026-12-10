@@ -256,7 +256,7 @@ pub(super) fn plan_import(runtime: Runtime, src: &Path, person: &Path) -> Vec<(S
     out
 }
 
-/// Preview for the provider dialog: which files and shell variables would be copied, never their values.
+/// Preview for the Agent dialog: which files and shell variables would be copied, never their values.
 pub fn local_preview(kind: &str, source: &str, person: &Path) -> Result<Value> {
     let runtime = Runtime::of(kind)?;
     let src = local_source(runtime, source, person);

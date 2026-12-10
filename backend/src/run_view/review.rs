@@ -41,7 +41,7 @@ crate::wire::wire_enum! {
         Risk = "risk",
         /// `count` acceptance criteria of `subtask` did not pass.
         FailedChecks = "failed_checks",
-        /// `subtask`'s result disagrees with the team in `count` places (`lines`).
+        /// `subtask`'s result disagrees with the working directory in `count` places (`lines`).
         TraceGaps = "trace_gaps",
         /// `subtasks` changed files and no independent verification checks them.
         Unverified = "unverified",

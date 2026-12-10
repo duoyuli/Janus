@@ -210,7 +210,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - 怎样连上 Agent（启动命令、凭据、环境变量、适配器版本）不进快照，属于 Agent 的设置：每次打开会话时按当前设置读取（`spec_for`），凭据也因此不会写进 `runs.config`。快照冻结的是数字员工要求的东西。
 - MCP 服务器的快照只有名称、命令、地址和 `envKeys` / `headerKeys`；值在会话启动时从 `data/secrets/library/` 读取，直接放进会话参数，所以 `runs.config` 和事件中没有值。
 
-恢复 Run 时，团队从 `runs.config` 重建，任务状态从事件日志重建，见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
+恢复 Run 时，团队从 `runs.config` 重建，子任务状态从事件日志重建，见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
 
 <a id="artifacts"></a>
 ## 输出

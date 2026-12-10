@@ -23,7 +23,7 @@ pub(crate) enum Parked {
 
 impl App {
     /// Whether run `run`'s lead session may close now: between turns, and nothing in the run
-    /// needs it (a goal's lead works until its goal ends, and answers its team while they work).
+    /// needs it (a goal's lead works until its goal ends, and answers its collaborators while they work).
     pub(super) fn parkable(&self, run: &Run) -> bool {
         let st = run.st.lock().unwrap();
         if st.lead.idle_since().is_none() || st.cancelled() {

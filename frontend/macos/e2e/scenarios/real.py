@@ -80,7 +80,7 @@ def real(ctx, c):
         api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent=ids["claude"]))
         api("POST", "/api/setup/teams", {"id": "calc", "name": "calc", "path": repo, "lead": "zhang-yiming",
                                               "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
-        # Outside the team and the agent's own temp dir: a sandboxed lead would have to ask.
+        # Outside the working directory and the agent's own temp dir: a sandboxed lead would have to ask.
         mark = os.path.join(ctx.path("real", "outside"), "lead-ran")
         run = api("POST", "/api/runs", {"goal": GOAL.format(mark=mark), "team": "calc"})["id"]
         c(True, f"提交目标（Run {run}）")
@@ -92,7 +92,7 @@ def real(ctx, c):
         c(not any(e["type"] == "lead.edited" for e in events), "负责人派出子任务后没有自己改文件")
         # The lead runs its goal through its agent's /goal in the default highest mode (Codex's Full
         # access, whose /goal turns take the thread's settings; Claude Code's Bypass permissions):
-        # it writes outside the team unasked.
+        # it writes outside the working directory unasked.
         asked = [e["data"].get("command", "")[:60] for e in events if e["type"] == "approval.requested" and e["actor"] == "lead"]
         c(os.path.exists(mark) and not asked,
           f"{label} 负责人在默认的最高权限下跑 /goal：项目目录外的标记写成了（{os.path.exists(mark)}），没有弹审批（{asked}）")

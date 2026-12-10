@@ -194,7 +194,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             out.push(e);
         }
         // What a delivery asks, by its stage: each delivery is its own entry, so one ignored does
-        // not hide the next. Nothing while the lead or the team works on it.
+        // not hide the next. Nothing while the lead or its collaborators work on it.
         if let (Some(r), Some(review)) = (&v.result, &v.review) {
             let n = r.n;
             let first_line = {

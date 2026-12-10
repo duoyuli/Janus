@@ -29,7 +29,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert!(app.run(&first).is_some(), "a run with a free slot starts at once");
     wait_live(&app, &first).await;
 
-    // The next ones wait, with nothing of them started: no worktree, no team, no session.
+    // The next ones wait, with nothing of them started: no worktree, no members, no session.
     let second = new_run(&app, "第二个").await;
     let third = new_run(&app, "第三个").await;
     assert_eq!(status(&app, &second), "queued");
@@ -56,7 +56,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
-    // A list shows the snapshot's team and who is in the team, not each member's setup.
+    // A list shows the snapshot's team and who its members are, not each member's setup.
     let full = app.db.run(&first).unwrap().unwrap().config;
     let shown = &listed[0].row.config;
     assert_eq!(shown["team"]["id"], full["team"]["id"]);
@@ -84,7 +84,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     let again = app.request_action(&third, &req(json!({ "type": "start" }))).await;
     assert!(matches!(again, Err(Refused::Conflict(_))), "a cancelled run does not start: the state moved on");
 
-    // Pausing the working run frees its slot: the second one starts, with its team taken now.
+    // Pausing the working run frees its slot: the second one starts, with its members taken now.
     act_on(&app, &first, json!({ "type": "pause" }));
     wait_live(&app, &second).await;
     let started = serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap();

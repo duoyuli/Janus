@@ -25,7 +25,7 @@ pub struct Problem {
     pub tab: FixAt,
 }
 
-/// The team a new team starts with, and each group's when one is taken as the team.
+/// The lead and members a new team starts with, and each group's when one is taken as a team's members.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct NewTeam {
     /// The first lead-capable employee marked to lead; empty when there is none.
@@ -61,7 +61,7 @@ pub fn unavailable(employee: &Value, agents: &[Value], lang: Lang) -> Option<Str
     (s(&c["phase"]) != "ok").then(|| tr!(lang, "Agent「{name}」还没通过检查", "Agent “{name}” hasn't passed its check"))
 }
 
-/// What keeps `team`'s team from running, grouped by cause: members whose employee was deleted,
+/// What keeps `team` from running, grouped by cause: members whose employee was deleted,
 /// employees with no Agent, and each Agent that has not passed its check or is not signed in (one
 /// problem however many employees use it).
 pub fn problems(team: &Value, employees: &[Value], agents: &[Value], lang: Lang) -> Vec<Problem> {
@@ -122,7 +122,7 @@ pub fn problems(team: &Value, employees: &[Value], agents: &[Value], lang: Lang)
     out
 }
 
-/// The team a new team starts with, from the employees and the Agents they are bound to.
+/// The lead and members a new team starts with, from the employees and the Agents they are bound to.
 // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
 pub fn new_team(employees: &[Value], agents: &[Value]) -> NewTeam {
     let bound = |r: &&Value| agent(agents, s(&r["agent"])).is_some();

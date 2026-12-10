@@ -3,7 +3,7 @@
 
 For each release tag (default: the three newest `v*` tags) this builds that release's server from
 the tag's source, starts it on a scratch Janus home, writes data through its API the way the app
-does (agents, default and custom digital employees, an edited default, a workspace) plus a
+does (agents, default and custom digital employees, an edited default, a team) plus a
 finished run with that release's member snapshot, stops it, and starts the current build on the
 same home. Then it checks what the upgrade promises:
 
@@ -41,8 +41,8 @@ from lib import ADDR, ROOT, ApiError, Checks, Server, build_server, foreign, hom
 check = Checks("升级")
 
 
-# Default digital employees whose id changed in data version 17 (`RENAMED`, then in
-# backend/src/agents/roles.rs),
+# Default digital employees whose id changed in data version 17 (`RENAMED`, in
+# backend/src/migrations/steps/employees.rs),
 # the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`) and the one that took
 # another person's name in data version 33 (`RENAMED_PEOPLE`).
 RENAMED = {"coordinator": "pmo", "researcher": "marketing", "implementer": "developer", "reviewer": "qa", "inner-grill": "friend"}
@@ -332,7 +332,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # 27 `hires` (both checked above), and version 90 named the bound agent `agent` (it was
         # `connection`; checked below). `unavailable`, `permLabel`, `setupLine`, `leadChoice` (an
         # older service's `canLead`), `displayInit`, `line` and `modelLine` are not stored: the
-        # service says why the role cannot run now and writes its lines.
+        # service says why the employee cannot run now and writes its lines.
         changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "unavailable", "permLabel", "setupLine", "canLead",
                    "leadChoice", "displayInit", "line", "modelLine")
         check({k: v for k, v in t.items() if k not in changed} == {k: v for k, v in b.items() if k not in changed},

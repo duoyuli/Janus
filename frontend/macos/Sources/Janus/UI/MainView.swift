@@ -107,7 +107,7 @@ struct MainView: View {
 }
 
 /// The sidebar in three parts: the inbox at the top (across everything, always in sight), then the
-/// teams (one row each: its team, Loops and task records are on its page) and the chats with
+/// teams (one row each: its members, Loops and run records are on its page) and the chats with
 /// one digital employee, which follow one another in one scrolling list. Chats lead with the
 /// employee they are with.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
@@ -117,7 +117,7 @@ struct Sidebar: View {
     var body: some View {
         let ws = store.currentTeam
         // The inbox stays in sight; the two histories follow one another and scroll together, so a
-        // short task list leaves no gap above the chats. Laid out by hand rather than in a List, so
+        // short run list leaves no gap above the chats. Laid out by hand rather than in a List, so
         // headings, cards and records line up with the inbox.
         // Calm, like a source list: grey section labels instead of icons and rules, one line per
         // item, the open one on a white card.
@@ -128,7 +128,7 @@ struct Sidebar: View {
                     // The person's own steward: a section of its own, apart from teams and chats.
                     SidebarHeading(title: L.text("管家"))
                     StewardButton(store: store)
-                    // Every team, one row each: a click opens it (its task records are on its
+                    // Every team, one row each: a click opens it (its run records are on its
                     // page), the plus makes a new one.
                     SidebarHeading(title: L.text("团队"), plus: L.text("新建团队…")) {
                         store.editingTeam = AppStore.blankTeam
@@ -323,7 +323,7 @@ struct StepMark: View {
     }
 }
 
-/// Steps still missing before a first task can run.
+/// Steps still missing before a first run can start.
 struct OnboardingBar: View {
     let store: AppStore
     var body: some View {
@@ -447,7 +447,7 @@ struct StewardButton: View {
     }
 }
 
-/// One team in the sidebar, on one line led by its initial: a click opens its page (its task
+/// One team in the sidebar, on one line led by its initial: a click opens its page (its run
 /// records are there), and a right click sets it up. The current one is highlighted on its page and while
 /// one of its runs is open; how many things its runs wait on the person for is counted.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens

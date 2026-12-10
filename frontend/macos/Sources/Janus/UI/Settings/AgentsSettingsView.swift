@@ -198,7 +198,7 @@ struct CheckList: View {
     }
 }
 
-/// Add or edit an Agent: type, auth, credentials, preset env, runtime and the provider prompt.
+/// Add or edit an Agent: type, auth, credentials, preset env, runtime and the custom prompt.
 struct AgentEditor: View {
     let store: AppStore
     @Local var draft: JSON
@@ -433,7 +433,7 @@ struct AgentEditor: View {
         } catch { store.fail(error) }
     }
 
-    /// Keep pasted credentials with the provider and auth form where they were entered.
+    /// Keep pasted credentials with the Agent type and auth form where they were entered.
     private func environment(for kind: String, auth: String) -> JSON {
         let current = EnvDrafts.place(kind: draft["kind"].str, envAuth: store.envAuth(draft["kind"].str, draft["auth"].str))
         let next = EnvDrafts.place(kind: kind, envAuth: store.envAuth(kind, auth))

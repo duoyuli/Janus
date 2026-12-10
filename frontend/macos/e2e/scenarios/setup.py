@@ -127,7 +127,7 @@ def setup(ctx, c):
       f"服务端写好准备状态和工具列表：{item['warmStatus']} {item['tools']}")
     c("Bearer good" not in json.dumps(item), "资源库返回的服务器不带 Header 的值")
 
-    # The default team, bound to the agents: the lead on Codex, the engineer and the qa on Claude Code.
+    # The default digital employees, bound to the agents: the lead on Codex, the engineer and the qa on Claude Code.
     employees = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     ctx.api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], agent="setup-codex", lead=True))
     ctx.api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], agent="setup-claude"))
@@ -301,7 +301,7 @@ def setup_editors(ctx, c):
     side = int.from_bytes(png[16:20], "big") if png.startswith(b"\x89PNG") else 0
     c(after and after != before and status == 200 and side == 256, f"应用：换上自己的图后，数字员工的头像是裁好的 256 像素 PNG（{side}）")
     ctx.app.do("close-sheet", "employee qiu-bojun", "shot employee-editor", "close-sheet", "team setup", "shot team-editor", "close-sheet")
-    # The shared context has a sheet of its own, apart from the team's.
+    # The shared context has a sheet of its own, apart from the team settings.
     st = ctx.app.do("shared-context setup", "shot shared-context-editor")
     served = ctx.api("GET", "/api/setup")["limits"]
     c(st["setupLimits"] == served == {"clones": 8, "sharedContext": 8000},
@@ -325,7 +325,7 @@ def setup_run(ctx, c):
     run_id = next(r["id"] for r in ctx.api("GET", "/api/runs?team=setup")["runs"] if r["goal"] == "写一个 hello.py")
     listed = ctx.api("GET", "/api/runs?team=setup")["runs"]
     c(listed and all(r["config"]["team"]["id"] == "setup" for r in listed), "按团队读取它的任务记录")
-    # The team's page lists its task records, newest first; the sidebar lists the teams.
+    # The team's page lists its run records, newest first; the sidebar lists the teams.
     want = [r["id"] for r in listed]
     # The app started before setup made the team: it reads the settings again first.
     st = ctx.app.until(lambda s: [r["id"] for r in s.get("histories", {}).get("setup", [])] == want,

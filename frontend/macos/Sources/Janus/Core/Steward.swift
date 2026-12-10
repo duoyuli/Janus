@@ -235,7 +235,7 @@ extension AppStore {
         if notificationApps[source] != r { notificationApps[source] = r }
     }
 
-    /// What the steward may do with the team of team `id`: `off` or `ask`.
+    /// What the steward may do with team `id`: `off` or `ask`.
     func setStewardTeam(_ id: String, access: String) async {
         await saveStewardSettings(["teams": [id: JSON(access)]])
     }

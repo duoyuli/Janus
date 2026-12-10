@@ -385,7 +385,7 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
 }
 
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
-/// cannot run, each team with what keeps its team from running, the team a new team
+/// cannot run, each team with what keeps it from running, the lead and members a new team
 /// starts with, the first steps still to take and the employee groups.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<Value>, lang: Lang) -> Value {

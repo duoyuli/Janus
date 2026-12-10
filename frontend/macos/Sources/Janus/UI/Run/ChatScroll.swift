@@ -96,7 +96,7 @@ struct ChatScroll: View {
                 // there (`ChatFollow.held`).
                 if now { update { $0.grabbed() } }
             }
-            // Gone in the middle of a scroll (another page, another task): updates go on.
+            // Gone in the middle of a scroll (another page, another run): updates go on.
             .onDisappear { if person { run.scrolling = false } }
             // Where the end is, as an offset of the content: what the scroll to the end goes to. The
             // largest offset there is, margin included, which is where the bottom edge puts the view

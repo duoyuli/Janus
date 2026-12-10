@@ -158,7 +158,7 @@ struct Avatar: View {
     /// The slate an employee gets when it has no color of its own.
     static let neutral: Set<String> = ["", "#64748b", "#94a3b8"]
     static let slate = "#5b6675"
-    /// The lead's tile when its employee has no color: the one colored member of a team.
+    /// The lead's tile when its employee has no color: the one colored member of a run.
     static let lead = "#0b6bcb"
 
     var body: some View {

@@ -60,7 +60,7 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
     assert!(l.run.missing_sessions >= 1, "the lead reported no tokens: {:?}", l.run);
     assert_eq!(l.run.cost.lines.iter().map(|c| c.amount).collect::<Vec<_>>(), [0.25]);
 
-    // The team view shows who is on the team, not what they spent; a subtask's detail carries the
+    // The board's overview shows who the members are, not what they spent; a subtask's detail carries the
     // numbers and answers when usage is missing.
     let (text, err) = tool(&h.app, &run, "lead", "board", json!({})).await;
     assert!(!err && !text.contains("tokens") && !text.contains("用量"), "{text}");
