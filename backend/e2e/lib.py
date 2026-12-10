@@ -520,31 +520,31 @@ class Ctx:
             fake.touch(f)
         repo = git_repo(self.path(name, "repo"), files)
         env = f"FAKE_DIR={fake.dir}"
-        def connection(suffix, kind):
+        def agent(suffix, kind):
             auth = ({"auth": "apikey", "envText": env + "\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"} if kind == "claude"
                     else {"auth": "apikey", "api": "openai-completions", "baseUrl": "http://127.0.0.1:9/v1",
                           "apiKey": "e2e-token", "model": "stand-in", "envText": env} if kind == "pi"
                     else {"auth": "apikey", "apiKey": "sk-e2e-not-a-key", "envText": env})
-            return self.api("POST", "/api/setup/connections", {"id": f"{name}-{suffix}", "kind": kind,
+            return self.api("POST", "/api/setup/agents", {"id": f"{name}-{suffix}", "kind": kind,
                                                                "name": f"{name} {suffix}", **auth})
-        lead_conn = connection(lead, lead)
-        member_conn = connection("fake", member_kind)
+        lead_agent = agent(lead, lead)
+        member_agent = agent("fake", member_kind)
         lead_employee = self.api("POST", "/api/setup/employees", {
-            "id": f"{name}-lead", "name": f"{name} 负责人", "desc": "负责人", "connection": lead_conn["id"], "lead": True})
+            "id": f"{name}-lead", "name": f"{name} 负责人", "desc": "负责人", "agent": lead_agent["id"], "lead": True})
         employees = {}
         for m in members:
             employees[m] = self.api("POST", "/api/setup/employees", {
-                "id": f"{name}-{m}", "name": f"{name} {m}", "desc": f"{m} 的职责", "connection": member_conn["id"]})["id"]
+                "id": f"{name}-{m}", "name": f"{name} {m}", "desc": f"{m} 的职责", "agent": member_agent["id"]})["id"]
         ws = self.api("POST", "/api/setup/teams", {
             "id": name, "name": name, "path": repo, "lead": lead_employee["id"], "sharedContext": shared_context,
             "members": [{"employee": lead_employee["id"]}] + [{"employee": r} for r in employees.values()]})
-        return Team(self, name, fake, repo, ws, employees, lead_conn, member_conn)
+        return Team(self, name, fake, repo, ws, employees, lead_agent, member_agent)
 
 
 class Team:
-    def __init__(self, ctx, name, fake, repo, ws, employees, lead_conn, member_conn):
+    def __init__(self, ctx, name, fake, repo, ws, employees, lead_agent, member_agent):
         self.ctx, self.name, self.fake, self.repo, self.ws = ctx, name, fake, repo, ws
-        self.employees, self.lead_conn, self.member_conn = employees, lead_conn, member_conn
+        self.employees, self.lead_agent, self.member_agent = employees, lead_agent, member_agent
 
     def member(self, m):
         """The member id (and orchestration assignee) of collaborator `m`."""

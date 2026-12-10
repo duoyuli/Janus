@@ -24,5 +24,5 @@ fn a_connection_keeps_its_base_and_drops_its_kind() {
     expected.as_object_mut().unwrap().remove("kind");
     let now: Value = serde_json::from_str(&data).unwrap();
     assert_eq!(now, expected);
-    assert!(crate::data_shape::check(ConfigKind::Connection, &now).is_empty());
+    assert!(crate::data_shape::check(ConfigKind::Agent, &now).is_empty());
 }

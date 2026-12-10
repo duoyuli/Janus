@@ -85,7 +85,7 @@ enum Snapshots {
             // of waiting on a batch that nothing answers; `stop-running` is that page's button.
             if parts[0] == "stop-running" { await model.stopRunningAndStart() }
             if parts[0] == "state" {
-                let j: JSON = ["connections": .null, "backend": JSON(phaseName(model.backend.phase))]
+                let j: JSON = ["agents": .null, "backend": JSON(phaseName(model.backend.phase))]
                 try? j.data(pretty: true).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(parts.count > 1 ? parts[1] : "state").json"))
             }
             return
@@ -291,13 +291,13 @@ enum Snapshots {
         case "proposal-revert": store.proposalSheet?.edits[arg] = nil
         case "proposal-toggle":
             if store.proposalSheet?.picked.contains(arg) == true { store.proposalSheet?.picked.remove(arg) } else { store.proposalSheet?.picked.insert(arg) }
-        case "proposal-agent": store.proposalSheet?.connection = arg
+        case "proposal-agent": store.proposalSheet?.agent = arg
         case "proposal-create": await store.createProposed()
         case "proposal-decline": if let r = store.run, let open = openProposal(r) { await store.declineProposal(r, proposal: open) }
         // A group's menu: `group-bind <group>|<agent>`, `group-rename <from>|<to>`.
         case "group-bind":
             let p = arg.components(separatedBy: "|")
-            if p.count == 2 { await store.bindEmployeeGroup(p[0], connection: p[1]) }
+            if p.count == 2 { await store.bindEmployeeGroup(p[0], agent: p[1]) }
         case "group-rename":
             let p = arg.components(separatedBy: "|")
             if p.count == 2 { await store.renameEmployeeGroup(p[0], to: p[1]) }

@@ -5,8 +5,8 @@
 //! prints a credential: those come in from stdin or from an environment variable it reads.
 // @project-doc docs/interfaces/20261205-cli.md#commands
 
-use crate::agents::{ConnPhase, ConnectionInput, FieldKey};
-use crate::http::{ConnectionNotice, StreamEvent};
+use crate::agents::{AgentInput, AgentPhase, FieldKey};
+use crate::http::{AgentNotice, StreamEvent};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -356,7 +356,7 @@ impl Janus {
         &self,
         stream: &mut reqwest::Response,
         id: &str,
-        done: impl Fn(&Value, Option<ConnPhase>) -> bool,
+        done: impl Fn(&Value, Option<AgentPhase>) -> bool,
     ) -> Result<Value> {
         let finished = |a: &Value| done(a, phase(a));
         let a = self.agent(id).await?;
@@ -388,9 +388,9 @@ impl Janus {
     /// Check agent `id` and wait for the check to end. A failed check exits 1.
     async fn check(&self, id: &str) -> Result<(String, i32)> {
         let mut stream = self.changes().await?;
-        self.send("POST", &format!("/api/connections/{id}/test"), &json!({})).await?;
-        let a = self.watch(&mut stream, id, |_, phase| phase != Some(ConnPhase::Testing)).await?;
-        let code = if phase(&a) == Some(ConnPhase::Ok) { 0 } else { 1 };
+        self.send("POST", &format!("/api/agents/{id}/test"), &json!({})).await?;
+        let a = self.watch(&mut stream, id, |_, phase| phase != Some(AgentPhase::Testing)).await?;
+        let code = if phase(&a) == Some(AgentPhase::Ok) { 0 } else { 1 };
         Ok((pretty(&a), code))
     }
 
@@ -398,19 +398,19 @@ impl Janus {
     /// the person opens it; the sign-in goes on in Janus after the command ends.
     async fn login(&self, id: &str) -> Result<(String, i32)> {
         let mut stream = self.changes().await?;
-        self.send("POST", &format!("/api/connections/{id}/login"), &json!({})).await?;
+        self.send("POST", &format!("/api/agents/{id}/login"), &json!({})).await?;
         let a = self
             .watch(&mut stream, id, |a, phase| {
                 let urls = a["login"]["urls"].as_array().is_some_and(|u| !u.is_empty());
-                urls || phase != Some(ConnPhase::LoggingIn)
+                urls || phase != Some(AgentPhase::LoggingIn)
             })
             .await?;
         Ok((pretty(&a), 0))
     }
 
     /// Save the agent `input` and check it unless asked not to.
-    async fn save_agent(&self, input: &ConnectionInput, line: &Line) -> Result<(String, i32)> {
-        let saved = self.send("POST", "/api/setup/connections", &json!(input)).await?;
+    async fn save_agent(&self, input: &AgentInput, line: &Line) -> Result<(String, i32)> {
+        let saved = self.send("POST", "/api/setup/agents", &json!(input)).await?;
         let id = saved["id"].as_str().context("Janus 没有说保存的是哪个 Agent")?.to_string();
         if line.has("--no-check") {
             return Ok((pretty(&self.agent(&id).await?), 0));
@@ -420,7 +420,7 @@ impl Janus {
 
     /// The sign-in fields and credentials the options give, laid on `input`.
     fn fill_agent(
-        input: &mut ConnectionInput,
+        input: &mut AgentInput,
         line: &Line,
         stdin: &mut dyn Read,
         env: &dyn Fn(&str) -> Option<String>,
@@ -463,10 +463,10 @@ impl Janus {
         if !line.has("--auth") {
             return Err(usage("要写 --auth：这种 Agent 怎样登录，janus status 的 kinds 列出每种的方式"));
         }
-        let mut input = ConnectionInput {
+        let mut input = AgentInput {
             kind: kind.clone(),
             new_id: line.one("--id").unwrap_or_default().to_string(),
-            ..ConnectionInput::default()
+            ..AgentInput::default()
         };
         if let Some(text) = Self::fill_agent(&mut input, line, stdin, env)? {
             input.env_text = merge_env("", &text);
@@ -481,13 +481,12 @@ impl Janus {
         env: &dyn Fn(&str) -> Option<String>,
     ) -> Result<(String, i32)> {
         let [id] = line.words.as_slice() else { return Err(usage("janus agent set 后面写 Agent 的 id")) };
-        // The whole connection, as the editor sends it back: what is not given stays, a credential
+        // The whole agent, as the editor sends it back: what is not given stays, a credential
         // left out is kept.
         let setup = self.get("/api/setup").await?;
-        let found = setup["connections"].as_array().into_iter().flatten().find(|c| c["id"] == id.as_str());
+        let found = setup["agents"].as_array().into_iter().flatten().find(|c| c["id"] == id.as_str());
         let current = found.with_context(|| format!("没有 Agent「{id}」，janus status 列出已有的"))?;
-        let mut input: ConnectionInput =
-            serde_json::from_value(current.clone()).context("Janus 给的 Agent 读不出来")?;
+        let mut input: AgentInput = serde_json::from_value(current.clone()).context("Janus 给的 Agent 读不出来")?;
         if let Some(text) = Self::fill_agent(&mut input, line, stdin, env)? {
             input.env_text = merge_env(&input.env_text, &text);
         }
@@ -508,15 +507,15 @@ impl Janus {
             .cloned()
             .with_context(|| format!("没有数字员工「{id}」，janus status 列出已有的"))?;
         if let Some(agent) = line.one("--agent")
-            && employee["connection"] != agent
+            && employee["agent"] != agent
         {
             // Another agent offers other models and controls: what was chosen for the old one goes.
-            employee["connection"] = json!(agent);
+            employee["agent"] = json!(agent);
             employee["model"] = json!("");
             employee["effort"] = json!("");
             employee["session"] = json!({});
         }
-        let agent_id = employee["connection"].as_str().unwrap_or_default().to_string();
+        let agent_id = employee["agent"].as_str().unwrap_or_default().to_string();
         if agent_id.is_empty() {
             return Err(usage(format!("数字员工「{id}」还没有 Agent：用 --agent 指定")));
         }
@@ -584,7 +583,7 @@ impl Janus {
 }
 
 /// Where an agent stands, as `janus status` shows it (`phase`).
-fn phase(agent: &Value) -> Option<ConnPhase> {
+fn phase(agent: &Value) -> Option<AgentPhase> {
     serde::Deserialize::deserialize(&agent["phase"]).ok()
 }
 
@@ -601,9 +600,7 @@ fn names_agent(message: &str, id: &str) -> bool {
     }
     match event {
         Some(StreamEvent::Lagged) => true,
-        Some(StreamEvent::Connection) => {
-            serde_json::from_str::<ConnectionNotice>(&data).is_ok_and(|n| n.connection == id)
-        }
+        Some(StreamEvent::Agent) => serde_json::from_str::<AgentNotice>(&data).is_ok_and(|n| n.agent == id),
         _ => false,
     }
 }

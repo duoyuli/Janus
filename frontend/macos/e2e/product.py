@@ -10,7 +10,7 @@ its derived state is compared with what the server recorded, and its pages are p
 
 Usage: frontend/macos/e2e/product.py [--packaged] [--real [--real-from HOME]] [--only NAME ...] [--no-app] [--keep] [--list]
 `--real` adds the smoke test with the real Codex and Claude Code (network, tokens; see real.py),
-using a copy of the agent connections of the Janus home given by `--real-from` (~/.janus).
+using a copy of the agents of the Janus home given by `--real-from` (~/.janus).
 """
 
 import argparse
@@ -154,7 +154,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--packaged", action="store_true", help="test dist/Janus.app (built by just app) instead of the source build")
     p.add_argument("--real", action="store_true", help="also run the smoke test with the real Codex and Claude Code")
-    p.add_argument("--real-from", default="~/.janus", help="Janus home whose agent connections the real smoke test copies")
+    p.add_argument("--real-from", default="~/.janus", help="Janus home whose agents the real smoke test copies")
     p.add_argument("--only", action="append", help="run only these scenarios (repeatable)")
     p.add_argument("--no-app", action="store_true", help="skip the app: API and agents only")
     p.add_argument("--keep", action="store_true", help="keep the scratch homes and teams")

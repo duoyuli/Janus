@@ -1,4 +1,4 @@
-//! "复制本机配置": copying an agent's own setup on this machine into a connection's isolated home,
+//! "复制本机配置": copying an agent's own setup on this machine into an agent's isolated home,
 //! without the user's history, sessions or other credentials.
 
 use super::*;

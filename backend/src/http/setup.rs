@@ -1,4 +1,4 @@
-//! Setup: agents (connections), employees, teams, the ACP adapters, and what the setup screens
+//! Setup: agents, employees, teams, the ACP adapters, and what the setup screens
 //! read about this machine.
 
 use super::Wording;
@@ -17,7 +17,7 @@ use std::sync::Arc;
 wire_enum! {
     /// The kinds of setup object `/api/setup/{kind}` saves and deletes.
     enum SetupKind {
-        Connections = "connections",
+        Agents = "agents",
         Employees = "employees",
         Teams = "teams",
     }
@@ -79,7 +79,7 @@ pub(super) async fn seed_choice(
 /// Everything the setup screens need in one request (`setup_view::setup`).
 pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let teams = app.teams()?.into_iter().map(|w| json!(w)).collect();
-    let mut view = crate::setup_view::setup(app.connections()?, app.employees()?, teams, lang);
+    let mut view = crate::setup_view::setup(app.agents()?, app.employees()?, teams, lang);
     view["byAgent"] = crate::setup_view::status::by_agent(lang);
     reply(view)
 }
@@ -90,7 +90,7 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let steward = app.steward_view(lang, None)?;
     let teams = app.teams()?.len();
-    reply(crate::setup_view::status::status(app.connections()?, app.employees()?, &steward["setup"], teams, lang))
+    reply(crate::setup_view::status::status(app.agents()?, app.employees()?, &steward["setup"], teams, lang))
 }
 
 /// What of the person's home agents do not see. It names what is in the home folder and decides
@@ -141,7 +141,7 @@ pub(super) async fn save(
     Body(body): Body<Value>,
 ) -> ApiResult {
     reply(match SetupKind::of(&kind)? {
-        SetupKind::Connections => json!(app.save_connection(&input(body)?)?),
+        SetupKind::Agents => json!(app.save_agent(&input(body)?)?),
         SetupKind::Employees => json!(app.save_employee(&input(body)?)?),
         SetupKind::Teams => json!(app.save_team(&input(body)?)?),
     })
@@ -154,18 +154,18 @@ fn input<T: serde::de::DeserializeOwned>(body: Value) -> Result<T, ApiError> {
 
 pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath((kind, id)): UrlPath<(String, String)>) -> ApiResult {
     match SetupKind::of(&kind)? {
-        SetupKind::Connections => app.delete_connection(&id),
+        SetupKind::Agents => app.delete_agent(&id),
         SetupKind::Employees => app.delete_employee(&id),
         SetupKind::Teams => app.delete_team(&id).await,
     }?;
     ok()
 }
 
-pub(super) async fn test_connection(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+pub(super) async fn test_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.start_check(&id)?)
 }
 
-pub(super) async fn login_connection(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+pub(super) async fn login_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     app.start_login(&id)?;
     ok()
 }
@@ -173,8 +173,8 @@ pub(super) async fn login_connection(State(app): State<Arc<App>>, UrlPath(id): U
 /// An agent's environment with every value, private ones included, for the editor. Like MCP
 /// values, it goes to the app on this Mac and to paired devices only (`devices::guard`).
 // @project-doc docs/operations/20261031-security.md#secrets
-pub(super) async fn connection_env(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    let mut env = app.connection_env(&id)?;
+pub(super) async fn agent_env(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    let mut env = app.agent_env(&id)?;
     env["envText"] = json!(crate::setup_view::env_text(&env["env"]));
     reply(env)
 }
@@ -241,17 +241,17 @@ pub(super) struct TakenLines {
     lines: Vec<String>,
 }
 
-/// Put a whole group on one agent: `{group, connection}` (`group` empty: those in no group).
+/// Put a whole group on one agent: `{group, agent}` (`group` empty: those in no group).
 #[derive(Deserialize)]
 pub(super) struct GroupBinding {
     #[serde(default)]
     group: String,
     #[serde(default)]
-    connection: String,
+    agent: String,
 }
 
 pub(super) async fn bind_employee_group(State(app): State<Arc<App>>, Body(b): Body<GroupBinding>) -> ApiResult {
-    reply(app.bind_employee_group(&b.group, &b.connection)?)
+    reply(app.bind_employee_group(&b.group, &b.agent)?)
 }
 
 #[derive(Deserialize)]
@@ -346,7 +346,7 @@ pub(super) async fn employee_draft(
     Wording(lang): Wording,
     Body(draft): Body<Value>,
 ) -> ApiResult {
-    reply(crate::setup_view::employee_draft(&draft, &app.connections()?, lang))
+    reply(crate::setup_view::employee_draft(&draft, &app.agents()?, lang))
 }
 
 /// An agent's environment text and the auth whose template to bring in: `{text, kind, auth}`.

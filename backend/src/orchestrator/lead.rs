@@ -492,7 +492,7 @@ impl App {
             let pursuing = !chat && !run.st.lock().unwrap().lead.phase.ended();
             if let Some(reason) = goal_refused(&prompt, &text) {
                 if pursuing {
-                    let name = &run.lead()?.connection_name;
+                    let name = &run.lead()?.agent_name;
                     return Err(GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
                 }
                 self.emit(

@@ -36,10 +36,10 @@ def adapter_updates(ctx, c):
         # happens before the server's own check, so the page below can stay open while the update
         # arrives: the app never asks for it.
         fake = ctx.path("adapters", "fake")
-        ctx.api("POST", "/api/setup/connections", {
+        ctx.api("POST", "/api/setup/agents", {
             "id": "claude-1", "kind": "claude", "name": "Claude", "auth": "apikey", "envText": f"FAKE_DIR={fake}",
         })
-        ctx.api("POST", "/api/setup/connections", {
+        ctx.api("POST", "/api/setup/agents", {
             "id": "codex-1", "kind": "codex", "name": "Codex", "auth": "apikey",
             "apiKey": "sk-e2e-not-a-key", "envText": f"FAKE_DIR={fake}",
         })

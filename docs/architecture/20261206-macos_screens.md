@@ -117,4 +117,4 @@ Agent 发布的 HTML 页面（Artifacts）不在文档窗口里打开：发布�
 <a id="employee_permissions"></a>
 ## 数字员工权限编辑
 
-数字员工编辑器的「权限」区域只显示 Agent 声明的权限类控制项，其余控制项放在「会话选项」。权限选项按 Agent 原生的名字和说明显示，界面不标注「可写」「只读」，数字员工列表和团队只显示 Agent 自己的权限模式名。Plan 类控制项和取值不显示。数字员工没有选择时选中连接数据中控制项的 `default`（Codex 是 Full access，Claude Code 是 Bypass permissions），并在该选项旁标注「默认」。只有 Claude Code 和 Codex 的数字员工可以开启「可以担任负责人」：编辑器按 `POST /api/employees/draft` 的 `canLead` 关掉开关，`leadNote` 写在下面；已经开启的仍可以关掉。规则见 [Agent、数字员工与团队](../domains/20261031-agents_and_employees.md#permission_modes)。
+数字员工编辑器的「权限」区域只显示 Agent 声明的权限类控制项，其余控制项放在「会话选项」。权限选项按 Agent 原生的名字和说明显示，界面不标注「可写」「只读」，数字员工列表和团队只显示 Agent 自己的权限模式名。Plan 类控制项和取值不显示。数字员工没有选择时选中 Agent 数据中控制项的 `default`（Codex 是 Full access，Claude Code 是 Bypass permissions），并在该选项旁标注「默认」。只有 Claude Code 和 Codex 的数字员工可以开启「可以担任负责人」：编辑器按 `POST /api/employees/draft` 的 `canLead` 关掉开关，`leadNote` 写在下面；已经开启的仍可以关掉。规则见 [Agent、数字员工与团队](../domains/20261031-agents_and_employees.md#permission_modes)。

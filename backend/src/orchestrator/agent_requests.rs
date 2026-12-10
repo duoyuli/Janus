@@ -139,7 +139,7 @@ pub(super) struct AgentRequest<'a> {
 }
 
 /// The reply to an agent request Janus cannot put in front of anyone: a session that is closing,
-/// or a connection check.
+/// or an agent check.
 pub(super) fn is_user_request(method: &str) -> bool {
     matches!(method, "session/request_permission" | "elicitation/create")
 }

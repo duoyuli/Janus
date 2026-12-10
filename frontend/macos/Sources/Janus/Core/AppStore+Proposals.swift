@@ -8,7 +8,7 @@ extension AppStore {
     struct ProposalSheet {
         var chat: String
         var proposal: Proposal
-        var connection: String
+        var agent: String
         var picked: Set<String> = []
         var edits: [String: EmployeeDraft] = [:]
         /// The employee the person clicked on its card: the sheet opens on it, being changed.
@@ -34,7 +34,7 @@ extension AppStore {
         }
         let kept = proposalDrafts[run.id].flatMap { $0.proposal.id == p.id ? $0 : nil }
         var sheet = kept
-            ?? ProposalSheet(chat: run.id, proposal: p, connection: okConnections.first?["id"].str ?? "",
+            ?? ProposalSheet(chat: run.id, proposal: p, agent: okAgents.first?["id"].str ?? "",
                              picked: Set(p.employees.filter { !$0.existing && $0.change?.gone != true }.map(\.n)))
         sheet.proposal = p
         sheet.error = nil
@@ -69,7 +69,7 @@ extension AppStore {
         let edits = JSON.object(sheet.edits.mapValues(\.json))
         do {
             let made = try await api.post("/api/runs/\(API.q(sheet.chat))/proposal",
-                                          ["proposal": sheet.proposal.id, "picks": picks, "edits": edits, "connection": JSON(sheet.connection)])
+                                          ["proposal": sheet.proposal.id, "picks": picks, "edits": edits, "agent": JSON(sheet.agent)])
             forget(sheet.chat, sheet.proposal.id)
             if showing(sheet) { proposalSheet = nil }
             await loadSetup()

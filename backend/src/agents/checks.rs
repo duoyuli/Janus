@@ -1,4 +1,4 @@
-//! Checking a connection step by step (adapter, runtime, credentials, a session and a trial prompt)
+//! Checking an agent step by step (adapter, runtime, credentials, a session and a trial prompt)
 //! and signing in to an agent account.
 
 use super::*;
@@ -10,25 +10,25 @@ const CHECK_WAIT: Duration = Duration::from_secs(60);
 impl App {
     /// Start a configuration check in the background, so it finishes even if the app that asked
     /// goes away. Asking again while it runs returns the running check.
-    pub fn start_check(self: &Arc<Self>, id: &str) -> Result<Connection> {
+    pub fn start_check(self: &Arc<Self>, id: &str) -> Result<Agent> {
         let mut running = self.checks.0.lock().unwrap();
-        let mut c = self.connection(id)?;
-        if let ConnCheck::Testing { started } = c.check_state()
+        let mut c = self.agent(id)?;
+        if let AgentCheck::Testing { started } = c.check_state()
             && running.get(id) == Some(&started)
         {
             return Ok(c);
         }
         let started = now_ms();
-        c.set_check(ConnCheck::Testing { started });
+        c.set_check(AgentCheck::Testing { started });
         c.check = Some(vec![]);
-        self.put_connection(&c)?;
+        self.put_agent(&c)?;
         running.insert(id.to_string(), started);
         drop(running);
         let app = self.clone();
         let id = id.to_string();
         tokio::spawn(async move {
             let _ended = CheckEnded { app: app.clone(), id: id.clone(), started };
-            if let Err(err) = app.test_connection(&id, started).await {
+            if let Err(err) = app.test_agent(&id, started).await {
                 crate::config::log(format!("check {id} failed to record: {err:#}"));
             }
         });
@@ -39,19 +39,19 @@ impl App {
     /// went with the old process (and `kill_on_drop` took the login command with it). The check
     /// reads as "not tested" again and the login as failed, so the next login starts a new one.
     pub fn reset_stale_checks(&self) -> Result<()> {
-        for mut c in self.db.list::<Connection>()? {
-            let testing = matches!(c.check_state(), ConnCheck::Testing { .. });
+        for mut c in self.db.list::<Agent>()? {
+            let testing = matches!(c.check_state(), AgentCheck::Testing { .. });
             let logging_in = c.login_state() == Some(LoginState::Running);
             if !testing && !logging_in {
                 continue;
             }
             if testing {
-                c.set_check(ConnCheck::Untested);
+                c.set_check(AgentCheck::Untested);
             }
             if logging_in {
                 c.set_login(LoginState::Failed);
             }
-            self.put_connection(&c)?;
+            self.put_agent(&c)?;
         }
         Ok(())
     }
@@ -60,16 +60,16 @@ impl App {
     fn check_step(&self, id: &str, check: &mut Check, name: &str, ok: Option<bool>, detail: String) {
         check.steps.retain(|s| s.step != name);
         check.steps.push(CheckStep { step: name.into(), ok, detail: self.redact(id, &detail) });
-        if let Some(mut c) = crate::config::logged(self.connection(id), "reading an agent to record its check")
+        if let Some(mut c) = crate::config::logged(self.agent(id), "reading an agent to record its check")
             && check.owns(&c)
         {
             c.check = Some(check.steps.clone());
-            crate::config::logged(self.put_connection(&c), "recording a step of an agent's check");
+            crate::config::logged(self.put_agent(&c), "recording a step of an agent's check");
         }
     }
 
     /// What the chosen auth method needs before the agent can start, checked without launching it.
-    pub(super) fn credential_check(&self, c: &Connection) -> (bool, String) {
+    pub(super) fn credential_check(&self, c: &Agent) -> (bool, String) {
         let home = self.agent_config(&c.id);
         let secrets = match super::environment::read_secrets(&self.cfg.layout.agent_secrets(&c.id)) {
             Ok(s) => s,
@@ -149,8 +149,8 @@ impl App {
     }
 
     /// The full configuration check: runtime → credentials → ACP handshake → session and models →
-    /// one real reply. A check that a newer one or a save of the connection replaced records nothing.
-    async fn test_connection(self: &Arc<Self>, id: &str, started: i64) -> Result<()> {
+    /// one real reply. A check that a newer one or a save of the agent replaced records nothing.
+    async fn test_agent(self: &Arc<Self>, id: &str, started: i64) -> Result<()> {
         // The session the check opens works in an empty folder of its own.
         let probe = self.cfg.layout.agent_tmp(id).join("probe");
         std::fs::create_dir_all(&probe)?;
@@ -159,7 +159,7 @@ impl App {
         let log = logs.join("test.log");
         let _ = std::fs::remove_file(&log);
         let mut check = Check { started, steps: vec![] };
-        let c0 = self.connection(id)?;
+        let c0 = self.agent(id)?;
 
         let outcome: Result<Found> = async {
             // An agent's runtime is installed the first time it is needed: here, before the check uses it.
@@ -273,7 +273,7 @@ impl App {
         }
         .await;
 
-        let mut c = self.connection(id)?;
+        let mut c = self.agent(id)?;
         if !check.owns(&c) {
             return Ok(());
         }
@@ -282,7 +282,7 @@ impl App {
         c.check = Some(check.steps.clone());
         match outcome {
             Ok(found) => {
-                c.set_check(ConnCheck::Ok);
+                c.set_check(AgentCheck::Ok);
                 c.agent_info = Some(found.agent_info);
                 c.options = Some(found.options);
                 c.reply = Some(crate::text::clip(&self.redact(id, &found.reply), 80));
@@ -294,20 +294,20 @@ impl App {
                     .find(|s| s.ok == Some(false))
                     .map(|s| format!("{}：{}", s.step, s.detail))
                     .unwrap_or_else(|| format!("{err:#}"));
-                c.set_check(ConnCheck::Error {
+                c.set_check(AgentCheck::Error {
                     error: self.redact(id, &failed),
                     log: self.redact(id, &crate::util::file_tail(&log, 15)),
                 });
             }
         }
-        self.put_connection(&c)?;
+        self.put_agent(&c)?;
         Ok(())
     }
 
-    /// Codex ChatGPT login through the adapter's bundled CLI, into the connection's own
+    /// Codex ChatGPT login through the adapter's bundled CLI, into the agent's own
     /// CODEX_HOME. `codex login` opens the browser itself.
     pub fn start_login(self: &Arc<Self>, id: &str) -> Result<()> {
-        let mut c = self.connection(id)?;
+        let mut c = self.agent(id)?;
         if !c.account_login() {
             bail!("这个 Provider 的认证方式不需要登录");
         }
@@ -333,7 +333,7 @@ impl App {
             .spawn()
             .context("启动登录命令失败")?;
         c.set_login(LoginState::Running);
-        self.put_connection(&c)?;
+        self.put_agent(&c)?;
         let app = self.clone();
         let id = id.to_string();
         tokio::spawn(async move {
@@ -352,14 +352,14 @@ impl App {
     }
 
     /// Record how a login ended. Ending with the account's credentials in its home, the server
-    /// checks the connection itself (`start_check`, which returns a check already running): the
+    /// checks the agent itself (`start_check`, which returns a check already running): the
     /// person was told it would be, whichever client started the login and whether or not one
     /// is still listening.
     fn login_ended(self: &Arc<Self>, id: &str, state: LoginState) -> Result<()> {
-        let mut c = self.connection(id)?;
+        let mut c = self.agent(id)?;
         c.set_login(state);
-        c.set_check(ConnCheck::Untested);
-        self.put_connection(&c)?;
+        c.set_check(AgentCheck::Untested);
+        self.put_agent(&c)?;
         if self.logged_in(&c) == Some(true) {
             self.start_check(id)?;
         }
@@ -367,14 +367,14 @@ impl App {
     }
 }
 
-/// The configuration checks running in this process: when each connection's started. A record
+/// The configuration checks running in this process: when each agent's started. A record
 /// that reads `testing` with another start time was cut off (a panic in the check), so asking
 /// again starts a new one instead of returning it.
 #[derive(Default)]
 pub struct CheckState(StdMutex<HashMap<String, i64>>);
 
 /// One running check: its steps so far, and when it started, which tells whether the stored
-/// record is still its own. Saving the connection writes a record without that start time, and
+/// record is still its own. Saving the agent writes a record without that start time, and
 /// a newer check writes its own: either way this one stops recording.
 struct Check {
     started: i64,
@@ -382,7 +382,7 @@ struct Check {
 }
 
 impl Check {
-    fn owns(&self, c: &Connection) -> bool {
+    fn owns(&self, c: &Agent) -> bool {
         c.test_started_at() == Some(self.started)
     }
 }
@@ -416,7 +416,7 @@ mod tests {
     use super::*;
     use crate::orchestrator::test_app;
 
-    /// A restart in the middle of a check or a login leaves neither stuck: the connection no
+    /// A restart in the middle of a check or a login leaves neither stuck: the agent no
     /// longer reads as testing or logging in, and the next login is not taken for one running.
     #[test]
     fn a_restart_ends_a_check_or_login_left_running() {
@@ -426,20 +426,20 @@ mod tests {
         let check = json!({ "status": "testing", "testStartedAt": 1 });
         let settled = json!({ "status": "ok", "login": { "state": "done", "at": 1 } });
         for (id, extra) in [("logging-in", login), ("testing", check), ("settled", settled)] {
-            let c = crate::agents::test_connection(id, "codex", extra);
-            app.db.put_config(ConfigKind::Connection, id, &c, 1).unwrap();
+            let c = crate::agents::test_agent(id, "codex", extra);
+            app.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
 
         let mut heard = app.changes.subscribe();
         app.reset_stale_checks().unwrap();
         let mut changed = vec![];
-        while let Ok(crate::orchestrator::Change::Connection(id)) = heard.try_recv() {
+        while let Ok(crate::orchestrator::Change::Agent(id)) = heard.try_recv() {
             changed.push(id);
         }
         changed.sort();
-        assert_eq!(changed, ["logging-in", "testing"], "the app hears of each connection that changed");
+        assert_eq!(changed, ["logging-in", "testing"], "the app hears of each agent that changed");
 
-        let all = app.connections().unwrap();
+        let all = app.agents().unwrap();
         let get = |id: &str| all.iter().find(|c| c["id"] == id).unwrap().clone();
         let logging_in = get("logging-in");
         assert_eq!(logging_in["login"]["state"], "failed");
@@ -453,7 +453,7 @@ mod tests {
     /// Asking for a check while one runs returns it; once it is no longer running (it panicked),
     /// asking starts a new one. A check that a save or a newer check replaced records nothing.
     #[tokio::test]
-    async fn only_the_latest_check_of_a_connection_records_its_result() {
+    async fn only_the_latest_check_of_an_agent_records_its_result() {
         let dir = crate::scratch::dir("check-owner");
         let app = test_app(&dir);
         // An agent that never answers the handshake keeps its check running: the scripted agent,
@@ -462,8 +462,8 @@ mod tests {
         std::fs::create_dir_all(&fake).unwrap();
         std::fs::write(fake.join("mute"), "").unwrap();
         let slow =
-            crate::agents::test_connection("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
-        app.db.put_config(ConfigKind::Connection, "slow", &slow, 1).unwrap();
+            crate::agents::test_agent("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
+        app.db.put_config(ConfigKind::Agent, "slow", &slow, 1).unwrap();
         let first = app.start_check("slow").unwrap();
         let again = app.start_check("slow").unwrap();
         assert_eq!(again.test_started_at(), first.test_started_at(), "the running check is returned");
@@ -474,48 +474,48 @@ mod tests {
 
         // An agent that exits at once (the scripted agent without its FAKE_DIR) ends its check
         // quickly; the record now belongs to another.
-        let gone = crate::agents::test_connection(
+        let gone = crate::agents::test_agent(
             "gone",
             "claude",
             json!({ "status": "testing", "testStartedAt": 2, "check": [] }),
         );
-        app.db.put_config(ConfigKind::Connection, "gone", &gone, 1).unwrap();
-        app.test_connection("gone", 1).await.unwrap();
-        let after = app.connection("gone").unwrap();
-        assert_eq!((after.check_state(), after.check), (ConnCheck::Testing { started: 2 }, Some(vec![])), "untouched");
-        app.test_connection("gone", 2).await.unwrap();
+        app.db.put_config(ConfigKind::Agent, "gone", &gone, 1).unwrap();
+        app.test_agent("gone", 1).await.unwrap();
+        let after = app.agent("gone").unwrap();
+        assert_eq!((after.check_state(), after.check), (AgentCheck::Testing { started: 2 }, Some(vec![])), "untouched");
+        app.test_agent("gone", 2).await.unwrap();
         assert!(
-            matches!(app.connection("gone").unwrap().check_state(), ConnCheck::Error { .. }),
+            matches!(app.agent("gone").unwrap().check_state(), AgentCheck::Error { .. }),
             "its own check records the result"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A login that ends with the account's credentials in place starts the connection's check on
+    /// A login that ends with the account's credentials in place starts the agent's check on
     /// the server, whoever started the login; one that ends without them leaves it untested.
     #[tokio::test]
     async fn a_login_that_ends_logged_in_starts_a_check() {
         let dir = crate::scratch::dir("login-check");
         let app = test_app(&dir);
         for id in ["signed-in", "gave-up", "no-account"] {
-            let c = crate::agents::test_connection(id, "codex", json!({ "auth": "chatgpt", "status": "untested" }));
-            app.db.put_config(ConfigKind::Connection, id, &c, 1).unwrap();
+            let c = crate::agents::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "untested" }));
+            app.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
         let home = app.agent_config("signed-in");
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("auth.json"), "{}").unwrap();
 
         app.login_ended("signed-in", LoginState::Done).unwrap();
-        let c = app.connection("signed-in").unwrap();
+        let c = app.agent("signed-in").unwrap();
         assert_eq!(c.login_state(), Some(LoginState::Done));
-        assert!(matches!(c.check_state(), ConnCheck::Testing { .. }), "checked at once: {:?}", c.check_state());
+        assert!(matches!(c.check_state(), AgentCheck::Testing { .. }), "checked at once: {:?}", c.check_state());
         assert_eq!(app.checks.0.lock().unwrap().get("signed-in").copied(), c.test_started_at(), "the check runs here");
 
         app.login_ended("gave-up", LoginState::Failed).unwrap();
         app.login_ended("no-account", LoginState::Done).unwrap();
         for id in ["gave-up", "no-account"] {
-            let c = app.connection(id).unwrap();
-            assert_eq!(c.check_state(), ConnCheck::Untested, "{id}: no credentials, no check");
+            let c = app.agent(id).unwrap();
+            assert_eq!(c.check_state(), AgentCheck::Untested, "{id}: no credentials, no check");
             assert!(!app.checks.0.lock().unwrap().contains_key(id), "{id}: nothing started");
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -525,17 +525,17 @@ mod tests {
     /// pass clears the reason of an earlier failure.
     #[test]
     fn a_check_state_is_written_whole() {
-        let mut c: Connection = input(crate::agents::test_connection("x", "claude", json!({})));
-        c.set_check(ConnCheck::Testing { started: 5 });
-        assert_eq!(c.check_state(), ConnCheck::Testing { started: 5 });
-        c.set_check(ConnCheck::Error { error: "凭据：401".into(), log: "tail".into() });
-        assert_eq!(c.phase(false), ConnPhase::Error);
-        c.set_check(ConnCheck::Ok);
+        let mut c: Agent = input(crate::agents::test_agent("x", "claude", json!({})));
+        c.set_check(AgentCheck::Testing { started: 5 });
+        assert_eq!(c.check_state(), AgentCheck::Testing { started: 5 });
+        c.set_check(AgentCheck::Error { error: "凭据：401".into(), log: "tail".into() });
+        assert_eq!(c.phase(false), AgentPhase::Error);
+        c.set_check(AgentCheck::Ok);
         let stored = json!(c);
         assert!(stored["error"].is_null() && stored["errorLog"].is_null(), "no old reason after a pass: {stored}");
         assert_eq!(stored["testStartedAt"], 5, "the latest check's start stays, telling late writes apart");
         c.set_login(LoginState::Running);
-        assert_eq!((c.login_state(), c.phase(false)), (Some(LoginState::Running), ConnPhase::LoggingIn));
+        assert_eq!((c.login_state(), c.phase(false)), (Some(LoginState::Running), AgentPhase::LoggingIn));
         c.set_login(LoginState::Timeout);
         assert_eq!(c.login_state(), Some(LoginState::Timeout));
     }

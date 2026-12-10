@@ -200,7 +200,7 @@ impl App {
         // Collaborators hand in their result and questions with the board's tools, an HTTP MCP
         // server: an agent that cannot reach one could never hand anything in.
         let opening = || self.opening(run, &seat, &member, true, vec![self.mcp_server(run, &seat)], system);
-        let mut spec = member_spec(self.spec_for(&member.connection)?, &member, &system_text);
+        let mut spec = member_spec(self.spec_for(&member.agent)?, &member, &system_text);
         if member.runtime.opens_at_launch() {
             spec = opening().at_launch(member.runtime, spec);
         }

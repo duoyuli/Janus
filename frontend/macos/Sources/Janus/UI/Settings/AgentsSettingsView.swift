@@ -25,9 +25,9 @@ struct AgentsSection: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(title: "Agent", subtitle: L.text("每个 Agent 在独立的进程和配置目录里运行，不影响你本机的 Agent。")) {
                 AgentSetupButton(store: store, place: .settings)
-                Button(L.text("添加 Agent")) { editing = newDraft(store.connections.isEmpty ? "codex" : "claude") }
+                Button(L.text("添加 Agent")) { editing = newDraft(store.agents.isEmpty ? "codex" : "claude") }
             }
-            if store.connections.isEmpty {
+            if store.agents.isEmpty {
                 EmptyState(title: L.text("还没有接入 Agent"), detail: L.text("把本机在用的 Agent 搬过来，配置和凭据一起带上。")) {
                     HStack {
                         ForEach(store.meta["kinds"].array, id: \.self) { k in
@@ -44,9 +44,9 @@ struct AgentsSection: View {
                     Button(L.text("用 API Key 或其他方式添加")) { editing = newDraft("codex") }.buttonStyle(.link)
                 }
             } else {
-                ForEach(store.connections, id: \.self) { c in
+                ForEach(store.agents, id: \.self) { c in
                     Card(padding: 0, spacing: 0) {
-                        ConnectionRow(store: store, c: c) { editing = c } newEmployee: { store.newEmployee(connection: c["id"].str) }
+                        AgentRow(store: store, c: c) { editing = c } newEmployee: { store.newEmployee(agent: c["id"].str) }
                         if let a = store.adapters["adapters"].array.first(where: { $0["id"].str == c["base"].str }) {
                             Divider().padding(.horizontal, 12)
                             AdapterLine(store: store, a: a)
@@ -56,7 +56,7 @@ struct AgentsSection: View {
             }
         }
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            if let d = editing { ConnectionEditor(store: store, draft: d) }
+            if let d = editing { AgentEditor(store: store, draft: d) }
         }
         .onAppear(perform: takeAgentRequest)
         .onChange(of: store.agentEditorRequest) { takeAgentRequest() }
@@ -68,7 +68,7 @@ struct AgentsSection: View {
         store.agentEditorRequest = nil
         switch request {
         case let .new(kind, auth, template): editing = newDraft(kind, auth: auth, template: template)
-        case let .existing(id): if let c = store.connection(id) { editing = c }
+        case let .existing(id): if let c = store.agent(id) { editing = c }
         }
     }
 
@@ -80,7 +80,7 @@ struct AgentsSection: View {
     }
 }
 
-struct ConnectionRow: View {
+struct AgentRow: View {
     let store: AppStore
     let c: JSON
     let edit: () -> Void
@@ -89,7 +89,7 @@ struct ConnectionRow: View {
     var body: some View {
         let k = store.kind(c["kind"].str)
         let (label, tone) = status
-        let employees = store.employees.filter { $0.connection == c["id"].str }
+        let employees = store.employees.filter { $0.agent == c["id"].str }
         let login = c["loginLabel"].string
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
@@ -118,7 +118,7 @@ struct ConnectionRow: View {
                 Dot(tone: tone, text: label).frame(width: 90, alignment: .leading).accessibilityElement(children: .combine)
                 MoreMenu {
                     if let login { Button(String("\(c["loggedIn"].truthy ? L.text("重新登录") : L.text("登录")) \(login)")) { Task { await store.login(c["id"].str) } } }
-                    Button(L.text("检查配置")) { Task { await store.testConnection(c["id"].str) } }
+                    Button(L.text("检查配置")) { Task { await store.testAgent(c["id"].str) } }
                     Button(L.text("编辑…"), action: edit)
                     Button(L.text("在这个 Agent 上新建数字员工…"), action: newEmployee)
                     Divider()
@@ -149,12 +149,12 @@ struct ConnectionRow: View {
                     ProblemNote(problem: p, store: store, here: "agents")
                 }
                 HStack {
-                    Button(L.text("重新检查")) { Task { await store.testConnection(c["id"].str) } }
+                    Button(L.text("重新检查")) { Task { await store.testAgent(c["id"].str) } }
                     Button(L.text("修改配置"), action: edit)
                 }
             }
         } else if CheckStatus.of(c) == .untested {
-            HStack { Text(L.text("还没有检查配置，读到模型后才能给数字员工使用。")).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await store.testConnection(c["id"].str) } }.buttonStyle(.link) }
+            HStack { Text(L.text("还没有检查配置，读到模型后才能给数字员工使用。")).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await store.testAgent(c["id"].str) } }.buttonStyle(.link) }
         }
     }
 
@@ -163,11 +163,11 @@ struct ConnectionRow: View {
     private var status: (String, Tone) { servedPill(c["pill"]) }
 
     private func remove() {
-        let used = store.employees.filter { $0.connection == c["id"].str }.map(\.name)
+        let used = store.employees.filter { $0.agent == c["id"].str }.map(\.name)
         let msg = used.isEmpty ? "" : L.text("这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：\(used.joined(separator: L.text("、")))")
         guard confirm(L.text("删除「\(c["name"].str)」和它的独立目录（包括登录凭据）？"), msg, ok: L.text("删除")) else { return }
         Task {
-            do { try await store.delete(.connections, c["id"].str); store.show(L.text("已删除 \(c["name"].str)")) } catch { await store.loadSetup(); store.fail(error) }
+            do { try await store.delete(.agents, c["id"].str); store.show(L.text("已删除 \(c["name"].str)")) } catch { await store.loadSetup(); store.fail(error) }
         }
     }
 }
@@ -199,7 +199,7 @@ struct CheckList: View {
 }
 
 /// Add or edit an Agent: type, auth, credentials, preset env, runtime and the provider prompt.
-struct ConnectionEditor: View {
+struct AgentEditor: View {
     let store: AppStore
     @Local var draft: JSON
     @Environment(\.dismiss) private var dismiss
@@ -234,7 +234,7 @@ struct ConnectionEditor: View {
     var body: some View {
         let editing = draft["id"].truthy
         let k = store.kind(draft["kind"].str) ?? [:]
-        let prev = editing ? store.connection(draft["id"].str) : nil
+        let prev = editing ? store.agent(draft["id"].str) : nil
         HStack(spacing: 0) {
             rail(editing)
                 .frame(width: 210)
@@ -351,7 +351,7 @@ struct ConnectionEditor: View {
             }
             if let prev, !prev["checks"].array.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if prev["status"].str != "testing" { Button(L.text("重新检查")) { Task { await store.testConnection(prev["id"].str) } }.buttonStyle(.link) } else { Text(L.text("检查中…")).font(.caption).foregroundStyle(.secondary) } }
+                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if prev["status"].str != "testing" { Button(L.text("重新检查")) { Task { await store.testAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(L.text("检查中…")).font(.caption).foregroundStyle(.secondary) } }
                     CheckList(c: prev)
                 }
                 .padding(12)
@@ -415,7 +415,7 @@ struct ConnectionEditor: View {
     }
 
     /// Janus is local first: an agent's environment shows every value, its token included, read
-    /// from this Mac's service when the editor opens (`GET /api/connections/{id}/env`). The text
+    /// from this Mac's service when the editor opens (`GET /api/agents/{id}/env`). The text
     /// opened with names in place of private values; it changes only if nobody typed meanwhile.
     private func showSavedValues() async {
         let id = draft["id"].str
@@ -483,12 +483,12 @@ struct ConnectionEditor: View {
         for (k, v) in secrets where !v.isEmpty { body[k] = JSON(v) }
         Task {
             do {
-                let c = try await store.save(.connections, body)
+                let c = try await store.save(.agents, body)
                 let id = c["id"].str
                 let auth = store.kind(c["kind"].str)?["auths"].array.first { $0["id"].str == c["auth"].str && $0["login"].truthy }
                 store.show(L.text("已保存 \(c["name"].str)，正在检查配置"))
                 dismiss()
-                if auth != nil && store.connection(id)?["loggedIn"].truthy != true { await store.login(id) } else { await store.testConnection(id) }
+                if auth != nil && store.agent(id)?["loggedIn"].truthy != true { await store.login(id) } else { await store.testAgent(id) }
             } catch { store.fail(error) }
             saving = false
         }

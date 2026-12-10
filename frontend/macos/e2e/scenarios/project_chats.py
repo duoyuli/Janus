@@ -13,13 +13,13 @@ from scenarios import scenario
 def project_chats(ctx, c):
     """在项目里和 Agent 对话：新对话页只有输入框，选项目和 Agent 后看到服务端写的说明（直接改、分支、没提交的文件），输入框下是 Agent 的会话选项、开始前就能选，写下的话发出即开始、会话一开就用选的值；对话直接在项目文件夹里改，侧栏行尾写项目名；同一个文件夹再开对话时提醒；团队的「在这里对话」选好它的目录；设置里「试聊」直接进入和数字员工的对话；删除对话不碰项目文件夹"""
     t = ctx.team("project-chats", members=("m1",))
-    agent = t.member_conn["id"]
+    agent = t.member_agent["id"]
     # The stand-in agent answers as in a chat in a directory whose path has `/chats/` in it.
     project = git_repo(ctx.path("project-chats", "chats", "notes"), {"README.md": "notes\n"})
     with open(os.path.join(project, "todo.md"), "w") as f:
         f.write("not committed\n")
-    ctx.api("POST", f"/api/connections/{agent}/test")
-    wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["connections"]}.get(agent) == "ok", "Agent 检查通过", 90)
+    ctx.api("POST", f"/api/agents/{agent}/test")
+    wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}.get(agent) == "ok", "Agent 检查通过", 90)
 
     note = ctx.api("GET", f"/api/chats/project?path={quote(project)}")
     c("直接在这个文件夹里改" in note["line"] and "分支" in note["line"] and "1 个文件有没提交的改动" in note["line"] and note["warnings"] == [],
@@ -37,7 +37,7 @@ def project_chats(ctx, c):
         st = ctx.app.until(lambda s: s["newChat"]["line"] == note["line"], "新对话页选好 Agent 和项目，显示服务端写的说明",
                            "open chats", f"chat-with agent:{agent}", f"chat-project {project}", "shot new-chat-project")
         nc = st["newChat"]
-        c(nc["with"] == f"agent:{agent}" and nc["name"] == t.member_conn["name"] and nc["permission"] and nc["project"] == project,
+        c(nc["with"] == f"agent:{agent}" and nc["name"] == t.member_agent["name"] and nc["permission"] and nc["project"] == project,
           f"应用：输入框下是 Agent 的名字、开始时的权限模式和选的项目（{nc['name']} · {nc['permission']} · {nc['project']}）")
         c(drawn(ctx.app.picture("new-chat-project")), "应用：新对话页只有输入框和下面一行（new-chat-project.png）")
         c(nc["controls"] and nc["controls"][0].startswith("模式："), f"应用：输入框下是 Agent 的会话选项（{nc['controls']}）")

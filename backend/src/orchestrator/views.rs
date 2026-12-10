@@ -309,9 +309,8 @@ impl App {
             && let Some(member) = member
         {
             let snapshot = row.config["members"].as_array().map(Vec::as_slice).unwrap_or_default();
-            let connection =
-                snapshot.iter().find(|m| m["id"] == member.as_str()).and_then(|m| m["connection"].as_str());
-            if let Some(d) = connection.map(|c| self.db.last_commands(c)).transpose()?.flatten() {
+            let agent = snapshot.iter().find(|m| m["id"] == member.as_str()).and_then(|m| m["agent"].as_str());
+            if let Some(d) = agent.map(|c| self.db.last_commands(c)).transpose()?.flatten() {
                 menu = suggest::Menu { commands: crate::run_view::commands_in(&d), said: suggest::Said::Elsewhere };
             }
         }

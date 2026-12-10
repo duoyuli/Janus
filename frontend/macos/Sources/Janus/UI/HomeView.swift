@@ -490,7 +490,7 @@ struct TeamEditor: View {
                     Text(AppStore.groupTitle(r.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
                 }
                 let id = r.id
-                let c = store.connection(r.connection)
+                let c = store.agent(r.agent)
                 HStack(spacing: 10) {
                     Toggle(L.text("启用 \(r.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
                         .labelsHidden().disabled(c == nil)

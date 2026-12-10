@@ -197,7 +197,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let names: Vec<&str> = made.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["律师", "主办合伙人"]);
     let partner = h.app.employee(&made[1].id).unwrap();
-    assert!(partner.lead && !partner.hires && partner.group == "律所" && partner.connection == "fake");
+    assert!(partner.lead && !partner.hires && partner.group == "律所" && partner.agent == "fake");
     assert_eq!(partner.prompt, "你是主办合伙人。");
     assert!(h.app.open_proposal(&id).unwrap().is_none(), "acted on");
     assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], &none, "fake").is_err(), "created once");
@@ -272,7 +272,7 @@ pub(super) struct ToolChat<'a> {
 }
 
 pub(super) async fn tool_chat(h: &Harness, hires: bool) -> ToolChat<'_> {
-    let r = crate::agents::test_employee("m1", json!({ "connection": "fake", "hires": hires }));
+    let r = crate::agents::test_employee("m1", json!({ "agent": "fake", "hires": hires }));
     h.app.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
     let id = chat(h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -304,7 +304,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let id = hc.id.clone();
     let call = |name: &'static str, args: Value| hc.call(name, args);
     for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {
-        let r = json!({ "connection": "fake", "name": name, "desc": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
+        let r = json!({ "agent": "fake", "name": name, "desc": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
         h.app.db.put_config(ConfigKind::Employee, rid, &crate::agents::test_employee(rid, r), now_ms()).unwrap();
     }
 
@@ -362,7 +362,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let counsel = h.app.employee("counsel").unwrap();
     assert_eq!((counsel.name.as_str(), counsel.desc.as_str()), ("首席法务", "审合同，标出风险"));
     assert_eq!(counsel.prompt, "你是法务，逐条审合同。");
-    assert!(counsel.connection == "fake" && counsel.model == "m-x" && counsel.group == "律所");
+    assert!(counsel.agent == "fake" && counsel.model == "m-x" && counsel.group == "律所");
     let data = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "employees.created").unwrap().data.unwrap();
     assert_eq!(data["updated"], json!([{ "id": "counsel", "name": "首席法务" }]));
     assert_eq!(data["edited"], json!(["2"]));
@@ -399,7 +399,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
 
 /// Give `employee` standing instructions, so its sessions have a system layer of the person's own.
 fn with_instructions(h: &Harness, employee: &str) {
-    let r = crate::agents::test_employee(employee, json!({ "connection": "fake", "prompt": "像朋友一样聊" }));
+    let r = crate::agents::test_employee(employee, json!({ "agent": "fake", "prompt": "像朋友一样聊" }));
     h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
@@ -475,9 +475,9 @@ async fn a_chat_reopens_with_the_next_message() {
 async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
     for kind in ["claude", "codex"] {
         let h = harness(&format!("chat-fresh-{kind}"), &[("lead", false), ("m1", true)], json!({}));
-        let mut c = h.app.db.get_config(ConfigKind::Connection, "fake").unwrap().unwrap();
+        let mut c = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
         c["base"] = json!(kind);
-        h.app.db.put_config(ConfigKind::Connection, "fake", &c, now_ms()).unwrap();
+        h.app.db.put_config(ConfigKind::Agent, "fake", &c, now_ms()).unwrap();
         with_instructions(&h, "m1");
         let id = chat(&h, "m1", "你好").await;
         wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -521,8 +521,8 @@ async fn a_chat_is_deleted_with_its_directory() {
             (e.kind.as_str() == "member.status").then(|| e.data?["session"].as_str().map(str::to_owned)).flatten()
         })
         .unwrap();
-    let connection = h.app.run(&id).unwrap().members[0].connection.clone();
-    let config = h.app.cfg.layout.agent_config(&connection);
+    let agent = h.app.run(&id).unwrap().members[0].agent.clone();
+    let config = h.app.cfg.layout.agent_config(&agent);
     let transcript = config.join("projects/-chat").join(format!("{sid}.jsonl"));
     let other = config.join("projects/-chat/00000000-0000-4000-8000-000000000000.jsonl");
     std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
@@ -542,8 +542,8 @@ async fn a_chat_is_deleted_with_its_directory() {
     assert!(h.app.db.run(&id).unwrap().is_none());
     assert!(h.app.run(&id).is_none());
 
-    let mut unbound = crate::agents::test_employee("m2", json!({ "connection": "" }));
-    unbound["connection"] = json!("");
+    let mut unbound = crate::agents::test_employee("m2", json!({ "agent": "" }));
+    unbound["agent"] = json!("");
     h.app.db.put_config(ConfigKind::Employee, "m2", &unbound, now_ms()).unwrap();
     let refused = h.app.create_chat(NewChat { employee: "m2".into(), ..NewChat::default() }).await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("还没有绑定 Agent"));

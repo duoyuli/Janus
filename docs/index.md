@@ -13,8 +13,8 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 
 | 术语 | 含义 | 代码中的名字 |
 | --- | --- | --- |
-| Agent / Provider 连接 | 一个可启动的编码 Agent，带独立配置目录和凭据 | `connection`（`configs.kind`）、`RuntimeSpec` |
-| 基础运行时 | Agent 的底层类型：`codex`、`claude` 或 `pi`（Pi 只做协作者和对话） | 连接的 `base` 字段、`Runtime` |
+| Agent | 一个可启动的编码 Agent，带独立配置目录和凭据 | `agent`（`configs.kind`）、`RuntimeSpec` |
+| 基础运行时 | Agent 的底层类型：`codex`、`claude` 或 `pi`（Pi 只做协作者和对话） | Agent 的 `base` 字段、`Runtime` |
 | 数字员工 | 绑定一个 Agent，指定名字、职责、模型、推理强度、会话控制项和指令；资源库的 Skill 和 MCP 给所有数字员工，不按数字员工选择 | `employee`、`Employee`（`configs.kind` 为 `employee`，接口 `/api/employees`、`/api/setup/employees`，命令行 `janus employee`，Janus home 的 `data/employees/`） |
 | 会话控制项 | Agent 在 ACP 会话中声明的可选项，例如 Codex 的沙箱预设、Claude Code 的权限模式 | `controls`、数字员工的 `session` |
 | 权限模式 | 会话控制项中决定 Agent 能做什么的那些，数字员工编辑器的「权限」只显示它们 | `permission: true` 的控制项 |

@@ -21,7 +21,7 @@ use std::collections::HashMap;
 pub struct Words {
     pub lang: Lang,
     names: HashMap<String, String>,
-    /// Each member's Agent by name (`connection_name`).
+    /// Each member's Agent by name (`agent_name`).
     runtimes: HashMap<String, String>,
     /// What each member's tile shows without a picture (`setup_view::initials`).
     inits: HashMap<String, String>,
@@ -40,7 +40,7 @@ impl Words {
     pub fn of(lang: Lang, config: &Value, zone: jiff::tz::TimeZone) -> Words {
         let snapshot = super::list(&config["members"]);
         let names = snapshot.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
-        let runtimes = snapshot.iter().map(|m| (text(&m["id"]), text(&m["connection_name"]))).collect();
+        let runtimes = snapshot.iter().map(|m| (text(&m["id"]), text(&m["agent_name"]))).collect();
         let members = snapshot.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
         let inits = snapshot
             .iter()
@@ -180,7 +180,7 @@ impl Words {
     }
 
     fn failure(&self, raw: &str, who: &str) -> Problem {
-        let who = crate::problem::agent::Who { name: who, connection: None };
+        let who = crate::problem::agent::Who { name: who, agent: None };
         crate::problem::agent::failed(raw, who, self.lang).unwrap_or_else(|| Problem::failure(raw, self.lang))
     }
 
@@ -510,7 +510,7 @@ fn setup_line(m: &Value, lang: Lang) -> String {
     } else {
         permission
     };
-    [text(&m["connection_name"]), model, text(&m["effort"]), permission]
+    [text(&m["agent_name"]), model, text(&m["effort"]), permission]
         .into_iter()
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()

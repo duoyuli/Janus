@@ -109,11 +109,11 @@ impl App {
         if !lead_employee.lead {
             bail!("数字员工「{}」没有开启「可以担任负责人」", lead_employee.name);
         }
-        let bound = self.connection(&lead_employee.connection).is_ok();
+        let bound = self.agent(&lead_employee.agent).is_ok();
         if !bound {
             bail!("负责人「{}」还没有绑定 Agent", lead_employee.name);
         }
-        self.check_lead_runtime(&lead_employee.name, &lead_employee.connection)?;
+        self.check_lead_runtime(&lead_employee.name, &lead_employee.agent)?;
         if members.len() < 2 {
             bail!("除了负责人，至少还需要一名成员");
         }
@@ -172,7 +172,7 @@ impl App {
                 bail!("数字员工「{}」没有开启「可以担任负责人」，请在团队设置里换一个负责人", employee.name);
             }
             if lead {
-                self.check_lead_runtime(&employee.name, &employee.connection)?;
+                self.check_lead_runtime(&employee.name, &employee.agent)?;
             }
             let base = self.employee_member(&employee, &library, lead)?;
             let clones = if lead { 1 } else { m.clones() as usize };
@@ -207,18 +207,18 @@ impl App {
     /// employee's id; a team renames the instances of an employee with several clones.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
     pub fn employee_member(&self, employee: &Employee, library: &[crate::library::Item], lead: bool) -> Result<Member> {
-        let conn_id = employee.connection.as_str();
-        if conn_id.is_empty() {
-            bail!("数字员工「{}」还没有绑定 Agent 连接", employee.name);
+        let agent_id = employee.agent.as_str();
+        if agent_id.is_empty() {
+            bail!("数字员工「{}」还没有绑定 Agent", employee.name);
         }
-        let conn = self.connection(conn_id)?;
-        let session = member_session(&employee.session, &conn);
-        let permission = session_label(&session, conn.controls());
+        let agent = self.agent(agent_id)?;
+        let session = member_session(&employee.session, &agent);
+        let permission = session_label(&session, agent.controls());
         Ok(Member {
             id: if lead { "lead".into() } else { employee.id.clone() },
             name: employee.name.clone(),
             desc: employee.desc.clone(),
-            connection: conn_id.into(),
+            agent: agent_id.into(),
             lead,
             color: employee.color.clone(),
             init: employee.init.clone(),
@@ -226,12 +226,12 @@ impl App {
             effort: employee.effort.clone(),
             session,
             permission,
-            runtime: conn.base,
-            prompt: conn.prompt.clone(),
+            runtime: agent.base,
+            prompt: agent.prompt.clone(),
             employee_prompt: employee.prompt.clone(),
             resources: library.to_vec(),
             employee_id: employee.id.clone(),
-            connection_name: conn.name,
+            agent_name: agent.name,
             hires: employee.hires,
         })
     }
@@ -288,24 +288,24 @@ mod team_tests {
     fn only_a_employee_that_may_lead_can_be_the_team_lead() {
         let dir = crate::scratch::dir("team-lead");
         let app = test_app(&dir);
-        // A connection written directly: copying the user's own agent config is not the subject.
+        // An agent written directly: copying the user's own agent config is not the subject.
         app.db
             .put_config(
-                ConfigKind::Connection,
+                ConfigKind::Agent,
                 "codex-1",
-                &test_connection("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
+                &test_agent("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
                 now_ms(),
             )
             .unwrap();
         let c = json!({ "id": "codex-1" });
         let can = app
             .save_employee(&crate::agents::input(
-                json!({ "id": "can-lead", "name": "负责人", "connection": c["id"], "lead": true }),
+                json!({ "id": "can-lead", "name": "负责人", "agent": c["id"], "lead": true }),
             ))
             .unwrap();
         let cannot = app
             .save_employee(&crate::agents::input(
-                json!({ "id": "cannot-lead", "name": "成员", "connection": c["id"], "lead": false }),
+                json!({ "id": "cannot-lead", "name": "成员", "agent": c["id"], "lead": false }),
             ))
             .unwrap();
         let members = json!([{ "employee": can.id }, { "employee": cannot.id }]);
@@ -324,7 +324,7 @@ mod team_tests {
         assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
         // A team whose lead employee loses the flag cannot start a run either.
         app.save_employee(&crate::agents::input(
-            json!({ "id": "can-lead", "name": "负责人", "connection": c["id"], "lead": false }),
+            json!({ "id": "can-lead", "name": "负责人", "agent": c["id"], "lead": false }),
         ))
         .unwrap();
         let err = app.members_for(&saved).unwrap_err().to_string();
@@ -333,18 +333,18 @@ mod team_tests {
         // An Agent without /goal (Pi) never leads: the editor refuses the switch, and an employee
         // recorded with it anyway (written straight to the database) leads neither a team
         // nor a run.
-        let pi = test_connection("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
-        app.db.put_config(ConfigKind::Connection, "pi-1", &pi, now_ms()).unwrap();
+        let pi = test_agent("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
+        app.db.put_config(ConfigKind::Agent, "pi-1", &pi, now_ms()).unwrap();
         let err = app
             .save_employee(&crate::agents::input(
-                json!({ "id": "pi-lead", "name": "派", "connection": "pi-1", "lead": true }),
+                json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": true }),
             ))
             .unwrap_err()
             .to_string();
         assert!(err.contains("不支持 /goal"), "{err}");
         let member = app
             .save_employee(&crate::agents::input(
-                json!({ "id": "pi-lead", "name": "派", "connection": "pi-1", "lead": false }),
+                json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": false }),
             ))
             .unwrap();
         app.db.put(&crate::agents::Employee { lead: true, ..member }, now_ms()).unwrap();
@@ -375,20 +375,18 @@ mod team_tests {
         let app = test_app(&dir);
         app.db
             .put_config(
-                ConfigKind::Connection,
+                ConfigKind::Agent,
                 "codex-1",
-                &test_connection("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
+                &test_agent("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
                 now_ms(),
             )
             .unwrap();
         app.save_employee(&crate::agents::input(
-            json!({ "id": "lead-r", "name": "PMO", "connection": "codex-1", "lead": true }),
+            json!({ "id": "lead-r", "name": "PMO", "agent": "codex-1", "lead": true }),
         ))
         .unwrap();
-        app.save_employee(&crate::agents::input(json!({ "id": "dev", "name": "研发", "connection": "codex-1" })))
-            .unwrap();
-        app.save_employee(&crate::agents::input(json!({ "id": "dev-1", "name": "专员", "connection": "codex-1" })))
-            .unwrap();
+        app.save_employee(&crate::agents::input(json!({ "id": "dev", "name": "研发", "agent": "codex-1" }))).unwrap();
+        app.save_employee(&crate::agents::input(json!({ "id": "dev-1", "name": "专员", "agent": "codex-1" }))).unwrap();
         let ws = app
             .save_team(&crate::agents::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "lead": "lead-r",

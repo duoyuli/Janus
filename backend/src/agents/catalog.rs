@@ -39,8 +39,8 @@ pub(crate) struct Auth {
 }
 
 crate::wire::wire_enum! {
-    /// What a sign-in field holds, which is where it is kept: a plain field on the connection
-    /// (`Connection::set_field`), or a secret in its secrets file.
+    /// What a sign-in field holds, which is where it is kept: a plain field on the agent
+    /// (`Agent::set_field`), or a secret in its secrets file.
     pub(crate) enum FieldKey {
         Source = "source",
         BaseUrl = "baseUrl",

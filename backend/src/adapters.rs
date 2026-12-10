@@ -90,7 +90,7 @@ const PI: Fixed = Fixed {
     },
 };
 
-/// The adapter of a connection's `base`; none for a base Janus doesn't run.
+/// The adapter of an agent's `base`; none for a base Janus doesn't run.
 pub fn for_base(base: &str) -> Option<&'static AdapterDef> {
     ADAPTERS.iter().find(|a| a.id == base)
 }
@@ -432,7 +432,7 @@ impl App {
     }
 
     // @project-doc docs/architecture/20261031-adapters.md#on_demand
-    /// Install the adapter now unless it is there already; for the connection check, which an
+    /// Install the adapter now unless it is there already; for the agent check, which an
     /// agent needs to pass before it is used.
     pub fn ensure_adapter(&self, id: &str) -> Result<Option<String>> {
         let d = def(id)?;

@@ -58,8 +58,8 @@ extension Snapshots {
                              "shown": f.hunks.map { JSON($0.reduce(0) { $0 + $1.lines.count }) } ?? .null]
                         })]
             } ?? .null,
-            "connections": ids(store.connections), "employees": ids(store.employees.map(\.json)), "teams": ids(store.teams.map(\.json)), "runs": ids(store.runs),
-            "claudeEnvironments": .object(Dictionary(uniqueKeysWithValues: store.connections.filter {
+            "agents": ids(store.agents), "employees": ids(store.employees.map(\.json)), "teams": ids(store.teams.map(\.json)), "runs": ids(store.runs),
+            "claudeEnvironments": .object(Dictionary(uniqueKeysWithValues: store.agents.filter {
                 store.envAuth($0["kind"].str, $0["auth"].str)
             }.map { ($0["id"].str, $0["envText"]) })),
             // The open agent editor's environment text, as the person sees it.
@@ -137,7 +137,7 @@ extension Snapshots {
             // The proposal sheet as shown: whose chat, each employee (number, name, lead, whether
             // the name is taken), the groups they are listed under and which are ticked.
             "proposalSheet": store.proposalSheet.map { p in
-                ["chat": JSON(p.chat), "error": p.error.map(JSON.init) ?? .null, "connection": JSON(p.connection),
+                ["chat": JSON(p.chat), "error": p.error.map(JSON.init) ?? .null, "agent": JSON(p.agent),
                  "picked": JSON.array(p.picked.sorted().map(JSON.init)), "focus": p.focus.map(JSON.init) ?? .null,
                  "edits": .object(p.edits.mapValues(\.json)),
                  "employees": JSON.array(p.employees.map { r -> JSON in ["n": JSON(r.n), "name": JSON(r.name), "lead": JSON(r.lead), "existing": JSON(r.existing),

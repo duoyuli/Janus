@@ -1,6 +1,6 @@
 # Agent、数字员工与团队
 
-本文说明三类设置对象之间的关系和规则：Agent（Provider 连接）、数字员工、团队，以及权限模式怎样进入一次会话。数字员工选择的 Skill 和 MCP 来自[资源库](20261116-resource_library.md)。运行环境的隔离方式见[安全边界](../operations/20261031-security.md#agent_isolation)，设置接口见 [HTTP API](../interfaces/20261031-http_api.md#setup)。
+本文说明三类设置对象之间的关系和规则：Agent、数字员工、团队，以及权限模式怎样进入一次会话。数字员工选择的 Skill 和 MCP 来自[资源库](20261116-resource_library.md)。运行环境的隔离方式见[安全边界](../operations/20261031-security.md#agent_isolation)，设置接口见 [HTTP API](../interfaces/20261031-http_api.md#setup)。
 
 关系：团队由多个数字员工组成，每个数字员工绑定一个 Agent。Run 创建时把这三层合并成团队快照，之后修改设置不影响已有 Run。
 
@@ -38,7 +38,7 @@
 - 有正在运行的任务使用某个 Agent 时，不能删除它。
 - 「复制本机配置」只复制与模型接入有关的配置项和凭据，见[安全边界](../operations/20261031-security.md#local_config_import)。
 - Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的路径（`Runtime::bin_var` 为空），见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。
-- 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧连接中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。环境变量框里的灰色示例是这种认证方式的 `placeholder`；编辑器里每种 Agent 的环境变量各存各的，切换类型不带过去。
+- 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧 Agent 中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。环境变量框里的灰色示例是这种认证方式的 `placeholder`；编辑器里每种 Agent 的环境变量各存各的，切换类型不带过去。
 - Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
 
 <a id="lead_capable"></a>
@@ -53,7 +53,7 @@
 <a id="agent_env"></a>
 ### 环境变量
 
-每行可写 `KEY=value` 或 `export KEY=value`。空行和以 `#` 开头的行会跳过，值两端配对的引号会去掉。Janus 按文本读取这些赋值。保存时，普通服务地址、模型和常用运行参数存进设置，令牌等私有值存进 Agent 的凭据文件，设置里只记名字。编辑时应用从本机服务读回全部值（`GET /api/connections/{id}/env`），输入框显示完整的 `KEY=value`，令牌也在，改哪行就改哪行，删除整行可移除；读不到值时只显示名字，名字单独一行表示沿用已保存的值。取舍见 [ADR：Claude Code 的自定义 API 用环境变量设置](../decisions/20261120-claude_env_auth.md) 和 [ADR：Agent 的环境变量在编辑器里全部显示](../decisions/20261121-agent_env_visible.md)。
+每行可写 `KEY=value` 或 `export KEY=value`。空行和以 `#` 开头的行会跳过，值两端配对的引号会去掉。Janus 按文本读取这些赋值。保存时，普通服务地址、模型和常用运行参数存进设置，令牌等私有值存进 Agent 的凭据文件，设置里只记名字。编辑时应用从本机服务读回全部值（`GET /api/agents/{id}/env`），输入框显示完整的 `KEY=value`，令牌也在，改哪行就改哪行，删除整行可移除；读不到值时只显示名字，名字单独一行表示沿用已保存的值。取舍见 [ADR：Claude Code 的自定义 API 用环境变量设置](../decisions/20261120-claude_env_auth.md) 和 [ADR：Agent 的环境变量在编辑器里全部显示](../decisions/20261121-agent_env_visible.md)。
 
 Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20261031-security.md)），它看到的变量按以下顺序叠加，同名时后面的覆盖前面的：
 
@@ -65,22 +65,22 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 <a id="connection_check"></a>
 ## 配置检查
 
-`test_connection` 按顺序执行以下步骤，结果在应用中逐步显示：
+`test_agent` 按顺序执行以下步骤，结果在应用中逐步显示：
 
 1. **运行组件**：Agent 需要的适配器没有安装时当场安装：Codex 和 Claude Code 的装最新版本，Pi 装 Janus 锁定的版本（见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)）。
 2. **运行时**：找到 CLI 和适配器入口。
 3. **凭据**：检查所选认证方式需要的凭据是否齐全。Claude 的「自定义 API」由 Claude Code 在后续的试运行中验证，网关可以使用自己的变量名。Pi 的「自定义 API」要有 Base URL 和 API Key；地址能不能拉到模型，看下一步打开会话报的模型数。
 4. **启动 Agent**：启动子进程并完成 ACP `initialize`，60 秒超时。
-5. **打开会话**：`session/new`，读取 Agent 声明的模型、推理强度和会话控制项，保存到连接的 `options`。
+5. **打开会话**：`session/new`，读取 Agent 声明的模型、推理强度和会话控制项，保存到 Agent 的 `options`。
 6. **试运行**：发送一句测试消息，确认有回复。
 
 第 5 步读到的控制项是数字员工编辑器的选项来源。Agent 升级后控制项变化时，重新检查即可刷新。
 
-一个连接同一时间只记录一次检查的结果。检查开始时把 `status` 写成 `testing`，`testStartedAt` 写成开始时间；服务在内存中记着每个连接正在跑的检查（`App.checks`）。检查进行中再次发起，返回正在跑的这一次；记录还是 `testing` 但这次检查已经不在跑（检查中途 panic），就开始新的一次。每一步和最终结果只在记录的 `testStartedAt` 仍是自己的开始时间时写入：保存连接会写入不带开始时间的新记录，新检查会写入自己的开始时间，被取代的旧检查跑完后什么也不写，不会用旧配置的结果覆盖新的。应用收到这个连接的 `connection` 通知、读到检查从 `testing` 变为 `untested`（被保存取代或服务重启）时，提示检查没有完成，而不是「检查未通过」。
+一个 Agent 同一时间只记录一次检查的结果。检查开始时把 `status` 写成 `testing`，`testStartedAt` 写成开始时间；服务在内存中记着每个 Agent 正在跑的检查（`App.checks`）。检查进行中再次发起，返回正在跑的这一次；记录还是 `testing` 但这次检查已经不在跑（检查中途 panic），就开始新的一次。每一步和最终结果只在记录的 `testStartedAt` 仍是自己的开始时间时写入：保存 Agent 会写入不带开始时间的新记录，新检查会写入自己的开始时间，被取代的旧检查跑完后什么也不写，不会用旧配置的结果覆盖新的。应用收到这个 Agent 的 `agent` 通知、读到检查从 `testing` 变为 `untested`（被保存取代或服务重启）时，提示检查没有完成，而不是「检查未通过」。
 
 账号登录（Codex 的 ChatGPT 登录）结束时，服务记下登录的结果，把检查改回 `untested`；本机已有账号的凭据（`auth.json`）时接着开始一次检查（`App::login_ended`，经 `start_check`）。检查由服务发起，不论登录是从应用、`janus agent login` 还是别处发起，也不依赖发起的客户端还连着；应用只显示服务送来的状态。
 
-`GET /api/connections` 为每个连接额外返回 `phase`，应用只按这一个值显示状态，不再自己组合 `status`、`login.state` 和 `loggedIn`。取值依次为 `logging_in`（登录命令正在运行；服务重启时登录命令随旧进程结束，启动时把留下的 `login.state=running` 改为 `failed`，和中途重启的配置检查改回 `untested` 一样，见 `reset_stale_checks`）、`logged_out`（需要账号登录但本机没有 `auth.json`）、`testing`、`ok`、`error`、`untested`。`GET /api/setup` 的连接另有 `pill`：`phase` 按 `lang` 写的文字和色调（`{text, tone}`，`ConnPhase::pill`），Agent 卡片照着画。
+`GET /api/setup` 的 `agents` 为每个 Agent 额外返回 `phase`，应用只按这一个值显示状态，不再自己组合 `status`、`login.state` 和 `loggedIn`。取值依次为 `logging_in`（登录命令正在运行；服务重启时登录命令随旧进程结束，启动时把留下的 `login.state=running` 改为 `failed`，和中途重启的配置检查改回 `untested` 一样，见 `reset_stale_checks`）、`logged_out`（需要账号登录但本机没有 `auth.json`）、`testing`、`ok`、`error`、`untested`。`GET /api/setup` 的 Agent 另有 `pill`：`phase` 按 `lang` 写的文字和色调（`{text, tone}`，`AgentPhase::pill`），Agent 卡片照着画。
 
 <a id="permission_modes"></a>
 ## 会话控制项与权限模式
@@ -98,7 +98,7 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 
 各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）。Pi 没有权限模式：它的适配器把思考强度同时报成 `thought_level` 选项和 session modes，模式的取值和某个选项的取值完全相同时不再转换成 `mode` 控制项，所以 Pi 的「权限」区域是空的。具体选项以 Agent 实际声明为准。
 
-数字员工没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），由 `Runtime::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进数字员工：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的连接给每个控制项带上 `default`，数字员工编辑器按它选中并标注「默认」，选回默认值时去掉数字员工中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)。
+数字员工没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），由 `Runtime::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进数字员工：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的 Agent 给每个控制项带上 `default`，数字员工编辑器按它选中并标注「默认」，选回默认值时去掉数字员工中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)。
 
 模式还要在 Agent 启动时给一次（`Runtime::mode_settings`，`member_spec` 合并进适配器进程的 `CODEX_CONFIG`）：Codex 的适配器只把会话模式带进它自己发出的每一轮提示，`/goal` 和 Codex 接着推进目标的各轮用的是线程自己的审批和沙箱设置，这些设置在线程创建时取自配置，没有时是「需要时询问」加「只能写工作目录」的沙箱。所以负责人显示 Full access，`/goal` 里却会弹审批、访问钥匙串和工作目录外的文件失败。Janus 按成员的模式把线程的设置一起给上：Read-only 是 `on-request` 加 `read-only`，Workspace access 是 `on-request` 加 `workspace-write`，Auto review 再加 `approvals_reviewer = auto_review`，Full access 是 `never` 加 `danger-full-access`；Janus 不认识的模式（例如 Codex 的权限配置文件）不给，由 Agent 自己的配置决定。会话中途切换模式时，之后的普通提示照新模式，已经在跑的目标仍按启动时的设置，要整个目标换模式就在下一个会话生效。Claude Code 的适配器把模式设在整个会话上（`setPermissionMode`），`/goal` 也照它执行，不需要这一步。
 
@@ -107,7 +107,7 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 
 Janus 不让任何 Agent 进入 Plan 模式。Plan 模式只出方案、不执行，而 Janus 的任务要真正完成；Codex 负责人在 Plan 模式下还会跳过 `/goal` 的自动推进（日志为 `skipping goal continuation ... reason=PlanMode`），Run 会一直停在「目标进行中」。
 
-- `session_options` 把 id 含 `plan` 的控制项（`is_plan_toggle`，例如 Codex 的 `plan-mode` 是 on / off 下拉，也可能是布尔开关）从 `controls` 中移到 `planToggles`，并从所有下拉控制项中去掉值为 `plan` 的选项（`is_plan_value`，例如 Claude Code 的 Plan 权限模式和旧版 Agent 的 `plan` session mode）。连接检查保存的就是过滤后的选项，数字员工编辑器因此看不到它们，应用不再另行过滤。去掉 Plan 后只剩一个选项的下拉控制项（例如 Codex 的 Collaboration mode 只剩 Default）没有可选的，数字员工编辑器（`employee_draft`）和会话卡片都不显示它，但它仍留在 `controls` 中，会话以 Plan 开始时照样改成剩下的那个选项。
+- `session_options` 把 id 含 `plan` 的控制项（`is_plan_toggle`，例如 Codex 的 `plan-mode` 是 on / off 下拉，也可能是布尔开关）从 `controls` 中移到 `planToggles`，并从所有下拉控制项中去掉值为 `plan` 的选项（`is_plan_value`，例如 Claude Code 的 Plan 权限模式和旧版 Agent 的 `plan` session mode）。Agent 检查保存的就是过滤后的选项，数字员工编辑器因此看不到它们，应用不再另行过滤。去掉 Plan 后只剩一个选项的下拉控制项（例如 Codex 的 Collaboration mode 只剩 Default）没有可选的，数字员工编辑器（`employee_draft`）和会话卡片都不显示它，但它仍留在 `controls` 中，会话以 Plan 开始时照样改成剩下的那个选项。
 - `employee_session` 丢弃数字员工中与 Plan 有关的值：保存数字员工时清掉，启动会话时也不使用。
 - 打开会话时，`configure_session` 把仍处于开启状态的 Plan 控制项设为关闭值（`plan_off_value`：布尔为 `false`，下拉为 `off` 一类的选项）；下拉控制项的当前值是 `plan` 且数字员工没有指定时，改为第一个其他选项。关闭失败时会话以错误结束，不会带着 Plan 模式运行。
 
@@ -120,7 +120,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 | --- | --- |
 | `name`、`desc` | 名字和职责。负责人只凭这两项认识协作者，按职责派任务，见[负责人知道什么](20261031-goal_mode.md#lead_brief) |
 | `group` | 分组名，空表示不分组；只给应用管理用，不进任何会话，见[分组](#employee_groups) |
-| `connection` | 绑定的 Agent ID |
+| `agent` | 绑定的 Agent ID |
 | `model`、`effort` | 模型和推理强度；留空表示使用 Agent 默认值 |
 | `session` | 选定的会话控制项值，`{控制项 id: 值}`；没有选择的控制项用它的默认值，见[会话控制项与权限模式](#permission_modes) |
 | `prompt` | 数字员工的指令，作为用户的长期要求注入：Claude Code 和 Pi 是系统提示，Codex 是开发者指令，见 [ACP 集成](../interfaces/20261031-acp_integration.md#standing_instructions) |
@@ -132,7 +132,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 规则：
 
 - 保存时，`session` 中只保留与 Agent 声明的控制项匹配的值（`employee_session`）。Agent 还没检查过、没有控制项时，先保留字符串和布尔值。
-- 删除 Agent 时，绑定它的数字员工变成未绑定：`connection`、`model`、`effort` 清空，`session` 变为 `{}`，和不选 Agent 保存的数字员工相同。
+- 删除 Agent 时，绑定它的数字员工变成未绑定：`agent`、`model`、`effort` 清空，`session` 变为 `{}`，和不选 Agent 保存的数字员工相同。
 - 数字员工不选资源：资源库里的每项资源都给所有数字员工，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)。
 - 被团队使用的数字员工不能删除。
 - 首次启动时写入 7 个默认数字员工，分在两个组：「产品研发」是一位负责人和 4 个专职数字员工，「对话」是「老友」和「招聘顾问」，见[默认数字员工](#product_launch_employees)。它们都还没有绑定 Agent，职责和数字员工的指令已经填写。
@@ -279,6 +279,6 @@ lead: false
 <a id="member_snapshot"></a>
 ## 成员快照
 
-`members_for` 把团队展开成 Run 的成员（`Member`），每个数字员工先经 `employee_member` 转成成员，[对话](20261120-chats.md)的唯一成员也由它生成。成员包括：数字员工的字段、Agent 连接（`connection`，连接的 id，和它当时的名字 `connection_name`）、连接跑的是 Codex、Claude Code 还是 Pi（`runtime`）、会话控制项（数字员工的选择加上没有选择的权限模式的默认值）、权限模式标签（`permission`，例如「Full access」，显示在 Run 的审计页）、数字员工的指令和 Provider 的自定义提示词、固定下来的资源（`resources`，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)）、能否在对话里提议数字员工（`hires`）。
+`members_for` 把团队展开成 Run 的成员（`Member`），每个数字员工先经 `employee_member` 转成成员，[对话](20261120-chats.md)的唯一成员也由它生成。成员包括：数字员工的字段、Agent（`agent`，Agent 的 id，和它当时的名字 `agent_name`）、Agent 跑的是 Codex、Claude Code 还是 Pi（`runtime`）、会话控制项（数字员工的选择加上没有选择的权限模式的默认值）、权限模式标签（`permission`，例如「Full access」，显示在 Run 的审计页）、数字员工的指令和 Provider 的自定义提示词、固定下来的资源（`resources`，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)）、能否在对话里提议数字员工（`hires`）。
 
 这些字段同时用于：打开会话时设置控制项、负责人说明中的协作者名单、应用里成员头像的悬停提示。

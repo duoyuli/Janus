@@ -1,22 +1,22 @@
 //! An Agent (Claude Code, Codex, …) that would not start, sign in or answer, read from what it
 //! or its process said: the sign-in it needs, the program that is missing, the quota that ran
-//! out. What fixes most of these is in 设置 › Agent, on that Agent's connection.
+//! out. What fixes most of these is in 设置 › Agent, on that Agent.
 
 use super::{Place, Problem, Target, net, open_label, says, status};
 use crate::lang::{Lang, tr};
 
-/// Which Agent failed: its name as shown, and its connection's id for the button to it.
+/// Which Agent failed: its name as shown, and its id for the button to it.
 #[derive(Clone, Copy, Debug)]
 pub struct Who<'a> {
     pub name: &'a str,
-    pub connection: Option<&'a str>,
+    pub agent: Option<&'a str>,
 }
 
 /// What `raw`, the error an Agent or its process failed with, comes down to; none when it is
 /// none of the known ones.
 pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
     let name = who.name;
-    let settings = |p: Problem| p.open(open_label(Place::Agents, l), Place::Agents, who.connection);
+    let settings = |p: Problem| p.open(open_label(Place::Agents, l), Place::Agents, who.agent);
     let code = status(raw).or_else(|| embedded_status(raw));
     let p = if says(
         raw,
@@ -136,10 +136,10 @@ mod tests {
     use super::*;
     use crate::problem::Owner;
 
-    const CLAUDE: Who = Who { name: "Claude Code", connection: Some("c1") };
+    const CLAUDE: Who = Who { name: "Claude Code", agent: Some("c1") };
 
     #[test]
-    fn a_failed_agent_says_what_to_do_and_opens_its_connection() {
+    fn a_failed_agent_says_what_to_do_and_opens_its_agent() {
         let p = failed("Authentication required", CLAUDE, Lang::Zh).unwrap();
         assert_eq!(p.title, "Claude Code 没有登录，或凭据失效了");
         assert_eq!(p.actions[0].to, Target::Open { place: Place::Agents, item: Some("c1".into()) });

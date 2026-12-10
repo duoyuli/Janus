@@ -108,9 +108,9 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert!(kept.contains("sk-cli-secret-1"), "the key is in the agent's secrets file");
 
     // Standing instructions given in the app, which the command has no option for.
-    let mut edited = app.connections().unwrap().into_iter().find(|c| c["id"] == "cx").unwrap();
+    let mut edited = app.agents().unwrap().into_iter().find(|c| c["id"] == "cx").unwrap();
     edited["prompt"] = json!("Answer in French.");
-    j().send("POST", "/api/setup/connections", &edited).await.unwrap();
+    j().send("POST", "/api/setup/agents", &edited).await.unwrap();
 
     // Changed: what is not given stays, the key is kept, environment lines are laid over.
     let (agent, _) =
@@ -185,15 +185,15 @@ async fn janus_is_found_where_it_wrote_its_address() {
     assert_eq!(found.base, j().base);
 }
 
-/// Only a `connection` message naming the agent, or a `lagged`, sends the command to read it
+/// Only an `agent` message naming the agent, or a `lagged`, sends the command to read it
 /// again; the same words inside another message do not.
 #[test]
 fn a_stream_message_is_read_by_its_event_and_data() {
     let about = |event: &str, data: &str| format!("event: {event}\ndata: {data}\n\n");
-    assert!(names_agent(&about("connection", r#"{"connection":"cx"}"#), "cx"));
-    assert!(!names_agent(&about("connection", r#"{"connection":"cx2"}"#), "cx"));
+    assert!(names_agent(&about("agent", r#"{"agent":"cx"}"#), "cx"));
+    assert!(!names_agent(&about("agent", r#"{"agent":"cx2"}"#), "cx"));
     assert!(names_agent(&about("lagged", "{}"), "cx"));
-    assert!(!names_agent(&about("run", r#"{"connection":"cx"}"#), "cx"), "another kind of message");
-    assert!(!names_agent(&about("connection", "not json"), "cx"));
+    assert!(!names_agent(&about("run", r#"{"agent":"cx"}"#), "cx"), "another kind of message");
+    assert!(!names_agent(&about("agent", "not json"), "cx"));
     assert!(!names_agent(": keep-alive\n\n", "cx"));
 }

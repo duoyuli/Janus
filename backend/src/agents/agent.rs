@@ -1,4 +1,4 @@
-//! Agent connections: the stored record, saving and deleting them, their isolated homes and
+//! Agents: the stored record, saving and deleting them, their isolated homes and
 //! secrets, and the sandboxed command and environment a session of one runs with.
 
 use super::environment::{private_env_value, protect_claude_env, read_secrets, write_secrets};
@@ -30,7 +30,7 @@ crate::wire::wire_enum! {
 }
 
 crate::wire::wire_enum! {
-    /// The stored `status` of a connection's check; `ConnCheck` is what it reads as.
+    /// The stored `status` of an agent's check; `AgentCheck` is what it reads as.
     enum CheckStatus {
         Untested = "untested",
         Testing = "testing",
@@ -39,13 +39,13 @@ crate::wire::wire_enum! {
     }
 }
 
-/// Where a connection's configuration check is. Stored as the connection's `status` (with
-/// `testStartedAt`, `error` and `errorLog`), read and written only through `Connection::check`
+/// Where an agent's configuration check is. Stored as the agent's `status` (with
+/// `testStartedAt`, `error` and `errorLog`), read and written only through `Agent::check`
 /// and `set_check`, so a check never reads as running without its start or as failed without its
 /// reason, and a passing check leaves no old error behind.
 // @project-doc docs/domains/20261031-agents_and_employees.md#connection_check
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum ConnCheck {
+pub(crate) enum AgentCheck {
     Untested,
     Testing { started: i64 },
     Ok,
@@ -53,7 +53,7 @@ pub(crate) enum ConnCheck {
 }
 
 crate::wire::wire_enum! {
-    /// Where an account login (Codex with ChatGPT) is: stored as the connection's `login.state`,
+    /// Where an account login (Codex with ChatGPT) is: stored as the agent's `login.state`,
     /// with when it changed. A login cut off by a timeout or a restart reads as `Failed`/`Timeout`,
     /// and the next login starts afresh.
     pub(crate) enum LoginState {
@@ -80,13 +80,13 @@ pub(crate) struct CheckStep {
     pub detail: String,
 }
 
-/// An agent connection, as stored (`configs` kind `connection`). Its secrets (an API key, a
+/// An agent, as stored (`configs` kind `agent`). Its secrets (an API key, a
 /// token, private environment values) are in its secrets file (`Layout::agent_secrets`), never
 /// here; a private variable is here by name only.
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct Connection {
+pub struct Agent {
     pub id: String,
     /// What it runs on, which is also its kind in the catalog (`kinds`); it never changes.
     pub base: Runtime,
@@ -144,17 +144,17 @@ pub struct Connection {
     login: Option<Login>,
 }
 
-impl Setting for Connection {
-    const KIND: ConfigKind = ConfigKind::Connection;
+impl Setting for Agent {
+    const KIND: ConfigKind = ConfigKind::Agent;
     fn id(&self) -> &str {
         &self.id
     }
 }
 
-impl Connection {
-    /// A connection just saved: not checked yet, nothing found about it.
-    fn new(id: String, base: Runtime, name: String, auth: AuthMethod, created_at: i64) -> Connection {
-        Connection {
+impl Agent {
+    /// An agent just saved: not checked yet, nothing found about it.
+    fn new(id: String, base: Runtime, name: String, auth: AuthMethod, created_at: i64) -> Agent {
+        Agent {
             id,
             base,
             name,
@@ -182,32 +182,32 @@ impl Connection {
         }
     }
 
-    pub(crate) fn check_state(&self) -> ConnCheck {
+    pub(crate) fn check_state(&self) -> AgentCheck {
         match self.status {
-            CheckStatus::Untested => ConnCheck::Untested,
-            CheckStatus::Testing => ConnCheck::Testing { started: self.test_started_at.unwrap_or_default() },
-            CheckStatus::Ok => ConnCheck::Ok,
-            CheckStatus::Error => ConnCheck::Error {
+            CheckStatus::Untested => AgentCheck::Untested,
+            CheckStatus::Testing => AgentCheck::Testing { started: self.test_started_at.unwrap_or_default() },
+            CheckStatus::Ok => AgentCheck::Ok,
+            CheckStatus::Error => AgentCheck::Error {
                 error: self.error.clone().unwrap_or_default(),
                 log: self.error_log.clone().unwrap_or_default(),
             },
         }
     }
 
-    pub(crate) fn set_check(&mut self, to: ConnCheck) {
+    pub(crate) fn set_check(&mut self, to: AgentCheck) {
         self.status = match to {
-            ConnCheck::Untested => CheckStatus::Untested,
-            ConnCheck::Testing { .. } => CheckStatus::Testing,
-            ConnCheck::Ok => CheckStatus::Ok,
-            ConnCheck::Error { .. } => CheckStatus::Error,
+            AgentCheck::Untested => CheckStatus::Untested,
+            AgentCheck::Testing { .. } => CheckStatus::Testing,
+            AgentCheck::Ok => CheckStatus::Ok,
+            AgentCheck::Error { .. } => CheckStatus::Error,
         };
         (self.error, self.error_log) = match &to {
-            ConnCheck::Error { error, log } => (Some(error.clone()), Some(log.clone())),
+            AgentCheck::Error { error, log } => (Some(error.clone()), Some(log.clone())),
             _ => (None, None),
         };
         // The start of the latest check stays after it ends: a late write from an older check, which
         // started at another time, is told apart by it (`Check::owns`).
-        if let ConnCheck::Testing { started } = to {
+        if let AgentCheck::Testing { started } = to {
             self.test_started_at = Some(started);
         }
     }
@@ -235,17 +235,17 @@ impl Connection {
     /// One value for the UI to switch on, instead of combining `status` with `login` and
     /// `loggedIn` (whether the account's credentials are in its home). The order is the order a
     /// person has to clear them: log in, then test the configuration.
-    pub(crate) fn phase(&self, logged_in: bool) -> ConnPhase {
+    pub(crate) fn phase(&self, logged_in: bool) -> AgentPhase {
         if self.login_state() == Some(LoginState::Running) {
-            ConnPhase::LoggingIn
+            AgentPhase::LoggingIn
         } else if self.account_login() && !logged_in {
-            ConnPhase::LoggedOut
+            AgentPhase::LoggedOut
         } else {
             match self.status {
-                CheckStatus::Untested => ConnPhase::Untested,
-                CheckStatus::Testing => ConnPhase::Testing,
-                CheckStatus::Ok => ConnPhase::Ok,
-                CheckStatus::Error => ConnPhase::Error,
+                CheckStatus::Untested => AgentPhase::Untested,
+                CheckStatus::Testing => AgentPhase::Testing,
+                CheckStatus::Ok => AgentPhase::Ok,
+                CheckStatus::Error => AgentPhase::Error,
             }
         }
     }
@@ -280,13 +280,13 @@ impl Connection {
     }
 }
 
-/// A connection as the editor sends it (`POST /api/setup/connections`): what the person sets,
+/// An agent as the editor sends it (`POST /api/setup/agents`): what the person sets,
 /// including the secrets of its sign-in method, which are stored apart. The editor may send the
-/// whole connection it is editing; what is not here is ignored. The `janus` command reads the
-/// connection it changes into one and sends it back (`janus agent set`).
+/// whole agent it is editing; what is not here is ignored. The `janus` command reads the
+/// agent it changes into one and sends it back (`janus agent set`).
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
-pub struct ConnectionInput {
+pub struct AgentInput {
     /// The agent being edited; empty for a new one.
     pub id: String,
     /// The id the person chose for a new agent; empty to make one up from its kind and name.
@@ -307,7 +307,7 @@ pub struct ConnectionInput {
     pub token: String,
 }
 
-impl ConnectionInput {
+impl AgentInput {
     /// The value the person gave a field of the sign-in method (`kinds`).
     fn field(&self, key: FieldKey) -> &str {
         match key {
@@ -334,13 +334,13 @@ impl ConnectionInput {
     }
 }
 
-/// A connection as the setup screens see it: the record with what is found beside it, never a
+/// An agent as the setup screens see it: the record with what is found beside it, never a
 /// secret value.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ConnectionView {
+struct AgentView {
     #[serde(flatten)]
-    conn: Connection,
+    agent: Agent,
     /// Its kind in the catalog (`kinds`), which is its base runtime.
     kind: Runtime,
     /// The names of what its secrets file holds.
@@ -353,7 +353,7 @@ struct ConnectionView {
     /// The tail of its login command's output, once it has logged in.
     #[serde(skip_serializing_if = "Option::is_none")]
     login_log: Option<String>,
-    phase: ConnPhase,
+    phase: AgentPhase,
     /// Its session options with each control's `default` (`mark_defaults`). Always there: before
     /// the first passing check its `controls` is null, which the summary reads as not loaded.
     options: Value,
@@ -372,7 +372,7 @@ impl App {
 
     /// For an account login, whether the account's credentials are in its home; `None` for an
     /// agent that does not log in through Janus.
-    pub(super) fn logged_in(&self, c: &Connection) -> Option<bool> {
+    pub(super) fn logged_in(&self, c: &Agent) -> Option<bool> {
         c.account_login().then(|| self.agent_config(&c.id).join("auth.json").exists())
     }
 
@@ -407,10 +407,10 @@ impl App {
     }
 
     /// Every variable of the agent's environment with its value, private ones read from its secrets
-    /// file, for the editor to show and edit (`GET /api/connections/{id}/env`, local app only).
+    /// file, for the editor to show and edit (`GET /api/agents/{id}/env`, local app only).
     /// Everywhere else a private value is only its name.
-    pub fn connection_env(&self, id: &str) -> Result<Value> {
-        let c = self.connection(id)?;
+    pub fn agent_env(&self, id: &str) -> Result<Value> {
+        let c = self.agent(id)?;
         let secrets = read_secrets(&self.cfg.layout.agent_secrets(id))?;
         let env: BTreeMap<&String, &str> = c
             .env
@@ -420,39 +420,39 @@ impl App {
         Ok(json!({ "env": env }))
     }
 
-    pub fn connection(&self, id: &str) -> Result<Connection> {
-        self.db.get::<Connection>(id)?.ok_or_else(|| anyhow!("Provider {id} 不存在"))
+    pub fn agent(&self, id: &str) -> Result<Agent> {
+        self.db.get::<Agent>(id)?.ok_or_else(|| anyhow!("Provider {id} 不存在"))
     }
 
-    /// Connections as the UI sees them (`ConnectionView`): the record plus derived state, never
+    /// Agents as the UI sees them (`AgentView`): the record plus derived state, never
     /// secret values.
-    pub fn connections(&self) -> Result<Vec<Value>> {
+    pub fn agents(&self) -> Result<Vec<Value>> {
         let mut out = vec![];
-        for mut conn in self.db.list::<Connection>()? {
-            let id = conn.id.clone();
+        for mut agent in self.db.list::<Agent>()? {
+            let id = agent.id.clone();
             let secrets = read_secrets(&self.cfg.layout.agent_secrets(&id))?;
             let home = self.agent_config(&id);
-            let logged_in = self.logged_in(&conn);
-            let login_log = conn.login_state().is_some().then(|| {
+            let logged_in = self.logged_in(&agent);
+            let login_log = agent.login_state().is_some().then(|| {
                 self.redact(&id, &crate::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
             });
-            let mut options = conn.options.take().unwrap_or_default();
-            mark_defaults(&mut options, conn.base);
-            out.push(json!(ConnectionView {
-                kind: conn.base,
+            let mut options = agent.options.take().unwrap_or_default();
+            mark_defaults(&mut options, agent.base);
+            out.push(json!(AgentView {
+                kind: agent.base,
                 secrets_set: secrets.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
                 home,
-                phase: conn.phase(logged_in == Some(true)),
+                phase: agent.phase(logged_in == Some(true)),
                 logged_in,
                 login_log,
                 options,
-                conn,
+                agent,
             }));
         }
         Ok(out)
     }
 
-    pub fn save_connection(&self, input: &ConnectionInput) -> Result<Connection> {
+    pub fn save_agent(&self, input: &AgentInput) -> Result<Agent> {
         let runtime = Runtime::parse(input.kind.trim())
             .ok_or_else(|| anyhow!("不支持的 Provider 类型：{}", input.kind.trim()))?;
         let desc = kind_of(runtime);
@@ -464,8 +464,7 @@ impl App {
                 "" => self.suggest_agent_id(runtime.as_str(), input.name.trim())?,
                 wanted => {
                     check_id(wanted)?;
-                    if self.db.get_config(ConfigKind::Connection, wanted)?.is_some() || self.agent_dir(wanted).exists()
-                    {
+                    if self.db.get_config(ConfigKind::Agent, wanted)?.is_some() || self.agent_dir(wanted).exists() {
                         bail!("ID「{wanted}」已被占用，换一个");
                     }
                     wanted.to_string()
@@ -476,7 +475,7 @@ impl App {
                 id.to_string()
             }
         };
-        let prev = self.db.get::<Connection>(&id)?;
+        let prev = self.db.get::<Agent>(&id)?;
         if let Some(p) = &prev
             && p.base != runtime
         {
@@ -499,7 +498,7 @@ impl App {
         }
         // A saved agent is checked again before it runs (`start_check`).
         let created = prev.map_or_else(now_ms, |p| p.created_at);
-        let mut config = Connection::new(id.clone(), runtime, name, auth, created);
+        let mut config = Agent::new(id.clone(), runtime, name, auth, created);
         config.bin = input.bin.trim().to_string();
         config.prompt = input.prompt.trim().to_string();
 
@@ -540,21 +539,21 @@ impl App {
             secrets["importedEnv"] = Value::Object(env);
         }
         write_secrets(&secrets_file, &secrets)?;
-        self.put_connection(&config)?;
+        self.put_agent(&config)?;
         Ok(config)
     }
 
-    /// Write a connection's record and tell the app it changed: a check or a login moves on in
-    /// the background, and the app reads the connection again when it hears.
-    pub(super) fn put_connection(&self, c: &Connection) -> Result<()> {
+    /// Write an agent's record and tell the app it changed: a check or a login moves on in
+    /// the background, and the app reads the agent again when it hears.
+    pub(super) fn put_agent(&self, c: &Agent) -> Result<()> {
         self.db.put(c, now_ms())?;
-        let _ = self.changes.send(crate::orchestrator::Change::Connection(c.id.clone()));
+        let _ = self.changes.send(crate::orchestrator::Change::Agent(c.id.clone()));
         Ok(())
     }
 
     /// "复制本机配置": copy the agent's own setup into its isolated home. Returns the credential
     /// variables found in the person's shell, which are stored as secrets.
-    pub(super) fn prepare_home(&self, c: &Connection, home: &Path) -> Result<Option<serde_json::Map<String, Value>>> {
+    pub(super) fn prepare_home(&self, c: &Agent, home: &Path) -> Result<Option<serde_json::Map<String, Value>>> {
         if c.auth != AuthMethod::Import {
             return Ok(None);
         }
@@ -570,7 +569,7 @@ impl App {
     /// `codex`, then `codex-magpie` (from the name) or `codex-2`: short, readable, unique.
     pub fn suggest_agent_id(&self, kind: &str, name: &str) -> Result<String> {
         let taken = |id: &str| -> Result<bool> {
-            Ok(self.db.get_config(ConfigKind::Connection, id)?.is_some() || self.agent_dir(id).exists())
+            Ok(self.db.get_config(ConfigKind::Agent, id)?.is_some() || self.agent_dir(id).exists())
         };
         let base = crate::text::slug(kind, 32).unwrap_or_else(|| "agent".into());
         if !taken(&base)? {
@@ -585,24 +584,20 @@ impl App {
         (2..1000).map(|i| format!("{base}-{i}")).find(|id| !taken(id).unwrap_or(true)).context("没有可用的 ID")
     }
 
-    pub fn delete_connection(&self, id: &str) -> Result<()> {
+    pub fn delete_agent(&self, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;
-        // A run holds the connection while it works or keeps a session open; one that was stopped
+        // A run holds the agent while it works or keeps a session open; one that was stopped
         // and has none left does not, though it stays in memory until the service restarts.
-        let busy = self
-            .runs
-            .lock()
-            .unwrap()
-            .values()
-            .any(|r| r.members.iter().any(|m| m.connection == id) && r.holds_agents());
+        let busy =
+            self.runs.lock().unwrap().values().any(|r| r.members.iter().any(|m| m.agent == id) && r.holds_agents());
         if busy {
             bail!("有正在运行的子任务在使用这个 Provider，请等它结束或取消后再删除");
         }
         // The employees bound to it come out as an employee saved without an agent: nothing chosen for one.
-        for employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.connection == id) {
+        for employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.agent == id) {
             let unbound = Employee {
-                connection: String::new(),
+                agent: String::new(),
                 model: String::new(),
                 effort: String::new(),
                 session: json!({}),
@@ -610,7 +605,7 @@ impl App {
             };
             self.put_employee(&unbound)?;
         }
-        self.db.delete_config(ConfigKind::Connection, id)?;
+        self.db.delete_config(ConfigKind::Agent, id)?;
         for path in self.cfg.layout.agent_paths(id) {
             crate::layout::remove(&path);
         }
@@ -621,7 +616,7 @@ impl App {
     // @project-doc docs/operations/20261031-security.md#agent_isolation
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
     pub fn spec_for(&self, id: &str) -> Result<RuntimeSpec> {
-        let c = self.connection(id)?;
+        let c = self.agent(id)?;
         let s = read_secrets(&self.cfg.layout.agent_secrets(id))?;
         let secret = |k: &str| s[k].as_str().unwrap_or("").to_string();
         let home = self.agent_config(id).to_string_lossy().to_string();
@@ -715,38 +710,38 @@ pub(crate) fn is_sandbox_var(k: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Connections as Janus wrote them while it kept them as JSON (`testdata/connections.json`):
+    /// Agents as Janus wrote them while it kept them as JSON (`testdata/agents.json`):
     /// every sign-in method of every kind, private variables by name, a check running, failed
     /// (with a step an older Janus took) and passed, and a login running and done.
     fn written_as_json() -> Vec<Value> {
-        serde_json::from_str(include_str!("../../testdata/connections.json")).unwrap()
+        serde_json::from_str(include_str!("../../testdata/agents.json")).unwrap()
     }
 
-    /// The record reads into `Connection` and writes back as the same JSON, so the app and the web
+    /// The record reads into `Agent` and writes back as the same JSON, so the app and the web
     /// client, which read it by key, see what they saw before.
     #[test]
-    fn a_stored_connection_writes_back_as_it_was_read() {
+    fn a_stored_agent_writes_back_as_it_was_read() {
         let stored = written_as_json();
         let auths: std::collections::BTreeSet<(String, String)> =
             stored.iter().map(|c| (str_of(c, "base").to_string(), str_of(c, "auth").to_string())).collect();
         assert_eq!(auths.len(), 8, "every sign-in method of every kind: {auths:?}");
         for c in stored {
-            let typed: Connection = serde_json::from_value(c.clone()).unwrap();
+            let typed: Agent = serde_json::from_value(c.clone()).unwrap();
             assert_eq!(json!(typed), c, "{} changed on the way through", c["id"]);
-            assert!(crate::data_shape::check(ConfigKind::Connection, &json!(typed)).is_empty());
+            assert!(crate::data_shape::check(ConfigKind::Agent, &json!(typed)).is_empty());
         }
         // A record from before a check wrote its reason reads, the reason empty.
         let old = json!({ "id": "claude", "base": "claude", "name": "Claude", "auth": "apikey",
             "bin": "", "prompt": "", "env": {}, "status": "untested", "createdAt": 1 });
-        let typed: Connection = serde_json::from_value(old).unwrap();
+        let typed: Agent = serde_json::from_value(old).unwrap();
         let back = json!(typed);
         assert_eq!(
             (typed.check_state(), back["error"].clone(), back["errorLog"].clone()),
-            (ConnCheck::Untested, Value::Null, Value::Null)
+            (AgentCheck::Untested, Value::Null, Value::Null)
         );
     }
 
-    /// What `GET /api/setup` and the app read of a connection: the record unchanged, plus what is
+    /// What `GET /api/setup` and the app read of an agent: the record unchanged, plus what is
     /// found beside it and its phase; the session options carry each control's default, and are
     /// there before the first check with no controls read.
     #[test]
@@ -755,9 +750,9 @@ mod tests {
         let app = crate::orchestrator::test_app(&dir);
         let stored = written_as_json();
         for c in &stored {
-            app.db.put_config(ConfigKind::Connection, str_of(c, "id"), c, 1).unwrap();
+            app.db.put_config(ConfigKind::Agent, str_of(c, "id"), c, 1).unwrap();
         }
-        let views = app.connections().unwrap();
+        let views = app.agents().unwrap();
         for (c, v) in stored.iter().zip(&views) {
             for (k, value) in c.as_object().unwrap().iter().filter(|(k, _)| *k != "options") {
                 assert_eq!(&v[k], value, "{} {k}", c["id"]);
@@ -795,18 +790,18 @@ mod tests {
     /// is a secret, one the record keeps.
     #[test]
     fn every_sign_in_field_has_a_place() {
-        let mut conn: Connection = input(crate::agents::test_connection("x", "codex", json!({})));
+        let mut agent: Agent = input(crate::agents::test_agent("x", "codex", json!({})));
         for base in Runtime::ALL {
             for auth in kind_of(*base).auths {
                 for f in auth.fields {
                     let key = f.key;
                     if f.ty == FieldType::Secret {
-                        assert!(conn.set_field(key, "v").is_err(), "a secret is not on the record: {key}");
+                        assert!(agent.set_field(key, "v").is_err(), "a secret is not on the record: {key}");
                     } else {
                         // A choice takes one of its options.
                         let v = f.options.first().map_or("v", |o| o.0);
-                        conn.set_field(key, v).unwrap();
-                        assert_eq!(json!(conn)[key.as_str()], v, "the record's {key}");
+                        agent.set_field(key, v).unwrap();
+                        assert_eq!(json!(agent)[key.as_str()], v, "the record's {key}");
                     }
                 }
             }

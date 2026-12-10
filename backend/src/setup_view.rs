@@ -59,7 +59,7 @@ fn is_permission(x: &Value) -> bool {
 
 /// The line under an agent's name: its kind, how it signs in, how many models it offers and its
 /// permission modes in its own words.
-pub fn connection_summary(c: &Value, kind: Option<&Value>, lang: Lang) -> String {
+pub fn agent_summary(c: &Value, kind: Option<&Value>, lang: Lang) -> String {
     let mut parts: Vec<String> = vec![];
     if let Some(k) = kind {
         parts.push(s(&k["name"]).to_string());
@@ -234,7 +234,7 @@ fn check_problem(c: &Value, lang: Lang) -> Option<crate::problem::Problem> {
         return None;
     }
     let (name, error) = (s(&c["name"]), s(&c["error"]));
-    let who = crate::problem::agent::Who { name, connection: Some(s(&c["id"])) };
+    let who = crate::problem::agent::Who { name, agent: Some(s(&c["id"])) };
     let p = crate::problem::agent::failed(error, who, lang)
         .unwrap_or_else(|| crate::problem::Problem::failure(error, lang));
     Some(match s(&c["errorLog"]) {
@@ -246,14 +246,14 @@ fn check_problem(c: &Value, lang: Lang) -> Option<crate::problem::Problem> {
     })
 }
 
-/// Add what the setup screens show of an agent (`c`, as `App::connections` gives it).
-pub fn dress_connection(c: &mut Value, kinds: &Value, lang: Lang) {
+/// Add what the setup screens show of an agent (`c`, as `App::agents` gives it).
+pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
-    let phase = crate::agents::ConnPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::ConnPhase::Untested);
+    let phase = crate::agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::AgentPhase::Untested);
     c["pill"] = json!(phase.pill(lang));
     c["checkNote"] = json!(check_note(c, lang));
     c["problem"] = json!(check_problem(c, lang));
-    c["summary"] = json!(connection_summary(c, kind, lang));
+    c["summary"] = json!(agent_summary(c, kind, lang));
     c["checks"] = json!(check_steps(c, lang));
     c["envText"] = json!(env_text(&c["env"]));
     let login = kind
@@ -288,11 +288,11 @@ pub fn initials(given: &str, name: &str) -> String {
 /// Add what the lists show of a digital employee (`r`): its initials, its line (what it does, its
 /// permission choices as `readiness::perm_label` words them, whether it has instructions) and the
 /// line of its model.
-pub fn dress_employee(r: &mut Value, connections: &[Value], lang: Lang) {
-    let c = connections.iter().find(|c| c["id"] == r["connection"] && !s(&r["connection"]).is_empty());
+pub fn dress_employee(r: &mut Value, agents: &[Value], lang: Lang) {
+    let c = agents.iter().find(|c| c["id"] == r["agent"] && !s(&r["agent"]).is_empty());
     r["displayInit"] = json!(initials(s(&r["init"]), s(&r["name"])));
     let desc = s(&r["desc"]);
-    let permissions = crate::agents::readiness::perm_label(r, connections, lang);
+    let permissions = crate::agents::readiness::perm_label(r, agents, lang);
     let mut line = vec![if desc.is_empty() {
         lang.pick("还没有填写职责", "No responsibilities specified").to_string()
     } else {
@@ -349,8 +349,8 @@ pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
 /// modes and other options, each with the value the draft gives it (the control's default when the
 /// draft leaves it open). A select left with one option (Codex's Collaboration mode once Plan is
 /// taken out) offers no choice and is not shown, as in a session's controls.
-pub fn employee_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
-    let c = connections.iter().find(|c| c["id"] == draft["connection"] && !s(&draft["connection"]).is_empty());
+pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
+    let c = agents.iter().find(|c| c["id"] == draft["agent"] && !s(&draft["agent"]).is_empty());
     let with_value = |x: &&Value| {
         let mut x = (*x).clone();
         let chosen = &draft["session"][s(&x["id"])];
@@ -388,41 +388,41 @@ pub fn employee_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value
 /// cannot run, each team with what keeps its team from running, the team a new team
 /// starts with, the first steps still to take and the employee groups.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
-pub fn setup(mut connections: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<Value>, lang: Lang) -> Value {
+pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<Value>, lang: Lang) -> Value {
     use crate::agents::{self, readiness};
     for r in employees.iter_mut() {
-        r["unavailable"] = json!(readiness::unavailable(r, &connections, lang));
-        r["permLabel"] = json!(readiness::perm_label(r, &connections, lang));
-        r["setupLine"] = json!(readiness::setup_line(r, &connections, lang));
-        r["leadChoice"] = json!(readiness::lead_choice(r, &connections));
+        r["unavailable"] = json!(readiness::unavailable(r, &agents, lang));
+        r["permLabel"] = json!(readiness::perm_label(r, &agents, lang));
+        r["setupLine"] = json!(readiness::setup_line(r, &agents, lang));
+        r["leadChoice"] = json!(readiness::lead_choice(r, &agents));
     }
     for w in teams.iter_mut() {
-        w["problems"] = json!(readiness::problems(w, &employees, &connections, lang));
+        w["problems"] = json!(readiness::problems(w, &employees, &agents, lang));
         w["teamLine"] = json!(readiness::team_line(w, &employees, lang));
         w["sharedContextStatus"] = json!(readiness::shared_context_status(w, lang));
     }
-    let new_team = readiness::new_team(&employees, &connections);
-    let onboarding = readiness::onboarding(&connections, &employees, teams.len(), lang);
+    let new_team = readiness::new_team(&employees, &agents);
+    let onboarding = readiness::onboarding(&agents, &employees, teams.len(), lang);
     let employee_groups = readiness::employee_groups(&employees, lang);
     for r in employees.iter_mut() {
-        dress_employee(r, &connections, lang);
+        dress_employee(r, &agents, lang);
     }
     // An Agent itself, as a chat with it runs: on its default permission mode, if it can run.
-    let itself: Vec<(Option<String>, String)> = connections
+    let itself: Vec<(Option<String>, String)> = agents
         .iter()
         .map(|c| {
-            let bare = json!({ "connection": c["id"] });
-            (readiness::unavailable(&bare, &connections, lang), readiness::perm_label(&bare, &connections, lang))
+            let bare = json!({ "agent": c["id"] });
+            (readiness::unavailable(&bare, &agents, lang), readiness::perm_label(&bare, &agents, lang))
         })
         .collect();
     let kinds = agents::kinds();
-    for (c, (unavailable, perm)) in connections.iter_mut().zip(itself) {
-        dress_connection(c, &kinds, lang);
+    for (c, (unavailable, perm)) in agents.iter_mut().zip(itself) {
+        dress_agent(c, &kinds, lang);
         c["unavailable"] = json!(unavailable);
         c["permLabel"] = json!(perm);
     }
     json!({
-        "connections": connections, "employees": employees, "teams": teams, "newTeam": new_team,
+        "agents": agents, "employees": employees, "teams": teams, "newTeam": new_team,
         "onboarding": onboarding, "employeeGroups": employee_groups,
         "limits": { "clones": agents::MAX_CLONES, "sharedContext": agents::SHARED_CONTEXT_LIMIT },
     })

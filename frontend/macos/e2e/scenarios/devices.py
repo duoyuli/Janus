@@ -64,9 +64,9 @@ def devices(ctx, c):
         after = ctx.api("GET", "/api/inbox")
         return len(before["open"]) == len(after["open"]) and mine.keys() == after.keys() and len(mine["open"]) == len(after["open"])
     c(bool(wait(same_inbox, "浏览器和本机读到同一时刻的收件箱", timeout=10)), "带 cookie 的浏览器读到的收件箱和本机应用读到的一样")
-    ctx.api("POST", "/api/setup/connections", {"id": "devices-claude", "kind": "claude", "name": "devices claude",
+    ctx.api("POST", "/api/setup/agents", {"id": "devices-claude", "kind": "claude", "name": "devices claude",
                                                  "auth": "apikey", "envText": "export ANTHROPIC_AUTH_TOKEN=devices-secret"})
-    env = "/api/connections/devices-claude/env"
+    env = "/api/agents/devices-claude/env"
     theirs = browser(ctx, "GET", env, cookie=token)
     c(theirs == ctx.api("GET", env) and theirs["env"].get("ANTHROPIC_AUTH_TOKEN") == "devices-secret",
       "配对的浏览器在 Agent 编辑器里读到的环境变量和本机应用的一样，令牌也在")

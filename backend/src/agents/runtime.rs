@@ -41,7 +41,7 @@ pub enum Fit {
 }
 
 impl Runtime {
-    /// The runtime of a connection's `base`.
+    /// The runtime of an agent's `base`.
     pub fn of(base: &str) -> Result<Runtime> {
         Runtime::parse(base).ok_or_else(|| anyhow!("不支持的 Agent 类型：{base}"))
     }
@@ -198,15 +198,15 @@ impl Runtime {
     }
 
     /// The variables this runtime's sessions get on top of the isolation: the credentials of the
-    /// connection's sign-in method (`secret` reads one of its saved secrets) and the settings Janus
+    /// agent's sign-in method (`secret` reads one of its saved secrets) and the settings Janus
     /// relies on.
-    pub fn launch_env(self, conn: &super::Connection, secret: impl Fn(&str) -> String) -> Vec<(&'static str, String)> {
+    pub fn launch_env(self, agent: &super::Agent, secret: impl Fn(&str) -> String) -> Vec<(&'static str, String)> {
         let mut env = vec![];
         match self {
             Runtime::Codex => {
-                if conn.auth == super::AuthMethod::Apikey {
+                if agent.auth == super::AuthMethod::Apikey {
                     env.push(("OPENAI_API_KEY", secret("apiKey")));
-                    let base_url = conn.base_url.as_deref().unwrap_or_default();
+                    let base_url = agent.base_url.as_deref().unwrap_or_default();
                     if !base_url.is_empty() {
                         let provider = json!({
                             "model_provider": "janus",
@@ -226,7 +226,7 @@ impl Runtime {
                 // its own: what a run learns goes to the team memory instead.
                 // @project-doc docs/domains/20261123-team_memory.md#native_memory
                 env.push(("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1".into()));
-                if conn.auth == super::AuthMethod::Oauth {
+                if agent.auth == super::AuthMethod::Oauth {
                     env.push(("CLAUDE_CODE_OAUTH_TOKEN", secret("token")));
                 }
             }
@@ -234,12 +234,12 @@ impl Runtime {
             // hands it to Janus's extension: that asks the endpoint for its models.
             // @project-doc docs/interfaces/20261031-acp_integration.md#pi_gateway
             Runtime::Pi => {
-                if conn.auth == super::AuthMethod::Apikey {
+                if agent.auth == super::AuthMethod::Apikey {
                     let provider = json!({
-                        "api": conn.api.unwrap_or(super::ModelApi::OpenaiCompletions).as_str(),
-                        "baseUrl": conn.base_url.as_deref().unwrap_or_default(),
+                        "api": agent.api.unwrap_or(super::ModelApi::OpenaiCompletions).as_str(),
+                        "baseUrl": agent.base_url.as_deref().unwrap_or_default(),
                         "apiKey": secret("apiKey"),
-                        "model": conn.model.as_deref().unwrap_or_default(),
+                        "model": agent.model.as_deref().unwrap_or_default(),
                     });
                     env.push((Self::PI_PROVIDER_VAR, provider.to_string()));
                 }
@@ -250,7 +250,7 @@ impl Runtime {
 
     /// Whether the agent's own environment variables may carry credentials (Claude Code's custom
     /// API is set as environment lines), so the ones that are not plainly settings are kept with
-    /// the secrets instead of in the stored connection.
+    /// the secrets instead of in the stored agent.
     pub fn env_holds_secrets(self) -> bool {
         matches!(self, Runtime::Claude | Runtime::Pi)
     }

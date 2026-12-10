@@ -41,7 +41,7 @@ extension AppStore {
                         case .named("library", _):
                             self.libraryChanges += 1
                             if self.library != nil { await self.loadLibrary() }
-                        case .named("connection", let c): await self.connectionChanged(c["connection"].str)
+                        case .named("agent", let c): await self.agentChanged(c["agent"].str)
                         // A digital employee changed elsewhere (another client, the `janus` command).
                         case .named("employees", _): await self.loadSetup()
                         case .named("adapters", _): if self.adapters != .null { await self.loadAdapters(quiet: true) }

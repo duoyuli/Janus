@@ -465,15 +465,15 @@ def stage(lang, server_bin, app_bin, node, raw):
 
         # Agents, checked the way Settings does; the default team, bound to them.
         envtext = f"FAKE_DIR={fake.dir}"
-        api("POST", "/api/setup/connections", {"id": "codex", "kind": "codex", "name": "Codex", "auth": "apikey", "apiKey": "sk-demo-not-a-key", "envText": envtext})
-        api("POST", "/api/setup/connections", {"id": "claude", "kind": "claude", "name": "Claude Code", "auth": "apikey",
+        api("POST", "/api/setup/agents", {"id": "codex", "kind": "codex", "name": "Codex", "auth": "apikey", "apiKey": "sk-demo-not-a-key", "envText": envtext})
+        api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude Code", "auth": "apikey",
                                                "envText": envtext + "\nexport ANTHROPIC_AUTH_TOKEN=demo-not-a-token"})
         for c in ("codex", "claude"):
-            api("POST", f"/api/connections/{c}/test")
-        wait(lambda: all(c.get("phase") == "ok" for c in api("GET", "/api/setup")["connections"]), "两个 Agent 的配置检查通过", 90)
+            api("POST", f"/api/agents/{c}/test")
+        wait(lambda: all(c.get("phase") == "ok" for c in api("GET", "/api/setup")["agents"]), "两个 Agent 的配置检查通过", 90)
         employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
-        for rid, conn in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "claude")):
-            r = dict(employees[rid], connection=conn, lead=rid == "zhang-yiming")
+        for rid, agent in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "claude")):
+            r = dict(employees[rid], agent=agent, lead=rid == "zhang-yiming")
             if rid in t["employees"]:
                 r["name"], r["desc"] = t["employees"][rid]
             api("POST", "/api/setup/employees", r)

@@ -193,14 +193,14 @@ async fn status_changes_reach_the_global_stream() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// An agent connection a running run uses cannot be deleted; once that run is stopped and its
+/// An agent a running run uses cannot be deleted; once that run is stopped and its
 /// sessions are gone, it can, without a restart (FL-13).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_stopped_run_lets_its_connection_go() {
-    let h = harness("actions-conn", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
+async fn a_stopped_run_lets_its_agent_go() {
+    let h = harness("actions-agent", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
-    let refused = h.app.delete_connection("fake").unwrap_err();
+    let refused = h.app.delete_agent("fake").unwrap_err();
     assert!(format!("{refused:#}").contains("正在运行"), "{refused:#}");
     act(&h, &run, json!({ "type": "cancel" }));
     for _ in 0..100 {
@@ -209,7 +209,7 @@ async fn a_stopped_run_lets_its_connection_go() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    h.app.delete_connection("fake").unwrap();
+    h.app.delete_agent("fake").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

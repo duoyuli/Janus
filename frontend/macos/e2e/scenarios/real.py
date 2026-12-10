@@ -1,7 +1,7 @@
 """Smoke test with the real Codex and Claude Code (`--real`): network, tokens, and minutes.
 
 A Janus home of its own on a free port of 127.0.0.1. The agents are a copy of the person's working setup:
-the Codex and Claude Code connections of their Janus home (`--real-from`, ~/.janus) with the same
+the Codex and Claude Code agents of their Janus home (`--real-from`, ~/.janus) with the same
 settings, so 「复制本机配置」 copies from the same source directories again, and secrets the API never
 returns are copied file to file. Nothing in that home is changed. Janus installs the real ACP
 adapters from npm, a lead on the agent the person's own lead uses and Claude Code collaborators take a small goal on a copy of
@@ -57,9 +57,9 @@ def real(ctx, c):
         label = {"codex": "Codex", "claude": "Claude Code"}[lead]
         c(True, f"负责人用你本机负责人的 Agent：{label}")
         # Only the agents this run uses are copied and checked: Codex only when it leads.
-        ids = _copy_connections(ctx.real_from, home, api, c, kinds=sorted({lead, "claude"}))
+        ids = _copy_agents(ctx.real_from, home, api, c, kinds=sorted({lead, "claude"}))
         def checked():
-            cs = {x["id"]: x for x in api("GET", "/api/setup")["connections"]}
+            cs = {x["id"]: x for x in api("GET", "/api/setup")["agents"]}
             return cs if all(cs[i].get("phase") in ("ok", "error") for i in ids.values()) else None
         cs = wait(checked, "真实 Agent 的配置检查（含从 npm 安装适配器）", 600, every=2)
         for i in ids.values():
@@ -75,9 +75,9 @@ def real(ctx, c):
         conventions = api("POST", "/api/library/skills", CONVENTIONS)
 
         employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
-        api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], connection=ids[lead], lead=True))
-        api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], connection=ids["claude"]))
-        api("POST", "/api/setup/employees", dict(employees["lei-jun"], connection=ids["claude"]))
+        api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], agent=ids[lead], lead=True))
+        api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], agent=ids["claude"]))
+        api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent=ids["claude"]))
         api("POST", "/api/setup/teams", {"id": "calc", "name": "calc", "path": repo, "lead": "zhang-yiming",
                                               "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
         # Outside the team and the agent's own temp dir: a sandboxed lead would have to ask.
@@ -141,42 +141,45 @@ def real(ctx, c):
             shutil.rmtree(os.path.join(home, *d), ignore_errors=True)
 
 
-# What a check derives or records; everything else is the connection's own settings.
+# What a check derives or records; everything else is the agent's own settings.
 DERIVED = {"agentInfo", "base", "check", "checkedAt", "createdAt", "elapsedMs", "env", "error", "errorLog",
            "importedEnv", "options", "reply", "status", "testStartedAt"}
 
 
 def _lead_kind(src_home):
     """The kind of agent (codex or claude) the person's own lead runs on: the base of the lead
-    employee's connection in their Janus home."""
+    employee's agent in their Janus home. A home from before data version 90 calls an agent a
+    `connection`, the kind of its record and the employee's field alike."""
     db = sqlite3.connect(f"file:{home_db(src_home)}?mode=ro", uri=True)
     try:
-        configs = {(k, i): json.loads(d) for k, i, d in db.execute("SELECT kind, id, data FROM configs WHERE kind IN ('employee', 'connection')")}
+        configs = {(k, i): json.loads(d) for k, i, d in db.execute("SELECT kind, id, data FROM configs WHERE kind IN ('employee', 'agent', 'connection')")}
     finally:
         db.close()
     lead = next((r for (k, _), r in configs.items() if k == "employee" and r.get("lead")), None)
-    conn = configs.get(("connection", (lead or {}).get("connection", "")), {})
-    if conn.get("base") not in ("codex", "claude"):
-        raise Failure(f"{src_home} 中找不到负责人用的 Codex 或 Claude Code 连接，先在 Janus 中设好负责人")
-    return conn["base"]
+    bound = (lead or {}).get("agent", (lead or {}).get("connection", ""))
+    agent = configs.get(("agent", bound)) or configs.get(("connection", bound)) or {}
+    if agent.get("base") not in ("codex", "claude"):
+        raise Failure(f"{src_home} 中找不到负责人用的 Codex 或 Claude Code Agent，先在 Janus 中设好负责人")
+    return agent["base"]
 
 
-def _copy_connections(src_home, home, api, c, kinds):
-    """Copy the person's connections of `kinds` (codex, claude: a checked one of each) into the
-    test home and start their checks. Returns {kind: connection id}."""
+def _copy_agents(src_home, home, api, c, kinds):
+    """Copy the person's agents of `kinds` (codex, claude: a checked one of each) into the
+    test home and start their checks. Returns {kind: agent id}. A home from before data version
+    90 keeps them as kind `connection`."""
     db_path = home_db(src_home)
     if not os.path.exists(db_path):
         raise Failure(f"{src_home} 中没有 Janus 数据，用 --real-from 指定一个配置好 Codex 和 Claude Code 的 Janus home")
     db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        conns = [json.loads(d) for (d,) in db.execute("SELECT data FROM configs WHERE kind = 'connection' ORDER BY id")]
+        agents = [json.loads(d) for (d,) in db.execute("SELECT data FROM configs WHERE kind IN ('agent', 'connection') ORDER BY id")]
     finally:
         db.close()
     ids = {}
     for kind, label in (("codex", "Codex"), ("claude", "Claude Code")):
         if kind not in kinds:
             continue
-        mine = sorted((x for x in conns if x.get("base") == kind), key=lambda x: x.get("status") != "ok")
+        mine = sorted((x for x in agents if x.get("base") == kind), key=lambda x: x.get("status") != "ok")
         if not mine:
             raise Failure(f"{src_home} 中没有 {label} 的 Agent，先在 Janus 中添加并通过配置检查")
         cfg = mine[0]
@@ -199,8 +202,8 @@ def _copy_connections(src_home, home, api, c, kinds):
                 if json.load(f).get("apiKey"):
                     env.setdefault("ANTHROPIC_API_KEY", None)
         body["envText"] = "\n".join(k if v is None else f'{k}="{v}"' for k, v in env.items())
-        api("POST", "/api/setup/connections", body)
-        api("POST", f"/api/connections/{cfg['id']}/test")
+        api("POST", "/api/setup/agents", body)
+        api("POST", f"/api/agents/{cfg['id']}/test")
         source = f"，复制自 {cfg.get('source') or '默认目录'}" if cfg.get("auth") == "import" else ""
         c(True, f"拷贝 {label} 的 Agent「{cfg['id']}」（{cfg.get('auth')}{source}）")
         ids[kind] = cfg["id"]

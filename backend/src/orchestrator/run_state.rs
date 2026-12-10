@@ -106,9 +106,9 @@ pub struct Member {
     pub id: String,
     pub name: String,
     pub desc: String,
-    /// The agent connection it runs on (`configs` kind `connection`), and its name then.
-    pub connection: String,
-    pub connection_name: String,
+    /// The agent it runs on (`configs` kind `agent`), and its name then.
+    pub agent: String,
+    pub agent_name: String,
     pub lead: bool,
     pub color: String,
     pub init: String,
@@ -121,7 +121,7 @@ pub struct Member {
     /// The permission mode in the agent's own words, e.g. "Full access", shown in the run's audit
     /// view; Janus itself does not check it.
     pub permission: String,
-    /// Codex, Claude Code or Pi: what its connection runs.
+    /// Codex, Claude Code or Pi: what its agent runs.
     pub runtime: Runtime,
     /// The provider's custom prompt, appended to every prompt this member receives.
     pub prompt: String,
@@ -167,7 +167,7 @@ pub struct Preflight {
 }
 
 /// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`employee`)
-/// or an Agent itself (`agent`, a connection's id), exactly one of the two; the project it works
+/// or an Agent itself (`agent`, an agent's id), exactly one of the two; the project it works
 /// in (`project`, none for a directory of its own); and its first message, if the person
 /// wrote one before it started (`text`, `images`), which goes to it as soon as its session is open.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#chats

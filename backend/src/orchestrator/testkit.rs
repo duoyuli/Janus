@@ -3,7 +3,7 @@
 use super::*;
 
 /// Codex, Claude Code and Pi adapters that run the scripted agent (`testdata/fake_acp.py`, driven by
-/// the `FAKE_DIR` its connection sets) instead of the real one. Janus starts a runtime as
+/// the `FAKE_DIR` its agent sets) instead of the real one. Janus starts a runtime as
 /// `<node> <bin of the adapter package>` from `cache/adapters/<id>/current`; tests run Python in
 /// place of Node, so the bin is the script itself and the launch path is the real one.
 // @project-doc docs/operations/20261031-testing.md#fake_agent

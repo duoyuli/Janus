@@ -251,7 +251,7 @@ pub(super) struct Proposed {
     #[serde(default)]
     picks: Vec<String>,
     #[serde(default)]
-    connection: String,
+    agent: String,
     /// The person's changes to some of them, by number: each one whole, as the proposal reads.
     #[serde(default)]
     edits: std::collections::HashMap<String, crate::agents::EmployeeFile>,
@@ -267,7 +267,7 @@ pub(super) async fn create_proposed(
     Body(p): Body<Proposed>,
 ) -> ApiResult {
     stored_run(&app, &id)?;
-    reply(app.create_proposed(&id, p.proposal, &p.picks, &p.edits, &p.connection)?)
+    reply(app.create_proposed(&id, p.proposal, &p.picks, &p.edits, &p.agent)?)
 }
 
 /// Create none of the chat's open proposal.

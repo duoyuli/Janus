@@ -32,7 +32,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     #expect(Set(MemberPhase.allCases.map(\.rawValue)) == (try backendEnum("MemberPhase")))
 }
 
-/// The settings' and the steward's states the app compares: a source's kind, a connection's check
+/// The settings' and the steward's states the app compares: a source's kind, an agent's check
 /// and login, an adapter's job.
 @Test func settingsAndStewardStatesMatchTheBackend() throws {
     #expect(Set(SourceKind.allCases.map(\.rawValue)) == (try backendEnum("SourceKind")))

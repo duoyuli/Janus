@@ -26,11 +26,11 @@ extension AppStore {
     }
 
     /// Put a whole group on one agent; each takes the agent's default model unless it was on it already.
-    func bindEmployeeGroup(_ group: String, connection: String) async {
+    func bindEmployeeGroup(_ group: String, agent: String) async {
         do {
-            let bound = try await api.post("/api/employee-groups/bind", ["group": JSON(group), "connection": JSON(connection)])
+            let bound = try await api.post("/api/employee-groups/bind", ["group": JSON(group), "agent": JSON(agent)])
             await loadSetup()
-            show(L.text("\(Self.groupTitle(group)) 的 \(bound.array.count) 位数字员工改用 \(self.connection(connection)?["name"].str ?? connection)"))
+            show(L.text("\(Self.groupTitle(group)) 的 \(bound.array.count) 位数字员工改用 \(self.agent(agent)?["name"].str ?? agent)"))
         } catch { fail(error) }
     }
 

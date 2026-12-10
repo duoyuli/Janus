@@ -1,13 +1,13 @@
-//! Setup objects: agent connections → employees → teams.
+//! Setup objects: agents → employees → teams.
 //!
-//! A connection is one coding agent: Codex or Claude Code, through its ACP adapter. Each
-//! connection owns an isolated home under
+//! An agent is one coding agent: Codex or Claude Code, through its ACP adapter. Each
+//! agent owns an isolated home under
 //! `data/agents/<id>/config` in Janus home that is handed to the agent as CODEX_HOME / CLAUDE_CONFIG_DIR, so
 //! neither the user's own `~/.codex`, `~/.claude` nor their shell credentials leak in.
 //! Secrets live in `data/secrets/agents/<id>.json` (0600) and never in SQLite or the API.
 //!
-//! The child modules each add one part: `catalog` (agent kinds), `connections`
-//! (saving agents, their homes and the sandboxed launch), `checks` (connection checks and
+//! The child modules each add one part: `catalog` (agent kinds), `agent`
+//! (saving agents, their homes and the sandboxed launch), `checks` (agent checks and
 //! sign-in), `employees`, `teams`, `session_options` (a session's controls and the no-plan
 //! rule) and `local_config` (copying this machine's agent setup). The skills and MCP servers a
 //! employee uses are the library's (`crate::library`).
@@ -24,9 +24,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+mod agent;
 mod catalog;
 mod checks;
-mod connections;
 mod employee_files;
 mod employees;
 mod environment;
@@ -36,13 +36,13 @@ mod runtime;
 mod session_options;
 mod teams;
 
+pub(crate) use agent::{
+    Agent, AgentCheck, AgentInput, AuthMethod, CheckStep, LoginState, ModelApi, is_sandbox_var, sandbox_vars,
+};
 pub use catalog::kinds;
 use catalog::*;
 pub(crate) use catalog::{FieldKey, FieldType, kind_of};
 pub use checks::CheckState;
-pub(crate) use connections::{
-    AuthMethod, CheckStep, ConnCheck, Connection, ConnectionInput, LoginState, ModelApi, is_sandbox_var, sandbox_vars,
-};
 pub(crate) use employee_files::EmployeeFile;
 pub use employees::Employee;
 pub(crate) use employees::{EmployeeSeed, SEEDS};
@@ -90,8 +90,8 @@ pub fn which(bin: &str) -> Option<String> {
 
 crate::wire::wire_enum! {
     /// Where an agent stands for the person, in the order they clear it: signing in, then the
-    /// check of its configuration (`ConnCheck`). The agent's card shows it as one pill.
-    pub(crate) enum ConnPhase {
+    /// check of its configuration (`AgentCheck`). The agent's card shows it as one pill.
+    pub(crate) enum AgentPhase {
         LoggingIn = "logging_in",
         LoggedOut = "logged_out",
         Untested = "untested",
@@ -101,17 +101,17 @@ crate::wire::wire_enum! {
     }
 }
 
-impl ConnPhase {
+impl AgentPhase {
     /// The agent card's status pill.
     pub(crate) fn pill(self, l: Lang) -> crate::status::Pill {
         use crate::status::Tone;
         let (zh, en, tone) = match self {
-            ConnPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
-            ConnPhase::LoggedOut => ("未登录", "Signed out", Tone::Amber),
-            ConnPhase::Untested => ("未检查", "Not checked", Tone::Gray),
-            ConnPhase::Testing => ("检查中…", "Checking…", Tone::Blue),
-            ConnPhase::Ok => ("可用", "Ready", Tone::Green),
-            ConnPhase::Error => ("失败", "Failed", Tone::Red),
+            AgentPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
+            AgentPhase::LoggedOut => ("未登录", "Signed out", Tone::Amber),
+            AgentPhase::Untested => ("未检查", "Not checked", Tone::Gray),
+            AgentPhase::Testing => ("检查中…", "Checking…", Tone::Blue),
+            AgentPhase::Ok => ("可用", "Ready", Tone::Green),
+            AgentPhase::Error => ("失败", "Failed", Tone::Red),
         };
         crate::status::Pill { text: l.pick(zh, en).into(), tone }
     }
@@ -134,9 +134,9 @@ pub(crate) fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().map(str::trim).unwrap_or("")
 }
 
-/// A connection with every field a saved one has, plus `extra`, for tests that write one directly.
+/// An agent with every field a saved one has, plus `extra`, for tests that write one directly.
 #[cfg(test)]
-pub(crate) fn test_connection(id: &str, base: &str, extra: Value) -> Value {
+pub(crate) fn test_agent(id: &str, base: &str, extra: Value) -> Value {
     let mut c = json!({
         "id": id, "base": base, "name": id, "auth": "apikey", "bin": "", "prompt": "", "env": {},
         "status": "ok", "createdAt": 1,
@@ -151,7 +151,7 @@ pub(crate) fn test_connection(id: &str, base: &str, extra: Value) -> Value {
 #[cfg(test)]
 pub(crate) fn test_employee(id: &str, extra: Value) -> Value {
     let mut r = json!({
-        "id": id, "name": id, "desc": "", "group": "", "prompt": "", "connection": "", "model": "", "effort": "",
+        "id": id, "name": id, "desc": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
         "session": {}, "lead": false, "hires": false, "color": "#64748b", "init": "", "avatar": "",
     });
     for (k, v) in extra.as_object().cloned().unwrap_or_default() {

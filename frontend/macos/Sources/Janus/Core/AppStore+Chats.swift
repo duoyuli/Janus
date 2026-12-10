@@ -1,6 +1,6 @@
 import Foundation
 
-/// Who a new chat is with: an Agent itself (a connection's id) or a digital employee. Kept in the
+/// Who a new chat is with: an Agent itself (its id) or a digital employee. Kept in the
 /// app's settings as `agent:<id>` or `employee:<id>`.
 enum ChatWith: Equatable {
     case agent(String)
@@ -29,11 +29,11 @@ extension AppStore {
     /// that can, otherwise the first digital employee that can.
     var chatPick: ChatWith {
         switch chatWith {
-        case .agent(let id) where connections.contains(where: { $0["id"].str == id && $0["unavailable"].string == nil }): return chatWith
+        case .agent(let id) where agents.contains(where: { $0["id"].str == id && $0["unavailable"].string == nil }): return chatWith
         case .employee(let id) where employee(id)?.unavailable == nil && employee(id) != nil: return chatWith
         default: break
         }
-        if let c = connections.first(where: { $0["unavailable"].string == nil }) { return .agent(c["id"].str) }
+        if let c = agents.first(where: { $0["unavailable"].string == nil }) { return .agent(c["id"].str) }
         if let r = employees.first(where: { $0.unavailable == nil }) { return .employee(r.id) }
         return .none
     }
@@ -42,7 +42,7 @@ extension AppStore {
     func chatLabel(_ with: ChatWith) -> (name: String, permission: String) {
         switch with {
         case .agent(let id):
-            let c = connections.first { $0["id"].str == id }
+            let c = agents.first { $0["id"].str == id }
             return (c?["name"].str ?? "", c?["permLabel"].str ?? "")
         case .employee(let id):
             let r = employee(id)

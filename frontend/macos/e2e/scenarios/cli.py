@@ -59,7 +59,7 @@ def cli(ctx, c):
         c(code == 0 and claude["phase"] == "ok" and TOKEN not in said and "ANTHROPIC_AUTH_TOKEN" in claude["envText"],
           "Claude Code 的自定义 API 从标准输入读环境变量，检查通过，输出里只有令牌的名字")
         c(bool(claude["permissions"]) and claude["canLead"], f"检查通过后列出权限选项，Claude Code 能当负责人：{[x['id'] for x in claude['permissions']]}")
-        c(p.api("GET", "/api/connections/cli-claude/env")["env"]["ANTHROPIC_AUTH_TOKEN"] == TOKEN,
+        c(p.api("GET", "/api/agents/cli-claude/env")["env"]["ANTHROPIC_AUTH_TOKEN"] == TOKEN,
           "令牌存进了 Janus，应用的编辑器读得到")
 
         # The default digital employees on them: the lead and the recruiter.

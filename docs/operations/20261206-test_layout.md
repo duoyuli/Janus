@@ -23,7 +23,7 @@
 | `backend/src/wire.rs` 的 `tests` | 每个值的字符串在 `as_str`、`parse`、`Display` 和 serde 中一致，不认识的字符串解析不出值 |
 | `backend/src/status.rs` 的 `tests` | 每个状态的线上名字不变，Run 和任务的状态只按生命周期和调度器允许的方向转移 |
 | `backend/src/util.rs` 的 `tests` | 同时生成的 id 互不相同；`write_whole`、`write_private` 写出的文件只有所有者能读写（`0600`，`write_private` 的目录是 `0700`） |
-| `backend/src/agents/connections.rs` 的 `tests` | 改成结构体之前写下的 Agent 连接（`backend/testdata/connections.json`）经 `Connection` 读回再写出不变；设置接口返回的连接带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和连接记录里都有位置 |
+| `backend/src/agents/agent.rs` 的 `tests` | 改成结构体之前写下的 Agent（`backend/testdata/agents.json`）经 `Agent` 读回再写出不变；设置接口返回的 Agent 带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和 Agent 记录里都有位置 |
 | `backend/src/agents/checks.rs` 的 `tests` | 重启后留下的检查和登录不再卡在进行中；检查进行中再次发起返回正在跑的这一次，不在跑的重新开始；被保存或新检查取代的旧检查不写结果 |
 | `backend/src/agents/teams.rs` 的 `team_tests` | 只有开启了「可以担任负责人」的数字员工能做团队的负责人 |
 | `backend/src/attachments.rs` 的 `tests` | 图片保存、在文字中点名，并且只从 Run 或对话的附件目录读取后发送 |

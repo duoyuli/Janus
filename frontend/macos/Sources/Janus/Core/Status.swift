@@ -84,19 +84,19 @@ enum SourceKind: String, CaseIterable {
     static func of(_ s: JSON) -> SourceKind? { SourceKind(rawValue: s["kind"].str) }
 }
 
-/// Where an Agent connection's configuration check is (`agents/connections.rs`, `CheckStatus`).
+/// Where an Agent's configuration check is (`agents/agent.rs`, `CheckStatus`).
 enum CheckStatus: String, CaseIterable {
     case untested, testing, ok, error
 
-    /// Connection `c`'s check; nil for a state this app does not know, which offers no action.
+    /// Agent `c`'s check; nil for a state this app does not know, which offers no action.
     static func of(_ c: JSON) -> CheckStatus? { CheckStatus(rawValue: c["status"].str) }
 }
 
-/// Where an account login is (`agents/connections.rs`, `LoginState`).
+/// Where an account login is (`agents/agent.rs`, `LoginState`).
 enum LoginState: String, CaseIterable {
     case running, done, failed, timeout
 
-    /// Connection `c`'s login; nil when none was started (or a state this app does not know).
+    /// Agent `c`'s login; nil when none was started (or a state this app does not know).
     static func of(_ c: JSON) -> LoginState? { LoginState(rawValue: c["login"]["state"].str) }
 }
 

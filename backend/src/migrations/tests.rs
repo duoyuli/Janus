@@ -307,9 +307,9 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     let custom = config(&conn, "employee", &custom);
     assert!(custom.get("role").is_none() && custom.get("seed").is_none() && custom["prompt"] == "只写测试");
     // Version 9: the custom command agent is gone, and the role bound to it is unbound.
-    assert_eq!(custom["connection"], "", "the role is left without an agent");
+    assert_eq!(custom["agent"], "", "the role is left without an agent");
     let agents: Vec<String> = conn
-        .prepare("SELECT id FROM configs WHERE kind = 'connection'")
+        .prepare("SELECT id FROM configs WHERE kind = 'agent'")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()

@@ -300,10 +300,10 @@ impl App {
         system: &str,
         log: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
-        let mut spec = member_spec(self.spec_for(&lead.connection)?, lead, system);
+        let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system);
         if lead.runtime.trusts_workspaces() {
             // Claude Code only runs /goal in a team it trusts, in a chat too.
-            self.trust_claude_workspace(&lead.connection, &run.cwd)?;
+            self.trust_claude_workspace(&lead.agent, &run.cwd)?;
         }
         // The library router's URL carries this secret; a run reopened after a restart has none yet.
         let token = random_token()?;

@@ -153,9 +153,9 @@ struct ProposalSheetView: View {
             // Only new ones take the agent: a change keeps its employee's.
             if sheet?.proposal.creates == true {
                 Text(L.text("由谁来做")).foregroundStyle(.secondary)
-                Picker("Agent", selection: Binding(get: { sheet?.connection ?? "" }, set: { store.proposalSheet?.connection = $0 })) {
+                Picker("Agent", selection: Binding(get: { sheet?.agent ?? "" }, set: { store.proposalSheet?.agent = $0 })) {
                     Text(L.text("稍后再选")).tag("")
-                    ForEach(store.okConnections, id: \.self) { c in Text(c["name"].str).tag(c["id"].str) }
+                    ForEach(store.okAgents, id: \.self) { c in Text(c["name"].str).tag(c["id"].str) }
                 }
                 .labelsHidden()
                 .frame(maxWidth: 200)

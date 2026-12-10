@@ -164,11 +164,11 @@ pub fn mark_defaults(options: &mut Value, kind: Runtime) {
 
 /// The control values a member's sessions open with: the employee's choices, plus the default for any
 /// control the employee left open whose default differs from the agent's current value.
-pub fn member_session(chosen: &Value, conn: &Connection) -> Value {
-    let mut session = employee_session(chosen, conn.controls());
-    for c in conn.controls() {
+pub fn member_session(chosen: &Value, agent: &Agent) -> Value {
+    let mut session = employee_session(chosen, agent.controls());
+    for c in agent.controls() {
         let id = str_of(c, "id");
-        let default = control_default(c, conn.base);
+        let default = control_default(c, agent.base);
         if session.get(id).is_none() && default != c["current"] {
             session[id] = default;
         }
@@ -292,8 +292,8 @@ mod session_option_tests {
                 "currentValue": current, "options": values.iter().map(|v| json!({ "value": v, "name": v })).collect::<Vec<_>>() }] }),
             )
         };
-        let on = |base: &str, options: Value| -> Connection {
-            crate::agents::input(crate::agents::test_connection(base, base, json!({ "options": options })))
+        let on = |base: &str, options: Value| -> Agent {
+            crate::agents::input(crate::agents::test_agent(base, base, json!({ "options": options })))
         };
         let codex = on("codex", mode("agent", &["read-only", "agent", "agent-full-access"]));
         let claude = on("claude", mode("auto", &["default", "acceptEdits", "auto", "bypassPermissions"]));
@@ -311,7 +311,7 @@ mod session_option_tests {
         // An agent that does not offer the default keeps its own current value.
         let older = on("codex", mode("agent", &["read-only", "agent"]));
         assert_eq!(member_session(&json!({}), &older), json!({}));
-        // The connections the app sees carry the same default, so the employee editor selects it.
+        // The agents the app sees carry the same default, so the employee editor selects it.
         let mut shown = codex.options.clone().unwrap();
         mark_defaults(&mut shown, Runtime::Codex);
         assert_eq!(shown["controls"][0]["default"], "agent-full-access");

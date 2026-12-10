@@ -104,7 +104,7 @@ async fn only_the_local_token_makes_a_program_the_app() {
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     let wrong = |req: reqwest::RequestBuilder| req.header("authorization", format!("Bearer {}", "0".repeat(64)));
     for (method, path) in
-        [("GET", "/api/setup"), ("POST", "/api/setup/connections"), ("GET", "/api/steward"), ("GET", "/api/host-env")]
+        [("GET", "/api/setup"), ("POST", "/api/setup/agents"), ("GET", "/api/steward"), ("GET", "/api/host-env")]
     {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let url = format!("{base}{path}");
@@ -378,9 +378,9 @@ async fn paired_devices_read_the_editors_credentials() {
     let (app, local) = served("credentials", Via::Local).await;
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
-    let conn = crate::agents::test_connection("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
-    app.db.put_config(crate::db::ConfigKind::Connection, "c1", &conn, 1).unwrap();
-    let env = "/api/connections/c1/env";
+    let agent = crate::agents::test_agent("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
+    app.db.put_config(crate::db::ConfigKind::Agent, "c1", &agent, 1).unwrap();
+    let env = "/api/agents/c1/env";
     let values = "/api/library/mcp/nope/draft";
     assert_eq!(
         mac(&app).get(format!("{local}{env}")).send().await.unwrap().read().await["env"]["E2E_NAME"],

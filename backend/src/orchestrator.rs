@@ -279,8 +279,8 @@ pub enum Change {
     /// (`run_code`'s `save_as`), a server finished being prepared, a check of the Git sources
     /// came back.
     Library,
-    /// An Agent connection's record: its check or login moved on.
-    Connection(String),
+    /// An Agent's record: its check or login moved on.
+    Agent(String),
     /// A digital employee was saved, renamed into a group, bound or deleted, by any client or the
     /// `janus` command.
     Employees,

@@ -775,8 +775,8 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
 fn each_member_has_its_initials_and_how_it_runs() {
     let log = goal_run();
     let snapshot = json!({ "members": [
-        { "id": "lead", "name": "dev ops", "lead": true, "connection_name": "Codex", "model": "gpt-5", "init": "" },
-        { "id": "researcher", "name": "何嘉言", "init": "财", "connection_name": "Claude", "effort": "high",
+        { "id": "lead", "name": "dev ops", "lead": true, "agent_name": "Codex", "model": "gpt-5", "init": "" },
+        { "id": "researcher", "name": "何嘉言", "init": "财", "agent_name": "Claude", "effort": "high",
           "permission": "Bypass permissions" },
     ] });
     let zh = log.view_in(Lang::Zh, true, &snapshot);

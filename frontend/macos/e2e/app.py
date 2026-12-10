@@ -98,8 +98,8 @@ class App:
         raise Failure(f"应用状态等待超时：{what}；最后的状态：{json.dumps(shown, ensure_ascii=False)[:2500]}")
 
     def ready(self, what="应用连上服务", timeout=90):
-        """Until the app is connected to its server (it writes no connections before); its state then."""
-        return self.until(lambda s: s.get("connections") is not None, what, timeout=timeout)
+        """Until the app is connected to its server (it writes no agents before); its state then."""
+        return self.until(lambda s: s.get("agents") is not None, what, timeout=timeout)
 
     def picture(self, name):
         return os.path.join(self.dir, name + ".png")

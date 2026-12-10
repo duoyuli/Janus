@@ -9,7 +9,7 @@ use crate::lang::{Lang, tr};
 pub(super) fn standing_instructions(m: &Member, lang: Lang) -> String {
     let mut parts = vec![];
     if !m.prompt.trim().is_empty() {
-        let from = if m.connection_name.is_empty() { m.runtime.as_str() } else { &m.connection_name };
+        let from = if m.agent_name.is_empty() { m.runtime.as_str() } else { &m.agent_name };
         let prompt = m.prompt.trim();
         parts.push(tr!(lang, "Agent 设置（{from}）：\n{prompt}", "Agent settings ({from}):\n{prompt}"));
     }

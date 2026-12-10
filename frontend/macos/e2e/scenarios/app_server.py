@@ -51,7 +51,7 @@ def app_server(ctx, c):
     app = own_app(ctx, "app-server", home, ADDR)
     try:
         st = app.ready("应用连上自己启动的服务")
-        # The employees load apart from the connections: wait for them, without taking their arrival for a check.
+        # The employees load apart from the agents: wait for them, without taking their arrival for a check.
         st = app.until(lambda s: {"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in s.get("employees") or []}, "应用读到新 home 的数字员工", timeout=30)
         meta = http(ADDR, "GET", "/api/meta")
         c(os.path.realpath(meta["home"]) == os.path.realpath(home), f"应用在 {ADDR} 上为这个 Janus home 启动了服务")

@@ -271,7 +271,7 @@ pub(super) async fn configure_session(conn: &AcpConn, session: &Value, m: &Membe
         }
         if !opt["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == want)) {
             if required {
-                bail!("{} 不提供模型 {want}，请在数字员工设置中重新选择", m.connection_name);
+                bail!("{} 不提供模型 {want}，请在数字员工设置中重新选择", m.agent_name);
             }
             applied[cat] = json!(current);
             continue;
@@ -326,7 +326,7 @@ pub(super) async fn configure_session(conn: &AcpConn, session: &Value, m: &Membe
                 .request("session/set_config_option", json!({ "sessionId": sid, "configId": id, "value": off }))
                 .await
             {
-                bail!("关闭 {} 的 {} 失败：{err}", m.connection_name, str_of_value(&t["name"], id));
+                bail!("关闭 {} 的 {} 失败：{err}", m.agent_name, str_of_value(&t["name"], id));
             }
         }
     }

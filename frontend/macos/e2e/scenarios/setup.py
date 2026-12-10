@@ -20,7 +20,7 @@ def setup(ctx, c):
     c(meta["home"] == ctx.home, f"服务使用临时 Janus home（{meta['home']}）")
     c(meta.get("version") and isinstance(meta.get("dataVersion"), int), f"meta 带版本 {meta.get('version')} 和数据版本 {meta.get('dataVersion')}")
     c({k["id"] for k in meta["kinds"]} == {"codex", "claude", "pi"}, "Agent 类型是 Codex、Claude Code 和 Pi")
-    code, _ = ctx.api_error("POST", "/api/setup/connections", {"kind": "custom", "name": "x", "command": "true"})
+    code, _ = ctx.api_error("POST", "/api/setup/agents", {"kind": "custom", "name": "x", "command": "true"})
     c(code == 400, f"不能再添加自定义命令的 Agent（{code}）")
     adapters = {a["id"]: a for a in ctx.api("GET", "/api/adapters")["adapters"]}
     c(all(adapters[i]["current"] == STAND_IN_VERSION for i in ADAPTER_PACKAGES), "Codex 和 Claude Code 的适配器是替身版本，不联网安装")
@@ -48,11 +48,11 @@ def setup(ctx, c):
         {"id": "setup-claude", "kind": "claude", "name": "Claude 替身", "auth": "apikey", "envText": claude_env},
     ]
     for body in conns:
-        saved = ctx.api("POST", "/api/setup/connections", body)
+        saved = ctx.api("POST", "/api/setup/agents", body)
         c(SECRET not in json.dumps(saved), f"保存 {body['name']} 的响应隐藏凭据")
-        ctx.api("POST", f"/api/connections/{body['id']}/test")
+        ctx.api("POST", f"/api/agents/{body['id']}/test")
     def checked():
-        cs = {x["id"]: x for x in ctx.api("GET", "/api/setup")["connections"]}
+        cs = {x["id"]: x for x in ctx.api("GET", "/api/setup")["agents"]}
         phases = {i["id"]: cs[i["id"]].get("phase") for i in conns}
         return cs if all(p in ("ok", "error") for p in phases.values()) else None
     cs = wait(checked, "两个 Agent 的配置检查结束", 90)
@@ -61,7 +61,7 @@ def setup(ctx, c):
         c(x.get("phase") == "ok", f"配置检查通过：{body['name']}（{x.get('phase')} {x.get('error') or ''}）")
         controls = [o["id"] for o in (x.get("options") or {}).get("controls", [])]
         c("mode" in controls, f"{body['name']} 的会话控制项读进来了：{controls}")
-        draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"connection": body["id"], "session": {}})
+        draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"agent": body["id"], "session": {}})
         shown = [o["id"] for o in draft["permissions"] + draft["others"]]
         c("collaboration_mode" in controls and "collaboration_mode" not in shown and "mode" in shown,
           f"{body['name']}：去掉 Plan 后只剩 Default 的 Collaboration mode 不出现在数字员工编辑器里：{shown}")
@@ -69,7 +69,7 @@ def setup(ctx, c):
     c("unknown ok" in fake.calls(), "配置检查发出了试运行消息")
 
     # A lead needs an agent.
-    ctx.api("POST", "/api/setup/employees", {"id": "setup-unbound-lead", "name": "没绑定的负责人", "desc": "x", "connection": "", "lead": True})
+    ctx.api("POST", "/api/setup/employees", {"id": "setup-unbound-lead", "name": "没绑定的负责人", "desc": "x", "agent": "", "lead": True})
     repo = git_repo(ctx.path("setup", "repo"))
     code, text = ctx.api_error("POST", "/api/setup/teams", {
         "id": "setup-bad", "name": "bad", "path": repo, "lead": "setup-unbound-lead", "members": [{"employee": "setup-unbound-lead"}, {"employee": "qiu-bojun"}]})
@@ -85,7 +85,7 @@ def setup(ctx, c):
     lib = ctx.api("GET", "/api/library")
     item = next(i for i in lib["items"] if i["id"] == mcp["id"])
     c(item["vars"] == [{"name": "E2E_TOKEN", "set": True}] and SECRET not in json.dumps(lib), "资源库只说 MCP 的值已填写，不返回值")
-    env_url = "/api/connections/setup-claude/env"
+    env_url = "/api/agents/setup-claude/env"
     c(ctx.api("GET", env_url)["env"]["ANTHROPIC_AUTH_TOKEN"] == SECRET, "Agent 编辑器从本机读到保存的令牌")
     for headers, why in (({"Origin": "https://evil.example"}, "网页发来的请求"), ({"Host": "evil.example"}, "改绑到本机的域名")):
         code, text = ctx.api_error("GET", env_url, headers=headers)
@@ -129,9 +129,9 @@ def setup(ctx, c):
 
     # The default team, bound to the agents: the lead on Codex, the engineer and the qa on Claude Code.
     employees = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
-    ctx.api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], connection="setup-codex", lead=True))
-    ctx.api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], connection="setup-claude"))
-    ctx.api("POST", "/api/setup/employees", dict(employees["lei-jun"], connection="setup-claude"))
+    ctx.api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], agent="setup-codex", lead=True))
+    ctx.api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], agent="setup-claude"))
+    ctx.api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent="setup-claude"))
     employees = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     c(not any("resources" in r for r in employees.values()), "数字员工不再选资源")
     ws = ctx.api("POST", "/api/setup/teams", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。",
@@ -208,10 +208,10 @@ def setup_settings(ctx, c):
     if not ctx.app:
         c(True, "（--no-app：跳过）")
         return
-    st = ctx.app.until(lambda s: {x["id"]: x["phase"] for x in s["connections"]}.get("setup-codex") == "ok"
+    st = ctx.app.until(lambda s: {x["id"]: x["phase"] for x in s["agents"]}.get("setup-codex") == "ok"
                        and "setup" in [w["id"] for w in s["teams"]], "应用读到 Agent、数字员工和团队", "reload", "open home:setup")
-    pill = {x["id"]: x["pill"] for x in st["connections"]}.get("setup-codex")
-    served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["connections"]}.get("setup-codex")
+    pill = {x["id"]: x["pill"] for x in st["agents"]}.get("setup-codex")
+    served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["agents"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
     c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["employees"]}, "应用：读到默认数字员工")
     for tab in ("general", "permissions", "devices", "agents", "employees", "library:skill", "library:mcp", "usage", "steward", "about", "feedback", "updates"):
@@ -267,7 +267,7 @@ def setup_editors(ctx, c):
         return
     meta = ctx.api("GET", "/api/meta")
     template = next(k["auths"] for k in meta["kinds"] if k["id"] == "claude")[-1].get("template", "")
-    cs = {x["id"]: x for x in ctx.api("GET", "/api/setup")["connections"]}
+    cs = {x["id"]: x for x in ctx.api("GET", "/api/setup")["agents"]}
     # Adding an Agent offers Codex, Claude Code and Pi; Pi's own editor is in the `pi` scenario.
     state = ctx.app.do("agent-edit new claude apikey template", "shot agent-editor")
     c(_drawn(ctx, "agent-editor") and state["agentEditorEnv"] == template,

@@ -9,7 +9,7 @@ fn page_of(log: &Log, lang: Lang) -> crate::run_view::page::Page {
     let words = Words::of(
         lang,
         &json!({ "members": [
-            { "id": "researcher", "name": "研究员", "connection_name": "Codex" },
+            { "id": "researcher", "name": "研究员", "agent_name": "Codex" },
         ]}),
         jiff::tz::TimeZone::system(),
     );

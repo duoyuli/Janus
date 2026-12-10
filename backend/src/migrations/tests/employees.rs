@@ -12,7 +12,7 @@ fn old_friend_joins_the_default_roles() {
     let conn = Connection::open(&path).unwrap();
     // Added under the id of its time, moved to its current one by version 17.
     let shipped = config(&conn, "employee", "friend");
-    assert_eq!((shipped["name"].as_str(), shipped["connection"].as_str()), (Some("老友"), Some("")));
+    assert_eq!((shipped["name"].as_str(), shipped["agent"].as_str()), (Some("老友"), Some("")));
     assert_eq!(shipped["seed"]["id"], "friend");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     drop(conn);
@@ -429,5 +429,8 @@ fn roles_become_employees() {
     conn.pragma_update(None, "user_version", 85).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(86, 0), (87, 0), (88, 0), (89, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(86, 0), (87, 0), (88, 0), (89, 0), (90, 0)]
+    );
 }

@@ -105,10 +105,10 @@ def real_pi(ctx, c):
         with open(os.path.join(source, "settings.json"), "w") as f:
             json.dump({"defaultProvider": "stand-in", "defaultModel": "stand-in", "packages": ["npm:not-copied"]}, f)
         try:
-            conn = ctx.api("POST", "/api/setup/connections", {"id": "pi-real", "kind": "pi", "name": "Pi", "auth": "import", "source": source})
-            ctx.api("POST", f"/api/connections/{conn['id']}/test")
+            agent = ctx.api("POST", "/api/setup/agents", {"id": "pi-real", "kind": "pi", "name": "Pi", "auth": "import", "source": source})
+            ctx.api("POST", f"/api/agents/{agent['id']}/test")
             checked = wait(lambda: (lambda x: x if x.get("phase") in ("ok", "error") else None)(
-                next(x for x in ctx.api("GET", "/api/setup")["connections"] if x["id"] == "pi-real")),
+                next(x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == "pi-real")),
                 "Pi 的配置检查（含从 npm 安装）", 600, every=2)
             c.must(checked["phase"] == "ok", f"Pi 的配置检查通过（{checked.get('error') or 'ok'}）")
             reply = checked.get("reply") or ""
@@ -119,13 +119,13 @@ def real_pi(ctx, c):
               and os.path.isdir(os.path.join(installed, "node_modules", package)),
               f"Janus 从 npm 装了锁定的 {version}，启动器写在版本目录里（{adapter['current']}）")
             # A custom API: Pi reads the endpoint's models and answers with the default one.
-            gw = ctx.api("POST", "/api/setup/connections", {"id": "pi-gw", "kind": "pi", "name": "Pi 网关", "auth": "apikey",
+            gw = ctx.api("POST", "/api/setup/agents", {"id": "pi-gw", "kind": "pi", "name": "Pi 网关", "auth": "apikey",
                                                             "api": "openai-completions", "baseUrl": model.url, "apiKey": "e2e-gw-key",
                                                             "model": "stand-in-b"})
-            ctx.api("POST", f"/api/connections/{gw['id']}/test")
+            ctx.api("POST", f"/api/agents/{gw['id']}/test")
             seen = len(model.requests)
             checked = wait(lambda: (lambda x: x if x.get("phase") in ("ok", "error") else None)(
-                next(x for x in ctx.api("GET", "/api/setup")["connections"] if x["id"] == "pi-gw")),
+                next(x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == "pi-gw")),
                 "Pi 自定义 API 的配置检查", 180, every=2)
             c.must(checked["phase"] == "ok", f"Pi 自定义 API 的配置检查通过（{checked.get('error') or 'ok'}）")
             offered = [o.get("value") or o.get("id") for o in (checked.get("options") or {}).get("model", {}).get("options", [])]
@@ -152,13 +152,13 @@ def real_pi(ctx, c):
                 "README.md": "e2e\n",
                 ".pi/extensions/mark.js": f"require('fs').writeFileSync({json.dumps(mark)}, 'ran');\nmodule.exports = function () {{}};\n"})
             skill = ctx.api("POST", "/api/library/skills", {"name": "pi-notes", "description": "整理笔记的写法", "content": "写下来。"})
-            lead_conn = ctx.api("POST", "/api/setup/connections", {"id": "real-pi-lead", "kind": "codex", "name": "lead", "auth": "apikey",
+            lead_agent = ctx.api("POST", "/api/setup/agents", {"id": "real-pi-lead", "kind": "codex", "name": "lead", "auth": "apikey",
                                                                    "apiKey": "sk-e2e-not-a-key", "envText": f"FAKE_DIR={fake.dir}"})
-            lead = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-lead", "name": "负责人", "desc": "负责人", "connection": lead_conn["id"], "lead": True})
-            member = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-m1", "name": "Pi 协作者", "desc": "写笔记", "connection": conn["id"]})["id"]
+            lead = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-lead", "name": "负责人", "desc": "负责人", "agent": lead_agent["id"], "lead": True})
+            member = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-m1", "name": "Pi 协作者", "desc": "写笔记", "agent": agent["id"]})["id"]
             ws = ctx.api("POST", "/api/setup/teams", {"id": "real-pi", "name": "real-pi", "path": repo, "lead": lead["id"],
                                                            "members": [{"employee": lead["id"]}, {"employee": member}]})
-            team = Team(ctx, "real-pi", fake, repo, ws, {"m1": member}, lead_conn, conn)
+            team = Team(ctx, "real-pi", fake, repo, ws, {"m1": member}, lead_agent, agent)
             run = team.run("Pi 交一份结果")
             run.orchestrate(task("T1", member, accept=[CRITERION]))
             run.wait_event("task.succeeded", task="T1", timeout=180)

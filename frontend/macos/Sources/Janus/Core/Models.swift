@@ -14,8 +14,8 @@ struct Employee: Hashable, Identifiable {
     let group: String
     /// Its standing instructions.
     let prompt: String
-    /// The agent connection it runs on; empty until one is bound.
-    let connection: String
+    /// The agent it runs on; empty until one is bound.
+    let agent: String
     let model: String
     /// The session controls it chose, by control id.
     let session: JSON
@@ -39,7 +39,7 @@ struct Employee: Hashable, Identifiable {
         desc = j["desc"].str
         group = j["group"].str
         prompt = j["prompt"].str
-        connection = j["connection"].str
+        agent = j["agent"].str
         model = j["model"].str
         session = j["session"]
         lead = j["lead"].truthy

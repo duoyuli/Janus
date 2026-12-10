@@ -28,7 +28,7 @@ mod runs;
 mod setup;
 mod steward;
 mod streams;
-pub(crate) use streams::{ConnectionNotice, StreamEvent};
+pub(crate) use streams::{AgentNotice, StreamEvent};
 mod views;
 mod web;
 
@@ -397,13 +397,13 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/employees/{id}/file", get(setup::employee_file))
         .route("/api/employee-groups/rename", post(setup::rename_employee_group))
         .route("/api/employee-groups/bind", post(setup::bind_employee_group))
-        .route("/api/connections/{id}/test", post(setup::test_connection))
-        .route("/api/connections/{id}/env", get(setup::connection_env))
+        .route("/api/agents/{id}/test", post(setup::test_agent))
+        .route("/api/agents/{id}/env", get(setup::agent_env))
         .route(
             "/api/employees/{id}/avatar",
             get(setup::employee_avatar).put(setup::set_employee_avatar).delete(setup::remove_employee_avatar),
         )
-        .route("/api/connections/{id}/login", post(setup::login_connection))
+        .route("/api/agents/{id}/login", post(setup::login_agent))
         .route("/api/stats/employees", get(setup::employee_stats))
         .route("/api/usage/receipt", get(runs::usage_receipt))
         .route("/api/prices/sync", post(runs::sync_prices))

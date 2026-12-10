@@ -353,7 +353,8 @@ fn artifacts_of_attempts_become_outputs() {
             (86, 0),
             (87, 0),
             (88, 0),
-            (89, 0)
+            (89, 0),
+            (90, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -570,7 +571,7 @@ fn dreams_become_consolidations() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0), (89, 0)]
+        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0), (89, 0), (90, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }

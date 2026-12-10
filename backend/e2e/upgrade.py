@@ -281,7 +281,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         else:
             check(not backups(home), "没有要升级的数据时不备份")
         setup = api("GET", "/api/setup")
-        claude = next(c for c in setup["connections"] if c["id"] == "claude")
+        claude = next(c for c in setup["agents"] if c["id"] == "claude")
         check(claude["auth"] == "apikey" and "ANTHROPIC_API_KEY" in claude["env"] and claude["env"]["ANTHROPIC_API_KEY"] is None,
               "旧 Claude API Key 升级为已保存的私有环境变量")
         with open(os.path.join(home, "data", "secrets", "agents", "claude.json")) as f:
@@ -329,20 +329,21 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         b = {r["id"]: r for r in before["roles"]}[tester["id"]]
         # Version 1 dropped `role`, version 9 may unbind a custom-command agent, version 11 dropped
         # `resources`, version 16 added `avatar` (empty: no picture), version 25 `group` and version
-        # 27 `hires` (both checked above). `unavailable`, `permLabel`, `setupLine`, `leadChoice` (an
+        # 27 `hires` (both checked above), and version 90 named the bound agent `agent` (it was
+        # `connection`; checked below). `unavailable`, `permLabel`, `setupLine`, `leadChoice` (an
         # older service's `canLead`), `displayInit`, `line` and `modelLine` are not stored: the
         # service says why the role cannot run now and writes its lines.
-        changed = ("role", "connection", "resources", "avatar", "group", "hires", "unavailable", "permLabel", "setupLine", "canLead",
+        changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "unavailable", "permLabel", "setupLine", "canLead",
                    "leadChoice", "displayInit", "line", "modelLine")
         check({k: v for k, v in t.items() if k not in changed} == {k: v for k, v in b.items() if k not in changed},
               "自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变")
         check("resources" not in t and t.get("avatar") == "", "数字员工不再带选的资源，没有头像（显示文字）")
-        conns = {c["id"]: c for c in setup["connections"]}
+        agents = {c["id"]: c for c in setup["agents"]}
         if custom:
-            check(t["connection"] == "", "绑定「自定义命令」Agent 的数字员工改为没有绑定 Agent")
-            check(conns[conn["id"]]["name"] == "Claude" and custom["id"] not in conns, "Claude Code 连接不变，「自定义命令」的 Agent 已删除")
+            check(t["agent"] == "", "绑定「自定义命令」Agent 的数字员工改为没有绑定 Agent")
+            check(agents[conn["id"]]["name"] == "Claude" and custom["id"] not in agents, "Claude Code Agent 不变，「自定义命令」的 Agent 已删除")
         else:
-            check(t["connection"] == conn["id"] and conns[conn["id"]]["name"] == "Claude", "数字员工和绑定的 Claude Code 连接不变")
+            check(t["agent"] == conn["id"] and agents[conn["id"]]["name"] == "Claude", "数字员工和绑定的 Claude Code Agent 不变")
         # `problems`, `teamLine` and `sharedContextStatus` are not stored: the service works them
         # out when asked, so they are left out on both sides (a version from 2026.11.27 on serves
         # them too, the last as `briefStatus`).

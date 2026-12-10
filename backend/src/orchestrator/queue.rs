@@ -168,7 +168,7 @@ impl App {
             bail!("工作目录不存在：{}", cwd.display());
         }
         for m in &members {
-            self.spec_for(&m.connection)?;
+            self.spec_for(&m.agent)?;
         }
         Ok((cwd, members))
     }

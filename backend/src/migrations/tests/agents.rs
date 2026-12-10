@@ -77,7 +77,7 @@ fn preset_agents_become_claude_code_agents_with_their_variables() {
 
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let glm = config(&conn, "connection", "glm");
+    let glm = config(&conn, "agent", "glm");
     assert_eq!(
         (glm["base"].as_str(), glm["auth"].as_str(), glm["status"].as_str()),
         (Some("claude"), Some("apikey"), Some("untested"))
@@ -90,8 +90,8 @@ fn preset_agents_become_claude_code_agents_with_their_variables() {
     assert_eq!(env.get("MINE"), Some(&Value::Null));
     let secrets = std::fs::read(Layout::new(home_of(&path)).agent_secrets("glm")).unwrap();
     assert_eq!(serde_json::from_slice::<Value>(&secrets).unwrap()["env"]["MINE"], "1");
-    assert_eq!(config(&conn, "connection", "ds")["env"]["ANTHROPIC_BASE_URL"], "https://api.deepseek.com/anthropic");
-    assert_eq!(config(&conn, "connection", "cx")["status"], "ok", "other agents are left alone");
+    assert_eq!(config(&conn, "agent", "ds")["env"]["ANTHROPIC_BASE_URL"], "https://api.deepseek.com/anthropic");
+    assert_eq!(config(&conn, "agent", "cx")["status"], "ok", "other agents are left alone");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
@@ -117,7 +117,7 @@ fn claude_custom_api_keys_become_private_environment() {
 
     open(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
-    let cc = config(&conn, "connection", "cc");
+    let cc = config(&conn, "agent", "cc");
     assert_eq!(cc["auth"], "apikey", "the auth keeps its id");
     assert_eq!(cc["env"], json!({ "ANTHROPIC_MODEL": "m1", "ANTHROPIC_API_KEY": null, "GATEWAY_TOKEN": null }));
     assert!(!cc.to_string().contains("typed-in") && !cc.to_string().contains("sk-ant-old"));
@@ -167,7 +167,7 @@ fn pi_api_keys_become_a_custom_api() {
 
     open(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
-    let one = config(&conn, "connection", "one");
+    let one = config(&conn, "agent", "one");
     assert_eq!(
         (one["api"].as_str(), one["baseUrl"].as_str()),
         (Some("openai-completions"), Some("https://api.deepseek.com/v1"))
@@ -176,10 +176,10 @@ fn pi_api_keys_become_a_custom_api() {
     assert_eq!((one["status"].as_str(), one.get("error")), (Some("untested"), None), "checked again");
     let secrets: Value = serde_json::from_slice(&std::fs::read(layout.agent_secrets("one")).unwrap()).unwrap();
     assert_eq!(secrets, json!({ "apiKey": "sk-ds", "env": {} }));
-    let two = config(&conn, "connection", "two");
+    let two = config(&conn, "agent", "two");
     assert_eq!((two["api"].as_str(), two.get("baseUrl")), (Some("openai-completions"), None));
     assert_eq!(two["env"], json!({ "GEMINI_API_KEY": null, "OPENAI_API_KEY": null }), "several keys stay");
-    let copied = config(&conn, "connection", "copied");
+    let copied = config(&conn, "agent", "copied");
     assert!(copied.get("api").is_none() && copied["status"] == "error", "copying this Mac's setup is left alone");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
@@ -207,4 +207,61 @@ fn shared_host_paths_go() {
         .query_row("SELECT COUNT(*) FROM configs WHERE kind IN ('host_link', 'host_env')", [], |r| r.get(0))
         .unwrap();
     assert_eq!(left, 0);
+}
+
+/// Version 90: an Agent's records are kind `agent`, the Agent an employee is bound to is its
+/// `agent`, and each member of a run's snapshot names its Agent and the Agent's name `agent` and
+/// `agent_name`. Something already renamed is left as it is.
+#[test]
+fn connections_become_agents() {
+    let path = temp_path("connections-agents");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 89);
+    let put = |kind: &str, id: &str, data: &Value| {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 0)",
+            params![kind, id, data.to_string()],
+        )
+        .unwrap();
+    };
+    put("connection", "cx", &crate::agents::test_agent("cx", "codex", json!({ "name": "Codex" })));
+    put("connection", "both", &crate::agents::test_agent("both", "claude", json!({ "name": "old" })));
+    put("agent", "both", &crate::agents::test_agent("both", "claude", json!({ "name": "new" })));
+    let mut bound = crate::agents::test_employee("dev", json!({}));
+    let o = bound.as_object_mut().unwrap();
+    o.remove("agent");
+    o.insert("connection".into(), json!("cx"));
+    put("employee", "dev", &bound);
+    put("employee", "done", &crate::agents::test_employee("done", json!({ "agent": "cx" })));
+    let members = json!({ "members": [
+        { "id": "lead", "connection": "cx", "connection_name": "Codex", "model": "m" },
+        { "id": "m1", "agent": "cx", "agent_name": "Codex" },
+    ] });
+    conn.execute(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', ?1, 'delivered', 0)",
+        params![members.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "agent", "cx")["name"], "Codex");
+    assert_eq!(config(&conn, "agent", "both")["name"], "new", "an Agent already under the new kind stays");
+    assert_eq!(config(&conn, "employee", "dev")["agent"], "cx");
+    assert!(config(&conn, "employee", "dev").get("connection").is_none());
+    assert_eq!(config(&conn, "employee", "done")["agent"], "cx");
+    let snapshot: Value = serde_json::from_str(
+        &conn.query_row("SELECT config FROM runs WHERE id = 'r'", [], |r| r.get::<_, String>(0)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        snapshot["members"],
+        json!([
+            { "id": "lead", "agent": "cx", "agent_name": "Codex", "model": "m" },
+            { "id": "m1", "agent": "cx", "agent_name": "Codex" },
+        ])
+    );
+    let left: i64 = conn.query_row("SELECT COUNT(*) FROM configs WHERE kind = 'connection'", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, 1, "the old record of an Agent already renamed is left, not lost");
 }

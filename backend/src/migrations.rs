@@ -564,6 +564,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Run 里的成员在代码和存储里改叫 member，把 agent 让给界面上的「Agent」：尝试表的 agent 列改名 member，事件表的 to_agent 列改名 to_member，成员会话的状态事件 agent.status 改为 member.status，orchestration.accepted 里各子任务的 agent、task.assigned、approval.requested 和 input.requested 里的 agent 改名 member，context.handoff 里的 fromAgent 改名 fromMember",
         steps: &[Step::Custom(steps::runs::agents_become_members)],
     },
+    Migration {
+        version: 90,
+        name: "Agent 在代码和存储里改叫 agent，和界面上的「Agent」一致：设置对象的种类 connection 改为 agent，数字员工绑定的 connection 改名 agent，Run 快照成员的 connection、connection_name 改名 agent、agent_name",
+        steps: &[Step::Custom(steps::agents::connections_become_agents)],
+    },
 ];
 
 /// The data version this build reads and writes.

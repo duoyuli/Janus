@@ -281,7 +281,7 @@ def next_outcome(task):
     script = json.load(open(os.path.join(DIR, "script.json")))
     steps = script.get(task, ["ok"])
     counter = os.path.join(DIR, f"count-{task}")
-    # Agents of one FAKE_DIR run as separate processes (two connection checks at once share
+    # Agents of one FAKE_DIR run as separate processes (two agent checks at once share
     # `count-unknown`): read and bump the count under a lock, and replace the file whole, so no
     # process reads it half written.
     with open(counter + ".lock", "w") as lock:

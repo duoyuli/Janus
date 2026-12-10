@@ -107,10 +107,10 @@ async fn a_chat_needs_one_to_talk_with_and_a_project_that_is_there() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_starts_with_the_controls_picked_for_it() {
     let h = harness("chat-controls", &[("lead", false), ("m1", false)], json!({}));
-    let mut conn = h.app.db.get_config(ConfigKind::Connection, "fake").unwrap().unwrap();
+    let mut agent = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     let models: Vec<Value> = ["m-a", "m-b"].iter().map(|v| json!({ "value": v, "name": v.to_uppercase() })).collect();
-    conn["options"]["model"] = json!({ "id": "model", "current": "m-a", "options": models });
-    h.app.db.put_config(ConfigKind::Connection, "fake", &conn, now_ms()).unwrap();
+    agent["options"]["model"] = json!({ "id": "model", "current": "m-a", "options": models });
+    h.app.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     let labels = |req: &NewChat| -> Vec<String> {
         let options = h.app.chat_options(req).unwrap();
         crate::run_view::session_controls(&options, Lang::Zh).into_iter().map(|c| c.label).collect()

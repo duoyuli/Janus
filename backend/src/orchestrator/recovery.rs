@@ -54,7 +54,7 @@ impl App {
             if conversation && !m.lead {
                 continue;
             }
-            self.spec_for(&m.connection)?;
+            self.spec_for(&m.agent)?;
         }
         let base_ref = config["baseRef"].as_str().unwrap_or("").to_string();
         let cwd = PathBuf::from(row.cwd.as_str());

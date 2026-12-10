@@ -19,21 +19,10 @@ pub const SHAPES: &[Shape] = &[
     Shape {
         kind: ConfigKind::Employee,
         required: &[
-            "id",
-            "name",
-            "desc",
-            // The group it is listed under; empty for none.
-            "group",
-            "prompt",
-            "connection",
-            "model",
-            "effort",
-            "session",
-            "lead",
+            "id", "name", "desc", // The group it is listed under; empty for none.
+            "group", "prompt", "agent", "model", "effort", "session", "lead",
             // Whether it proposes digital employees in a chat (`propose_employees`).
-            "hires",
-            "color",
-            "init",
+            "hires", "color", "init",
             // The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
             "avatar",
         ],
@@ -58,9 +47,9 @@ pub const SHAPES: &[Shape] = &[
     // Whether phones on the local network may reach Janus (`devices`), one row; none means off.
     Shape { kind: ConfigKind::LanAccess, required: &["enabled"], optional: &[] },
     Shape {
-        kind: ConfigKind::Connection,
+        kind: ConfigKind::Agent,
         required: &["id", "base", "name", "auth", "bin", "prompt", "env", "status", "createdAt"],
-        // Plus the plain (non-secret) fields of the kind's sign-in methods; see `connection_fields`.
+        // Plus the plain (non-secret) fields of the kind's sign-in methods; see `agent_fields`.
         optional: &[
             "importedEnv",
             "testStartedAt",
@@ -80,8 +69,8 @@ pub const SHAPES: &[Shape] = &[
 /// Fields of a team's member entries.
 const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
 
-/// The plain fields the agent catalog lets a connection store (e.g. `source`, `baseUrl`).
-fn connection_fields() -> Vec<String> {
+/// The plain fields the agent catalog lets an agent store (e.g. `source`, `baseUrl`).
+fn agent_fields() -> Vec<String> {
     let mut out: Vec<String> = crate::agents::Runtime::ALL
         .iter()
         .flat_map(|base| crate::agents::kind_of(*base).auths)
@@ -113,9 +102,9 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::McpRouter
         | ConfigKind::LibrarySettings
         | ConfigKind::LanAccess
-        | ConfigKind::Connection => {
+        | ConfigKind::Agent => {
             let shape = SHAPES.iter().find(|s| s.kind == kind).expect("every plain JSON kind has a shape");
-            let extra = if kind == ConfigKind::Connection { connection_fields() } else { vec![] };
+            let extra = if kind == ConfigKind::Agent { agent_fields() } else { vec![] };
             let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
             let mut problems = fields(data, shape.required, &[shape.optional, &extra].concat());
             // A private variable is kept as its name with a null value, by the runtimes whose
@@ -124,7 +113,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
                 .as_str()
                 .and_then(|b| crate::agents::Runtime::of(b).ok())
                 .is_some_and(crate::agents::Runtime::env_holds_secrets);
-            if kind == ConfigKind::Connection
+            if kind == ConfigKind::Agent
                 && !data["env"]
                     .as_object()
                     .is_some_and(|env| env.values().all(|v| v.is_string() || (private_ok && v.is_null())))
@@ -308,7 +297,7 @@ pub fn snapshot() -> anyhow::Result<Value> {
         "tables": tables,
         "kinds": kinds,
         "typedKinds": typed,
-        "connectionFields": connection_fields(),
+        "agentFields": agent_fields(),
         "teamMembers": { "required": MEMBER_ENTRY.0, "optional": MEMBER_ENTRY.1 },
     }))
 }

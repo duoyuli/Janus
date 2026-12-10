@@ -1,6 +1,7 @@
-//! Agent connections' data versions: the presets over Claude Code (7), agents started by a custom
-//! command (9), Claude's API key and private variables leaving the database (13), and Pi's API
-//! key becoming a custom API (51).
+//! Agents' data versions, called connections until data version 90: the presets over Claude Code
+//! (7), agents started by a custom command (9), Claude's API key and private variables leaving the
+//! database (13), Pi's API key becoming a custom API (51) and `connection` becoming `agent`
+//! everywhere (90).
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -320,4 +321,47 @@ pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> 
         c.remove("errorLog");
         Ok(true)
     })
+}
+
+/// Rename the key `from` of `o` to `to` unless `to` is there already; whether it changed.
+fn renamed(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
+    if o.contains_key(to) {
+        return false;
+    }
+    let Some(v) = o.remove(from) else { return false };
+    o.insert(to.into(), v);
+    true
+}
+
+/// Data version 90: an Agent is an `agent`, as the screens call it (设置 › Agent); it was a
+/// `connection`. Its records (`configs` kind `connection`), the Agent each digital employee is
+/// bound to (`employee`'s `connection`) and the Agent and its name each member of a run's snapshot
+/// ran on (`runs.config.members[]`'s `connection` and `connection_name`) take the new name. What
+/// has the new name already is left alone, so it can run again.
+// @project-doc docs/architecture/20261031-data_model.md#migrations
+pub(crate) fn connections_become_agents(tx: &rusqlite::Transaction) -> Result<usize> {
+    let mut changed = tx.execute(
+        "UPDATE configs SET kind = 'agent' WHERE kind = 'connection'
+           AND NOT EXISTS (SELECT 1 FROM configs a WHERE a.kind = 'agent' AND a.id = configs.id)",
+        [],
+    )?;
+    changed += super::super::edit_configs(tx, "employee", |_, e| renamed(e, "connection", "agent"))?;
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, config FROM runs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, config) in rows {
+        let Ok(mut config) = serde_json::from_str::<Value>(&config) else { continue };
+        let mut any = false;
+        for m in config.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+            let Some(m) = m.as_object_mut() else { continue };
+            any |= renamed(m, "connection", "agent");
+            any |= renamed(m, "connection_name", "agent_name");
+        }
+        if any {
+            changed +=
+                tx.execute("UPDATE runs SET config = ?1 WHERE id = ?2", rusqlite::params![config.to_string(), id])?;
+        }
+    }
+    Ok(changed)
 }

@@ -8,7 +8,7 @@ fn member_with(kind: Runtime, provider: &str, employee: &str) -> Member {
     let mut m = test_run(1).members.remove(0);
     m.name = "Reviewer".into();
     m.runtime = kind;
-    m.connection_name = "Codex".into();
+    m.agent_name = "Codex".into();
     m.prompt = provider.into();
     m.employee_prompt = employee.into();
     m
@@ -485,8 +485,8 @@ fn test_run(team_size: usize) -> Run {
                 id: format!("m{i}"),
                 name: format!("成员{i}"),
                 desc: String::new(),
-                connection: String::new(),
-                connection_name: String::new(),
+                agent: String::new(),
+                agent_name: String::new(),
                 lead: i == 0,
                 color: String::new(),
                 init: String::new(),
@@ -517,7 +517,7 @@ fn test_run(team_size: usize) -> Run {
 fn the_lead_is_told_each_collaborator() {
     let mut run = test_run(2);
     run.members[1].desc = "独立检查变更，寻找风险与反例".into();
-    run.members[1].connection_name = "Codex".into();
+    run.members[1].agent_name = "Codex".into();
     run.members[1].permission = "Full access".into();
     let lines = member_lines(&run);
     assert_eq!(lines, "- m1：成员1 · 职责：独立检查变更，寻找风险与反例", "only who and what for");

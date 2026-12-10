@@ -1,11 +1,11 @@
 //! What the `janus` command shows of the setup (`GET /api/setup-status`): the three things the
 //! person's own agent sets up from a terminal (the agents and how they sign in, the agent each
 //! digital employee runs on, the steward's model), what each can be set to, and what
-//! is still left, worded in `lang`. The lines are the setup screens' (`dress_connection`,
+//! is still left, worded in `lang`. The lines are the setup screens' (`dress_agent`,
 //! `agents::readiness`); this only picks them out and adds the list of what is left.
 // @project-doc docs/interfaces/20261205-cli.md#status
 
-use super::{catalog_label, dress_connection, s};
+use super::{catalog_label, dress_agent, s};
 use crate::agents::{Runtime, readiness};
 use crate::lang::{Lang, tr};
 use serde_json::{Value, json};
@@ -83,12 +83,12 @@ fn kinds(lang: Lang) -> Value {
 /// What is left of the three, first to last: an agent that passed its check, the digital
 /// employees on agents (one of them able to lead), the steward's model; and what only the
 /// person can do in the app.
-fn left(connections: &[Value], employees: &[Value], steward: &Value, teams: usize, lang: Lang) -> Vec<String> {
+fn left(agents: &[Value], employees: &[Value], steward: &Value, teams: usize, lang: Lang) -> Vec<String> {
     let mut out = vec![];
-    if !connections.iter().any(|c| c["phase"] == "ok") {
+    if !agents.iter().any(|c| c["phase"] == "ok") {
         out.push(tr!(lang, "还没有通过检查的 Agent：先接入一个", "No agent has passed its check yet: add one first"));
     }
-    for c in connections {
+    for c in agents {
         let name = s(&c["name"]);
         match s(&c["phase"]) {
             "error" => out.push(tr!(
@@ -108,8 +108,7 @@ fn left(connections: &[Value], employees: &[Value], steward: &Value, teams: usiz
             _ => {}
         }
     }
-    let unbound: Vec<&str> =
-        employees.iter().filter(|r| s(&r["connection"]).is_empty()).map(|r| s(&r["name"])).collect();
+    let unbound: Vec<&str> = employees.iter().filter(|r| s(&r["agent"]).is_empty()).map(|r| s(&r["name"])).collect();
     if !unbound.is_empty() {
         let names = unbound.join(lang.pick("、", ", "));
         out.push(tr!(
@@ -118,8 +117,8 @@ fn left(connections: &[Value], employees: &[Value], steward: &Value, teams: usiz
             "These digital employees have no agent yet: {names}"
         ));
     }
-    for r in employees.iter().filter(|r| !s(&r["connection"]).is_empty()) {
-        if let Some(why) = readiness::unavailable(r, connections, lang) {
+    for r in employees.iter().filter(|r| !s(&r["agent"]).is_empty()) {
+        if let Some(why) = readiness::unavailable(r, agents, lang) {
             out.push(tr!(
                 lang,
                 "数字员工「{name}」：{why}",
@@ -128,7 +127,7 @@ fn left(connections: &[Value], employees: &[Value], steward: &Value, teams: usiz
             ));
         }
     }
-    if !employees.iter().any(|r| r["lead"] == true && readiness::lead_choice(r, connections)) {
+    if !employees.iter().any(|r| r["lead"] == true && readiness::lead_choice(r, agents)) {
         out.push(tr!(
             lang,
             "还没有能当负责人的数字员工：给一名数字员工绑定 Codex 或 Claude Code，并让它可以担任负责人",
@@ -190,28 +189,28 @@ pub fn by_agent(lang: Lang) -> Value {
     })
 }
 
-/// The answer of `GET /api/setup-status`. `connections` and `employees` are as `App` lists them;
+/// The answer of `GET /api/setup-status`. `agents` and `employees` are as `App` lists them;
 /// `steward` is the `setup` part of the steward's view.
-pub fn status(mut connections: Vec<Value>, employees: Vec<Value>, steward: &Value, teams: usize, lang: Lang) -> Value {
+pub fn status(mut agents: Vec<Value>, employees: Vec<Value>, steward: &Value, teams: usize, lang: Lang) -> Value {
     let catalog = crate::agents::kinds();
-    for c in connections.iter_mut() {
-        dress_connection(c, &catalog, lang);
+    for c in agents.iter_mut() {
+        dress_agent(c, &catalog, lang);
     }
-    let left = left(&connections, &employees, steward, teams, lang);
+    let left = left(&agents, &employees, steward, teams, lang);
     let employees: Vec<Value> = employees
         .iter()
         .map(|r| {
             json!({
                 "id": r["id"], "name": r["name"], "desc": r["desc"], "group": r["group"],
-                "agent": r["connection"], "model": r["model"], "effort": r["effort"], "session": r["session"],
-                "lead": r["lead"], "canLead": readiness::lead_choice(r, &connections),
-                "setupLine": readiness::setup_line(r, &connections, lang),
-                "unavailable": readiness::unavailable(r, &connections, lang),
+                "agent": r["agent"], "model": r["model"], "effort": r["effort"], "session": r["session"],
+                "lead": r["lead"], "canLead": readiness::lead_choice(r, &agents),
+                "setupLine": readiness::setup_line(r, &agents, lang),
+                "unavailable": readiness::unavailable(r, &agents, lang),
             })
         })
         .collect();
     json!({
-        "agents": connections.iter().map(agent).collect::<Vec<_>>(),
+        "agents": agents.iter().map(agent).collect::<Vec<_>>(),
         "kinds": kinds(lang),
         "employees": employees,
         "steward": {

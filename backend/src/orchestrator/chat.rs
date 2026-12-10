@@ -36,7 +36,7 @@ impl App {
         let mut data = created(&run, &employee.id);
         data["chat"] = json!(place);
         if with == ChatWith::Agent {
-            data["agent"] = json!({ "id": employee.connection, "name": name });
+            data["agent"] = json!({ "id": employee.agent, "name": name });
             data.as_object_mut().map(|d| d.remove("employee"));
         }
         self.emit(&run, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(data));
@@ -64,7 +64,7 @@ impl App {
             ("", agent) if !agent.is_empty() => (ChatWith::Agent, self.bare_agent(agent)?),
             _ => bail!("选一名数字员工或一个 Agent，只选一个"),
         };
-        let options = self.connection(&employee.connection).ok().and_then(|c| c.options).unwrap_or_default();
+        let options = self.agent(&employee.agent).ok().and_then(|c| c.options).unwrap_or_default();
         Ok((with, with_picks(employee, &req.controls, &options)))
     }
 
@@ -74,14 +74,14 @@ impl App {
     // @project-doc docs/domains/20261120-chats.md#chat_app
     pub fn chat_options(&self, req: &NewChat) -> Result<Value> {
         let (_, employee) = self.chat_with(req)?;
-        let Ok(conn) = self.connection(&employee.connection) else { return Ok(Value::Null) };
-        let Some(mut options) = conn.options.clone() else { return Ok(Value::Null) };
+        let Ok(agent) = self.agent(&employee.agent) else { return Ok(Value::Null) };
+        let Some(mut options) = agent.options.clone() else { return Ok(Value::Null) };
         for (cat, chosen) in [("model", &employee.model), ("effort", &employee.effort)] {
             if !chosen.is_empty() && options[cat].is_object() {
                 options[cat]["current"] = json!(chosen);
             }
         }
-        let session = crate::agents::member_session(&employee.session, &conn);
+        let session = crate::agents::member_session(&employee.session, &agent);
         for c in options["controls"].as_array_mut().into_iter().flatten() {
             if let Some(v) = session.get(c["id"].as_str().unwrap_or_default()) {
                 c["current"] = v.clone();
@@ -92,9 +92,9 @@ impl App {
 
     /// An Agent itself, as a chat is with it: a digital employee named after it with no
     /// instructions, model or controls of its own, so it runs on the Agent's defaults.
-    fn bare_agent(&self, connection: &str) -> Result<Employee> {
-        let conn = self.connection(connection)?;
-        Ok(Employee { name: conn.name, connection: conn.id, session: json!({}), ..Employee::default() })
+    fn bare_agent(&self, agent: &str) -> Result<Employee> {
+        let agent = self.agent(agent)?;
+        Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
     }
 
     /// The person opened chat `run_id` in the app. A closed session opens again (`resume_run`),
@@ -142,7 +142,7 @@ impl App {
     // @project-doc docs/domains/20261116-resource_library.md#delivery
     pub(super) fn single_member(&self, employee: &Employee) -> Result<Member> {
         let member = self.employee_member(employee, &self.items()?, true)?;
-        self.spec_for(&member.connection)?;
+        self.spec_for(&member.agent)?;
         Ok(member)
     }
 
@@ -599,7 +599,7 @@ impl App {
     }
 
     /// The person saves the employees `picks` (their numbers) of the chat's open proposal
-    /// `proposal`, and the chat records it: the new ones are created on the agent `connection`,
+    /// `proposal`, and the chat records it: the new ones are created on `agent`,
     /// the changes are made to the saved employees they name, which keep their agent, model and
     /// options. `edits` are the person's changes to some of them, by number, checked as the
     /// proposal itself was: one that does not pass, or a change to an employee deleted since,
@@ -611,7 +611,7 @@ impl App {
         proposal: i64,
         picks: &[String],
         edits: &HashMap<String, EmployeeFile>,
-        connection: &str,
+        agent: &str,
     ) -> Result<Vec<Employee>> {
         if picks.is_empty() {
             bail!("没有勾选要保存的数字员工；一个也不要时选「不用了」");
@@ -648,13 +648,13 @@ impl App {
                     let saved =
                         self.db.get::<Employee>(&id)?.ok_or_else(|| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
                     if employee.lead {
-                        self.check_lead_runtime(&employee.name, &saved.connection)?;
+                        self.check_lead_runtime(&employee.name, &saved.agent)?;
                     }
                     updates.push((saved, employee));
                 }
             }
         }
-        let made = self.make_employees(new, connection)?;
+        let made = self.make_employees(new, agent)?;
         let updated = updates
             .into_iter()
             .map(|(saved, employee)| self.change_employee(&saved, employee))

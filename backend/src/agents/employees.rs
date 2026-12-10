@@ -17,8 +17,8 @@ pub struct Employee {
     pub group: String,
     /// Its standing instructions.
     pub prompt: String,
-    /// The agent connection it runs on; empty until one is bound.
-    pub connection: String,
+    /// The agent it runs on; empty until one is bound.
+    pub agent: String,
     pub model: String,
     pub effort: String,
     /// The session controls it chose from what its agent declares, by control id.
@@ -66,7 +66,7 @@ pub struct EmployeeInput {
     pub desc: String,
     pub group: String,
     pub prompt: String,
-    pub connection: String,
+    pub agent: String,
     pub model: String,
     pub effort: String,
     pub session: Value,
@@ -85,7 +85,7 @@ impl From<&Employee> for EmployeeInput {
             desc: r.desc.clone(),
             group: r.group.clone(),
             prompt: r.prompt.clone(),
-            connection: r.connection.clone(),
+            agent: r.agent.clone(),
             model: r.model.clone(),
             effort: r.effort.clone(),
             session: r.session.clone(),
@@ -214,12 +214,12 @@ impl App {
             }
         };
         if input.lead {
-            self.check_lead_runtime(name, &input.connection)?;
+            self.check_lead_runtime(name, &input.agent)?;
         }
         // The session controls this employee chose, checked against what its agent declares.
-        let session = match input.connection.as_str() {
+        let session = match input.agent.as_str() {
             "" => json!({}),
-            c => employee_session(&input.session, self.connection(c)?.controls()),
+            c => employee_session(&input.session, self.agent(c)?.controls()),
         };
         let init = match input.init.as_str() {
             "" => name.chars().filter(|c| !c.is_whitespace()).take(2).collect::<String>().to_uppercase(),
@@ -232,7 +232,7 @@ impl App {
             desc: input.desc.clone(),
             group: super::employee_files::group_name(&input.group)?,
             prompt: input.prompt.trim().to_string(),
-            connection: input.connection.clone(),
+            agent: input.agent.clone(),
             model: input.model.clone(),
             effort: input.effort.clone(),
             session,
@@ -251,11 +251,11 @@ impl App {
     /// A digital employee may lead only on an Agent that runs `/goal` (`Runtime::can_lead`); one
     /// bound to nothing yet is checked once it is bound.
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
-    pub(crate) fn check_lead_runtime(&self, name: &str, connection: &str) -> Result<()> {
-        if connection.is_empty() {
+    pub(crate) fn check_lead_runtime(&self, name: &str, agent: &str) -> Result<()> {
+        if agent.is_empty() {
             return Ok(());
         }
-        let runtime = self.connection(connection)?.base;
+        let runtime = self.agent(agent)?.base;
         if !runtime.can_lead() {
             bail!("数字员工「{name}」的 Agent 不支持 /goal，不能担任负责人：先关掉「可以担任负责人」");
         }
@@ -796,27 +796,27 @@ mod id_tests {
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep", "nothing outside Janus home is removed");
         // An agent's id names the folder its deletion removes.
         let err = app
-            .save_connection(&crate::agents::input(
+            .save_agent(&crate::agents::input(
                 json!({ "id": "../x", "kind": "claude", "name": "A", "auth": "apikey", "apiKey": "k" }),
             ))
             .unwrap_err()
             .to_string();
         assert!(err.contains("不合法"), "{err}");
-        assert!(app.delete_connection("..").is_err());
+        assert!(app.delete_agent("..").is_err());
         assert!(outside.exists(), "deleting an agent never leaves the agents folder");
         // Deleting an agent unbinds its employees completely, as if saved without one.
         let bound = crate::agents::test_employee(
             "bound",
-            json!({ "connection": "gone", "model": "m", "effort": "high", "session": { "mode": "full" } }),
+            json!({ "agent": "gone", "model": "m", "effort": "high", "session": { "mode": "full" } }),
         );
         app.db.put_config(ConfigKind::Employee, "bound", &bound, 1).unwrap();
         app.db
-            .put_config(ConfigKind::Connection, "gone", &crate::agents::test_connection("gone", "claude", json!({})), 1)
+            .put_config(ConfigKind::Agent, "gone", &crate::agents::test_agent("gone", "claude", json!({})), 1)
             .unwrap();
-        app.delete_connection("gone").unwrap();
+        app.delete_agent("gone").unwrap();
         let employee = app.db.get_config(ConfigKind::Employee, "bound").unwrap().unwrap();
         assert_eq!(
-            [&employee["connection"], &employee["model"], &employee["effort"], &employee["session"]],
+            [&employee["agent"], &employee["model"], &employee["effort"], &employee["session"]],
             [&json!(""), &json!(""), &json!(""), &json!({})]
         );
         // A valid id is kept as given.

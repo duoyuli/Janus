@@ -42,7 +42,7 @@ final class AppStore {
     let api: API
     let permissions: MacPermissions
     var meta: JSON = .null
-    var connections: [JSON] = []
+    var agents: [JSON] = []
     var employees: [Employee] = []
     var teams: [Team] = []
     var runs: [JSON] = []
@@ -331,7 +331,7 @@ final class AppStore {
     func loadSetup() async {
         do {
             let s = try await api.get("/api/setup")
-            connections = s["connections"].array
+            agents = s["agents"].array
             employees = s["employees"].array.map(Employee.init)
             teams = s["teams"].array.map(Team.init)
             newTeam = s["newTeam"]
@@ -429,10 +429,10 @@ final class AppStore {
     func auth(_ kind: String, _ id: String) -> JSON? { self.kind(kind)?["auths"].array.first { $0["id"].str == id } }
     /// Whether the agent is set up by its environment lines (Claude's custom API).
     func envAuth(_ kind: String, _ auth: String) -> Bool { self.auth(kind, auth)?["env"].truthy == true }
-    func connection(_ id: String) -> JSON? { connections.first { $0["id"].str == id } }
+    func agent(_ id: String) -> JSON? { agents.first { $0["id"].str == id } }
     func employee(_ id: String) -> Employee? { employees.first { $0.id == id } }
     func team(_ id: String) -> Team? { teams.first { $0.id == id } }
-    var okConnections: [JSON] { connections.filter { $0["phase"].str == "ok" } }
+    var okAgents: [JSON] { agents.filter { $0["phase"].str == "ok" } }
     /// The newest goals of team `ws`, by the team the server says each is one of.
     func runs(of ws: Team) -> [JSON] { runs.filter { $0["team"].str == ws.id } }
 
@@ -449,8 +449,8 @@ final class AppStore {
 
     static let employeeColors = ["#c96442", "#7b6cc2", "#3f7d5b", "#b5852b", "#2f7f8c", "#b04d6d", "#5f6b7a", "#8a6a4f"]
 
-    func newEmployee(connection: String = "") {
-        editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "desc": "", "group": "", "connection": JSON(connection.isEmpty ? okConnections.first?["id"].str ?? "" : connection), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.employeeColors[employees.count % Self.employeeColors.count]), "init": "", "prompt": "", "resources": []])
+    func newEmployee(agent: String = "") {
+        editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "desc": "", "group": "", "agent": JSON(agent.isEmpty ? okAgents.first?["id"].str ?? "" : agent), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.employeeColors[employees.count % Self.employeeColors.count]), "init": "", "prompt": "", "resources": []])
     }
 
     /// Opens an employee in the editor, over the settings pane it belongs to.
@@ -464,7 +464,7 @@ final class AppStore {
     }
 
     /// The kinds of setup object `/api/setup/{kind}` saves and deletes.
-    enum SetupKind: String { case connections, employees, teams }
+    enum SetupKind: String { case agents, employees, teams }
 
     @discardableResult
     func save(_ kind: SetupKind, _ body: JSON) async throws -> JSON {

@@ -116,7 +116,7 @@ struct ChatsView: View {
             if let before = parts.first, !before.trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: before.trimmingCharacters(in: .whitespaces)) }
             Menu {
                 Section(L.text("Agent")) {
-                    ForEach(store.connections, id: \.self) { c in
+                    ForEach(store.agents, id: \.self) { c in
                         let id = c["id"].str
                         Button { store.chatWith = .agent(id) } label: { choice(c["name"].str, on: pick == .agent(id)) }
                             .disabled(c["unavailable"].string != nil)

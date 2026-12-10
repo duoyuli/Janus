@@ -79,10 +79,10 @@ def prepare(ctx):
     # delivery. Its Agents pass their check, as a person's would, so its team can run.
     fresh = ctx.team("web-new", members=("m1",))
     fresh.fake.touch("lead-go", "目标已完成：网页上提的目标")
-    checked = (fresh.lead_conn["id"], fresh.member_conn["id"])
+    checked = (fresh.lead_agent["id"], fresh.member_agent["id"])
     for c in checked:
-        ctx.api("POST", f"/api/connections/{c}/test")
-    wait(lambda: all(x.get("phase") == "ok" for x in ctx.api("GET", "/api/setup")["connections"] if x["id"] in checked),
+        ctx.api("POST", f"/api/agents/{c}/test")
+    wait(lambda: all(x.get("phase") == "ok" for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] in checked),
          "web-new 的 Agent 通过配置检查", timeout=90)
     # A chat whose agent published a page: Chrome opens its frame, comments on it and fills its form.
     shown = ctx.open_chat(ctx.team("web-artifact", members=("m1",)).member("m1"))

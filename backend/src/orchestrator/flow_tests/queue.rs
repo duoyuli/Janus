@@ -158,9 +158,9 @@ async fn a_run_that_never_got_set_up_queues_again() {
     // Its team's agent cannot run now: it fails to start, and stays failed. Broken before
     // continuing, whose own pump may take the run off the queue at once: broken after, the run
     // sometimes started with the agent that still worked and never failed.
-    let mut conn = restarted.db.get_config(ConfigKind::Connection, "fake").unwrap().unwrap();
-    conn["bin"] = json!("/nonexistent/claude-acp");
-    restarted.db.put_config(ConfigKind::Connection, "fake", &conn, now_ms()).unwrap();
+    let mut agent = restarted.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    agent["bin"] = json!("/nonexistent/claude-acp");
+    restarted.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     let mut ws = restarted.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["path"] = json!(h.dir.join("gone").to_string_lossy());
     restarted.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();

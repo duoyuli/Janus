@@ -1,5 +1,5 @@
 //! Claude's manual environment. Public settings can be edited in place. Every other value is
-//! write-only and represented by its name with a null value in the connection's env map.
+//! write-only and represented by its name with a null value in the agent's env map.
 
 use super::*;
 use serde_json::Map;
@@ -22,7 +22,7 @@ pub(crate) fn write_secrets(file: &Path, secrets: &Value) -> Result<()> {
 }
 
 /// Keep the API key in its original private slot, including after restoring an older database
-/// backup. A null entry in the current connection decides whether the variable is actually set.
+/// backup. A null entry in the current agent decides whether the variable is actually set.
 pub(crate) fn private_env_value<'a>(secrets: &'a Value, name: &str) -> Option<&'a str> {
     if name == "ANTHROPIC_API_KEY" { &secrets["apiKey"] } else { &secrets["env"][name] }.as_str()
 }
@@ -99,7 +99,7 @@ mod tests {
         ];
         let mut body = json!({ "kind":"claude", "auth":"apikey", "newId":"gateway",
             "envText":exports.map(|(k,v)| format!("export {k}={v}")).join("\n") });
-        let saved = app.save_connection(&input(body.clone())).unwrap();
+        let saved = app.save_agent(&input(body.clone())).unwrap();
         let id = "gateway";
         assert_eq!(saved.id, id);
         assert!(app.credential_check(&saved).0);
@@ -111,11 +111,11 @@ mod tests {
         assert!(!env.contains_key("ANTHROPIC_API_KEY"));
         assert_eq!(saved["env"].get("ANTHROPIC_AUTH_TOKEN"), Some(&Value::Null));
         assert_eq!(saved["env"]["ANTHROPIC_MODEL"], "deepseek-v4.1-flash");
-        for value in [saved, json!(app.connection(id).unwrap()), json!(app.connections().unwrap())] {
+        for value in [saved, json!(app.agent(id).unwrap()), json!(app.agents().unwrap())] {
             assert!(!value.to_string().contains("test-token-value"));
         }
         // The editor reads every value back, the private one included.
-        let shown = app.connection_env(id).unwrap();
+        let shown = app.agent_env(id).unwrap();
         assert_eq!(shown["env"]["ANTHROPIC_AUTH_TOKEN"], "test-token-value");
         assert_eq!(shown["env"]["ANTHROPIC_MODEL"], "deepseek-v4.1-flash");
         let file = app.cfg.layout.agent_secrets("gateway");
@@ -124,20 +124,20 @@ mod tests {
 
         body["id"] = json!(id);
         body["envText"] = json!("ANTHROPIC_AUTH_TOKEN\nANTHROPIC_MODEL=other");
-        app.save_connection(&input(body.clone())).unwrap();
+        app.save_agent(&input(body.clone())).unwrap();
         let launched = || app.spec_for(id).unwrap().env.into_iter().collect::<HashMap<_, _>>();
         assert_eq!(launched()["ANTHROPIC_AUTH_TOKEN"], "test-token-value");
         body["envText"] = json!("ANTHROPIC_AUTH_TOKEN=");
-        app.save_connection(&input(body.clone())).unwrap();
+        app.save_agent(&input(body.clone())).unwrap();
         assert!(!launched().contains_key("ANTHROPIC_AUTH_TOKEN"));
         body["envText"] = json!("ANTHROPIC_AUTH_TOKEN");
-        assert!(app.save_connection(&input(body.clone())).is_err(), "an absent value cannot be retained");
+        assert!(app.save_agent(&input(body.clone())).is_err(), "an absent value cannot be retained");
         body["envText"] = json!("export ANTHROPIC_API_KEY='new-test-key'\nHOME=/outside");
-        app.save_connection(&input(body.clone())).unwrap();
+        app.save_agent(&input(body.clone())).unwrap();
         assert_eq!(launched()["ANTHROPIC_API_KEY"], "new-test-key");
         assert_ne!(launched()["HOME"], "/outside");
         body["envText"] = json!("MY_GATEWAY_SECRET=private-value");
-        let saved = json!(app.save_connection(&input(body.clone())).unwrap());
+        let saved = json!(app.save_agent(&input(body.clone())).unwrap());
         assert!(!launched().contains_key("ANTHROPIC_API_KEY"), "deleting a line removes its value");
         assert!(!saved.to_string().contains("private-value"));
         assert!(!std::fs::read_to_string(&file).unwrap().contains("new-test-key"));
@@ -160,7 +160,7 @@ mod tests {
             let env_text = text.join("\n") + "\nOWN=mine" + key;
             let body = json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text,
                                "api": "openai-completions", "baseUrl": "https://gateway.example.com/v1" });
-            app.save_connection(&input(body.clone())).unwrap();
+            app.save_agent(&input(body.clone())).unwrap();
             let env = app.spec_for(&id).unwrap().env;
             assert!(env.iter().any(|(k, v)| k == "OWN" && v == "mine"), "{kind:?}: its own variables still go");
             let outside: Vec<&String> = env.iter().filter(|(_, v)| v == "/outside").map(|(k, _)| k).collect();
@@ -176,9 +176,9 @@ mod tests {
         let app = crate::orchestrator::test_app(&dir);
         let body = json!({ "id": "pi-gw", "kind": "pi", "auth": "apikey", "api": "anthropic-messages",
                            "baseUrl": "http://127.0.0.1:3425", "apiKey": "pi-test-key", "model": "claude-opus-5-5" });
-        let saved = app.save_connection(&input(body.clone())).unwrap();
+        let saved = app.save_agent(&input(body.clone())).unwrap();
         assert_eq!(app.credential_check(&saved), (true, "已保存 Base URL 和 API Key".to_string()));
-        assert!(!json!(app.connections().unwrap()).to_string().contains("pi-test-key"));
+        assert!(!json!(app.agents().unwrap()).to_string().contains("pi-test-key"));
         let env: HashMap<_, _> = app.spec_for("pi-gw").unwrap().env.into_iter().collect();
         let provider: Value = serde_json::from_str(&env[Runtime::PI_PROVIDER_VAR]).unwrap();
         assert_eq!(
@@ -189,7 +189,7 @@ mod tests {
         let refused = |change: Value| {
             let mut b = body.clone();
             b.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
-            app.save_connection(&input(b)).unwrap_err().to_string()
+            app.save_agent(&input(b)).unwrap_err().to_string()
         };
         assert!(refused(json!({ "baseUrl": "" })).contains("Base URL"));
         assert!(refused(json!({ "api": "gemini" })).contains("接口格式"));
@@ -199,7 +199,7 @@ mod tests {
         std::fs::create_dir_all(&source).unwrap();
         std::fs::write(source.join("models.json"), "{}").unwrap();
         let copied = json!({ "id": "pi-copy", "kind": "pi", "auth": "import", "source": source.to_string_lossy() });
-        app.save_connection(&input(copied)).unwrap();
+        app.save_agent(&input(copied)).unwrap();
         assert!(app.spec_for("pi-copy").unwrap().env.iter().all(|(k, _)| k != Runtime::PI_PROVIDER_VAR));
     }
 
@@ -209,7 +209,7 @@ mod tests {
         let app = crate::orchestrator::test_app(&dir);
         let timeout = |env_text: &str| {
             let body = json!({ "id": "gateway", "kind": "claude", "auth": "apikey", "envText": env_text });
-            app.save_connection(&input(body.clone())).unwrap();
+            app.save_agent(&input(body.clone())).unwrap();
             let env: HashMap<_, _> = app.spec_for("gateway").unwrap().env.into_iter().collect();
             env.get("API_TIMEOUT_MS").cloned()
         };

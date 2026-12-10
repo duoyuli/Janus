@@ -3,25 +3,25 @@ import Foundation
 /// The settings page's Agents: configuration checks, account logins and the ACP adapters they
 /// run on. The server does the work and says on the global stream when it moved on.
 extension AppStore {
-    func testConnection(_ id: String) async {
-        do { _ = try await api.post("/api/connections/\(id)/test") } catch { fail(error, context: L.text("没法开始检查")); return }
+    func testAgent(_ id: String) async {
+        do { _ = try await api.post("/api/agents/\(id)/test") } catch { fail(error, context: L.text("没法开始检查")); return }
         await loadSetup()
     }
 
     func login(_ id: String) async {
-        do { _ = try await api.post("/api/connections/\(id)/login") } catch { fail(error); return }
-        // The server checks the connection itself once the login ends logged in.
+        do { _ = try await api.post("/api/agents/\(id)/login") } catch { fail(error); return }
+        // The server checks the agent itself once the login ends logged in.
         show(L.text("已开始登录：按卡片上的提示操作，完成后自动检查。"))
         await loadSetup()
     }
 
-    /// The server says a connection moved on (its check or login, `connection` on the global
+    /// The server says an agent moved on (its check or login, `agent` on the global
     /// stream): read the setup again, and say how a check ended.
-    func connectionChanged(_ id: String) async {
-        let before = connection(id)
+    func agentChanged(_ id: String) async {
+        let before = agent(id)
         await loadSetup()
         // The server words how the check ended (`checkNote`).
-        if before.flatMap(CheckStatus.of) == .testing, let c = connection(id), let note = c["checkNote"].string { show(note) }
+        if before.flatMap(CheckStatus.of) == .testing, let c = agent(id), let note = c["checkNote"].string { show(note) }
     }
 
     /// What an Agent's configuration on this Mac would bring in (`GET /api/local-config`), for the
@@ -35,9 +35,9 @@ extension AppStore {
         try? await api.get("/api/agent-id?kind=\(API.q(kind))&name=\(API.q(name))")["id"]
     }
 
-    /// Connection `id`'s environment text with its private values, for its editor.
+    /// Agent `id`'s environment text with its private values, for its editor.
     func savedEnvText(_ id: String) async -> JSON? {
-        try? await api.get("/api/connections/\(API.q(id))/env")["envText"]
+        try? await api.get("/api/agents/\(API.q(id))/env")["envText"]
     }
 
     /// `text` with the auth's template variables it does not set yet, after what is there.

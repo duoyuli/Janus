@@ -33,7 +33,7 @@ crate::wire::wire_enum! {
         Loop = "loop",
         Memory = "memory",
         Library = "library",
-        Connection = "connection",
+        Agent = "agent",
         Employees = "employees",
         Adapters = "adapters",
         Inbox = "inbox",
@@ -45,10 +45,10 @@ crate::wire::wire_enum! {
     }
 }
 
-/// The global stream's notice that an agent connection changed (`connection`).
+/// The global stream's notice that an agent changed (`agent`).
 #[derive(serde::Serialize, serde::Deserialize)]
-pub(crate) struct ConnectionNotice {
-    pub connection: String,
+pub(crate) struct AgentNotice {
+    pub agent: String,
 }
 
 /// A stream message named `event` with `data`.
@@ -185,9 +185,7 @@ pub(super) async fn all(
         Ok(Change::Loop(id)) => message(StreamEvent::Loop, json!({ "loop": id }).to_string()),
         Ok(Change::Memory { team }) => message(StreamEvent::Memory, json!({ "team": team }).to_string()),
         Ok(Change::Library) => message(StreamEvent::Library, "{}"),
-        Ok(Change::Connection(connection)) => {
-            message(StreamEvent::Connection, json!(ConnectionNotice { connection }).to_string())
-        }
+        Ok(Change::Agent(agent)) => message(StreamEvent::Agent, json!(AgentNotice { agent }).to_string()),
         Ok(Change::Employees) => message(StreamEvent::Employees, "{}"),
         Ok(Change::Adapters) => message(StreamEvent::Adapters, "{}"),
         Ok(Change::Inbox) => message(StreamEvent::Inbox, "{}"),

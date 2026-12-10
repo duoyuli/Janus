@@ -32,7 +32,7 @@ def host_env(ctx, c):
     # A session opened now: its home folder is the person's, but what is hidden.
     t = ctx.team("hostenv", members=("m1",))
     chat = ctx.open_chat(t.member("m1"), what="会话打开").id
-    home = os.path.join(ctx.home, "data", "agents", t.member_conn["id"], "home")
+    home = os.path.join(ctx.home, "data", "agents", t.member_agent["id"], "home")
 
     def same(rel):
         p = os.path.join(home, rel)

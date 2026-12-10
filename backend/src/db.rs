@@ -74,7 +74,7 @@ wire_enum! {
     /// What a row of `configs` is (`configs.kind`): the setup objects, the library's items and
     /// sources, team Loops, the hidden paths of the person's home, and Janus's own marks.
     pub enum ConfigKind {
-        Connection = "connection",
+        Agent = "agent",
         Employee = "employee",
         Team = "team",
         Loop = "loop",
@@ -549,10 +549,10 @@ impl Db {
     }
 
     /// The newest command list (a `session.commands` event's data) that a session on Agent
-    /// connection `connection` offered, in any run: what a conversation's composer offers before
+    /// `agent` offered, in any run: what a conversation's composer offers before
     /// its own session has said. The member that recorded it is found in its run's team.
     // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
-    pub fn last_commands(&self, connection: &str) -> Result<Option<Value>> {
+    pub fn last_commands(&self, agent: &str) -> Result<Option<Value>> {
         let said = sql_kinds(&[EventKind::SessionCommands]);
         let data: Option<Option<String>> = self
             .0
@@ -564,10 +564,10 @@ impl Db {
                      WHERE e.type IN ({said}) AND EXISTS (
                          SELECT 1 FROM json_each(r.config, '$.members') m
                           WHERE json_extract(m.value, '$.id') = e.actor
-                            AND json_extract(m.value, '$.connection') = ?1)
+                            AND json_extract(m.value, '$.agent') = ?1)
                      ORDER BY e.ts DESC, e.seq DESC LIMIT 1"
                 ),
-                params![connection],
+                params![agent],
                 |r| r.get(0),
             )
             .optional()?;

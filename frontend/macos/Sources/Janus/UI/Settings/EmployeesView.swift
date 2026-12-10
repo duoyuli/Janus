@@ -33,7 +33,7 @@ struct EmployeesSection: View {
                 }
                 Button(L.text("新建数字员工")) { store.newEmployee() }.buttonStyle(.primary)
             }
-            if store.okConnections.isEmpty && !store.connections.isEmpty {
+            if store.okAgents.isEmpty && !store.agents.isEmpty {
                 Note(text: L.text("还没有通过检查的 Agent。可以先编辑数字员工，Agent 通过检查后才能运行。"), tone: .amber)
             }
             if store.employees.isEmpty {
@@ -62,11 +62,11 @@ struct EmployeesSection: View {
                 Spacer()
                 MoreMenu(label: L.text("\(AppStore.groupTitle(g)) 的整组操作")) {
                     Menu(L.text("整组改用 Agent")) {
-                        ForEach(store.connections, id: \.self) { c in
-                            Button(c["name"].str) { Task { await store.bindEmployeeGroup(g, connection: c["id"].str) } }
+                        ForEach(store.agents, id: \.self) { c in
+                            Button(c["name"].str) { Task { await store.bindEmployeeGroup(g, agent: c["id"].str) } }
                         }
                     }
-                    .disabled(store.connections.isEmpty)
+                    .disabled(store.agents.isEmpty)
                     if !g.isEmpty {
                         Button(L.text("重命名…")) { newName = g; renaming = g }
                         Button(L.text("导出为文件…")) { Task { await store.exportEmployeeGroup(g) } }
@@ -81,7 +81,7 @@ struct EmployeesSection: View {
     }
 
     private func row(_ r: Employee) -> some View {
-        let c = store.connection(r.connection)
+        let c = store.agent(r.agent)
         let k = c.flatMap { store.kind($0["kind"].str) }
         return HStack(spacing: 0) {
             edit(r, c, k)
@@ -146,7 +146,7 @@ struct EmployeeEditor: View {
     }
 
     var body: some View {
-        let c = store.connection(r["connection"].str)
+        let c = store.agent(r["agent"].str)
         let opt = c?["options"] ?? .null
         SheetLayout(title: r["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
                     subtitle: store.employeeStats["employees"][r["id"].str]["line"].str) {
@@ -236,9 +236,9 @@ struct EmployeeEditor: View {
                     section(L.text("由谁来做"))
                     HStack(alignment: .top, spacing: 12) {
                         FormField("Agent") {
-                            Picker("Agent", selection: Binding(get: { r["connection"].str }, set: { r["connection"] = JSON($0); r["model"] = ""; r["effort"] = ""; r["session"] = [:] })) {
+                            Picker("Agent", selection: Binding(get: { r["agent"].str }, set: { r["agent"] = JSON($0); r["model"] = ""; r["effort"] = ""; r["session"] = [:] })) {
                                 Text(L.text("选择 Agent")).tag("")
-                                ForEach(store.connections, id: \.self) { x in Text(x["name"].str).tag(x["id"].str) }
+                                ForEach(store.agents, id: \.self) { x in Text(x["name"].str).tag(x["id"].str) }
                             }
                             .labelsHidden()
                         }
@@ -251,7 +251,7 @@ struct EmployeeEditor: View {
                                 }
                                 .labelsHidden()
                             } else if c.flatMap(CheckStatus.of) == .testing { Text(L.text("读取模型中…")).foregroundStyle(.secondary) }
-                            else { Button(c.flatMap(CheckStatus.of) == .error ? L.text("检查没通过，再查一次") : L.text("检查 Agent 以读取模型")) { Task { await store.testConnection(c!["id"].str) } }.buttonStyle(.link) }
+                            else { Button(c.flatMap(CheckStatus.of) == .error ? L.text("检查没通过，再查一次") : L.text("检查 Agent 以读取模型")) { Task { await store.testAgent(c!["id"].str) } }.buttonStyle(.link) }
                         }
                         FormField(L.text("推理强度")) {
                             if !opt["effort"]["options"].array.isEmpty {
@@ -279,7 +279,7 @@ struct EmployeeEditor: View {
         }
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { r = original }
-        .task(id: "\(r["connection"].str)|\(r["session"])|\(c?["options"] ?? .null)|\(r["name"].str)|\(r["init"].str)") {
+        .task(id: "\(r["agent"].str)|\(r["session"])|\(c?["options"] ?? .null)|\(r["name"].str)|\(r["init"].str)") {
             if let j = await store.judgeEmployeeDraft(r) { judged = j }
         }
         .task { await store.loadLibrary() }
@@ -342,7 +342,7 @@ struct EmployeeEditor: View {
             if CheckStatus.of(c) == .testing { Note(text: L.text("正在检查 \(c["name"].str)，读取它的权限模式…")) }
             else if !c["options"]["controls"].exists {
                 Note(text: L.text("还没有读取 \(c["name"].str) 的权限模式。"), tone: .amber) {
-                    Button(L.text("检查 Agent")) { Task { await store.testConnection(c["id"].str) } }
+                    Button(L.text("检查 Agent")) { Task { await store.testAgent(c["id"].str) } }
                 }
             } else {
                 let perms = judged["permissions"].array

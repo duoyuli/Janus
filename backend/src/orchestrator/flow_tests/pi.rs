@@ -5,16 +5,16 @@
 
 use super::*;
 
-/// `employee` runs on a Pi connection with the scripted agent behind it.
+/// `employee` runs on a Pi agent with the scripted agent behind it.
 fn on_pi(h: &Harness, employee: &str) {
-    let pi = crate::agents::test_connection(
+    let pi = crate::agents::test_agent(
         "pi",
         "pi",
         json!({ "name": "Pi", "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),
     );
-    h.app.db.put_config(ConfigKind::Connection, "pi", &pi, now_ms()).unwrap();
+    h.app.db.put_config(ConfigKind::Agent, "pi", &pi, now_ms()).unwrap();
     let mut r = h.app.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
-    r["connection"] = json!("pi");
+    r["agent"] = json!("pi");
     h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 

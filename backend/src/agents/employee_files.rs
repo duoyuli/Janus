@@ -126,17 +126,17 @@ fn is_hex_color(c: &str) -> bool {
 const MAX_PROMPT_BYTES: usize = 256 * 1024;
 
 impl App {
-    /// Save each of `employees` as a new digital employee on the agent `connection` (empty: none
+    /// Save each of `employees` as a new digital employee on `agent` (empty: none
     /// yet). Its id is the one it names, or one made from its name; an id already taken gets
     /// `-2`, `-3`, …: making never replaces anyone. What it may do beyond its instructions
     /// (`hires`) is never taken from it.
     pub fn make_employees(
         &self,
         employees: impl IntoIterator<Item = EmployeeFile>,
-        connection: &str,
+        agent: &str,
     ) -> Result<Vec<Employee>> {
-        if !connection.is_empty() {
-            self.connection(connection)?;
+        if !agent.is_empty() {
+            self.agent(agent)?;
         }
         let mut made = vec![];
         for r in employees {
@@ -144,11 +144,8 @@ impl App {
                 .into_iter()
                 .find_map(|raw| crate::text::slug(raw, 36))
                 .unwrap_or_else(|| new_id("r"));
-            let input = EmployeeInput {
-                id: self.free_employee_id(&base)?,
-                connection: connection.into(),
-                ..EmployeeInput::from(&r)
-            };
+            let input =
+                EmployeeInput { id: self.free_employee_id(&base)?, agent: agent.into(), ..EmployeeInput::from(&r) };
             made.push(self.save_employee(&input)?);
         }
         Ok(made)
@@ -204,15 +201,15 @@ impl App {
     }
 
     /// Put every digital employee of `group` (empty: those in no group) on the agent
-    /// `connection`, as if each were saved with it: one already on it keeps its model and
+    /// `agent`, as if each were saved with it: one already on it keeps its model and
     /// options, the others take the agent's defaults.
-    pub fn bind_employee_group(&self, group: &str, connection: &str) -> Result<Vec<Employee>> {
-        self.connection(connection)?;
+    pub fn bind_employee_group(&self, group: &str, agent: &str) -> Result<Vec<Employee>> {
+        self.agent(agent)?;
         let mut out = vec![];
         for employee in self.db.list::<Employee>()?.into_iter().filter(|r| r.group == group) {
-            let same = employee.connection == connection;
+            let same = employee.agent == agent;
             let input = EmployeeInput {
-                connection: connection.into(),
+                agent: agent.into(),
                 model: if same { employee.model.clone() } else { String::new() },
                 effort: if same { employee.effort.clone() } else { String::new() },
                 session: if same { employee.session.clone() } else { json!({}) },
@@ -275,13 +272,11 @@ mod tests {
         assert_eq!(app.employee("a").unwrap().group, "新 组");
         assert!(app.rename_employee_group("新 组", " ").is_err(), "a group keeps a name");
         assert!(app.bind_employee_group("新 组", "missing").is_err());
-        app.db
-            .put_config(ConfigKind::Connection, "cc", &crate::agents::test_connection("cc", "claude", json!({})), 1)
-            .unwrap();
+        app.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", json!({})), 1).unwrap();
         let bound = app.bind_employee_group("新 组", "cc").unwrap();
         assert_eq!(bound.len(), 2);
-        assert!(bound.iter().all(|r| r.connection == "cc"));
-        assert_eq!(app.employee("c").unwrap().connection, "", "other groups are left alone");
+        assert!(bound.iter().all(|r| r.agent == "cc"));
+        assert_eq!(app.employee("c").unwrap().agent, "", "other groups are left alone");
         let _ = std::fs::remove_dir_all(&home);
     }
 }
