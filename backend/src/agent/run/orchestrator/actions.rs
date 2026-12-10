@@ -2,175 +2,9 @@
 //! recovering after a restart are in `recovery`.
 
 use super::*;
+use crate::agent::action::Settled;
 use crate::agent::record::RecordKind;
 use crate::team::goal::lead;
-
-/// A person's request to act on a run (`POST /api/runs/{id}/actions`): the action, and the
-/// optional `commandId` and `expectedSequence` that make it safe to send twice.
-#[derive(Deserialize, Debug, Clone)]
-pub struct ActionRequest {
-    #[serde(rename = "commandId", default)]
-    pub command_id: Option<String>,
-    #[serde(rename = "expectedSequence", default)]
-    pub expected_sequence: Option<i64>,
-    #[serde(flatten)]
-    pub action: RunAction,
-}
-
-/// What a person can do to a run, by `type`.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
-#[derive(Deserialize, Debug, Clone)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum RunAction {
-    /// Answer a question a subtask's agent, or the lead (`ask_user`, no subtask), is waiting on.
-    Answer {
-        key: String,
-        #[serde(default)]
-        subtask: String,
-        #[serde(default)]
-        answer: String,
-        #[serde(default)]
-        note: String,
-    },
-    /// Decide an agent's approval request; `option` is the agent's own `optionId`.
-    Approve {
-        key: String,
-        #[serde(default)]
-        subtask: String,
-        #[serde(default)]
-        member: String,
-        #[serde(default)]
-        allow: bool,
-        #[serde(default)]
-        option: Option<String>,
-        #[serde(default)]
-        label: Option<String>,
-    },
-    /// Answer an agent's form.
-    Input {
-        key: String,
-        #[serde(default)]
-        subtask: String,
-        #[serde(default)]
-        member: String,
-        action: InputAction,
-        #[serde(default)]
-        content: Value,
-    },
-    /// A message for a session: a member's (`member`) or a subtask's (`subtask`).
-    Message {
-        #[serde(default)]
-        text: String,
-        #[serde(default)]
-        images: Vec<Value>,
-        #[serde(flatten)]
-        to: SessionTarget,
-    },
-    /// A new goal for a goal run's lead, which it works toward from its next turn (`/goal`).
-    Goal {
-        #[serde(default)]
-        text: String,
-    },
-    /// Switch one of an open session's controls.
-    Control {
-        #[serde(default)]
-        id: String,
-        #[serde(default)]
-        value: Value,
-        #[serde(default)]
-        via: Option<ControlVia>,
-        #[serde(flatten)]
-        to: SessionTarget,
-    },
-    /// Take back the person's newest message to a session (`id`), to edit and send again.
-    Retract {
-        id: String,
-        #[serde(flatten)]
-        to: SessionTarget,
-    },
-    Interrupt(SessionTarget),
-    TakeOver(SessionTarget),
-    HandBack(SessionTarget),
-    Finish(SessionTarget),
-    Pause,
-    Resume,
-    /// Start a queued run now, without waiting for a slot.
-    Start,
-    Cancel,
-    Accept,
-    /// Continue an interrupted, failed or finished run where it was.
-    ResumeRun,
-    /// The person opened a chat in the app: its session opens if it is closed (`App::open_chat`).
-    Open,
-    /// Where the result goes from the next merge-back on (`App::set_merge_target`).
-    MergeTarget {
-        branch: String,
-    },
-}
-
-/// The session an action is for: an agent's open session, or a subtask's.
-#[derive(Deserialize, Debug, Clone, Default)]
-pub struct SessionTarget {
-    #[serde(default)]
-    pub member: String,
-    #[serde(default)]
-    pub subtask: String,
-}
-
-impl SessionTarget {
-    /// The conversation it names in the run's view: a subtask's, or else an agent's.
-    pub fn conversation(&self) -> (Option<&str>, Option<&str>) {
-        if self.subtask.is_empty() { (None, Some(self.member.as_str())) } else { (Some(self.subtask.as_str()), None) }
-    }
-}
-
-impl RunAction {
-    /// The action on the whole run it is, which `ops::allowed` answers.
-    pub(crate) fn op(&self) -> Option<RunOp> {
-        match self {
-            RunAction::Pause => Some(RunOp::Pause),
-            RunAction::Resume => Some(RunOp::Resume),
-            RunAction::Start => Some(RunOp::Start),
-            RunAction::Cancel => Some(RunOp::Cancel),
-            RunAction::Accept => Some(RunOp::Accept),
-            RunAction::ResumeRun => Some(RunOp::ResumeRun),
-            _ => None,
-        }
-    }
-
-    /// The request an answer, an approval or a form's reply settles.
-    fn request_key(&self) -> Option<&str> {
-        match self {
-            RunAction::Answer { key, .. } | RunAction::Approve { key, .. } | RunAction::Input { key, .. } => Some(key),
-            _ => None,
-        }
-    }
-
-    /// The action's name, as `type` spells it, for messages and the command record.
-    pub(crate) fn name(&self) -> &'static str {
-        match self {
-            RunAction::Answer { .. } => "answer",
-            RunAction::Approve { .. } => "approve",
-            RunAction::Input { .. } => "input",
-            RunAction::Message { .. } => "message",
-            RunAction::Goal { .. } => "goal",
-            RunAction::Control { .. } => "control",
-            RunAction::Retract { .. } => "retract",
-            RunAction::Interrupt(_) => "interrupt",
-            RunAction::TakeOver(_) => "takeOver",
-            RunAction::HandBack(_) => "handBack",
-            RunAction::Finish(_) => "finish",
-            RunAction::Pause => "pause",
-            RunAction::Resume => "resume",
-            RunAction::Start => "start",
-            RunAction::Cancel => "cancel",
-            RunAction::Accept => "accept",
-            RunAction::ResumeRun => "resumeRun",
-            RunAction::Open => "open",
-            RunAction::MergeTarget { .. } => "mergeTarget",
-        }
-    }
-}
 
 impl App {
     /// A person's action on a run, as the HTTP API receives it. With a `commandId` it acts at most
@@ -285,11 +119,11 @@ impl App {
         }
         let action = &req.action;
         // Only a record of where the result goes: the run needs no session for it.
-        if let RunAction::MergeTarget { branch } = action {
+        if let RecordAction::MergeTarget { branch } = action {
             return Ok(self.set_merge_target(run_id, branch)?);
         }
         // Opening a chat looks at its record and its session, live or not.
-        if let RunAction::Open = action {
+        if let RecordAction::Open = action {
             return self.open_chat(run_id).await;
         }
         let run = match self.holding(run_id) {
@@ -306,17 +140,17 @@ impl App {
                     ops::allowed(&facts, op)?;
                 }
                 match action {
-                    RunAction::Start => return self.start_now(run_id),
-                    RunAction::Cancel => return self.cancel_queued(run_id),
+                    RecordAction::Start => return self.start_now(run_id),
+                    RecordAction::Cancel => return self.cancel_queued(run_id),
                     // One that could not start has no snapshot to continue from: it queues again.
-                    RunAction::ResumeRun if facts.never_started => {
+                    RecordAction::ResumeRun if facts.never_started => {
                         self.requeue(run_id, "重新排队：上次没能开始")?;
                         self.pump();
                         return Ok(());
                     }
-                    RunAction::ResumeRun => return Ok(self.resume_run(run_id).await.map(|_| ())?),
+                    RecordAction::ResumeRun => return Ok(self.resume_run(run_id).await.map(|_| ())?),
                     // Acceptance needs no live agents, so it also works for runs delivered before a restart.
-                    RunAction::Accept => match self.accept_archived(run_id).await? {
+                    RecordAction::Accept => match self.accept_archived(run_id).await? {
                         None => return Ok(()),
                         // A message brought it back meanwhile: it is accepted as a live run.
                         Some(run) => run,
@@ -326,11 +160,13 @@ impl App {
                         match action {
                             // Nothing has to run to take a message back: on record, it never
                             // reaches the agent, or its next message says to go by the new one.
-                            RunAction::Retract { id, to } => return Ok(self.retract_stored(run_id, id, to).await?),
+                            RecordAction::Session(SessionAction::Retract { id, to }) => {
+                                return Ok(self.retract_stored(run_id, id, to).await?);
+                            }
                             // Talking to an agent brings an interrupted run back first, and so does
                             // answering the lead's question, the one kind of card that outlives the
                             // session that asked (`Pending::outlives_session`).
-                            RunAction::Message { .. } | RunAction::Goal { .. } | RunAction::Answer { .. } => {
+                            RecordAction::Message { .. } | RecordAction::Goal { .. } | RecordAction::Answer { .. } => {
                                 self.resume_run(run_id).await?
                             }
                             _ => return Err(ops::not_going(&facts).into()),
@@ -342,51 +178,17 @@ impl App {
         Ok(self.action(&run, action)?)
     }
 
-    /// Hand `cmd` to the open session of `agent` (or of `subtask`); a message for an agent without an
-    /// open session waits for its next one.
-    pub(crate) fn send_steer<H: Holder + ?Sized>(
-        &self,
-        run: &H,
-        member: &str,
-        subtask: &str,
-        cmd: Steer,
-    ) -> Result<()> {
-        // Choosing the open session and leaving the message for the next one happen under one
-        // lock, the one a session registers under: a session that opens meanwhile either is
-        // chosen, or finds the message among the notes it takes when it starts.
-        let left = {
-            let mut st = run.hub().st.lock().unwrap();
-            match (st.session_for(member, subtask), cmd) {
-                (Some(tx), cmd) => {
-                    tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
-                    None
-                }
-                // No open session: keep the message for this agent's next one.
-                (None, Steer::Message(m) | Steer::Goal(m)) if !member.is_empty() => {
-                    let id = m.id.clone();
-                    st.notes.entry(member.to_string()).or_default().push(Note::new(m, subtask));
-                    Some(id)
-                }
-                (None, _) => bail!("{} 现在没有打开的会话", if member.is_empty() { subtask } else { member }),
-            }
-        };
-        if let Some(id) = left {
-            self.route_message(run, member, "", 0, &id, Delivery::Next);
-        }
-        Ok(())
-    }
-
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
-    pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RunAction) -> Result<()> {
+    pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RecordAction) -> Result<()> {
         // Cancelling asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {
             ops::allowed(&self.live_facts(run), op)?;
         }
         match action {
-            RunAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
-            RunAction::Pause | RunAction::Resume => self.pause(run, matches!(action, RunAction::Pause)),
-            RunAction::Cancel => self.cancel(run),
-            RunAction::Message { text, images, to } => {
+            RecordAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
+            RecordAction::Pause | RecordAction::Resume => self.pause(run, matches!(action, RecordAction::Pause)),
+            RecordAction::Cancel => self.cancel(run),
+            RecordAction::Message { text, images, to } => {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
                 // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
                 // stops the running turn instead of waiting for it.
@@ -398,7 +200,7 @@ impl App {
             // The lead's own command for a goal, in a message to it: it stops the lead's running
             // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
             // (`RunInfo::goal_now`).
-            RunAction::Goal { text } => {
+            RecordAction::Goal { text } => {
                 let text = text.trim();
                 if text.is_empty() {
                     bail!("目标不能为空");
@@ -413,113 +215,14 @@ impl App {
                 );
                 self.send_steer(&**run, "lead", "", Steer::Goal(m))
             }
-            RunAction::Accept => self.accept_live(run),
+            RecordAction::Accept => self.accept_live(run),
             // The rule above refuses both for a live run.
-            RunAction::Start | RunAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
+            RecordAction::Start | RecordAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
             // Answered from the chat's record before a run is chosen (`open_chat`).
-            RunAction::Open => unreachable!("opening a chat does not go through a live run"),
-            RunAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
-            RunAction::Approve { subtask, .. }
-            | RunAction::Input { subtask, .. }
-            | RunAction::Control { to: SessionTarget { subtask, .. }, .. }
-            | RunAction::Retract { to: SessionTarget { subtask, .. }, .. }
-            | RunAction::Interrupt(SessionTarget { subtask, .. })
-            | RunAction::TakeOver(SessionTarget { subtask, .. })
-            | RunAction::HandBack(SessionTarget { subtask, .. })
-            | RunAction::Finish(SessionTarget { subtask, .. }) => {
-                self.session_action(&**run, action, &self.assignee(run, subtask))
-            }
+            RecordAction::Open => unreachable!("opening a chat does not go through a live run"),
+            RecordAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
+            RecordAction::Session(a) => self.session_action(&**run, a, &self.assignee(run, a.subtask())),
         }
-    }
-
-    /// What the person does to one of a holder's sessions the same way for a goal run and a Solo:
-    /// decide an approval or a form, switch a control, take a message back, stop or hold the turn.
-    /// `assignee` is the agent the named subtask's session is of (none outside a subtask).
-    pub(crate) fn session_action<H: Holder + ?Sized>(&self, h: &H, action: &RunAction, assignee: &str) -> Result<()> {
-        match action {
-            RunAction::Approve { key, subtask, member, allow, option, label } => {
-                let text = match (label.as_deref().filter(|l| !l.is_empty()), allow) {
-                    (Some(l), _) => format!("选择：{l}"),
-                    (None, true) => "批准执行这一次".into(),
-                    (None, false) => "拒绝执行".into(),
-                };
-                let kind = if *allow { EventKind::ApprovalGranted } else { EventKind::ApprovalDenied };
-                let data = json!({ "key": key, "option": option });
-                self.decide(
-                    h,
-                    key,
-                    subtask,
-                    decided_by(assignee, member),
-                    ev(kind, "user", text).data(data),
-                    Decision::Approval { allow: *allow, option: option.clone() },
-                )
-            }
-            RunAction::Input { key, subtask, member, action, content } => {
-                let text = match action {
-                    InputAction::Accept => "提交了填写的内容",
-                    InputAction::Decline => "拒绝填写",
-                    InputAction::Cancel => "取消了这个请求",
-                };
-                let content = if content.is_object() { content.clone() } else { json!({}) };
-                let data = json!({ "key": key, "action": action, "content": content });
-                self.decide(
-                    h,
-                    key,
-                    subtask,
-                    decided_by(assignee, member),
-                    ev(EventKind::InputAnswered, "user", text).data(data),
-                    Decision::Input { action: *action, content },
-                )
-            }
-            RunAction::Control { id, value, via, to } => {
-                let id = id.trim();
-                if id.is_empty() || value.is_null() || value.as_str().is_some_and(|v| v.trim().is_empty()) {
-                    bail!("切换会话选项要给出 id 和 value");
-                }
-                let control =
-                    SessionControl { id: id.to_string(), value: value.clone(), via: via.unwrap_or(ControlVia::Config) };
-                self.send_steer(h, &to.member, &to.subtask, Steer::Control(control))
-            }
-            RunAction::Retract { id, to } => self.retract(h, id, to),
-            RunAction::Interrupt(to) => self.send_steer(h, &to.member, &to.subtask, Steer::Interrupt),
-            RunAction::TakeOver(to) => self.send_steer(h, &to.member, &to.subtask, Steer::TakeOver),
-            RunAction::HandBack(to) => self.send_steer(h, &to.member, &to.subtask, Steer::HandBack),
-            RunAction::Finish(to) => self.send_steer(h, &to.member, &to.subtask, Steer::Finish),
-            other => bail!("{} 不是对会话的操作", other.name()),
-        }
-    }
-
-    /// A message from the person for `recipient`'s session (`to`), shown the moment it is sent;
-    /// its session routes it once it can. `goal` says whether its text is a new goal for the
-    /// session (a goal's lead), and may refuse it.
-    pub(crate) fn message<H: Holder + ?Sized>(
-        &self,
-        h: &H,
-        text: &str,
-        images: &[Value],
-        to: &SessionTarget,
-        recipient: &str,
-        goal: impl FnOnce(&str) -> Result<bool>,
-    ) -> Result<()> {
-        let text = crate::base::text::message(text);
-        let text = text.as_str();
-        if text.is_empty() && images.is_empty() {
-            bail!("消息不能为空");
-        }
-        // Pasted images are stored with the holder; the text names each one. A message refused
-        // here (an image that is not one) does not title a chat.
-        let images = crate::attachments::save(&self.dirs(h), images)?;
-        let goal = goal(text)?;
-        let text = crate::attachments::with_lines(text, &images);
-        // After taking back a message the agent read, this one says to go by it instead; a
-        // slash command runs on its own, as typed.
-        let taken =
-            if crate::base::text::is_command(&text) { None } else { self.read_and_taken_back(&h.hub().id, to)? };
-        let m = match &taken {
-            Some((id, said)) => self.post_retold(h, recipient, &to.subtask, &text, &images, (id, said)),
-            None => self.post_message(h, Sender::User, recipient, &to.subtask, &text, &images),
-        };
-        self.send_steer(h, &to.member, &to.subtask, if goal { Steer::Goal(m) } else { Steer::Message(m) })
     }
 
     /// The agent that works on `subtask`; empty when the board has no such subtask.
@@ -587,45 +290,6 @@ impl App {
             .and_then(|d| d["question"].as_str())
             .unwrap_or_default()
             .to_string()
-    }
-
-    /// The person decides an agent's approval or form: recorded as `e`, then handed to the
-    /// session waiting on `key`, the session of `to`.
-    fn decide<H: Holder + ?Sized>(
-        &self,
-        h: &H,
-        key: &str,
-        subtask: &str,
-        to: &str,
-        e: Ev,
-        decision: Decision,
-    ) -> Result<()> {
-        self.pending_owner(h, key)?;
-        self.emit(h, e.to(to).subtask(subtask));
-        self.resolve(h, key, decision)
-    }
-
-    /// The person's answer to question `key` of the session `of` names (its subtask and member):
-    /// on record, and handed to the session waiting on it. Returns what the record says of it.
-    pub(crate) fn answered<H: Holder + ?Sized>(
-        &self,
-        h: &H,
-        key: &str,
-        (subtask, member): (&str, &str),
-        answer: &str,
-        note: &str,
-        as_message: bool,
-    ) -> Result<Value> {
-        let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
-        self.emit(
-            h,
-            ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}"))
-                .subtask(subtask)
-                .to(member)
-                .data(data.clone()),
-        );
-        self.resolve(h, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
-        Ok(data)
     }
 
     fn pause(self: &Arc<Self>, run: &Arc<Run>, pause: bool) -> Result<()> {
@@ -752,62 +416,6 @@ impl App {
         }
     }
 }
-/// What a request to act on a run came to.
-pub enum ActionReply {
-    Done,
-    /// A request with a `commandId` whose action already took effect: nothing was done again.
-    Duplicate,
-    /// An answer to a request somebody already answered or withdrew (on the Mac, on a phone, by
-    /// the steward): nothing was done, and there is nothing left to do.
-    Settled(Settled),
-}
-
-crate::base::wire::wire_enum! {
-    /// How a request the person answers again was settled before.
-    pub enum Settled {
-        Answered = "answered",
-        Withdrawn = "withdrawn",
-    }
-}
-
-impl Settled {
-    /// What the person reads instead of an error.
-    pub fn text(self, l: crate::base::lang::Lang) -> &'static str {
-        match self {
-            Settled::Answered => l.pick("这个请求已经在别处回答了", "This request was already answered elsewhere"),
-            Settled::Withdrawn => {
-                l.pick("这个请求已经撤回了，不用再回答", "This request was withdrawn; there is nothing to answer")
-            }
-        }
-    }
-}
-
-/// Why a request to act on a run, or to delete it, was turned down.
-#[derive(Debug)]
-pub enum Refused {
-    NotFound,
-    /// The run's state does not allow it now (a delete: the run is still working; stop it first).
-    Conflict(anyhow::Error),
-    Invalid(anyhow::Error),
-}
-
-impl From<anyhow::Error> for Refused {
-    /// A refusal of the run-action rule keeps its kind: the run's state refuses (409), or the
-    /// request does (400).
-    fn from(err: anyhow::Error) -> Refused {
-        match err.downcast_ref::<ops::Why>() {
-            Some(why) if why.conflict() => Refused::Conflict(err),
-            _ => Refused::Invalid(err),
-        }
-    }
-}
-
-impl From<ops::Why> for Refused {
-    fn from(why: ops::Why) -> Refused {
-        anyhow::Error::new(why).into()
-    }
-}
-
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
 /// (members included) in one update once the worktree and the members' bundle are ready
 /// (`Db::start_run`), so a goal run's snapshot without members is one whose setup did not finish.
@@ -839,18 +447,6 @@ pub(crate) fn reached_agent(id: &str, later: &[Event]) -> bool {
             x.kind() == EventKind::MessageDelivered
                 && x.data.as_ref().is_some_and(|x| x["ids"].as_array().is_some_and(|ids| ids.iter().any(|v| v == id)))
         })
-}
-
-/// Whose session an approval or a form is decided for: the agent the subtask's session is of,
-/// else the member it names, else the lead.
-fn decided_by<'a>(assignee: &'a str, member: &'a str) -> &'a str {
-    if !assignee.is_empty() {
-        assignee
-    } else if member.is_empty() {
-        "lead"
-    } else {
-        member
-    }
 }
 
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
@@ -898,7 +494,7 @@ mod tests {
         ];
         for name in names {
             let request = json!({ "type": name, "key": "k", "action": "accept", "id": "m", "branch": "main" });
-            let action: RunAction = serde_json::from_value(request).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let action: RecordAction = serde_json::from_value(request).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(action.name(), name);
         }
     }

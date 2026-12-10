@@ -11,9 +11,9 @@
 use super::tools::{log, log_by, tool};
 use super::work::Wake;
 use super::{Settings, TeamAccess};
+use crate::agent::action::{ActionRequest, RecordAction, Refused, SessionAction, SessionTarget};
 use crate::agent::record::RecordKind;
 use crate::agent::record::status::RunStatus;
-use crate::agent::run::orchestrator::{ActionRequest, Refused, RunAction, SessionTarget};
 use crate::agent::session::InputAction;
 use crate::agent::session::events::EventKind;
 use crate::agent::view::{goal_title, row_label, row_title};
@@ -751,7 +751,7 @@ impl App {
             "From the person's steward, passing on their words: {text}\n\nTheir own words: {words}"
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-        let action = RunAction::Message { text: message, images: vec![], to };
+        let action = RecordAction::Message { text: message, images: vec![], to };
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
@@ -828,7 +828,7 @@ impl App {
                     "用户经管家转述的回答。原话：{words}",
                     "The person's answer, passed on by their steward. Their own words: {words}"
                 );
-                (RunAction::Answer { key, subtask, answer: answer.clone(), note: note_text }, None, answer)
+                (RecordAction::Answer { key, subtask, answer: answer.clone(), note: note_text }, None, answer)
             }
             TeamMessageKind::Approval => {
                 let Some(i) = picked else {
@@ -840,7 +840,7 @@ impl App {
                 if o.actions[i].disabled {
                     bail!("这一项现在不能选：{}。请用户换一项", o.actions[i].help);
                 }
-                let action: RunAction = serde_json::from_value(o.actions[i].body.clone())?;
+                let action: RecordAction = serde_json::from_value(o.actions[i].body.clone())?;
                 let label = o.actions[i].label.clone();
                 let done = if r.answer.is_empty() { label } else { tr!(l, "{label}；{}", "{label}; {}", r.answer) };
                 (action, more, done)
@@ -864,20 +864,30 @@ impl App {
                     _ => tr!(l, "填写：{content}", "filled in: {content}"),
                 };
                 let done = if r.answer.is_empty() { done } else { tr!(l, "{done}；{}", "{done}; {}", r.answer) };
-                (RunAction::Input { key, subtask: subtask.clone(), member, action, content }, more, done)
+                (
+                    RecordAction::Session(SessionAction::Input {
+                        key,
+                        subtask: subtask.clone(),
+                        member,
+                        action,
+                        content,
+                    }),
+                    more,
+                    done,
+                )
             }
         };
         let session = match &action {
-            RunAction::Approve { subtask, member, .. } | RunAction::Input { subtask, member, .. } => {
-                SessionTarget { member: member.clone(), subtask: subtask.clone() }
-            }
+            RecordAction::Session(
+                SessionAction::Approve { subtask, member, .. } | SessionAction::Input { subtask, member, .. },
+            ) => SessionTarget { member: member.clone(), subtask: subtask.clone() },
             _ => SessionTarget::default(),
         };
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
         if let Some(text) = more {
-            let message = RunAction::Message { text, images: vec![], to: session };
+            let message = RecordAction::Message { text, images: vec![], to: session };
             self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action: message })
                 .await
                 .map_err(refused)?;
@@ -902,7 +912,7 @@ impl App {
         if let Some(why) = self.stop_blocked(row) {
             bail!(why);
         }
-        let req = ActionRequest { command_id: None, expected_sequence: None, action: RunAction::Cancel };
+        let req = ActionRequest { command_id: None, expected_sequence: None, action: RecordAction::Cancel };
         self.request_action(&row.id, &req).await.map(drop).map_err(refused)
     }
 

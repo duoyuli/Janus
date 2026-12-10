@@ -15,15 +15,15 @@ pub use propose::*;
 pub(crate) use session::chat_history;
 
 use crate::agent::acp::seats::Asker;
+use crate::agent::action::ActionRequest;
+use crate::agent::action::RecordAction;
+use crate::agent::action::Refused;
+use crate::agent::action::SessionTarget;
 use crate::agent::record::RecordKind;
 use crate::agent::record::chat::ChatDir;
 use crate::agent::record::chat::ChatPlace;
 use crate::agent::record::chat::ChatWith;
 use crate::agent::record::status::RunStatus;
-use crate::agent::run::orchestrator::actions::ActionRequest;
-use crate::agent::run::orchestrator::actions::Refused;
-use crate::agent::run::orchestrator::actions::RunAction;
-use crate::agent::run::orchestrator::actions::SessionTarget;
 use crate::agent::run::orchestrator::conversation::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
@@ -84,7 +84,7 @@ impl App {
         self.open_solo(solo);
         if !req.text.trim().is_empty() || !req.images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-            let action = RunAction::Message { text: req.text, images: req.images, to };
+            let action = RecordAction::Message { text: req.text, images: req.images, to };
             let first = ActionRequest { command_id: None, expected_sequence: None, action };
             if let Err(refused) = self.request_action(&id, &first).await {
                 let why = match refused {

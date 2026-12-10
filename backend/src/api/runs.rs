@@ -3,9 +3,10 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
+use crate::agent::action::{ActionReply, ActionRequest};
 use crate::agent::record::status::RunStatus;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::orchestrator::{ActionReply, ActionRequest, NewChat, NewRun};
+use crate::agent::run::orchestrator::{NewChat, NewRun};
 use crate::app::App;
 use crate::store::db;
 use crate::usage;
@@ -168,7 +169,7 @@ pub(super) struct After {
 
 /// The stored record of run `id`, or 404.
 pub(super) fn stored_run(app: &App, id: &str) -> Result<db::RecordRow, ApiError> {
-    app.db.record(id)?.ok_or_else(|| ApiError::from(crate::agent::run::orchestrator::Refused::NotFound))
+    app.db.record(id)?.ok_or_else(|| ApiError::from(crate::agent::action::Refused::NotFound))
 }
 
 #[derive(Deserialize)]
@@ -210,7 +211,7 @@ pub(super) async fn usage(
 ) -> ApiResult {
     let j = super::blocking(move || {
         let Some(ledger) = app.usage_ledger(&id, q.until)? else {
-            return Err(ApiError::from(crate::agent::run::orchestrator::Refused::NotFound));
+            return Err(ApiError::from(crate::agent::action::Refused::NotFound));
         };
         let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;
         j["words"] = serde_json::to_value(usage::words::words(&ledger, lang)).map_err(anyhow::Error::from)?;

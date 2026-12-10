@@ -23,7 +23,7 @@ pub(super) fn req(body: Value) -> ActionRequest {
 }
 
 /// An action on a live run, as `req` reads it.
-pub(super) fn action_of(body: Value) -> crate::agent::run::orchestrator::actions::RunAction {
+pub(super) fn action_of(body: Value) -> crate::agent::action::RecordAction {
     serde_json::from_value(body).expect("a valid action")
 }
 

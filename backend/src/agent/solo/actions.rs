@@ -5,11 +5,11 @@
 
 use super::{Solo, SoloKind};
 use crate::agent::acp::client::AcpConn;
+use crate::agent::action::{RecordAction, Refused, SessionAction};
 use crate::agent::record::RecordKind;
 use crate::agent::record::ops;
 use crate::agent::record::ops::{OpFacts, RunOp};
 use crate::agent::record::status::RunStatus;
-use crate::agent::run::orchestrator::actions::{Refused, RunAction};
 use crate::agent::session::ev;
 use crate::agent::session::events::EventKind;
 use crate::app::App;
@@ -20,13 +20,13 @@ use std::sync::Arc;
 
 impl App {
     /// An action on a live Solo.
-    pub(crate) fn solo_action(self: &Arc<Self>, solo: &Arc<Solo>, action: &RunAction) -> Result<()> {
+    pub(crate) fn solo_action(self: &Arc<Self>, solo: &Arc<Solo>, action: &RecordAction) -> Result<()> {
         // Stopping asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {
             ops::allowed(&self.solo_facts(solo, &solo.hub.st.lock().unwrap()), op)?;
         }
         match action {
-            RunAction::Answer { key, subtask, answer, note } => {
+            RecordAction::Answer { key, subtask, answer, note } => {
                 self.pending_owner(&**solo, key)?;
                 self.answered(&**solo, key, (subtask, "lead"), answer, note, false)?;
                 // A Loop does not wait for the answer to its question: the answer wakes it.
@@ -35,27 +35,24 @@ impl App {
                 }
                 Ok(())
             }
-            RunAction::Message { text, images, to } => self.message(&**solo, text, images, to, &to.member, |text| {
+            RecordAction::Message { text, images, to } => self.message(&**solo, text, images, to, &to.member, |text| {
                 self.title_chat(solo, text)?;
                 Ok(false)
             }),
-            RunAction::Cancel => self.cancel_solo(solo),
-            RunAction::Goal { .. } => bail!("只有目标任务有目标可改"),
-            RunAction::MergeTarget { .. } => bail!("只有目标任务把结果带回分支"),
+            RecordAction::Cancel => self.cancel_solo(solo),
+            RecordAction::Goal { .. } => bail!("只有目标任务有目标可改"),
+            RecordAction::MergeTarget { .. } => bail!("只有目标任务把结果带回分支"),
             // The rule above refuses these for a Solo.
-            RunAction::Pause | RunAction::Resume | RunAction::Accept | RunAction::Start | RunAction::ResumeRun => {
+            RecordAction::Pause
+            | RecordAction::Resume
+            | RecordAction::Accept
+            | RecordAction::Start
+            | RecordAction::ResumeRun => {
                 unreachable!("the rule refuses {} for a live Solo", action.name())
             }
             // Answered from the chat's record before a Solo is chosen (`open_chat`).
-            RunAction::Open => unreachable!("opening a chat does not go through a live Solo"),
-            RunAction::Approve { .. }
-            | RunAction::Input { .. }
-            | RunAction::Control { .. }
-            | RunAction::Retract { .. }
-            | RunAction::Interrupt(_)
-            | RunAction::TakeOver(_)
-            | RunAction::HandBack(_)
-            | RunAction::Finish(_) => self.session_action(&**solo, action, ""),
+            RecordAction::Open => unreachable!("opening a chat does not go through a live Solo"),
+            RecordAction::Session(a) => self.session_action(&**solo, a, ""),
         }
     }
 
@@ -64,19 +61,19 @@ impl App {
     pub(crate) async fn dispatch_stored_solo(
         self: &Arc<Self>,
         row: &RecordRow,
-        action: &RunAction,
+        action: &RecordAction,
     ) -> Result<(), Refused> {
         let facts = self.stored_facts(row);
         if let Some(op) = action.op() {
             ops::allowed(&facts, op)?;
         }
         let solo = match action {
-            RunAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),
-            RunAction::Retract { id, to } => {
+            RecordAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),
+            RecordAction::Session(SessionAction::Retract { id, to }) => {
                 ops::gate(&facts)?;
                 return Ok(self.retract_stored(&row.id, id, to).await?);
             }
-            RunAction::Message { .. } | RunAction::Answer { .. } => {
+            RecordAction::Message { .. } | RecordAction::Answer { .. } => {
                 ops::gate(&facts)?;
                 self.resume_solo(&row.id).await?
             }

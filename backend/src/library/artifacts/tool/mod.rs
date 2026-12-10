@@ -5,11 +5,11 @@
 //! how, is `crate::library::artifacts`; the page's frame is `crate::api::artifacts`.
 // @project-doc docs/domains/20261209-artifacts.md#artifact_tools
 
-use crate::agent::run::orchestrator::actions::ActionReply;
-use crate::agent::run::orchestrator::actions::ActionRequest;
-use crate::agent::run::orchestrator::actions::Refused;
-use crate::agent::run::orchestrator::actions::RunAction;
-use crate::agent::run::orchestrator::actions::SessionTarget;
+use crate::agent::action::ActionReply;
+use crate::agent::action::ActionRequest;
+use crate::agent::action::RecordAction;
+use crate::agent::action::Refused;
+use crate::agent::action::SessionTarget;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
 use crate::app::App;
@@ -508,7 +508,7 @@ impl App {
             Some(subtask) => SessionTarget { member: String::new(), subtask: subtask.clone() },
             None => SessionTarget { member: e.actor.clone(), subtask: String::new() },
         };
-        let message = RunAction::Message { text, images: vec![], to };
+        let message = RecordAction::Message { text, images: vec![], to };
         self.request_action(run_id, &ActionRequest { command_id: None, expected_sequence: None, action: message }).await
     }
 }

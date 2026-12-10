@@ -2,6 +2,7 @@
 //! secrets, and the sandboxed command and environment a session of one runs with.
 
 pub(crate) mod acp;
+pub(crate) mod action;
 pub(crate) mod agent_kind;
 pub(crate) mod agent_records;
 pub(crate) mod catalog;

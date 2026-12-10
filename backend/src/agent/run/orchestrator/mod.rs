@@ -56,7 +56,6 @@ mod lifecycle;
 pub(crate) mod mcp_server;
 pub(crate) mod merge;
 pub(crate) mod recovery;
-mod retract;
 pub(crate) mod run_state;
 use crate::chat::ChatTool;
 use crate::library::artifacts::tool::ArtifactTool;
@@ -69,13 +68,13 @@ pub(crate) mod prompts;
 mod tests;
 mod views;
 
+use crate::agent::action::{ActionReply, ActionRequest, RecordAction, Refused, SessionAction};
 use crate::team::goal::board_entries::*;
 use crate::team::goal::board_tools::*;
 use crate::team::goal::lead::*;
 #[cfg(test)]
 pub(crate) use crate::team::goal::report::delivery_text;
 use crate::team::goal::report::*;
-pub use actions::{ActionReply, ActionRequest, Refused, RunAction, SessionTarget};
 #[cfg(test)]
 use board::{Tools, Toolset};
 #[cfg(test)]
@@ -90,12 +89,10 @@ pub use run_state::*;
 pub(crate) use crate::agent::session::converse::*;
 pub(crate) use crate::agent::session::mcp::{random_token, session_token};
 pub(crate) use crate::agent::session::{
-    Ask, Control, Ctx, Decision, Ev, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own, Owner,
-    Parked, PromptSession, ev, status_ev,
+    Ask, Control, Ctx, Ev, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own, Owner, Parked,
+    PromptSession, ev, status_ev,
 };
-pub use crate::agent::session::{
-    Cancelled, ControlVia, InputAction, Msg, STEER_TIMEOUT, Sender, SessionControl, SessionKey, Steer,
-};
+pub use crate::agent::session::{Cancelled, Msg, STEER_TIMEOUT, Sender, SessionKey, Steer};
 
 /// A run failing for `reason` with `error`: the reason is kept apart, so each reader words it in
 /// their own language (`RunFailure::text`); the event's text is the log's.

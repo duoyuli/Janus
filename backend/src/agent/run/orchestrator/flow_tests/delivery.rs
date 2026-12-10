@@ -324,7 +324,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     // The person is told it was withdrawn, and nothing is answered.
     assert!(matches!(
         restarted.request_action(&run, &req(body)).await,
-        Ok(ActionReply::Settled(crate::agent::run::orchestrator::actions::Settled::Withdrawn))
+        Ok(ActionReply::Settled(crate::agent::action::Settled::Withdrawn))
     ));
     let body = json!({ "type": "answer", "key": left, "subtask": "", "answer": "发" });
     assert!(matches!(restarted.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));

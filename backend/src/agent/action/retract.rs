@@ -1,10 +1,13 @@
 //! The person takes back a message they sent to a session: through the open session, or on record
-//! for a run the service does not hold.
+//! for a record the service does not hold.
 
-use super::actions::SessionTarget;
-use super::*;
+use super::SessionTarget;
+use crate::agent::holding::on_holding;
 use crate::agent::session::messages::{Taken, retracted_event};
+use crate::agent::session::{Holder, Steer};
 use crate::agent::view::{MsgView, Retraction};
+use crate::app::App;
+use anyhow::{Result, anyhow, bail};
 
 impl App {
     /// The person takes back their newest message to a session (`aside::retractable` says which,
