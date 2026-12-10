@@ -1,6 +1,6 @@
 # ADR：工作区的团队记忆由 Agent 写、记来源、定期整理
 
-- 状态：已采纳（accepted），记录于 2026-11-23。
+- 状态：部分被取代（superseded），记录于 2026-11-23。第 5 条中「`kind` 为 `dream` 的 Run」已被 [ADR：Run 只做团队编排，对话、值班和整理是 Solo](20261210-solos_and_session_layer.md) 取代（2026-12-10）：整理是 `kind` 为 `consolidation` 的 Solo，其余做法不变。
 - 部分取代：第 4 条「索引常驻、正文按需」被 [ADR：团队记忆按需检索，不放进会话的说明](20261123-memory_on_demand.md) 取代：会话的说明里不再放索引，Agent 需要时检索。
 - 补充：[ADR：团队记忆记下依据和每个版本，整理可以撤销](20261130-memory_sources_and_versions.md)：来源从「最后写它的人」扩成最初和最后两层，整理的删除改为移进历史、30 天内可以恢复，整理不能改写或删除用户改过的记忆。
 - 相关文档：[团队记忆](../domains/20261123-team_memory.md)、[工作区共享资料](../domains/20261031-agents_and_employees.md#team_shared_context)、[看板 MCP 工具：团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)、[HTTP API：团队记忆](../interfaces/20261206-http_api_runs.md#memories)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)、[ADR：工作区值班派发独立的 Run](20261121-workspace_loops.md)。

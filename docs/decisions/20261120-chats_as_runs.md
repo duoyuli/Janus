@@ -1,6 +1,6 @@
 # ADR：和一名数字员工的对话是一种 Run
 
-- 状态：已采纳（accepted），记录于 2026-11-20。
+- 状态：已被取代（superseded），记录于 2026-11-20。2026-12-10 被 [ADR：Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md) 取代：对话不再是 Run，是 Solo，建在会话层上，有自己的存储和接口。
 - 修改：第 3 条和第 6 条、取舍「工作目录是空的临时目录」已被 [ADR：对话可以直接用 Agent，在用户的项目文件夹里做](20261204-chats_with_agents_in_folders.md) 修改：对话也可以在用户的项目文件夹里、和 Agent 本身聊，新对话页写下的话是第一条消息。
 - 相关文档：[对话](../domains/20261120-chats.md)、[数据模型](../architecture/20261031-data_model.md#sqlite_tables)、[HTTP API](../interfaces/20261206-http_api_runs.md#chats)、[安全边界](../operations/20261031-security.md#workdir_access)、[macOS 应用](../architecture/20261206-macos_screens.md#screens)。
 
