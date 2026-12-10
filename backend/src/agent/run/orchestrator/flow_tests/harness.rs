@@ -238,9 +238,12 @@ pub(super) fn release(h: &Harness, name: &str, text: &str) {
     std::fs::rename(&part, fake.join(name)).unwrap();
 }
 
+/// The person's action `a` on live run or Solo `run`.
 pub(super) fn act(h: &Harness, run: &str, a: Value) {
-    let r = h.app.run(run).unwrap();
-    h.app.action(&r, &action_of(a)).unwrap();
+    match h.app.holding(run).unwrap() {
+        Holding::Run(r) => h.app.action(&r, &action_of(a)).unwrap(),
+        Holding::Solo(s) => h.app.solo_action(&s, &action_of(a)).unwrap(),
+    }
 }
 
 pub(super) fn subtask(id: &str, member: &str, extra: Value) -> Value {
@@ -273,9 +276,10 @@ pub(super) fn mcp_credential(url: &str) -> Option<(String, String, SessionKey)> 
 /// Call a board tool from the session in `seat`.
 pub(super) async fn tool_as(app: &Arc<App>, run: &str, seat: &SessionKey, name: &str, args: Value) -> (String, bool) {
     // A run that was just started or resumed gets its board token when its lead starts.
-    let r = app.run(run).unwrap();
-    settle(app, Duration::from_secs(60), || !r.hub.st.lock().unwrap().mcp_token.is_empty()).await;
-    let token = session_token(&r.hub.st.lock().unwrap().mcp_token, seat);
+    let r = app.holding(run).unwrap();
+    let secret = || on_holding!(&r, h => h.hub.st.lock().unwrap().mcp_token.clone());
+    settle(app, Duration::from_secs(60), || !secret().is_empty()).await;
+    let token = session_token(&secret(), seat);
     let req =
         json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
     let r = app.mcp(run, &token, seat, req).await.unwrap().unwrap();

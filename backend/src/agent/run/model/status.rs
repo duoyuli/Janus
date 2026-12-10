@@ -132,16 +132,6 @@ impl RunKind {
         }
     }
 
-    /// The log of its main session's agent process.
-    pub fn conversation_log(self) -> &'static str {
-        match self {
-            RunKind::Goal => "lead-conversation.log",
-            RunKind::Chat => "chat.log",
-            RunKind::Loop => "loop.log",
-            RunKind::Consolidation => "consolidation.log",
-        }
-    }
-
     /// Whether the person stops and pauses it on the run page. A Loop's session is paused on its
     /// Loop and goes when the Loop is deleted.
     pub fn stopped_on_run_page(self) -> bool {
@@ -151,19 +141,6 @@ impl RunKind {
     /// Whether images can be pasted into it (a consolidation takes no messages).
     pub fn takes_images(self) -> bool {
         self != RunKind::Consolidation
-    }
-
-    /// Whether its main session's agent may close while nothing happens in it, given whether a
-    /// goal run still needs its lead (its goal not ended, or its collaborators at work).
-    pub fn parks_when_idle(self, lead_needed: bool) -> bool {
-        self.single_session() || !lead_needed
-    }
-
-    /// Whether its main session's agent closes after `idle_after` with nothing to do. A chat's
-    /// stays open while the person may be looking at it: chats are limited by how many are open
-    /// (`max_open_chats`) and by the seats instead.
-    pub fn closes_when_idle(self) -> bool {
-        self != RunKind::Chat
     }
 
     /// Whether a run that is not live can be brought back after it ended `previous`, or why not.
@@ -176,16 +153,6 @@ impl RunKind {
                 previous,
                 RunStatus::Interrupted | RunStatus::Failed | RunStatus::Delivered | RunStatus::Accepted
             )),
-        }
-    }
-
-    /// How the record names what Janus tells its main session about working with it, when that
-    /// differs from a goal run's (`None`: the team's collaboration text).
-    pub fn collaboration_label(self) -> Option<&'static str> {
-        match self {
-            RunKind::Loop => Some("向值班注入值班的工作方式"),
-            RunKind::Consolidation => Some("向负责人注入整理团队记忆的做法"),
-            RunKind::Goal | RunKind::Chat => None,
         }
     }
 }

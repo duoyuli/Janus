@@ -143,7 +143,7 @@ impl App {
     /// saves the ones they pick. A change names the employee by id and gives only what it changes:
     /// the rest stays as saved.
     // @project-doc docs/domains/20261120-chats.md#proposed_employees
-    pub(crate) fn propose_employees(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
+    pub(crate) fn propose_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let list = args["employees"].as_array().filter(|a| !a.is_empty()).ok_or_else(|| {
             tr!(lang, "employees 要列出至少一位数字员工", "employees must list at least one digital employee")
@@ -232,7 +232,7 @@ impl App {
     /// `list_employees`: the saved digital employees, for a chat that changes some of them; with
     /// `ids`, only those, with their instructions.
     // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
-    pub(crate) fn list_employees(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
+    pub(crate) fn list_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let saved = self.db.list::<Employee>().map_err(|e| e.to_string())?;
         let one = |employee: &Employee, full: bool| {

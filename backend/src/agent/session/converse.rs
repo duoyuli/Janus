@@ -10,6 +10,7 @@ use crate::agent::session::mcp::random_token;
 use crate::agent::session::messages::Batch;
 use crate::agent::session::open::*;
 use crate::agent::session::requests::*;
+use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::agent::session::*;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -21,7 +22,32 @@ use tokio::sync::mpsc;
 
 /// What a holder makes of its main session's conversation, which the session layer drives: the
 /// one place it is asked about the turns of that session.
-pub(crate) trait Conversant: Holder {
+pub(crate) trait Conversant: Holder + Send + Sync + 'static {
+    /// What the main session is told when it opens anew, given the holder's log: how it works
+    /// with Janus (the collaboration part) and what was said so far (the history part), either
+    /// possibly empty.
+    fn system(&self, app: &App, events: &[Event]) -> Result<(String, String)>;
+
+    /// The log file of the main session's agent process.
+    fn conversation_log(&self) -> &'static str;
+
+    /// How the opening of the main session reads: the old session `loaded`, or a new one, after
+    /// an earlier session on record (`before`) or not.
+    fn opened_note(&self, loaded: bool, before: bool) -> StatusNote;
+
+    /// The main session is open and ready for its first prompt.
+    fn session_opened(self: &Arc<Self>, app: &Arc<App>);
+
+    /// The messages left for the agent while no session was open go in as the first turn.
+    fn notes_taken(&self, app: &App, notes: &[Msg]);
+
+    /// Nothing waits for the agent: the session waits for the person's first message.
+    fn waits_first(&self, app: &App);
+
+    /// The conversation is over (`opened`), or its session could not open: the holder leaves
+    /// memory, so the next message opens it again.
+    fn leave(self: &Arc<Self>, app: &Arc<App>, opened: bool);
+
     /// What the person reads the main session's agent called when its start times out.
     fn speaker(&self, lead: &Member) -> String;
 
@@ -40,8 +66,9 @@ pub(crate) trait Conversant: Holder {
     /// The person's messages queued during the turn, as the next prompt (`next`).
     fn queued_messages(&self, next: String) -> String;
 
-    /// The words that hand the session back to its agent after the person held it.
-    fn resume_words(&self) -> String;
+    /// The words that hand the session back to its agent after the person held it; `None` when
+    /// the person cannot hold it (`Holder::takes_over`).
+    fn resume_words(&self) -> Option<String>;
 
     /// Nothing more goes in after the turn that ended with `text` (`goal_turn`: it belonged to a
     /// `/goal`): the holder settles it before the session waits for the next message.
@@ -387,7 +414,7 @@ impl App {
 
     /// The opening of a conversation's main session, with `system` as its system layer where the
     /// agent takes it in the session's parameters (Claude Code). Every conversation reaches the
-    /// `janus` server, with the tools its kind gives it (`Tools::of_run`): a chat has no board, since
+    /// `janus` server, with the tools its holder gives it: a chat has no board, since
     /// its one member has no collaborators to lead, but it publishes artifacts.
     pub(crate) fn conversation_opening<H: Holder + ?Sized>(
         &self,
@@ -500,7 +527,93 @@ impl App {
         self.session_server(h, seat, "janus", "")
     }
 
-    /// The turns of a run's main session, from `prompt` (sent on `opening`, or on the channel its
+    /// The holder's main session as a conversation, until it closes: the lead's after its goal
+    /// was delivered, a chat, a Loop's session, a consolidation. The session is restored with
+    /// `session/load` when the agent still has it, with the system layer it already has, so it is
+    /// told nothing again; otherwise a new session starts with what the holder tells it
+    /// (`Conversant::system`, its history among it). The messages left while no session was open
+    /// are its first turn; without any, it waits for one. When it ends or cannot open, the holder
+    /// leaves memory and the next message opens it again.
+    // @project-doc docs/domains/20261120-chats.md#chat_session
+    pub(crate) async fn hold_conversation<H: Conversant>(self: &Arc<Self>, h: &Arc<H>) -> Result<()> {
+        let lead = h.hub().lead()?.clone();
+        let standing = standing_instructions(&lead, h.hub().lang);
+        let channel = lead.kind.instruction_channel();
+        let events = self.db.events(&h.hub().id, 0)?;
+        let old_session = last_lead_session(&events);
+        let (guide, history) = h.system(self, &events)?;
+        let fresh = system_layer(&[&guide, &history, &standing]);
+        let old = previous_system(&events, old_session.as_deref(), &standing);
+        let owner = Owner { session: SessionKey::Lead, attempt: 0 };
+        let opened = self
+            .open_conversation(
+                &**h,
+                &lead,
+                &channel,
+                old.as_ref().map(|(s, k)| (*s, k.as_str())),
+                &fresh,
+                h.conversation_log(),
+            )
+            .await;
+        let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = match opened {
+            Ok(opened) => opened,
+            Err(err) => {
+                h.leave(self, false);
+                return Err(err);
+            }
+        };
+        let result = async {
+            let (sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
+            let opened = h.opened_note(loaded, old_session.is_some());
+            self.emit(
+                &**h,
+                status_ev("lead", MemberStatus::Thinking, opened, 0)
+                    .also(json!({ "session": sid, "config": applied, "mode": "chat" })),
+            );
+            h.hub().st.lock().unwrap().main.opened(&sid);
+            h.session_opened(self);
+            let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: true };
+            // A loaded session may not return its options. Keep the controls already in the
+            // event log instead of replacing them with an empty list.
+            if has_controls(&controls) {
+                self.show(&**h, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
+            }
+            // A loaded session already has its system layer and got it again unchanged: nothing new
+            // went in, so nothing new is recorded.
+            if !loaded {
+                if !guide.is_empty() {
+                    self.record_system(&**h, &ctx, &sid, &channel, SystemPart::Collaboration, &guide);
+                }
+                if !history.is_empty() {
+                    self.record_system(&**h, &ctx, &sid, &channel, SystemPart::History, &history);
+                }
+                self.record_system(&**h, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
+            }
+            // The message that opened it was left as a note; otherwise wait for one.
+            let mut prompt = {
+                let mut st = h.hub().st.lock().unwrap();
+                st.notes.remove("lead").unwrap_or_default().into_iter().map(|n| n.msg).collect::<Vec<_>>()
+            };
+            if prompt.is_empty() {
+                h.waits_first(self);
+                match self.wait_for_message(&**h, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
+                    Some(text) => prompt.push(Msg { id: "chat-open".into(), text, from: Sender::User }),
+                    None => return Ok(()),
+                }
+            } else {
+                h.notes_taken(self, &prompt);
+            }
+            let next = prompt.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
+            let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
+            self.converse(&**h, &mut session, &mut ctl, &ctx, next, None).await.map(drop)
+        }
+        .await;
+        self.end_main_session(&**h, &owner, &conn).await;
+        h.leave(self, true);
+        result
+    }
+
+    /// The turns of a holder's main session, from `prompt` (sent on `opening`, or on the channel its
     /// words make) until the session closes: the one loop of a goal's lead before and after its
     /// delivery, a chat, a Loop's session and a consolidation. After each turn: a new goal or the
     /// person's queued words go in next; a session the person holds waits for them; then the turn
@@ -540,12 +653,12 @@ impl App {
             }
             // Interrupted: the person holds the session, and decides whether it goes on or the
             // turn's work stands as it is. A holder without takeover is never held.
-            if h.takes_over() && ctl.held_by_person() {
-                let resume = h.resume_words();
-                if let Some(next) = self.wait_for_person(h, session, ctl, ctx, &resume).await? {
-                    prompt = next;
-                    continue;
-                }
+            if ctl.held_by_person()
+                && let Some(resume) = h.resume_words()
+                && let Some(next) = self.wait_for_person(h, session, ctl, ctx, &resume).await?
+            {
+                prompt = next;
+                continue;
             }
             h.settled(self, &text, goal_turn);
             ctl.next_turn(h);

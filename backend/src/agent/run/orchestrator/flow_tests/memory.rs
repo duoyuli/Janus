@@ -239,7 +239,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     let subtask_layer = layer(&h, &run, Some("T1"));
     assert!(subtask_layer.contains("团队记忆：") && !subtask_layer.contains("janus.recall"), "{subtask_layer}");
     for seat in [SessionKey::Lead, SessionKey::Subtask("T1".into())] {
-        let tools = RunKind::Goal.spec().tools(&seat, &[]);
+        let tools = crate::team::goal::tools(&seat);
         assert!(tools.instructions(crate::base::lang::Lang::Zh).contains(tool_line), "{tools:?}");
     }
     let live = h.app.run(&run).unwrap();
@@ -397,7 +397,7 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     assert_eq!(h.app.memories("ws", Lang::En).unwrap()["status"], "3 memories");
     // It is one turn: once its session has closed and it has left memory, it does not go on as
     // a conversation.
-    assert!(settle(&h.app, Duration::from_secs(60), || h.app.run(&consolidation).is_none()).await, "it leaves memory");
+    assert!(settle(&h.app, Duration::from_secs(60), || h.app.solo(&consolidation).is_none()).await, "it leaves memory");
     assert!(h.app.resume_run(&consolidation).await.is_err());
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -20,7 +20,7 @@ async fn chat(h: &Harness, text: &str) -> String {
 
 async fn gone(h: &Harness, id: &str) {
     for _ in 0..200 {
-        if h.app.run(id).is_none() {
+        if h.app.holding(id).is_none() {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -135,7 +135,7 @@ async fn only_a_chat_that_can_go_on_opens() {
     let before = events(&h.app, &id).len();
     assert!(open(&h, &id).await.is_ok(), "opening a stopped chat is not an error");
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(h.app.run(&id).is_none() && status(&h.app, &id) == "cancelled", "a stopped chat stays stopped");
+    assert!(h.app.holding(&id).is_none() && status(&h.app, &id) == "cancelled", "a stopped chat stays stopped");
     assert_eq!(events(&h.app, &id).len(), before, "nothing happened to it");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

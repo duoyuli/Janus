@@ -1,5 +1,5 @@
-//! Chats: a conversation with one digital employee, as a run of its own kind. The employee is the
-//! run's one member and holds its main session; there is no board, no goal and no delivery. The
+//! Chats: a conversation with one digital employee, a Solo of its own kind. The employee is the
+//! Solo's one member and holds its session; there is no board, no goal and no delivery. The
 //! conversation works in a scratch directory under Janus home made for it, and everything else
 //! (messages, steering, approvals and forms, images, `@` files, controls, usage, reopening after a
 //! restart) is the same as in the lead's conversation; only takeover is not: stopping a chat's turn
@@ -12,23 +12,21 @@ mod session;
 
 pub(crate) use projects::project_name;
 pub use propose::*;
-pub(crate) use session::{ChatRun, chat_history};
+pub(crate) use session::chat_history;
 
 use crate::agent::acp::seats::Asker;
-use crate::agent::run::kind::RunSpec;
 use crate::agent::run::model::status::ChatDir;
 use crate::agent::run::model::status::ChatPlace;
 use crate::agent::run::model::status::ChatWith;
-use crate::agent::run::model::status::RunKind;
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::actions::ActionRequest;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::actions::RunAction;
 use crate::agent::run::orchestrator::actions::SessionTarget;
-use crate::agent::run::orchestrator::board::{Tools, Toolset};
 use crate::agent::run::orchestrator::conversation::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
+use crate::agent::solo::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;
@@ -69,20 +67,20 @@ impl App {
         let id = crate::base::util::new_id("r");
         let (dir, workdir) = match project {
             Some(project) => (ChatDir::Project, project),
-            None => (ChatDir::Own, self.own_workdir(RunKind::Chat, &id)?),
+            None => (ChatDir::Own, self.own_workdir(SoloKind::Chat, &id)?),
         };
         let place = ChatPlace { with, dir };
         // Titled by its first message, once there is one (`title_chat`).
-        let run = self.single_member_run(RunKind::Chat, &id, member, workdir, "", json!({ "chat": place }))?;
-        let name = run.hub.members[0].name.clone();
-        let mut data = created(&run, &employee.id);
+        let solo = self.new_solo(SoloKind::Chat, &id, member, workdir, "", json!({ "chat": place }))?;
+        let name = solo.hub.members[0].name.clone();
+        let mut data = created(&solo, &employee.id);
         data["chat"] = json!(place);
         if with == ChatWith::Agent {
             data["agent"] = json!({ "id": employee.agent, "name": name });
             data.as_object_mut().map(|d| d.remove("employee"));
         }
-        self.emit(&run, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(data));
-        self.open_single_member_run(run);
+        self.emit(&*solo, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(data));
+        self.open_solo(solo);
         if !req.text.trim().is_empty() || !req.images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };
             let action = RunAction::Message { text: req.text, images: req.images, to };
@@ -139,43 +137,12 @@ impl App {
         Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
     }
 
-    /// The person opened chat `run_id` in the app. A closed session opens again (`resume_run`),
-    /// as a message would open it, so its controls are there before anything is sent; an open one
-    /// counts as used just now, last in line to close when too many chats are open (`trim_chats`).
-    /// A stopped chat stays as it is. Only a chat opens this way.
-    // @project-doc docs/domains/20261120-chats.md#chat_session
-    pub(crate) async fn open_chat(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
-        let Some(row) = self.db.run(run_id)? else { return Err(Refused::NotFound) };
-        if row.kind != RunKind::Chat {
-            return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
-        }
-        if let Some(run) = self.run(run_id) {
-            let mut st = run.hub.st.lock().unwrap();
-            // One closing to free its place opens anew once it has gone (`resume_run`).
-            if !st.main.parking() {
-                st.main.used_now();
-                return Ok(());
-            }
-        }
-        if row.status == RunStatus::Cancelled {
-            return Ok(());
-        }
-        self.resume_run(run_id).await?;
-        Ok(())
-    }
-
-    /// The working directory of a run that has its own (a chat, a consolidation), made now: the
+    /// The working directory of a Solo that has its own (a chat, a consolidation), made now: the
     /// path the agent's own tools report, so the files it names resolve against it.
-    pub(crate) fn own_workdir(&self, kind: RunKind, id: &str) -> Result<PathBuf> {
-        let dir = self.cfg.layout.run(kind, id).work;
+    pub(crate) fn own_workdir(&self, kind: SoloKind, id: &str) -> Result<PathBuf> {
+        let dir = self.cfg.layout.run(kind.run_kind(), id).work;
         std::fs::create_dir_all(&dir).with_context(|| format!("创建目录 {} 失败", dir.display()))?;
         Ok(dir.canonicalize().unwrap_or(dir))
-    }
-
-    /// A new single-member run goes live: its session opens and waits for its first message.
-    pub(crate) fn open_single_member_run(self: &Arc<Self>, run: Arc<Run>) {
-        self.runs.insert(run.clone());
-        self.spawn_conversation(run);
     }
 
     /// A digital employee as the one member of a run's main session (a chat, a Loop's session, a
@@ -188,36 +155,30 @@ impl App {
         Ok(member)
     }
 
-    /// Record a run whose only member is `member` (a chat, a Loop's session), working in `workdir`:
-    /// its skills bundled, its snapshot (`extra` adds to it) and the run, not yet live.
-    pub(crate) fn single_member_run(
+    /// Record a Solo whose member is `member` (a chat, a Loop's session, a consolidation), working
+    /// in `workdir`: its skills bundled, its snapshot (`extra` adds to it) and the Solo, not yet
+    /// live.
+    pub(crate) fn new_solo(
         &self,
-        kind: RunKind,
+        kind: SoloKind,
         id: &str,
         member: Member,
         workdir: PathBuf,
         goal: &str,
         extra: Value,
-    ) -> Result<Arc<Run>> {
-        let members = vec![member];
+    ) -> Result<Arc<Solo>> {
         let lang = self.language();
-        self.bundle_members(&self.cfg.layout.run(kind, id), &members, lang)?;
-        let mut config = json!({ "members": members, "git": false, "baseRef": "", "language": lang });
+        self.bundle_members(&self.cfg.layout.run(kind.run_kind(), id), std::slice::from_ref(&member), lang)?;
+        let mut config = json!({ "members": [member], "git": false, "baseRef": "", "language": lang });
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }
-        self.db.insert_run(id, kind, goal, &workdir.to_string_lossy(), &config, now_ms())?;
-        Ok(Arc::new(Run::new(RunRecord {
+        self.db.insert_run(id, kind.run_kind(), goal, &workdir.to_string_lossy(), &config, now_ms())?;
+        Ok(Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,
-            goal: goal.to_string(),
             workdir,
-            worktree: None,
-            members,
-            git: false,
-            base_ref: String::new(),
-            shared_context: String::new(),
-            goal_images: vec![],
+            member,
             lang,
             last_seq: 0,
             status: RunStatus::Starting,
@@ -226,15 +187,15 @@ impl App {
     }
 
     /// A chat is listed by its first message: the first one the person sends titles it.
-    pub(crate) fn title_chat(&self, run: &Run, text: &str) -> Result<()> {
-        if !run.kind.titled_by_first_message() || self.db.run(&run.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
+    pub(crate) fn title_chat(&self, solo: &Solo, text: &str) -> Result<()> {
+        if !solo.kind.titled_by_first_message() || self.db.run(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
             return Ok(());
         }
         let title = match text.trim() {
             "" => "看看这些图片",
             t => t,
         };
-        self.db.set_run_goal(&run.hub.id, title)
+        self.db.set_run_goal(&solo.hub.id, title)
     }
 }
 
@@ -264,9 +225,9 @@ fn with_picks(mut employee: Employee, picks: &serde_json::Map<String, Value>, op
     employee
 }
 
-/// What `run.created` says of a single-member run: its kind, directory and the employee it is.
-pub(crate) fn created(run: &Run, employee: &str) -> Value {
+/// What `run.created` says of a Solo: its kind, directory and the employee it is.
+pub(crate) fn created(solo: &Solo, employee: &str) -> Value {
     json!({
-        "kind": run.kind, "workdir": run.hub.workdir, "git": false, "employee": { "id": employee, "name": run.hub.members[0].name },
+        "kind": solo.kind, "workdir": solo.hub.workdir, "git": false, "employee": { "id": employee, "name": solo.hub.members[0].name },
     })
 }

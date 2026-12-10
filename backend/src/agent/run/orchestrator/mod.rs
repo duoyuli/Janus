@@ -2,26 +2,24 @@
 //! *when* and *by whom*, coding agents decide *how*. Only the orchestrator changes subtask state,
 //! and every change is written to SQLite as an event before anything else happens.
 //!
-//! This file holds the run side of `App` (events, waiters, status; `App` itself is `crate::app`);
-//! `run_state` holds what it keeps of each run and `registry` the runs in memory. Each other child
-//! module adds one part of `App`: `lifecycle` drives and deletes runs, `conversation` is a run's
-//! main session as a conversation (a chat, a Loop, a consolidation, the lead after delivery),
-//! `session` opens ACP sessions and `parking` closes idle ones, `turn` streams one prompt turn
-//! (`steer` is what the person does to it, `agent_requests` what the agent asks, `edits` the files
-//! it changed, `calls` the tool calls it left, `records` its tokens, `live` what it is writing
-//! now), `prompts` writes what sessions are told and reads their results, `messages` routes
-//! messages, `changes` keeps what the work changed, `merge` brings a worktree's result back,
+//! This file holds the run side of `App` (events, waiters, status; `App` itself is `crate::app`,
+//! sessions are `crate::agent::session`); `run_state` holds what it keeps of each run. Each other
+//! child module adds one part of `App`: `lifecycle` drives and deletes runs, `conversation` is the
+//! lead's conversation after delivery, `parking` closes idle sessions (a run's or a Solo's),
+//! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads
+//! their results, `changes` keeps what the work changed, `merge` brings a worktree's result back,
 //! `board` and `mcp_server` serve the `janus` MCP server, `actions` applies what the person does,
-//! `views` is what clients read, and `recovery` resumes runs and recovers them after a restart.
-//! What each kind of run does lives with that kind (`team::goal`, `chat`, `team::loops`,
-//! `team::memory`; see `kind`).
+//! `retract` takes back an unanswered message, `views` is what clients read, and `recovery`
+//! resumes runs and recovers them after a restart. What a goal does lives in `team::goal`; chats,
+//! Loops and consolidations are Solos (`crate::agent::solo`).
 
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
+use crate::agent::holding::{Holding, on_holding};
 use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
 use crate::agent::run::model::status::{AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus, SubtaskStatus};
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, ReopenReason};
-use crate::agent::session::status::{MemberStatus, StatusNote};
+use crate::agent::session::status::StatusNote;
 use crate::app::{App, Change};
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
@@ -55,7 +53,6 @@ mod lifecycle;
 pub(crate) mod mcp_server;
 pub(crate) mod merge;
 pub(crate) mod recovery;
-pub(crate) mod registry;
 mod retract;
 pub(crate) mod run_state;
 use crate::chat::ChatTool;
@@ -75,7 +72,6 @@ use crate::team::goal::lead::*;
 #[cfg(test)]
 pub(crate) use crate::team::goal::report::delivery_text;
 use crate::team::goal::report::*;
-pub use crate::team::loops::WakeReason;
 pub use actions::{ActionReply, ActionRequest, Refused, RunAction, SessionTarget};
 #[cfg(test)]
 use board::{Tools, Toolset};
@@ -141,18 +137,21 @@ impl App {
                 let st = r.hub.st.lock().unwrap();
                 st.main.in_turn()
                     || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
-                    || (!r.kind.single_session() && matches!(st.status, RunStatus::Starting | RunStatus::Running))
+                    || matches!(st.status, RunStatus::Starting | RunStatus::Running)
             })
             .map(|r| r.hub.id.clone())
             .collect();
+        ids.extend(
+            self.solos.all().iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn()).map(|s| s.hub.id.clone()),
+        );
         ids.sort();
         ids
     }
 
     /// Write an event to run `run_id`, live or not.
     pub(crate) fn note(&self, run_id: &str, e: Ev) -> Result<i64> {
-        match self.run(run_id) {
-            Some(run) => self.emit_kept(&run, e).context("事件没有写入"),
+        match self.holding(run_id) {
+            Some(h) => on_holding!(h, h => self.emit_kept(&*h, e).context("事件没有写入")),
             None => self.record(run_id, e),
         }
     }

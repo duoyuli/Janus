@@ -12,6 +12,7 @@ use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
+use crate::agent::solo::{Solo, SoloKind};
 use crate::app::App;
 use crate::app::Change;
 use crate::base::lang::{Lang, tr};
@@ -269,7 +270,7 @@ impl App {
         let title = def.title();
         let config = json!({ "team": { "id": team.id, "name": team.name } });
         // Its session lives in the team's directory; it opens the first time the Loop wakes.
-        self.single_member_run(RunKind::Loop, &run_id, member, workdir.clone(), &title, config)?;
+        self.new_solo(SoloKind::Loop, &run_id, member, workdir.clone(), &title, config)?;
         self.record(
             &run_id,
             ev(EventKind::RunCreated, "user", format!("新建值班：{title}")).data(json!({
@@ -460,7 +461,7 @@ impl App {
                 WakeReason::Timer | WakeReason::Chosen | WakeReason::Dispatch => Asker::Schedule,
                 WakeReason::Manual | WakeReason::Answer => Asker::Person,
             };
-            let run = self.resume_run_by(&def.run, asker).await?;
+            let run = self.resume_solo_by(&def.run, asker).await?;
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
                 w.workdir = seen_at;
                 w.base = base;
@@ -512,7 +513,7 @@ impl App {
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
         let path = self.cfg.layout.run(RunKind::Loop, &def.run).work;
-        let talking = self.run(&def.run).is_some_and(|r| r.hub.st.lock().unwrap().main.in_turn());
+        let talking = self.solo(&def.run).is_some_and(|r| r.hub.st.lock().unwrap().main.in_turn());
         {
             let _writing = self.worktree_writes.take();
             // Its team may be another repository now: its old worktree goes first.
@@ -565,15 +566,15 @@ impl App {
         if was == workdir {
             return Ok(());
         }
-        if let Some(run) = self.run(&def.run) {
-            let _ = self.send_steer(&run, "lead", "", Steer::Finish);
+        if let Some(solo) = self.solo(&def.run) {
+            let _ = self.send_steer(&*solo, "lead", "", Steer::Finish);
             for _ in 0..100 {
-                if self.run(&def.run).is_none() {
+                if self.solo(&def.run).is_none() {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            if self.run(&def.run).is_some() {
+            if self.solo(&def.run).is_some() {
                 bail!("值班的会话没有结束，没法移到团队的新目录");
             }
         }
@@ -587,7 +588,7 @@ impl App {
     }
 
     /// Report a stall of the wake's turn the way the lead's is reported, for as long as it lasts.
-    fn watch_wake(&self, run: &Arc<Run>, id: &str) {
+    fn watch_wake(&self, run: &Arc<Solo>, id: &str) {
         let Some(app) = self.me.upgrade() else { return };
         let (run, id) = (run.clone(), id.to_string());
         tokio::spawn(async move {
@@ -679,8 +680,8 @@ impl App {
             t.wake = None;
             (t.pending.take(), asked(t))
         };
-        if let Some(run) = self.run(&def.run) {
-            run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
+        if let Some(solo) = self.solo(&def.run) {
+            solo.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         }
         crate::base::config::logged(
             self.note(
@@ -697,7 +698,7 @@ impl App {
 
     /// A Loop's session ended on an error (it could not open, its agent exited): a wake in
     /// progress fails with it.
-    pub(crate) fn loop_session_ended(&self, run: &Run, error: &str) {
+    pub(crate) fn loop_session_ended(&self, run: &Solo, error: &str) {
         let Some(def) = self.loop_of(&run.hub.id) else { return };
         if self.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.wake.is_some()) {
             self.wake_failed(&def, error);
@@ -709,7 +710,7 @@ impl App {
     /// the Loop changed, record when it wakes next and wake again if another wake came meanwhile.
     /// A turn the person started by talking to it changes nothing about its clock.
     // @project-doc docs/domains/20261121-loops.md#waking
-    pub(crate) fn loop_turn_ended(&self, run: &Run) {
+    pub(crate) fn loop_turn_ended(&self, run: &Solo) {
         let Some(def) = self.loop_of(&run.hub.id) else { return };
         // The wake stays taken while it settles, so a wake that comes now waits behind it.
         let Some((wake, kept)) =
@@ -844,7 +845,7 @@ impl App {
     /// What Janus adds to a Loop's system layer: how a wake goes and the team's shared
     /// material. How each tool is used is in the tool's description.
     // @project-doc docs/domains/20261121-loops.md#loop_session
-    pub(crate) fn loop_collaboration(&self, run: &Run) -> String {
+    pub(crate) fn loop_collaboration(&self, run: &Solo) -> String {
         let Some(def) = self.loop_of(&run.hub.id) else { return String::new() };
         let team = crate::base::config::logged(self.find_team(&def.team), "reading a Loop's team")
             .flatten()
@@ -893,7 +894,7 @@ Decisions:
     // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
     pub(crate) async fn loop_tool(
         &self,
-        run: &Arc<Run>,
+        run: &Arc<Solo>,
         tool: LoopTool,
         args: &Value,
     ) -> std::result::Result<String, String> {
@@ -1235,33 +1236,6 @@ fn by_attention(loops: &mut [Value]) {
         };
         (rank, l["status"]["nextWakeAt"].as_i64().unwrap_or(i64::MAX))
     });
-}
-
-/// A Loop in the run machinery: its rules and the team memory, what was said so far when its
-/// session opens anew, and the Loop's tools.
-pub(crate) struct LoopRun;
-
-impl crate::agent::run::kind::RunSpec for LoopRun {
-    fn collaboration(&self, app: &App, run: &Run, _events: &[crate::store::db::Event]) -> Result<String> {
-        Ok(format!(
-            "{}{}",
-            app.loop_collaboration(run),
-            app.memory_section(run, crate::team::memory::MemoryAccess::Write)
-        ))
-    }
-
-    fn history(&self, events: &[crate::store::db::Event], lang: Lang) -> String {
-        crate::chat::chat_history(events, lang)
-    }
-
-    /// The Loop's tools, with the team memory and the artifacts.
-    fn tools(&self, _seat: &SessionKey, _members: &[Member]) -> crate::agent::run::orchestrator::board::Tools {
-        crate::agent::run::orchestrator::board::Tools {
-            own: Some(crate::agent::run::orchestrator::board::Toolset::Loop),
-            memory: Some(crate::team::memory::MemoryAccess::Write),
-            artifacts: true,
-        }
-    }
 }
 
 #[cfg(test)]

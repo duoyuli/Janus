@@ -3,7 +3,6 @@
 //! (`Change`). Each part of Janus keeps its state in a type of its own and adds its own `impl App`
 //! in its own module.
 
-mod kinds;
 #[cfg(test)]
 pub(crate) mod testkit;
 #[cfg(test)]
@@ -106,8 +105,10 @@ pub struct App {
     pub(crate) me: std::sync::Weak<App>,
 
     // Runs.
-    /// The runs in memory, and the turns of bringing one back (`registry`).
-    pub(crate) runs: crate::agent::run::orchestrator::registry::Runs,
+    /// The goal runs in memory, and the turns of bringing one back (`registry`).
+    pub(crate) runs: crate::agent::session::registry::Registry<Run>,
+    /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
+    pub(crate) solos: crate::agent::session::registry::Registry<crate::agent::solo::Solo>,
     /// What each run's log comes to for the person, kept at the newest event read (`run_view`).
     pub views: crate::agent::run::view::Views,
     /// Goal runs' turns at the slots (`queue`).
@@ -191,6 +192,7 @@ impl App {
             live,
             me: me.clone(),
             runs: Default::default(),
+            solos: Default::default(),
             views: Default::default(),
             queue: Default::default(),
             worktree_writes: Default::default(),

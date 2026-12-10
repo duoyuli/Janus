@@ -6,7 +6,6 @@
 use super::*;
 use crate::agent::run::model::status::Tone;
 use crate::base::turn::Turns;
-use crate::store::db::Event;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 
 /// A consolidation starts on its own once this many goal runs were delivered since the last one,
@@ -154,13 +153,13 @@ impl App {
         let runs = self.delivered_runs_since(team_id, consolidations.first())?;
         let deleted = self.db.user_deleted_memories(team_id)?;
         let id = crate::base::util::new_id("r");
-        let workdir = self.own_workdir(RunKind::Consolidation, &id).map_err(Refused::from)?;
+        let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "team": { "id": team.id, "name": team.name } });
-        let run = self.single_member_run(RunKind::Consolidation, &id, member, workdir, "整理团队记忆", config)?;
+        let run = self.new_solo(SoloKind::Consolidation, &id, member, workdir, "整理团队记忆", config)?;
         let mut data = crate::chat::created(&run, &employee.id);
         data["runs"] = json!(runs.len());
         self.emit(&run, ev(EventKind::RunCreated, "janus", "开始整理团队记忆").data(data));
-        self.open_single_member_run(run.clone());
+        self.open_solo(run.clone());
         let clock = self.clock();
         let told = Told {
             day: &|t| clock.format(t, "%Y-%m-%d"),
@@ -241,7 +240,7 @@ impl App {
     /// What Janus adds to a consolidation's system layer: its subtask, and the memories. How each memory
     /// tool is used is in its description.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
-    pub(crate) fn consolidation_collaboration(&self, run: &Run) -> String {
+    pub(crate) fn consolidation_collaboration(&self, run: &Solo) -> String {
         let mut out = tr!(
             run.hub.lang,
             "你在整理团队记忆：各任务的 Agent 给之后的任务留下的记忆。之后的会话靠搜索标题、钩子（hook）和正文找到它们，所以每条都要好找：标题和钩子用别人搜索时会用的词说出它的主题。这次只动记忆，不改文件。
@@ -276,7 +275,7 @@ When you finish: send a message whose first line says what you changed (how many
     /// A consolidation's one turn ended: on record with what changed, and delivered for the
     /// person to look at. Its session closes after it.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
-    pub(crate) fn consolidation_turn_ended(&self, run: &Run, text: &str) -> Result<()> {
+    pub(crate) fn consolidation_turn_ended(&self, run: &Solo, text: &str) -> Result<()> {
         let events = self.db.events(&run.hub.id, 0)?;
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemoryRemembered), count(EventKind::MemoryForgotten));
@@ -286,7 +285,7 @@ When you finish: send a message whose first line says what you changed (how many
             ev(EventKind::MemoryConsolidated, "lead", format!("整理完了：改了 {saved} 条，删了 {forgotten} 条"))
                 .data(json!({ "summary": clip(first, 200), "saved": saved, "forgotten": forgotten })),
         );
-        self.set_status(run, RunStatus::Delivered);
+        self.set_solo_status(run, RunStatus::Delivered);
         if let Some(team) = self.run_team(&run.hub.id) {
             let _ = self.changes.send(Change::Memory { team });
         }
@@ -530,29 +529,6 @@ fn consolidation_prompt(runs: &[crate::store::db::RunRow], told: &Told<'_>, dele
         }
     }
     p
-}
-
-/// A consolidation in the run machinery: its subtask and the memories, what was said so far when
-/// its session opens anew, and the memory tools alone.
-pub(crate) struct ConsolidationRun;
-
-impl crate::agent::run::kind::RunSpec for ConsolidationRun {
-    fn collaboration(&self, app: &App, run: &Run, _events: &[Event]) -> Result<String> {
-        Ok(app.consolidation_collaboration(run))
-    }
-
-    fn history(&self, events: &[Event], lang: Lang) -> String {
-        crate::chat::chat_history(events, lang)
-    }
-
-    /// The memory tools alone: no tools of its own and no artifacts.
-    fn tools(&self, _seat: &SessionKey, _members: &[Member]) -> crate::agent::run::orchestrator::board::Tools {
-        crate::agent::run::orchestrator::board::Tools {
-            own: None,
-            memory: Some(MemoryAccess::Consolidate),
-            artifacts: false,
-        }
-    }
 }
 
 #[cfg(test)]

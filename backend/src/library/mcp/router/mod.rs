@@ -11,6 +11,7 @@
 //! the processes it spawned (its process group). The transports themselves are in `mcp_client`.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
+use crate::agent::holding::Holding;
 use crate::agent::run::orchestrator::mcp_server::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
@@ -234,16 +235,12 @@ fn callable(tool: &Value) -> bool {
     tool["execution"]["taskSupport"] != "required"
 }
 
-/// The member whose snapshot serves the session `seat`: the lead's, or that of the member the subtask
-/// is assigned to.
-fn session_member<'a>(run: &'a Run, seat: &SessionKey) -> Option<&'a Member> {
+/// The member whose snapshot serves the session `seat`: the lead's, or that of the member the
+/// subtask is assigned to.
+fn session_member<'a, H: Holder + ?Sized>(run: &'a H, seat: &SessionKey) -> Option<&'a Member> {
     match seat {
-        SessionKey::Lead => run.hub.lead().ok(),
-        SessionKey::Subtask(subtask) => {
-            let member =
-                run.hub.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == *subtask).map(|t| t.member.clone());
-            member.and_then(|a| run.hub.member(&a))
-        }
+        SessionKey::Lead => run.hub().lead().ok(),
+        SessionKey::Subtask(_) => run.seat_member(seat).and_then(|a| run.hub().member(&a)),
     }
 }
 
@@ -313,6 +310,9 @@ impl App {
         for run in self.runs.all() {
             run.hub.router.stop_item(id);
         }
+        for solo in self.solos.all() {
+            solo.hub.router.stop_item(id);
+        }
     }
 
     /// The servers the router serves the session `seat`: the MCP servers in its member's snapshot
@@ -322,11 +322,11 @@ impl App {
     /// address or value takes effect at its next start); one deleted from the library is gone from
     /// running runs too, neither listed nor started again.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
-    fn routed_servers(&self, run: &Run, seat: &SessionKey) -> BTreeMap<String, Resource> {
+    fn routed_servers<H: Holder + ?Sized>(&self, run: &H, seat: &SessionKey) -> BTreeMap<String, Resource> {
         let now: std::collections::HashMap<String, Resource> = match self.items() {
             Ok(items) => items.into_iter().map(|i| (i.id.clone(), i)).collect(),
             Err(err) => {
-                crate::base::config::log(format!("the library could not be read for run {}: {err:#}", run.hub.id));
+                crate::base::config::log(format!("the library could not be read for run {}: {err:#}", run.hub().id));
                 return BTreeMap::new();
             }
         };
@@ -342,11 +342,15 @@ impl App {
 
     /// The running backend of `item` for the run: the one already started, unless it exited or was
     /// stopped, in which case it starts now.
-    async fn backend(self: &Arc<Self>, run: &Arc<Run>, item: &Resource) -> Result<Arc<Backend>> {
-        if run.hub.router.closed.load(Ordering::SeqCst) {
-            return Err(stopped(run.hub.lang));
+    async fn backend<H: Holder + Send + Sync + 'static>(
+        self: &Arc<Self>,
+        run: &Arc<H>,
+        item: &Resource,
+    ) -> Result<Arc<Backend>> {
+        if run.hub().router.closed.load(Ordering::SeqCst) {
+            return Err(stopped(run.hub().lang));
         }
-        let slot = run.hub.router.slot(&item.id);
+        let slot = run.hub().router.slot(&item.id);
         let mut held = slot.lock().await;
         if let Some(b) = held.as_ref().filter(|b| b.usable()) {
             return Ok(b.clone());
@@ -355,24 +359,24 @@ impl App {
             old.stop();
         }
         let crate::library::Body::Mcp { server } = &item.body else {
-            bail!(tr!(run.hub.lang, "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
+            bail!(tr!(run.hub().lang, "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
         };
-        let log = self.cfg.layout.run(run.kind, &run.hub.id).log(&format!("mcp-{}.log", item.name));
+        let log = self.dirs(&**run).log(&format!("mcp-{}.log", item.name));
         let sandbox = self.cfg.layout.server_sandbox(&item.id);
         self.link_host(&sandbox)?;
         // Its log goes in the run's folders, so not once the run is closed for deleting (`Hub::files`).
         let open = || {
-            let _files = run.hub.files.read().unwrap_or_else(|p| p.into_inner());
-            if run.hub.router.closed.load(Ordering::SeqCst) {
-                return Err(stopped(run.hub.lang));
+            let _files = run.hub().files.read().unwrap_or_else(|p| p.into_inner());
+            if run.hub().router.closed.load(Ordering::SeqCst) {
+                return Err(stopped(run.hub().lang));
             }
             crate::base::util::open_log(&log)
         };
         let b =
-            Backend::start(server, &self.mcp_values(&item.id), &sandbox, &run.hub.workdir, open, START_WAIT).await?;
-        if run.hub.router.closed.load(Ordering::SeqCst) {
+            Backend::start(server, &self.mcp_values(&item.id), &sandbox, &run.hub().workdir, open, START_WAIT).await?;
+        if run.hub().router.closed.load(Ordering::SeqCst) {
             b.stop();
-            return Err(stopped(run.hub.lang));
+            return Err(stopped(run.hub().lang));
         }
         *held = Some(b.clone());
         Self::sweep_idle(run);
@@ -380,8 +384,8 @@ impl App {
     }
 
     /// Starts the run's idle sweep once; it ends with the run.
-    fn sweep_idle(run: &Arc<Run>) {
-        if run.hub.router.sweeping.swap(true, Ordering::SeqCst) {
+    fn sweep_idle<H: Holder + Send + Sync + 'static>(run: &Arc<H>) {
+        if run.hub().router.sweeping.swap(true, Ordering::SeqCst) {
             return;
         }
         let run = Arc::downgrade(run);
@@ -389,10 +393,10 @@ impl App {
             loop {
                 tokio::time::sleep(SWEEP_EVERY).await;
                 let Some(run) = run.upgrade() else { break };
-                if run.hub.router.closed.load(Ordering::SeqCst) {
+                if run.hub().router.closed.load(Ordering::SeqCst) {
                     break;
                 }
-                run.hub.router.sweep();
+                run.hub().router.sweep();
             }
         });
     }
@@ -442,7 +446,11 @@ impl App {
     }
 
     /// A running process's card (started if need be), written down.
-    async fn live_card(self: &Arc<Self>, run: &Arc<Run>, item: &Resource) -> Result<Card> {
+    async fn live_card<H: Holder + Send + Sync + 'static>(
+        self: &Arc<Self>,
+        run: &Arc<H>,
+        item: &Resource,
+    ) -> Result<Card> {
         let b = self.backend(run, item).await?;
         let card = Card { tools: b.tools(START_WAIT).await?, said: b.said.lock().unwrap().clone() };
         self.remember_card(item, &card);
@@ -453,9 +461,9 @@ impl App {
     /// the card the server last gave; a server that never gave one is started to ask, waiting at
     /// most `until` (it keeps starting after). With `fresh`, each server is asked by a running
     /// process, started if need be: a call looking for a tool the remembered card does not have.
-    async fn cards(
+    async fn cards<H: Holder + Send + Sync + 'static>(
         self: &Arc<Self>,
-        run: &Arc<Run>,
+        run: &Arc<H>,
         seat: &SessionKey,
         until: tokio::time::Instant,
         fresh: bool,
@@ -463,7 +471,7 @@ impl App {
         let mut out = vec![];
         let mut asking = vec![];
         for item in self.routed_servers(run, seat).into_values() {
-            let running = if fresh { None } else { run.hub.router.running(&item.id) };
+            let running = if fresh { None } else { run.hub().router.running(&item.id) };
             let known = if fresh { None } else { self.card(&item) };
             let listed = match (running, known) {
                 (Some(b), _) => {
@@ -493,9 +501,9 @@ impl App {
     }
 
     /// Every tool behind the router for the session `seat`, as `cards` finds them.
-    async fn routed_tools(
+    async fn routed_tools<H: Holder + Send + Sync + 'static>(
         self: &Arc<Self>,
-        run: &Arc<Run>,
+        run: &Arc<H>,
         seat: &SessionKey,
         until: tokio::time::Instant,
         fresh: bool,
@@ -514,7 +522,12 @@ impl App {
 
     /// The servers behind the router as its words name them: what each is for (the library's
     /// description, else what the server says of itself), its title and its tools.
-    async fn described(self: &Arc<Self>, run: &Arc<Run>, seat: &SessionKey, wait: Duration) -> Vec<say::Server> {
+    async fn described<H: Holder + Send + Sync + 'static>(
+        self: &Arc<Self>,
+        run: &Arc<H>,
+        seat: &SessionKey,
+        wait: Duration,
+    ) -> Vec<say::Server> {
         self.cards(run, seat, tokio::time::Instant::now() + wait, false)
             .await
             .into_iter()
@@ -542,9 +555,9 @@ impl App {
 
     /// The tool `name` means for the session: among the tools it can find now, else among what the
     /// servers give when asked again (a tool added since a card was written down).
-    async fn named_tool(
+    async fn named_tool<H: Holder + Send + Sync + 'static>(
         self: &Arc<Self>,
-        run: &Arc<Run>,
+        run: &Arc<H>,
         seat: &SessionKey,
         name: &str,
     ) -> (Option<Routed>, Vec<Routed>) {
@@ -562,9 +575,9 @@ impl App {
     /// passes or `stop` is cancelled; recorded as `mcp.routed`, and in front of the lead when it
     /// calls one after handing out subtasks. A failure is the tool's error, which the model can act
     /// on.
-    async fn call_routed(
+    async fn call_routed<H: Holder + Send + Sync + 'static>(
         self: &Arc<Self>,
-        run: &Arc<Run>,
+        run: &Arc<H>,
         seat: &SessionKey,
         tool: &Routed,
         args: Value,
@@ -592,25 +605,12 @@ impl App {
             "ms": now_ms() - started,
             "error": outcome.as_ref().err().map(|e| format!("{e:#}")),
         }));
-        self.emit(run, e.in_session(seat));
-        // After handing out subtasks in a round the lead only looks: a call it makes is put in
-        // front of it on the board, once per tool a round, and goes on the delivery as a risk.
-        // @project-doc docs/domains/20261031-goal_mode.md#lead_role
-        let after_plan = *seat == SessionKey::Lead
-            && self.collaborators_worked_since_delivery(run)
-            && run.hub.st.lock().unwrap().traces.record_lead_tool_after_plan(&tool.name);
-        if after_plan {
-            self.emit(
-                run,
-                ev(EventKind::LeadRouted, "janus", format!("负责人派出子任务后调用了 {}", tool.name))
-                    .to("lead")
-                    .data(json!({ "tool": tool.name, "server": tool.item.name })),
-            );
-        }
+        self.emit(&**run, e.in_session(seat));
+        run.routed_call_ended(self, seat, &tool.name, &tool.item.name);
         outcome.unwrap_or_else(|err| tool_text(&format!("{err:#}"), true))
     }
 
-    /// One MCP request to the router from a session of this run (`seat` as for the board).
+    /// One MCP request to the router from a session of a run or a Solo (`seat` as for the board).
     pub async fn mcp_tools(
         self: &Arc<Self>,
         run_id: &str,
@@ -618,40 +618,52 @@ impl App {
         seat: &SessionKey,
         req: Value,
     ) -> Result<Option<Value>> {
-        let run = self.session_run(run_id, token, seat)?;
+        match self.session_holder(run_id, token, seat)? {
+            Holding::Run(run) => self.router_request(&run, seat, req).await,
+            Holding::Solo(solo) => self.router_request(&solo, seat, req).await,
+        }
+    }
+
+    /// One MCP request to the router from the session in `seat` of `run`.
+    async fn router_request<H: Holder + Send + Sync + 'static>(
+        self: &Arc<Self>,
+        run: &Arc<H>,
+        seat: &SessionKey,
+        req: Value,
+    ) -> Result<Option<Value>> {
         let Some(id) = req.get("id").cloned() else {
             if req["method"] == "notifications/cancelled" {
-                run.hub.router.cancel(seat, &req["params"]["requestId"]);
+                run.hub().router.cancel(seat, &req["params"]["requestId"]);
             }
             return Ok(None);
         };
-        let lang = run.hub.lang;
+        let lang = run.hub().lang;
         let result = match req["method"].as_str().unwrap_or("") {
             "initialize" => {
-                let servers = self.described(&run, seat, DESCRIBE_WAIT).await;
+                let servers = self.described(run, seat, DESCRIBE_WAIT).await;
                 let code = self.code_on(&servers);
                 initialize(&req, crate::library::MCP_ROUTER, &say::instructions(&servers, lang, code))
             }
             "ping" => json!({}),
             "tools/list" => {
-                let servers = self.described(&run, seat, LIST_WAIT).await;
+                let servers = self.described(run, seat, LIST_WAIT).await;
                 let mut tools = find::specs(say::find_description(&servers, lang), lang).to_vec();
                 if self.code_on(&servers) {
-                    tools.push(code::spec(&self.code_skills(&run, seat), lang));
+                    tools.push(code::spec(&self.code_skills(run, seat), lang));
                 }
                 json!({ "tools": tools })
             }
             "tools/call" => {
                 // From now on the agent can cancel it, even while the tool is still looked up.
-                let calling = run.hub.router.calling(seat, &id);
+                let calling = run.hub().router.calling(seat, &id);
                 let args = &req["params"]["arguments"];
                 match req["params"]["name"].as_str().unwrap_or_default() {
                     find::FIND => {
-                        let tools = self.routed_tools(&run, seat, tokio::time::Instant::now() + LIST_WAIT, false).await;
+                        let tools = self.routed_tools(run, seat, tokio::time::Instant::now() + LIST_WAIT, false).await;
                         let (text, failed) = find::find(&tools, args, lang);
                         tool_text(&text, failed)
                     }
-                    code::CODE => self.run_code(&run, seat, args, &calling.stop).await,
+                    code::CODE => self.run_code(run, seat, args, &calling.stop).await,
                     find::CALL => {
                         let (name, inner) = find::call_args(args);
                         if name.is_empty() {
@@ -664,15 +676,15 @@ impl App {
                                 true,
                             )
                         } else {
-                            match self.named_tool(&run, seat, &name).await {
-                                (Some(tool), _) => self.call_routed(&run, seat, &tool, inner, &calling.stop).await,
+                            match self.named_tool(run, seat, &name).await {
+                                (Some(tool), _) => self.call_routed(run, seat, &tool, inner, &calling.stop).await,
                                 (None, tools) => tool_text(&find::no_such(&tools, &name, lang), true),
                             }
                         }
                     }
                     // A tool's own routed name still runs it, whatever was listed.
-                    name => match self.named_tool(&run, seat, name).await {
-                        (Some(tool), _) => self.call_routed(&run, seat, &tool, args.clone(), &calling.stop).await,
+                    name => match self.named_tool(run, seat, name).await {
+                        (Some(tool), _) => self.call_routed(run, seat, &tool, args.clone(), &calling.stop).await,
                         // A name nothing gives is a protocol error (MCP: unknown tool, -32602).
                         (None, tools) => {
                             return Ok(Some(rpc_error(id, INVALID_PARAMS, find::no_such(&tools, name, lang))));

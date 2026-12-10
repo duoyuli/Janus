@@ -2,8 +2,8 @@
 //! whether they were stopped, and what to do once an event is written. Only the two holders
 //! implement it; it is here so the session layer does not depend on them.
 
-use super::Hub;
 use super::ctx::Ctx;
+use super::{Hub, SessionKey};
 use crate::app::App;
 use crate::base::layout::{Layout, RunDirs};
 use crate::store::db::Event;
@@ -29,6 +29,14 @@ pub(crate) trait Holder {
     /// A tool call of the session `ctx` speaks for ended, recorded at `seq`; `edited` are the files
     /// it changed. A goal run watches for calls going in circles and keeps the run's traces.
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64);
+
+    /// The member whose session `seat` is: the main session's, or the one holding a goal's
+    /// subtask (`None` when there is no such subtask).
+    fn seat_member(&self, seat: &SessionKey) -> Option<String>;
+
+    /// The session in `seat` called library tool `tool` of `server` through the router. A goal
+    /// run puts its lead's calls after handing out subtasks in front of it.
+    fn routed_call_ended(&self, app: &App, seat: &SessionKey, tool: &str, server: &str);
 }
 
 /// The holder's own state, as far as its sessions care.
@@ -59,6 +67,14 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         (**self).call_ended(app, ctx, entry, edited, seq)
     }
+
+    fn seat_member(&self, seat: &SessionKey) -> Option<String> {
+        (**self).seat_member(seat)
+    }
+
+    fn routed_call_ended(&self, app: &App, seat: &SessionKey, tool: &str, server: &str) {
+        (**self).routed_call_ended(app, seat, tool, server)
+    }
 }
 
 impl<H: Holder + ?Sized> Holder for &H {
@@ -82,6 +98,14 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         (**self).call_ended(app, ctx, entry, edited, seq)
+    }
+
+    fn seat_member(&self, seat: &SessionKey) -> Option<String> {
+        (**self).seat_member(seat)
+    }
+
+    fn routed_call_ended(&self, app: &App, seat: &SessionKey, tool: &str, server: &str) {
+        (**self).routed_call_ended(app, seat, tool, server)
     }
 }
 

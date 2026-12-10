@@ -15,35 +15,31 @@ pub(crate) mod queue;
 pub(crate) mod report;
 pub(crate) mod resume;
 
-use crate::agent::run::kind::RunSpec;
+use crate::agent::run::orchestrator::Run;
 use crate::agent::run::orchestrator::board::{Tools, Toolset};
-use crate::agent::run::orchestrator::{Member, Run};
 use crate::agent::session::SessionKey;
 use crate::app::App;
 use crate::store::db::Event;
 use crate::team::memory::MemoryAccess;
 use anyhow::Result;
 
-/// A goal in the run machinery: the lead's collaboration text (and, after delivery in a new
-/// session, where the goal stands) and the board's tools for the lead and its collaborators.
-pub(crate) struct GoalRun;
+/// How a goal's lead works with Janus: the collaboration part of its system layer, given `events`,
+/// the run's log so far (after delivery, in a new session, where the goal stands).
+pub(crate) fn collaboration(app: &App, run: &Run, events: &[Event]) -> Result<String> {
+    Ok(format!(
+        "{}{}{}",
+        lead::goal_collaboration(run, &app.run_merge_target(run)?),
+        lead::conversation_collaboration(run, events),
+        app.memory_section(run, MemoryAccess::Write)
+    ))
+}
 
-impl RunSpec for GoalRun {
-    fn collaboration(&self, app: &App, run: &Run, events: &[Event]) -> Result<String> {
-        Ok(format!(
-            "{}{}{}",
-            lead::goal_collaboration(run, &app.run_merge_target(run)?),
-            lead::conversation_collaboration(run, events),
-            app.memory_section(run, MemoryAccess::Write)
-        ))
-    }
-
-    /// The board, the lead's or a collaborator's, with the team memory and the artifacts.
-    fn tools(&self, seat: &SessionKey, _members: &[Member]) -> Tools {
-        let own = match seat {
-            SessionKey::Lead => Toolset::Lead,
-            SessionKey::Subtask(_) => Toolset::Member,
-        };
-        Tools { own: Some(own), memory: Some(MemoryAccess::Write), artifacts: true }
-    }
+/// The `janus` tools of the session in `seat`: the board, the lead's or a collaborator's, with
+/// the team memory and the artifacts.
+pub(crate) fn tools(seat: &SessionKey) -> Tools {
+    let own = match seat {
+        SessionKey::Lead => Toolset::Lead,
+        SessionKey::Subtask(_) => Toolset::Member,
+    };
+    Tools { own: Some(own), memory: Some(MemoryAccess::Write), artifacts: true }
 }

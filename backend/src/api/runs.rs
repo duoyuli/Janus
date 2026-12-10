@@ -159,7 +159,7 @@ pub(super) async fn get(
     let run = stored_run(&app, &id)?;
     let seq = app.db.max_seq(&id)?;
     let events = if q.events == Some(0) { vec![] } else { app.db.events(&id, q.after.unwrap_or(0).max(0))? };
-    reply(json!({ "run": run, "seq": seq, "events": events, "live": app.run(&id).is_some() }))
+    reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
 }
 
 #[derive(Deserialize)]

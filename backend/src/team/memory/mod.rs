@@ -18,6 +18,7 @@ use crate::agent::run::model::status::Tone;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
+use crate::agent::solo::{Solo, SoloKind};
 use crate::app::App;
 use crate::app::Change;
 use crate::base::lang::{Lang, tr};
@@ -288,10 +289,10 @@ impl App {
     /// them is in the memory tools' descriptions. A consolidation, whose job is all of them, gets
     /// their index, each memory with what it needs to judge it. Nothing for a run outside a team.
     // @project-doc docs/domains/20261123-team_memory.md#memory_read
-    pub(crate) fn memory_section(&self, run: &Run, access: MemoryAccess) -> String {
-        let Some(team) = self.run_team(&run.hub.id) else { return String::new() };
+    pub(crate) fn memory_section<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> String {
+        let Some(team) = self.run_team(&h.hub().id) else { return String::new() };
         let memories = self.db.memories(&team).unwrap_or_default();
-        let lang = run.hub.lang;
+        let lang = h.hub().lang;
         if access == MemoryAccess::Write {
             let n = memories.iter().filter(|m| m.in_use()).count();
             let there = if n == 0 {

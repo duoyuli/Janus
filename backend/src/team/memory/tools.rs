@@ -4,6 +4,7 @@
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 
 use super::*;
+use crate::agent::holding::Holding;
 use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryRef, MemoryWrite};
 
 /// How many memories on the same topic a new memory is pointed at.
@@ -13,7 +14,7 @@ impl App {
     /// One of the memory tools, called by the session `seat` with `access` to the memories.
     pub(crate) fn memory_tool(
         &self,
-        run: &Run,
+        run: &Holding,
         seat: &SessionKey,
         access: MemoryAccess,
         tool: MemoryTool,
@@ -27,10 +28,10 @@ impl App {
     }
 
     /// The team of a session's run, or why it has no team memory.
-    fn session_team(&self, run: &Run) -> std::result::Result<String, String> {
-        self.run_team(&run.hub.id).ok_or_else(|| {
+    fn session_team(&self, run: &Holding) -> std::result::Result<String, String> {
+        self.run_team(run.id()).ok_or_else(|| {
             tr!(
-                run.hub.lang,
+                run.lang(),
                 "这个会话不属于任何团队，没有团队记忆",
                 "This session belongs to no team, so it has no team memory"
             )
@@ -47,15 +48,15 @@ impl App {
 
     /// Where the files a session's memories rest on are: its run's working directory, or for a
     /// consolidation (which works in a scratch directory of its own) the team's folder.
-    fn refs_root(&self, run: &Run, team: &str) -> PathBuf {
-        match run.kind {
-            RunKind::Consolidation => {
+    fn refs_root(&self, run: &Holding, team: &str) -> PathBuf {
+        match run {
+            Holding::Solo(solo) if solo.kind == SoloKind::Consolidation => {
                 crate::base::config::logged(self.find_team(team), "reading a consolidation's team")
                     .flatten()
                     .map(|team| PathBuf::from(team.path))
                     .unwrap_or_default()
             }
-            _ => run.hub.workdir.clone(),
+            Holding::Run(_) | Holding::Solo(_) => run.workdir(),
         }
     }
 
@@ -63,13 +64,13 @@ impl App {
     /// web, or called a library MCP tool. Commands it ran and files it read are not told apart.
     /// Not knowing counts as having read it: the mark only has the memory checked before it is kept.
     // @project-doc docs/domains/20261123-team_memory.md#memory_external
-    fn read_outside(&self, run: &Run, seat: &SessionKey) -> bool {
+    fn read_outside(&self, run: &Holding, seat: &SessionKey) -> bool {
         let mine = |e: &crate::store::db::Event| match seat {
             SessionKey::Lead => e.subtask.is_none(),
             SessionKey::Subtask(id) => e.subtask.as_deref() == Some(id.as_str()),
         };
         let read =
-            |kind| crate::base::config::logged(self.db.events_of(&run.hub.id, kind, 0), "reading what a session read");
+            |kind| crate::base::config::logged(self.db.events_of(run.id(), kind, 0), "reading what a session read");
         let (Some(calls), Some(routed)) = (read(EventKind::ToolCall), read(EventKind::McpRouted)) else {
             return true;
         };
@@ -84,13 +85,13 @@ impl App {
     /// whether its writer had read outside content.
     fn recall(
         &self,
-        run: &Run,
+        run: &Holding,
         seat: &SessionKey,
         access: MemoryAccess,
         args: &Value,
     ) -> std::result::Result<String, String> {
         let team = self.session_team(run)?;
-        let lang = run.hub.lang;
+        let lang = run.lang();
         let facts = self.memory_facts(&team).map_err(|e| format!("{e:#}"))?;
         let (root, now) = (self.refs_root(run, &team), now_ms());
         let full = |m: &Memory| {
@@ -119,7 +120,7 @@ impl App {
         let handed = |ids: Vec<&str>, what: String| {
             if access == MemoryAccess::Write && !ids.is_empty() {
                 let e = ev(EventKind::MemoryRecalled, seat.who(), what).data(json!({ "ids": ids }));
-                self.emit(run, e.in_session(seat));
+                self.emit_in(run, e.in_session(seat));
             }
         };
         if let Some(id) = args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
@@ -173,17 +174,17 @@ impl App {
 
     fn remember(
         &self,
-        run: &Run,
+        run: &Holding,
         seat: &SessionKey,
         access: MemoryAccess,
         args: &Value,
     ) -> std::result::Result<String, String> {
         let team = self.session_team(run)?;
-        let lang = run.hub.lang;
+        let lang = run.lang();
         let field = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
         let (title, hook, body) = (field("title"), field("hook"), field("body"));
         // A line a goal's lead suggests for the shared context; no other session has the field.
-        let shared_context = if *seat == SessionKey::Lead && run.kind == RunKind::Goal {
+        let shared_context = if *seat == SessionKey::Lead && matches!(run, Holding::Run(_)) {
             field("shared_context")
         } else {
             String::new()
@@ -229,17 +230,10 @@ impl App {
         let member = match seat {
             SessionKey::Lead => "lead".to_string(),
             SessionKey::Subtask(subtask) => run
-                .hub
-                .st
-                .lock()
-                .unwrap()
-                .subtasks
-                .iter()
-                .find(|t| t.def.id == *subtask)
-                .map(|t| t.member.clone())
+                .seat_member(seat)
                 .ok_or_else(|| tr!(lang, "看板上没有子任务 {subtask}", "No subtask {subtask} on the board"))?,
         };
-        let author = run.hub.member_name(&member).to_string();
+        let author = run.member_name(&member);
         let outside = self.read_outside(run, seat);
         let failed = |e: anyhow::Error| format!("{e:#}");
         let (id, created, alike) = match args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
@@ -257,16 +251,12 @@ impl App {
                     refs: &refs,
                     // What the old version read from outside stays in what is written over it.
                     external: outside || old.external,
-                    run_id: Some(&run.hub.id),
+                    run_id: Some(run.id()),
                     who: &member,
                     author: &author,
                 };
-                let by = ChangeBy {
-                    change: MemoryChange::Rewritten,
-                    changed_in: Some(&run.hub.id),
-                    reason: "",
-                    into_id: None,
-                };
+                let by =
+                    ChangeBy { change: MemoryChange::Rewritten, changed_in: Some(run.id()), reason: "", into_id: None };
                 self.db.update_memory(id, &write, &by, now_ms()).map_err(failed)?;
                 (id.to_string(), false, vec![])
             }
@@ -287,7 +277,7 @@ impl App {
                     body: &body,
                     refs: &refs,
                     external: outside,
-                    run_id: Some(&run.hub.id),
+                    run_id: Some(run.id()),
                     who: &member,
                     author: &author,
                 };
@@ -306,7 +296,7 @@ impl App {
         if !shared_context.is_empty() {
             data["sharedContext"] = json!(shared_context);
         }
-        self.emit(run, ev(EventKind::MemoryRemembered, &member, format!("{verb}团队记忆：{title}")).data(data));
+        self.emit_in(run, ev(EventKind::MemoryRemembered, &member, format!("{verb}团队记忆：{title}")).data(data));
         let _ = self.changes.send(Change::Memory { team });
         let suggested = if shared_context.is_empty() {
             ""
@@ -333,9 +323,9 @@ impl App {
         Ok(out)
     }
 
-    fn forget(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
+    fn forget(&self, run: &Holding, args: &Value) -> std::result::Result<String, String> {
         let team = self.session_team(run)?;
-        let lang = run.hub.lang;
+        let lang = run.lang();
         let id = args["id"].as_str().unwrap_or("").trim();
         let reason = args["reason"].as_str().unwrap_or("").trim();
         if reason.is_empty() {
@@ -358,13 +348,13 @@ impl App {
         };
         let change = if into.is_some() { MemoryChange::Merged } else { MemoryChange::Removed };
         let into_id = into.as_ref().map(|m| m.id.as_str());
-        let by = ChangeBy { change, changed_in: Some(&run.hub.id), reason, into_id };
+        let by = ChangeBy { change, changed_in: Some(run.id()), reason, into_id };
         self.db.take_out_memory(id, &by, now_ms()).map_err(|e| format!("{e:#}"))?;
         // What the merged memory read from outside goes with what it adds to the other.
         if let Some(target) = into.as_ref().filter(|_| memory.external) {
             self.db.mark_memory_external(&target.id).map_err(|e| format!("{e:#}"))?;
         }
-        self.emit(
+        self.emit_in(
             run,
             ev(EventKind::MemoryForgotten, "lead", format!("删掉团队记忆：{}", memory.title))
                 .data(json!({ "id": id, "title": memory.title, "reason": reason, "into": into_id })),

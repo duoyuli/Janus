@@ -318,11 +318,11 @@ impl App {
     /// decides whether to wait, redirect, retry or cancel. The lead's own session is watched the
     /// same way and reported to the person (`lead.stalled`): nobody above the lead would notice.
     // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
-    pub(crate) fn watchdog(&self, run: &Run) {
+    pub(crate) fn watchdog<H: Holder + ?Sized>(&self, h: &H) {
         let now = now_ms();
         let limit = self.cfg.stall_after.as_millis() as i64;
-        let due: Vec<(SessionKey, i64, i64)> = run
-            .hub
+        let due: Vec<(SessionKey, i64, i64)> = h
+            .hub()
             .watch
             .lock()
             .unwrap()
@@ -343,7 +343,7 @@ impl App {
         for (session, n, idle) in due {
             let SessionKey::Subtask(subtask) = session else {
                 self.emit(
-                    run,
+                    h,
                     ev(
                         EventKind::LeadStalled,
                         "janus",
@@ -355,7 +355,7 @@ impl App {
                 continue;
             };
             self.emit(
-                run,
+                h,
                 ev(
                     EventKind::SubtaskStalled,
                     "janus",
@@ -373,11 +373,11 @@ impl App {
     /// (`AAAAA`), period-2 (`ABABABAB`) and period-3 (`ABCABCABC`) loops, alerting the lead (or
     /// the person, for the lead itself).
     // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
-    pub(super) fn watch_call(&self, run: &Run, session: &SessionKey, entry: &Value) {
+    pub(crate) fn watch_call<H: Holder + ?Sized>(&self, h: &H, session: &SessionKey, entry: &Value) {
         let call = call_fingerprint(entry);
         let title = entry["title"].as_str().unwrap_or("工具调用");
         let hit = {
-            let mut watch = run.hub.watch.lock().unwrap();
+            let mut watch = h.hub().watch.lock().unwrap();
             let Some(w) = watch.get_mut(session) else { return };
             w.calls.record(call, title).map(|(p, r, pat)| (w.attempt, p, r, pat))
         };
@@ -389,7 +389,7 @@ impl App {
         };
         let SessionKey::Subtask(subtask) = session else {
             self.emit(
-                run,
+                h,
                 ev(EventKind::LeadStalled, "janus", format!("负责人{text_body}")).to("user").data(
                     json!({ "reason": StallReason::Loop, "tool": pattern, "repeats": repeats, "period": period }),
                 ),
@@ -397,7 +397,7 @@ impl App {
             return;
         };
         self.emit(
-            run,
+            h,
             ev(EventKind::SubtaskStalled, "janus", format!("{subtask} {text_body}"))
                 .subtask(subtask)
                 .attempt(n)
@@ -622,7 +622,8 @@ impl App {
     /// files are not touched.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_run(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
-        let _turn = self.runs.revival().await;
+        let _runs = self.runs.revival().await;
+        let _solos = self.solos.revival().await;
         let row = self.db.run(run_id)?;
         let Some(row) = row else { return Err(Refused::NotFound) };
         run_ops::allowed(&self.stored_facts(&row), RunOp::Delete)?;
@@ -630,25 +631,16 @@ impl App {
         if row.status == RunStatus::Queued && !self.leave_queue_for_delete(run_id)? {
             return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
         }
-        // A delivered run keeps its lead conversation open for more work; take the run out of the
-        // live map first, then stop those sessions before the rows they could still write to are gone.
-        let live = self.runs.remove(run_id);
+        // A delivered run keeps its lead conversation open for more work, and a chat or a Loop
+        // its session; take it out of the live map first, then stop those sessions before the
+        // rows they could still write to are gone.
+        let live = match self.runs.remove(run_id) {
+            Some(run) => Some(Holding::Run(run)),
+            None => self.solos.remove(run_id).map(Holding::Solo),
+        };
         self.views.forget(run_id);
-        if let Some(run) = live {
-            run.hub.log.close();
-            let conns: Vec<Arc<AcpConn>> = {
-                let mut st = run.hub.st.lock().unwrap();
-                st.pending.clear();
-                st.sessions.drain().map(|(_, s)| s.conn).collect()
-            };
-            for c in conns {
-                c.kill().await;
-            }
-            // No library server starts for it any more, and a session or server making its log
-            // right now finishes first (`Hub::files`): one still opening stops itself on seeing the
-            // mark, so nothing is written into the folders removed below.
-            run.hub.router.close();
-            drop(run.hub.files.write().unwrap_or_else(|p| p.into_inner()));
+        if let Some(h) = live {
+            on_holding!(h, h => self.close_for_delete(&*h).await);
         }
         // The run's worktree goes too; changes never committed are kept as a patch first.
         if let Some(repo) = row.snapshot["worktree"]["repo"].as_str() {
@@ -690,6 +682,25 @@ impl App {
 }
 
 impl App {
+    /// Stop everything a live holder being deleted still runs: its log takes nothing more, its
+    /// sessions' agents stop, no library server starts for it any more, and a session or server
+    /// making its log right now finishes first (`Hub::files`): one still opening stops itself on
+    /// seeing the mark, so nothing is written into the folders removed after.
+    async fn close_for_delete<H: Holder + ?Sized>(&self, h: &H) {
+        let hub = h.hub();
+        hub.log.close();
+        let conns: Vec<Arc<AcpConn>> = {
+            let mut st = hub.st.lock().unwrap();
+            st.pending.clear();
+            st.sessions.drain().map(|(_, s)| s.conn).collect()
+        };
+        for c in conns {
+            c.kill().await;
+        }
+        hub.router.close();
+        drop(hub.files.write().unwrap_or_else(|p| p.into_inner()));
+    }
+
     /// A turn of a goal run's lead is watched for stalls until it ends (`lead_off_turn`). The
     /// scheduler checks while it runs; between subtasks after a delivery nothing else would, so
     /// the turn checks on its own then.

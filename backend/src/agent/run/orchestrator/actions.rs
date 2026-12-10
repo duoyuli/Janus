@@ -125,7 +125,7 @@ impl SessionTarget {
 
 impl RunAction {
     /// The action on the whole run it is, which `run_ops::allowed` answers.
-    fn op(&self) -> Option<RunOp> {
+    pub(crate) fn op(&self) -> Option<RunOp> {
         match self {
             RunAction::Pause => Some(RunOp::Pause),
             RunAction::Resume => Some(RunOp::Resume),
@@ -146,7 +146,7 @@ impl RunAction {
     }
 
     /// The action's name, as `type` spells it, for messages and the command record.
-    fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             RunAction::Answer { .. } => "answer",
             RunAction::Approve { .. } => "approve",
@@ -291,11 +291,15 @@ impl App {
         if let RunAction::Open = action {
             return self.open_chat(run_id).await;
         }
-        let run = match self.run(run_id) {
+        let run = match self.holding(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
-            Some(run) => run,
+            Some(Holding::Run(run)) => run,
+            Some(Holding::Solo(solo)) => return Ok(self.solo_action(&solo, action)?),
             None => {
                 let Some(row) = self.db.run(run_id)? else { return Err(Refused::NotFound) };
+                if crate::agent::solo::SoloKind::of(row.kind).is_some() {
+                    return self.dispatch_stored_solo(&row, action).await;
+                }
                 let facts = self.stored_facts(&row);
                 if let Some(op) = action.op() {
                     run_ops::allowed(&facts, op)?;
@@ -339,12 +343,18 @@ impl App {
 
     /// Hand `cmd` to the open session of `agent` (or of `subtask`); a message for an agent without an
     /// open session waits for its next one.
-    pub(crate) fn send_steer(&self, run: &Run, member: &str, subtask: &str, cmd: Steer) -> Result<()> {
+    pub(crate) fn send_steer<H: Holder + ?Sized>(
+        &self,
+        run: &H,
+        member: &str,
+        subtask: &str,
+        cmd: Steer,
+    ) -> Result<()> {
         // Choosing the open session and leaving the message for the next one happen under one
         // lock, the one a session registers under: a session that opens meanwhile either is
         // chosen, or finds the message among the notes it takes when it starts.
         let left = {
-            let mut st = run.hub.st.lock().unwrap();
+            let mut st = run.hub().st.lock().unwrap();
             match (st.session_for(member, subtask), cmd) {
                 (Some(tx), cmd) => {
                     tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
@@ -373,6 +383,59 @@ impl App {
         }
         match action {
             RunAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
+            RunAction::Pause | RunAction::Resume => self.pause(run, matches!(action, RunAction::Pause)),
+            RunAction::Cancel => self.cancel(run),
+            RunAction::Message { text, images, to } => {
+                let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
+                // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
+                // stops the running turn instead of waiting for it.
+                let lead = recipient == "lead" && to.subtask.is_empty();
+                self.message(run, text, images, to, &recipient, |text| {
+                    Ok(lead && crate::agent::session::goal_settle::starts_goal(text))
+                })
+            }
+            // The lead's own command for a goal, in a message to it: it stops the lead's running
+            // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
+            // (`RunInfo::goal_now`).
+            RunAction::Goal { text } => {
+                let text = text.trim();
+                if text.is_empty() {
+                    bail!("目标不能为空");
+                }
+                let m = self.post_message(
+                    run,
+                    Sender::User,
+                    "lead",
+                    "",
+                    &format!("/goal {}", lead::goal_condition(text)),
+                    &[],
+                );
+                self.send_steer(&**run, "lead", "", Steer::Goal(m))
+            }
+            RunAction::Accept => self.accept_live(run),
+            // The rule above refuses both for a live run.
+            RunAction::Start | RunAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
+            // Answered from the chat's record before a run is chosen (`open_chat`).
+            RunAction::Open => unreachable!("opening a chat does not go through a live run"),
+            RunAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
+            RunAction::Approve { subtask, .. }
+            | RunAction::Input { subtask, .. }
+            | RunAction::Control { to: SessionTarget { subtask, .. }, .. }
+            | RunAction::Retract { to: SessionTarget { subtask, .. }, .. }
+            | RunAction::Interrupt(SessionTarget { subtask, .. })
+            | RunAction::TakeOver(SessionTarget { subtask, .. })
+            | RunAction::HandBack(SessionTarget { subtask, .. })
+            | RunAction::Finish(SessionTarget { subtask, .. }) => {
+                self.session_action(&**run, action, &self.assignee(run, subtask))
+            }
+        }
+    }
+
+    /// What the person does to one of a holder's sessions the same way for a goal run and a Solo:
+    /// decide an approval or a form, switch a control, take a message back, stop or hold the turn.
+    /// `assignee` is the agent the named subtask's session is of (none outside a subtask).
+    pub(crate) fn session_action<H: Holder + ?Sized>(&self, h: &H, action: &RunAction, assignee: &str) -> Result<()> {
+        match action {
             RunAction::Approve { key, subtask, member, allow, option, label } => {
                 let text = match (label.as_deref().filter(|l| !l.is_empty()), allow) {
                     (Some(l), _) => format!("选择：{l}"),
@@ -382,10 +445,10 @@ impl App {
                 let kind = if *allow { EventKind::ApprovalGranted } else { EventKind::ApprovalDenied };
                 let data = json!({ "key": key, "option": option });
                 self.decide(
-                    run,
+                    h,
                     key,
                     subtask,
-                    member,
+                    decided_by(assignee, member),
                     ev(kind, "user", text).data(data),
                     Decision::Approval { allow: *allow, option: option.clone() },
                 )
@@ -399,68 +462,13 @@ impl App {
                 let content = if content.is_object() { content.clone() } else { json!({}) };
                 let data = json!({ "key": key, "action": action, "content": content });
                 self.decide(
-                    run,
+                    h,
                     key,
                     subtask,
-                    member,
+                    decided_by(assignee, member),
                     ev(EventKind::InputAnswered, "user", text).data(data),
                     Decision::Input { action: *action, content },
                 )
-            }
-            RunAction::Pause | RunAction::Resume => self.pause(run, matches!(action, RunAction::Pause)),
-            RunAction::Cancel => self.cancel(run),
-            RunAction::Message { text, images, to } => {
-                let text = crate::base::text::message(text);
-                let text = text.as_str();
-                if text.is_empty() && images.is_empty() {
-                    bail!("消息不能为空");
-                }
-                // Pasted images are stored with the run; the text names each one. A message
-                // refused here (an image that is not one) does not title a chat.
-                let images = crate::attachments::save(&self.dirs(run), images)?;
-                self.title_chat(run, text)?;
-                let text = crate::attachments::with_lines(text, &images);
-                // Shown the moment it is sent; its session routes it once it can.
-                let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
-                // After taking back a message the agent read, this one says to go by it instead; a
-                // slash command runs on its own, as typed.
-                let taken = if crate::base::text::is_command(&text) {
-                    None
-                } else {
-                    self.read_and_taken_back(&run.hub.id, to)?
-                };
-                let m = match &taken {
-                    Some((id, said)) => self.post_retold(run, &recipient, &to.subtask, &text, &images, (id, said)),
-                    None => self.post_message(run, Sender::User, &recipient, &to.subtask, &text, &images),
-                };
-                // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
-                // stops the running turn instead of waiting for it.
-                let goal = run.kind == RunKind::Goal
-                    && recipient == "lead"
-                    && to.subtask.is_empty()
-                    && crate::agent::session::goal_settle::starts_goal(&text);
-                self.send_steer(run, &to.member, &to.subtask, if goal { Steer::Goal(m) } else { Steer::Message(m) })
-            }
-            // The lead's own command for a goal, in a message to it: it stops the lead's running
-            // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
-            // (`RunInfo::goal_now`).
-            RunAction::Goal { text } => {
-                let text = text.trim();
-                if text.is_empty() {
-                    bail!("目标不能为空");
-                }
-                if run.kind != RunKind::Goal {
-                    bail!("只有目标任务有目标可改");
-                }
-                let m = self.post_message(
-                    run,
-                    Sender::User,
-                    "lead",
-                    "",
-                    &format!("/goal {}", lead::goal_condition(text)),
-                    &[],
-                );
-                self.send_steer(run, "lead", "", Steer::Goal(m))
             }
             RunAction::Control { id, value, via, to } => {
                 let id = id.trim();
@@ -469,20 +477,48 @@ impl App {
                 }
                 let control =
                     SessionControl { id: id.to_string(), value: value.clone(), via: via.unwrap_or(ControlVia::Config) };
-                self.send_steer(run, &to.member, &to.subtask, Steer::Control(control))
+                self.send_steer(h, &to.member, &to.subtask, Steer::Control(control))
             }
-            RunAction::Retract { id, to } => self.retract(run, id, to),
-            RunAction::Interrupt(to) => self.send_steer(run, &to.member, &to.subtask, Steer::Interrupt),
-            RunAction::TakeOver(to) => self.send_steer(run, &to.member, &to.subtask, Steer::TakeOver),
-            RunAction::HandBack(to) => self.send_steer(run, &to.member, &to.subtask, Steer::HandBack),
-            RunAction::Finish(to) => self.send_steer(run, &to.member, &to.subtask, Steer::Finish),
-            RunAction::Accept => self.accept_live(run),
-            // The rule above refuses both for a live run.
-            RunAction::Start | RunAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
-            // Answered from the chat's record before a run is chosen (`open_chat`).
-            RunAction::Open => unreachable!("opening a chat does not go through a live run"),
-            RunAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
+            RunAction::Retract { id, to } => self.retract(h, id, to),
+            RunAction::Interrupt(to) => self.send_steer(h, &to.member, &to.subtask, Steer::Interrupt),
+            RunAction::TakeOver(to) => self.send_steer(h, &to.member, &to.subtask, Steer::TakeOver),
+            RunAction::HandBack(to) => self.send_steer(h, &to.member, &to.subtask, Steer::HandBack),
+            RunAction::Finish(to) => self.send_steer(h, &to.member, &to.subtask, Steer::Finish),
+            other => bail!("{} 不是对会话的操作", other.name()),
         }
+    }
+
+    /// A message from the person for `recipient`'s session (`to`), shown the moment it is sent;
+    /// its session routes it once it can. `goal` says whether its text is a new goal for the
+    /// session (a goal's lead), and may refuse it.
+    pub(crate) fn message<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        text: &str,
+        images: &[Value],
+        to: &SessionTarget,
+        recipient: &str,
+        goal: impl FnOnce(&str) -> Result<bool>,
+    ) -> Result<()> {
+        let text = crate::base::text::message(text);
+        let text = text.as_str();
+        if text.is_empty() && images.is_empty() {
+            bail!("消息不能为空");
+        }
+        // Pasted images are stored with the holder; the text names each one. A message refused
+        // here (an image that is not one) does not title a chat.
+        let images = crate::attachments::save(&self.dirs(h), images)?;
+        let goal = goal(text)?;
+        let text = crate::attachments::with_lines(text, &images);
+        // After taking back a message the agent read, this one says to go by it instead; a
+        // slash command runs on its own, as typed.
+        let taken =
+            if crate::base::text::is_command(&text) { None } else { self.read_and_taken_back(&h.hub().id, to)? };
+        let m = match &taken {
+            Some((id, said)) => self.post_retold(h, recipient, &to.subtask, &text, &images, (id, said)),
+            None => self.post_message(h, Sender::User, recipient, &to.subtask, &text, &images),
+        };
+        self.send_steer(h, &to.member, &to.subtask, if goal { Steer::Goal(m) } else { Steer::Message(m) })
     }
 
     /// The agent that works on `subtask`; empty when the board has no such subtask.
@@ -509,23 +545,9 @@ impl App {
             SessionKey::Lead => "lead".to_string(),
             SessionKey::Subtask(t) => self.assignee(run, t),
         };
-        let as_message = owner.session == SessionKey::Lead
-            && run.kind == RunKind::Goal
-            && !run.hub.st.lock().unwrap().lead_on_duty();
-        let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
-        self.emit(
-            run,
-            ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}"))
-                .subtask(subtask)
-                .to(&member)
-                .data(data.clone()),
-        );
-        self.resolve(run, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
+        let as_message = owner.session == SessionKey::Lead && !run.hub.st.lock().unwrap().lead_on_duty();
+        let data = self.answered(run, key, (subtask, &member), answer, note, as_message)?;
         if subtask.is_empty() {
-            // A Loop does not wait for the answer to its question: the answer wakes it.
-            if let Some(def) = self.loop_of(&run.hub.id) {
-                self.wake_loop_later(&def.id, WakeReason::Answer);
-            }
             if as_message {
                 let question = self.asked_question(&run.hub.id, key);
                 let m = self.post_message(
@@ -567,19 +589,42 @@ impl App {
     }
 
     /// The person decides an agent's approval or form: recorded as `e`, then handed to the
-    /// session waiting on `key`.
-    fn decide(&self, run: &Run, key: &str, subtask: &str, member: &str, e: Ev, decision: Decision) -> Result<()> {
-        self.pending_owner(run, key)?;
-        let assignee = self.assignee(run, subtask);
-        let to = if !assignee.is_empty() {
-            assignee
-        } else if member.is_empty() {
-            "lead".to_string()
-        } else {
-            member.to_string()
-        };
-        self.emit(run, e.to(&to).subtask(subtask));
-        self.resolve(run, key, decision)
+    /// session waiting on `key`, the session of `to`.
+    fn decide<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        key: &str,
+        subtask: &str,
+        to: &str,
+        e: Ev,
+        decision: Decision,
+    ) -> Result<()> {
+        self.pending_owner(h, key)?;
+        self.emit(h, e.to(to).subtask(subtask));
+        self.resolve(h, key, decision)
+    }
+
+    /// The person's answer to question `key` of the session `of` names (its subtask and member):
+    /// on record, and handed to the session waiting on it. Returns what the record says of it.
+    pub(crate) fn answered<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        key: &str,
+        (subtask, member): (&str, &str),
+        answer: &str,
+        note: &str,
+        as_message: bool,
+    ) -> Result<Value> {
+        let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
+        self.emit(
+            h,
+            ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}"))
+                .subtask(subtask)
+                .to(member)
+                .data(data.clone()),
+        );
+        self.resolve(h, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
+        Ok(data)
     }
 
     fn pause(self: &Arc<Self>, run: &Arc<Run>, pause: bool) -> Result<()> {
@@ -604,7 +649,7 @@ impl App {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
             let mut st = run.hub.st.lock().unwrap();
-            run_ops::allowed(&facts_in(run, &st, delivered), RunOp::Cancel)?;
+            run_ops::allowed(&facts_in(&st, delivered), RunOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
@@ -677,7 +722,17 @@ impl App {
     /// What the run-action rule reads about a run the service holds: its memory of it.
     pub(crate) fn live_facts(&self, run: &Run) -> OpFacts {
         let delivered = self.last_delivery_seq(&run.hub.id) > 0;
-        facts_in(run, &run.hub.st.lock().unwrap(), delivered)
+        facts_in(&run.hub.st.lock().unwrap(), delivered)
+    }
+
+    /// What the run-action rule reads about the run or Solo `row` records: the service's memory of
+    /// it when it is live, its record otherwise.
+    pub(crate) fn facts(&self, row: &RunRow) -> OpFacts {
+        match self.holding(&row.id) {
+            Some(Holding::Run(run)) => self.live_facts(&run),
+            Some(Holding::Solo(solo)) => self.solo_facts(&solo, &solo.hub.st.lock().unwrap()),
+            None => self.stored_facts(row),
+        }
     }
 
     /// What the run-action rule reads about a run the service does not hold: its record.
@@ -785,12 +840,24 @@ pub(crate) fn reached_agent(id: &str, later: &[Event]) -> bool {
         })
 }
 
+/// Whose session an approval or a form is decided for: the agent the subtask's session is of,
+/// else the member it names, else the lead.
+fn decided_by<'a>(assignee: &'a str, member: &'a str) -> &'a str {
+    if !assignee.is_empty() {
+        assignee
+    } else if member.is_empty() {
+        "lead"
+    } else {
+        member
+    }
+}
+
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
 /// the caller.
-fn facts_in(run: &Run, st: &RunSt, delivered: bool) -> OpFacts {
+fn facts_in(st: &RunSt, delivered: bool) -> OpFacts {
     OpFacts {
         status: st.status,
-        kind: run.kind,
+        kind: RunKind::Goal,
         live: true,
         delivered,
         never_started: false,

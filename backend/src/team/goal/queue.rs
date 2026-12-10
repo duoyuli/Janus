@@ -446,7 +446,6 @@ impl App {
         self.db.start_run(id, &workdir.to_string_lossy(), &config)?;
         let run = Arc::new(Run::new(RunRecord {
             id: id.to_string(),
-            kind: RunKind::Goal,
             goal: row.goal.as_str().to_string(),
             workdir,
             worktree,

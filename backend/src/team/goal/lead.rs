@@ -1,7 +1,6 @@
 //! The lead: its goal session, its collaboration text, the board pushed into it, how a round after delivery
 //! ends, and recording what goes into a session.
 
-use crate::agent::run::model::status::RunKind;
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::changes::*;
@@ -207,9 +206,7 @@ impl App {
             st.main.set_in_turn(false);
             !st.lead_on_duty()
         };
-        if run.kind == RunKind::Goal {
-            run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
-        }
+        run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         if off_duty {
             self.escalate_open_questions(run);
         }

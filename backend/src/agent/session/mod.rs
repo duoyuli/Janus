@@ -18,6 +18,7 @@ pub(crate) mod member;
 pub(crate) mod messages;
 pub(crate) mod open;
 pub(crate) mod records;
+pub(crate) mod registry;
 pub(crate) mod requests;
 pub(crate) mod state;
 pub(crate) mod status;

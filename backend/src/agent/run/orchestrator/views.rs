@@ -157,10 +157,7 @@ impl App {
         let listed = rows
             .into_iter()
             .map(|row| {
-                let facts = match self.run(&row.id) {
-                    Some(run) => self.live_facts(&run),
-                    None => self.stored_facts(&row),
-                };
+                let facts = self.facts(&row);
                 let delete = run_ops::answer(&facts, RunOp::Delete, lang);
                 let team = team_of(&row, &teams);
                 let team_name = team.as_ref().map(|id| {
@@ -211,13 +208,9 @@ impl App {
         if row.kind == RunKind::Loop {
             words.loop_title = self.loop_of(id).map(|def| def.title());
         }
-        let held = self.run(id);
         // A replayed position has no live session to work or to be held.
-        let live = until.is_none() && held.is_some();
-        let facts = match &held {
-            Some(run) => self.live_facts(run),
-            None => self.stored_facts(&row),
-        };
+        let live = until.is_none() && self.holding(id).is_some();
+        let facts = self.facts(&row);
         let work = self.cfg.layout.run(row.kind, id).work;
         let show = |f: &Fold, replaying: bool| {
             let mut view = f.view(live, replaying, &words, layout.clone());
@@ -309,7 +302,7 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
     pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
         let Some(row) = self.db.run(id)? else { return Ok(None) };
-        let live = self.run(id).is_some();
+        let live = self.holding(id).is_some();
         // The run's fold only for the agent's commands: a working directory listed after `@` does not
         // hold up the run's view.
         let Some((mut menu, member)) = self.with_fold(id, None, |f| f.menu(key, live))? else { return Ok(None) };
@@ -357,7 +350,7 @@ impl App {
     /// (`Fold::asks`); the steward reads it for the runs it dispatched.
     pub(crate) fn run_asks(&self, row: &RunRow, lang: Lang) -> Result<Asks> {
         let words = Words::of(lang, &row.snapshot, self.time_zone());
-        let live = self.run(&row.id).is_some();
+        let live = self.holding(&row.id).is_some();
         self.views.current(&row.id, |after| self.db.events(&row.id, after), |f| f.asks(live, &words))
     }
 

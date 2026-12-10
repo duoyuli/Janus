@@ -380,15 +380,15 @@ fn comments_message(title: &str, artifact: &str, version: u32, comments: &[PageC
 impl App {
     /// Run one of the artifact tools for the session at `seat`; its error is the text the agent
     /// reads.
-    pub(crate) fn artifact_tool(
+    pub(crate) fn artifact_tool<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         seat: &SessionKey,
         tool: ArtifactTool,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let lang = run.hub.lang;
-        let root = self.dirs(run).artifacts();
+        let lang = h.hub().lang;
+        let root = self.dirs(h).artifacts();
         let base = args["base_version"].as_u64().map(|n| n as u32);
         let description = args["description"].as_str().unwrap_or("");
         match tool {
@@ -402,7 +402,7 @@ impl App {
                     files: new_files(args, lang)?,
                     remove: remove.filter_map(|r| r.as_str().map(String::from)).collect(),
                 };
-                self.publish_artifact(run, seat, p)
+                self.publish_artifact(h, seat, p)
             }
             ArtifactTool::EditArtifact => {
                 let artifact = args["artifact"].as_str().unwrap_or("").trim();
@@ -418,7 +418,7 @@ impl App {
                 let text = edited(&text, path, args, lang)?;
                 let files = vec![NewFile { path: path.into(), bytes: text.into_bytes() }];
                 let p = Publish { artifact: Some(artifact), base, title: "", description, files, remove: vec![] };
-                self.publish_artifact(run, seat, p)
+                self.publish_artifact(h, seat, p)
             }
             ArtifactTool::ListArtifacts => {
                 let all = store::latest(&root);
@@ -453,9 +453,14 @@ impl App {
     }
 
     /// Store a version, then put its card in the session's conversation (`artifact.published`).
-    fn publish_artifact(&self, run: &Run, seat: &SessionKey, p: Publish) -> std::result::Result<String, String> {
-        let lang = run.hub.lang;
-        let root = self.dirs(run).artifacts();
+    fn publish_artifact<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        seat: &SessionKey,
+        p: Publish,
+    ) -> std::result::Result<String, String> {
+        let lang = h.hub().lang;
+        let root = self.dirs(h).artifacts();
         let v = store::publish(&root, p, lang).map_err(|e| format!("{e:#}"))??;
         let e = ev(EventKind::ArtifactPublished, seat.who(), format!("发布了 Artifact「{}」v{}", v.title, v.version))
             .data(json!({
@@ -463,7 +468,7 @@ impl App {
                 "files": v.files.len(), "size": v.size,
             }))
             .in_session(seat);
-        self.emit_kept(run, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
+        self.emit_kept(h, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
         Ok(tr!(
             lang,
             "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布，或用 edit_artifact。用户在页面上写的评论和填的表单会作为一条消息发给你。",

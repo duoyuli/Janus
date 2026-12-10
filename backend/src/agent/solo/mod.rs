@@ -1,0 +1,109 @@
+//! Solos: one agent working on its own in one main session, with no board, no subtasks and no
+//! delivery. A chat, a Loop's session and a consolidation are Solos (`SoloKind`); a goal is a run
+//! (`agent::run`). A Solo holds its session through the session layer, which also drives its
+//! conversation (`session::converse`); what differs by kind is in `kind`, each a `match` over the
+//! three. It is kept in the `runs` table and served under `/api/runs` until its storage and routes
+//! are split out.
+// @project-doc docs/architecture/20261116-modules.md#modules
+
+pub(crate) mod actions;
+pub(crate) mod conversation;
+pub(crate) mod kind;
+
+pub(crate) use kind::SoloKind;
+
+use crate::agent::acp::seats::Asker;
+use crate::agent::run::model::status::RunStatus;
+use crate::agent::session::{Ctx, Holder, Hub, Member, Own, SessionKey};
+use crate::app::App;
+use crate::base::lang::Lang;
+use crate::base::layout::{Layout, RunDirs};
+use crate::store::db::Event;
+use serde_json::Value;
+use std::path::PathBuf;
+
+/// One agent working on its own: a chat, a Loop's session or a consolidation.
+pub struct Solo {
+    /// Its one session's hub: its id and log, language, working directory and its one member.
+    pub(crate) hub: Hub<SoloState>,
+    pub(crate) kind: SoloKind,
+}
+
+/// What a Solo keeps beside its session, under its hub's lock.
+#[derive(Default)]
+pub(crate) struct SoloState {
+    /// Where it stands, as `runs.status` stores it: starting until its session first opens,
+    /// running while it is open, interrupted once it closed to free its seat, failed when it broke
+    /// off, cancelled when the person stopped it.
+    pub(crate) status: RunStatus,
+}
+
+/// What a Solo is made of, from its creation or its record.
+pub(crate) struct SoloRecord {
+    pub(crate) id: String,
+    pub(crate) kind: SoloKind,
+    pub(crate) workdir: PathBuf,
+    pub(crate) member: Member,
+    pub(crate) lang: Lang,
+    /// The last event already in its log (see `Log::last_seq`).
+    pub(crate) last_seq: i64,
+    pub(crate) status: RunStatus,
+    pub(crate) asker: Asker,
+}
+
+impl Solo {
+    pub(crate) fn new(r: SoloRecord) -> Solo {
+        Solo {
+            hub: Hub::new(r.id, r.lang, r.workdir, vec![r.member], r.asker, r.last_seq, SoloState { status: r.status }),
+            kind: r.kind,
+        }
+    }
+
+    /// Whether it still needs its agent: it works, or keeps its session open.
+    pub(crate) fn holds_agents(&self) -> bool {
+        let st = self.hub.st.lock().unwrap();
+        st.status.is_active() || !st.sessions.is_empty()
+    }
+}
+
+impl Holder for Solo {
+    type Own = SoloState;
+
+    fn hub(&self) -> &Hub<SoloState> {
+        &self.hub
+    }
+
+    /// Nothing waits on a Solo's log besides its readers.
+    fn written(&self, _e: &Event) {}
+
+    fn dirs(&self, layout: &Layout) -> RunDirs {
+        layout.run(self.kind.run_kind(), &self.hub.id)
+    }
+
+    /// Stopping a Solo's turn only stops it: the session waits for the next message.
+    fn takes_over(&self) -> bool {
+        false
+    }
+
+    /// The watchdog looks for calls going in circles, Janus's own tools aside.
+    fn call_ended(&self, app: &App, _ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
+        if !entry["title"].as_str().unwrap_or_default().contains("janus") {
+            app.watch_call(self, &SessionKey::Lead, entry);
+        }
+    }
+
+    fn seat_member(&self, seat: &SessionKey) -> Option<String> {
+        match seat {
+            SessionKey::Lead => Some("lead".to_string()),
+            SessionKey::Subtask(_) => None,
+        }
+    }
+
+    fn routed_call_ended(&self, _app: &App, _seat: &SessionKey, _tool: &str, _server: &str) {}
+}
+
+impl Own for SoloState {
+    fn stopped(&self) -> bool {
+        self.status == RunStatus::Cancelled
+    }
+}

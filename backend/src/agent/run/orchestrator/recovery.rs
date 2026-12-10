@@ -33,15 +33,14 @@ impl App {
             return Ok(run);
         }
         let row = self.db.run(run_id)?.context("run not found")?;
+        if row.kind != RunKind::Goal {
+            bail!("对话、值班和整理不是目标任务");
+        }
         let previous = row.status;
-        let kind = Some(row.kind).context("这个任务的类型无法读取")?;
         // Delivered and accepted runs reopen as a conversation; interrupted and failed runs
-        // rebuild the board and continue the goal. A chat (and a Loop's session) is always a
-        // conversation: whatever ended its session (a restart, the agent exiting), the next
-        // message (or wake) reopens it.
-        // @project-doc docs/domains/20261120-chats.md#chat_session
-        let conversation = kind.single_session() || matches!(previous, RunStatus::Delivered | RunStatus::Accepted);
-        if !kind.resumable(previous).map_err(|why| anyhow!(why))? {
+        // rebuild the board and continue the goal.
+        let conversation = matches!(previous, RunStatus::Delivered | RunStatus::Accepted);
+        if !RunKind::Goal.resumable(previous).map_err(|why| anyhow!(why))? {
             bail!("只有中断、失败、已交付或已验收的子任务可以继续");
         }
         let events = self.db.events(run_id, 0)?;
@@ -73,7 +72,6 @@ impl App {
         }
         let run = Arc::new(Run::new(RunRecord {
             id: run_id.to_string(),
-            kind,
             goal: row.goal.as_str().to_string(),
             workdir,
             worktree,
@@ -125,7 +123,7 @@ impl App {
         }
         // A delivered goal comes back delivered, before its session opens: until a message opens
         // a turn, nobody reads its board (`RunSt::lead_on_duty`).
-        if conversation && !kind.single_session() {
+        if conversation {
             run.hub.st.lock().unwrap().lead.phase = LeadPhase::Delivered(delivery_summary(&events));
         }
         self.runs.insert(run.clone());
@@ -514,7 +512,7 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
 }
 
 /// The messages in run `events` that never reached their agent, queued for it again.
-fn restore_notes(st: &mut RunSt, events: &[Event], lang: crate::base::lang::Lang) {
+pub(crate) fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: crate::base::lang::Lang) {
     let taken = taken_back(events);
     let said = |id: &str| {
         events.iter().find_map(|e| {
@@ -577,7 +575,7 @@ fn is_lead_question(e: &Event) -> bool {
 /// The questions the lead handed the person that nobody has answered or withdrawn, oldest first:
 /// their keys and what they ask (`Pending::outlives_session`).
 // @project-doc docs/domains/20261031-goal_mode.md#question_routing
-pub(super) fn open_lead_questions(events: &[Event]) -> Vec<(String, String)> {
+pub(crate) fn open_lead_questions(events: &[Event]) -> Vec<(String, String)> {
     let key_of = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
     events
         .iter()

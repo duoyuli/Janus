@@ -1,0 +1,147 @@
+//! What the person does to a Solo: talk to it, answer it, decide what its agent asks, switch its
+//! controls, stop its turn or stop it. The rule each action asks is the runs' (`run_ops`), with
+//! what the service knows of the Solo.
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+
+use super::{Solo, SoloKind};
+use crate::agent::acp::client::AcpConn;
+use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
+use crate::agent::run::model::status::RunStatus;
+use crate::agent::run::orchestrator::actions::{Refused, RunAction};
+use crate::agent::session::ev;
+use crate::agent::session::events::EventKind;
+use crate::app::App;
+use crate::store::db::RunRow;
+use crate::team::loops::WakeReason;
+use anyhow::{Result, anyhow, bail};
+use std::sync::Arc;
+
+impl App {
+    /// An action on a live Solo.
+    pub(crate) fn solo_action(self: &Arc<Self>, solo: &Arc<Solo>, action: &RunAction) -> Result<()> {
+        // Stopping asks the rule itself, under the lock it changes the status in.
+        if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {
+            run_ops::allowed(&self.solo_facts(solo, &solo.hub.st.lock().unwrap()), op)?;
+        }
+        match action {
+            RunAction::Answer { key, subtask, answer, note } => {
+                self.pending_owner(&**solo, key)?;
+                self.answered(&**solo, key, (subtask, "lead"), answer, note, false)?;
+                // A Loop does not wait for the answer to its question: the answer wakes it.
+                if let Some(def) = self.loop_of(&solo.hub.id) {
+                    self.wake_loop_later(&def.id, WakeReason::Answer);
+                }
+                Ok(())
+            }
+            RunAction::Message { text, images, to } => self.message(&**solo, text, images, to, &to.member, |text| {
+                self.title_chat(solo, text)?;
+                Ok(false)
+            }),
+            RunAction::Cancel => self.cancel_solo(solo),
+            RunAction::Goal { .. } => bail!("只有目标任务有目标可改"),
+            RunAction::MergeTarget { .. } => bail!("只有目标任务把结果带回分支"),
+            // The rule above refuses these for a Solo.
+            RunAction::Pause | RunAction::Resume | RunAction::Accept | RunAction::Start | RunAction::ResumeRun => {
+                unreachable!("the rule refuses {} for a live Solo", action.name())
+            }
+            // Answered from the chat's record before a Solo is chosen (`open_chat`).
+            RunAction::Open => unreachable!("opening a chat does not go through a live Solo"),
+            RunAction::Approve { .. }
+            | RunAction::Input { .. }
+            | RunAction::Control { .. }
+            | RunAction::Retract { .. }
+            | RunAction::Interrupt(_)
+            | RunAction::TakeOver(_)
+            | RunAction::HandBack(_)
+            | RunAction::Finish(_) => self.session_action(&**solo, action, ""),
+        }
+    }
+
+    /// An action on a Solo that is not live: continuing it, or a message or an answer, which
+    /// bring it back first; taking a message back needs nothing running.
+    pub(crate) async fn dispatch_stored_solo(
+        self: &Arc<Self>,
+        row: &RunRow,
+        action: &RunAction,
+    ) -> Result<(), Refused> {
+        let facts = self.stored_facts(row);
+        if let Some(op) = action.op() {
+            run_ops::allowed(&facts, op)?;
+        }
+        let solo = match action {
+            RunAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),
+            RunAction::Retract { id, to } => {
+                run_ops::gate(&facts)?;
+                return Ok(self.retract_stored(&row.id, id, to).await?);
+            }
+            RunAction::Message { .. } | RunAction::Answer { .. } => {
+                run_ops::gate(&facts)?;
+                self.resume_solo(&row.id).await?
+            }
+            _ => {
+                run_ops::gate(&facts)?;
+                return Err(run_ops::not_going(&facts).into());
+            }
+        };
+        Ok(self.solo_action(&solo, action)?)
+    }
+
+    /// The person stops a live Solo the rule lets stop: its session ends and nothing opens it
+    /// again.
+    fn cancel_solo(&self, solo: &Solo) -> Result<()> {
+        let (conns, moved) = {
+            // Asked and changed under one lock: a move of its own (failed, interrupted) comes
+            // wholly before, and the rule sees it, or after, and is dropped.
+            let mut st = solo.hub.st.lock().unwrap();
+            run_ops::allowed(&self.solo_facts(solo, &st), RunOp::Cancel)?;
+            st.pending.clear();
+            let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
+            self.emit(solo, ev(EventKind::RunCancelled, "user", "取消这个目标"));
+            (conns, self.move_solo_status(solo, &mut st, RunStatus::Cancelled))
+        };
+        for c in conns {
+            tokio::spawn(async move { c.kill().await });
+        }
+        self.solo_status_moved(solo, RunStatus::Cancelled, moved);
+        Ok(())
+    }
+
+    /// What the run-action rule reads about a live Solo, from its state `st`, held by the caller.
+    pub(crate) fn solo_facts(&self, solo: &Solo, st: &crate::agent::session::HubState<super::SoloState>) -> OpFacts {
+        OpFacts {
+            status: st.status,
+            kind: solo.kind.run_kind(),
+            live: true,
+            delivered: false,
+            never_started: false,
+            lead_busy: st.main.in_turn(),
+            asking: st.pending.values().any(|p| !p.outlives_session()),
+            paused: false,
+        }
+    }
+
+    /// The person opened chat `id` in the app. A closed session opens again (`resume_solo`), as a
+    /// message would open it, so its controls are there before anything is sent; an open one
+    /// counts as used just now, last in line to close when too many chats are open (`trim_chats`).
+    /// A stopped chat stays as it is. Only a chat opens this way.
+    // @project-doc docs/domains/20261120-chats.md#chat_session
+    pub(crate) async fn open_chat(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
+        let Some(row) = self.db.run(id)? else { return Err(Refused::NotFound) };
+        if SoloKind::of(row.kind) != Some(SoloKind::Chat) {
+            return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
+        }
+        if let Some(solo) = self.solo(id) {
+            let mut st = solo.hub.st.lock().unwrap();
+            // One closing to free its place opens anew once it has gone (`resume_solo`).
+            if !st.main.parking() {
+                st.main.used_now();
+                return Ok(());
+            }
+        }
+        if row.status == RunStatus::Cancelled {
+            return Ok(());
+        }
+        self.resume_solo(id).await?;
+        Ok(())
+    }
+}

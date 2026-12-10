@@ -185,7 +185,7 @@ async fn a_closed_chat_takes_a_message_back_on_record() {
     assert_eq!(offered(&h, &id, "member:lead")["id"], old.as_str(), "offered while the session is closed");
 
     assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &old).await, Ok(ActionReply::Done)));
-    assert!(h.app.run(&id).is_none(), "nothing reopened to take it back");
+    assert!(h.app.holding(&id).is_none(), "nothing reopened to take it back");
     let taken = retraction(&events(&h.app, &id), &old).expect("on record at once");
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(true), Some(false)));
     let history = super::super::conversation::recent_exchanges(

@@ -881,11 +881,11 @@ impl App {
 
     /// The lead's (or a Loop's) question for the person (`ask_user`): checked, put on record and
     /// left pending for the person's answer, which nobody awaits here.
-    pub(crate) fn escalate(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<(), String> {
+    pub(crate) fn escalate<H: Holder + ?Sized>(&self, run: &H, args: &Value) -> std::result::Result<(), String> {
         let question = args["question"].as_str().unwrap_or("").trim();
         let why = args["why"].as_str().unwrap_or("").trim();
         if question.is_empty() || why.is_empty() {
-            return Err(tr!(run.hub.lang, "question 和 why 都不能为空", "question and why cannot be empty"));
+            return Err(tr!(run.hub().lang, "question 和 why 都不能为空", "question and why cannot be empty"));
         }
         let options: Vec<String> = args["options"]
             .as_array()

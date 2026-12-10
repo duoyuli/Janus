@@ -11,8 +11,8 @@ pub(crate) fn no_subtask(lang: Lang, subtask: &str) -> String {
 }
 
 /// One session's tools on the `janus` server: the set of its own, what it may do with the team's
-/// memories, and whether it publishes artifacts. Its run's kind gives each session one
-/// (`RunSpec::tools`); the tool list, the server's `instructions` and every call read the same one,
+/// memories, and whether it publishes artifacts. Its holder gives each session one
+/// (`Holding::tools`); the tool list, the server's `instructions` and every call read the same one,
 /// so a session is never offered a tool it cannot call.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Tools {
@@ -65,11 +65,6 @@ impl Toolset {
 }
 
 impl Tools {
-    /// The tools of one of `run`'s sessions, as its kind gives them (`RunSpec::tools`).
-    pub(super) fn of_run(run: &Run, seat: &SessionKey) -> Tools {
-        run.kind.spec().tools(seat, &run.hub.members)
-    }
-
     /// Every tool the session has (`tools/list`), described in the run's language: its own, then
     /// the memory tools it may use, then the artifacts. The lead's memory tools suggest what to
     /// keep for the team.
@@ -105,8 +100,8 @@ impl Tools {
 }
 
 impl App {
-    /// One MCP request (streamable HTTP, JSON responses) from a session of this run. Its `seat`,
-    /// with the run's kind, says which tools the session has (`Tools`). Notifications get no
+    /// One MCP request (streamable HTTP, JSON responses) from a session of a run or a Solo. Its
+    /// `seat`, with its holder, says which tools the session has (`Tools`). Notifications get no
     /// response.
     // @project-doc docs/interfaces/20261031-board_mcp.md#transport
     pub async fn mcp(
@@ -116,28 +111,25 @@ impl App {
         seat: &SessionKey,
         req: Value,
     ) -> Result<Option<Value>> {
-        let run = self.session_run(run_id, token, seat)?;
+        let holding = self.session_holder(run_id, token, seat)?;
         // A chat's token reaches only the tools of its caller: never a board, which a chat does
         // not have, nor a tool its digital employee lacks.
         // @project-doc docs/domains/20261120-chats.md#chat_model
-        let tools = Tools::of_run(&run, seat);
+        let tools = holding.tools(seat);
+        let lang = holding.lang();
         let Some(id) = req.get("id").cloned() else {
             return Ok(None);
         };
         let result = match req["method"].as_str().unwrap_or("") {
-            "initialize" => initialize(&req, "janus", &tools.instructions(run.hub.lang)),
+            "initialize" => initialize(&req, "janus", &tools.instructions(lang)),
             "ping" => json!({}),
-            "tools/list" => json!({ "tools": tools.list(run.hub.lang) }),
+            "tools/list" => json!({ "tools": tools.list(lang) }),
             "tools/call" => {
                 let name = req["params"]["name"].as_str().unwrap_or("");
-                self.janus_tool_call(&run, seat, tools, name, &req["params"]["arguments"], &id.to_string()).await
+                self.janus_tool_call(&holding, seat, tools, name, &req["params"]["arguments"], &id.to_string()).await
             }
             m => {
-                return Ok(Some(rpc_error(
-                    id,
-                    METHOD_NOT_FOUND,
-                    tr!(run.hub.lang, "不支持 {m}", "{m} is not supported"),
-                )));
+                return Ok(Some(rpc_error(id, METHOD_NOT_FOUND, tr!(lang, "不支持 {m}", "{m} is not supported"))));
             }
         };
         Ok(Some(rpc_result(id, result)))
@@ -147,7 +139,7 @@ impl App {
     /// and ends (`tool.started`, `tool.completed`).
     async fn janus_tool_call(
         self: &Arc<Self>,
-        run: &Arc<Run>,
+        holding: &Holding,
         seat: &SessionKey,
         tools: Tools,
         name: &str,
@@ -160,8 +152,8 @@ impl App {
         let started = ev(EventKind::ToolStarted, who, format!("调用 {tool}，等待返回")).data(json!({
             "callId": call_id, "tool": tool, "input": input, "args": args, "status": "pending"
         }));
-        self.emit(run, started.in_session(seat));
-        let result = match self.janus_tool(run, seat, tools, name, args).await {
+        self.emit_in(holding, started.in_session(seat));
+        let result = match self.janus_tool(holding, seat, tools, name, args).await {
             Ok(text) => tool_text(&text, false),
             Err(text) => tool_text(&text, true),
         };
@@ -172,41 +164,45 @@ impl App {
             "callId": call_id, "tool": tool, "input": input, "args": args, "output": clip(output, 8000),
             "status": if failed { "failed" } else { "completed" }
         }));
-        self.emit(run, completed.in_session(seat));
+        self.emit_in(holding, completed.in_session(seat));
         result
     }
 
-    /// Run one of the session's tools; its error is the text the agent reads.
+    /// Run one of the session's tools; its error is the text the agent reads. A goal's board is
+    /// its run's; a Loop's and a chat's own tools are their Solo's.
     async fn janus_tool(
         self: &Arc<Self>,
-        run: &Arc<Run>,
+        holding: &Holding,
         seat: &SessionKey,
         tools: Tools,
         name: &str,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let missing = || Err(tr!(run.hub.lang, "没有这个工具：{name}", "No such tool: {name}"));
+        let missing = || Err(tr!(holding.lang(), "没有这个工具：{name}", "No such tool: {name}"));
         if let Some(tool) = MemoryTool::parse(name) {
             return match tools.memory.filter(|access| tool.allowed(*access)) {
-                Some(access) => self.memory_tool(run, seat, access, tool, args),
+                Some(access) => self.memory_tool(holding, seat, access, tool, args),
                 None => missing(),
             };
         }
         if let Some(tool) = ArtifactTool::parse(name) {
-            return if tools.artifacts { self.artifact_tool(run, seat, tool, args) } else { missing() };
+            return if tools.artifacts {
+                on_holding!(holding, h => self.artifact_tool(&**h, seat, tool, args))
+            } else {
+                missing()
+            };
         }
-        match tools.own {
-            None => missing(),
-            Some(Toolset::Proposer) => match ChatTool::parse(name) {
-                Some(ChatTool::ListEmployees) => self.list_employees(run, args),
-                Some(ChatTool::ProposeEmployees) => self.propose_employees(run, args),
+        match (tools.own, holding) {
+            (Some(Toolset::Proposer), Holding::Solo(solo)) => match ChatTool::parse(name) {
+                Some(ChatTool::ListEmployees) => self.list_employees(solo, args),
+                Some(ChatTool::ProposeEmployees) => self.propose_employees(solo, args),
                 None => missing(),
             },
-            Some(Toolset::Loop) => match LoopTool::parse(name) {
-                Some(tool) => self.loop_tool(run, tool, args).await,
+            (Some(Toolset::Loop), Holding::Solo(solo)) => match LoopTool::parse(name) {
+                Some(tool) => self.loop_tool(solo, tool, args).await,
                 None => missing(),
             },
-            Some(Toolset::Lead) => match LeadTool::parse(name) {
+            (Some(Toolset::Lead), Holding::Run(run)) => match LeadTool::parse(name) {
                 Some(LeadTool::Board) => match args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
                     Some(subtask) => self.subtask_detail(run, subtask),
                     None => Ok(self.board_members(run)),
@@ -220,7 +216,7 @@ impl App {
                 Some(LeadTool::AskUser) => self.board_ask_user(run, args),
                 None => missing(),
             },
-            Some(Toolset::Member) => {
+            (Some(Toolset::Member), Holding::Run(run)) => {
                 let SessionKey::Subtask(subtask) = seat else { return missing() };
                 match MemberTool::parse(name) {
                     Some(MemberTool::BoardPost) => self.board_post(run, subtask, args),
@@ -230,6 +226,10 @@ impl App {
                     None => missing(),
                 }
             }
+            // Each holder gives its sessions only its own sets (`Holding::tools`).
+            (None, _)
+            | (Some(Toolset::Proposer | Toolset::Loop), Holding::Run(_))
+            | (Some(Toolset::Lead | Toolset::Member), Holding::Solo(_)) => missing(),
         }
     }
 

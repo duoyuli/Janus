@@ -3,6 +3,8 @@
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
 use super::*;
+use crate::agent::solo::SoloKind;
+use crate::team::loops::WakeReason;
 
 fn count(evs: &[Event], kind: &str) -> usize {
     evs.iter().filter(|e| e.kind == kind).count()
@@ -55,7 +57,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(layer.starts_with("你是团队「") && !layer.contains("看看有什么新 issue"), "{layer}");
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
-    let say = RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).instructions(crate::base::lang::Lang::Zh);
+    let say = SoloKind::Loop.tools(&h.app.solo(&run).unwrap().hub.members[0]).instructions(crate::base::lang::Lang::Zh);
     for tool in ["- dispatch：", "- ask_user：", "- next_wake："] {
         assert_eq!(say.matches(tool).count(), 1, "{tool}: {say}");
         assert!(!layer.contains(&format!("janus.{}", &tool[2..])), "{tool}: {layer}");
@@ -108,8 +110,8 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(!err, "{text}");
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
     let key = asked.data.unwrap()["key"].as_str().unwrap().to_string();
-    let live = h.app.run(&run).unwrap();
-    h.app.action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
+    let live = h.app.solo(&run).unwrap();
+    h.app.solo_action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
     wait_until(&h.app, &run, "the answer wakes it", |e| count(e, "loop.slept") == 2).await;
     let second = events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "loop.woke").nth(1).unwrap();
     assert_eq!(second.data.unwrap()["reason"], "answer");
@@ -124,7 +126,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
 
     // The person talking to it is a turn of its own, not a wake: the clock does not move.
     let before = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone();
-    h.app.action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 你好" }))).unwrap();
+    h.app.solo_action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 你好" }))).unwrap();
     wait_until(&h.app, &run, "its reply", |e| {
         e.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains("回复：你好"))
     })
@@ -217,7 +219,7 @@ async fn a_loop_that_missed_its_time_wakes_once_after_a_restart() {
     let (id, run) = new_loop(&h, "巡检", cron("0 * * * *"), true).await;
     wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
     // Pretend the hour passed while the service was down.
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.solo(&run).unwrap();
     h.app.emit(
         &live,
         ev(EventKind::LoopScheduled, "janus", "排好下次开工").data(json!({ "until": now_ms() - 1, "reason": "timer" })),
@@ -291,9 +293,12 @@ async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
         }
     };
     let first = ask("先修哪个？").await;
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.solo(&run).unwrap();
     h.app
-        .action(&live, &action_of(json!({ "type": "answer", "key": first, "answer": "先修导出", "note": "今天就要" })))
+        .solo_action(
+            &live,
+            &action_of(json!({ "type": "answer", "key": first, "answer": "先修导出", "note": "今天就要" })),
+        )
         .unwrap();
     wait_until(&h.app, &run, "the answer's wake", |e| count(e, "loop.slept") == 2).await;
     let prompt = wake_prompts(&h).pop().unwrap();
@@ -488,7 +493,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
 
     // Its system layer says the run owns its goal; dispatch's description, said once there, says
     // how to pass on what it knows and that the run's end wakes the Loop.
-    let layer = h.app.loop_collaboration(&h.app.run(&run).unwrap());
+    let layer = h.app.loop_collaboration(&h.app.solo(&run).unwrap());
     assert!(layer.contains("在结束前对自己的目标负责") && !layer.contains("唤醒你"), "{layer}");
     let dispatch = LoopTool::Dispatch.definition(crate::base::lang::Lang::Zh);
     let dispatch = dispatch["description"].as_str().unwrap();
@@ -504,13 +509,13 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     h.app.save_language(&json!({ "language": "en" })).unwrap();
     let (_, run) = new_loop(&h, "Watch the queue", Value::Null, true).await;
     wait_until(&h.app, &run, "the first wake ends", |e| has(e, "loop.slept")).await;
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.solo(&run).unwrap();
     assert_eq!(live.hub.lang, crate::base::lang::Lang::En);
     let layer = h.app.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
-    assert!(RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).instructions(live.hub.lang).contains("- next_wake: "));
+    assert!(SoloKind::Loop.tools(&live.hub.members[0]).instructions(live.hub.lang).contains("- next_wake: "));
     assert!(!layer.contains("值班"), "{layer}");
-    let tools = RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).list(live.hub.lang);
+    let tools = SoloKind::Loop.tools(&live.hub.members[0]).list(live.hub.lang);
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();
     assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the team"));

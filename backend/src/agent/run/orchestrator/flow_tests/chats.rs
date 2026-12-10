@@ -406,7 +406,7 @@ fn with_instructions(h: &Harness, employee: &str) {
 
 /// Lose the chat's live session the way a restart does: only the event log survives.
 pub(super) async fn restart(h: &Harness, id: &str) {
-    let old = h.app.runs.remove(id).unwrap();
+    let old = h.app.solos.remove(id).unwrap();
     let conns: Vec<_> = old.hub.st.lock().unwrap().sessions.values().map(|s| s.conn.clone()).collect();
     for c in conns {
         c.kill().await;
@@ -522,7 +522,7 @@ async fn a_chat_is_deleted_with_its_directory() {
             (e.kind.as_str() == "member.status").then(|| e.data?["session"].as_str().map(str::to_owned)).flatten()
         })
         .unwrap();
-    let agent = h.app.run(&id).unwrap().hub.members[0].agent.clone();
+    let agent = h.app.solo(&id).unwrap().hub.members[0].agent.clone();
     let config = h.app.cfg.layout.agent_config(&agent);
     let transcript = config.join("projects/-chat").join(format!("{sid}.jsonl"));
     let other = config.join("projects/-chat/00000000-0000-4000-8000-000000000000.jsonl");
@@ -541,7 +541,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     );
     assert!(other.exists(), "another session's record stays");
     assert!(h.app.db.run(&id).unwrap().is_none());
-    assert!(h.app.run(&id).is_none());
+    assert!(h.app.solo(&id).is_none());
 
     let mut unbound = crate::setup::test_employee("m2", json!({ "agent": "" }));
     unbound["agent"] = json!("");
@@ -562,7 +562,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     let h = harness("chat-delete-opening", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    let run = h.app.run(&id).unwrap();
+    let run = h.app.solo(&id).unwrap();
     let dirs = h.app.cfg.layout.run(RunKind::Chat, &id);
 
     // Something of the run making its log, on a thread of its own as the real ones are brief and
@@ -595,9 +595,9 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
 async fn a_refused_message_does_not_title_a_chat() {
     let h = harness("chat-title", &[("lead", false), ("m1", true)], json!({}));
     let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
-    let r = h.app.run(&id).unwrap();
+    let r = h.app.solo(&id).unwrap();
     let bad = json!({ "type": "message", "member": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
-    assert!(h.app.action(&r, &action_of(bad)).is_err());
+    assert!(h.app.solo_action(&r, &action_of(bad)).is_err());
     assert_eq!(serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"], "");
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "正式的问题" }));
     assert_eq!(serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"], "正式的问题");

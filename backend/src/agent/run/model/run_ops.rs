@@ -59,6 +59,9 @@ pub enum Why {
     NotGoing,
     /// A Loop's session is paused on its Loop and goes with it.
     OnLoopPage,
+    /// Pausing, going on and accepting are a goal's: a chat or a consolidation has no subtasks
+    /// to hold and no result to accept.
+    OnlyGoals(RunOp),
     /// Stopping cannot take a delivered result back.
     AlreadyDelivered,
     /// Pausing, going on or stopping needs a run at work.
@@ -122,6 +125,10 @@ impl Why {
                     "This run is no longer at work and nothing waits for this: to add something, send an Agent a message",
                 )
                 .into(),
+            Why::OnlyGoals(op) => match op {
+                RunOp::Accept => l.pick("只有目标任务有结果可验收", "Only a goal run has a result to accept").into(),
+                _ => l.pick("只有目标任务能暂停或继续", "Only a goal run pauses and goes on").into(),
+            },
             Why::OnLoopPage => l
                 .pick(
                     "值班在值班页暂停或删除，不能当作任务暂停或停止",
@@ -232,6 +239,7 @@ pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
         return match op {
             // Acceptance needs no live agents: a run delivered before a restart is accepted from
             // its record.
+            RunOp::Accept if !f.kind.delivers() => Err(Why::OnlyGoals(op)),
             RunOp::Accept if f.status == RunStatus::Delivered => Ok(()),
             RunOp::Accept => Err(Why::NotDelivered(f.status)),
             RunOp::ResumeRun => match f.kind.resumable(f.status) {
@@ -244,6 +252,7 @@ pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
     }
     match op {
         RunOp::Pause | RunOp::Resume | RunOp::Cancel if !f.kind.stopped_on_run_page() => Err(Why::OnLoopPage),
+        RunOp::Pause | RunOp::Resume | RunOp::Accept if !f.kind.delivers() => Err(Why::OnlyGoals(op)),
         // A delivery already put its result on the person's branch: stopping would only end the
         // lead's conversation and call the run cancelled.
         // @project-doc docs/domains/20261031-run_lifecycle.md#user_actions
@@ -308,6 +317,8 @@ mod tests {
             Why::Stopped,
             Why::NotGoing,
             Why::OnLoopPage,
+            Why::OnlyGoals(RunOp::Pause),
+            Why::OnlyGoals(RunOp::Accept),
             Why::AlreadyDelivered,
             Why::NotActive(RunOp::Pause, RunStatus::Failed),
             Why::NotActive(RunOp::Resume, RunStatus::Failed),
@@ -393,6 +404,21 @@ mod tests {
         assert_eq!(allowed(&running, RunOp::Accept), Err(Why::NotDelivered(RunStatus::Running)));
         let lp = OpFacts { kind: RunKind::Loop, ..running };
         assert_eq!(allowed(&lp, RunOp::Cancel), Err(Why::OnLoopPage));
+    }
+
+    /// A chat or a consolidation is stopped, never paused, and has no result to accept, live or
+    /// not; only a goal does.
+    #[test]
+    fn only_a_goal_pauses_and_is_accepted() {
+        let chat = OpFacts { kind: RunKind::Chat, ..facts(RunStatus::Running, true) };
+        assert!(allowed(&chat, RunOp::Cancel).is_ok());
+        assert_eq!(allowed(&chat, RunOp::Pause), Err(Why::OnlyGoals(RunOp::Pause)));
+        assert_eq!(allowed(&chat, RunOp::Resume), Err(Why::OnlyGoals(RunOp::Resume)));
+        let consolidated = OpFacts { kind: RunKind::Consolidation, ..facts(RunStatus::Delivered, true) };
+        assert_eq!(allowed(&consolidated, RunOp::Accept), Err(Why::OnlyGoals(RunOp::Accept)));
+        let stored = OpFacts { live: false, ..consolidated };
+        assert_eq!(allowed(&stored, RunOp::Accept), Err(Why::OnlyGoals(RunOp::Accept)));
+        assert!(allowed(&facts(RunStatus::Delivered, false), RunOp::Accept).is_ok());
     }
 
     #[test]

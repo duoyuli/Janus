@@ -98,7 +98,7 @@ fn helper() -> Result<PathBuf> {
 impl App {
     /// The skills with code the session `seat` can call: those in its member's snapshot with a
     /// `code.js`, by name.
-    pub(super) fn code_skills(&self, run: &Run, seat: &SessionKey) -> Vec<CodeSkill> {
+    pub(super) fn code_skills<H: Holder + ?Sized>(&self, run: &H, seat: &SessionKey) -> Vec<CodeSkill> {
         let mut out: Vec<CodeSkill> = session_member(run, seat)
             .into_iter()
             .flat_map(|m| m.resources.iter().filter(|i| i.kind() == ResourceKind::Skill))
@@ -114,14 +114,14 @@ impl App {
     /// Answer `run_code`: the script run against the session's tools, each call as `call_tool`
     /// makes it, until the script ends or the agent cancels the request (`stop`); then, with
     /// `save_as`, the script kept as a skill when it ran without an error.
-    pub(super) async fn run_code(
+    pub(super) async fn run_code<H: Holder + Send + Sync + 'static>(
         self: &Arc<Self>,
-        run: &Arc<Run>,
+        run: &Arc<H>,
         seat: &SessionKey,
         args: &Value,
         stop: &CancellationToken,
     ) -> Value {
-        let lang = run.hub.lang;
+        let lang = run.hub().lang;
         let code = args["code"].as_str().unwrap_or_default();
         if code.trim().is_empty() {
             return tool_text(
@@ -154,7 +154,7 @@ impl App {
                     // A tool added since the script was given its names is still found.
                     None => match app.named_tool(&run, &seat, &name).await {
                         (Some(t), _) => t,
-                        (None, now) => bail!(find::no_such(&now, &name, run.hub.lang)),
+                        (None, now) => bail!(find::no_such(&now, &name, run.hub().lang)),
                     },
                 };
                 Ok(app.call_routed(&run, &seat, &tool, inner, &stop).await)

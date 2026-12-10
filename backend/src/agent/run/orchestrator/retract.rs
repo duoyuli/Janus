@@ -49,10 +49,11 @@ impl App {
     /// delivered before a restart): on record only. A note it left waits in the log, and the run
     /// leaves it out when it comes back; the agent had it otherwise.
     pub(crate) async fn retract_stored(&self, run_id: &str, id: &str, to: &SessionTarget) -> Result<()> {
-        let _turn = self.runs.revival().await;
-        // Brought back meanwhile: taken back as a live run.
-        if let Some(run) = self.run(run_id) {
-            return self.retract(&run, id, to);
+        let _runs = self.runs.revival().await;
+        let _solos = self.solos.revival().await;
+        // Brought back meanwhile: taken back as a live one.
+        if let Some(h) = self.holding(run_id) {
+            return on_holding!(h, h => self.retract(&*h, id, to));
         }
         let (m, first) = self.check_retract(run_id, id, to)?;
         let read = m.delivered_seq.is_some() || m.delivery.reached_turn();

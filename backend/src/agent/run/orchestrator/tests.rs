@@ -489,7 +489,6 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
 fn test_run(team_size: usize) -> Run {
     Run::new(RunRecord {
         id: "r-test".into(),
-        kind: RunKind::Goal,
         goal: "测试目标".into(),
         workdir: PathBuf::from("/tmp"),
         worktree: None,
@@ -733,12 +732,15 @@ fn a_goal_with_an_unknown_field_is_refused() {
 
 /// Each caller of the `janus` server lists its own tools, the memory tools it may use and the
 /// artifacts, every name once; a chat has only the artifacts, and a consolidation no artifacts.
-/// The tools a run of `kind` gives `seat` (`RunSpec::tools`), its one member proposing digital
-/// employees or not.
+/// The tools a run or a Solo of `kind` gives `seat` (`Holding::tools`), a Solo's one member
+/// proposing digital employees or not.
 fn tools_of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Tools {
     let mut m = test_run(1).hub.members.remove(0);
     m.propose_employees = proposes;
-    kind.spec().tools(seat, &[m])
+    match crate::agent::solo::SoloKind::of(kind) {
+        Some(solo) => solo.tools(&m),
+        None => crate::team::goal::tools(seat),
+    }
 }
 
 /// What `initialize` tells a session names every tool it lists, in both languages: the list and

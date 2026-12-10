@@ -626,7 +626,6 @@ impl WorktreeOf {
 /// What a run is made of, from its creation or its record. Everything else about it starts empty.
 pub(crate) struct RunRecord {
     pub(crate) id: String,
-    pub(crate) kind: RunKind,
     pub(crate) goal: String,
     pub(crate) workdir: PathBuf,
     pub(crate) worktree: Option<WorktreeOf>,
@@ -646,9 +645,7 @@ pub struct Run {
     /// What its sessions share (`session::Hub`): its id and log, language, working directory,
     /// members and library servers.
     pub(crate) hub: Hub<RunState>,
-    /// A goal for the lead and its collaborators, or a conversation with one digital employee.
-    pub kind: RunKind,
-    /// The goal. A chat has none: it is listed by its first message (`runs.goal`, `title_chat`).
+    /// The goal the lead pursues with its collaborators.
     pub goal: String,
     pub(crate) worktree: Option<WorktreeOf>,
     pub(crate) git: bool,
@@ -690,7 +687,6 @@ impl Run {
                 r.last_seq,
                 RunState { status: r.status, ..Default::default() },
             ),
-            kind: r.kind,
             goal: r.goal,
             worktree: r.worktree,
             git: r.git,
@@ -733,11 +729,11 @@ impl Holder for Run {
     }
 
     fn dirs(&self, layout: &crate::base::layout::Layout) -> crate::base::layout::RunDirs {
-        layout.run(self.kind, &self.hub.id)
+        layout.run(RunKind::Goal, &self.hub.id)
     }
 
     fn takes_over(&self) -> bool {
-        !self.kind.single_session()
+        true
     }
 
     /// The watchdog looks for calls going in circles (the lead polls the board on purpose, so
@@ -753,6 +749,32 @@ impl Holder for Run {
                 None if ctx.member == "lead" => app.record_lead_edits(self, edited, seq),
                 None => {}
             }
+        }
+    }
+
+    fn seat_member(&self, seat: &SessionKey) -> Option<String> {
+        match seat {
+            SessionKey::Lead => Some("lead".to_string()),
+            SessionKey::Subtask(subtask) => {
+                self.hub.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == *subtask).map(|t| t.member.clone())
+            }
+        }
+    }
+
+    /// After handing out subtasks in a round the lead only looks: a library tool it calls is put
+    /// in front of it on the board, once per tool a round, and goes on the delivery as a risk.
+    // @project-doc docs/domains/20261031-goal_mode.md#lead_role
+    fn routed_call_ended(&self, app: &App, seat: &SessionKey, tool: &str, server: &str) {
+        let after_plan = *seat == SessionKey::Lead
+            && app.collaborators_worked_since_delivery(self)
+            && self.hub.st.lock().unwrap().traces.record_lead_tool_after_plan(tool);
+        if after_plan {
+            app.emit(
+                self,
+                ev(EventKind::LeadRouted, "janus", format!("负责人派出子任务后调用了 {tool}"))
+                    .to("lead")
+                    .data(json!({ "tool": tool, "server": server })),
+            );
         }
     }
 }
