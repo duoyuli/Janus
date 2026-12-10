@@ -39,13 +39,48 @@ fn rel(path: &Path) -> String {
 }
 
 /// A Rust file's service code: none for a file of tests (`tests.rs`, `<area>_tests.rs`, `testkit.rs`,
-/// the files under a `tests/` or `flow_tests/` directory), the code before the first `#[cfg(test)]`
-/// otherwise.
+/// the files under a `tests/` or `flow_tests/` directory); otherwise the file with each item under
+/// `#[cfg(test)]` (a `use`, a `mod tests { … }`, a test helper) blanked, its lines kept so line
+/// numbers still match.
 /// Tests may do what the service may not (run `git` directly to set up a repository).
-fn production<'a>(path: &Path, text: &'a str) -> &'a str {
+fn production(path: &Path, text: &str) -> String {
     let r = rel(path);
     let test_file = ["/tests.rs", "_tests.rs", "/testkit.rs", "/tests/", "/flow_tests/"].iter().any(|t| r.contains(t));
-    if test_file { "" } else { text.find("#[cfg(test)]").map_or(text, |at| &text[..at]) }
+    if test_file { String::new() } else { without_tests(text) }
+}
+
+/// `text` with each item under `#[cfg(test)]` blanked: up to its `;`, or through its braces.
+fn without_tests(text: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    let mut lines = text.lines();
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.trim_start().strip_prefix("#[cfg(test)]") else {
+            out.push(line);
+            continue;
+        };
+        let (mut depth, mut opened) = (0i64, false);
+        let mut item = Some(rest);
+        while let Some(part) = item {
+            out.push("");
+            let code = part.split("//").next().unwrap_or_default();
+            depth += code.matches('{').count() as i64 - code.matches('}').count() as i64;
+            opened |= code.contains('{');
+            if (opened && depth <= 0) || (!opened && code.trim_end().ends_with(';')) {
+                break;
+            }
+            item = lines.next();
+        }
+    }
+    out.join("\n")
+}
+
+#[test]
+fn production_code_leaves_out_only_what_is_under_cfg_test() {
+    let text = "use a;\n#[cfg(test)]\nuse b;\n#[cfg(test)] mod c;\nfn d() {}\n#[cfg(test)]\n#[derive(Default)]\nstruct E {\n    f: u8, // }\n}\n#[cfg(test)]\nmod tests {\n    fn g() { h(); }\n}\nfn i() {}";
+    let kept = without_tests(text);
+    assert_eq!(kept.lines().count(), text.lines().count(), "line numbers stay");
+    let code: Vec<&str> = kept.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(code, ["use a;", "fn d() {}", "fn i() {}"]);
 }
 
 /// Rule 4 of the merge checklist: no source file over 2000 lines, in any language.
@@ -540,7 +575,7 @@ fn the_foundation_does_not_reach_above_itself() {
         files.push(root().join(format!("backend/src/{dir}.rs")));
         for path in files.into_iter().filter(|p| p.exists()) {
             let text = fs::read_to_string(&path).unwrap();
-            for used in crate_paths(production(&path, &text)) {
+            for used in crate_paths(&production(&path, &text)) {
                 if in_foundation(&used).is_none() {
                     up.push(format!("{} uses crate::{used}", rel(&path)));
                 }
@@ -601,7 +636,7 @@ fn migration_steps_do_not_call_business_code() {
     for path in sources("backend/src/store/migrations/steps", &["rs"]) {
         let file = path.file_name().unwrap().to_string_lossy().to_string();
         let text = fs::read_to_string(&path).unwrap();
-        for used in crate_paths(production(&path, &text)) {
+        for used in crate_paths(&production(&path, &text)) {
             let mechanism = STEPS_MAY_USE.iter().any(|(allowed, _)| used.starts_with(allowed));
             let on_purpose = STEPS_ON_PURPOSE.iter().any(|(f, p, _)| *f == file && used == *p);
             if !mechanism && !on_purpose {
