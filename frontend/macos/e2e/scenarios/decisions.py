@@ -27,8 +27,10 @@ def decisions(ctx, c):
         # T1's approval and T2's form keep the run waiting on the person, and the scripted agents
         # write no events meanwhile: a card that only counted events would stand still here. This
         # runs before the inbox state below is captured, so the approval click is not delayed.
-        opened = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == run.id and s["run"]["loaded"],
-                               "应用打开这个 Run", f"open run:{run.id}")
+        # The run's record comes before its view and ledger: the first reading is taken once the
+        # page shows it live and running with its elapsed time, which only those bring.
+        opened = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == run.id and s["run"]["live"] and s["run"]["status"] == "running"
+                               and s["run"].get("elapsedMs") is not None, "应用打开这个 Run，任务标题下有耗时", f"open run:{run.id}")
         first = opened["run"]
         time.sleep(3)
         second = ctx.app.do(f"open run:{run.id}", "page board", f"shot {run.id}-elapsed")["run"]
