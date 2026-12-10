@@ -103,9 +103,12 @@ async fn a_busy_chat_stays_open_over_the_limit() {
     });
     let busy = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     act(&h, &busy, json!({ "type": "message", "member": "lead", "text": "[slow] 想一想" }));
-    wait_until(&h.app, &busy, "the slow turn under way", |e| e.iter().any(|x| x.kind.as_str() == "message.routed"))
-        .await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    // Under way once its prompt went in: the message is routed before, while the session opens.
+    wait_until(&h.app, &busy, "the slow turn under way", |e| {
+        e.iter()
+            .any(|x| x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
+    })
+    .await;
     let other = chat(&h, "二").await;
     assert_eq!(parks(&h, &busy, "chats"), 0, "a chat at work is never closed for the limit");
     assert_eq!(parks(&h, &other, "chats"), 0, "nor the one just opened: both stay, over the limit");
