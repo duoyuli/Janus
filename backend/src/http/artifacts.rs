@@ -170,7 +170,7 @@ pub(super) async fn page(
     let root = app.cfg.layout.run(row.kind, &row.id).artifacts();
     let real = store::file(&root, &artifact, version, &path).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
     let mut bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
-    let kind = store::content_type(&real);
+    let kind = super::content_type(&real);
     if kind.starts_with("text/html") {
         bytes = with_bridge(&bytes);
     }

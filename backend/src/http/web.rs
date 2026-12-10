@@ -17,24 +17,6 @@ const NOT_BUILT: &str = "<!doctype html><meta charset=\"utf-8\"><meta name=\"vie
 <h1 style=\"font-size: 1.3em\">Janus Web 版没有构建</h1><p>在仓库里运行 <code>just web</code>，再重新构建 Janus 服务。</p>\
 <p>The web version is not built. Run <code>just web</code> in the repository, then build the Janus service again.</p></body>";
 
-fn content_type(name: &str) -> &'static str {
-    match name.rsplit('.').next().unwrap_or("") {
-        "html" => "text/html; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "json" | "map" => "application/json",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "ico" => "image/x-icon",
-        "woff2" => "font/woff2",
-        "txt" => "text/plain; charset=utf-8",
-        "webmanifest" => "application/manifest+json",
-        _ => "application/octet-stream",
-    }
-}
-
 fn file(name: &str) -> Option<&'static [u8]> {
     embedded::FILES.iter().find(|(n, _)| *n == name).map(|(_, bytes)| *bytes)
 }
@@ -42,7 +24,7 @@ fn file(name: &str) -> Option<&'static [u8]> {
 fn page(status: StatusCode, name: &str, body: &'static [u8], cache: &'static str) -> Response {
     let mut res = (status, body).into_response();
     let h = res.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type(name)));
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(super::content_type(std::path::Path::new(name))));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     res
@@ -97,7 +79,7 @@ mod tests {
         for (name, _) in embedded::FILES {
             let (status, kind, _) = get(&format!("/{name}")).await;
             assert_eq!(status, StatusCode::OK, "{name}");
-            assert_eq!(kind, content_type(name), "{name}");
+            assert_eq!(kind, super::super::content_type(std::path::Path::new(name)), "{name}");
         }
     }
 }
