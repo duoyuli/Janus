@@ -690,7 +690,7 @@ fn attempt_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
             "{prefix}Attempt {attempt} · {runtime}{model}{note}"
         ),
         git: n.and_then(|n| n.git),
-        prompt_label: l.pick("Janus 发出的子任务说明", "Subtask brief from Janus").into(),
+        prompt_label: l.pick("Janus 发出的子任务说明", "Subtask prompt from Janus").into(),
     })
 }
 
