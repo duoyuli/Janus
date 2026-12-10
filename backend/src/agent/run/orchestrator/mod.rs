@@ -18,7 +18,7 @@ use crate::agent::acp::seats::Asker;
 use crate::agent::holding::{Holding, on_holding};
 use crate::agent::record::ops;
 use crate::agent::record::ops::{OpFacts, RunOp};
-use crate::agent::record::status::{CommandState, RunStatus};
+use crate::agent::record::status::RunStatus;
 use crate::agent::run::model::status::{AttemptStatus, RunOrigin, SubtaskStatus};
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, ReopenReason};
 use crate::agent::session::status::StatusNote;
@@ -61,7 +61,7 @@ pub(crate) mod prompts;
 mod tests;
 mod views;
 
-use crate::agent::action::{ActionReply, ActionRequest, RecordAction, Refused, SessionAction};
+use crate::agent::action::{RecordAction, Refused, SessionAction};
 #[cfg(test)]
 use crate::agent::holding::janus::{Tools, Toolset};
 #[cfg(test)]

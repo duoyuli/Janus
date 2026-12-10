@@ -1,65 +1,11 @@
-//! What the person does to a run: actions and accepting an archived delivery. Resuming a run and
+//! What the person does to a goal run: its own actions and accepting an archived delivery. Resuming a run and
 //! recovering after a restart are in `recovery`.
 
 use super::*;
-use crate::agent::action::Settled;
 use crate::agent::record::RecordKind;
 use crate::team::goal::lead;
 
 impl App {
-    /// A person's action on a run, as the HTTP API receives it. With a `commandId` it acts at most
-    /// once: the id is claimed before anything happens and marked done once the action took
-    /// effect. A later request with the id is a duplicate when the action is done, and refused
-    /// while it is still running or when a restart cut it off, because then nobody knows yet
-    /// whether it took effect. An action that fails gives the id back so it can be retried.
-    /// `expectedSequence`, when given, must still be the run's last event. A run that is not live
-    /// can be accepted, resumed, or talked to (which resumes it).
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
-    pub async fn request_action(self: &Arc<Self>, run_id: &str, req: &ActionRequest) -> Result<ActionReply, Refused> {
-        if self.db.record(run_id)?.is_none() {
-            return Err(Refused::NotFound);
-        }
-        // Answered twice, from two places: the second one is told what became of it, not refused.
-        if let Some(key) = req.action.request_key()
-            && let Some(kind) = self.db.request_settled(run_id, key)?
-        {
-            let how = if kind == EventKind::DecisionWithdrawn { Settled::Withdrawn } else { Settled::Answered };
-            return Ok(ActionReply::Settled(how));
-        }
-        let command = req.command_id.as_deref().filter(|s| !s.trim().is_empty());
-        if let Some(id) = command {
-            match self.db.claim_command(run_id, id, &json!({ "type": req.action.name() }), now_ms())? {
-                None => {}
-                Some(CommandState::Done) => return Ok(ActionReply::Duplicate),
-                Some(CommandState::Running) => {
-                    return Err(Refused::Conflict(anyhow!("commandId {id} 的操作还在执行，结束前无法确认是否生效")));
-                }
-                Some(CommandState::Interrupted) => {
-                    return Err(Refused::Conflict(anyhow!(
-                        "commandId {id} 的操作在服务重启时中断，无法确认是否生效：先查看任务的事件，需要时换一个 commandId 重试"
-                    )));
-                }
-            }
-        }
-        let done = match self.dispatch_action(run_id, req).await {
-            // Accepting stopped on something in the run's worktree (the branch's new commits
-            // conflict, an operation left unfinished there): the lead resolves that, not the person.
-            Err(Refused::Invalid(err)) => match merge_handback(&err, MergeAt::Acceptance, self.run_lang(run_id)) {
-                Some(hand) => self.hand_back_to_lead(run_id, &hand).await,
-                None => Err(Refused::Invalid(err)),
-            },
-            done => done,
-        };
-        if let Some(id) = command {
-            let recorded =
-                if done.is_ok() { self.db.finish_command(run_id, id) } else { self.db.release_command(run_id, id) };
-            if let Err(err) = recorded {
-                crate::base::config::log(format!("could not record command {id} of {run_id}: {err:#}"));
-            }
-        }
-        done.map(|()| ActionReply::Done)
-    }
-
     /// Accepting stopped on something that takes judgement (`crate::agent::run::model::worktrees::Stop`). Nothing
     /// changed on the person's side, so the run stays delivered and its lead deals with it
     /// (`hand_merge_to_lead`), as often as the person accepts.
@@ -110,31 +56,33 @@ impl App {
             .then(|| last.data.as_ref()?["stop"].as_str().map(str::to_owned))?
     }
 
-    async fn dispatch_action(self: &Arc<Self>, run_id: &str, req: &ActionRequest) -> Result<(), Refused> {
-        if let Some(expected) = req.expected_sequence {
-            let actual = self.db.max_seq(run_id)?;
-            if expected != actual {
-                return Err(Refused::Conflict(anyhow!("状态已变化：expectedSequence={expected}，当前为 {actual}")));
-            }
+    /// A person's action on goal run `run_id` (`App::request_action` has checked the request).
+    /// One that is not live can be accepted, resumed, or talked to (which resumes it). Accepting
+    /// that stops on something in the run's worktree (the branch's new commits conflict, an
+    /// operation left unfinished there) goes to the lead: it resolves that, not the person.
+    pub(crate) async fn act_on_run(self: &Arc<Self>, run_id: &str, action: &RecordAction) -> Result<(), Refused> {
+        match self.run_action(run_id, action).await {
+            Err(Refused::Invalid(err)) => match merge_handback(&err, MergeAt::Acceptance, self.run_lang(run_id)) {
+                Some(hand) => self.hand_back_to_lead(run_id, &hand).await,
+                None => Err(Refused::Invalid(err)),
+            },
+            done => done,
         }
-        let action = &req.action;
+    }
+
+    async fn run_action(self: &Arc<Self>, run_id: &str, action: &RecordAction) -> Result<(), Refused> {
         // Only a record of where the result goes: the run needs no session for it.
         if let RecordAction::MergeTarget { branch } = action {
             return Ok(self.set_merge_target(run_id, branch)?);
         }
-        // Opening a chat looks at its record and its session, live or not.
         if let RecordAction::Open = action {
-            return self.open_chat(run_id).await;
+            return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
         }
-        let run = match self.holding(run_id) {
+        let run = match self.run(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
-            Some(Holding::Run(run)) => run,
-            Some(Holding::Solo(solo)) => return Ok(self.solo_action(&solo, action)?),
+            Some(run) => run,
             None => {
                 let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
-                if row.kind.solo().is_some() {
-                    return self.dispatch_stored_solo(&row, action).await;
-                }
                 let facts = self.stored_facts(&row);
                 if let Some(op) = action.op() {
                     ops::allowed(&facts, op)?;

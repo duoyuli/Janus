@@ -2,6 +2,7 @@
 //! (tests/fixtures/fake_acp.py) in a scratch repository, and the waits and calls every flow uses.
 
 use super::*;
+use crate::agent::action::ActionRequest;
 use crate::app::Config;
 
 pub(super) struct Harness {

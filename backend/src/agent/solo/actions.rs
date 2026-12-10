@@ -56,13 +56,22 @@ impl App {
         }
     }
 
+    /// A person's action on Solo `row` (`App::request_action` has checked the request): on the
+    /// live Solo, or on its record.
+    pub(crate) async fn act_on_solo(self: &Arc<Self>, row: &RecordRow, action: &RecordAction) -> Result<(), Refused> {
+        // Opening a chat looks at its record and its session, live or not.
+        if let RecordAction::Open = action {
+            return self.open_chat(&row.id).await;
+        }
+        match self.solo(&row.id) {
+            Some(solo) => Ok(self.solo_action(&solo, action)?),
+            None => self.dispatch_stored_solo(row, action).await,
+        }
+    }
+
     /// An action on a Solo that is not live: continuing it, or a message or an answer, which
     /// bring it back first; taking a message back needs nothing running.
-    pub(crate) async fn dispatch_stored_solo(
-        self: &Arc<Self>,
-        row: &RecordRow,
-        action: &RecordAction,
-    ) -> Result<(), Refused> {
+    async fn dispatch_stored_solo(self: &Arc<Self>, row: &RecordRow, action: &RecordAction) -> Result<(), Refused> {
         let facts = self.stored_facts(row);
         if let Some(op) = action.op() {
             ops::allowed(&facts, op)?;
@@ -124,7 +133,7 @@ impl App {
     /// counts as used just now, last in line to close when too many chats are open (`trim_chats`).
     /// A stopped chat stays as it is. Only a chat opens this way.
     // @project-doc docs/domains/20261120-chats.md#chat_session
-    pub(crate) async fn open_chat(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
+    async fn open_chat(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
         let Some(row) = self.db.record(id)? else { return Err(Refused::NotFound) };
         if row.kind.solo() != Some(SoloKind::Chat) {
             return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));

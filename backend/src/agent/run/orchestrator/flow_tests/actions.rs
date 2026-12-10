@@ -2,6 +2,8 @@
 //! docs/interfaces/20261206-http_api_runs.md#run_actions).
 
 use super::*;
+use crate::agent::action::ActionReply;
+use crate::agent::action::ActionRequest;
 use crate::agent::action::Settled;
 use crate::base::lang::Lang;
 

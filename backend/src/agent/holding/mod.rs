@@ -1,8 +1,10 @@
 //! What holds sessions in memory: a goal run or a Solo. The session layer serves both through
 //! `Holder`; the HTTP API and the MCP servers reach one by its id, which names either, and act on
 //! it with a `match` over the two (`on_holding!` for what both do the same way). Where the two
-//! meet is here too: the `janus` MCP server of their sessions (`janus`).
+//! meet is here too: where an action on either goes (`dispatch`) and the `janus` MCP server of
+//! their sessions (`janus`).
 
+pub(crate) mod dispatch;
 pub(crate) mod janus;
 
 use crate::agent::record::LogOwner;

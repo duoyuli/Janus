@@ -2,6 +2,7 @@
 //! docs/domains/20261031-run_lifecycle.md#agent_seats).
 
 use super::*;
+use crate::agent::action::ActionReply;
 
 fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))

@@ -2,6 +2,7 @@
 //! docs/domains/20261120-chats.md).
 
 use super::*;
+use crate::agent::action::ActionReply;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::employee::employee_files::EmployeeFile;
 
