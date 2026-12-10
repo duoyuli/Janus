@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.10.4
+
+- 修复：2026.12.10.3 只在夜里回看前才把 Wiki 里名字带种类的副本（比如「张三（人）」）并回原页，更新后这些副本整天还在，管家归纳时还会往里写。现在 Janus 启动后一分钟内就并回；管家之前已经手动抄到原页的条目不再挪第二份。
+
+- Fixed: 2026.12.10.3 folded the wiki's copies named with their kind (such as 「张三（人）」) back into their pages only before the nightly revisit, so after updating they stayed all day and the steward kept writing to them. They are now folded back within a minute of Janus starting, and items the steward had already copied over by hand are not moved a second time.
+
 ## 2026.12.10.3
 
 - 修复：管家归纳 Wiki 时，会给已经有页的人、组织、项目和主题再建一页，名字后面带着种类，比如「张三（人）」，要它删也删不掉。现在不会再建；已经建出来的，夜里回看之前自动并回原来那一页，条目和出处一起挪过去，指向它的链接也跟着改。
