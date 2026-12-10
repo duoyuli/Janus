@@ -104,7 +104,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // A queued run can be deleted; it leaves nothing behind.
     let fifth = new_run(&app, "第五个").await;
     assert_eq!(status(&app, &fifth), "queued");
-    app.delete_run(&fifth).await.map_err(|e| format!("{e:?}")).unwrap();
+    app.delete_record(&fifth).await.map_err(|e| format!("{e:?}")).unwrap();
     assert!(app.db.record(&fifth).unwrap().is_none());
 
     // The queue survives a restart: queued runs stay queued, working ones are interrupted.

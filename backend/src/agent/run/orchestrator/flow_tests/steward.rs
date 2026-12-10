@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::agent::record::RecordKind;
+use crate::app::Change;
 use crate::steward::store::MessageKind;
 use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::tests::typed;

@@ -71,7 +71,7 @@ async fn an_agent_itself_works_in_a_project() {
     assert!(in_git.line.contains("分支") && in_git.line.contains("1 个文件有没提交的改动"), "{}", in_git.line);
 
     // An open chat is deleted as it is, session and all.
-    h.app.delete_run(&id).await.unwrap();
+    h.app.delete_record(&id).await.unwrap();
     assert_eq!(std::fs::read_to_string(project.join("todo.md")).unwrap(), "- 买菜\n", "the project stays as it was");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

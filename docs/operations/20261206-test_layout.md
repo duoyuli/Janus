@@ -49,7 +49,8 @@
 | `backend/src/team/loops/model/schedule.rs` 的 `tests` | 时间表按所在时区的钟点到点，夏令时前后钟点不变，不是时间表的写法被拒 |
 | `backend/src/agent/acp/seats.rs` 的 `tests` | Agent 进程的座位满时，空出的座位依次给用户、时间表、团队，不再等的跳过，交出的座位不重复计数 |
 | `backend/src/agent/record/ops.rs` 的 `tests` | 各状态下 Run 能做的操作和原因：排队的 Run 只能马上开始、取消或删除；不在运行的已结束目标按服务允许的方式继续；在运行的 Run 只在第一次交付前能停止、空闲时才能验收；在做的目标先停再删，对话在说话时也能删；回放的位置什么都不能做，并用客户端的语言写明原因 |
-| `backend/src/agent/run/orchestrator/lifecycle.rs` 的 `loop_tests`、`delete_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次；还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
+| `backend/src/agent/session/watch.rs` 的 `loop_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次 |
+| `backend/src/agent/holding/delete.rs` 的 `delete_tests` | 还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
 | `backend/src/agent/session/live.rs` 的 `tests` | 工具调用的实时预览保留最后几行，一帧要等到间隔才发出 |
 | `backend/src/team/loops/mod.rs`、`loops/words.rs` 的 `tests` | 值班自己约的醒来时刻只在时间表的下一次之前才算；醒来的提示用 Run 的语言；值班列表把需要用户处理的排在前面；时间表按表单的样子读出，值班写明自己的状态和下次醒来的时刻 |
 | `backend/src/team/memory/mod.rs`、`memory/consolidation.rs`、`memory/refs.rs` 的 `tests` | 团队记忆：查询按词和中文的相邻两字搜索，每种记忆类型有自己的颜色，像凭据的内容不存，和旧记忆相近的新记忆被指向旧的那条，Janus 在记忆旁写的说明；整理时告诉它上次整理以来的 Run，只给最新的几个；记忆依据工作目录里的文件，并能看出它们变了 |

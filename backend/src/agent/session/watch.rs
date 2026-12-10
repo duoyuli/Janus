@@ -2,11 +2,17 @@
 //! doing, whether it waits on a person or the person holds it, and its recent tool calls, which
 //! give away a session going in circles. The session layer keeps it; a goal run's watchdog reads it.
 
+use crate::agent::session::Holder;
 use crate::agent::session::SessionKey;
+use crate::agent::session::ev;
+use crate::agent::session::events::EventKind;
 use crate::agent::session::status::MemberStatus;
+use crate::app::App;
 use crate::base::text::clip;
+use crate::base::text::span;
 use crate::base::util::now_ms;
-use serde_json::Value;
+use crate::base::wire::wire_enum;
+use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
@@ -188,6 +194,112 @@ impl CallLoop {
             }
         }
         None
+    }
+}
+
+wire_enum! {
+    /// Why the watchdog found a session stalled (`subtask.stalled` and `lead.stalled` `data.reason`).
+    pub(crate) enum StallReason {
+        /// Nothing happened in it for a while.
+        Idle = "idle",
+        /// It made the same call, or the same sequence of calls, again and again.
+        Loop = "loop",
+    }
+}
+
+impl App {
+    /// Tell the lead about running attempts that show no sign of work: nothing from the session
+    /// for `stall_after`, while the agent is not waiting on a person (a question, an approval, a
+    /// form, a takeover). Each quiet spell is reported once. The watchdog only reports; the lead
+    /// decides whether to wait, redirect, retry or cancel. The lead's own session is watched the
+    /// same way and reported to the person (`lead.stalled`): nobody above the lead would notice.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
+    pub(crate) fn watchdog<H: Holder + ?Sized>(&self, h: &H) {
+        let now = now_ms();
+        let limit = self.cfg.stall_after.as_millis() as i64;
+        let due: Vec<(SessionKey, i64, i64)> = h
+            .hub()
+            .watch
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .filter_map(|(session, w)| {
+                if w.human || w.waits > 0 {
+                    // Waiting on a person is not the agent's silence; the clock starts once they are done.
+                    w.last_ms = now;
+                    return None;
+                }
+                if w.idle_noticed || now - w.last_ms < limit {
+                    return None;
+                }
+                w.idle_noticed = true;
+                Some((session.clone(), w.attempt, now - w.last_ms))
+            })
+            .collect();
+        for (session, n, idle) in due {
+            let SessionKey::Subtask(subtask) = session else {
+                self.emit(
+                    h,
+                    ev(
+                        EventKind::LeadStalled,
+                        "janus",
+                        format!("负责人已有 {} 没有任何动静", span(idle, crate::base::lang::Lang::Zh)),
+                    )
+                    .to("user")
+                    .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
+                );
+                continue;
+            };
+            self.emit(
+                h,
+                ev(
+                    EventKind::SubtaskStalled,
+                    "janus",
+                    format!("{subtask} 已有 {} 没有任何动静", span(idle, crate::base::lang::Lang::Zh)),
+                )
+                .subtask(&subtask)
+                .attempt(n)
+                .to("lead")
+                .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
+            );
+        }
+    }
+
+    /// Record a finished tool call (its ACP record, see `call_fingerprint`) and detect period-1
+    /// (`AAAAA`), period-2 (`ABABABAB`) and period-3 (`ABCABCABC`) loops, alerting the lead (or
+    /// the person, for the lead itself).
+    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
+    pub(crate) fn watch_call<H: Holder + ?Sized>(&self, h: &H, session: &SessionKey, entry: &Value) {
+        let call = call_fingerprint(entry);
+        let title = entry["title"].as_str().unwrap_or("工具调用");
+        let hit = {
+            let mut watch = h.hub().watch.lock().unwrap();
+            let Some(w) = watch.get_mut(session) else { return };
+            w.calls.record(call, title).map(|(p, r, pat)| (w.attempt, p, r, pat))
+        };
+        let Some((n, period, repeats, pattern)) = hit else { return };
+        let text_body = if period == 1 {
+            format!("连续 {repeats} 次做同样的调用：{pattern}")
+        } else {
+            format!("连续 {repeats} 轮重复调用序列：{pattern}")
+        };
+        let SessionKey::Subtask(subtask) = session else {
+            self.emit(
+                h,
+                ev(EventKind::LeadStalled, "janus", format!("负责人{text_body}")).to("user").data(
+                    json!({ "reason": StallReason::Loop, "tool": pattern, "repeats": repeats, "period": period }),
+                ),
+            );
+            return;
+        };
+        self.emit(
+            h,
+            ev(EventKind::SubtaskStalled, "janus", format!("{subtask} {text_body}"))
+                .subtask(subtask)
+                .attempt(n)
+                .to("lead")
+                .data(json!({ "reason": StallReason::Loop, "tool": pattern, "repeats": repeats, "period": period })),
+        );
     }
 }
 

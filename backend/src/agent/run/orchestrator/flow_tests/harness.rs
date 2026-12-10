@@ -3,6 +3,8 @@
 
 use super::*;
 use crate::agent::action::ActionRequest;
+use crate::agent::holding::Holding;
+use crate::agent::holding::on_holding;
 use crate::app::Config;
 
 pub(super) struct Harness {

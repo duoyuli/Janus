@@ -1,5 +1,6 @@
-//! What the person's clients read about runs, from `run_view`: one run's view at a position of
-//! its log, and the inbox across every run, with what the person did with its entries.
+//! What the person's clients read about records, goal runs and Solos, from the record view
+//! (`agent::view`): one record's view at a position of its log, the lists, and the inbox across
+//! every record, with what the person did with its entries.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
 use crate::agent::record::chat::{ChatDir, ChatPlace};
@@ -7,7 +8,6 @@ use crate::agent::record::ops;
 use crate::agent::record::ops::RunOp;
 use crate::agent::record::status::RunStatus;
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
-use crate::agent::run::orchestrator::Run;
 use crate::agent::session::events::EventKind;
 use crate::agent::view::{
     Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, RunView, Words, fold, inbox_entries, pending, row_label,
@@ -507,26 +507,5 @@ fn pressing(t: crate::base::pill::Tone) -> u8 {
         Green => 2,
         Blue | Violet => 1,
         Gray => 0,
-    }
-}
-
-impl App {
-    /// The run's usage ledger, from its events (rules live in `usage`). Read-only: a failure to
-    /// read the log gives an empty ledger, never an error, so nothing a person or the lead does
-    /// depends on usage being available.
-    pub(crate) fn usage(&self, run: &Run) -> crate::usage::Ledger {
-        match self.usage_ledger(&run.hub.id, None) {
-            Ok(Some(ledger)) => ledger,
-            Ok(None) => crate::usage::ledger(&[]),
-            Err(err) => {
-                crate::base::config::log(format!("usage of {} unavailable: {err:#}", run.hub.id));
-                crate::usage::ledger(&[])
-            }
-        }
-    }
-
-    /// Agent ids to display names, for the usage text. Empty when the run is gone (history).
-    pub(crate) fn usage_names(run: &Run) -> crate::usage::Names {
-        run.hub.members.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
     }
 }

@@ -77,7 +77,7 @@ impl App {
             SessionKey::Lead => h.hub().asker,
         };
         let seat = self.take_seat(h, owner, member, asker).await?;
-        // The log goes in the run's folders: never once `delete_run` has marked the run (`Hub::files`).
+        // The log goes in the run's folders: never once `delete_record` has marked the run (`Hub::files`).
         let open = || {
             let _files = h.hub().files.read().unwrap_or_else(|p| p.into_inner());
             if h.hub().log.closed() {
@@ -93,7 +93,7 @@ impl App {
         let (tx, steer_rx) = mpsc::unbounded_channel();
         let cancelled = {
             let mut st = h.hub().st.lock().unwrap();
-            // A run being deleted (`delete_run` marks it, then stops what is registered) takes no
+            // A run being deleted (`delete_record` marks it, then stops what is registered) takes no
             // new agent either: checked while registering, so none slips in between the two.
             let deleted = h.hub().log.closed();
             if !st.stopped() && !deleted {

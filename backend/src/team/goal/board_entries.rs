@@ -6,15 +6,14 @@ use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::BoardPostKind;
 use crate::agent::session::events::EventKind;
 use crate::agent::session::events::FailReason;
+use crate::agent::session::watch::StallReason;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::text::span;
-use crate::base::wire::wire_enum;
 use crate::store::db::Event;
 use crate::team::goal::attempt_session::*;
 use crate::team::goal::model::evidence::Summary;
 use crate::team::goal::model::evidence::Verdict;
-use anyhow::Result;
 use serde_json::Value;
 
 /// Events that wake an active `janus.wait` call to look at the board again, so the lead never
@@ -75,16 +74,6 @@ pub(crate) fn item_sep(lang: Lang) -> &'static str {
 /// A subtask as the board names it: `T1「标题」` or `T1 "title"`.
 pub(crate) fn titled(lang: Lang, subtask: &str, title: &str) -> String {
     tr!(lang, "{subtask}「{title}」", "{subtask} \"{title}\"")
-}
-
-wire_enum! {
-    /// Why the watchdog found a session stalled (`subtask.stalled` and `lead.stalled` `data.reason`).
-    pub(crate) enum StallReason {
-        /// Nothing happened in it for a while.
-        Idle = "idle",
-        /// It made the same call, or the same sequence of calls, again and again.
-        Loop = "loop",
-    }
 }
 
 /// The paths of a board event (`data.paths`), as one list.

@@ -610,6 +610,45 @@ fn the_session_layer_knows_no_holder() {
     assert!(up.is_empty(), "ask the holder through `session::Holder` instead:\n{}", up.join("\n"));
 }
 
+/// A goal run and a Solo stand side by side on the session layer, and neither names the other:
+/// what both use is below them (`agent::session`, `agent::record`, `agent::action`,
+/// `agent::view`), and where the two meet (an action's dispatch, the `janus` MCP server, the
+/// lists and the inbox, deleting, closing idle sessions) is `agent::holding`, above both
+/// (ADR 20261210-solos_and_session_layer).
+const APART: &[(&str, &[&str])] = &[
+    ("backend/src/agent/run", &["agent::solo", "chat"]),
+    ("backend/src/agent/solo", &["agent::run"]),
+    ("backend/src/chat", &["agent::run"]),
+];
+
+#[test]
+fn a_run_and_a_solo_do_not_name_each_other() {
+    let mut crossed = Vec::new();
+    for (dir, banned) in APART {
+        for path in sources(dir, &["rs"]) {
+            let text = fs::read_to_string(&path).unwrap();
+            // Comments may name the other side to say where something is.
+            let code: String = production(&path, &text)
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            for used in crate_paths(&code) {
+                if banned.iter().any(|m| used == *m || used.starts_with(&format!("{m}::"))) {
+                    crossed.push(format!("{} uses crate::{used}", rel(&path)));
+                }
+            }
+        }
+    }
+    crossed.sort();
+    crossed.dedup();
+    assert!(
+        crossed.is_empty(),
+        "move what both use below them, or where they meet to agent::holding:\n{}",
+        crossed.join("\n")
+    );
+}
+
 /// What a migration step may name through `crate::`, and why. Steps hold their own copy of the
 /// formats and rules they need (where a page was, how a commit was written, what a config kind
 /// was called): a step that called business code would do something else once that code

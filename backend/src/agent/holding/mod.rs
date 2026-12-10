@@ -4,15 +4,25 @@
 //! meet is here too: where an action on either goes (`dispatch`) and the `janus` MCP server of
 //! their sessions (`janus`).
 
+pub(crate) mod delete;
 pub(crate) mod dispatch;
 pub(crate) mod janus;
+pub(crate) mod parking;
+pub(crate) mod views;
 
 use crate::agent::record::LogOwner;
+use crate::agent::record::ops::OpFacts;
+use crate::agent::record::status::RunStatus;
+use crate::agent::run::model::status::RunOrigin;
+use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::Run;
+use crate::agent::run::orchestrator::actions::never_started;
 use crate::agent::session::mcp::session_token;
 use crate::agent::session::{Ev, Holder, SessionKey};
 use crate::agent::solo::Solo;
 use crate::app::App;
+use crate::app::Change;
+use crate::store::db::RecordRow;
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -69,6 +79,88 @@ impl Holding {
 }
 
 impl App {
+    /// Write an event to a run or Solo that is not live (queued, interrupted, delivered before a
+    /// restart, a chat whose session closed).
+    pub(crate) fn record(&self, run_id: &str, e: Ev) -> Result<i64> {
+        let owner = self.db.record(run_id)?.with_context(|| format!("没有任务 {run_id}"))?.kind.owner();
+        self.store(e.into_event(run_id, owner)).map(|e| e.seq).with_context(|| format!("任务 {run_id} 的事件没有写入"))
+    }
+
+    /// Tell the global stream a record's status changed, with the Loop that dispatched it; a run
+    /// the steward dispatched changes the steward's view too (its teams page lists how it stands).
+    pub(crate) fn run_changed(&self, run_id: &str, status: RunStatus) {
+        if let Some(row) = self.db.record(run_id).ok().flatten() {
+            self.status_told(&row, status);
+        }
+    }
+
+    /// Tell the global stream record `row` is now `status` (or gone, after its deletion).
+    pub(crate) fn status_told(&self, row: &RecordRow, status: RunStatus) {
+        let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.loop_id.clone());
+        let _ = self.changes.send(Change::Run { run, owner, status, loop_id });
+        if row.origin == RunOrigin::Steward {
+            self.steward_changed();
+        }
+    }
+
+    /// The runs whose agents are at work now, which restarting the server (an app update) would
+    /// cut off: a goal not delivered yet (starting, or running, paused too), a subtask running,
+    /// or a session in a turn (the lead after delivery, a chat, a Loop, a consolidation). A
+    /// session open but waiting for the person is not at work.
+    // @project-doc docs/architecture/20261031-frontend.md#auto_update
+    pub fn at_work(&self) -> Vec<String> {
+        let runs = self.runs.all();
+        let mut ids: Vec<String> = runs
+            .iter()
+            .filter(|r| {
+                let st = r.hub.st.lock().unwrap();
+                st.main.in_turn()
+                    || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
+                    || matches!(st.status, RunStatus::Starting | RunStatus::Running)
+            })
+            .map(|r| r.hub.id.clone())
+            .collect();
+        ids.extend(
+            self.solos.all().iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn()).map(|s| s.hub.id.clone()),
+        );
+        ids.sort();
+        ids
+    }
+
+    /// Write an event to run `run_id`, live or not.
+    pub(crate) fn note(&self, run_id: &str, e: Ev) -> Result<i64> {
+        match self.holding(run_id) {
+            Some(h) => on_holding!(h, h => self.emit_kept(&*h, e).context("事件没有写入")),
+            None => self.record(run_id, e),
+        }
+    }
+
+    /// What the run-action rule reads about the run or Solo `row` records: the service's memory of
+    /// it when it is live, its record otherwise.
+    pub(crate) fn facts(&self, row: &RecordRow) -> OpFacts {
+        match self.holding(&row.id) {
+            Some(Holding::Run(run)) => self.live_facts(&run),
+            Some(Holding::Solo(solo)) => self.solo_facts(&solo, &solo.hub.st.lock().unwrap()),
+            None => self.stored_facts(row),
+        }
+    }
+
+    /// What the run-action rule reads about a run the service does not hold: its record.
+    pub(crate) fn stored_facts(&self, row: &RecordRow) -> OpFacts {
+        OpFacts {
+            status: row.status,
+            kind: row.kind,
+            live: false,
+            delivered: self.last_delivery_seq(&row.id) > 0,
+            // A goal run that left the queue but never got its snapshot (`snapshot.members`).
+            never_started: never_started(row),
+            lead_busy: false,
+            asking: false,
+            // A pause lives in the service's memory; a run it does not hold is not at work.
+            paused: false,
+        }
+    }
+
     /// The live run or Solo a request to its MCP servers comes from, when the URL's token is the
     /// one Janus gave the session in `seat`. The token is bound to its seat, so a collaborator
     /// cannot make itself the lead or another subtask: only the session Janus started holds the

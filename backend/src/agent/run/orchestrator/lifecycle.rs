@@ -4,7 +4,6 @@ use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::MergeState;
 use crate::agent::session::failed_event;
-use crate::agent::session::watch::call_fingerprint;
 use crate::base::lang::tr;
 
 impl App {
@@ -314,100 +313,6 @@ impl App {
         }
     }
 
-    /// Tell the lead about running attempts that show no sign of work: nothing from the session
-    /// for `stall_after`, while the agent is not waiting on a person (a question, an approval, a
-    /// form, a takeover). Each quiet spell is reported once. The watchdog only reports; the lead
-    /// decides whether to wait, redirect, retry or cancel. The lead's own session is watched the
-    /// same way and reported to the person (`lead.stalled`): nobody above the lead would notice.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
-    pub(crate) fn watchdog<H: Holder + ?Sized>(&self, h: &H) {
-        let now = now_ms();
-        let limit = self.cfg.stall_after.as_millis() as i64;
-        let due: Vec<(SessionKey, i64, i64)> = h
-            .hub()
-            .watch
-            .lock()
-            .unwrap()
-            .iter_mut()
-            .filter_map(|(session, w)| {
-                if w.human || w.waits > 0 {
-                    // Waiting on a person is not the agent's silence; the clock starts once they are done.
-                    w.last_ms = now;
-                    return None;
-                }
-                if w.idle_noticed || now - w.last_ms < limit {
-                    return None;
-                }
-                w.idle_noticed = true;
-                Some((session.clone(), w.attempt, now - w.last_ms))
-            })
-            .collect();
-        for (session, n, idle) in due {
-            let SessionKey::Subtask(subtask) = session else {
-                self.emit(
-                    h,
-                    ev(
-                        EventKind::LeadStalled,
-                        "janus",
-                        format!("负责人已有 {} 没有任何动静", span(idle, crate::base::lang::Lang::Zh)),
-                    )
-                    .to("user")
-                    .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
-                );
-                continue;
-            };
-            self.emit(
-                h,
-                ev(
-                    EventKind::SubtaskStalled,
-                    "janus",
-                    format!("{subtask} 已有 {} 没有任何动静", span(idle, crate::base::lang::Lang::Zh)),
-                )
-                .subtask(&subtask)
-                .attempt(n)
-                .to("lead")
-                .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
-            );
-        }
-    }
-
-    /// Record a finished tool call (its ACP record, see `call_fingerprint`) and detect period-1
-    /// (`AAAAA`), period-2 (`ABABABAB`) and period-3 (`ABCABCABC`) loops, alerting the lead (or
-    /// the person, for the lead itself).
-    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
-    pub(crate) fn watch_call<H: Holder + ?Sized>(&self, h: &H, session: &SessionKey, entry: &Value) {
-        let call = call_fingerprint(entry);
-        let title = entry["title"].as_str().unwrap_or("工具调用");
-        let hit = {
-            let mut watch = h.hub().watch.lock().unwrap();
-            let Some(w) = watch.get_mut(session) else { return };
-            w.calls.record(call, title).map(|(p, r, pat)| (w.attempt, p, r, pat))
-        };
-        let Some((n, period, repeats, pattern)) = hit else { return };
-        let text_body = if period == 1 {
-            format!("连续 {repeats} 次做同样的调用：{pattern}")
-        } else {
-            format!("连续 {repeats} 轮重复调用序列：{pattern}")
-        };
-        let SessionKey::Subtask(subtask) = session else {
-            self.emit(
-                h,
-                ev(EventKind::LeadStalled, "janus", format!("负责人{text_body}")).to("user").data(
-                    json!({ "reason": StallReason::Loop, "tool": pattern, "repeats": repeats, "period": period }),
-                ),
-            );
-            return;
-        };
-        self.emit(
-            h,
-            ev(EventKind::SubtaskStalled, "janus", format!("{subtask} {text_body}"))
-                .subtask(subtask)
-                .attempt(n)
-                .to("lead")
-                .data(json!({ "reason": StallReason::Loop, "tool": pattern, "repeats": repeats, "period": period })),
-        );
-    }
-
     /// The lead's goal ended and nothing can still run: hand over its report, with this round's
     /// subtasks (their evidence, acceptance record, independent verification, trace gaps and risks),
     /// the files the round changed and the lead's own edits, and unfinished subtasks listed as risks.
@@ -616,35 +521,13 @@ impl App {
             crate::base::config::log(format!("run {}: could not hand the merge to the lead: {err:#}", run.hub.id));
         }
     }
+}
 
-    /// Delete a run and everything Janus kept for it: its rows in SQLite, its places in Janus home
-    /// (`RunDirs`: what it recorded, the folder it worked in, its logs) and the transcripts its
-    /// sessions left in the agents' own configuration directories. A run that is still working is refused, because its sessions and attempts would keep writing;
-    /// stop it first. A chat has only its own session, which is stopped here. The team's own
-    /// files are not touched.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
-    pub async fn delete_run(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
-        let _runs = self.runs.revival().await;
-        let _solos = self.solos.revival().await;
-        let row = self.db.record(run_id)?;
-        let Some(row) = row else { return Err(Refused::NotFound) };
-        ops::allowed(&self.stored_facts(&row), RunOp::Delete)?;
-        // A queued run is taken off the queue first, so it cannot start while it is deleted.
-        if row.status == RunStatus::Queued && !self.leave_queue_for_delete(run_id)? {
-            return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
-        }
-        // A delivered run keeps its lead conversation open for more work, and a chat or a Loop
-        // its session; take it out of the live map first, then stop those sessions before the
-        // rows they could still write to are gone.
-        let live = match self.runs.remove(run_id) {
-            Some(run) => Some(Holding::Run(run)),
-            None => self.solos.remove(run_id).map(Holding::Solo),
-        };
-        self.views.forget(run_id);
-        if let Some(h) = live {
-            on_holding!(h, h => self.close_for_delete(&*h).await);
-        }
-        // The run's worktree goes too; changes never committed are kept as a patch first.
+impl App {
+    /// A goal run being deleted takes its worktree with it; changes never committed are kept as
+    /// a patch first. Nothing for a run without one.
+    pub(crate) fn remove_worktree_for_delete(&self, row: &RecordRow) -> Result<(), Refused> {
+        let run_id = row.id.as_str();
         if let Some(repo) = row.snapshot["worktree"]["repo"].as_str() {
             let kept = self.cfg.layout.deleted_runs();
             let removed = {
@@ -660,47 +543,7 @@ impl App {
                 Err(err) => return Err(Refused::Invalid(err)),
             }
         }
-        // The files go before the rows: the row is what lets a second request find the run, so a
-        // file that could not be removed is removed by trying again.
-        let agents: HashSet<&str> =
-            row.snapshot["members"].as_array().into_iter().flatten().filter_map(|m| m["agent"].as_str()).collect();
-        let sessions = self.db.run_sessions(run_id)?;
-        for agent in agents {
-            self.forget_sessions(agent, &sessions)?;
-        }
-        let dirs = self.cfg.layout.run(row.kind, run_id);
-        for path in [&dirs.data, &dirs.work, &dirs.logs] {
-            if let Err(err) = std::fs::remove_dir_all(path)
-                && err.kind() != std::io::ErrorKind::NotFound
-            {
-                return Err(Refused::Invalid(anyhow!("删除 {} 失败：{err}", path.display())));
-            }
-        }
-        self.db.delete_record(run_id, row.kind.owner())?;
-        // Other clients drop it from their lists (and the runs queued behind it move up).
-        self.status_told(&row, row.status);
         Ok(())
-    }
-}
-
-impl App {
-    /// Stop everything a live holder being deleted still runs: its log takes nothing more, its
-    /// sessions' agents stop, no library server starts for it any more, and a session or server
-    /// making its log right now finishes first (`Hub::files`): one still opening stops itself on
-    /// seeing the mark, so nothing is written into the folders removed after.
-    async fn close_for_delete<H: Holder + ?Sized>(&self, h: &H) {
-        let hub = h.hub();
-        hub.log.close();
-        let conns: Vec<Arc<AcpConn>> = {
-            let mut st = hub.st.lock().unwrap();
-            st.pending.clear();
-            st.sessions.drain().map(|(_, s)| s.conn).collect()
-        };
-        for c in conns {
-            c.kill().await;
-        }
-        hub.router.close();
-        drop(hub.files.write().unwrap_or_else(|p| p.into_inner()));
     }
 
     /// A turn of a goal run's lead is watched for stalls until it ends (`lead_off_turn`). The
@@ -730,87 +573,4 @@ impl App {
 /// status. A delivery's round is the subtasks with one of these since the delivery before.
 fn works_on_subtask(kind: EventKind) -> bool {
     matches!(kind, EventKind::SubtaskAssigned | EventKind::AttemptStarted) || SubtaskStatus::after(kind).is_some()
-}
-
-#[cfg(test)]
-mod delete_tests {
-    use super::*;
-
-    fn finished_app(name: &str) -> (Arc<App>, PathBuf) {
-        let dir = crate::base::scratch::dir(&format!("delete-{name}"));
-        let app = test_app(&dir);
-        app.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
-        app.db.set_run_status("r1", RunStatus::Cancelled).unwrap();
-        let event = |seq, kind: &str| Event {
-            owner: crate::agent::record::LogOwner::Run,
-            run_id: "r1".into(),
-            seq,
-            ts: 1,
-            kind: kind.into(),
-            actor: "user".into(),
-            to: None,
-            subtask: None,
-            attempt: None,
-            text: kind.into(),
-            data: None,
-        };
-        app.db.insert_event(&event(1, "run.created")).unwrap();
-        app.db.insert_event(&event(2, "run.cancelled")).unwrap();
-        let dirs = app.cfg.layout.run(RecordKind::Goal, "r1");
-        for path in [dirs.outputs("T1"), dirs.bundle("lead"), dirs.attachments(), dirs.logs.clone()] {
-            std::fs::create_dir_all(path).unwrap();
-        }
-        (app, dir)
-    }
-
-    /// A run that can still write is refused; nothing is removed.
-    #[tokio::test]
-    async fn a_run_that_is_still_working_cannot_be_deleted() {
-        let (app, dir) = finished_app("active");
-        app.db.set_run_status("r1", RunStatus::Running).unwrap();
-        assert!(matches!(app.delete_run("r1").await, Err(Refused::Conflict(_))));
-        assert!(app.db.record("r1").unwrap().is_some());
-        assert_eq!(app.db.events("r1", 0).unwrap().len(), 2);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A finished run takes its rows and every directory Janus kept for it; a second request
-    /// finds nothing to delete.
-    #[tokio::test]
-    async fn deleting_a_finished_run_removes_its_rows_and_directories() {
-        let (app, dir) = finished_app("finished");
-        app.delete_run("r1").await.unwrap();
-        assert!(app.db.record("r1").unwrap().is_none());
-        assert!(app.db.events("r1", 0).unwrap().is_empty());
-        let dirs = app.cfg.layout.run(RecordKind::Goal, "r1");
-        for path in [&dirs.data, &dirs.work, &dirs.logs] {
-            assert!(!path.exists(), "{} should be gone", path.display());
-        }
-        assert!(matches!(app.delete_run("r1").await, Err(Refused::NotFound)));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A directory that cannot be removed keeps the run, so the same request removes the rest
-    /// once the file system lets it.
-    #[tokio::test]
-    async fn a_delete_that_could_not_remove_a_directory_can_be_repeated() {
-        use std::os::unix::fs::PermissionsExt;
-        let (app, dir) = finished_app("retry");
-        let locked = app.cfg.layout.run(RecordKind::Goal, "r1").log("locked");
-        std::fs::create_dir_all(&locked).unwrap();
-        std::fs::write(locked.join("lead.log"), "x").unwrap();
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
-
-        assert!(matches!(app.delete_run("r1").await, Err(Refused::Invalid(_))));
-        assert!(app.db.record("r1").unwrap().is_some(), "the run is still there to delete again");
-
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
-        app.delete_run("r1").await.unwrap();
-        assert!(app.db.record("r1").unwrap().is_none());
-        let dirs = app.cfg.layout.run(RecordKind::Goal, "r1");
-        for path in [&dirs.data, &dirs.work, &dirs.logs] {
-            assert!(!path.exists(), "{} should be gone", path.display());
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

@@ -542,7 +542,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     std::fs::write(&transcript, "{}").unwrap();
     std::fs::write(&other, "{}").unwrap();
 
-    assert!(h.app.delete_run(&id).await.is_ok(), "an open chat can be deleted");
+    assert!(h.app.delete_record(&id).await.is_ok(), "an open chat can be deleted");
     for (path, what) in [(&dirs.work, "its directory"), (&dirs.data, "its bundle"), (&dirs.logs, "its logs")] {
         assert!(!path.exists(), "{what} goes with it");
     }
@@ -595,7 +595,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
         })
     };
     held_rx.recv().unwrap();
-    assert!(h.app.delete_run(&id).await.is_ok(), "the chat is deleted once the log is made");
+    assert!(h.app.delete_record(&id).await.is_ok(), "the chat is deleted once the log is made");
     assert!(making.join().unwrap(), "the folders waited for the log being made");
     assert!(!dirs.logs.exists() && !dirs.work.exists(), "with the log made meanwhile");
     assert!(run.hub.log.closed(), "what still opens for it sees the mark and makes no log");

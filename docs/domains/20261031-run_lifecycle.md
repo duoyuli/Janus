@@ -51,7 +51,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 <a id="agent_seats"></a>
 ## Agent 进程的上限与闲置回收
 
-每个 ACP 会话是一对常驻进程（运行组件和 Agent，闲着时一对 Codex 约 250 MB 内存）。派发队列和 `max_concurrent_attempts` 管「同时做多少事」，这里管「同时开多少进程」，对目标 Run、对话和值班一起算（`seats.rs`、`orchestrator/parking.rs`），见 [ADR](../decisions/20261122-agent_seats.md)。
+每个 ACP 会话是一对常驻进程（运行组件和 Agent，闲着时一对 Codex 约 250 MB 内存）。派发队列和 `max_concurrent_attempts` 管「同时做多少事」，这里管「同时开多少进程」，对目标 Run、对话和值班一起算（`seats.rs`、`holding/parking.rs`），见 [ADR](../decisions/20261122-agent_seats.md)。
 
 - **座位**：`max_agent_sessions`（`JANUS_MAX_AGENT_SESSIONS`，默认 12，范围 1 到 64，见[配置](../interfaces/20261031-configuration.md#settings)），实际取它和 `max_running_runs + 1` 中较大的：在做的目标 Run 的负责人一直占着座位，至少留一个给它们的协作者。每个会话在启动进程前拿一个座位（`open_session` 的 `take_seat`），进程被关掉或释放时还回。配置检查和登录这类一次性的进程不占座位。
 - **满了的时候**：先请闲得最久的、可以关掉的会话让出座位（`Steer::Park`），新会话等空位，它的 Agent 状态是「等空位」（`member.status`，`status` 为 `waiting_for_seat`）；空出的座位按谁在等分先后：你在等的（对话或交付后的消息、「现在开工」、回答值班的问题、手动继续任务）最先，按时间表来的（排到的目标、值班按时开工）其次，协作者的尝试最后，同一类按先后。等的时候 Run 被取消或删除就不再等；每 10 秒再找一次可以关掉的会话。

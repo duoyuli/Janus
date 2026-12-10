@@ -1,6 +1,6 @@
 //! What the person may do to a whole record (a goal run or a Solo) right now, and why not: pause
 //! or go on, stop, start a queued run now, accept, continue where it stopped, delete. One rule, `allowed`, both for
-//! carrying the action out (`App::request_action`, `App::delete_run`) and for the clients, which
+//! carrying the action out (`App::request_action`, `App::delete_record`) and for the clients, which
 //! show each action's answer from the run's view (`RunView::actions`) instead of judging the run's
 //! state themselves.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions

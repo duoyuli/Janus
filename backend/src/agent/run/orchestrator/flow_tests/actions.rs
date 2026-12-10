@@ -5,6 +5,7 @@ use super::*;
 use crate::agent::action::ActionReply;
 use crate::agent::action::ActionRequest;
 use crate::agent::action::Settled;
+use crate::app::Change;
 use crate::base::lang::Lang;
 use crate::chat::NewChat;
 
@@ -169,7 +170,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
     .await;
     assert_eq!(loads() - loaded_before, 1, "one lead session reopened");
 
-    h.app.delete_run(&run).await.unwrap();
+    h.app.delete_record(&run).await.unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(h.app.db.events(&run, 0).unwrap().is_empty(), "nothing written after the delete");
     let _ = std::fs::remove_dir_all(&h.dir);

@@ -2,30 +2,28 @@
 //! *when* and *by whom*, coding agents decide *how*. Only the orchestrator changes subtask state,
 //! and every change is written to SQLite as an event before anything else happens.
 //!
-//! This file holds the run side of `App` (events, waiters, status; `App` itself is `crate::app`,
-//! sessions are `crate::agent::session`); `run_state` holds what it keeps of each run. Each other
-//! child module adds one part of `App`: `lifecycle` drives and deletes runs, `conversation` is the
-//! lead's conversation after delivery, `parking` closes idle sessions (a run's or a Solo's),
-//! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads
-//! their results, `changes` keeps what the work changed, `merge` brings a worktree's result back,
-//! `board` and `mcp_server` serve the `janus` MCP server, `actions` applies what the person does,
-//! `retract` takes back an unanswered message, `views` is what clients read, and `recovery`
-//! resumes runs and recovers them after a restart. What a goal does lives in `team::goal`; chats,
-//! Loops and consolidations are Solos (`crate::agent::solo`).
+//! This file holds the goal run's side of `App` (events, waiters, status; `App` itself is
+//! `crate::app`, sessions are `crate::agent::session`); `run_state` holds what it keeps of each
+//! run. Each other child module adds one part of `App`: `lifecycle` drives runs, `conversation`
+//! is the lead's conversation after delivery, `parking` says when a lead's session may close,
+//! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
+//! results, `changes` keeps what the work changed, `merge` brings a worktree's result back,
+//! `actions` applies what the person does to a run, and `recovery` resumes runs and recovers them
+//! after a restart. What a goal does lives in `team::goal`. Chats, Loops and consolidations are
+//! Solos, beside runs and not named here; where the two meet is `agent::holding`.
 
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
-use crate::agent::holding::{Holding, on_holding};
 use crate::agent::record::ops;
 use crate::agent::record::ops::{OpFacts, RunOp};
 use crate::agent::record::status::RunStatus;
-use crate::agent::run::model::status::{AttemptStatus, RunOrigin, SubtaskStatus};
+use crate::agent::run::model::status::{AttemptStatus, SubtaskStatus};
 use crate::agent::session::events::{EventKind, OutputKind, ReopenReason};
 use crate::agent::session::status::StatusNote;
-use crate::app::{App, Change};
+use crate::app::App;
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
-use crate::base::text::{clip, short_sha, span};
+use crate::base::text::{clip, short_sha};
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
 #[cfg(test)]
@@ -59,7 +57,6 @@ pub(crate) mod parking;
 pub(crate) mod prompts;
 #[cfg(test)]
 mod tests;
-mod views;
 
 use crate::agent::action::{RecordAction, Refused, SessionAction};
 #[cfg(test)]
@@ -111,62 +108,6 @@ pub(crate) struct NewOutput<'a> {
 }
 
 impl App {
-    /// The runs whose agents are at work now, which restarting the server (an app update) would
-    /// cut off: a goal not delivered yet (starting, or running, paused too), a subtask running,
-    /// or a session in a turn (the lead after delivery, a chat, a Loop, a consolidation). A
-    /// session open but waiting for the person is not at work.
-    // @project-doc docs/architecture/20261031-frontend.md#auto_update
-    pub fn at_work(&self) -> Vec<String> {
-        let runs = self.runs.all();
-        let mut ids: Vec<String> = runs
-            .iter()
-            .filter(|r| {
-                let st = r.hub.st.lock().unwrap();
-                st.main.in_turn()
-                    || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
-                    || matches!(st.status, RunStatus::Starting | RunStatus::Running)
-            })
-            .map(|r| r.hub.id.clone())
-            .collect();
-        ids.extend(
-            self.solos.all().iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn()).map(|s| s.hub.id.clone()),
-        );
-        ids.sort();
-        ids
-    }
-
-    /// Write an event to run `run_id`, live or not.
-    pub(crate) fn note(&self, run_id: &str, e: Ev) -> Result<i64> {
-        match self.holding(run_id) {
-            Some(h) => on_holding!(h, h => self.emit_kept(&*h, e).context("事件没有写入")),
-            None => self.record(run_id, e),
-        }
-    }
-
-    /// Write an event to a run or Solo that is not live (queued, interrupted, delivered before a
-    /// restart, a chat whose session closed).
-    pub(crate) fn record(&self, run_id: &str, e: Ev) -> Result<i64> {
-        let owner = self.db.record(run_id)?.with_context(|| format!("没有任务 {run_id}"))?.kind.owner();
-        self.store(e.into_event(run_id, owner)).map(|e| e.seq).with_context(|| format!("任务 {run_id} 的事件没有写入"))
-    }
-
-    /// Tell the global stream a run's status changed, with the Loop that dispatched it; a run the
-    /// steward dispatched changes the steward's view too (its teams page lists how it stands).
-    pub(crate) fn run_changed(&self, run_id: &str, status: RunStatus) {
-        if let Some(row) = self.db.record(run_id).ok().flatten() {
-            self.status_told(&row, status);
-        }
-    }
-
-    /// Tell the global stream record `row` is now `status` (or gone, after its deletion).
-    pub(crate) fn status_told(&self, row: &RecordRow, status: RunStatus) {
-        let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.loop_id.clone());
-        let _ = self.changes.send(Change::Run { run, owner, status, loop_id });
-        if row.origin == RunOrigin::Steward {
-            self.steward_changed();
-        }
-    }
-
     /// The status of a run that is not live changes: stored, and told to the global stream.
     pub(crate) fn set_stored_status(&self, run_id: &str, status: RunStatus) -> Result<()> {
         self.db.set_run_status(run_id, status)?;
@@ -227,5 +168,26 @@ impl App {
             // A run that stops working frees its slot for the next queued one.
             self.pump();
         }
+    }
+}
+
+impl App {
+    /// The run's usage ledger, from its events (rules live in `usage`). Read-only: a failure to
+    /// read the log gives an empty ledger, never an error, so nothing a person or the lead does
+    /// depends on usage being available.
+    pub(crate) fn usage(&self, run: &Run) -> crate::usage::Ledger {
+        match self.usage_ledger(&run.hub.id, None) {
+            Ok(Some(ledger)) => ledger,
+            Ok(None) => crate::usage::ledger(&[]),
+            Err(err) => {
+                crate::base::config::log(format!("usage of {} unavailable: {err:#}", run.hub.id));
+                crate::usage::ledger(&[])
+            }
+        }
+    }
+
+    /// Agent ids to display names, for the usage text. Empty when the run is gone (history).
+    pub(crate) fn usage_names(run: &Run) -> crate::usage::Names {
+        run.hub.members.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
     }
 }

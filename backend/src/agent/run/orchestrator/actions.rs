@@ -337,37 +337,11 @@ impl App {
         let delivered = self.last_delivery_seq(&run.hub.id) > 0;
         facts_in(&run.hub.st.lock().unwrap(), delivered)
     }
-
-    /// What the run-action rule reads about the run or Solo `row` records: the service's memory of
-    /// it when it is live, its record otherwise.
-    pub(crate) fn facts(&self, row: &RecordRow) -> OpFacts {
-        match self.holding(&row.id) {
-            Some(Holding::Run(run)) => self.live_facts(&run),
-            Some(Holding::Solo(solo)) => self.solo_facts(&solo, &solo.hub.st.lock().unwrap()),
-            None => self.stored_facts(row),
-        }
-    }
-
-    /// What the run-action rule reads about a run the service does not hold: its record.
-    pub(crate) fn stored_facts(&self, row: &RecordRow) -> OpFacts {
-        OpFacts {
-            status: row.status,
-            kind: row.kind,
-            live: false,
-            delivered: self.last_delivery_seq(&row.id) > 0,
-            // A goal run that left the queue but never got its snapshot (`snapshot.members`).
-            never_started: never_started(row),
-            lead_busy: false,
-            asking: false,
-            // A pause lives in the service's memory; a run it does not hold is not at work.
-            paused: false,
-        }
-    }
 }
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
 /// (members included) in one update once the worktree and the members' bundle are ready
 /// (`Db::start_run`), so a goal run's snapshot without members is one whose setup did not finish.
-pub(super) fn never_started(row: &RecordRow) -> bool {
+pub(crate) fn never_started(row: &RecordRow) -> bool {
     row.kind == RecordKind::Goal && row.snapshot["members"].is_null()
 }
 

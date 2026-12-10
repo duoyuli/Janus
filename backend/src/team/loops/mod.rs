@@ -340,7 +340,7 @@ impl App {
         let def = self.loop_def(id)?;
         self.loops.timers.lock().unwrap().remove(id);
         self.drop_loop_worktree(&def).await?;
-        match self.delete_run(&def.solo).await {
+        match self.delete_record(&def.solo).await {
             Ok(()) | Err(Refused::NotFound) => {}
             Err(Refused::Conflict(m)) => bail!(m),
             Err(Refused::Invalid(e)) => return Err(e),
@@ -357,7 +357,7 @@ impl App {
     pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
         match self.loop_of(run_id) {
             Some(def) => Ok(self.delete_loop(&def.id).await?),
-            None => self.delete_run(run_id).await,
+            None => self.delete_record(run_id).await,
         }
     }
 

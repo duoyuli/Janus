@@ -309,7 +309,7 @@ async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     delivered(&h, &run).await;
     let cwd = cwd_of(&h, &run);
     std::fs::write(cwd.join("draft.md"), "half done\n").unwrap();
-    h.app.delete_run(&run).await.unwrap();
+    h.app.delete_record(&run).await.unwrap();
     assert!(!cwd.exists());
     let patch = h.app.cfg.layout.deleted_runs().join(format!("{run}.patch"));
     assert!(std::fs::read_to_string(patch).unwrap().contains("draft.md"));
@@ -412,7 +412,7 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     delivered(&h, &run).await;
     assert!(sub.join("notes.md").exists(), "delivering brings it back into the folder");
 
-    h.app.delete_run(&run).await.unwrap();
+    h.app.delete_record(&run).await.unwrap();
     assert!(!h.app.cfg.layout.run(RecordKind::Goal, &run).work.exists(), "the whole worktree goes");
     assert_eq!(git_out(&h.repo, &["worktree", "list"]).lines().count(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
