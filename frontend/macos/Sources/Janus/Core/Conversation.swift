@@ -360,7 +360,7 @@ enum ServedLine {
     struct CallFile { let path: String; let name: String; let line: Int? }
 
     case divider(text: String, sub: String?, git: String?, images: [String])
-    case attempt(title: String, git: String?, brief: String)
+    case attempt(title: String, git: String?, promptLabel: String)
     case note(String, Tone?)
     case prompt(label: String, hint: String)
     case bubbles([Bubble])
@@ -376,7 +376,7 @@ enum ServedLine {
         let tone = Tone(rawValue: j["tone"].str)
         switch j["kind"].str {
         case "divider": self = .divider(text: j["text"].str, sub: j["sub"].string, git: j["git"].string, images: j["images"].strings)
-        case "attempt": self = .attempt(title: j["title"].str, git: j["git"].string, brief: j["brief"].str)
+        case "attempt": self = .attempt(title: j["title"].str, git: j["git"].string, promptLabel: j["promptLabel"].str)
         case "note": self = .note(j["text"].str, tone)
         case "prompt": self = .prompt(label: j["label"].str, hint: j["hint"].str)
         case "bubbles": self = .bubbles(j["items"].array.map { Bubble(text: $0["text"].str, images: $0["images"].strings, via: $0["via"].str, insert: $0["insert"].bool ?? false) })

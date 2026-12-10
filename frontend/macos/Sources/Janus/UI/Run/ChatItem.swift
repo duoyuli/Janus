@@ -21,12 +21,12 @@ struct ChatItem: View {
             if let sub { Text(verbatim: sub).font(.caption).foregroundStyle(.secondary).selectable() }
             if let git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
             StoredImages(run: run, paths: images, size: 56)
-        case .attempt(let title, let git, let brief)?:
+        case .attempt(let title, let git, let promptLabel)?:
             VStack(alignment: .leading, spacing: 4) {
                 Divider()
                 Text(verbatim: title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 if let git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
-                DisclosureGroup(brief) { CodeBlock(text: d["prompt"].str, maxHeight: 360) }.font(.caption)
+                DisclosureGroup(promptLabel) { CodeBlock(text: d["prompt"].str, maxHeight: 360) }.font(.caption)
             }
         case .note(let text, let tone)?:
             note(text, tone)

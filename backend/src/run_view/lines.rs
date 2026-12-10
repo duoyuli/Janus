@@ -33,12 +33,12 @@ pub enum Line {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         images: Vec<String>,
     },
-    /// An attempt's header, its Git facts and what the brief Janus sent it is called.
+    /// An attempt's header, its Git facts and the label of the first prompt Janus sent it.
     Attempt {
         title: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         git: Option<String>,
-        brief: String,
+        prompt_label: String,
     },
     /// A note from Janus in the flow.
     Note {
@@ -684,7 +684,7 @@ fn attempt_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
             "{prefix}Attempt {attempt} · {runtime}{model}{note}"
         ),
         git: n.and_then(|n| n.git),
-        brief: l.pick("Janus 发出的子任务说明", "Subtask brief from Janus").into(),
+        prompt_label: l.pick("Janus 发出的子任务说明", "Subtask brief from Janus").into(),
     })
 }
 

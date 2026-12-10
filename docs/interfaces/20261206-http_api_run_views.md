@@ -39,7 +39,7 @@
     "mode": { "state": "托管中 · Agent 自主推进", "tone": "blue", "placeholder": "发消息给 Agent", "keys": true, "enabled": true,
       "buttons": [{ "act": "interrupt", "label": "打断并接管", "primary": false, "danger": true }, { "act": "takeover", "label": "接管", "primary": false, "danger": false }, { "act": "message", "label": "插话", "primary": true, "danger": false }] },
     "rows": [{ "kind": "section", "id": 4, "seq": 4, "injected": [5], "gap": "none" }] } },
-  "lines": { "4": { "kind": "attempt", "title": "T1 · 尝试 1 · codex · gpt-5", "git": "Git 仓库 /src/app · 分支 main · 提交 0123abcd", "brief": "Janus 发出的子任务说明" },
+  "lines": { "4": { "kind": "attempt", "title": "T1 · 尝试 1 · codex · gpt-5", "git": "Git 仓库 /src/app · 分支 main · 提交 0123abcd", "promptLabel": "Janus 发出的子任务说明" },
     "9": { "kind": "request", "key": "a-1", "open": true, "text": "⚑ 研究员：写 a.rs", "tone": "amber", "docked": "⚑ 研究员：写 a.rs · 等你处理，在输入框上方" },
     "12": { "kind": "tool", "board": false, "verb": "改", "what": "pay.js", "mono": true, "running": false, "failed": false, "waiting": false, "summary": "→ ok", "files": "改了 1 个文件" } },
   "cards": [{ "kind": "approval", "key": "a-1", "seq": 9, "ts": 0, "pill": { "text": "审批", "tone": "red" }, "member": "m1", "title": "「研究员」等你拍板：写 a.rs",

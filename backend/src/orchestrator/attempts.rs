@@ -7,7 +7,7 @@ use super::*;
 use crate::lang::{Lang, tr};
 
 /// What an attempt starts from, read from the run's state before its session opens.
-struct Brief {
+struct AttemptStart {
     def: TaskDef,
     member: String,
     /// One line per upstream task, for the prompt.
@@ -185,8 +185,8 @@ impl App {
     }
 
     pub(super) async fn attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) -> Result<()> {
-        let brief = self.attempt_brief(run, id)?;
-        let member_id = brief.member.as_str();
+        let start = self.attempt_start(run, id)?;
+        let member_id = start.member.as_str();
         let member = run.member(member_id).context("member missing")?.clone();
         let standing = standing_instructions(&member, run.lang);
         let channel = member.runtime.instruction_channel();
@@ -213,7 +213,7 @@ impl App {
         let (conn, mut rx, mut ctl) = self.open_session(run, &owner, member_id, &spec, &log, "Agent ").await?;
         let ctx = Ctx { member: member_id, task: Some(id), attempt: Some(n), goal: false };
         let outcome = async {
-            let resume = self.session_resume(run, id, n, brief.reopen.as_ref(), brief.def.continues.as_deref());
+            let resume = self.session_resume(run, id, n, start.reopen.as_ref(), start.def.continues.as_deref());
             let held = matches!(&resume, Some(SessionResume::BrokeOff(Reload { held: true, .. })));
             let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
                 if !member.runtime.takes_http_mcp(&conn.capabilities) {
@@ -232,7 +232,7 @@ impl App {
             let notes = self.take_notes(run, member_id, Some(id));
             // Taken over before a restart: nothing goes in until the person writes.
             let prompt =
-                (!held).then(|| first_prompt(run, id, n, &brief, resumed.as_ref(), followup_from.as_deref(), &notes));
+                (!held).then(|| first_prompt(run, id, n, &start, resumed.as_ref(), followup_from.as_deref(), &notes));
             self.db.update_attempt(
                 &run.id,
                 id,
@@ -250,7 +250,7 @@ impl App {
             if let Some(cont) = continuation {
                 started_data["continuation"] = json!(cont);
             }
-            if let Some(r) = &brief.reopen {
+            if let Some(r) = &start.reopen {
                 started_data["reopen"] = r.record();
             }
             if let Some(g) = run.git_facts().await {
@@ -280,7 +280,7 @@ impl App {
             }
             // What each upstream task handed to this session: the fact behind "who used whose result".
             if resumed.is_none() {
-                self.record_handoffs(run, &ctx, &brief.handoffs);
+                self.record_handoffs(run, &ctx, &start.handoffs);
             }
             self.show(run, (EventKind::SessionControls, "会话选项".into(), crate::acp_view::controls(&session, &applied)), &ctx);
             // A loaded session is the same member's, so its system layer is the same as when it opened:
@@ -294,7 +294,7 @@ impl App {
             let ending = self.work_until_result(run, &mut session, &mut ctl, &ctx, attempt_id, prompt).await?;
             // An abort that arrived between turns (or a cancel) must not end up as a success.
             self.check_aborted(run, id, &mut ctl)?;
-            let result = self.hand_in_result(run, &ctx, attempt_id, &brief.def, ending).await?;
+            let result = self.hand_in_result(run, &ctx, attempt_id, &start.def, ending).await?;
             Ok::<_, anyhow::Error>(Finished { result, sid })
         }
         .await;
@@ -303,13 +303,13 @@ impl App {
         let finished = outcome?;
         self.check_aborted(run, id, &mut ctl)?;
         self.record_changes(run, id, n, member_id, &workdir)?;
-        self.attempt_succeeded(run, &ctx, attempt_id, &brief.def, finished, started_ms);
+        self.attempt_succeeded(run, &ctx, attempt_id, &start.def, finished, started_ms);
         Ok(())
     }
 
     /// What attempt `id` starts from, read under one lock; takes the way the lead asked it to
     /// start (`reopen`) off the task, so a later automatic retry starts afresh.
-    fn attempt_brief(&self, run: &Run, id: &str) -> Result<Brief> {
+    fn attempt_start(&self, run: &Run, id: &str) -> Result<AttemptStart> {
         // A verification hears whether the files are still those the task it checks handed in.
         let files_since = self.files_note(run, id);
         let mut st = run.st.lock().unwrap();
@@ -354,7 +354,7 @@ impl App {
             .filter(|t| t.status() == TaskStatus::Running && t.def.id != id)
             .map(|t| format!("- {}「{}」· {}", t.def.id, t.def.title, run.member_name(&t.member)))
             .collect();
-        Ok(Brief {
+        Ok(AttemptStart {
             def: t.def.clone(),
             member: t.member.clone(),
             upstream,
@@ -965,13 +965,13 @@ fn first_prompt(
     run: &Run,
     id: &str,
     n: i64,
-    brief: &Brief,
+    start: &AttemptStart,
     resumed: Option<&BrokeOff>,
     followup_from: Option<&str>,
     notes: &str,
 ) -> String {
     let lang = run.lang;
-    let Brief { def, collaboration, upstream, peers, last_error, reopen, review, .. } = brief;
+    let AttemptStart { def, collaboration, upstream, peers, last_error, reopen, review, .. } = start;
     if let Some(broke) = resumed {
         let why = match broke {
             BrokeOff::Restart => lang
