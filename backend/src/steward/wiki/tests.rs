@@ -5,12 +5,14 @@
 use super::page::{self, Lines, PageKind};
 use super::store::Author;
 use crate::app::App;
-use crate::db::{ActivityData, ActivityKind, WikiLog};
-use crate::lang::Lang;
+use crate::base::lang::Lang;
 use crate::steward::SourceKind;
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;
 use crate::steward::work::{Job, Wake};
+use crate::{
+    steward::store::activity::ActivityData, steward::store::activity::ActivityKind, steward::store::activity::WikiLog,
+};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -174,12 +176,12 @@ async fn tool(app: &Arc<App>, w: &mut Wake, job: Job, name: &str, args: Value) -
     app.steward_tool(w, name, &args, Lang::Zh).await
 }
 
-fn wiki_log(app: &App) -> Vec<crate::db::Activity> {
+fn wiki_log(app: &App) -> Vec<crate::steward::store::activity::Activity> {
     app.db.activity(100).unwrap().into_iter().filter(|e| e.kind() == ActivityKind::Wiki).collect()
 }
 
 /// The change of the wiki a row of `wiki_log` records.
-fn change(e: &crate::db::Activity) -> &WikiLog {
+fn change(e: &crate::steward::store::activity::Activity) -> &WikiLog {
     match &e.data {
         ActivityData::Wiki(w) => w,
         other => panic!("not a change of the wiki: {other:?}"),
@@ -771,11 +773,11 @@ async fn a_look_writes_its_log() {
 #[tokio::test]
 async fn the_night_revisits_what_changed() {
     let (app, _d) = with_items("wiki-revisit", &[("a.md", "这一条值得记下：网站改版下周上线。")]).await;
-    let now = crate::util::now_ms();
+    let now = crate::base::util::now_ms();
     assert_eq!(app.revisit_due_for(now - 1).unwrap(), None, "no wiki, nothing to revisit");
     app.steward_organize(0, false, None).await.unwrap();
     // Its 03:00 after the look: what the look wrote is for that night.
-    let night = crate::util::now_ms() + 60_000;
+    let night = crate::base::util::now_ms() + 60_000;
     let since = app.revisit_due_for(night).unwrap().expect("the wiki changed before that night");
     assert_eq!(since, night - 24 * 3600 * 1000, "a day back before the first revisit");
     assert_eq!(app.revisit_due_for(night).unwrap(), None, "looked into once a night");
@@ -888,7 +890,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
 
     // Staged by the person's own git, a file stays out of the steward's commit.
     std::fs::write(store.dir.join("草稿.md"), "# 草稿\n").unwrap();
-    crate::git::write(&store.dir, &["add", "草稿.md"]).unwrap();
+    crate::base::git::write(&store.dir, &["add", "草稿.md"]).unwrap();
     tool(
         &app,
         &mut w,

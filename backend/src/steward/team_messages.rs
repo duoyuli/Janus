@@ -6,13 +6,17 @@
 //! own words (`answer_run`).
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
+use crate::agent::run::model::events::EventKind;
+use crate::agent::run::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
 use crate::app::App;
-use crate::db::{Dispatch, Event, Message, MessageKind, TeamMessage, TeamMessageKind, Via, WechatDelivery};
-use crate::events::EventKind;
-use crate::lang::{Lang, tr};
-use crate::run_view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
-use crate::text::{clip, one_line};
-use crate::util::{new_id, now_ms};
+use crate::base::lang::{Lang, tr};
+use crate::base::text::{clip, one_line};
+use crate::base::util::{new_id, now_ms};
+use crate::{
+    steward::store::Message, steward::store::MessageKind, steward::store::Via, steward::store::teams::Dispatch,
+    steward::store::teams::TeamMessage, steward::store::teams::TeamMessageKind, steward::store::wechat::WechatDelivery,
+    store::db::Event,
+};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -127,11 +131,11 @@ impl App {
                 match got {
                     Ok(e) => {
                         if KINDS.contains(&e.kind()) {
-                            crate::config::logged(app.note_team_event(&e), "team message not written");
+                            crate::base::config::logged(app.note_team_event(&e), "team message not written");
                         }
                     }
                     Err(RecvError::Lagged(_)) => {
-                        crate::config::logged(app.catch_up_team_messages(), "team messages not caught up");
+                        crate::base::config::logged(app.catch_up_team_messages(), "team messages not caught up");
                     }
                     Err(RecvError::Closed) => return,
                 }
@@ -189,7 +193,7 @@ impl App {
                 }
                 lines.push(match o.mode {
                     // A form that opens a link is filled in there, not in words.
-                    Some(crate::run_view::InputMode::Url) => tr!(
+                    Some(crate::agent::run::view::InputMode::Url) => tr!(
                         l,
                         "要打开链接填写，只能在 Mac 上的 Janus 或手机网页里处理。",
                         "It opens a link to fill in: this is done in Janus on the Mac or on the phone's web page."
@@ -206,7 +210,7 @@ impl App {
                 lines.join("\n")
             }
             TeamMessageKind::Delivered => {
-                let mut lines = vec![clip(&crate::orchestrator::delivery_text(&data), 1500)];
+                let mut lines = vec![clip(&crate::team::goal::report::delivery_text(&data), 1500)];
                 let changed = data["changed"].as_array().map(Vec::len).unwrap_or(0);
                 if changed > 0 {
                     lines.push(tr!(l, "改了 {changed} 个文件。", "{changed} files changed."));
@@ -224,7 +228,7 @@ impl App {
                     l,
                     "{}\n回到 Mac 上处理。",
                     "{}\nIt is dealt with on the Mac.",
-                    one_line(&crate::run_view::said(e, l), 400)
+                    one_line(&crate::agent::run::view::said(e, l), 400)
                 )
             }
             TeamMessageKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),

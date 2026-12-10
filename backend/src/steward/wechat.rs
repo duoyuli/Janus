@@ -12,14 +12,16 @@
 // @project-doc docs/domains/20261206-steward_wechat.md#wechat
 
 use super::Settings;
+use crate::agent::run::model::status::Tone;
 use crate::app::App;
-use crate::db::{Lapse, WechatDelivery, WechatLink};
-use crate::lang::{Lang, tr};
-use crate::problem::{Problem, Target};
-use crate::status::Tone;
-use crate::text::Clock;
-use crate::util::now_ms;
-use crate::wire::wire_enum;
+use crate::base::lang::{Lang, tr};
+use crate::base::problem::{Problem, Target};
+use crate::base::text::Clock;
+use crate::base::util::now_ms;
+use crate::base::wire::wire_enum;
+use crate::{
+    steward::store::wechat::Lapse, steward::store::wechat::WechatDelivery, steward::store::wechat::WechatLink,
+};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -146,7 +148,7 @@ impl App {
         let Some(link) = self.db.wechat_link()? else { return Ok(None) };
         let Ok(text) = std::fs::read_to_string(self.cfg.layout.steward_wechat()) else { return Ok(None) };
         let Ok(v) = serde_json::from_str::<Value>(&text) else {
-            crate::config::log("微信：凭据文件读不懂，当作没有连接");
+            crate::base::config::log("微信：凭据文件读不懂，当作没有连接");
             return Ok(None);
         };
         let token = v["botToken"].as_str().unwrap_or_default().to_string();
@@ -248,7 +250,7 @@ impl App {
             stop_binding(w, &mut binding);
             let mut receiving = w.receiving.lock().unwrap();
             let creds = self.wechat_creds().unwrap_or_else(|e| {
-                crate::config::log(format!("微信：断开时读不到连接：{e:#}"));
+                crate::base::config::log(format!("微信：断开时读不到连接：{e:#}"));
                 None
             });
             let mut finishing = w.finishing.lock().unwrap();
@@ -264,7 +266,11 @@ impl App {
             // The token first: when it cannot be removed, the connection stays to disconnect again.
             remove_secret(&self.cfg.layout.steward_wechat())?;
             self.db.drop_wechat_link()?;
-            self.db.outbox_not_sent(crate::db::OutboxKind::ALL, WechatDelivery::Disconnected, now_ms())?;
+            self.db.outbox_not_sent(
+                crate::steward::store::wechat::OutboxKind::ALL,
+                WechatDelivery::Disconnected,
+                now_ms(),
+            )?;
             *w.bind_error.lock().unwrap() = None;
             if let Some(c) = creds
                 && let (Ok(ilink), Ok(rt)) = (self.ilink(), tokio::runtime::Handle::try_current())
@@ -276,7 +282,7 @@ impl App {
                 rt.spawn(async move {
                     stopped(earlier).await;
                     if !ilink.notify(&c.link.base_url, &c.token, false).await {
-                        crate::config::log("微信：通知停止收消息没有成功");
+                        crate::base::config::log("微信：通知停止收消息没有成功");
                     }
                     done.send_replace(true);
                 });
@@ -295,7 +301,11 @@ impl App {
     /// disconnecting).
     pub fn wechat_resume(self: &Arc<Self>) -> Result<()> {
         if self.steward_settings()?.consented_at.is_none() {
-            self.db.outbox_not_sent(&[crate::db::OutboxKind::Answer], WechatDelivery::Interrupted, now_ms())?;
+            self.db.outbox_not_sent(
+                &[crate::steward::store::wechat::OutboxKind::Answer],
+                WechatDelivery::Interrupted,
+                now_ms(),
+            )?;
             return self.wechat_stop();
         }
         match self.wechat_creds()? {
@@ -304,7 +314,11 @@ impl App {
                 self.resume_wechat()?;
             }
             None => {
-                self.db.outbox_not_sent(&[crate::db::OutboxKind::Answer], WechatDelivery::Interrupted, now_ms())?;
+                self.db.outbox_not_sent(
+                    &[crate::steward::store::wechat::OutboxKind::Answer],
+                    WechatDelivery::Interrupted,
+                    now_ms(),
+                )?;
                 self.db.drop_wechat_link()?;
                 remove_secret(&self.cfg.layout.steward_wechat())?;
             }
@@ -328,7 +342,11 @@ impl App {
         if let Some(old) = receiving.take() {
             old.poll.abort();
             old.answer.abort();
-            self.db.outbox_not_sent(&[crate::db::OutboxKind::Answer], WechatDelivery::Disconnected, now_ms())?;
+            self.db.outbox_not_sent(
+                &[crate::steward::store::wechat::OutboxKind::Answer],
+                WechatDelivery::Disconnected,
+                now_ms(),
+            )?;
         }
         let answer = tokio::spawn(self.clone().answer_wechat(conn.clone(), rx));
         let poll = tokio::spawn(self.clone().receive(conn, tx.clone()));
@@ -447,7 +465,7 @@ impl App {
             bail!("管家的同意已经撤回，不连接");
         }
         let link = WechatLink {
-            id: crate::util::new_id("wx"),
+            id: crate::base::util::new_id("wx"),
             bot_id: bot_id.to_string(),
             user_id: user_id.to_string(),
             base_url,
@@ -461,13 +479,13 @@ impl App {
         };
         // The token names its connection: a row of another (a write that failed half way, or
         // an earlier connection of the same ClawBot) reads as no connection, never as this one.
-        crate::agents::write_secrets(
+        crate::agent::environment::write_secrets(
             &self.cfg.layout.steward_wechat(),
             &json!({ "link": link.id, "botId": link.bot_id, "botToken": token }),
         )?;
         self.db.put_wechat_link(&link)?;
         *binding = None;
-        crate::config::log(format!("管家连上了微信（协议 {PROTOCOL}）"));
+        crate::base::config::log(format!("管家连上了微信（协议 {PROTOCOL}）"));
         // Still under the binding's lock, so nothing comes between keeping it and receiving.
         self.start_receiving(Creds { link, token: token.to_string() })
     }
@@ -537,7 +555,7 @@ impl App {
                 l.pick("检查网络后点「重新连接」。", "Check the network, then choose Connect Again."),
             )
             .action(again, Target::Retry),
-            BindError::Failed(why) => crate::problem::account::failed(&why, l.pick("微信", "WeChat"), l)
+            BindError::Failed(why) => crate::base::problem::account::failed(&why, l.pick("微信", "WeChat"), l)
                 .unwrap_or_else(|| Problem::unknown(l.pick("微信没连上", "WeChat didn't connect"), &why, l))
                 .action(again, Target::Retry),
         });

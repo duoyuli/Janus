@@ -11,20 +11,24 @@
 use super::tools::{log, log_by, tool};
 use super::work::Wake;
 use super::{Settings, TeamAccess};
-use crate::agents::Team;
-use crate::db::{
-    ActivityData, AnsweredLog, Dispatch, DispatchState, DispatchedFrom, DispatchedLog, DraftedLog, Message,
-    MessageKind, RelayedLog, RunRow, RunsPage, StoppedLog, Via, WechatDelivery,
-};
-use crate::events::EventKind;
-use crate::lang::{Lang, tr};
-use crate::run_view::{goal_title, row_label, row_title};
-use crate::status::{RunKind, RunStatus};
-use crate::text::{Clock, clip};
-use crate::util::{new_id, now_ms};
+use crate::agent::run::model::events::EventKind;
+use crate::agent::run::model::status::{RunKind, RunStatus};
+use crate::agent::run::view::{goal_title, row_label, row_title};
+use crate::base::lang::{Lang, tr};
+use crate::base::text::{Clock, clip};
+use crate::base::util::{new_id, now_ms};
+use crate::team::Team;
 use crate::{
-    app::App, orchestrator::ActionRequest, orchestrator::InputAction, orchestrator::Origin, orchestrator::Refused,
-    orchestrator::RunAction, orchestrator::SessionTarget,
+    agent::run::orchestrator::ActionRequest, agent::run::orchestrator::InputAction, agent::run::orchestrator::Refused,
+    agent::run::orchestrator::RunAction, agent::run::orchestrator::SessionTarget, app::App, team::goal::queue::Origin,
+};
+use crate::{
+    steward::store::Message, steward::store::MessageKind, steward::store::Via, steward::store::activity::ActivityData,
+    steward::store::activity::AnsweredLog, steward::store::activity::DispatchedFrom,
+    steward::store::activity::DispatchedLog, steward::store::activity::DraftedLog,
+    steward::store::activity::RelayedLog, steward::store::activity::StoppedLog, steward::store::teams::Dispatch,
+    steward::store::teams::DispatchState, steward::store::wechat::WechatDelivery, store::db::RunRow,
+    store::db::RunsPage,
 };
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
@@ -269,7 +273,7 @@ fn form_content(schema: &Value, content: &Value, n: i64, l: Lang) -> Result<Valu
     let Some(given) = content.as_object() else {
         bail!("#{n} 是一张表：content 按字段名写要填的值，用户不想填时 decline 为 true。字段：\n{}", fields())
     };
-    let missing: Vec<String> = crate::run_view::texts(&schema["required"])
+    let missing: Vec<String> = crate::agent::run::view::texts(&schema["required"])
         .into_iter()
         .filter(|k| given.get(k).is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty())))
         .collect();
@@ -406,7 +410,7 @@ impl App {
                     };
                     let lead =
                         if m.employee == team.lead { tr!(l, "（负责人）", " (lead)") } else { String::new() };
-                    format!("  - {name}{lead}：{}", crate::text::one_line(&duty, 120))
+                    format!("  - {name}{lead}：{}", crate::base::text::one_line(&duty, 120))
                 })
                 .collect();
             let page = RunsPage {
@@ -456,7 +460,7 @@ impl App {
             );
         }
         if let Some(r) = &asks.result {
-            out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&crate::orchestrator::delivery_text(&r.d), 1500)));
+            out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&crate::team::goal::report::delivery_text(&r.d), 1500)));
         }
         Ok(out.join("\n"))
     }
@@ -652,7 +656,7 @@ impl App {
         };
         // The draft went whatever becomes of the line: its run is there.
         if let Err(e) = self.db.add_message(&m) {
-            crate::config::log(format!("派出草稿的消息没有存下：{e:#}"));
+            crate::base::config::log(format!("派出草稿的消息没有存下：{e:#}"));
         }
         self.steward_changed();
         Ok(json!({ "run": run }))
@@ -763,7 +767,7 @@ impl App {
     /// approval, fill in a form or not; only one still open, of a run it dispatched, that the
     /// person saw before writing.
     async fn answer_run(self: &Arc<Self>, wake: &Wake, s: &Settings, r: &Reply, l: Lang) -> Result<String> {
-        use crate::db::TeamMessageKind;
+        use crate::steward::store::teams::TeamMessageKind;
         let said = answering(wake)?;
         let n = r.n;
         let (note, at, wechat_at) = self.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
@@ -842,10 +846,11 @@ impl App {
                 (action, more, done)
             }
             _ => {
-                if o.mode == Some(crate::run_view::InputMode::Url) {
+                if o.mode == Some(crate::agent::run::view::InputMode::Url) {
                     bail!("#{n} 要打开链接填写，只能由用户在 Mac 或手机网页上处理");
                 }
-                let member = e.as_ref().map(|e| crate::run_view::text(&e.data.clone().unwrap_or_default()["member"]));
+                let member =
+                    e.as_ref().map(|e| crate::agent::run::view::text(&e.data.clone().unwrap_or_default()["member"]));
                 let member = member.unwrap_or_default();
                 let (action, content) = if r.decline {
                     (InputAction::Decline, Value::Null)
@@ -1091,7 +1096,10 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::{draft_meant, draft_words};
-    use crate::db::{Dispatch, DispatchState, Message, MessageKind, Via};
+    use crate::{
+        steward::store::Message, steward::store::MessageKind, steward::store::Via, steward::store::teams::Dispatch,
+        steward::store::teams::DispatchState,
+    };
 
     fn draft(code: i64, said: &str, at: i64) -> Dispatch {
         Dispatch {
@@ -1184,15 +1192,15 @@ mod tests {
     /// (the lead marked, one whose employee is gone by its id), its shared context and its goals.
     #[test]
     fn the_steward_lists_only_the_teams_it_may_see() {
-        use crate::lang::Lang;
+        use crate::base::lang::Lang;
         use serde_json::json;
-        let dir = crate::scratch::dir("steward-list-teams");
+        let dir = crate::base::scratch::dir("steward-list-teams");
         let app = crate::app::test_app(&dir);
-        let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
-        app.db.put_config(crate::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
+        let agent = crate::setup::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
+        app.db.put_config(crate::store::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });
-            app.save_employee(&crate::agents::input(body)).unwrap();
+            app.save_employee(&crate::setup::input(body)).unwrap();
         };
         employee("ada", "Ada", "Plans the work");
         employee("bob", "Bob", "Writes the code");
@@ -1201,7 +1209,7 @@ mod tests {
         let team = |name: &str, context: &str| {
             let body = json!({ "name": name, "path": folder.to_string_lossy(), "lead": "ada",
                 "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": context });
-            app.save_team(&crate::agents::input(body)).unwrap()
+            app.save_team(&crate::setup::input(body)).unwrap()
         };
         let (seen, hidden) = (team("Site", "Deploy on Fridays"), team("Secret", ""));
         let mut settings = super::Settings::default();
@@ -1209,7 +1217,7 @@ mod tests {
 
         settings.teams.insert(seen.id.clone(), super::TeamAccess::Ask);
         settings.teams.insert(hidden.id.clone(), super::TeamAccess::Off);
-        app.db.delete_config(crate::db::ConfigKind::Employee, "bob").unwrap();
+        app.db.delete_config(crate::store::db::ConfigKind::Employee, "bob").unwrap();
         let listed = app.list_teams(&settings, Lang::En).unwrap();
         assert_eq!(
             listed,

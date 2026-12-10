@@ -7,7 +7,7 @@
 
 use super::{ToolInfo, call};
 use crate::app::App;
-use crate::lang::{Lang, tr};
+use crate::base::lang::{Lang, tr};
 use crate::steward::tools::tool;
 use crate::steward::work::Wake;
 use anyhow::{Context, Result, bail};
@@ -130,14 +130,14 @@ impl App {
         b.stop();
         match wake.looked.iter_mut().find(|x| x.source == id) {
             Some(x) => x.count += 1,
-            None => wake.looked.push(crate::db::Looked { source: id.to_string(), count: 1 }),
+            None => wake.looked.push(crate::steward::store::Looked { source: id.to_string(), count: 1 }),
         }
         let answer = answer?;
         let text = match answer {
             Value::String(s) => s,
             v => serde_json::to_string(&v)?,
         };
-        Ok(crate::text::clip(&text, ANSWER_MAX))
+        Ok(crate::base::text::clip(&text, ANSWER_MAX))
     }
 
     /// An error reaching a connector, as the person (and the model) is told it.
@@ -150,7 +150,7 @@ impl App {
             ),
             super::Fault::Limited => tr!(l, "服务器拒绝了：权限不够", "The server refused: not enough access"),
             super::Fault::Down => {
-                tr!(l, "连不上：{}", "Can’t reach it: {}", crate::text::one_line(&format!("{e:#}"), 200))
+                tr!(l, "连不上：{}", "Can’t reach it: {}", crate::base::text::one_line(&format!("{e:#}"), 200))
             }
         }
     }

@@ -4,8 +4,8 @@
 //! a word, never 0. The `agent` part is the same ledger as an agent reads it on `janus.board`.
 
 use super::{Completeness, Cost, Ledger, Reminder, Scope, TimeSplit, Tokens};
-use crate::lang::{Lang, tr};
-use crate::text::{duration, money, num};
+use crate::base::lang::{Lang, tr};
+use crate::base::text::{duration, money, num};
 use serde::Serialize;
 
 /// What `GET /api/runs/{id}/usage?lang=` adds to the ledger (`words`).
@@ -114,7 +114,7 @@ pub fn words(ledger: &Ledger, lang: Lang) -> UsageWords {
 fn card(run: &Scope, compact: bool, l: Lang) -> (Vec<String>, usize) {
     let mut parts = vec![];
     if let Some(total) = run.tokens.total {
-        let n = if compact { crate::text::compact(total) } else { num(total) };
+        let n = if compact { crate::base::text::compact(total) } else { num(total) };
         let how = completeness(run.completeness, l);
         parts.push(tr!(l, "用量 {n} tokens（{how}）", "Usage: {n} tokens ({how})"));
     }
@@ -399,8 +399,8 @@ fn percent(ratio: f64) -> String {
 pub(super) mod agent {
     use super::super::{Completeness, Context, Cost, LEAD, Ledger, Names, Tokens};
     use super::percent;
-    use crate::lang::{Lang, tr};
-    use crate::text::{money, num};
+    use crate::base::lang::{Lang, tr};
+    use crate::base::text::{money, num};
 
     impl Ledger {
         /// The usage part of `janus.board` on one subtask: the subtask, its makeup and context, each attempt and the
@@ -421,7 +421,7 @@ pub(super) mod agent {
             let waited = scope
                 .wait_ms
                 .map(|ms| {
-                    let ms = crate::text::duration(ms, lang);
+                    let ms = crate::base::text::duration(ms, lang);
                     tr!(lang, "（其中等待用户 {ms}）", " (of which waiting for the user {ms})")
                 })
                 .unwrap_or_default();
@@ -548,7 +548,7 @@ pub(super) mod agent {
     pub(in crate::usage) fn duration_text(ms: Option<i64>, lang: Lang) -> String {
         match ms {
             Some(ms) => {
-                let d = crate::text::duration(ms, lang);
+                let d = crate::base::text::duration(ms, lang);
                 tr!(lang, "{d}（总时长）", "{d} (total)")
             }
             None => lang.pick("没有时长记录", "no time recorded").into(),

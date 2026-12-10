@@ -10,7 +10,7 @@
 //! agent without image input can still open the file.
 
 // @project-doc docs/domains/20261031-run_lifecycle.md#attachments
-use crate::layout::{Layout, RunDirs};
+use crate::base::layout::{Layout, RunDirs};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -86,7 +86,7 @@ pub fn save(run: &RunDirs, images: &[Value]) -> Result<Vec<Value>> {
     std::fs::create_dir_all(&dir)?;
     let mut out = vec![];
     for (c, name) in decoded {
-        let path = dir.join(format!("{}.{}", crate::util::new_id(""), c.ext));
+        let path = dir.join(format!("{}.{}", crate::base::util::new_id(""), c.ext));
         std::fs::write(&path, &c.bytes)?;
         out.push(json!({ "path": path, "mimeType": c.mime, "name": name, "size": c.bytes.len() }));
     }
@@ -160,9 +160,12 @@ mod tests {
 
     #[test]
     fn images_are_stored_named_and_sent_only_from_attachments() {
-        let home = crate::scratch::dir("attachments");
+        let home = crate::base::scratch::dir("attachments");
         let layout = Layout::new(&home);
-        let (r1, r2) = (layout.run(crate::status::RunKind::Goal, "r1"), layout.run(crate::status::RunKind::Chat, "r2"));
+        let (r1, r2) = (
+            layout.run(crate::agent::run::model::status::RunKind::Goal, "r1"),
+            layout.run(crate::agent::run::model::status::RunKind::Chat, "r2"),
+        );
         let data = STANDARD.encode(PNG);
         let saved = save(
             &r1,

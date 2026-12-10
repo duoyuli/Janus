@@ -1,0 +1,627 @@
+//! Each conversation of a run: which events it shows, whether its session is open, whose turn it
+//! is, and what its composer offers. A subtask's conversation is its attempts; an agent's is
+//! everything it did in the run; a chat's, a Loop's or a consolidation's one session is a
+//! conversation that any message reopens.
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+
+use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
+use super::turns::{self, Row};
+use super::{RunState, SessionTurn, text, turn_over};
+use crate::agent::run::model::events::{EventKind, PromptChannel};
+use crate::agent::run::model::status::Tone;
+use crate::agent::run::model::status::{RunKind, RunStatus};
+use crate::base::lang::{Lang, tr};
+use crate::store::db::Event;
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
+
+/// The event kinds a conversation shows.
+const SHOWN: &[EventKind] = &[
+    EventKind::MemberThought,
+    EventKind::MemberPlan,
+    EventKind::SessionControls,
+    EventKind::SessionControl,
+    EventKind::SessionCommands,
+    EventKind::SessionUsage,
+    EventKind::AttemptStarted,
+    EventKind::SessionPrompt,
+    EventKind::ContextHandoff,
+    EventKind::BoardPosted,
+    EventKind::SubtaskConflict,
+    EventKind::MemberMessage,
+    EventKind::UserMessage,
+    EventKind::MessageRouted,
+    EventKind::MessageDelivered,
+    EventKind::ToolCall,
+    EventKind::ToolStarted,
+    EventKind::ToolCompleted,
+    // A library skill the agent read: a line among its calls.
+    EventKind::SkillUsed,
+    EventKind::QuestionAsked,
+    EventKind::QuestionAnswered,
+    EventKind::ApprovalRequested,
+    EventKind::ApprovalGranted,
+    EventKind::ApprovalDenied,
+    EventKind::InputRequested,
+    EventKind::InputAnswered,
+    EventKind::SessionTakenOver,
+    EventKind::SessionHandedBack,
+    EventKind::SessionInterrupted,
+    EventKind::TurnStopped,
+    EventKind::SessionNotice,
+    EventKind::ResultSubmitted,
+    EventKind::AttemptFailed,
+    EventKind::LeadEdited,
+    EventKind::LeadRouted,
+    // Digital employees a chat proposed: a card where it proposed them.
+    EventKind::EmployeesProposed,
+    // A page an agent published: a card where it published it.
+    EventKind::ArtifactPublished,
+];
+
+/// Janus's own events that belong in the lead's conversation: the run it works on and a Loop's
+/// wakes.
+const LEAD_MARKS: &[EventKind] =
+    &[EventKind::RunCreated, EventKind::LoopWoke, EventKind::LoopSlept, EventKind::LoopFailed];
+
+/// The key of a subtask's conversation, `subtask:<id>`, and of a member's, `member:<id>`: subtask ids and
+/// agent ids are separate names (a subtask may be called `lead`).
+pub fn subtask_key(subtask: &str) -> String {
+    format!("subtask:{subtask}")
+}
+
+pub fn member_key(member: &str) -> String {
+    format!("member:{member}")
+}
+
+/// What the fold keeps for the conversations while the events go by.
+#[derive(Clone, Debug, Default)]
+pub(super) struct SessionFold {
+    /// Each conversation's events, by key.
+    events: BTreeMap<String, Vec<i64>>,
+    /// Each agent's turn over its own events (the same rule as a subtask's session).
+    turns: BTreeMap<String, SessionTurn>,
+    /// The prompts that carried the person's own message (`followup`): a chat shows the message.
+    followups: Vec<i64>,
+}
+
+/// Whether some conversation shows `e`: the events a conversation's rows are made of.
+pub(super) fn in_conversation(e: &Event, d: &Value) -> bool {
+    let kind = e.kind();
+    SHOWN.contains(&kind) || (kind == EventKind::MemberStatus && turn_over(d)) || LEAD_MARKS.contains(&kind)
+}
+
+impl SessionFold {
+    /// The events conversation `key` shows, by seq.
+    pub(super) fn events_of(&self, key: &str) -> Vec<i64> {
+        self.events.get(key).cloned().unwrap_or_default()
+    }
+
+    pub(super) fn apply(&mut self, e: &Event, d: &Value) {
+        let kind = e.kind();
+        if kind == EventKind::SessionPrompt && PromptChannel::of(d) == Some(PromptChannel::Followup) {
+            self.followups.push(e.seq);
+        }
+        let shown = SHOWN.contains(&kind) || (kind == EventKind::MemberStatus && turn_over(d));
+        if shown {
+            if let Some(subtask) = &e.subtask {
+                self.events.entry(subtask_key(subtask)).or_default().push(e.seq);
+            }
+            // A conflict is recorded on the subtask whose edit found it; the other subtask shows it too.
+            let other = text(&d["other"]);
+            if kind == EventKind::SubtaskConflict && !other.is_empty() && e.subtask.as_deref() != Some(&other) {
+                self.events.entry(subtask_key(&other)).or_default().push(e.seq);
+            }
+        }
+        let mut members: Vec<&str> = vec![];
+        if shown {
+            members.extend([e.actor.as_str(), e.to.as_deref().unwrap_or("")]);
+        }
+        if LEAD_MARKS.contains(&kind) {
+            members.push("lead");
+        }
+        members.retain(|a| !a.is_empty() && *a != "user" && *a != "janus");
+        members.dedup();
+        for a in members {
+            self.events.entry(member_key(a)).or_default().push(e.seq);
+            let turn = self.turns.entry(a.to_string()).or_insert(SessionTurn::OPENED);
+            *turn = turn.after(e, d);
+        }
+        // Delivering ends the lead's turn, whatever its session's last status said.
+        if kind == EventKind::RunDelivered {
+            self.turns.insert("lead".into(), SessionTurn { person: false, idle: true });
+        }
+    }
+
+    /// Agent `a`'s turn over its own events; a session it never had is one that just opened.
+    pub(super) fn turn(&self, a: &str) -> SessionTurn {
+        self.turns.get(a).copied().unwrap_or(SessionTurn::OPENED)
+    }
+}
+
+crate::base::wire::wire_enum! {
+    /// Whether the session's controls (`controls`) show under its composer, and whether they can
+    /// be switched now.
+    pub enum ControlsState {
+        /// Not shown: a past position, or no session to switch them in.
+        Hidden = "hidden",
+        /// Shown, and switching one applies to the open session.
+        Ready = "ready",
+        /// A chat's session that is not open yet: shown with their last values, not switchable
+        /// until it opens (opening the chat opens it).
+        Opening = "opening",
+    }
+}
+
+crate::base::wire::wire_enum! {
+    /// What a conversation's composer offers.
+    pub enum Composer {
+        /// A past position: nothing can be sent.
+        Replay = "replay",
+        /// The person holds the open session (`SessionView::idle` when it waits for them).
+        Human = "human",
+        /// The open session runs on its own; a message cuts in.
+        Managed = "managed",
+        /// The run stopped part-way; sending resumes it.
+        Interrupted = "interrupted",
+        /// A conversation: a plain message (reopening the session first when it is gone).
+        Converse = "converse",
+        /// No open session; a message waits for the agent's next one.
+        Leave = "leave",
+        Ended = "ended",
+    }
+}
+
+/// One conversation of the run.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionView {
+    /// The events it shows, by seq.
+    pub events: Vec<i64>,
+    /// Its session is open now.
+    pub open: bool,
+    /// The person holds it (took over, or interrupted it).
+    pub human: bool,
+    /// Its turn has ended and it waits for a message.
+    pub idle: bool,
+    /// A conversation: the lead's after its goal is done, or a chat's.
+    pub converse: bool,
+    /// A chat's, a Loop's or a consolidation's one session: sending reopens it whenever it is gone.
+    pub chat: bool,
+    pub composer: Composer,
+    /// Its newest turn runs: the session works on its own or on the person's message.
+    pub busy: bool,
+    /// The agent's latest plan, the controls it offers, its slash commands and this session's
+    /// usage (`aside`).
+    pub plan: Vec<Step>,
+    pub controls: Vec<Control>,
+    pub controls_state: ControlsState,
+    pub commands: Vec<Command>,
+    pub usage: Option<Usage>,
+    /// A subtask's latest attempt's Git facts in one line.
+    pub git: Option<String>,
+    /// What each section's opening event says about its session, by seq.
+    pub notes: BTreeMap<i64, SectionNote>,
+    /// What the composer shows and offers: its state, its buttons and its placeholder.
+    pub mode: Mode,
+    /// Messages on their way to it, and its requests waiting on the person.
+    pub pending: Vec<Pending>,
+    pub requests: Vec<Waiting>,
+    /// The person's message Esc in the composer takes back (`aside::retractable`), while the
+    /// composer takes a message; `None` when there is none.
+    pub retract: Option<Retract>,
+    /// The conversation in turns (`turns`).
+    pub rows: Vec<Row>,
+}
+
+/// What the conversations are drawn from besides the run's state: the events they show, by seq,
+/// each change's line counts, the language and the display level.
+pub(super) struct Drawn<'a> {
+    pub events: &'a HashMap<i64, Event>,
+    pub counts: &'a dyn Fn(i64, usize) -> (usize, usize),
+    pub lang: Lang,
+    pub detail: bool,
+    /// What a chat's or a Loop's composer calls the one it talks to: the employee, the Loop.
+    pub name: &'a str,
+    /// The one session laid out in full (`Layout::session`); the others keep their state only.
+    pub only: Option<&'a str>,
+}
+
+/// What each session's facts come to, before the composer is chosen.
+struct Facts {
+    open: bool,
+    human: bool,
+    idle: bool,
+    resume: bool,
+    leave: bool,
+    converse: bool,
+    chat: bool,
+}
+
+impl Facts {
+    /// A chat's controls are always there, as the person left them, greyed until its session
+    /// opens; any other session's show while it is live and open or taking messages.
+    // @project-doc docs/domains/20261120-chats.md#chat_app
+    fn controls(&self, live: bool, replaying: bool, chat: bool) -> ControlsState {
+        if replaying {
+            ControlsState::Hidden
+        } else if chat {
+            if self.open { ControlsState::Ready } else { ControlsState::Opening }
+        } else if live && (self.open || self.converse) {
+            ControlsState::Ready
+        } else {
+            ControlsState::Hidden
+        }
+    }
+
+    fn composer(&self, live: bool, replaying: bool) -> Composer {
+        if replaying {
+            Composer::Replay
+        } else if self.open && live && self.converse && self.idle && !self.human {
+            // A conversation's open session that waits for the person takes a plain message.
+            Composer::Converse
+        } else if self.open && live {
+            if self.human { Composer::Human } else { Composer::Managed }
+        } else if self.resume {
+            Composer::Interrupted
+        } else if self.converse {
+            Composer::Converse
+        } else if self.leave && live {
+            Composer::Leave
+        } else {
+            Composer::Ended
+        }
+    }
+}
+
+/// Every conversation of the run: each subtask's, each agent's (the lead's is the run's one session
+/// in a chat, a Loop or a consolidation). `live`: the run is in the service's memory.
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn<'_>) -> BTreeMap<String, SessionView> {
+    let status = st.run.status;
+    let l = drawn.lang;
+    let mut conflicts: Vec<&Event> = drawn.events.values().filter(|e| e.kind() == EventKind::SubtaskConflict).collect();
+    conflicts.sort_by_key(|e| e.seq);
+    let seqs = |key: &str| st.sessions.events.get(key).cloned().unwrap_or_default();
+    let mut out = BTreeMap::new();
+    let mut put = |key: String, events: Vec<i64>, f: Facts, subtask: Option<&str>, member: Option<&str>| {
+        let composer = f.composer(live, replaying);
+        // A stopped chat has no session to come back to.
+        let chat = f.chat && st.run.kind == RunKind::Chat && status != Some(RunStatus::Cancelled);
+        let controls_state = f.controls(live, replaying, chat);
+        // Not on the client's screen: its state, not its rows nor what sits beside them.
+        let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
+        let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
+        let busy = f.open && live && !f.idle && !replaying;
+        let shown = turns::shown(&evs, st, &conflicts);
+        let options = turns::Options {
+            detail: drawn.detail,
+            busy,
+            replaying,
+            workdir: &st.run.workdir,
+            lang: l,
+            counts: drawn.counts,
+        };
+        let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
+        let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
+        let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
+        let rows = turns::rows(&shown, &options);
+        out.insert(
+            key,
+            SessionView {
+                open: f.open,
+                human: f.human,
+                idle: f.idle,
+                converse: f.converse,
+                chat: f.chat,
+                composer,
+                busy,
+                plan: aside::plan(&evs),
+                controls: aside::controls(&evs, l),
+                controls_state,
+                commands: aside::commands(&evs),
+                usage: aside::usage(&evs, l),
+                git: subtask.and_then(|t| aside::subtask_git(&evs, t, l)),
+                notes,
+                mode,
+                pending: aside::pending(st, subtask, member, l),
+                requests: aside::requests(&evs, st, &rows),
+                retract,
+                rows,
+                events,
+            },
+        );
+    };
+    for t in &st.subtasks {
+        let key = subtask_key(&t.id);
+        put(key.clone(), seqs(&key), subtask_facts(st, t), Some(&t.id), None);
+    }
+    for a in members(st) {
+        let key = member_key(a);
+        let mut events = seqs(&key);
+        if a == "lead" && st.run.kind.single_session() {
+            // What the person wrote is the prompt itself: it shows once, as their message.
+            events.retain(|s| !st.sessions.followups.contains(s));
+        }
+        put(key, events, member_facts(st, a, live), None, Some(a));
+    }
+    out
+}
+
+/// The agents with a conversation: those with events, and the lead always.
+fn members(st: &RunState) -> Vec<&str> {
+    let mut members: Vec<&str> = st.members.keys().map(String::as_str).collect();
+    if !members.contains(&"lead") {
+        members.push("lead");
+    }
+    members
+}
+
+/// A subtask's session: open while an attempt runs.
+fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
+    let turn = t.session;
+    Facts {
+        open: turn.is_some(),
+        human: turn.is_some_and(|s| s.person),
+        idle: turn.is_some_and(|s| s.idle),
+        resume: matches!(st.run.status, Some(RunStatus::Interrupted | RunStatus::Failed)),
+        leave: false,
+        converse: false,
+        chat: false,
+    }
+}
+
+/// Agent `a`'s session: a chat's (a Loop's, a consolidation's) one session, or an agent's in a
+/// goal, open while one of its subtasks runs (the lead's while the run works).
+fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
+    let status = st.run.status;
+    let working = matches!(status, Some(RunStatus::Starting | RunStatus::Running));
+    let turn = st.sessions.turn(a);
+    if a == "lead" && st.run.kind.single_session() {
+        Facts {
+            open: live && working,
+            // While its session is still starting a message waits for it, sent the plain way.
+            idle: turn.idle || status == Some(RunStatus::Starting),
+            // A chat has no takeover: stopping a turn leaves it waiting for the next message.
+            human: false,
+            resume: false,
+            leave: false,
+            converse: true,
+            chat: true,
+        }
+    } else {
+        let done = st.run.is_done();
+        Facts {
+            open: st.subtasks.iter().any(|t| t.member == a && t.session.is_some()) || (a == "lead" && working),
+            human: turn.person,
+            idle: turn.idle,
+            resume: matches!(status, Some(RunStatus::Interrupted | RunStatus::Failed)),
+            leave: !(done || status == Some(RunStatus::Cancelled)),
+            converse: a == "lead" && done,
+            chat: false,
+        }
+    }
+}
+
+/// Whose conversation a key is: the member it talks to (a subtask's, the one it is assigned to), and
+/// the subtask, when it is a subtask's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Whose {
+    pub member: String,
+    pub subtask: Option<String>,
+}
+
+impl Whose {
+    /// Whether `e` happened in this conversation's own session: the subtask's, or the agent's own
+    /// outside any subtask.
+    pub fn holds(&self, e: &Event) -> bool {
+        match &self.subtask {
+            Some(subtask) => e.subtask.as_deref() == Some(subtask),
+            None => e.subtask.is_none() && e.actor == self.member,
+        }
+    }
+}
+
+/// Whose conversation `key` is; none for a conversation the run does not have.
+pub(super) fn whose(st: &RunState, key: &str) -> Option<Whose> {
+    if let Some(t) = st.subtasks.iter().find(|t| subtask_key(&t.id) == key) {
+        return Some(Whose { member: t.member.clone(), subtask: Some(t.id.clone()) });
+    }
+    let a = members(st).into_iter().find(|a| member_key(a) == key)?;
+    Some(Whose { member: a.to_string(), subtask: None })
+}
+
+/// Whose conversation `key` is (`whose`), and whether that session is open now (`live`: the run
+/// is in the service's memory).
+pub(super) fn talks_to(st: &RunState, key: &str, live: bool) -> Option<(Whose, bool)> {
+    let w = whose(st, key)?;
+    let open = match &w.subtask {
+        Some(subtask) => st.subtasks.iter().find(|t| &t.id == subtask).is_some_and(|t| subtask_facts(st, t).open),
+        None => member_facts(st, &w.member, live).open,
+    };
+    Some((w, live && open))
+}
+
+crate::base::wire::wire_enum! {
+    /// What a composer button does to its session: send the draft, or one of the session actions.
+    pub enum Act {
+        Message = "message",
+        Interrupt = "interrupt",
+        TakeOver = "takeOver",
+        HandBack = "handBack",
+        Finish = "finish",
+        ResumeRun = "resumeRun",
+    }
+}
+
+/// A composer button.
+#[derive(Clone, Debug, Serialize)]
+pub struct Button {
+    pub act: Act,
+    pub label: String,
+    /// Sends the draft: the main button, off while the draft is empty.
+    pub primary: bool,
+    /// Stops the turn.
+    pub danger: bool,
+}
+
+/// What a conversation's composer shows: the session's state in a pill, its buttons, its
+/// placeholder (`keys`: the client adds how to paste and send), and whether it takes a message.
+#[derive(Clone, Debug, Serialize)]
+pub struct Mode {
+    pub state: String,
+    pub tone: Tone,
+    pub buttons: Vec<Button>,
+    pub placeholder: String,
+    pub keys: bool,
+    pub enabled: bool,
+}
+
+/// The composer of a session with facts `f`, whose composer is `c`; `name` is who a chat or a
+/// Loop talks to.
+fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) -> Mode {
+    let b = |act, zh: &str, en: &str, primary: bool, danger: bool| Button {
+        act,
+        label: l.pick(zh, en).into(),
+        primary,
+        danger,
+    };
+    let send = |zh: &str, en: &str| b(Act::Message, zh, en, true, false);
+    let agent = || l.pick("发消息给 Agent", "Message the Agent").to_string();
+    let m = |state: &str, tone, buttons, placeholder: String, keys, enabled| Mode {
+        state: state.into(),
+        tone,
+        buttons,
+        placeholder,
+        keys,
+        enabled,
+    };
+    let here = f.open && live;
+    // A consolidation is one turn: once it ends there is nothing to send it.
+    if kind == RunKind::Consolidation && !here && c != Composer::Replay {
+        let ph = l.pick(
+            "整理只有一轮；要再整理，在团队页点「现在整理」",
+            "A consolidation is one turn; to consolidate again, click Consolidate Now on the team page",
+        );
+        return m(l.pick("整理结束", "Consolidation finished"), Tone::Gray, vec![], ph.into(), false, false);
+    }
+    match c {
+        Composer::Replay => m(
+            l.pick("回放中", "Replaying"),
+            Tone::Gray,
+            vec![],
+            l.pick("回放中只能看，回到实时再发消息", "Replay is read-only. Go live to send messages.").into(),
+            false,
+            false,
+        ),
+        Composer::Human if f.idle => m(
+            l.pick("人工接管 · 等你回话", "Manual control · Waiting for you"),
+            Tone::Amber,
+            vec![
+                b(Act::Finish, "以当前结果完成", "Finish with Current Result", false, false),
+                b(Act::HandBack, "交还托管", "Hand Back", false, false),
+                send("发送", "Send"),
+            ],
+            agent(),
+            true,
+            true,
+        ),
+        Composer::Human => m(
+            l.pick("人工接管 · 正在处理", "Manual control · Working"),
+            Tone::Blue,
+            vec![
+                b(Act::Interrupt, "打断这一轮", "Interrupt Turn", false, true),
+                b(Act::HandBack, "交还托管", "Hand Back", false, false),
+                send("发送", "Send"),
+            ],
+            agent(),
+            true,
+            true,
+        ),
+        // A chat at work: a model may think for minutes before it writes anything; it can only
+        // be stopped or added to.
+        Composer::Managed if f.chat => m(
+            l.pick("正在处理", "Working"),
+            Tone::Blue,
+            vec![b(Act::Interrupt, "停止这一轮", "Stop This Turn", false, true), send("插话", "Steer")],
+            l.pick("补充或更正，会插入正在进行的这一轮", "Add or correct something; it joins the turn in progress")
+                .into(),
+            false,
+            true,
+        ),
+        Composer::Managed => m(
+            l.pick("托管中 · Agent 自主推进", "Autopilot · Agent driving"),
+            Tone::Blue,
+            vec![
+                b(Act::Interrupt, "打断并接管", "Interrupt and Take Over", false, true),
+                b(Act::TakeOver, "接管", "Take Over", false, false),
+                send("插话", "Steer"),
+            ],
+            agent(),
+            true,
+            true,
+        ),
+        Composer::Interrupted => m(
+            l.pick("已中断", "Interrupted"),
+            Tone::Gray,
+            vec![
+                b(Act::ResumeRun, "从中断处继续", "Resume Interrupted Run", false, false),
+                send("发送并继续", "Send and Resume"),
+            ],
+            l.pick(
+                "补充信息或直接写「继续」，发送后从中断处继续",
+                "Add details or just say “continue” to pick up where it stopped",
+            )
+            .into(),
+            false,
+            true,
+        ),
+        // A chat waits for the next message; one whose session is gone reopens with it.
+        Composer::Converse if f.chat => {
+            let state = match (kind == RunKind::Loop, here) {
+                (true, true) => l.pick("摸鱼中，等下次开工或你的消息", "Waiting for its next wake, or your message"),
+                (true, false) => l.pick("会话已结束，下次开工时再接上", "Session ended · picks up at the next wake"),
+                (false, true) => l.pick("等你回话", "Waiting for You"),
+                (false, false) => l.pick("会话已结束", "Session Ended"),
+            };
+            let (ph, keys) = if here {
+                (tr!(l, "发消息给 {name}", "Message {name}"), true)
+            } else {
+                (tr!(l, "发送后重新打开和 {name} 的会话", "Sending reopens the session with {name}"), false)
+            };
+            m(state, Tone::Gray, vec![send("发送", "Send")], ph, keys, true)
+        }
+        // The first goal is done; the same session now takes ordinary prompts, and a slash
+        // command starts a new goal. A run no longer held reopens its session with the message.
+        Composer::Converse => m(
+            l.pick("可以继续对话", "Conversation can continue"),
+            Tone::Gray,
+            vec![send("发送", "Send")],
+            if live {
+                l.pick("接下来做什么？也可以用 /goal 换个目标", "What's next? Or use /goal to set a new goal")
+            } else {
+                l.pick("写下接下来做什么，发送后恢复负责人会话", "Say what’s next to reopen the lead’s session")
+            }
+            .into(),
+            false,
+            true,
+        ),
+        Composer::Leave => m(
+            l.pick("当前没有会话", "No Active Session"),
+            Tone::Gray,
+            vec![send("留言", "Leave Message")],
+            l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session").into(),
+            false,
+            true,
+        ),
+        Composer::Ended => m(
+            l.pick("会话已结束", "Session Ended"),
+            Tone::Gray,
+            vec![],
+            if live { l.pick("会话已结束", "Session Ended") } else { l.pick("只读查看", "Read-only") }.into(),
+            false,
+            false,
+        ),
+    }
+}

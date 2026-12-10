@@ -1,6 +1,11 @@
 //! A skill is a folder with a `SKILL.md` whose front matter gives its name and description.
 
-use crate::front_matter::{field, yaml as front_matter};
+pub(crate) mod list;
+pub(crate) mod quality;
+pub(crate) mod router;
+pub(crate) mod store;
+
+use crate::base::front_matter::{field, yaml as front_matter};
 use anyhow::{Context, Result};
 use std::path::Path;
 
@@ -26,7 +31,7 @@ pub(super) fn parse_meta(text: &str, folder: &str) -> Meta {
 /// A name every agent takes for a skill: lowercase ASCII letters, digits and `-`, at most 64.
 /// None when nothing usable is left (a name in another script).
 pub(super) fn skill_name(raw: &str) -> Option<String> {
-    crate::text::slug(raw, 64)
+    crate::base::text::slug(raw, 64)
 }
 
 /// The `SKILL.md` an agent is given: the library's name in the front matter (the library may have
@@ -51,7 +56,7 @@ pub(super) fn with_identity(text: &str, name: &str, description: &str) -> String
 
 /// A short form of a description for lists.
 pub(super) fn short(s: &str) -> String {
-    crate::text::one_line(s, 240)
+    crate::base::text::one_line(s, 240)
 }
 
 #[cfg(test)]

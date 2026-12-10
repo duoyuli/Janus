@@ -30,10 +30,10 @@
 use super::work::{Job, Wake};
 use super::{Source, teams};
 use crate::app::App;
-use crate::db::{Activity, ActivityData, Item};
-use crate::lang::{Lang, tr};
-use crate::text::Clock;
-use crate::util::now_ms;
+use crate::base::lang::{Lang, tr};
+use crate::base::text::Clock;
+use crate::base::util::now_ms;
+use crate::{steward::store::Item, steward::store::activity::Activity, steward::store::activity::ActivityData};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -258,9 +258,13 @@ fn item_line(it: &Item, sources: &[Source], c: &Clock, l: Lang) -> String {
     let source = sources.iter().find(|s| s.id == it.source).map_or_else(|| "?".to_string(), |s| s.label(l));
     // What a collection said of it first, when it said something; then its own words.
     let snippet = match it.summary.is_empty() {
-        true => crate::text::one_line(&it.body, SNIPPET),
+        true => crate::base::text::one_line(&it.body, SNIPPET),
         false => {
-            format!("{} | {}", crate::text::one_line(&it.summary, SNIPPET), crate::text::one_line(&it.body, SNIPPET))
+            format!(
+                "{} | {}",
+                crate::base::text::one_line(&it.summary, SNIPPET),
+                crate::base::text::one_line(&it.body, SNIPPET)
+            )
         }
     };
     format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at, c), source, it.title, snippet)
@@ -399,7 +403,7 @@ impl App {
                     "{} · {}\n\n{summary}{}",
                     when(it.at, &self.clock()),
                     it.title,
-                    crate::text::clip(&it.body, READ_MAX)
+                    crate::base::text::clip(&it.body, READ_MAX)
                 ))
             }
             "wiki_pages" => Ok(self.wiki_pages_text(l)),

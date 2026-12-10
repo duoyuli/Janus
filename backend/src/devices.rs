@@ -6,10 +6,10 @@
 //! it holds anything a request could be made with.
 // @project-doc docs/operations/20261206-security_network.md#paired_devices
 
-use crate::db::{ConfigKind, Setting};
-use crate::lang::{Lang, tr};
-use crate::problem::Problem;
-use crate::util::{hex, now_ms, random_bytes};
+use crate::base::lang::{Lang, tr};
+use crate::base::problem::Problem;
+use crate::base::util::{hex, now_ms, random_bytes};
+use crate::store::db::{ConfigKind, Setting};
 use crate::{app::App, app::Change};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -215,7 +215,7 @@ impl App {
                     Some(d) => {
                         inner.devices.insert(d.token_sha256.clone(), d);
                     }
-                    None => crate::config::log(format!("读不懂设备文件 {}", entry.path().display())),
+                    None => crate::base::config::log(format!("读不懂设备文件 {}", entry.path().display())),
                 }
             }
         }
@@ -237,14 +237,17 @@ impl App {
             read
         } else {
             let made = hex(&random_bytes::<32>().context("无法生成本机令牌")?);
-            crate::util::write_private(&file, made.as_bytes()).context("写不下本机令牌")?;
+            crate::base::util::write_private(&file, made.as_bytes()).context("写不下本机令牌")?;
             made
         };
         Ok(self.with_devices(|inner| inner.local.get_or_insert(token).clone()))
     }
 
     fn write_device(&self, d: &DeviceFile) -> Result<()> {
-        crate::util::write_private(&self.cfg.layout.device(&d.device.id), serde_json::to_string_pretty(d)?.as_bytes())
+        crate::base::util::write_private(
+            &self.cfg.layout.device(&d.device.id),
+            serde_json::to_string_pretty(d)?.as_bytes(),
+        )
     }
 
     /// A new pairing code, good once for `CODE_TTL_MS`, and the addresses a device can open it at:
@@ -323,7 +326,7 @@ impl App {
             .context("无法配对设备")
             .map(|b| hex(&b))
             .map_err(|e| ClaimRefused::Invalid(format!("{e:#}")))?;
-        let device = Device { id: crate::util::new_id("d"), name, created_at: now, last_seen_at: now };
+        let device = Device { id: crate::base::util::new_id("d"), name, created_at: now, last_seen_at: now };
         let file = DeviceFile { device: device.clone(), token_sha256: hash(&token) };
         self.write_device(&file).map_err(|e| ClaimRefused::Invalid(format!("保存设备失败：{e:#}")))?;
         self.with_devices(|inner| inner.devices.insert(file.token_sha256.clone(), file));
@@ -346,7 +349,7 @@ impl App {
         if let Some(mut d) = write {
             d.device.last_seen_at = now;
             if let Err(err) = self.write_device(&d) {
-                crate::config::log(format!("记不下设备 {} 的使用时间：{err:#}", d.device.id));
+                crate::base::config::log(format!("记不下设备 {} 的使用时间：{err:#}", d.device.id));
             }
         }
         Some(device)

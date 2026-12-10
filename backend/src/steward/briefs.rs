@@ -16,10 +16,14 @@ use super::conversation::{Answer, Asked};
 use super::view::joined;
 use super::work::Job;
 use crate::app::App;
-use crate::db::{Activity, ActivityData, ActivityKind, BriefLog, Message, MessageKind, SourceCount, Via};
-use crate::lang::{Lang, tr};
-use crate::text::Clock;
-use crate::util::{new_id, now_ms};
+use crate::base::lang::{Lang, tr};
+use crate::base::text::Clock;
+use crate::base::util::{new_id, now_ms};
+use crate::{
+    steward::store::Message, steward::store::MessageKind, steward::store::Via, steward::store::activity::Activity,
+    steward::store::activity::ActivityData, steward::store::activity::ActivityKind, steward::store::activity::BriefLog,
+    steward::store::activity::SourceCount,
+};
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -52,7 +56,7 @@ pub(super) fn brief_list(briefs: &[Message], c: &Clock, l: Lang) -> Vec<Value> {
                 "id": b.id,
                 "day": c.day(b.at, l),
                 "weekday": c.weekday(b.at, l),
-                "first": crate::text::one_line(first, 60),
+                "first": crate::base::text::one_line(first, 60),
             })
         })
         .collect()
@@ -81,7 +85,7 @@ impl App {
         if let Some(asked) = self.brief_asked()? {
             let app = self.clone();
             tokio::spawn(async move {
-                crate::config::logged(app.brief_answer(asked).await.map(drop), "brief not written");
+                crate::base::config::logged(app.brief_answer(asked).await.map(drop), "brief not written");
             });
         }
         Ok(())
@@ -269,7 +273,7 @@ impl App {
         // From the brief on, with what its own run did just before it was written.
         let since: Vec<&Activity> = after.iter().filter(alive).filter(|e| e.at >= b.at || by_it(e)).collect();
         let mut lines = vec![];
-        let noted: Vec<crate::db::FollowUp> = since
+        let noted: Vec<crate::steward::store::wiki::FollowUp> = since
             .iter()
             .filter_map(|e| match &e.data {
                 ActivityData::FollowUp(f) => self.db.follow_up(&f.follow_up).ok().flatten(),

@@ -6,10 +6,13 @@
 // @project-doc docs/domains/20261116-resource_library.md#sources
 
 use super::offers::{self, Offer};
-use super::{Origin, Resource, ResourceKind, imported_offer, skill, store};
 use crate::app::App;
-use crate::db::ConfigKind;
-use crate::util::now_ms;
+use crate::base::util::now_ms;
+use crate::store::db::ConfigKind;
+use crate::{
+    library::Origin, library::Resource, library::ResourceKind, library::imported_offer, library::skill,
+    library::skill::store,
+};
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -69,7 +72,7 @@ struct LibrarySettings {
     auto_update: bool,
 }
 
-impl crate::db::Setting for LibrarySettings {
+impl crate::store::db::Setting for LibrarySettings {
     const KIND: ConfigKind = ConfigKind::LibrarySettings;
     fn id(&self) -> &str {
         LIBRARY_SETTINGS
@@ -174,11 +177,11 @@ async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
         args.extend(["--branch", git_ref]);
     }
     args.extend(["--", clone_url, fresh_s.as_str()]);
-    if let Err(e) = crate::git::fetch(dir, &args, CLONE_TIMEOUT).await.context("拉取仓库失败") {
+    if let Err(e) = crate::base::git::fetch(dir, &args, CLONE_TIMEOUT).await.context("拉取仓库失败") {
         let _ = std::fs::remove_dir_all(&fresh);
         return Err(e);
     }
-    let commit = crate::git::fetch(&fresh, &["rev-parse", "HEAD"], CLONE_TIMEOUT).await.unwrap_or_default();
+    let commit = crate::base::git::fetch(&fresh, &["rev-parse", "HEAD"], CLONE_TIMEOUT).await.unwrap_or_default();
     let repo = dir.join("repo");
     let _ = std::fs::remove_dir_all(&repo);
     std::fs::rename(&fresh, &repo)?;
@@ -187,7 +190,7 @@ async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
 
 impl App {
     fn source_dir(&self, id: &str) -> Result<PathBuf> {
-        crate::agents::check_id(id)?;
+        crate::setup::check_id(id)?;
         Ok(self.cfg.layout.source(id))
     }
 
@@ -253,7 +256,7 @@ impl App {
         if self.sources()?.iter().any(|s| at.names(s)) {
             bail!("已经添加过这个来源");
         }
-        let id = crate::util::new_id("s");
+        let id = crate::base::util::new_id("s");
         let dir = self.source_dir(&id)?;
         let added = async {
             let commit = fetch(&dir, clone_url, &at.git_ref).await?;
@@ -377,11 +380,11 @@ impl App {
                     updated.extend(serde_json::from_value::<Vec<String>>(done["updated"].clone()).unwrap_or_default())
                 }
                 Err(e) => {
-                    crate::config::log(format!("来源 {} 没能自动更新：{e:#}", s.url));
+                    crate::base::config::log(format!("来源 {} 没能自动更新：{e:#}", s.url));
                     let _guard = self.library.lock.lock().await;
                     if let Ok(mut s) = self.source(&s.id) {
                         s.check_error = format!("自动更新失败：{e:#}");
-                        crate::config::logged(self.put_source(&s), "storing a source's update error");
+                        crate::base::config::logged(self.put_source(&s), "storing a source's update error");
                     }
                 }
             }
@@ -400,7 +403,7 @@ impl App {
             let target = if s.git_ref.is_empty() { "HEAD".to_string() } else { s.git_ref.clone() };
             let dir = self.source_dir(&s.id)?;
             std::fs::create_dir_all(&dir)?;
-            let out = crate::git::fetch(&dir, &["ls-remote", "--", &s.clone_url, &target], CLONE_TIMEOUT).await;
+            let out = crate::base::git::fetch(&dir, &["ls-remote", "--", &s.clone_url, &target], CLONE_TIMEOUT).await;
             answers.push((s.id, target, out.map(|o| remote_head(&o, &s.git_ref))));
         }
         let _guard = self.library.lock.lock().await;

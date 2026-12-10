@@ -27,9 +27,13 @@ use super::super::work::{Job, Wake};
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
 use crate::app::App;
-use crate::db::{ActivityData, Citation, SuggestedLog, Suggestion, SuggestionAction, SuggestionState, WikiLog};
-use crate::lang::{Lang, tr};
-use crate::util::{new_id, now_ms};
+use crate::base::lang::{Lang, tr};
+use crate::base::util::{new_id, now_ms};
+use crate::{
+    steward::store::activity::ActivityData, steward::store::activity::SuggestedLog, steward::store::activity::WikiLog,
+    steward::store::wiki::Citation, steward::store::wiki::Suggestion, steward::store::wiki::SuggestionAction,
+    steward::store::wiki::SuggestionState,
+};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
@@ -57,7 +61,7 @@ fn checked_words(text: &str, max: usize, what: &str, one_line: bool) -> Result<S
     if t.chars().count() > max {
         bail!("{what}最多 {max} 个字，写短一点或拆开");
     }
-    if crate::text::looks_secret(t) {
+    if crate::base::text::looks_secret(t) {
         bail!("Wiki 里不能放密钥或令牌");
     }
     if t.contains(" ^i") || t.contains("[^") {
@@ -189,7 +193,7 @@ pub(in crate::steward) fn skip_page(args: &Value, wake: &mut Wake, l: Lang) -> R
         bail!("page 和 why 都要写");
     }
     let line = tr!(l, "没建「{page}」：{why}", "Let {page} be: {why}");
-    wake.wiki_lines.push(crate::text::clip(&line, 200));
+    wake.wiki_lines.push(crate::base::text::clip(&line, 200));
     Ok(tr!(l, "记下了。", "Noted."))
 }
 
@@ -230,7 +234,7 @@ impl App {
                 source,
                 title: it.title.clone(),
                 quote: quote.to_string(),
-                body: crate::text::clip(&it.body, 4000),
+                body: crate::base::text::clip(&it.body, 4000),
                 at: it.at,
                 created_at: now_ms(),
             });

@@ -10,8 +10,8 @@
 // @project-doc docs/domains/20261206-steward_wiki.md#wiki
 
 use super::page::{self, PageKind, Parsed};
-use crate::lang::{Lang, tr};
-use crate::wire::wire_enum;
+use crate::base::lang::{Lang, tr};
+use crate::base::wire::wire_enum;
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
@@ -106,7 +106,7 @@ impl Store {
             return Ok(());
         }
         std::fs::create_dir_all(&self.dir)?;
-        crate::git::write(&self.dir, &["init", "-q", "-b", "main"])?;
+        crate::base::git::write(&self.dir, &["init", "-q", "-b", "main"])?;
         std::fs::write(self.dir.join(".gitignore"), IGNORE)?;
         self.commit(&[".gitignore"], Author::Steward, &tr!(l, "开始记录", "Start the wiki"))?;
         Ok(())
@@ -186,7 +186,7 @@ impl Store {
     pub fn read(&self, name: &str) -> Result<Option<Page>> {
         let file = self.file(name)?;
         let Ok(text) = std::fs::read_to_string(&file) else { return Ok(None) };
-        let modified = std::fs::metadata(&file).map(|m| crate::util::modified_ms(&m)).unwrap_or_default();
+        let modified = std::fs::metadata(&file).map(|m| crate::base::util::modified_ms(&m)).unwrap_or_default();
         Ok(Some(Page { name: name.to_string(), kind: page::kind_of(name), parsed: page::parse(&text), text, modified }))
     }
 
@@ -226,10 +226,10 @@ impl Store {
         }
         let mut add = vec!["add", "-A"];
         add.extend(&only);
-        crate::git::write(&self.dir, &add)?;
+        crate::base::git::write(&self.dir, &add)?;
         let mut diff = vec!["-c", "core.quotepath=false", "diff", "--cached", "--no-renames", "--name-only"];
         diff.extend(&only);
-        let staged = crate::git::read(&self.dir, &diff).unwrap_or_default();
+        let staged = crate::base::git::read(&self.dir, &diff).unwrap_or_default();
         if staged.trim().is_empty() {
             return Ok(None);
         }
@@ -237,15 +237,17 @@ impl Store {
         // Only the staged paths among them: a path with nothing to commit would stop git.
         let mut commit = vec!["commit", "-q", "-m", message, "--"];
         commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
-        crate::git::write_as(&self.dir, &commit, name, author.as_str())?;
-        Ok(crate::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
+        crate::base::git::write_as(&self.dir, &commit, name, author.as_str())?;
+        Ok(crate::base::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
     }
 
     /// The pages changed and not committed (written in an editor), with when each file last
     /// changed (none for one removed).
     pub fn pending(&self) -> Vec<(String, Option<i64>)> {
-        let out =
-            crate::git::output(&self.dir, &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"]);
+        let out = crate::base::git::output(
+            &self.dir,
+            &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"],
+        );
         out.split('\0')
             .filter(|e| e.len() > 3)
             .filter_map(|e| e[3..].strip_suffix(".md").map(str::to_string))
@@ -260,7 +262,7 @@ impl Store {
     /// Who wrote each line of a page, in order; none for a line not committed.
     pub fn blame(&self, name: &str) -> Vec<Option<Author>> {
         let rel = format!("{name}.md");
-        let Some(out) = crate::git::read(&self.dir, &["blame", "--porcelain", "--", &rel]) else {
+        let Some(out) = crate::base::git::read(&self.dir, &["blame", "--porcelain", "--", &rel]) else {
             // Not committed at all: every line is being written now.
             let lines = self.read(name).ok().flatten().map(|p| p.text.lines().count()).unwrap_or(0);
             return vec![None; lines];
@@ -300,7 +302,7 @@ impl Store {
     /// out (`[[页#^i7]]`) never comes to mean a new one.
     pub fn next_id(&self, name: &str, parsed: &Parsed) -> u32 {
         let rel = format!("{name}.md");
-        let history = crate::git::output(&self.dir, &["log", "--all", "-p", "--format=", "--", &rel]);
+        let history = crate::base::git::output(&self.dir, &["log", "--all", "-p", "--format=", "--", &rel]);
         let ever = history
             .split(" ^i")
             .skip(1)
@@ -317,7 +319,7 @@ impl Store {
     /// page's latest and the file has not changed since (`pending`). Along this Mac's own line of
     /// commits, a merge counting as changing what it brought in.
     pub fn latest_commits(&self) -> std::collections::HashMap<String, String> {
-        let out = crate::git::output(
+        let out = crate::base::git::output(
             &self.dir,
             &[
                 "-c",
@@ -343,7 +345,7 @@ impl Store {
 
     /// The pages commit `sha` changed, by path.
     pub fn pages_of(&self, sha: &str) -> Vec<String> {
-        let out = crate::git::output(
+        let out = crate::base::git::output(
             &self.dir,
             &[
                 "-c",
@@ -367,7 +369,7 @@ impl Store {
     pub fn history(&self, name: &str, n: usize) -> Vec<Commit> {
         let rel = format!("{name}.md");
         let count = format!("-n{n}");
-        let out = crate::git::output(&self.dir, &["log", &count, "--format=%H%x1f%ae%x1f%at%x1f%s", "--", &rel]);
+        let out = crate::base::git::output(&self.dir, &["log", &count, "--format=%H%x1f%ae%x1f%at%x1f%s", "--", &rel]);
         out.lines().filter_map(|l| commit_line(l, vec![name.to_string()])).collect()
     }
 
@@ -376,7 +378,7 @@ impl Store {
     pub fn log_between(&self, from: i64, to: i64) -> Vec<Commit> {
         let since = format!("--since=@{}", from / 1000);
         let until = format!("--until=@{}", to / 1000);
-        let out = crate::git::output(
+        let out = crate::base::git::output(
             &self.dir,
             &[
                 "-c",
@@ -407,7 +409,7 @@ impl Store {
         if !rev.chars().all(|c| c.is_ascii_hexdigit() || c == '^') {
             return None;
         }
-        crate::git::read(&self.dir, &["show", &format!("{rev}:{name}.md")])
+        crate::base::git::read(&self.dir, &["show", &format!("{rev}:{name}.md")])
     }
 }
 
@@ -449,7 +451,7 @@ impl Store {
             }
             out.push_str(&format!("\n## {}\n\n", kind.label(l)));
             for p in mine {
-                let summary = crate::text::one_line(&p.parsed.summary_text, 80);
+                let summary = crate::base::text::one_line(&p.parsed.summary_text, 80);
                 match p.parsed.private || summary.is_empty() {
                     true => out.push_str(&format!("- [[{}]]\n", title(&p.name))),
                     false => out.push_str(&format!("- [[{}]]{}{summary}\n", title(&p.name), l.pick("：", ": "))),

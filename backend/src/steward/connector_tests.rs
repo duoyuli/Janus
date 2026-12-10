@@ -4,8 +4,8 @@
 //! keeps and leaves aside, the tools the steward may call, and where the browser may come back.
 
 use super::connectors::{ConnectAsk, ConnectChoice};
+use crate::base::testkit::until;
 use crate::steward::tests::typed;
-use crate::testkit::until;
 use crate::{app::App, app::test_app_with};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -50,15 +50,15 @@ impl Drop for Servers {
 
 /// A steward set up and consented, its connectors at the stand-ins.
 fn ready(name: &str) -> (Arc<App>, Servers) {
-    let dir = crate::scratch::dir(&format!("steward-connectors-{name}"));
+    let dir = crate::base::scratch::dir(&format!("steward-connectors-{name}"));
     let servers = Servers::start(&dir.join("servers"));
     let (base, mail) = (servers.base.clone(), servers.mail.clone());
     let app = test_app_with(&dir.join("home"), |c| {
         c.connectors_url = base;
         c.mail_url = mail;
     });
-    crate::testkit::stand_in_steward(&app);
-    crate::testkit::set_up_steward(&app, json!({}));
+    crate::base::testkit::stand_in_steward(&app);
+    crate::base::testkit::set_up_steward(&app, json!({}));
     (app, servers)
 }
 
@@ -95,7 +95,7 @@ fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
 
 /// The app's card of source `id`.
 fn card(app: &App, id: &str) -> Value {
-    let view = app.steward_view(crate::lang::Lang::Zh, None).unwrap();
+    let view = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     view["sources"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["connector"].clone()
 }
 
@@ -210,7 +210,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     let token = secrets.split("\"refresh_token\":\"").nth(1).unwrap().split('"').next().unwrap();
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
-    let shown = app.steward_view(crate::lang::Lang::Zh, None).unwrap().to_string();
+    let shown = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap().to_string();
     let stored = serde_json::to_string(&app.db.get::<super::Source>(&id).unwrap().unwrap()).unwrap();
     assert!(!shown.contains(token) && !stored.contains(token));
 
@@ -250,7 +250,7 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     let secrets = std::fs::read_to_string(app.cfg.layout.steward_source_secrets(&id)).unwrap();
     assert!(secrets.contains("dcr-secret") && secrets.contains("refresh_token"), "kept to refresh later");
     // Who the person is, for the rules and the steward.
-    let me = app.steward_view(crate::lang::Lang::Zh, None).unwrap()["setup"]["privacy"]["me"].clone();
+    let me = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap()["setup"]["privacy"]["me"].clone();
     assert!(me.as_array().unwrap().iter().any(|m| m["text"] == "王磊" && m["auto"] == true), "{me}");
 
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
@@ -289,7 +289,7 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
     assert!(app.connect_preview(&flow, choice(json!({}))).await.is_err());
     assert!(app.connect_finish(&flow, choice(json!({}))).is_err(), "nothing is saved unreached");
     assert!(
-        app.steward_view(crate::lang::Lang::Zh, None).unwrap()["sources"]
+        app.steward_view(crate::base::lang::Lang::Zh, None).unwrap()["sources"]
             .as_array()
             .unwrap()
             .iter()
@@ -376,7 +376,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     assert_eq!(card(&app, &id)["status"]["kind"], "ok");
     let secrets = std::fs::read_to_string(app.cfg.layout.steward_source_secrets(&id)).unwrap();
     assert!(secrets.contains("abcdefghijklmnop"));
-    let shown = app.steward_view(crate::lang::Lang::Zh, None).unwrap().to_string();
+    let shown = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap().to_string();
     assert!(!shown.contains("abcdefghijklmnop"));
 
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
@@ -402,7 +402,7 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     assert!(app.has_source_tools());
 
-    let l = crate::lang::Lang::Zh;
+    let l = crate::base::lang::Lang::Zh;
     let mut w = super::work::Wake::new(super::work::Job::Reply, None, None);
     let listed = app.connector_tool(&mut w, "source_tools", &json!({}), l).await.unwrap();
     assert!(listed.contains("kb_search") && !listed.contains("kb_delete"), "{listed}");
@@ -469,7 +469,7 @@ async fn the_browser_comes_back_to_this_mac_only() {
         async move {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let base = format!("http://{}", listener.local_addr().unwrap());
-            let service = crate::http::router(app, via).into_make_service_with_connect_info::<std::net::SocketAddr>();
+            let service = crate::api::router(app, via).into_make_service_with_connect_info::<std::net::SocketAddr>();
             tokio::spawn(async move {
                 let _ = axum::serve(listener, service).await;
             });
@@ -477,8 +477,8 @@ async fn the_browser_comes_back_to_this_mac_only() {
         }
     };
     app.pretend_lan_listening();
-    let local = serve(crate::http::Via::Local).await;
-    let lan = serve(crate::http::Via::Lan).await;
+    let local = serve(crate::api::Via::Local).await;
+    let lan = serve(crate::api::Via::Lan).await;
     let path = "/oauth/steward/callback?code=c&state=never-given";
     let r = reqwest::get(format!("{lan}{path}")).await.unwrap();
     assert_eq!(r.status(), reqwest::StatusCode::NOT_FOUND);
@@ -493,14 +493,14 @@ async fn the_browser_comes_back_to_this_mac_only() {
 /// The presets the add menu offers say where things go and what never happens.
 #[test]
 fn the_presets_say_what_they_read_and_never_do() {
-    let dir = crate::scratch::dir("steward-connectors-presets");
+    let dir = crate::base::scratch::dir("steward-connectors-presets");
     let app = test_app_with(&dir, |_| {});
     let s = app.steward_settings().unwrap();
-    let presets = app.connector_presets(&s, crate::lang::Lang::Zh).unwrap();
+    let presets = app.connector_presets(&s, crate::base::lang::Lang::Zh).unwrap();
     let names: Vec<&str> = presets.as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap()).collect();
     assert_eq!(names, ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"]);
     // The add menu puts Apple's apps together, the accounts apart from the person's own servers.
-    let menu = super::sources::parts(&[], &presets, crate::lang::Lang::Zh);
+    let menu = super::sources::parts(&[], &presets, crate::base::lang::Lang::Zh);
     let part = |i: usize| -> Vec<&str> {
         menu[i]["items"].as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap_or("-")).collect()
     };
@@ -521,7 +521,7 @@ fn the_presets_say_what_they_read_and_never_do() {
 /// A steward set up and consented, reading Calendar, Reminders and Notes through the stand-in of
 /// `janus-apple` on `data` (what the apps hold and what macOS says); and the file it logs its calls to.
 fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<App>, PathBuf, PathBuf) {
-    let dir = crate::scratch::dir(&format!("steward-apple-{name}"));
+    let dir = crate::base::scratch::dir(&format!("steward-apple-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("apple.json");
     std::fs::write(&file, data.to_string()).unwrap();
@@ -533,7 +533,7 @@ fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<App>, PathBuf, PathBuf) {
     std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = helper.display().to_string();
     let app = test_app_with(&dir.join("home"), |c| c.apple_helper = path);
-    crate::testkit::set_up_steward(&app, json!({}));
+    crate::base::testkit::set_up_steward(&app, json!({}));
     let log = PathBuf::from(format!("{}.log", file.display()));
     (app, file, log)
 }
@@ -552,7 +552,7 @@ async fn connect_on_this_mac(app: &Arc<App>, preset: &str) -> String {
 /// the permission back, the card says to allow it again and keeps what came in.
 #[tokio::test(flavor = "multi_thread")]
 async fn calendar_is_read_once_macos_allows_it() {
-    let now = crate::util::now_ms();
+    let now = crate::base::util::now_ms();
     let h = 3600 * 1000;
     let event = |id: &str, title: &str, start: i64, extra: Value| {
         let mut e = json!({ "id": id, "title": title, "start": start, "end": start + h, "allDay": false,
@@ -597,7 +597,7 @@ async fn calendar_is_read_once_macos_allows_it() {
     let calls = std::fs::read_to_string(&log).unwrap();
     assert_eq!(calls.lines().filter(|l| l.starts_with("calendar allow")).count(), 1, "{calls}");
     // There is one calendar: the add menu greys it, and a second is refused.
-    let view = app.steward_view(crate::lang::Lang::Zh, None).unwrap();
+    let view = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     let apple = &view["setup"]["parts"][1]["items"];
     let row = |i: usize| {
         (apple[i]["preset"].as_str().unwrap(), apple[i]["sub"].as_str().unwrap(), apple[i]["added"].as_bool().unwrap())
@@ -627,7 +627,7 @@ async fn calendar_is_read_once_macos_allows_it() {
 /// to allow it and offers to check again.
 #[tokio::test(flavor = "multi_thread")]
 async fn reminders_and_notes_are_read_once_macos_allows_them() {
-    let now = crate::util::now_ms();
+    let now = crate::base::util::now_ms();
     let h = 3600 * 1000;
     let reminder = |id: &str, title: &str, done: bool| {
         json!({ "id": id, "title": title, "notes": "", "list": "工作", "due": now + 6 * h, "dueHasTime": true,

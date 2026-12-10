@@ -4,8 +4,8 @@
 // @project-doc docs/domains/20261202-steward.md#model_errors
 
 use super::{ApiKind, Settings};
-use crate::lang::{Lang, tr};
-use crate::problem::{Place, Problem, open_label, says, status};
+use crate::base::lang::{Lang, tr};
+use crate::base::problem::{Place, Problem, open_label, says, status};
 
 /// What a failed call to the model comes down to.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,7 +129,7 @@ fn fault(raw: &str, model: &str) -> Option<Fault> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::problem::{Owner, Target};
+    use crate::base::problem::{Owner, Target};
 
     fn settings(api: ApiKind, url: &str) -> Settings {
         Settings { api, base_url: url.into(), model: "claude-sonnet-5-5".into(), ..Default::default() }

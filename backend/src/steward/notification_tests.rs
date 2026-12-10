@@ -6,7 +6,7 @@ use super::notification_items::{AGAIN_MS, KEEP_MS};
 use super::notifications::{self, Fake, JANUS_APP, Mark};
 use super::tests::ready;
 use super::*;
-use crate::lang::Lang;
+use crate::base::lang::Lang;
 use crate::steward::tests::typed;
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ const SLACK: &str = "com.tinyspeck.slackmacgap";
 const WECHAT: &str = "com.tencent.xinWeChat";
 
 fn now() -> f64 {
-    crate::util::now_ms() as f64 / 1000.0
+    crate::base::util::now_ms() as f64 / 1000.0
 }
 
 /// An app with a notifications source reading the test's database, collecting `apps`.
@@ -61,7 +61,7 @@ fn a_page_goes_on_from_its_mark_through_rows_delivered_at_the_same_time() {
     let at = now() - 10.0;
     let ids =
         add(&db, &(0..5).map(|i| Fake::new(SLACK, "同一刻", ["a", "b", "c", "d", "e"][i], at)).collect::<Vec<_>>());
-    let conn = notifications::open(&db, crate::lang::Lang::Zh).unwrap();
+    let conn = notifications::open(&db, crate::base::lang::Lang::Zh).unwrap();
     let mut after = Mark::START;
     let mut read = vec![];
     loop {
@@ -247,7 +247,7 @@ async fn reading_again_after_a_cut_short_collection_keeps_nothing_twice() {
     assert_eq!(collect(&app).await, 4);
     // As if Janus stopped after keeping the page and before moving the cursor: it is back at the start.
     let c = app.db.notification_cursor(&id).unwrap().unwrap();
-    let back = crate::db::NotificationCursor { delivered: f64::MIN, rec_id: i64::MIN, ..c };
+    let back = crate::steward::store::notifications::NotificationCursor { delivered: f64::MIN, rec_id: i64::MIN, ..c };
     app.db.keep_notifications(&id, &[], Some(&back)).unwrap();
     assert_eq!(collect(&app).await, 0, "the same rows again change nothing");
     assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 4);
@@ -278,10 +278,10 @@ async fn words_go_after_30_days_and_with_their_source() {
 
     // Items kept 30 days ago are cleared every minute, even with the source off and no consent.
     let items = app.db.latest_items(&id, 10).unwrap();
-    let aged = crate::db::Item {
+    let aged = crate::steward::store::Item {
         id: "i-aged".into(),
         key: "aged".into(),
-        at: crate::util::now_ms() - KEEP_MS - 1000,
+        at: crate::base::util::now_ms() - KEEP_MS - 1000,
         ..items[0].clone()
     };
     app.db.keep_notifications(&id, &[aged], None).unwrap();
@@ -341,7 +341,7 @@ async fn removed_while_a_collection_waits(forget: bool) {
     assert!(app.db.notification_cursor(&id).unwrap().is_none());
     assert!(app.db.find_items(&["不该回来".into()], None, 10).unwrap().is_empty());
     // One already reading when the source went keeps nothing either: the writes check it.
-    let late = crate::db::Item {
+    let late = crate::steward::store::Item {
         id: "i-late".into(),
         source: id.clone(),
         key: "late".into(),
@@ -351,7 +351,7 @@ async fn removed_while_a_collection_waits(forget: bool) {
         at: 0,
         link: String::new(),
     };
-    let cursor = crate::db::NotificationCursor { delivered: 0.0, rec_id: 1, file: 1 };
+    let cursor = crate::steward::store::notifications::NotificationCursor { delivered: 0.0, rec_id: 1, file: 1 };
     assert_eq!(app.db.keep_notifications(&id, std::slice::from_ref(&late), Some(&cursor)).unwrap(), 0);
     assert_eq!(app.db.keep_items(&id, std::slice::from_ref(&late), &[]).unwrap(), 0);
     assert!(app.db.notification_cursor(&id).unwrap().is_none());
@@ -458,8 +458,8 @@ async fn a_source_removed_leaves_no_collection_state_and_cannot_be_edited_back()
 }
 
 /// A notification's item kept before, under `key`.
-fn kept_before(app: &App, id: &str, key: &str, from: &str, words: &str, at: i64) -> crate::db::Item {
-    let it = crate::db::Item {
+fn kept_before(app: &App, id: &str, key: &str, from: &str, words: &str, at: i64) -> crate::steward::store::Item {
+    let it = crate::steward::store::Item {
         id: format!("i-{key}"),
         source: id.to_string(),
         key: key.to_string(),

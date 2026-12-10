@@ -18,9 +18,9 @@
 
 use super::Source;
 use crate::app::App;
-use crate::lang::{Lang, tr};
-use crate::orchestrator::mcp_client::{Backend, Refused};
-use crate::wire::wire_enum;
+use crate::base::lang::{Lang, tr};
+use crate::base::wire::wire_enum;
+use crate::library::mcp::router::client::{Backend, Refused};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -330,7 +330,7 @@ impl ToolInfo {
     fn of(t: &Value) -> Option<ToolInfo> {
         Some(ToolInfo {
             name: t["name"].as_str()?.to_string(),
-            description: crate::text::one_line(t["description"].as_str().unwrap_or_default(), 200),
+            description: crate::base::text::one_line(t["description"].as_str().unwrap_or_default(), 200),
             read_only: t["annotations"]["readOnlyHint"].as_bool() == Some(true),
             schema: t["inputSchema"].clone(),
         })
@@ -450,7 +450,7 @@ pub(crate) async fn call(b: &Backend, name: &str, args: Value) -> Result<Value> 
     let text: Vec<&str> = r["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect();
     let text = text.join("\n");
     if r["isError"].as_bool() == Some(true) {
-        bail!("{name}：{}", crate::text::one_line(&text, 300));
+        bail!("{name}：{}", crate::base::text::one_line(&text, 300));
     }
     if let Some(s) = r.get("structuredContent").filter(|v| v.is_object() || v.is_array()) {
         return Ok(s.clone());
@@ -475,7 +475,7 @@ impl App {
     }
 
     pub(crate) fn save_connector_secrets(&self, id: &str, s: &Secrets) -> Result<()> {
-        crate::util::write_private(&self.cfg.layout.steward_source_secrets(id), &serde_json::to_vec(s)?)
+        crate::base::util::write_private(&self.cfg.layout.steward_source_secrets(id), &serde_json::to_vec(s)?)
     }
 
     /// Reach a connector's server with `headers` and initialize it.
@@ -489,9 +489,9 @@ impl App {
         };
         let values = crate::library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
         let tmp = self.cfg.layout.steward_tmp();
-        let sandbox = crate::layout::Sandbox { home: tmp.clone(), tmp: tmp.clone() };
+        let sandbox = crate::base::layout::Sandbox { home: tmp.clone(), tmp: tmp.clone() };
         let log = self.cfg.layout.steward_log();
-        Backend::start(&server, &values, &sandbox, &tmp, || crate::util::open_log(&log), WAIT).await
+        Backend::start(&server, &values, &sandbox, &tmp, || crate::base::util::open_log(&log), WAIT).await
     }
 
     /// The headers a connector's requests carry: its preset's own, then its token's or its OAuth
@@ -591,7 +591,7 @@ impl App {
         self.steward.connectors.drop_source(id);
         self.steward.collected.lock().unwrap().insert(
             id.to_string(),
-            super::sources::Collected { at: crate::util::now_ms(), error: None, fault: Some(Fault::Login) },
+            super::sources::Collected { at: crate::base::util::now_ms(), error: None, fault: Some(Fault::Login) },
         );
         self.steward_changed();
         Ok(json!({ "ok": true }))
@@ -602,7 +602,7 @@ impl App {
     pub(crate) fn connector_due(&self, id: &str, c: &Connector, force: bool) -> bool {
         let last = self.steward.collected.lock().unwrap().get(id).map(|c| c.at);
         let gap = if force { 60_000 } else { c.preset.every().as_millis() as i64 };
-        !last.is_some_and(|at| crate::util::now_ms() - at < gap)
+        !last.is_some_and(|at| crate::base::util::now_ms() - at < gap)
     }
 
     /// Collect source `id` now, in the background: once it is connected or switched to collecting,
@@ -612,7 +612,7 @@ impl App {
         let (app, id) = (self.clone(), id.to_string());
         tokio::spawn(async move {
             let collected = app.collect_steward_one(&id).await;
-            crate::config::logged(collected, "connector first collection");
+            crate::base::config::logged(collected, "connector first collection");
         });
     }
 
@@ -628,7 +628,7 @@ impl App {
             return Ok(None);
         }
         let Some(_busy) = Busy::take(&self.steward.connectors, id) else { return Ok(None) };
-        let now = crate::util::now_ms();
+        let now = crate::base::util::now_ms();
         let since = self.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
         let items = apple::gather(self, id, c.preset, since).await?;
         Ok(Some(self.db.keep_items(id, &items, &[])?))

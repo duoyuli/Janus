@@ -2,13 +2,13 @@
 //! Checks and sign-ins against stand-in agents are the end-to-end scenario's (`cli`).
 
 use super::*;
-use crate::http::{Via, router};
+use crate::api::{Via, router};
 use crate::{app::App, app::test_app};
 use std::sync::Arc;
 
 /// A served test app, and how the command reaches it.
 async fn served(name: &str) -> (Arc<App>, impl Fn() -> Janus) {
-    let app = test_app(&crate::scratch::dir(&format!("cli-{name}")));
+    let app = test_app(&crate::base::scratch::dir(&format!("cli-{name}")));
     // The default digital employees, as a start writes them.
     app.sync_seeds().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -181,7 +181,7 @@ async fn janus_is_found_where_it_wrote_its_address() {
     let err = Janus::find_in(layout, &closed).await.err().unwrap();
     assert!(err.to_string().contains("连不上 Janus"), "{err}");
     let served = j().base.trim_start_matches("http://").to_string();
-    crate::util::write_whole(&layout.addr_file(), served.as_bytes()).unwrap();
+    crate::base::util::write_whole(&layout.addr_file(), served.as_bytes()).unwrap();
     let found = Janus::find_in(layout, &closed).await.unwrap();
     assert_eq!(found.base, j().base);
 }

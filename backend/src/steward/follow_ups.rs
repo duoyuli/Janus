@@ -7,16 +7,18 @@
 
 use super::TeamAccess;
 use super::work::Wake;
-use crate::db::{
-    ActivityData, DispatchedFrom, DispatchedLog, FollowUp, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog,
-    FollowUpWas,
+use crate::agent::run::model::status::RunStatus;
+use crate::agent::run::view::{goal_title, row_label};
+use crate::base::lang::{Lang, tr};
+use crate::base::text::Clock;
+use crate::base::util::{new_id, now_ms};
+use crate::{app::App, team::goal::queue::Origin};
+use crate::{
+    steward::store::activity::ActivityData, steward::store::activity::DispatchedFrom,
+    steward::store::activity::DispatchedLog, steward::store::activity::FollowUpChangedLog,
+    steward::store::activity::FollowUpClosedLog, steward::store::activity::FollowUpLog,
+    steward::store::activity::FollowUpWas, steward::store::wiki::FollowUp,
 };
-use crate::lang::{Lang, tr};
-use crate::run_view::{goal_title, row_label};
-use crate::status::RunStatus;
-use crate::text::Clock;
-use crate::util::{new_id, now_ms};
-use crate::{app::App, orchestrator::Origin};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -30,7 +32,7 @@ fn why(args: &Value) -> Result<String> {
     if why.is_empty() {
         bail!("why 要写：依据是哪条信息");
     }
-    Ok(crate::text::clip(why, 200))
+    Ok(crate::base::text::clip(why, 200))
 }
 
 /// The longest follow-up, and the longest goal the person may send.
@@ -90,7 +92,7 @@ impl App {
             .map(|p| self.wiki().resolve(&p).map(|n| super::wiki::store::title(&n).to_string()).unwrap_or(p));
         let f = FollowUp {
             id: new_id("t"),
-            text: crate::text::clip(&text, TEXT_MAX),
+            text: crate::base::text::clip(&text, TEXT_MAX),
             due,
             done_at: None,
             created_at: now_ms(),
@@ -140,7 +142,7 @@ impl App {
         let why = why(args)?;
         let was = FollowUpWas { text: f.text.clone(), due: f.due };
         if let Some(text) = args["text"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-            f.text = crate::text::clip(text, TEXT_MAX);
+            f.text = crate::base::text::clip(text, TEXT_MAX);
         }
         match args["due"].as_str().map(str::trim) {
             None | Some("") => {}
@@ -267,13 +269,13 @@ impl App {
     pub(super) fn remind_due_follow_ups(&self) -> Result<()> {
         let now = now_ms();
         let (c, l) = (self.clock(), self.language());
-        let wechat = self.db.wechat_link()?.is_some().then_some(crate::db::WechatDelivery::Pending);
+        let wechat = self.db.wechat_link()?.is_some().then_some(crate::steward::store::wechat::WechatDelivery::Pending);
         let mut told = false;
         for f in self.db.follow_ups_due(now, now - DUE_LATE_MS)? {
             let Some(due) = f.due.filter(|d| *d > f.created_at) else { continue };
-            let m = crate::db::Message {
+            let m = crate::steward::store::Message {
                 id: new_id("d"),
-                kind: crate::db::MessageKind::Due,
+                kind: crate::steward::store::MessageKind::Due,
                 text: tr!(
                     l,
                     "跟进到时间了：{}（截止 {}）",
@@ -282,7 +284,7 @@ impl App {
                     c.format(due, "%Y-%m-%d %H:%M")
                 ),
                 at: now,
-                via: crate::db::Via::App,
+                via: crate::steward::store::Via::App,
                 images: vec![],
                 looked: vec![],
             };
@@ -307,7 +309,7 @@ impl App {
         let lines: Vec<String> = teams
             .iter()
             .map(|(team, _)| {
-                let shared_context = crate::text::one_line(team.shared_context.trim(), 80);
+                let shared_context = crate::base::text::one_line(team.shared_context.trim(), 80);
                 if shared_context.is_empty() {
                     format!("- {}", team.name)
                 } else {
@@ -411,7 +413,7 @@ impl App {
                 "\n\n背景（{}）：{}",
                 "\n\nBackground ({}): {}",
                 super::wiki::store::title(&p.name),
-                crate::text::clip(&p.parsed.summary_text, 400)
+                crate::base::text::clip(&p.parsed.summary_text, 400)
             ));
         }
         goal.push_str(&tr!(

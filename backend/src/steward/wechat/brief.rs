@@ -11,9 +11,9 @@
 use super::REPLY_WINDOW;
 use super::receive::{Conn, Reply};
 use crate::app::App;
-use crate::db::{Message, OutboxKind, WechatDelivery};
-use crate::lang::tr;
-use crate::util::now_ms;
+use crate::base::lang::tr;
+use crate::base::util::now_ms;
+use crate::{steward::store::Message, steward::store::wechat::OutboxKind, steward::store::wechat::WechatDelivery};
 use anyhow::{Context, Result};
 use serde_json::Value;
 
@@ -51,8 +51,8 @@ impl App {
         }
         v["context"] = context.into();
         v["contextAt"] = at.into();
-        if let Err(e) = crate::agents::write_secrets(&file, &v) {
-            crate::config::log(format!("微信：没记下最近一条消息的回复令牌：{e:#}"));
+        if let Err(e) = crate::agent::environment::write_secrets(&file, &v) {
+            crate::base::config::log(format!("微信：没记下最近一条消息的回复令牌：{e:#}"));
         }
     }
 
@@ -84,7 +84,7 @@ impl App {
         };
         for waiting in self.wechat_waiting(&context, at) {
             if r.tx.send(waiting).is_err() {
-                crate::config::log("微信：等着发的消息没排上发送");
+                crate::base::config::log("微信：等着发的消息没排上发送");
             }
         }
         Ok(())
@@ -105,7 +105,7 @@ impl App {
         };
         for id in self.db.wechat_answers_to_go()? {
             if r.tx.send(Reply::Waiting { id, context: context.clone(), at }).is_err() {
-                crate::config::log("微信：写好的回答没排上发送");
+                crate::base::config::log("微信：写好的回答没排上发送");
             }
         }
         for said in self.db.wechat_pending()? {
@@ -115,7 +115,7 @@ impl App {
                 continue;
             }
             if r.tx.send(Reply::Answer { said, pictures: vec![], context: context.clone(), at }).is_err() {
-                crate::config::log("微信：等着回答的消息没排上");
+                crate::base::config::log("微信：等着回答的消息没排上");
             }
         }
         Ok(())
@@ -132,7 +132,7 @@ impl App {
                 Ok(ids) => {
                     out.extend(ids.into_iter().map(|id| Reply::Waiting { id, context: context.to_string(), at }))
                 }
-                Err(e) => crate::config::log(format!("微信：没找到要补发的消息（{kind}）：{e:#}")),
+                Err(e) => crate::base::config::log(format!("微信：没找到要补发的消息（{kind}）：{e:#}")),
             }
         }
         out
@@ -147,7 +147,7 @@ impl App {
     pub(super) async fn send_wechat_waiting(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
         let Some((kind, m)) = self.db.outbox_to_go(id)? else { return Ok(()) };
         let text = match m.kind {
-            crate::db::MessageKind::Brief => self.brief_for_wechat(&m),
+            crate::steward::store::MessageKind::Brief => self.brief_for_wechat(&m),
             _ => m.text,
         };
         let outcome = self.send_wechat(conn, &text, context, at).await;
@@ -168,7 +168,7 @@ impl App {
             (OutboxKind::Answer, _) => false,
             (_, WechatDelivery::Expired) => true,
             (_, WechatDelivery::Lapsed) => {
-                self.db.wechat_link()?.is_some_and(|l| l.lapse == Some(crate::db::Lapse::Paused))
+                self.db.wechat_link()?.is_some_and(|l| l.lapse == Some(crate::steward::store::wechat::Lapse::Paused))
             }
             _ => false,
         })

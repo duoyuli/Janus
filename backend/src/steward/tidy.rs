@@ -13,10 +13,14 @@ mod trash;
 use super::work::Wake;
 use super::{Source, SourceKind, TidyEvery};
 use crate::app::App;
-use crate::db::{ActivityData, PlanState, TidiedLog, TidyLookedLog, TidyOp, TidyPlan};
-use crate::lang::{Lang, tr};
-use crate::text::Clock;
-use crate::util::{new_id, now_ms};
+use crate::base::lang::{Lang, tr};
+use crate::base::text::Clock;
+use crate::base::util::{new_id, now_ms};
+use crate::{
+    steward::store::activity::ActivityData, steward::store::activity::TidiedLog,
+    steward::store::activity::TidyLookedLog, steward::store::tidy::PlanState, steward::store::tidy::TidyOp,
+    steward::store::tidy::TidyPlan,
+};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -94,7 +98,7 @@ fn op_of(c: &Value) -> Result<(TidyOp, String)> {
         Some("trash") => TidyOp::Trash { path: f("path") },
         _ => bail!("op 只能是 mkdir、move 或 trash"),
     };
-    let group = crate::text::clip(&f("group"), 40);
+    let group = crate::base::text::clip(&f("group"), 40);
     if group.is_empty() {
         bail!("每一项都要写 group");
     }
@@ -111,7 +115,7 @@ fn every_label(e: TidyEvery, l: Lang) -> String {
 }
 
 /// A plan's group in a line: how many changes of each kind, and how much goes to the Trash.
-fn group_line(changes: &[(usize, &crate::db::TidyChange)], l: Lang) -> String {
+fn group_line(changes: &[(usize, &crate::steward::store::tidy::TidyChange)], l: Lang) -> String {
     let count = |f: fn(&TidyOp) -> bool| changes.iter().filter(|(_, c)| f(&c.op)).count();
     let (made, moved, trashed) = (
         count(|o| matches!(o, TidyOp::Mkdir { .. })),
@@ -125,7 +129,12 @@ fn group_line(changes: &[(usize, &crate::db::TidyChange)], l: Lang) -> String {
             (moved, tr!(l, "移动 {moved} 项", "{moved} moved")),
             (
                 trashed,
-                tr!(l, "{trashed} 项移到废纸篓（{}）", "{trashed} to the Trash ({})", crate::text::file_size(bytes)),
+                tr!(
+                    l,
+                    "{trashed} 项移到废纸篓（{}）",
+                    "{trashed} to the Trash ({})",
+                    crate::base::text::file_size(bytes)
+                ),
             ),
         ],
         l,
@@ -187,8 +196,8 @@ impl App {
                     id: new_id("p"),
                     source: source.id.clone(),
                     path: source.path.clone(),
-                    title: crate::text::clip(&title, 120),
-                    why: crate::text::clip(&why, 600),
+                    title: crate::base::text::clip(&title, 120),
+                    why: crate::base::text::clip(&why, 600),
                     changes,
                     state: PlanState::Open,
                     created_at: now_ms(),
@@ -283,7 +292,7 @@ impl App {
         if source.path != p.path {
             bail!("这个信息源换了文件夹，方案不再适用");
         }
-        let picked: Vec<&crate::db::TidyChange> =
+        let picked: Vec<&crate::steward::store::tidy::TidyChange> =
             p.changes.iter().enumerate().filter(|(i, _)| !ask.skip.contains(i)).map(|(_, c)| c).collect();
         if picked.is_empty() {
             bail!("一项都没有选");
@@ -359,7 +368,7 @@ impl App {
             .iter()
             .map(|p| {
                 let source = sources.iter().find(|s| s.id == p.source).map(|s| s.label(l)).unwrap_or_default();
-                let mut groups: Vec<(&str, Vec<(usize, &crate::db::TidyChange)>)> = vec![];
+                let mut groups: Vec<(&str, Vec<(usize, &crate::steward::store::tidy::TidyChange)>)> = vec![];
                 for (i, ch) in p.changes.iter().enumerate() {
                     match groups.iter_mut().find(|(g, _)| *g == ch.group) {
                         Some((_, list)) => list.push((i, ch)),
@@ -380,7 +389,7 @@ impl App {
                         })
                     })
                     .collect();
-                let all: Vec<(usize, &crate::db::TidyChange)> = p.changes.iter().enumerate().collect();
+                let all: Vec<(usize, &crate::steward::store::tidy::TidyChange)> = p.changes.iter().enumerate().collect();
                 json!({
                     "id": p.id,
                     "title": p.title,

@@ -5,15 +5,15 @@
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
 use super::{Connector, Fault, Login, Preset, Use};
+use crate::agent::run::model::status::Tone;
 use crate::app::App;
-use crate::db::{Item, Skipped};
-use crate::lang::{Lang, tr};
-use crate::problem::{Problem, account};
-use crate::status::Tone;
+use crate::base::lang::{Lang, tr};
+use crate::base::problem::{Problem, account};
+use crate::base::text::Clock;
+use crate::base::wire::wire_enum;
 use crate::steward::sources::Collected;
 use crate::steward::{Settings, Source};
-use crate::text::Clock;
-use crate::wire::wire_enum;
+use crate::{steward::store::Item, steward::store::Skipped};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -295,7 +295,7 @@ impl App {
         let name = c.preset.name(l);
         let said = got.and_then(|g| g.said()).unwrap_or_default();
         let error = said.as_str();
-        let at = (crate::problem::Place::StewardSources, Some(s.id.as_str()));
+        let at = (crate::base::problem::Place::StewardSources, Some(s.id.as_str()));
         let problem = match (s.enabled, fault) {
             (true, Some(Fault::Login)) if system => Some(Problem::user(
                 tr!(l, "macOS 没有允许 Janus 读{name}", "macOS doesn't allow Janus to read {name}"),
@@ -518,7 +518,7 @@ impl App {
             }
         }
         s.me = kept;
-        self.db.replace(&s, crate::util::now_ms())?;
+        self.db.replace(&s, crate::base::util::now_ms())?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -540,7 +540,7 @@ impl App {
             k.reason
         );
         c.want = super::checked_want(&format!("{}{}{more}", c.want.trim_end(), l.pick("", " ")))?;
-        self.db.replace(&s, crate::util::now_ms())?;
+        self.db.replace(&s, crate::base::util::now_ms())?;
         self.db.forget_skipped(id, &ask.key)?;
         self.steward_changed();
         Ok(json!({ "ok": true, "line": tr!(l, "从下一次收集起生效", "From the next collection on") }))
@@ -592,7 +592,12 @@ impl App {
     }
 
     /// What a reply looked into, as tags under it: 「查了 GitHub 2 次」.
-    pub(crate) fn looked_tags(&self, looked: &[crate::db::Looked], sources: &[Source], l: Lang) -> Vec<Value> {
+    pub(crate) fn looked_tags(
+        &self,
+        looked: &[crate::steward::store::Looked],
+        sources: &[Source],
+        l: Lang,
+    ) -> Vec<Value> {
         looked
             .iter()
             .map(|x| {
@@ -649,5 +654,5 @@ fn status_alerts(kind: &str) -> bool {
 /// line of its text.
 fn item_meta(it: &Item) -> String {
     let line = if it.summary.is_empty() { it.body.lines().next().unwrap_or_default() } else { &it.summary };
-    crate::text::one_line(line, 60)
+    crate::base::text::one_line(line, 60)
 }

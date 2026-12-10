@@ -14,9 +14,9 @@ use super::prompts;
 use super::sidecar::{Ended, Process, Talk};
 use super::work::{Awake, Job, MAX_TURNS, Wake};
 use crate::app::App;
-use crate::db::{Message, MessageKind};
-use crate::lang::Lang;
-use crate::util::{new_id, now_ms};
+use crate::base::lang::Lang;
+use crate::base::util::{new_id, now_ms};
+use crate::{steward::store::Message, steward::store::MessageKind};
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -129,7 +129,7 @@ impl Talk for RunTalk<'_> {
         match self.keep_reply(to, text) {
             Ok(id) => id,
             Err(e) => {
-                crate::config::log(format!("管家的回答没有存下：{e:#}"));
+                crate::base::config::log(format!("管家的回答没有存下：{e:#}"));
                 String::new()
             }
         }
@@ -191,7 +191,7 @@ impl RunTalk<'_> {
                 kind: MessageKind::Brief,
                 text: text.to_string(),
                 at: now_ms(),
-                via: crate::db::Via::App,
+                via: crate::steward::store::Via::App,
                 images: vec![],
                 looked: looked.clone(),
             };
@@ -316,7 +316,7 @@ impl App {
                 batch.push(a);
             }
             if let Err(e) = self.conversation_run(batch).await {
-                crate::config::log(format!("管家没能回答：{e:#}"));
+                crate::base::config::log(format!("管家没能回答：{e:#}"));
             }
         }
     }
@@ -391,7 +391,7 @@ impl App {
                 if talk.given.iter().any(|a| a.tx.is_some())
                     && let Err(e) = talk.keep_reply(None, "")
                 {
-                    crate::config::log(format!("管家的回答没有存下：{e:#}"));
+                    crate::base::config::log(format!("管家的回答没有存下：{e:#}"));
                 }
                 if asked_person {
                     self.note_failure(Job::Reply, None);
@@ -399,7 +399,7 @@ impl App {
             }
             Err(e) => {
                 for a in talk.given.iter_mut() {
-                    a.settle(Err(crate::problem::copied(e)));
+                    a.settle(Err(crate::base::problem::copied(e)));
                 }
                 if asked_brief {
                     self.note_failure(Job::Brief, Some(e));
@@ -540,5 +540,5 @@ fn fingerprint(s: &super::Settings, key: &str, l: Lang) -> String {
         h.update(part.as_bytes());
         h.update([0]);
     }
-    crate::util::hex(&h.finalize())
+    crate::base::util::hex(&h.finalize())
 }

@@ -5,12 +5,12 @@ use crate::app::test_app;
 use std::sync::Arc;
 
 fn app(name: &str) -> (Arc<App>, PathBuf) {
-    let dir = crate::scratch::dir(&format!("library-{name}"));
+    let dir = crate::base::scratch::dir(&format!("library-{name}"));
     (test_app(&dir), dir)
 }
 
 fn sh(dir: &Path, args: &[&str]) {
-    crate::testkit::git(dir, args);
+    crate::base::testkit::git(dir, args);
 }
 
 fn skill_folder(dir: &Path, name: &str, body: &str) {

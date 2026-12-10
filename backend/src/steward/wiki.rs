@@ -23,10 +23,13 @@ use store::{Author, Commit, Page, Store, title};
 
 use super::work::Job;
 use crate::app::App;
-use crate::db::{ActivityData, Suggestion, SuggestionAction, SuggestionState, WikiLog};
-use crate::lang::{Lang, tr};
-use crate::text::Clock;
-use crate::util::now_ms;
+use crate::base::lang::{Lang, tr};
+use crate::base::text::Clock;
+use crate::base::util::now_ms;
+use crate::{
+    steward::store::activity::ActivityData, steward::store::activity::WikiLog, steward::store::wiki::Suggestion,
+    steward::store::wiki::SuggestionAction, steward::store::wiki::SuggestionState,
+};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -65,7 +68,7 @@ fn page_line(p: &Page, pages: &[Page], l: Lang) -> String {
     if !p.parsed.aliases.is_empty() {
         line.push_str(&tr!(l, " · 也叫 {}", " · also {}", p.parsed.aliases.join("、")));
     }
-    let summary = crate::text::one_line(&p.parsed.summary_text, 80);
+    let summary = crate::base::text::one_line(&p.parsed.summary_text, 80);
     if !summary.is_empty() {
         line.push_str(&format!(" · {summary}"));
     }
@@ -153,7 +156,7 @@ impl App {
             .filter(|it| blame.get(it.line).copied().flatten().is_none_or(Author::persons))
             .map(|it| format!("^{}", it.id))
             .collect();
-        let mut out = crate::text::clip(&p.text, READ_MAX);
+        let mut out = crate::base::text::clip(&p.text, READ_MAX);
         if p.kind != PageKind::Other {
             out.push_str(&tr!(
                 l,
@@ -237,7 +240,7 @@ impl App {
             let retracts: Vec<Value> = copied.iter().map(|it| json!({ "id": it.id, "why": why })).collect();
             let args = json!({ "page": p.name, "move": moves, "retract": retracts, "into": title(&target) });
             if let Err(e) = self.edit_page(&args, wake, l) {
-                crate::config::log(format!("管家没能把「{}」并进「{target}」：{e:#}", p.name));
+                crate::base::config::log(format!("管家没能把「{}」并进「{target}」：{e:#}", p.name));
             }
         }
     }

@@ -11,7 +11,7 @@
 
 use super::{Connector, Preset, Secrets, is_loopback};
 use crate::app::App;
-use crate::lang::{Lang, tr};
+use crate::base::lang::{Lang, tr};
 use anyhow::{Context, Result};
 use rmcp::transport::auth::{
     AuthError, AuthorizationManager, AuthorizationMetadata, AuthorizationMetadataSource, AuthorizationRequest,
@@ -37,7 +37,7 @@ impl Store {
         let Some(file) = &self.file else { return Ok(()) };
         let bytes = serde_json::to_vec(&*self.secrets.lock().unwrap())
             .map_err(|e| AuthError::CredentialStoreError(e.to_string()))?;
-        crate::util::write_private(file, &bytes).map_err(|e| AuthError::CredentialStoreError(format!("{e:#}")))
+        crate::base::util::write_private(file, &bytes).map_err(|e| AuthError::CredentialStoreError(format!("{e:#}")))
     }
 }
 

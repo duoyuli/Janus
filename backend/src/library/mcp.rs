@@ -2,6 +2,10 @@
 //! HTTP headers (kept apart, in `secrets/library/`), and the values a server is started or called
 //! with.
 
+pub(crate) mod code_mode;
+pub(crate) mod router;
+pub mod view;
+
 use super::reserved_mcp_name;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};

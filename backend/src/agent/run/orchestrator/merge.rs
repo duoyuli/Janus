@@ -1,0 +1,357 @@
+//! Bringing a run's result back (`crate::agent::run::model::worktrees::accept`): each time the run is delivered, so
+//! what the run did is on the person's branch when they look at it, the way it would be without a
+//! worktree; and when the person accepts a delivery that could not bring it. Each records the
+//! commit it left (`data.result` of `run.merged` or `run.accepted`, with the branch), where the
+//! next one to that branch starts from. Where it goes is the run's merge target: the branch the
+//! person was on when the run started, or the run's own new branch (`janus/<run>`).
+
+use super::*;
+
+/// What one merge-back came to.
+struct MergedBack {
+    /// Where it started: the run's start, or the result the one before left on this branch.
+    since: String,
+    branch: String,
+    accepted: crate::agent::run::model::worktrees::Accepted,
+}
+
+/// What bringing the result back at a delivery came to.
+pub(crate) enum DeliveryMerge {
+    /// Nothing new since the last merge-back (or since the run started).
+    Nothing,
+    /// The result is on the branch now: what `run.merged` records.
+    Merged { text: String, data: Value },
+    /// Stopped on something that takes judgement (`crate::agent::run::model::worktrees::Stop`): the lead deals with it
+    /// in the worktree, asking the person where the choice is theirs; nothing changed on the
+    /// person's side.
+    HandBack(HandBack),
+    /// Stopped on what nobody in the run can deal with (the worktree or the repository gone, git
+    /// failing): the delivery says why.
+    Failed(String),
+}
+
+impl DeliveryMerge {
+    /// How the delivery reached the person's branch; `again` when the lead was already handed the
+    /// same stop.
+    pub(super) fn state(&self, again: bool) -> MergeState {
+        match self {
+            DeliveryMerge::Merged { .. } => MergeState::Merged,
+            DeliveryMerge::Nothing => MergeState::Nothing,
+            DeliveryMerge::HandBack(_) if again => MergeState::Conflict,
+            DeliveryMerge::HandBack(_) => MergeState::Resolving,
+            DeliveryMerge::Failed(_) => MergeState::Blocked,
+        }
+    }
+}
+
+use crate::agent::run::model::status::MergeState;
+use crate::agent::run::model::worktrees::own_branch;
+
+/// A branch of the repository, as the person reads it in a message.
+fn on_branch(w: &WorktreeOf, branch: &str) -> String {
+    format!("{} 的分支 {branch}", w.repo.display())
+}
+
+impl App {
+    /// Where the run's result goes: the branch the person chose for it (`run.merge_target`), else
+    /// the one they were on when it started, else the run's own new branch.
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+    /// A choice that cannot be read is an error: going on without it would put the result on a
+    /// branch the person moved it away from.
+    pub(super) fn merge_target(&self, run_id: &str, w: &WorktreeOf) -> Result<String> {
+        let chosen = self.db.latest_event(run_id, EventKind::RunMergeTarget)?.and_then(|e| {
+            let d = e.data?;
+            d["branch"].as_str().map(str::to_owned)
+        });
+        Ok(chosen.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)))
+    }
+
+    /// The person chooses where the run's result goes from its next merge-back on: the branch it
+    /// started on, or its own new branch (`run.merge_target`). Any time, live or not.
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+    pub(super) fn set_merge_target(&self, run_id: &str, branch: &str) -> Result<()> {
+        let row = self.db.run(run_id)?.context("run not found")?;
+        let Some(w) = WorktreeOf::of_snapshot(&row.snapshot) else {
+            bail!("这个任务不在 Git 仓库的独立副本里，没有合并目标");
+        };
+        let own = own_branch(run_id);
+        if branch != own && w.branch.as_deref() != Some(branch) {
+            let start = w.branch.as_deref().map(|b| format!("任务开始时的分支 {b} 或")).unwrap_or_default();
+            bail!("只能合并到{start}新分支 {own}");
+        }
+        if self.merge_target(run_id, &w)? == branch {
+            return Ok(());
+        }
+        let text = if branch == own {
+            format!("结果改放到新分支 {own}")
+        } else {
+            format!("结果改合并回分支 {branch}")
+        };
+        self.note(run_id, ev(EventKind::RunMergeTarget, "user", text).data(json!({ "branch": branch })))?;
+        // The lead's collaboration text says where the result goes and where to push: an open session hears
+        // of the change now, a new one has it in its collaboration text.
+        if let Some(run) = self.run(run_id) {
+            let m = self.post_message(&run, Sender::Janus, "lead", "", &merge_target_note(&w, branch, run.lang), &[]);
+            if let Err(err) = self.send_steer(&run, "lead", "", Steer::Message(m)) {
+                crate::base::config::log(format!(
+                    "run {run_id}: could not tell the lead the new merge target: {err:#}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// `merge_target` of a live run; empty for one outside a worktree.
+    pub(crate) fn run_merge_target(&self, run: &Run) -> Result<String> {
+        Ok(match &run.worktree {
+            Some(w) => self.merge_target(&run.id, w)?,
+            None => String::new(),
+        })
+    }
+
+    /// Bring the result of the run in worktree `w` back to its merge target, committing what is
+    /// not committed yet as `message`; with `remove` the worktree goes afterwards. A branch of the
+    /// person's that is gone is not made again: the result goes to the run's own new branch from
+    /// then on, on record (`run.merge_target`).
+    fn merge_back(
+        &self,
+        run_id: &str,
+        w: &WorktreeOf,
+        base_ref: &str,
+        message: &str,
+        remove: bool,
+    ) -> Result<MergedBack> {
+        let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
+        let mut branch = self.merge_target(run_id, w)?;
+        let own = own_branch(run_id);
+        if branch != own && !crate::agent::run::model::worktrees::has_branch(&w.repo, &branch) {
+            let text = format!("分支 {branch} 已经不存在，结果改放到新分支 {own}");
+            self.note(
+                run_id,
+                ev(EventKind::RunMergeTarget, "janus", text).data(json!({ "branch": own, "gone": branch })),
+            )?;
+            branch = own;
+        }
+        // The branch must still be where the run started, or where its last merge-back to it left
+        // it, or have moved on from there.
+        let since = self.last_merged_to(run_id, &branch)?.unwrap_or_else(|| base_ref.to_string());
+        let accepted = crate::agent::run::model::worktrees::accept(
+            &w.repo,
+            &self.worktree_root(run_id),
+            &branch,
+            &since,
+            message,
+            remove,
+        )?;
+        Ok(MergedBack { since, branch, accepted })
+    }
+
+    /// The run is delivered: its result goes back to its branch now (see `DeliveryMerge`).
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+    pub(super) fn merge_at_delivery(&self, run_id: &str, w: &WorktreeOf, base_ref: &str, goal: &str) -> DeliveryMerge {
+        match self.merge_back(run_id, w, base_ref, &commit_message(goal, run_id), false) {
+            Ok(m) if m.accepted.result == m.since => DeliveryMerge::Nothing,
+            Ok(m) => {
+                let (a, place) = (&m.accepted, on_branch(w, &m.branch));
+                let text = if a.brought {
+                    format!("交付时把结果合并到 {place}（提交 {}）", short_sha(&a.result))
+                } else {
+                    format!("{place} 已经包含这个任务的结果（提交 {}）", short_sha(&a.result))
+                };
+                DeliveryMerge::Merged { text, data: merged_data(w, &m) }
+            }
+            Err(err) => match merge_handback(&err, MergeAt::Delivery, self.run_lang(run_id)) {
+                Some(hand) => DeliveryMerge::HandBack(hand),
+                None => DeliveryMerge::Failed(format!("{err:#}")),
+            },
+        }
+    }
+
+    /// What a delivery says about where its result is, after `merge_at_delivery`; `again` when the
+    /// lead was already handed the same stop and its turn left it as it was.
+    pub(super) fn delivery_note(&self, run_id: &str, w: &WorktreeOf, merge: &DeliveryMerge, again: bool) -> String {
+        let target = crate::base::config::logged(self.merge_target(run_id, w), "reading where a delivery went");
+        let place = on_branch(w, &target.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)));
+        match merge {
+            DeliveryMerge::Merged { data, .. } => {
+                format!("结果已合并到 {place}（提交 {}）。", short_sha(data["result"].as_str().unwrap_or_default()))
+            }
+            DeliveryMerge::Nothing => {
+                match crate::base::config::logged(
+                    self.last_merged(run_id),
+                    &format!("reading run {run_id}'s last merge"),
+                )
+                .flatten()
+                {
+                    Some(result) => format!("结果已在 {place}（提交 {}），没有新的改动。", short_sha(&result)),
+                    None => format!("这个任务没有改动，{place} 没有变化。"),
+                }
+            }
+            DeliveryMerge::HandBack(h) if again => format!(
+                "{}负责人这一轮之后仍是这样，你的目录和分支都没有动：在对话里告诉负责人怎么处理，或者点验收让它再处理一次。",
+                h.why
+            ),
+            DeliveryMerge::HandBack(h) => {
+                format!(
+                    "{}你的目录和分支都没有动：负责人正在处理，需要你决定时会在对话里问你，处理完再次交付并合并。",
+                    h.why
+                )
+            }
+            DeliveryMerge::Failed(err) => err.clone(),
+        }
+    }
+
+    /// The person accepts a run: what a delivery could not bring back is committed and brought
+    /// back now, and with `remove` (no session works there) the worktree goes (see
+    /// `crate::agent::run::model::worktrees::accept`). The acceptance's text and data.
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+    pub(super) fn accept_worktree(
+        &self,
+        run_id: &str,
+        worktree: Option<&WorktreeOf>,
+        base_ref: &str,
+        goal: &str,
+        remove: bool,
+    ) -> Result<(String, Value)> {
+        let Some(w) = worktree else {
+            return Ok(("核对证据后验收通过".into(), json!({})));
+        };
+        let m = self.merge_back(run_id, w, base_ref, &commit_message(goal, run_id), remove)?;
+        let (a, place) = (&m.accepted, on_branch(w, &m.branch));
+        let text = if a.brought {
+            format!("核对证据后验收通过，结果已合并到 {place}（提交 {}）", short_sha(&a.result))
+        } else if a.result == base_ref {
+            "核对证据后验收通过，这个任务没有改动，没有提交".into()
+        } else {
+            format!("核对证据后验收通过，结果已在 {place}（提交 {}）", short_sha(&a.result))
+        };
+        Ok((text, merged_data(w, &m)))
+    }
+
+    /// Whether the worktree of run `run_id` has work its last merge-back (or, before any, the
+    /// run's start `base_ref`) does not (`crate::agent::run::model::worktrees::moved_on`): files changed, or commits
+    /// made after it.
+    pub(crate) fn moved_on_since_merge(&self, run_id: &str, base_ref: &str) -> bool {
+        let last = crate::base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
+            .flatten();
+        crate::agent::run::model::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
+    }
+
+    /// The commit holding the run's result as last brought back, by a delivery (`run.merged`) or
+    /// the person accepting (`run.accepted`): its `data.result`.
+    pub(super) fn last_merged(&self, run_id: &str) -> Result<Option<String>> {
+        Ok(self.merged_back(run_id)?.into_iter().next_back().and_then(|d| d["result"].as_str().map(str::to_owned)))
+    }
+
+    /// `last_merged`, to `branch` alone: where the next merge-back to it starts.
+    fn last_merged_to(&self, run_id: &str, branch: &str) -> Result<Option<String>> {
+        Ok(self
+            .merged_back(run_id)?
+            .into_iter()
+            .rfind(|d| d["branch"] == branch)
+            .and_then(|d| d["result"].as_str().map(str::to_owned)))
+    }
+
+    /// What each merge-back recorded, oldest first.
+    fn merged_back(&self, run_id: &str) -> Result<Vec<Value>> {
+        let mut all = self.db.events_of(run_id, EventKind::RunMerged, 0)?;
+        all.extend(self.db.events_of(run_id, EventKind::RunAccepted, 0)?);
+        all.sort_by_key(|e| e.seq);
+        Ok(all.into_iter().filter_map(|e| e.data).filter(|d| d["result"].is_string()).collect())
+    }
+
+    /// Where the run's own changes in its worktree start, for the diff of the whole run: past the
+    /// last merge-back, and past the commits of the branch the worktree took in
+    /// (`crate::agent::run::model::worktrees::fork_point`). Outside a worktree, the run's start.
+    pub(super) fn run_changes_from(&self, run: &Run) -> String {
+        match &run.worktree {
+            Some(w) => self.changes_from(&run.id, w, &run.base_ref),
+            None => run.base_ref.clone(),
+        }
+    }
+
+    fn changes_from(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> String {
+        // Unreadable, the changes are counted from the run's start, and the log says why.
+        let since =
+            crate::base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
+                .flatten()
+                .unwrap_or_else(|| base_ref.to_string());
+        // Without the target the round's changes are counted from where the run started.
+        let Some(target) =
+            crate::base::config::logged(self.merge_target(run_id, w), "reading where a run's changes go")
+        else {
+            return since;
+        };
+        crate::agent::run::model::worktrees::fork_point(&self.worktree_root(run_id), &target, &since)
+    }
+
+    /// The files the run in worktree `w` changed that are not back on its source yet, committed or
+    /// not: what the next delivery brings, listed with it as this round's changes.
+    pub(super) fn unmerged_files(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> Vec<String> {
+        let dir = self.worktree_root(run_id);
+        let from = self.changes_from(run_id, w, base_ref);
+        crate::team::goal::model::traces::changed_files(
+            &crate::base::git::output(&dir, &["diff-index", "--name-only", &from]),
+            &crate::base::git::output(&dir, &["ls-files", "--others", "--exclude-standard"]),
+        )
+        .into_iter()
+        .collect()
+    }
+
+    /// After a restart: the lead's conversation worked on files after the run was accepted and was
+    /// cut off before its turn ended, which would have delivered it again. It is delivered now,
+    /// with what it delivered last, and like any delivery brings the work back to its branch; what
+    /// stops that waits in the worktree for the person to accept.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
+    pub(super) fn redeliver_after_restart(&self, run_id: &str) -> Result<()> {
+        let row = self.db.run(run_id)?.context("run not found")?;
+        let w = WorktreeOf::of_snapshot(&row.snapshot).context("the run has no worktree")?;
+        let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
+        let changed = self.unmerged_files(run_id, &w, base_ref);
+        let merge = self.merge_at_delivery(run_id, &w, base_ref, row.goal.as_str());
+        if let DeliveryMerge::Merged { text, data } = &merge {
+            self.record(run_id, ev(EventKind::RunMerged, "janus", text.clone()).data(data.clone()))?;
+        }
+        let (state, note) = match &merge {
+            // The lead is not there to resolve it now: accepting hands it over.
+            DeliveryMerge::HandBack(h) => (
+                MergeState::Conflict,
+                format!("{}你的目录和分支都没有动：点验收让负责人处理，需要你决定时它会在对话里问你。", h.why),
+            ),
+            merge => (merge.state(false), self.delivery_note(run_id, &w, merge, false)),
+        };
+        // This round is the lead's unfinished turn alone: no subtasks, no report of its own.
+        let headline = "验收之后负责人又做了改动，服务重启时这一轮还没结束。";
+        let data = json!({
+            "headline": headline,
+            "summary": headline,
+            "decisions": [],
+            "sharedContextSuggestions": [],
+            "deliverables": [],
+            "evidence": [],
+            "acceptance": [],
+            "risks": [],
+            "changed": changed,
+            "leadEdits": [],
+            "merge": { "state": state, "note": note },
+        });
+        self.record(
+            run_id,
+            ev(EventKind::RunDelivered, "janus", "验收之后负责人又做了改动，重启后再次交付").data(data),
+        )?;
+        self.set_stored_status(run_id, RunStatus::Delivered)
+    }
+}
+
+/// The commit message for what the run left uncommitted: the goal's first line, and the run.
+fn commit_message(goal: &str, run_id: &str) -> String {
+    let title: String = goal.lines().next().unwrap_or_default().chars().take(72).collect();
+    format!("{title}\n\nJanus 任务 {run_id}")
+}
+
+/// What a merge-back records: where it went, what it brought (`commit`, `null` when the source had
+/// it already) and the commit holding the result (`result`).
+fn merged_data(w: &WorktreeOf, m: &MergedBack) -> Value {
+    let a = &m.accepted;
+    json!({ "repo": w.repo, "branch": m.branch, "commit": a.brought.then_some(&a.result), "result": a.result })
+}

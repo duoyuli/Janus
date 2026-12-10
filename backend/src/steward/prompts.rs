@@ -4,7 +4,7 @@
 
 use super::Source;
 use super::SourceKind;
-use crate::lang::{Lang, tr};
+use crate::base::lang::{Lang, tr};
 
 /// The system prompt of every wake.
 pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
@@ -250,11 +250,11 @@ pub fn with_pictures(l: Lang, text: &str, images: usize) -> String {
     }
 }
 
-pub fn reply(l: Lang, text: &str, via: crate::db::Via, images: usize) -> String {
+pub fn reply(l: Lang, text: &str, via: crate::steward::store::Via, images: usize) -> String {
     let text = with_pictures(l, text, images);
     match via {
-        crate::db::Via::App => text,
-        crate::db::Via::Wechat => tr!(
+        crate::steward::store::Via::App => text,
+        crate::steward::store::Via::Wechat => tr!(
             l,
             "（这条消息是用户在微信里发来的，你的回答会发回微信：用纯文字回答，不用 Markdown 的表格、标题和代码块。）\n\n{text}",
             "(The person sent this from WeChat and your answer goes back there: answer in plain text, without Markdown tables, headings or code blocks.)\n\n{text}"

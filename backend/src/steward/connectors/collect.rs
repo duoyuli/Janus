@@ -17,13 +17,16 @@
 
 use super::{Busy, Connector, Secrets, ToolInfo, Transport, Use, call, mail};
 use crate::app::App;
-use crate::db::{Activity, ActivityData, CollectedLog, Item, Skipped};
-use crate::lang::{Lang, tr};
-use crate::orchestrator::mcp_client::Backend;
+use crate::base::lang::{Lang, tr};
+use crate::base::util::now_ms;
+use crate::library::mcp::router::client::Backend;
 use crate::steward::prompts;
 use crate::steward::tools::tool;
 use crate::steward::work::{Job, Wake};
-use crate::util::now_ms;
+use crate::{
+    steward::store::Item, steward::store::Skipped, steward::store::activity::Activity,
+    steward::store::activity::ActivityData, steward::store::activity::CollectedLog,
+};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -185,11 +188,11 @@ fn excerpt(answer: &str, needle: &str) -> String {
     {
         let entry = entry_with(&v, needle, &v);
         let text = serde_json::to_string_pretty(entry).unwrap_or_default();
-        return crate::text::clip(&text, TEXT);
+        return crate::base::text::clip(&text, TEXT);
     }
     let at = answer.find(needle).unwrap_or(0);
     let start = answer[..at].char_indices().rev().nth(300).map_or(0, |(i, _)| i);
-    crate::text::clip(&answer[start..], TEXT)
+    crate::base::text::clip(&answer[start..], TEXT)
 }
 
 impl App {
@@ -275,7 +278,7 @@ impl App {
                         format!(
                             "- {} · {} · {}",
                             it.key,
-                            crate::text::one_line(&it.title, 60),
+                            crate::base::text::one_line(&it.title, 60),
                             clock.date_time(it.at, l)
                         )
                     })
@@ -351,8 +354,8 @@ impl App {
                     Value::String(s) => s,
                     v => serde_json::to_string(&v)?,
                 };
-                r.answers.push(crate::text::clip(&text, KEPT_ANSWER_MAX));
-                Ok(crate::text::clip(&text, ANSWER_MAX))
+                r.answers.push(crate::base::text::clip(&text, KEPT_ANSWER_MAX));
+                Ok(crate::base::text::clip(&text, ANSWER_MAX))
             }
             "keep_item" => {
                 let r = c.reading(args)?;
@@ -375,12 +378,12 @@ impl App {
                     );
                 };
                 let item = Item {
-                    id: crate::util::new_id("i"),
+                    id: crate::base::util::new_id("i"),
                     source: r.id.clone(),
                     key: needle.to_string(),
-                    title: crate::text::one_line(title, 200),
+                    title: crate::base::text::one_line(title, 200),
                     body,
-                    summary: crate::text::clip(summary, 600),
+                    summary: crate::base::text::clip(summary, 600),
                     at: time_of(&args["time"]).unwrap_or_else(now_ms),
                     link: if link.starts_with("https://") { link.to_string() } else { String::new() },
                 };
@@ -398,8 +401,8 @@ impl App {
                 let key = args["key"].as_str().map(str::trim).filter(|k| !k.is_empty()).unwrap_or(title);
                 let skipped = Skipped {
                     key: key.to_string(),
-                    title: crate::text::one_line(title, 200),
-                    reason: crate::text::one_line(reason, 200),
+                    title: crate::base::text::one_line(title, 200),
+                    reason: crate::base::text::one_line(reason, 200),
                     at: now_ms(),
                 };
                 r.skipped.retain(|s| s.key != skipped.key);

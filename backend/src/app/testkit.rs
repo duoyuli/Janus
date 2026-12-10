@@ -1,8 +1,8 @@
 //! What tests build an `App` from: a fresh home with the stand-in runtimes installed.
 
 use super::{App, Config};
-use crate::db::Db;
-use crate::orchestrator::{IDLE_AFTER, STALL_AFTER, STEER_TIMEOUT};
+use crate::agent::run::orchestrator::{IDLE_AFTER, STALL_AFTER, STEER_TIMEOUT};
+use crate::store::db::Db;
 use serde_json::json;
 use std::path::Path;
 use std::sync::Arc;
@@ -13,9 +13,9 @@ use std::time::Duration;
 /// `<node> <bin of the runtime package>` from `cache/runtimes/<id>/current`; tests run Python in
 /// place of Node, so the bin is the script itself and the launch path is the real one.
 // @project-doc docs/operations/20261031-testing.md#fake_agent
-fn stand_in_runtimes(layout: &crate::layout::Layout) {
+fn stand_in_runtimes(layout: &crate::base::layout::Layout) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_acp.py");
-    for a in crate::runtimes::RUNTIMES {
+    for a in crate::agent::runtimes::RUNTIMES {
         // A fixed runtime (Pi) starts only from the version this Janus installs.
         let v = a.fixed.as_ref().map_or("9.9.9", |f| f.version);
         let dir = layout.runtimes().join(a.id);
@@ -41,7 +41,7 @@ pub(crate) fn test_app(dir: &Path) -> Arc<App> {
 /// `test_app` with some of its settings changed by `set`.
 pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<App> {
     std::fs::create_dir_all(dir).unwrap();
-    let layout = crate::layout::Layout::new(dir);
+    let layout = crate::base::layout::Layout::new(dir);
     stand_in_runtimes(&layout);
     let mut cfg = Config {
         layout,
@@ -49,16 +49,16 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         // The stand-in runtimes are Python scripts: see `stand_in_runtimes`.
         node: "python3".into(),
         stall_after: STALL_AFTER,
-        goal_settle: crate::goal_settle::SETTLE,
+        goal_settle: crate::team::goal::model::goal_settle::SETTLE,
         steer_timeout: STEER_TIMEOUT,
         // Tests retry at once; the one about the pause sets it.
         retry_after: Duration::ZERO,
-        runtime_check_after: crate::runtimes::FIRST_CHECK_AFTER,
+        runtime_check_after: crate::agent::runtimes::FIRST_CHECK_AFTER,
         steward_tick: crate::steward::work::TICK,
-        max_concurrent_attempts: crate::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-        max_running_runs: crate::config::DEFAULT_MAX_RUNNING_RUNS,
-        max_agent_sessions: crate::config::DEFAULT_MAX_AGENT_SESSIONS,
-        max_open_chats: crate::config::DEFAULT_MAX_OPEN_CHATS,
+        max_concurrent_attempts: crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+        max_running_runs: crate::base::config::DEFAULT_MAX_RUNNING_RUNS,
+        max_agent_sessions: crate::base::config::DEFAULT_MAX_AGENT_SESSIONS,
+        max_open_chats: crate::base::config::DEFAULT_MAX_OPEN_CHATS,
         idle_after: IDLE_AFTER,
         run_token_reference: None,
         host_home: dir.join("host-home"),

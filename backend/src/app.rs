@@ -8,9 +8,9 @@ pub(crate) mod testkit;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
-use crate::db::{Db, Event};
-use crate::orchestrator::Run;
-use crate::status::RunStatus;
+use crate::agent::run::model::status::RunStatus;
+use crate::agent::run::orchestrator::Run;
+use crate::store::db::{Db, Event};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex};
@@ -21,7 +21,7 @@ use tokio::sync::broadcast;
 /// process's settings, so an `App` over another home (a test's) stays inside it.
 pub struct Config {
     /// Where everything in Janus home (~/.janus) lives: every path comes from here.
-    pub layout: crate::layout::Layout,
+    pub layout: crate::base::layout::Layout,
     /// Where this Janus listens, for the MCP URLs handed to agents.
     pub addr: String,
     /// The Node executable the ACP runtimes run on and are installed with.
@@ -78,7 +78,7 @@ pub struct Config {
 
 impl Config {
     /// The waits a test's settings shorten take their place; the rest stay as built in.
-    pub fn shorten(&mut self, timers: &crate::config::Timers) {
+    pub fn shorten(&mut self, timers: &crate::base::config::Timers) {
         for (wait, shorter) in [
             (&mut self.retry_after, timers.retry_after),
             (&mut self.runtime_check_after, timers.runtime_check_after),
@@ -121,12 +121,12 @@ pub struct App {
     /// team memory), so its lists follow without polling.
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record (`live`).
-    pub live: broadcast::Sender<crate::orchestrator::live::Live>,
+    pub live: broadcast::Sender<crate::agent::run::orchestrator::live::Live>,
     pub runs: StdMutex<HashMap<String, Arc<Run>>>,
     /// What each run's log comes to for the person, kept at the newest event read (`run_view`).
-    pub views: crate::run_view::Views,
+    pub views: crate::agent::run::view::Views,
     /// The working directories' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
-    pub files: crate::acp_view::FileIndex,
+    pub files: crate::agent::acp::updates::FileIndex,
     /// Held while a chat's proposal is acted on: checking it is still open, making its digital
     /// employees (each id found free) and recording what became of it go one at a time, so two
     /// clicks never settle it twice nor give two employees one id.
@@ -135,13 +135,13 @@ pub struct App {
     pub devices: crate::devices::DeviceState,
     /// One change of a kind at a time (`Gates`).
     pub gates: Gates,
-    pub runtime_state: crate::runtimes::RuntimeState,
+    pub runtime_state: crate::agent::runtimes::RuntimeState,
     /// Configuration checks running now, see `start_check`.
-    pub checks: crate::agents::CheckState,
-    pub prices: crate::prices::PriceBook,
+    pub checks: crate::agent::checks::CheckState,
+    pub prices: crate::usage::prices::PriceBook,
     pub library: crate::library::LibraryState,
     /// The places for agent processes (`seats`): every ACP session holds one while it is open.
-    pub seats: Arc<crate::seats::Seats>,
+    pub seats: Arc<crate::agent::acp::seats::Seats>,
     /// Runs whose own create request has not yet had its turn at the slots; no other pump hands
     /// them out meanwhile, so that request can wait for its run to be set up.
     pub(crate) fresh: StdMutex<HashSet<String>>,
@@ -153,7 +153,7 @@ pub struct App {
     /// queued run, a Loop's wake).
     pub(crate) me: std::sync::Weak<App>,
     /// When each team Loop wakes next (`loops.rs`).
-    pub(crate) loops: crate::orchestrator::loops::LoopClock,
+    pub(crate) loops: crate::team::loops::LoopClock,
     /// What the steward is doing and how its sources last went (`steward`).
     pub steward: crate::steward::StewardState,
 }
@@ -197,7 +197,7 @@ impl App {
         let (changes, _) = broadcast::channel(1024);
         let (live, _) = broadcast::channel(1024);
         // Working leads hold their seats while their collaborators need some: never all of them.
-        let seats = crate::seats::Seats::new(cfg.max_agent_sessions.max(cfg.max_running_runs + 1));
+        let seats = crate::agent::acp::seats::Seats::new(cfg.max_agent_sessions.max(cfg.max_running_runs + 1));
         Arc::new_cyclic(|me| App {
             seats,
             db,

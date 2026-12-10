@@ -21,9 +21,9 @@
 //! the sources hold is sent to that model (`consented_at`).
 // @project-doc docs/domains/20261202-steward.md#model
 
-use crate::db::{ConfigKind, Setting};
-use crate::util::{new_id, now_ms};
-use crate::wire::wire_enum;
+use crate::base::util::{new_id, now_ms};
+use crate::base::wire::wire_enum;
+use crate::store::db::{ConfigKind, Setting};
 use crate::{app::App, app::Change};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,7 @@ pub mod connectors;
 mod conversation;
 mod follow_ups;
 mod model_error;
+pub(crate) mod store;
 pub use follow_ups::{FollowUpSend, FollowUpTick};
 mod notification_items;
 mod notifications;
@@ -185,27 +186,27 @@ wire_enum! {
 
 impl JanusRecords {
     /// The runs it reads.
-    pub fn run_kind(self) -> crate::status::RunKind {
+    pub fn run_kind(self) -> crate::agent::run::model::status::RunKind {
         match self {
-            JanusRecords::Chats => crate::status::RunKind::Chat,
-            JanusRecords::Runs => crate::status::RunKind::Goal,
+            JanusRecords::Chats => crate::agent::run::model::status::RunKind::Chat,
+            JanusRecords::Runs => crate::agent::run::model::status::RunKind::Goal,
         }
     }
 
     /// What its row and its items are called.
-    pub fn label(self, l: crate::lang::Lang) -> String {
+    pub fn label(self, l: crate::base::lang::Lang) -> String {
         match self {
-            JanusRecords::Chats => crate::lang::tr!(l, "Janus 对话", "Janus chats"),
-            JanusRecords::Runs => crate::lang::tr!(l, "Janus 任务", "Janus runs"),
+            JanusRecords::Chats => crate::base::lang::tr!(l, "Janus 对话", "Janus chats"),
+            JanusRecords::Runs => crate::base::lang::tr!(l, "Janus 任务", "Janus runs"),
         }
     }
 
     /// What of it is read, as its row says beside where it is kept.
-    pub fn reads(self, l: crate::lang::Lang) -> String {
+    pub fn reads(self, l: crate::base::lang::Lang) -> String {
         match self {
-            JanusRecords::Chats => crate::lang::tr!(l, "你在对话里发的消息", "What you sent in chats"),
+            JanusRecords::Chats => crate::base::lang::tr!(l, "你在对话里发的消息", "What you sent in chats"),
             JanusRecords::Runs => {
-                crate::lang::tr!(l, "任务的目标和你之后发的消息", "Run goals and what you sent after")
+                crate::base::lang::tr!(l, "任务的目标和你之后发的消息", "Run goals and what you sent after")
             }
         }
     }
@@ -305,7 +306,7 @@ impl Setting for Settings {
 /// they are; each agent's files are read differently.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Records {
-    pub of: crate::agents::AgentKind,
+    pub of: crate::agent::agent_kind::AgentKind,
     pub path: String,
 }
 
@@ -346,7 +347,7 @@ impl Source {
     /// What it is called in `l`: the name the person gave it, else its kind's (a folder's own
     /// name, the service of a connected account). The kind's name is never stored, so it follows
     /// the language.
-    pub fn label(&self, l: crate::lang::Lang) -> String {
+    pub fn label(&self, l: crate::base::lang::Lang) -> String {
         if !self.name.is_empty() {
             return self.name.clone();
         }
@@ -355,8 +356,8 @@ impl Source {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            SourceKind::Sessions => crate::lang::tr!(l, "Agent 会话", "Agent sessions"),
-            SourceKind::Notifications => crate::lang::tr!(l, "系统通知", "Notifications"),
+            SourceKind::Sessions => crate::base::lang::tr!(l, "Agent 会话", "Agent sessions"),
+            SourceKind::Notifications => crate::base::lang::tr!(l, "系统通知", "Notifications"),
             SourceKind::Connector => self.connector.as_ref().map(|c| c.preset.name(l)).unwrap_or_default(),
         }
     }
@@ -469,7 +470,7 @@ impl DayMinute {
 
     /// As a clock shows it, `HH:MM`.
     pub fn text(self) -> String {
-        crate::text::hh_mm(self.get())
+        crate::base::text::hh_mm(self.get())
     }
 }
 
@@ -599,7 +600,10 @@ impl App {
                 s.key_version = String::new();
             } else {
                 s.key_version = new_id("k");
-                crate::agents::write_secrets(&file, &json!({ "key": key.trim(), "version": s.key_version }))?;
+                crate::agent::environment::write_secrets(
+                    &file,
+                    &json!({ "key": key.trim(), "version": s.key_version }),
+                )?;
             }
         }
         self.db.put(&s, now_ms())?;

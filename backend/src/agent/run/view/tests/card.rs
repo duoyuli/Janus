@@ -1,0 +1,134 @@
+//! The run card's status and the members panel's rows.
+
+use super::*;
+use crate::agent::run::model::status::{Pill, Tone};
+
+fn snapshot() -> Value {
+    json!({ "members": [
+        { "id": "lead", "name": "负责人", "lead": true },
+        { "id": "researcher", "name": "研究员" },
+        { "id": "implementer", "name": "实现者" },
+        { "id": "idle", "name": "闲着的" },
+    ]})
+}
+
+#[test]
+fn a_goal_is_titled_by_its_first_line_without_markdown() {
+    assert_eq!(goal_title("\n  ## 给 **divide** 加 `保护`，见 [文档](docs/a.md)\n细节"), "给 divide 加 保护，见 文档");
+    assert_eq!(goal_title(""), "");
+    assert_eq!(plain("[不是链接](有 空格) 和 [x]"), "[不是链接](有 空格) 和 [x]");
+}
+
+#[test]
+fn the_card_says_the_first_state_that_applies() {
+    let mut log = goal_run();
+    let v = log.view();
+    assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("团队干活中", Tone::Blue));
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").attempt(1).data(json!({ "key": "a-1" })));
+    assert_eq!(log.view().capsule.text, "1 件待处理");
+    log.add(ev("run.paused").actor("user"));
+    assert_eq!(log.view().capsule.text, "已暂停", "paused comes before what waits");
+    let en = log.view_in(Lang::En, true, &snapshot());
+    assert_eq!((en.capsule.text.as_str(), en.capsule.tone), ("Paused", Tone::Gray));
+    log.add(ev("run.interrupted"));
+    assert_eq!(log.view().capsule.text, "已中断");
+}
+
+/// A pause ends when the run leaves starting and running, as in the service's memory: a run
+/// paused until its delivery shows the delivery, and new work after it is not paused.
+#[test]
+fn leaving_running_ends_the_pause() {
+    let mut log = goal_run();
+    log.add(ev("run.paused").actor("user"));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
+    log.add(ev("run.delivered").actor("lead").data(json!({ "summary": "交付" })));
+    assert_eq!(log.view().capsule.text, "已交付 · 等你验收");
+    assert!(!log.state().run.paused, "a delivered run is not paused");
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+        { "id": "T9", "title": "追加", "member": "implementer", "deps": [], "accept": ["做完"] },
+    ]})));
+    let st = log.state();
+    assert_eq!((st.run.status, st.run.paused), (Some(RunStatus::Running), false), "new work after it is not paused");
+    assert_ne!(log.view().capsule.text, "已暂停");
+    for end in ["run.failed", "run.interrupted", "run.cancelled"] {
+        let mut log = goal_run();
+        log.add(ev("run.paused").actor("user"));
+        log.add(ev(end));
+        assert!(!log.state().run.paused, "{end} ends the pause");
+    }
+}
+
+#[test]
+fn each_member_says_what_it_is_on_and_how_its_work_went() {
+    let mut log = goal_run();
+    let rows = |log: &Log| log.view_in(Lang::Zh, true, &snapshot()).members;
+    let r = rows(&log);
+    assert_eq!(r.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["lead", "researcher", "implementer", "idle"]);
+    assert_eq!(r[0].line, "按依赖调度子任务");
+    assert_eq!(r[1].line, "T1 调研");
+    assert_eq!(r[1].phase, MemberStatus::Thinking);
+    assert_eq!(r[2].line, "下一步 T2 · 等待 T1");
+    assert_eq!(r[2].phase, MemberStatus::Idle, "no subtask in progress is idle");
+    assert_eq!(r[3].line, "负责人没有给它派子任务");
+    assert!(r[1].stats.is_none(), "nothing ended yet");
+
+    // Its result being checked, or found short and about to be fixed, it is still on the subtask.
+    log.add(ev("verification.started").subtask("T1").attempt(1));
+    assert_eq!(rows(&log)[1].line, "T1 调研");
+    log.add(ev("verification.failed").subtask("T1").attempt(1));
+    assert_eq!(rows(&log)[1].line, "T1 调研");
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
+    let r = rows(&log);
+    assert_eq!(r[1].line, "派给它的子任务都做完了");
+    assert_eq!(r[1].stats.as_deref(), Some("本次 0/1 首次通过 · 验证没通过 1"));
+    assert_eq!(r[2].line, "下一步 T2 · 等待 调度");
+}
+
+/// The lead's line says what Janus noted of it in the reader's language, until something else is
+/// noted.
+#[test]
+fn the_leads_line_reads_janus_notes_in_the_readers_language() {
+    let mut log = goal_run();
+    log.add(
+        ev("member.status")
+            .actor("lead")
+            .text("开始推进目标")
+            .data(json!({ "status": "thinking", "note": "goal_started" })),
+    );
+    let lead = |log: &Log, l: Lang| log.view_in(l, true, &snapshot()).members[0].line.clone();
+    assert_eq!(lead(&log, Lang::Zh), "开始推进目标");
+    assert_eq!(lead(&log, Lang::En), "Working on the goal");
+    log.add(ev("goal.status").actor("lead").text("在看测试结果"));
+    assert_eq!(lead(&log, Lang::En), "在看测试结果", "the lead's own words replace Janus's note");
+}
+
+/// Every status a client draws comes worded and coloured from the view, in the reader's language:
+/// each subtask's, each attempt's and each member's. The clients keep no table of their own.
+#[test]
+fn subtasks_attempts_and_members_come_with_their_pills() {
+    let log = goal_run();
+    let pills = |l: Lang| {
+        let v = log.view_in(l, true, &snapshot());
+        let pill = |p: &Option<Pill>| p.as_ref().map(|p| (p.text.clone(), p.tone)).unwrap();
+        let t1 = v.state.subtasks.iter().find(|t| t.id == "T1").unwrap();
+        let t2 = v.state.subtasks.iter().find(|t| t.id == "T2").unwrap();
+        let researcher = v.members.iter().find(|m| m.id == "researcher").unwrap();
+        (
+            pill(&t1.pill),
+            pill(&t1.attempts[0].pill),
+            pill(&t2.pill),
+            (researcher.pill.text.clone(), researcher.pill.tone),
+        )
+    };
+    let s = |x: &str| x.to_string();
+    let zh = pills(Lang::Zh);
+    assert_eq!(zh.0, (s("干活中"), Tone::Blue));
+    assert_eq!(zh.1, (s("进行中"), Tone::Blue));
+    assert_eq!(zh.2, (s("等上游"), Tone::Gray));
+    let en = pills(Lang::En);
+    assert_eq!(en.0, (s("Working"), Tone::Blue));
+    assert_eq!(en.1, (s("In Progress"), Tone::Blue));
+    assert_eq!(en.2, (s("Waiting on upstream"), Tone::Gray));
+    assert_eq!(zh.3.1, en.3.1, "the colour does not depend on the language");
+    assert!(!zh.3.0.is_empty() && zh.3.0 != en.3.0);
+}

@@ -16,9 +16,13 @@
 use super::{Source, SourceKind, prompts, tools};
 use crate::app::App;
 use crate::attachments::Checked;
-use crate::db::{Activity, ActivityData, ActivityKind, Message, MessageKind, OrganizedLog, Picture, RevisitedLog, Via};
-use crate::lang::tr;
-use crate::util::{new_id, now_ms};
+use crate::base::lang::tr;
+use crate::base::util::{new_id, now_ms};
+use crate::{
+    steward::store::Message, steward::store::MessageKind, steward::store::Picture, steward::store::Via,
+    steward::store::activity::Activity, steward::store::activity::ActivityData, steward::store::activity::ActivityKind,
+    steward::store::activity::OrganizedLog, steward::store::activity::RevisitedLog,
+};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -160,7 +164,7 @@ pub(crate) struct Wake {
     /// `tools::LOOKUPS_MAX`.
     pub lookups: usize,
     /// The connectors it looked into, and how many times each.
-    pub looked: Vec<crate::db::Looked>,
+    pub looked: Vec<crate::steward::store::Looked>,
     /// Whether it is the first look over what came in, a month back: the pages it writes are not
     /// marked new to the person, or every page would be.
     pub first_look: bool,
@@ -197,7 +201,7 @@ impl Wake {
 struct WakeTalk<'a> {
     app: &'a Arc<App>,
     wake: &'a mut Wake,
-    l: crate::lang::Lang,
+    l: crate::base::lang::Lang,
 }
 
 impl super::sidecar::Talk for WakeTalk<'_> {
@@ -264,7 +268,9 @@ impl App {
         let mut failure = self.steward.failure.lock().unwrap();
         match e {
             None => failure.remove(&job),
-            Some(e) => failure.insert(job, super::Failure { at: now_ms(), error: Arc::new(crate::problem::copied(e)) }),
+            Some(e) => {
+                failure.insert(job, super::Failure { at: now_ms(), error: Arc::new(crate::base::problem::copied(e)) })
+            }
         };
     }
 
@@ -276,7 +282,7 @@ impl App {
         &self,
         job: Job,
         settings: &super::Settings,
-        l: crate::lang::Lang,
+        l: crate::base::lang::Lang,
     ) -> Result<(String, Value)> {
         let c = self.clock();
         let sources = self.db.list::<Source>()?;
@@ -321,7 +327,7 @@ impl App {
         match self.db.keep_summary(summary, through, now_ms()) {
             Ok(true) => self.steward_changed(),
             Ok(false) => {}
-            Err(e) => crate::config::log(format!("管家的对话摘要没有存下：{e:#}")),
+            Err(e) => crate::base::config::log(format!("管家的对话摘要没有存下：{e:#}")),
         }
     }
 
@@ -347,7 +353,7 @@ impl App {
                 bail!("它正在回复，等回完再清空");
             }
             self.db.clear_conversation()?;
-            crate::layout::remove(&self.cfg.layout.steward_images());
+            crate::base::layout::remove(&self.cfg.layout.steward_images());
         }
         // Its agent ends with it: the next message begins anew.
         self.end_steward_conversation();
@@ -463,7 +469,7 @@ impl App {
     /// a time; the conversation goes on beside it.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
         // What the person wrote in their own editor becomes theirs once they leave it a while.
-        crate::config::logged(self.sync_wiki(), "wiki not committed");
+        crate::base::config::logged(self.sync_wiki(), "wiki not committed");
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             return Ok(());
@@ -484,7 +490,7 @@ impl App {
         if self.brief_due(&s)? {
             // The brief reads what the look made of what came in; a look that fails holds it
             // back no longer than this once.
-            crate::config::logged(self.organize_since_last(None).await, "organize before the brief");
+            crate::base::config::logged(self.organize_since_last(None).await, "organize before the brief");
             self.ask_brief()?;
             return Ok(());
         }
@@ -541,7 +547,7 @@ impl App {
         }
         let app = self.clone();
         tokio::spawn(async move {
-            crate::config::logged(app.organize_since_last(folder).await, "organize now");
+            crate::base::config::logged(app.organize_since_last(folder).await, "organize now");
         });
         Ok(json!({ "ok": true }))
     }
@@ -669,7 +675,7 @@ impl App {
             // A folder that cannot be listed (gone, no access) waits for its next period; its
             // card says what went wrong in collecting it.
             Some((Err(e), id)) => {
-                crate::config::log(format!("管家没能看文件夹 {id}：{e:#}"));
+                crate::base::config::log(format!("管家没能看文件夹 {id}：{e:#}"));
                 self.tidy_unlisted(&id)?;
                 None
             }

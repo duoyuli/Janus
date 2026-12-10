@@ -9,12 +9,12 @@ use super::{
     Connector, Login, Preset, Secrets, ToolInfo, Transport, Use, WAIT, apple, call, check_server_url, fault_of, mail,
 };
 use crate::app::App;
-use crate::lang::{Lang, tr};
-use crate::orchestrator::mcp_client::{Backend, Refused};
-use crate::problem::{Problem, account};
+use crate::base::lang::{Lang, tr};
+use crate::base::problem::{Problem, account};
+use crate::base::util::{new_id, now_ms};
+use crate::base::wire::wire_enum;
+use crate::library::mcp::router::client::{Backend, Refused};
 use crate::steward::{Source, SourceKind};
-use crate::util::{new_id, now_ms};
-use crate::wire::wire_enum;
 use anyhow::{Context, Result, bail};
 use rmcp::transport::auth::AuthorizationManager;
 use serde::Deserialize;
@@ -763,7 +763,7 @@ impl App {
 /// itself, or its host.
 fn default_name(c: &Connector, said: &str, host: &str, l: Lang) -> String {
     match c.preset {
-        Preset::Custom if !said.is_empty() => crate::text::one_line(said, 30),
+        Preset::Custom if !said.is_empty() => crate::base::text::one_line(said, 30),
         Preset::Custom if !host.is_empty() => host.to_string(),
         p => p.name(l),
     }

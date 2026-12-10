@@ -4,8 +4,8 @@
 //! deleted for good or overwritten, and nothing leaves the folder.
 // @project-doc docs/domains/20261206-steward_sources.md#tidy
 
-use crate::db::{TidyChange, TidyDone, TidyOp};
-use crate::lang::{Lang, tr};
+use crate::base::lang::{Lang, tr};
+use crate::{steward::store::activity::TidyDone, steward::store::tidy::TidyChange, steward::store::tidy::TidyOp};
 use anyhow::{Context, Result, bail};
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
@@ -46,7 +46,7 @@ fn parent_inside(root: &Path, path: &Path) -> Result<()> {
 /// folder past that counts as changed now, so it is never taken for old).
 fn newest(path: &Path, now: i64) -> i64 {
     let Ok(meta) = std::fs::symlink_metadata(path) else { return now };
-    let mut newest = crate::util::modified_ms(&meta);
+    let mut newest = crate::base::util::modified_ms(&meta);
     if meta.is_dir() {
         let mut seen = 0;
         let mut stack = vec![path.to_path_buf()];
@@ -57,7 +57,7 @@ fn newest(path: &Path, now: i64) -> i64 {
                     return now;
                 }
                 let Ok(m) = e.metadata() else { continue };
-                newest = newest.max(crate::util::modified_ms(&m));
+                newest = newest.max(crate::base::util::modified_ms(&m));
                 if m.is_dir() {
                     stack.push(e.path());
                 }
@@ -94,7 +94,7 @@ fn size(path: &Path) -> u64 {
 
 /// When the file `path` was last changed; none for a folder or what is not there.
 fn file_modified(path: &Path) -> Option<i64> {
-    std::fs::symlink_metadata(path).ok().filter(|m| !m.is_dir()).map(|m| crate::util::modified_ms(&m))
+    std::fs::symlink_metadata(path).ok().filter(|m| !m.is_dir()).map(|m| crate::base::util::modified_ms(&m))
 }
 
 /// The folder as the changes before one see it: what they created and took away.
@@ -350,12 +350,12 @@ pub fn list(root: &Path, rel: &str, limit: usize, when: &dyn Fn(i64) -> String, 
         .into_iter()
         .take(limit)
         .map(|(name, meta, path)| {
-            let at = when(crate::util::modified_ms(&meta));
+            let at = when(crate::base::util::modified_ms(&meta));
             if meta.is_dir() {
                 let n = std::fs::read_dir(&path).map(|d| d.count()).unwrap_or(0);
                 tr!(l, "{name}/ · {n} 项 · {at}", "{name}/ · {n} entries · {at}")
             } else {
-                format!("{name} · {} · {at}", crate::text::file_size(meta.len()))
+                format!("{name} · {} · {at}", crate::base::text::file_size(meta.len()))
             }
         })
         .collect();
@@ -402,7 +402,7 @@ mod tests {
     /// changed this week are left alone with why; the rest are made.
     #[test]
     fn a_change_is_made_only_on_the_folder_as_it_is() {
-        let dir = crate::scratch::dir("tidy-make");
+        let dir = crate::base::scratch::dir("tidy-make");
         let (root, trash) = (dir.join("Downloads"), dir.join("Trash"));
         std::fs::create_dir_all(root.join("old")).unwrap();
         std::fs::create_dir_all(&trash).unwrap();
@@ -413,7 +413,7 @@ mod tests {
         let modified = |f: &str| file_modified(&root.join(f));
         let change = |op: TidyOp, modified: Option<i64>| TidyChange { op, group: String::new(), bytes: 0, modified };
         let s = |x: &str| x.to_string();
-        let now = crate::util::modified_ms(&std::fs::metadata(root.join("a.dmg")).unwrap());
+        let now = crate::base::util::modified_ms(&std::fs::metadata(root.join("a.dmg")).unwrap());
         let later = now + RECENT_MS + 1;
         let make = |op: TidyOp, was: Option<i64>, at: i64| make(&root, &change(op, was), &bin, at, Lang::En);
 

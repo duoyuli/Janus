@@ -70,7 +70,7 @@ fn encoded(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
-            _ => format!("%{}", crate::util::hex(&[b])),
+            _ => format!("%{}", crate::base::util::hex(&[b])),
         })
         .collect()
 }
@@ -186,7 +186,7 @@ impl Incoming {
             key,
             from,
             kind: v["message_type"].as_i64().unwrap_or(0),
-            at: sent.unwrap_or_else(crate::util::now_ms),
+            at: sent.unwrap_or_else(crate::base::util::now_ms),
             context: v["context_token"].as_str().unwrap_or_default().to_string(),
             text,
             pictures,
@@ -289,7 +289,7 @@ impl Ilink {
         mut body: Value,
         wait: Duration,
     ) -> Result<Option<Value>> {
-        let uin = u32::from_be_bytes(crate::util::random_bytes::<4>()?);
+        let uin = u32::from_be_bytes(crate::base::util::random_bytes::<4>()?);
         let mut rb = Self::app_headers(self.http.post(self.url(base, path)?))
             .timeout(wait)
             .header("Content-Type", "application/json")
@@ -497,7 +497,7 @@ mod tests {
     fn a_picture_is_found_with_its_key_written_any_of_the_ways_and_never_shown() {
         let key = *b"0123456789abcdef";
         let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
-        let hex = crate::util::hex(&key);
+        let hex = crate::base::util::hex(&key);
         let of = |item: Value| Media::of(&item);
         // `aeskey` (hex) first; else `media.aes_key`, base64 of the bytes or of their hex.
         let m = of(

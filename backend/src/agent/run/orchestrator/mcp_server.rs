@@ -1,0 +1,85 @@
+//! What Janus's two MCP servers for a run's sessions share: the shared board (`board`) and the
+//! library router (`mcp_router`). Each session reaches them at a URL that carries a token derived
+//! from the run's secret and the session's `who`, so it opens them only as itself; both speak
+//! streamable HTTP with JSON responses and wrap their tools in the same JSON-RPC envelope.
+// @project-doc docs/interfaces/20261031-board_mcp.md#transport
+
+use super::*;
+use crate::library::mcp::router::client::agreed_version;
+
+/// JSON-RPC: the method does not exist.
+pub(crate) const METHOD_NOT_FOUND: i64 = -32601;
+/// JSON-RPC: the params are wrong; MCP uses it for a tool no server has.
+pub(crate) const INVALID_PARAMS: i64 = -32602;
+
+/// The token in one session's MCP URL: derived from the run's secret and the session's key, so
+/// it only opens the board as that member.
+pub(super) fn session_token(run_token: &str, seat: &SessionKey) -> String {
+    let seat = seat.path();
+    crate::base::util::hex(&Sha256::digest(format!("{run_token}\0{seat}").as_bytes())[..16])
+}
+
+/// The run's board secret, from the system's random source. Without one there is no secret
+/// worth the name, so the session does not start (AT-18).
+pub(crate) fn random_token() -> Result<String> {
+    Ok(crate::base::util::hex(&crate::base::util::random_bytes::<16>().context("无法生成看板令牌")?))
+}
+
+/// The answer to `initialize`: the protocol version both sides speak, tools only, and what the
+/// server says of itself (`instructions`): which tools it has and what each is for. Agents show
+/// those words to the model before any tool is loaded (Claude Code under "MCP Server
+/// Instructions", Codex as the server's namespace); how each tool is used stays in its own
+/// description.
+pub(crate) fn initialize(req: &Value, name: &str, instructions: &str) -> Value {
+    json!({
+        "protocolVersion": agreed_version(&req["params"]["protocolVersion"]),
+        "capabilities": { "tools": { "listChanged": false } },
+        "serverInfo": { "name": name, "version": crate::VERSION },
+        "instructions": instructions,
+    })
+}
+
+/// The response to request `id`.
+pub(crate) fn rpc_result(id: Value, result: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+/// The error response to request `id`.
+pub(crate) fn rpc_error(id: Value, code: i64, message: impl Into<String>) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message.into() } })
+}
+
+pub(super) use crate::library::mcp::code_mode::tool_text;
+
+impl App {
+    /// The entry a session in `seat` is given for one of the run's servers: `name` as the agent
+    /// lists it, at `/mcp/<run>/<token>/<seat><path>`.
+    pub(crate) fn session_server(&self, run: &Run, seat: &SessionKey, name: &str, path: &str) -> Value {
+        let token = session_token(&run.st.lock().unwrap().mcp_token, seat);
+        let url = format!("http://{}/mcp/{}/{}/{}{path}", self.cfg.addr, run.id, token, seat.path());
+        json!({ "type": "http", "name": name, "url": url, "headers": [] })
+    }
+
+    /// The live run a request to its MCP servers comes from, when the URL's token is the one Janus
+    /// gave the session in `seat`. The token is bound to its seat, so a collaborator cannot make
+    /// itself the lead or another subtask: only the session Janus started holds the token for it.
+    pub(crate) fn session_run(&self, run_id: &str, token: &str, seat: &SessionKey) -> Result<Arc<Run>> {
+        let run = self.run(run_id).context("这个任务不在运行")?;
+        let run_token = run.st.lock().unwrap().mcp_token.clone();
+        if run_token.is_empty() || token != session_token(&run_token, seat) {
+            bail!("token 不对");
+        }
+        Ok(run)
+    }
+}
+
+impl Ev {
+    /// The event happens in the session in `seat`: a collaborator's is its subtask's, the lead's
+    /// belongs to no subtask.
+    pub(crate) fn in_session(self, seat: &SessionKey) -> Ev {
+        match seat {
+            SessionKey::Lead => self,
+            SessionKey::Subtask(id) => self.subtask(id),
+        }
+    }
+}

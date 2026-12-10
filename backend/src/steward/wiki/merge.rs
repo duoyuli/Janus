@@ -10,9 +10,9 @@
 use super::page::{self, Lines};
 use super::store::{Author, INDEX, Store, title};
 use crate::app::App;
-use crate::db::{ActivityData, WikiLog};
-use crate::lang::{Lang, tr};
-use crate::wire::wire_enum;
+use crate::base::lang::{Lang, tr};
+use crate::base::wire::wire_enum;
+use crate::{steward::store::activity::ActivityData, steward::store::activity::WikiLog};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -203,7 +203,7 @@ impl Merging {
             if why.is_empty() {
                 bail!("「{page}」第 {n} 处要写 why：为什么这样选");
             }
-            *slot = Some((keep, crate::text::clip(why, 200)));
+            *slot = Some((keep, crate::base::text::clip(why, 200)));
         }
         self.picks = taken;
         let missing = self.missing();
@@ -260,22 +260,23 @@ impl App {
     pub(crate) fn merge_in(&self, store: &Store, theirs: &str, a: &Answers) -> Result<Merged> {
         let l = self.language();
         let dir = &store.dir;
-        let is_ancestor = |a: &str, b: &str| crate::git::read(dir, &["merge-base", "--is-ancestor", a, b]).is_some();
-        let head = crate::git::read(dir, &["rev-parse", "HEAD"]).context("Wiki 还没有提交")?.trim().to_string();
+        let is_ancestor =
+            |a: &str, b: &str| crate::base::git::read(dir, &["merge-base", "--is-ancestor", a, b]).is_some();
+        let head = crate::base::git::read(dir, &["rev-parse", "HEAD"]).context("Wiki 还没有提交")?.trim().to_string();
         if is_ancestor(theirs, &head) {
             return Ok(Merged::Same);
         }
         if !store.pending().is_empty() {
             return Ok(Merged::Busy);
         }
-        let base = crate::git::read(dir, &["merge-base", &head, theirs]).map(|s| s.trim().to_string());
+        let base = crate::base::git::read(dir, &["merge-base", &head, theirs]).map(|s| s.trim().to_string());
         let removed = self.removed_pages(store, base.as_deref(), &head, theirs);
         if removed.len() > REMOVES_ASK && a.removes.is_none() {
             return Ok(Merged::Removes(removed));
         }
         let keep_removed = a.removes == Some(true);
         if is_ancestor(&head, theirs) && !(keep_removed && !removed.is_empty()) {
-            crate::git::write_as(
+            crate::base::git::write_as(
                 dir,
                 &["merge", "-q", "--ff-only", theirs],
                 Author::Sync.commit_name(),
@@ -297,18 +298,18 @@ impl App {
         let at = self.cfg.layout.wiki_merge_tmp();
         let path = at.to_string_lossy().into_owned();
         let _ = std::fs::remove_dir_all(&at);
-        crate::git::write(dir, &["worktree", "prune"])?;
-        crate::git::write(dir, &["worktree", "add", "-q", "--detach", &path, &head])?;
+        crate::base::git::write(dir, &["worktree", "prune"])?;
+        crate::base::git::write(dir, &["worktree", "add", "-q", "--detach", &path, &head])?;
         let work = Store { dir: at.clone(), lang: store.lang };
         let sides = Sides { base: base.as_deref(), head: &head, theirs };
         let made = self.merge_apart(&work, &sides, a, keep_removed, &removed);
-        let _ = crate::git::write(dir, &["worktree", "remove", "-f", "-f", &path]);
+        let _ = crate::base::git::write(dir, &["worktree", "remove", "-f", "-f", &path]);
         let _ = std::fs::remove_dir_all(&at);
-        let _ = crate::git::write(dir, &["worktree", "prune"]);
+        let _ = crate::base::git::write(dir, &["worktree", "prune"]);
         match made? {
             Err(ask) => Ok(Merged::Ask(ask)),
             Ok(merge) => {
-                crate::git::write_as(
+                crate::base::git::write_as(
                     dir,
                     &["merge", "-q", "--ff-only", &merge],
                     Author::Sync.commit_name(),
@@ -333,7 +334,7 @@ impl App {
         removed: &[String],
     ) -> Result<std::result::Result<String, Vec<PageConflict>>> {
         let dir = &work.dir;
-        let out = crate::git::command(dir)
+        let out = crate::base::git::command(dir)
             .args(["-c", "core.hooksPath=/dev/null", "-c", "merge.conflictStyle=diff3", "-c", "core.quotepath=false"])
             .args(["merge", "-q", "--no-ff", "--no-commit", "--allow-unrelated-histories", sides.theirs])
             // Git asks who merges even before the commit: the sync, never the Mac's own settings
@@ -342,13 +343,13 @@ impl App {
             .envs([("GIT_AUTHOR_EMAIL", Author::Sync.as_str()), ("GIT_COMMITTER_EMAIL", Author::Sync.as_str())])
             .output()
             .context("运行 git 失败")?;
-        if crate::git::read(dir, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_none() {
+        if crate::base::git::read(dir, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_none() {
             bail!("没能合并仓库里的改动：{}", String::from_utf8_lossy(&out.stderr).trim());
         }
         if let Some(ask) = self.settle(work, sides, a, keep_removed, removed)? {
             return Ok(Err(ask));
         }
-        Ok(Ok(crate::git::read(dir, &["rev-parse", "HEAD"]).context("合并没有提交")?.trim().to_string()))
+        Ok(Ok(crate::base::git::read(dir, &["rev-parse", "HEAD"]).context("合并没有提交")?.trim().to_string()))
     }
 
     /// With git's merge under way in the worktree `store`: settle each file it could not, then
@@ -366,13 +367,13 @@ impl App {
         let l = self.language();
         let dir = &store.dir;
         let unmerged =
-            crate::git::output(dir, &["-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=U"]);
+            crate::base::git::output(dir, &["-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=U"]);
         let mut ask: Vec<PageConflict> = vec![];
         // What the log says of each page settled here: the steward's picks, or both kept.
         let mut picked: Vec<(String, String)> = vec![];
         let mut both: Vec<String> = vec![];
         for path in unmerged.lines().map(str::trim).filter(|p| !p.is_empty()) {
-            let stages = crate::git::output(dir, &["ls-files", "-u", "--", path]);
+            let stages = crate::base::git::output(dir, &["ls-files", "-u", "--", path]);
             let has = |n: &str| stages.lines().any(|l| l.split_whitespace().nth(2) == Some(n));
             let name = path.strip_suffix(".md").filter(|n| page::valid_path(n) && !page::RESERVED.contains(n));
             if path == INDEX {
@@ -380,17 +381,18 @@ impl App {
             } else if !(has("2") && has("3")) {
                 // Changed on one side, taken out on the other: what was changed stays.
                 let side = if has("2") { "--ours" } else { "--theirs" };
-                crate::git::write(dir, &["checkout", side, "--", path])?;
+                crate::base::git::write(dir, &["checkout", side, "--", path])?;
             } else {
                 let text = std::fs::read_to_string(dir.join(path)).unwrap_or_default();
                 match (parts(&text), name) {
                     (None, _) => {
-                        crate::git::write(dir, &["checkout", "--ours", "--", path])?;
+                        crate::base::git::write(dir, &["checkout", "--ours", "--", path])?;
                     }
                     (Some(parts), None) => std::fs::write(dir.join(path), render(&parts, |_| Keep::Both))?,
                     (Some(parts), Some(name)) => {
-                        let shown =
-                            |n: &str| crate::git::read(dir, &["show", &format!(":{n}:{path}")]).unwrap_or_default();
+                        let shown = |n: &str| {
+                            crate::base::git::read(dir, &["show", &format!(":{n}:{path}")]).unwrap_or_default()
+                        };
                         let c = PageConflict {
                             page: name.to_string(),
                             private: page::parse(&shown("2")).private || page::parse(&shown("3")).private,
@@ -426,7 +428,7 @@ impl App {
                     }
                 }
             }
-            crate::git::write(dir, &["add", "--", path])?;
+            crate::base::git::write(dir, &["add", "--", path])?;
         }
         if !ask.is_empty() {
             return Ok(Some(ask));
@@ -435,12 +437,12 @@ impl App {
             let mut back = vec!["checkout", head, "--"];
             let paths: Vec<String> = removed.iter().map(|p| format!("{p}.md")).collect();
             back.extend(paths.iter().map(String::as_str));
-            crate::git::write(dir, &back)?;
+            crate::base::git::write(dir, &back)?;
         }
         let changed = changed_pages(dir, head, "MERGE_HEAD");
         self.number_pages(store, &changed)?;
         store.refresh_index()?;
-        crate::git::write(dir, &["add", "-A"])?;
+        crate::base::git::write(dir, &["add", "-A"])?;
         let mut message = tr!(l, "合并了仓库里的改动", "Brought in the repository's changes");
         if !both.is_empty() {
             message.push('\n');
@@ -448,13 +450,13 @@ impl App {
                 message.push_str(&format!("\n{BOTH_KEPT}{p}"));
             }
         }
-        crate::git::write_as(
+        crate::base::git::write_as(
             dir,
             &["commit", "-q", "-m", &message],
             Author::Sync.commit_name(),
             Author::Sync.as_str(),
         )?;
-        let sha = crate::git::read(dir, &["rev-parse", "HEAD"]).unwrap_or_default().trim().to_string();
+        let sha = crate::base::git::read(dir, &["rev-parse", "HEAD"]).unwrap_or_default().trim().to_string();
         for (page, why) in picked {
             let line = tr!(l, "合并了和仓库里的冲突：{why}", "Merged the conflict with the repository: {why}");
             let change = WikiLog { page, commit: sha.clone(), author: Author::Steward, line };
@@ -476,7 +478,7 @@ impl App {
     /// never shared a commit) that this Mac still has.
     fn removed_pages(&self, store: &Store, base: Option<&str>, head: &str, theirs: &str) -> Vec<String> {
         let gone = match base {
-            Some(base) => crate::git::output(
+            Some(base) => crate::base::git::output(
                 &store.dir,
                 &["-c", "core.quotepath=false", "diff", "--no-renames", "--name-only", "--diff-filter=D", base, theirs],
             ),
@@ -485,7 +487,7 @@ impl App {
         gone.lines()
             .filter_map(|p| p.trim().strip_suffix(".md"))
             .filter(|n| page::valid_path(n) && !page::RESERVED.contains(n))
-            .filter(|n| crate::git::read(&store.dir, &["cat-file", "-e", &format!("{head}:{n}.md")]).is_some())
+            .filter(|n| crate::base::git::read(&store.dir, &["cat-file", "-e", &format!("{head}:{n}.md")]).is_some())
             .map(str::to_string)
             .collect()
     }
@@ -516,7 +518,7 @@ impl App {
     /// The pages whose both sides a merge kept for the person to tidy, and that nothing changed
     /// since: the latest commit of each is that merge.
     pub(crate) fn kept_both(&self, store: &Store) -> Vec<String> {
-        let out = crate::git::output(
+        let out = crate::base::git::output(
             &store.dir,
             &[
                 "log",
@@ -599,7 +601,7 @@ fn side_has_person(dir: &std::path::Path, base: Option<&str>, side: &str, path: 
         Some(base) => format!("{base}..{side}"),
         None => side.to_string(),
     };
-    crate::git::output(dir, &["log", "--no-merges", "--format=%ae", &range, "--", path])
+    crate::base::git::output(dir, &["log", "--no-merges", "--format=%ae", &range, "--", path])
         .lines()
         .map(str::trim)
         .filter(|m| !m.is_empty())
@@ -608,7 +610,7 @@ fn side_has_person(dir: &std::path::Path, base: Option<&str>, side: &str, path: 
 
 /// The pages that differ between `from` and `to`.
 fn changed_pages(dir: &std::path::Path, from: &str, to: &str) -> Vec<String> {
-    crate::git::output(dir, &["-c", "core.quotepath=false", "diff", "--no-renames", "--name-only", from, to])
+    crate::base::git::output(dir, &["-c", "core.quotepath=false", "diff", "--no-renames", "--name-only", from, to])
         .lines()
         .filter_map(|p| p.trim().strip_suffix(".md"))
         .filter(|n| page::valid_path(n) && !page::RESERVED.contains(n))

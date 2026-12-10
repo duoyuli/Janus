@@ -6,8 +6,8 @@
 // @project-doc docs/domains/20261116-resource_library.md#delivery
 
 use super::{Body, Resource, ResourceKind, place_skill};
-use crate::agents::AgentKind;
-use crate::lang::Lang;
+use crate::agent::agent_kind::AgentKind;
+use crate::base::lang::Lang;
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -44,7 +44,7 @@ pub fn bundle(
     for item in &routed {
         place_skill(store, item, &router.join(".skills").join(&item.name))?;
     }
-    super::skill_router::write(&router, &routed, uses, lang)?;
+    crate::library::skill::router::write(&router, &routed, uses, lang)?;
     if kind.bundle_is_plugin() {
         let manifest = dir.join(".claude-plugin").join("plugin.json");
         std::fs::create_dir_all(manifest.parent().unwrap())?;
@@ -194,11 +194,11 @@ mod tests {
     /// copy is the member's own: what an agent does to it stays in the bundle.
     #[test]
     fn skills_go_through_janus_skills() {
-        let root = crate::scratch::dir("skill-router");
+        let root = crate::base::scratch::dir("skill-router");
         let (store, src) = (root.join("store"), root.join("src"));
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(src.join("SKILL.md"), "---\nname: original\ndescription: d\n---\nBody").unwrap();
-        let rev = super::super::store::put(&store, &src).unwrap();
+        let rev = crate::library::skill::store::put(&store, &src).unwrap();
         let skill = |name: &str| {
             let mut i = item(name, name, Body::Skill);
             i.revision = rev.clone();

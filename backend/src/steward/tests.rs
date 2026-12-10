@@ -2,7 +2,7 @@
 //! `tests/fixtures/fake_pi.py`), and what it may and may not do to a folder.
 
 use super::*;
-use crate::lang::Lang;
+use crate::base::lang::Lang;
 use crate::{app::App, app::test_app};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,7 +17,7 @@ async fn a_body_of_the_wrong_shape_is_refused() {
     let f = app.db.follow_ups(0).unwrap()[0].id.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let service = crate::http::router(app.clone(), crate::http::Via::Local)
+    let service = crate::api::router(app.clone(), crate::api::Via::Local)
         .into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move {
         let _ = axum::serve(listener, service).await;
@@ -73,14 +73,14 @@ pub(crate) fn typed<T: serde::de::DeserializeOwned>(v: Value) -> T {
 }
 
 pub(super) fn dir(name: &str) -> PathBuf {
-    crate::scratch::dir(&format!("steward-{name}"))
+    crate::base::scratch::dir(&format!("steward-{name}"))
 }
 
 /// An app with the stand-in sidecar installed.
 fn app(name: &str) -> (Arc<App>, PathBuf) {
     let d = dir(name);
     let app = test_app(&d.join("home"));
-    crate::testkit::stand_in_steward(&app);
+    crate::base::testkit::stand_in_steward(&app);
     (app, d)
 }
 
@@ -95,7 +95,7 @@ impl super::work::Wake {
 
 pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
     let (app, d) = app(name);
-    crate::testkit::set_up_steward(&app, json!({}));
+    crate::base::testkit::set_up_steward(&app, json!({}));
     (app, d)
 }
 
@@ -187,7 +187,7 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
 
     let view = app.steward_view(Lang::Zh, None).unwrap().to_string();
     assert!(!view.contains("sk-very-secret-value"), "the view never carries the key");
-    let row = app.db.get_config(crate::db::ConfigKind::Steward, "steward").unwrap().unwrap();
+    let row = app.db.get_config(crate::store::db::ConfigKind::Steward, "steward").unwrap().unwrap();
     assert!(!row.to_string().contains("sk-very-secret-value"), "nor does the database");
     use std::os::unix::fs::PermissionsExt;
     let mode = std::fs::metadata(app.cfg.layout.steward_key()).unwrap().permissions().mode();
@@ -457,11 +457,11 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
         s.records,
         vec![
             Records {
-                of: crate::agents::AgentKind::Claude,
+                of: crate::agent::agent_kind::AgentKind::Claude,
                 path: work.join("projects").to_string_lossy().into_owned()
             },
             Records {
-                of: crate::agents::AgentKind::Codex,
+                of: crate::agent::agent_kind::AgentKind::Codex,
                 path: d.join("codex-home/sessions").to_string_lossy().into_owned()
             },
         ],
@@ -592,7 +592,7 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     assert!(failure.contains("回你的消息没做成：") && failure.contains("模型不可用"), "{failure}");
     // A brief that failed earlier is not taken for the answer that failed later, nor the other way.
     let earlier = super::Failure {
-        at: crate::util::now_ms() - 60_000,
+        at: crate::base::util::now_ms() - 60_000,
         error: std::sync::Arc::new(anyhow::anyhow!("404 page not found")),
     };
     app.steward.failure.lock().unwrap().insert(super::work::Job::Brief, earlier);
@@ -692,12 +692,12 @@ async fn the_brief_comes_at_its_time_once_a_day() {
         let f = super::Failure { at, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) };
         app.steward.failure.lock().unwrap().insert(super::work::Job::Brief, f);
     };
-    failed(crate::util::now_ms());
+    failed(crate::base::util::now_ms());
     app.steward_tick().await.unwrap();
     assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "failed today: not again today");
     failed(app.clock().today().0 - 1);
     app.steward_tick().await.unwrap();
-    crate::testkit::until("the brief", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    crate::base::testkit::until("the brief", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
     let brief = app.db.brief_before(i64::MAX).unwrap().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
     app.steward_tick().await.unwrap();
@@ -724,19 +724,20 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     folder(&app, &f);
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     let start = app.cfg.layout.steward_tmp().join("start.json");
-    let minutes_ago = |m: i64| *app.steward.organized.lock().unwrap() = Some(crate::util::now_ms() - m * 60 * 1000);
+    let minutes_ago =
+        |m: i64| *app.steward.organized.lock().unwrap() = Some(crate::base::util::now_ms() - m * 60 * 1000);
     // A look went well before (the old file was in it): the next reads on from it, not the
     // month back (`wiki::tests`).
     app.collect_steward(super::SourceKind::ALL).await.unwrap();
     app.db
-        .add_activity(&crate::db::Activity::new(
-            crate::db::ActivityData::Organized(crate::db::OrganizedLog {
+        .add_activity(&crate::steward::store::activity::Activity::new(
+            crate::steward::store::activity::ActivityData::Organized(crate::steward::store::activity::OrganizedLog {
                 since: 0,
-                until: crate::util::now_ms(),
+                until: crate::base::util::now_ms(),
                 count: 1,
             }),
             None,
-            crate::util::now_ms(),
+            crate::base::util::now_ms(),
         ))
         .unwrap();
 
@@ -807,7 +808,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     );
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick().await.unwrap();
-    crate::testkit::until("the brief is written after a failed look", || {
+    crate::base::testkit::until("the brief is written after a failed look", || {
         app.db.brief_before(i64::MAX).unwrap().is_some()
     })
     .await;
@@ -1102,8 +1103,8 @@ async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
 /// what they took back. Leaving one out takes its items with it.
 #[tokio::test]
 async fn janus_chats_and_teams_are_read_from_janus_records() {
-    use crate::db::Event;
-    use crate::status::RunKind;
+    use crate::agent::run::model::status::RunKind;
+    use crate::store::db::Event;
     let (app, _d) = ready("janus-records");
     let said = |run: &str, seq: i64, actor: &str, kind: &str, data: Value| {
         let e = Event {
@@ -1178,10 +1179,10 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
 /// waits for the collection, which read them before, and takes what it kept.
 #[tokio::test]
 async fn janus_chats_left_out_during_a_collection_stay_out() {
-    use crate::status::RunKind;
+    use crate::agent::run::model::status::RunKind;
     let (app, _d) = ready("janus-left-out");
     app.db.insert_run("c1", RunKind::Chat, "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
-    let e = crate::db::Event {
+    let e = crate::store::db::Event {
         run_id: "c1".into(),
         seq: 1,
         ts: 1_001,

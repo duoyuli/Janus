@@ -10,12 +10,12 @@
 use super::merge::{Answers, MERGE_TRIES, Merged, Merging, PageConflict};
 use super::store::{Store, title};
 use crate::app::App;
-use crate::git::Reach;
-use crate::lang::{Lang, tr};
+use crate::base::git::Reach;
+use crate::base::lang::{Lang, tr};
+use crate::base::text::Clock;
+use crate::base::util::now_ms;
+use crate::base::wire::wire_enum;
 use crate::steward::work::Job;
-use crate::text::Clock;
-use crate::util::now_ms;
-use crate::wire::wire_enum;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -31,7 +31,10 @@ const SYNCED: &str = "refs/remotes/sync/main";
 
 /// Forget what was last synced: the repository is gone, emptied or holds something else.
 fn forget_synced(store: &Store) {
-    crate::config::logged(crate::git::write(&store.dir, &["update-ref", "-d", SYNCED]), "wiki sync point not dropped");
+    crate::base::config::logged(
+        crate::base::git::write(&store.dir, &["update-ref", "-d", SYNCED]),
+        "wiki sync point not dropped",
+    );
 }
 /// The branch a test push names, and never makes.
 const TRY_REF: &str = "HEAD:refs/heads/janus-write-check";
@@ -204,7 +207,7 @@ fn check(line: String, state: &str, detail: String) -> Value {
 impl App {
     /// `git` talking to the wiki's repository with this Mac's sign-ins.
     async fn remote_git(&self, store: &Store, args: &[&str], limit: Duration) -> Result<String> {
-        crate::git::remote(&store.dir, args, limit, Reach::Signed, self.cfg.wiki_local_remotes).await
+        crate::base::git::remote(&store.dir, args, limit, Reach::Signed, self.cfg.wiki_local_remotes).await
     }
 
     /// Test `url` and, when it passes, keep the wiki in sync with it: the lines of the test, and
@@ -227,7 +230,7 @@ impl App {
         store.ensure(l)?;
         // A link the repository holds is checked out as a file holding its target: a page that
         // is a link to a file elsewhere would have Janus read that file and hand it on.
-        crate::git::write(&store.dir, &["config", "core.symlinks", "false"])?;
+        crate::base::git::write(&store.dir, &["config", "core.symlinks", "false"])?;
         let _one = self.steward.wiki_sync.one.lock().await;
         let what = tr!(l, "能连上、能读", "Reachable and readable");
         let refs = match self.remote_git(&store, &["ls-remote", &url], TEST_LIMIT).await {
@@ -248,7 +251,9 @@ impl App {
             None => checks.push(check(what, "ok", tr!(l, "这台 Mac 上的仓库", "A repository on this Mac"))),
             Some(open) => {
                 let local = self.cfg.wiki_local_remotes;
-                match crate::git::remote(&store.dir, &["ls-remote", &open], TEST_LIMIT, Reach::Anonymous, local).await {
+                match crate::base::git::remote(&store.dir, &["ls-remote", &open], TEST_LIMIT, Reach::Anonymous, local)
+                    .await
+                {
                     Ok(_) => {
                         let why = tr!(
                             l,
@@ -289,7 +294,7 @@ impl App {
                 checks.push(check(what, "failed", format!("{e:#}")));
                 return failed(checks);
             }
-            match crate::git::read(&store.dir, &["cat-file", "-e", &format!("{SYNCED}:index.md")]) {
+            match crate::base::git::read(&store.dir, &["cat-file", "-e", &format!("{SYNCED}:index.md")]) {
                 Some(_) => tr!(l, "已有的 Wiki：和这台 Mac 的合在一起", "A wiki: brought together with this Mac's"),
                 None => String::new(),
             }
@@ -316,13 +321,13 @@ impl App {
             // A Mac with no page yet takes the repository's wiki as it is, history and all.
             let _wiki = self.steward.wiki.lock().unwrap();
             if main && store.names().is_empty() && store.pending().is_empty() {
-                crate::git::write(&store.dir, &["reset", "-q", "--hard", SYNCED])?;
+                crate::base::git::write(&store.dir, &["reset", "-q", "--hard", SYNCED])?;
             }
         }
         drop(_one);
         self.steward_changed();
         let app = self.clone();
-        tokio::spawn(async move { crate::config::logged(app.wiki_sync(true).await, "wiki not synced") });
+        tokio::spawn(async move { crate::base::config::logged(app.wiki_sync(true).await, "wiki not synced") });
         Ok(json!({ "connected": true, "checks": checks }))
     }
 
@@ -371,7 +376,7 @@ impl App {
                         bail!("Wiki 里有还没记下的修改：等半分钟再选");
                     }
                     let before = store.names();
-                    crate::git::write(&store.dir, &["reset", "-q", "--hard", &theirs])?;
+                    crate::base::git::write(&store.dir, &["reset", "-q", "--hard", &theirs])?;
                     for p in before {
                         if store.read(&p)?.is_none() {
                             self.wiki_page_gone(&store, &p)?;
@@ -381,7 +386,7 @@ impl App {
                 (Ask::Rewritten { theirs }, Choice::Ours) => {
                     let lease = format!("--force-with-lease=refs/heads/main:{theirs}");
                     self.remote_git(&store, &["push", &lease, &url, "HEAD:refs/heads/main"], TALK_LIMIT).await?;
-                    crate::git::write(&store.dir, &["update-ref", SYNCED, "HEAD"])?;
+                    crate::base::git::write(&store.dir, &["update-ref", SYNCED, "HEAD"])?;
                 }
                 _ => bail!("这个选择不对应现在要决定的事"),
             }
@@ -426,7 +431,7 @@ impl App {
             }
         }
         let synced =
-            crate::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());
+            crate::base::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());
         if let Some(theirs) = &synced {
             let merged = {
                 let (removes, waiting) = {
@@ -471,13 +476,13 @@ impl App {
                 }
             }
         }
-        let head = crate::git::read(&store.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string());
+        let head = crate::base::git::read(&store.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string());
         let Some(head) = head.filter(|h| synced.as_ref() != Some(h)) else {
             return self.sync_went_well();
         };
         match self.remote_git(&store, &["push", &url, "HEAD:refs/heads/main"], TALK_LIMIT).await {
             Ok(_) => {
-                crate::git::write(&store.dir, &["update-ref", SYNCED, &head])?;
+                crate::base::git::write(&store.dir, &["update-ref", SYNCED, &head])?;
                 st.lock().unwrap().pushed_at = Some(now_ms());
                 self.sync_went_well()
             }
@@ -496,14 +501,16 @@ impl App {
             forget_synced(store);
             return Ok(None);
         };
-        let old = crate::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());
+        let old =
+            crate::base::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());
         if old.as_deref() == Some(theirs.as_str()) {
             return Ok(None);
         }
         self.remote_git(store, &fetch_args(url), TALK_LIMIT).await?;
-        let new = crate::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());
+        let new =
+            crate::base::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());
         if let (Some(old), Some(new)) = (old, new)
-            && crate::git::read(&store.dir, &["merge-base", "--is-ancestor", &old, &new]).is_none()
+            && crate::base::git::read(&store.dir, &["merge-base", "--is-ancestor", &old, &new]).is_none()
         {
             return Ok(Some(Ask::Rewritten { theirs: new }));
         }
@@ -657,11 +664,12 @@ impl App {
                 "This Mac keeps recording; once fixed it syncs by itself. Check that this Mac's Git can push to the repository."
             );
             // What git said, read for what to do: the line says it is the sync that failed.
-            let p = crate::problem::git::failed(why, l).unwrap_or_else(|| {
+            let p = crate::base::problem::git::failed(why, l).unwrap_or_else(|| {
                 let first = why.lines().next().unwrap_or_default();
-                crate::problem::Problem::new(crate::problem::Owner::Unknown, first, detail.clone()).detail(why)
+                crate::base::problem::Problem::new(crate::base::problem::Owner::Unknown, first, detail.clone())
+                    .detail(why)
             });
-            problem = Some(p.action(tr!(l, "立即同步", "Sync now"), crate::problem::Target::Retry));
+            problem = Some(p.action(tr!(l, "立即同步", "Sync now"), crate::base::problem::Target::Retry));
             ("red", line, detail)
         } else {
             let mut parts = vec![];

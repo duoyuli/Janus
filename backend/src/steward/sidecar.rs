@@ -40,7 +40,7 @@ pub fn version() -> String {
         h.update(part.as_bytes());
         h.update([0]);
     }
-    crate::util::hex(&h.finalize()[..6])
+    crate::base::util::hex(&h.finalize()[..6])
 }
 
 /// What a run's lines are answered with: each tool call, and in the conversation each answer and
@@ -126,8 +126,8 @@ impl App {
         let parent = self.cfg.layout.steward_sidecar();
         std::fs::create_dir_all(&parent)?;
         let log = self.cfg.layout.steward_log();
-        crate::runtimes::check_node(&self.cfg.node, "管家")?;
-        let staging = parent.join(format!(".staging-{}", crate::util::now_ms()));
+        crate::agent::runtimes::check_node(&self.cfg.node, "管家")?;
+        let staging = parent.join(format!(".staging-{}", crate::base::util::now_ms()));
         std::fs::create_dir_all(&staging)?;
         let result = (|| -> Result<()> {
             std::fs::write(staging.join("sidecar.mjs"), SCRIPT)?;
@@ -135,25 +135,25 @@ impl App {
             std::fs::write(staging.join("package.json"), PACKAGE)?;
             std::fs::write(staging.join("package-lock.json"), LOCK)?;
             // The lockfile pins every package and its hash.
-            crate::runtimes::npm_install(&staging, crate::runtimes::Npm::Lockfile, &log)?;
+            crate::agent::runtimes::npm_install(&staging, crate::agent::runtimes::Npm::Lockfile, &log)?;
             std::fs::write(
                 staging.join(MARKER),
-                json!({ "version": version(), "installedAt": crate::util::now_ms() }).to_string(),
+                json!({ "version": version(), "installedAt": crate::base::util::now_ms() }).to_string(),
             )?;
             if dir.exists() {
-                crate::layout::remove(dir);
+                crate::base::layout::remove(dir);
             }
             std::fs::rename(&staging, dir)?;
             Ok(())
         })();
         if result.is_err() {
-            crate::layout::remove(&staging);
+            crate::base::layout::remove(&staging);
         }
         result?;
         // Only this version is used from now on.
         for e in std::fs::read_dir(&parent)?.flatten() {
             if e.path() != dir {
-                crate::layout::remove(&e.path());
+                crate::base::layout::remove(&e.path());
             }
         }
         Ok(())
@@ -164,7 +164,7 @@ impl App {
     pub(crate) fn spawn_sidecar(&self, dir: &Path) -> Result<Process> {
         let work = self.cfg.layout.steward_tmp();
         std::fs::create_dir_all(&work)?;
-        let log = crate::util::open_log(&self.cfg.layout.steward_log())?;
+        let log = crate::base::util::open_log(&self.cfg.layout.steward_log())?;
         let mut cmd = tokio::process::Command::new(&self.cfg.node);
         cmd.arg(dir.join("sidecar.mjs"))
             .current_dir(&work)
@@ -199,7 +199,7 @@ impl App {
         talk: &mut impl Talk,
         stop: Option<&tokio::sync::Notify>,
         settings: &super::Settings,
-        l: crate::lang::Lang,
+        l: crate::base::lang::Lang,
     ) -> Result<String> {
         let mut p = self.spawn_sidecar(dir)?;
         p.send(start).await?;
@@ -309,7 +309,7 @@ pub(crate) enum Ended {
 /// Put a stand-in for the sidecar where this Janus's version would be installed: the script
 /// `script` (run by the test's `node`, which is Python), for tests.
 #[cfg(test)]
-pub(crate) fn stand_in(layout: &crate::layout::Layout, script: &Path) {
+pub(crate) fn stand_in(layout: &crate::base::layout::Layout, script: &Path) {
     let dir = layout.steward_sidecar().join(version());
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::copy(script, dir.join("sidecar.mjs")).unwrap();

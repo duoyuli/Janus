@@ -12,8 +12,8 @@
 // @project-doc docs/domains/20261206-steward_sources.md#notifications
 
 use super::bplist;
-use crate::lang::{Lang, tr};
-use crate::problem::{Place, Problem, open_label};
+use crate::base::lang::{Lang, tr};
+use crate::base::problem::{Place, Problem, open_label};
 use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
@@ -235,7 +235,7 @@ fn rows(conn: &Connection, sql: &str, wanted: &[&str], at: f64, rec_id: i64, fro
             continue;
         }
         let uuid = match uuid {
-            Sql::Blob(b) if !b.is_empty() => Some(crate::util::hex(&b)),
+            Sql::Blob(b) if !b.is_empty() => Some(crate::base::util::hex(&b)),
             Sql::Text(t) if !t.trim().is_empty() => Some(t.trim().to_lowercase()),
             _ => None,
         };

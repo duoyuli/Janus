@@ -7,26 +7,23 @@
 //! sessions get at launch; nothing is ever written into an agent's own configuration.
 // @project-doc docs/domains/20261116-resource_library.md#model
 
+pub(crate) mod artifacts;
 mod deliver;
 pub(crate) mod mcp;
 mod offers;
-mod quality;
-mod skill;
-mod skill_list;
-mod skill_router;
+pub(crate) mod skill;
 mod sources;
-mod store;
+pub mod view;
 
 pub use deliver::{Delivery, MCP_ROUTER, SKILL_ROUTER, bundle, launch};
 pub use mcp::{McpServer, McpValues};
-pub use skill_router::skills_read;
 pub use sources::{CHECK_EVERY, Source};
 
-use crate::agents::str_of;
 use crate::app::App;
-use crate::db::ConfigKind;
-use crate::util::new_id;
-use crate::util::{expand_home, now_ms};
+use crate::base::util::new_id;
+use crate::base::util::{expand_home, now_ms};
+use crate::setup::str_of;
+use crate::store::db::ConfigKind;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -154,7 +151,7 @@ struct CodeMode {
     enabled: bool,
 }
 
-impl crate::db::Setting for CodeMode {
+impl crate::store::db::Setting for CodeMode {
     const KIND: ConfigKind = ConfigKind::CodeMode;
     fn id(&self) -> &str {
         CODE_MODE
@@ -166,12 +163,12 @@ impl crate::db::Setting for CodeMode {
 pub(crate) fn reserved_mcp_name(name: &str) -> bool {
     ["janus", MCP_ROUTER]
         .iter()
-        .any(|r| name.eq_ignore_ascii_case(r) || crate::text::slug(name, 32).is_some_and(|s| s == *r))
+        .any(|r| name.eq_ignore_ascii_case(r) || crate::base::text::slug(name, 32).is_some_and(|s| s == *r))
 }
 
 fn mcp_revision(server: &McpServer) -> String {
     use sha2::{Digest, Sha256};
-    crate::util::hex(&Sha256::digest(serde_json::to_vec(server).unwrap_or_default()))
+    crate::base::util::hex(&Sha256::digest(serde_json::to_vec(server).unwrap_or_default()))
 }
 
 impl App {
@@ -181,7 +178,7 @@ impl App {
     }
 
     fn values_path(&self, id: &str) -> Result<PathBuf> {
-        crate::agents::check_id(id)?;
+        crate::setup::check_id(id)?;
         Ok(self.cfg.layout.mcp_values(id))
     }
 
@@ -230,7 +227,7 @@ impl App {
             let _ = std::fs::remove_file(&path);
             return Ok(());
         }
-        crate::util::write_private(&path, serde_json::to_string_pretty(values)?.as_bytes())
+        crate::base::util::write_private(&path, serde_json::to_string_pretty(values)?.as_bytes())
     }
 
     fn check_free_name(&self, kind: ResourceKind, name: &str, except: Option<&str>) -> Result<()> {
@@ -264,7 +261,7 @@ impl App {
     fn sweep_store(&self) -> Result<()> {
         let keep: HashSet<String> =
             self.items()?.into_iter().filter(|i| i.kind() == ResourceKind::Skill).map(|i| i.revision).collect();
-        store::sweep(&self.store_dir(), &keep);
+        crate::library::skill::store::sweep(&self.store_dir(), &keep);
         Ok(())
     }
 
@@ -275,7 +272,7 @@ impl App {
         let _guard = self.library.lock.lock().await;
         let (name, description, text) = editor_skill(body)?;
         self.check_free_name(ResourceKind::Skill, &name, None)?;
-        let revision = store::put_text(&self.store_dir(), &[("SKILL.md", &text)])?;
+        let revision = crate::library::skill::store::put_text(&self.store_dir(), &[("SKILL.md", &text)])?;
         let item = self.new_item(name, skill::short(&description), Origin::Created, revision, Body::Skill);
         self.put_item(&item)?;
         Ok(item)
@@ -296,7 +293,7 @@ impl App {
         if let Some(code) = &code {
             files.push((SKILL_CODE, code));
         }
-        item.revision = store::put_text(&self.store_dir(), &files)?;
+        item.revision = crate::library::skill::store::put_text(&self.store_dir(), &files)?;
         item.name = name;
         item.description = skill::short(&description);
         item.updated_at = now_ms();
@@ -380,7 +377,7 @@ impl App {
 
     fn import_skill_at(&self, dir: &Path, origin: Origin) -> Result<Resource> {
         let store = self.store_dir();
-        let revision = store::put(&store, dir)?;
+        let revision = crate::library::skill::store::put(&store, dir)?;
         let text = std::fs::read_to_string(store.join(&revision).join("SKILL.md")).context("读取 SKILL.md 失败")?;
         let folder = dir.file_name().unwrap_or_default().to_string_lossy();
         let meta = skill::parse_meta(&text, &folder);
@@ -399,7 +396,8 @@ impl App {
             bail!("只有从本机目录导入的 Skill 可以刷新；Git 来源请更新来源");
         };
         let src = PathBuf::from(path);
-        let revision = store::put(&self.store_dir(), &src).with_context(|| format!("读取 {path} 失败"))?;
+        let revision =
+            crate::library::skill::store::put(&self.store_dir(), &src).with_context(|| format!("读取 {path} 失败"))?;
         item.description = skill::short(&skill::read_meta(&src)?.description);
         if revision != item.revision {
             item.revision = revision;
@@ -438,17 +436,18 @@ impl App {
         if code.len() as u64 > SKILL_CODE_MAX {
             bail!("代码超过 {} KB，存不成 Skill", SKILL_CODE_MAX / 1024);
         }
-        crate::code_mode::skill_source(code)?;
+        crate::library::mcp::code_mode::skill_source(code)?;
         let _guard = self.library.lock.lock().await;
         self.check_free_name(ResourceKind::Skill, &name, None)?;
         let key = name.replace('-', "_");
-        let body = crate::lang::tr!(
+        let body = crate::base::lang::tr!(
             self.language(),
             "用 Janus 的 MCP 路由运行：它的 run_code 工具以 `skills.{key}(args)` 调用这个 Skill，args 按上面的描述；代码自己调用路由的工具。代码是这个目录里的 {SKILL_CODE}。",
             "Run it through Janus's MCP router: its run_code tool calls this skill as `skills.{key}(args)`, with the args its description names, and the code calls the router's tools itself. Its code is {SKILL_CODE}, in this folder."
         );
         let text = format!("{}\n", skill::with_identity(&body, &name, description).trim_end());
-        let revision = store::put_text(&self.store_dir(), &[("SKILL.md", &text), (SKILL_CODE, code)])?;
+        let revision =
+            crate::library::skill::store::put_text(&self.store_dir(), &[("SKILL.md", &text), (SKILL_CODE, code)])?;
         let item = self.new_item(name, skill::short(description), Origin::Created, revision, Body::Skill);
         self.put_item(&item)?;
         let _ = self.changes.send(crate::app::Change::Library);
@@ -503,7 +502,7 @@ impl App {
                     Value::Array(a) => std::iter::once(str_of(body, "command").to_string())
                         .chain(a.iter().filter_map(|x| x.as_str().map(str::to_owned)))
                         .collect(),
-                    _ => crate::agents::split_command(str_of(body, "command"))?,
+                    _ => crate::setup::split_command(str_of(body, "command"))?,
                 };
                 if parts.first().is_none_or(|c| c.is_empty()) {
                     bail!("MCP {name} 没有启动命令");
@@ -578,11 +577,11 @@ impl App {
         let _guard = self.library.lock.lock().await;
         self.item(id)?;
         self.db.delete_config(ConfigKind::Resource, id)?;
-        crate::agents::check_id(id)?;
+        crate::setup::check_id(id)?;
         // Its servers stop before the sandbox they run in goes; then everything it owns goes.
         self.stop_item_servers(id);
         for path in self.cfg.layout.item_paths(id) {
-            crate::layout::remove(&path);
+            crate::base::layout::remove(&path);
         }
         self.sweep_store()
     }
@@ -597,9 +596,9 @@ impl App {
         let items: Vec<Value> = all.iter().map(|i| self.item_json(i, &sources, &notes)).collect::<Result<_>>()?;
         let skills: Vec<&Resource> = all.iter().filter(|i| i.kind() == ResourceKind::Skill).collect();
         let used: HashMap<String, u64> = notes.uses.iter().map(|(id, (n, _))| (id.clone(), *n)).collect();
-        let order = skill_list::catalog_order(&skills, &used);
+        let order = crate::library::skill::list::catalog_order(&skills, &used);
         let source_ids: Vec<String> = sources.iter().map(|s| s.id.clone()).collect();
-        let groups = skill_list::groups(&skills, &source_ids);
+        let groups = crate::library::skill::list::groups(&skills, &source_ids);
         let sources: Vec<Value> = sources.iter().map(|s| self.source_json(s)).collect::<Result<_>>()?;
         let catalog = if notes.listed { "list" } else { "search" };
         Ok(json!({
@@ -630,10 +629,14 @@ impl App {
         let mut entries = vec![];
         for item in items.iter().filter(|i| i.body == Body::Skill) {
             let md = self.skill_text(item).unwrap_or_default();
-            entries.push((item.id.clone(), skill_router::Entry::read(item, &md)));
+            entries.push((item.id.clone(), crate::library::skill::router::Entry::read(item, &md)));
         }
-        let listed = skill_router::listed(entries.iter().map(|(_, e)| e), self.language());
-        Ok(SkillNotes { uses: self.db.skill_uses()?, hints: quality::skill_hints(&entries), listed })
+        let listed = crate::library::skill::router::listed(entries.iter().map(|(_, e)| e), self.language());
+        Ok(SkillNotes {
+            uses: self.db.skill_uses()?,
+            hints: crate::library::skill::quality::skill_hints(&entries),
+            listed,
+        })
     }
 
     /// How preparing `item` went since this service started, for its current revision.
@@ -672,7 +675,7 @@ impl App {
 /// description; and whether the router's catalog lists them all or is searched.
 struct SkillNotes {
     uses: HashMap<String, (u64, i64)>,
-    hints: HashMap<String, Vec<quality::Hint>>,
+    hints: HashMap<String, Vec<crate::library::skill::quality::Hint>>,
     listed: bool,
 }
 
@@ -695,7 +698,7 @@ fn editor_skill(body: &Value) -> Result<(String, String, String)> {
 
 /// The folder a skill is copied to in a bundle, and its SKILL.md as the agent reads it.
 pub(crate) fn place_skill(store: &Path, item: &Resource, dir: &Path) -> Result<()> {
-    store::copy_out(store, &item.revision, dir)?;
+    crate::library::skill::store::copy_out(store, &item.revision, dir)?;
     let md = dir.join("SKILL.md");
     let text = std::fs::read_to_string(&md)?;
     std::fs::write(md, skill::with_identity(&text, &item.name, &item.description))?;

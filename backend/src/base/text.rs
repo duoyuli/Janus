@@ -1,0 +1,464 @@
+//! Text cut to fit where it goes: a line of a list, an event's summary, a commit in a message;
+//! and durations in words. One rule everywhere: lengths are in characters, and a cut is marked
+//! with `…` (a tail of output, which is the latest part, is not marked).
+
+use crate::base::lang::{Lang, tr};
+
+/// `s` trimmed, at most `n` characters of it, marked with `…` when cut.
+pub fn clip(s: &str, n: usize) -> String {
+    let s = s.trim();
+    if s.chars().count() <= n {
+        return s.to_string();
+    }
+    let cut: String = s.chars().take(n).collect();
+    format!("{}…", cut.trim_end())
+}
+
+/// The opening of Markdown prose, for the summary of a long reply or result: its first paragraph
+/// or list (no heading, table, code block or rule; one too short to say anything, such as a lone
+/// marker, is passed over), clipped to `n` characters. `None` when that is nearly all of it, so
+/// folding it to the opening would hide next to nothing.
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
+pub fn excerpt(md: &str, n: usize) -> Option<String> {
+    let mut para: Vec<&str> = vec![];
+    let mut fence = false;
+    for line in md.lines() {
+        let t = line.trim();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fence = !fence;
+        }
+        let prose = !fence
+            && !(t.is_empty()
+                || t.starts_with("```")
+                || t.starts_with("~~~")
+                || t.starts_with('#')
+                || t.starts_with('|')
+                || t.chars().all(|c| matches!(c, '-' | '*' | '_' | ' ')));
+        if prose {
+            para.push(line);
+        } else if !para.is_empty() {
+            if para.join("\n").trim().chars().count() >= EXCERPT_LEAST {
+                break;
+            }
+            para.clear();
+        }
+    }
+    let first = para.join("\n");
+    let first = first.trim();
+    if first.chars().count() < EXCERPT_LEAST {
+        return None;
+    }
+    let shown = first.chars().count().min(n);
+    if md.trim().chars().count() <= shown + n / 4 {
+        return None;
+    }
+    Some(clip(first, n))
+}
+
+/// The fewest characters an excerpt's paragraph has.
+const EXCERPT_LEAST: usize = 16;
+
+/// `s` on one line (every run of whitespace a single space), clipped to `n` characters.
+pub fn one_line(s: &str, n: usize) -> String {
+    clip(&squash(s), n)
+}
+
+/// `s` on one line, every run of whitespace a single space, nothing cut.
+pub fn squash(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `s` in at most `n` characters, cut at a word (anywhere in a script without spaces) and
+/// marked with `…`: for prose read by an agent, where half a word reads worse than a shorter line.
+pub fn cut_at_word(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        return s.to_string();
+    }
+    let c: String = s.chars().take(n.saturating_sub(1)).collect();
+    let c = match c.rfind(' ') {
+        Some(i) if i > 0 => c[..i].to_string(),
+        _ => c,
+    };
+    format!("{}…", c.trim_end_matches([' ', ',', '，', '、']))
+}
+
+/// The end of `s`: at most its last `n` characters, as a terminal shows the latest output.
+pub fn tail(s: &str, n: usize) -> String {
+    let count = s.chars().count();
+    if count <= n {
+        return s.to_string();
+    }
+    s.chars().skip(count - n).collect()
+}
+
+/// The first line of a reply with any text, for a one-line summary of it.
+pub fn first_line(text: &str) -> String {
+    clip(text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("（空回复）"), 120)
+}
+
+/// A commit's short form, as people read it in messages.
+pub fn short_sha(commit: &str) -> &str {
+    commit.get(..8).unwrap_or(commit)
+}
+
+/// A rough duration in words: seconds under a minute, whole minutes after that.
+pub fn span(ms: i64, lang: Lang) -> String {
+    let (s, m) = (ms / 1000, ms / 60_000);
+    if ms < 60_000 { tr!(lang, "{s} 秒", "{s} s") } else { tr!(lang, "{m} 分钟", "{m} min") }
+}
+
+/// A wall-clock duration to the second, as the app writes it (`L.dur`).
+pub fn duration(ms: i64, lang: Lang) -> String {
+    if ms < 1000 {
+        return lang.pick("不到 1 秒", "Under 1 sec").into();
+    }
+    let s = (ms + 500) / 1000;
+    let (h, m, sec) = (s / 3600, s % 3600 / 60, s % 60);
+    match s {
+        0..60 => tr!(lang, "{s} 秒", "{s} sec"),
+        60..3600 => tr!(lang, "{m} 分 {sec:02} 秒", "{m} min {sec:02} sec"),
+        _ => tr!(lang, "{h} 小时 {m} 分", "{h} hr {m} min"),
+    }
+}
+
+/// Now, and the time zone the person reads times in (`App::clock`): what writing a moment for
+/// them takes.
+pub struct Clock {
+    pub now: i64,
+    pub zone: jiff::tz::TimeZone,
+}
+
+/// The months as English writes them short.
+pub const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+impl Clock {
+    /// A moment in the zone, and how many days it is from now's day.
+    fn local(&self, ms: i64) -> Option<(jiff::ZonedDateTime, jiff::ZonedDateTime, i32)> {
+        use jiff::Timestamp;
+        let at = Timestamp::from_millisecond(ms).ok()?.to_zoned_datetime(self.zone.clone());
+        let now = Timestamp::from_millisecond(self.now).ok()?.to_zoned_datetime(self.zone.clone());
+        let days = (at.date() - now.date()).get_days();
+        Some((at, now, days))
+    }
+
+    /// A day as the person reads it: 「今天」, 「昨天」, 「明天」, else the date (with the year when
+    /// it is not this year).
+    pub fn day(&self, ms: i64, lang: Lang) -> String {
+        let Some((at, now, days)) = self.local(ms) else { return String::new() };
+        match days {
+            0 => return lang.pick("今天", "Today").into(),
+            -1 => return lang.pick("昨天", "Yesterday").into(),
+            1 => return lang.pick("明天", "Tomorrow").into(),
+            _ => {}
+        }
+        let (y, m, d) = (at.year(), at.month(), at.day());
+        let mon = MONTHS[(m - 1) as usize];
+        if at.year() == now.year() {
+            tr!(lang, "{m}月{d}日", "{mon} {d}")
+        } else {
+            tr!(lang, "{y}年{m}月{d}日", "{mon} {d}, {y}")
+        }
+    }
+
+    /// The day of the week of a moment: 「周三」, "Wed".
+    pub fn weekday(&self, ms: i64, lang: Lang) -> String {
+        const ZH: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+        const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        let Some((at, _, _)) = self.local(ms) else { return String::new() };
+        let i = (at.weekday().to_monday_zero_offset()) as usize;
+        lang.pick(ZH[i], EN[i]).into()
+    }
+
+    /// The time of day of a moment, `HH:MM`.
+    pub fn time(&self, ms: i64) -> String {
+        self.format(ms, "%H:%M")
+    }
+
+    /// A moment as `strftime` writes it in the zone, e.g. `%Y-%m-%d`.
+    pub fn format(&self, ms: i64, how: &str) -> String {
+        jiff::Timestamp::from_millisecond(ms)
+            .map(|t| t.to_zoned_datetime(self.zone.clone()).strftime(how).to_string())
+            .unwrap_or_default()
+    }
+
+    /// Now for a model to read: the date and time with the offset and the zone's name, e.g.
+    /// `2026-12-06 20:36 UTC+08:00 (Asia/Shanghai)`. An abbreviation would be ambiguous: `CST` is
+    /// China's and the US Central's.
+    pub fn now_line(&self) -> String {
+        let at = self.format(self.now, "%Y-%m-%d %H:%M UTC%:z");
+        match self.zone.iana_name() {
+            Some(name) => format!("{at} ({name})"),
+            None => at,
+        }
+    }
+
+    /// A moment as the person reads it: 「今天 20:16」, 「昨天 …」, 「明天 …」, else the day (with the
+    /// year when it is not this year), as the app wrote it (`L.dateTime`).
+    pub fn date_time(&self, ms: i64, lang: Lang) -> String {
+        let Some((_, _, days)) = self.local(ms) else { return String::new() };
+        let (day, time) = (self.day(ms, lang), self.time(ms));
+        match (lang, days) {
+            (Lang::Zh, _) => format!("{day} {time}"),
+            (_, -1..=1) => format!("{day} at {time}"),
+            _ => format!("{day}, {time}"),
+        }
+    }
+
+    /// Midnight of today in the zone, and the minute of the day now.
+    pub fn today(&self) -> (i64, i64) {
+        let Ok(now) = jiff::Timestamp::from_millisecond(self.now) else { return (0, 0) };
+        let now = now.to_zoned_datetime(self.zone.clone());
+        let start = now.start_of_day().map(|d| d.timestamp().as_millisecond()).unwrap_or(0);
+        (start, self.minute_of(self.now))
+    }
+
+    /// The minute of its day moment `ms` is, in the zone.
+    pub fn minute_of(&self, ms: i64) -> i64 {
+        let Ok(at) = jiff::Timestamp::from_millisecond(ms) else { return 0 };
+        let at = at.to_zoned_datetime(self.zone.clone());
+        i64::from(at.hour()) * 60 + i64::from(at.minute())
+    }
+}
+
+/// A file's size in a few characters: `812 B`, `14 KB`, `3.2 MB`.
+pub fn file_size(n: u64) -> String {
+    match n {
+        0..1024 => format!("{n} B"),
+        1024..1_048_576 => format!("{} KB", n / 1024),
+        _ => format!("{:.1} MB", n as f64 / 1_048_576.0),
+    }
+}
+
+/// Minute `minute` of the day as a clock shows it, `HH:MM`.
+pub fn hh_mm(minute: i64) -> String {
+    format!("{:02}:{:02}", minute / 60, minute % 60)
+}
+
+/// What a typed message says: without the blank lines and spaces around it, except one space
+/// kept before a leading `/`, which is how the person sends `/word` as words (`is_command`).
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+pub fn message(text: &str) -> String {
+    let t = text.trim();
+    if t.starts_with('/') && text.trim_end() != t { format!(" {t}") } else { t.to_string() }
+}
+
+/// A message that is a slash command (`/compact`, `/review main`): `/` and a name, not a path.
+/// A space before the `/` makes it words (`message`).
+pub fn is_command(text: &str) -> bool {
+    let Some(name) = text.strip_prefix('/').and_then(|t| t.split_whitespace().next()) else {
+        return false;
+    };
+    name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !name.contains('/')
+}
+
+/// A name made for a file or an id: lowercase ASCII letters, digits and single `-`, at most `max`
+/// characters. None when nothing usable is left (a name in another script).
+pub fn slug(raw: &str, max: usize) -> Option<String> {
+    let mut out = String::new();
+    for c in raw.trim().chars() {
+        let c = c.to_ascii_lowercase();
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            out.push(c);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let out: String = out.trim_matches('-').chars().take(max).collect();
+    let out = out.trim_end_matches('-').to_string();
+    (!out.is_empty()).then_some(out)
+}
+
+/// `1,234,567`: a count with thousands separators, as both languages write it. Every number Janus
+/// writes in full comes from here.
+pub fn num(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// `15.4K`, `21.4M`, `6.45B`: a count in three significant digits, for where there is little room.
+pub fn compact(n: i64) -> String {
+    for (size, unit) in [(1e9, "B"), (1e6, "M"), (1e3, "K")] {
+        if (n.unsigned_abs() as f64) >= size {
+            let v = n as f64 / size;
+            let digits = if v.abs() >= 100.0 {
+                0
+            } else if v.abs() >= 10.0 {
+                1
+            } else {
+                2
+            };
+            let mut s = format!("{v:.digits$}");
+            if s.contains('.') {
+                s = s.trim_end_matches('0').trim_end_matches('.').to_string();
+            }
+            return s + unit;
+        }
+    }
+    num(n)
+}
+
+/// An amount as an agent reported it, to four decimals at most: `0.25`, `3`, `0.1235`.
+pub fn money(v: f64) -> String {
+    let r = (v * 10_000.0).round() / 10_000.0;
+    if r == r.round() && r.abs() < 1e15 {
+        return format!("{}", r as i64);
+    }
+    format!("{r:.4}").trim_end_matches('0').to_string()
+}
+
+/// Text that looks like a credential, which never goes into a team note or the steward's
+/// wiki (neither keeps credentials): private keys and the token shapes of the common services.
+pub fn looks_secret(text: &str) -> bool {
+    const MARKS: &[&str] =
+        &["-----BEGIN", "sk-ant-", "ghp_", "gho_", "ghs_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"];
+    MARKS.iter().any(|m| text.contains(m))
+        || text
+            .split(|c: char| c.is_whitespace() || "=:'\"`,;".contains(c))
+            .any(|w| w.starts_with("sk-") && w.len() > 30)
+}
+
+/// A character that changes how text reads without showing itself: a bidirectional control
+/// (which can make a command read in another order than it runs) or a zero-width one. An agent's
+/// request to approve a command, a path or an edit that holds one is shown with it spelled out
+/// (`show_hidden`).
+pub fn is_hidden(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
+/// Whether `s` holds a character `is_hidden` names.
+pub fn has_hidden(s: &str) -> bool {
+    s.chars().any(is_hidden)
+}
+
+/// `s` with each hidden character written out as `<U+202E>`, so it reads as what it is.
+pub fn show_hidden(s: &str) -> String {
+    if !has_hidden(s) {
+        return s.to_string();
+    }
+    s.chars().map(|c| if is_hidden(c) { format!("<U+{:04X}>", c as u32) } else { c.to_string() }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hidden_characters_are_spelled_out() {
+        let tricky = "rm -rf /tmp/a\u{202E}gpj.exe\u{200B}";
+        assert!(has_hidden(tricky));
+        assert_eq!(show_hidden(tricky), "rm -rf /tmp/a<U+202E>gpj.exe<U+200B>");
+        assert_eq!(show_hidden("bom\u{FEFF}"), "bom<U+FEFF>");
+        assert_eq!(show_hidden("\u{2066}x\u{2069}"), "<U+2066>x<U+2069>");
+        // Ordinary text, Chinese and emoji included, stays as it is.
+        assert!(!has_hidden("cargo test · 运行测试 ✓"));
+        assert_eq!(show_hidden("cargo test"), "cargo test");
+    }
+
+    #[test]
+    fn credentials_are_not_kept() {
+        assert!(looks_secret("gho_abcdefghijklmnopqrstuvwxyz0123456789"));
+        assert!(looks_secret("token: ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
+        assert!(looks_secret("-----BEGIN OPENSSH PRIVATE KEY-----"));
+        assert!(looks_secret("export OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123456789"));
+        assert!(!looks_secret("Run `just test` before committing; sk- prefixes are API keys."));
+    }
+
+    /// Every number Janus writes: in full, in little room, and as an agent reported an amount.
+    #[test]
+    fn numbers_are_written_one_way() {
+        assert_eq!((num(3_111_893), num(0), num(-1234)), ("3,111,893".into(), "0".into(), "-1,234".into()));
+        assert_eq!(
+            (compact(15_400), compact(21_400_000), compact(6_450_000_000), compact(999)),
+            ("15.4K".into(), "21.4M".into(), "6.45B".into(), "999".into())
+        );
+        assert_eq!(
+            (compact(120_000), compact(2_000_000), compact(123_456)),
+            ("120K".into(), "2M".into(), "123K".into())
+        );
+        assert_eq!((money(0.25), money(3.0), money(0.123456)), ("0.25".into(), "3".into(), "0.1235".into()));
+    }
+
+    #[test]
+    fn a_message_keeps_the_space_that_makes_a_slash_words() {
+        assert_eq!(message("\n  看看 \n"), "看看");
+        assert_eq!(message("\n  /review main \n"), " /review main");
+        assert_eq!(message("/review"), "/review");
+        assert!(message(" \n ").is_empty());
+    }
+
+    #[test]
+    fn a_command_is_a_slash_and_a_name() {
+        assert!(is_command("/compact"));
+        assert!(!is_command(" /review main"), "a space before the / sends it as words");
+        assert!(is_command("/mcp:fetch url"));
+        assert!(!is_command("/Users/me/notes.md is wrong"), "a path is words");
+        assert!(!is_command("/ 这里"));
+        assert!(!is_command("compact /now"));
+        assert!(!is_command("/1 不算"));
+    }
+
+    /// A long reply's opening is its first paragraph of prose, past headings, markers, tables and
+    /// code; a reply about as short as its opening has none.
+    #[test]
+    fn an_excerpt_is_the_first_paragraph_of_prose() {
+        let body = "目标已达成：北京文化报 **3.35 元**，明天可以小仓位试网格。";
+        let long = format!(
+            "GOAL_DONE\n\n## 结论\n\n{body}\n第二行。\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n{}",
+            "其余".repeat(200)
+        );
+        assert_eq!(excerpt(&long, 200).as_deref(), Some(format!("{body}\n第二行。").as_str()));
+        assert_eq!(excerpt(&long, 10).as_deref(), Some("目标已达成：北京文化…"));
+        let code =
+            format!("```\nlet x = 1;\n\nlet y = 2;\n```\n\n- 第一项说明了很多事情\n- 第二项\n\n{}", "尾".repeat(300));
+        assert_eq!(excerpt(&code, 200).as_deref(), Some("- 第一项说明了很多事情\n- 第二项"));
+        assert_eq!(excerpt(&format!("{body}\n\n补一句。"), 200), None, "nearly all of it");
+        assert_eq!(excerpt("## 只有标题\n\n| a |\n|---|", 200), None);
+    }
+
+    #[test]
+    fn cuts_are_counted_in_characters_and_marked() {
+        assert_eq!(clip("  短  ", 4), "短");
+        assert_eq!(clip("一二三四五", 3), "一二三…");
+        assert_eq!(clip("ab  cd", 3), "ab…");
+        assert_eq!(one_line("a\n  b\tc", 10), "a b c");
+        assert_eq!(first_line("\n\n  结论在这\n其余"), "结论在这");
+        assert_eq!(first_line(""), "（空回复）");
+        assert_eq!(short_sha("0123456789"), "01234567");
+        assert_eq!(short_sha("abc"), "abc");
+        assert_eq!(span(59_000, Lang::Zh), "59 秒");
+        assert_eq!(span(120_000, Lang::Zh), "2 分钟");
+        assert_eq!(span(120_000, Lang::En), "2 min");
+        assert_eq!(squash(" a \n b "), "a b");
+        assert_eq!(cut_at_word("one two three four", 10), "one two…");
+        assert_eq!(tail("负责人回复", 2), "回复");
+        assert_eq!(tail("ok", 5), "ok");
+        assert_eq!(duration(192_000, Lang::Zh), "3 分 12 秒");
+        assert_eq!(duration(65_000, Lang::Zh), "1 分 05 秒");
+        assert_eq!(duration(44_600, Lang::Zh), "45 秒");
+        let now = jiff::Timestamp::now().as_millisecond();
+        let c = Clock { now, zone: jiff::tz::TimeZone::system() };
+        assert!(c.date_time(now, Lang::Zh).starts_with("今天 "));
+        assert!(c.date_time(now - 86_400_000, Lang::En).starts_with("Yesterday at "));
+        // The same moment in two zones: Shanghai is eight hours ahead of UTC.
+        let noon = "2026-12-02T12:00:00Z".parse::<jiff::Timestamp>().unwrap().as_millisecond();
+        let utc = Clock { now: noon, zone: jiff::tz::TimeZone::UTC };
+        let sh = Clock { now: noon, zone: jiff::tz::TimeZone::get("Asia/Shanghai").unwrap() };
+        assert_eq!((utc.time(noon), sh.time(noon)), ("12:00".to_string(), "20:00".to_string()));
+        assert_eq!(sh.today().1, 20 * 60);
+        // Now for a model: the offset and the zone's name, never an abbreviation like `CST`.
+        assert_eq!(sh.now_line(), "2026-12-02 20:00 UTC+08:00 (Asia/Shanghai)");
+        let chicago = Clock { now: noon, zone: jiff::tz::TimeZone::get("America/Chicago").unwrap() };
+        assert_eq!(chicago.now_line(), "2026-12-02 06:00 UTC-06:00 (America/Chicago)");
+        assert_eq!(duration(3_840_000, Lang::Zh), "1 小时 4 分");
+        assert_eq!(duration(400, Lang::Zh), "不到 1 秒");
+        assert_eq!(duration(65_000, Lang::En), "1 min 05 sec");
+        assert_eq!(duration(500, Lang::En), "Under 1 sec");
+    }
+}

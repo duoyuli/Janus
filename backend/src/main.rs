@@ -1,53 +1,18 @@
-mod acp;
-mod acp_view;
-mod agent_records;
-mod agents;
+mod agent;
+mod api;
 mod app;
-mod artifacts;
 mod attachments;
+mod base;
+mod chat;
 mod cli;
-mod code_mode;
-mod config;
-mod data_shape;
-mod db;
 mod devices;
-mod diff;
-mod events;
-mod evidence;
-mod feedback;
-mod front_matter;
-mod git;
-mod goal_settle;
-mod host_env;
-mod http;
-mod lang;
-mod layout;
+mod employee;
 mod library;
-mod migrations;
-mod orchestrator;
-mod period_usage;
-mod prefs;
-mod prices;
-mod problem;
-mod run_ops;
-mod run_view;
-mod runtimes;
-mod schedule;
-#[cfg(test)]
-mod scratch;
-mod seats;
-mod setup_view;
-mod status;
+mod setup;
 mod steward;
-mod subtasks;
-#[cfg(test)]
-mod testkit;
-mod text;
-mod traces;
+mod store;
+mod team;
 mod usage;
-mod util;
-mod wire;
-mod worktrees;
 
 use crate::{app::App, app::Config};
 use anyhow::Result;
@@ -57,7 +22,7 @@ use std::time::Duration;
 
 /// Janus home (~/.janus): every user-level thing Janus keeps. Owner-only,
 /// since it holds credentials.
-fn janus_home(settings: &config::Settings) -> Result<PathBuf> {
+fn janus_home(settings: &crate::base::config::Settings) -> Result<PathBuf> {
     let dir = settings.home.clone();
     if dir.as_os_str().is_empty() {
         anyhow::bail!("找不到用户目录：请设置 HOME 或 JANUS_HOME");
@@ -74,7 +39,7 @@ fn janus_home(settings: &config::Settings) -> Result<PathBuf> {
 /// file also names the owner's pid, which the app reads to find a running Janus. Keep the
 /// returned file for as long as the process runs.
 // @project-doc docs/operations/20261031-deployment.md#single_instance
-fn lock_home(layout: &layout::Layout) -> Result<std::fs::File> {
+fn lock_home(layout: &crate::base::layout::Layout) -> Result<std::fs::File> {
     use std::io::Write;
     let pid = layout.pid_file();
     let mut file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(&pid)?;
@@ -119,7 +84,7 @@ async fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         // Hidden: the MCP router's code mode runs each script in this, before anything else starts.
-        Some(code_mode::COMMAND) => std::process::exit(code_mode::main()),
+        Some(crate::library::mcp::code_mode::COMMAND) => std::process::exit(crate::library::mcp::code_mode::main()),
         // Setting Janus up from a terminal: a client of the running service (`cli`).
         Some(command) if cli::COMMANDS.contains(&command) => {
             std::process::exit(cli::main(std::env::args().skip(1).collect()).await)
@@ -131,13 +96,20 @@ async fn main() -> Result<()> {
         Some("migrate") => {
             match args.next().as_deref() {
                 Some("--dry-run") => {
-                    let home = janus_home(&config::read())?;
-                    print!("{}", migrations::dry_run(&migrations::current_db(&layout::Layout::new(home)))?)
+                    let home = janus_home(&crate::base::config::read())?;
+                    print!(
+                        "{}",
+                        crate::store::migrations::dry_run(&crate::store::migrations::current_db(
+                            &crate::base::layout::Layout::new(home)
+                        ))?
+                    )
                 }
-                Some("--shape") => println!("{}", serde_json::to_string_pretty(&data_shape::snapshot()?)?),
+                Some("--shape") => {
+                    println!("{}", serde_json::to_string_pretty(&crate::store::data_shape::snapshot()?)?)
+                }
                 _ => anyhow::bail!(
                     "janus migrate --dry-run 预览这份数据升级到数据版本 {} 会改什么（不修改数据）；janus migrate --shape 输出当前的数据结构快照。升级本身在服务启动时自动执行。",
-                    migrations::latest()
+                    crate::store::migrations::latest()
                 ),
             }
             return Ok(());
@@ -152,42 +124,45 @@ async fn main() -> Result<()> {
         Some(other) => anyhow::bail!("unknown argument {other}; see janus --help"),
         None => {}
     }
-    let settings = config::read();
-    let layout = layout::Layout::new(janus_home(&settings)?);
+    let settings = crate::base::config::read();
+    let layout = crate::base::layout::Layout::new(janus_home(&settings)?);
     let _home_lock = lock_home(&layout)?;
-    config::log_into(layout.janus_log());
+    crate::base::config::log_into(layout.janus_log());
     // Nothing runs yet that could be using the scratch of the last run.
     let _ = std::fs::remove_dir_all(layout.tmp());
-    migrations::adopt_db(&layout)?;
-    let (db, upgrade) = db::Db::open(&layout)?;
+    crate::store::migrations::adopt_db(&layout)?;
+    let (db, upgrade) = crate::store::db::Db::open(&layout)?;
     // A data upgrade may rename a setting in `config.toml` (version 95): read them again after one.
-    let settings = if upgrade.applied.is_empty() { settings } else { config::read() };
+    let settings = if upgrade.applied.is_empty() { settings } else { crate::base::config::read() };
     if !upgrade.applied.is_empty() {
         let backup = upgrade.backup.as_ref().map(|b| format!("，升级前的备份：{}", b.display())).unwrap_or_default();
-        config::log(format!("数据从版本 {} 升级到 {}{backup}", upgrade.from, upgrade.to));
+        crate::base::config::log(format!("数据从版本 {} 升级到 {}{backup}", upgrade.from, upgrade.to));
         for (version, name, changed) in &upgrade.applied {
-            config::log(format!("  {version}「{name}」：改动 {changed} 处"));
+            crate::base::config::log(format!("  {version}「{name}」：改动 {changed} 处"));
         }
     }
     let foreign = layout.foreign();
     if !foreign.is_empty() {
-        config::log(format!("Janus home 中这些不是 Janus 的：{}（Janus 不读也不删它们）", foreign.join("、")));
+        crate::base::config::log(format!(
+            "Janus home 中这些不是 Janus 的：{}（Janus 不读也不删它们）",
+            foreign.join("、")
+        ));
     }
     let mut cfg = Config {
         layout,
         addr: settings.addr.clone(),
         node: settings.node.clone(),
-        stall_after: orchestrator::STALL_AFTER,
-        goal_settle: goal_settle::SETTLE,
-        steer_timeout: orchestrator::STEER_TIMEOUT,
-        retry_after: orchestrator::RETRY_AFTER,
-        runtime_check_after: runtimes::FIRST_CHECK_AFTER,
+        stall_after: crate::agent::run::orchestrator::STALL_AFTER,
+        goal_settle: crate::team::goal::model::goal_settle::SETTLE,
+        steer_timeout: crate::agent::run::orchestrator::STEER_TIMEOUT,
+        retry_after: crate::agent::run::orchestrator::RETRY_AFTER,
+        runtime_check_after: crate::agent::runtimes::FIRST_CHECK_AFTER,
         steward_tick: steward::work::TICK,
         max_concurrent_attempts: settings.max_concurrent_attempts,
         max_running_runs: settings.max_running_runs,
         max_agent_sessions: settings.max_agent_sessions,
         max_open_chats: settings.max_open_chats,
-        idle_after: orchestrator::IDLE_AFTER,
+        idle_after: crate::agent::run::orchestrator::IDLE_AFTER,
         run_token_reference: settings.run_token_reference,
         host_home: settings.host_home.clone(),
         lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)?,
@@ -214,7 +189,7 @@ async fn main() -> Result<()> {
         &app,
         "runtime update check stopped",
         app.cfg.runtime_check_after,
-        runtimes::CHECK_EVERY,
+        crate::agent::runtimes::CHECK_EVERY,
         |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_runtime_updates()).await?) },
     );
     // The steward: whether the daily brief is due, every minute; collecting its notifications,
@@ -247,27 +222,35 @@ async fn main() -> Result<()> {
     // What the runs the steward dispatched ask and deliver, into its conversation.
     app.watch_team_messages();
     // The steward's WeChat: receive again if it is connected.
-    config::logged(app.wechat_resume(), "WeChat not resumed");
+    crate::base::config::logged(app.wechat_resume(), "WeChat not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.
-    periodic(&app, "model prices not synced", Duration::from_secs(60), prices::CHECK_EVERY, |app| async move {
-        app.sync_prices(false).await.map(drop)
-    });
+    periodic(
+        &app,
+        "model prices not synced",
+        Duration::from_secs(60),
+        crate::usage::prices::CHECK_EVERY,
+        |app| async move { app.sync_prices(false).await.map(drop) },
+    );
 
     let addr = app.cfg.addr.clone();
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     // Where the `janus` command finds this Janus (`cli::Janus::find`).
     let bound = listener.local_addr()?.to_string();
-    config::logged(util::write_whole(&app.cfg.layout.addr_file(), bound.as_bytes()), "address not written down");
+    crate::base::config::logged(
+        crate::base::util::write_whole(&app.cfg.layout.addr_file(), bound.as_bytes()),
+        "address not written down",
+    );
     // Only once nothing can stop the start: goals the restart broke off go on by themselves, and
     // runs queued before the restart start when slots are free, as they did before it.
     app.continue_after_restart();
     app.pump();
     // Each Loop wakes when it last said; one that missed its time while Janus was down wakes once now.
     app.start_loops()?;
-    config::log(format!("{VERSION} · http://{addr}  ·  home {}", app.cfg.layout.home().display()));
+    crate::base::config::log(format!("{VERSION} · http://{addr}  ·  home {}", app.cfg.layout.home().display()));
     // Phones on the local network, if the person let them in (`devices`).
-    http::lan::apply(&app);
-    let service = http::router(app, http::Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    crate::api::lan::apply(&app);
+    let service =
+        crate::api::router(app, crate::api::Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, service).await?;
     Ok(())
 }
@@ -283,7 +266,7 @@ where
     tokio::spawn(async move {
         tokio::time::sleep(first).await;
         loop {
-            config::logged(job(app.clone()).await, what);
+            crate::base::config::logged(job(app.clone()).await, what);
             tokio::time::sleep(every).await;
         }
     });
@@ -294,8 +277,8 @@ mod lock_tests {
     /// A second holder of one home is refused while the first lives; the lock goes with its holder.
     #[test]
     fn one_janus_per_home() {
-        let home = crate::scratch::dir("lock");
-        let home = crate::layout::Layout::new(home);
+        let home = crate::base::scratch::dir("lock");
+        let home = crate::base::layout::Layout::new(home);
         let first = super::lock_home(&home).unwrap();
         assert_eq!(std::fs::read_to_string(home.pid_file()).unwrap(), std::process::id().to_string());
         let err = super::lock_home(&home).unwrap_err().to_string();

@@ -2,7 +2,7 @@
 //! the app on this Mac (no `Origin`, a loopback `Host`, the local token read from Janus home), a
 //! browser page (its `Origin` and `Sec-Fetch-Site`) and a phone on the network listener.
 
-use crate::http::{Via, router};
+use crate::api::{Via, router};
 use crate::{app::App, app::test_app};
 use reqwest::{Client as Http, StatusCode};
 use serde_json::{Value, json};
@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 /// A fresh app, its routes served on a loopback port as `via`; and that port's base URL.
 async fn served(name: &str, via: Via) -> (Arc<App>, String) {
-    let dir = crate::scratch::dir(&format!("devices-{name}"));
+    let dir = crate::base::scratch::dir(&format!("devices-{name}"));
     let app = test_app(&dir);
     let base = serve(&app, via).await;
     (app, base)
@@ -53,7 +53,7 @@ fn http() -> Http {
 
 /// What the app on this Mac sends: the local token, read from Janus home as the app reads it.
 fn mac(app: &App) -> Http {
-    crate::http::as_this_mac(&app.cfg.layout)
+    crate::api::as_this_mac(&app.cfg.layout)
 }
 
 /// A page Janus served at `base` asks: with the `Origin` and `Sec-Fetch-Site` a browser adds.
@@ -325,7 +325,7 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
 async fn the_switch_opens_and_closes_the_network_listener() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let dir = crate::scratch::dir("devices-switch");
+    let dir = crate::base::scratch::dir("devices-switch");
     let app = crate::app::test_app_with(&dir, |cfg| cfg.addr = addr.to_string());
     let service = router(app.clone(), Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move {
@@ -378,8 +378,8 @@ async fn paired_devices_read_the_editors_credentials() {
     let (app, local) = served("credentials", Via::Local).await;
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
-    let agent = crate::agents::test_agent("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
-    app.db.put_config(crate::db::ConfigKind::Agent, "c1", &agent, 1).unwrap();
+    let agent = crate::setup::test_agent("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
+    app.db.put_config(crate::store::db::ConfigKind::Agent, "c1", &agent, 1).unwrap();
     let env = "/api/agents/c1/env";
     let values = "/api/library/mcp/nope/draft";
     assert_eq!(
@@ -469,8 +469,8 @@ fn networks_are_told_apart() {
 fn phone_access_listens_on_every_interface_by_default() {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
     let every: [IpAddr; 2] = [Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()];
-    assert_eq!(crate::http::lan::addrs(None), every);
-    assert_eq!(crate::http::lan::addrs(Some(Ipv6Addr::LOCALHOST.into())), [IpAddr::from(Ipv6Addr::LOCALHOST)]);
+    assert_eq!(crate::api::lan::addrs(None), every);
+    assert_eq!(crate::api::lan::addrs(Some(Ipv6Addr::LOCALHOST.into())), [IpAddr::from(Ipv6Addr::LOCALHOST)]);
 }
 
 /// The steward holds the person's most private material: a paired phone or browser

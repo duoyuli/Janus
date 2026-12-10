@@ -8,10 +8,14 @@ use super::wiki::store::Author;
 use super::work::Job;
 use super::{Source, SourceKind};
 use crate::app::App;
-use crate::db::{Activity, ActivityData, ActivityKind, MessageKind, Via, WechatDelivery};
-use crate::lang::{Lang, tr};
-use crate::problem::Problem;
-use crate::text::Clock;
+use crate::base::lang::{Lang, tr};
+use crate::base::problem::Problem;
+use crate::base::text::Clock;
+use crate::{
+    steward::store::MessageKind, steward::store::Via, steward::store::activity::Activity,
+    steward::store::activity::ActivityData, steward::store::activity::ActivityKind,
+    steward::store::wechat::WechatDelivery,
+};
 use anyhow::Result;
 use serde_json::{Value, json};
 
@@ -233,12 +237,12 @@ impl App {
         let failure = match &install {
             Install::Failed(e) => {
                 let title = l.pick("管家的运行组件没装好", "The steward's runtime did not install");
-                let log = crate::util::file_tail(&self.cfg.layout.steward_log(), 15);
-                let p = crate::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);
+                let log = crate::base::util::file_tail(&self.cfg.layout.steward_log(), 15);
+                let p = crate::base::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);
                 Some(
                     Problem { title: title.into(), ..p }
-                        .action(l.pick("重试", "Try Again"), crate::problem::Target::Retry)
-                        .logs(crate::problem::Logs::Steward),
+                        .action(l.pick("重试", "Try Again"), crate::base::problem::Target::Retry)
+                        .logs(crate::base::problem::Logs::Steward),
                 )
             }
             // The conversation's newest, saying which and when: a brief that failed in the morning
@@ -269,7 +273,7 @@ impl App {
         }
         // A brief from before the conversation was cleared stays on its own page only.
         let begun = self.db.conversation()?.since;
-        let rows: Vec<crate::db::Message> =
+        let rows: Vec<crate::steward::store::Message> =
             self.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
         let mut messages: Vec<Value> = rows
             .iter()
@@ -501,7 +505,13 @@ impl App {
 
     /// 操作记录: what it did, by day, newest first, with the briefs it wrote; each row with what
     /// can be done about it (undo it, see the brief while it is kept).
-    fn activity_page(&self, entries: &[Activity], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {
+    fn activity_page(
+        &self,
+        entries: &[Activity],
+        briefs: &[crate::steward::store::Message],
+        c: &Clock,
+        l: Lang,
+    ) -> Result<Value> {
         let look = self.undo_look();
         let rows: Vec<(i64, Value)> = entries
             .iter()
@@ -628,7 +638,7 @@ impl App {
         let p = Problem::of_error(&f.error, l);
         let why = &p.title;
         let title = tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}");
-        Some(Problem { title, ..p }.logs(crate::problem::Logs::Steward))
+        Some(Problem { title, ..p }.logs(crate::base::problem::Logs::Steward))
     }
 }
 
@@ -670,7 +680,7 @@ pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::WechatDelivery as D;
+    use crate::steward::store::wechat::WechatDelivery as D;
 
     /// Something not sent and a message not answered give the same reasons, except a message
     /// part of whose answer went (answered), and one Janus stopped on (never answered now).
@@ -707,7 +717,25 @@ mod tests {
     /// Each activity row says what the steward did, with the names and counts it did it with.
     #[test]
     fn each_log_row_says_what_was_done() {
-        use crate::db::*;
+        use crate::steward::store::activity::AnsweredLog;
+        use crate::steward::store::activity::BriefLog;
+        use crate::steward::store::activity::CollectedLog;
+        use crate::steward::store::activity::DispatchedFrom;
+        use crate::steward::store::activity::DispatchedLog;
+        use crate::steward::store::activity::DraftedLog;
+        use crate::steward::store::activity::FollowUpChangedLog;
+        use crate::steward::store::activity::FollowUpClosedLog;
+        use crate::steward::store::activity::FollowUpLog;
+        use crate::steward::store::activity::FollowUpWas;
+        use crate::steward::store::activity::OrganizedLog;
+        use crate::steward::store::activity::RelayedLog;
+        use crate::steward::store::activity::RevisitedLog;
+        use crate::steward::store::activity::StoppedLog;
+        use crate::steward::store::activity::SuggestedLog;
+        use crate::steward::store::activity::TidiedLog;
+        use crate::steward::store::activity::TidyLookedLog;
+        use crate::steward::store::activity::WikiLog;
+        use crate::store::db::*;
         let row = |data: ActivityData| {
             activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
         };

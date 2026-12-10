@@ -3,10 +3,10 @@
 //! scanned heard, each message answered once and back in its context, the 24 hours, a lapsed
 //! token, and disconnecting from every way it ends.
 
-use crate::db::Lapse;
-use crate::lang::Lang;
+use crate::base::lang::Lang;
+use crate::base::testkit::until;
+use crate::steward::store::wechat::Lapse;
 use crate::steward::tests::typed;
-use crate::testkit::until;
 use crate::{app::App, app::test_app_with};
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -163,11 +163,11 @@ async fn stand_in() -> (String, Shared) {
 
 /// A steward set up (model, key, consent, the stand-in sidecar) whose WeChat starts at `url`.
 fn ready(name: &str, url: &str) -> Arc<App> {
-    let home = crate::scratch::dir(&format!("wechat-{name}")).join("home");
+    let home = crate::base::scratch::dir(&format!("wechat-{name}")).join("home");
     let url = url.to_string();
     let app = test_app_with(&home, |c| c.wechat_url = url);
-    crate::testkit::stand_in_steward(&app);
-    crate::testkit::set_up_steward(&app, json!({}));
+    crate::base::testkit::stand_in_steward(&app);
+    crate::base::testkit::set_up_steward(&app, json!({}));
     app
 }
 
@@ -192,7 +192,7 @@ async fn connected(app: &Arc<App>, url: &str, s: &Shared) {
 
 fn said(id: u64, from: &str, text: &str, context: &str) -> Value {
     json!({ "message_id": id, "from_user_id": from, "to_user_id": "bot-1", "message_type": 1, "message_state": 2,
-            "create_time_ms": crate::util::now_ms(), "context_token": context,
+            "create_time_ms": crate::base::util::now_ms(), "context_token": context,
             "item_list": [{ "type": 1, "text_item": { "text": text } }] })
 }
 
@@ -361,12 +361,12 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
     // restart sends it again by design (as a loaded machine showed, 2026-12-07).
     let said_id = app.db.messages(0).unwrap().into_iter().find(|m| m.text == "第一句").unwrap().id;
     until("recorded as sent", || {
-        app.db.outbox(&said_id).unwrap().map(|(d, _)| d) == Some(crate::db::WechatDelivery::Sent)
+        app.db.outbox(&said_id).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
     })
     .await;
     // A restart: the same home, receiving again from where it was kept.
     let again = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
-    crate::testkit::stand_in_steward(&again);
+    crate::base::testkit::stand_in_steward(&again);
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -396,7 +396,7 @@ async fn files_are_not_read_and_a_late_answer_stays_on_the_mac() {
     assert!(app.db.messages(0).unwrap().is_empty(), "nothing woke the steward");
 
     let mut old = said(12, "me", "昨天的问题", "ctx");
-    old["create_time_ms"] = json!(crate::util::now_ms() - 25 * 3600 * 1000);
+    old["create_time_ms"] = json!(crate::base::util::now_ms() - 25 * 3600 * 1000);
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [old] }));
     until("kept on the Mac", || wechat_messages(&app).last().is_some_and(|m| m["delivery"].is_object())).await;
     assert_eq!(wechat_messages(&app).last().unwrap()["delivery"]["text"], "没发回微信：已超过 24 小时");
@@ -443,7 +443,7 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
 
     // The hour is over: one more try, which lapses again, and it stops.
     let id = app.db.wechat_link().unwrap().unwrap().id;
-    app.db.set_wechat_lapse(&id, Some(Lapse::Paused), crate::util::now_ms() - 2 * 3600 * 1000).unwrap();
+    app.db.set_wechat_lapse(&id, Some(Lapse::Paused), crate::base::util::now_ms() - 2 * 3600 * 1000).unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "errcode": -14 }));
     app.wechat_resume().unwrap();
     until("stopped", || app.db.wechat_link().unwrap().unwrap().lapse == Some(Lapse::Stopped)).await;
@@ -557,8 +557,13 @@ async fn messages_that_come_together_are_answered_together() {
     .await;
     let texts: Vec<String> = wechat_messages(&app).iter().map(|m| m["text"].as_str().unwrap().to_string()).collect();
     assert_eq!(texts, ["甲", "乙", "收到"]);
-    for m in app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::db::MessageKind::User) {
-        assert_eq!(app.db.outbox(&m.id).unwrap().map(|(d, _)| d), Some(crate::db::WechatDelivery::Sent), "{}", m.text);
+    for m in app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::steward::store::MessageKind::User) {
+        assert_eq!(
+            app.db.outbox(&m.id).unwrap().map(|(d, _)| d),
+            Some(crate::steward::store::wechat::WechatDelivery::Sent),
+            "{}",
+            m.text
+        );
     }
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(63, "me", "丙", "c3")] }));
     until("answered again", || s.lock().unwrap().sent.len() == 2).await;
@@ -588,7 +593,7 @@ async fn a_cleared_conversation_does_not_come_back_from_wechat() {
     assert_eq!(s.lock().unwrap().sent.len(), 1);
 
     // A message is kept, then the conversation is cleared before it is answered.
-    let said_now = App::steward_said("清空前的", crate::db::Via::Wechat, 0).unwrap();
+    let said_now = App::steward_said("清空前的", crate::steward::store::Via::Wechat, 0).unwrap();
     app.db.add_message(&said_now).unwrap();
     app.db.clear_conversation().unwrap();
     assert!(
@@ -653,8 +658,8 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     again.end_steward_conversation();
     let file = again.cfg.layout.steward_wechat();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    v["contextAt"] = json!(crate::util::now_ms() - 25 * 3600 * 1000);
-    crate::agents::write_secrets(&file, &v).unwrap();
+    v["contextAt"] = json!(crate::base::util::now_ms() - 25 * 3600 * 1000);
+    crate::agent::environment::write_secrets(&file, &v).unwrap();
     let third = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
     third.wechat_resume().unwrap();
     let msgs = wechat_messages(&third);
@@ -667,7 +672,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
 /// past the 24 hours, it is said under it that it was not sent. It never stays on its way.
 #[tokio::test]
 async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
-    use crate::db::{OutboxKind, Via, WechatDelivery};
+    use crate::{steward::store::Via, steward::store::wechat::OutboxKind, steward::store::wechat::WechatDelivery};
     let (url, s) = stand_in().await;
     let app = ready("restart-kept", &url);
     connected(&app, &url, &s).await;
@@ -741,7 +746,7 @@ async fn a_late_confirmation_of_an_old_binding_keeps_nothing() {
     let third = app.steward.wechat.binding.lock().unwrap().as_ref().unwrap().era;
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
-    app.db.put(&settings, crate::util::now_ms()).unwrap();
+    app.db.put(&settings, crate::base::util::now_ms()).unwrap();
     let e = app.bound(third, &ilink, &confirmed(&url, "me"), &url).unwrap_err();
     assert!(format!("{e:#}").contains("同意"), "{e:#}");
     assert!(app.db.wechat_link().unwrap().is_none() && !app.cfg.layout.steward_wechat().exists());
@@ -757,7 +762,7 @@ async fn a_start_after_the_consent_went_does_not_receive() {
     connected(&app, &url, &s).await;
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
-    app.db.put(&settings, crate::util::now_ms()).unwrap();
+    app.db.put(&settings, crate::base::util::now_ms()).unwrap();
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -775,7 +780,7 @@ async fn a_token_and_a_row_that_do_not_match_are_no_connection() {
     let app = ready("mismatch", &url);
     connected(&app, &url, &s).await;
     let file = app.cfg.layout.steward_wechat();
-    crate::agents::write_secrets(&file, &json!({ "botId": "another-bot", "botToken": "t" })).unwrap();
+    crate::agent::environment::write_secrets(&file, &json!({ "botId": "another-bot", "botToken": "t" })).unwrap();
     assert_eq!(wechat(&app)["state"], "off", "a token of another bot is not this connection's");
     let again = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
     again.wechat_resume().unwrap();
@@ -815,7 +820,7 @@ async fn an_old_connection_writes_nothing_once_it_is_gone() {
     let app = ready("stale-2", &url);
     connected(&app, &url, &s).await;
     let now = app.db.wechat_link().unwrap().unwrap();
-    let earlier = crate::db::WechatLink { id: "wx-earlier".into(), ..now.clone() };
+    let earlier = crate::steward::store::wechat::WechatLink { id: "wx-earlier".into(), ..now.clone() };
     let old_conn = super::receive::Conn { link: earlier.clone(), ..old_conn };
     assert!(app.keep_wechat(&old_conn, &batch_of(102)).unwrap().is_none());
     app.db.set_wechat_lapse(&earlier.id, Some(Lapse::Stopped), 1).unwrap();
@@ -866,12 +871,12 @@ async fn typing_stops_when_the_answer_is_stopped() {
 async fn an_answer_is_decided_when_its_turn_comes() {
     let (url, _s) = stand_in().await;
     let app = ready("turn", &url);
-    let mut old = App::steward_said("昨天的", crate::db::Via::Wechat, 0).unwrap();
+    let mut old = App::steward_said("昨天的", crate::steward::store::Via::Wechat, 0).unwrap();
     old.at -= 30 * 3600 * 1000;
     app.db.add_message(&old).unwrap();
     app.db.begin_conversation_at(old.at);
     assert!(app.steward_answer(&old, || true).await.unwrap().is_some(), "a message from a day before is answered");
-    let later = App::steward_said("断开前收到的", crate::db::Via::Wechat, 0).unwrap();
+    let later = App::steward_said("断开前收到的", crate::steward::store::Via::Wechat, 0).unwrap();
     app.db.add_message(&later).unwrap();
     assert!(app.steward_answer(&later, || false).await.unwrap().is_none(), "not when the caller no longer wants it");
 }
@@ -921,7 +926,10 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
         std::fs::write(&go, "").unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;
         let msgs = app.db.messages(0).unwrap();
-        assert!(msgs.iter().all(|m| m.kind != crate::db::MessageKind::Reply), "no answer is kept: {msgs:?}");
+        assert!(
+            msgs.iter().all(|m| m.kind != crate::steward::store::MessageKind::Reply),
+            "no answer is kept: {msgs:?}"
+        );
     }
 }
 
@@ -931,7 +939,7 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
 async fn a_clear_as_an_answer_begins_waits_for_it() {
     let (url, _s) = stand_in().await;
     let app = ready("clear-begin", &url);
-    let said = App::steward_said("清空前", crate::db::Via::App, 0).unwrap();
+    let said = App::steward_said("清空前", crate::steward::store::Via::App, 0).unwrap();
     app.db.add_message(&said).unwrap();
     let clearing = Arc::new(Mutex::new(None));
     let (a, c) = (app.clone(), clearing.clone());
@@ -968,7 +976,7 @@ async fn two_messages_without_an_id_in_one_millisecond_are_one() {
         .messages(0)
         .unwrap()
         .into_iter()
-        .filter(|m| m.kind == crate::db::MessageKind::User)
+        .filter(|m| m.kind == crate::steward::store::MessageKind::User)
         .map(|m| m.text)
         .collect();
     assert_eq!(texts, ["第一句"]);
@@ -1041,7 +1049,7 @@ async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message(
     let mut m = said(21, "me", "这是什么", "ctx");
     m["item_list"] = json!([
         { "type": 1, "text_item": { "text": "这是什么" } },
-        picture(json!({ "full_url": format!("{url}/c2c/download?encrypted_query_param=p1") }), Some(crate::util::hex(&key))),
+        picture(json!({ "full_url": format!("{url}/c2c/download?encrypted_query_param=p1") }), Some(crate::base::util::hex(&key))),
     ]);
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [m] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
@@ -1094,13 +1102,13 @@ fn texts_sent(s: &Shared) -> Vec<(String, String)> {
 fn context_aged(app: &App, hours: i64) {
     let file = app.cfg.layout.steward_wechat();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    v["contextAt"] = json!(crate::util::now_ms() - hours * 3600 * 1000);
-    crate::agents::write_secrets(&file, &v).unwrap();
+    v["contextAt"] = json!(crate::base::util::now_ms() - hours * 3600 * 1000);
+    crate::agent::environment::write_secrets(&file, &v).unwrap();
 }
 
 #[tokio::test]
 async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_the_person_next_writes() {
-    use crate::db::WechatDelivery;
+    use crate::steward::store::wechat::WechatDelivery;
     let (url, s) = stand_in().await;
     let app = ready("brief", &url);
     let to = |app: &App| app.steward_view(Lang::Zh, None).unwrap()["setup"]["briefTo"][0].clone();
@@ -1150,7 +1158,10 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     assert_eq!(sent[2].0, "ctx-2");
     assert!(sent[2].1.ends_with(&app.db.message(&third).unwrap().unwrap().text), "the brief first");
     assert_eq!(sent[3], ("ctx-2".to_string(), "收到".to_string()), "then the answer");
-    until("noted", || app.db.outbox(&third).unwrap().map(|(d, _)| d) == Some(crate::db::WechatDelivery::Sent)).await;
+    until("noted", || {
+        app.db.outbox(&third).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
+    })
+    .await;
 
     // Turned off: what waited does not go.
     context_aged(&app, 25);
@@ -1213,14 +1224,20 @@ async fn the_brief_written_again_today_is_the_one_that_goes_when_the_person_writ
     app.wechat_resume().unwrap();
     until("sent after the start", || s.lock().unwrap().sent.len() == 4).await;
     assert_eq!(texts_sent(&s)[3].0, "ctx-2", "in the context kept");
-    until("noted", || app.db.outbox(&waiting).unwrap().map(|(d, _)| d) == Some(crate::db::WechatDelivery::Sent)).await;
+    until("noted", || {
+        app.db.outbox(&waiting).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
+    })
+    .await;
 }
 
 /// What a team's run asked from WeChat delivers goes back to WeChat: at once within the 24 hours,
 /// else when the person next writes; one asked from the app stays in the app.
 #[tokio::test]
 async fn a_team_delivery_goes_back_where_it_was_asked() {
-    use crate::db::{Dispatch, DispatchState, Event, TeamMessageKind, Via, WechatDelivery};
+    use crate::{
+        steward::store::Via, steward::store::teams::Dispatch, steward::store::teams::DispatchState,
+        steward::store::teams::TeamMessageKind, steward::store::wechat::WechatDelivery, store::db::Event,
+    };
     let (url, s) = stand_in().await;
     let app = ready("team-notes", &url);
     // The team is one the steward may see: notes of a team turned off are not written.
@@ -1234,7 +1251,9 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     let passed = |run: &str, via: Via| {
-        app.db.insert_run(run, crate::status::RunKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
+        app.db
+            .insert_run(run, crate::agent::run::model::status::RunKind::Goal, "修好白屏", "/tmp", &json!({}), 1)
+            .unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
             said: "u1".into(),
@@ -1280,10 +1299,11 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         assert!(m.text.contains(part), "{part}: {}", m.text);
     }
     assert_eq!(texts_sent(&s)[1], ("ctx-1".to_string(), m.text.clone()));
-    until("noted", || note_of("r-wx").unwrap().1.wechat == Some(crate::db::WechatDelivery::Sent)).await;
+    until("noted", || note_of("r-wx").unwrap().1.wechat == Some(crate::steward::store::wechat::WechatDelivery::Sent))
+        .await;
     app.note_team_event(&delivered("r-wx", 5)).unwrap();
     assert_eq!(
-        app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::db::MessageKind::Team).count(),
+        app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::steward::store::MessageKind::Team).count(),
         1,
         "once"
     );
@@ -1329,7 +1349,10 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
 /// takes the token again.
 #[tokio::test]
 async fn a_note_waits_out_a_paused_token() {
-    use crate::db::{Dispatch, DispatchState, Event, TeamMessageKind, Via, WechatDelivery};
+    use crate::{
+        steward::store::Via, steward::store::teams::Dispatch, steward::store::teams::DispatchState,
+        steward::store::teams::TeamMessageKind, steward::store::wechat::WechatDelivery, store::db::Event,
+    };
     let (url, s) = stand_in().await;
     let app = ready("paused-note", &url);
     let mut settings = app.steward_settings().unwrap();
@@ -1344,7 +1367,9 @@ async fn a_note_waits_out_a_paused_token() {
     s.lock().unwrap().updates.push_back(json!({ "ret": -14, "errmsg": "session timeout" }));
     until("lapsed", || wechat(&app)["state"] == "lapsed").await;
 
-    app.db.insert_run("r-p", crate::status::RunKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
+    app.db
+        .insert_run("r-p", crate::agent::run::model::status::RunKind::Goal, "修好白屏", "/tmp", &json!({}), 1)
+        .unwrap();
     let d = Dispatch {
         id: "d-p".into(),
         said: "u1".into(),
@@ -1375,7 +1400,13 @@ async fn a_note_waits_out_a_paused_token() {
     };
     app.note_team_event(&e).unwrap();
     let note = || {
-        let m = app.db.messages(0).unwrap().into_iter().find(|m| m.kind == crate::db::MessageKind::Team).unwrap();
+        let m = app
+            .db
+            .messages(0)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.kind == crate::steward::store::MessageKind::Team)
+            .unwrap();
         app.db.team_message(&m.id).unwrap().unwrap()
     };
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -1384,9 +1415,9 @@ async fn a_note_waits_out_a_paused_token() {
 
     // The hour is over and WeChat takes the token again: the note goes.
     let id = app.db.wechat_link().unwrap().unwrap().id;
-    app.db.set_wechat_lapse(&id, Some(Lapse::Paused), crate::util::now_ms() - 2 * 3600 * 1000).unwrap();
+    app.db.set_wechat_lapse(&id, Some(Lapse::Paused), crate::base::util::now_ms() - 2 * 3600 * 1000).unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [] }));
     app.wechat_resume().unwrap();
     until("sent after", || s.lock().unwrap().sent.len() == 2).await;
-    until("noted", || note().wechat == Some(crate::db::WechatDelivery::Sent)).await;
+    until("noted", || note().wechat == Some(crate::steward::store::wechat::WechatDelivery::Sent)).await;
 }

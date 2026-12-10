@@ -23,9 +23,9 @@
 //!   historic run give the same numbers. It never changes scheduling, budgets, states or delivery,
 //!   and its reminders change nothing.
 
-use crate::db::Event;
-use crate::events::{EventKind, ReopenReason};
-use crate::lang::Lang;
+use crate::agent::run::model::events::{EventKind, ReopenReason};
+use crate::base::lang::Lang;
+use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -832,7 +832,8 @@ impl Scan {
                     if let Some(a) = self.attempts.get_mut(&(subtask.clone(), n)) {
                         a.sent_back = data["reopen"]["reason"].as_str().and_then(ReopenReason::parse)
                             == Some(ReopenReason::LeadRetry);
-                        a.restarted = data["brokeOff"] == crate::events::BrokeOffKind::Restart.as_str();
+                        a.restarted =
+                            data["brokeOff"] == crate::agent::run::model::events::BrokeOffKind::Restart.as_str();
                     }
                 }
             }
@@ -865,14 +866,15 @@ impl Scan {
             }
             EventKind::SubtaskSucceeded => self.attempt_ended(e, AttemptState::Succeeded, None),
             EventKind::SubtaskFailed => {
-                let note = data["reason"].as_str().and_then(crate::events::FailReason::parse).map(|r| {
-                    match r {
-                        crate::events::FailReason::Verification => "验收没通过",
-                        crate::events::FailReason::NoResult => "没交结果",
-                        crate::events::FailReason::Attempts => "用完尝试次数",
-                    }
-                    .to_string()
-                });
+                let note =
+                    data["reason"].as_str().and_then(crate::agent::run::model::events::FailReason::parse).map(|r| {
+                        match r {
+                            crate::agent::run::model::events::FailReason::Verification => "验收没通过",
+                            crate::agent::run::model::events::FailReason::NoResult => "没交结果",
+                            crate::agent::run::model::events::FailReason::Attempts => "用完尝试次数",
+                        }
+                        .to_string()
+                    });
                 self.attempt_ended(e, AttemptState::Failed, note);
             }
             // The lead cancelled one subtask; Janus writes no attempt event for it (see `finish`).
@@ -1267,6 +1269,9 @@ pub fn event_from_json(run: &str, v: &Value) -> Event {
     }
 }
 
+pub(crate) mod period_usage;
+pub(crate) mod prices;
 #[cfg(test)]
 mod tests;
+pub mod view;
 pub mod words;

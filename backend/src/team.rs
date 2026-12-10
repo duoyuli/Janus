@@ -1,0 +1,430 @@
+//! Teams: a folder with its shared context and team, and the run team built from one.
+
+pub(crate) mod goal;
+pub(crate) mod loops;
+pub(crate) mod memory;
+
+use crate::agent::run::orchestrator::Member;
+use crate::app::App;
+use crate::base::util::expand_home;
+use crate::base::util::new_id;
+use crate::base::util::now_ms;
+use crate::employee::Employee;
+use crate::employee::session_options::member_session;
+use crate::employee::session_options::session_label;
+use crate::setup::*;
+use crate::store::db::ConfigKind;
+use crate::store::db::Setting;
+use anyhow::Result;
+use anyhow::anyhow;
+use anyhow::bail;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// A team, as stored (`configs` kind `team`): a folder, the shared context every
+/// session of it reads, its lead and its members.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Team {
+    pub id: String,
+    pub name: String,
+    /// The folder, resolved.
+    pub path: String,
+    /// The employee that leads its runs; one of `members`.
+    pub lead: String,
+    pub members: Vec<TeamMember>,
+    /// The shared context (`shared_context_section`).
+    pub shared_context: String,
+}
+
+impl Setting for Team {
+    const KIND: ConfigKind = ConfigKind::Team;
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+/// An employee in a team, and how many instances of it a run gets (the lead has one).
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct TeamMember {
+    pub employee: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clones: Option<i64>,
+}
+
+impl TeamMember {
+    fn clones(&self) -> i64 {
+        self.clones.unwrap_or(1).clamp(1, MAX_CLONES)
+    }
+}
+
+/// A team as the editor sends it (`POST /api/setup/teams`).
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TeamInput {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub lead: String,
+    pub members: Vec<TeamMember>,
+    pub shared_context: String,
+}
+
+impl App {
+    pub fn teams(&self) -> Result<Vec<Team>> {
+        self.db.list::<Team>()
+    }
+
+    pub fn team(&self, id: &str) -> Result<Team> {
+        self.find_team(id)?.ok_or_else(|| anyhow!("团队 {id} 不存在"))
+    }
+
+    /// Team `id`, or `None` when it was deleted: for work that goes on without it, so that a
+    /// failed read is not taken for a deleted team.
+    pub fn find_team(&self, id: &str) -> Result<Option<Team>> {
+        self.db.get::<Team>(id)
+    }
+
+    /// Team `id`'s shared context with `lines` added at the end, one bullet each: what the
+    /// editor opens with, unsaved, when the person takes up a lead's suggestions or a note.
+    // @project-doc docs/interfaces/20261031-http_api.md#setup
+    pub fn shared_context_draft(&self, id: &str, lines: &[String]) -> Result<String> {
+        Ok(shared_context_with(&self.team(id)?.shared_context, lines))
+    }
+
+    /// The folder the person typed or picked (a team's, a chat's project), as the real path
+    /// of a directory that is there: `~` is their home as Janus knows it (`host_home`).
+    pub fn existing_folder(&self, typed: &str) -> Result<PathBuf> {
+        let path = expand_home(typed.trim(), &self.cfg.host_home);
+        if !path.is_dir() {
+            bail!("目录不存在：{}", path.display());
+        }
+        Ok(path.canonicalize()?)
+    }
+
+    // @project-doc docs/domains/20261031-agents_and_employees.md#teams
+    pub fn save_team(&self, input: &TeamInput) -> Result<Team> {
+        let path = self.existing_folder(&input.path)?;
+        let id = match input.id.as_str() {
+            "" => new_id("w"),
+            id => {
+                check_id(id)?;
+                id.to_string()
+            }
+        };
+        let lead = input.lead.as_str();
+        let mut members = vec![];
+        for m in &input.members {
+            let employee = self.employee(&m.employee)?;
+            let clones = if employee.id == lead { 1 } else { m.clones() };
+            members.push(TeamMember { employee: employee.id, clones: (clones > 1).then_some(clones) });
+        }
+        if !members.iter().any(|m| m.employee == lead) {
+            bail!("请从成员中选择一个负责人");
+        }
+        let lead_employee = self.db.get::<Employee>(lead)?.unwrap_or_default();
+        if !lead_employee.lead {
+            bail!("数字员工「{}」没有开启「可以担任负责人」", lead_employee.name);
+        }
+        let bound = self.agent(&lead_employee.agent).is_ok();
+        if !bound {
+            bail!("负责人「{}」还没有绑定 Agent", lead_employee.name);
+        }
+        self.check_lead_runtime(&lead_employee.name, &lead_employee.agent)?;
+        if members.len() < 2 {
+            bail!("除了负责人，至少还需要一名成员");
+        }
+        let name = match input.name.trim() {
+            "" => path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "team".into()),
+            n => n.to_string(),
+        };
+        let shared_context = input.shared_context.trim();
+        if shared_context.chars().count() > SHARED_CONTEXT_LIMIT {
+            bail!("共享资料最多 {SHARED_CONTEXT_LIMIT} 个字符，现在有 {} 个，请精简", shared_context.chars().count());
+        }
+        let team = Team {
+            id,
+            name,
+            path: path.to_string_lossy().into(),
+            lead: lead.to_string(),
+            members,
+            shared_context: shared_context.to_string(),
+        };
+        self.db.put(&team, now_ms())?;
+        Ok(team)
+    }
+
+    /// Delete a team with its Loops and its team memory. Its runs stay, with the name and
+    /// folder they recorded, and so do its consolidations; the runs its Loops dispatched are the
+    /// person's work. A Loop made meanwhile is caught by the second pass, or deletes itself when it
+    /// finds its team gone (`create_loop`).
+    pub async fn delete_team(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.delete_loops_of(id).await?;
+        self.db.delete_config(ConfigKind::Team, id)?;
+        self.db.delete_team_memories(id)?;
+        self.delete_loops_of(id).await
+    }
+
+    /// Snapshot the environment into the run's members. The lead keeps the fixed member id "lead";
+    /// a collaborator employee with `clones > 1` expands into multiple independent members that all
+    /// record the same `employee`.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
+    pub fn members_for(&self, team: &Team) -> Result<(PathBuf, Vec<Member>)> {
+        let mut reserved: std::collections::HashSet<String> = ["lead".to_string()].into_iter().collect();
+        for m in &team.members {
+            if m.employee != team.lead && m.clones() <= 1 {
+                reserved.insert(if m.employee == "lead" { "lead-employee".into() } else { m.employee.clone() });
+            }
+        }
+        let mut members = vec![];
+        // The library as it is now, pinned for every member: every item is for every digital
+        // employee. Values are read when a session opens.
+        // @project-doc docs/domains/20261116-resource_library.md#delivery
+        let library = self.items()?;
+        for m in &team.members {
+            let employee =
+                self.db.get::<Employee>(&m.employee)?.ok_or_else(|| anyhow!("数字员工 {} 已被删除", m.employee))?;
+            let lead = m.employee == team.lead;
+            if lead && !employee.lead {
+                bail!("数字员工「{}」没有开启「可以担任负责人」，请在团队设置里换一个负责人", employee.name);
+            }
+            if lead {
+                self.check_lead_runtime(&employee.name, &employee.agent)?;
+            }
+            let base = self.employee_member(&employee, &library, lead)?;
+            let clones = if lead { 1 } else { m.clones() as usize };
+            let base_id = if employee.id == "lead" { "lead-employee" } else { employee.id.as_str() };
+            for k in 1..=clones {
+                let (id, name) = if lead {
+                    ("lead".to_string(), base.name.clone())
+                } else if clones == 1 {
+                    (base_id.to_string(), base.name.clone())
+                } else {
+                    let mut candidate = format!("{base_id}-{k}");
+                    let mut n = 2usize;
+                    while !reserved.insert(candidate.clone()) {
+                        candidate = format!("{base_id}-{k}-{n}");
+                        n += 1;
+                    }
+                    (candidate, format!("{} #{k}", base.name))
+                };
+                members.push(Member { id, name, ..base.clone() });
+            }
+        }
+        if !members.iter().any(|m| m.lead) {
+            bail!("团队没有负责人");
+        }
+        Ok((PathBuf::from(&team.path), members))
+    }
+}
+
+impl App {
+    /// An employee as a run member: its agent, model, controls, standing instructions and the library
+    /// pinned for the run. The id is the lead's fixed `lead` when `lead` is set, otherwise the
+    /// employee's id; a team renames the instances of an employee with several clones.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
+    pub fn employee_member(
+        &self,
+        employee: &Employee,
+        library: &[crate::library::Resource],
+        lead: bool,
+    ) -> Result<Member> {
+        let agent_id = employee.agent.as_str();
+        if agent_id.is_empty() {
+            bail!("数字员工「{}」还没有绑定 Agent", employee.name);
+        }
+        let agent = self.agent(agent_id)?;
+        let session = member_session(&employee.session, &agent);
+        let permission = session_label(&session, agent.controls());
+        Ok(Member {
+            id: if lead { "lead".into() } else { employee.id.clone() },
+            name: employee.name.clone(),
+            duty: employee.duty.clone(),
+            agent: agent_id.into(),
+            lead,
+            color: employee.color.clone(),
+            initials: employee.initials.clone(),
+            model: employee.model.clone(),
+            effort: employee.effort.clone(),
+            session,
+            permission,
+            kind: agent.kind,
+            prompt: agent.prompt.clone(),
+            employee_prompt: employee.prompt.clone(),
+            resources: library.to_vec(),
+            employee: employee.id.clone(),
+            agent_name: agent.name,
+            propose_employees: employee.propose_employees,
+        })
+    }
+}
+
+pub const MAX_CLONES: i64 = 8;
+
+/// The most a team's shared context may hold: it goes into every session's prompt.
+pub const SHARED_CONTEXT_LIMIT: usize = 8000;
+
+/// `shared_context` with `lines` added at the end, one `- ` bullet each.
+fn shared_context_with(shared_context: &str, lines: &[String]) -> String {
+    let added = lines.iter().map(|l| format!("- {}", l.trim())).collect::<Vec<_>>().join("\n");
+    match shared_context.trim() {
+        "" => added,
+        current => format!("{current}\n{added}"),
+    }
+}
+
+#[cfg(test)]
+mod team_tests {
+    use super::*;
+    use crate::app::test_app;
+    use serde_json::json;
+
+    /// Suggested lines go at the end of what is there, one bullet each; with nothing there they are all of it.
+    #[test]
+    fn suggested_lines_are_added_at_the_end_as_bullets() {
+        let lines = vec!["用 pnpm".to_string(), " 测试先跑 lint ".to_string()];
+        assert_eq!(shared_context_with("  规则一\n", &lines), "规则一\n- 用 pnpm\n- 测试先跑 lint");
+        assert_eq!(shared_context_with("", &lines), "- 用 pnpm\n- 测试先跑 lint");
+    }
+
+    /// `~` in a folder the person typed is their home as Janus knows it (`host_home`), not the
+    /// process's `HOME`.
+    #[test]
+    fn a_team_folder_with_tilde_is_in_the_persons_home() {
+        let dir = crate::base::scratch::dir("team-tilde");
+        let app = test_app(&dir);
+        std::fs::create_dir_all(app.cfg.host_home.join("proj")).unwrap();
+        let err = |path: &str| {
+            app.save_team(&crate::setup::input(json!({ "name": "W", "path": path }))).unwrap_err().to_string()
+        };
+        // The folder is found there; what stops this team is that it has no lead yet.
+        assert!(err("~/proj").contains("负责人"), "{}", err("~/proj"));
+        let missing = err("~/elsewhere");
+        assert!(
+            missing.contains(&format!("目录不存在：{}", app.cfg.host_home.join("elsewhere").display())),
+            "{missing}"
+        );
+    }
+
+    /// The runtime alone is not enough: the employee must also allow being the lead.
+    #[test]
+    fn only_a_employee_that_may_lead_can_be_the_team_lead() {
+        let dir = crate::base::scratch::dir("team-lead");
+        let app = test_app(&dir);
+        // An agent written directly: copying the user's own agent config is not the subject.
+        app.db
+            .put_config(
+                ConfigKind::Agent,
+                "codex-1",
+                &test_agent("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
+                now_ms(),
+            )
+            .unwrap();
+        let c = json!({ "id": "codex-1" });
+        let can = app
+            .save_employee(&crate::setup::input(
+                json!({ "id": "can-lead", "name": "负责人", "agent": c["id"], "lead": true }),
+            ))
+            .unwrap();
+        let cannot = app
+            .save_employee(&crate::setup::input(
+                json!({ "id": "cannot-lead", "name": "成员", "agent": c["id"], "lead": false }),
+            ))
+            .unwrap();
+        let members = json!([{ "employee": can.id }, { "employee": cannot.id }]);
+        let saved = app
+            .save_team(&crate::setup::input(
+                json!({ "name": "W", "path": dir.to_string_lossy(), "members": members, "lead": can.id }),
+            ))
+            .unwrap();
+        assert_eq!(saved.lead, can.id);
+        let err = app
+            .save_team(&crate::setup::input(
+                json!({ "name": "W2", "path": dir.to_string_lossy(), "members": members, "lead": cannot.id }),
+            ))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
+        // A team whose lead employee loses the flag cannot start a run either.
+        app.save_employee(&crate::setup::input(
+            json!({ "id": "can-lead", "name": "负责人", "agent": c["id"], "lead": false }),
+        ))
+        .unwrap();
+        let err = app.members_for(&saved).unwrap_err().to_string();
+        assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
+
+        // An Agent without /goal (Pi) never leads: the editor refuses the switch, and an employee
+        // recorded with it anyway (written straight to the database) leads neither a team
+        // nor a run.
+        let pi = test_agent("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
+        app.db.put_config(ConfigKind::Agent, "pi-1", &pi, now_ms()).unwrap();
+        let err = app
+            .save_employee(&crate::setup::input(
+                json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": true }),
+            ))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("不支持 /goal"), "{err}");
+        let member = app
+            .save_employee(&crate::setup::input(
+                json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": false }),
+            ))
+            .unwrap();
+        app.db.put(&crate::employee::Employee { lead: true, ..member }, now_ms()).unwrap();
+        let members = json!([{ "employee": "pi-lead" }, { "employee": cannot.id }]);
+        let err = app
+            .save_team(&crate::setup::input(
+                json!({ "name": "W3", "path": dir.to_string_lossy(), "members": members, "lead": "pi-lead" }),
+            ))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("不支持 /goal"), "{err}");
+        let team = Team {
+            lead: "pi-lead".into(),
+            members: vec![
+                TeamMember { employee: "pi-lead".into(), clones: None },
+                TeamMember { employee: cannot.id.clone(), clones: None },
+            ],
+            ..saved
+        };
+        let err = app.members_for(&team).unwrap_err().to_string();
+        assert!(err.contains("不支持 /goal"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn collaborator_clones_expand_with_shared_employee_and_avoid_id_collisions() {
+        let dir = crate::base::scratch::dir("team-clones");
+        let app = test_app(&dir);
+        app.db
+            .put_config(
+                ConfigKind::Agent,
+                "codex-1",
+                &test_agent("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
+                now_ms(),
+            )
+            .unwrap();
+        app.save_employee(&crate::setup::input(
+            json!({ "id": "lead-r", "name": "PMO", "agent": "codex-1", "lead": true }),
+        ))
+        .unwrap();
+        app.save_employee(&crate::setup::input(json!({ "id": "dev", "name": "研发", "agent": "codex-1" }))).unwrap();
+        app.save_employee(&crate::setup::input(json!({ "id": "dev-1", "name": "专员", "agent": "codex-1" }))).unwrap();
+        let team = app
+            .save_team(&crate::setup::input(json!({
+                "name": "W", "path": dir.to_string_lossy(), "lead": "lead-r",
+                "members": [{ "employee": "lead-r", "clones": 4 }, { "employee": "dev", "clones": 3 }, { "employee": "dev-1" }]
+            })))
+            .unwrap();
+        assert!(team.members[0].clones.is_none(), "lead never stores >1 clones");
+        assert_eq!(team.members[1].clones, Some(3));
+        let (_, members) = app.members_for(&team).unwrap();
+        let ids: Vec<&str> = members.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, vec!["lead", "dev-1-2", "dev-2", "dev-3", "dev-1"]);
+        let devs: Vec<&Member> = members.iter().filter(|m| m.employee == "dev").collect();
+        assert_eq!(devs.len(), 3);
+        assert_eq!(devs[0].name, "研发 #1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

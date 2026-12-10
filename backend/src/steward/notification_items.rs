@@ -13,8 +13,8 @@
 use super::notifications::{self, Mark, Notification};
 use super::{Source, SourceKind};
 use crate::app::App;
-use crate::db::{Item, NotificationCursor};
-use crate::util::{new_id, now_ms};
+use crate::base::util::{new_id, now_ms};
+use crate::{steward::store::Item, steward::store::notifications::NotificationCursor};
 use anyhow::Result;
 use std::path::Path;
 
@@ -38,16 +38,16 @@ fn item(source: &str, n: &Notification, file: i64) -> Item {
         Some(u) => format!("uuid:{u}"),
         None => format!("row:{file}:{}@{}", n.rec_id, n.delivered),
     };
-    let title = crate::text::clip(if n.title.is_empty() { &n.body } else { &n.title }, TITLE_MAX);
-    let subtitle = crate::text::clip(&n.subtitle, TITLE_MAX);
-    let body = crate::text::clip(&n.body, BODY_MAX);
+    let title = crate::base::text::clip(if n.title.is_empty() { &n.body } else { &n.title }, TITLE_MAX);
+    let subtitle = crate::base::text::clip(&n.subtitle, TITLE_MAX);
+    let body = crate::base::text::clip(&n.body, BODY_MAX);
     let text: Vec<&str> = [subtitle.as_str(), body.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
     Item {
         id: new_id("i"),
         source: source.to_string(),
         key,
         title: format!("{} · {title}", n.app),
-        body: format!("{}\n{}\n{}", n.app, crate::text::clip(&n.title, TITLE_MAX), text.join("\n")),
+        body: format!("{}\n{}\n{}", n.app, crate::base::text::clip(&n.title, TITLE_MAX), text.join("\n")),
         summary: String::new(),
         at: n.delivered,
         link: String::new(),
