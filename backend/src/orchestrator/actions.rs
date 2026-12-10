@@ -802,3 +802,39 @@ fn facts_in(run: &Run, st: &RunState, delivered: bool) -> OpFacts {
         paused: st.paused(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An action is recorded by the name its request spelled as `type`.
+    #[test]
+    fn an_action_is_named_as_its_request_spells_it() {
+        let names = [
+            "answer",
+            "approve",
+            "input",
+            "message",
+            "goal",
+            "control",
+            "retract",
+            "interrupt",
+            "takeover",
+            "release",
+            "finish",
+            "pause",
+            "resume",
+            "start",
+            "cancel",
+            "accept",
+            "resumeRun",
+            "open",
+            "mergeTarget",
+        ];
+        for name in names {
+            let request = json!({ "type": name, "key": "k", "action": "accept", "id": "m", "branch": "main" });
+            let action: RunAction = serde_json::from_value(request).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(action.name(), name);
+        }
+    }
+}

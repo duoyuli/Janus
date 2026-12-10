@@ -342,4 +342,41 @@ mod tests {
         assert!(credential_vars(Runtime::Pi, &src).contains(&"ANTHROPIC_API_KEY".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// A Codex import names its model and provider and how it signs in; a Claude import its
+    /// settings, account and sign-in, the account file found beside `.claude` as Claude keeps it.
+    /// Missing files are left out, and nothing says a secret.
+    #[test]
+    fn an_import_plan_says_what_each_file_holds() {
+        let dir = crate::scratch::dir("import-plan");
+        let person = dir.join("person");
+        let (codex, claude) = (dir.join("codex"), dir.join(".claude"));
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::create_dir_all(&claude).unwrap();
+        assert!(plan_import(Runtime::Codex, &codex, &person).is_empty());
+        assert!(plan_import(Runtime::Claude, &claude, &person).is_empty());
+
+        std::fs::write(codex.join("config.toml"), "model = \"gpt\"\n").unwrap();
+        std::fs::write(codex.join("auth.json"), r#"{ "auth_mode": "chatgpt", "tokens": { "access_token": "t" } }"#)
+            .unwrap();
+        let plan = plan_import(Runtime::Codex, &codex, &person);
+        assert_eq!(
+            plan,
+            [("config.toml".into(), "gpt · 默认".into()), ("auth.json".into(), "ChatGPT 登录令牌".into())]
+        );
+        std::fs::write(codex.join("auth.json"), r#"{ "OPENAI_API_KEY": "sk-secret" }"#).unwrap();
+        assert_eq!(plan_import(Runtime::Codex, &codex, &person)[1].1, "API Key");
+
+        std::fs::write(claude.join("settings.json"), "{}").unwrap();
+        std::fs::write(dir.join(".claude.json"), "{}").unwrap();
+        std::fs::write(claude.join(".credentials.json"), r#"{ "token": "secret" }"#).unwrap();
+        let files: Vec<String> = plan_import(Runtime::Claude, &claude, &person).into_iter().map(|(f, _)| f).collect();
+        assert_eq!(files, ["settings.json", ".claude.json", ".credentials.json"]);
+        std::fs::remove_file(dir.join(".claude.json")).unwrap();
+        std::fs::write(claude.join(".claude.json"), "{}").unwrap();
+        let plan = plan_import(Runtime::Claude, &claude, &person);
+        assert_eq!(plan[1], (".claude.json".into(), "账号信息".into()));
+        assert!(plan.iter().all(|(_, note)| !note.contains("secret")), "{plan:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

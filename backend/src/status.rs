@@ -552,6 +552,20 @@ pub struct Pill {
 mod tests {
     use super::*;
 
+    /// An agent can tell every phase and every subtask status apart by its words, in either
+    /// language.
+    #[test]
+    fn each_phase_and_status_reads_its_own_words() {
+        for lang in [Lang::Zh, Lang::En] {
+            let phases: std::collections::HashSet<_> = MemberPhase::ALL.iter().map(|p| p.label_in(lang)).collect();
+            assert_eq!(phases.len(), MemberPhase::ALL.len(), "{phases:?}");
+            let statuses: std::collections::HashSet<_> = SubtaskStatus::ALL.iter().map(|s| s.label_in(lang)).collect();
+            assert_eq!(statuses.len(), SubtaskStatus::ALL.len(), "{statuses:?}");
+        }
+        assert_eq!(MemberPhase::WaitingForSeat.label_in(Lang::En), "waiting for a free seat");
+        assert_eq!(SubtaskStatus::Blocked.label(), "依赖失败");
+    }
+
     #[test]
     fn a_failed_run_is_worded_from_its_reason() {
         let d = serde_json::json!({ "reason": "session_ended", "error": "进程退出" });

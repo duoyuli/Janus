@@ -1289,6 +1289,7 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::collections::BTreeMap;
 
     /// Kinds the page draws with one icon read with one glyph in a line, in that icon's colour.
@@ -1312,5 +1313,38 @@ mod tests {
         assert_eq!(glyphs["done"].keys().next(), Some(&"✓"));
         assert_eq!(glyphs["dot"].keys().next(), Some(&"·"));
         assert_eq!(mark(EventKind::SubtaskUnblocked).0, "↺", "a subtask let go reads as reopened");
+    }
+
+    /// The lead's Janus calls read as what the lead did, members by name; the first line of the
+    /// reply goes beside it, except for reading or writing the board. An unknown call keeps its name.
+    #[test]
+    fn a_lead_call_reads_as_what_it_did() {
+        let config = json!({ "members": [{ "id": "m1", "name": "Ada" }] });
+        let zh = Words::of(Lang::Zh, &config, jiff::tz::TimeZone::UTC);
+        let en = Words::of(Lang::En, &config, jiff::tz::TimeZone::UTC);
+        let out = "done\nmore";
+        let said = |w: &Words, call: &str, args: Value| janus_label(w, call, &args, out);
+        let dispatch = json!({ "subtasks": [
+            { "id": "T1", "title": "Build", "member": "m1" },
+            { "id": "T2", "title": "Test", "member": "m2" },
+        ] });
+        assert_eq!(said(&zh, "orchestrate", dispatch.clone()).0, "派出子任务：T1 Build → Ada；T2 Test → m2");
+        assert_eq!(said(&en, "orchestrate", dispatch).0, "Dispatched subtasks: T1 Build → Ada · T2 Test → m2");
+        assert_eq!(said(&en, "wait", json!({})), ("Wait for board activity".into(), "done".into()));
+        assert_eq!(said(&en, "reply", json!({ "subtask": "T1", "text": "ok" })).0, "Reply to T1: ok");
+        assert_eq!(said(&en, "retry", json!({ "subtask": "T1" })).0, "Retry T1");
+        assert_eq!(
+            said(&en, "retry", json!({ "subtask": "T1", "instructions": "x", "accept": ["y"] })).0,
+            "Retry T1 (instructions changed) (acceptance criteria changed)"
+        );
+        assert_eq!(said(&zh, "retry", json!({ "subtask": "T1", "accept": ["y"] })).0, "重新执行 T1（改了验收标准）");
+        assert_eq!(said(&en, "amend", json!({ "subtask": "T2", "text": "fix" })).0, "Amend T2: fix");
+        assert_eq!(said(&zh, "cancel", json!({ "subtasks": ["T1", "T2"] })).0, "取消 T1、T2");
+        assert_eq!(said(&en, "cancel", json!({ "subtasks": ["T1"], "reason": "moot" })).0, "Cancel T1: moot");
+        assert_eq!(said(&en, "ask_user", json!({ "question": "Ship?" })).0, "Your call: Ship?");
+        assert_eq!(said(&en, "board", json!({})), ("View team and subtask status".into(), String::new()));
+        assert_eq!(said(&zh, "board", json!({ "subtask": "T1" })).0, "查看 T1 的全部信息");
+        assert_eq!(said(&en, "board_post", json!({ "text": "hi" })), ("Post to the board: hi".into(), String::new()));
+        assert_eq!(said(&en, "other", json!({})), ("janus.other".into(), "done".into()));
     }
 }
