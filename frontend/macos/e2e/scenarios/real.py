@@ -148,14 +148,15 @@ DERIVED = {"agentInfo", "base", "check", "checkedAt", "createdAt", "elapsedMs", 
 
 def _lead_kind(src_home):
     """The kind of agent (codex or claude) the person's own lead runs on: the base of the lead
-    employee's agent in their Janus home. A home from before data version 90 calls an agent a
-    `connection`, the kind of its record and the employee's field alike."""
+    employee's agent in their Janus home. The home is the person's own, at whatever data version
+    their Janus left it: before version 86 an employee's record is of kind `role`, and before
+    version 90 an agent is a `connection`, the kind of its record and the employee's field alike."""
     db = sqlite3.connect(f"file:{home_db(src_home)}?mode=ro", uri=True)
     try:
-        configs = {(k, i): json.loads(d) for k, i, d in db.execute("SELECT kind, id, data FROM configs WHERE kind IN ('employee', 'agent', 'connection')")}
+        configs = {(k, i): json.loads(d) for k, i, d in db.execute("SELECT kind, id, data FROM configs WHERE kind IN ('employee', 'role', 'agent', 'connection')")}
     finally:
         db.close()
-    lead = next((r for (k, _), r in configs.items() if k == "employee" and r.get("lead")), None)
+    lead = next((r for (k, _), r in configs.items() if k in ("employee", "role") and r.get("lead")), None)
     bound = (lead or {}).get("agent", (lead or {}).get("connection", ""))
     agent = configs.get(("agent", bound)) or configs.get(("connection", bound)) or {}
     if agent.get("base") not in ("codex", "claude"):
