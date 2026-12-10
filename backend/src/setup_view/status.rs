@@ -84,6 +84,21 @@ fn kinds(lang: Lang) -> Value {
 /// employees on agents (one of them able to lead), the steward's model; and what only the
 /// person can do in the app.
 fn left(agents: &[Value], employees: &[Value], steward: &Value, teams: usize, lang: Lang) -> Vec<String> {
+    let mut out = agents_left(agents, lang);
+    out.extend(employees_left(employees, agents, lang));
+    out.extend(steward_left(steward, lang));
+    if teams == 0 {
+        out.push(tr!(
+            lang,
+            "还没有团队：请用户在 Janus 应用里新建，要选一个本机目录",
+            "No team yet: the person creates one in the Janus app, choosing a folder on this Mac"
+        ));
+    }
+    out
+}
+
+/// What is left of the agents: one that passed its check, and each one's own state.
+fn agents_left(agents: &[Value], lang: Lang) -> Vec<String> {
     let mut out = vec![];
     if !agents.iter().any(|c| c["phase"] == "ok") {
         out.push(tr!(lang, "还没有通过检查的 Agent：先接入一个", "No agent has passed its check yet: add one first"));
@@ -108,6 +123,12 @@ fn left(agents: &[Value], employees: &[Value], steward: &Value, teams: usize, la
             _ => {}
         }
     }
+    out
+}
+
+/// What is left of the digital employees: an agent for each, each able to work, one able to lead.
+fn employees_left(employees: &[Value], agents: &[Value], lang: Lang) -> Vec<String> {
+    let mut out = vec![];
     let unbound: Vec<&str> = employees
         .iter()
         .filter(|employee| s(&employee["agent"]).is_empty())
@@ -138,32 +159,29 @@ fn left(agents: &[Value], employees: &[Value], steward: &Value, teams: usize, la
             "No digital employee can lead yet: bind one to Codex or Claude Code and let it lead"
         ));
     }
+    out
+}
+
+/// What is left of the steward: its model, then the person's consent and sources, in the app.
+fn steward_left(steward: &Value, lang: Lang) -> Option<String> {
     match s(&steward["step"]) {
-        "model" => out.push(tr!(
+        "model" => Some(tr!(
             lang,
             "管家还没有配模型：接口格式、地址、模型和 API Key",
             "The Steward has no model yet: its API format, address, model and API key"
         )),
-        "consent" => out.push(tr!(
+        "consent" => Some(tr!(
             lang,
             "管家的模型配好了：请用户在 Janus 应用的管家页读过隐私说明后自己同意，命令行不能代替",
             "The Steward's model is set: the person reads the privacy note on the Steward page of the Janus app and agrees there; the command cannot do it for them"
         )),
-        "sources" => out.push(tr!(
+        "sources" => Some(tr!(
             lang,
             "管家还没有信息源：请用户在 Janus 应用的管家页添加",
             "The Steward reads no sources yet: the person adds them on the Steward page of the Janus app"
         )),
-        _ => {}
+        _ => None,
     }
-    if teams == 0 {
-        out.push(tr!(
-            lang,
-            "还没有团队：请用户在 Janus 应用里新建，要选一个本机目录",
-            "No team yet: the person creates one in the Janus app, choosing a folder on this Mac"
-        ));
-    }
-    out
 }
 
 /// The command that runs this Janus's `janus` subcommands: the program serving, as the shell
@@ -224,4 +242,55 @@ pub fn status(mut agents: Vec<Value>, employees: Vec<Value>, steward: &Value, te
         },
         "left": left,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Nothing set up lists every first step; each agent's own state, each employee that cannot
+    /// work and each steward step add their line; all done leaves nothing.
+    #[test]
+    fn what_is_left_follows_the_agents_employees_steward_and_teams() {
+        let agent =
+            |id: &str, phase: &str| json!({ "id": id, "name": id.to_uppercase(), "phase": phase, "error": "401" });
+        let employee = |name: &str, agent: &str, lead: bool| json!({ "name": name, "agent": agent, "lead": lead });
+        let none = left(&[], &[], &json!({ "step": "model" }), 0, Lang::En);
+        assert_eq!(
+            none,
+            [
+                "No agent has passed its check yet: add one first",
+                "No digital employee can lead yet: bind one to Codex or Claude Code and let it lead",
+                "The Steward has no model yet: its API format, address, model and API key",
+                "No team yet: the person creates one in the Janus app, choosing a folder on this Mac",
+            ]
+        );
+
+        let agents: Vec<Value> = ["ok", "error", "testing", "logging_in", "logged_out", "untested"]
+            .iter()
+            .enumerate()
+            .map(|(i, phase)| agent(&format!("a{i}"), phase))
+            .collect();
+        let employees = [employee("Ada", "a0", true), employee("Bob", "", false), employee("Cy", "a1", false)];
+        let steps = |step: &str| left(&agents, &employees, &json!({ "step": step }), 1, Lang::En);
+        assert_eq!(
+            steps("consent")[..],
+            [
+                "Agent \"A1\" failed its check: 401",
+                "Agent \"A2\" is being checked",
+                "Agent \"A3\" is waiting for the person to sign in in the browser",
+                "Agent \"A4\" is not signed in yet",
+                "Agent \"A5\" has not been checked",
+                "These digital employees have no agent yet: Bob",
+                "Digital employee \"Cy\": Agent “A1” hasn't passed its check",
+                "The Steward's model is set: the person reads the privacy note on the Steward page of the Janus app and agrees there; the command cannot do it for them",
+            ]
+        );
+        assert_eq!(
+            steps("sources").last().map(String::as_str),
+            Some("The Steward reads no sources yet: the person adds them on the Steward page of the Janus app")
+        );
+        let ready = left(&agents[..1], &employees[..1], &json!({ "step": "done" }), 1, Lang::Zh);
+        assert!(ready.is_empty(), "{ready:?}");
+    }
 }
