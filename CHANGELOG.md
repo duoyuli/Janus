@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.10
+
+- 修复：交付之后负责人接着派的子任务，如果正赶上上一轮的调度在收尾，有时不会开始；现在收尾时会再看一眼，能开始的照常开始。
+- 修复：交付刚出现就点「验收」偶尔被拒；现在负责人这一轮结束之后才显示交付。
+- 改进：派发队列统一叫「名额」：排队的任务开始时写「有了名额，开始准备」，立即开始写「不等名额」。
+- 改进：Mac 应用记住上次打开的团队用了新的名字，升级后会忘记一次，打开第一个团队。
+
+- Fixed: a subtask the lead handed out after a delivery sometimes never started when the previous round's scheduling was just finishing; it now looks once more before it stops, and starts what can start.
+- Fixed: pressing Accept the moment a delivery appeared was sometimes refused; a delivery now shows only after the lead's turn has ended.
+- Improved: in Chinese, the dispatch queue's places are now always called 名额 (slots), including the note written when a queued run starts.
+- Improved: the Mac app remembers the last team you opened under a new name, so after upgrading it forgets it once and opens the first team.
+
 ## 2026.12.09.13
 
 - 改进：界面上统一叫「团队」，不再有的地方写「工作区」；英文界面统一叫 Team。
