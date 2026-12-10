@@ -5,9 +5,9 @@ use super::*;
 
 /// One turn's reading of its session's records. Dropping it takes the last reading and keeps the
 /// reader for the session's next turn.
-pub(super) struct RecordsTurn<'a> {
+pub(super) struct RecordsTurn<'a, H: Holder + ?Sized> {
     app: &'a App,
-    run: &'a Run,
+    h: &'a H,
     ctx: &'a Ctx<'a>,
     reader: Option<crate::agent::agent_records::Reader>,
     next: tokio::time::Instant,
@@ -17,17 +17,22 @@ impl App {
     /// The records of session `sid` for the turn about to start, in the member's agent configuration
     /// directory.
     // @project-doc docs/interfaces/20261031-events.md#usage_records
-    pub(super) fn records_turn<'a>(&'a self, run: &'a Run, ctx: &'a Ctx<'a>, sid: &str) -> RecordsTurn<'a> {
-        let reader = run.hub.records.lock().unwrap().remove(sid).or_else(|| {
-            let member = run.hub.member(ctx.member)?;
+    pub(super) fn records_turn<'a, H: Holder + ?Sized>(
+        &'a self,
+        h: &'a H,
+        ctx: &'a Ctx<'a>,
+        sid: &str,
+    ) -> RecordsTurn<'a, H> {
+        let reader = h.hub().records.lock().unwrap().remove(sid).or_else(|| {
+            let member = h.hub().member(ctx.member)?;
             crate::agent::agent_records::Reader::new(member.kind, self.cfg.layout.agent_config(&member.agent), sid)
         });
         let next = tokio::time::Instant::now() + crate::agent::agent_records::EVERY;
-        RecordsTurn { app: self, run, ctx, reader, next }
+        RecordsTurn { app: self, h, ctx, reader, next }
     }
 }
 
-impl RecordsTurn<'_> {
+impl<H: Holder + ?Sized> RecordsTurn<'_, H> {
     /// When the next reading is due while the turn runs.
     pub(super) fn due(&self) -> Option<tokio::time::Instant> {
         self.reader.as_ref().map(|_| self.next)
@@ -41,16 +46,16 @@ impl RecordsTurn<'_> {
 
     fn read(&mut self, ended: bool) {
         if let Some(data) = self.reader.as_mut().and_then(|r| r.reading(ended)) {
-            self.app.show(self.run, (EventKind::SessionUsage, String::new(), data), self.ctx);
+            self.app.show(self.h, (EventKind::SessionUsage, String::new(), data), self.ctx);
         }
     }
 }
 
-impl Drop for RecordsTurn<'_> {
+impl<H: Holder + ?Sized> Drop for RecordsTurn<'_, H> {
     fn drop(&mut self) {
         self.read(true);
         if let Some(reader) = self.reader.take() {
-            self.run.hub.records.lock().unwrap().insert(reader.sid().to_owned(), reader);
+            self.h.hub().records.lock().unwrap().insert(reader.sid().to_owned(), reader);
         }
     }
 }

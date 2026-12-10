@@ -249,8 +249,8 @@ fn session_member<'a>(run: &'a Run, seat: &SessionKey) -> Option<&'a Member> {
 
 impl App {
     /// The router's entry for a session in `seat`, beside the board's: same token rule.
-    pub(crate) fn tools_server(&self, run: &Run, seat: &SessionKey) -> Value {
-        self.session_server(run, seat, crate::library::MCP_ROUTER, "/tools")
+    pub(crate) fn tools_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey) -> Value {
+        self.session_server(h, seat, crate::library::MCP_ROUTER, "/tools")
     }
 
     /// Prepare a server ahead of its runs: start a command once in its own sandbox (or connect to a

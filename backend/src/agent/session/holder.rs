@@ -1,0 +1,99 @@
+//! What the session layer asks of whoever holds its sessions (a goal run, or a Solo): their hub,
+//! whether they were stopped, and what to do once an event is written. Only the two holders
+//! implement it; it is here so the session layer does not depend on them.
+
+use super::Hub;
+use crate::agent::run::orchestrator::Ctx;
+use crate::app::App;
+use crate::base::layout::{Layout, RunDirs};
+use crate::store::db::Event;
+use serde_json::Value;
+use std::sync::Arc;
+
+pub(crate) trait Holder {
+    /// The holder's own state, under the hub's lock with its sessions'.
+    type Own: Own;
+
+    fn hub(&self) -> &Hub<Self::Own>;
+
+    /// An event went into the holder's log: a goal run wakes its board and its lead.
+    fn written(&self, e: &Event);
+
+    /// Where the holder keeps its files under Janus home.
+    fn dirs(&self, layout: &Layout) -> RunDirs;
+
+    /// The person can take over its sessions, which then wait for their messages after a turn
+    /// (a goal run's); otherwise stopping a turn only stops it.
+    fn takes_over(&self) -> bool;
+
+    /// A tool call of the session `ctx` speaks for ended, recorded at `seq`; `edited` are the files
+    /// it changed. A goal run watches for calls going in circles and keeps the run's traces.
+    fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64);
+}
+
+/// The holder's own state, as far as its sessions care.
+pub(crate) trait Own {
+    /// The holder was stopped (a goal run cancelled): no session opens or waits any more.
+    fn stopped(&self) -> bool;
+}
+
+impl<H: Holder + ?Sized> Holder for Arc<H> {
+    type Own = H::Own;
+
+    fn hub(&self) -> &Hub<H::Own> {
+        (**self).hub()
+    }
+
+    fn written(&self, e: &Event) {
+        (**self).written(e)
+    }
+
+    fn dirs(&self, layout: &Layout) -> RunDirs {
+        (**self).dirs(layout)
+    }
+
+    fn takes_over(&self) -> bool {
+        (**self).takes_over()
+    }
+
+    fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
+        (**self).call_ended(app, ctx, entry, edited, seq)
+    }
+}
+
+impl<H: Holder + ?Sized> Holder for &H {
+    type Own = H::Own;
+
+    fn hub(&self) -> &Hub<H::Own> {
+        (**self).hub()
+    }
+
+    fn written(&self, e: &Event) {
+        (**self).written(e)
+    }
+
+    fn dirs(&self, layout: &Layout) -> RunDirs {
+        (**self).dirs(layout)
+    }
+
+    fn takes_over(&self) -> bool {
+        (**self).takes_over()
+    }
+
+    fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
+        (**self).call_ended(app, ctx, entry, edited, seq)
+    }
+}
+
+/// Returned when the person stops the holder (cancels a run, deletes a chat); callers stop
+/// quietly instead of recording a failure.
+#[derive(Debug)]
+pub struct Cancelled;
+
+impl std::fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("已取消")
+    }
+}
+
+impl std::error::Error for Cancelled {}

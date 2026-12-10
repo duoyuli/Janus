@@ -12,9 +12,9 @@ impl App {
     /// ask lands here. While waiting, the session stays responsive: an interrupt or finish
     /// withdraws the request, an abort ends the attempt, and messages queue for the end of the turn.
     // @project-doc docs/interfaces/20261031-acp_integration.md#user_request_replies
-    pub(super) async fn user_request(
+    pub(super) async fn user_request<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         conn: &AcpConn,
         sid: &str,
         request: AgentRequest<'_>,
@@ -69,9 +69,9 @@ impl App {
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
-        let wait = self.wait_for(run, &key, ctx.owner(), Ask::Request)?;
-        self.emit(run, e);
-        let _held = run.hub.held(&ctx.session(), n);
+        let wait = self.wait_for(h, &key, ctx.owner(), Ask::Request)?;
+        self.emit(h, e);
+        let _held = h.hub().held(&ctx.session(), n);
         tokio::pin!(wait);
         loop {
             let steer = next_steer(&mut ctl);
@@ -99,22 +99,22 @@ impl App {
                     let Some(c) = ctl.as_mut() else { continue };
                     match cmd {
                         None => {
-                            self.withdraw(run, &key, subtask, n, "会话已结束，撤回这个请求");
+                            self.withdraw(h, &key, subtask, n, "会话已结束，撤回这个请求");
                             return Err(Cancelled.into());
                         }
                         // A message still queued behind this request just leaves the queue.
-                        Some(Steer::Retract(id)) if self.unqueue(run, c, ctx, &id) => {}
+                        Some(Steer::Retract(id)) if self.unqueue(h, c, ctx, &id) => {}
                         Some(cmd @ (Steer::Interrupt | Steer::Finish | Steer::Goal(_) | Steer::Retract(_))) => {
-                            self.withdraw(run, &key, subtask, n, "这一轮被打断，撤回这个请求");
-                            self.steer_turn(run, conn, sid, c, cmd, ctx).await?;
+                            self.withdraw(h, &key, subtask, n, "这一轮被打断，撤回这个请求");
+                            self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
                             return Ok(cancelled_reply(method));
                         }
                         Some(Steer::Message(m) | Steer::Redirect(m)) => {
                             // The agent is blocked on this request; the message goes in after the turn.
-                            self.route_message(run, ctx.member, subtask, n, &m.id, Delivery::Queued);
+                            self.route_message(h, ctx.member, subtask, n, &m.id, Delivery::Queued);
                             c.queued.push(m);
                         }
-                        Some(cmd) => self.steer_turn(run, conn, sid, c, cmd, ctx).await?,
+                        Some(cmd) => self.steer_turn(h, conn, sid, c, cmd, ctx).await?,
                     }
                 }
             }
@@ -122,13 +122,13 @@ impl App {
     }
 
     /// Drop a pending decision nobody can act on any more, and tell the app to remove its card.
-    pub(super) fn withdraw(&self, run: &Run, key: &str, subtask: &str, n: i64, text: &str) {
-        run.hub.st.lock().unwrap().pending.remove(key);
+    pub(super) fn withdraw<H: Holder + ?Sized>(&self, h: &H, key: &str, subtask: &str, n: i64, text: &str) {
+        h.hub().st.lock().unwrap().pending.remove(key);
         let mut e = ev(EventKind::DecisionWithdrawn, "janus", text).data(json!({ "key": key }));
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }
-        self.emit(run, e);
+        self.emit(h, e);
     }
 }
 

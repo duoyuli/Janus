@@ -26,22 +26,22 @@ const SAID_CHARS: usize = 8000;
 impl App {
     /// Send one frame of a session's preview. `seq` is the run's newest event when the frame is
     /// made: the app shows a frame only while no newer record of the same output has reached it.
-    pub(super) fn live(&self, run: &Run, ctx: &Ctx<'_>, mut data: Value) {
+    pub(super) fn live<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, mut data: Value) {
         if self.live.receiver_count() == 0 {
             return;
         }
         data["actor"] = json!(ctx.member);
         data["subtask"] = json!(ctx.subtask);
         data["attempt"] = json!(ctx.attempt);
-        data["seq"] = json!(run.hub.log.last_seq());
-        let _ = self.live.send(Live { run: run.hub.id.clone(), data });
+        data["seq"] = json!(h.hub().log.last_seq());
+        let _ = self.live.send(Live { run: h.hub().id.clone(), data });
     }
 
     /// The preview of what changed since the last frame: the text and thought not yet recorded,
     /// and each tool call still running that moved.
-    pub(super) fn live_frame(
+    pub(super) fn live_frame<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         ctx: &Ctx<'_>,
         unshown: &str,
         turn: &mut crate::agent::acp::updates::Turn,
@@ -50,7 +50,7 @@ impl App {
         // Text or thought already on record leaves nothing to preview: the app drops it by the event.
         if std::mem::take(&mut turn.live_said) && !(unshown.trim().is_empty() && turn.thought.is_empty()) {
             self.live(
-                run,
+                h,
                 ctx,
                 json!({ "kind": "say", "text": said_tail(unshown), "thought": crate::base::text::tail(&turn.thought, TAIL_CHARS) }),
             );
@@ -59,7 +59,7 @@ impl App {
             let Some(entry) = turn.tools.get(&id) else { continue };
             let title = entry["title"].as_str().unwrap_or("工具调用");
             self.live(
-                run,
+                h,
                 ctx,
                 json!({
                     "kind": "tool",
@@ -75,8 +75,8 @@ impl App {
     }
 
     /// The session's turn is over: whatever it previewed is now on record or gone.
-    pub(super) fn live_end(&self, run: &Run, ctx: &Ctx<'_>) {
-        self.live(run, ctx, json!({ "kind": "end" }));
+    pub(super) fn live_end<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>) {
+        self.live(h, ctx, json!({ "kind": "end" }));
     }
 }
 

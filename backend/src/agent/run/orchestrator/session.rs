@@ -46,9 +46,9 @@ impl App {
     /// here is taken back by `close_session`.
     /// Its process takes a seat first (`take_seat`): a collaborator's waits in line as the collaborators',
     /// the lead's as its run's (`Hub::asker`).
-    pub(crate) async fn open_session(
+    pub(crate) async fn open_session<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         owner: &Owner,
         member: &str,
         spec: &crate::agent::acp::client::AgentSpec,
@@ -57,29 +57,29 @@ impl App {
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
         let asker = match owner.session {
             SessionKey::Subtask(_) => Asker::Collaborator,
-            SessionKey::Lead => run.hub.asker,
+            SessionKey::Lead => h.hub().asker,
         };
-        let seat = self.take_seat(run, owner, member, asker).await?;
+        let seat = self.take_seat(h, owner, member, asker).await?;
         // The log goes in the run's folders: never once `delete_run` has marked the run (`Hub::files`).
         let open = || {
-            let _files = run.hub.files.read().unwrap_or_else(|p| p.into_inner());
-            if run.hub.log.closed() {
+            let _files = h.hub().files.read().unwrap_or_else(|p| p.into_inner());
+            if h.hub().log.closed() {
                 return Err(Cancelled.into());
             }
             crate::base::util::open_log(log)
         };
-        let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &run.hub.workdir, open))
+        let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &h.hub().workdir, open))
             .await
             .map_err(|_| anyhow!("{who}启动超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
         conn.hold(seat);
         let key = &owner.session;
         let (tx, steer_rx) = mpsc::unbounded_channel();
         let cancelled = {
-            let mut st = run.hub.st.lock().unwrap();
+            let mut st = h.hub().st.lock().unwrap();
             // A run being deleted (`delete_run` marks it, then stops what is registered) takes no
             // new agent either: checked while registering, so none slips in between the two.
-            let deleted = run.hub.log.closed();
-            if !st.cancelled() && !deleted {
+            let deleted = h.hub().log.closed();
+            if !st.stopped() && !deleted {
                 let open = OpenSession {
                     conn: conn.clone(),
                     steer: tx,
@@ -89,7 +89,7 @@ impl App {
                 };
                 st.sessions.insert(key.clone(), open);
             }
-            st.cancelled() || deleted
+            st.stopped() || deleted
         };
         // Cancelling (or deleting) stops every registered agent; one that started meanwhile stops here.
         if cancelled {
@@ -101,9 +101,9 @@ impl App {
     }
 
     /// The session is open and working: the watchdog follows it from now on.
-    pub(crate) fn watch_session(&self, run: &Run, key: &SessionKey, attempt: i64) {
+    pub(crate) fn watch_session<H: Holder + ?Sized>(&self, h: &H, key: &SessionKey, attempt: i64) {
         let now = now_ms();
-        run.hub.watch.lock().unwrap().insert(
+        h.hub().watch.lock().unwrap().insert(
             key.clone(),
             Watch { attempt, started_ms: now, last_ms: now, phase: MemberStatus::Thinking, ..Default::default() },
         );
@@ -134,23 +134,29 @@ impl App {
     /// Take back what `open_session` and `watch_session` set up, withdraw the decisions the
     /// session still waited on, and stop its agent. Entries a newer session of the same key put
     /// in place stay.
-    pub(crate) async fn close_session(&self, run: &Run, owner: &Owner, conn: Option<&Arc<AcpConn>>, why: &str) {
+    pub(crate) async fn close_session<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        owner: &Owner,
+        conn: Option<&Arc<AcpConn>>,
+        why: &str,
+    ) {
         let key = &owner.session;
         {
-            let mut watch = run.hub.watch.lock().unwrap();
+            let mut watch = h.hub().watch.lock().unwrap();
             if watch.get(key).is_some_and(|w| w.attempt == owner.attempt) {
                 watch.remove(key);
             }
         }
         let stopped = {
-            let mut st = run.hub.st.lock().unwrap();
+            let mut st = h.hub().st.lock().unwrap();
             let mine = match (st.sessions.get(key), conn) {
                 (Some(registered), Some(conn)) => Arc::ptr_eq(&registered.conn, conn),
                 _ => true,
             };
             if mine { st.sessions.remove(key).map(|s| s.conn) } else { None }
         };
-        self.withdraw_owned(run, owner, why);
+        self.withdraw_owned(h, owner, why);
         if let Some(conn) = stopped.or_else(|| conn.cloned()) {
             conn.kill().await;
         }
@@ -223,17 +229,17 @@ impl App {
     /// session, then the person's standing rules. Claude Code takes it in
     /// `_meta.systemPrompt.append`, Pi from Janus's launcher (`Opening::at_launch`); Codex has it
     /// in its process environment already (`member_spec`).
-    pub(crate) fn opening(
+    pub(crate) fn opening<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         seat: &SessionKey,
         m: &Member,
         http: bool,
         extra: Vec<Value>,
         system: Option<&str>,
     ) -> Opening {
-        let bundle = self.dirs(run).bundle(&m.id);
-        let launch = crate::library::launch(m.kind, &m.resources, http, &bundle, self.tools_server(run, seat));
+        let bundle = self.dirs(h).bundle(&m.id);
+        let launch = crate::library::launch(m.kind, &m.resources, http, &bundle, self.tools_server(h, seat));
         let mut meta = launch.meta;
         m.kind.open_meta(&mut meta, system);
         let mut mcp_servers = launch.mcp_servers;

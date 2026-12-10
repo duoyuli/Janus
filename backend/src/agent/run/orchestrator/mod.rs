@@ -100,9 +100,9 @@ use session::*;
 use turn::*;
 
 pub(crate) use crate::agent::session::{
-    Ask, Decision, Ev, Hold, Hub, HubState, Note, OpenSession, Owner, Parked, Pending, ev,
+    Ask, Awaited, Decision, Ev, Hold, Holder, Hub, HubState, Note, OpenSession, Own, Owner, Parked, Pending, ev,
 };
-pub use crate::agent::session::{ControlVia, InputAction, Msg, Sender, SessionControl, SessionKey, Steer};
+pub use crate::agent::session::{Cancelled, ControlVia, InputAction, Msg, Sender, SessionControl, SessionKey, Steer};
 
 /// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.
@@ -191,21 +191,16 @@ impl App {
     }
 
     // @project-doc docs/interfaces/20261031-events.md#event_shape
-    pub(crate) fn emit(&self, run: &Run, e: Ev) -> i64 {
-        self.emit_kept(run, e).unwrap_or(0)
+    pub(crate) fn emit<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> i64 {
+        self.emit_kept(h, e).unwrap_or(0)
     }
 
     /// `emit` for an event that what follows depends on: `None` when it could not be stored (nor
     /// broadcast), so the caller does not act as if it were on record.
-    pub(crate) fn emit_kept(&self, run: &Run, e: Ev) -> Option<i64> {
-        let event = self.write(&run.hub.id, &run.hub.log, e)?;
-        // What the board waits on and what the lead has to hear about wake them.
-        if wakes_board_wait(&event) {
-            run.board_wake.notify_waiters();
-        }
-        if needs_lead(&event) {
-            run.lead_nudge.notify_one();
-        }
+    pub(crate) fn emit_kept<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> Option<i64> {
+        let hub = h.hub();
+        let event = self.write(&hub.id, &hub.log, e)?;
+        h.written(&event);
         Some(event.seq)
     }
 
@@ -298,29 +293,22 @@ impl App {
 
     /// Register the decision `key`, which `owner` asks for, and what waits for it. Called before
     /// the event that asks is written: whoever reads that event can answer at once.
-    pub(crate) fn wait_for(
-        &self,
-        run: &Run,
-        key: &str,
-        owner: Owner,
-        ask: Ask,
-    ) -> Result<impl Future<Output = Result<Decision>> + use<>> {
-        let rx = self.add_pending(run, key, owner, ask)?;
-        Ok(async move { rx.await.map_err(|_| anyhow::Error::new(Cancelled)) })
+    pub(crate) fn wait_for<H: Holder + ?Sized>(&self, h: &H, key: &str, owner: Owner, ask: Ask) -> Result<Awaited> {
+        Ok(Awaited(self.add_pending(h, key, owner, ask)?))
     }
 
     /// Register a pending decision; its answer arrives on the returned receiver.
-    pub(crate) fn add_pending(
+    pub(crate) fn add_pending<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         key: &str,
         owner: Owner,
         ask: Ask,
     ) -> Result<oneshot::Receiver<Decision>> {
         let (tx, rx) = oneshot::channel();
-        let mut st = run.hub.st.lock().unwrap();
+        let mut st = h.hub().st.lock().unwrap();
         // Cancelling clears the pending decisions; one added afterwards would never be resolved.
-        if st.cancelled() {
+        if st.stopped() {
             return Err(Cancelled.into());
         }
         st.pending.insert(key.into(), Pending { owner, ask, tx });
@@ -329,26 +317,26 @@ impl App {
 
     /// Who is waiting on `key`. Checked before a decision is logged, so the audit trail never
     /// records an answer nobody was waiting for.
-    fn pending_owner(&self, run: &Run, key: &str) -> Result<Owner> {
-        match run.hub.st.lock().unwrap().pending.get(key) {
+    fn pending_owner<H: Holder + ?Sized>(&self, h: &H, key: &str) -> Result<Owner> {
+        match h.hub().st.lock().unwrap().pending.get(key) {
             Some(p) => Ok(p.owner.clone()),
             None => bail!("没有等待中的决定：{key}"),
         }
     }
 
-    pub(crate) fn resolve(&self, run: &Run, key: &str, decision: Decision) -> Result<()> {
+    pub(crate) fn resolve<H: Holder + ?Sized>(&self, h: &H, key: &str, decision: Decision) -> Result<()> {
         let pending =
-            run.hub.st.lock().unwrap().pending.remove(key).ok_or_else(|| anyhow!("没有等待中的决定：{key}"))?;
+            h.hub().st.lock().unwrap().pending.remove(key).ok_or_else(|| anyhow!("没有等待中的决定：{key}"))?;
         let _ = pending.tx.send(decision);
         Ok(())
     }
 
     /// Withdraw every decision `owner` was waiting on: its session ended, so nobody can act on
     /// them any more, and the app removes their cards.
-    fn withdraw_owned(&self, run: &Run, owner: &Owner, text: &str) {
+    fn withdraw_owned<H: Holder + ?Sized>(&self, h: &H, owner: &Owner, text: &str) {
         // The lead's questions to the person are not about its session (`Pending::outlives_session`).
         let keys: Vec<String> = {
-            let mut st = run.hub.st.lock().unwrap();
+            let mut st = h.hub().st.lock().unwrap();
             let keys: Vec<String> = st
                 .pending
                 .iter()
@@ -366,7 +354,7 @@ impl App {
         };
         for key in keys {
             self.emit(
-                run,
+                h,
                 ev(EventKind::DecisionWithdrawn, "janus", text)
                     .subtask(subtask)
                     .attempt(owner.attempt)

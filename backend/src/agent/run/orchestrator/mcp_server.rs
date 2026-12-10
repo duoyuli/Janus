@@ -54,9 +54,9 @@ pub(super) use crate::library::mcp::code_mode::tool_text;
 impl App {
     /// The entry a session in `seat` is given for one of the run's servers: `name` as the agent
     /// lists it, at `/mcp/<run>/<token>/<seat><path>`.
-    pub(crate) fn session_server(&self, run: &Run, seat: &SessionKey, name: &str, path: &str) -> Value {
-        let token = session_token(&run.hub.st.lock().unwrap().mcp_token, seat);
-        let url = format!("http://{}/mcp/{}/{}/{}{path}", self.cfg.addr, run.hub.id, token, seat.path());
+    pub(crate) fn session_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey, name: &str, path: &str) -> Value {
+        let token = session_token(&h.hub().st.lock().unwrap().mcp_token, seat);
+        let url = format!("http://{}/mcp/{}/{}/{}{path}", self.cfg.addr, h.hub().id, token, seat.path());
         json!({ "type": "http", "name": name, "url": url, "headers": [] })
     }
 

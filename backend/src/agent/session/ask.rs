@@ -1,8 +1,12 @@
 //! Whose a session is, and the decisions it waits on: an answer to a question, or a reply to
 //! an agent's request (an approval or a form).
 
+use super::holder::Cancelled;
 use crate::base::wire::wire_enum;
 use serde_json::Value;
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
 use tokio::sync::oneshot;
 
 /// Whose session something belongs to: the run's main session (its lead, a chat's, a Loop's or a
@@ -87,4 +91,16 @@ pub(crate) enum Decision {
     Answer { answer: String, note: String },
     Approval { allow: bool, option: Option<String> },
     Input { action: InputAction, content: Value },
+}
+
+/// The decision a session waits on (`App::wait_for`); the holder stopping ends the wait with
+/// `Cancelled`.
+pub(crate) struct Awaited(pub(crate) oneshot::Receiver<Decision>);
+
+impl Future for Awaited {
+    type Output = anyhow::Result<Decision>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        Pin::new(&mut self.0).poll(cx).map(|r| r.map_err(|_| anyhow::Error::new(Cancelled)))
+    }
 }

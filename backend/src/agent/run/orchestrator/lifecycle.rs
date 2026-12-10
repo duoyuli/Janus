@@ -116,8 +116,8 @@ impl App {
     }
 
     /// The places of a run or chat (`Layout::run`).
-    pub(crate) fn dirs(&self, run: &Run) -> crate::base::layout::RunDirs {
-        self.cfg.layout.run(run.kind, &run.hub.id)
+    pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> crate::base::layout::RunDirs {
+        h.dirs(&self.cfg.layout)
     }
 
     /// Copy each member's skills into its bundle, so later edits to the library do not change

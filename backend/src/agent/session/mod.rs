@@ -4,13 +4,16 @@
 //! or boards: what only a holder knows it is given.
 
 pub(crate) mod ask;
+pub(crate) mod holder;
 pub(crate) mod hub;
 pub(crate) mod log;
 pub(crate) mod state;
 pub(crate) mod steer;
 
-pub(crate) use ask::{Ask, Decision, Owner, Pending};
+pub(crate) use ask::{Ask, Awaited, Decision, Owner, Pending};
 pub use ask::{InputAction, SessionKey};
+pub use holder::Cancelled;
+pub(crate) use holder::{Holder, Own};
 pub(crate) use hub::Hub;
 pub(crate) use log::{Ev, Log, ev};
 pub(crate) use state::{HubState, OpenSession};

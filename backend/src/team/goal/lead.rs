@@ -638,16 +638,16 @@ impl App {
         );
     }
 
-    pub(crate) fn record_session_prompt(
+    pub(crate) fn record_session_prompt<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         ctx: &Ctx<'_>,
         sid: &str,
         channel: PromptChannel,
         prompt: &str,
     ) {
         self.emit(
-            run,
+            h,
             ev(EventKind::SessionPrompt, "janus", channel.label())
                 .to(ctx.member)
                 .scope(ctx)

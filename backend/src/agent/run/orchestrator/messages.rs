@@ -27,9 +27,9 @@ impl Delivery {
 impl App {
     /// Record a message the moment it is sent, before any session has picked it up.
     // @project-doc docs/interfaces/20261031-events.md#message_flow
-    pub(crate) fn post_message(
+    pub(crate) fn post_message<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         from: Sender,
         to: &str,
         subtask: &str,
@@ -37,7 +37,7 @@ impl App {
         images: &[Value],
     ) -> Msg {
         let (id, e) = message_event(from.as_str(), to, subtask, text, images);
-        self.emit(run, e);
+        self.emit(h, e);
         Msg { id, text: text.to_string(), from }
     }
 
@@ -46,9 +46,9 @@ impl App {
     /// (`after_retract`); the conversation shows the message as written, and `data.replaces`
     /// keeps which one it follows, so a restart that brings it back as a note says the same.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retract
-    pub(super) fn post_retold(
+    pub(super) fn post_retold<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         to: &str,
         subtask: &str,
         text: &str,
@@ -59,13 +59,21 @@ impl App {
         if let Some(d) = e.data.as_mut() {
             d["replaces"] = json!(taken.0);
         }
-        self.emit(run, e);
-        Msg { id, text: format!("{}{text}", after_retract(taken.1, run.hub.lang)), from: Sender::User }
+        self.emit(h, e);
+        Msg { id, text: format!("{}{text}", after_retract(taken.1, h.hub().lang)), from: Sender::User }
     }
 
     /// How a sent message went in.
-    pub(crate) fn route_message(&self, run: &Run, member: &str, subtask: &str, n: i64, id: &str, delivery: Delivery) {
-        self.emit(run, routed_event(member, subtask, n, id, delivery));
+    pub(crate) fn route_message<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        member: &str,
+        subtask: &str,
+        n: i64,
+        id: &str,
+        delivery: Delivery,
+    ) {
+        self.emit(h, routed_event(member, subtask, n, id, delivery));
     }
 
     /// The next turn's worth of what waited for the turn to end, in the order it was sent: a
@@ -75,9 +83,9 @@ impl App {
     /// for the turns after it. Records that the messages went in (`message.delivered`), saying
     /// why in the words `why` gives for their count.
     // @project-doc docs/interfaces/20261031-acp_integration.md#steering
-    pub(crate) fn take_queued(
+    pub(crate) fn take_queued<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
         why: impl FnOnce(usize) -> String,
@@ -89,7 +97,7 @@ impl App {
         if !msgs.is_empty() {
             let ids: Vec<&str> = msgs.iter().map(|m| m.id.as_str()).collect();
             self.emit(
-                run,
+                h,
                 ev(EventKind::MessageDelivered, "janus", why(msgs.len()))
                     .to(ctx.member)
                     .scope(ctx)
@@ -109,9 +117,9 @@ impl App {
 
     /// The new goal that stopped the turn (`Control::goal`) goes in now: on record as delivered,
     /// and its text is the next prompt.
-    pub(crate) fn take_goal(&self, run: &Run, ctx: &Ctx<'_>, goal: Msg) -> String {
+    pub(crate) fn take_goal<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, goal: Msg) -> String {
         self.emit(
-            run,
+            h,
             ev(EventKind::MessageDelivered, "janus", format!("把新目标发给 {}", ctx.member))
                 .to(ctx.member)
                 .scope(ctx)
@@ -123,10 +131,10 @@ impl App {
     /// The person ends the subtask with the result so far while no turn is running (it holds the
     /// session, or the agent waits on a question): on record like ending a running turn, so the
     /// audit log and the lead's board show it.
-    pub(crate) fn record_finish(&self, run: &Run, ctx: &Ctx<'_>) {
-        let name = run.hub.member_name(ctx.member);
+    pub(crate) fn record_finish<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>) {
+        let name = h.hub().member_name(ctx.member);
         self.emit(
-            run,
+            h,
             ev(EventKind::SessionInterrupted, "user", format!("以当前结果完成 {name} 的子任务"))
                 .scope(ctx)
                 .to(ctx.member)
@@ -137,56 +145,55 @@ impl App {
     /// The person holds the session and the turn has ended: wait for them. Their message is the
     /// next prompt; handing back resumes the agent with `resume` (and what queued meanwhile);
     /// finishing ends the session with the result so far (`None`). Controls switch on the way.
-    pub(crate) async fn wait_for_person(
+    pub(crate) async fn wait_for_person<H: Holder + ?Sized>(
         &self,
-        run: &Run,
+        h: &H,
         session: &PromptSession<'_>,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
         resume: &str,
     ) -> Result<Option<String>> {
         let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-        self.emit(run, status_ev(member, MemberStatus::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
+        self.emit(h, status_ev(member, MemberStatus::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
         loop {
             match ctl.rx.recv().await {
                 None => return Err(Cancelled.into()),
                 // The person's word (a new goal too) is the next prompt.
                 Some(Steer::Message(m) | Steer::Goal(m)) => {
-                    self.route_message(run, member, subtask, n, &m.id, Delivery::Prompt);
+                    self.route_message(h, member, subtask, n, &m.id, Delivery::Prompt);
                     return Ok(Some(m.text));
                 }
                 // The lead's word while the person holds the session waits for the release.
                 Some(Steer::Redirect(m)) => {
-                    self.route_message(run, member, subtask, n, &m.id, Delivery::Queued);
+                    self.route_message(h, member, subtask, n, &m.id, Delivery::Queued);
                     ctl.queued.push(m);
                 }
                 Some(Steer::HandBack) => {
-                    ctl.set_hold(run, Hold::Agent);
+                    ctl.set_hold(h, Hold::Agent);
                     // A new goal set while the person held the session goes first, on its own.
                     if let Some(g) = ctl.goal.take() {
-                        return Ok(Some(self.take_goal(run, ctx, g)));
+                        return Ok(Some(self.take_goal(h, ctx, g)));
                     }
-                    let name = run.hub.member_name(member);
+                    let name = h.hub().member_name(member);
                     let text = if ctx.subtask.is_some() {
                         format!("交还托管：{name} 继续自主完成子任务")
                     } else {
                         "交还托管：负责人继续推进目标".to_string()
                     };
-                    self.emit(run, ev(EventKind::SessionHandedBack, "user", text).scope(ctx).to(member));
+                    self.emit(h, ev(EventKind::SessionHandedBack, "user", text).scope(ctx).to(member));
                     // The words handing it back go in with the messages queued meanwhile, after
                     // any slash command queued ahead of them has run as a turn of its own.
                     ctl.resume = Some(resume.to_string());
-                    let next =
-                        self.take_queued(run, ctl, ctx, |n| format!("交还托管，把排队的 {n} 条消息发给 {member}"));
+                    let next = self.take_queued(h, ctl, ctx, |n| format!("交还托管，把排队的 {n} 条消息发给 {member}"));
                     return Ok(Some(next.into_text()));
                 }
                 Some(Steer::Finish) => {
-                    ctl.set_hold(run, Hold::Finish);
-                    self.record_finish(run, ctx);
+                    ctl.set_hold(h, Hold::Finish);
+                    self.record_finish(h, ctx);
                     return Ok(None);
                 }
-                Some(Steer::Control(c)) => self.apply_control(run, session.conn, session.sid, c, ctx).await,
-                Some(Steer::Retract(id)) => self.retract_between_turns(run, ctl, ctx, &id),
+                Some(Steer::Control(c)) => self.apply_control(h, session.conn, session.sid, c, ctx).await,
+                Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
                 // The person holds this session: it is not idle.
                 Some(Steer::TakeOver | Steer::Interrupt | Steer::Park(_)) => {}
             }
@@ -198,11 +205,11 @@ impl App {
     /// message leaves the queue; the agent has it, its running turn stops. Without an open session
     /// a note left for it is taken back. A chat's title goes with its first message.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retract
-    pub(super) fn retract(&self, run: &Run, id: &str, to: &SessionTarget) -> Result<()> {
-        let (m, first) = self.check_retract(&run.hub.id, id, to)?;
+    pub(super) fn retract<H: Holder + ?Sized>(&self, h: &H, id: &str, to: &SessionTarget) -> Result<()> {
+        let (m, first) = self.check_retract(&h.hub().id, id, to)?;
         let recipient = m.to.clone();
         let left = {
-            let mut st = run.hub.st.lock().unwrap();
+            let mut st = h.hub().st.lock().unwrap();
             // A session closing to free its seat (`park`) is between turns: nothing to stop, and
             // it may close before it reads the command.
             let closing = st.main.parking() && to.subtask.is_empty() && to.member == "lead";
@@ -223,10 +230,10 @@ impl App {
             }
         };
         if let Some(unread) = left {
-            self.retracted(run, &recipient, &to.subtask, 0, Taken { id, read: !unread, stopped: false });
+            self.retracted(h, &recipient, &to.subtask, 0, Taken { id, read: !unread, stopped: false });
         }
         if first {
-            self.db.set_run_goal(&run.hub.id, "")?;
+            self.db.set_run_goal(&h.hub().id, "")?;
         }
         Ok(())
     }
@@ -281,51 +288,51 @@ impl App {
 
     /// Take message `id` out of the queue of messages waiting for the turn to end; false when it
     /// is not there (the agent has it).
-    pub(super) fn unqueue(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>, id: &str) -> bool {
+    pub(super) fn unqueue<H: Holder + ?Sized>(&self, h: &H, c: &mut Control, ctx: &Ctx<'_>, id: &str) -> bool {
         let Some(i) = c.queued.iter().position(|m| m.id == id) else { return false };
         c.queued.remove(i);
-        self.retracted(run, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), Taken::unread(id));
+        self.retracted(h, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), Taken::unread(id));
         true
     }
 
     /// The person takes back a message while no turn runs: one still queued leaves the queue;
     /// the agent read the rest, and the person's next message says to go by that one instead.
-    pub(crate) fn retract_between_turns(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>, id: &str) {
-        if !self.unqueue(run, c, ctx, id) {
+    pub(crate) fn retract_between_turns<H: Holder + ?Sized>(&self, h: &H, c: &mut Control, ctx: &Ctx<'_>, id: &str) {
+        if !self.unqueue(h, c, ctx, id) {
             let taken = Taken { id, read: true, stopped: false };
-            self.retracted(run, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), taken);
+            self.retracted(h, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), taken);
         }
     }
 
     /// On record: the person took back a message to `agent` in its session (`subtask`, attempt `n`).
-    pub(crate) fn retracted(&self, run: &Run, member: &str, subtask: &str, n: i64, taken: Taken<'_>) {
-        let name = run.hub.member_name(member);
-        self.emit(run, retracted_event(member, name, subtask, n, taken));
+    pub(crate) fn retracted<H: Holder + ?Sized>(&self, h: &H, member: &str, subtask: &str, n: i64, taken: Taken<'_>) {
+        let name = h.hub().member_name(member);
+        self.emit(h, retracted_event(member, name, subtask, n, taken));
     }
 
     /// Take the notes for an agent's session working on `subtask`; notes about its other subtasks stay.
-    pub(crate) fn take_notes(&self, run: &Run, member: &str, subtask: Option<&str>) -> String {
-        let notes = self.take_notes_where(run, member, |n| n.goes_with(subtask));
-        notes_text(&notes, run.hub.lang)
+    pub(crate) fn take_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, subtask: Option<&str>) -> String {
+        let notes = self.take_notes_where(h, member, |n| n.goes_with(subtask));
+        notes_text(&notes, h.hub().lang)
     }
 
     /// The notes left for an agent, without taking them: a session that has to know them before
     /// it starts (Codex's system layer is in its environment) takes them once it is open.
-    pub(crate) fn peek_notes(&self, run: &Run, member: &str) -> (String, Vec<String>) {
-        let st = run.hub.st.lock().unwrap();
+    pub(crate) fn peek_notes<H: Holder + ?Sized>(&self, h: &H, member: &str) -> (String, Vec<String>) {
+        let st = h.hub().st.lock().unwrap();
         let notes: Vec<Msg> = st.notes.get(member).into_iter().flatten().map(|n| n.msg.clone()).collect();
-        (notes_text(&notes, run.hub.lang), notes.iter().map(|m| m.id.clone()).collect())
+        (notes_text(&notes, h.hub().lang), notes.iter().map(|m| m.id.clone()).collect())
     }
 
     /// Take the notes `peek_notes` saw; any left since stay for the next prompt.
-    pub(crate) fn take_peeked_notes(&self, run: &Run, member: &str, ids: &[String]) {
-        self.take_notes_where(run, member, |n| ids.contains(&n.msg.id));
+    pub(crate) fn take_peeked_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, ids: &[String]) {
+        self.take_notes_where(h, member, |n| ids.contains(&n.msg.id));
     }
 
     /// Take the notes left for `agent` that `pick` chooses, the rest stay; recorded as delivered.
-    fn take_notes_where(&self, run: &Run, member: &str, pick: impl Fn(&Note) -> bool) -> Vec<Msg> {
+    fn take_notes_where<H: Holder + ?Sized>(&self, h: &H, member: &str, pick: impl Fn(&Note) -> bool) -> Vec<Msg> {
         let taken: Vec<Msg> = {
-            let mut st = run.hub.st.lock().unwrap();
+            let mut st = h.hub().st.lock().unwrap();
             let Some(kept) = st.notes.get_mut(member) else { return vec![] };
             let (taken, left): (Vec<Note>, Vec<Note>) = std::mem::take(kept).into_iter().partition(|n| pick(n));
             *kept = left;
@@ -334,17 +341,17 @@ impl App {
             }
             taken.into_iter().map(|n| n.msg).collect()
         };
-        self.notes_delivered(run, member, &taken);
+        self.notes_delivered(h, member, &taken);
         taken
     }
 
-    fn notes_delivered(&self, run: &Run, member: &str, notes: &[Msg]) {
+    fn notes_delivered<H: Holder + ?Sized>(&self, h: &H, member: &str, notes: &[Msg]) {
         if notes.is_empty() {
             return;
         }
         let ids: Vec<&str> = notes.iter().map(|m| m.id.as_str()).collect();
         self.emit(
-            run,
+            h,
             ev(
                 EventKind::MessageDelivered,
                 "janus",

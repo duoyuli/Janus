@@ -92,16 +92,6 @@ pub(crate) enum Phase {
     Goal { resumed: bool },
 }
 
-/// Returned when the user cancels a run; callers stop quietly instead of recording a failure.
-#[derive(Debug)]
-pub struct Cancelled;
-impl std::fmt::Display for Cancelled {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("已取消")
-    }
-}
-impl std::error::Error for Cancelled {}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Member {
@@ -233,15 +223,15 @@ impl Control {
     }
 
     /// Hand the session to `hold`; the watchdog leaves a session the person holds alone.
-    pub(crate) fn set_hold(&mut self, run: &Run, hold: Hold) {
+    pub(crate) fn set_hold<H: Holder + ?Sized>(&mut self, h: &H, hold: Hold) {
         self.hold = hold;
-        run.hub.set_human(&self.owner.session, self.owner.attempt, hold == Hold::Person);
+        h.hub().set_human(&self.owner.session, self.owner.attempt, hold == Hold::Person);
     }
 
-    /// A finished turn of the lead's conversation: the next one starts with the agent in charge.
-    pub(crate) fn next_turn(&mut self, run: &Run) {
+    /// A finished turn of the main session's conversation: the next one starts with the agent in charge.
+    pub(crate) fn next_turn<H: Holder + ?Sized>(&mut self, h: &H) {
         self.interrupted = false;
-        self.set_hold(run, Hold::Agent);
+        self.set_hold(h, Hold::Agent);
     }
 }
 
@@ -860,5 +850,53 @@ impl Run {
 
     pub(crate) fn subtask_mut<'a>(st: &'a mut RunState, id: &str) -> Option<&'a mut Subtask> {
         st.subtasks.iter_mut().find(|t| t.def.id == id)
+    }
+}
+
+impl Holder for Run {
+    type Own = RunState;
+
+    fn hub(&self) -> &Hub<RunState> {
+        &self.hub
+    }
+
+    /// What the board waits on and what the lead has to hear about wake them.
+    fn written(&self, e: &Event) {
+        if wakes_board_wait(e) {
+            self.board_wake.notify_waiters();
+        }
+        if needs_lead(e) {
+            self.lead_nudge.notify_one();
+        }
+    }
+
+    fn dirs(&self, layout: &crate::base::layout::Layout) -> crate::base::layout::RunDirs {
+        layout.run(self.kind, &self.hub.id)
+    }
+
+    fn takes_over(&self) -> bool {
+        !self.kind.single_session()
+    }
+
+    /// The watchdog looks for calls going in circles (the lead polls the board on purpose, so
+    /// only its other calls count), and the files a call edited join the run's traces.
+    fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
+        let title = entry["title"].as_str().unwrap_or_default();
+        if ctx.subtask.is_some() || !title.contains("janus") {
+            app.watch_call(self, &ctx.session(), entry);
+        }
+        if !edited.is_empty() {
+            match ctx.subtask {
+                Some(subtask) => app.record_edits(self, subtask, edited, seq),
+                None if ctx.member == "lead" => app.record_lead_edits(self, edited, seq),
+                None => {}
+            }
+        }
+    }
+}
+
+impl Own for RunState {
+    fn stopped(&self) -> bool {
+        self.cancelled()
     }
 }

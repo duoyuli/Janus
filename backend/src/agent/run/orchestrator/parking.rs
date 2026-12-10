@@ -86,7 +86,13 @@ impl App {
     /// A seat for an agent of `run` (`owner`'s session), waiting in line as `asker` when every
     /// seat is taken: the idlest session is asked to close, and the agent's status says it waits.
     /// A run cancelled or deleted meanwhile stops waiting.
-    pub(super) async fn take_seat(&self, run: &Run, owner: &Owner, member: &str, asker: Asker) -> Result<Seat> {
+    pub(super) async fn take_seat<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        owner: &Owner,
+        member: &str,
+        asker: Asker,
+    ) -> Result<Seat> {
         let mut line = match self.seats.take(asker) {
             Ok(seat) => return Ok(seat),
             Err(line) => line,
@@ -100,13 +106,13 @@ impl App {
             .subtask(subtask)
             .also(json!({ "seats": seats }));
         e.attempt = (owner.attempt > 0).then_some(owner.attempt);
-        self.emit(run, e);
+        self.emit(h, e);
         self.park_idlest();
         loop {
             tokio::select! {
                 seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
                 () = tokio::time::sleep(SEAT_RETRY) => {
-                    let gone = run.hub.st.lock().unwrap().cancelled() || run.hub.log.closed();
+                    let gone = h.hub().st.lock().unwrap().stopped() || h.hub().log.closed();
                     if gone {
                         return Err(Cancelled.into());
                     }
