@@ -4,6 +4,24 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.10.3
+
+- 修复：管家归纳 Wiki 时，会给已经有页的人、组织、项目和主题再建一页，名字后面带着种类，比如「张三（人）」，要它删也删不掉。现在不会再建；已经建出来的，夜里回看之前自动并回原来那一页，条目和出处一起挪过去，指向它的链接也跟着改。
+- 改进：在对话里让管家合并重复的页，它现在做得到（只并它自己写的内容，你写的不动）。
+- 改进：Wiki 里的「往来」按日期排，新的在上面，从别的页挪过来的条目也放在对应日期的位置。
+- 修复：在团队里连点「交给负责人」或连按 ⌘↩，同一个目标会建出好几个任务；现在发出期间按钮变灰，写着「正在交给负责人…」。
+- 修复：任务页不再提到一个不存在的「待处理」区域，成员页的会话标题不再写成「对话」。
+- 改进：界面上的叫法进一步统一：团队记忆的一条叫「记忆」，管家把新内容写进 Wiki 叫「归纳」，收拾下载等文件夹叫「收拾」，「设置 › 用量」不再出现账单一类的说法。
+- 改进：Janus 的数据随这一版自动升级（升级前照常备份），存储里的名字和界面统一。
+
+- Fixed: when the steward organized new information into the wiki, it could make a second page for a person, organization, project or topic that already had one, with the kind after the name (such as 「张三（人）」), and could not remove it when asked. It no longer does; the copies already made are folded back into their pages before the nightly revisit, their items and sources moved along and links to them pointed at the page.
+- Improved: asked in the conversation to merge duplicate pages, the steward can now do it (only what it wrote; what you wrote stays).
+- Improved: a wiki page's timeline runs by date, newest first, and items moved from another page land at their date.
+- Fixed: clicking Send to Lead again, or pressing ⌘↩ again, in a team created the same goal several times; the button now greys out and reads Sending to Lead… while it goes out.
+- Fixed: the run page no longer points at a Pending section it does not have, and the member page no longer titles its session Chat.
+- Improved: more of the app's wording is consistent: one team memory is a memory, the steward organizes new information into the wiki and tidies folders such as Downloads, and Settings › Usage no longer speaks of bills.
+- Improved: Janus's data is upgraded with this version (backed up first, as always), so the names in storage match the screens.
+
 ## 2026.12.10.2
 
 - 内部：仓库里和 Pi 有关的两份 Node.js 脚本放到一起：Pi 的启动器和扩展在 `backend/pi/adapters/`，管家的 sidecar 在 `backend/pi/steward/`。文件内容没变，管家和 Pi 都不会重新安装。
