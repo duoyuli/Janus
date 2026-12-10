@@ -340,6 +340,9 @@ struct RunState {
     var allowed = RunActions()
     /// What the run is called, as the lists call it.
     var title = ""
+    /// The audit page's line over its rules: whether they all hold, how many do not, what they were
+    /// checked over (`auditLine`).
+    var auditLine = (ok: true, text: "", note: "")
     /// Nothing can be done in it any more: a stopped run the service no longer holds.
     var readOnly = false
     /// At work at this position (its lead starting, or running), as the server says (`active`).
@@ -387,6 +390,7 @@ struct RunState {
         capsule = servedPill(j["capsule"])
         members = j["members"].array.map(MemberLine.init)
         audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }
+        auditLine = (j["auditLine"]["ok"].bool ?? true, j["auditLine"]["text"].str, j["auditLine"]["note"].str)
         let lines = CheckView.table(j)
         evidence = j["evidence"].object.mapValues { SubtaskEvidence($0, lines: lines) }
         delivery = j["delivery"].isNull ? nil : DeliveryEvidence(j["delivery"], lines: lines)
@@ -562,6 +566,8 @@ struct ServedPage {
     var subtitle: String?
     /// A consolidation that ended without finishing: what its page says (`unfinished`).
     var unfinished: String?
+    /// The delivery card's headings over what the round changed and its subtasks (`headings`).
+    var headings = (changes: "", subtasks: "")
     var reviewLine: String?
     var summary: String?
     var progress: String?
@@ -597,6 +603,7 @@ struct ServedPage {
         title = j["title"].str
         subtitle = j["subtitle"].string
         unfinished = j["unfinished"].string
+        headings = (j["headings"]["changes"].str, j["headings"]["subtasks"].str)
         reviewLine = j["reviewLine"].string
         summary = j["summary"].string
         progress = j["progress"].string

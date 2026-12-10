@@ -131,3 +131,26 @@ impl AuditFold {
         ]
     }
 }
+
+/// The audit page's one line over its rules: whether they all hold (`ok`), how many do not
+/// (`text`), and what they were checked over (`note`).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct RulesLine {
+    pub ok: bool,
+    pub text: String,
+    pub note: String,
+}
+
+/// `rules`, checked over the first `seq` events, in one line.
+pub(super) fn line(rules: &[Rule], seq: i64, w: &Words) -> RulesLine {
+    let l = w.lang;
+    let (broken, n) = (rules.iter().filter(|r| !r.ok).count(), rules.len());
+    RulesLine {
+        ok: broken == 0,
+        text: match broken {
+            0 => l.pick("系统规则全部满足", "All system rules hold").into(),
+            _ => tr!(l, "{broken} 条系统规则没满足", "{broken} system rules broken"),
+        },
+        note: tr!(l, "{n} 条，基于 {seq} 条事件", "Invariants: {n} · Events checked: {seq}"),
+    }
+}

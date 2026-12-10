@@ -31,6 +31,8 @@ pub struct Page {
     /// A consolidation that ended without finishing: that the notes it changed stay. `None` for one
     /// that finished or is at work, and for other runs.
     pub unfinished: Option<String>,
+    /// The delivery card's headings, which say they are this round's once there was an earlier one.
+    pub headings: Headings,
     /// The latest delivery in one line, at every stage but the two that wait for the person's
     /// review (`awaiting`, `blocked`); `None` then and before any delivery.
     pub review_line: Option<String>,
@@ -51,6 +53,14 @@ pub struct Page {
     pub subtasks: BTreeMap<String, SubtaskPage>,
     /// For a run in its own worktree: where its code came from and where it goes back.
     pub git: Option<GitPlace>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Headings {
+    /// Over what the round changed.
+    pub changes: String,
+    /// Over the round's subtasks.
+    pub subtasks: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -314,6 +324,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: 
         subtitle: (st.run.kind == RunKind::Goal && view.read_only)
             .then(|| w.lang.pick("只读 · 这个任务已停止", "Read-only · This run was stopped").to_string()),
         unfinished: unfinished(st, view, w),
+        headings: headings(st.deliveries.len() > 1, w.lang),
         review_line: match (result, review) {
             (Some(r), Some(rv)) => review_line(r, rv.stage, w),
             _ => None,
@@ -338,6 +349,17 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: 
             .collect(),
         git: (!st.run.repo.is_empty()).then(|| git_place(&st.run, w)),
     }
+}
+
+/// The delivery card's headings, `again` after an earlier delivery.
+fn headings(again: bool, l: crate::lang::Lang) -> Headings {
+    let (changes, subtasks) = match again {
+        true => {
+            (l.pick("这一轮改了什么", "What This Round Changed"), l.pick("这一轮的子任务", "This Round's Subtasks"))
+        }
+        false => (l.pick("改了什么", "What Changed"), l.pick("子任务", "Subtasks")),
+    };
+    Headings { changes: changes.into(), subtasks: subtasks.into() }
 }
 
 /// The page's title for a run of `kind` the lists call `listed`.

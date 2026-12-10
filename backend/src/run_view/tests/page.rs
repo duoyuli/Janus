@@ -365,3 +365,21 @@ fn an_unfinished_consolidation_says_the_notes_it_changed_stay() {
     goal.add(ev("run.interrupted"));
     assert_eq!(page_as(&goal, Lang::Zh, false, None).unfinished, None, "not a consolidation");
 }
+
+/// The delivery card's headings: once there was an earlier delivery, they say they are this
+/// round's.
+#[test]
+fn the_delivery_headings_name_the_round_after_the_first() {
+    let mut log = goal_run();
+    delivered(&mut log, json!({ "headline": "做完了" }));
+    let first = page_of(&log, Lang::Zh).headings;
+    assert_eq!((first.changes.as_str(), first.subtasks.as_str()), ("改了什么", "子任务"));
+    ask(&mut log, "再改一下");
+    delivered(&mut log, json!({ "headline": "又做完了" }));
+    let again = page_of(&log, Lang::Zh).headings;
+    assert_eq!((again.changes.as_str(), again.subtasks.as_str()), ("这一轮改了什么", "这一轮的子任务"));
+    let en = page_of(&log, Lang::En).headings;
+    assert_eq!((en.changes.as_str(), en.subtasks.as_str()), ("What This Round Changed", "This Round's Subtasks"));
+    let en_first = page_of(&goal_run(), Lang::En).headings;
+    assert_eq!((en_first.changes.as_str(), en_first.subtasks.as_str()), ("What Changed", "Subtasks"));
+}

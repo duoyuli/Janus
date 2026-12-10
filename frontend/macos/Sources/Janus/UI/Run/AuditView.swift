@@ -28,8 +28,8 @@ struct AuditView: View {
         return VStack(alignment: .leading, spacing: 12) {
             // One line when every invariant holds; the list opens on its own when one does not.
             let invs = full.audit
-            let broken = invs.filter { !$0.1 }.count
-            DisclosureGroup(isExpanded: Binding(get: { broken > 0 || run.invariantsOpen }, set: { run.invariantsOpen = $0 })) {
+            let line = full.auditLine
+            DisclosureGroup(isExpanded: Binding(get: { !line.ok || run.invariantsOpen }, set: { run.invariantsOpen = $0 })) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), alignment: .leading)], alignment: .leading, spacing: 6) {
                     ForEach(invs, id: \.0) { inv in
                         HStack(spacing: 6) {
@@ -43,9 +43,9 @@ struct AuditView: View {
                 .padding(.top, 6)
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: broken == 0 ? "checkmark.seal" : "exclamationmark.triangle.fill").foregroundStyle(broken == 0 ? Tone.green.color : Tone.red.color).accessibilityHidden(true)
-                    Text(broken == 0 ? L.text("系统规则全部满足") : L.text("\(broken) 条系统规则没满足")).font(.callout.weight(.medium))
-                    Text(verbatim: L.text("\(invs.count) 条，基于 \(run.lastSeq) 条事件")).font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: line.ok ? "checkmark.seal" : "exclamationmark.triangle.fill").foregroundStyle(line.ok ? Tone.green.color : Tone.red.color).accessibilityHidden(true)
+                    Text(verbatim: line.text).font(.callout.weight(.medium))
+                    Text(verbatim: line.note).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .help(L.text("工作台的状态都由这些事件推出。选中一条看原文，点「回放到这里」看当时的样子。"))

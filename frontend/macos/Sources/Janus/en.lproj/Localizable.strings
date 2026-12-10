@@ -57,8 +57,6 @@
 "%lld 条 · 通过 %lld 条" = "Criteria: %lld · Passed: %lld";
 "%lld 条事件" = "Events: %lld";
 "%lld 条意见" = "Comments: %lld";
-"%lld 条系统规则没满足" = "%lld system rules broken";
-"%lld 条，基于 %lld 条事件" = "Invariants: %lld · Events checked: %lld";
 "%lld 次尝试" = "Attempts: %lld";
 "%lld 秒" = "%lld sec";
 "%lld 秒前" = "%lld sec ago";
@@ -614,7 +612,6 @@
 "等待返回…" = "Waiting for result…";
 "粘贴的图片.%@" = "Pasted Image.%@";
 "系统" = "System";
-"系统规则全部满足" = "All system rules hold";
 "系统提示" = "System Prompt";
 "结束这个任务的所有会话" = "End all sessions in this run";
 "结果" = "Result";
@@ -1331,8 +1328,6 @@
 "没有。负责人没留下要你决定的事，Janus 也没查出问题。" = "Nothing. The lead left nothing for you to decide, and Janus found no problems.";
 "负责人留给你的问题" = "A question the lead leaves for you";
 "Janus 从记录里查出来的" = "Found by Janus in the record";
-"这一轮改了什么" = "What This Round Changed";
-"改了什么" = "What Changed";
 "审阅改动" = "Review Changes";
 "让负责人再解决" = "Let the Lead Resolve It Again";
 "把冲突交给负责人，它在任务的副本里解决后再次交付" = "Hand the conflict to the lead; it resolves it in the run's copy and delivers again";
@@ -1343,7 +1338,6 @@
 "让负责人改…" = "Ask the Lead for Changes…";
 "在下面负责人的对话里写下要改什么；它改完会再交付一次" = "Write what to change in the lead's conversation below; it delivers again when done";
 "下面是细节，不用看完也能验收" = "Details below; you can accept without reading them all";
-"这一轮的子任务" = "This Round's Subtasks";
 "负责人的完整报告" = "The Lead's Full Report";
 "负责人的回复" = "The Lead's Reply";
 "其他证据 %lld 条" = "Other evidence: %lld";

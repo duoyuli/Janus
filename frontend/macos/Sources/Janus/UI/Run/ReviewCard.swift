@@ -205,7 +205,7 @@ struct ReviewBody: View {
         let diff = st.page.diff
         let others = st.page.others
         VStack(alignment: .leading, spacing: 6) {
-            Text(st.deliveries.count > 1 ? L.text("这一轮改了什么") : L.text("改了什么")).font(.callout.weight(.semibold))
+            Text(verbatim: st.page.headings.changes).font(.callout.weight(.semibold))
             if !d.mergeNote.isEmpty {
                 Text(d.mergeNote).font(.callout)
                     .foregroundStyle(st.review?.mergeWaits == true ? Tone.amber.color : Color.secondary)
@@ -264,7 +264,7 @@ struct ReviewBody: View {
 
     private func subtasks(_ acceptance: [DeliveryAcceptance]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(st.deliveries.count > 1 ? L.text("这一轮的子任务") : L.text("子任务")).font(.callout.weight(.semibold))
+            Text(verbatim: st.page.headings.subtasks).font(.callout.weight(.semibold))
             ForEach(acceptance) { record in DeliverySubtaskView(run: run, record: record, width: width) }
         }
     }

@@ -40,3 +40,25 @@ fn each_broken_rule_is_reported() {
     );
     assert_eq!(kept(&log.view()), [false; 5]);
 }
+
+/// The audit page's one line over the rules: whether they all hold, how many do not, and what
+/// that was checked over, in the person's language.
+#[test]
+fn the_rules_line_says_how_many_are_broken() {
+    let mut log = goal_run();
+    let v = log.view();
+    let seq = v.state.seq;
+    assert!(v.audit_line.ok);
+    assert_eq!(v.audit_line.text, "系统规则全部满足");
+    assert_eq!(v.audit_line.note, format!("5 条，基于 {seq} 条事件"));
+    let en = log.view_in(Lang::En, true, &json!({})).audit_line;
+    assert_eq!(
+        (en.text.as_str(), en.note),
+        ("All system rules hold", format!("Invariants: 5 · Events checked: {seq}"))
+    );
+    log.add(ev("attempt.started").actor("researcher").subtask("T1").attempt(3));
+    let broken = log.view().audit_line;
+    assert!(!broken.ok);
+    assert_eq!(broken.text, "3 条系统规则没满足");
+    assert_eq!(log.view_in(Lang::En, true, &json!({})).audit_line.text, "3 system rules broken");
+}

@@ -266,6 +266,7 @@ impl Fold {
         let checks = self.checks.iter().map(|(seq, c)| (*seq, check_table.lines(c, words.lang))).collect();
         let evidence = evidence::subtasks(&self.state, words, &mut check_table);
         let delivery = evidence::delivery(&self.state, words, &mut check_table);
+        let audit = self.audit.rules(words);
         RunView {
             state,
             lines,
@@ -278,7 +279,8 @@ impl Fold {
             docs: vec![],
             capsule,
             members: card::members(&self.state, &self.failed_checks, words),
-            audit: self.audit.rules(words),
+            audit_line: audit::line(&audit, self.state.seq, words),
+            audit,
             evidence,
             delivery,
             check_table,
@@ -447,6 +449,8 @@ pub struct RunView {
     pub members: Vec<card::MemberLine>,
     /// The audit page's system rules over the log, each kept or not.
     pub audit: Vec<audit::Rule>,
+    /// The audit page's line over those rules: whether they all hold and how many do not.
+    pub audit_line: audit::RulesLine,
     /// Each subtask's acceptance evidence, by its id.
     pub evidence: BTreeMap<String, evidence::SubtaskEvidence>,
     /// The latest delivery's evidence: the round's numbers and each subtask's row.
