@@ -245,10 +245,10 @@ def long_chats(ctx, c):
     # The summary shows each earlier long reply in brief: the opening the server cut, closed; the
     # newest reply whole. A click opens one whole and leaves the others as they were.
     view = ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")["sessions"]["member:lead"]["rows"]
-    served_briefs = {r["id"]: r.get("brief") for r in view if r["kind"] == "text" and r.get("reply")}
+    served = {r["id"]: r.get("summary") for r in view if r["kind"] == "text" and r.get("reply")}
     replies = [r for r in st["run"]["conversations"]["member:lead"]["rows"] if r["kind"] == "reply"]
     shown = [(r["folded"] or {}).get("summary") for r in replies]
-    c(len(replies) > 2 and shown == [served_briefs.get(r["id"]) for r in replies] and shown[-1] is None
+    c(len(replies) > 2 and shown == [served.get(r["id"]) for r in replies] and shown[-1] is None
       and all(b and r["folded"]["open"] is False for b, r in zip(shown[:-1], replies[:-1])),
       f"应用：摘要档里更早的长回复显示服务端截好的开头一段，最新一条完整（{len(replies)} 条回复，开头：{shown[0]!r}）")
     first = replies[0]["id"]

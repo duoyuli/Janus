@@ -54,7 +54,7 @@ def project_chats(ctx, c):
       f"对话直接在项目文件夹里，快照记下和 Agent、在项目里（{row['workdir']}，{row['snapshot']['chat']}）")
     c(not os.path.exists(os.path.join(ctx.home, "work", "chats", chat)), "在项目里的对话不另建自己的目录")
     c(row["snapshot"]["members"][0]["session"].get("mode") == "read-only" and 'set mode "read-only"' in t.fake.calls(),
-      f"会话一开就用开始前选的模式（{row['config']['members'][0]['session']}）")
+      f"会话一开就用开始前选的模式（{row['snapshot']['members'][0]['session']}）")
     listed = next(r for r in ctx.api("GET", "/api/runs?kind=chat")["runs"] if r["id"] == chat)
     c(listed["project"] == "notes", f"对话列表带着项目名（{listed['project']}）")
     projects = [p["name"] for p in ctx.api("GET", "/api/chats/projects")["projects"]]
@@ -78,7 +78,7 @@ def project_chats(ctx, c):
         st = ctx.app.until(lambda s: tried["id"] in s["screen"], "应用打开试聊的对话")
         c(st["settings"] is False, "应用：从设置 › 数字员工试聊，跳到对话时设置浮层关上了")
         c(tried["snapshot"]["chat"] == {"with": "employee", "dir": "own"} and tried["project"] is None and tried["title"] != text,
-          f"应用：试聊直接开了和数字员工的对话，在它自己的目录里，等用户先说（{tried['config']['chat']}）")
+          f"应用：试聊直接开了和数字员工的对话，在它自己的目录里，等用户先说（{tried['snapshot']['chat']}）")
         ctx.api("DELETE", f"/api/runs/{tried['id']}")
 
     ctx.api("DELETE", f"/api/runs/{chat}")
