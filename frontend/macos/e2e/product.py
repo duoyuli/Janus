@@ -15,6 +15,7 @@ using a copy of the agents of the Janus home given by `--real-from` (~/.janus).
 
 import argparse
 import concurrent.futures
+import itertools
 import os
 import queue
 import shutil
@@ -89,8 +90,11 @@ class Apps:
         self.idle = queue.Queue()
         self.all = []
         self.starting = None
+        # Each app's number names its folder and log: taken once, so no two apps share a folder.
+        self.numbers = itertools.count(1)
 
-    def _new(self, n):
+    def _new(self):
+        n = next(self.numbers)
         app = App(self.binary, self.home, ADDR, os.path.join(self.report, "app" if n == 1 else f"app-{n}"),
                   os.path.join(self.report, "app.log" if n == 1 else f"app-{n}.log"))
         self.all.append(app)
@@ -100,27 +104,29 @@ class Apps:
     def first(self):
         if not self.workers:
             return None
-        app = self._new(1)
+        app = self._new()
         self.idle.put(app)
         return app
 
     def start_rest(self):
-        """Start the other apps in the background; `run` waits for them."""
+        """Start the other apps in the background; each joins the idle ones once it is ready."""
         if self.workers > 1:
             pool = concurrent.futures.ThreadPoolExecutor(self.workers - 1)
-            self.starting = [pool.submit(self._new, n) for n in range(2, self.workers + 1)]
+            self.starting = [pool.submit(self._join) for _ in range(self.workers - 1)]
             pool.shutdown(wait=False)
+
+    def _join(self):
+        """Start an app and hand it to the idle ones: put there once, by the one thread that
+        started it. (The scenarios' threads each handing over every started app put one app in
+        the queue several times, and two scenarios drove it at once.)"""
+        try:
+            self.idle.put(self._new())
+        except Failure as e:
+            say(f"  ✗ 多开的应用没能启动：{e}")
 
     def run(self, s, ctx):
         if not self.workers:
             return run_scenario(s.fn, ctx.with_app(None), s.name, s.budget)
-        if self.starting:
-            for f in self.starting:
-                try:
-                    self.idle.put(f.result())
-                except Failure as e:
-                    say(f"  ✗ 多开的应用没能启动：{e}")
-            self.starting = []
         app = self.idle.get()
 
         def fresh(ctx, c):
@@ -133,16 +139,17 @@ class Apps:
             if app.proc.poll() is not None:
                 # A scenario that crashed its app leaves the next one a fresh app, not a dead one.
                 say(f"  ⚠ [{s.name}] 用过的应用已退出，换一个新的")
-                n = len(self.all) + 1
                 try:
-                    app = self._new(n)
+                    app = self._new()
                 except Failure as e:
                     say(f"  ✗ 新的应用没能启动：{e}")
             self.idle.put(app)
 
     def quit(self):
+        # An app still starting is quit with the rest once it is up, not left running.
         for f in self.starting or []:
             f.cancel()
+        concurrent.futures.wait(self.starting or [])
         for app in self.all:
             app.quit()
         # One folder of pictures to look through: report/app.

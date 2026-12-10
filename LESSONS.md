@@ -12,7 +12,6 @@
 发现了但没有在当次处理的问题。处理后从本节删除。
 
 - 2026-12-08 发 2026.12.08.4 前，本机 `just e2e` 和本机运行器上的 CI 同时在跑，产品端到端测试的 `pi` 场景等「数字员工编辑器读到负责人判断」超时，用了 67 秒（预算 30 秒），同一轮 `setup-settings`、`restart`、`steward` 也都超了预算；单独跑 `just e2e-product --only pi` 13 秒通过。等满了 60 秒，不是慢：负责人判断由编辑器出现时自己请求，前一个面板还没关完就打开的编辑器在负载下不会出现，再发同一个 `role` 命令也不会重新打开。2026-12-08 改为编辑器没出现时先收起再打开（`Snapshots.swift` 的 `role`），没能在负载下复现验证；再遇到时看状态里 `sheets` 和 `editingRole`，确认不再出现后删掉这一条。
-- 2026-12-09 Agent Team 审查的修复只跑 `chats`、`folder-chats`、`long-chats`、`retract`、`artifacts` 五个场景时，分支上和分支的起点 `7a2d3af9` 上失败的场景每次都不一样（起点上是 `retract`、`folder-chats`、`artifacts`），其中 `chats` 失败时应用显示的是另一个场景的 Run。随负载出现，和那次的改动无关。再遇到时先看状态里应用显示的是不是本场景的 Run，修掉后删掉这一条。
 - 2026-12-09 发 2026.12.09.13 前跑 `just e2e --packaged --real`，产品端到端测试的 `decisions` 场景失败一次：「应用：没有新事件时，任务标题下的耗时仍按秒推进」第一次读到的耗时是空的（`None → 5351 ms`），同一轮其余 49 个场景通过；随后单独跑 `just e2e-product --packaged --real --only decisions --only real` 通过，之前不打包的 `just e2e` 也通过。像是负载下应用还没画出耗时就读了第一次。再遇到时：场景先等到耗时出现，再比较两次读取的差值。修掉后删掉这一条。
 
 <a id="checklist"></a>
