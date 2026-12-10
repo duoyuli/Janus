@@ -10,7 +10,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_teams", own=True, budget=60)
 def steward_teams(ctx, c):
-    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个团队，只有不能派和先问我两档，默认不能派，不能派时管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你批准 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
+    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个团队，只有不能派和先问我两档，默认不能派，不能派时管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你批准 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -129,6 +129,17 @@ def run(ctx, c):
     edited = next((x for x in sent if x["id"] != r.id), None)
     c(edited is not None and ctx.run(edited["id"]).detail()["run"]["goal"].startswith("加一个暗色切换，放在页头右边") and drafts(server()) == [],
       "在应用里改过目标再派出：派出的是改过的目标，草稿没了")
+    # Sent from the app, it is said in the conversation, so the steward does not take it for one
+    # still waiting; named again, the person hears where it went.
+    noted = lambda a: [m["text"] for m in a["messages"] if m["kind"] == "reply" and "已在应用里派出" in m["text"]]
+    st = app.until(lambda s: s.get("steward") is not None and noted(s["steward"]) and noted(s["steward"]) == noted(server()),
+                   "应用的对话里写着草稿已在应用里派出", "open steward", "steward-page home")
+    line = noted(st["steward"])[0]
+    c(line.startswith(f"草稿 {d['code']} 已在应用里派出：") and edited["id"] in line, f"在应用里派出后，对话里写一句派给了哪个任务（{line[:50]}）")
+    again = ask(ctx, f"派{d['code']}")
+    text = next(m["text"] for m in server()["messages"] if m["id"] == again["id"])
+    c(text.startswith(f"草稿 {d['code']} 已经派出了") and edited["id"] in text and len(runs()) == len(sent),
+      f"再回复「派{d['code']}」，说它已经派给了哪个任务，不再派（{text[:50]}）")
 
     # A draft answered in the conversation: 「派N」 sends it, 「不派」 lets it go; neither wakes the model.
     ask(ctx, "顺便把页脚也改了", call("delegate", {"team": ws, "goal": "页脚也改成深色"}))

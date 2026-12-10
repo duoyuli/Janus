@@ -53,7 +53,8 @@ pub struct Delegation {
     pub goal: String,
     pub context: String,
     pub state: DelegationState,
-    /// What the person says to send a draft (「派3」); none once it is not a draft.
+    /// The draft's number, what the person says to send it (「派3」), kept once it is decided;
+    /// none for those decided before the numbers were kept, and those sent without a draft.
     pub code: Option<i64>,
     pub run: Option<String>,
     pub created_at: i64,
@@ -178,21 +179,22 @@ impl Db {
         self.rows(&format!("{DELEGATION} WHERE state = 'draft' ORDER BY created_at, id"), [], delegation_of)
     }
 
-    /// The drafts for team `team` do not go: the person turned the team off. How many.
+    /// The drafts for team `team` do not go: the person turned the team off. How many. They keep
+    /// their numbers, so 「派N」 for one is told what became of it.
     pub fn decline_drafts_of(&self, team: &str, at: i64) -> Result<usize> {
         Ok(self.0.lock().unwrap().execute(
-            "UPDATE steward_delegations SET state = 'declined', code = NULL, decided_at = ?2
+            "UPDATE steward_delegations SET state = 'declined', decided_at = ?2
              WHERE team = ?1 AND state = 'draft'",
             params![team, at],
         )?)
     }
 
     /// Draft `id` is decided on: sent as run `run` (with the goal as the person last edited it),
-    /// or not wanted. Whether it was still a draft: a draft is decided once.
+    /// or not wanted; it keeps its number. Whether it was still a draft: a draft is decided once.
     pub fn decide_draft(&self, id: &str, run: Option<&str>, goal: &str, at: i64) -> Result<bool> {
         let state = if run.is_some() { DelegationState::Dispatched } else { DelegationState::Declined };
         let n = self.0.lock().unwrap().execute(
-            "UPDATE steward_delegations SET state = ?2, run = ?3, goal = ?4, code = NULL, decided_at = ?5
+            "UPDATE steward_delegations SET state = ?2, run = ?3, goal = ?4, decided_at = ?5
              WHERE id = ?1 AND state = 'draft'",
             params![id, state.as_str(), run, goal, at],
         )?;

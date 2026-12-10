@@ -248,20 +248,25 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     assert!(h.app.db.drafts().unwrap().is_empty());
     let run = passed_on(&h.app);
     assert!(h.app.db.run(&run).unwrap().unwrap().goal.starts_with("整理发布说明"));
+    // A draft goes once; named again, the person hears where it went.
     let gone = say(&h.app, "派1").await;
-    assert!(gone.contains("没有编号 1 的草稿"), "a draft goes once: {gone}");
+    assert!(gone.starts_with(&format!("草稿 1 已经派出了：交给「ws」团队（任务 {run}）")), "{gone}");
+    assert!(say(&h.app, "派9").await.contains("没有编号 9 的草稿"));
 
-    // Declined, a draft does not go, whoever had read it before.
-    say(&h.app, &delegate("写周报")).await;
+    // Declined, a draft does not go, whoever had read it before. Its number is not the sent one's.
+    let drafted = say(&h.app, &delegate("写周报")).await;
+    assert!(drafted.contains("草稿 2"), "{drafted}");
     let d = h.app.db.drafts().unwrap().pop().unwrap();
     h.app.decline_steward_draft(&d.id).unwrap();
     assert!(h.app.decline_steward_draft(&d.id).is_err(), "declined once");
     assert!(h.app.send_steward_draft(&d.id, typed(json!({}))).is_err());
     assert_eq!(passed_on(&h.app), run, "no run for it");
+    assert_eq!(say(&h.app, "派2").await, "草稿 2 已经不派了。");
+    assert_eq!(passed_on(&h.app), run, "still none");
 
     // A bare 「好」 to an answer that asked something else answers that, not the draft.
     let drafted = say(&h.app, &delegate("写月报")).await;
-    assert!(drafted.contains("草稿 1"), "numbered past the drafts still open only: {drafted}");
+    assert!(drafted.contains("草稿 3"), "numbered past every draft of the day: {drafted}");
     let asked = crate::db::Message {
         id: "a-asked".into(),
         kind: MessageKind::Reply,
@@ -281,6 +286,36 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     h.app.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
     let page = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap()["teams"]["drafts"].clone();
     assert!(page.as_array().unwrap().is_empty(), "{page}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A draft sent from the app is said in the conversation, as 「派N」 would be, and the agent's
+/// prompt lists the run with the draft it came from: it does not take the draft for one still
+/// waiting. With nothing waiting, its prompt says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
+    let h = harness("steward-draft-app", &[("lead", false)], json!({}));
+    steward(&h, "ask");
+    let start = || -> Value {
+        serde_json::from_str(&std::fs::read_to_string(h.app.cfg.layout.steward_tmp().join("start.json")).unwrap())
+            .unwrap()
+    };
+    say(&h.app, &delegate("整理发布说明")).await;
+    assert!(start()["system"].as_str().unwrap().contains("没有等用户确认的草稿"), "{}", start()["system"]);
+    let d = h.app.db.drafts().unwrap().pop().unwrap();
+    let run = h.app.send_steward_draft(&d.id, typed(json!({}))).unwrap()["run"].as_str().unwrap().to_string();
+    let note = h.app.db.messages(0).unwrap().pop().unwrap();
+    assert_eq!(note.kind, MessageKind::Reply);
+    assert!(note.text.starts_with(&format!("草稿 1 已在应用里派出：交给「ws」团队（任务 {run}）")), "{}", note.text);
+    // The line carries what was done, to be undone from there.
+    let view = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap();
+    let row = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == note.id.as_str()).unwrap();
+    assert_eq!(row["kept"].as_array().unwrap().len(), 1, "{row}");
+
+    say(&h.app, "那个任务怎样了").await;
+    let s = start();
+    assert!(s["history"].to_string().contains("已在应用里派出"), "the agent reads the line: {}", s["history"]);
+    assert!(s["system"].as_str().unwrap().contains("（草稿 1 派出的）"), "{}", s["system"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

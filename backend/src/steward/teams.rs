@@ -132,7 +132,19 @@ fn draft_words(text: &str) -> Option<(bool, Option<i64>)> {
     } else if let Some(r) = t.strip_prefix("派").or_else(|| t.strip_prefix("send")) {
         (true, r)
     } else {
-        return matches!(t.as_str(), "好" | "好的" | "可以" | "确认" | "行" | "ok" | "yes").then_some((true, None));
+        return matches!(
+            t.as_str(),
+            "好" | "好的"
+                | "可以"
+                | "确认"
+                | "确认草稿"
+                | "确认以上草稿"
+                | "确认这份草稿"
+                | "行"
+                | "ok"
+                | "yes"
+        )
+        .then_some((true, None));
     };
     match rest.trim().trim_start_matches('#').trim() {
         "" | "吧" | "出" | "出去" | "it" => Some((go, None)),
@@ -140,22 +152,26 @@ fn draft_words(text: &str) -> Option<(bool, Option<i64>)> {
     }
 }
 
-/// The draft `said` answers among the `open` ones: the one numbered `code`, or with no number
-/// the only draft, written for the person's message just `before`; `Some(None)` when no draft has
-/// that number, none when a bare answer is not about the drafts. Only drafts there by the time
-/// they said it count; one written in the same millisecond was there first, since the person
-/// answers drafts they have seen.
+/// The draft `said` answers among the `recent` ones (oldest first): the newest numbered `code`,
+/// whether or not it still waits (`open`), or with no number the only draft still waiting,
+/// written for the person's message just `before`; `Some(None)` when no draft has that number,
+/// none when a bare answer is not about the drafts. Only drafts there by the time they said it
+/// count; one written in the same millisecond was there first, since the person answers drafts
+/// they have seen.
 fn draft_meant(
-    open: Vec<Delegation>,
+    recent: Vec<Delegation>,
+    open: impl Fn(&Delegation) -> bool,
     code: Option<i64>,
     said: &Message,
     before: Option<&str>,
 ) -> Option<Option<Delegation>> {
-    let mut open: Vec<Delegation> = open.into_iter().filter(|d| d.created_at <= said.at).collect();
+    let mut seen = recent.into_iter().filter(|d| d.created_at <= said.at);
     match code {
-        Some(n) => Some(open.into_iter().find(|d| d.code == Some(n))),
-        None if open.len() == 1 && before == Some(open[0].said.as_str()) => Some(open.pop()),
-        None => None,
+        Some(n) => Some(seen.rfind(|d| d.code == Some(n))),
+        None => {
+            let mut waiting: Vec<Delegation> = seen.filter(|d| open(d)).collect();
+            (waiting.len() == 1 && before == Some(waiting[0].said.as_str())).then(|| waiting.pop())
+        }
     }
 }
 
@@ -464,8 +480,9 @@ impl App {
                 self.delegation_line(&d, &team, l)?
             ));
         }
-        // One past the drafts still open, so the numbers stay short.
-        let top = self.open_drafts(s)?.iter().filter_map(|d| d.code).max();
+        // One past those of the drafts written within a draft's life, sent or not: a number the
+        // person read is not another draft's while it could still be sent.
+        let top = self.db.delegations(now_ms() - DRAFT_LIFE)?.iter().filter_map(|d| d.code).max();
         let code = top.unwrap_or(0) + 1;
         let d = Delegation {
             id: new_id("d"),
@@ -534,6 +551,38 @@ impl App {
             && self.team(&d.team).is_ok()
     }
 
+    /// Where draft `d` went as run `run`, and how that stands: 「交给「X」团队（任务 r），排队中。」.
+    fn passed_to(&self, d: &Delegation, run: &str, l: Lang) -> Result<String> {
+        let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
+        let state = match self.db.run(run)? {
+            Some(r) => state_line(&r, l),
+            None => tr!(l, "任务已经删了", "the run was deleted"),
+        };
+        Ok(tr!(l, "交给「{team}」团队（任务 {run}），{state}。", "to the {team} team (run {run}), {state}."))
+    }
+
+    /// Why draft `d`, which the person named, no longer waits: sent (where to), not sent, its
+    /// team no longer open, or too old.
+    fn draft_gone(&self, d: &Delegation, s: &Settings, l: Lang) -> Result<String> {
+        let code = d.code.unwrap_or_default();
+        Ok(match (d.state, &d.run) {
+            (DelegationState::Dispatched, Some(run)) => {
+                tr!(l, "草稿 {code} 已经派出了：{}", "Draft {code} went already: {}", self.passed_to(d, run, l)?)
+            }
+            (DelegationState::Declined, _) => tr!(l, "草稿 {code} 已经不派了。", "Draft {code} was dropped."),
+            _ if s.team(&d.team) == TeamAccess::Off || self.team(&d.team).is_err() => tr!(
+                l,
+                "草稿 {code} 的团队已经删了，或者不再让管家派活，不能派了。",
+                "Draft {code} cannot go: its team was deleted or no longer takes work from the steward."
+            ),
+            _ => tr!(
+                l,
+                "草稿 {code} 等了 24 小时没有派，已经过期；还要做的话再说一次。",
+                "Draft {code} waited 24 hours unsent and lapsed; say it again to have it done."
+            ),
+        })
+    }
+
     /// The drafts that may still go, oldest first.
     pub(super) fn open_drafts(&self, s: &Settings) -> Result<Vec<Delegation>> {
         let now = now_ms();
@@ -571,10 +620,33 @@ impl App {
         Ok(run)
     }
 
-    /// The person sends draft `id` from the app (`goal`: the goal as they edited it).
+    /// The person sends draft `id` from the app (`goal`: the goal as they edited it). A line of
+    /// Janus's in the conversation says so, as it does for 「派N」, so the agent, which reads the
+    /// conversation, does not take the draft for one still waiting.
     pub fn send_steward_draft(&self, id: &str, ask: DraftSend) -> Result<Value> {
         let d = self.db.delegation(id)?.context("没有这个草稿")?;
-        let run = self.send_draft(&d, ask.goal.as_deref(), None)?;
+        let note = new_id("a");
+        let run = self.send_draft(&d, ask.goal.as_deref(), Some(note.clone()))?;
+        let l = self.language();
+        let code = d.code.unwrap_or_default();
+        let m = Message {
+            id: note,
+            kind: MessageKind::Reply,
+            text: tr!(
+                l,
+                "草稿 {code} 已在应用里派出：{}",
+                "Draft {code} was sent from the app: {}",
+                self.passed_to(&d, &run, l)?
+            ),
+            at: now_ms(),
+            via: Via::App,
+            images: vec![],
+            looked: vec![],
+        };
+        // The draft went whatever becomes of the line: its run is there.
+        if let Err(e) = self.db.add_message(&m) {
+            crate::config::log(format!("派出草稿的消息没有存下：{e:#}"));
+        }
         self.steward_changed();
         Ok(json!({ "run": run }))
     }
@@ -608,7 +680,8 @@ impl App {
             return Ok(None);
         }
         let s = self.steward_settings()?;
-        let open = self.open_drafts(&s)?;
+        let now = now_ms();
+        let recent = self.db.delegations(now - SENT_DAYS * DAY)?;
         let earlier = self.db.messages(said.at - DRAFT_LIFE)?;
         let before = earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
         // A bare yes answers only the answer to the message before, said where that was, and
@@ -622,29 +695,17 @@ impl App {
             })
         };
         let before = before.filter(|b| b.via == said.via && !asked(b));
-        let Some(d) = draft_meant(open, code, said, before.map(|m| m.id.as_str())) else { return Ok(None) };
+        let open = |d: &Delegation| self.draft_open(d, &s, now);
+        let Some(d) = draft_meant(recent, open, code, said, before.map(|m| m.id.as_str())) else { return Ok(None) };
         let l = self.language();
         let id = new_id("a");
         let text = match (d, go) {
-            (None, _) => tr!(
-                l,
-                "没有编号 {} 的草稿在等：可能已经过期或处理过了。",
-                "No draft {} is waiting: it may have lapsed or been dealt with.",
-                code.unwrap_or_default()
-            ),
+            (None, _) => tr!(l, "没有编号 {} 的草稿。", "There is no draft {}.", code.unwrap_or_default()),
+            (Some(d), _) if !self.draft_open(&d, &s, now) => self.draft_gone(&d, &s, l)?,
             (Some(d), true) => {
                 let code = d.code.unwrap_or_default();
                 match self.send_draft(&d, None, Some(id.clone())) {
-                    Ok(run) => {
-                        let team = self.team(&d.team)?;
-                        let state = self.db.run(&run)?.map(|r| state_line(&r, l)).unwrap_or_default();
-                        tr!(
-                            l,
-                            "已派出草稿 {code}：交给「{}」团队，{state}。",
-                            "Draft {code} sent to the {} team: {state}.",
-                            team.name
-                        )
-                    }
+                    Ok(run) => tr!(l, "已派出草稿 {code}：{}", "Draft {code} sent: {}", self.passed_to(&d, &run, l)?),
                     Err(e) => tr!(l, "草稿 {code} 没派出：{e:#}", "Draft {code} was not sent: {e:#}"),
                 }
             }
@@ -858,14 +919,18 @@ impl App {
              把事交给团队：\n\
              - 用户要你做的事适合交给团队时，用 delegate 起草目标：goal 写清要达成什么，context 只写团队用得上、它又不知道的背景；用户的原话由 Janus 附上。用户确认了才派出。\n\
              - 拿不准交给哪个团队就先问用户，不要猜；没有合适的团队就直说。你不能新建或修改团队。\n\
-             - 照 delegate 的回答告诉用户怎么确认，不要说已经派出。\n\
+             - 照 delegate 的回答告诉用户怎么确认，不要说已经派出。草稿只有 delegate 起草的才算：不要在回答里自己写一份草稿让用户确认，不要自己给草稿编号，用户回复了也派不出去。\n\
+             - 你不能确认、修改或派出草稿。用户说「确认」「就这样」时，告诉他在应用里点「派出」或回复「派N」，不要说已经确认、会照着执行或「我就发出」。要改草稿就用 delegate 按用户新说的话另起草一份，旧的让用户点「不用了」或回复「不派N」。\n\
+             - 草稿和派出的任务以系统提示末尾列的为准：对话里早先说的草稿可能已经派出、不派或过期，用户在应用里派出时 Janus 会在对话里写一句。\n\
              - 团队的提问、等你批准、等你填写、交付、失败由 Janus 写进对话，前三种带编号 #N。用户回复 #N 时用 answer_team：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求用 tell_team；要停用 stop_team。只对你派出的任务这样做。\n\
              - 验收只能由用户在 Mac 或手机网页上做，你没有这个工具。",
             "Teams (teams the person lets you draft goals for; details with list_teams):\n{list}\n\n\
              Passing work to a team:\n\
              - When what the person asks suits a team, draft a goal with delegate: `goal` says what is to be achieved, `context` only background the team needs and does not know; Janus adds the person's own words. It goes once the person says so.\n\
              - When unsure which team, ask the person; never guess. When no team fits, say so. You cannot create teams or change teams.\n\
-             - Tell the person how to send it as delegate's answer says; never say it went.\n\
+             - Tell the person how to send it as delegate's answer says; never say it went. Only what delegate drafts is a draft: never write one out in your answer for the person to confirm, and never number drafts yourself; such a draft cannot be sent whatever the person replies.\n\
+             - You cannot confirm, change or send a draft. When the person says \"ok\" or \"go ahead\", tell them to press Send in the app or reply \"send N\"; never say it is confirmed, will be done, or that you will send it. To change a draft, draft another with delegate from what the person now said, and have them drop the old one (No Thanks, or \"skip N\").\n\
+             - The drafts and runs listed at the end of this system prompt are how things stand: a draft talked of earlier may have gone, been dropped or lapsed; when the person sends one from the app, Janus writes a line into the conversation.\n\
              - Janus writes the teams' questions, approvals, forms, deliveries and failures into the conversation, the first three numbered #N. When the person replies to #N, use answer_team: the option they picked as `choice`, anything else they said in `answer`, a form's values by field in `content`; never decide for them, and ask when unsure which option they mean or what to fill in. More to a goal goes with tell_team; stop with stop_team. Only for runs you passed on.\n\
              - Accepting a delivery is for the person, on the Mac or the phone's web page; you have no tool for it."
         )))
@@ -885,7 +950,9 @@ impl App {
                 continue;
             }
             let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
-            lines.push(format!("- {} · {team} · {} · {}", row.id, row_title(&row, l), state_line(&row, l)));
+            let from =
+                d.code.map(|code| tr!(l, "（草稿 {code} 派出的）", " (sent as draft {code})")).unwrap_or_default();
+            lines.push(format!("- {} · {team} · {} · {}{from}", row.id, row_title(&row, l), state_line(&row, l)));
         }
         for d in self.open_drafts(s)? {
             let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
@@ -897,13 +964,18 @@ impl App {
                 goal_title(&d.goal)
             ));
         }
+        // Said when there is none too: a draft talked of earlier is not one still waiting.
         if lines.is_empty() {
-            return Ok(String::new());
+            return Ok(tr!(
+                l,
+                "\n\n（没有等用户确认的草稿，也没有你派出、还没结束的任务。）",
+                "\n\n(No draft waits for the person's go, and no run you passed on is under way.)"
+            ));
         }
         Ok(tr!(
             l,
-            "\n\n（你派出、还没结束的任务：\n{}）",
-            "\n\n(Runs you passed on that have not ended:\n{})",
+            "\n\n（你派出、还没结束的任务，和等用户确认的草稿；这里没有的草稿都不在等：\n{}）",
+            "\n\n(Runs you passed on that have not ended, and drafts waiting for the person's go; a draft not here waits no more:\n{})",
             lines.join("\n")
         ))
     }
@@ -1043,18 +1115,43 @@ mod tests {
     #[test]
     fn a_draft_written_in_the_same_millisecond_is_one_the_person_answers() {
         let id = |d: Option<Option<Delegation>>| d.map(|d| d.map(|d| d.id));
+        let all = |_: &Delegation| true;
         // The answer came within the millisecond the draft was kept: it still answers it.
-        assert_eq!(id(draft_meant(vec![draft(1, "u1", 100)], None, &said(100), Some("u1"))), Some(Some("d1".into())));
         assert_eq!(
-            id(draft_meant(vec![draft(1, "u1", 100)], Some(1), &said(100), Some("u1"))),
+            id(draft_meant(vec![draft(1, "u1", 100)], all, None, &said(100), Some("u1"))),
+            Some(Some("d1".into()))
+        );
+        assert_eq!(
+            id(draft_meant(vec![draft(1, "u1", 100)], all, Some(1), &said(100), Some("u1"))),
             Some(Some("d1".into()))
         );
         // One written after the person spoke is not what they meant.
-        assert_eq!(id(draft_meant(vec![draft(1, "u1", 101)], None, &said(100), Some("u1"))), None);
-        assert_eq!(id(draft_meant(vec![draft(1, "u1", 101)], Some(1), &said(100), Some("u1"))), Some(None));
+        assert_eq!(id(draft_meant(vec![draft(1, "u1", 101)], all, None, &said(100), Some("u1"))), None);
+        assert_eq!(id(draft_meant(vec![draft(1, "u1", 101)], all, Some(1), &said(100), Some("u1"))), Some(None));
         // A bare answer needs the one draft, written for the message just before.
-        assert_eq!(id(draft_meant(vec![draft(1, "u0", 90)], None, &said(100), Some("u1"))), None);
-        assert_eq!(id(draft_meant(vec![draft(1, "u0", 90), draft(2, "u1", 95)], None, &said(100), Some("u1"))), None);
+        assert_eq!(id(draft_meant(vec![draft(1, "u0", 90)], all, None, &said(100), Some("u1"))), None);
+        assert_eq!(
+            id(draft_meant(vec![draft(1, "u0", 90), draft(2, "u1", 95)], all, None, &said(100), Some("u1"))),
+            None
+        );
+    }
+
+    /// A number finds its draft whether or not it still waits, so the person hears what became of
+    /// it; a bare answer counts only the drafts still waiting.
+    #[test]
+    fn a_number_finds_a_decided_draft_and_a_bare_answer_only_waiting_ones() {
+        let id = |d: Option<Option<Delegation>>| d.map(|d| d.map(|d| d.id));
+        let sent = Delegation { state: DelegationState::Dispatched, run: Some("r1".into()), ..draft(1, "u0", 90) };
+        let waiting = |d: &Delegation| d.state == DelegationState::Draft;
+        let recent = || vec![sent.clone(), draft(2, "u1", 95)];
+        assert_eq!(id(draft_meant(recent(), waiting, Some(1), &said(100), None)), Some(Some("d1".into())));
+        assert_eq!(id(draft_meant(recent(), waiting, None, &said(100), Some("u1"))), Some(Some("d2".into())));
+        // The same number again later: the newest is the one meant.
+        let again = Delegation { id: "d1b".into(), ..draft(1, "u1", 96) };
+        assert_eq!(
+            id(draft_meant(vec![sent.clone(), again], waiting, Some(1), &said(100), None)),
+            Some(Some("d1b".into()))
+        );
     }
 
     #[test]
@@ -1065,6 +1162,7 @@ mod tests {
         assert_eq!(draft_words("好的！"), Some((true, None)));
         assert_eq!(draft_words("派吧"), Some((true, None)));
         assert_eq!(draft_words("send 4"), Some((true, Some(4))));
+        assert_eq!(draft_words("确认以上草稿。"), Some((true, None)));
         // Anything more is a message for the model.
         assert_eq!(draft_words("派3个人去做"), None);
         assert_eq!(draft_words("好，不过先改一下目标"), None);
