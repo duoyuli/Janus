@@ -164,25 +164,30 @@ impl Preset {
 
     /// Its server: the maker's own, or the tests' (`JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`).
     fn url(self, cfg: &crate::app::Config) -> String {
-        if self.on_this_mac() {
-            return String::new();
-        }
-        if self == Preset::Gmail {
-            return if cfg.mail_url.is_empty() { GMAIL_IMAP.into() } else { cfg.mail_url.clone() };
-        }
-        if !cfg.connectors_url.is_empty() {
-            return format!("{}/{}", cfg.connectors_url.trim_end_matches('/'), self.as_str());
-        }
+        // The tests' stand-in for every MCP preset, when there is one.
+        let stand_in = (!cfg.connectors_url.is_empty())
+            .then(|| format!("{}/{}", cfg.connectors_url.trim_end_matches('/'), self.as_str()));
         match self {
-            Preset::Github => "https://api.githubcopilot.com/mcp/".into(),
-            Preset::Notion => "https://mcp.notion.com/mcp".into(),
-            _ => String::new(),
+            Preset::Calendar | Preset::Reminders | Preset::Notes => String::new(),
+            Preset::Gmail => {
+                if cfg.mail_url.is_empty() {
+                    GMAIL_IMAP.into()
+                } else {
+                    cfg.mail_url.clone()
+                }
+            }
+            Preset::Github => stand_in.unwrap_or_else(|| "https://api.githubcopilot.com/mcp/".into()),
+            Preset::Notion => stand_in.unwrap_or_else(|| "https://mcp.notion.com/mcp".into()),
+            Preset::Custom => stand_in.unwrap_or_default(),
         }
     }
 
     /// Whether it is an app on this Mac, read by `janus-apple`.
     pub fn on_this_mac(self) -> bool {
-        matches!(self, Preset::Calendar | Preset::Reminders | Preset::Notes)
+        match self {
+            Preset::Calendar | Preset::Reminders | Preset::Notes => true,
+            Preset::Github | Preset::Gmail | Preset::Notion | Preset::Custom => false,
+        }
     }
 
     fn login(self) -> Login {
@@ -198,7 +203,7 @@ impl Preset {
         match self {
             Preset::Gmail => Transport::Imap,
             Preset::Calendar | Preset::Reminders | Preset::Notes => Transport::Apple,
-            _ => Transport::Http,
+            Preset::Github | Preset::Notion | Preset::Custom => Transport::Http,
         }
     }
 
