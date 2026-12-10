@@ -1,6 +1,6 @@
 import Foundation
 
-/// One conversation as the server lays it out (`backend/src/agent/run/view/turns.rs` and `aside.rs`):
+/// One conversation as the server lays it out (`backend/src/agent/view/turns.rs` and `aside.rs`):
 /// its rows in turns at the display level the app asked for, the agent's plan, the controls and
 /// commands it offers, this session's usage, its Git facts, the messages on their way to it and
 /// the requests waiting above its composer. The app decodes them and applies only the person's own
@@ -206,7 +206,7 @@ enum Conversation {
     }
 
     /// The person's message Esc takes back into the composer: its words as written and the
-    /// stored paths of its images (`backend/src/agent/run/view/aside.rs`, `Retract`).
+    /// stored paths of its images (`backend/src/agent/view/aside.rs`, `Retract`).
     struct Retract: Equatable {
         let id: String
         let text: String
@@ -292,7 +292,7 @@ struct RunDoc: Equatable {
 }
 
 /// What a conversation's session is writing and running right now, before it is on record, as
-/// the run's stream sends it (`live` frames: `backend/src/agent/run/view/preview.rs`).
+/// the run's stream sends it (`live` frames: `backend/src/agent/view/preview.rs`).
 // @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
 struct LivePreview: Equatable {
     struct Tool: Equatable {
@@ -321,7 +321,7 @@ struct LivePreview: Equatable {
     }
 }
 
-/// One event of a conversation in one line, as the server words it (`backend/src/agent/run/view/lines.rs`).
+/// One event of a conversation in one line, as the server words it (`backend/src/agent/view/lines.rs`).
 /// A reply has none: it is the agent's own text.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 enum ServedLine {
@@ -401,7 +401,7 @@ enum ServedLine {
 }
 
 /// The card a request waiting on the person is answered with, as the server words it
-/// (`backend/src/agent/run/view/cards.rs`), its form already read into fields.
+/// (`backend/src/agent/view/cards.rs`), its form already read into fields.
 // @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 struct ServedCard {
     enum Kind: String { case question, decision, approval, link, form, session }

@@ -57,7 +57,7 @@ impl App {
     /// in its own copy, not in the folder.)
     pub(crate) fn at_work_in(&self, cwd: &Path, lang: crate::base::lang::Lang) -> Result<Vec<(RecordKind, String)>> {
         let rows = self.db.active_in(&cwd.to_string_lossy())?;
-        Ok(rows.iter().map(|r| (r.kind, crate::agent::run::view::row_title(r, lang))).collect())
+        Ok(rows.iter().map(|r| (r.kind, crate::agent::view::row_title(r, lang))).collect())
     }
 
     pub(crate) fn launch(self: &Arc<Self>, run: Arc<Run>, phase: Phase) {

@@ -6,8 +6,8 @@
 //! own words (`answer_run`).
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
-use crate::agent::run::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
 use crate::agent::session::events::EventKind;
+use crate::agent::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{clip, one_line};
@@ -192,7 +192,7 @@ impl App {
                 }
                 lines.push(match o.mode {
                     // A form that opens a link is filled in there, not in words.
-                    Some(crate::agent::run::view::InputMode::Url) => tr!(
+                    Some(crate::agent::view::InputMode::Url) => tr!(
                         l,
                         "要打开链接填写，只能在 Mac 上的 Janus 或手机网页里处理。",
                         "It opens a link to fill in: this is done in Janus on the Mac or on the phone's web page."
@@ -227,7 +227,7 @@ impl App {
                     l,
                     "{}\n回到 Mac 上处理。",
                     "{}\nIt is dealt with on the Mac.",
-                    one_line(&crate::agent::run::view::said(e, l), 400)
+                    one_line(&crate::agent::view::said(e, l), 400)
                 )
             }
             TeamMessageKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),

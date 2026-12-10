@@ -20,12 +20,12 @@ enum SessionTarget: Hashable {
     var body: JSON { switch self { case .subtask(let t): return ["subtask": JSON(t), "member": ""]; case .member(let a): return ["subtask": "", "member": JSON(a)] } }
 }
 
-/// One conversation as the server works it out (`backend/src/agent/run/view/sessions.rs`): the events it
+/// One conversation as the server works it out (`backend/src/agent/view/sessions.rs`): the events it
 /// shows, whether its session is open, whose turn it is, what its composer offers, its rows in
 /// turns and what sits beside it (`Conversation`).
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 /// Whether a session's controls show under its composer and can be switched now
-/// (`backend/src/agent/run/view/sessions.rs`, `ControlsState`).
+/// (`backend/src/agent/view/sessions.rs`, `ControlsState`).
 enum ControlsState: String {
     case hidden, ready
     /// A chat's session that is not open yet: shown greyed with their last values.

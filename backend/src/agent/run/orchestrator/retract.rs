@@ -3,8 +3,8 @@
 
 use super::actions::SessionTarget;
 use super::*;
-use crate::agent::run::view::{MsgView, Retraction};
 use crate::agent::session::messages::{Taken, retracted_event};
+use crate::agent::view::{MsgView, Retraction};
 
 impl App {
     /// The person takes back their newest message to a session (`aside::retractable` says which,
@@ -69,7 +69,7 @@ impl App {
     fn check_retract(&self, run_id: &str, id: &str, to: &SessionTarget) -> Result<(MsgView, bool)> {
         let (subtask, member) = to.conversation();
         let found = self.with_fold(run_id, None, |f| {
-            let m = crate::agent::run::view::retractable(&f.state, subtask, member).filter(|m| m.id == id).cloned();
+            let m = crate::agent::view::retractable(&f.state, subtask, member).filter(|m| m.id == id).cloned();
             // What titles a chat is the first message the person did not take back.
             let first = m.as_ref().is_some_and(|m| {
                 f.state.msgs.iter().all(|x| x.by != "user" || x.seq >= m.seq || x.retracted.is_some())
@@ -87,7 +87,7 @@ impl App {
     pub(crate) fn read_and_taken_back(&self, run_id: &str, to: &SessionTarget) -> Result<Option<(String, String)>> {
         let (subtask, member) = to.conversation();
         let taken = self.with_fold(run_id, None, |f| {
-            crate::agent::run::view::last_from_person(&f.state, subtask, member)
+            crate::agent::view::last_from_person(&f.state, subtask, member)
                 .filter(|m| m.retracted == Some(Retraction::Read))
                 .map(|m| (m.id.clone(), m.text.clone()))
         })?;

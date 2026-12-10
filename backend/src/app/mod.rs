@@ -111,7 +111,7 @@ pub struct App {
     /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
     pub(crate) solos: crate::agent::session::registry::Registry<crate::agent::solo::Solo>,
     /// What each run's log comes to for the person, kept at the newest event read (`run_view`).
-    pub views: crate::agent::run::view::Views,
+    pub views: crate::agent::view::Views,
     /// Goal runs' turns at the slots (`queue`).
     pub(crate) queue: crate::team::goal::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).

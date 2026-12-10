@@ -11,7 +11,7 @@ use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 /// A memory's version as the clients show it: the memory's words (`memory_words`), with the run it came
 /// from as the run lists call it.
 pub(super) fn memory_view(m: &Memory, lang: Lang) -> Value {
-    let title = m.run_goal.as_deref().map(crate::agent::run::view::goal_title);
+    let title = m.run_goal.as_deref().map(crate::agent::view::goal_title);
     let mut v = json!(m);
     v["runTitle"] = json!(title);
     memory_words(&mut v, lang);
@@ -30,7 +30,7 @@ impl App {
         match row.kind {
             RecordKind::Solo(SoloKind::Consolidation) => lang.pick("整理", "A consolidation").to_string(),
             _ => {
-                let title = crate::agent::run::view::goal_title(&row.goal);
+                let title = crate::agent::view::goal_title(&row.goal);
                 tr!(lang, "任务「{title}」", "Run \"{title}\"")
             }
         }

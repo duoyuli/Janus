@@ -48,7 +48,7 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
         "dataVersion": app.db.data_version().unwrap_or_default(),
         "home": app.cfg.layout.home(),
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
-        "agentsDir": crate::agent::run::view::docs::tilde(&app.cfg.layout.agents().to_string_lossy()),
+        "agentsDir": crate::agent::view::docs::tilde(&app.cfg.layout.agents().to_string_lossy()),
         // An app update waits until this is empty: restarting the server would cut these runs off.
         "atWork": app.at_work(),
         // The audit log's filter each event kind shows under (`EventKind::audit_category`).
@@ -270,7 +270,7 @@ pub(super) async fn local_config(State(app): State<Arc<App>>, Params(q): Params<
 /// The runtimes, each with its runtime line in `lang` (`setup_view::runtimes`).
 fn runtimes_in(app: &App, lang: crate::base::lang::Lang) -> Value {
     let mut a = app.runtimes();
-    crate::agent::view::dress(&mut a, crate::base::util::now_ms() as f64, lang);
+    crate::agent::runtime_view::dress(&mut a, crate::base::util::now_ms() as f64, lang);
     a
 }
 

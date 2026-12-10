@@ -3,7 +3,7 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
-use crate::agent::run::view::Layout;
+use crate::agent::view::Layout;
 use crate::app::App;
 use crate::store::db::InboxMark;
 use axum::extract::{Path as UrlPath, State};

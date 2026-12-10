@@ -29,7 +29,7 @@ extension JSON {
     func tone(_ fallback: Tone = .gray) -> Tone { Tone(rawValue: self["tone"].str) ?? fallback }
 }
 
-/// A status as the server words it (`{text, tone}`, `backend/src/agent/run/view/card.rs`, `Pill`).
+/// A status as the server words it (`{text, tone}`, `backend/src/agent/view/card.rs`, `Pill`).
 func servedPill(_ j: JSON) -> (String, Tone) { (j["text"].str, j.tone()) }
 
 /// Labels and small formatting helpers.

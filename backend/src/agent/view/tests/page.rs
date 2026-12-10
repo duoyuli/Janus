@@ -4,7 +4,7 @@
 use super::review::{ask, delivered};
 use super::*;
 
-fn page_of(log: &Log, lang: Lang) -> crate::agent::run::view::page::Page {
+fn page_of(log: &Log, lang: Lang) -> crate::agent::view::page::Page {
     let f = fold(&log.events);
     let words = Words::of(
         lang,
@@ -30,7 +30,7 @@ fn a_subtask_page_has_its_trace_its_downstream_and_its_setting() {
     log.add(ev("subtask.ready").data(json!({ "unlocked": ["T2"] })));
     let p = page_of(&log, Lang::Zh);
     let t1 = &p.subtasks["T1"];
-    let seqs = |rows: &[crate::agent::run::view::page::TraceRow]| rows.iter().map(|r| r.seq).collect::<Vec<_>>();
+    let seqs = |rows: &[crate::agent::view::page::TraceRow]| rows.iter().map(|r| r.seq).collect::<Vec<_>>();
     assert_eq!(seqs(&t1.trace), vec![3, 4], "its own events");
     let head = t1.trace[1].attempt.as_ref().expect("an attempt's start is a header");
     assert_eq!((head.title.as_str(), head.session.as_str()), ("尝试 1", "s1"));
@@ -155,7 +155,7 @@ fn the_team_page_says_where_the_code_comes_from_and_goes() {
 
 #[test]
 fn a_check_reads_as_the_apps_drew_it() {
-    use crate::agent::run::view::checks::{CheckLine, CheckTable, Mark, MethodTag};
+    use crate::agent::view::checks::{CheckLine, CheckTable, Mark, MethodTag};
     fn written(
         t: &mut CheckTable,
         n: Option<usize>,
@@ -195,7 +195,7 @@ fn a_check_reads_as_the_apps_drew_it() {
 /// A line the view shows in several places is written once, and so is a method many lines name.
 #[test]
 fn the_same_check_line_and_method_are_written_once_per_view() {
-    use crate::agent::run::view::checks::CheckTable;
+    use crate::agent::view::checks::CheckTable;
     let mut t = CheckTable::default();
     let checks = [
         json!({ "criterion": "测试通过", "passed": true, "evidence": "cargo test", "method": "test" }),
@@ -274,7 +274,7 @@ fn a_subtasks_working_directory_is_its_path_in_the_readers_words() {
 
 /// The page of a run of `kind` as the service shows it: `live` while it holds the run, with the
 /// Loop's name as it is now when there is one.
-fn page_as(log: &Log, lang: Lang, live: bool, loop_title: Option<&str>) -> crate::agent::run::view::page::Page {
+fn page_as(log: &Log, lang: Lang, live: bool, loop_title: Option<&str>) -> crate::agent::view::page::Page {
     let f = fold(&log.events);
     let mut words = Words::of(lang, &json!({}), jiff::tz::TimeZone::system());
     words.title = "列表里的标题".into();

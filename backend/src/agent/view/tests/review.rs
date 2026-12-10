@@ -1,7 +1,7 @@
 //! Reviewing a delivery: where the run stands after one, and what the review shows first.
 
 use super::*;
-use crate::agent::run::view::review::{ReviewStage, SignalKind};
+use crate::agent::view::review::{ReviewStage, SignalKind};
 
 const IDLE: &str = r#"{ "status": "waiting_for_input" }"#;
 

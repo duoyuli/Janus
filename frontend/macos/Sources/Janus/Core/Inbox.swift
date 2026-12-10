@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// One thing waiting on the person, from any run in any team, as the server words it
-/// (`GET /api/inbox`, `backend/src/agent/run/view/inbox.rs`).
+/// (`GET /api/inbox`, `backend/src/agent/view/inbox.rs`).
 struct InboxEntry: Identifiable, Equatable {
     /// `<run id>/<what>`: stable while the request is open, so a snooze sticks to it.
     let key: String

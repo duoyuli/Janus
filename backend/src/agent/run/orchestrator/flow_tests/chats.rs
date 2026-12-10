@@ -224,7 +224,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(!h.app.employees().unwrap().iter().any(|r| r["name"] == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
-    let layout = crate::agent::run::view::Layout { session: Some("member:lead".into()), ..Default::default() };
+    let layout = crate::agent::view::Layout { session: Some("member:lead".into()), ..Default::default() };
     let view = json!(h.app.run_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
@@ -390,7 +390,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     h.app.decline_proposed(&id, only.proposal).unwrap();
 
     // The cards say what was proposed and what became of it.
-    let layout = crate::agent::run::view::Layout { session: Some("member:lead".into()), ..Default::default() };
+    let layout = crate::agent::view::Layout { session: Some("member:lead".into()), ..Default::default() };
     let view = json!(h.app.run_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "proposal").collect();
     let said: Vec<(&str, &str)> =
@@ -845,7 +845,7 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     let other = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let borrowed = menu(&other);
     let newest = command_lists(&h, &id).pop().unwrap();
-    let agents = borrowed.rows.iter().filter(|r| r.source != Some(crate::agent::run::view::suggest::Source::Janus));
+    let agents = borrowed.rows.iter().filter(|r| r.source != Some(crate::agent::view::suggest::Source::Janus));
     let labels: Vec<String> = agents.map(|r| r.label.trim_start_matches('/').to_string()).collect();
     assert_eq!(labels, newest);
     assert_eq!(borrowed.note.as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));

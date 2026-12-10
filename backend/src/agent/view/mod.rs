@@ -1,4 +1,4 @@
-//! What a run's event log comes to for the person: its subtasks and their attempts, what each agent
+//! What a record's event log (a goal run's or a Solo's) comes to for the person: its subtasks and their attempts, what each agent
 //! is doing, the requests that wait on someone, the messages on their way, the deliveries, the
 //! shared board's facts and where a delivery's review stands. One fold over the events, here and
 //! nowhere else: the app shows what this serves and computes none of it

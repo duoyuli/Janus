@@ -7,12 +7,12 @@ use crate::agent::record::ops;
 use crate::agent::record::ops::RunOp;
 use crate::agent::record::status::RunStatus;
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
-use crate::agent::run::view::{
+use crate::agent::session::events::EventKind;
+use crate::agent::view::{
     Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, RunView, Words, fold, inbox_entries, pending, row_label,
     row_title,
 };
-use crate::agent::run::view::{resources, suggest};
-use crate::agent::session::events::EventKind;
+use crate::agent::view::{resources, suggest};
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::pill::Pill;
@@ -131,7 +131,7 @@ pub fn team_of(row: &RecordRow, teams: &[crate::team::Team]) -> Option<String> {
     if row.kind == RecordKind::Solo(SoloKind::Chat) {
         return None;
     }
-    let id = crate::agent::run::view::text(&row.snapshot["team"]["id"]);
+    let id = crate::agent::view::text(&row.snapshot["team"]["id"]);
     if id.is_empty() {
         teams.iter().find(|team| team.path == row.workdir).map(|team| team.id.clone())
     } else {
@@ -168,7 +168,7 @@ impl App {
                 let team = team_of(&row, &teams);
                 let team_name = team.as_ref().map(|id| {
                     let now = teams.iter().find(|team| &team.id == id).map(|team| team.name.clone());
-                    now.unwrap_or_else(|| crate::agent::run::view::text(&row.snapshot["team"]["name"]))
+                    now.unwrap_or_else(|| crate::agent::view::text(&row.snapshot["team"]["name"]))
                 });
                 let at_work = row.status.is_active();
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
@@ -197,7 +197,7 @@ impl App {
         let mut out: Vec<String> = self.db.records_page(&page)?.0.iter().filter_map(|r| team_of(r, &teams)).collect();
         for l in self.loops(None)? {
             if l["status"]["phase"] == "awake" {
-                out.push(crate::agent::run::view::text(&l["team"]));
+                out.push(crate::agent::view::text(&l["team"]));
             }
         }
         out.sort();
@@ -318,10 +318,7 @@ impl App {
             let snapshot = row.snapshot["members"].as_array().map(Vec::as_slice).unwrap_or_default();
             let agent = snapshot.iter().find(|m| m["id"] == member.as_str()).and_then(|m| m["agent"].as_str());
             if let Some(d) = agent.map(|c| self.db.last_commands(c)).transpose()?.flatten() {
-                menu = suggest::Menu {
-                    commands: crate::agent::run::view::commands_in(&d),
-                    said: suggest::Said::Elsewhere,
-                };
+                menu = suggest::Menu { commands: crate::agent::view::commands_in(&d), said: suggest::Said::Elsewhere };
             }
         }
         let cwd = Path::new(&row.workdir);
@@ -388,14 +385,11 @@ impl App {
         let mut replies = vec![];
         let mut read = HashSet::new();
         for row in &candidates {
-            let team_id = crate::agent::run::view::text(&row.snapshot["team"]["id"]);
+            let team_id = crate::agent::view::text(&row.snapshot["team"]["id"]);
             let team_name = if row.kind == RecordKind::Solo(SoloKind::Chat) {
                 lang.pick("对话", "Chat").to_string()
             } else {
-                names
-                    .get(&team_id)
-                    .cloned()
-                    .unwrap_or_else(|| crate::agent::run::view::text(&row.snapshot["team"]["name"]))
+                names.get(&team_id).cloned().unwrap_or_else(|| crate::agent::view::text(&row.snapshot["team"]["name"]))
             };
             let c = Candidate { row, team_name };
             let words = Words::of(lang, &row.snapshot, self.time_zone());
@@ -459,7 +453,7 @@ impl App {
                     .and_then(|r| team_of(r, teams))
                     .map(|team| (team, None, e.run_title.clone())),
                 RecordKind::Solo(SoloKind::Loop) => loops.iter().find(|l| l["solo"] == e.run.as_str()).map(|l| {
-                    let text = |k: &str| crate::agent::run::view::text(&l[k]);
+                    let text = |k: &str| crate::agent::view::text(&l[k]);
                     (text("team"), Some(text("id")), text("title"))
                 }),
                 RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Consolidation) => None,

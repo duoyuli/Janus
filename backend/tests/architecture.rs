@@ -137,13 +137,13 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
     assert!(kept.is_empty(), "delete what is not used (AGENTS.md rule 7):\n{}", kept.join("\n"));
 }
 
-/// A conversation's key (`subtask:<id>`, `member:<id>`) is written in `agent/run/view/sessions.rs` alone, and
+/// A conversation's key (`subtask:<id>`, `member:<id>`) is written in `agent/view/sessions.rs` alone, and
 /// never taken apart again: code that knows the subtask or the member keeps it as such (rule 10).
 #[test]
 fn conversation_keys_are_made_in_one_place() {
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/agent/run/view/sessions.rs" {
+        if rel(&path) == "backend/src/agent/view/sessions.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();

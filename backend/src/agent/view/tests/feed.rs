@@ -2,9 +2,9 @@
 //! on the person, and who is at work.
 
 use super::*;
-use crate::agent::run::view::feed::{Post, PostKind};
-use crate::agent::run::view::sessions::member_key;
-use crate::agent::run::view::turns::{Row, post_id};
+use crate::agent::view::feed::{Post, PostKind};
+use crate::agent::view::sessions::member_key;
+use crate::agent::view::turns::{Row, post_id};
 
 /// The lead's conversation as the group shows it: each row by kind, posts by theirs.
 fn group(v: &RunView) -> Vec<String> {

@@ -1,7 +1,7 @@
 //! The shared board's facts: what holds work up, results and who took them, decisions.
 
 use super::*;
-use crate::agent::run::view::board::PendingKind;
+use crate::agent::view::board::PendingKind;
 
 fn titles(v: &RunView) -> Vec<String> {
     v.board.pending.iter().map(|o| o.title.clone()).collect()

@@ -1,13 +1,13 @@
 import Foundation
 
 // Acceptance evidence as the server groups it (`evidence` and `delivery` of the run's view,
-// `backend/src/agent/run/view/evidence.rs`): each subtask's checks against its criteria with the method
+// `backend/src/agent/view/evidence.rs`): each subtask's checks against its criteria with the method
 // counts and reminders, its independent verifications, and the delivery's per-subtask rows. The app
 // decodes and draws them; whether a subtask passed stays with `subtask.succeeded` and `verification.*`
 // (docs/architecture/20261206-macos_run_page.md#evidence_methods).
 
 /// A criterion with the check that answered it, as the server writes it (`CheckLine`,
-/// `backend/src/agent/run/view/checks.rs`): how it came out, how it was checked (a word, a colour, a
+/// `backend/src/agent/view/checks.rs`): how it came out, how it was checked (a word, a colour, a
 /// symbol and what it means), the evidence and whether it folds, and the whole line read out.
 /// The view writes each line once (`checkLines`, their methods in `checkMethods`); the places that
 /// show one name it by its place there.

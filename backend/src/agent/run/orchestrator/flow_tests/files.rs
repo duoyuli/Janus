@@ -4,7 +4,7 @@
 //! reads the same, and nothing outside what the run names.
 
 use super::*;
-use crate::agent::run::view::Layout;
+use crate::agent::view::Layout;
 use crate::base::lang::Lang;
 
 /// A client that asks as the app on this Mac asks.

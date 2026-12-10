@@ -254,5 +254,5 @@ fn a_delivery_ends_the_leads_turn_for_the_review_and_the_composer() {
         .view(true, false, &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()), Layout::default())
         .review
         .unwrap();
-    assert_eq!(review.stage, crate::agent::run::view::review::ReviewStage::Awaiting);
+    assert_eq!(review.stage, crate::agent::view::review::ReviewStage::Awaiting);
 }

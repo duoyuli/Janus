@@ -8,7 +8,7 @@
 use super::TeamAccess;
 use super::work::Wake;
 use crate::agent::record::status::RunStatus;
-use crate::agent::run::view::{goal_title, row_label};
+use crate::agent::view::{goal_title, row_label};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;

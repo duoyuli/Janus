@@ -3,7 +3,7 @@
 
 use super::chats::{chat, replied, restart};
 use super::*;
-use crate::agent::run::view::Layout;
+use crate::agent::view::Layout;
 use crate::base::lang::Lang;
 
 /// What the conversation `key` offers to take back, as the app reads it.

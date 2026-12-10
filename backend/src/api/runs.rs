@@ -118,7 +118,7 @@ pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<New
 // @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     let options = app.chat_options(&req)?;
-    reply(json!({ "controls": crate::agent::run::view::session_controls(&options, app.language()) }))
+    reply(json!({ "controls": crate::agent::view::session_controls(&options, app.language()) }))
 }
 
 /// The projects the new-chat page offers.
