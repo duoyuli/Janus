@@ -91,17 +91,13 @@ pub(super) struct AssetQuery {
     path: String,
 }
 
+/// The images a document shows, by the type their name serves them as.
+const DOCUMENT_IMAGES: [&str; 5] = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"];
+
 /// An image type a document shows, by its name.
 fn image_type(path: &Path) -> Option<&'static str> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        _ => return None,
-    })
+    let served = super::content_type(path);
+    DOCUMENT_IMAGES.contains(&served).then_some(served)
 }
 
 /// `%20` and the like in a link, decoded.
@@ -335,4 +331,23 @@ pub(super) async fn adapter_log(State(app): State<Arc<App>>, UrlPath(id): UrlPat
         return Err(ApiError::not_found("还没有安装记录"));
     }
     text_reply(&path)
+}
+
+#[cfg(test)]
+mod tests {
+    /// A document shows the images a browser draws, by their name in any case; an icon or
+    /// anything else is not one of them.
+    #[test]
+    fn a_document_shows_images_by_their_name() {
+        let shown = |name: &str| super::image_type(std::path::Path::new(name));
+        assert_eq!(shown("a.PNG"), Some("image/png"));
+        assert_eq!(shown("a.jpg"), Some("image/jpeg"));
+        assert_eq!(shown("a.jpeg"), Some("image/jpeg"));
+        assert_eq!(shown("a.gif"), Some("image/gif"));
+        assert_eq!(shown("a.webp"), Some("image/webp"));
+        assert_eq!(shown("a.svg"), Some("image/svg+xml"));
+        for other in ["favicon.ico", "a.pdf", "a.txt", "png"] {
+            assert_eq!(shown(other), None, "{other}");
+        }
+    }
 }
