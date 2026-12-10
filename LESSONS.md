@@ -13,6 +13,7 @@
 
 - 2026-12-08 发 2026.12.08.4 前，本机 `just e2e` 和本机运行器上的 CI 同时在跑，产品端到端测试的 `pi` 场景等「数字员工编辑器读到负责人判断」超时，用了 67 秒（预算 30 秒），同一轮 `setup-settings`、`restart`、`steward` 也都超了预算；单独跑 `just e2e-product --only pi` 13 秒通过。等满了 60 秒，不是慢：负责人判断由编辑器出现时自己请求，前一个面板还没关完就打开的编辑器在负载下不会出现，再发同一个 `role` 命令也不会重新打开。2026-12-08 改为编辑器没出现时先收起再打开（`Snapshots.swift` 的 `role`），没能在负载下复现验证；再遇到时看状态里 `sheets` 和 `editingRole`，确认不再出现后删掉这一条。
 - 2026-12-09 Agent Team 审查的修复只跑 `chats`、`folder-chats`、`long-chats`、`retract`、`artifacts` 五个场景时，分支上和分支的起点 `7a2d3af9` 上失败的场景每次都不一样（起点上是 `retract`、`folder-chats`、`artifacts`），其中 `chats` 失败时应用显示的是另一个场景的 Run。随负载出现，和那次的改动无关。再遇到时先看状态里应用显示的是不是本场景的 Run，修掉后删掉这一条。
+- 2026-12-09 修不稳定测试时同时跑三遍完整的后端单元测试（每遍约 150 秒），有三条测试失败过，单独跑都通过：`flow_tests::delivery::a_round_after_delivery_is_delivered_when_the_lead_ends_it` 和 `a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person` 各两次停在 T1 的 `attempt.launch_requested`，等 T2 超过 60 秒；`flow_tests::messages::a_leads_takeover_outlives_a_restart` 一次在 `act` 时报「lead 现在没有打开的会话」。按 L-64 查它们等的是不是断言要读的状态，修掉后删掉这一条。
 
 <a id="checklist"></a>
 ## 规则与教训的对应
@@ -23,7 +24,7 @@
 
 | 规则 | 主题 | 来由 | 具体做法 |
 | --- | --- | --- | --- |
-| 1 | 测试 | [L-03](#l03) | [测试的约定](docs/operations/20261031-testing.md#test_conventions) |
+| 1 | 测试 | [L-03](#l03)、[L-64](#l64) | [测试的约定](docs/operations/20261031-testing.md#test_conventions) |
 | 2 | 格式与静态检查 | [L-02](#l02) | [由测试守住的规则](docs/architecture/20261116-modules.md#enforced_rules) |
 | 3 | 提交范围 | [L-04](#l04) | |
 | 4 | 文件大小 | [L-04](#l04) | [由测试守住的规则](docs/architecture/20261116-modules.md#enforced_rules) |
@@ -497,6 +498,13 @@ Web 版在 iPhone 上点「发送」没有反应：手机打开的是明文 HTTP
 2026-12-09 全仓重构统一术语时，Agent 只改了内部标识符，建议存储里的 `workers`、`dream` 和 consolidation 两种叫法不改，理由是用户看不见、改了要迁移。用户指出：改了以后页面和代码对得上，以后写代码的认知成本低。
 
 教训：统一术语以界面上的叫法为准，类型、字段、路由、事件、表、列和目录名一起改，旧数据用迁移换名（第 11 条），不留兼容层（L-16）。界面叫法本身要不要换仍先问（L-31）；叫法定了，代码和存储跟着改不必再问。
+
+<a id="l64"></a>
+### L-64：测试在负载下等的不是它要断言的东西
+
+2026-12-08 至 12-09，几条测试只在后端测试和产品端到端测试同时跑时失败，单独跑都通过，记成「负载高时的时序问题」后一直没修。查下来每条等的都不是断言读的状态：等负责人拿到令牌，状态变化在这之后才发；把对话的最后一条当管家的回答，团队的新提问会排在它后面；替身 Agent 看到信号文件就读，测试先建文件再写内容；场景等开关关上就数会话，而服务端改信息源时不等正在进行的收集，收集把刚关掉的会话写了回来。
+
+教训：等待的条件就是断言要读的状态，或只在它之后才成立的状态，不靠固定的 sleep 或加长超时；交给另一个进程读的文件先写到别的名字再改名放进去。只在负载下失败的测试按时序缺陷查，缺陷也可能在产品里。
 
 <a id="cleanup_log"></a>
 ## 清理记录
