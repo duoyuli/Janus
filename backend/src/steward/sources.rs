@@ -133,7 +133,7 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
                 if depth > 0 && name != "subagents" {
                     walk(&e.path(), depth - 1, of, out);
                 }
-            } else if name.ends_with(".jsonl") && (of != AgentKind::Codex || name.starts_with("rollout-")) {
+            } else if of.is_session_record(&name) {
                 out.push((e.path(), crate::base::util::modified_ms(&meta)));
             }
         }

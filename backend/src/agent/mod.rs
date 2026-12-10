@@ -261,7 +261,10 @@ impl Agent {
     /// Whether Janus drives this agent's account login itself: Codex with a ChatGPT account, which
     /// keeps its credentials in `<home>/auth.json`.
     pub(crate) fn account_login(&self) -> bool {
-        self.kind == AgentKind::Codex && self.auth == AuthMethod::Chatgpt
+        match self.kind {
+            AgentKind::Codex => self.auth == AuthMethod::Chatgpt,
+            AgentKind::Claude | AgentKind::Pi => false,
+        }
     }
 
     /// One value for the UI to switch on, instead of combining `status` with `login` and
@@ -522,7 +525,11 @@ impl App {
         })?;
         // The custom API's key and an `ANTHROPIC_API_KEY` line would share one private slot
         // (`private_env_value`).
-        if kind == AgentKind::Pi && auth == AuthMethod::Apikey && env.contains_key("ANTHROPIC_API_KEY") {
+        let custom_api = match kind {
+            AgentKind::Pi => auth == AuthMethod::Apikey,
+            AgentKind::Codex | AgentKind::Claude => false,
+        };
+        if custom_api && env.contains_key("ANTHROPIC_API_KEY") {
             bail!("自定义 API 已经有 API Key，环境变量里不要再写 ANTHROPIC_API_KEY");
         }
         // A saved agent is checked again before it runs (`start_check`).

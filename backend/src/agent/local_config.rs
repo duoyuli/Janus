@@ -190,15 +190,20 @@ pub(crate) fn credential_vars(kind: AgentKind, src: &Path) -> Vec<String> {
     .into_iter()
     .map(str::to_owned)
     .collect();
-    if kind == AgentKind::Codex {
-        let t: Option<toml::Table> = std::fs::read_to_string(src.join("config.toml")).ok().and_then(|s| s.parse().ok());
-        if let Some(providers) = t.as_ref().and_then(|t| t.get("model_providers")).and_then(|v| v.as_table()) {
-            for p in providers.values() {
-                if let Some(k) = p.get("env_key").and_then(|v| v.as_str()) {
-                    vars.push(k.to_string());
+    // Codex also takes a key from each model provider its config names.
+    match kind {
+        AgentKind::Codex => {
+            let t: Option<toml::Table> =
+                std::fs::read_to_string(src.join("config.toml")).ok().and_then(|s| s.parse().ok());
+            if let Some(providers) = t.as_ref().and_then(|t| t.get("model_providers")).and_then(|v| v.as_table()) {
+                for p in providers.values() {
+                    if let Some(k) = p.get("env_key").and_then(|v| v.as_str()) {
+                        vars.push(k.to_string());
+                    }
                 }
             }
         }
+        AgentKind::Claude | AgentKind::Pi => {}
     }
     vars.sort();
     vars.dedup();

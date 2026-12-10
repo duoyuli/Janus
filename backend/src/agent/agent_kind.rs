@@ -63,7 +63,10 @@ impl AgentKind {
     /// chats.
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub fn can_lead(self) -> bool {
-        matches!(self, AgentKind::Codex | AgentKind::Claude)
+        match self {
+            AgentKind::Codex | AgentKind::Claude => true,
+            AgentKind::Pi => false,
+        }
     }
 
     /// The settings a session's agent starts with for permission mode `mode`, on top of the mode
@@ -75,20 +78,19 @@ impl AgentKind {
     /// applies its mode to the whole session and needs none.
     // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
     pub fn mode_settings(self, mode: &str) -> &'static [(&'static str, &'static str)] {
-        match (self, mode) {
-            (AgentKind::Codex, "read-only") => &[("approval_policy", "on-request"), ("sandbox_mode", "read-only")],
-            (AgentKind::Codex, "workspace-write") => {
-                &[("approval_policy", "on-request"), ("sandbox_mode", "workspace-write")]
-            }
-            (AgentKind::Codex, "agent") => &[
-                ("approval_policy", "on-request"),
-                ("approvals_reviewer", "auto_review"),
-                ("sandbox_mode", "workspace-write"),
-            ],
-            (AgentKind::Codex, "agent-full-access") => {
-                &[("approval_policy", "never"), ("sandbox_mode", "danger-full-access")]
-            }
-            _ => &[],
+        match self {
+            AgentKind::Codex => match mode {
+                "read-only" => &[("approval_policy", "on-request"), ("sandbox_mode", "read-only")],
+                "workspace-write" => &[("approval_policy", "on-request"), ("sandbox_mode", "workspace-write")],
+                "agent" => &[
+                    ("approval_policy", "on-request"),
+                    ("approvals_reviewer", "auto_review"),
+                    ("sandbox_mode", "workspace-write"),
+                ],
+                "agent-full-access" => &[("approval_policy", "never"), ("sandbox_mode", "danger-full-access")],
+                _ => &[],
+            },
+            AgentKind::Claude | AgentKind::Pi => &[],
         }
     }
 
@@ -149,8 +151,9 @@ impl AgentKind {
     pub fn records_from(self, picked: &std::path::Path) -> Vec<std::path::PathBuf> {
         let (name, _) = self.session_records();
         let mut places = vec![picked.join(name)];
-        if self == AgentKind::Pi {
-            places.push(picked.join("agent").join(name));
+        match self {
+            AgentKind::Pi => places.push(picked.join("agent").join(name)),
+            AgentKind::Codex | AgentKind::Claude => {}
         }
         if picked.file_name().is_some_and(|n| n == name) {
             places.push(picked.to_path_buf());
@@ -172,8 +175,22 @@ impl AgentKind {
             return Fit::Empty;
         }
         let by_year = |n: &str| n.len() == 4 && n.chars().all(|c| c.is_ascii_digit());
-        let laid_out = names.iter().any(|(n, dir)| *dir && (self == AgentKind::Codex) == by_year(n));
+        let yearly = match self {
+            AgentKind::Codex => true,
+            AgentKind::Claude | AgentKind::Pi => false,
+        };
+        let laid_out = names.iter().any(|(n, dir)| *dir && yearly == by_year(n));
         if laid_out { Fit::Records } else { Fit::No }
+    }
+
+    /// Whether file `name` in this agent's records folder is a session's record: a `.jsonl`, for
+    /// Codex one named `rollout-…`.
+    pub fn is_session_record(self, name: &str) -> bool {
+        name.ends_with(".jsonl")
+            && match self {
+                AgentKind::Codex => name.starts_with("rollout-"),
+                AgentKind::Claude | AgentKind::Pi => true,
+            }
     }
 
     /// The variable that runs a CLI chosen on the agent instead of the one its runtime bundles.
@@ -252,7 +269,10 @@ impl AgentKind {
     /// API is set as environment lines), so the ones that are not plainly settings are kept with
     /// the secrets instead of in the stored agent.
     pub fn env_holds_secrets(self) -> bool {
-        matches!(self, AgentKind::Claude | AgentKind::Pi)
+        match self {
+            AgentKind::Claude | AgentKind::Pi => true,
+            AgentKind::Codex => false,
+        }
     }
 
     /// How Janus's instructions reach this runtime's system layer.
@@ -275,7 +295,10 @@ impl AgentKind {
 
     /// The bundle is a Claude Code plugin, which needs its manifest (`.claude-plugin/plugin.json`).
     pub fn bundle_is_plugin(self) -> bool {
-        self == AgentKind::Claude
+        match self {
+            AgentKind::Claude => true,
+            AgentKind::Codex | AgentKind::Pi => false,
+        }
     }
 
     /// The `_meta` of `session/new` that has the runtime load a bundle of skills at `path`.
@@ -293,14 +316,15 @@ impl AgentKind {
     /// that Janus's own board tools need no approval, and takes `system` (Janus's instructions for
     /// the session, when its channel is the system prompt) appended to its own system prompt.
     pub fn open_meta(self, meta: &mut Value, system: Option<&str>) {
-        if self == AgentKind::Pi {
-            if let Some(text) = system {
-                meta["pi"]["system"] = json!(text);
+        match self {
+            AgentKind::Pi => {
+                if let Some(text) = system {
+                    meta["pi"]["system"] = json!(text);
+                }
+                return;
             }
-            return;
-        }
-        if self != AgentKind::Claude {
-            return;
+            AgentKind::Codex => return,
+            AgentKind::Claude => {}
         }
         // Janus's own board tools only read and write this run's board; in its default mode
         // Claude Code would ask the person every time a collaborator posts progress. Codex reads
@@ -316,7 +340,10 @@ impl AgentKind {
     /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config
     /// (Claude Code), so Janus records the trust in the agent's isolated config first.
     pub fn trusts_workspaces(self) -> bool {
-        self == AgentKind::Claude
+        match self {
+            AgentKind::Claude => true,
+            AgentKind::Codex | AgentKind::Pi => false,
+        }
     }
 
     /// Whether a session's opening (its MCP servers, skills and system layer) goes to the agent
@@ -324,7 +351,10 @@ impl AgentKind {
     /// `_meta`, so Janus's launcher hands them to Pi itself (`launch_opening`).
     // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
     pub fn opens_at_launch(self) -> bool {
-        self == AgentKind::Pi
+        match self {
+            AgentKind::Pi => true,
+            AgentKind::Codex | AgentKind::Claude => false,
+        }
     }
 
     /// Whether the system layer goes into the agent's process when it starts (Codex's developer
@@ -338,7 +368,10 @@ impl AgentKind {
     /// router's: what the agent declared in `initialize` (`caps`), or for Pi what Janus's
     /// extension registers with Pi's own MCP support whatever `pi-acp` declares.
     pub fn takes_http_mcp(self, caps: &Value) -> bool {
-        self == AgentKind::Pi || caps["mcpCapabilities"]["http"] == true
+        match self {
+            AgentKind::Pi => true,
+            AgentKind::Codex | AgentKind::Claude => caps["mcpCapabilities"]["http"] == true,
+        }
     }
 
     /// The variable Janus's launcher reads a session's opening from (`launch_opening`).

@@ -770,6 +770,36 @@ fn app_holds_each_parts_state_in_its_own_type() {
     assert!(found.is_empty(), "give this state a type in the part that keeps it:\n{}", found.join("\n"));
 }
 
+/// Which agents Janus runs is a closed set, so each decision about one is a `match` that names
+/// every `AgentKind`: a new agent then fails to compile at each place that has to decide for it,
+/// instead of falling silently to the side of a `==`, a `matches!` or an `if let`.
+#[test]
+fn agent_kinds_are_decided_by_exhaustive_match() {
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            let code = line.split("//").next().unwrap_or_default();
+            let variants = code.match_indices("AgentKind::").filter_map(|(at, w)| {
+                let name: String =
+                    code[at + w.len()..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                // A variant (`Codex`), not a constant (`ALL`, `PI_LAUNCH_VAR`).
+                name.chars().any(|c| c.is_ascii_lowercase()).then(|| format!("AgentKind::{name}"))
+            });
+            for v in variants.collect::<Vec<_>>() {
+                let compared = ["== ", "!= ", "let "].iter().any(|op| code.contains(&format!("{op}{v}")))
+                    || [" ==", " !="].iter().any(|op| code.contains(&format!("{v}{op}")))
+                    || code.contains("matches!(");
+                if compared {
+                    found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "decide for each agent with a match naming every AgentKind:\n{}", found.join("\n"));
+}
+
 /// The convention 「开发和生产分开」: what the installed app says names only what its own screens
 /// do. A text naming a `just` command or a `JANUS_` variable is shown only from source: its
 /// line chooses it by `fromSource`.
