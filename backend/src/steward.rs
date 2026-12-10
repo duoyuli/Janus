@@ -22,9 +22,9 @@
 // @project-doc docs/domains/20261202-steward.md#model
 
 use crate::db::{ConfigKind, Setting};
-use crate::orchestrator::{App, Change};
 use crate::util::{new_id, now_ms};
 use crate::wire::wire_enum;
+use crate::{app::App, app::Change};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

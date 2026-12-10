@@ -22,9 +22,9 @@ use page::{Lines, PageKind};
 use store::{Author, Commit, Page, Store, title};
 
 use super::work::Job;
+use crate::app::App;
 use crate::db::{ActivityData, Suggestion, SuggestionAction, SuggestionState, WikiLog};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::text::Clock;
 use crate::util::now_ms;
 use anyhow::{Context, Result, bail};

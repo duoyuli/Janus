@@ -414,7 +414,7 @@ impl Drop for CheckEnded {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::orchestrator::test_app;
+    use crate::app::test_app;
 
     /// Before a trial run, each sign-in method says whether what it needs is there: a key or a
     /// token saved, a ChatGPT login, a Pi endpoint, files or variables copied. A secrets file Janus
@@ -489,7 +489,7 @@ mod tests {
         let mut heard = app.changes.subscribe();
         app.reset_stale_checks().unwrap();
         let mut changed = vec![];
-        while let Ok(crate::orchestrator::Change::Agents(id)) = heard.try_recv() {
+        while let Ok(crate::app::Change::Agents(id)) = heard.try_recv() {
             changed.push(id);
         }
         changed.sort();

@@ -9,8 +9,8 @@
 
 use crate::db::{ConfigKind, Setting};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::{App, Change};
 use crate::text::Clock;
+use crate::{app::App, app::Change};
 use anyhow::{Context, Result};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;

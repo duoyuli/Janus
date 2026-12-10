@@ -2,6 +2,7 @@ mod acp;
 mod acp_view;
 mod agent_records;
 mod agents;
+mod app;
 mod artifacts;
 mod attachments;
 mod cli;
@@ -48,8 +49,8 @@ mod util;
 mod wire;
 mod worktrees;
 
+use crate::{app::App, app::Config};
 use anyhow::Result;
-use orchestrator::{App, Config};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;

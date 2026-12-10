@@ -9,7 +9,7 @@ use super::runs::stored_run;
 use super::{ApiError, ApiResult, Body, ok, same_secret};
 use crate::artifacts::{self as store, ENTRY};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::{App, PageComment};
+use crate::{app::App, orchestrator::PageComment};
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse;

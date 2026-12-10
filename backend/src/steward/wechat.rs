@@ -12,9 +12,9 @@
 // @project-doc docs/domains/20261206-steward_wechat.md#wechat
 
 use super::Settings;
+use crate::app::App;
 use crate::db::{Lapse, WechatDelivery, WechatLink};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::problem::{Problem, Target};
 use crate::status::Tone;
 use crate::text::Clock;

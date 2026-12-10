@@ -22,9 +22,9 @@
 //! Pi's runtime is the exception (`Fixed`): `pi-acp` and Pi run in the versions Janus tested
 //! together, with Janus's launcher and extension beside them, and change only with Janus.
 
-use crate::orchestrator::{App, Change};
 use crate::util::now_ms;
 use crate::wire::wire_enum;
+use crate::{app::App, app::Change};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -823,7 +823,7 @@ mod tests {
     #[test]
     fn a_later_version_is_installed_automatically() {
         let dir = crate::scratch::dir("runtime-updates");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         // The test app's stand-in runtimes are installed as 9.9.9; remove one to see it skipped.
         std::fs::remove_file(app.runtimes_dir().join("codex").join("current")).unwrap();
         let asked = Mutex::new(vec![]);
@@ -874,7 +874,7 @@ mod tests {
     #[test]
     fn a_failed_automatic_install_keeps_the_version_and_records_the_failure() {
         let dir = crate::scratch::dir("runtime-auto-failed");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         app.check_runtime_updates_with(
             |d| Ok(if d.id == "claude" { "10.0.0" } else { "9.9.9" }.into()),
             |_, _| bail!("离线"),
@@ -893,7 +893,7 @@ mod tests {
     #[test]
     fn a_pin_naming_a_missing_version_is_ignored() {
         let dir = crate::scratch::dir("runtime-stale-pin");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         std::fs::write(app.cfg.layout.runtime_pin("claude"), "8.0.0").unwrap();
         assert_eq!(listed(&app, "claude")["pinned"], false);
         let installed = Mutex::new(vec![]);
@@ -913,7 +913,7 @@ mod tests {
     #[test]
     fn an_runtime_with_a_job_running_is_not_checked() {
         let dir = crate::scratch::dir("runtime-busy");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         app.runtime_state.begin("claude", JobAction::Install).unwrap();
         let asked = Mutex::new(vec![]);
         app.check_runtime_updates_with(
@@ -933,7 +933,7 @@ mod tests {
     #[test]
     fn a_version_the_person_picked_is_pinned_and_survives_a_restart() {
         let dir = crate::scratch::dir("runtime-pinned");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         add_version(&app, "claude", "10.0.0");
         app.use_runtime_version("claude", "9.9.9").unwrap();
         let claude = listed(&app, "claude");
@@ -955,7 +955,7 @@ mod tests {
 
         // A restart keeps the person's choice: the pin is on disk, not in the process.
         drop(app);
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         let claude = listed(&app, "claude");
         assert_eq!((claude["current"].as_str(), claude["pinned"].as_bool()), (Some("9.9.9"), Some(true)));
         let _ = std::fs::remove_dir_all(&dir);
@@ -966,7 +966,7 @@ mod tests {
     #[test]
     fn install_resumes_automatic_updates_from_the_newest_installed_version() {
         let dir = crate::scratch::dir("runtime-resume");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         add_version(&app, "claude", "10.0.0");
         app.use_runtime_version("claude", "9.9.9").unwrap();
         // The newest known version is the one on disk.
@@ -992,7 +992,7 @@ mod tests {
     #[test]
     fn a_failed_install_keeps_internal_names_out_of_the_reason() {
         let dir = crate::scratch::dir("runtime-safe-reason");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         // The test app runs `python3` as the runtime, and its version check refuses it.
         app.start_runtime_install("claude", Some("10.0.0".into())).unwrap();
         let mut job = Value::Null;
@@ -1022,7 +1022,7 @@ mod tests {
     #[test]
     fn a_fixed_runtime_starts_only_from_its_own_version() {
         let dir = crate::scratch::dir("runtime-fixed");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         let fixed = def("pi").unwrap().fixed.as_ref().unwrap();
         let (entry, _pin) = app.runtime_entry("pi").unwrap();
         let version = app.runtimes_dir().join("pi").join(fixed.version).canonicalize().unwrap();

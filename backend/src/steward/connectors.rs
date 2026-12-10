@@ -17,8 +17,8 @@
 // @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::Source;
+use crate::app::App;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::orchestrator::mcp_client::{Backend, Refused};
 use crate::wire::wire_enum;
 use anyhow::{Context, Result, bail};
@@ -163,7 +163,7 @@ impl Preset {
     }
 
     /// Its server: the maker's own, or the tests' (`JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`).
-    fn url(self, cfg: &crate::orchestrator::Config) -> String {
+    fn url(self, cfg: &crate::app::Config) -> String {
         if self.on_this_mac() {
             return String::new();
         }

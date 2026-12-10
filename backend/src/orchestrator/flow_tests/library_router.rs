@@ -475,7 +475,7 @@ fn routed_names_fit_and_stay_apart() {
 #[tokio::test(flavor = "multi_thread")]
 async fn servers_are_prepared_when_added() {
     let dir = crate::scratch::dir("warm");
-    let app = crate::orchestrator::test_app(&dir);
+    let app = crate::app::test_app(&dir);
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_mcp.py");
     let starts = dir.join("starts.log");
     let probe = app

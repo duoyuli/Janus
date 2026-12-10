@@ -10,9 +10,9 @@
 
 use super::REPLY_WINDOW;
 use super::receive::{Conn, Reply};
+use crate::app::App;
 use crate::db::{Message, OutboxKind, WechatDelivery};
 use crate::lang::tr;
-use crate::orchestrator::App;
 use crate::util::now_ms;
 use anyhow::{Context, Result};
 use serde_json::Value;

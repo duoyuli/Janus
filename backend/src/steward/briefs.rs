@@ -15,9 +15,9 @@
 use super::conversation::{Answer, Asked};
 use super::view::joined;
 use super::work::Job;
+use crate::app::App;
 use crate::db::{Activity, ActivityData, ActivityKind, BriefLog, Message, MessageKind, SourceCount, Via};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::text::Clock;
 use crate::util::{new_id, now_ms};
 use anyhow::{Result, bail};

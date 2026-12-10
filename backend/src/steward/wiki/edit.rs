@@ -26,9 +26,9 @@
 use super::super::work::{Job, Wake};
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
+use crate::app::App;
 use crate::db::{ActivityData, Citation, SuggestedLog, Suggestion, SuggestionAction, SuggestionState, WikiLog};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;

@@ -7,9 +7,9 @@
 //! one list they edit in the settings; Janus home is always hidden.
 // @project-doc docs/operations/20261031-security.md#host_env
 
+use crate::app::App;
 use crate::db::ConfigKind;
 use crate::layout::Sandbox;
-use crate::orchestrator::App;
 use crate::util::now_ms;
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn the_hidden_list_starts_as_the_defaults_and_applies_everywhere() {
         let dir = crate::scratch::dir("the_hidden_list_starts_as_the_defaults_and_applies_everywhere");
-        let app = crate::orchestrator::test_app_with(&dir.join("janus"), |_| {});
+        let app = crate::app::test_app_with(&dir.join("janus"), |_| {});
         let home = app.cfg.host_home.clone();
         for p in [".codex", ".aws", ".config/gh", KEYCHAIN] {
             std::fs::create_dir_all(home.join(p)).unwrap();
@@ -524,7 +524,7 @@ mod tests {
     #[test]
     fn janus_home_is_always_hidden() {
         let dir = crate::scratch::dir("janus_home_is_always_hidden");
-        let app = crate::orchestrator::test_app_with(&dir.join("host-home/.janus"), |c| {
+        let app = crate::app::test_app_with(&dir.join("host-home/.janus"), |c| {
             c.host_home = dir.join("host-home");
         });
         assert_eq!(app.host_hidden().unwrap().last().unwrap(), ".janus");
@@ -539,7 +539,7 @@ mod tests {
     #[tokio::test]
     async fn a_command_runs_as_the_person_and_as_an_agent() {
         let dir = crate::scratch::dir("a_command_runs_as_the_person_and_as_an_agent");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         std::fs::create_dir_all(app.cfg.host_home.join(".aws")).unwrap();
         std::fs::write(app.cfg.host_home.join(".aws/config"), "aws").unwrap();
         std::fs::write(app.cfg.host_home.join(".gitconfig"), "git").unwrap();

@@ -4,9 +4,9 @@
 
 use super::page::{self, Lines, PageKind};
 use super::store::Author;
+use crate::app::App;
 use crate::db::{ActivityData, ActivityKind, WikiLog};
 use crate::lang::Lang;
-use crate::orchestrator::App;
 use crate::steward::SourceKind;
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;

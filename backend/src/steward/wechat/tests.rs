@@ -5,9 +5,9 @@
 
 use crate::db::Lapse;
 use crate::lang::Lang;
-use crate::orchestrator::{App, test_app_with};
 use crate::steward::tests::typed;
 use crate::testkit::until;
+use crate::{app::App, app::test_app_with};
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};

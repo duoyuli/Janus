@@ -7,8 +7,8 @@
 //! (event streams and MCP).
 
 use crate::lang::Lang;
-use crate::orchestrator::{App, Refused};
 use crate::problem::Problem;
+use crate::{app::App, orchestrator::Refused};
 use axum::extract::{Extension, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -630,7 +630,7 @@ mod tests {
     /// refused with 400, whether the route reads or takes a body.
     /// A test app served on loopback; its base URL and a client that reaches it as the local app.
     async fn serve_local(name: &str) -> (String, reqwest::Client) {
-        let app = crate::orchestrator::test_app(&crate::scratch::dir(name));
+        let app = crate::app::test_app(&crate::scratch::dir(name));
         let layout = app.cfg.layout.clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());

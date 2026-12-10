@@ -709,7 +709,7 @@ fn pruning_the_folds_keeps_the_runs_last_asked_about() {
 #[test]
 fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
     let dir = crate::scratch::dir("ledger");
-    let app = crate::orchestrator::test_app(&dir);
+    let app = crate::app::test_app(&dir);
     app.db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
     let mut log = goal_run();
     let usage = |n: i64| ev("session.usage").actor("lead").data(json!({ "used": n, "size": 1000, "inputTokens": n }));

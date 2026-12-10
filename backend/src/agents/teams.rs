@@ -259,7 +259,7 @@ fn shared_context_with(shared_context: &str, lines: &[String]) -> String {
 #[cfg(test)]
 mod team_tests {
     use super::*;
-    use crate::orchestrator::test_app;
+    use crate::app::test_app;
 
     /// Suggested lines go at the end of what is there, one bullet each; with nothing there they are all of it.
     #[test]

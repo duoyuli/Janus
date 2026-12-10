@@ -215,7 +215,7 @@ pub fn key(model: &str) -> String {
 #[derive(Default)]
 pub struct PriceBook(RwLock<Option<Arc<Table>>>);
 
-impl crate::orchestrator::App {
+impl crate::app::App {
     /// The table in use: in memory, else the one saved in Janus home, else none yet.
     pub fn prices(&self) -> Option<Arc<Table>> {
         if let Some(t) = self.prices.0.read().unwrap().clone() {
@@ -392,8 +392,7 @@ mod tests {
     #[test]
     fn each_janus_reads_its_own_price_table() {
         let base = crate::scratch::dir("prices");
-        let (one, other) =
-            (crate::orchestrator::test_app(&base.join("a")), crate::orchestrator::test_app(&base.join("b")));
+        let (one, other) = (crate::app::test_app(&base.join("a")), crate::app::test_app(&base.join("b")));
         let file = one.cfg.layout.prices();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, serde_json::to_vec(&Table::from_models_dev(&api(), 1)).unwrap()).unwrap();

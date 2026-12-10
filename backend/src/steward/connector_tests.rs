@@ -4,9 +4,9 @@
 //! keeps and leaves aside, the tools the steward may call, and where the browser may come back.
 
 use super::connectors::{ConnectAsk, ConnectChoice};
-use crate::orchestrator::{App, test_app_with};
 use crate::steward::tests::typed;
 use crate::testkit::until;
+use crate::{app::App, app::test_app_with};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

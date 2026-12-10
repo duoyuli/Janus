@@ -268,7 +268,7 @@ fn a_consolidation_asks_to_be_looked_at() {
 #[test]
 fn the_service_keeps_what_the_person_did_with_each_entry() {
     let dir = crate::scratch::dir("inbox");
-    let app = crate::orchestrator::test_app(&dir);
+    let app = crate::app::test_app(&dir);
     let db = &app.db;
     db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
     db.set_run_status("r1", RunStatus::Running).unwrap();
@@ -340,7 +340,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
 #[test]
 fn the_inbox_says_what_to_notify_of() {
     let dir = crate::scratch::dir("inbox-alerts");
-    let app = crate::orchestrator::test_app(&dir);
+    let app = crate::app::test_app(&dir);
     let db = &app.db;
     db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
     db.set_run_status("r1", RunStatus::Running).unwrap();

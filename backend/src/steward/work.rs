@@ -14,10 +14,10 @@
 // @project-doc docs/domains/20261202-steward.md#wakes
 
 use super::{Source, SourceKind, prompts, tools};
+use crate::app::App;
 use crate::attachments::Checked;
 use crate::db::{Activity, ActivityData, ActivityKind, Message, MessageKind, OrganizedLog, Picture, RevisitedLog, Via};
 use crate::lang::tr;
-use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};

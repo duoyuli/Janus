@@ -10,8 +10,8 @@
 // @project-doc docs/operations/20261206-security_steward.md#steward_connectors
 
 use super::{Connector, Preset, Secrets, is_loopback};
+use crate::app::App;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use anyhow::{Context, Result};
 use rmcp::transport::auth::{
     AuthError, AuthorizationManager, AuthorizationMetadata, AuthorizationMetadataSource, AuthorizationRequest,

@@ -10,9 +10,9 @@
 
 use super::REPLY_WINDOW;
 use super::ilink::{Ilink, LONG_POLL, Media, STALE_TOKEN, TEXT_MAX, Updates};
+use crate::app::App;
 use crate::db::{Lapse, Message, Via, WechatDelivery, WechatIn, WechatLink};
 use crate::lang::tr;
-use crate::orchestrator::App;
 use crate::steward::conversation::Asked;
 use crate::util::{new_id, now_ms};
 use anyhow::Result;

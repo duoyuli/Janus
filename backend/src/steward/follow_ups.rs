@@ -12,11 +12,11 @@ use crate::db::{
     FollowUpWas,
 };
 use crate::lang::{Lang, tr};
-use crate::orchestrator::{App, Origin};
 use crate::run_view::{goal_title, row_label};
 use crate::status::RunStatus;
 use crate::text::Clock;
 use crate::util::{new_id, now_ms};
+use crate::{app::App, orchestrator::Origin};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 

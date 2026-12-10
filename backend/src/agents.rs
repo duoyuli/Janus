@@ -15,8 +15,8 @@
 use crate::acp::{AcpConn, AgentSpec, Incoming};
 use crate::db::ConfigKind;
 use crate::lang::Lang;
-use crate::orchestrator::{App, Member};
 use crate::util::{expand_home, new_id, now_ms};
+use crate::{app::App, orchestrator::Member};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;

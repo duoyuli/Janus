@@ -13,9 +13,9 @@
 use super::prompts;
 use super::sidecar::{Ended, Process, Talk};
 use super::work::{Awake, Job, MAX_TURNS, Wake};
+use crate::app::App;
 use crate::db::{Message, MessageKind};
 use crate::lang::Lang;
-use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};

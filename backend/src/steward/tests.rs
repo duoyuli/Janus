@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::lang::Lang;
-use crate::orchestrator::{App, test_app};
+use crate::{app::App, app::test_app};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -236,7 +236,7 @@ async fn a_look_with_nothing_new_tells_the_app_once_its_minute_changes() {
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 60_000;
     let mut heard = app.changes.subscribe();
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 0);
-    assert!(matches!(heard.try_recv(), Ok(crate::orchestrator::Change::Steward)), "the shown time moved");
+    assert!(matches!(heard.try_recv(), Ok(crate::app::Change::Steward)), "the shown time moved");
 
     let at = |ms: i64, error: Option<&str>| sources::Collected {
         at: ms,

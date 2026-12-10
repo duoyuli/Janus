@@ -3,7 +3,7 @@
 //! browser page (its `Origin` and `Sec-Fetch-Site`) and a phone on the network listener.
 
 use crate::http::{Via, router};
-use crate::orchestrator::{App, test_app};
+use crate::{app::App, app::test_app};
 use reqwest::{Client as Http, StatusCode};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -326,7 +326,7 @@ async fn the_switch_opens_and_closes_the_network_listener() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let dir = crate::scratch::dir("devices-switch");
-    let app = crate::orchestrator::test_app_with(&dir, |cfg| cfg.addr = addr.to_string());
+    let app = crate::app::test_app_with(&dir, |cfg| cfg.addr = addr.to_string());
     let service = router(app.clone(), Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move {
         let _ = axum::serve(listener, service).await;

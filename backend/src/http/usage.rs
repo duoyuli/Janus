@@ -2,7 +2,7 @@
 //! estimate uses.
 
 use super::{ApiError, ApiResult, Params, Wording, reply};
-use crate::orchestrator::App;
+use crate::app::App;
 use crate::period_usage;
 use crate::prices;
 use crate::setup_view::usage as summary;

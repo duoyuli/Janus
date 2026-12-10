@@ -193,7 +193,7 @@ impl App {
     /// and the app shows each one's agent and model from what it last read.
     pub(super) fn put_employee(&self, employee: &Employee) -> Result<()> {
         self.db.put(employee, now_ms())?;
-        let _ = self.changes.send(crate::orchestrator::Change::Employees);
+        let _ = self.changes.send(crate::app::Change::Employees);
         Ok(())
     }
 
@@ -272,7 +272,7 @@ impl App {
         for path in self.cfg.layout.employee_paths(id) {
             crate::layout::remove(&path);
         }
-        let _ = self.changes.send(crate::orchestrator::Change::Employees);
+        let _ = self.changes.send(crate::app::Change::Employees);
         Ok(())
     }
 
@@ -514,16 +514,28 @@ const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
         include_str!("../assets/employees/zhang-yiming.md"),
         include_bytes!("../assets/employees/zhang-yiming.png"),
     ),
-    ("li-yanhong", include_str!("../assets/employees/li-yanhong.md"), include_bytes!("../assets/employees/li-yanhong.png")),
+    (
+        "li-yanhong",
+        include_str!("../assets/employees/li-yanhong.md"),
+        include_bytes!("../assets/employees/li-yanhong.png"),
+    ),
     (
         "zhang-xiaolong",
         include_str!("../assets/employees/zhang-xiaolong.md"),
         include_bytes!("../assets/employees/zhang-xiaolong.png"),
     ),
-    ("qiu-bojun", include_str!("../assets/employees/qiu-bojun.md"), include_bytes!("../assets/employees/qiu-bojun.png")),
+    (
+        "qiu-bojun",
+        include_str!("../assets/employees/qiu-bojun.md"),
+        include_bytes!("../assets/employees/qiu-bojun.png"),
+    ),
     ("lei-jun", include_str!("../assets/employees/lei-jun.md"), include_bytes!("../assets/employees/lei-jun.png")),
     ("friend", include_str!("../assets/employees/friend.md"), include_bytes!("../assets/employees/friend.png")),
-    ("recruiter", include_str!("../assets/employees/recruiter.md"), include_bytes!("../assets/employees/recruiter.png")),
+    (
+        "recruiter",
+        include_str!("../assets/employees/recruiter.md"),
+        include_bytes!("../assets/employees/recruiter.png"),
+    ),
 ];
 
 // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
@@ -531,7 +543,8 @@ pub(crate) static SEEDS: std::sync::LazyLock<Vec<EmployeeSeed>> = std::sync::Laz
     EMPLOYEE_FILES
         .iter()
         .map(|(file, text, avatar)| {
-            EmployeeSeed::parse(text, avatar).unwrap_or_else(|err| panic!("backend/src/assets/employees/{file}.md：{err}"))
+            EmployeeSeed::parse(text, avatar)
+                .unwrap_or_else(|err| panic!("backend/src/assets/employees/{file}.md：{err}"))
         })
         .collect()
 });
@@ -556,7 +569,7 @@ impl EmployeeSeed {
 #[cfg(test)]
 mod seed_tests {
     use super::*;
-    use crate::orchestrator::{App, test_app};
+    use crate::{app::App, app::test_app};
     use std::sync::Arc;
 
     fn app(name: &str) -> (Arc<App>, PathBuf) {
@@ -793,7 +806,7 @@ mod seed_tests {
 #[cfg(test)]
 mod id_tests {
     use super::*;
-    use crate::orchestrator::test_app;
+    use crate::app::test_app;
 
     /// Ids name files under Janus home: one that could leave its folder is refused when an employee or a
     /// team is saved, and deleting an employee by such an id touches nothing outside.

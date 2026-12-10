@@ -8,9 +8,9 @@
 
 use crate::db::{ConfigKind, Setting};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::{App, Change};
 use crate::problem::Problem;
 use crate::util::{hex, now_ms, random_bytes};
+use crate::{app::App, app::Change};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

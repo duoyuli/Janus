@@ -8,8 +8,8 @@ use super::oauth::{self, Store};
 use super::{
     Connector, Login, Preset, Secrets, ToolInfo, Transport, Use, WAIT, apple, call, check_server_url, fault_of, mail,
 };
+use crate::app::App;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::orchestrator::mcp_client::{Backend, Refused};
 use crate::problem::{Problem, account};
 use crate::steward::{Source, SourceKind};

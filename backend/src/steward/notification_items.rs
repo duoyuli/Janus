@@ -12,8 +12,8 @@
 
 use super::notifications::{self, Mark, Notification};
 use super::{Source, SourceKind};
+use crate::app::App;
 use crate::db::{Item, NotificationCursor};
-use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::Result;
 use std::path::Path;

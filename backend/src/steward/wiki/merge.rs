@@ -9,9 +9,9 @@
 
 use super::page::{self, Lines};
 use super::store::{Author, INDEX, Store, title};
+use crate::app::App;
 use crate::db::{ActivityData, WikiLog};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::wire::wire_enum;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;

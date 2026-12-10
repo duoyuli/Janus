@@ -29,9 +29,9 @@
 
 use super::work::{Job, Wake};
 use super::{Source, teams};
+use crate::app::App;
 use crate::db::{Activity, ActivityData, Item};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::text::Clock;
 use crate::util::now_ms;
 use anyhow::{Context, Result, bail};

@@ -2,7 +2,7 @@
 //! its log, and the inbox across every run, with what the person did with its entries.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
-use super::App;
+use crate::app::App;
 use crate::db::{Event, InboxMark, RunRow, RunsPage};
 use crate::events::EventKind;
 use crate::lang::Lang;
@@ -492,7 +492,7 @@ impl App {
     /// back), or stopped being reminded of it.
     pub fn mark_inbox(&self, key: &str, mark: InboxMark) -> Result<()> {
         self.db.set_inbox_mark(key, mark)?;
-        let _ = self.changes.send(super::Change::Inbox);
+        let _ = self.changes.send(crate::app::Change::Inbox);
         Ok(())
     }
 }

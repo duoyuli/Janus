@@ -6,8 +6,8 @@
 // @project-doc docs/operations/20261206-security_network.md#paired_devices
 
 use super::{ApiError, ApiResult, Body, Client, Via, from_local_app, ok, reply};
+use crate::app::App;
 use crate::devices::{COOKIE, ClaimRefused};
-use crate::orchestrator::App;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Extension, Path as UrlPath, Request, State};

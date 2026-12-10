@@ -23,8 +23,8 @@ pub use skill_router::skills_read;
 pub use sources::{CHECK_EVERY, Source};
 
 use crate::agents::str_of;
+use crate::app::App;
 use crate::db::ConfigKind;
-use crate::orchestrator::App;
 use crate::util::new_id;
 use crate::util::{expand_home, now_ms};
 use anyhow::{Context, Result, anyhow, bail};
@@ -451,7 +451,7 @@ impl App {
         let revision = store::put_text(&self.store_dir(), &[("SKILL.md", &text), (SKILL_CODE, code)])?;
         let item = self.new_item(name, skill::short(description), Origin::Created, revision, Body::Skill);
         self.put_item(&item)?;
-        let _ = self.changes.send(crate::orchestrator::Change::Library);
+        let _ = self.changes.send(crate::app::Change::Library);
         Ok(item)
     }
 

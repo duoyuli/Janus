@@ -6,10 +6,10 @@
 //! own words (`answer_run`).
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
+use crate::app::App;
 use crate::db::{Dispatch, Event, Message, MessageKind, TeamMessage, TeamMessageKind, Via, WechatDelivery};
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::run_view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
 use crate::text::{clip, one_line};
 use crate::util::{new_id, now_ms};

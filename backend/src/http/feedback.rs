@@ -3,7 +3,7 @@
 // @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
 
 use super::{ApiResult, Body, Wording, blocking, reply};
-use crate::orchestrator::App;
+use crate::app::App;
 use crate::problem::Logs;
 use axum::extract::State;
 use serde::Deserialize;

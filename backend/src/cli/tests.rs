@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::http::{Via, router};
-use crate::orchestrator::{App, test_app};
+use crate::{app::App, app::test_app};
 use std::sync::Arc;
 
 /// A served test app, and how the command reaches it.
@@ -128,7 +128,7 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
         janus(j(), "employee bind recruiter --agent cx --model gpt-x --lead", "", &no_env).await.unwrap();
     assert_eq!(code, 0);
     assert!(
-        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::orchestrator::Change::Employees)),
+        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::app::Change::Employees)),
         "an employee bound from the command reaches the app"
     );
     assert_eq!(

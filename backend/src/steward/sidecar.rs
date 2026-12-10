@@ -14,7 +14,7 @@
 //! proxy), its own empty working directory, and is killed if a run outlives its time.
 // @project-doc docs/domains/20261202-steward.md#sidecar
 
-use crate::orchestrator::App;
+use crate::app::App;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

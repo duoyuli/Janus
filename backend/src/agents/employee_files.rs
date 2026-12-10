@@ -236,7 +236,7 @@ pub fn group_name(raw: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::orchestrator::test_app;
+    use crate::app::test_app;
 
     fn dir(name: &str) -> PathBuf {
         crate::scratch::dir(&format!("employee-files-{name}"))

@@ -18,11 +18,14 @@ use crate::db::{
 };
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::{ActionRequest, App, InputAction, Origin, Refused, RunAction, SessionTarget};
 use crate::run_view::{goal_title, row_label, row_title};
 use crate::status::{RunKind, RunStatus};
 use crate::text::{Clock, clip};
 use crate::util::{new_id, now_ms};
+use crate::{
+    app::App, orchestrator::ActionRequest, orchestrator::InputAction, orchestrator::Origin, orchestrator::Refused,
+    orchestrator::RunAction, orchestrator::SessionTarget,
+};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -1184,7 +1187,7 @@ mod tests {
         use crate::lang::Lang;
         use serde_json::json;
         let dir = crate::scratch::dir("steward-list-teams");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
         app.db.put_config(crate::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {

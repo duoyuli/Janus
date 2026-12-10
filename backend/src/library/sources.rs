@@ -7,8 +7,8 @@
 
 use super::offers::{self, Offer};
 use super::{Origin, Resource, ResourceKind, imported_offer, skill, store};
+use crate::app::App;
 use crate::db::ConfigKind;
-use crate::orchestrator::App;
 use crate::util::now_ms;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -386,7 +386,7 @@ impl App {
                 }
             }
         }
-        let _ = self.changes.send(crate::orchestrator::Change::Library);
+        let _ = self.changes.send(crate::app::Change::Library);
         updated
     }
 
@@ -416,7 +416,7 @@ impl App {
         }
         drop(_guard);
         // The periodic check runs with nobody asking: the app hears of it and shows any update.
-        let _ = self.changes.send(crate::orchestrator::Change::Library);
+        let _ = self.changes.send(crate::app::Change::Library);
         let auto_updated = if self.auto_update_sources() { self.update_waiting_sources().await } else { vec![] };
         let sources: Vec<Value> = self.sources()?.iter().map(|s| self.source_json(s)).collect::<Result<_>>()?;
         Ok(json!({ "sources": sources, "autoUpdated": auto_updated }))

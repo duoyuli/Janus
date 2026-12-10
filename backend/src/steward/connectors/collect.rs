@@ -16,9 +16,9 @@
 // @project-doc docs/domains/20261206-steward_sources.md#collect
 
 use super::{Busy, Connector, Secrets, ToolInfo, Transport, Use, call, mail};
+use crate::app::App;
 use crate::db::{Activity, ActivityData, CollectedLog, Item, Skipped};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::orchestrator::mcp_client::Backend;
 use crate::steward::prompts;
 use crate::steward::tools::tool;

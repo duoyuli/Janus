@@ -1,7 +1,7 @@
 //! The library through `App`: what each operation keeps, refuses and leaves behind.
 
 use super::*;
-use crate::orchestrator::test_app;
+use crate::app::test_app;
 use std::sync::Arc;
 
 fn app(name: &str) -> (Arc<App>, PathBuf) {

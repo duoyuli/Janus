@@ -545,7 +545,7 @@ impl App {
     /// the background, and the app reads the agent again when it hears.
     pub(super) fn put_agent(&self, c: &Agent) -> Result<()> {
         self.db.put(c, now_ms())?;
-        let _ = self.changes.send(crate::orchestrator::Change::Agents(c.id.clone()));
+        let _ = self.changes.send(crate::app::Change::Agents(c.id.clone()));
         Ok(())
     }
 
@@ -748,7 +748,7 @@ mod tests {
     #[test]
     fn the_setup_screens_read_the_record_with_its_phase() {
         let dir = crate::scratch::dir("the_setup_screens_read_the_record_with_its_phase");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         let stored = written_as_json();
         for c in &stored {
             app.db.put_config(ConfigKind::Agent, str_of(c, "id"), c, 1).unwrap();
@@ -814,7 +814,7 @@ mod tests {
     #[test]
     fn a_new_agent_gets_a_short_id_no_one_has() {
         let dir = crate::scratch::dir("a_new_agent_gets_a_short_id_no_one_has");
-        let app = crate::orchestrator::test_app(&dir);
+        let app = crate::app::test_app(&dir);
         let suggest = |kind: &str, name: &str| app.suggest_agent_id(kind, name).unwrap();
         assert_eq!(suggest("codex", "Magpie"), "codex");
         assert_eq!(suggest("", ""), "agent");

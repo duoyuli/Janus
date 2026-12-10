@@ -4,7 +4,7 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, ok, reply};
-use crate::orchestrator::App;
+use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::{Value, json};

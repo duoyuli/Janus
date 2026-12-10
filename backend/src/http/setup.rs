@@ -4,7 +4,7 @@
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::agents;
-use crate::orchestrator::App;
+use crate::app::App;
 use crate::util::expand_home;
 use crate::wire::wire_enum;
 use axum::extract::{Path as UrlPath, State};

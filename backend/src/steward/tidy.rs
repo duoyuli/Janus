@@ -12,9 +12,9 @@ mod trash;
 
 use super::work::Wake;
 use super::{Source, SourceKind, TidyEvery};
+use crate::app::App;
 use crate::db::{ActivityData, PlanState, TidiedLog, TidyLookedLog, TidyOp, TidyPlan};
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::text::Clock;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};

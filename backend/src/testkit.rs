@@ -2,7 +2,7 @@
 //! running `git` in a test repository, a steward set up with the stand-in sidecar, and waiting
 //! for a condition. Building an `App` is `orchestrator::testkit`'s.
 
-use crate::orchestrator::App;
+use crate::app::App;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;

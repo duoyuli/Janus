@@ -9,9 +9,9 @@
 
 use super::merge::{Answers, MERGE_TRIES, Merged, Merging, PageConflict};
 use super::store::{Store, title};
+use crate::app::App;
 use crate::git::Reach;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::steward::work::Job;
 use crate::text::Clock;
 use crate::util::now_ms;

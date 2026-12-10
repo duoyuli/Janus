@@ -4,8 +4,8 @@
 //! person reads them there before submitting, and nothing leaves the Mac without that.
 // @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
 
+use crate::app::App;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::problem::Logs;
 use anyhow::{Result, anyhow};
 use std::path::{Path, PathBuf};
@@ -201,7 +201,7 @@ fn tokens(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::orchestrator::test_app;
+    use crate::app::test_app;
     use crate::testkit::{resolved_dir, set_up_steward, write};
 
     /// Tokens are taken out by their shape and by the word before them; ordinary words stay.

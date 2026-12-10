@@ -6,8 +6,8 @@
 // @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::{ToolInfo, call};
+use crate::app::App;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::App;
 use crate::steward::tools::tool;
 use crate::steward::work::Wake;
 use anyhow::{Context, Result, bail};
