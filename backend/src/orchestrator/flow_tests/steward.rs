@@ -16,10 +16,13 @@ fn steward(h: &Harness, access: &str) {
     h.app.watch_team_notes();
 }
 
-/// The person writes `text` in the app; the steward's answer.
+/// The person writes `text` in the app; the steward's answer, once its run has ended. The
+/// answer by its id: a team's note can come after it in the conversation.
 async fn say(app: &Arc<App>, text: &str) -> String {
-    app.steward_message(typed(json!({ "text": text }))).await.unwrap();
-    app.db.messages(0).unwrap().last().unwrap().text.clone()
+    let answer = app.steward_message(typed(json!({ "text": text }))).await.unwrap();
+    crate::steward::tests::idle(app).await;
+    let id = answer["id"].as_str().unwrap();
+    app.db.messages(0).unwrap().into_iter().find(|m| m.id == id).expect("the answer is kept").text
 }
 
 fn delegate(goal: &str) -> String {

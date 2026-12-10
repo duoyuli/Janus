@@ -139,7 +139,7 @@ pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
 }
 
 /// Wait until the steward is at nothing, in either lane.
-pub(super) async fn idle(app: &App) {
+pub(crate) async fn idle(app: &App) {
     for _ in 0..500 {
         if *app.steward.doing.lock().unwrap() == super::work::Doing::default() {
             return;
