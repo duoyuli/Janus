@@ -642,9 +642,10 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     until("noted", || weixin_messages(&again).len() == 2).await;
     until("delivered", || weixin_messages(&again)[1]["delivery"]["text"] == "已发回微信").await;
 
-    // Its 24 hours over by the next start, a message waiting is not answered.
-    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(92, "me", &slow, "c2")] }));
+    // Its 24 hours over by the next start, a message waiting is not answered. The hold goes
+    // before the message comes: a wake that began first would answer it.
     std::fs::remove_file(&go).unwrap();
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(92, "me", &slow, "c2")] }));
     until("answering", || again.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
     let old = again.steward.weixin.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
