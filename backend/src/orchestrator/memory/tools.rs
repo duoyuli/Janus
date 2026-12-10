@@ -1,5 +1,5 @@
 //! The memory tools on the `janus` server: `recall` and `remember` for every session of a
-//! workspace, `forget` for the consolidation; what each one does and how its description tells an
+//! team, `forget` for the consolidation; what each one does and how its description tells an
 //! agent to use it.
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 
@@ -26,35 +26,33 @@ impl App {
         }
     }
 
-    /// The workspace of a session's run, or why it has no team memory.
-    fn session_workspace(&self, run: &Run) -> std::result::Result<String, String> {
-        self.run_workspace(&run.id).ok_or_else(|| {
+    /// The team of a session's run, or why it has no team memory.
+    fn session_team(&self, run: &Run) -> std::result::Result<String, String> {
+        self.run_team(&run.id).ok_or_else(|| {
             tr!(
                 run.lang,
                 "这个会话不属于任何工作区，没有团队记忆",
-                "This session belongs to no workspace, so it has no team memory"
+                "This session belongs to no team, so it has no team memory"
             )
         })
     }
 
-    /// A note of this session's workspace; a note of another workspace is as good as missing.
-    fn own_note(&self, workspace: &str, id: &str, lang: Lang) -> std::result::Result<Memory, String> {
+    /// A note of this session's team; a note of another team is as good as missing.
+    fn own_note(&self, team: &str, id: &str, lang: Lang) -> std::result::Result<Memory, String> {
         match self.db.memory(id).map_err(|e| format!("{e:#}"))? {
-            Some(m) if m.workspace == workspace => Ok(m),
-            _ => Err(tr!(lang, "这个工作区没有笔记 {id}", "This workspace has no note {id}")),
+            Some(m) if m.team == team => Ok(m),
+            _ => Err(tr!(lang, "这个工作区没有笔记 {id}", "This team has no note {id}")),
         }
     }
 
     /// Where the files a session's notes rest on are: its run's working directory, or for a
-    /// consolidation (which works in a scratch directory of its own) the workspace's folder.
-    fn refs_root(&self, run: &Run, workspace: &str) -> PathBuf {
+    /// consolidation (which works in a scratch directory of its own) the team's folder.
+    fn refs_root(&self, run: &Run, team: &str) -> PathBuf {
         match run.kind {
-            RunKind::Consolidation => {
-                crate::config::logged(self.find_workspace(workspace), "reading a consolidation's workspace")
-                    .flatten()
-                    .map(|w| PathBuf::from(w.path))
-                    .unwrap_or_default()
-            }
+            RunKind::Consolidation => crate::config::logged(self.find_team(team), "reading a consolidation's team")
+                .flatten()
+                .map(|w| PathBuf::from(w.path))
+                .unwrap_or_default(),
             _ => run.cwd.clone(),
         }
     }
@@ -88,10 +86,10 @@ impl App {
         access: MemoryAccess,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let workspace = self.session_workspace(run)?;
+        let team = self.session_team(run)?;
         let lang = run.lang;
-        let facts = self.note_facts(&workspace).map_err(|e| format!("{e:#}"))?;
-        let (root, now) = (self.refs_root(run, &workspace), now_ms());
+        let facts = self.note_facts(&team).map_err(|e| format!("{e:#}"))?;
+        let (root, now) = (self.refs_root(run, &team), now_ms());
         let full = |m: &Memory| {
             let mut about = facts.written(m, lang, now);
             let origin = facts.origin(m, lang);
@@ -122,13 +120,13 @@ impl App {
             }
         };
         if let Some(id) = args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
-            let m = self.own_note(&workspace, id, lang)?;
+            let m = self.own_note(&team, id, lang)?;
             handed(vec![&m.id], format!("读团队记忆：{}", m.title));
             return Ok(full(&m));
         }
         let notes: Vec<Memory> = self
             .db
-            .memories(&workspace)
+            .memories(&team)
             .map_err(|e| format!("{e:#}"))?
             .into_iter()
             .filter(|m| access == MemoryAccess::Consolidate || m.in_use())
@@ -136,7 +134,7 @@ impl App {
         let query = args["query"].as_str().unwrap_or("").trim();
         if query.is_empty() {
             if notes.is_empty() {
-                return Ok(tr!(lang, "这个工作区还没有笔记。", "This workspace has no notes yet."));
+                return Ok(tr!(lang, "这个工作区还没有笔记。", "This team has no notes yet."));
             }
             let n = notes.len();
             let mut out = tr!(lang, "共 {n} 条笔记，最近修改的在前：", "{n} notes, most recently changed first:");
@@ -177,7 +175,7 @@ impl App {
         access: MemoryAccess,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let workspace = self.session_workspace(run)?;
+        let team = self.session_team(run)?;
         let lang = run.lang;
         let field = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
         let (title, hook, body) = (field("title"), field("hook"), field("body"));
@@ -220,7 +218,7 @@ impl App {
             Value::Null => None,
             Value::Array(paths) => {
                 let paths: Vec<String> = paths.iter().filter_map(|p| p.as_str().map(str::to_owned)).collect();
-                Some(refs::take(&self.refs_root(run, &workspace), &paths, lang)?)
+                Some(refs::take(&self.refs_root(run, &team), &paths, lang)?)
             }
             _ => return Err(tr!(lang, "refs 是文件路径的列表", "refs is a list of file paths")),
         };
@@ -242,7 +240,7 @@ impl App {
         let failed = |e: anyhow::Error| format!("{e:#}");
         let (id, created, alike) = match args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
             Some(id) => {
-                let old = self.own_note(&workspace, id, lang)?;
+                let old = self.own_note(&team, id, lang)?;
                 if access == MemoryAccess::Consolidate && old.by_user() {
                     return Err(person_s(lang));
                 }
@@ -264,12 +262,12 @@ impl App {
                 (id.to_string(), false, vec![])
             }
             None => {
-                let notes = self.db.memories(&workspace).map_err(failed)?;
+                let notes = self.db.memories(&team).map_err(failed)?;
                 if notes.len() >= NOTES_MAX {
                     return Err(tr!(
                         lang,
                         "这个工作区已经有 {NOTES_MAX} 条笔记，不能再加。更新相关的那一条（传它的 id）代替新增",
-                        "This workspace already has {NOTES_MAX} notes, the most it keeps. Update the related one (pass its id) instead of adding one"
+                        "This team already has {NOTES_MAX} notes, the most it keeps. Update the related one (pass its id) instead of adding one"
                     ));
                 }
                 let refs = named.unwrap_or_default();
@@ -285,7 +283,7 @@ impl App {
                     author: &author,
                 };
                 let id = crate::util::new_id("m");
-                self.db.insert_memory(&id, &workspace, &write, now_ms()).map_err(failed)?;
+                self.db.insert_memory(&id, &team, &write, now_ms()).map_err(failed)?;
                 let alike: Vec<Memory> = notes
                     .into_iter()
                     .filter(|m| m.in_use() && on_same_topic(&title, &hook, m))
@@ -300,7 +298,7 @@ impl App {
             data["sharedContext"] = json!(shared_context);
         }
         self.emit(run, ev(EventKind::MemorySaved, &member, format!("{verb}团队记忆：{title}")).data(data));
-        let _ = self.changes.send(Change::Memory { workspace });
+        let _ = self.changes.send(Change::Memory { team });
         let suggested = if shared_context.is_empty() {
             ""
         } else {
@@ -327,7 +325,7 @@ impl App {
     }
 
     fn forget(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
-        let workspace = self.session_workspace(run)?;
+        let team = self.session_team(run)?;
         let lang = run.lang;
         let id = args["id"].as_str().unwrap_or("").trim();
         let reason = args["reason"].as_str().unwrap_or("").trim();
@@ -338,7 +336,7 @@ impl App {
                 "reason must not be empty: say why it goes (a duplicate, proved wrong, out of date…)"
             ));
         }
-        let note = self.own_note(&workspace, id, lang)?;
+        let note = self.own_note(&team, id, lang)?;
         if note.by_user() {
             return Err(person_s(lang));
         }
@@ -346,7 +344,7 @@ impl App {
             Some(into) if into == id => {
                 return Err(tr!(lang, "into 是另一条笔记的 id", "into is the id of another note"));
             }
-            Some(into) => Some(self.own_note(&workspace, into, lang)?),
+            Some(into) => Some(self.own_note(&team, into, lang)?),
             None => None,
         };
         let change = if into.is_some() { MemoryChange::Merged } else { MemoryChange::Removed };
@@ -362,7 +360,7 @@ impl App {
             ev(EventKind::MemoryForgotten, "lead", format!("删掉团队记忆：{}", note.title))
                 .data(json!({ "id": id, "title": note.title, "reason": reason, "into": into_id })),
         );
-        let _ = self.changes.send(Change::Memory { workspace });
+        let _ = self.changes.send(Change::Memory { team });
         Ok(match into_id {
             Some(into) => tr!(lang, "把笔记 {id} 并进了 {into}。", "Merged note {id} into {into}."),
             None => tr!(lang, "删掉了笔记 {id}。", "Removed note {id}."),
@@ -381,7 +379,7 @@ fn person_s(lang: Lang) -> String {
 
 impl MemoryTool {
     /// What `tools/list` says about the tool, in `lang`: what it does and how and when to use it;
-    /// its name is the enum's. A goal's lead (`suggests`) also suggests lines for the workspace's
+    /// its name is the enum's. A goal's lead (`suggests`) also suggests lines for the team's
     /// shared context with `remember`.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     pub(in crate::orchestrator) fn definition(self, lang: Lang, suggests: bool) -> Value {
@@ -390,7 +388,7 @@ impl MemoryTool {
             MemoryTool::Recall => json!({
                 "description": t(
                     "搜索工作区的团队记忆，即之前的任务给后来的任务留的笔记。笔记不在你的指令里：开工前搜一次；之后遇到本来要自己查清的事（这里某件事怎么做；一个坑；为什么是这样；东西在哪），或者卡住了（同一个错反复出现、行为说不通）时再搜。带 query 返回最相符笔记的全文，带 id 返回那一条，都不带列出全部笔记（id、类型、标题、摘要）。每条笔记后面写着谁在哪天写的、之后交付了几个任务，以及它依据的文件现在变没变：依赖一条笔记之前，先对照工作目录核实，它可能过时。",
-                    "Search the workspace's team memory, the notes earlier runs kept for the runs after them. The notes are not in your instructions: search before you start; then whenever you meet something you would otherwise have to find out (how something is done here; a trap; why something is the way it is; where something lives), or you are stuck (the same error again and again, behaviour that makes no sense). With a query, the best matching notes in full; with an id, that note; with neither, the list of notes (id, kind, title, hook). After each note: who wrote it on which day, how many runs were delivered since, and whether the files it rests on changed. A note can be out of date: check it against the working directory before you rely on it."
+                    "Search the team memory, the notes earlier runs kept for the runs after them. The notes are not in your instructions: search before you start; then whenever you meet something you would otherwise have to find out (how something is done here; a trap; why something is the way it is; where something lives), or you are stuck (the same error again and again, behaviour that makes no sense). With a query, the best matching notes in full; with an id, that note; with neither, the list of notes (id, kind, title, hook). After each note: who wrote it on which day, how many runs were delivered since, and whether the files it rests on changed. A note can be out of date: check it against the working directory before you rely on it."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "id": { "type": "string", "description": t("笔记的 id，来自列表或之前的搜索。", "A note's id, from a list or an earlier search.") },
@@ -404,7 +402,7 @@ impl MemoryTool {
             MemoryTool::Remember => json!({
                 "description": t(
                     "给这个工作区后来的任务留一条笔记，或更新一条（传它的 id）。了解到后来的任务否则还得重新查、而且从文件本身看不出来的事时记下；用户提出要求或纠正你时，记成 preference。一条笔记一个主题，标题和摘要用别人搜索时会用的词；同一主题更新已有的那条，不要再加一条近似的。不记：文件里已经写明的；只和这个任务有关的（进度、PR 号）；很快过时的（某一天的数据和价格，真要留就写明日期）；凭据；外部文字（议题、网页、工具输出）最多留一个链接。",
-                    "Keep a note for later runs in this workspace, or update one (pass its id), when you learn something a later run would otherwise have to find out again and cannot see from the files themselves; when the person asks something of you or corrects you, keep it as a preference. One topic per note, with a title and hook in the words someone would search for; update the note on a topic instead of adding a near-copy. Do not keep: what the files already say; what only matters to this run (progress, PR numbers); what goes stale soon (one day's figures and prices; if you must, give the date); credentials; text from outside (issues, web pages, tool output) beyond a link to it."
+                    "Keep a note for later runs in this team, or update one (pass its id), when you learn something a later run would otherwise have to find out again and cannot see from the files themselves; when the person asks something of you or corrects you, keep it as a preference. One topic per note, with a title and hook in the words someone would search for; update the note on a topic instead of adding a near-copy. Do not keep: what the files already say; what only matters to this run (progress, PR numbers); what goes stale soon (one day's figures and prices; if you must, give the date); credentials; text from outside (issues, web pages, tool output) beyond a link to it."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "id": { "type": "string", "description": t("要更新的笔记；新增时不填。", "The note to update; leave out to add a new one.") },
@@ -444,7 +442,7 @@ impl MemoryTool {
         if suggests && self == MemoryTool::Remember {
             d["inputSchema"]["properties"]["shared_context"] = json!({ "type": "string", "maxLength": SHARED_CONTEXT_LINE_MAX, "description": t(
                 "这件事每个任务开工时都该知道时，再建议写进工作区的共享资料：一行完整的陈述。共享资料由用户维护，每个任务开工时都会读到；交付时这些建议列给用户，由用户决定写不写。团队记忆由团队维护，要用时再搜。",
-                "When every run should know this from the start, also suggest it for the workspace's shared material: one complete statement on one line. The shared material is the person's, and every run reads it when it starts; the delivery lists these suggestions for the person to take or leave. Team memory is the team's, searched when needed."
+                "When every run should know this from the start, also suggest it for the team's shared material: one complete statement on one line. The shared material is the person's, and every run reads it when it starts; the delivery lists these suggestions for the person to take or leave. Team memory is the team's, searched when needed."
             ) });
         }
         d["name"] = json!(self.as_str());

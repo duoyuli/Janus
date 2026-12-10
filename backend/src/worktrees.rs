@@ -16,14 +16,14 @@ use crate::text::short_sha;
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
-/// Where a workspace directory stands in git, read before a worktree is made of it.
+/// Where a team directory stands in git, read before a worktree is made of it.
 pub struct Checkout {
     /// The repository's top folder.
     pub top: PathBuf,
     /// The commit checked out; empty before the first commit, when there is nothing to make a
     /// worktree from.
     pub head: String,
-    /// The workspace's folder inside the repository (`apps/client`), empty at its top.
+    /// The team's folder inside the repository (`apps/client`), empty at its top.
     prefix: String,
 }
 
@@ -42,7 +42,7 @@ impl Checkout {
     }
 
     /// Where a session starts in a worktree (at `root`) of the whole repository: the same folder
-    /// the workspace is in the repository (FL-09).
+    /// the team is in the repository (FL-09).
     pub fn start_in(&self, root: PathBuf) -> PathBuf {
         if self.prefix.is_empty() { root } else { root.join(&self.prefix) }
     }

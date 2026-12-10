@@ -156,7 +156,7 @@ def real_pi(ctx, c):
                                                                    "apiKey": "sk-e2e-not-a-key", "envText": f"FAKE_DIR={fake.dir}"})
             lead = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-lead", "name": "负责人", "desc": "负责人", "connection": lead_conn["id"], "lead": True})
             member = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-m1", "name": "Pi 协作者", "desc": "写笔记", "connection": conn["id"]})["id"]
-            ws = ctx.api("POST", "/api/setup/workspaces", {"id": "real-pi", "name": "real-pi", "path": repo, "lead": lead["id"],
+            ws = ctx.api("POST", "/api/setup/teams", {"id": "real-pi", "name": "real-pi", "path": repo, "lead": lead["id"],
                                                            "members": [{"employee": lead["id"]}, {"employee": member}]})
             team = Team(ctx, "real-pi", fake, repo, ws, {"m1": member}, lead_conn, conn)
             run = team.run("Pi 交一份结果")

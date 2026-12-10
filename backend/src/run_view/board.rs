@@ -64,7 +64,7 @@ crate::wire::wire_enum! {
         /// A task, or the lead, edited files another task owns.
         Overstep = "overstep",
         SplitRequest = "split_request",
-        /// A finished result disagrees with what its task left in the workspace.
+        /// A finished result disagrees with what its task left in the working directory.
         Trace = "trace",
         Stall = "stall",
         /// A collaborator asks the lead.
@@ -268,7 +268,7 @@ pub(super) struct BoardFold {
     conflicts: Vec<Conflict>,
     /// Collaborator split proposals waiting on the lead's decision.
     splits: HashMap<String, (i64, String)>,
-    /// Finished results that disagree with what their task left in the workspace.
+    /// Finished results that disagree with what their task left in the working directory.
     gaps: HashMap<String, (i64, Vec<String>)>,
 }
 

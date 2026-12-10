@@ -94,7 +94,7 @@ fn task_prompts_carry_the_shared_context() {
     let p = task_prompt(&run, &def, "", &[], &[], None);
     assert!(
         p.starts_with("Your subtask T1: t")
-            && p.ends_with("Shared workspace context (kept by the user; your subtask's instructions win where they conflict):\n目标用户是独立开发者"),
+            && p.ends_with("Shared team context (kept by the user; your subtask's instructions win where they conflict):\n目标用户是独立开发者"),
         "{p}"
     );
 }
@@ -714,8 +714,8 @@ fn a_new_verdict_holds_back_work_planned_before_it_is_stored() {
 /// a cost ceiling from an older client is not kept any more.
 #[test]
 fn a_goal_with_an_unknown_field_is_refused() {
-    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "workspace": "w" })).is_ok());
-    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "workspace": "w", "maxCostUsd": 1 })).is_err());
+    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "team": "w" })).is_ok());
+    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "team": "w", "maxCostUsd": 1 })).is_err());
 }
 
 /// Each caller of the `janus` server lists its own tools, the memory tools it may use and the

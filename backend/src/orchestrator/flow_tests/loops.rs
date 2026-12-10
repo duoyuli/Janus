@@ -1,4 +1,4 @@
-//! Workspace Loops: a wake is one turn of the lead's session; what changes things is dispatched as
+//! Team Loops: a wake is one turn of the lead's session; what changes things is dispatched as
 //! goal runs (once per key) through the queue; a question's answer wakes the Loop; wakes that
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
@@ -75,7 +75,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [] })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");
 
-    // A dispatch is a goal run of the workspace, from this Loop, through the queue.
+    // A dispatch is a goal run of the team, from this Loop, through the queue.
     let (text, err) = tool(
         &h.app,
         &run,
@@ -165,11 +165,11 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 2, "the two waiting wakes were one");
     // It works in its own copy of the repository: the file it wrote is noticed there, and the
-    // person's workspace never had it.
+    // person's team never had it.
     let copy = h.app.cfg.layout.run(RunKind::Loop, &run).work;
     let touched = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "loop.touched").unwrap();
     assert_eq!(touched.data.unwrap()["files"], json!(["loop-notes.md"]));
-    assert!(!h.repo.join("loop-notes.md").exists(), "the workspace is untouched");
+    assert!(!h.repo.join("loop-notes.md").exists(), "the team is untouched");
     // Each wake starts from a clean copy: the second one wrote the file again, it did not add to it.
     assert_eq!(std::fs::read_to_string(copy.join("loop-notes.md")).unwrap(), "loop\n");
     let session_cwd =
@@ -197,7 +197,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     assert!(has(&events(&h.app, &run), "loop.paused"));
     wait_until(&h.app, &run, "the wake by hand ends", |e| count(e, "loop.slept") == 3).await;
     assert_eq!(std::fs::read_to_string(copy.join("loop-notes.md")).unwrap(), "loop\n", "what it left went first");
-    assert!(copy.join("new.md").exists(), "at the workspace's latest commit");
+    assert!(copy.join("new.md").exists(), "at the team's latest commit");
 
     // Deleting the Loop removes its copy and the repository's entry for it.
     h.app.delete_loop(&id).await.unwrap();
@@ -423,11 +423,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
             let (text, err) =
                 tool(&app, &run, "lead", "dispatch", json!({ "goal": format!("处理 {key}"), "key": key })).await;
             assert!(!err, "{text}");
-            app.db
-                .dispatched(&app.loop_def(&app.loop_of(&run).unwrap().id).unwrap().workspace, &key)
-                .unwrap()
-                .unwrap()
-                .0
+            app.db.dispatched(&app.loop_def(&app.loop_of(&run).unwrap().id).unwrap().team, &key).unwrap().unwrap().0
         }
     };
     let (a, b) = (dispatch("a").await, dispatch("b").await);
@@ -446,7 +442,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     let said = note.data.unwrap()["text"].as_str().unwrap().to_string();
     assert!(said.contains("来自工作区的值班") && said.contains("UTF-8 BOM"), "says who it is from: {said}");
     assert_eq!(h.app.db.dispatched_runs(&id, None, 10).unwrap().len(), 2, "a and b");
-    // Only to its own runs: another Loop of the workspace with the same key passes nothing on.
+    // Only to its own runs: another Loop of the team with the same key passes nothing on.
     let (_, other) = new_loop(&h, "盯着别的", Value::Null, true).await;
     wait_until(&h.app, &other, "the other wake", |e| has(e, "loop.slept")).await;
     let (text, err) = tool(&h.app, &other, "lead", "dispatch", json!({ "goal": "冒充", "key": "a" })).await;
@@ -509,13 +505,13 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     let live = h.app.run(&run).unwrap();
     assert_eq!(live.lang, crate::lang::Lang::En);
     let layer = h.app.loop_collaboration(&live);
-    assert!(layer.starts_with("You are the Loop of the workspace"), "{layer}");
+    assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
     assert!(Caller::Loop.instructions(live.lang).contains("- next_wake: "));
     assert!(!layer.contains("值班"), "{layer}");
     let tools = Caller::Loop.tools(live.lang);
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();
-    assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the workspace"));
+    assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the team"));
     let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "", "key": "k" })).await;
     assert!(err && text == "goal and key must both be given", "{text}");
     let (text, err) = tool(&h.app, &run, "lead", "next_wake", json!({ "after_seconds": 120, "reason": "x" })).await;

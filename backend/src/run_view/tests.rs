@@ -419,7 +419,7 @@ fn a_queued_run_shows_its_goal_until_it_starts() {
     log.add(
         ev("run.queued")
             .actor("user")
-            .data(json!({ "goal": "修复导出乱码", "workspace": { "id": "w1", "name": "W" }, "images": [] })),
+            .data(json!({ "goal": "修复导出乱码", "team": { "id": "w1", "name": "W" }, "images": [] })),
     );
     let q = log.state();
     assert_eq!(q.run.status, Some(RunStatus::Queued));

@@ -1,5 +1,5 @@
 //! What the composer offers while the person types: the agent's slash commands after `/` at the
-//! start, grouped by where they come from and ranked as Lody ranks them, and workspace files after
+//! start, grouped by where they come from and ranked as Lody ranks them, and working-directory files after
 //! `@` as the last word; each with the draft it leaves when picked, the arguments a picked command
 //! still takes, and why a draft naming no command cannot go.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
@@ -234,7 +234,7 @@ pub struct Suggestions {
     pub janus: Option<JanusCommand>,
 }
 
-/// The suggestions for `draft` given the commands of `menu`; `files` finds the workspace files
+/// The suggestions for `draft` given the commands of `menu`; `files` finds the working-directory files
 /// whose path contains what follows `@`, best first.
 pub fn suggestions(menu: &Menu, draft: &str, l: Lang, files: impl FnOnce(&str) -> Vec<String>) -> Suggestions {
     let commands = &menu.commands;

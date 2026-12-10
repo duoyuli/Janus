@@ -242,7 +242,7 @@ impl Words {
             OpenKind::LoopFailed => l.pick("值班没能开工", "The Loop could not wake"),
             OpenKind::Conflict => l.pick("同时改了一个文件", "Concurrent File Edits"),
             OpenKind::Overstep => l.pick("越界", "Out-of-Scope Edit"),
-            OpenKind::Trace => l.pick("结果和工作目录对不上", "Result Differs from Workspace"),
+            OpenKind::Trace => l.pick("结果和工作目录对不上", "Result Differs from Working Directory"),
             OpenKind::Stall => l.pick("可能卡住了", "May Be Stuck"),
             OpenKind::LeadQuestion => l.pick("问负责人", "Question for the Lead"),
             OpenKind::Failed => l.pick("失败", "Failed"),
@@ -317,7 +317,8 @@ impl Words {
             }
             OpenKind::SplitRequest => o.title = tr!(l, "{} 请求拆分子任务", "{} requested a subtask split", task),
             OpenKind::Trace => {
-                o.title = tr!(l, "{} 的结果和工作目录对不上", "The result for {} differs from the workspace", task);
+                o.title =
+                    tr!(l, "{} 的结果和工作目录对不上", "The result for {} differs from the working directory", task);
                 o.text = o.lines.join("\n");
             }
             OpenKind::Stall => o.title = tr!(l, "{} 可能卡住了", "{} may be stuck", task),
@@ -453,7 +454,13 @@ impl Words {
                 s.text = tr!(l, "{} 有 {} 条验收标准没通过", "{}: {} criteria not met", task, s.count)
             }
             SignalKind::TraceGaps => {
-                s.text = tr!(l, "{} 的结果和工作目录对不上 {} 处", "{} differs from the workspace: {}", task, s.count);
+                s.text = tr!(
+                    l,
+                    "{} 的结果和工作目录对不上 {} 处",
+                    "{} differs from the working directory: {}",
+                    task,
+                    s.count
+                );
                 s.detail = s.lines.join(self.semi());
             }
             SignalKind::Unverified => {

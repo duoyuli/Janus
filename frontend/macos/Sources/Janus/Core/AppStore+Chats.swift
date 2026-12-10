@@ -72,7 +72,7 @@ extension AppStore {
         }
     }
 
-    /// Open the new-chat page set to work in project `path` (a workspace's folder, or a chat's).
+    /// Open the new-chat page set to work in project `path` (a team's folder, or a chat's).
     func chatIn(_ path: String) {
         open(.chats)
         Task { await useChatProject(path) }

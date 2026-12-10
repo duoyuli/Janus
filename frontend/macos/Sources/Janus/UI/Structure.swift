@@ -11,7 +11,7 @@ import SwiftUI
 struct PageHeader<Accessory: View, Actions: View>: View {
     let title: String
     var subtitle = ""
-    /// Beside the title, such as a workspace's 「…」 menu.
+    /// Beside the title, such as a team's 「…」 menu.
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var actions: Actions
 
@@ -85,7 +85,7 @@ extension SectionTitle where Actions == EmptyView {
     }
 }
 
-/// A place with nothing in it yet where starting is the point (no workspace, no Agent, no digital
+/// A place with nothing in it yet where starting is the point (no team, no Agent, no digital
 /// employee, no source to read): what is missing in the section's face, one line on what it is
 /// for, and the way to start. `tint` marks one the page can't work without.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#hierarchy

@@ -135,11 +135,11 @@ fn runs_record_who_they_are_for() {
         conn.execute(
             "INSERT INTO runs (id, goal, cwd, config, status, created_at, origin, loop_id, dispatch_key)
              VALUES (?1, 'g', '/x', ?2, 'queued', 0, 'loop', 'l1', 'k1')",
-            params![id, json!({ "workspace": { "id": ws } }).to_string()],
+            params![id, json!({ "team": { "id": ws } }).to_string()],
         )
     };
     dispatch("a", "w").unwrap();
-    assert!(dispatch("b", "w").is_err(), "one run per key in a workspace");
+    assert!(dispatch("b", "w").is_err(), "one run per key in a team");
     dispatch("c", "other").unwrap();
 }
 
@@ -219,13 +219,13 @@ fn notes_keep_their_sources_and_versions() {
     let path = temp_path("note-history");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 33);
     conn.execute(
         "INSERT INTO memories (id, workspace, kind, title, hook, body, run_id, who, author, created_at, updated_at)
          VALUES ('m1', 'ws', 'fact', 't', 'h', 'b', NULL, 'lead', 'lead', 0, 0)",
         [],
     )
     .unwrap();
-    rewind(&conn, 33);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -340,7 +340,7 @@ fn artifacts_of_attempts_become_outputs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (85, 0), (86, 0), (87, 0)]
+        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (85, 0), (86, 0), (87, 0), (88, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
@@ -554,7 +554,10 @@ fn dreams_become_consolidations() {
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(84, 0), (85, 0), (86, 0), (87, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0)]
+    );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }
 
@@ -596,7 +599,11 @@ fn working_directories_become_workdirs() {
             conn.query_row("SELECT data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| r.get(0)).unwrap();
         serde_json::from_str(&d).unwrap()
     };
-    assert_eq!(data(1), events[0].1, "a queued run's team stays");
+    assert_eq!(
+        data(1),
+        json!({ "goal": "g", "team": { "id": "w", "name": "W" } }),
+        "a queued run's team is version 88's"
+    );
     assert_eq!(data(2), json!({ "goal": "g", "workdir": "非 Git 目录" }));
     assert_eq!(data(3), json!({ "session": "s", "workdir": "工作目录 /w" }));
     assert_eq!(data(4), events[3].1);

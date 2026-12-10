@@ -20,11 +20,11 @@ def time_zone(ctx, c):
           f"默认跟随系统（{tz['using']}），可选的时区由服务端列出（{len(tz['zones'])} 个）")
 
         t = ctx.team("time-zone", members=("m1",))
-        made = ctx.api("POST", f"/api/workspaces/{t.ws['id']}/loops", {"prompt": "早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False})
+        made = ctx.api("POST", f"/api/teams/{t.ws['id']}/loops", {"prompt": "早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False})
         loop_id = made["id"]
 
         def wakes_at(zone):
-            loops = ctx.api("GET", f"/api/loops?workspace={t.ws['id']}")["loops"]
+            loops = ctx.api("GET", f"/api/loops?team={t.ws['id']}")["loops"]
             at = next(l for l in loops if l["id"] == loop_id)["status"]["nextWakeAt"]
             return datetime.fromtimestamp(at / 1000, ZoneInfo(zone)).strftime("%H:%M")
 
@@ -34,7 +34,7 @@ def time_zone(ctx, c):
                            f"应用里选了 {zone}", "open settings:general")
             c(ctx.api("GET", "/api/time-zone")["using"] == zone, f"设置 › 通用选了 {zone}，服务端存下，应用自己的日期也用它")
             c(wakes_at(zone) == "09:00", f"每天 9 点的值班按 {zone} 的 9 点开工")
-            shown = next(l for l in ctx.api("GET", f"/api/loops?workspace={t.ws['id']}&lang=zh")["loops"] if l["id"] == loop_id)
+            shown = next(l for l in ctx.api("GET", f"/api/loops?team={t.ws['id']}&lang=zh")["loops"] if l["id"] == loop_id)
             c(shown["wakes"].endswith("09:00 开工") and shown["phaseLine"] == f"摸鱼中 · {shown['wakes']}",
               f"服务端按 {zone} 写出开工的时刻：{shown['wakes']}")
             labelled = lambda s: any(l["id"] == loop_id and l["label"] == shown["phaseLine"] for l in s.get("loops", []))

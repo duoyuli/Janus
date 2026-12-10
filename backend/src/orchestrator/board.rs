@@ -20,14 +20,14 @@ pub(super) enum Caller {
     Lead,
     /// A collaborator in one of a goal run's tasks.
     Member,
-    /// A workspace Loop's session.
+    /// A team Loop's session.
     // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
     Loop,
-    /// The lead consolidating the workspace's team memory: the memory tools alone.
+    /// The lead consolidating the team memory: the memory tools alone.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     Consolidation,
     /// A chat whose digital employee proposes digital employees (`Member::hires`): those tools and
-    /// the artifacts. A chat belongs to no workspace, so it has no team memory.
+    /// the artifacts. A chat belongs to no team, so it has no team memory.
     // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
     Hiring,
     /// Any other chat: the artifacts alone.
@@ -60,7 +60,7 @@ impl Caller {
         self != Caller::Consolidation
     }
 
-    /// What the caller may do with the workspace's notes; nothing without a workspace.
+    /// What the caller may do with the team's notes; nothing without a team.
     fn memory(self) -> Option<MemoryAccess> {
         match self {
             Caller::Hiring | Caller::Chat => None,
@@ -142,7 +142,7 @@ impl Caller {
             Caller::Loop => &[
                 (
                     "dispatch：把一件事派成这个工作区的一个目标任务；同一件事的任务还在进行时，把新情况转告给它。",
-                    "dispatch: start a goal run in this workspace for something; while the run for it is still at work, pass it the news instead.",
+                    "dispatch: start a goal run in this team for something; while the run for it is still at work, pass it the news instead.",
                 ),
                 (
                     "ask_user：把只有用户能做的决定交给用户。",

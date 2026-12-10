@@ -197,7 +197,7 @@ impl App {
 }
 
 /// A project as the new-chat page offers it: where it is and what it is called (the
-/// workspace's name when a workspace works in it).
+/// team's name when a team works in it).
 #[derive(Serialize)]
 pub struct Project {
     pub path: String,
@@ -220,19 +220,19 @@ const OFFERED_PROJECTS: usize = 6;
 
 impl App {
     /// The projects the new-chat page offers, the ones chats were started in most recently
-    /// first, then the workspaces' folders; only those still there.
+    /// first, then the teams' folders; only those still there.
     // @project-doc docs/domains/20261120-chats.md#chat_app
     pub fn chat_projects(&self) -> Result<Vec<Project>> {
-        let workspaces = self.workspaces()?;
+        let teams = self.teams()?;
         let recent = self.db.chat_projects(OFFERED_PROJECTS)?;
         let mut seen = HashSet::new();
         let projects = recent
             .into_iter()
-            .chain(workspaces.iter().map(|w| w.path.clone()))
+            .chain(teams.iter().map(|w| w.path.clone()))
             .filter(|p| seen.insert(p.clone()) && Path::new(p).is_dir())
             .take(OFFERED_PROJECTS)
             .map(|path| {
-                let name = workspaces.iter().find(|w| w.path == path).map(|w| w.name.clone());
+                let name = teams.iter().find(|w| w.path == path).map(|w| w.name.clone());
                 Project { name: name.unwrap_or_else(|| project_name(Path::new(&path))), path }
             })
             .collect();
@@ -274,9 +274,9 @@ impl App {
                 ),
             })
             .collect();
-        let workspaces = self.workspaces()?;
+        let teams = self.teams()?;
         let path_text = path.to_string_lossy().into_owned();
-        let name = workspaces.iter().find(|w| w.path == path_text).map(|w| w.name.clone());
+        let name = teams.iter().find(|w| w.path == path_text).map(|w| w.name.clone());
         let project = Project { name: name.unwrap_or_else(|| project_name(&path)), path: path_text };
         Ok(ProjectNote { project, line: line.join(" · "), warnings })
     }

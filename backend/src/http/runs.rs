@@ -16,7 +16,7 @@ use std::sync::Arc;
 #[derive(Deserialize)]
 pub(super) struct RunsQuery {
     kind: Option<String>,
-    workspace: Option<String>,
+    team: Option<String>,
     /// `1`: only runs that may need the person (working, delivered, stopped part-way), however old.
     attention: Option<u8>,
     /// Only the runs this Loop dispatched.
@@ -27,7 +27,7 @@ pub(super) struct RunsQuery {
 }
 
 /// Runs of one kind, newest first, a page at a time: goals (the default), chats (`?kind=chat`) or
-/// Loop sessions (`?kind=loop`), of one workspace with `?workspace=`, dispatched by one Loop with `?loop=`. A page has `limit` runs (50 by default, at most 500) and
+/// Loop sessions (`?kind=loop`), of one team with `?team=`, dispatched by one Loop with `?loop=`. A page has `limit` runs (50 by default, at most 500) and
 /// `next`, the cursor of the page after it (`null` on the last page).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
 pub(super) async fn list(
@@ -51,7 +51,7 @@ pub(super) async fn list(
     let statuses = (q.attention == Some(1)).then(|| vec![Planning, Running, Delivered, Interrupted, Failed]);
     let page = db::RunsPage {
         kind,
-        workspace: q.workspace,
+        team: q.team,
         statuses,
         loop_id: q.r#loop,
         before,
@@ -62,16 +62,16 @@ pub(super) async fn list(
     reply(json!({ "runs": app.listed(runs, lang)?, "next": next }))
 }
 
-/// Every workspace that goal runs were made in, as their snapshots name it, deleted ones included
-/// and marked (`deleted`), and the workspaces with something at work now (`working`).
+/// Every team that goal runs were made in, as their snapshots name it, deleted ones included
+/// and marked (`deleted`), and the teams with something at work now (`working`).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
-pub(super) async fn workspaces(State(app): State<Arc<App>>) -> ApiResult {
-    let current = app.workspaces()?;
-    let mut listed = app.db.run_workspaces()?;
+pub(super) async fn teams(State(app): State<Arc<App>>) -> ApiResult {
+    let current = app.teams()?;
+    let mut listed = app.db.run_teams()?;
     for w in listed.iter_mut() {
         w["deleted"] = json!(!current.iter().any(|c| w["id"] == c.id.as_str()));
     }
-    reply(json!({ "workspaces": listed, "working": app.working_workspaces()? }))
+    reply(json!({ "teams": listed, "working": app.working_teams()? }))
 }
 
 /// Start a conversation with a digital employee or an Agent itself, in a directory of its own or
@@ -108,13 +108,13 @@ pub(super) async fn chat_project(State(app): State<Arc<App>>, Params(q): Params<
 
 #[derive(Deserialize)]
 pub(super) struct PreflightQuery {
-    workspace: String,
+    team: String,
 }
 
-/// What to remind the person of before a run starts in a workspace (they may go ahead anyway).
+/// What to remind the person of before a run starts in a team (they may go ahead anyway).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
 pub(super) async fn preflight(State(app): State<Arc<App>>, Params(q): Params<PreflightQuery>) -> ApiResult {
-    reply(json!(app.preflight(&q.workspace).await?))
+    reply(json!(app.preflight(&q.team).await?))
 }
 
 pub(super) async fn create(State(app): State<Arc<App>>, Body(req): Body<NewRun>) -> ApiResult {
@@ -122,7 +122,7 @@ pub(super) async fn create(State(app): State<Arc<App>>, Body(req): Body<NewRun>)
 }
 
 /// Remove a run with every record and file Janus kept for it. Only a run that is not working can
-/// go; the workspace's own files are not touched.
+/// go; the team's own files are not touched.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
 pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     app.delete_run_or_loop(&id).await?;

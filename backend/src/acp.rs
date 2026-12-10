@@ -4,7 +4,7 @@
 //!
 //! The SDK owns framing, request ids, response routing and cancellation. Janus still starts the
 //! subprocess itself, because an agent must see only `RuntimeSpec.env` (nothing inherited), run in
-//! the Run's workspace and write stderr to its own log file.
+//! the Run's team and write stderr to its own log file.
 
 use agent_client_protocol::{
     Agent, ByteStreams, Client, Error as AcpError, RawJsonRpcId, Responder, UntypedMessage, V1,

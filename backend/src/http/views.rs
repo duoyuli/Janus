@@ -80,7 +80,7 @@ pub(super) struct SuggestQuery {
 }
 
 /// What the composer of conversation `key` offers for `draft`: the agent's slash commands after
-/// `/`, the workspace's files after `@`, each with the draft it leaves; and a picked command's
+/// `/`, the working directory's files after `@`, each with the draft it leaves; and a picked command's
 /// arguments.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
 pub(super) async fn suggest(
@@ -89,7 +89,7 @@ pub(super) async fn suggest(
     Params(q): Params<SuggestQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    // Listing a workspace's files is blocking work: on the threads kept for it, not the server's.
+    // Listing a working directory's files is blocking work: on the threads kept for it, not the server's.
     let s = super::blocking(move || Ok(app.suggest(&id, &q.key, &q.draft, lang)?.map(|s| json!(s)))).await?;
     match s {
         Some(s) => reply(s),

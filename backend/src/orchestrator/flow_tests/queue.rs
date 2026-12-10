@@ -6,7 +6,7 @@ use crate::lang::Lang;
 use crate::run_view::Layout;
 
 async fn new_run(app: &Arc<App>, goal: &str) -> String {
-    app.create_run(NewRun { goal: goal.into(), workspace: "ws".into(), ..Default::default() }).await.unwrap()
+    app.create_run(NewRun { goal: goal.into(), team: "ws".into(), ..Default::default() }).await.unwrap()
 }
 
 async fn wait_live(app: &App, run: &str) {
@@ -56,13 +56,13 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
-    // A list shows the snapshot's workspace and who is in the team, not each member's setup.
+    // A list shows the snapshot's team and who is in the team, not each member's setup.
     let full = app.db.run(&first).unwrap().unwrap().config;
     let shown = &listed[0].row.config;
-    assert_eq!(shown["workspace"]["id"], full["workspace"]["id"]);
-    let named = app.workspaces().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].workspace.as_ref());
-    assert_eq!(listed[0].workspace_name, named.map(|w| w.name), "the row names its workspace for the web client");
-    assert!(listed[0].workspace_name.as_deref().is_some_and(|n| !n.is_empty()));
+    assert_eq!(shown["team"]["id"], full["team"]["id"]);
+    let named = app.teams().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].team.as_ref());
+    assert_eq!(listed[0].team_name, named.map(|w| w.name), "the row names its team for the web client");
+    assert!(listed[0].team_name.as_deref().is_some_and(|n| !n.is_empty()));
     assert_eq!(shown["members"].as_array().map(Vec::len), full["members"].as_array().map(Vec::len));
     let keys: Vec<&String> = shown["members"][0].as_object().unwrap().keys().collect();
     assert!(
@@ -155,15 +155,15 @@ async fn a_run_that_never_got_set_up_queues_again() {
     restarted.recover().unwrap();
     assert_eq!(status(&restarted, &first), "interrupted");
     assert_eq!(status(&restarted, &second), "queued", "back on the queue, not interrupted");
-    // Its workspace's agent cannot run now: it fails to start, and stays failed. Broken before
+    // Its team's agent cannot run now: it fails to start, and stays failed. Broken before
     // continuing, whose own pump may take the run off the queue at once: broken after, the run
     // sometimes started with the agent that still worked and never failed.
     let mut conn = restarted.db.get_config(ConfigKind::Connection, "fake").unwrap().unwrap();
     conn["bin"] = json!("/nonexistent/claude-acp");
     restarted.db.put_config(ConfigKind::Connection, "fake", &conn, now_ms()).unwrap();
-    let mut ws = restarted.db.get_config(ConfigKind::Workspace, "ws").unwrap().unwrap();
+    let mut ws = restarted.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["path"] = json!(h.dir.join("gone").to_string_lossy());
-    restarted.db.put_config(ConfigKind::Workspace, "ws", &ws, now_ms()).unwrap();
+    restarted.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
     restarted.continue_after_restart();
     assert!(has(&events(&restarted, &second), "run.requeued"));
     restarted.pump();
@@ -172,9 +172,9 @@ async fn a_run_that_never_got_set_up_queues_again() {
         restarted.request_action(&second, &req(json!({ "type": "message", "agent": "lead", "text": "继续" }))).await;
     assert!(matches!(talk, Err(Refused::Conflict(_))), "nothing to talk to");
     // Continuing it puts it back on the queue.
-    let mut ws = restarted.db.get_config(ConfigKind::Workspace, "ws").unwrap().unwrap();
+    let mut ws = restarted.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["path"] = json!(h.repo.canonicalize().unwrap().to_string_lossy());
-    restarted.db.put_config(ConfigKind::Workspace, "ws", &ws, now_ms()).unwrap();
+    restarted.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
     restarted
         .request_action(&second, &req(json!({ "type": "resumeRun" })))
         .await

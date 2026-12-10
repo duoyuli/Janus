@@ -59,7 +59,7 @@ struct InboxView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(r["title"].str).lineLimit(1)
-                                        Text(workspaceName(r)).font(.caption).foregroundStyle(.secondary)
+                                        Text(teamName(r)).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     Pill(label, tone)
@@ -163,13 +163,13 @@ struct InboxView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(e.title).font(.body.weight(.medium)).lineLimit(2)
             if !e.text.isEmpty { Text(e.text).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
-            Text(verbatim: [e.workspace, e.runTitle, e.sub, e.ts > 0 ? L.ago(e.ts, now) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text(verbatim: [e.team, e.runTitle, e.sub, e.ts > 0 ? L.ago(e.ts, now) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 
-    private func workspaceName(_ r: JSON) -> String {
-        store.workspace(r["config"]["workspace"]["id"].str)?.name ?? r["cwd"].str
+    private func teamName(_ r: JSON) -> String {
+        store.team(r["config"]["team"]["id"].str)?.name ?? r["cwd"].str
     }
 
     private static func tomorrowMorning() -> Date {

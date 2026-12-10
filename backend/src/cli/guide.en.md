@@ -10,7 +10,7 @@ This command is the program before `guide`, written `janus` below. It talks to t
 2. **The agent each digital employee runs on**: bind every digital employee (the Recruiter too) to an agent, model, reasoning effort and permissions, and say who may lead. Digital employees are not added or removed here: the person asks the Recruiter in the app to design a team.
 3. **The Steward's model**: API format, address, model and API key.
 
-Workspaces, the Steward's sources and its privacy consent, and deleting anything are the person's to do in the Janus app. Do not do them for the person.
+Teams, the Steward's sources and its privacy consent, and deleting anything are the person's to do in the Janus app. Do not do them for the person.
 
 ## In this order
 

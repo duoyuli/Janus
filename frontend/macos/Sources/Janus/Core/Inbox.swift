@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// One thing waiting on the person, from any run in any workspace, as the server words it
+/// One thing waiting on the person, from any run in any team, as the server words it
 /// (`GET /api/inbox`, `backend/src/run_view/inbox.rs`).
 struct InboxEntry: Identifiable, Equatable {
     /// `<run id>/<what>`: stable while the request is open, so a snooze sticks to it.
@@ -9,7 +9,7 @@ struct InboxEntry: Identifiable, Equatable {
     let run: String
     /// What its run is called in the lists.
     let runTitle: String
-    let workspace: String
+    let team: String
     let title: String
     let text: String
     let sub: String
@@ -35,7 +35,7 @@ struct InboxEntry: Identifiable, Equatable {
         key = j["key"].str
         run = j["run"].str
         runTitle = j["runTitle"].str
-        workspace = j["workspaceName"].str
+        team = j["teamName"].str
         title = j["title"].str
         text = j["text"].str
         sub = j["sub"].str
@@ -72,18 +72,18 @@ final class InboxModel {
     private(set) var open: [InboxEntry] = []
     /// What the person put off, the soonest back first.
     private(set) var later: [InboxEntry] = []
-    /// What waits in each workspace, by its id, as the server folds `open` (`byWorkspace`).
-    private(set) var byWorkspace: [String: JSON] = [:]
-    /// How many of `open` wait in each workspace, by its id (`workspaceCounts`).
-    private(set) var workspaceCounts: [String: Int] = [:]
+    /// What waits in each team, by its id, as the server folds `open` (`byTeam`).
+    private(set) var byTeam: [String: JSON] = [:]
+    /// How many of `open` wait in each team, by its id (`teamCounts`).
+    private(set) var teamCounts: [String: Int] = [:]
     /// What waits in each run, by its id (`byRun`): how many, and the pill its row shows meanwhile.
     private(set) var byRun: [String: JSON] = [:]
     @ObservationIgnored private var refreshGeneration = 0
 
     /// How many of `open` wait in run `id`.
     func waiting(run id: String) -> Int { byRun[id]?["count"].int ?? 0 }
-    /// How many of `open` wait in workspace `id`, its goals' and its Loops'.
-    func waiting(workspace id: String) -> Int { workspaceCounts[id] ?? 0 }
+    /// How many of `open` wait in team `id`, its goals' and its Loops'.
+    func waiting(team id: String) -> Int { teamCounts[id] ?? 0 }
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     /// The folded sections of the inbox page; runs at work start folded every time.
     var showLater = false
@@ -99,10 +99,10 @@ final class InboxModel {
         // Unchanged entries leave the views that show them alone.
         if open != self.open { self.open = open }
         if later != self.later { self.later = later }
-        let byWorkspace = j["byWorkspace"].object
-        if byWorkspace != self.byWorkspace { self.byWorkspace = byWorkspace }
-        let counts = j["workspaceCounts"].object.mapValues { $0.int ?? 0 }
-        if counts != workspaceCounts { workspaceCounts = counts }
+        let byTeam = j["byTeam"].object
+        if byTeam != self.byTeam { self.byTeam = byTeam }
+        let counts = j["teamCounts"].object.mapValues { $0.int ?? 0 }
+        if counts != teamCounts { teamCounts = counts }
         let byRun = j["byRun"].object
         if byRun != self.byRun { self.byRun = byRun }
         wakeTask?.cancel()
@@ -154,7 +154,7 @@ final class InboxModel {
     }
 }
 
-/// One row of a workspace's 「等你处理」: a goal, or one of its Loops, with what waits on the person there.
+/// One row of a team's 「等你处理」: a goal, or one of its Loops, with what waits on the person there.
 struct WaitingRow: Identifiable, Equatable {
     /// The run that waits: a goal, or the Loop's session.
     let id: String
@@ -190,12 +190,12 @@ struct WaitingRow: Identifiable, Equatable {
 }
 
 extension AppStore {
-    /// What waits on the person in one workspace, one row per goal or Loop, newest first, as the
-    /// server folds the inbox's entries (`byWorkspace` of `GET /api/inbox`): the same entries as the
-    /// inbox, so the workspace's count in the sidebar, its page and the inbox agree.
+    /// What waits on the person in one team, one row per goal or Loop, newest first, as the
+    /// server folds the inbox's entries (`byTeam` of `GET /api/inbox`): the same entries as the
+    /// inbox, so the team's count in the sidebar, its page and the inbox agree.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens
-    func waiting(in ws: Workspace) -> [WaitingRow] {
-        (inbox.byWorkspace[ws.id]?.array ?? []).map { w in
+    func waiting(in ws: Team) -> [WaitingRow] {
+        (inbox.byTeam[ws.id]?.array ?? []).map { w in
             let run = w["run"].str
             return WaitingRow(id: run, run: attention.first { $0["id"].str == run } ?? .null,
                               loop: w["loop"].string.flatMap { id in loops.first { $0["id"].str == id } },

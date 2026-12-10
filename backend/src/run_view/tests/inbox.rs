@@ -24,7 +24,7 @@ fn row(id: &str, kind: RunKind, status: RunStatus) -> RunRow {
 }
 
 fn snapshot() -> Value {
-    json!({ "members": [{ "id": "m1", "name": "实现者" }], "workspace": { "id": "w1", "name": "商城" } })
+    json!({ "members": [{ "id": "m1", "name": "实现者" }], "team": { "id": "w1", "name": "商城" } })
 }
 
 /// A run's entries, its events read as a live run's.
@@ -34,7 +34,7 @@ fn entries(log: &Log, status: RunStatus) -> Vec<InboxEntry> {
 
 fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
     let r = row("r1", RunKind::Goal, status);
-    let c = Candidate { row: &r, workspace_name: "商城".into() };
+    let c = Candidate { row: &r, team_name: "商城".into() };
     // What the service reads for the inbox: the person's items only, not the whole view.
     let words = Words::of(lang, &snapshot(), jiff::tz::TimeZone::system());
     let asks = fold(&log.events).asks(true, &words);
@@ -51,7 +51,7 @@ fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
 /// What a run's record alone asks.
 fn row_entries(id: &str, kind: RunKind, status: RunStatus) -> Vec<InboxEntry> {
     let r = row(id, kind, status);
-    let c = Candidate { row: &r, workspace_name: "W".into() };
+    let c = Candidate { row: &r, team_name: "W".into() };
     inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()))
 }
 
@@ -85,11 +85,11 @@ fn the_inbox_takes_the_persons_items_from_a_live_run() {
     assert_eq!(e.len(), 2);
     let approval = e.iter().find(|x| x.kind.as_str() == "approval").unwrap();
     let decision = e.iter().find(|x| x.kind.as_str() == "question").unwrap();
-    assert!(!approval.can_wait && approval.text == "npm publish" && approval.workspace_name == "商城");
+    assert!(!approval.can_wait && approval.text == "npm publish" && approval.team_name == "商城");
     assert!(decision.can_wait && decision.ts == 1_004_000);
     // The colour is the server's: what holds an agent up is red, what can wait amber.
     assert_eq!((approval.tone, decision.tone), (Tone::Red, Tone::Amber));
-    assert!(e.iter().all(|x| x.key.starts_with("r1/") && x.goal == "上线支付页" && x.workspace == "w1"));
+    assert!(e.iter().all(|x| x.key.starts_with("r1/") && x.goal == "上线支付页" && x.team == "w1"));
 }
 
 #[test]
@@ -295,13 +295,13 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     let question = inbox.open.iter().find(|e| e.kind.as_str() == "question").unwrap().key.clone();
     let approval = inbox.open.iter().find(|e| e.kind.as_str() == "approval").unwrap().key.clone();
     assert_eq!(inbox.open[0].key, "r2/interrupted", "newest first");
-    // The workspace's page folds them into one row per goal, in the same order.
-    let rows = &inbox.by_workspace["w1"];
+    // The team's page folds them into one row per goal, in the same order.
+    let rows = &inbox.by_team["w1"];
     assert_eq!(rows.iter().map(|w| (w.run.as_str(), w.entries.len())).collect::<Vec<_>>(), [("r2", 1), ("r1", 2)]);
     assert_eq!((rows[0].title.as_str(), rows[0].label.as_str()), ("修复", "已中断"));
     assert_eq!(rows[1].label, "2 件事");
     // The sidebar's number and each run's row are counted here too, for every client alike.
-    assert_eq!(inbox.workspace_counts["w1"], 3, "the workspace counts every entry of its rows");
+    assert_eq!(inbox.team_counts["w1"], 3, "the team counts every entry of its rows");
     let r1 = &inbox.by_run["r1"];
     assert_eq!((r1.count, r1.label.text.as_str(), r1.label.tone), (2, "2 件待处理", Tone::Amber));
     assert_eq!(inbox.by_run["r2"].count, 1);
@@ -314,7 +314,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     assert_eq!(keys(&inbox.open), std::slice::from_ref(&approval));
     // What is put off or ignored is not counted.
     assert_eq!(inbox.by_run.keys().collect::<Vec<_>>(), ["r1"]);
-    assert_eq!((inbox.by_run["r1"].count, inbox.workspace_counts["w1"]), (1, 1));
+    assert_eq!((inbox.by_run["r1"].count, inbox.team_counts["w1"]), (1, 1));
     assert_eq!(keys(&inbox.later), std::slice::from_ref(&question));
     assert_eq!(inbox.next_wake, Some(now + 60_000));
     assert_eq!(inbox.later[0].snoozed_until, Some(now + 60_000));

@@ -4,7 +4,7 @@
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
 and in Chinese, and pictures five pages of the app in the light and the dark appearance: the
 inbox, a delivered run's conversation with the lead with its tasks beside it, a collaborator's work log while it works,
-with its topic beside it, a workspace, and the steward's home; then the web version at a
+with its topic beside it, a team, and the steward's home; then the web version at a
 phone's width, its inbox and a run waiting on the person side by side (frontend/web/e2e/screenshots.ts).
 The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
 its lines file gives it, so the pages show plausible work, not test strings.
@@ -32,7 +32,7 @@ from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http
 from product import build  # noqa: E402
 from scenarios.steward import stand_in_sidecar  # noqa: E402
 
-# Workspace paths show in the pictures, so the scratch directory is a short one that names nobody.
+# Team paths show in the pictures, so the scratch directory is a short one that names nobody.
 BASE = "/tmp/demo"
 MARK = os.path.join(BASE, ".janus-screenshots")
 SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
@@ -40,7 +40,7 @@ SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
 # is still Chinese in the English interface. Pixel rows kept, the last 40 fading out.
 CUT = {("delivery", "en"): 880}
 # Each picture: the app's own, or the web version's two phone pages side by side.
-PAGES = ("inbox", "delivery", "session", "workspace", "steward", "web")
+PAGES = ("inbox", "delivery", "session", "team", "steward", "web")
 WEB_PAGES = ("web-inbox", "web-run")
 # Around each phone page, and between the two.
 WEB_BORDER = {"light": "#d0d7de", "dark": "#3d444d"}
@@ -481,14 +481,14 @@ def stage(lang, server_bin, app_bin, node, raw):
         for name, files, shared_context in (("ledger", LEDGER_FILES, t["shared_context"]),
                                             ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
                                             ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):
-            api("POST", "/api/setup/workspaces", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
+            api("POST", "/api/setup/teams", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
                                                   "lead": "zhang-yiming", "sharedContext": shared_context, "members": members})
 
         def events(run):
             return api("GET", f"/api/runs/{run}")["events"]
 
-        def start(workspace, goal):
-            run = api("POST", "/api/runs", {"goal": goal, "workspace": workspace})["id"]
+        def start(team, goal):
+            run = api("POST", "/api/runs", {"goal": goal, "team": team})["id"]
             fake.wait_call("goal " + goal, 90)
             return run
 
@@ -504,7 +504,7 @@ def stage(lang, server_bin, app_bin, node, raw):
             fake.touch("go-" + key)
             wait(lambda: any(e["type"] == "run.delivered" for e in events(run)), f"{key} 交付", 120)
 
-        # An earlier run, accepted: the workspace's history.
+        # An earlier run, accepted: the team's history.
         old = start("ledger", t["old_goal"])
         deliver(old, "old")
         api("POST", f"/api/runs/{old}/actions", {"type": "accept"})
@@ -555,16 +555,16 @@ def stage(lang, server_bin, app_bin, node, raw):
         lead(main_run, "ask_user", t["ask"])
         deliver(main_run, "main")
 
-        # Two Loops in the ledger workspace; the first has dispatched a run that is at work.
+        # Two Loops in the ledger team; the first has dispatched a run that is at work.
         tz = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
         for i, (name, prompt, cron, _) in enumerate(t["loops"]):
-            made = api("POST", "/api/workspaces/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron, "tz": tz}, "wakeNow": True})
+            made = api("POST", "/api/teams/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron, "tz": tz}, "wakeNow": True})
             if i == 0:
                 lead(made["run"], "dispatch", {"goal": t["dispatch"], "key": "github:acme/ledger#415", "source_url": "https://github.com/acme/ledger/issues/415"})
         time.sleep(3)
 
         shoot("delivery", f"open run:{main_run}", "page board", "focus", "side tasks", "mention")
-        shoot("workspace", "open home:ledger")
+        shoot("team", "open home:ledger")
         shoot("inbox", "open inbox")
 
         steward(api, t, lines)
@@ -619,7 +619,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--lang", action="append", choices=sorted(TEXTS), help="only these languages (repeatable)")
     p.add_argument("--out", default=os.path.join(ROOT, "docs", "assets", "screenshots"), help="where the pictures go")
-    p.add_argument("--keep", action="store_true", help=f"keep {BASE} (the last language's home, workspaces and logs)")
+    p.add_argument("--keep", action="store_true", help=f"keep {BASE} (the last language's home, teams and logs)")
     a = p.parse_args()
     if not shutil.which("magick"):
         sys.exit("需要 ImageMagick（brew install imagemagick）：截图用它转成 sRGB 并压缩")

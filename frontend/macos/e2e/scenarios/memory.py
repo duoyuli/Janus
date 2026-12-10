@@ -1,4 +1,4 @@
-"""A workspace's team memory: notes kept through the janus tools, read by later runs, kept to their workspace, consolidated."""
+"""A team memory: notes kept through the janus tools, read by later runs, kept to their team, consolidated."""
 
 import os
 
@@ -19,13 +19,13 @@ def memory(ctx, c):
     ws = t.ws["id"]
 
     def notes(w=ws):
-        return ctx.api("GET", f"/api/workspaces/{w}/memories")["memories"]
+        return ctx.api("GET", f"/api/teams/{w}/memories")["memories"]
 
     def zh(w=ws):
         """The notes as the server words them in Chinese, whatever the app's language."""
-        return ctx.api("GET", f"/api/workspaces/{w}/memories?lang=zh")
+        return ctx.api("GET", f"/api/teams/{w}/memories?lang=zh")
 
-    # Another workspace's note, written by its own lead.
+    # Another team's note, written by its own lead.
     rb = other.run("别的工作区的目标")
     text, err = rb.lead().call("remember", {"kind": "fact", "title": "别的工作区的事", "hook": "只属于 memory-b", "body": "b"})
     c(not err, f"另一个工作区的负责人记下一条笔记（{text[:30]}）")
@@ -164,13 +164,13 @@ def memory(ctx, c):
     # Consolidating: the lead's own session over the notes, one at a time.
     if ctx.app:
         ctx.app.do(f"consolidate {ws}")
-        consolidation = wait(lambda: ctx.api("GET", f"/api/workspaces/{ws}/memories")["consolidation"]["running"], "整理开始", 30)
+        consolidation = wait(lambda: ctx.api("GET", f"/api/teams/{ws}/memories")["consolidation"]["running"], "整理开始", 30)
     else:
-        consolidation = ctx.api("POST", f"/api/workspaces/{ws}/memories/consolidate")["run"]
-    code, why = ctx.api_error("POST", f"/api/workspaces/{ws}/memories/consolidate")
+        consolidation = ctx.api("POST", f"/api/teams/{ws}/memories/consolidate")["run"]
+    code, why = ctx.api_error("POST", f"/api/teams/{ws}/memories/consolidate")
     c(code == 409 and "正在整理" in str(why), f"同一时间只有一次整理（{code}）")
     row = ctx.api("GET", f"/api/runs/{consolidation}")["run"]
-    c(row["kind"] == "consolidation" and row["config"]["workspace"]["id"] == ws, "整理是这个工作区的一个整理会话")
+    c(row["kind"] == "consolidation" and row["config"]["team"]["id"] == ws, "整理是这个工作区的一个整理会话")
     keeper = t.fake.board(consolidation, "lead")
     names = sorted(keeper.tools())
     c(names == ["forget", "recall", "remember"], f"整理会话只有记忆工具（{names}）")

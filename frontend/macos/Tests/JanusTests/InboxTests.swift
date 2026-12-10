@@ -10,12 +10,12 @@ import Testing
 /// and its one-click answers with the request body to send.
 @Test func anEntryReadsBackAsServed() {
     let e = InboxEntry([
-        "key": "r1/o5question", "run": "r1", "runKind": "goal", "goal": "上线支付页", "workspace": "w1", "workspaceName": "商城",
+        "key": "r1/o5question", "run": "r1", "runKind": "goal", "goal": "上线支付页", "team": "w1", "teamName": "商城",
         "kind": "question", "label": "等你拍板", "title": "负责人等你拍板：先上哪个地区？", "text": "", "sub": "", "ts": 1_005_000,
         "canWait": true, "snoozedUntil": 2_000_000,
         "actions": [["label": "海外", "help": "负责人建议", "prominent": true, "body": ["type": "answer", "key": "q-lead-1", "task": "", "answer": "海外", "note": ""]]],
     ])
-    #expect(e.workspace == "商城" && e.kind == "question" && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
+    #expect(e.team == "商城" && e.kind == "question" && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
     #expect(e.actions.first?.prominent == true && e.actions.first?.body["key"] == "q-lead-1")
     #expect(e.actions.first?.disabled == false && e.actions.first?.deny == false, "an answer is pickable and no refusal unless the server says")
 }
@@ -32,7 +32,7 @@ import Testing
 }
 
 
-/// A workspace's 「待处理」 row draws what it waits on: a glyph for the one thing's kind or a stack
+/// A team's 「待处理」 row draws what it waits on: a glyph for the one thing's kind or a stack
 /// for several, in the colour the server gives the row.
 @Test func aWaitingRowShowsWhatItWaitsOn() {
     func e(_ key: String, _ kind: String, wait: Bool = true) -> InboxEntry {

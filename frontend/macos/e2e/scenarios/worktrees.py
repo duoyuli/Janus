@@ -22,7 +22,7 @@ def worktrees(ctx, c):
         f.write("KEY=1\n")
     with open(os.path.join(t.repo, "draft.md"), "w") as f:
         f.write("half done\n")
-    pre = ctx.api("GET", f"/api/runs/preflight?workspace={t.ws['id']}")
+    pre = ctx.api("GET", f"/api/runs/preflight?team={t.ws['id']}")
     warnings = pre["warnings"]
     c(len(warnings) == 1 and "draft.md" in warnings[0] and pre["uncommitted"] == ["draft.md"],
       f"创建前提醒：有未提交的 draft.md，可以带进任务（{warnings[0][:40] if warnings else '没有提醒'}，{pre['uncommitted']}）")
@@ -143,7 +143,7 @@ def worktrees(ctx, c):
     run.orchestrate(task("P1", plain.member("m1")))
     run.wait_event("attempt.started", task="P1")
     c(os.path.realpath(run.cwd()) == os.path.realpath(plain.repo), "非 Git 目录上的任务直接在目录里运行")
-    warnings = ctx.api("GET", f"/api/runs/preflight?workspace={plain.ws['id']}")["warnings"]
+    warnings = ctx.api("GET", f"/api/runs/preflight?team={plain.ws['id']}")["warnings"]
     c(len(warnings) == 1 and "正在运行的任务" in warnings[0], "非 Git 目录上有任务在跑时，创建前提醒")
     run.act("cancel")
     wait(lambda: run.status() == "cancelled", "非 Git 目录上的任务取消", 30)

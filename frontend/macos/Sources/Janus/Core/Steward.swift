@@ -235,7 +235,7 @@ extension AppStore {
         if notificationApps[source] != r { notificationApps[source] = r }
     }
 
-    /// What the steward may do with the team of workspace `id`: `off` or `ask`.
+    /// What the steward may do with the team of team `id`: `off` or `ask`.
     func setStewardTeam(_ id: String, access: String) async {
         await saveStewardSettings(["teams": [id: JSON(access)]])
     }
@@ -315,7 +315,7 @@ extension AppStore {
     /// once the server took it.
     func confirmFollowUpSend() async {
         guard let s = stewardSend else { return }
-        let body: JSON = ["workspace": JSON(s.team), "goal": JSON(s.goal)]
+        let body: JSON = ["team": JSON(s.team), "goal": JSON(s.goal)]
         if await stewardDo("POST", "/follow-ups/\(API.q(s.id))/send", body, failed: L.text("没派出")) != nil {
             if stewardSend?.id == s.id { stewardSend = nil }
             show(L.text("已派出"))

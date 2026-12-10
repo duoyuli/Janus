@@ -77,8 +77,8 @@ enum L {
     /// Home-relative path for display.
     static func tilde(_ p: String) -> String { homeDir.replacing(in: p, with: "~/") }
     private static let homeDir = regex(#"^/(?:Users|home)/[^/]+/"#)
-    /// Paths inside the workspace written relative to it, as the agent's own interface shows them.
-    static func inWorkspace(_ text: String, _ cwd: String) -> String {
+    /// Paths inside the working directory written relative to it, as the agent's own interface shows them.
+    static func inTeam(_ text: String, _ cwd: String) -> String {
         guard !cwd.isEmpty else { return text }
         let root = cwd.hasSuffix("/") ? String(cwd.dropLast()) : cwd
         return text.replacingOccurrences(of: root + "/", with: "")

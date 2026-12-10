@@ -80,7 +80,7 @@ impl App {
             members,
             git: config["git"] == true && !base_ref.is_empty(),
             base_ref,
-            shared_context: config["workspace"]["sharedContext"].as_str().unwrap_or("").trim().to_string(),
+            shared_context: config["team"]["sharedContext"].as_str().unwrap_or("").trim().to_string(),
             goal_images: config["goalImages"].as_array().cloned().unwrap_or_default(),
             lang: crate::lang::Lang::of_config(config),
             last_seq: self.db.max_seq(run_id)?,
@@ -112,7 +112,7 @@ impl App {
             tasks.push(task);
         }
         run.st.lock().unwrap().tasks = tasks;
-        // What the tasks left in the workspace and what was already reported about it, so peers,
+        // What the tasks left in the working directory and what was already reported about it, so peers,
         // conflicts and the out-of-date marks carry on where they were.
         restore_traces(&mut run.st.lock().unwrap(), &events);
         // Messages that were sent, queued or left for an agent but never reached it survive the
@@ -469,7 +469,7 @@ fn restored_task(
     Ok((task, reload))
 }
 
-/// What the tasks left in the workspace, and what was already reported about it, from run
+/// What the tasks left in the working directory, and what was already reported about it, from run
 /// `events`.
 fn restore_traces(st: &mut RunState, events: &[Event]) {
     for e in events {

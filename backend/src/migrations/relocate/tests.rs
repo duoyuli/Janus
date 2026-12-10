@@ -26,7 +26,8 @@ fn version_14_moves_the_first_layout_into_categories() {
     let mut conn = Connection::open(p("janus.db")).unwrap();
     crate::migrations::upgrade(&mut conn, None).unwrap();
     conn.pragma_update(None, "user_version", 13).unwrap();
-    // The table and the column had their names of then (versions 77 and 87 renamed them).
+    // The tables and columns had their names of then (versions 77, 87 and 88 renamed them).
+    crate::migrations::tests::before_teams(&conn);
     conn.execute_batch(
         "ALTER TABLE outputs RENAME TO artifacts;
          ALTER TABLE attempts RENAME COLUMN workdir TO workspace;",

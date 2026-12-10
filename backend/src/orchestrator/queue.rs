@@ -1,4 +1,4 @@
-//! The dispatch queue: every goal run (one the person writes on a workspace's home, one a Loop
+//! The dispatch queue: every goal run (one the person writes on a team's home, one a Loop
 //! dispatches, one the steward passes on) waits here until fewer than `max_running_runs` goal runs are working. A queued run
 //! is only its record and its `run.queued` event; its team, library, base commit and worktree are
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
@@ -8,12 +8,12 @@ use super::*;
 
 /// Who asked for a goal run (`runs.origin` and what goes with it).
 pub(crate) enum Origin {
-    /// The person, on a workspace's home.
+    /// The person, on a team's home.
     User,
     /// A Loop's `dispatch`: which Loop, its key for what the run is about, where that came from.
     Loop { id: String, key: String, source: Option<String> },
     /// The steward, passing on what the person asked of it (`steward::teams`): its
-    /// key names the person's message, so one message is one run a workspace.
+    /// key names the person's message, so one message is one run a team.
     Steward { key: String },
 }
 
@@ -55,7 +55,7 @@ impl Origin {
 }
 
 impl App {
-    /// Put the person's goal on the queue of its workspace.
+    /// Put the person's goal on the queue of its team.
     // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
     pub async fn create_run(self: &Arc<Self>, req: NewRun) -> Result<String> {
         if req.goal.trim().is_empty() && req.images.is_empty() {
@@ -65,16 +65,16 @@ impl App {
             "" => "按附图完成",
             g => g,
         };
-        self.enqueue(&req.workspace, goal, &req.images, req.max_tokens, req.carry, Origin::User).await
+        self.enqueue(&req.team, goal, &req.images, req.max_tokens, req.carry, Origin::User).await
     }
 
-    /// Put a goal on the queue of `workspace`. What can be checked now is checked now (the
-    /// workspace, its team, their agents), so whoever asked hears at once; the run starts when a
+    /// Put a goal on the queue of `team`. What can be checked now is checked now (the
+    /// team, its team, their agents), so whoever asked hears at once; the run starts when a
     /// slot is free, which with a free slot is right away.
     // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
     pub(super) async fn enqueue(
         self: &Arc<Self>,
-        workspace: &str,
+        team: &str,
         goal: &str,
         images: &[Value],
         max_tokens: Option<i64>,
@@ -83,7 +83,7 @@ impl App {
     ) -> Result<String> {
         // Until this request has had its own turn at the slots, no other pump hands this run out,
         // so with a free slot it is set up before whoever asked is answered.
-        let id = self.queue_goal(workspace, goal, images, max_tokens, carry, origin, true)?;
+        let id = self.queue_goal(team, goal, images, max_tokens, carry, origin, true)?;
         let mine = self.take_slots(Some(&id)).into_iter().fold(false, |mine, other| {
             if other == id {
                 return true;
@@ -101,22 +101,22 @@ impl App {
         Ok(id)
     }
 
-    /// Put a goal on the queue of `workspace` and hand out free slots in the background: whoever
+    /// Put a goal on the queue of `team` and hand out free slots in the background: whoever
     /// asked hears at once that it is queued, not once it is set up (the steward's tools wait
     /// for no worktree).
-    pub(crate) fn enqueue_now(&self, workspace: &str, goal: &str, images: &[Value], origin: Origin) -> Result<String> {
-        let id = self.queue_goal(workspace, goal, images, None, false, origin, false)?;
+    pub(crate) fn enqueue_now(&self, team: &str, goal: &str, images: &[Value], origin: Origin) -> Result<String> {
+        let id = self.queue_goal(team, goal, images, None, false, origin, false)?;
         self.pump();
         Ok(id)
     }
 
-    /// Check what can be checked now (the workspace, its team, their agents) and write the queued
+    /// Check what can be checked now (the team, its team, their agents) and write the queued
     /// run with its first event. `hold` keeps it out of other pumps (`fresh`) until the caller
     /// takes its own turn at the slots.
     #[allow(clippy::too_many_arguments)] // the goal's parts and who asked, each its own
     fn queue_goal(
         &self,
-        workspace: &str,
+        team: &str,
         goal: &str,
         images: &[Value],
         max_tokens: Option<i64>,
@@ -124,7 +124,7 @@ impl App {
         origin: Origin,
         hold: bool,
     ) -> Result<String> {
-        let ws = self.workspace(workspace)?;
+        let ws = self.team(team)?;
         let (cwd, _) = self.startable_members(&ws)?;
         // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
         let id = crate::util::new_id("r");
@@ -133,7 +133,7 @@ impl App {
             crate::layout::remove(&dirs.data);
         })?;
         let token_limit = max_tokens.filter(|&n| n > 0).or(self.cfg.run_token_budget).unwrap_or(0);
-        let mut config = json!({ "workspace": ws, "goalImages": goal_images, "lang": self.language() });
+        let mut config = json!({ "team": ws, "goalImages": goal_images, "lang": self.language() });
         if token_limit > 0 {
             config["tokenLimit"] = json!(token_limit);
         }
@@ -142,7 +142,7 @@ impl App {
         }
         let first = ev(EventKind::RunQueued, origin.actor(), format!("排队：{goal}"))
             .data(json!({
-                "goal": goal, "workspace": { "id": ws.id, "name": ws.name }, "images": goal_images,
+                "goal": goal, "team": { "id": ws.id, "name": ws.name }, "images": goal_images,
                 "origin": origin.view(),
             }))
             .into_event(&id);
@@ -160,9 +160,9 @@ impl App {
         Ok(id)
     }
 
-    /// The workspace's directory and team, when a run could start there now: the directory exists
+    /// The team's directory and team, when a run could start there now: the directory exists
     /// and every member's agent can run.
-    fn startable_members(&self, ws: &Workspace) -> Result<(PathBuf, Vec<Member>)> {
+    fn startable_members(&self, ws: &Team) -> Result<(PathBuf, Vec<Member>)> {
         let (cwd, members) = self.members_for(ws)?;
         if !cwd.is_dir() {
             bail!("工作目录不存在：{}", cwd.display());
@@ -298,20 +298,20 @@ impl App {
         }
     }
 
-    /// Take the snapshot a queued run works with, from its workspace as it is now (team, library,
+    /// Take the snapshot a queued run works with, from its team as it is now (team, library,
     /// base commit), make its worktree and start its lead.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.db.run(id)?.context("任务不存在")?;
         let queued = &row.config;
-        let ws = self.workspace(queued["workspace"]["id"].as_str().unwrap_or(""))?;
+        let ws = self.team(queued["team"]["id"].as_str().unwrap_or(""))?;
         let (cwd, members) = self.startable_members(&ws)?;
         let checkout = crate::worktrees::Checkout::of(&cwd).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
         // A run on a git repository works in its own worktree, so runs on one repository do not
         // write over each other; one without commits yet, or outside git, works in place. The
-        // worktree is of the whole repository; a workspace that is a folder inside it
+        // worktree is of the whole repository; a team that is a folder inside it
         // (`apps/client`) has its sessions start in that folder of the worktree.
         let (cwd, worktree) = if let Some(checkout) = checkout.filter(|c| !c.head.is_empty()) {
             let top = checkout.top.clone();
@@ -360,7 +360,7 @@ impl App {
         let goal_images = queued["goalImages"].as_array().cloned().unwrap_or_default();
         let lang = crate::lang::Lang::of_config(queued);
         let mut config = json!({
-            "members": members, "git": is_git, "baseRef": base_ref, "workspace": ws, "goalImages": goal_images, "lang": lang,
+            "members": members, "git": is_git, "baseRef": base_ref, "team": ws, "goalImages": goal_images, "lang": lang,
         });
         if let Some(limit) = queued.get("tokenLimit") {
             config["tokenLimit"] = limit.clone();

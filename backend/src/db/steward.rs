@@ -168,7 +168,7 @@ pub(super) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
 }
 
 /// What the person said in one of Janus's runs: its goal (a chat's first message), where it
-/// ran (its workspace's name, else its folder), and their messages in order, without the ones
+/// ran (its team's name, else its folder), and their messages in order, without the ones
 /// they took back.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PersonWords {
@@ -194,7 +194,7 @@ impl Db {
             .filter_map(|r| r.ok().flatten())
             .collect();
         let mut stmt = conn.prepare(&format!(
-            "SELECT r.id, r.goal, COALESCE(json_extract(r.config, '$.workspace.name'), r.cwd), r.created_at,
+            "SELECT r.id, r.goal, COALESCE(json_extract(r.config, '$.team.name'), r.cwd), r.created_at,
                     json_extract(e.data, '$.id'), json_extract(e.data, '$.text'), e.ts
              FROM ({newest}) r
              LEFT JOIN events e ON e.run_id = r.id AND e.type = ?3 AND e.actor = 'user'

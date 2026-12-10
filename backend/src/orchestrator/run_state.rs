@@ -137,13 +137,13 @@ pub struct Member {
     pub hires: bool,
 }
 
-/// A goal for a workspace (`POST /api/runs`). A field this build does not know is refused, so a
+/// A goal for a team (`POST /api/runs`). A field this build does not know is refused, so a
 /// client that asks for something no longer done (a cost ceiling) hears so.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct NewRun {
     pub goal: String,
-    pub workspace: String,
+    pub team: String,
     /// Images pasted with the goal: `[{data (base64), name}]`, see `attachments`.
     #[serde(default)]
     pub images: Vec<Value>,
@@ -156,7 +156,7 @@ pub struct NewRun {
     pub carry: bool,
 }
 
-/// What the person should know before a run starts in a workspace (`App::preflight`).
+/// What the person should know before a run starts in a team (`App::preflight`).
 #[derive(Serialize, Default)]
 pub struct Preflight {
     /// Reminders, each a sentence.
@@ -902,7 +902,7 @@ impl Driving {
 }
 
 /// Where a run on a git repository works: its own worktree of `repo` (see `crate::worktrees`).
-/// A run without one works in the workspace directory itself.
+/// A run without one works in the team directory itself.
 #[derive(Clone, Debug)]
 pub(super) struct WorktreeOf {
     pub(super) repo: PathBuf,
@@ -957,7 +957,7 @@ pub struct Run {
     /// The goal. A chat has none: it is listed by its first message (`runs.goal`, `title_chat`).
     pub goal: String,
     /// Where the run's sessions work: the worktree for a run on a git repository, otherwise the
-    /// workspace directory.
+    /// team directory.
     pub cwd: PathBuf,
     pub(super) worktree: Option<WorktreeOf>,
     /// The members as the run was created with them (`runs.config["members"]`), the lead among them.
@@ -966,7 +966,7 @@ pub struct Run {
     pub(super) asker: Asker,
     pub(super) git: bool,
     pub(super) base_ref: String,
-    /// The workspace's shared context when the run was created (see `shared_context_section`).
+    /// The team's shared context when the run was created (see `shared_context_section`).
     pub(super) shared_context: String,
     /// Images pasted with the goal, as `attachments::save` stored them (kept in the run's config).
     pub(super) goal_images: Vec<Value>,

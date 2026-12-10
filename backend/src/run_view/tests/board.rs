@@ -163,7 +163,7 @@ fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
     assert!(!v2.board.open.iter().any(|o| o.kind == OpenKind::SplitRequest));
 }
 
-/// A Loop's last wake reaches the person when it changed workspace files or could not wake; the
+/// A Loop's last wake reaches the person when it changed files in its directory or could not wake; the
 /// next wake replaces it.
 #[test]
 fn a_loops_wake_notices_reach_the_person_until_the_next_wake() {

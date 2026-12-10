@@ -24,9 +24,9 @@ def run(ctx, c):
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     t = ctx.team("site", members=("m1",), script={"T1": ["permission"]})
     ws = t.ws["id"]
-    runs = lambda: [r for r in ctx.api("GET", f"/api/runs?workspace={ws}")["runs"] if r.get("origin") == "steward"]
+    runs = lambda: [r for r in ctx.api("GET", f"/api/runs?team={ws}")["runs"] if r.get("origin") == "steward"]
 
-    # The teams page of the toolbar: how it goes, then every workspace, none open to the steward
+    # The teams page of the toolbar: how it goes, then every team, none open to the steward
     # until the person says so, then what it passed on (nothing yet).
     pick = lambda a: {k: a["teams"][k] for k in ("flow", "rows", "choices", "note", "sent")}
     st = app.until(lambda s: s.get("steward") is not None and pick(s["steward"]) == pick(server()), "应用的与团队协作页和服务端一致",
@@ -39,7 +39,7 @@ def run(ctx, c):
     c(row["access"] == "off" and [x["access"] for x in teams["choices"]] == ["off", "ask"],
       "「哪些团队可以协作」每个工作区一行，默认不能派，两档是不能派、先问我")
     c("团队 Agent 的模型" in teams["note"] and teams["sent"] == [], f"上方写明打开后什么发给谁（{teams['note'][:40]}）；还没有派出的任务")
-    said = ask(ctx, call("delegate", {"workspace": ws, "goal": "把首页改成深色"}))
+    said = ask(ctx, call("delegate", {"team": ws, "goal": "把首页改成深色"}))
     c(runs() == [], f"不能派时管家派不出去（{str(said)[:60]}）")
 
     app.do("steward-team " + ws + " ask")
@@ -48,7 +48,7 @@ def run(ctx, c):
 
     # A draft first, sent once the person replies 「派N」: a goal run from the steward, the
     # person's words apart from its guess.
-    ask(ctx, "把首页改成深色，周四给客户演示", call("delegate", {"workspace": ws, "goal": "首页改成深色\n周四演示用", "context": "用户周四要给客户演示"}))
+    ask(ctx, "把首页改成深色，周四给客户演示", call("delegate", {"team": ws, "goal": "首页改成深色\n周四演示用", "context": "用户周四要给客户演示"}))
     st = app.until(lambda s: s.get("steward") is not None and drafts(s["steward"]) and drafts(s["steward"]) == drafts(server()),
                    "应用的对话上方列出草稿", "open steward", "steward-page home")
     d = drafts(st["steward"])[0]
@@ -116,7 +116,7 @@ def run(ctx, c):
     c(drawn(app.picture("steward-teams-delivered")), "应用：交付的卡片画出来了（steward-teams-delivered.png）")
 
     # A draft sent from the app with its goal edited.
-    ask(ctx, "再加一个暗色切换", call("delegate", {"workspace": ws, "goal": "加一个暗色切换"}))
+    ask(ctx, "再加一个暗色切换", call("delegate", {"team": ws, "goal": "加一个暗色切换"}))
     st = app.until(lambda s: s.get("steward") is not None and drafts(s["steward"]) and drafts(s["steward"]) == drafts(server()),
                    "应用的对话上方列出草稿", "open steward", "steward-page home")
     d = drafts(st["steward"])[0]
@@ -131,12 +131,12 @@ def run(ctx, c):
       "在应用里改过目标再派出：派出的是改过的目标，草稿没了")
 
     # A draft answered in the conversation: 「派N」 sends it, 「不派」 lets it go; neither wakes the model.
-    ask(ctx, "顺便把页脚也改了", call("delegate", {"workspace": ws, "goal": "页脚也改成深色"}))
+    ask(ctx, "顺便把页脚也改了", call("delegate", {"team": ws, "goal": "页脚也改成深色"}))
     code = drafts(server())[0]["code"]
     before = len(runs())
     ask(ctx, f"派{code}")
     c(len(runs()) == before + 1 and drafts(server()) == [], f"在对话里回复「派{code}」，草稿派出")
-    ask(ctx, "再把登录页改了", call("delegate", {"workspace": ws, "goal": "登录页也改成深色"}))
+    ask(ctx, "再把登录页改了", call("delegate", {"team": ws, "goal": "登录页也改成深色"}))
     ask(ctx, "不派")
     c(len(runs()) == before + 1 and drafts(server()) == [], "只有一张草稿时回复「不派」，不派出")
     # A follow-up it noted for this team: the person reads the goal Janus wrote and sends it in one
@@ -148,7 +148,7 @@ def run(ctx, c):
     f = follow_ups(st["steward"])[0]
     c(f["team"] == {"id": ws, "name": "site"} and f["run"] is None and f["goal"].startswith("周五前把首页改版的说明发给客户") and "截止" in f["goal"],
       f"管家记下一条跟进，认出是 site 团队的事；派出前的目标由 Janus 写好（{f['goal'][:40]}）")
-    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"workspace": ws, "goal": " "})[0] == 400, "目标是空的派不出去")
+    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"team": ws, "goal": " "})[0] == 400, "目标是空的派不出去")
     st = app.do("open steward", "steward-page home", "steward-follow-up-send " + f["id"], "shot steward-follow-up-send")
     c((st.get("stewardSend") or {}).get("id") == f["id"] and st["stewardSend"]["goal"] == f["goal"] and drawn(app.picture("steward-follow-up-send")),
       "应用：点「派给 site」先看到 Janus 写好的目标（steward-follow-up-send.png）")
@@ -161,7 +161,7 @@ def run(ctx, c):
                    "应用的跟进写着派出的任务", "open steward", "steward-page home")
     sent = follow_ups(st["steward"])[0]["run"]
     c(sent["id"] == goal["id"] and sent["line"], f"派出后跟进写着那个任务现在怎样：{sent['line']}")
-    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"workspace": ws, "goal": f["goal"]})[0] == 400 and len(runs()) == before + 1,
+    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"team": ws, "goal": f["goal"]})[0] == 400 and len(runs()) == before + 1,
       "一条跟进只派一次")
     app.do("open steward", "steward-page home", "shot steward-follow-up-sent")
     c(drawn(app.picture("steward-follow-up-sent")), "应用：派出后的跟进画出来了（steward-follow-up-sent.png）")

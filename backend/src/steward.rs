@@ -161,7 +161,7 @@ impl TidyEvery {
 }
 
 wire_enum! {
-    /// What the steward may do with one of the person's teams (a workspace). Every team starts
+    /// What the steward may do with one of the person's teams (a team). Every team starts
     /// off; the person turns each one on.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub enum TeamAccess {
@@ -236,7 +236,7 @@ pub struct Settings {
     /// settings that name its version, so a run never goes to one endpoint with the key saved
     /// for another. Empty for no key.
     pub key_version: String,
-    /// What it may do with each team, by workspace id; a workspace not listed is `Off`.
+    /// What it may do with each team, by team id; a team not listed is `Off`.
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
     /// Who else the person is (an address, a name), besides what their connected accounts say:
     /// what is theirs is told from what others said to them.
@@ -288,7 +288,7 @@ impl Settings {
         if self.name.is_empty() { "Janus" } else { &self.name }
     }
 
-    /// What it may do with the team of workspace `id`.
+    /// What it may do with the team of team `id`.
     pub fn team(&self, id: &str) -> TeamAccess {
         self.teams.get(id).copied().unwrap_or(TeamAccess::Off)
     }
@@ -484,7 +484,7 @@ impl From<DayMinute> for u16 {
 }
 
 /// What `PUT /api/steward/settings` changes: each field given, the others stay. `teams` maps
-/// workspace ids to what it may do there, the ones named changed; an empty `key` removes it.
+/// team ids to what it may do there, the ones named changed; an empty `key` removes it.
 /// No `Debug`: it may carry the key.
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]

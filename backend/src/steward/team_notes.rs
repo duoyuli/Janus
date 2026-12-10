@@ -157,7 +157,7 @@ impl App {
         let Some(kind) = note_kind(e.kind()) else { return Ok(()) };
         let Some(d) = self.db.delegation_of_run(&e.run_id)? else { return Ok(()) };
         let s = self.steward_settings()?;
-        if !self.steward_ready(&s) || s.team(&d.workspace) == super::TeamAccess::Off {
+        if !self.steward_ready(&s) || s.team(&d.team) == super::TeamAccess::Off {
             return Ok(());
         }
         let Some(row) = self.db.run(&e.run_id)? else { return Ok(()) };
@@ -229,7 +229,7 @@ impl App {
             }
             TeamNoteKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),
         };
-        let team = self.workspace(&d.workspace).map(|w| w.name).unwrap_or_default();
+        let team = self.team(&d.team).map(|w| w.name).unwrap_or_default();
         let head = tr!(l, "{team} 团队 · {} · {}", "{team} team · {} · {}", kind_words(kind, n, l), row_title(&row, l));
         let weixin = (d.via == Via::Weixin && self.db.weixin_link()?.is_some()).then_some(WeixinDelivery::Pending);
         let m = Message {
@@ -255,7 +255,7 @@ impl App {
     pub(super) fn team_note_parts(&self, m: &Message, l: Lang) -> Result<Value> {
         let Some(note) = self.db.team_note(&m.id)? else { return Ok(Value::Null) };
         let d: Option<Delegation> = self.db.delegation_of_run(&note.run)?;
-        let team = d.and_then(|d| self.workspace(&d.workspace).ok()).map(|w| w.name).unwrap_or_default();
+        let team = d.and_then(|d| self.team(&d.team).ok()).map(|w| w.name).unwrap_or_default();
         let title = self.db.run(&note.run)?.map(|r| row_title(&r, l)).unwrap_or_default();
         Ok(json!({
             "head": tr!(l, "◆ {team} 团队", "◆ {team} team"),

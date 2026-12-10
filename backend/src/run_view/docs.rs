@@ -3,7 +3,7 @@
 //! relative to the run's directory, or to where a command `cd`s first). Lists of the run's files
 //! (the Mac app's 文件 page, the web client's 文档 menu) leave out what was only mentioned; those
 //! stay openable from the conversation that names them. The fold only collects candidates as events go by; the view lists those
-//! that exist. These are also the only files of the workspace a client may read through the run
+//! that exist. These are also the only files of the working directory a client may read through the run
 //! (`GET /api/runs/{id}/doc`).
 // @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 

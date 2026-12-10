@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Workspace Loops in the app: the section on a workspace's home, the form to make or change one,
+/// Team Loops in the app: the section on a team's home, the form to make or change one,
 /// and its page (its session and what it dispatched).
 // @project-doc docs/architecture/20261206-macos_screens.md#loops
 
@@ -23,13 +23,13 @@ enum LoopText {
     }
 }
 
-/// The Loops of one workspace, the right-hand column of its page (under what waits on the person
+/// The Loops of one team, the right-hand column of its page (under what waits on the person
 /// when the window is narrow). One compact row each, the ones to look at first on top; a few at a
 /// time, the rest a click away.
 // @project-doc docs/architecture/20261206-macos_screens.md#loops
 struct LoopSection: View {
     let store: AppStore
-    let ws: Workspace
+    let ws: Team
     @Local private var all = false
     static let shown = 4
 
@@ -126,7 +126,7 @@ struct LoopEditor: View {
 
     var body: some View {
         let isNew = original["id"].str.isEmpty
-        let ws = store.workspace(original["workspace"].str)
+        let ws = store.team(original["team"].str)
         let lead = ws.flatMap { store.employee($0.lead) }
         // Where it runs and how a Loop works, under the title: read before writing what it should do.
         let place = ws.map { w in

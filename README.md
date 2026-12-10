@@ -163,8 +163,8 @@ There is no time or token budget. Tokens, cost and context are in plain view for
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/workspace-en-dark.png">
-    <img src="docs/assets/screenshots/workspace-en-light.png" width="880" alt="A team's home page in Janus: its folder and three employees, shared context and team memory, the goal box, a delivery ready to accept, two Loops on schedules, and the run history">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/team-en-dark.png">
+    <img src="docs/assets/screenshots/team-en-light.png" width="880" alt="A team's home page in Janus: its folder and three employees, shared context and team memory, the goal box, a delivery ready to accept, two Loops on schedules, and the run history">
   </picture>
 </p>
 <p align="center"><sub>A team's home page: the goal box, what is pending, its Loops and the run history.</sub></p>

@@ -1,17 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// A workspace's team memory (its tile on the workspace page, the popover the tile opens), the
+/// A team memory (its tile on the team page, the popover the tile opens), the
 /// sheet to read and change one note, and the page of a consolidation.
 // @project-doc docs/architecture/20261206-macos_screens.md#team_memory
 
-/// The notes of one workspace, in the popover of its tile on the workspace page: what its runs
+/// The notes of one team, in the popover of its tile on the team page: what its runs
 /// kept for the runs after them. A note is one line (kind and title); hovering shows the line the
 /// index gives and who wrote it, clicking opens it. `leave` closes the popover before a sheet or
 /// a page opens.
 struct MemoryPanel: View {
     let store: AppStore
-    let ws: Workspace
+    let ws: Team
     var leave: () -> Void = {}
     @Local private var all = false
     @Local private var showTaken = false
@@ -68,7 +68,7 @@ struct MemoryPanel: View {
                     }
                 }
                 .frame(maxHeight: 360)
-                if showTaken { TakenOutNotes(store: store, workspace: id) }
+                if showTaken { TakenOutNotes(store: store, team: id) }
                 HStack {
                     if notes.count > Self.shown {
                         Button(all ? L.text("收起") : L.text("展开全部（\(notes.count)）")) { all.toggle() }.buttonStyle(.link)
@@ -114,7 +114,7 @@ struct MemoryEditor: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Picker(L.text("类型"), selection: $kind) {
-                        ForEach(store.memories[original["workspace"].str]?["kinds"].array ?? [], id: \.self) { k in Text(k["label"].str).tag(k["id"].str) }
+                        ForEach(store.memories[original["team"].str]?["kinds"].array ?? [], id: \.self) { k in Text(k["label"].str).tag(k["id"].str) }
                     }
                     .labelsHidden().fixedSize()
                     TextField(L.text("标题"), text: $title).textFieldStyle(.roundedBorder)
@@ -162,15 +162,15 @@ struct MemoryEditor: View {
     /// Close this sheet, then open the shared context with the note added as a line (as the
     /// server writes it, `sharedContextLine`); it counts as unsaved there. Changes made here are saved first.
     private func addToSharedContext() {
-        let workspace = original["workspace"].str
-        guard let ws = store.workspace(workspace) else { return }
+        let team = original["team"].str
+        guard let ws = store.team(team) else { return }
         Task {
             if dirty {
                 guard valid else { return }
                 let body: JSON = ["kind": JSON(kind), "title": JSON(title), "hook": JSON(hook), "body": JSON(text)]
                 guard await store.saveMemory(original, body) else { return }
             }
-            let line = store.notes(of: workspace).first { $0["id"] == original["id"] }?["sharedContextLine"].str ?? original["sharedContextLine"].str
+            let line = store.notes(of: team).first { $0["id"] == original["id"] }?["sharedContextLine"].str ?? original["sharedContextLine"].str
             dismiss()
             try? await Task.sleep(nanoseconds: 400_000_000)
             await store.editSharedContext(ws.json, adding: [line])
@@ -178,7 +178,7 @@ struct MemoryEditor: View {
     }
 }
 
-/// A consolidation's page: the workspace lead's one turn over the notes, with what it changed.
+/// A consolidation's page: the team lead's one turn over the notes, with what it changed.
 struct ConsolidationView: View {
     let run: RunModel
 
@@ -191,11 +191,11 @@ struct ConsolidationView: View {
                 Avatar(initials: me.initials, color: me.color, size: 34, employee: me.employee)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L.text("整理团队记忆")).font(.display(.title3))
-                    Text(L.text("\(me.name) · \(run.runJSON["config"]["workspace"]["name"].str)")).font(.caption).foregroundStyle(.secondary)
+                    Text(L.text("\(me.name) · \(run.runJSON["config"]["team"]["name"].str)")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(L.text("打开工作区")) { run.store.open(.home(run.workspaceId)) }
-                    .disabled(run.store.workspace(run.workspaceId) == nil)
+                Button(L.text("打开工作区")) { run.store.open(.home(run.teamId)) }
+                    .disabled(run.store.team(run.teamId) == nil)
             }
             if let done = st.consolidated["text"].string {
                 Note(text: done, tone: .green)
@@ -214,13 +214,13 @@ struct ConsolidationView: View {
     }
 }
 
-/// The notes a consolidation took out that can still be brought back, under the workspace's notes.
+/// The notes a consolidation took out that can still be brought back, under the team's notes.
 struct TakenOutNotes: View {
     let store: AppStore
-    let workspace: String
+    let team: String
 
     var body: some View {
-        let rows = store.memories[workspace]?["takenOut"].array ?? []
+        let rows = store.memories[team]?["takenOut"].array ?? []
         VStack(alignment: .leading, spacing: 0) {
             ForEach(rows, id: \.self) { m in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -229,7 +229,7 @@ struct TakenOutNotes: View {
                         Text(m["takenOut"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 6)
-                    Button(L.text("恢复")) { Task { _ = await store.restoreMemory(m["id"].str, workspace: workspace) } }
+                    Button(L.text("恢复")) { Task { _ = await store.restoreMemory(m["id"].str, team: team) } }
                         .help(m["keptUntil"].str)
                 }
                 .padding(.vertical, 5)
@@ -267,7 +267,7 @@ struct MemoryHistory: View {
                                     Spacer(minLength: 8)
                                     Button(L.text("恢复这一版")) {
                                         Task {
-                                            if await store.restoreMemory(note["id"].str, workspace: note["workspace"].str, seq: v["seq"].int) { restored() }
+                                            if await store.restoreMemory(note["id"].str, team: note["team"].str, seq: v["seq"].int) { restored() }
                                         }
                                     }
                                 }

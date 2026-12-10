@@ -16,13 +16,13 @@
 POST /api/runs
 Content-Type: application/json
 
-{ "goal": "为 calc 增加除法", "workspace": "w123" }
+{ "goal": "为 calc 增加除法", "team": "w123" }
 ```
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
 | `goal` | 是 | 目标，不能为空；带 `images` 时可以为空 |
-| `workspace` | 是 | 工作区 id |
+| `team` | 是 | 工作区 id |
 | `images` | 否 | 随目标粘贴的图片，见[图片](#images) |
 | `maxTokens` | 否 | 本次 Run 的 Token 用量参考值（正整数），默认取 `JANUS_RUN_TOKEN_BUDGET`。达到参考值后所有任务照常运行 |
 | `carry` | 否 | `true` 时任务的 worktree 带上工作区里还没提交的改动（跟踪文件的改动和没纳入版本、没被忽略的新文件），用户目录里的改动原样保留，见[工作目录](../domains/20261206-run_workdir.md#workdir_model)；默认 `false`，从 `HEAD` 开始 |
@@ -40,13 +40,13 @@ Content-Type: application/json
 | --- | --- |
 | `kind` | `goal`（默认）、`chat`（[对话](#chats)）、`loop`（[值班](#loops) 的会话）或 `consolidation`（[团队记忆的整理](#memories)），分开列出；其他值返回 400 |
 | `loop` | 只列这个值班派出的目标 Run |
-| `workspace` | 只列这个工作区的 Run（快照中的 `config.workspace.id`） |
+| `team` | 只列这个工作区的 Run（快照中的 `config.team.id`） |
 | `attention` | `1` 时只列可能需要用户的 Run（`planning`、`running`、`delivered`、`interrupted`、`failed`），不论有多旧；收件箱和退出确认读它 |
 | `limit` | 每页几个，默认 50，最多 500 |
 | `cursor` | 上一页返回的 `next`，读它后面的一页；格式不对返回 400 |
 | `lang` | `zh` 或 `en`，服务写给每行的文字用的语言；不带时用应用最近告诉服务的语言 |
 
-每行的 `config` 只是快照的精简版：`workspace` 的 `id`、`name`、`path`，`members` 每个成员的 `id`、`name`、`employee_id`、`color`、`init`、`lead`，对话的 `chat`（`{with, dir}`，见[对话的模型](../domains/20261120-chats.md#chat_model)）；完整快照在 `GET /api/runs/{id}` 的 `run.config`（一页 30 个 Run 带完整快照约 600 KB）。每行另有按 `lang` 写好的 `title`（列表里怎样称呼它：目标的第一行、去掉 Markdown 标记；对话是第一条消息，还没有时是「和 … 的新对话」）和 `label`（状态胶囊 `{text, tone}`：对话是「会话中」或「已结束」，排队中的写第几位），`workspace`：它属于哪个工作区（记录里的工作区；没有记录工作区的按工作目录对上工作区的目录；对话、找不到的为 `null`，`orchestrator/views.rs` 的 `workspace_of`，`byWorkspace` 用同一条规则），`workspaceName`：那个工作区现在的名字（工作区已删除时用快照里的名字；没有工作区时为 `null`），`project`：在用户项目文件夹里的对话是那个文件夹的名字，侧栏写在行尾（其他为 `null`），`delete`：现在能不能删除它（`{ok, why}`，和 [Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions.delete` 是同一条规则），`active`：它在干活（负责人正在开始或在进行，`RunStatus::is_active`；排队中的不算），侧栏的进行中标记和收件箱「干活中」一组都按它，客户端不自己按状态判断，`origin`（`user`、`loop` 或 `steward`）、`loopId`（派出它的值班，或这个值班会话的值班）、`dispatchKey`（值班派发时给的，管家派的是 `steward:<用户消息>`）和 `sourceUrl`（值班派发时给的）。排队中的 Run 另有 `queuePosition`（1 是下一个），和状态在同一条查询里算出，按全局队列计，不受 `workspace` 过滤和分页影响；`GET /api/runs/{id}` 的 `run` 也带它，其余 Run 为 `null`。
+每行的 `config` 只是快照的精简版：`team` 的 `id`、`name`、`path`，`members` 每个成员的 `id`、`name`、`employee_id`、`color`、`init`、`lead`，对话的 `chat`（`{with, dir}`，见[对话的模型](../domains/20261120-chats.md#chat_model)）；完整快照在 `GET /api/runs/{id}` 的 `run.config`（一页 30 个 Run 带完整快照约 600 KB）。每行另有按 `lang` 写好的 `title`（列表里怎样称呼它：目标的第一行、去掉 Markdown 标记；对话是第一条消息，还没有时是「和 … 的新对话」）和 `label`（状态胶囊 `{text, tone}`：对话是「会话中」或「已结束」，排队中的写第几位），`team`：它属于哪个工作区（记录里的工作区；没有记录工作区的按工作目录对上工作区的目录；对话、找不到的为 `null`，`orchestrator/views.rs` 的 `team_of`，`byTeam` 用同一条规则），`teamName`：那个工作区现在的名字（工作区已删除时用快照里的名字；没有工作区时为 `null`），`project`：在用户项目文件夹里的对话是那个文件夹的名字，侧栏写在行尾（其他为 `null`），`delete`：现在能不能删除它（`{ok, why}`，和 [Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions.delete` 是同一条规则），`active`：它在干活（负责人正在开始或在进行，`RunStatus::is_active`；排队中的不算），侧栏的进行中标记和收件箱「干活中」一组都按它，客户端不自己按状态判断，`origin`（`user`、`loop` 或 `steward`）、`loopId`（派出它的值班，或这个值班会话的值班）、`dispatchKey`（值班派发时给的，管家派的是 `steward:<用户消息>`）和 `sourceUrl`（值班派发时给的）。排队中的 Run 另有 `queuePosition`（1 是下一个），和状态在同一条查询里算出，按全局队列计，不受 `team` 过滤和分页影响；`GET /api/runs/{id}` 的 `run` 也带它，其余 Run 为 `null`。
 
 `next` 为 `null` 时已经是最后一页。排序按创建时间再按 `id`，翻页不会漏掉或重复同一毫秒创建的 Run。应用的侧栏对话和工作区页的任务记录滚动到底时读下一页，所以无论有多少都能看到；收件箱读 `attention=1`，等用户处理的 Run 不会因为有了更新的 Run 而消失；数字员工统计只看最近的 50 个。
 
@@ -61,7 +61,7 @@ Content-Type: application/json
 | `event` | `{"run", "seq", "type"}`，`artifact.published` 另带 `artifact` 和 `version` | 某个 Run 有了一条新事件；应用重读一次收件箱（`GET /api/inbox`），服务端只把这个 Run 推进到新事件。Agent 发布了 Artifact 时，Mac 应用拿这一版的地址在浏览器里打开（见 [Artifacts](../domains/20261209-artifacts.md#viewer)） |
 | `run` | `{"run", "status", "loop"}` | 某个 Run 的状态变了（`set_status`、历史交付的验收）；应用读一次列表。值班派出的 Run 带 `loop`（值班的 id），应用也重读值班列表（`GET /api/loops`） |
 | `loop` | `{"loop"}` | 某个值班变了（设置、下次醒来的时刻、醒着与否、派出的 Run）；应用重读值班列表（`GET /api/loops`）：列表的顺序由服务端按要不要先看排好，一个值班的状态变了顺序也会变 |
-| `memory` | `{"workspace"}` | 某个工作区的[团队记忆](#memories)变了（写、改、删笔记，整理开始或结束）；应用只在读过这个工作区的团队记忆时重读它 |
+| `memory` | `{"team"}` | 某个工作区的[团队记忆](#memories)变了（写、改、删笔记，整理开始或结束）；应用只在读过这个工作区的团队记忆时重读它 |
 | `library` | `{}` | 资源库在应用之外变了：Agent 用 MCP 路由 `run_code` 的 `save_as` 存下了一个 Skill，一个 MCP 服务器准备完（成功或失败），或 Git 来源的检查有了结果；应用只在读过资源库时重读它（`GET /api/library`） |
 | `connection` | `{"connection"}` | 某个 Agent 连接的记录变了：配置检查走到下一步或结束、登录开始或结束；应用重读设置（`GET /api/setup`），检查结束时提示结果 |
 | `employees` | `{}` | 有数字员工保存、换组、绑定 Agent 或删除了，不论来自哪个客户端还是 [`janus` 命令](20261205-cli.md)；应用重读设置（`GET /api/setup`） |
@@ -77,7 +77,7 @@ Content-Type: application/json
 <a id="run_preflight"></a>
 ### 创建前的提醒
 
-`GET /api/runs/preflight?workspace=<工作区 id>` 返回 `{"warnings": ["…"], "uncommitted": ["…"]}`，是创建这个工作区的 Run 之前要告诉用户的事，只是提醒，不阻止创建。文字按应用的语言写。
+`GET /api/runs/preflight?team=<工作区 id>` 返回 `{"warnings": ["…"], "uncommitted": ["…"]}`，是创建这个工作区的 Run 之前要告诉用户的事，只是提醒，不阻止创建。文字按应用的语言写。
 
 - Git 仓库里有还没提交的改动：`uncommitted` 列出这些文件，`warnings` 一条列出前 5 个，说明任务可以带上这些改动开始，不带时从 `HEAD` 开始。应用问「带上还没提交的改动吗？」：「带上这些改动」以 `carry: true` 创建，「不带，从最近的提交开始」照常创建，也可以取消。
 - 非 Git 目录上有进行中（`planning`、`running`）的 Run：每个一条，说明两个任务会直接改同一批文件；在这个目录里开着的对话也各一条。
@@ -155,10 +155,10 @@ Content-Type: application/json
 
 工作区的值班见 [工作区值班](../domains/20261121-loops.md)。
 
-`GET /api/loops`（`?workspace=` 只列一个工作区的）按要不要用户看排好：出错了的在最前，然后是干活中，再按下次开工的时刻（没有时刻的排在有时刻的后面），已暂停的在最后，同类按创建的顺序。客户端照这个顺序显示，不自己排。
+`GET /api/loops`（`?team=` 只列一个工作区的）按要不要用户看排好：出错了的在最前，然后是干活中，再按下次开工的时刻（没有时刻的排在有时刻的后面），已暂停的在最后，同类按创建的顺序。客户端照这个顺序显示，不自己排。
 
 ```http
-POST /api/workspaces/w123/loops
+POST /api/teams/w123/loops
 Content-Type: application/json
 
 { "name": "看 issue", "prompt": "用 gh 看 owner/repo 新开和更新的 issue……", "schedule": { "cron": "0 9 * * 1-5" }, "wakeNow": true }
@@ -171,7 +171,7 @@ Content-Type: application/json
 | `schedule` | `{"cron": "<5 段 cron>"}`，按 Janus 的时区读（见 [时区](20261031-http_api.md#time_zone)）；`null` 表示只在叫它时醒。表达式不对或永远不会到点时返回 400，见[时间表](../domains/20261121-loops.md#schedule) |
 | `wakeNow` | 只用于新建：为真时立即醒来一次，否则等时间表到点 |
 
-工作区没有负责人、负责人的 Agent 不能运行或工作目录不存在时返回 400。返回值班：存储的字段（`id`、`workspace`、`name`（没起名时为空）、`prompt`、`schedule`、`state`、`run`），加上 `title`（`name`，没有时是提示的第一行）和 `status`：`phase`（`sleeping`、`awake`、`paused`、`failed`）、`nextWakeAt`（毫秒，没有时为 `null`）、`nextWakeReason`（`timer` 是时间表，`self` 是它自己约的）、`nextWakeWhy`（它约的时候说的原因）、`lastWokeAt`、`wakes`（醒来次数）、`lastSummary`（上次醒来最后一条消息的第一行）和 `dispatched`（派出的 Run 按状态计数）。`GET /api/loops` 返回 `{"loops": [...]}`。`GET /api/loops` 带 `?lang=`，每个值班另有按这种语言写好、客户端照着显示的（`backend/src/orchestrator/loops/words.rs`）：`scheduleText`（时间表的说法，如「工作日 09:00」，没有时间表时是「只在你叫它时」）、`scheduleShape`（表单里的样子：`{kind: minutes|hours|daily|weekdays|weekly|monthly|cron, minutes?, hours?, hour?, minute?, day?, cron?}`，没有时间表时为 `null`）、`pill`（状态胶囊 `{text, tone}`：干活中、已暂停、出错了、摸鱼中）、`wakesAt`（摸鱼中时下次开工的时刻，否则 `null`）和 `wakes`（同一时刻按 Janus 的时区写好的「明天 09:00 开工」，否则 `null`）、`phaseLine`（状态加下次开工，如「摸鱼中 · 明天 09:00 开工」，不在摸鱼时同 `pill.text`）、`asked`（下次开工是它自己约的时为 `{at, why, text}`，`text` 是「它约了 明天 09:00 再看一次：…」，否则 `null`）、`dispatchedCount`（派出的 Run 总数）和 `canWake`（能不能「现在开工」：干活中时为 `false`）。
+工作区没有负责人、负责人的 Agent 不能运行或工作目录不存在时返回 400。返回值班：存储的字段（`id`、`team`、`name`（没起名时为空）、`prompt`、`schedule`、`state`、`run`），加上 `title`（`name`，没有时是提示的第一行）和 `status`：`phase`（`sleeping`、`awake`、`paused`、`failed`）、`nextWakeAt`（毫秒，没有时为 `null`）、`nextWakeReason`（`timer` 是时间表，`self` 是它自己约的）、`nextWakeWhy`（它约的时候说的原因）、`lastWokeAt`、`wakes`（醒来次数）、`lastSummary`（上次醒来最后一条消息的第一行）和 `dispatched`（派出的 Run 按状态计数）。`GET /api/loops` 返回 `{"loops": [...]}`。`GET /api/loops` 带 `?lang=`，每个值班另有按这种语言写好、客户端照着显示的（`backend/src/orchestrator/loops/words.rs`）：`scheduleText`（时间表的说法，如「工作日 09:00」，没有时间表时是「只在你叫它时」）、`scheduleShape`（表单里的样子：`{kind: minutes|hours|daily|weekdays|weekly|monthly|cron, minutes?, hours?, hour?, minute?, day?, cron?}`，没有时间表时为 `null`）、`pill`（状态胶囊 `{text, tone}`：干活中、已暂停、出错了、摸鱼中）、`wakesAt`（摸鱼中时下次开工的时刻，否则 `null`）和 `wakes`（同一时刻按 Janus 的时区写好的「明天 09:00 开工」，否则 `null`）、`phaseLine`（状态加下次开工，如「摸鱼中 · 明天 09:00 开工」，不在摸鱼时同 `pill.text`）、`asked`（下次开工是它自己约的时为 `{at, why, text}`，`text` 是「它约了 明天 09:00 再看一次：…」，否则 `null`）、`dispatchedCount`（派出的 Run 总数）和 `canWake`（能不能「现在开工」：干活中时为 `false`）。
 
 `GET /api/loops/schedule?cron=<表达式>` 按新建时的规则检查一个时间表，返回 `{"cron", "tz", "next", "upcoming", "shape", "words"}`：整理过空白的表达式、用的时区、接下来三次到点的时刻（毫秒）、这三次按 Janus 的时区和 `?lang=` 写好的一行（「接下来：今天 09:00 · …」）、表单里的样子（同 `scheduleShape`）和按 `?lang=` 写的说法；不对时返回 400 和原因。客户端的表单显示 `upcoming`，不自己解析 cron，也不自己写时刻。
 
@@ -184,14 +184,14 @@ Content-Type: application/json
 
 工作区的团队记忆见[团队记忆](../domains/20261123-team_memory.md)。Agent 只经 `janus` MCP 工具读写笔记，这里是给应用的接口；历史版本、恢复和撤销整理只在这里，Agent 读不到。
 
-- `GET /api/workspaces/{id}/memories?lang=` 返回 `{"memories": [...], "takenOut": [...], "status", "kinds", "consolidation": {...}}`。`memories` 按最近修改排序，每条：`id`、`workspace`、`kind`、`title`、`hook`、`body`、`refs`（依据的文件 `[{path, hash}]`）、`external`（写的时候读过外部内容）、`run`（最后写它的 Run，用户改的为 `null`）、`who`（成员 id 或 `user`）、`author`、`createdAt`、`updatedAt`，以及 `runGoal`、`runStatus`（那个 Run 的目标和状态，Run 已删除时为 `null`）和 `runTitle`（列表里怎样称呼那个 Run，见[列表](#run_list)的 `title`），以及按 `lang` 写好的 `kindLabel`（类型的名字）和它的颜色 `kindTone`（坑是 `amber`，偏好是 `violet`，其余 `gray`）、`source`（谁在哪个任务里最后写的：「你」「成员 · 任务」「成员 · 来自已取消的任务」，客户端在后面加上 `updatedAt` 的时间）、`sharedContextLine`（加进共享资料的一行：标题、冒号、正文合成一行）、`origin`（最初由谁在哪个任务里写下、整理时并入了几条，都没有时为空）、`usage`（「被检索 N 次，最近 <日期>」或「还没被检索过」）、`refsLine`（依据的文件和工作区目录里的比，变没变，没有依据时为空）和 `externalLabel`（「写的时候读过外部内容」，没有时为空）。`takenOut` 是整理删掉、30 天内还能恢复的笔记，最近删掉的在前，字段和笔记相同，另有 `takenOut`（哪天哪次整理怎样删掉、原因）和 `keptUntil`（「<日期> 前可以恢复」）。`status` 是工作区页团队记忆一格的状态（「整理中」「还没有笔记」「N 条笔记」），`kinds` 是笔记编辑里可选的类型 `[{id, label}]`。`consolidation`：`running`（正在进行的整理的 Run id，没有时为 `null`）、`last`（上一次整理的 `run`、`at`、`status`，没有时为 `null`）、`deliveredSince`（上次整理以来交付或验收的目标 Run 数）。工作区不存在时返回 400。
+- `GET /api/teams/{id}/memories?lang=` 返回 `{"memories": [...], "takenOut": [...], "status", "kinds", "consolidation": {...}}`。`memories` 按最近修改排序，每条：`id`、`team`、`kind`、`title`、`hook`、`body`、`refs`（依据的文件 `[{path, hash}]`）、`external`（写的时候读过外部内容）、`run`（最后写它的 Run，用户改的为 `null`）、`who`（成员 id 或 `user`）、`author`、`createdAt`、`updatedAt`，以及 `runGoal`、`runStatus`（那个 Run 的目标和状态，Run 已删除时为 `null`）和 `runTitle`（列表里怎样称呼那个 Run，见[列表](#run_list)的 `title`），以及按 `lang` 写好的 `kindLabel`（类型的名字）和它的颜色 `kindTone`（坑是 `amber`，偏好是 `violet`，其余 `gray`）、`source`（谁在哪个任务里最后写的：「你」「成员 · 任务」「成员 · 来自已取消的任务」，客户端在后面加上 `updatedAt` 的时间）、`sharedContextLine`（加进共享资料的一行：标题、冒号、正文合成一行）、`origin`（最初由谁在哪个任务里写下、整理时并入了几条，都没有时为空）、`usage`（「被检索 N 次，最近 <日期>」或「还没被检索过」）、`refsLine`（依据的文件和工作区目录里的比，变没变，没有依据时为空）和 `externalLabel`（「写的时候读过外部内容」，没有时为空）。`takenOut` 是整理删掉、30 天内还能恢复的笔记，最近删掉的在前，字段和笔记相同，另有 `takenOut`（哪天哪次整理怎样删掉、原因）和 `keptUntil`（「<日期> 前可以恢复」）。`status` 是工作区页团队记忆一格的状态（「整理中」「还没有笔记」「N 条笔记」），`kinds` 是笔记编辑里可选的类型 `[{id, label}]`。`consolidation`：`running`（正在进行的整理的 Run id，没有时为 `null`）、`last`（上一次整理的 `run`、`at`、`status`，没有时为 `null`）、`deliveredSince`（上次整理以来交付或验收的目标 Run 数）。工作区不存在时返回 400。
 - `PUT /api/memories/{id}` 带 `kind`、`title`、`hook`、`body` 中要改的几项，返回改后的笔记，来源变为用户（`who` 为 `user`，`run` 为 `null`，`external` 为 `false`），改之前的版本存进历史。空字段、未知类型、超过长度返回 400，笔记不存在返回 404。
 - `DELETE /api/memories/{id}` 彻底删除一条笔记和它的历史，只留标题告诉下一次整理；不存在返回 404。
 - `GET /api/memories/{id}/history?lang=` 返回 `{"current", "versions"}`：`current` 是笔记现在的样子（整理删掉的为 `null`），`versions` 是更早的版本，最近的在前，字段和笔记相同，另有 `seq`（恢复时用）和 `ended`（哪天谁怎样结束了这一版：「你改写」「整理把它并进「…」：原因」等）。没有这条笔记（或用户已删除）时返回 404。
 - `POST /api/memories/{id}/restore` 带 `{"seq"}` 时把那个版本恢复成笔记（保留它原来的作者和 Run），不带时恢复整理删掉的笔记的最后一版；被替换的版本存进历史。返回恢复后的笔记；没有这个版本返回 404，笔记还在却不带 `seq` 返回 400。
 - `GET /api/memories/consolidations/{run}?lang=` 返回 `{"changes", "canUndo", "undone"}`：`changes` 按整理首次改它的顺序列出笔记，每条 `id`、`title`、`did`（「新写」「改写」「并进「…」」「删掉」）和它的颜色 `tone`（新写、改写为 `blue`，并进、删掉为 `red`）、`reason`、`before`（这次整理第一次改它之前的版本，新写的为 `null`）、`after`（整理留下的笔记，删掉的为 `null`）、`still`（还和整理留下的一样）和 `state`（不一样时写「之后又改过，撤销时不动它」）；`canUndo`（整理已结束、没撤销过、还有能撤销的）；`undone`（撤销后 `memory.undone` 的文字，没撤销时为 `null`）。不是整理的 Run 返回 404。
 - `POST /api/memories/consolidations/{run}/undo` 撤销这次整理，返回 `{"restored", "left", "text"}`；整理还在进行或已经撤销过返回 409，不是整理的 Run 返回 404。见[历史版本与恢复](../domains/20261123-team_memory.md#memory_history)。
-- `POST /api/workspaces/{id}/memories/consolidate` 现在开始整理，返回 `{"run": "<整理的 Run id>"}`。已经在整理时返回 409，没有笔记、负责人不能运行时返回 400。整理是 `kind` 为 `consolidation` 的 Run，用 `GET /api/runs/{id}` 和事件流读，`GET /api/runs?kind=consolidation` 列出。
+- `POST /api/teams/{id}/memories/consolidate` 现在开始整理，返回 `{"run": "<整理的 Run id>"}`。已经在整理时返回 409，没有笔记、负责人不能运行时返回 400。整理是 `kind` 为 `consolidation` 的 Run，用 `GET /api/runs/{id}` 和事件流读，`GET /api/runs?kind=consolidation` 列出。
 
 <a id="sse"></a>
 ### 事件流

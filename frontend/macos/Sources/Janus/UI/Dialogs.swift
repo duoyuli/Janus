@@ -41,7 +41,7 @@ func choose(_ title: String, _ message: String, _ options: [String]) -> Int? {
     return picked < options.count ? picked : nil
 }
 
-/// The one warning before a run and everything Janus kept for it go away. The workspace's files
+/// The one warning before a run and everything Janus kept for it go away. The team's files
 /// are not touched, so they are not part of the warning's promise.
 @MainActor
 func confirmDeleteRun(_ title: String) -> Bool {

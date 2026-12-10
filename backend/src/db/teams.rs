@@ -48,7 +48,7 @@ pub struct Delegation {
     /// The person's words, copied as they were: they go in the goal, and stay when the
     /// conversation is cleared.
     pub words: String,
-    pub workspace: String,
+    pub team: String,
     /// What the steward wrote: the goal, and the background it added.
     pub goal: String,
     pub context: String,
@@ -76,7 +76,7 @@ pub struct TeamNote {
     pub weixin: Option<WeixinDelivery>,
 }
 
-const DELEGATION: &str = "SELECT id, said, via, said_at, words, workspace, goal, context, state, code, run,
+const DELEGATION: &str = "SELECT id, said, via, said_at, words, team, goal, context, state, code, run,
     created_at, decided_at FROM steward_delegations";
 
 fn delegation_of(r: &rusqlite::Row) -> rusqlite::Result<Delegation> {
@@ -88,7 +88,7 @@ fn delegation_of(r: &rusqlite::Row) -> rusqlite::Result<Delegation> {
         via: Via::parse(&via).unwrap_or_default(),
         said_at: r.get(3)?,
         words: r.get(4)?,
-        workspace: r.get(5)?,
+        team: r.get(5)?,
         goal: r.get(6)?,
         context: r.get(7)?,
         state: DelegationState::parse(&state).unwrap_or(DelegationState::Declined),
@@ -119,7 +119,7 @@ fn note_of(r: &rusqlite::Row) -> rusqlite::Result<TeamNote> {
 impl Db {
     pub fn put_delegation(&self, d: &Delegation) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO steward_delegations (id, said, via, said_at, words, workspace, goal, context, state,
+            "INSERT INTO steward_delegations (id, said, via, said_at, words, team, goal, context, state,
                  code, run, created_at, decided_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
@@ -128,7 +128,7 @@ impl Db {
                 d.via.as_str(),
                 d.said_at,
                 d.words,
-                d.workspace,
+                d.team,
                 d.goal,
                 d.context,
                 d.state.as_str(),
@@ -152,13 +152,13 @@ impl Db {
         Ok(conn.query_row(&format!("{DELEGATION} WHERE run = ?1"), params![run], delegation_of).optional()?)
     }
 
-    /// What the steward wrote for `workspace` from message `said`, drafted or sent.
-    pub fn delegation_for(&self, said: &str, workspace: &str) -> Result<Option<Delegation>> {
+    /// What the steward wrote for `team` from message `said`, drafted or sent.
+    pub fn delegation_for(&self, said: &str, team: &str) -> Result<Option<Delegation>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                &format!("{DELEGATION} WHERE said = ?1 AND workspace = ?2 AND state != 'declined'"),
-                params![said, workspace],
+                &format!("{DELEGATION} WHERE said = ?1 AND team = ?2 AND state != 'declined'"),
+                params![said, team],
                 delegation_of,
             )
             .optional()?)
@@ -180,12 +180,12 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The drafts for workspace `workspace` do not go: the person turned its team off. How many.
-    pub fn decline_drafts_of(&self, workspace: &str, at: i64) -> Result<usize> {
+    /// The drafts for team `team` do not go: the person turned its team off. How many.
+    pub fn decline_drafts_of(&self, team: &str, at: i64) -> Result<usize> {
         Ok(self.0.lock().unwrap().execute(
             "UPDATE steward_delegations SET state = 'declined', code = NULL, decided_at = ?2
-             WHERE workspace = ?1 AND state = 'draft'",
-            params![workspace, at],
+             WHERE team = ?1 AND state = 'draft'",
+            params![team, at],
         )?)
     }
 

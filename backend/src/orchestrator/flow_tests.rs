@@ -184,8 +184,7 @@ async fn lead_resolves_failed_tasks() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["unmet"], "T2": ["ok"], "T3": ["slow", "ok"], "T4": ["ok"] }),
     );
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
             break;
@@ -476,8 +475,7 @@ async fn retry_revives_a_failed_task_and_its_dependent() {
 #[tokio::test(flavor = "multi_thread")]
 async fn pause_keeps_running_status() {
     let h = harness("pause", &[("lead", false), ("m1", false)], json!({}));
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
             break;

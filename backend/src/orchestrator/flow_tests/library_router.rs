@@ -572,11 +572,8 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         .unwrap();
     h.app.create_skill(&json!({ "name": "notes", "description": "记笔记", "content": "写下来。" })).await.unwrap();
 
-    let run = h
-        .app
-        .create_run(NewRun { goal: "带上 MCP".into(), workspace: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run =
+        h.app.create_run(NewRun { goal: "带上 MCP".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let mut line = String::new();
     for _ in 0..100 {
         if let Some(l) = h.calls().lines().find(|l| l.starts_with("mcp ")) {

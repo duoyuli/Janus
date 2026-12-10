@@ -18,7 +18,7 @@ enum EventKind: String {
     case runRecovered = "run.recovered"
     case runPaused = "run.paused"
     case runResumed = "run.resumed"
-    // Workspace Loops
+    // Team Loops
     case loopWoke = "loop.woke"
     case loopSlept = "loop.slept"
     case loopScheduled = "loop.scheduled"

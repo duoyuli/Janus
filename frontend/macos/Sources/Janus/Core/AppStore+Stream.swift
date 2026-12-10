@@ -32,9 +32,9 @@ extension AppStore {
                             // A run a Loop dispatched changed: that Loop's counts and list did too.
                             if let loop = c["loop"].string, !loop.isEmpty { await self.loadLoops() }
                         case .named("loop", _): await self.loadLoops()
-                        // A workspace's team memory changed: read it again if its page has shown.
+                        // A team memory changed: read it again if its page has shown.
                         case .named("memory", let c):
-                            if self.memories[c["workspace"].str] != nil { await self.loadMemories(c["workspace"].str) }
+                            if self.memories[c["team"].str] != nil { await self.loadMemories(c["team"].str) }
                             for run in self.consolidationChanges.keys { await self.loadConsolidationChanges(run) }
                         // The library moved on by itself (a skill an agent saved, a server prepared,
                         // the sources checked): read it again if it has shown.

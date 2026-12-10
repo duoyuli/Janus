@@ -75,7 +75,7 @@ def prepare(ctx):
     goal.wait_event("task.succeeded", task="T1")
     goal.wait_event("approval.requested", task="T2")
     goal.wait_event("input.requested", task="T3")
-    # A workspace whose lead finishes every goal: the goal the browser starts there runs to
+    # A team whose lead finishes every goal: the goal the browser starts there runs to
     # delivery. Its Agents pass their check, as a person's would, so its team can run.
     fresh = ctx.team("web-new", members=("m1",))
     fresh.fake.touch("lead-go", "目标已完成：网页上提的目标")
@@ -91,7 +91,7 @@ def prepare(ctx):
     # Each one is in the inbox before the browser opens it.
     wait(lambda: {asked.id, later.id, picked.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["open"]},
          "五个 Run 都进了收件箱", timeout=60)
-    return {"asked": asked.id, "later": later.id, "picked": picked.id, "delivered": delivered.id, "goal": goal.id, "newWorkspace": "web-new",
+    return {"asked": asked.id, "later": later.id, "picked": picked.id, "delivered": delivered.id, "goal": goal.id, "newTeam": "web-new",
             "artifactChat": shown.id, "artifact": published["artifact"]}
 
 

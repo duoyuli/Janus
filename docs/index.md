@@ -18,8 +18,8 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 数字员工 | 绑定一个 Agent，指定名字、职责、模型、推理强度、会话控制项和指令；资源库的 Skill 和 MCP 给所有数字员工，不按数字员工选择 | `employee`、`Employee`（`configs.kind` 为 `employee`，接口 `/api/employees`、`/api/setup/employees`，命令行 `janus employee`，Janus home 的 `data/employees/`） |
 | 会话控制项 | Agent 在 ACP 会话中声明的可选项，例如 Codex 的沙箱预设、Claude Code 的权限模式 | `controls`、数字员工的 `session` |
 | 权限模式 | 会话控制项中决定 Agent 能做什么的那些，数字员工编辑器的「权限」只显示它们 | `permission: true` 的控制项 |
-| 工作区 | 一个本机目录加一组数字员工，其中一名是负责人；应用界面中叫「团队」，管家的代码和工具也按界面叫它 `team`（`list_teams`、`steward_follow_ups.team` 是工作区） | `workspace`、`Workspace` |
-| 共享资料 | 工作区里用户写给每个任务的背景，创建 Run 时写进快照 | `Workspace.shared_context`（存储和接口里的键是 `sharedContext`） |
+| 工作区 | 一个本机目录加一组数字员工，其中一名是负责人；应用界面中叫「团队」，管家的代码和工具也按界面叫它 `team`（`list_teams`、`steward_follow_ups.team` 是工作区） | `team`、`Team` |
+| 共享资料 | 工作区里用户写给每个任务的背景，创建 Run 时写进快照 | `Team.shared_context`（存储和接口里的键是 `sharedContext`） |
 | 分身 | 一名协作者在一个工作区里能同时开的会话数 | 工作区成员的 `clones` |
 | Run | `runs` 表中的一条记录，按类型（`kind`）分四种：在工作区中提交的一个目标（`goal`），从创建到验收的全过程，应用界面中叫「任务」；和一个 Agent 或一名数字员工的[对话](domains/20261120-chats.md)（`chat`），没有工作区和验收；[工作区值班](domains/20261121-loops.md)的会话（`loop`）；[团队记忆](domains/20261123-team_memory.md)的整理（`consolidation`，路由和事件也这样叫：`/api/memories/consolidations`、`memory.consolidated`）。各类型的差异集中在 `RunKind` | `Run`、`runs` 表、`RunKind` |
 | 项目 | [对话](domains/20261120-chats.md)选的用户自己的文件夹：对话直接在里面改，不建副本，删除对话不影响它；不选时对话在自己的目录里 | `project`（`NewChat.project`、`/api/chats/projects`、快照的 `chat.dir` 为 `project`，即 `ChatDir::Project`） |

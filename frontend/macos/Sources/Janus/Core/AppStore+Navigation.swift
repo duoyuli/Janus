@@ -48,8 +48,8 @@ extension AppStore {
         present(to)
     }
 
-    /// A page that is gone (a deleted run, chat or workspace) leaves the history both ways; shown
-    /// now, the window goes back a step, or to the workspace's page (the inbox without one).
+    /// A page that is gone (a deleted run, chat or team) leaves the history both ways; shown
+    /// now, the window goes back a step, or to the team's page (the inbox without one).
     func leave(_ s: Screen) {
         // Two steps to the same page in a row are one.
         let squeeze = { (xs: [Screen]) in xs.filter { $0 != s }.reduce(into: [Screen]()) { acc, x in if acc.last != x { acc.append(x) } } }
@@ -60,15 +60,15 @@ extension AppStore {
         if forwardStack.last == screen { forwardStack.removeLast() }
         guard screen == s else { return }
         if let to = backStack.popLast() { present(to) }
-        else if let ws = currentWorkspace { present(.home(ws.id)) }
+        else if let ws = currentTeam { present(.home(ws.id)) }
         else { present(.inbox) }
     }
 
-    var currentWorkspaceId: String {
+    var currentTeamId: String {
         get { UserDefaults.janus.string(forKey: "janus.ws") ?? "" }
     }
-    func rememberWorkspace(_ id: String) { UserDefaults.janus.set(id, forKey: "janus.ws") }
-    var currentWorkspace: Workspace? { workspace(currentWorkspaceId) ?? workspaces.first }
+    func rememberTeam(_ id: String) { UserDefaults.janus.set(id, forKey: "janus.ws") }
+    var currentTeam: Team? { team(currentTeamId) ?? teams.first }
 
     func editAgent(_ request: AgentEditorRequest) {
         agentEditorRequest = request

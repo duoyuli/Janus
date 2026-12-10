@@ -163,8 +163,8 @@ flowchart LR
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/workspace-zh-dark.png">
-    <img src="docs/assets/screenshots/workspace-zh-light.png" width="880" alt="Janus 里一个团队的首页：目录和三名数字员工，共享资料和团队记忆，目标输入框，一个等验收的交付，两个按时间表运行的值班，以及任务记录">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/team-zh-dark.png">
+    <img src="docs/assets/screenshots/team-zh-light.png" width="880" alt="Janus 里一个团队的首页：目录和三名数字员工，共享资料和团队记忆，目标输入框，一个等验收的交付，两个按时间表运行的值班，以及任务记录">
   </picture>
 </p>
 <p align="center"><sub>一个团队的首页：目标输入框、待处理的事、值班和任务记录。</sub></p>

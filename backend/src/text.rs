@@ -313,7 +313,7 @@ pub fn money(v: f64) -> String {
     format!("{r:.4}").trim_end_matches('0').to_string()
 }
 
-/// Text that looks like a credential, which never goes into a workspace note or the steward's
+/// Text that looks like a credential, which never goes into a team note or the steward's
 /// wiki (neither keeps credentials): private keys and the token shapes of the common services.
 pub fn looks_secret(text: &str) -> bool {
     const MARKS: &[&str] =

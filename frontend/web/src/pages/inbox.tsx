@@ -26,7 +26,7 @@ export function Inbox() {
               <a class="card-body" {...link(`/runs/${encodeURIComponent(e.run)}`)}>
                 <strong>{e.title}</strong>
                 {e.text && <span class="text">{e.text}</span>}
-                <span class="meta">{[e.workspaceName, e.runTitle, e.sub, e.ts ? ago(e.ts) : ""].filter(Boolean).join(" · ")}</span>
+                <span class="meta">{[e.teamName, e.runTitle, e.sub, e.ts ? ago(e.ts) : ""].filter(Boolean).join(" · ")}</span>
               </a>
               <div class="buttons">
                 {e.actions.length ? (

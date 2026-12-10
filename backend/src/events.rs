@@ -28,7 +28,7 @@ wire_enum! {
         RunRecovered = "run.recovered",
         RunPaused = "run.paused",
         RunResumed = "run.resumed",
-        // Workspace Loops
+        // Team Loops
         LoopWoke = "loop.woke",
         LoopSlept = "loop.slept",
         LoopScheduled = "loop.scheduled",

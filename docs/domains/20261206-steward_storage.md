@@ -23,7 +23,7 @@
 | `steward_weixin` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `steward_weixin_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
 | `steward_weixin_outbox` | 发到微信的一条：回答、简报、团队消息或到期提醒，和它的结果 | `message`（消息的 id：回答记在它回答的那条用户消息上，其余记在自己身上）、`kind`（`answer`、`brief`、`team`、`due`，`OutboxKind`）、`reply`（回答的 id，只有 `answer` 有，没有回答时为空）、`outcome`（`WeixinDelivery`，三种同一套，只有 `answer` 用 `sending`：回答已写进 `reply`、还没发出）、`at`（结果记下的时刻）；回答随对话一起删，简报随简报一起删，团队消息在清空对话时不再发（`expired`） |
-| `steward_delegations` | 管家为用户的一句话给一个团队写的目标 | `said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在）、`workspace`、`goal`、`context`（管家补充的背景）、`state`（`draft`、`dispatched`、`declined`）、`code`（草稿的编号，「派N」的 N，派出或不派后清空）、`run`；作废和过期不存，由时间和设置推出 |
+| `steward_delegations` | 管家为用户的一句话给一个团队写的目标 | `said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在）、`team`、`goal`、`context`（管家补充的背景）、`state`（`draft`、`dispatched`、`declined`）、`code`（草稿的编号，「派N」的 N，派出或不派后清空）、`run`；作废和过期不存，由时间和设置推出 |
 | `steward_team_notes` | 一条团队消息的组成 | `message`（`team` 消息的 id）、`run`、`seq`（事件的序号，`run` 加 `seq` 唯一，一个事件只写一次）、`kind`（`question`、`approval`、`input`、`delivered`、`failed`、`stopped`）、`n`（对话里的编号）、`key`（提问和请求的 key）；发到微信的结果在 `steward_weixin_outbox`（`team`），不发到微信时没有那一行；随对话一起删 |
 
 | 日志的 `kind` | `data` | 能不能撤销 |

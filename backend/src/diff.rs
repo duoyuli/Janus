@@ -358,7 +358,7 @@ pub struct Comment {
 }
 
 /// A review of a diff as one message to an agent, in `lang`: what it is about, then where each
-/// comment is, the line it is on, and what to do. The agent reads the workspace for the rest.
+/// comment is, the line it is on, and what to do. The agent reads the team for the rest.
 /// `subject` is the changes' owner: `None` for the whole run, else the task. Comments on lines the
 /// diff does not have are left out.
 pub fn message(

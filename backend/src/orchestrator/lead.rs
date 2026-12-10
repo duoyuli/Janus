@@ -357,7 +357,7 @@ impl App {
         }
     }
 
-    /// The lead's goal session: `/goal <goal>` in the workspace directory, with the team and the
+    /// The lead's goal session: `/goal <goal>` in the team directory, with the team and the
     /// board tools in reach. Open to the person like any session: steering, takeover, messages.
     /// `resume` is set when the lead goes back into its goal after a restart or after its session
     /// broke off: where its subtasks stand (`board_on_resume`) and what broke it off.
@@ -789,9 +789,9 @@ impl App {
     }
 }
 
-/// The workspace's shared context as a section of a prompt; nothing when the workspace has none.
+/// The team's shared context as a section of a prompt; nothing when the team has none.
 /// `wins` names what takes precedence when the two disagree.
-// @project-doc docs/domains/20261031-agents_and_employees.md#workspace_shared_context
+// @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
 pub(super) fn shared_context_section(shared_context: &str, wins: Wins, lang: Lang) -> String {
     let shared_context = shared_context.trim();
     if shared_context.is_empty() {
@@ -802,15 +802,15 @@ pub(super) fn shared_context_section(shared_context: &str, wins: Wins, lang: Lan
             "工作区共享资料（用户维护，所有协作者都能看到；已有的事实直接用，不再调研或问用户；和本次目标冲突时以目标为准）："
         }
         (Wins::Goal, Lang::En) => {
-            "Shared workspace context (kept by the user and given to every collaborator; use the facts in it without researching or asking again; the current goal wins where they conflict):"
+            "Shared team context (kept by the user and given to every collaborator; use the facts in it without researching or asking again; the current goal wins where they conflict):"
         }
         (Wins::Task, Lang::Zh) => "工作区共享资料（用户维护；和子任务说明冲突时以说明为准）：",
         (Wins::Task, Lang::En) => {
-            "Shared workspace context (kept by the user; your subtask's instructions win where they conflict):"
+            "Shared team context (kept by the user; your subtask's instructions win where they conflict):"
         }
         (Wins::Loop, Lang::Zh) => "工作区共享资料（用户维护；和值班的提示冲突时以提示为准）：",
         (Wins::Loop, Lang::En) => {
-            "Shared workspace context (kept by the user; this Loop's prompt wins where they conflict):"
+            "Shared team context (kept by the user; this Loop's prompt wins where they conflict):"
         }
     };
     format!("\n\n{head}\n{shared_context}")

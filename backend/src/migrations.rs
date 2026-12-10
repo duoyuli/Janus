@@ -527,7 +527,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 82,
         name: "工作区成员的分身数改叫 clones，和界面上的「分身」一致：工作区和 Run 快照里工作区成员的 slots 改名 clones",
-        steps: &[Step::Custom(steps::workspaces::workspace_members_have_clones)],
+        steps: &[Step::Custom(steps::teams::workspace_members_have_clones)],
     },
     Migration {
         version: 83,
@@ -542,7 +542,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 85,
         name: "工作区的共享资料改叫 sharedContext，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报（brief）同名：工作区和 Run 快照里工作区的 brief 改名 sharedContext，负责人用 remember 建议写进共享资料的那一行（memory.saved 的 brief）改名 sharedContext，交付列出的这些建议（run.delivered 的 briefSuggestions）改名 sharedContextSuggestions",
-        steps: &[Step::Custom(steps::workspaces::workspaces_have_shared_context)],
+        steps: &[Step::Custom(steps::teams::workspaces_have_shared_context)],
     },
     Migration {
         version: 86,
@@ -553,6 +553,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 87,
         name: "任务和尝试记下的工作目录改叫 workdir，和词汇表的「工作目录」一致，把 workspace 让给团队：attempts 表的 workspace 列改名 workdir，attempt.started 和目标 Run 的 run.created 里描述工作目录的 workspace 改名 workdir",
         steps: &[Step::Custom(steps::runs::workdirs_are_workdirs)],
+    },
+    Migration {
+        version: 88,
+        name: "工作区在代码和存储里改叫 team，和界面上的「团队」（Team）一致：设置对象的种类 workspace 改为 team，值班的 workspace、Run 快照的 config.workspace（和按它去重的派发 key 索引）、团队记忆的笔记和历史版本的 workspace 列（和它们的索引）、管家起草的目标的 workspace 列、排队事件 run.queued 里的 workspace 都改名 team",
+        steps: &[Step::Custom(steps::teams::workspaces_become_teams)],
     },
 ];
 

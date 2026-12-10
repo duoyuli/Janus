@@ -1,4 +1,4 @@
-//! Workspace Loops: listing, making, changing, waking, pausing and deleting them. A Loop's session
+//! Team Loops: listing, making, changing, waking, pausing and deleting them. A Loop's session
 //! is a run of kind `loop`, read and acted on like any run (`/api/runs/{id}`).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#loops
 
@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 #[derive(Deserialize)]
 pub(super) struct LoopsQuery {
-    workspace: Option<String>,
+    team: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -41,7 +41,7 @@ pub(super) async fn schedule(
     }))
 }
 
-/// Every Loop (of one workspace with `?workspace=`), with what each is doing now and what the
+/// Every Loop (of one team with `?team=`), with what each is doing now and what the
 /// clients show of it (`loop_words::shown`).
 pub(super) async fn list(
     State(app): State<Arc<App>>,
@@ -49,18 +49,18 @@ pub(super) async fn list(
     Wording(lang): Wording,
 ) -> ApiResult {
     let loops: Vec<Value> =
-        app.loops(q.workspace.as_deref())?.into_iter().map(|l| loop_words::shown(l, lang, &app.clock())).collect();
+        app.loops(q.team.as_deref())?.into_iter().map(|l| loop_words::shown(l, lang, &app.clock())).collect();
     reply(json!({ "loops": loops }))
 }
 
-/// A new Loop in a workspace, run by its lead: `prompt`, `schedule` (`{cron}`, read in Janus's
+/// A new Loop in a team, run by its lead: `prompt`, `schedule` (`{cron}`, read in Janus's
 /// time zone, or null for only when called) and `wakeNow`.
 pub(super) async fn create(
     State(app): State<Arc<App>>,
-    UrlPath(workspace): UrlPath<String>,
+    UrlPath(team): UrlPath<String>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    reply(app.create_loop(&workspace, &body).await?)
+    reply(app.create_loop(&team, &body).await?)
 }
 
 /// Change a Loop's `name`, `prompt` and `schedule`.

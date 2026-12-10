@@ -83,7 +83,7 @@ fn kinds(lang: Lang) -> Value {
 /// What is left of the three, first to last: an agent that passed its check, the digital
 /// employees on agents (one of them able to lead), the steward's model; and what only the
 /// person can do in the app.
-fn left(connections: &[Value], employees: &[Value], steward: &Value, workspaces: usize, lang: Lang) -> Vec<String> {
+fn left(connections: &[Value], employees: &[Value], steward: &Value, teams: usize, lang: Lang) -> Vec<String> {
     let mut out = vec![];
     if !connections.iter().any(|c| c["phase"] == "ok") {
         out.push(tr!(lang, "还没有通过检查的 Agent：先接入一个", "No agent has passed its check yet: add one first"));
@@ -153,11 +153,11 @@ fn left(connections: &[Value], employees: &[Value], steward: &Value, workspaces:
         )),
         _ => {}
     }
-    if workspaces == 0 {
+    if teams == 0 {
         out.push(tr!(
             lang,
             "还没有工作区：请用户在 Janus 应用里新建，要选一个本机目录",
-            "No workspace yet: the person creates one in the Janus app, choosing a folder on this Mac"
+            "No team yet: the person creates one in the Janus app, choosing a folder on this Mac"
         ));
     }
     out
@@ -192,18 +192,12 @@ pub fn by_agent(lang: Lang) -> Value {
 
 /// The answer of `GET /api/setup-status`. `connections` and `employees` are as `App` lists them;
 /// `steward` is the `setup` part of the steward's view.
-pub fn status(
-    mut connections: Vec<Value>,
-    employees: Vec<Value>,
-    steward: &Value,
-    workspaces: usize,
-    lang: Lang,
-) -> Value {
+pub fn status(mut connections: Vec<Value>, employees: Vec<Value>, steward: &Value, teams: usize, lang: Lang) -> Value {
     let catalog = crate::agents::kinds();
     for c in connections.iter_mut() {
         dress_connection(c, &catalog, lang);
     }
-    let left = left(&connections, &employees, steward, workspaces, lang);
+    let left = left(&connections, &employees, steward, teams, lang);
     let employees: Vec<Value> = employees
         .iter()
         .map(|r| {

@@ -299,7 +299,7 @@ pub struct Verification {
 
 /// One task's acceptance record in `run.delivered`: the numbers and reminders of its checks, every
 /// check, its independent verifications (or that it changed files without one), where its result
-/// disagreed with the workspace, and its risks (docs/interfaces/20261031-events.md#evidence_methods).
+/// disagreed with the team, and its risks (docs/interfaces/20261031-events.md#evidence_methods).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskAcceptance {

@@ -1,6 +1,7 @@
-//! Workspaces' data versions: how many sessions a collaborator may have at once called its
-//! `clones` (82), and the shared context called `sharedContext`, with what the lead suggests for
-//! it (85).
+//! Teams' data versions, from when a team was stored as a `workspace`: how many sessions a
+//! collaborator may have at once called its `clones` (82), the shared context called
+//! `sharedContext`, with what the lead suggests for it (85), and a workspace named `team`
+//! everywhere it is stored (88).
 
 use super::super::edit_configs;
 use anyhow::Result;
@@ -77,6 +78,62 @@ pub(crate) fn workspaces_have_shared_context(tx: &Transaction) -> Result<usize> 
         "UPDATE events SET data = json_remove(
            json_set(data, '$.sharedContextSuggestions', json_extract(data, '$.briefSuggestions')), '$.briefSuggestions')
          WHERE type = 'run.delivered' AND json_valid(data) AND json_type(data, '$.briefSuggestions') IS NOT NULL",
+        [],
+    )?;
+    Ok(changed)
+}
+
+/// Key `from` of `o` renamed `to`, unless it has `to` already; whether it changed.
+fn renamed(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
+    if o.contains_key(to) {
+        return false;
+    }
+    let Some(v) = o.remove(from) else { return false };
+    o.insert(to.into(), v);
+    true
+}
+
+/// Data version 88: a workspace is a `team`, as the screens call it (团队, Team). Its setup
+/// objects (`configs` kind `workspace`), the team each Loop belongs to (`loop`'s `workspace`), the
+/// copy each run keeps (`runs.config.workspace`, with the unique index on a Loop's dispatch keys
+/// that reads it), the team of each note and of each of its versions (`memories.workspace`,
+/// `memory_revisions.workspace` and their indexes), the team the steward drafted a goal for
+/// (`steward_delegations.workspace`) and the team a queued run names (`run.queued`'s
+/// `data.workspace`) all take the new name. What has the new name already is left alone.
+pub(crate) fn workspaces_become_teams(tx: &Transaction) -> Result<usize> {
+    let mut changed = tx.execute(
+        "UPDATE configs SET kind = 'team' WHERE kind = 'workspace'
+           AND NOT EXISTS (SELECT 1 FROM configs t WHERE t.kind = 'team' AND t.id = configs.id)",
+        [],
+    )?;
+    changed += edit_configs(tx, "loop", |_, l| renamed(l, "workspace", "team"))?;
+    tx.execute_batch("DROP INDEX IF EXISTS runs_dispatch_key;")?;
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, config FROM runs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, config) in rows {
+        let Ok(Value::Object(mut c)) = serde_json::from_str::<Value>(&config) else { continue };
+        if renamed(&mut c, "workspace", "team") {
+            changed +=
+                tx.execute("UPDATE runs SET config = ?1 WHERE id = ?2", params![Value::Object(c).to_string(), id])?;
+        }
+    }
+    for table in ["memories", "memory_revisions", "steward_delegations"] {
+        changed += super::rename_column(tx, table, "workspace", "team")?;
+    }
+    tx.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS runs_dispatch_key ON runs (json_extract(config, '$.team.id'), dispatch_key)
+           WHERE dispatch_key IS NOT NULL;
+         DROP INDEX IF EXISTS memories_workspace;
+         CREATE INDEX IF NOT EXISTS memories_team ON memories (team, updated_at);
+         DROP INDEX IF EXISTS memory_revisions_workspace;
+         CREATE INDEX IF NOT EXISTS memory_revisions_team ON memory_revisions (team, change);",
+    )?;
+    changed += tx.execute(
+        "UPDATE events SET data = json_remove(json_set(data, '$.team', json_extract(data, '$.workspace')), '$.workspace')
+         WHERE type = 'run.queued' AND json_valid(data)
+           AND json_type(data, '$.workspace') IS NOT NULL AND json_type(data, '$.team') IS NULL",
         [],
     )?;
     Ok(changed)

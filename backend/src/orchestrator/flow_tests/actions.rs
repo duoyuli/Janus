@@ -107,7 +107,7 @@ async fn runs_created_together_get_distinct_ids() {
         .map(|i| {
             let app = h.app.clone();
             tokio::spawn(async move {
-                app.create_run(NewRun { goal: format!("目标 {i}"), workspace: "ws".into(), ..Default::default() }).await
+                app.create_run(NewRun { goal: format!("目标 {i}"), team: "ws".into(), ..Default::default() }).await
             })
         })
         .collect();
@@ -252,8 +252,7 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let h = harness("actions-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     h.app
         .db
         .exec_for_test(

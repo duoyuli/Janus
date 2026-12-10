@@ -1,12 +1,12 @@
 {
-  "dataVersion": 87,
+  "dataVersion": 88,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
-    "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
+    "CREATE INDEX memories_team ON memories (team, updated_at)",
     "CREATE INDEX memory_revisions_changed_in ON memory_revisions (changed_in)",
     "CREATE INDEX memory_revisions_memory ON memory_revisions (memory_id, seq)",
-    "CREATE INDEX memory_revisions_workspace ON memory_revisions (workspace, change)",
-    "CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(config, '$.workspace.id'), dispatch_key) WHERE dispatch_key IS NOT NULL",
+    "CREATE INDEX memory_revisions_team ON memory_revisions (team, change)",
+    "CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(config, '$.team.id'), dispatch_key) WHERE dispatch_key IS NOT NULL",
     "CREATE INDEX runs_listed ON runs (kind, created_at, id)",
     "CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL",
     "CREATE INDEX runs_queue ON runs (status, created_at, id)",
@@ -23,13 +23,13 @@
     "CREATE TABLE configs ( kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (kind, id) )",
     "CREATE TABLE events ( run_id TEXT NOT NULL REFERENCES runs(id), seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, actor TEXT NOT NULL, to_agent TEXT, task TEXT, attempt INTEGER, text TEXT NOT NULL, data TEXT, PRIMARY KEY (run_id, seq) )",
     "CREATE TABLE inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0)",
-    "CREATE TABLE memories ( id TEXT PRIMARY KEY, workspace TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, run_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0)",
-    "CREATE TABLE memory_revisions ( seq INTEGER PRIMARY KEY, memory_id TEXT NOT NULL, workspace TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, refs TEXT NOT NULL, external INTEGER NOT NULL, run_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, written_at INTEGER NOT NULL, change TEXT NOT NULL, changed_at INTEGER NOT NULL, changed_in TEXT, reason TEXT NOT NULL, into_id TEXT )",
+    "CREATE TABLE memories ( id TEXT PRIMARY KEY, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, run_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0)",
+    "CREATE TABLE memory_revisions ( seq INTEGER PRIMARY KEY, memory_id TEXT NOT NULL, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, refs TEXT NOT NULL, external INTEGER NOT NULL, run_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, written_at INTEGER NOT NULL, change TEXT NOT NULL, changed_at INTEGER NOT NULL, changed_in TEXT, reason TEXT NOT NULL, into_id TEXT )",
     "CREATE TABLE \"outputs\" ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
     "CREATE TABLE runs ( id TEXT PRIMARY KEY, goal TEXT NOT NULL, cwd TEXT NOT NULL, config TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , kind TEXT NOT NULL DEFAULT 'goal', origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT)",
     "CREATE TABLE \"steward_citations\" ( id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL)",
     "CREATE TABLE steward_context ( id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, summary TEXT, upto_at INTEGER, upto_id TEXT, summarized_at INTEGER)",
-    "CREATE TABLE \"steward_delegations\" ( id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL, words TEXT NOT NULL, workspace TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL, state TEXT NOT NULL, code INTEGER, run TEXT, created_at INTEGER NOT NULL, decided_at INTEGER)",
+    "CREATE TABLE \"steward_delegations\" ( id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL, words TEXT NOT NULL, team TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL, state TEXT NOT NULL, code INTEGER, run TEXT, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE \"steward_follow_ups\" ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL, team TEXT, page TEXT, run TEXT, closed_why TEXT, reminded_due INTEGER)",
     "CREATE TABLE \"steward_items\" ( id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, link TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', UNIQUE (source, key))",
     "CREATE TABLE \"steward_log\" ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER)",
@@ -67,7 +67,7 @@
         "seed"
       ]
     },
-    "workspace": {
+    "team": {
       "required": [
         "id",
         "name",
@@ -192,7 +192,7 @@
       "schedule",
       "schedule.cron",
       "state",
-      "workspace"
+      "team"
     ],
     "library_item": [
       "description",
@@ -239,7 +239,7 @@
     "model",
     "source"
   ],
-  "workspaceMembers": {
+  "teamMembers": {
     "required": [
       "employee"
     ],

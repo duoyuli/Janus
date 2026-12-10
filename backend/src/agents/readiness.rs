@@ -1,5 +1,5 @@
 //! What the setup screens read about whether work can start: why a digital employee cannot run,
-//! what keeps a workspace's team from running (grouped by cause), and the team a new workspace
+//! what keeps a team from running (grouped by cause), and the team a new team
 //! starts with. Worked out once here for every client.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 
@@ -16,7 +16,7 @@ pub enum FixAt {
     Employees,
 }
 
-/// One thing that keeps a workspace's team from running, and where to fix it.
+/// One thing that keeps a team from running, and where to fix it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Problem {
     pub text: String,
@@ -25,7 +25,7 @@ pub struct Problem {
     pub tab: FixAt,
 }
 
-/// The team a new workspace starts with, and each group's when one is taken as the team.
+/// The team a new team starts with, and each group's when one is taken as the team.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct NewTeam {
     /// The first lead-capable employee marked to lead; empty when there is none.
@@ -61,14 +61,14 @@ pub fn unavailable(employee: &Value, connections: &[Value], lang: Lang) -> Optio
     (s(&c["phase"]) != "ok").then(|| tr!(lang, "Agent「{name}」还没通过检查", "Agent “{name}” hasn't passed its check"))
 }
 
-/// What keeps `workspace`'s team from running, grouped by cause: members whose employee was deleted,
+/// What keeps `team`'s team from running, grouped by cause: members whose employee was deleted,
 /// employees with no Agent, and each Agent that has not passed its check or is not signed in (one
 /// problem however many employees use it).
-pub fn problems(workspace: &Value, employees: &[Value], connections: &[Value], lang: Lang) -> Vec<Problem> {
+pub fn problems(team: &Value, employees: &[Value], connections: &[Value], lang: Lang) -> Vec<Problem> {
     let l = lang;
     let and = l.pick("、", ", ");
     let fix = |text: String, action: &str, tab: FixAt| Problem { text, action: action.into(), tab };
-    let members: Vec<Option<&Value>> = workspace["members"]
+    let members: Vec<Option<&Value>> = team["members"]
         .as_array()
         .into_iter()
         .flatten()
@@ -82,7 +82,7 @@ pub fn problems(workspace: &Value, employees: &[Value], connections: &[Value], l
             tr!(
                 l,
                 "有 {deleted} 个数字员工已被删除，去工作区设置里移除或换人。",
-                "{deleted} digital employees were deleted. Remove or replace them in Workspace Settings."
+                "{deleted} digital employees were deleted. Remove or replace them in Team Settings."
             ),
             settings,
             FixAt::Employees,
@@ -125,7 +125,7 @@ pub fn problems(workspace: &Value, employees: &[Value], connections: &[Value], l
     out
 }
 
-/// The team a new workspace starts with, from the employees and the Agents they are bound to.
+/// The team a new team starts with, from the employees and the Agents they are bound to.
 // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
 pub fn new_team(employees: &[Value], connections: &[Value]) -> NewTeam {
     let bound = |r: &&Value| connection(connections, s(&r["connection"])).is_some();
@@ -193,7 +193,7 @@ pub fn setup_line(employee: &Value, connections: &[Value], lang: Lang) -> String
     [agent, s(&employee["model"]), perms.as_str()].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
-/// Whether `employee` can be chosen to lead a workspace: marked to lead and bound to an Agent Janus
+/// Whether `employee` can be chosen to lead a team: marked to lead and bound to an Agent Janus
 /// knows. Saving refuses the mark on an Agent without /goal (`Runtime::can_lead`), so the mark
 /// says the Agent can lead.
 pub fn lead_choice(employee: &Value, connections: &[Value]) -> bool {
@@ -201,7 +201,7 @@ pub fn lead_choice(employee: &Value, connections: &[Value]) -> bool {
 }
 
 /// Which of the first steps one is: the app's guide has a page for each, and takes the person
-/// where it is done (Settings › Agent, Settings › 数字员工, a new workspace).
+/// where it is done (Settings › Agent, Settings › 数字员工, a new team).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StepId {
@@ -219,9 +219,9 @@ pub struct Step {
 }
 
 /// What a first goal needs, in order: an Agent that passed its check, digital employees bound to
-/// an Agent (at least two, one of them able to lead), a workspace.
+/// an Agent (at least two, one of them able to lead), a team.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
-pub fn onboarding(connections: &[Value], employees: &[Value], workspaces: usize, lang: Lang) -> Vec<Step> {
+pub fn onboarding(connections: &[Value], employees: &[Value], teams: usize, lang: Lang) -> Vec<Step> {
     let bound: Vec<&Value> =
         employees.iter().filter(|r| connection(connections, s(&r["connection"])).is_some()).collect();
     let l = lang;
@@ -236,7 +236,7 @@ pub fn onboarding(connections: &[Value], employees: &[Value], workspaces: usize,
             text: l.pick("定义数字员工（含一个负责人）", "Create Digital Employees, Including a Lead").into(),
             done: bound.iter().any(|r| r["lead"].as_bool().unwrap_or(false)) && bound.len() >= 2,
         },
-        Step { id: StepId::Team, text: l.pick("新建工作区", "New Workspace").into(), done: workspaces > 0 },
+        Step { id: StepId::Team, text: l.pick("新建工作区", "New Team").into(), done: teams > 0 },
     ]
 }
 
@@ -252,7 +252,7 @@ pub struct EmployeeGroup {
 }
 
 /// The groups digital employees are listed under: named ones by name (numbers by value, case
-/// ignored), then the employees in no group. Settings, the new-chat page and the workspace editor
+/// ignored), then the employees in no group. Settings, the new-chat page and the team editor
 /// list them this way.
 // @project-doc docs/domains/20261031-agents_and_employees.md#employee_groups
 pub fn employee_groups(employees: &[Value], lang: Lang) -> Vec<EmployeeGroup> {
@@ -301,12 +301,12 @@ fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     x.len().cmp(&y.len()).then_with(|| a.cmp(b))
 }
 
-/// A workspace's team in a line: how many digital employees (and clones, when some have more
+/// A team in a line: how many digital employees (and clones, when some have more
 /// than one), and who leads.
-pub fn team_line(workspace: &Value, employees: &[Value], lang: Lang) -> String {
+pub fn team_line(team: &Value, employees: &[Value], lang: Lang) -> String {
     let l = lang;
-    let lead = s(&workspace["lead"]);
-    let members = workspace["members"].as_array().cloned().unwrap_or_default();
+    let lead = s(&team["lead"]);
+    let members = team["members"].as_array().cloned().unwrap_or_default();
     let n = members.len();
     let clones: i64 = members
         .iter()
@@ -325,9 +325,9 @@ pub fn team_line(workspace: &Value, employees: &[Value], lang: Lang) -> String {
     format!("{count}{lead}")
 }
 
-/// How much shared context a workspace has: none yet, or how many characters.
-pub fn shared_context_status(workspace: &Value, lang: Lang) -> String {
-    let n = s(&workspace["sharedContext"]).trim().chars().count();
+/// How much shared context a team has: none yet, or how many characters.
+pub fn shared_context_status(team: &Value, lang: Lang) -> String {
+    let n = s(&team["sharedContext"]).trim().chars().count();
     if n == 0 { lang.pick("还没写", "Empty").into() } else { tr!(lang, "{n} 字", "{n} characters") }
 }
 
@@ -388,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn a_workspaces_problems_are_grouped_by_cause() {
+    fn a_teams_problems_are_grouped_by_cause() {
         let employees = vec![
             json!({ "id": "a", "name": "甲", "connection": "c2" }),
             json!({ "id": "b", "name": "乙", "connection": "c2" }),
@@ -420,7 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_workspace_starts_with_the_leads_group() {
+    fn a_new_team_starts_with_the_leads_group() {
         let employees = vec![
             json!({ "id": "pm", "connection": "c1", "lead": true, "group": "产品研发" }),
             json!({ "id": "dev", "connection": "c1", "group": "产品研发" }),

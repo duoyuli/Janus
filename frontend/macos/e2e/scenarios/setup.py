@@ -71,10 +71,10 @@ def setup(ctx, c):
     # A lead needs an agent.
     ctx.api("POST", "/api/setup/employees", {"id": "setup-unbound-lead", "name": "没绑定的负责人", "desc": "x", "connection": "", "lead": True})
     repo = git_repo(ctx.path("setup", "repo"))
-    code, text = ctx.api_error("POST", "/api/setup/workspaces", {
+    code, text = ctx.api_error("POST", "/api/setup/teams", {
         "id": "setup-bad", "name": "bad", "path": repo, "lead": "setup-unbound-lead", "members": [{"employee": "setup-unbound-lead"}, {"employee": "qiu-bojun"}]})
     c(code == 400, f"没有绑定 Agent 的数字员工不能担任负责人（{code} {text.strip()[:80]}）")
-    code, _ = ctx.api_error("POST", "/api/setup/workspaces", {"id": "setup-bad", "name": "bad", "path": repo + "/missing", "lead": "zhang-yiming", "members": [{"employee": "zhang-yiming"}]})
+    code, _ = ctx.api_error("POST", "/api/setup/teams", {"id": "setup-bad", "name": "bad", "path": repo + "/missing", "lead": "zhang-yiming", "members": [{"employee": "zhang-yiming"}]})
     c(code == 400, "不存在的工作目录被拒绝")
 
     # The library: a Skill and an MCP server with a secret value, both for every digital employee.
@@ -134,7 +134,7 @@ def setup(ctx, c):
     ctx.api("POST", "/api/setup/employees", dict(employees["lei-jun"], connection="setup-claude"))
     employees = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     c(not any("resources" in r for r in employees.values()), "数字员工不再选资源")
-    ws = ctx.api("POST", "/api/setup/workspaces", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。",
+    ws = ctx.api("POST", "/api/setup/teams", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。",
                                                    "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
     c(ws["path"] == repo, "工作区保存规范化的绝对路径")
     insp = ctx.api("GET", f"/api/inspect?path={repo}&lang=zh")
@@ -209,7 +209,7 @@ def setup_settings(ctx, c):
         c(True, "（--no-app：跳过）")
         return
     st = ctx.app.until(lambda s: {x["id"]: x["phase"] for x in s["connections"]}.get("setup-codex") == "ok"
-                       and "setup" in [w["id"] for w in s["workspaces"]], "应用读到 Agent、数字员工和工作区", "reload", "open home:setup")
+                       and "setup" in [w["id"] for w in s["teams"]], "应用读到 Agent、数字员工和工作区", "reload", "open home:setup")
     pill = {x["id"]: x["pill"] for x in st["connections"]}.get("setup-codex")
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["connections"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
@@ -300,20 +300,20 @@ def setup_editors(ctx, c):
     status, png, _ = ctx.api("GET", "/api/employees/qiu-bojun/avatar", raw=True)
     side = int.from_bytes(png[16:20], "big") if png.startswith(b"\x89PNG") else 0
     c(after and after != before and status == 200 and side == 256, f"应用：换上自己的图后，数字员工的头像是裁好的 256 像素 PNG（{side}）")
-    ctx.app.do("close-sheet", "employee qiu-bojun", "shot employee-editor", "close-sheet", "workspace setup", "shot workspace-editor", "close-sheet")
+    ctx.app.do("close-sheet", "employee qiu-bojun", "shot employee-editor", "close-sheet", "team setup", "shot team-editor", "close-sheet")
     # The shared context has a sheet of its own, apart from the team's.
     st = ctx.app.do("shared-context setup", "shot shared-context-editor")
     served = ctx.api("GET", "/api/setup")["limits"]
     c(st["setupLimits"] == served == {"clones": 8, "sharedContext": 8000},
       f"应用：分身数和共享资料长度的上限是服务端给的（{st['setupLimits']}）")
-    c(st.get("editingSharedContext") == "setup" and st.get("editingWorkspace") is None and _drawn(ctx, "shared-context-editor"),
+    c(st.get("editingSharedContext") == "setup" and st.get("editingTeam") is None and _drawn(ctx, "shared-context-editor"),
       "应用：共享资料在单独的表单里编辑，不打开工作区设置（shared-context-editor.png）")
     ctx.app.do("close-sheet")
     c(_drawn(ctx, "employee-editor"), "应用：数字员工编辑器画出来了")
     st = ctx.app.do("avatar qiu-bojun none")
     code, _ = ctx.api_error("GET", "/api/employees/qiu-bojun/avatar")
     c(code == 404 and "qiu-bojun" not in (st.get("avatars") or {}), f"移除头像后回到文字头像（{code}）")
-    c(_drawn(ctx, "workspace-editor"), "应用：工作区编辑器画出来了")
+    c(_drawn(ctx, "team-editor"), "应用：工作区编辑器画出来了")
 
 
 @scenario("setup-run", needs="setup")
@@ -322,17 +322,17 @@ def setup_run(ctx, c):
     if not ctx.app:
         c(True, "（--no-app：跳过）")
         return
-    run_id = next(r["id"] for r in ctx.api("GET", "/api/runs?workspace=setup")["runs"] if r["goal"] == "写一个 hello.py")
-    listed = ctx.api("GET", "/api/runs?workspace=setup")["runs"]
-    c(listed and all(r["config"]["workspace"]["id"] == "setup" for r in listed), "按工作区读取它的任务记录")
-    # The workspace's page lists its task records, newest first; the sidebar lists the workspaces.
+    run_id = next(r["id"] for r in ctx.api("GET", "/api/runs?team=setup")["runs"] if r["goal"] == "写一个 hello.py")
+    listed = ctx.api("GET", "/api/runs?team=setup")["runs"]
+    c(listed and all(r["config"]["team"]["id"] == "setup" for r in listed), "按工作区读取它的任务记录")
+    # The team's page lists its task records, newest first; the sidebar lists the teams.
     want = [r["id"] for r in listed]
-    # The app started before setup made the workspace: it reads the settings again first.
+    # The app started before setup made the team: it reads the settings again first.
     st = ctx.app.until(lambda s: [r["id"] for r in s.get("histories", {}).get("setup", [])] == want,
                        "工作区页读到它的任务记录", "reload", "open home:setup")
     c([r["id"] for r in st["histories"]["setup"]] == want, f"应用：工作区页列出它的全部任务记录，从新到旧（{want}）")
-    ctx.app.do("shot workspace-home")
-    c(_drawn(ctx, "workspace-home"), "应用：工作区页画出来了（workspace-home.png）")
+    ctx.app.do("shot team-home")
+    c(_drawn(ctx, "team-home"), "应用：工作区页画出来了（team-home.png）")
     # Opened afresh, the page puts the keyboard in the goal box; the tiles beside the name say
     # what the shared context and the team memory hold.
     chars = len("共享资料：用 Python 3。")

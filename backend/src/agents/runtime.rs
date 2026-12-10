@@ -70,7 +70,7 @@ impl Runtime {
     /// the adapter is told (`session/set_config_option`). Codex's adapter applies a mode only to
     /// the prompts it sends; `/goal`, and the turns Codex continues a goal with, run under the
     /// thread's own approval and sandbox settings, which come from its config (`CODEX_CONFIG`)
-    /// and otherwise default to asking and to a workspace sandbox. So the thread starts with the
+    /// and otherwise default to asking and to a team sandbox. So the thread starts with the
     /// settings of the member's mode, one of the presets Codex's adapter declares. Claude Code
     /// applies its mode to the whole session and needs none.
     // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
@@ -223,7 +223,7 @@ impl Runtime {
                 // @project-doc docs/interfaces/20261031-acp_integration.md#background_tasks
                 env.push(("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1".into()));
                 // Its own memory would be kept per working directory, and every run and chat has
-                // its own: what a run learns goes to the workspace's team memory instead.
+                // its own: what a run learns goes to the team memory instead.
                 // @project-doc docs/domains/20261123-team_memory.md#native_memory
                 env.push(("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1".into()));
                 if conn.auth == super::AuthMethod::Oauth {
@@ -313,7 +313,7 @@ impl Runtime {
         }
     }
 
-    /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config
+    /// The runtime runs `/goal` only in a team it trusts, recorded in its own config
     /// (Claude Code), so Janus records the trust in the agent's isolated config first.
     pub fn trusts_workspaces(self) -> bool {
         self == Runtime::Claude

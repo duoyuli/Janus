@@ -19,7 +19,7 @@ pub struct Settings {
     pub node: String,
     /// Maximum collaborator task attempts running at the same time in one run (`1..=32`, default `3`).
     pub max_concurrent_attempts: usize,
-    /// Goal runs working at the same time across all workspaces; more wait in the dispatch queue
+    /// Goal runs working at the same time across all teams; more wait in the dispatch queue
     /// (`1..=32`, default `8`).
     pub max_running_runs: usize,
     /// Agent processes open at the same time across goal runs, chats and Loops (`1..=64`, default

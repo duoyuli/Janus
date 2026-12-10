@@ -10,7 +10,7 @@ export const data = JSON.parse(process.env.JANUS_WEB_DATA ?? "{}") as {
   picked: string;
   delivered: string;
   goal: string;
-  newWorkspace: string;
+  newTeam: string;
   artifactChat: string;
   artifact: string;
 };

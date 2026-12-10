@@ -11,7 +11,7 @@ mod agents;
 mod employees;
 mod runs;
 mod steward;
-mod workspaces;
+mod teams;
 
 /// Where the database of a fresh home for `name` is (`data/janus.db`).
 pub(super) fn temp_path(name: &str) -> PathBuf {
@@ -86,6 +86,9 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 88 {
+        before_teams(conn);
+    }
     if version < 87 {
         conn.execute_batch("ALTER TABLE attempts RENAME COLUMN workdir TO workspace;").unwrap();
     }
@@ -106,6 +109,57 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
     }
     conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// Undo version 88 on a database at the latest version, for a test of an earlier migration: a team
+/// is a `workspace` again, in its records, its Loops, the runs' snapshots, the notes, the steward's
+/// drafts and the queued runs' events, with the indexes of then.
+pub(super) fn before_teams(conn: &Connection) {
+    let rows = |sql: &str| -> Vec<(String, String)> {
+        conn.prepare(sql).unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+    };
+    let back = |data: &str| -> String {
+        let mut v: Value = serde_json::from_str(data).unwrap();
+        // A run's members were its `team` before version 81: only a team, never a list, goes back.
+        if let Some(o) = v.as_object_mut()
+            && o.get("team").is_some_and(|t| !t.is_array())
+            && let Some(t) = o.remove("team")
+        {
+            o.insert("workspace".into(), t);
+        }
+        v.to_string()
+    };
+    for (id, data) in rows("SELECT id, data FROM configs WHERE kind = 'loop'") {
+        conn.execute("UPDATE configs SET data = ?1 WHERE kind = 'loop' AND id = ?2", params![back(&data), id]).unwrap();
+    }
+    for (id, config) in rows("SELECT id, config FROM runs") {
+        conn.execute("UPDATE runs SET config = ?1 WHERE id = ?2", params![back(&config), id]).unwrap();
+    }
+    conn.execute_batch(
+        "UPDATE configs SET kind = 'workspace' WHERE kind = 'team';
+         DROP INDEX IF EXISTS runs_dispatch_key;
+         CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(config, '$.workspace.id'), dispatch_key)
+           WHERE dispatch_key IS NOT NULL;
+         DROP INDEX IF EXISTS memories_team;
+         DROP INDEX IF EXISTS memory_revisions_team;
+         UPDATE events SET data = json_remove(json_set(data, '$.workspace', json_extract(data, '$.team')), '$.team')
+           WHERE type = 'run.queued' AND json_type(data, '$.team') IS NOT NULL;",
+    )
+    .unwrap();
+    // A test may have put the steward's tables back under the assistant's names already.
+    for table in ["memories", "memory_revisions", "steward_delegations", "assistant_delegations"] {
+        let has: bool = conn
+            .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info(?1) WHERE name = 'team'", [table], |r| r.get(0))
+            .unwrap();
+        if has {
+            conn.execute_batch(&format!("ALTER TABLE {table} RENAME COLUMN team TO workspace;")).unwrap();
+        }
+    }
+    conn.execute_batch(
+        "CREATE INDEX memories_workspace ON memories (workspace, updated_at);
+         CREATE INDEX memory_revisions_workspace ON memory_revisions (workspace, change);",
+    )
+    .unwrap();
 }
 
 /// Undo version 86 on a database at the latest version, for a test of an earlier migration: a
@@ -256,10 +310,10 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
         .unwrap();
     assert_eq!(agents, ["claude"], "only the Claude Code agent is left");
     let workspace_after: String =
-        conn.query_row("SELECT data FROM configs WHERE kind = 'workspace'", [], |r| r.get(0)).unwrap();
+        conn.query_row("SELECT data FROM configs WHERE kind = 'team'", [], |r| r.get(0)).unwrap();
     // Version 17 renames the default roles it names, version 82 a collaborator's `slots` to
-    // `clones`, version 85 its `brief` to `sharedContext` and version 86 each member's `role` to
-    // `employee`; nothing else in it changes.
+    // `clones`, version 85 its `brief` to `sharedContext`, version 86 each member's `role` to
+    // `employee` and version 88 its kind to `team`; nothing else in it changes.
     let mut expected: Value = serde_json::from_str(&workspace_before).unwrap();
     expected["lead"] = json!("zhang-yiming");
     for (i, m) in expected["members"].as_array_mut().unwrap().iter_mut().enumerate() {

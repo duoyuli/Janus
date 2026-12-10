@@ -38,7 +38,7 @@ def seats(ctx, c):
 
         # A Loop between wakes gives its seat back the same way; that is how it rests, not a
         # stopped run waiting on the person.
-        made = ctx.api("POST", f"/api/workspaces/{t.ws['id']}/loops", {"prompt": "巡检", "schedule": None, "wakeNow": True})
+        made = ctx.api("POST", f"/api/teams/{t.ws['id']}/loops", {"prompt": "巡检", "schedule": None, "wakeNow": True})
         loop_id, loop_run = made["id"], made["run"]
         wait(lambda: [e for e in events(loop_run) if e["type"] == "loop.slept"], "值班醒来一次", 60)
         fourth, fifth = ctx.chat(employee, "四"), ctx.chat(employee, "五")

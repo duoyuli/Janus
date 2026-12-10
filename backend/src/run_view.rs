@@ -154,7 +154,7 @@ impl Fold {
     /// The commands the agent of conversation `key` offered and whether its session is open
     /// (`live`: the run is in the service's memory), with the member it talks to, for the
     /// composer's suggestions (`suggest::suggestions`), worked out outside the fold: finding files
-    /// after `@` may list the workspace. No member for a conversation the run does not have.
+    /// after `@` may list the working directory. No member for a conversation the run does not have.
     pub fn menu(&self, key: &str, live: bool) -> (suggest::Menu, Option<String>) {
         let talks = sessions::talks_to(&self.state, key, live);
         let seqs = self.state.sessions.events_of(key);

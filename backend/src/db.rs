@@ -72,11 +72,11 @@ pub trait Setting: Serialize + serde::de::DeserializeOwned {
 
 wire_enum! {
     /// What a row of `configs` is (`configs.kind`): the setup objects, the library's items and
-    /// sources, workspace Loops, the hidden paths of the person's home, and Janus's own marks.
+    /// sources, team Loops, the hidden paths of the person's home, and Janus's own marks.
     pub enum ConfigKind {
         Connection = "connection",
         Employee = "employee",
-        Workspace = "workspace",
+        Team = "team",
         Loop = "loop",
         LibraryItem = "library_item",
         LibrarySource = "library_source",
@@ -141,7 +141,7 @@ pub struct VerificationRow<'a> {
 /// Which runs a list asks for (`Db::runs_page`).
 pub struct RunsPage {
     pub kind: RunKind,
-    pub workspace: Option<String>,
+    pub team: Option<String>,
     /// Only runs in one of these states; `None` for any.
     pub statuses: Option<Vec<RunStatus>>,
     /// Only the runs this Loop dispatched.
@@ -225,7 +225,7 @@ pub struct RunRow {
     /// The goal; a chat's first message.
     pub goal: String,
     pub cwd: String,
-    /// The snapshot the run started with (`runs.config`): its team, the workspace, its worktree.
+    /// The snapshot the run started with (`runs.config`): its team, the team, its worktree.
     pub config: Value,
     pub status: RunStatus,
     pub created_at: i64,
@@ -310,7 +310,7 @@ impl Db {
 
     /// A goal run that waits in the dispatch queue, with its first event (`run.queued`, seq 1) in
     /// the same transaction: nothing can take it off the queue before its log begins. `cwd` is its
-    /// workspace's directory until it starts. A Loop's key is unique in its workspace
+    /// team's directory until it starts. A Loop's key is unique in its team
     /// (`runs_dispatch_key`).
     // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
     pub fn insert_queued_run(
@@ -359,15 +359,15 @@ impl Db {
         Ok(Some(Event { seq, ..event }))
     }
 
-    /// The run a workspace already has for a Loop's dispatch key, and its status.
-    pub fn dispatched(&self, workspace: &str, key: &str) -> Result<Option<(String, String)>> {
+    /// The run a team already has for a Loop's dispatch key, and its status.
+    pub fn dispatched(&self, team: &str, key: &str) -> Result<Option<(String, String)>> {
         Ok(self
             .0
             .lock()
             .unwrap()
             .query_row(
-                "SELECT id, status FROM runs WHERE json_extract(config, '$.workspace.id') = ?1 AND dispatch_key = ?2",
-                params![workspace, key],
+                "SELECT id, status FROM runs WHERE json_extract(config, '$.team.id') = ?1 AND dispatch_key = ?2",
+                params![team, key],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?)
@@ -421,7 +421,7 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// A run's directory changed (a Loop's session follows its workspace).
+    /// A run's directory changed (a Loop's session follows its team).
     pub fn set_run_cwd(&self, id: &str, cwd: &str) -> Result<()> {
         self.0.lock().unwrap().execute("UPDATE runs SET cwd = ?2 WHERE id = ?1", params![id, cwd])?;
         Ok(())
@@ -619,12 +619,10 @@ impl Db {
 
     /// The newest 50 runs of one kind, for the employee statistics. Goals and chats are counted apart.
     pub fn runs(&self, kind: RunKind) -> Result<Vec<RunRow>> {
-        Ok(self
-            .runs_page(&RunsPage { kind, workspace: None, statuses: None, loop_id: None, before: None, limit: 50 })?
-            .0)
+        Ok(self.runs_page(&RunsPage { kind, team: None, statuses: None, loop_id: None, before: None, limit: 50 })?.0)
     }
 
-    /// One page of runs, newest first: of one kind, of one workspace when given (`config.workspace.id`),
+    /// One page of runs, newest first: of one kind, of one team when given (`config.team.id`),
     /// older than the cursor `before` (the last run of the previous page). Whether more follow is
     /// the second value. The order is total (creation time, then id), so paging never skips or
     /// repeats a run, however many were created in the same millisecond.
@@ -634,7 +632,7 @@ impl Db {
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
         let mut stmt = conn.prepare(select_runs!(
             "WHERE kind = ?1
-               AND (?2 IS NULL OR json_extract(config, '$.workspace.id') = ?2)
+               AND (?2 IS NULL OR json_extract(config, '$.team.id') = ?2)
                AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
                AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
                AND (?7 IS NULL OR loop_id = ?7)
@@ -645,7 +643,7 @@ impl Db {
             .as_ref()
             .map(|s| serde_json::to_string(&s.iter().map(|x| x.as_str()).collect::<Vec<_>>()).unwrap_or_default());
         let rows = stmt.query_map(
-            params![page.kind.as_str(), page.workspace, time, id, page.limit as i64 + 1, statuses, page.loop_id],
+            params![page.kind.as_str(), page.team, time, id, page.limit as i64 + 1, statuses, page.loop_id],
             run_row,
         )?;
         let mut runs: Vec<RunRow> = rows.collect::<rusqlite::Result<_>>()?;
@@ -654,14 +652,14 @@ impl Db {
         Ok((runs, more))
     }
 
-    /// Every workspace goal runs were made in, from their snapshots, with how many runs each has and
-    /// when the last began: so a workspace deleted since still leads to its runs.
+    /// Every team goal runs were made in, from their snapshots, with how many runs each has and
+    /// when the last began: so a team deleted since still leads to its runs.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
-    pub fn run_workspaces(&self) -> Result<Vec<Value>> {
+    pub fn run_teams(&self) -> Result<Vec<Value>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT json_extract(config, '$.workspace.id') AS ws, json_extract(config, '$.workspace.name'),
-                    json_extract(config, '$.workspace.path'), COUNT(*), MAX(created_at)
+            "SELECT json_extract(config, '$.team.id') AS ws, json_extract(config, '$.team.name'),
+                    json_extract(config, '$.team.path'), COUNT(*), MAX(created_at)
              FROM runs WHERE kind = 'goal' AND ws IS NOT NULL GROUP BY ws ORDER BY MAX(created_at) DESC",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -943,30 +941,23 @@ mod tests {
     }
 
     /// Paging walks every run once, newest first, also through runs created in the same
-    /// millisecond, and keeps to one kind and one workspace when asked.
+    /// millisecond, and keeps to one kind and one team when asked.
     #[test]
     fn pages_list_every_run_once() {
         let (db, path) = temp_db("pages");
         for i in 0..130 {
             let ws = if i % 2 == 0 { "w1" } else { "w2" };
             // Three runs share each millisecond.
-            db.insert_run(
-                &format!("r{i:03}"),
-                RunKind::Goal,
-                "g",
-                "/tmp",
-                &json!({ "workspace": { "id": ws } }),
-                i / 3,
-            )
-            .unwrap();
+            db.insert_run(&format!("r{i:03}"), RunKind::Goal, "g", "/tmp", &json!({ "team": { "id": ws } }), i / 3)
+                .unwrap();
         }
         db.insert_run("c1", RunKind::Chat, "", "/tmp", &json!({}), 5).unwrap();
-        let walk = |workspace: Option<&str>, limit: usize| {
+        let walk = |team: Option<&str>, limit: usize| {
             let (mut seen, mut before) = (vec![], None);
             loop {
                 let page = RunsPage {
                     kind: RunKind::Goal,
-                    workspace: workspace.map(str::to_owned),
+                    team: team.map(str::to_owned),
                     statuses: None,
                     loop_id: None,
                     before,
@@ -988,12 +979,12 @@ mod tests {
         assert_eq!(walk(None, 7), all, "the page size does not change the order");
         let w1 = walk(Some("w1"), 20);
         assert_eq!(w1.len(), 65);
-        assert!(w1.iter().all(|id| id[1..].parse::<u32>().unwrap() % 2 == 0), "only the workspace's runs");
+        assert!(w1.iter().all(|id| id[1..].parse::<u32>().unwrap() % 2 == 0), "only the team's runs");
         // However many newer runs there are, one that waits on the person is still listed.
         db.set_run_status("r000", RunStatus::Interrupted).unwrap();
         let waiting = RunsPage {
             kind: RunKind::Goal,
-            workspace: None,
+            team: None,
             statuses: Some(vec![RunStatus::Interrupted, RunStatus::Delivered]),
             loop_id: None,
             before: None,
@@ -1004,18 +995,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(path);
     }
 
-    /// The workspaces runs were made in are listed from the runs' snapshots, so one deleted since
+    /// The teams runs were made in are listed from the runs' snapshots, so one deleted since
     /// still leads to its runs.
     #[test]
-    fn workspaces_of_runs_outlive_the_workspace() {
-        let (db, path) = temp_db("run-workspaces");
-        let ws = |id: &str| json!({ "workspace": { "id": id, "name": format!("{id} 名"), "path": "/tmp/x" } });
+    fn teams_of_runs_outlive_the_team() {
+        let (db, path) = temp_db("run-teams");
+        let ws = |id: &str| json!({ "team": { "id": id, "name": format!("{id} 名"), "path": "/tmp/x" } });
         db.insert_run("a", RunKind::Goal, "g", "/tmp", &ws("w1"), 1).unwrap();
         db.insert_run("b", RunKind::Goal, "g", "/tmp", &ws("w1"), 3).unwrap();
         db.insert_run("c", RunKind::Goal, "g", "/tmp", &ws("w2"), 2).unwrap();
         db.insert_run("d", RunKind::Chat, "", "/tmp", &json!({}), 4).unwrap();
-        let listed = db.run_workspaces().unwrap();
-        assert_eq!(listed.len(), 2, "chats have no workspace");
+        let listed = db.run_teams().unwrap();
+        assert_eq!(listed.len(), 2, "chats have no team");
         assert_eq!(
             (listed[0]["id"].as_str(), listed[0]["runs"].as_i64(), listed[0]["name"].as_str()),
             (Some("w1"), Some(2), Some("w1 名"))

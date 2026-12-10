@@ -1,4 +1,4 @@
-//! A workspace's team memory (`memories`): notes its runs' agents keep for the runs after them,
+//! A team memory (`memories`): notes its runs' agents keep for the runs after them,
 //! each with where it came from, and the versions each note had before (`memory_revisions`). The
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
@@ -59,7 +59,7 @@ pub struct NoteRef {
 #[serde(rename_all = "camelCase")]
 pub struct Memory {
     pub id: String,
-    pub workspace: String,
+    pub team: String,
     pub kind: MemoryKind,
     pub title: String,
     pub hook: String,
@@ -123,11 +123,11 @@ pub struct ChangeBy<'a> {
     pub into: Option<&'a str>,
 }
 
-const SELECT: &str = "SELECT m.id, m.workspace, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.run_id, m.who,
+const SELECT: &str = "SELECT m.id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.run_id, m.who,
         m.author, m.created_at, m.updated_at, r.goal, r.status
    FROM memories m LEFT JOIN runs r ON r.id = m.run_id";
 
-const SELECT_REVISION: &str = "SELECT m.memory_id, m.workspace, m.kind, m.title, m.hook, m.body, m.refs, m.external,
+const SELECT_REVISION: &str = "SELECT m.memory_id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external,
         m.run_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status,
         m.seq, m.change, m.changed_at, m.changed_in, m.reason, m.into_id
    FROM memory_revisions m LEFT JOIN runs r ON r.id = m.run_id";
@@ -135,7 +135,7 @@ const SELECT_REVISION: &str = "SELECT m.memory_id, m.workspace, m.kind, m.title,
 fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
     Ok(Memory {
         id: r.get(0)?,
-        workspace: r.get(1)?,
+        team: r.get(1)?,
         kind: MemoryKind::parse(&r.get::<_, String>(2)?).unwrap_or_default(),
         title: r.get(3)?,
         hook: r.get(4)?,
@@ -171,9 +171,9 @@ fn refs_json(refs: &[NoteRef]) -> String {
 /// Keep note `id` as it is now as a revision ended by `by`; false when there is no such note.
 fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<bool> {
     let n = tx.execute(
-        "INSERT INTO memory_revisions (memory_id, workspace, kind, title, hook, body, refs, external, run_id, who, author,
+        "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, run_id, who, author,
                                        created_at, written_at, change, changed_at, changed_in, reason, into_id)
-         SELECT id, workspace, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at,
+         SELECT id, team, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at,
                 ?2, ?3, ?4, ?5, ?6
            FROM memories WHERE id = ?1",
         params![id, by.change.as_str(), now, by.run, by.reason, by.into],
@@ -182,11 +182,11 @@ fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> 
 }
 
 impl Db {
-    /// A workspace's notes, the most recently changed first.
-    pub fn memories(&self, workspace: &str) -> Result<Vec<Memory>> {
+    /// A team's notes, the most recently changed first.
+    pub fn memories(&self, team: &str) -> Result<Vec<Memory>> {
         let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{SELECT} WHERE m.workspace = ?1 ORDER BY m.updated_at DESC, m.id"))?;
-        let rows = stmt.query_map(params![workspace], memory_row)?;
+        let mut stmt = conn.prepare(&format!("{SELECT} WHERE m.team = ?1 ORDER BY m.updated_at DESC, m.id"))?;
+        let rows = stmt.query_map(params![team], memory_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -195,13 +195,13 @@ impl Db {
         Ok(conn.query_row(&format!("{SELECT} WHERE m.id = ?1"), params![id], memory_row).optional()?)
     }
 
-    pub fn insert_memory(&self, id: &str, workspace: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()> {
+    pub fn insert_memory(&self, id: &str, team: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO memories (id, workspace, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at)
+            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
             params![
                 id,
-                workspace,
+                team,
                 w.kind.as_str(),
                 w.title,
                 w.hook,
@@ -276,14 +276,14 @@ impl Db {
         let tx = conn.transaction()?;
         keep_version(&tx, &m.id, by, now)?;
         tx.execute(
-            "INSERT INTO memories (id, workspace, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at)
+            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
              ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, title = excluded.title, hook = excluded.hook,
                 body = excluded.body, refs = excluded.refs, external = excluded.external, run_id = excluded.run_id,
                 who = excluded.who, author = excluded.author, updated_at = excluded.updated_at",
             params![
                 m.id,
-                m.workspace,
+                m.team,
                 m.kind.as_str(),
                 m.title,
                 m.hook,
@@ -308,9 +308,9 @@ impl Db {
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM memory_revisions WHERE memory_id = ?1", params![id])?;
         tx.execute(
-            "INSERT INTO memory_revisions (memory_id, workspace, kind, title, hook, body, refs, external, run_id, who, author,
+            "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, run_id, who, author,
                                            created_at, written_at, change, changed_at, changed_in, reason, into_id)
-             SELECT id, workspace, kind, title, '', '', '[]', 0, NULL, 'user', '', created_at, updated_at, ?2, ?3, NULL, '', NULL
+             SELECT id, team, kind, title, '', '', '[]', 0, NULL, 'user', '', created_at, updated_at, ?2, ?3, NULL, '', NULL
                FROM memories WHERE id = ?1",
             params![id, MemoryChange::UserDeleted.as_str(), now],
         )?;
@@ -327,14 +327,14 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The first version of each note of a workspace that has been changed since: who wrote it first.
-    pub fn first_memory_versions(&self, workspace: &str) -> Result<HashMap<String, MemoryRevision>> {
+    /// The first version of each note of a team that has been changed since: who wrote it first.
+    pub fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(&format!(
-            "{SELECT_REVISION} WHERE m.workspace = ?1 AND m.change != 'user_deleted'
+            "{SELECT_REVISION} WHERE m.team = ?1 AND m.change != 'user_deleted'
                AND m.seq = (SELECT MIN(seq) FROM memory_revisions WHERE memory_id = m.memory_id)"
         ))?;
-        let rows = stmt.query_map(params![workspace], revision_row)?;
+        let rows = stmt.query_map(params![team], revision_row)?;
         Ok(rows.map(|r| r.map(|r| (r.note.id.clone(), r))).collect::<rusqlite::Result<_>>()?)
     }
 
@@ -354,25 +354,25 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The notes of a workspace a consolidation took out and nobody brought back, each as its
+    /// The notes of a team a consolidation took out and nobody brought back, each as its
     /// last version, the most recently taken out first.
-    pub fn taken_out_memories(&self, workspace: &str) -> Result<Vec<MemoryRevision>> {
+    pub fn taken_out_memories(&self, team: &str) -> Result<Vec<MemoryRevision>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(&format!(
             "{SELECT_REVISION}
-             WHERE m.workspace = ?1 AND m.change IN ('merged', 'removed')
+             WHERE m.team = ?1 AND m.change IN ('merged', 'removed')
                AND m.seq = (SELECT MAX(seq) FROM memory_revisions WHERE memory_id = m.memory_id)
                AND m.memory_id NOT IN (SELECT id FROM memories)
              ORDER BY m.changed_at DESC, m.seq DESC"
         ))?;
-        let rows = stmt.query_map(params![workspace], revision_row)?;
+        let rows = stmt.query_map(params![team], revision_row)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// How many notes still taken out were merged into each note of a workspace.
-    pub fn merged_into(&self, workspace: &str) -> Result<HashMap<String, usize>> {
+    /// How many notes still taken out were merged into each note of a team.
+    pub fn merged_into(&self, team: &str) -> Result<HashMap<String, usize>> {
         Ok(self
-            .taken_out_memories(workspace)?
+            .taken_out_memories(team)?
             .into_iter()
             .filter(|r| r.change == MemoryChange::Merged)
             .filter_map(|r| r.into)
@@ -382,22 +382,22 @@ impl Db {
             }))
     }
 
-    /// The titles of the notes of a workspace the person deleted since its last consolidation.
-    pub fn user_deleted_memories(&self, workspace: &str) -> Result<Vec<String>> {
+    /// The titles of the notes of a team the person deleted since its last consolidation.
+    pub fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT title FROM memory_revisions WHERE workspace = ?1 AND change = 'user_deleted' ORDER BY changed_at",
+            "SELECT title FROM memory_revisions WHERE team = ?1 AND change = 'user_deleted' ORDER BY changed_at",
         )?;
-        let rows = stmt.query_map(params![workspace], |r| r.get(0))?;
+        let rows = stmt.query_map(params![team], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// A consolidation was told what the person deleted: the titles go.
-    pub fn forget_user_deleted_memories(&self, workspace: &str) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "DELETE FROM memory_revisions WHERE workspace = ?1 AND change = 'user_deleted'",
-            params![workspace],
-        )?;
+    pub fn forget_user_deleted_memories(&self, team: &str) -> Result<()> {
+        self.0
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM memory_revisions WHERE team = ?1 AND change = 'user_deleted'", params![team])?;
         Ok(())
     }
 
@@ -425,12 +425,12 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// A deleted workspace takes its notes and their versions with it.
-    pub fn delete_workspace_memories(&self, workspace: &str) -> Result<()> {
+    /// A deleted team takes its notes and their versions with it.
+    pub fn delete_team_memories(&self, team: &str) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM memories WHERE workspace = ?1", params![workspace])?;
-        tx.execute("DELETE FROM memory_revisions WHERE workspace = ?1", params![workspace])?;
+        tx.execute("DELETE FROM memories WHERE team = ?1", params![team])?;
+        tx.execute("DELETE FROM memory_revisions WHERE team = ?1", params![team])?;
         tx.commit()?;
         Ok(())
     }

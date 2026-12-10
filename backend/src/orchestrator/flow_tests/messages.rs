@@ -354,7 +354,7 @@ async fn pasted_images_reach_the_agent() {
         .app
         .create_run(NewRun {
             goal: "照着图改".into(),
-            workspace: "ws".into(),
+            team: "ws".into(),
             images: vec![json!({ "data": png, "name": "设计稿.png" })],
             ..Default::default()
         })

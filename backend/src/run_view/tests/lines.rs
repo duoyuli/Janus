@@ -52,7 +52,7 @@ fn sections_say_what_they_open() {
 }
 
 /// A tool call reads as a verb and what it worked on: a command as itself, a file by its name
-/// relative to the workspace; Janus's own tools as what they did on the board.
+/// relative to the working directory; Janus's own tools as what they did on the board.
 #[test]
 fn tool_calls_read_as_a_verb_and_their_object() {
     assert_eq!(

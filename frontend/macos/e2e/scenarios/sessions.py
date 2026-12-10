@@ -44,7 +44,7 @@ def sessions(ctx, c):
 
     run.finish("会话都看过了")
 
-    # `@path` references a workspace file; the run's file search finds it.
+    # `@path` references a working-directory file; the run's file search finds it.
     files = [r["label"] for r in ctx.api("GET", f"/api/runs/{run.id}/suggest?key=agent:lead&draft=%40READ")["rows"]]
     c(files and files[0] == "@README.md", f"输入框的 @ 菜单能搜到工作区文件：{files}")
     run.act("message", agent="lead", text="看看 @README.md 和 @missing.md")

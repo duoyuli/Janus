@@ -10,7 +10,7 @@ pub(super) mod memories;
 pub(super) mod runs;
 pub(super) mod settings;
 pub(super) mod steward;
-pub(super) mod workspaces;
+pub(super) mod teams;
 
 use anyhow::Result;
 use rusqlite::Transaction;

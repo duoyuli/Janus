@@ -2,7 +2,7 @@
 //! translate between HTTP and `App`: they read the request, call one `App` method and shape its
 //! answer. Every failure is an `ApiError`, a status with a message meant to be shown as it is.
 //!
-//! The routes are grouped by what they serve: `setup` (agents, employees, workspaces, adapters),
+//! The routes are grouped by what they serve: `setup` (agents, employees, teams, adapters),
 //! `library`, `runs` (runs, chats, usage, files) and `streams` (event streams and MCP).
 
 use crate::lang::Lang;
@@ -414,19 +414,19 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/chats/project", get(runs::chat_project))
         .route("/api/loops", get(loops::list))
         .route("/api/loops/schedule", get(loops::schedule))
-        .route("/api/workspaces/{id}/shared-context/draft", post(setup::shared_context_draft))
-        .route("/api/workspaces/{id}/loops", post(loops::create))
+        .route("/api/teams/{id}/shared-context/draft", post(setup::shared_context_draft))
+        .route("/api/teams/{id}/loops", post(loops::create))
         .route("/api/loops/{id}", put(loops::update).delete(loops::remove))
         .route("/api/loops/{id}/{action}", post(loops::act))
-        .route("/api/workspaces/{id}/memories", get(memory::list))
-        .route("/api/workspaces/{id}/memories/consolidate", post(memory::consolidate))
+        .route("/api/teams/{id}/memories", get(memory::list))
+        .route("/api/teams/{id}/memories/consolidate", post(memory::consolidate))
         .route("/api/memories/{id}", put(memory::update).delete(memory::remove))
         .route("/api/memories/{id}/history", get(memory::history))
         .route("/api/memories/{id}/restore", post(memory::restore))
         .route("/api/memories/consolidations/{run}", get(memory::changes))
         .route("/api/memories/consolidations/{run}/undo", post(memory::undo))
         .route("/api/runs/preflight", get(runs::preflight))
-        .route("/api/runs/workspaces", get(runs::workspaces))
+        .route("/api/runs/teams", get(runs::teams))
         .route("/api/runs/{id}", get(runs::get).delete(runs::remove))
         .route("/api/runs/{id}/stream", get(streams::run))
         .route("/api/runs/{id}/suggest", get(views::suggest))

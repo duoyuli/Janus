@@ -1,7 +1,7 @@
 """The product end-to-end scenarios and what they share (docs/operations/20261206-e2e_tests.md#product_e2e).
 
 A scenario is a function `(ctx, c)` registered with `@scenario`: `ctx` is the running server (and
-app), `c` records checks. Each one builds its own team (agents, digital employees, workspace and
+app), `c` records checks. Each one builds its own team (agents, digital employees, team and
 a scripted agent directory) so scenarios run side by side on one server, each driving an app of
 its own; the ones that restart a server or need other settings bring a server of their own
 (`ctx.private`) and run from the start beside the rest.

@@ -16,7 +16,7 @@
 //! and `recovery` resumes runs and recovers them after a restart.
 
 use crate::acp::{AcpConn, Incoming};
-use crate::agents::{Employee, InstructionChannel, Runtime, Workspace};
+use crate::agents::{Employee, InstructionChannel, Runtime, Team};
 use crate::db::ConfigKind;
 use crate::db::{AttemptUpdate, Db, Event, OutputRow, RunRow, VerificationRow};
 use crate::events::{BoardPostKind, Delivery, EventKind, FailReason, OutputKind, PromptChannel, ReopenReason};
@@ -215,7 +215,7 @@ pub struct Gates {
     /// Held while the dispatch queue hands out slots or a queued run leaves it, so a run is started,
     /// cancelled or deleted once (`queue.rs`).
     pub queue: StdMutex<()>,
-    /// Held while a workspace's consolidation is checked for and started (`memory.rs`).
+    /// Held while a team's consolidation is checked for and started (`memory.rs`).
     pub consolidation_starts: StdMutex<()>,
 }
 
@@ -224,14 +224,14 @@ pub struct App {
     pub cfg: Config,
     pub tx: broadcast::Sender<Event>,
     /// What the app's global stream tells it besides each new event (a run's status, a Loop, a
-    /// workspace's team memory), so its lists follow without polling.
+    /// team memory), so its lists follow without polling.
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record (`live`).
     pub live: broadcast::Sender<live::Live>,
     pub runs: StdMutex<HashMap<String, Arc<Run>>>,
     /// What each run's log comes to for the person, kept at the newest event read (`run_view`).
     pub views: crate::run_view::Views,
-    /// The workspaces' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
+    /// The working directories' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
     pub files: crate::acp_view::FileIndex,
     /// Held while a chat's proposal is acted on: checking it is still open, making its digital
     /// employees (each id found free) and recording what became of it go one at a time, so two
@@ -258,7 +258,7 @@ pub struct App {
     /// The `Arc` this `App` lives in, for work a status change starts in the background (the next
     /// queued run, a Loop's wake).
     me: std::sync::Weak<App>,
-    /// When each workspace Loop wakes next (`loops.rs`).
+    /// When each team Loop wakes next (`loops.rs`).
     loops: loops::LoopClock,
     /// What the steward is doing and how its sources last went (`steward`).
     pub steward: crate::steward::StewardState,
@@ -273,8 +273,8 @@ pub enum Change {
     Run { run: String, status: RunStatus, loop_id: Option<String> },
     /// A Loop: its settings, its clock, what it dispatched.
     Loop(String),
-    /// A workspace's team memory: a note, its consolidation.
-    Memory { workspace: String },
+    /// A team memory: a note, its consolidation.
+    Memory { team: String },
     /// The library changed without the app asking: an agent saved a script as a skill
     /// (`run_code`'s `save_as`), a server finished being prepared, a check of the Git sources
     /// came back.
@@ -594,7 +594,7 @@ impl App {
             self.run_changed(&run.id, status);
             // A run a Loop dispatched that ended wakes the Loop.
             self.dispatch_ended(&run.id, status);
-            // Enough delivered runs consolidate their workspace's team memory.
+            // Enough delivered runs consolidate their team memory.
             self.run_delivered(&run.id, status);
             // A run that stops working frees its slot for the next queued one.
             self.pump();

@@ -19,7 +19,7 @@ struct Employee: Hashable, Identifiable {
     let model: String
     /// The session controls it chose, by control id.
     let session: JSON
-    /// Whether it may lead a workspace.
+    /// Whether it may lead a team.
     let lead: Bool
     let color: String
     let initials: String
@@ -57,8 +57,8 @@ struct Employee: Hashable, Identifiable {
     var modelLine: String? { json["modelLine"].string }
 }
 
-/// A workspace: a folder, its shared context and its team (`backend/src/agents/workspaces.rs`).
-struct Workspace: Hashable, Identifiable {
+/// A team: a folder, its shared context and its team (`backend/src/agents/teams.rs`).
+struct Team: Hashable, Identifiable {
     /// An employee in the team.
     struct Member: Hashable {
         let employee: String

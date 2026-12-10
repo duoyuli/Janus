@@ -23,7 +23,7 @@ pub struct Employee {
     pub effort: String,
     /// The session controls it chose from what its agent declares, by control id.
     pub session: Value,
-    /// Whether it may lead a workspace.
+    /// Whether it may lead a team.
     pub lead: bool,
     /// Whether, in a chat, it may propose new digital employees for the person to create
     /// (`propose_employees`). Only the person turns it on, in the editor: an employee file never does.
@@ -263,7 +263,7 @@ impl App {
     }
 
     pub fn delete_employee(&self, id: &str) -> Result<()> {
-        if let Some(ws) = self.workspaces()?.into_iter().find(|w| w.members.iter().any(|m| m.employee == id)) {
+        if let Some(ws) = self.teams()?.into_iter().find(|w| w.members.iter().any(|m| m.employee == id)) {
             bail!("工作区「{}」正在使用这名数字员工，请先移除", ws.name);
         }
         check_id(id)?;
@@ -318,7 +318,7 @@ impl App {
         }
     }
 
-    /// Claude Code runs `/goal` only in a workspace it trusts. The lead's agent has its own
+    /// Claude Code runs `/goal` only in a team it trusts. The lead's agent has its own
     /// config directory, so record the trust there (never in the user's own Claude config).
     pub fn trust_claude_workspace(&self, id: &str, path: &Path) -> Result<()> {
         let file = self.agent_config(id).join(".claude.json");
@@ -502,7 +502,7 @@ pub(crate) struct EmployeeSeed {
 /// header and the employee's instructions as the body, and `<id>.png`, its picture (256×256). They
 /// are built into Janus,
 /// in this order: the 产品研发 group, a lead and the specialists (research and market, PRD,
-/// engineering, QA) a default workspace starts with, each named after the Chinese entrepreneur it
+/// engineering, QA) a default team starts with, each named after the Chinese entrepreneur it
 /// stands for; then the 对话 group, 老友 to talk something through with in a chat and 招聘顾问,
 /// who designs digital employees in one.
 const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
@@ -774,7 +774,7 @@ mod id_tests {
     use crate::orchestrator::test_app;
 
     /// Ids name files under Janus home: one that could leave its folder is refused when an employee or a
-    /// workspace is saved, and deleting an employee by such an id touches nothing outside.
+    /// team is saved, and deleting an employee by such an id touches nothing outside.
     #[test]
     fn ids_that_could_leave_their_folder_are_refused() {
         let dir = crate::scratch::dir("ids");
@@ -787,10 +787,10 @@ mod id_tests {
                 app.save_employee(&crate::agents::input(json!({ "id": bad, "name": "R" }))).unwrap_err().to_string();
             assert!(err.contains("不合法"), "employee id {bad}: {err}");
             let err = app
-                .save_workspace(&crate::agents::input(json!({ "id": bad, "name": "W", "path": dir.to_string_lossy() })))
+                .save_team(&crate::agents::input(json!({ "id": bad, "name": "W", "path": dir.to_string_lossy() })))
                 .unwrap_err()
                 .to_string();
-            assert!(err.contains("不合法"), "workspace id {bad}: {err}");
+            assert!(err.contains("不合法"), "team id {bad}: {err}");
         }
         assert!(app.delete_employee("../../outside").is_err());
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep", "nothing outside Janus home is removed");

@@ -72,7 +72,7 @@ fn default_roles_take_ids_that_name_what_they_do() {
     }
     assert_eq!(config(&conn, "employee", "coordinator")["seed"]["id"], "coordinator", "its new id was taken");
     assert_eq!(config(&conn, "employee", "pmo")["name"], "我的 PMO", "the person's own role is theirs");
-    let ws: String = conn.query_row("SELECT data FROM configs WHERE kind = 'workspace'", [], |r| r.get(0)).unwrap();
+    let ws: String = conn.query_row("SELECT data FROM configs WHERE kind = 'team'", [], |r| r.get(0)).unwrap();
     let ws: Value = serde_json::from_str(&ws).unwrap();
     assert_eq!(ws["lead"], "coordinator");
     let members: Vec<&str> =
@@ -193,7 +193,7 @@ fn zhang_ruimin_becomes_lei_jun() {
                 .is_err()
         );
         let members: Vec<String> = conn
-            .prepare("SELECT data FROM configs WHERE kind = 'workspace'")
+            .prepare("SELECT data FROM configs WHERE kind = 'team'")
             .unwrap()
             .query_map([], |r| r.get::<_, String>(0))
             .unwrap()
@@ -323,7 +323,7 @@ fn the_general_worker_leaves_the_defaults() {
     let (conn, _) = at_27("generalist-used", general(seed_prompt), Some(team));
     let kept = config(&conn, "employee", "generalist");
     assert!(kept.get("seed").is_none() && kept["group"] == "", "a workspace uses it: it stays, the person's own");
-    assert_eq!(config(&conn, "workspace", "w")["members"][1]["employee"], "generalist");
+    assert_eq!(config(&conn, "team", "w")["members"][1]["employee"], "generalist");
 
     // Data from before version 6 never had it, and does not get it now.
     let path = old_database("generalist-never");
@@ -392,13 +392,13 @@ fn roles_become_employees() {
     assert!(kinds.contains(&"employee".to_string()) && !kinds.contains(&"role".to_string()), "{kinds:?}");
     assert_eq!(config(&conn, "employee", "pm")["id"], "pm");
     let named = json!([{ "employee": "pm" }, { "employee": "dev", "clones": 2 }]);
-    assert_eq!(config(&conn, "workspace", "w")["members"], named);
+    assert_eq!(config(&conn, "team", "w")["members"], named);
     let run = |id: &str| -> Value {
         let config: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&config).unwrap()
     };
     let snapshot = json!([{ "id": "lead", "employee_id": "pm", "employee_prompt": "只写测试" }]);
-    assert_eq!(run("rg"), json!({ "workspace": { "id": "w", "lead": "pm", "members": named }, "members": snapshot }));
+    assert_eq!(run("rg"), json!({ "team": { "id": "w", "lead": "pm", "members": named }, "members": snapshot }));
     assert_eq!(run("rc"), json!({ "chat": { "with": "employee", "dir": "own" }, "members": snapshot }));
     assert_eq!(run("ra")["chat"]["with"], "agent", "a chat with an Agent itself stays one");
     let logged: Vec<(String, Value)> = conn
@@ -429,5 +429,5 @@ fn roles_become_employees() {
     conn.pragma_update(None, "user_version", 85).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(86, 0), (87, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(86, 0), (87, 0), (88, 0)]);
 }

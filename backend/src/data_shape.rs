@@ -41,7 +41,7 @@ pub const SHAPES: &[Shape] = &[
         optional: &["seed"],
     },
     Shape {
-        kind: ConfigKind::Workspace,
+        kind: ConfigKind::Team,
         required: &["id", "name", "path", "lead", "members", "sharedContext"],
         optional: &[],
     },
@@ -77,7 +77,7 @@ pub const SHAPES: &[Shape] = &[
     },
 ];
 
-/// Fields of a workspace's member entries.
+/// Fields of a team's member entries.
 const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
 
 /// The plain fields the agent catalog lets a connection store (e.g. `source`, `baseUrl`).
@@ -99,14 +99,14 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
     match kind {
         ConfigKind::LibraryItem => round_trip::<crate::library::Item>(data),
         ConfigKind::LibrarySource => round_trip::<crate::library::Source>(data),
-        // A workspace Loop (`orchestrator/loops.rs`).
+        // A team Loop (`orchestrator/loops.rs`).
         ConfigKind::Loop => round_trip::<crate::orchestrator::LoopDef>(data),
         ConfigKind::Meta => vec![],
         // The steward (`steward`).
         ConfigKind::Steward => round_trip::<crate::steward::Settings>(data),
         ConfigKind::StewardSource => round_trip::<crate::steward::Source>(data),
         ConfigKind::Employee
-        | ConfigKind::Workspace
+        | ConfigKind::Team
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone
@@ -131,7 +131,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
             {
                 problems.push("env 的值必须是字符串，Claude Code 和 Pi 的私有变量用 null 记录变量名".into());
             }
-            if kind == ConfigKind::Workspace {
+            if kind == ConfigKind::Team {
                 for m in data["members"].as_array().into_iter().flatten() {
                     problems
                         .extend(fields(m, MEMBER_ENTRY.0, MEMBER_ENTRY.1).into_iter().map(|p| format!("members: {p}")));
@@ -224,7 +224,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             ConfigKind::Loop,
             back::<crate::orchestrator::LoopDef>,
             vec![json!({
-                "id": "l", "workspace": "w", "name": "n", "prompt": "p", "schedule": { "cron": "0 9 * * *" },
+                "id": "l", "team": "w", "name": "n", "prompt": "p", "schedule": { "cron": "0 9 * * *" },
                 "state": "active", "run": "r",
             })],
         ),
@@ -309,6 +309,6 @@ pub fn snapshot() -> anyhow::Result<Value> {
         "kinds": kinds,
         "typedKinds": typed,
         "connectionFields": connection_fields(),
-        "workspaceMembers": { "required": MEMBER_ENTRY.0, "optional": MEMBER_ENTRY.1 },
+        "teamMembers": { "required": MEMBER_ENTRY.0, "optional": MEMBER_ENTRY.1 },
     }))
 }

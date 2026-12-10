@@ -177,7 +177,7 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     );
     let ws = h
         .app
-        .save_workspace(&crate::agents::input(json!({
+        .save_team(&crate::agents::input(json!({
             "id": "ws",
             "name": "ws",
             "path": h.repo.canonicalize().unwrap(),
@@ -237,7 +237,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         .app
         .create_run(NewRun {
             goal: "受控预算".into(),
-            workspace: "ws".into(),
+            team: "ws".into(),
             max_tokens: Some(1_000),
             ..Default::default()
         })
@@ -405,8 +405,7 @@ async fn the_lead_only_manages_once_it_delegates() {
         &[("lead", false), ("m1", true)],
         json!({ "T1": ["fail", "fail"], "T2": ["hold:t2"], "unknown": ["hold:round-go"] }),
     );
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
             break;

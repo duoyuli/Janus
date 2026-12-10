@@ -139,7 +139,7 @@ Team
 
 ### 4.1 已经有的、和外层相关的能力
 
-- **工作区**是长期对象：目录、成员、负责人、共享资料（`brief`，最多 8000 个字符，只有用户能写），见 [Agent、角色与工作区](../domains/20261031-agents_and_employees.md#workspaces)（F）。
+- **工作区**是长期对象：目录、成员、负责人、共享资料（`brief`，最多 8000 个字符，只有用户能写），见 [Agent、角色与工作区](../domains/20261031-agents_and_employees.md#teams)（F）。
 - **收件箱**由应用每 5 秒轮询并在本地推导，跨工作区汇总待办。目标任务的候选范围是最新 50 条，更早任务的表单可能仍在等待。「稍后」和「标记已处理」保存在本机 `UserDefaults`（F）。[收件箱](../architecture/20261206-macos_screens.md#inbox) · [跨工作区待办实测](../review/20261120-feature_logic.md#inbox_coverage)
 - **事件流**按 Run 提供：`GET /api/runs/{id}/stream?after=<seq>` 是 SSE，先补历史再推新事件，订阅在读取历史之前，不会漏事件，见[事件流](../interfaces/20261206-http_api_runs.md#sse)（F）。
 - **幂等**：Run 操作按 `commandId` 只执行一次，记录在 `commands` 表（F）。
@@ -289,7 +289,7 @@ received ──分流──▶ waiting_user ──你确认──▶ started（�
 
 - **做什么**：把每个 Run 中你对 `ask_user` 的回答汇总到工作区，负责人说明附上最近的相关条目；你可以删除或改写。
 - **为什么**：长期工作台里同一个问题会被反复问；Board 的 `decisions` channel 起的就是这个作用（F）。
-- **边界**：只收你本人的回答，不收 Agent 的结论，延续「共享资料只有用户能写」的理由，见[工作区共享资料](../domains/20261031-agents_and_employees.md#workspace_shared_context)。
+- **边界**：只收你本人的回答，不收 Agent 的结论，延续「共享资料只有用户能写」的理由，见[工作区共享资料](../domains/20261031-agents_and_employees.md#team_shared_context)。
 
 ### P1：GitHub issue 入口（先写 ADR）
 

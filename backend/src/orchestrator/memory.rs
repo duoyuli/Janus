@@ -1,9 +1,9 @@
-//! A workspace's team memory: notes the agents of its runs keep for the runs after them. Below the
+//! A team memory: notes the agents of its runs keep for the runs after them. Below the
 //! shared context (the person's, followed as rules) it is the layer the team writes itself: every
 //! note says which run and which member wrote it (and first wrote it), which files it rests on and
-//! whether its writer had read outside content; a session of the workspace searches the notes when
+//! whether its writer had read outside content; a session of the team searches the notes when
 //! they may help (`janus.recall`; they are not put in its instructions, and what it was handed is
-//! on record), and the workspace lead consolidates them now and then (a session of its own that
+//! on record), and the team lead consolidates them now and then (a session of its own that
 //! merges, corrects and prunes the notes, each change kept so it can be undone).
 //!
 //! The tools are in `tools`, the consolidation in `consolidation`, the person's changes and the
@@ -24,9 +24,9 @@ mod tools;
 const TITLE_MAX: usize = 80;
 const HOOK_MAX: usize = 150;
 const BODY_MAX: usize = 4000;
-/// The longest line the lead suggests for the workspace's shared context (`remember`'s `shared_context`).
+/// The longest line the lead suggests for the team's shared context (`remember`'s `shared_context`).
 const SHARED_CONTEXT_LINE_MAX: usize = 200;
-/// How many notes a workspace keeps; past it a session updates notes or the lead consolidates.
+/// How many notes a team keeps; past it a session updates notes or the lead consolidates.
 const NOTES_MAX: usize = 300;
 
 /// The kinds a note can be, in the order the note editor offers them.
@@ -73,7 +73,7 @@ fn working(run: &crate::db::RunRow) -> bool {
     run.status.is_active()
 }
 
-/// What a session may do with the workspace's notes: read and write them (every member of a goal
+/// What a session may do with the team's notes: read and write them (every member of a goal
 /// run, a Loop), or also remove them (the consolidation).
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum MemoryAccess {
@@ -81,7 +81,7 @@ pub(super) enum MemoryAccess {
     Consolidate,
 }
 
-/// What Janus knows about a workspace's notes besides the notes themselves, read once for a
+/// What Janus knows about a team's notes besides the notes themselves, read once for a
 /// listing, a search or an index: how often each was handed to a working session, the goal runs
 /// delivered (when each began), each changed note's first version, and how many notes were merged
 /// into each.
@@ -183,18 +183,18 @@ fn external_line(lang: Lang) -> &'static str {
 }
 
 impl App {
-    /// The workspace a run belongs to (a goal run, a Loop's session, a consolidation), from its
+    /// The team a run belongs to (a goal run, a Loop's session, a consolidation), from its
     /// snapshot; a chat has none.
-    pub(super) fn run_workspace(&self, run_id: &str) -> Option<String> {
+    pub(super) fn run_team(&self, run_id: &str) -> Option<String> {
         let row = self.db.run(run_id).ok()??;
-        row.config["workspace"]["id"].as_str().filter(|s| !s.is_empty()).map(str::to_owned)
+        row.config["team"]["id"].as_str().filter(|s| !s.is_empty()).map(str::to_owned)
     }
 
-    /// What Janus knows about a workspace's notes besides the notes themselves.
-    fn note_facts(&self, workspace: &str) -> Result<NoteFacts> {
+    /// What Janus knows about a team's notes besides the notes themselves.
+    fn note_facts(&self, team: &str) -> Result<NoteFacts> {
         let (delivered, _) = self.db.runs_page(&crate::db::RunsPage {
             kind: RunKind::Goal,
-            workspace: Some(workspace.to_string()),
+            team: Some(team.to_string()),
             statuses: Some(vec![RunStatus::Delivered, RunStatus::Accepted]),
             loop_id: None,
             before: None,
@@ -204,27 +204,27 @@ impl App {
             zone: self.time_zone(),
             recalls: self.db.memory_recalls()?,
             delivered: delivered.iter().map(|r| r.created_at).collect(),
-            first: self.db.first_memory_versions(workspace)?,
-            merged: self.db.merged_into(workspace)?,
+            first: self.db.first_memory_versions(team)?,
+            merged: self.db.merged_into(team)?,
         })
     }
 
-    /// A workspace's notes and its consolidation, as the app shows them: the notes (with the run
+    /// A team's notes and its consolidation, as the app shows them: the notes (with the run
     /// each came from, where it first came from, how often it was found, the files it rests on),
     /// the notes a consolidation took out that can still be brought back, the consolidation
     /// running now, the last one, and how many delivered runs came since.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
-    pub fn memories(&self, workspace: &str, lang: Lang) -> Result<Value> {
-        let ws = self.workspace(workspace)?;
-        let consolidations = self.consolidations(workspace)?;
+    pub fn memories(&self, team: &str, lang: Lang) -> Result<Value> {
+        let ws = self.team(team)?;
+        let consolidations = self.consolidations(team)?;
         let running = consolidations.iter().find(|d| working(d));
         let last = consolidations.iter().find(|d| !working(d));
-        let facts = self.note_facts(workspace)?;
+        let facts = self.note_facts(team)?;
         let root = Path::new(&ws.path);
         let outside = lang.pick("写的时候读过外部内容", "Written after reading outside content");
         let notes: Vec<Value> = self
             .db
-            .memories(workspace)?
+            .memories(team)?
             .into_iter()
             .map(|m| {
                 let mut v = history::note_view(&m, lang);
@@ -236,7 +236,7 @@ impl App {
             })
             .collect();
         let taken_out: Vec<Value> =
-            self.db.taken_out_memories(workspace)?.iter().map(|r| self.taken_out_view(r, lang)).collect();
+            self.db.taken_out_memories(team)?.iter().map(|r| self.taken_out_view(r, lang)).collect();
         let n = notes.len();
         let status = if running.is_some() {
             lang.pick("整理中", "Consolidating").to_string()
@@ -253,39 +253,39 @@ impl App {
             "consolidation": {
                 "running": running.map(|d| d.id.clone()),
                 "last": last.map(|d| json!({ "run": d.id, "at": d.created_at, "status": d.status })),
-                "deliveredSince": self.delivered_runs_since(workspace, consolidations.first())?.len(),
+                "deliveredSince": self.delivered_runs_since(team, consolidations.first())?.len(),
             },
         }))
     }
 
-    /// What a session of the workspace is told about its team memory. A working session is told
+    /// What a session of the team is told about its team memory. A working session is told
     /// only that the notes are there and how much they weigh: the notes themselves are not in its
     /// instructions, and how and when to search and write them is in the memory tools'
     /// descriptions. A consolidation, whose job is all of them, gets their index, each note with
-    /// what it needs to judge it. Nothing for a run outside a workspace.
+    /// what it needs to judge it. Nothing for a run outside a team.
     // @project-doc docs/domains/20261123-team_memory.md#memory_read
     pub(super) fn memory_section(&self, run: &Run, access: MemoryAccess) -> String {
-        let Some(workspace) = self.run_workspace(&run.id) else { return String::new() };
-        let notes = self.db.memories(&workspace).unwrap_or_default();
+        let Some(team) = self.run_team(&run.id) else { return String::new() };
+        let notes = self.db.memories(&team).unwrap_or_default();
         let lang = run.lang;
         if access == MemoryAccess::Write {
             let n = notes.iter().filter(|m| m.in_use()).count();
             let there = if n == 0 {
-                tr!(lang, "这个工作区还没有笔记", "this workspace has no notes yet")
+                tr!(lang, "这个工作区还没有笔记", "this team has no notes yet")
             } else {
                 tr!(
                     lang,
                     "这个工作区有 {n} 条之前的任务留下的笔记",
-                    "this workspace has {n} notes that earlier runs kept for the runs after them"
+                    "this team has {n} notes that earlier runs kept for the runs after them"
                 )
             };
             return tr!(
                 lang,
                 "\n\n团队记忆：{there}。笔记不是规则：工作区共享资料、你的目标和用户的话优先；笔记也可能过时。",
-                "\n\nTeam memory: {there}. Notes are not rules: the shared workspace context, your goal and the person's words take precedence, and a note may be out of date."
+                "\n\nTeam memory: {there}. Notes are not rules: the shared team context, your goal and the person's words take precedence, and a note may be out of date."
             );
         }
-        let Ok(facts) = self.note_facts(&workspace) else { return String::new() };
+        let Ok(facts) = self.note_facts(&team) else { return String::new() };
         let now = now_ms();
         let shown: Vec<&Memory> = notes.iter().take(INDEX_MAX).collect();
         let total = notes.len();
@@ -413,7 +413,7 @@ fn on_same_topic(title: &str, hook: &str, m: &Memory) -> bool {
 
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 wire_enum! {
-    /// A tool on the workspace's team memory: reading and writing notes, and for a consolidation
+    /// A tool on the team memory: reading and writing notes, and for a consolidation
     /// removing them.
     pub(super) enum MemoryTool {
         Recall = "recall",
@@ -472,7 +472,7 @@ mod tests {
     fn note(title: &str, hook: &str) -> Memory {
         Memory {
             id: "m1".into(),
-            workspace: "ws".into(),
+            team: "ws".into(),
             kind: MemoryKind::Fact,
             title: title.into(),
             hook: hook.into(),

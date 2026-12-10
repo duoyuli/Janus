@@ -1,4 +1,4 @@
-//! Setup: agents (connections), employees, workspaces, the ACP adapters, and what the setup screens
+//! Setup: agents (connections), employees, teams, the ACP adapters, and what the setup screens
 //! read about this machine.
 
 use super::Wording;
@@ -19,7 +19,7 @@ wire_enum! {
     enum SetupKind {
         Connections = "connections",
         Employees = "employees",
-        Workspaces = "workspaces",
+        Teams = "teams",
     }
 }
 
@@ -78,8 +78,8 @@ pub(super) async fn seed_choice(
 
 /// Everything the setup screens need in one request (`setup_view::setup`).
 pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let workspaces = app.workspaces()?.into_iter().map(|w| json!(w)).collect();
-    let mut view = crate::setup_view::setup(app.connections()?, app.employees()?, workspaces, lang);
+    let teams = app.teams()?.into_iter().map(|w| json!(w)).collect();
+    let mut view = crate::setup_view::setup(app.connections()?, app.employees()?, teams, lang);
     view["byAgent"] = crate::setup_view::status::by_agent(lang);
     reply(view)
 }
@@ -89,8 +89,8 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -
 // @project-doc docs/interfaces/20261205-cli.md#status
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let steward = app.steward_view(lang, None)?;
-    let workspaces = app.workspaces()?.len();
-    reply(crate::setup_view::status::status(app.connections()?, app.employees()?, &steward["setup"], workspaces, lang))
+    let teams = app.teams()?.len();
+    reply(crate::setup_view::status::status(app.connections()?, app.employees()?, &steward["setup"], teams, lang))
 }
 
 /// What of the person's home agents do not see. It names what is in the home folder and decides
@@ -143,7 +143,7 @@ pub(super) async fn save(
     reply(match SetupKind::of(&kind)? {
         SetupKind::Connections => json!(app.save_connection(&input(body)?)?),
         SetupKind::Employees => json!(app.save_employee(&input(body)?)?),
-        SetupKind::Workspaces => json!(app.save_workspace(&input(body)?)?),
+        SetupKind::Teams => json!(app.save_team(&input(body)?)?),
     })
 }
 
@@ -156,7 +156,7 @@ pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath((kind, id)): Url
     match SetupKind::of(&kind)? {
         SetupKind::Connections => app.delete_connection(&id),
         SetupKind::Employees => app.delete_employee(&id),
-        SetupKind::Workspaces => app.delete_workspace(&id).await,
+        SetupKind::Teams => app.delete_team(&id).await,
     }?;
     ok()
 }
@@ -225,7 +225,7 @@ pub(super) async fn rename_employee_group(State(app): State<Arc<App>>, Body(r): 
     reply(json!({ "moved": app.rename_employee_group(&r.from, &r.to)? }))
 }
 
-/// What workspace `id`'s shared context editor opens with when the person takes up `{lines}`
+/// What team `id`'s shared context editor opens with when the person takes up `{lines}`
 /// (a lead's suggestions, a note): the saved text with them added, unsaved. `{text, limit}`.
 pub(super) async fn shared_context_draft(
     State(app): State<Arc<App>>,
@@ -320,7 +320,7 @@ pub(super) struct InspectQuery {
     path: String,
 }
 
-/// What the workspace editor shows about a folder (`setup_view::folder`).
+/// What the team editor shows about a folder (`setup_view::folder`).
 pub(super) async fn inspect(
     State(app): State<Arc<App>>,
     Params(q): Params<InspectQuery>,

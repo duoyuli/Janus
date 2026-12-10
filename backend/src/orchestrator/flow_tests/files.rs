@@ -78,7 +78,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     let (code, body) = get(&h.app, &format!("/api/runs/{run}/doc?path={}", q(&diff))).await;
     assert_eq!(code, 200, "an output reads as a document: {body}");
 
-    // Nothing else: a file of the workspace no event names, the database, a file elsewhere, and
+    // Nothing else: a file of the working directory no event names, the database, a file elsewhere, and
     // a run's file asked for as another run's.
     let db = h.app.cfg.layout.db().to_string_lossy().into_owned();
     let readme = h.repo.join("README.md").to_string_lossy().into_owned();

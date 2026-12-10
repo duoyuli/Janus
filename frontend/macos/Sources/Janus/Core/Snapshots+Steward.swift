@@ -102,8 +102,8 @@ extension Snapshots {
         case "steward-privacy":
             if let body = try? JSON.parse(Data(arg.utf8)) { await store.saveStewardPrivacy(body) }
         case "steward-undo": await store.undoSteward(arg)
-        // The teams as their settings tab and the drafts' buttons do: a workspace's choice
-        // (`steward-team <workspace> off|ask`), a draft opened to edit (`steward-goal-draft
+        // The teams as their settings tab and the drafts' buttons do: a team's choice
+        // (`steward-team <team> off|ask`), a draft opened to edit (`steward-goal-draft
         // <id>`, empty to close), sent with the goal as edited or as written (`steward-send-draft
         // <id> [goal]`), let go (`steward-decline-draft <id>`).
         case "steward-team":
@@ -141,7 +141,7 @@ extension Snapshots {
         case "steward-follow-up-done": await store.tickFollowUp(arg, done: true)
         // A follow-up's goal opened before it goes, to the team the steward named or, when it
         // named none, the given one or the first it can go to (`steward-follow-up-send <id>
-        // [workspace]`), and sent as it stands as 「派出」 does (`steward-follow-up-confirm`).
+        // [team]`), and sent as it stands as 「派出」 does (`steward-follow-up-confirm`).
         case "steward-follow-up-send":
             let p = arg.split(separator: " ").map(String.init)
             let view = store.steward ?? .null

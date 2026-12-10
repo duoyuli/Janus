@@ -369,7 +369,7 @@ struct EditsCard: View {
                 Divider()
                 Button { if shown.contains(f.path) { shown.remove(f.path) } else { shown.insert(f.path) } } label: {
                     HStack(spacing: 8) {
-                        let rel = L.inWorkspace(f.path, cwd)
+                        let rel = L.inTeam(f.path, cwd)
                         Text(verbatim: (rel as NSString).lastPathComponent).font(.system(.callout, design: .monospaced)).lineLimit(1)
                         Text(verbatim: (rel as NSString).deletingLastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                         Spacer(minLength: 8)

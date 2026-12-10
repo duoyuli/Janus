@@ -161,8 +161,8 @@ fn event_notice(e: &db::Event) -> Value {
 
 /// Everything the app follows across runs, as it happens: a short notice for each new event of any
 /// run (`event`: run, seq, type; `artifact` and `version` too for a published one), each change of a run's status (`run`: run, status, and `loop` for
-/// a run a Loop dispatched), each change of a workspace Loop (`loop`: loop) and of a workspace's
-/// team memory (`memory`: workspace). The app
+/// a run a Loop dispatched), each change of a team Loop (`loop`: loop) and of a team's
+/// team memory (`memory`: team). The app
 /// reads what it needs about a run only when that run has news, instead of polling every run.
 /// `ready` opens the stream (the app reads its lists once then), `lagged` asks it to read again.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
@@ -183,7 +183,7 @@ pub(super) async fn all(
             message(StreamEvent::Run, notice.to_string())
         }
         Ok(Change::Loop(id)) => message(StreamEvent::Loop, json!({ "loop": id }).to_string()),
-        Ok(Change::Memory { workspace }) => message(StreamEvent::Memory, json!({ "workspace": workspace }).to_string()),
+        Ok(Change::Memory { team }) => message(StreamEvent::Memory, json!({ "team": team }).to_string()),
         Ok(Change::Library) => message(StreamEvent::Library, "{}"),
         Ok(Change::Connection(connection)) => {
             message(StreamEvent::Connection, json!(ConnectionNotice { connection }).to_string())

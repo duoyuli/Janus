@@ -1,4 +1,4 @@
-//! The steward passing the person's asks on to a team: a goal run of the workspace, once per
+//! The steward passing the person's asks on to a team: a goal run of the team, once per
 //! message, drafted and sent on the person's go; what the run
 //! asks and delivers written back into the steward's conversation; the person's answer passed
 //! on. The steward is the stand-in sidecar (testdata/fake_pi.py), which calls the tools its
@@ -8,7 +8,7 @@ use super::*;
 use crate::db::{MessageKind, TeamNoteKind};
 use crate::steward::tests::typed;
 
-/// Set up the steward of `h`'s app with the team of its workspace at `access`, and note what
+/// Set up the steward of `h`'s app with the team of its team at `access`, and note what
 /// its runs do.
 fn steward(h: &Harness, access: &str) {
     crate::testkit::stand_in_steward(&h.app);
@@ -23,7 +23,7 @@ async fn say(app: &Arc<App>, text: &str) -> String {
 }
 
 fn delegate(goal: &str) -> String {
-    format!("call delegate {}", json!({ "workspace": "ws", "goal": goal, "context": "用户上周提过这个" }))
+    format!("call delegate {}", json!({ "team": "ws", "goal": goal, "context": "用户上周提过这个" }))
 }
 
 /// The steward drafts `goal` for the team on the person's `words`, and they send it by its
@@ -36,11 +36,11 @@ async fn sent(app: &Arc<App>, words: &str, goal: &str) -> String {
     passed_on(app)
 }
 
-/// The run of the workspace passed on for the person's latest message.
+/// The run of the team passed on for the person's latest message.
 fn passed_on(app: &App) -> String {
     let page = crate::db::RunsPage {
         kind: RunKind::Goal,
-        workspace: Some("ws".into()),
+        team: Some("ws".into()),
         statuses: None,
         loop_id: None,
         before: None,
@@ -301,8 +301,7 @@ async fn it_reaches_only_the_teams_and_runs_it_may() {
     );
 
     h.app.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
-    let theirs =
-        h.app.create_run(NewRun { goal: "人自己提的".into(), workspace: "ws".into(), ..Default::default() }).await;
+    let theirs = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
     let theirs = theirs.unwrap();
     let told = say(&h.app, &format!("call tell_team {}", json!({ "run": theirs, "text": "停下" }))).await;
     assert!(told.contains("这不是你派出的任务"), "{told}");
@@ -311,7 +310,7 @@ async fn it_reaches_only_the_teams_and_runs_it_may() {
     assert!(say(&h.app, "call answer_team {\"n\": 9, \"answer\": \"A\"}").await.contains("对话里没有 #9"));
     assert!(
         h.app.save_steward_settings(typed(json!({ "teams": { "nope": "ask" } }))).is_err(),
-        "a workspace that is not there"
+        "a team that is not there"
     );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -325,7 +324,7 @@ async fn the_runs_it_passed_on_change_its_view() {
     let passed = sent(&h.app, "", "修 A").await;
     let own = h
         .app
-        .create_run(NewRun { goal: "我自己的目标".into(), workspace: "ws".into(), ..Default::default() })
+        .create_run(NewRun { goal: "我自己的目标".into(), team: "ws".into(), ..Default::default() })
         .await
         .unwrap();
     // Both settled (their leads at work), so nothing else moves while the stream is watched.
@@ -369,16 +368,16 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     assert!(goal.starts_with("周五前把报价单发给王总\n\n截止：") && goal.contains("管家"), "{goal}");
     assert_eq!(view["today"]["sendTo"][0]["id"], "ws");
     let id = f["id"].as_str().unwrap();
-    assert!(h.app.send_follow_up(id, typed(json!({ "workspace": "ws", "goal": " " }))).is_err(), "an empty goal");
-    assert!(h.app.send_follow_up(id, typed(json!({ "workspace": "nope", "goal": goal }))).is_err(), "no such team");
+    assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": " " }))).is_err(), "an empty goal");
+    assert!(h.app.send_follow_up(id, typed(json!({ "team": "nope", "goal": goal }))).is_err(), "no such team");
 
-    let sent = h.app.send_follow_up(id, typed(json!({ "workspace": "ws", "goal": "把报价单发给王总" }))).unwrap();
+    let sent = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
     let run = sent["run"].as_str().unwrap();
     let row = h.app.db.run(run).unwrap().unwrap();
     assert_eq!(row.goal, "把报价单发给王总");
     assert_eq!(row.origin, crate::status::RunOrigin::Steward);
     assert_eq!(row.dispatch_key.as_deref(), Some(format!("follow-up:{id}").as_str()));
-    assert!(h.app.send_follow_up(id, typed(json!({ "workspace": "ws", "goal": "再来" }))).is_err(), "once");
+    assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "再来" }))).is_err(), "once");
     let view = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap();
     let f = &view["today"]["followUps"][0];
     assert_eq!(f["run"]["id"], run, "{f}");
@@ -408,7 +407,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     assert_eq!(h.app.db.run(run).unwrap().unwrap().status, RunStatus::Cancelled);
     let view = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["today"]["followUps"][0]["sendable"], true, "{view}");
-    let again = h.app.send_follow_up(id, typed(json!({ "workspace": "ws", "goal": "把报价单发给王总" }))).unwrap();
+    let again = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
     let again = again["run"].as_str().unwrap();
     assert_ne!(again, run);
     let key = h.app.db.run(again).unwrap().unwrap().dispatch_key;
@@ -422,6 +421,6 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     say(&h.app, &noted("回复小李", "ws")).await;
     let other = h.app.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == "回复小李").unwrap();
     h.app.edit_follow_up(&other.id, Some(true)).unwrap();
-    assert!(h.app.send_follow_up(&other.id, typed(json!({ "workspace": "ws", "goal": "回复小李" }))).is_err());
+    assert!(h.app.send_follow_up(&other.id, typed(json!({ "team": "ws", "goal": "回复小李" }))).is_err());
     let _ = std::fs::remove_dir_all(&h.dir);
 }

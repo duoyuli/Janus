@@ -524,7 +524,7 @@ impl App {
         }
     }
 
-    /// A message's ACP prompt: its text, the images pasted with it, and the workspace files it
+    /// A message's ACP prompt: its text, the images pasted with it, and the working-directory files it
     /// mentions as `@path` (`acp_view::resource_links`).
     pub(super) fn prompt_blocks(&self, run: &Run, conn: &AcpConn, text: &str) -> Vec<Value> {
         let mut blocks = crate::attachments::prompt_blocks(&self.cfg.layout, text, takes_images(conn));
@@ -533,7 +533,7 @@ impl App {
     }
 }
 
-/// The files a finished tool call changed, relative to the workspace: its ACP `locations`, or the
+/// The files a finished tool call changed, relative to the working directory: its ACP `locations`, or the
 /// path in its input. Only edits count (`edit`, `delete`, `move`), not reads.
 pub(super) fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
     if !matches!(entry["kind"].as_str(), Some("edit" | "delete" | "move")) {

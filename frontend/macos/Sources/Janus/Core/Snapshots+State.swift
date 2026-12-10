@@ -32,8 +32,8 @@ extension Snapshots {
             "history": ["back": JSON.array(store.backStack.map { JSON(String(describing: Optional($0))) }),
                         "forward": JSON.array(store.forwardStack.map { JSON(String(describing: Optional($0))) }), "canGoBack": JSON(store.canGoBack)],
             "settingsTab": JSON(store.settingsTab.rawValue),
-            // Which sheet of a workspace is open: its settings or its shared context.
-            "editingWorkspace": store.editingWorkspace?["id"] ?? .null, "editingSharedContext": store.editingSharedContext?["id"] ?? .null,
+            // Which sheet of a team is open: its settings or its shared context.
+            "editingTeam": store.editingTeam?["id"] ?? .null, "editingSharedContext": store.editingSharedContext?["id"] ?? .null,
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.
             "hostEnv": store.hostEnv.map { ["hidden": JSON.array(store.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
             // 手机访问 as the settings page shows it: the switch and the paired devices.
@@ -58,7 +58,7 @@ extension Snapshots {
                              "shown": f.hunks.map { JSON($0.reduce(0) { $0 + $1.lines.count }) } ?? .null]
                         })]
             } ?? .null,
-            "connections": ids(store.connections), "employees": ids(store.employees.map(\.json)), "workspaces": ids(store.workspaces.map(\.json)), "runs": ids(store.runs),
+            "connections": ids(store.connections), "employees": ids(store.employees.map(\.json)), "teams": ids(store.teams.map(\.json)), "runs": ids(store.runs),
             "claudeEnvironments": .object(Dictionary(uniqueKeysWithValues: store.connections.filter {
                 store.envAuth($0["kind"].str, $0["auth"].str)
             }.map { ($0["id"].str, $0["envText"]) })),
@@ -78,9 +78,9 @@ extension Snapshots {
             }(),
             // Each chat's title as the sidebar has it (its first message; empty before one).
             "chatTitles": .object(Dictionary(store.chats.map { ($0["id"].str, $0["goal"]) }, uniquingKeysWith: { a, _ in a })),
-            // Every workspace's Loops as the app shows them: what each is doing and how it reads.
+            // Every team's Loops as the app shows them: what each is doing and how it reads.
             "loops": JSON.array(store.loops.map {
-                ["id": $0["id"], "run": $0["run"], "workspace": $0["workspace"], "name": $0["name"], "phase": $0["status"]["phase"],
+                ["id": $0["id"], "run": $0["run"], "team": $0["team"], "name": $0["name"], "phase": $0["status"]["phase"],
                  "wakes": $0["status"]["wakes"], "label": JSON(LoopText.phase($0).0),
                  "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
             }),
@@ -129,7 +129,7 @@ extension Snapshots {
             "editingEmployee": store.editingEmployee.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0)),
                                                     "canLead": store.employeeEditorJudged?["canLead"] ?? .null,
                                                     "leadNote": store.employeeEditorJudged?["leadNote"] ?? .null] } ?? .null,
-            // The new-chat page and the workspace editor list them the same way.
+            // The new-chat page and the team editor list them the same way.
             "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
                 ["group": g["group"], "title": g["title"], "employees": g["employees"]]
@@ -148,9 +148,9 @@ extension Snapshots {
             "avatars": .object(AvatarImages.shared.images.mapValues { img in
                 JSON(img.representations.first.map { $0.pixelsWide } ?? 0)
             }),
-            // Each workspace's team memory as its page shows it: the notes (kind, title, the
+            // Each team memory as its page shows it: the notes (kind, title, the
             // line under them, the lines beside them), the notes a consolidation took out, and
-            // the consolidation, by workspace.
+            // the consolidation, by team.
             "memories": .object(store.memories.mapValues { m in
                 ["notes": JSON.array(m["memories"].array.map {
                     ["id": $0["id"], "kind": $0["kindLabel"], "tone": JSON(MemoryText.tone($0).rawValue), "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
@@ -166,16 +166,16 @@ extension Snapshots {
                  "canUndo": d["canUndo"], "undone": d["undone"]]
             }),
             "editingMemory": store.editingMemory?["id"] ?? .null,
-            // The task records each workspace page read, by workspace.
+            // The task records each team page read, by team.
             "histories": .object(store.histories.mapValues { runRows($0.runs) }),
-            // Each workspace's count in the sidebar (its goals' and its Loops' open items).
-            "sidebar": .object(Dictionary(uniqueKeysWithValues: store.workspaces.map { w in
-                (w.id, JSON(store.inbox.waiting(workspace: w.id)))
+            // Each team's count in the sidebar (its goals' and its Loops' open items).
+            "sidebar": .object(Dictionary(uniqueKeysWithValues: store.teams.map { w in
+                (w.id, JSON(store.inbox.waiting(team: w.id)))
             })),
-            // The open workspace page as shown: what waits on the person, one row per goal or
+            // The open team page as shown: what waits on the person, one row per goal or
             // Loop, and the task records listed below it (those waiting are not listed again).
             "home": {
-                guard case .home(let id) = store.screen, let w = store.workspace(id) else { return .null }
+                guard case .home(let id) = store.screen, let w = store.team(id) else { return .null }
                 let waiting = store.waiting(in: w)
                 let hidden = Set(waiting.map(\.id))
                 let knowledge = HomeView.knowledge(w, store: store)

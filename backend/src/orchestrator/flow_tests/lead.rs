@@ -15,11 +15,8 @@ async fn goal_mode_orchestrates_through_the_board() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["write:notes.md"], "T2": ["ask", "ok"] }),
     );
-    let run = h
-        .app
-        .create_run(NewRun { goal: "写一份笔记".into(), workspace: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run =
+        h.app.create_run(NewRun { goal: "写一份笔记".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let calls = h.dir.join("fake/calls.log");
     for _ in 0..100 {
         if h.calls().contains("goal 写一份笔记") {
@@ -228,11 +225,8 @@ async fn goal_mode_orchestrates_through_the_board() {
 #[tokio::test(flavor = "multi_thread")]
 async fn questions_left_by_the_lead_go_to_the_person() {
     let h = harness("goal-left", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
-    let run = h
-        .app
-        .create_run(NewRun { goal: "定个名字".into(), workspace: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run =
+        h.app.create_run(NewRun { goal: "定个名字".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
             break;
@@ -269,11 +263,8 @@ async fn goal_mode_resumes_the_leads_own_session() {
     let h = harness("goal-resume", &[("lead", false), ("m1", true)], json!({ "T1": ["ok", "hold:t1-go"] }));
     // Left over from earlier work: not this run's change.
     std::fs::write(h.repo.join("leftover.txt"), "old\n").unwrap();
-    let run = h
-        .app
-        .create_run(NewRun { goal: "两步完成".into(), workspace: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run =
+        h.app.create_run(NewRun { goal: "两步完成".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let calls = h.dir.join("fake/calls.log");
     let logged = |needle: &'static str| {
         let calls = calls.clone();
@@ -376,11 +367,8 @@ async fn goal_mode_resumes_the_leads_own_session() {
 #[tokio::test(flavor = "multi_thread")]
 async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     let h = harness("goal-resume-new", &[("lead", false), ("m1", true)], json!({}));
-    let run = h
-        .app
-        .create_run(NewRun { goal: "两步完成".into(), workspace: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run =
+        h.app.create_run(NewRun { goal: "两步完成".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let calls = h.dir.join("fake/calls.log");
     let lead_started = |n: usize| {
         let calls = calls.clone();
@@ -495,8 +483,7 @@ async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
         c.goal_settle = Duration::from_secs(1)
     });
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "goal active", |e| {
         e.iter().any(|e| e.kind.as_str() == "goal.status" && e.data.as_ref().unwrap()["status"] == "active")
     })
@@ -526,8 +513,7 @@ async fn a_silent_lead_is_reported_to_the_person() {
     let h = harness_with("leadstall", &[("lead", false), ("m1", true)], json!({}), |c| {
         c.stall_after = Duration::from_secs(1)
     });
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let stalls = |e: &[Event], resolved: bool| {
         e.iter()
             .filter(|e| {
@@ -554,8 +540,7 @@ async fn a_lead_that_breaks_off_goes_back_into_its_session() {
         c.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-exit"), "").unwrap();
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "the lead reopened", |e| has(e, "lead.failed")).await;
     for _ in 0..100 {
         if h.calls().contains("lead resumed") {
@@ -587,8 +572,7 @@ async fn a_lead_that_keeps_breaking_off_stops() {
         c.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "the run failed", |e| has(e, "run.failed")).await;
     let next: Vec<String> = events(&h.app, &run)
         .iter()
@@ -612,8 +596,7 @@ async fn a_lead_silent_in_a_round_after_delivery_is_reported() {
         |c| c.stall_after = Duration::from_secs(1),
     );
     finish_lead(&h);
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_delivered(&h.app, &run).await;
     let stalls = |e: &[Event]| {
         e.iter().filter(|e| e.kind.as_str() == "lead.stalled" && e.data.as_ref().unwrap()["resolved"] != true).count()
@@ -635,8 +618,7 @@ async fn a_bare_confirmation_keeps_the_report_before_it() {
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
     std::fs::write(h.dir.join("fake/goal-check-bare"), "").unwrap();
     std::fs::write(h.dir.join("fake/lead-go"), "## 结论\n目标已完成，报告在这里").unwrap();
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();

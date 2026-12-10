@@ -12,7 +12,7 @@ struct NavigationTests {
         let s = store()
         s.open(.inbox)
         s.open(.chats)
-        s.open(.newWorkspace)
+        s.open(.newTeam)
         #expect(s.canGoBack)
         s.back()
         #expect(s.screen == .chats)
@@ -25,7 +25,7 @@ struct NavigationTests {
         s.goForward()
         #expect(s.screen == .chats)
         s.goForward()
-        #expect(s.screen == .newWorkspace)
+        #expect(s.screen == .newTeam)
         #expect(s.forwardStack.isEmpty)
     }
 
@@ -63,9 +63,9 @@ struct NavigationTests {
         s.openSettings(.steward)
         s.land()
         #expect(s.showingSettings)
-        #expect(s.screen == .newWorkspace)
+        #expect(s.screen == .newTeam)
         s.land()
-        #expect(s.screen == .newWorkspace, "a page already open stays")
+        #expect(s.screen == .newTeam, "a page already open stays")
     }
 
     @Test func goingSomewhereNewDropsTheWayForward() {
@@ -74,7 +74,7 @@ struct NavigationTests {
         s.open(.chats)
         s.back()
         #expect(s.forwardStack == [.chats])
-        s.open(.newWorkspace)
+        s.open(.newTeam)
         #expect(s.forwardStack.isEmpty)
         #expect(s.backStack == [.inbox])
     }
@@ -92,14 +92,14 @@ struct NavigationTests {
         s.open(.inbox)
         s.open(.chats)
         s.open(.inbox)
-        s.open(.newWorkspace)
+        s.open(.newTeam)
         s.back()
-        // On the inbox, with the chats page behind it and the new workspace ahead.
+        // On the inbox, with the chats page behind it and the new team ahead.
         s.leave(.chats)
         // inbox, (chats gone), inbox: the two inboxes in a row are one step, and that step is the
         // page shown, so there is nowhere back.
         #expect(s.backStack.isEmpty)
-        #expect(s.forwardStack == [.newWorkspace])
+        #expect(s.forwardStack == [.newTeam])
         #expect(s.screen == .inbox)
     }
 

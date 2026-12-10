@@ -1,5 +1,5 @@
-//! A workspace's team memory: members keep notes through the `janus` tools, every session of the
-//! workspace is handed their index, a note never crosses to another workspace, only a
+//! A team memory: members keep notes through the `janus` tools, every session of the
+//! team is handed their index, a note never crosses to another team, only a
 //! consolidation removes notes, and enough delivered runs start one. What a consolidation changed,
 //! the versions of a note and bringing them back are in `memory_history`.
 
@@ -8,7 +8,7 @@ use crate::db::{MemoryKind, MemoryWrite};
 use crate::lang::Lang;
 
 /// A note the lead of no run in particular wrote.
-pub(super) fn note(h: &Harness, workspace: &str, id: &str, title: &str) {
+pub(super) fn note(h: &Harness, team: &str, id: &str, title: &str) {
     let write = MemoryWrite {
         kind: MemoryKind::Fact,
         title,
@@ -20,7 +20,7 @@ pub(super) fn note(h: &Harness, workspace: &str, id: &str, title: &str) {
         who: "lead",
         author: "负责人",
     };
-    h.app.db.insert_memory(id, workspace, &write, now_ms()).unwrap();
+    h.app.db.insert_memory(id, team, &write, now_ms()).unwrap();
 }
 
 pub(super) fn remember(title: &str) -> Value {
@@ -41,9 +41,9 @@ pub(super) fn layer(h: &Harness, run: &str, task: Option<&str>) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn members_keep_notes_for_later_runs_and_never_for_another_workspace() {
+async fn members_keep_notes_for_later_runs_and_never_for_another_team() {
     let h = harness("memory", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
-    // A note of another workspace, which no session of `ws` may read or change.
+    // A note of another team, which no session of `ws` may read or change.
     note(&h, "other", "m-other", "别的工作区的事");
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 starts", |e| task_event(e, "attempt.started", "T1")).await;
@@ -213,7 +213,7 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_workspace() {
     assert!(err && text.contains("凭据"), "{text}");
     assert_eq!(h.app.db.memories("ws").unwrap().len(), 2);
 
-    // Another workspace's note is out of reach: not read, not overwritten.
+    // Another team's note is out of reach: not read, not overwritten.
     let (text, err) = tool(&h.app, &run, "lead", "recall", json!({ "id": "m-other" })).await;
     assert!(err && !text.contains("别的工作区的事"), "{text}");
     let mut over = remember("改写别人的笔记");
@@ -231,7 +231,7 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_workspace() {
     }
     assert_eq!(h.app.db.memories("ws").unwrap().len(), 2);
 
-    // The sessions of the workspace are told the notes are there, not handed them; the tools are
+    // The sessions of the team are told the notes are there, not handed them; the tools are
     // named in the server's instructions, and their descriptions say how to use them.
     let tool_line = "- recall、remember：";
     let lead_layer = layer(&h, &run, None);
@@ -259,7 +259,7 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_workspace() {
     std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
     let cancelled = h
         .app
-        .create_run(NewRun { goal: "试试另一条路".into(), workspace: "ws".into(), ..Default::default() })
+        .create_run(NewRun { goal: "试试另一条路".into(), team: "ws".into(), ..Default::default() })
         .await
         .unwrap();
     let (said, err) = tool(&h.app, &cancelled, "lead", "remember", remember("被取消的结论")).await;
@@ -309,7 +309,7 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     let consolidation = h.app.consolidate("ws").await.unwrap();
     assert!(h.app.db.user_deleted_memories("ws").unwrap().is_empty(), "told once, then let go");
     let row = serde_json::to_value(h.app.db.run(&consolidation).unwrap().unwrap()).unwrap();
-    assert_eq!((row["kind"].as_str(), row["config"]["workspace"]["id"].as_str()), (Some("consolidation"), Some("ws")));
+    assert_eq!((row["kind"].as_str(), row["config"]["team"]["id"].as_str()), (Some("consolidation"), Some("ws")));
     let again = h.app.consolidate("ws").await.unwrap_err();
     assert!(matches!(again, Refused::Conflict(_)), "one consolidation at a time");
     assert_eq!(h.app.memories("ws", Lang::Zh).unwrap()["consolidation"]["running"], consolidation.as_str());
@@ -409,7 +409,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
     note(&h, "ws", "m-a", "测试命令");
     let delivered = |i: usize| {
         let id = format!("r-done-{i}");
-        let config = json!({ "workspace": { "id": "ws", "name": "ws" } });
+        let config = json!({ "team": { "id": "ws", "name": "ws" } });
         h.app.db.insert_run(&id, RunKind::Goal, "目标", "/tmp", &config, now_ms() - 1000).unwrap();
         h.app.db.set_run_status(&id, RunStatus::Delivered).unwrap();
         id
@@ -494,7 +494,7 @@ async fn a_run_in_english_hears_about_its_notes_in_english() {
     let live = h.app.run(&run).unwrap();
     let section = h.app.memory_section(&live, MemoryAccess::Write);
     assert!(
-        section.contains("Team memory: this workspace has 1 notes") && section.contains("Notes are not rules"),
+        section.contains("Team memory: this team has 1 notes") && section.contains("Notes are not rules"),
         "{section}"
     );
     let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "query": "部署" })).await;

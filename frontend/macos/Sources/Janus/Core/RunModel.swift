@@ -351,7 +351,7 @@ final class RunModel {
     }
 
     var members: [JSON] { runJSON["config"]["members"].array }
-    var workspaceId: String { runJSON["config"]["workspace"]["id"].str }
+    var teamId: String { runJSON["config"]["team"]["id"].str }
     /// Its place in the dispatch queue (1 is next), while it waits: an open queued run is read
     /// again whenever any run's status changes (`AppStore.loadRuns`), so it follows runs ahead of it.
     var queuePosition: Int? { runJSON["queuePosition"].int }
@@ -359,7 +359,7 @@ final class RunModel {
     var isChat: Bool { kind == .chat }
     /// A Loop's session (`runs.kind` `loop`), shown as the Loop's page.
     var isLoop: Bool { kind == .loop }
-    /// A consolidation of a workspace's team memory (`runs.kind` `consolidation`), shown as its own page.
+    /// A consolidation of a team memory (`runs.kind` `consolidation`), shown as its own page.
     var isConsolidation: Bool { kind == .consolidation }
     var kind: RunKind { RunKind(runJSON["kind"].str) }
     /// A Loop's page: the runs it dispatched that the page has read, newest first, and where the
@@ -386,7 +386,7 @@ final class RunModel {
             batchTask = nil
             load = .loaded(live: data["live"].bool ?? false)
             if let r = replay, r > lastSeq { early?.view.cancel(); replay = nil } else { loadServed(early: early) }
-            if !workspaceId.isEmpty, store.workspace(workspaceId) != nil { store.rememberWorkspace(workspaceId) }
+            if !teamId.isEmpty, store.team(teamId) != nil { store.rememberTeam(teamId) }
             subscribe()
         } catch {
             early?.view.cancel()

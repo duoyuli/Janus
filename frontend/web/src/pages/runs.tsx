@@ -12,7 +12,7 @@ export function Runs() {
   const list = runs.value;
   // While something in a run waits on the person, its row says so instead of its own state.
   const label = (r: Json) => waiting.value[r.id]?.label ?? r.label;
-  useDrawn("runs", () => list.map((r) => ({ id: r.id, title: r.title, label: label(r)?.text ?? "", workspace: r.workspaceName ?? "" })));
+  useDrawn("runs", () => list.map((r) => ({ id: r.id, title: r.title, label: label(r)?.text ?? "", team: r.teamName ?? "" })));
   if (!list.length) return <Empty>{t`还没有任务。`}</Empty>;
   return (
     <ul class="list">
@@ -23,7 +23,7 @@ export function Runs() {
               <strong class="grow">{r.title}</strong>
               <Pill label={label(r)} />
             </span>
-            <span class="meta">{[r.workspaceName ?? "", ago(r.createdAt)].filter(Boolean).join(" · ")}</span>
+            <span class="meta">{[r.teamName ?? "", ago(r.createdAt)].filter(Boolean).join(" · ")}</span>
           </a>
         </li>
       ))}

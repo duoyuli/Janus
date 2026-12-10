@@ -327,7 +327,7 @@ async fn the_person_is_reminded_before_a_run_starts_and_can_bring_their_changes(
 
     let carried = h
         .app
-        .create_run(NewRun { goal: "带上改动".into(), workspace: "ws".into(), carry: true, ..Default::default() })
+        .create_run(NewRun { goal: "带上改动".into(), team: "ws".into(), carry: true, ..Default::default() })
         .await
         .unwrap();
     wait_until(&h.app, &carried, "created", |e| has(e, "run.created")).await;
@@ -363,7 +363,7 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
     for _ in 0..2 {
         let bad = NewRun {
             goal: "带一张坏图".into(),
-            workspace: "ws".into(),
+            team: "ws".into(),
             images: vec![json!({ "data": "not base64!", "name": "x.png" })],
             ..Default::default()
         };
@@ -378,19 +378,19 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A workspace that is a folder of a repository (`apps/client`): the worktree is of the whole
+/// A team that is a folder of a repository (`apps/client`): the worktree is of the whole
 /// repository, sessions start in that folder of it, so the folder's own files are where its paths
 /// say; delivering brings the result back into the folder, and deleting removes the whole worktree
 /// (FL-09).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_workspace_folder_inside_a_repository_is_where_sessions_start() {
+async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     let h = harness("wt-subdir", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     let sub = h.repo.join("apps/client");
     std::fs::create_dir_all(&sub).unwrap();
     std::fs::write(sub.join("local.md"), "client\n").unwrap();
     sh(&h.repo, &["add", "-A"]);
     sh(&h.repo, &["commit", "-q", "-m", "client"]);
-    let mut ws = h.app.workspace("ws").unwrap();
+    let mut ws = h.app.team("ws").unwrap();
     ws.path = sub.canonicalize().unwrap().to_string_lossy().into();
     h.app.db.put(&ws, now_ms()).unwrap();
 

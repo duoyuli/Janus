@@ -23,7 +23,7 @@ async fn a_consolidation_is_listed_note_by_note_and_undone_whole() {
     assert!(!err, "{said}");
     let (said, err) =
         tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b", "reason": "重复", "into": "m-x" })).await;
-    assert!(err && said.contains("没有笔记 m-x"), "never into another workspace's note: {said}");
+    assert!(err && said.contains("没有笔记 m-x"), "never into another team's note: {said}");
     let (said, err) =
         tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b", "reason": "重复", "into": "m-a" })).await;
     assert!(!err, "{said}");
@@ -75,8 +75,7 @@ async fn a_consolidation_is_listed_note_by_note_and_undone_whole() {
     assert!(matches!(h.app.undo_consolidation(&consolidation), Err(Refused::Conflict(_))), "once only");
     assert!(has(&events(&h.app, &consolidation), "memory.undone"));
     assert!(matches!(h.app.consolidation_changes("r-missing", Lang::Zh), Err(Refused::NotFound)));
-    let goal =
-        h.app.create_run(NewRun { goal: "目标".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let goal = h.app.create_run(NewRun { goal: "目标".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     assert!(matches!(h.app.undo_consolidation(&goal), Err(Refused::NotFound)), "only a consolidation is undone");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

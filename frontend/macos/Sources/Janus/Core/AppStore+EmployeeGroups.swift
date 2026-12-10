@@ -10,7 +10,7 @@ extension AppStore {
     var employeeGroups: [String] { servedEmployeeGroups.map { $0["group"].str } }
 
     /// The digital employees group by group, in `employeeGroups` order: how Settings › 数字员工, the
-    /// new-chat page and the workspace editor list them.
+    /// new-chat page and the team editor list them.
     var employeeSections: [(group: String, employees: [Employee])] {
         servedEmployeeGroups.map { g in (g["group"].str, g["employees"].strings.compactMap { employee($0) }) }
     }

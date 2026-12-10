@@ -1,4 +1,4 @@
-"""Workspace Loops: waking on a schedule, dispatching runs once per key, asking the person, pausing, deleting."""
+"""Team Loops: waking on a schedule, dispatching runs once per key, asking the person, pausing, deleting."""
 
 import json
 
@@ -17,7 +17,7 @@ def loops(ctx, c):
     c(len(preview["next"]) == 3 and preview["tz"] == zone, f"时间表由服务端按 Janus 的时区（{zone}）算出接下来三次（{preview['next']}）")
     code, why = ctx.api_error("GET", "/api/loops/schedule?cron=0+9+*+*")
     c(code == 400 and "5 段" in str(why), f"不是 5 段的 cron 被拒绝，说明原因（{code}）")
-    made = ctx.api("POST", f"/api/workspaces/{ws}/loops",
+    made = ctx.api("POST", f"/api/teams/{ws}/loops",
                    {"prompt": "看看有什么新 issue", "schedule": {"cron": "0 * * * *"}, "wakeNow": True})
     loop_id, run = made["id"], made["run"]
     c(made["name"] == "" and made["title"] == "看看有什么新 issue", "新建时不填名字：醒来之前用指令的第一行")
@@ -26,7 +26,7 @@ def loops(ctx, c):
     events, kinds = h.events, h.has
 
     def view():
-        return next(l for l in ctx.api("GET", f"/api/loops?workspace={ws}")["loops"] if l["id"] == loop_id)
+        return next(l for l in ctx.api("GET", f"/api/loops?team={ws}")["loops"] if l["id"] == loop_id)
 
     def last_seq():
         ev = events()
@@ -138,7 +138,7 @@ def loops(ctx, c):
     if ctx.app:
         s = ctx.app.until(lambda s: any(e["run"] == run and e["kind"] == "question" for e in s["open"]), "问题进了收件箱", "open inbox")
         c(True, "应用：值班的问题在收件箱里")
-        # The workspace page lists it under 待处理 as the Loop's row, the sidebar counts it, and no
+        # The team page lists it under 待处理 as the Loop's row, the sidebar counts it, and no
         # run is listed both there and in the task records.
         mine = [e for e in s["open"] if e["run"] == run]
         home = ctx.app.until(lambda h: any(w["loop"] == loop_id for w in ((h.get("home") or {}).get("waiting") or [])),
@@ -190,7 +190,7 @@ def loops(ctx, c):
 
     # Deleting it removes its session; the run it dispatched stays.
     ctx.api("DELETE", f"/api/loops/{loop_id}")
-    c(not ctx.api("GET", f"/api/loops?workspace={ws}")["loops"], "删除值班")
+    c(not ctx.api("GET", f"/api/loops?team={ws}")["loops"], "删除值班")
     code, _ = ctx.api_error("GET", f"/api/runs/{run}")
     c(code == 404, "值班的会话一起删除")
     c(ctx.api("GET", f"/api/runs/{dispatched}")["run"]["origin"] == "loop", "它派出的任务保留")

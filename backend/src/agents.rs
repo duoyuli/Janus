@@ -1,4 +1,4 @@
-//! Setup objects: agent connections → employees → workspaces.
+//! Setup objects: agent connections → employees → teams.
 //!
 //! A connection is one coding agent: Codex or Claude Code, through its ACP adapter. Each
 //! connection owns an isolated home under
@@ -8,7 +8,7 @@
 //!
 //! The child modules each add one part: `catalog` (agent kinds), `connections`
 //! (saving agents, their homes and the sandboxed launch), `checks` (connection checks and
-//! sign-in), `employees`, `workspaces`, `session_options` (a session's controls and the no-plan
+//! sign-in), `employees`, `teams`, `session_options` (a session's controls and the no-plan
 //! rule) and `local_config` (copying this machine's agent setup). The skills and MCP servers a
 //! employee uses are the library's (`crate::library`).
 
@@ -34,7 +34,7 @@ mod local_config;
 pub mod readiness;
 mod runtime;
 mod session_options;
-mod workspaces;
+mod teams;
 
 pub use catalog::kinds;
 use catalog::*;
@@ -52,7 +52,7 @@ use local_config::*;
 pub use runtime::{Fit, InstructionChannel, Runtime};
 use session_options::*;
 pub use session_options::{is_plan_value, member_session, plan_off_value, session_label, session_options};
-pub use workspaces::{MAX_CLONES, SHARED_CONTEXT_LIMIT, Workspace};
+pub use teams::{MAX_CLONES, SHARED_CONTEXT_LIMIT, Team};
 
 /// Split a launch command like a shell would for the simple cases: whitespace, single and double quotes.
 pub(crate) fn split_command(cmd: &str) -> Result<Vec<String>> {
@@ -117,7 +117,7 @@ impl ConnPhase {
     }
 }
 
-/// The ids of agents, employees and workspaces: they name folders and files under Janus home, so only
+/// The ids of agents, employees and teams: they name folders and files under Janus home, so only
 /// lowercase letters, digits and `-`, starting with a letter or digit.
 pub fn check_id(id: &str) -> Result<()> {
     let ok = !id.is_empty()

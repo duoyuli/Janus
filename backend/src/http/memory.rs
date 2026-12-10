@@ -1,4 +1,4 @@
-//! A workspace's team memory: its notes and their consolidation, for the app. Agents reach the
+//! A team memory: its notes and their consolidation, for the app. Agents reach the
 //! notes through the `janus` MCP tools, never here.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
 
@@ -10,18 +10,18 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// A workspace's notes, with the consolidation running now, the last one and the runs since.
+/// A team's notes, with the consolidation running now, the last one and the runs since.
 pub(super) async fn list(
     State(app): State<Arc<App>>,
-    UrlPath(workspace): UrlPath<String>,
+    UrlPath(team): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    reply(app.memories(&workspace, lang)?)
+    reply(app.memories(&team, lang)?)
 }
 
-/// Consolidate a workspace's notes now; the consolidation's run comes back.
-pub(super) async fn consolidate(State(app): State<Arc<App>>, UrlPath(workspace): UrlPath<String>) -> ApiResult {
-    reply(json!({ "run": app.consolidate(&workspace).await? }))
+/// Consolidate a team's notes now; the consolidation's run comes back.
+pub(super) async fn consolidate(State(app): State<Arc<App>>, UrlPath(team): UrlPath<String>) -> ApiResult {
+    reply(json!({ "run": app.consolidate(&team).await? }))
 }
 
 /// The person rewrites a note: any of `kind`, `title`, `hook` and `body`.

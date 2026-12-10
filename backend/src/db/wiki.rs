@@ -80,7 +80,7 @@ pub struct FollowUp {
     pub due: Option<i64>,
     pub done_at: Option<i64>,
     pub created_at: i64,
-    /// The team (workspace id) the steward thinks it is for.
+    /// The team (team id) the steward thinks it is for.
     pub team: Option<String>,
     /// The wiki page it is about.
     pub page: Option<String>,

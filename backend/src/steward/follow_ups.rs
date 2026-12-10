@@ -43,11 +43,11 @@ pub struct FollowUpTick {
     pub done: bool,
 }
 
-/// A follow-up the person passes to team `workspace` with `goal`, the one they were shown, maybe
+/// A follow-up the person passes to team `team` with `goal`, the one they were shown, maybe
 /// edited (`POST /api/steward/follow-ups/{id}/send`).
 #[derive(serde::Deserialize)]
 pub struct FollowUpSend {
-    pub workspace: String,
+    pub team: String,
     pub goal: String,
 }
 
@@ -223,7 +223,7 @@ impl App {
     /// change or close it as what it reads says, and does not note it again.
     pub(super) fn open_follow_ups_text(&self, l: Lang) -> Result<String> {
         let c = self.clock();
-        let workspaces = self.workspaces()?;
+        let teams = self.teams()?;
         let open: Vec<String> = self
             .db
             .follow_ups(now_ms())?
@@ -239,7 +239,7 @@ impl App {
                 if let Some(due) = f.due {
                     line.push_str(&tr!(l, "，截止 {}", ", due {}", c.format(due, "%Y-%m-%d %H:%M")));
                 }
-                if let Some(w) = f.team.as_deref().and_then(|t| workspaces.iter().find(|w| w.id == t)) {
+                if let Some(w) = f.team.as_deref().and_then(|t| teams.iter().find(|w| w.id == t)) {
                     line.push_str(&tr!(l, "，{} 团队的事", ", the {} team's", w.name));
                 }
                 if self.follow_up_out(f).unwrap_or(false) {
@@ -338,7 +338,7 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
-    /// The person passes follow-up `id` to team `workspace` with `goal` (the one they were shown,
+    /// The person passes follow-up `id` to team `team` with `goal` (the one they were shown,
     /// maybe edited): a goal run of that team, once.
     pub fn send_follow_up(&self, id: &str, ask: FollowUpSend) -> Result<Value> {
         let _one = self.steward.delegating.lock().unwrap();
@@ -349,7 +349,7 @@ impl App {
         if self.follow_up_out(&f)? {
             bail!("这条跟进已经派出去了");
         }
-        let ws = self.workspace(&ask.workspace).context("没有这个团队")?;
+        let ws = self.team(&ask.team).context("没有这个团队")?;
         let goal = ask.goal.trim();
         if goal.is_empty() {
             bail!("目标是空的");
@@ -425,13 +425,13 @@ impl App {
     /// with the team it is for, the goal it would go with, and the run it went to.
     pub(super) fn follow_up_rows(&self, c: &Clock, l: Lang) -> Result<Vec<Value>> {
         let now = c.now;
-        let workspaces = self.workspaces()?;
+        let teams = self.teams()?;
         let settings = self.steward_settings()?;
         self.db
             .follow_ups(now - DAY_MS)?
             .iter()
             .map(|f| {
-                let team = f.team.as_deref().and_then(|t| workspaces.iter().find(|w| w.id == t));
+                let team = f.team.as_deref().and_then(|t| teams.iter().find(|w| w.id == t));
                 let run = match &f.run {
                     Some(r) => self.db.run(r)?.map(|row| json!({ "id": r, "line": row_label(&row, l).text })),
                     None => None,
@@ -461,8 +461,8 @@ impl App {
         Ok(self.follow_up_rows(c, l)?.into_iter().filter(|f| f["sendable"] == true && !f["team"].is_null()).collect())
     }
 
-    /// The teams a follow-up can go to: every workspace, as the person sends it themselves.
+    /// The teams a follow-up can go to: every team, as the person sends it themselves.
     pub(super) fn follow_up_targets(&self) -> Result<Vec<Value>> {
-        Ok(self.workspaces()?.iter().map(|w| json!({ "id": w.id, "name": w.name })).collect())
+        Ok(self.teams()?.iter().map(|w| json!({ "id": w.id, "name": w.name })).collect())
     }
 }

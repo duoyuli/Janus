@@ -215,9 +215,9 @@ struct TaskTag: View {
     }
 }
 
-/// What the lead suggests keeping in the workspace's shared context. Nothing is written until the
+/// What the lead suggests keeping in the team's shared context. Nothing is written until the
 /// person opens the shared context with the lines added and saves there.
-// @project-doc docs/domains/20261031-agents_and_employees.md#workspace_shared_context
+// @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
 struct SharedContextSuggestions: View {
     let run: RunModel
     let lines: [String]
@@ -229,7 +229,7 @@ struct SharedContextSuggestions: View {
                 Text(L.text("采纳后，这个工作区之后的任务都能看到。")).font(.caption).foregroundStyle(.secondary)
             }
         } actions: {
-            if let ws = run.store.workspace(run.workspaceId) {
+            if let ws = run.store.team(run.teamId) {
                 Button(L.text("加入共享资料…")) { Task { await run.store.editSharedContext(ws.json, adding: lines) } }
                     .disabled(run.isReplaying)
                     .help(L.text("打开共享资料，把这些内容加到末尾，确认后保存"))

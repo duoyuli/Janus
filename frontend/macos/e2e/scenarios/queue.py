@@ -24,7 +24,7 @@ def queue(ctx, c):
         c(second.status() == "queued" and third.status() == "queued", "位置满了，后两个目标排队")
         c([e["type"] for e in second.events()] == ["run.queued"], "排队的目标只有 run.queued，没有开始任何东西")
         c(second.detail()["run"].get("queuePosition") == 1 and third.detail()["run"].get("queuePosition") == 2, "详情按先后给出排位 1、2")
-        listed = {r["id"]: r for r in ctx.api("GET", f"/api/runs?workspace={t.ws['id']}")["runs"]}
+        listed = {r["id"]: r for r in ctx.api("GET", f"/api/runs?team={t.ws['id']}")["runs"]}
         c(listed[third.id].get("queuePosition") == 2, "列表里的行也带排位")
         ctx.ui(c, third.id, lambda r, s: r["status"] == "queued" and r["queuePosition"] == 2 and r["goal"] == "排在第二位的目标",
                "排队的任务显示目标和排位 2", pages=("board",))
@@ -60,7 +60,7 @@ def queue(ctx, c):
             r.act("cancel")
             r.wait_status("cancelled")
 
-        # One queue for every workspace, and it survives the service stopping.
+        # One queue for every team, and it survives the service stopping.
         u = ctx.team("queue-other", members=("m1",), script={"Q2": ["slow"]})
         blocker = u.run("另一个工作区占着位置的目标")
         blocker.orchestrate(task("Q2", u.member("m1")))

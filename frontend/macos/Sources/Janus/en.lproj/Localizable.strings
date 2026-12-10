@@ -190,7 +190,7 @@
 "会话正在打开，打开后可以切换" = "The session is opening. You can change this once it is open.";
 "刚刚" = "Just now";
 "创建" = "Create";
-"创建工作区" = "Create Workspace";
+"创建工作区" = "Create Team";
 "删除" = "Delete";
 "删除 %@？" = "Delete %@?";
 "删除…" = "Delete…";
@@ -198,8 +198,8 @@
 "删除任务" = "Delete Run";
 "删除任务…" = "Delete Run…";
 "删除任务？" = "Delete Run?";
-"删除工作区…" = "Delete Workspace…";
-"删除工作区「%@」？" = "Delete workspace “%@”?";
+"删除工作区…" = "Delete Team…";
+"删除工作区「%@」？" = "Delete team “%@”?";
 "删除数字员工「%@」？" = "Delete digital employee “%@”?";
 "删除来源 %@？" = "Delete source %@?";
 "删掉这个任务和它的全部记录、输出，删了就找不回来" = "Delete this run with all its records and outputs, for good";
@@ -239,7 +239,7 @@
 "告诉 Agent 取消这次请求" = "Tell the Agent to cancel this request";
 "告诉这个数字员工怎么做事，例如：先读相关代码和已有测试；重点检查边界条件、错误处理和测试覆盖。" = "Describe how this digital employee should work. For example, read relevant code and existing tests, then check edge cases, error handling, and test coverage.";
 "命令" = "Command";
-"和工作目录对不上：\n%@" = "Discrepancies with the workspace:\n%@";
+"和工作目录对不上：\n%@" = "Discrepancies with the working directory:\n%@";
 "回到实时" = "Return to Live";
 "回到最新" = "Back to Latest";
 "回到最新的消息，之后的新消息会继续显示在底部" = "Jump to the latest message and follow new messages";
@@ -310,12 +310,12 @@
 "展开子任务与成员明细" = "Expand Subtask and Member Details";
 "展开这个子任务的验收标准、证据、独立验证、痕迹和风险" = "Expand the criteria, evidence, independent reviews, trace discrepancies, and risks for this subtask";
 "展开用量：Token、费用、耗时、上下文" = "Show usage: tokens, cost, time, context";
-"工作区" = "Workspace";
+"工作区" = "Team";
 "工作区干净" = "Clean working tree";
-"工作区 = 一个目录 + 一支数字员工团队" = "A workspace = a folder + a team of digital employees";
-"工作区操作" = "Workspace Actions";
-"工作区设置 · %@" = "Workspace Settings · %@";
-"工作区设置…" = "Workspace Settings…";
+"工作区 = 一个目录 + 一支数字员工团队" = "A team = a folder + a team of digital employees";
+"工作区操作" = "Team Actions";
+"工作区设置 · %@" = "Team Settings · %@";
+"工作区设置…" = "Team Settings…";
 "工作台" = "Workbench";
 "工作台 · %lld" = "Workbench · %lld";
 "工作台的状态都由这些事件推出。选中一条看原文，点「回放到这里」看当时的样子。" = "Everything on the workbench comes from these events. Select one to see the record, or Replay to Here to see that moment.";
@@ -327,7 +327,7 @@
 "已保存 %@" = "Saved %@";
 "已保存 %@，正在检查配置" = "Saved %@. Checking its configuration.";
 "已保存 Skill %@" = "Saved skill %@";
-"已保存工作区 %@" = "Workspace %@ saved";
+"已保存工作区 %@" = "Team %@ saved";
 "已保存数字员工 %@" = "Saved digital employee %@";
 "已保存，留空表示不修改" = "Saved. Leave blank to keep it.";
 "已停止" = "Stopped";
@@ -373,8 +373,8 @@
 "成功" = "Succeeded";
 "成功平均 %@ 分钟" = "Average successful run: %@ min";
 "我已完成" = "I’ve Finished";
-"所有工作区" = "All Workspaces";
-"所有工作区的待处理" = "Pending across all workspaces";
+"所有工作区" = "All Teams";
+"所有工作区的待处理" = "Pending across all teams";
 "所有会话都会结束，已有改动保留。停了就不能再继续。" = "All sessions end and existing changes are kept. A stopped run can't continue.";
 "手动添加" = "Added Manually";
 "打不开这个任务" = "Could not open this run";
@@ -435,8 +435,8 @@
 "文档" = "Documents";
 "新功能上线" = "Launch a Feature";
 "新建 Skill" = "New Skill";
-"新建工作区" = "New Workspace";
-"新建工作区…" = "New Workspace…";
+"新建工作区" = "New Team";
+"新建工作区…" = "New Team…";
 "新建数字员工" = "New Digital Employee";
 "新数字员工" = "New Digital Employee";
 "新文件" = "New File";
@@ -587,7 +587,7 @@
 "由谁来做" = "Agent & Model";
 "申请授权" = "Request Access";
 "留言" = "Leave Message";
-"改动核对（结果和工作目录对不上）：\n%@" = "Change check (result doesn't match the workspace):\n%@";
+"改动核对（结果和工作目录对不上）：\n%@" = "Change check (result doesn't match the working directory):\n%@";
 "登录" = "Sign In";
 "目录不存在" = "Directory does not exist";
 "目标已完成" = "Goal Completed";
@@ -620,7 +620,7 @@
 "系统提示" = "System Prompt";
 "结束这个任务的所有会话" = "End all sessions in this run";
 "结果" = "Result";
-"结果和工作目录对不上" = "Result Differs from Workspace";
+"结果和工作目录对不上" = "Result Differs from Working Directory";
 "结论" = "Findings";
 "结论没有得到确认" = "The findings were not confirmed";
 "%@ · ⌘V 贴截图 · %@ 发送" = "%1$@ · ⌘V to paste a screenshot · %2$@ to send";
@@ -730,7 +730,7 @@
 "整个任务" = "Whole run";
 "整个任务的改动" = "Changes of the whole run";
 "审阅整个任务的改动 · %@" = "Review Changes of the Whole Run · %@";
-"还没有工作区" = "No Workspaces Yet";
+"还没有工作区" = "No Teams Yet";
 "还没有接入 Agent" = "No Agents Connected";
 "还没有数字员工" = "No Digital Employees Yet";
 "还没有数字员工，先去「设置 › 数字员工」建一个。" = "No digital employees yet. Create one in Settings › Digital Employees.";
@@ -751,7 +751,7 @@
 "这个任务" = "this run";
 "这个任务已经结束，不能再发消息" = "This run has ended and can no longer receive messages";
 "这个任务里没有 %@。" = "There is no subtask %@ in this run.";
-"这个工作区已经删除" = "This workspace has been deleted";
+"这个工作区已经删除" = "This team has been deleted";
 "这个版本没有发布说明。" = "This version has no release notes.";
 "这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：%@" = "Deleting this Agent removes it from these digital employees. Assign them another Agent: %@";
 "这次任务的用量明细" = "Usage Details for This Run";
@@ -777,7 +777,7 @@
 "通过 %lld / %lld 条 · %@" = "Passed %lld of %lld · %@";
 "部分上报" = "Partially reported";
 "配置检查" = "Configuration Check";
-"采纳后，这个工作区之后的任务都能看到。" = "Once added, later runs in this workspace will see it.";
+"采纳后，这个工作区之后的任务都能看到。" = "Once added, later runs in this team will see it.";
 "重新检查" = "Check Again";
 "重新登录" = "Sign In Again";
 "重新读取" = "Reload";
@@ -1094,15 +1094,15 @@
 
 
 
-"所有工作区，%lld 件待处理" = "All workspaces, %lld pending";
+"所有工作区，%lld 件待处理" = "All teams, %lld pending";
 
 "还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。" = "Runs or chats are still going. Quitting interrupts them; runs pick up on their own the next time Janus opens.";
 
 "任务记录会保留，在侧栏的「团队」里还能找到。" = "Its runs are kept and can still be found under Team in the sidebar.";
-"已删除的工作区" = "Deleted workspace";
-"工作区已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个工作区。" = "This workspace was deleted. Its runs can still be opened, continued, or deleted. To set a new goal here, create a workspace.";
+"已删除的工作区" = "Deleted team";
+"工作区已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个工作区。" = "This team was deleted. Its runs can still be opened, continued, or deleted. To set a new goal here, create a team.";
 "%@（已删除）" = "%@ (deleted)";
-"已删除的工作区，留下 %lld 个任务记录" = "Deleted workspace with %lld runs";
+"已删除的工作区，留下 %lld 个任务记录" = "Deleted team with %lld runs";
 
 
 /* A runtime line under each Agent: Janus keeps it up to date; the person only ever picks an older version. */
@@ -1311,7 +1311,7 @@
 "把这条笔记作为一行加进共享资料，保存后每个任务都按它来" = "Add this note to the shared context as a line; once saved, every run follows it";
 "整理团队记忆" = "Consolidate Team Memory";
 "%@ · %@" = "%1$@ · %2$@";
-"打开工作区" = "Open Workspace";
+"打开工作区" = "Open Team";
 
 /* Reviewing a delivery */
 "运行 %lld" = "Ran %lld";
@@ -1479,7 +1479,7 @@
 "已交付" = "Delivered";
 "负责人上岗中" = "Lead getting started";
 "和 %@ 的新对话" = "New chat with %@";
-"工作区设置" = "Workspace Settings";
+"工作区设置" = "Team Settings";
 "增加" = "Increase";
 "已复制" = "Copied";
 "打开子任务" = "Open subtask";
@@ -1516,7 +1516,7 @@
 "关闭（esc）" = "Close (esc)";
 "显示更早的 %lld 条（还有 %lld 条）" = "Show %lld earlier (%lld more)";
 "超出 %lld 字，删掉一些再保存" = "Over %lld characters: cut some before saving";
-"所有工作区的待处理 · %lld 件" = "Pending across all workspaces · %lld";
+"所有工作区的待处理 · %lld 件" = "Pending across all teams · %lld";
 "先写要它做什么" = "Write what it should do first";
 "时间表还没读出来" = "The schedule isn't read yet";
 "值班操作" = "Loop Actions";
@@ -1539,7 +1539,7 @@
 "新任务" = "New Run";
 "回复" = "Reply";
 "没有等你处理的事。" = "Nothing is waiting for you.";
-"还没有工作区，先在 Mac 上建一个。" = "No workspaces yet. Create one on the Mac first.";
+"还没有工作区，先在 Mac 上建一个。" = "No teams yet. Create one on the Mac first.";
 "正在配对…" = "Pairing…";
 "等你处理" = "Waiting for You";
 "还没有任务。" = "No runs yet.";
@@ -1789,7 +1789,7 @@
 "复制一段话给你终端里的 Claude Code 或 Codex，由它来配置 Janus" = "Copy a line for Claude Code or Codex in your terminal, and let it set Janus up";
 "让你的 Agent 来配置" = "Let Your Agent Set Janus Up";
 "把这段话发给你终端里的 Claude Code 或 Codex。它先看本机和 Janus 的现状、给出方案，你确认后再动手。" = "Send this to Claude Code or Codex in your terminal. It looks at this Mac and at Janus, proposes a plan, and changes nothing until you confirm it.";
-"它能配 Agent 的凭据和登录、数字员工用哪个 Agent、管家的模型。工作区、管家的隐私同意和删除仍在应用里做。配置时保持 Janus 开着。" = "It can set up Agents' credentials and sign-in, the Agent each digital employee runs on, and the Steward's model. Workspaces, the Steward's privacy consent and deleting stay in the app. Keep Janus open while it works.";
+"它能配 Agent 的凭据和登录、数字员工用哪个 Agent、管家的模型。工作区、管家的隐私同意和删除仍在应用里做。配置时保持 Janus 开着。" = "It can set up Agents' credentials and sign-in, the Agent each digital employee runs on, and the Steward's model. Teams, the Steward's privacy consent and deleting stay in the app. Keep Janus open while it works.";
 "复制" = "Copy";
 "已复制，粘贴给你的 Agent" = "Copied. Paste it into your agent.";
 
@@ -1921,8 +1921,8 @@
 "同步价格失败" = "Couldn't Sync the Prices";
 "读取用量失败" = "Couldn't Read the Usage";
 "会话已结束，下次开工时再接上" = "Session ended; it picks up at the next wake";
-"这次整理没有完成，已经改的笔记保留，可以在工作区页重新整理" = "This consolidation did not finish. The notes already changed stay; you can consolidate again from the workspace page";
-"这次整理没有完成：会话中断了。已经改的笔记保留，可以在工作区页重新整理。" = "This consolidation did not finish: the session broke off. The notes already changed stay; you can consolidate again from the workspace page.";
+"这次整理没有完成，已经改的笔记保留，可以在工作区页重新整理" = "This consolidation did not finish. The notes already changed stay; you can consolidate again from the team page";
+"这次整理没有完成：会话中断了。已经改的笔记保留，可以在工作区页重新整理。" = "This consolidation did not finish: the session broke off. The notes already changed stay; you can consolidate again from the team page.";
 "读不到本机配置" = "Couldn't Read the Local Configuration";
 "Janus 正从隔离位置运行，不能自动更新" = "Janus is running from a quarantined location and can't update itself";
 "先把 Janus 拖到「应用程序」文件夹，再从那里打开。" = "Move Janus to Applications and open it from there.";

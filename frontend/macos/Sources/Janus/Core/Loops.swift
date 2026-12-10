@@ -1,11 +1,11 @@
 import Foundation
 
-/// Workspace Loops: reading them, making and changing them, waking, pausing and deleting them
+/// Team Loops: reading them, making and changing them, waking, pausing and deleting them
 /// (`/api/loops`). The Loop's session is a run of kind `loop`, opened like any run.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#loops
 extension AppStore {
-    static func blankLoop(_ workspace: String) -> JSON {
-        ["id": "", "workspace": JSON(workspace), "name": "", "prompt": "",
+    static func blankLoop(_ team: String) -> JSON {
+        ["id": "", "team": JSON(team), "name": "", "prompt": "",
          "schedule": ["cron": JSON(LoopSchedule.daily(hour: 9, minute: 0).cron)],
          "scheduleShape": ["kind": "daily", "hour": 9, "minute": 0]]
     }
@@ -30,7 +30,7 @@ extension AppStore {
         if let r = try? await api.get("/api/loops"), r["loops"].array != loops { loops = r["loops"].array }
     }
 
-    func loops(of workspace: String) -> [JSON] { loops.filter { $0["workspace"].str == workspace } }
+    func loops(of team: String) -> [JSON] { loops.filter { $0["team"].str == team } }
 
     /// The Loop whose session is run `id`.
     func loop(ofRun id: String) -> JSON? { loops.first { $0["run"].str == id } }
@@ -39,7 +39,7 @@ extension AppStore {
     func saveLoop(_ original: JSON, _ body: JSON) async -> Bool {
         do {
             if original["id"].str.isEmpty {
-                let made = try await api.post("/api/workspaces/\(API.q(original["workspace"].str))/loops", body)
+                let made = try await api.post("/api/teams/\(API.q(original["team"].str))/loops", body)
                 await loadLoops()
                 await loadRuns()
                 open(.run(made["run"].str))

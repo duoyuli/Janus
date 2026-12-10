@@ -159,7 +159,7 @@ struct ToolRow: View {
             }
         }
         // A running command's output so far: its last lines, as its own terminal ends.
-        if t.state.running, case let output = L.inWorkspace(live?.output ?? d["output"].str, st.run.cwd), !output.isEmpty {
+        if t.state.running, case let output = L.inTeam(live?.output ?? d["output"].str, st.run.cwd), !output.isEmpty {
             let (tail, cut) = Self.tail(output)
             VStack(alignment: .leading, spacing: 2) {
                 if cut { Text(L.text("更早的输出没有显示")).font(.caption2).foregroundStyle(.tertiary) }
@@ -197,7 +197,7 @@ struct ToolDetail: View {
 
     var body: some View {
         let d = e.data
-        let output = L.inWorkspace(output ?? d["full"]["output"].string ?? d["output"].str, st.run.cwd)
+        let output = L.inTeam(output ?? d["full"]["output"].string ?? d["output"].str, st.run.cwd)
         let whole = board ? d["args"].or(d["input"]).pretty() : input ?? d["full"]["input"].string ?? (d["input"].truthy ? d["input"].str : e.text)
         CodeBlock(text: whole + (output.isEmpty ? "" : "\n\n→ \(output)"), maxHeight: 300)
         ForEach(cut, id: \.self) { Text(verbatim: $0).font(.caption).foregroundStyle(.secondary) }

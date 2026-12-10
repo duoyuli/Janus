@@ -31,11 +31,11 @@ pub struct Inbox {
     pub later: Vec<InboxEntry>,
     /// When the next entry put off comes back (ms): ask again then.
     pub next_wake: Option<i64>,
-    /// What waits in each workspace, by its id: one row per goal or Loop, in `open`'s order.
-    pub by_workspace: BTreeMap<String, Vec<Waiting>>,
-    /// How many of `open` wait in each workspace (its goals' and its Loops'), by its id: the
+    /// What waits in each team, by its id: one row per goal or Loop, in `open`'s order.
+    pub by_team: BTreeMap<String, Vec<Waiting>>,
+    /// How many of `open` wait in each team (its goals' and its Loops'), by its id: the
     /// number beside it in the sidebar and on its page.
-    pub workspace_counts: BTreeMap<String, usize>,
+    pub team_counts: BTreeMap<String, usize>,
     /// What waits in each run with something in `open`, by its id.
     pub by_run: BTreeMap<String, RunWaiting>,
     /// What the app's system notifications say: each entry of `open`, and each chat whose reply
@@ -51,7 +51,7 @@ pub struct RunWaiting {
     pub label: Pill,
 }
 
-/// One row of a workspace's 「等你处理」: a goal, or one of its Loops, with what waits there.
+/// One row of a team's 「等你处理」: a goal, or one of its Loops, with what waits there.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Waiting {
@@ -84,18 +84,18 @@ pub struct ListedRun {
     /// At work now (`RunStatus::is_active`: its lead starting, or running): the lists mark it live
     /// and the inbox counts it among those at work.
     pub active: bool,
-    /// The workspace it is one of (`workspace_of`), by id; `None` for a chat, a deleted
-    /// workspace's run, or one whose folder no workspace has.
-    pub workspace: Option<String>,
-    /// That workspace's name now, or as the run recorded it when the workspace is gone; `None`
-    /// with no workspace.
-    pub workspace_name: Option<String>,
+    /// The team it is one of (`team_of`), by id; `None` for a chat, a deleted
+    /// team's run, or one whose folder no team has.
+    pub team: Option<String>,
+    /// That team's name now, or as the run recorded it when the team is gone; `None`
+    /// with no team.
+    pub team_name: Option<String>,
     /// The name of the project a chat works in (`ChatDir::Project`); `None` for a chat
     /// in a directory of its own and for any other run.
     pub project: Option<String>,
 }
 
-/// What a list shows of a run's snapshot (`config`): its workspace, and who is in its team by name
+/// What a list shows of a run's snapshot (`config`): its team, and who is in its team by name
 /// and face. The whole snapshot, every member's instructions and resources, is the run page's
 /// (`GET /api/runs/{id}`); a page of thirty runs with it came to hundreds of kilobytes.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
@@ -104,8 +104,8 @@ fn listed_config(config: &Value) -> Value {
         Value::Object(keys.iter().filter_map(|k| v.get(*k).map(|x| (k.to_string(), x.clone()))).collect())
     };
     let mut out = serde_json::Map::new();
-    if config.get("workspace").is_some() {
-        out.insert("workspace".into(), pick(&config["workspace"], &["id", "name", "path"]));
+    if config.get("team").is_some() {
+        out.insert("team".into(), pick(&config["team"], &["id", "name", "path"]));
     }
     if let Some(snapshot) = config["members"].as_array() {
         let members =
@@ -118,15 +118,15 @@ fn listed_config(config: &Value) -> Value {
     Value::Object(out)
 }
 
-/// The workspace run `row` is one of: the one its record names, or (an older record that names
+/// The team run `row` is one of: the one its record names, or (an older record that names
 /// none) the one working in its folder. Every client groups runs by it.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
-pub fn workspace_of(row: &RunRow, workspaces: &[crate::agents::Workspace]) -> Option<String> {
+pub fn team_of(row: &RunRow, teams: &[crate::agents::Team]) -> Option<String> {
     if row.kind == RunKind::Chat {
         return None;
     }
-    let id = crate::run_view::text(&row.config["workspace"]["id"]);
-    if id.is_empty() { workspaces.iter().find(|w| w.path == row.cwd).map(|w| w.id.clone()) } else { Some(id) }
+    let id = crate::run_view::text(&row.config["team"]["id"]);
+    if id.is_empty() { teams.iter().find(|w| w.path == row.cwd).map(|w| w.id.clone()) } else { Some(id) }
 }
 
 /// The name of the project chat `row` works in, if it works in one of the person's.
@@ -149,7 +149,7 @@ impl App {
     /// `rows` as the run lists show them, written in `lang`.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn listed(&self, rows: Vec<RunRow>, lang: Lang) -> Result<Vec<ListedRun>> {
-        let workspaces = self.workspaces()?;
+        let teams = self.teams()?;
         let listed = rows
             .into_iter()
             .map(|row| {
@@ -158,40 +158,39 @@ impl App {
                     None => self.stored_facts(&row),
                 };
                 let delete = run_ops::answer(&facts, RunOp::Delete, lang);
-                let workspace = workspace_of(&row, &workspaces);
-                let workspace_name = workspace.as_ref().map(|id| {
-                    let now = workspaces.iter().find(|w| &w.id == id).map(|w| w.name.clone());
-                    now.unwrap_or_else(|| crate::run_view::text(&row.config["workspace"]["name"]))
+                let team = team_of(&row, &teams);
+                let team_name = team.as_ref().map(|id| {
+                    let now = teams.iter().find(|w| &w.id == id).map(|w| w.name.clone());
+                    now.unwrap_or_else(|| crate::run_view::text(&row.config["team"]["name"]))
                 });
                 let active = row.status.is_active();
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
                 let project = chat_project(&row);
                 let row = RunRow { config: listed_config(&row.config), ..row };
-                ListedRun { title, label, row, delete, active, workspace, workspace_name, project }
+                ListedRun { title, label, row, delete, active, team, team_name, project }
             })
             .collect();
         Ok(listed)
     }
 
-    /// The workspaces with something at work now: a goal of theirs (`workspace_of`) that is queued,
+    /// The teams with something at work now: a goal of theirs (`team_of`) that is queued,
     /// planning or running, or one of their Loops awake. The sidebar marks them.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens
-    pub fn working_workspaces(&self) -> Result<Vec<String>> {
+    pub fn working_teams(&self) -> Result<Vec<String>> {
         use RunStatus::*;
         let page = RunsPage {
             kind: RunKind::Goal,
-            workspace: None,
+            team: None,
             statuses: Some(vec![Queued, Planning, Running]),
             loop_id: None,
             before: None,
             limit: 500,
         };
-        let workspaces = self.workspaces()?;
-        let mut out: Vec<String> =
-            self.db.runs_page(&page)?.0.iter().filter_map(|r| workspace_of(r, &workspaces)).collect();
+        let teams = self.teams()?;
+        let mut out: Vec<String> = self.db.runs_page(&page)?.0.iter().filter_map(|r| team_of(r, &teams)).collect();
         for l in self.loops(None)? {
             if l["status"]["phase"] == "awake" {
-                out.push(crate::run_view::text(&l["workspace"]));
+                out.push(crate::run_view::text(&l["team"]));
             }
         }
         out.sort();
@@ -297,13 +296,13 @@ impl App {
 
     /// What the composer of conversation `key` in run `id` offers for `draft`
     /// (`suggest::suggestions`): the commands its session offered, or, before it offered any, the
-    /// newest its Agent offered in any run; and the workspace's files. `None` for a run or a
+    /// newest its Agent offered in any run; and the working directory's files. `None` for a run or a
     /// conversation that is not there.
     // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
     pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
         let Some(row) = self.db.run(id)? else { return Ok(None) };
         let live = self.run(id).is_some();
-        // The run's fold only for the agent's commands: a workspace listed after `@` does not
+        // The run's fold only for the agent's commands: a working directory listed after `@` does not
         // hold up the run's view.
         let Some((mut menu, member)) = self.with_fold(id, None, |f| f.menu(key, live))? else { return Ok(None) };
         if menu.commands.is_empty()
@@ -360,7 +359,7 @@ impl App {
         let rows = |kind: RunKind| -> Result<Vec<RunRow>> {
             let page = RunsPage {
                 kind,
-                workspace: None,
+                team: None,
                 statuses: Some(vec![Planning, Running, Delivered, Interrupted, Failed]),
                 loop_id: None,
                 before: None,
@@ -374,19 +373,19 @@ impl App {
         candidates.extend(rows(RunKind::Chat)?.into_iter().filter(|r| r.status.is_active()));
         candidates.extend(rows(RunKind::Loop)?);
         candidates.extend(rows(RunKind::Consolidation)?);
-        let workspaces = self.workspaces()?;
-        let names: HashMap<String, String> = workspaces.iter().map(|w| (w.id.clone(), w.name.clone())).collect();
+        let teams = self.teams()?;
+        let names: HashMap<String, String> = teams.iter().map(|w| (w.id.clone(), w.name.clone())).collect();
         let mut all = vec![];
         let mut replies = vec![];
         let mut read = HashSet::new();
         for row in &candidates {
-            let ws = crate::run_view::text(&row.config["workspace"]["id"]);
-            let workspace_name = if row.kind == RunKind::Chat {
+            let ws = crate::run_view::text(&row.config["team"]["id"]);
+            let team_name = if row.kind == RunKind::Chat {
                 lang.pick("对话", "Chat").to_string()
             } else {
-                names.get(&ws).cloned().unwrap_or_else(|| crate::run_view::text(&row.config["workspace"]["name"]))
+                names.get(&ws).cloned().unwrap_or_else(|| crate::run_view::text(&row.config["team"]["name"]))
             };
-            let c = Candidate { row, workspace_name };
+            let c = Candidate { row, team_name };
             let words = Words::of(lang, &row.config, self.time_zone());
             let asks = if c.reads_events() {
                 read.insert(row.id.clone());
@@ -418,24 +417,24 @@ impl App {
         open.sort_by_key(|e| std::cmp::Reverse(e.ts));
         later.sort_by_key(|e| e.snoozed_until);
         let next_wake = later.first().and_then(|e| e.snoozed_until);
-        let by_workspace = self.waiting_by_workspace(&open, &candidates, &workspaces, lang)?;
-        let workspace_counts =
-            by_workspace.iter().map(|(ws, rows)| (ws.clone(), rows.iter().map(|w| w.entries.len()).sum())).collect();
+        let by_team = self.waiting_by_team(&open, &candidates, &teams, lang)?;
+        let team_counts =
+            by_team.iter().map(|(ws, rows)| (ws.clone(), rows.iter().map(|w| w.entries.len()).sum())).collect();
         let by_run = waiting_by_run(&open, lang);
         let alerts = open.iter().map(Alert::of).chain(replies).collect();
-        Ok(Inbox { open, later, next_wake, by_workspace, workspace_counts, by_run, alerts })
+        Ok(Inbox { open, later, next_wake, by_team, team_counts, by_run, alerts })
     }
 
-    /// What waits in each workspace: `open` folded into one row per goal of the workspace (its
-    /// record names the workspace, or works in its folder) or per Loop of it, newest first, so the
-    /// workspace's page, its count in the sidebar and the inbox agree. Chats and consolidations
-    /// are not a workspace's rows.
+    /// What waits in each team: `open` folded into one row per goal of the team (its
+    /// record names the team, or works in its folder) or per Loop of it, newest first, so the
+    /// team's page, its count in the sidebar and the inbox agree. Chats and consolidations
+    /// are not a team's rows.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens
-    fn waiting_by_workspace(
+    fn waiting_by_team(
         &self,
         open: &[InboxEntry],
         rows: &[RunRow],
-        workspaces: &[crate::agents::Workspace],
+        teams: &[crate::agents::Team],
         lang: Lang,
     ) -> Result<BTreeMap<String, Vec<Waiting>>> {
         let loops = self.loops(None)?;
@@ -445,11 +444,11 @@ impl App {
                 RunKind::Goal => rows
                     .iter()
                     .find(|r| r.id == e.run)
-                    .and_then(|r| workspace_of(r, workspaces))
+                    .and_then(|r| team_of(r, teams))
                     .map(|ws| (ws, None, e.run_title.clone())),
                 RunKind::Loop => loops.iter().find(|l| l["run"] == e.run.as_str()).map(|l| {
                     let text = |k: &str| crate::run_view::text(&l[k]);
-                    (text("workspace"), Some(text("id")), text("title"))
+                    (text("team"), Some(text("id")), text("title"))
                 }),
                 RunKind::Chat | RunKind::Consolidation => None,
             };
@@ -491,7 +490,7 @@ impl App {
     }
 }
 
-/// How pressing a colour of the inbox is, to pick a workspace row's from its entries'.
+/// How pressing a colour of the inbox is, to pick a team row's from its entries'.
 fn pressing(t: crate::status::Tone) -> u8 {
     use crate::status::Tone::*;
     match t {

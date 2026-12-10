@@ -106,13 +106,13 @@ test("the runs tab lists the newest goals as the service names them", async ({ p
   const runs = (await service(request, "/api/runs?kind=goal&limit=30&lang=zh")).runs;
   await expect.poll(async () => (await drawn(page)).pages.runs?.map((r: any) => r.id)).toEqual(runs.map((r: any) => r.id));
   // Each row says what the service says: its state, or what waits in it while something does, and
-  // its workspace by the name the service gives.
+  // its team by the name the service gives.
   const served = async () => {
     const waits = (await service(request, "/api/inbox?lang=zh")).byRun;
-    return runs.map((r: any) => [r.title, (waits[r.id]?.label ?? r.label).text, r.workspaceName ?? ""]);
+    return runs.map((r: any) => [r.title, (waits[r.id]?.label ?? r.label).text, r.teamName ?? ""]);
   };
-  await expect.poll(async () => JSON.stringify((await drawn(page)).pages.runs.map((r: any) => [r.title, r.label, r.workspace])) === JSON.stringify(await served())).toBe(true);
-  expect(runs.some((r: any) => r.workspaceName), "the goals name their workspace").toBe(true);
+  await expect.poll(async () => JSON.stringify((await drawn(page)).pages.runs.map((r: any) => [r.title, r.label, r.team])) === JSON.stringify(await served())).toBe(true);
+  expect(runs.some((r: any) => r.teamName), "the goals name their team").toBe(true);
   // Dates past a day are written in Janus's time zone, as the Mac app writes them.
   const using = (await service(request, "/api/time-zone")).using;
   await expect.poll(async () => (await drawn(page)).zone).toBe(using);
@@ -129,8 +129,8 @@ test("the runs tab lists the newest goals as the service names them", async ({ p
 test("a new goal in one sentence goes to the lead", async ({ page, request }, info) => {
   await page.goto("/");
   await page.getByRole("link", { name: "新任务" }).click();
-  await expect.poll(async () => (await drawn(page)).pages.new?.workspaces).toContain(data.newWorkspace);
-  await page.locator("select").selectOption(data.newWorkspace);
+  await expect.poll(async () => (await drawn(page)).pages.new?.teams).toContain(data.newTeam);
+  await page.locator("select").selectOption(data.newTeam);
   await page.locator("textarea").fill("网页上提的目标");
   await fits(page);
   await shot(page, info, "new");
@@ -138,5 +138,5 @@ test("a new goal in one sentence goes to the lead", async ({ page, request }, in
   await expect(page).toHaveURL(/\/runs\/[^/]+$/);
   const id = decodeURIComponent(new URL(page.url()).pathname.split("/").pop()!);
   const run = (await service(request, `/api/runs/${id}`)).run;
-  expect([run.goal, run.config.workspace.id]).toEqual(["网页上提的目标", data.newWorkspace]);
+  expect([run.goal, run.config.team.id]).toEqual(["网页上提的目标", data.newTeam]);
 });

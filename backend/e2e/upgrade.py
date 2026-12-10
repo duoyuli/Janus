@@ -310,7 +310,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
               f"升级后默认数字员工只在「产品研发」和「对话」两个组，自己建的不分组（{groups}）")
         # The general digital employee left the defaults: gone when nothing used it, else the person's own.
         general = employees.get("generalist")
-        used = any(m["employee"] == "generalist" or w["lead"] == "generalist" for w in setup["workspaces"] for m in w["members"])
+        used = any(m["employee"] == "generalist" or w["lead"] == "generalist" for w in setup["teams"] for m in w["members"])
         check(general is None and not used or general is not None and "seed" not in general and general.get("group") != "通用",
               f"通用数字员工不再是默认：没人用就删掉，工作区在用的留给用户（{'保留' if general else '删除'}，工作区{'在用' if used else '没用'}）")
         hires = {rid: r.get("hires") for rid, r in employees.items()}
@@ -347,6 +347,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # out when asked, so they are left out on both sides (a version from 2026.11.27 on serves
         # them too, the last as `briefStatus`).
         served = ("problems", "teamLine", "sharedContextStatus", "briefStatus")
+        # The old server serves its teams as `workspaces`.
         renamed = [{k: v for k, v in w.items() if k not in served} for w in json.loads(json.dumps(before["workspaces"]))]
         for w in renamed:
             w["lead"] = current_id(w["lead"])
@@ -356,7 +357,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
                     m["clones"] = m.pop("slots")
             if "brief" in w:  # Data version 85 calls the shared context `sharedContext`.
                 w["sharedContext"] = w.pop("brief")
-        stored = [{k: v for k, v in w.items() if k not in served} for w in setup["workspaces"]]
+        stored = [{k: v for k, v in w.items() if k not in served} for w in setup["teams"]]  # Data version 88: `teams`.
         check(stored == renamed, "工作区除了默认数字员工的新 id、分身数和共享资料的名字外不变")
         db = sqlite3.connect(home_db(home))
         members = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]

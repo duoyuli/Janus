@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The window: workspaces, their runs and the settings in the sidebar; the chosen screen on the right.
+/// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
     let store: AppStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -67,8 +67,8 @@ struct MainView: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { store.editingWorkspace != nil }, set: { if !$0 { store.editingWorkspace = nil } })) {
-            if let ws = store.editingWorkspace { WorkspaceEditor(store: store, original: ws) }
+        .sheet(isPresented: Binding(get: { store.editingTeam != nil }, set: { if !$0 { store.editingTeam = nil } })) {
+            if let ws = store.editingTeam { TeamEditor(store: store, original: ws) }
         }
         .sheet(isPresented: Binding(get: { store.guide.shown }, set: { if !$0 { store.guide.close() } })) {
             GuideSheet(store: store)
@@ -93,13 +93,13 @@ struct MainView: View {
         case .steward:
             StewardView(store: store)
         case .home(let id):
-            if let ws = store.workspace(id) { HomeView(store: store, ws: ws).id(id) }
-            else if let past = store.pastWorkspaces.first(where: { $0["id"].str == id }) { PastWorkspaceView(store: store, ws: past) }
-            else { NoWorkspaceView(store: store) }
+            if let ws = store.team(id) { HomeView(store: store, ws: ws).id(id) }
+            else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, ws: past) }
+            else { NoTeamView(store: store) }
         case .run:
             if let run = store.run { RunView(run: run) }
-        case .newWorkspace:
-            NoWorkspaceView(store: store)
+        case .newTeam:
+            NoTeamView(store: store)
         case nil:
             ProgressView()
         }
@@ -107,7 +107,7 @@ struct MainView: View {
 }
 
 /// The sidebar in three parts: the inbox at the top (across everything, always in sight), then the
-/// workspaces (one row each: its team, Loops and task records are on its page) and the chats with
+/// teams (one row each: its team, Loops and task records are on its page) and the chats with
 /// one digital employee, which follow one another in one scrolling list. Chats lead with the
 /// employee they are with.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
@@ -115,7 +115,7 @@ struct Sidebar: View {
     let store: AppStore
 
     var body: some View {
-        let ws = store.currentWorkspace
+        let ws = store.currentTeam
         // The inbox stays in sight; the two histories follow one another and scroll together, so a
         // short task list leaves no gap above the chats. Laid out by hand rather than in a List, so
         // headings, cards and records line up with the inbox.
@@ -128,16 +128,16 @@ struct Sidebar: View {
                     // The person's own steward: a section of its own, apart from teams and chats.
                     SidebarHeading(title: L.text("管家"))
                     StewardButton(store: store)
-                    // Every workspace, one row each: a click opens it (its task records are on its
+                    // Every team, one row each: a click opens it (its task records are on its
                     // page), the plus makes a new one.
                     SidebarHeading(title: L.text("团队"), plus: L.text("新建工作区…")) {
-                        store.editingWorkspace = AppStore.blankWorkspace
+                        store.editingTeam = AppStore.blankTeam
                     }
-                    ForEach(store.workspaces, id: \.self) { w in
-                        WorkspaceRow(store: store, ws: w, current: w.id == ws?.id)
+                    ForEach(store.teams, id: \.self) { w in
+                        TeamRow(store: store, ws: w, current: w.id == ws?.id)
                     }
-                    // Deleted workspaces whose runs stay, so those runs are still found.
-                    ForEach(store.pastWorkspaces, id: \.self) { w in
+                    // Deleted teams whose runs stay, so those runs are still found.
+                    ForEach(store.pastTeams, id: \.self) { w in
                         let open: Bool = { if case .home(let id) = store.screen { return id == w["id"].str } else { return false } }()
                         SidebarItem(title: L.text("\(w["name"].str)（已删除）"), selected: open, help: L.text("已删除的工作区，留下 \(w["runs"].int ?? 0) 个任务记录"),
                                     action: { store.open(.home(w["id"].str)) }) {
@@ -149,8 +149,8 @@ struct Sidebar: View {
                     chatRows()
                 }
                 .padding(.bottom, 10)
-                // A workspace or chat that comes or goes slides in or out; the rest stays put.
-                .animation(Motion.quick, value: store.workspaces.map(\.id) + store.chats.map { $0["id"].str })
+                // A team or chat that comes or goes slides in or out; the rest stays put.
+                .animation(Motion.quick, value: store.teams.map(\.id) + store.chats.map { $0["id"].str })
             }
         }
         .background(Color.sidebar.ignoresSafeArea())
@@ -294,7 +294,7 @@ struct SidebarItem<Lead: View>: View {
 }
 
 /// A name's first character in a thin rounded outline: the line-icon look for items that have no
-/// icon of their own (workspaces, the employee of a chat).
+/// icon of their own (teams, the employee of a chat).
 struct InitialMark: View {
     let text: String
     let selected: Bool
@@ -348,14 +348,14 @@ struct OnboardingBar: View {
     }
 }
 
-struct NoWorkspaceView: View {
+struct NoTeamView: View {
     let store: AppStore
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 OnboardingBar(store: store)
                 EmptyState(title: L.text("还没有工作区"), detail: L.text("工作区 = 一个目录 + 一支数字员工团队")) {
-                    Button(L.text("新建工作区")) { store.editingWorkspace = AppStore.blankWorkspace }
+                    Button(L.text("新建工作区")) { store.editingTeam = AppStore.blankTeam }
                         .buttonStyle(.primary)
                 }
             }
@@ -407,8 +407,8 @@ struct UpdateBadge: View {
     }
 }
 
-/// The global inbox: everything across workspaces that waits on the person. It sits above the
-/// workspace card because it is personal and spans every workspace, not part of the one open.
+/// The global inbox: everything across teams that waits on the person. It sits above the
+/// team card because it is personal and spans every team, not part of the one open.
 struct InboxButton: View {
     let store: AppStore
 
@@ -447,13 +447,13 @@ struct StewardButton: View {
     }
 }
 
-/// One workspace in the sidebar, on one line led by its initial: a click opens its page (its task
+/// One team in the sidebar, on one line led by its initial: a click opens its page (its task
 /// records are there), and a right click sets it up. The current one is highlighted on its page and while
 /// one of its runs is open; how many things its runs wait on the person for is counted.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
-struct WorkspaceRow: View {
+struct TeamRow: View {
     let store: AppStore
-    let ws: Workspace
+    let ws: Team
     let current: Bool
 
     private var shown: Bool {
@@ -466,10 +466,10 @@ struct WorkspaceRow: View {
         }
     }
 
-    // The sidebar lists workspaces only: a workspace's Loops are on its page, and count here.
+    // The sidebar lists teams only: a team's Loops are on its page, and count here.
     var body: some View {
-        let waiting = store.inbox.waiting(workspace: ws.id)
-        let working = store.workingWorkspaces.contains(ws.id)
+        let waiting = store.inbox.waiting(team: ws.id)
+        let working = store.workingTeams.contains(ws.id)
         SidebarItem(title: ws.name, selected: shown, waiting: waiting, live: working, help: L.tilde(ws.path),
                     accessibility: waiting == 0 ? "" : L.text("\(waiting) 件待处理"),
                     action: { store.open(.home(ws.id)) }) {
@@ -477,7 +477,7 @@ struct WorkspaceRow: View {
         }
         .contextMenu {
             Button(L.text("在这里对话")) { store.chatIn(ws.path) }
-            Button(L.text("工作区设置…")) { store.editingWorkspace = ws.json }
+            Button(L.text("工作区设置…")) { store.editingTeam = ws.json }
             Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
         }
     }

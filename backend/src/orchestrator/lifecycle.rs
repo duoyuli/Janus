@@ -5,14 +5,14 @@ use crate::lang::tr;
 use crate::status::MergeState;
 
 impl App {
-    /// What the person is reminded of before a run starts in `workspace`; they may go ahead
+    /// What the person is reminded of before a run starts in `team`; they may go ahead
     /// anyway. A git repository's run starts in its own worktree from `HEAD`, and from the changes
     /// not committed yet only when the person chooses to bring them (`Preflight::uncommitted`); a
     /// directory outside git has no worktree, so another run still working there would edit the
     /// same files.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
-    pub async fn preflight(&self, workspace: &str) -> Result<Preflight> {
-        let ws = self.workspace(workspace)?;
+    pub async fn preflight(&self, team: &str) -> Result<Preflight> {
+        let ws = self.team(team)?;
         let (cwd, _) = self.members_for(&ws)?;
         if crate::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
             let uncommitted = crate::worktrees::uncommitted(&cwd);
@@ -51,7 +51,7 @@ impl App {
     }
 
     /// The runs at work in folder `cwd` itself, each with what the lists call it: a goal of a
-    /// workspace outside Git, a chat open in a project. (A goal in a Git repository works
+    /// team outside Git, a chat open in a project. (A goal in a Git repository works
     /// in its own copy, not in the folder.)
     pub(super) fn at_work_in(&self, cwd: &Path, lang: crate::lang::Lang) -> Result<Vec<(RunKind, String)>> {
         let rows = self.db.active_runs_in(&cwd.to_string_lossy())?;
@@ -98,7 +98,7 @@ impl App {
     }
 
     /// The top of a run's worktree as the agents' tools report it. The run's `cwd` is a folder in
-    /// it when its workspace is a folder inside the repository; git works on the whole worktree.
+    /// it when its team is a folder inside the repository; git works on the whole worktree.
     pub(super) fn worktree_root(&self, run_id: &str) -> PathBuf {
         let dir = self.worktree_dir(run_id);
         dir.canonicalize().unwrap_or(dir)
@@ -617,7 +617,7 @@ impl App {
     /// Delete a run and everything Janus kept for it: its rows in SQLite, its places in Janus home
     /// (`RunDirs`: what it recorded, the folder it worked in, its logs) and the transcripts its
     /// sessions left in the agents' own configuration directories. A run that is still working is refused, because its sessions and attempts would keep writing;
-    /// stop it first. A chat has only its own session, which is stopped here. The workspace's own
+    /// stop it first. A chat has only its own session, which is stopped here. The team's own
     /// files are not touched.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_run(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {

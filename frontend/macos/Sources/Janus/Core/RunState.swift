@@ -261,7 +261,7 @@ struct RunInfo {
     /// its one member is not a lead.
     // @project-doc docs/domains/20261120-chats.md#chat_app
     var chat: Bool { kind == .chat }
-    /// A workspace Loop's session (`kind` `loop`): one member like a chat, woken on a rhythm.
+    /// A team Loop's session (`kind` `loop`): one member like a chat, woken on a rhythm.
     var loop: Bool { kind == .loop }
     var kind = RunKind.goal
 

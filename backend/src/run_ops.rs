@@ -167,7 +167,7 @@ impl Why {
             Why::NotQueued => l.pick("只有排队中的任务可以立即开始", "Only a queued run can be started now").into(),
             Why::NotResumable(Some(why)) if l == Lang::Zh => (*why).into(),
             Why::NotResumable(Some(_)) => {
-                "A team memory consolidation is one turn and cannot go on; consolidate again from the workspace page"
+                "A team memory consolidation is one turn and cannot go on; consolidate again from the team page"
                     .into()
             }
             Why::NotResumable(None) => l

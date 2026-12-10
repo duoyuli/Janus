@@ -16,7 +16,7 @@
 
 还开着的跟进到了截止时间，Janus 按模板往对话里写一条到期提醒（`due` 消息，不唤醒模型），连着微信时也发到微信；每个截止时间只提醒一次，改了时间会再提醒，见[管家：唤醒](20261202-steward.md#wakes)。
 
-对话页右栏和最新一份简报下面列出跟进（视图的 `today.followUps`、`brief.send`），每条带 Janus 写好的目标（`goal`：要做的事、截止时间、相关页的摘要、这是管家整理出的跟进），和认出的团队。用户点「派给…」先看到这个目标，可以改，再点「派出」（`POST /api/steward/follow-ups/{id}/send`，带 `workspace` 和 `goal`）：它成为这个团队的一个目标 Run（`Origin::Steward`，key 是 `follow-up:<id>`），日志里记一行 `delegated`。派出的 Run 还在（没停止、没失败）时不能再派；停止、失败或删掉后可以再派一次，key 是 `follow-up:<id>:<上一个 Run>`。派出、派草稿和不派草稿都在同一把锁（`StewardState.delegating`）下从检查做到记下，同时点两次只做成一次。这是用户自己的操作，所以任何工作区都能派，不看团队设成哪一档。派出后跟进写着这个 Run 现在的状态。勾掉（`PUT /api/steward/follow-ups/{id}`，`done`）和删除（`DELETE`）照旧；已经完成的不能再派。
+对话页右栏和最新一份简报下面列出跟进（视图的 `today.followUps`、`brief.send`），每条带 Janus 写好的目标（`goal`：要做的事、截止时间、相关页的摘要、这是管家整理出的跟进），和认出的团队。用户点「派给…」先看到这个目标，可以改，再点「派出」（`POST /api/steward/follow-ups/{id}/send`，带 `team` 和 `goal`）：它成为这个团队的一个目标 Run（`Origin::Steward`，key 是 `follow-up:<id>`），日志里记一行 `delegated`。派出的 Run 还在（没停止、没失败）时不能再派；停止、失败或删掉后可以再派一次，key 是 `follow-up:<id>:<上一个 Run>`。派出、派草稿和不派草稿都在同一把锁（`StewardState.delegating`）下从检查做到记下，同时点两次只做成一次。这是用户自己的操作，所以任何工作区都能派，不看团队设成哪一档。派出后跟进写着这个 Run 现在的状态。勾掉（`PUT /api/steward/follow-ups/{id}`，`done`）和删除（`DELETE`）照旧；已经完成的不能再派。
 
 <a id="teams"></a>
 ## 团队

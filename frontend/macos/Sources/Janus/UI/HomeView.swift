@@ -1,15 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// A workspace, all of it on one page (the sidebar only lists workspaces). The goal to start is
-/// what the page is for: a wide box right under who the workspace is, with the keyboard in it.
-/// Beside the name, what the workspace's runs know (the shared context every run is given, the
+/// A team, all of it on one page (the sidebar only lists teams). The goal to start is
+/// what the page is for: a wide box right under who the team is, with the keyboard in it.
+/// Beside the name, what the team's runs know (the shared context every run is given, the
 /// team memory its agents search); under the box, what waits on the person and the task records,
 /// with the Loops in a column of their own.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct HomeView: View {
     let store: AppStore
-    let ws: Workspace
+    let ws: Team
     private var sendKey: SendKey { SendKeySetting.shared.value }
 
     private let suggestions = [
@@ -27,9 +27,9 @@ struct HomeView: View {
         let waiting = store.waiting(in: ws)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                // The workspace's own problems below say the same, more precisely.
+                // The team's own problems below say the same, more precisely.
                 if problems.isEmpty { OnboardingBar(store: store) }
-                // Who the workspace is, and what its runs know beside it; under it when there is no room.
+                // Who the team is, and what its runs know beside it; under it when there is no room.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 24) {
                         identity(members).frame(minWidth: 0, idealWidth: 320, maxWidth: .infinity, alignment: .leading)
@@ -53,7 +53,7 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 20) {
                             waitingBlock(waiting)
-                            WorkspaceHistory(store: store, workspace: ws.id, hiding: Set(waiting.map(\.id)))
+                            TeamHistory(store: store, team: ws.id, hiding: Set(waiting.map(\.id)))
                         }
                         .frame(minWidth: 0, idealWidth: 480, maxWidth: .infinity, alignment: .leading)
                         LoopSection(store: store, ws: ws).frame(width: 270)
@@ -61,7 +61,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         waitingBlock(waiting)
                         LoopSection(store: store, ws: ws)
-                        WorkspaceHistory(store: store, workspace: ws.id, hiding: Set(waiting.map(\.id)))
+                        TeamHistory(store: store, team: ws.id, hiding: Set(waiting.map(\.id)))
                     }
                 }
             }
@@ -79,7 +79,7 @@ struct HomeView: View {
     @ViewBuilder private func waitingBlock(_ waiting: [WaitingRow]) -> some View {
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                SectionTitle(title: L.text("待处理"), waiting: store.inbox.waiting(workspace: ws.id))
+                SectionTitle(title: L.text("待处理"), waiting: store.inbox.waiting(team: ws.id))
                 WaitingRows(store: store, rows: waiting)
             }
         }
@@ -111,7 +111,7 @@ struct HomeView: View {
         }
     }
 
-    /// The shared context and the team memory, a tile each: what the workspace's runs know. The
+    /// The shared context and the team memory, a tile each: what the team's runs know. The
     /// person writes the one, which every run is given; the agents write the other and search it
     /// when they need it. Each says whether there is anything and how it reaches the agents; a
     /// click shows it.
@@ -132,13 +132,13 @@ struct HomeView: View {
 
     /// What the two tiles say there is: how long the shared context is, how many notes the team
     /// memory holds (or that it is being consolidated).
-    static func knowledge(_ ws: Workspace, store: AppStore) -> (sharedContext: String, memory: String) {
+    static func knowledge(_ ws: Team, store: AppStore) -> (sharedContext: String, memory: String) {
         (ws.json["sharedContextStatus"].str, store.memories[ws.id]?["status"].str ?? "")
     }
 
-    /// The workspace's shared context, in the popover of its tile. It is edited in its own sheet
+    /// The team's shared context, in the popover of its tile. It is edited in its own sheet
     /// (`SharedContextEditor`), apart from the team.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#workspace_shared_context
+    // @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
     private func sharedContext(_ text: String, leave: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -167,13 +167,13 @@ struct HomeView: View {
     }
 
     /// The name, the folder and the team, one under the other; models, permissions and tools are in the
-    /// workspace settings, reached from the 「工作区操作」 menu beside the name (one way in, not two).
-    private func identity(_ members: [(Workspace.Member, Employee?)]) -> some View {
+    /// team settings, reached from the 「工作区操作」 menu beside the name (one way in, not two).
+    private func identity(_ members: [(Team.Member, Employee?)]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             PageHeader(title: ws.name, subtitle: L.tilde(ws.path)) {
                 MoreMenu(label: L.text("工作区操作")) {
                     Button(L.text("在这里对话")) { store.chatIn(ws.path) }
-                    Button(L.text("工作区设置…")) { store.editingWorkspace = ws.json }
+                    Button(L.text("工作区设置…")) { store.editingTeam = ws.json }
                     Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
                 }
             } actions: {}
@@ -182,7 +182,7 @@ struct HomeView: View {
         }
     }
 
-    private func team(_ members: [(Workspace.Member, Employee?)]) -> some View {
+    private func team(_ members: [(Team.Member, Employee?)]) -> some View {
         HStack(spacing: 10) {
             HStack(spacing: -4) {
                 ForEach(members.indices, id: \.self) { i in
@@ -203,11 +203,11 @@ struct HomeView: View {
         let goal = store.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = store.goalImages
         guard !goal.isEmpty || !images.isEmpty, problems.isEmpty else { return }
-        Task { await store.createRun(goal: goal, workspace: ws.id, images: images) }
+        Task { await store.createRun(goal: goal, team: ws.id, images: images) }
     }
 }
 
-/// One of the two things a workspace's runs know, beside its name: a tinted glyph that tells it
+/// One of the two things a team's runs know, beside its name: a tinted glyph that tells it
 /// from the other, its name, and a line saying whether there is anything and how it reaches the
 /// agents. A click shows it in a popover; `content` gets the way to close it before a sheet or a
 /// page opens.
@@ -248,19 +248,19 @@ struct KnowledgeTile<Content: View>: View {
     }
 }
 
-/// Every task record of a workspace, newest first, read a page at a time as the list scrolls; it
+/// Every task record of a team, newest first, read a page at a time as the list scrolls; it
 /// follows the run list, which the global stream keeps current. Also the page of a deleted
-/// workspace, whose runs stay.
+/// team, whose runs stay.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
-struct WorkspaceHistory: View {
+struct TeamHistory: View {
     let store: AppStore
-    let workspace: String
+    let team: String
     /// Runs listed elsewhere on the page (those waiting on the person), left out here.
     var hiding: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let history = store.histories[workspace], !history.runs.isEmpty {
+            if let history = store.histories[team], !history.runs.isEmpty {
                 let shown = history.runs.filter { !hiding.contains($0["id"].str) }
                 if !shown.isEmpty {
                     SectionTitle(title: L.text("任务记录"))
@@ -275,13 +275,13 @@ struct WorkspaceHistory: View {
                 Color.clear.frame(height: 0)
             }
         }
-        .task(id: workspace) { await store.loadHistory(workspace) }
+        .task(id: team) { await store.loadHistory(team) }
     }
 }
 
-/// A workspace that was deleted but whose runs stay: its name and folder as the runs recorded them,
+/// A team that was deleted but whose runs stay: its name and folder as the runs recorded them,
 /// and every one of its task records, to open, review or delete.
-struct PastWorkspaceView: View {
+struct PastTeamView: View {
     let store: AppStore
     let ws: JSON
 
@@ -290,7 +290,7 @@ struct PastWorkspaceView: View {
             VStack(alignment: .leading, spacing: 20) {
                 PageHeader(title: ws["name"].str.isEmpty ? L.text("已删除的工作区") : ws["name"].str, subtitle: L.tilde(ws["path"].str))
                 Note(text: L.text("工作区已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个工作区。"))
-                WorkspaceHistory(store: store, workspace: ws["id"].str)
+                TeamHistory(store: store, team: ws["id"].str)
             }
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
@@ -345,7 +345,7 @@ struct LoopMark: View {
     }
 }
 
-/// What waits on the person in a workspace, one row per goal or Loop: a glyph and pill for what it
+/// What waits on the person in a team, one row per goal or Loop: a glyph and pill for what it
 /// waits on (「等你验收」「等你拍板」「2 件事」…), then what it is; a click opens it.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct WaitingRows: View {
@@ -380,7 +380,7 @@ struct WaitingRows: View {
     }
 }
 
-/// Runs of a workspace in one card, one row each: the goal (marked when a Loop dispatched it), when
+/// Runs of a team in one card, one row each: the goal (marked when a Loop dispatched it), when
 /// it started (`dated`), how it stands, a click to open it and a right click to delete it.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct RunRows: View {
@@ -424,9 +424,9 @@ struct RunRows: View {
     }
 }
 
-/// New or existing workspace: which directory, which employees, who leads. The shared context is
+/// New or existing team: which directory, which employees, who leads. The shared context is
 /// edited apart from it (`SharedContextEditor`); saving here keeps what is saved there.
-struct WorkspaceEditor: View {
+struct TeamEditor: View {
     let store: AppStore
     let original: JSON
     @Environment(\.dismiss) private var dismiss
@@ -479,7 +479,7 @@ struct WorkspaceEditor: View {
         }
     }
 
-    /// The digital employees to take into the workspace, by group, each group headed by its name
+    /// The digital employees to take into the team, by group, each group headed by its name
     /// when there is more than one.
     @ViewBuilder private var employees: some View {
         if store.employees.isEmpty { Note(text: L.text("还没有数字员工，先去「设置 › 数字员工」建一个。")) }
@@ -550,7 +550,7 @@ struct WorkspaceEditor: View {
         let members = rawMembers.map { $0["employee"].str }
         // Saved as the server keeps them: within the limit, the lead with one.
         clones = Dictionary(rawMembers.map { ($0["employee"].str, $0["clones"].int ?? 1) }) { a, _ in a }
-        // A new workspace starts with the team the server proposes (the lead's group).
+        // A new team starts with the team the server proposes (the lead's group).
         lead = original["lead"].truthy ? original["lead"].str : store.newTeam["lead"].str
         on = Set(isNew ? store.newTeam["members"].strings : members)
     }
@@ -571,17 +571,17 @@ struct WorkspaceEditor: View {
 
     private func save() {
         saving = true
-        // The server keeps the lead to one instance (`agents/workspaces.rs`).
+        // The server keeps the lead to one instance (`agents/teams.rs`).
         let members = store.employees.map(\.id).filter { on.contains($0) }.map { id -> JSON in
             let n = clones[id] ?? 1
             return n > 1 ? JSON.object(["employee": JSON(id), "clones": JSON(n)]) : JSON.object(["employee": JSON(id)])
         }
-        // The workspace is saved whole: keep its shared context as saved now.
-        let sharedContext = store.workspace(original["id"].str).map { JSON($0.sharedContext) } ?? original["sharedContext"]
+        // The team is saved whole: keep its shared context as saved now.
+        let sharedContext = store.team(original["id"].str).map { JSON($0.sharedContext) } ?? original["sharedContext"]
         let body: JSON = ["id": original["id"], "name": JSON(name), "path": JSON(path), "lead": JSON(lead), "members": .array(members), "sharedContext": sharedContext]
         Task {
             do {
-                let ws = try await store.save(.workspaces, body)
+                let ws = try await store.save(.teams, body)
                 store.show(L.text("已保存工作区 \(ws["name"].str)"))
                 dismiss()
                 store.open(.home(ws["id"].str))
@@ -594,18 +594,18 @@ struct WorkspaceEditor: View {
         guard confirm(L.text("删除工作区「\(original["name"].str)」？"), L.text("任务记录会保留，在侧栏的「团队」里还能找到。"), ok: L.text("删除")) else { return }
         Task {
             do {
-                try await store.delete(.workspaces, original["id"].str)
+                try await store.delete(.teams, original["id"].str)
                 dismiss()
-                if let w = store.workspaces.first { store.open(.home(w.id)) } else { store.open(.newWorkspace) }
+                if let w = store.teams.first { store.open(.home(w.id)) } else { store.open(.newTeam) }
             } catch { store.fail(error) }
         }
     }
 }
 
-/// A workspace's shared context, on its own: what every goal and Loop of the workspace is given.
-/// Opened from the workspace page, or from a delivered run with the lead's suggested lines added
-/// (those count as unsaved). The team stays in the workspace settings.
-// @project-doc docs/domains/20261031-agents_and_employees.md#workspace_shared_context
+/// A team's shared context, on its own: what every goal and Loop of the team is given.
+/// Opened from the team page, or from a delivered run with the lead's suggested lines added
+/// (those count as unsaved). The team stays in the team settings.
+// @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
 struct SharedContextEditor: View {
     let store: AppStore
     let original: JSON
@@ -614,7 +614,7 @@ struct SharedContextEditor: View {
     @Local private var saving = false
 
     /// What is saved now; the sheet may have opened with lines added to it.
-    private var saved: String { store.workspace(original["id"].str)?.sharedContext ?? original["sharedContext"].str }
+    private var saved: String { store.team(original["id"].str)?.sharedContext ?? original["sharedContext"].str }
     private var dirty: Bool { draft != saved }
 
     var body: some View {
@@ -636,17 +636,17 @@ struct SharedContextEditor: View {
         .onAppear { draft = original["sharedContext"].str }
     }
 
-    /// The workspace is saved whole: everything but the shared context as it is saved now.
+    /// The team is saved whole: everything but the shared context as it is saved now.
     static func body(_ ws: JSON, sharedContext: String) -> JSON {
         ["id": ws["id"], "name": ws["name"], "path": ws["path"], "lead": ws["lead"], "members": ws["members"], "sharedContext": JSON(sharedContext)]
     }
 
     private func save() {
         saving = true
-        let body = Self.body(store.workspace(original["id"].str)?.json ?? original, sharedContext: draft)
+        let body = Self.body(store.team(original["id"].str)?.json ?? original, sharedContext: draft)
         Task {
             do {
-                _ = try await store.save(.workspaces, body)
+                _ = try await store.save(.teams, body)
                 store.show(L.text("已保存共享资料"))
                 dismiss()
             } catch { store.fail(error) }

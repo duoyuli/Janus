@@ -3,15 +3,15 @@
 
 use super::*;
 
-/// The workspace's shared context reaches the lead (tasks: `task_prompts_carry_the_shared_context`), and the lines the lead
+/// The team's shared context reaches the lead (tasks: `task_prompts_carry_the_shared_context`), and the lines the lead
 /// suggests for it with `remember` this round come back with the delivery, each once. A collaborator
 /// has no such field.
 #[tokio::test(flavor = "multi_thread")]
 async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     let h = harness("shared-context", &[("lead", false), ("m1", false)], json!({}));
-    let mut ws = h.app.db.get_config(ConfigKind::Workspace, "ws").unwrap().unwrap();
+    let mut ws = h.app.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["sharedContext"] = json!("目标用户是独立开发者");
-    h.app.db.put_config(ConfigKind::Workspace, "ws", &ws, now_ms()).unwrap();
+    h.app.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     let note = |title: &str, line: &str| json!({ "kind": "fact", "title": title, "hook": title, "body": title, "shared_context": line });
     for (title, line) in [
@@ -260,7 +260,7 @@ async fn conflicting_edits_reach_the_lead_and_both_sides() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// What tasks leave in the workspace is read back: a task editing files another task owns
+/// What tasks leave in the working directory is read back: a task editing files another task owns
 /// is reported at once, a result that disagrees with its traces is flagged for the lead,
 /// diffs cover each task's own files, a conclusion whose files changed afterwards is marked
 /// out of date for downstream tasks, and all of it survives a restart.

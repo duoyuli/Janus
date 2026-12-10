@@ -19,7 +19,7 @@
 
 ```json
 {
-  "run": { "status": "running", "goal": "...", "goalNow": null, "kind": "goal", "start": 0, "now": 0, "paused": false, "cwd": "...", "repo": "", "branch": "", "merged": false, "git": true, "baseRef": "...", "workspace": "...", "error": "", "problem": null, "images": [] },
+  "run": { "status": "running", "goal": "...", "goalNow": null, "kind": "goal", "start": 0, "now": 0, "paused": false, "cwd": "...", "repo": "", "branch": "", "merged": false, "git": true, "baseRef": "...", "workdir": "...", "error": "", "problem": null, "images": [] },
   "tasks": [{ "id": "T1", "title": "...", "agent": "m1", "status": "running", "attempts": [{ "n": 1, "status": "running", "start": 0, "end": null, "seq": 4 }], "session": { "person": false, "idle": false }, "checks": [], "question": null, "...": "..." }],
   "agents": { "lead": { "phase": "coordinating", "note": "", "progress": null, "beat": 0, "session": "s1" } },
   "inbox": [{ "kind": "approval", "key": "a-1", "seq": 9, "ts": 0, "task": "T1", "agent": "m1", "d": {} }],
@@ -51,7 +51,7 @@
   "readOnly": false,
   "feed": { "topics": { "T1": [{ "seq": 4, "ts": 0, "kind": "start", "by": "m1", "task": "T1", "group": true, "text": "研究员 开始 T1", "you": false }] },
     "mentions": [] },
-  "page": { "reviewLine": null, "summary": "已完成：…", "progress": "子任务 1 / 2", "changes": { "diff": null, "others": [], "reports": [], "reportOnly": false }, "earlier": [], "inspector": { "diffs": [], "files": [], "delivered": [] }, "tasks": { "T1": { "trace": [3, 4], "downstream": ["T2"], "structure": "", "env": [{ "label": "运行时", "value": "Codex" }] } }, "team": { "workspace": "…", "branch": null } }
+  "page": { "reviewLine": null, "summary": "已完成：…", "progress": "子任务 1 / 2", "changes": { "diff": null, "others": [], "reports": [], "reportOnly": false }, "earlier": [], "inspector": { "diffs": [], "files": [], "delivered": [] }, "tasks": { "T1": { "trace": [3, 4], "downstream": ["T2"], "structure": "", "env": [{ "label": "运行时", "value": "Codex" }] } }, "team": { "team": "…", "branch": null } }
 }
 ```
 
@@ -127,11 +127,11 @@
 
 ```json
 {
-  "open": [{ "key": "r1/o9approval", "run": "r1", "runKind": "goal", "goal": "...", "runTitle": "...", "workspace": "ws", "workspaceName": "...", "kind": "approval", "label": "...", "title": "...", "text": "...", "sub": "...", "ts": 0, "canWait": false, "tone": "red", "actions": [] }],
+  "open": [{ "key": "r1/o9approval", "run": "r1", "runKind": "goal", "goal": "...", "runTitle": "...", "team": "ws", "teamName": "...", "kind": "approval", "label": "...", "title": "...", "text": "...", "sub": "...", "ts": 0, "canWait": false, "tone": "red", "actions": [] }],
   "later": [{ "key": "r2/delivered-1", "snoozedUntil": 1795700000000, "...": "..." }],
   "nextWake": 1795700000000,
-  "byWorkspace": { "ws": [{ "run": "r1", "title": "...", "label": "...", "tone": "red", "entries": ["r1/o9approval"] }, { "run": "lr1", "loop": "l1", "title": "...", "label": "2 件事", "tone": "amber", "entries": ["..."] }] },
-  "workspaceCounts": { "ws": 3 },
+  "byTeam": { "ws": [{ "run": "r1", "title": "...", "label": "...", "tone": "red", "entries": ["r1/o9approval"] }, { "run": "lr1", "loop": "l1", "title": "...", "label": "2 件事", "tone": "amber", "entries": ["..."] }] },
+  "teamCounts": { "ws": 3 },
   "byRun": { "r1": { "count": 1, "label": { "text": "1 件待处理", "tone": "amber" } } },
   "alerts": [{ "key": "r1/o9approval", "run": "r1", "title": "...", "body": "..." }, { "key": "c1/reply-42", "run": "c1", "title": "Claude 回复了", "body": "对话标题 · 回复的第一行" }]
 }
@@ -140,8 +140,8 @@
 - 条目来自需要关注的 Run（进行中、已交付、中断、失败），进行中和已交付的目标、开着的对话、值班和团队记忆的整理读事件，其余只看 Run 的状态。条目和 Run 页的「待处理」出自同一个[视图](#run_view)。`key` 是 `<run id>/<什么>`，请求关闭前不变。
 - 每个条目的 `tone` 是它的颜色（`InboxKind::tone`）：让 Agent 停着等的和失败的 Run 是 `red`，能等的是 `amber`，等你验收的交付和整理好的团队记忆是 `green`，中断的 Run 是 `gray`。
 - `open` 按到达时间从新到旧；`later` 是推迟的，按回来的时间排；`nextWake` 是下一条推迟的回来的时刻，客户端到时再读一次，不用定时轮询。
-- `byWorkspace` 按工作区 id 给出这个工作区的「等你处理」：`open` 里属于它的目标（记录里的工作区是它，没有记录工作区的按工作目录对上它的目录）和它的值班的条目，每个 Run 一行，顺序和 `open` 一致；每行带 `run`、值班会话的 `loop`（值班 id）、`title`（目标或值班的名字）、`label`（只有一件时是它的徽标，多件时是「N 件事」）、`tone`（各条目的 `tone` 里最要紧的那个：红、黄、绿、灰依次）和按 `key` 列出的 `entries`。对话和团队记忆的整理不归任何工作区。工作区页、侧栏的数字和收件箱据此一致，客户端不自己分组。
-- `workspaceCounts` 按工作区 id 给出 `byWorkspace` 各行条目数之和，是侧栏工作区旁和工作区页「待处理」标题旁的数字。`byRun` 按 Run id 给出 `open` 里属于它的条目：`count`（条数，侧栏对话旁的数字）和 `label`（`{text, tone}`，「N 件待处理」，警示色，和任务页状态胶囊的说法相同），有条目的 Run 在列表里显示这个胶囊，代替列表行自己的 `label`。没有条目的 Run 和工作区不在这两张表里。两者都随收件箱一起读，全局事件流有新事件或 `inbox` 通知时客户端重读收件箱，不另外轮询；客户端不自己数。
+- `byTeam` 按工作区 id 给出这个工作区的「等你处理」：`open` 里属于它的目标（记录里的工作区是它，没有记录工作区的按工作目录对上它的目录）和它的值班的条目，每个 Run 一行，顺序和 `open` 一致；每行带 `run`、值班会话的 `loop`（值班 id）、`title`（目标或值班的名字）、`label`（只有一件时是它的徽标，多件时是「N 件事」）、`tone`（各条目的 `tone` 里最要紧的那个：红、黄、绿、灰依次）和按 `key` 列出的 `entries`。对话和团队记忆的整理不归任何工作区。工作区页、侧栏的数字和收件箱据此一致，客户端不自己分组。
+- `teamCounts` 按工作区 id 给出 `byTeam` 各行条目数之和，是侧栏工作区旁和工作区页「待处理」标题旁的数字。`byRun` 按 Run id 给出 `open` 里属于它的条目：`count`（条数，侧栏对话旁的数字）和 `label`（`{text, tone}`，「N 件待处理」，警示色，和任务页状态胶囊的说法相同），有条目的 Run 在列表里显示这个胶囊，代替列表行自己的 `label`。没有条目的 Run 和工作区不在这两张表里。两者都随收件箱一起读，全局事件流有新事件或 `inbox` 通知时客户端重读收件箱，不另外轮询；客户端不自己数。
 - `alerts` 是值得发系统通知的事和通知的文字（`Alert`）：`open` 里的每一条（标题是条目的标题，正文是 Run 的标题和内容），加上每个对话里等用户接话的回复（`key` 是 `<run id>/reply-<回复的 seq>`，标题是「某某 回复了」，正文是对话标题和回复的第一行）。回复等着的意思是：对话的 Agent 停下了、不是被用户停住的，而且用户在它之后没再说话。客户端只判断要不要弹（见[系统通知](../architecture/20261031-frontend.md#notifications)），不自己挑事、不自己拼字；一条 `key` 从 `alerts` 里消失，就是在某个客户端处理掉了，客户端撤下已发的通知。
 - `POST /api/inbox/marks` 的请求体是 `{"key", "snoozedUntil"?, "ignored"?}`：带 `snoozedUntil`（毫秒）是推迟到那时，只对 `canWait` 的条目生效；`ignored: true` 是不再提醒；两者都没有是拿回来。记录存在服务端的 `inbox_marks` 表，同一个人在每个客户端看到同一个收件箱；条目消失（在别处处理了、Run 往前走了）时它的记录一并删掉。之后全局事件流发一条 `inbox`。
 

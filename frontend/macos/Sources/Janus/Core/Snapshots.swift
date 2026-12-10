@@ -6,7 +6,7 @@ import SwiftUI
 /// recording rights (docs/operations/20261206-test_layout.md#macos_app).
 ///
 ///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|task:<id>|agent:<id>
-///     workspace <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
+///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
@@ -222,7 +222,7 @@ enum Snapshots {
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
             if arg == "new" { store.newEmployee() } else if let r = store.employee(arg) { store.editEmployee(r.json) }
-        case "workspace": store.editingWorkspace = store.workspace(arg)?.json
+        case "team": store.editingTeam = store.team(arg)?.json
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
             let p = arg.split(separator: " ").map(String.init)
@@ -230,13 +230,13 @@ enum Snapshots {
             if let path = p.first { await store.hideFromAgents(HostEnv.with(store.hostHidden, path, hide: p.last == "on")) }
         case "host-defaults": await store.hideFromAgents(nil)
         case "host-try": _ = await store.tryOnHost(arg)
-        // Workspace `arg`'s shared context, in its own sheet.
-        case "shared-context": store.editingSharedContext = store.workspace(arg)?.json
-        // The form for a new Loop in workspace `arg`.
+        // Team `arg`'s shared context, in its own sheet.
+        case "shared-context": store.editingSharedContext = store.team(arg)?.json
+        // The form for a new Loop in team `arg`.
         case "loop-new": store.editingLoop = AppStore.blankLoop(arg)
-        // A note of a workspace's team memory, in its sheet: `memory <id>` (its page must have shown).
+        // A note of a team memory, in its sheet: `memory <id>` (its page must have shown).
         case "memory": store.editingMemory = store.memories.values.flatMap { $0["memories"].array }.first { $0["id"].str == arg }
-        // Consolidate a workspace's team memory now, as the button on its page does.
+        // Consolidate a team memory now, as the button on its page does.
         case "consolidate": await store.consolidate(arg)
         // The library's MCP editor: `mcp-edit new|<name>|catalog:<pick> [json]`.
         case "mcp-edit":
@@ -304,7 +304,7 @@ enum Snapshots {
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
         case "close-sheet":
-            store.guide.shown = false; store.closeEmployeeEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingSharedContext = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
+            store.guide.shown = false; store.closeEmployeeEditor(); store.closeProposal(); store.editingTeam = nil; store.editingSharedContext = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
             model.permissions.dismissReview()
             // Done once the sheets are off the windows: a window shows one sheet at a time, and the
             // next command (`employee <id>` above all) opened its own while the last one was still

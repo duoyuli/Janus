@@ -99,7 +99,7 @@ impl App {
         };
         let by = ChangeBy { change: MemoryChange::Rewritten, run: None, reason: "", into: None };
         self.db.update_memory(id, &write, &by, now_ms())?;
-        let _ = self.changes.send(Change::Memory { workspace: note.workspace.clone() });
+        let _ = self.changes.send(Change::Memory { team: note.team.clone() });
         self.db.memory(id)
     }
 
@@ -109,7 +109,7 @@ impl App {
     pub fn delete_memory(&self, id: &str) -> Result<bool> {
         let Some(note) = self.db.memory(id)? else { return Ok(false) };
         self.db.delete_memory(id, now_ms())?;
-        let _ = self.changes.send(Change::Memory { workspace: note.workspace });
+        let _ = self.changes.send(Change::Memory { team: note.team });
         Ok(true)
     }
 
@@ -149,7 +149,7 @@ impl App {
         let Some(from) = from.filter(|r| r.change != MemoryChange::UserDeleted) else { return Ok(None) };
         let by = ChangeBy { change: MemoryChange::Restored, run: None, reason: "", into: None };
         self.db.restore_memory(&from, &by, now_ms())?;
-        let _ = self.changes.send(Change::Memory { workspace: from.note.workspace.clone() });
+        let _ = self.changes.send(Change::Memory { team: from.note.team.clone() });
         self.db.memory(id)
     }
 }

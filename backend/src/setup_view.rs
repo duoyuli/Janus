@@ -385,10 +385,10 @@ pub fn employee_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value
 }
 
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
-/// cannot run, each workspace with what keeps its team from running, the team a new workspace
+/// cannot run, each team with what keeps its team from running, the team a new team
 /// starts with, the first steps still to take and the employee groups.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
-pub fn setup(mut connections: Vec<Value>, mut employees: Vec<Value>, mut workspaces: Vec<Value>, lang: Lang) -> Value {
+pub fn setup(mut connections: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<Value>, lang: Lang) -> Value {
     use crate::agents::{self, readiness};
     for r in employees.iter_mut() {
         r["unavailable"] = json!(readiness::unavailable(r, &connections, lang));
@@ -396,13 +396,13 @@ pub fn setup(mut connections: Vec<Value>, mut employees: Vec<Value>, mut workspa
         r["setupLine"] = json!(readiness::setup_line(r, &connections, lang));
         r["leadChoice"] = json!(readiness::lead_choice(r, &connections));
     }
-    for w in workspaces.iter_mut() {
+    for w in teams.iter_mut() {
         w["problems"] = json!(readiness::problems(w, &employees, &connections, lang));
         w["teamLine"] = json!(readiness::team_line(w, &employees, lang));
         w["sharedContextStatus"] = json!(readiness::shared_context_status(w, lang));
     }
     let new_team = readiness::new_team(&employees, &connections);
-    let onboarding = readiness::onboarding(&connections, &employees, workspaces.len(), lang);
+    let onboarding = readiness::onboarding(&connections, &employees, teams.len(), lang);
     let employee_groups = readiness::employee_groups(&employees, lang);
     for r in employees.iter_mut() {
         dress_employee(r, &connections, lang);
@@ -422,13 +422,13 @@ pub fn setup(mut connections: Vec<Value>, mut employees: Vec<Value>, mut workspa
         c["permLabel"] = json!(perm);
     }
     json!({
-        "connections": connections, "employees": employees, "workspaces": workspaces, "newTeam": new_team,
+        "connections": connections, "employees": employees, "teams": teams, "newTeam": new_team,
         "onboarding": onboarding, "employeeGroups": employee_groups,
         "limits": { "clones": agents::MAX_CLONES, "sharedContext": agents::SHARED_CONTEXT_LIMIT },
     })
 }
 
-/// What the workspace editor shows about a folder (`GET /api/inspect`): whether it exists, its
+/// What the team editor shows about a folder (`GET /api/inspect`): whether it exists, its
 /// Git branch and uncommitted changes, and that in a line (`text`) written in `lang`.
 pub async fn folder(path: &std::path::Path, l: Lang) -> Value {
     if !path.is_dir() {

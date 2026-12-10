@@ -3,7 +3,7 @@ import Observation
 
 /// One of the first steps the server counts (`onboarding` of `GET /api/setup`, `StepId` in
 /// `backend/src/agents/readiness.rs`): an Agent that passed its check, digital employees with a
-/// lead, a workspace.
+/// lead, a team.
 enum SetupStep: String, CaseIterable {
     case agent, employees, team
 }
@@ -62,7 +62,7 @@ extension AppStore {
         switch step {
         case .agent: openSettings(.agents)
         case .employees: openSettings(.employees)
-        case .team: editingWorkspace = AppStore.blankWorkspace
+        case .team: editingTeam = AppStore.blankTeam
         }
     }
 

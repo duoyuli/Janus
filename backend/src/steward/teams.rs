@@ -1,7 +1,7 @@
-//! The steward and the person's teams. The person picks, for each workspace, whether the
+//! The steward and the person's teams. The person picks, for each team, whether the
 //! steward may see its team and draft work for it (`TeamAccess`). Only the conversation's agent
 //! reaches a team (`Job::may_use`), and what it writes is a draft that goes as a goal run of the
-//! workspace (`Origin::Steward`, one per message and workspace) once the person says so: the go
+//! team (`Origin::Steward`, one per message and team) once the person says so: the go
 //! is the app's button or the person's own words (「派3」), which Janus reads before the model
 //! wakes; the model has no tool for it. The goal carries the person's words as they
 //! were, copied by Janus, apart from what the steward wrote. On a run it passed on, it may pass
@@ -11,7 +11,7 @@
 use super::tools::{log, log_by, tool};
 use super::work::Wake;
 use super::{Settings, TeamAccess};
-use crate::agents::Workspace;
+use crate::agents::Team;
 use crate::db::{
     AnsweredLog, DelegatedFrom, DelegatedLog, Delegation, DelegationState, DraftedLog, LogData, Message, MessageKind,
     RelayedLog, RunRow, RunsPage, StoppedLog, Via, WeixinDelivery,
@@ -72,11 +72,11 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
                 "Pass what the person asks in this message on to a team. `goal` says what is to be achieved, its first line the title; `context` only what the team needs for it and does not know (may be empty). Janus adds the person's own words; do not copy them. One message goes to a team once; the result says whether it went or is a draft waiting for the person's go."
             ),
             json!({
-                "workspace": { "type": "string", "description": tr!(l, "团队的名字或 id", "The team's name or id") },
+                "team": { "type": "string", "description": tr!(l, "团队的名字或 id", "The team's name or id") },
                 "goal": { "type": "string" },
                 "context": { "type": "string" },
             }),
-            &["workspace", "goal"],
+            &["team", "goal"],
         ),
         tool(
             "tell_team",
@@ -264,7 +264,7 @@ fn state_line(row: &RunRow, l: Lang) -> String {
 }
 
 impl App {
-    /// Set what the steward may do with each team named in `teams` (workspace id to `off`,
+    /// Set what the steward may do with each team named in `teams` (team id to `off`,
     /// `ask` or `auto`) in `s`; whether anything changed. `off` drops the entry: a team not listed
     /// is off.
     pub(super) fn set_steward_teams(
@@ -275,7 +275,7 @@ impl App {
         if teams.is_empty() {
             return Ok(());
         }
-        let known: Vec<String> = self.workspaces()?.into_iter().map(|w| w.id).collect();
+        let known: Vec<String> = self.teams()?.into_iter().map(|w| w.id).collect();
         for (id, &access) in teams {
             if access != TeamAccess::Off && !known.contains(id) {
                 bail!("工作区 {id} 不存在");
@@ -295,10 +295,10 @@ impl App {
         Ok(())
     }
 
-    /// The teams the steward may see, with what it may do there: workspaces that still exist.
-    pub(super) fn steward_teams(&self, s: &Settings) -> Result<Vec<(Workspace, TeamAccess)>> {
+    /// The teams the steward may see, with what it may do there: teams that still exist.
+    pub(super) fn steward_teams(&self, s: &Settings) -> Result<Vec<(Team, TeamAccess)>> {
         Ok(self
-            .workspaces()?
+            .teams()?
             .into_iter()
             .filter_map(|w| {
                 let a = s.team(&w.id);
@@ -308,7 +308,7 @@ impl App {
     }
 
     /// A team by what the model calls it: its id or its name.
-    fn steward_team(&self, s: &Settings, name: &str) -> Result<(Workspace, TeamAccess)> {
+    fn steward_team(&self, s: &Settings, name: &str) -> Result<(Team, TeamAccess)> {
         let name = name.trim();
         self.steward_teams(s)?
             .into_iter()
@@ -318,13 +318,10 @@ impl App {
 
     /// A run the steward passed on, while its team is still one it may see: what it wrote for
     /// it, the team, the run's record.
-    fn passed_on(&self, s: &Settings, run: &str) -> Result<(Delegation, Workspace, RunRow)> {
+    fn passed_on(&self, s: &Settings, run: &str) -> Result<(Delegation, Team, RunRow)> {
         let d = self.db.delegation_of_run(run.trim())?.context("这不是你派出的任务")?;
-        let (ws, _) = self
-            .steward_teams(s)?
-            .into_iter()
-            .find(|(w, _)| w.id == d.workspace)
-            .context("用户不再让你管这个团队的事")?;
+        let (ws, _) =
+            self.steward_teams(s)?.into_iter().find(|(w, _)| w.id == d.team).context("用户不再让你管这个团队的事")?;
         let row = self.db.run(run.trim())?.context("这个任务已经删了")?;
         Ok((d, ws, row))
     }
@@ -345,7 +342,7 @@ impl App {
                 let (_, ws, row) = self.passed_on(&settings, &s("run"))?;
                 self.team_status(&ws, &row, l)
             }
-            "delegate" => self.delegate(wake, &settings, &s("workspace"), &s("goal"), &s("context"), l),
+            "delegate" => self.delegate(wake, &settings, &s("team"), &s("goal"), &s("context"), l),
             "tell_team" => self.tell_team(wake, &settings, &s("run"), &s("text"), l).await,
             "answer_team" => {
                 let reply = Reply {
@@ -389,7 +386,7 @@ impl App {
                 .collect();
             let page = RunsPage {
                 kind: RunKind::Goal,
-                workspace: Some(w.id.clone()),
+                team: Some(w.id.clone()),
                 statuses: None,
                 loop_id: None,
                 before: None,
@@ -421,7 +418,7 @@ impl App {
 
     /// Where a run it passed on stands, from what the run's page shows: its state, what waits on
     /// the person, the latest delivery.
-    fn team_status(&self, ws: &Workspace, row: &RunRow, l: Lang) -> Result<String> {
+    fn team_status(&self, ws: &Team, row: &RunRow, l: Lang) -> Result<String> {
         let asks = self.run_asks(row, l)?;
         let mut out =
             vec![tr!(l, "「{}」团队 · {} · {}", "{} team · {} · {}", ws.name, row_title(row, l), state_line(row, l))];
@@ -472,7 +469,7 @@ impl App {
             via: said.via,
             said_at: said.at,
             words: said.text.clone(),
-            workspace: ws.id.clone(),
+            team: ws.id.clone(),
             goal: goal.to_string(),
             context: context.to_string(),
             state: DelegationState::Draft,
@@ -492,16 +489,16 @@ impl App {
     /// (none once the conversation was cleared); the run's id.
     fn enqueue_delegation(&self, d: &Delegation, said: Option<&Message>) -> Result<String> {
         let key = format!("steward:{}", d.said);
-        if self.db.dispatched(&d.workspace, &key)?.is_some() {
+        if self.db.dispatched(&d.team, &key)?.is_some() {
             bail!("这条消息已经交给过这个团队了");
         }
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
         let text = goal_text(d, &self.clock(), self.language());
-        self.enqueue_now(&d.workspace, &text, &images, Origin::Steward { key })
+        self.enqueue_now(&d.team, &text, &images, Origin::Steward { key })
     }
 
     /// What became of `d`, for the model to tell the person.
-    fn delegation_line(&self, d: &Delegation, ws: &Workspace, l: Lang) -> Result<String> {
+    fn delegation_line(&self, d: &Delegation, ws: &Team, l: Lang) -> Result<String> {
         let name = &ws.name;
         Ok(match (d.state, &d.run, d.code) {
             (DelegationState::Dispatched, Some(run), _) => {
@@ -529,8 +526,8 @@ impl App {
     fn draft_open(&self, d: &Delegation, s: &Settings, now: i64) -> bool {
         d.state == DelegationState::Draft
             && now - d.created_at < DRAFT_LIFE
-            && s.team(&d.workspace) != TeamAccess::Off
-            && self.workspace(&d.workspace).is_ok()
+            && s.team(&d.team) != TeamAccess::Off
+            && self.team(&d.team).is_ok()
     }
 
     /// The drafts that may still go, oldest first.
@@ -563,7 +560,7 @@ impl App {
         if !self.db.decide_draft(&d.id, Some(&run), &d.goal, now_ms())? {
             bail!("这个草稿已经处理过了");
         }
-        let team = self.workspace(&d.workspace).map(|w| w.name).unwrap_or_default();
+        let team = self.team(&d.team).map(|w| w.name).unwrap_or_default();
         let goal = goal_title(&d.goal);
         let delegated = DelegatedLog { from: DelegatedFrom::Delegation(d.id), run: run.clone(), team, goal };
         log_by(self, LogData::Delegated(delegated), by)?;
@@ -635,7 +632,7 @@ impl App {
                 let code = d.code.unwrap_or_default();
                 match self.send_draft(&d, None, Some(id.clone())) {
                     Ok(run) => {
-                        let ws = self.workspace(&d.workspace)?;
+                        let ws = self.team(&d.team)?;
                         let state = self.db.run(&run)?.map(|r| state_line(&r, l)).unwrap_or_default();
                         tr!(
                             l,
@@ -860,10 +857,10 @@ impl App {
              - 照 delegate 的回答告诉用户怎么确认，不要说已经派出。\n\
              - 团队的提问、等你批准、等你填写、交付、失败由 Janus 写进对话，前三种带编号 #N。用户回复 #N 时用 answer_team：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求用 tell_team；要停用 stop_team。只对你派出的任务这样做。\n\
              - 验收只能由用户在 Mac 或手机网页上做，你没有这个工具。",
-            "Teams (workspaces the person lets you draft goals for; details with list_teams):\n{list}\n\n\
+            "Teams (teams the person lets you draft goals for; details with list_teams):\n{list}\n\n\
              Passing work to a team:\n\
              - When what the person asks suits a team, draft a goal with delegate: `goal` says what is to be achieved, `context` only background the team needs and does not know; Janus adds the person's own words. It goes once the person says so.\n\
-             - When unsure which team, ask the person; never guess. When no team fits, say so. You cannot create workspaces or change teams.\n\
+             - When unsure which team, ask the person; never guess. When no team fits, say so. You cannot create teams or change teams.\n\
              - Tell the person how to send it as delegate's answer says; never say it went.\n\
              - Janus writes the teams' questions, approvals, forms, deliveries and failures into the conversation, the first three numbered #N. When the person replies to #N, use answer_team: the option they picked as `choice`, anything else they said in `answer`, a form's values by field in `content`; never decide for them, and ask when unsure which option they mean or what to fill in. More to a goal goes with tell_team; stop with stop_team. Only for runs you passed on.\n\
              - Accepting a delivery is for the person, on the Mac or the phone's web page; you have no tool for it."
@@ -880,14 +877,14 @@ impl App {
         let mut lines: Vec<String> = vec![];
         for (d, row) in self.sent_runs()? {
             // A team turned off is not the steward's to see.
-            if matches!(row.status, Accepted | Cancelled | Failed) || s.team(&d.workspace) == TeamAccess::Off {
+            if matches!(row.status, Accepted | Cancelled | Failed) || s.team(&d.team) == TeamAccess::Off {
                 continue;
             }
-            let team = self.workspace(&d.workspace).map(|w| w.name).unwrap_or_default();
+            let team = self.team(&d.team).map(|w| w.name).unwrap_or_default();
             lines.push(format!("- {} · {team} · {} · {}", row.id, row_title(&row, l), state_line(&row, l)));
         }
         for d in self.open_drafts(s)? {
-            let team = self.workspace(&d.workspace).map(|w| w.name).unwrap_or_default();
+            let team = self.team(&d.team).map(|w| w.name).unwrap_or_default();
             let code = d.code.unwrap_or_default();
             lines.push(tr!(
                 l,
@@ -907,20 +904,20 @@ impl App {
         ))
     }
 
-    /// The steward's teams page: how passing work on goes, each workspace with what the
+    /// The steward's teams page: how passing work on goes, each team with what the
     /// steward may do there (the choices, and what turning one on sends where), and the runs it
     /// passed on this week; with the goals waiting for the person's go (shown over the conversation).
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub(super) fn teams_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let rows: Vec<Value> = self
-            .workspaces()?
+            .teams()?
             .iter()
             .map(|w| json!({ "id": w.id, "name": w.name, "path": w.path, "access": s.team(&w.id) }))
             .collect();
         let choice =
             |a: TeamAccess, label: String, detail: String| json!({ "access": a, "label": label, "detail": detail });
         let step = |title: String, detail: String| json!({ "title": title, "detail": detail });
-        let team = |id: &str| self.workspace(id).map(|w| w.name).unwrap_or_default();
+        let team = |id: &str| self.team(id).map(|w| w.name).unwrap_or_default();
         let drafts: Vec<Value> = self
             .open_drafts(s)?
             .iter()
@@ -929,7 +926,7 @@ impl App {
                 json!({
                     "id": d.id,
                     "code": code,
-                    "team": team(&d.workspace),
+                    "team": team(&d.team),
                     "title": goal_title(&d.goal),
                     "goal": d.goal,
                     "context": d.context,
@@ -950,7 +947,7 @@ impl App {
                 let pill = row_label(row, l);
                 json!({
                     "run": row.id,
-                    "team": team(&d.workspace),
+                    "team": team(&d.team),
                     "title": row_title(row, l),
                     "state": pill.text,
                     "tone": pill.tone,
@@ -1016,7 +1013,7 @@ mod tests {
             via: Via::App,
             said_at: at,
             words: String::new(),
-            workspace: "site".into(),
+            team: "site".into(),
             goal: String::new(),
             context: String::new(),
             state: DelegationState::Draft,

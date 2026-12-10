@@ -157,7 +157,7 @@ def main():
     p.add_argument("--real-from", default="~/.janus", help="Janus home whose agent connections the real smoke test copies")
     p.add_argument("--only", action="append", help="run only these scenarios (repeatable)")
     p.add_argument("--no-app", action="store_true", help="skip the app: API and agents only")
-    p.add_argument("--keep", action="store_true", help="keep the scratch homes and workspaces")
+    p.add_argument("--keep", action="store_true", help="keep the scratch homes and teams")
     p.add_argument("--list", action="store_true", help="list the scenarios")
     a = p.parse_args()
     if a.list:

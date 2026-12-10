@@ -1118,7 +1118,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     said("c1", 2, "user", "user.message", json!({ "id": "m2", "text": "我习惯用表格，别写长段落" }));
     said("c1", 3, "user", "user.message", json!({ "id": "m3", "text": "删掉的那句" }));
     said("c1", 4, "user", "message.retracted", json!({ "id": "m3" }));
-    let team = json!({ "workspace": { "id": "w1", "name": "官网" } });
+    let team = json!({ "team": { "id": "w1", "name": "官网" } });
     app.db.insert_run("g1", RunKind::Goal, "把结账页改成两步，周五前上线", "/work/site", &team, 800).unwrap();
     said("g1", 1, "user", "user.message", json!({ "id": "m4", "text": "/goal 把结账页改成两步（Janus 的包装）" }));
     said("g1", 2, "janus", "user.message", json!({ "id": "m5", "text": "Janus 给负责人的说明" }));

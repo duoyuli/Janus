@@ -1,6 +1,6 @@
 """Shared pieces of the end-to-end tests (docs/operations/20261206-e2e_tests.md#product_e2e).
 
-A scratch Janus home and workspaces outside the checkout, a server on a free port of 127.0.0.1 (never the
+A scratch Janus home and teams outside the checkout, a server on a free port of 127.0.0.1 (never the
 person's own 7878; two test runs, for example two Janus tasks in their own worktrees, do not collide), the HTTP API the app uses, the board's MCP endpoint the agents use, the
 scripted ACP agent standing in for Codex and Claude Code, and the app driven through its
 snapshot command channel. Only the standard library: the scripts run with `python3 -I`.
@@ -512,7 +512,7 @@ class Ctx:
         wait(lambda: self.run(run_id).has("agent.status", data__phase="waiting_for_input"), what, 60)
 
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude"):
-        """A workspace with a lead on a stand-in `lead` adapter (codex or claude) and collaborators
+        """A team with a lead on a stand-in `lead` adapter (codex or claude) and collaborators
         on the stand-in `member_kind` adapter (Claude Code unless told), all the scripted agent
         sharing one FAKE_DIR. Employee ids are `<name>-<member>`."""
         fake = Fake(self.path(name, "fake"), script)
@@ -535,7 +535,7 @@ class Ctx:
         for m in members:
             employees[m] = self.api("POST", "/api/setup/employees", {
                 "id": f"{name}-{m}", "name": f"{name} {m}", "desc": f"{m} 的职责", "connection": member_conn["id"]})["id"]
-        ws = self.api("POST", "/api/setup/workspaces", {
+        ws = self.api("POST", "/api/setup/teams", {
             "id": name, "name": name, "path": repo, "lead": lead_employee["id"], "sharedContext": shared_context,
             "members": [{"employee": lead_employee["id"]}] + [{"employee": r} for r in employees.values()]})
         return Team(self, name, fake, repo, ws, employees, lead_conn, member_conn)
@@ -551,7 +551,7 @@ class Team:
         return self.employees[m]
 
     def run(self, goal, **extra):
-        r = self.ctx.api("POST", "/api/runs", dict({"goal": goal, "workspace": self.ws["id"]}, **extra))
+        r = self.ctx.api("POST", "/api/runs", dict({"goal": goal, "team": self.ws["id"]}, **extra))
         return RunH(self.ctx, r["id"], self.fake)
 
 

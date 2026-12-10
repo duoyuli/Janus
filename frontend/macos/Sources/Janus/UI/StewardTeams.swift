@@ -6,7 +6,7 @@ import SwiftUI
 // the server's (`teams`, `messages[].parts`); these only lay it out.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
-/// The teams page of the toolbar: how it goes, step by step; each workspace with its three choices
+/// The teams page of the toolbar: how it goes, step by step; each team with its three choices
 /// (each change saves at once); and the runs passed on this week.
 struct StewardTeamsPage: View {
     let store: AppStore

@@ -14,8 +14,8 @@ export const inbox = signal<Json[]>([]);
 export const waiting = signal<Record<string, Json>>({});
 /** The newest goals (`GET /api/runs`), newest first. */
 export const runs = signal<Json[]>([]);
-/** The workspaces a goal can go to: `{id, name}`. */
-export const workspaces = signal<Json[]>([]);
+/** The teams a goal can go to: `{id, name}`. */
+export const teams = signal<Json[]>([]);
 /** The time zone Janus keeps time in (`GET /api/time-zone`'s `using`): dates are written in it, as
  * the Mac app writes them, not in the phone's own. */
 export const zone = signal<string | undefined>(undefined);
@@ -34,8 +34,8 @@ export async function loadRuns() {
   runs.value = (await get("/api/runs?kind=goal&limit=30")).runs;
 }
 
-export async function loadWorkspaces() {
-  workspaces.value = (await get("/api/setup")).workspaces.map((w: Json) => ({ id: w.id, name: w.name }));
+export async function loadTeams() {
+  teams.value = (await get("/api/setup")).teams.map((w: Json) => ({ id: w.id, name: w.name }));
 }
 
 async function loadZone() {

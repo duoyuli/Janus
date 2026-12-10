@@ -41,7 +41,7 @@ pub struct Page {
     pub inspector: Inspector,
     /// Each task's page, by its id.
     pub tasks: BTreeMap<String, TaskPage>,
-    /// The team page's notes on the workspace and, for a run in its own worktree, the branch.
+    /// The team page's notes on the team and, for a run in its own worktree, the branch.
     pub team: TeamNotes,
 }
 

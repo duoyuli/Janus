@@ -1,4 +1,4 @@
-//! The inbox: what every run in every workspace waits on the person for, from the same facts the
+//! The inbox: what every run in every team waits on the person for, from the same facts the
 //! run page shows (`RunView`), so the two never disagree; and what a run's own record asks of them
 //! (a run that stopped, a consolidation to look at).
 // @project-doc docs/architecture/20261206-macos_screens.md#inbox
@@ -45,7 +45,7 @@ impl InboxKind {
         }
     }
 
-    /// Its colour in the inbox and on its workspace's row: red holds an agent up or is a run that
+    /// Its colour in the inbox and on its team's row: red holds an agent up or is a run that
     /// failed, amber can wait, green is a delivery to accept, gray a run that stopped.
     pub fn tone(self, can_wait: bool) -> Tone {
         match self {
@@ -76,9 +76,9 @@ pub struct InboxEntry {
     pub goal: String,
     /// What the run is called in the lists (`card::row_title`).
     pub run_title: String,
-    /// The run's workspace, by id, and its name now (a chat's entries say they are a chat).
-    pub workspace: String,
-    pub workspace_name: String,
+    /// The run's team, by id, and its name now (a chat's entries say they are a chat).
+    pub team: String,
+    pub team_name: String,
     pub kind: InboxKind,
     /// The kind in a word or two, for a badge.
     pub label: String,
@@ -136,7 +136,7 @@ impl Alert {
 /// The rows the inbox reads, and what it needs to know about each.
 pub struct Candidate<'a> {
     pub row: &'a RunRow,
-    pub workspace_name: String,
+    pub team_name: String,
 }
 
 impl Candidate<'_> {
@@ -162,8 +162,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             run_kind: row.kind,
             goal: row.goal.clone(),
             run_title: super::row_title(row, words.lang),
-            workspace: super::text(&row.config["workspace"]["id"]),
-            workspace_name: c.workspace_name.clone(),
+            team: super::text(&row.config["team"]["id"]),
+            team_name: c.team_name.clone(),
             kind,
             label,
             title,
@@ -285,11 +285,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             l.pick("没整理完", "Not finished").into(),
             l.pick("团队记忆没整理完", "Team memory not fully consolidated").into(),
             String::new(),
-            l.pick(
-                "已经改的保留；可以在工作区页重新整理",
-                "Changes so far stay; consolidate again from the workspace page",
-            )
-            .into(),
+            l.pick("已经改的保留；可以在工作区页重新整理", "Changes so far stay; consolidate again from the team page")
+                .into(),
             at,
         )),
         (RunKind::Goal, RunStatus::Interrupted) => out.push(entry(

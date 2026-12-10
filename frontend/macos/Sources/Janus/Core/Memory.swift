@@ -1,23 +1,23 @@
 import Foundation
 
-/// A workspace's team memory: the notes its runs' agents keep for the runs after them, and their
-/// consolidation (`/api/workspaces/{id}/memories`). Read when the workspace's page shows, and
-/// again when the global stream says that workspace's memory changed.
+/// A team memory: the notes its runs' agents keep for the runs after them, and their
+/// consolidation (`/api/teams/{id}/memories`). Read when the team's page shows, and
+/// again when the global stream says that team's memory changed.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
 extension AppStore {
-    func loadMemories(_ workspace: String) async {
-        guard !workspace.isEmpty else { return }
-        if let r = try? await api.get("/api/workspaces/\(API.q(workspace))/memories"), memories[workspace] != r { memories[workspace] = r }
+    func loadMemories(_ team: String) async {
+        guard !team.isEmpty else { return }
+        if let r = try? await api.get("/api/teams/\(API.q(team))/memories"), memories[team] != r { memories[team] = r }
     }
 
-    func notes(of workspace: String) -> [JSON] { memories[workspace]?["memories"].array ?? [] }
+    func notes(of team: String) -> [JSON] { memories[team]?["memories"].array ?? [] }
 
     /// The person rewrites a note; `false` when the server refused.
-    /// Open workspace `ws`'s shared context with `lines` (a note, a lead's suggestions) added at
-    /// the end, unsaved: the service writes the draft (`POST /api/workspaces/{id}/shared-context/draft`).
+    /// Open team `ws`'s shared context with `lines` (a note, a lead's suggestions) added at
+    /// the end, unsaved: the service writes the draft (`POST /api/teams/{id}/shared-context/draft`).
     func editSharedContext(_ ws: JSON, adding lines: [String]) async {
         do {
-            let draft = try await api.post("/api/workspaces/\(API.q(ws["id"].str))/shared-context/draft", ["lines": .array(lines.map { JSON($0) })])
+            let draft = try await api.post("/api/teams/\(API.q(ws["id"].str))/shared-context/draft", ["lines": .array(lines.map { JSON($0) })])
             var opened = ws
             opened["sharedContext"] = draft["text"]
             editingSharedContext = opened
@@ -29,7 +29,7 @@ extension AppStore {
     func saveMemory(_ note: JSON, _ body: JSON) async -> Bool {
         do {
             _ = try await api.put("/api/memories/\(API.q(note["id"].str))", body)
-            await loadMemories(note["workspace"].str)
+            await loadMemories(note["team"].str)
             return true
         } catch {
             fail(error, context: L.text("保存笔记失败"))
@@ -41,7 +41,7 @@ extension AppStore {
         guard confirm(L.text("删除笔记「\(note["title"].str)」？"), L.text("之后的任务不会再读到它。"), ok: L.text("删除")) else { return false }
         do {
             try await api.delete("/api/memories/\(API.q(note["id"].str))")
-            await loadMemories(note["workspace"].str)
+            await loadMemories(note["team"].str)
             return true
         } catch {
             fail(error)
@@ -56,10 +56,10 @@ extension AppStore {
     }
 
     /// Put version `seq` of a note back, or with none bring back a note a consolidation took out.
-    func restoreMemory(_ id: String, workspace: String, seq: Int? = nil) async -> Bool {
+    func restoreMemory(_ id: String, team: String, seq: Int? = nil) async -> Bool {
         do {
             _ = try await api.post("/api/memories/\(API.q(id))/restore", seq.map { ["seq": JSON($0)] } ?? [:])
-            await loadMemories(workspace)
+            await loadMemories(team)
             return true
         } catch {
             fail(error, context: L.text("恢复笔记失败"))
@@ -84,18 +84,18 @@ extension AppStore {
         } catch { fail(error) }
     }
 
-    /// Consolidate a workspace's notes now, and open the consolidation.
-    func consolidate(_ workspace: String) async {
+    /// Consolidate a team's notes now, and open the consolidation.
+    func consolidate(_ team: String) async {
         do {
-            let r = try await api.post("/api/workspaces/\(API.q(workspace))/memories/consolidate", [:])
-            await loadMemories(workspace)
+            let r = try await api.post("/api/teams/\(API.q(team))/memories/consolidate", [:])
+            await loadMemories(team)
             await loadRuns()
             open(.run(r["run"].str))
         } catch { fail(error) }
     }
 }
 
-/// What the app says about team memory, as the server words it (`GET /api/workspaces/{id}/memories`).
+/// What the app says about team memory, as the server words it (`GET /api/teams/{id}/memories`).
 enum MemoryText {
     /// Who wrote a note last and where (`source`), and when.
     static func source(_ m: JSON) -> String { "\(m["source"].str) · \(L.dateTime(m["updatedAt"].double ?? 0))" }

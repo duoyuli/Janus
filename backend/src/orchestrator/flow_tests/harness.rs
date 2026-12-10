@@ -127,7 +127,7 @@ pub(super) fn harness_with(
     let ms: Vec<Value> = members.iter().map(|(id, _)| json!({ "employee": id })).collect();
     app.db
         .put_config(
-            ConfigKind::Workspace,
+            ConfigKind::Team,
             "ws",
             &json!({
                 "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "sharedContext": ""
@@ -215,8 +215,7 @@ pub(super) async fn wait_status(app: &App, run: &str, want: &str) {
 /// Start a run and play its lead: submit `tasks` as one orchestration through the board.
 /// The scripted lead keeps working until `finish_lead`.
 pub(super) async fn start(h: &Harness, tasks: Value) -> String {
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     settle(&h.app, Duration::from_secs(10), || {
         h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty())
     })

@@ -37,10 +37,10 @@ wire_enum! {
 
 wire_enum! {
     /// What a Run is: a goal the lead pursues with its team, a conversation with one digital
-    /// employee, a workspace Loop's session, or a consolidation of a workspace's team memory
+    /// employee, a team Loop's session, or a consolidation of a team memory
     /// (`runs.kind`). A chat has one member, no board, no goal and no delivery; it works in its own
-    /// scratch directory under Janus home. A Loop's session is the workspace lead alone, in the
-    /// workspace's directory, waking on a rhythm. A consolidation is the lead alone too, in its
+    /// scratch directory under Janus home. A Loop's session is the team lead alone, in the
+    /// team's directory, waking on a rhythm. A consolidation is the lead alone too, in its
     /// own directory, with the memory tools only.
     // @project-doc docs/domains/20261120-chats.md#chat_model
     // @project-doc docs/domains/20261121-loops.md#loop_model
@@ -50,13 +50,13 @@ wire_enum! {
         Goal = "goal",
         Chat = "chat",
         Loop = "loop",
-        /// The workspace lead consolidating the workspace's team memory (`orchestrator/memory.rs`).
+        /// The team lead consolidating the team memory (`orchestrator/memory.rs`).
         Consolidation = "consolidation",
     }
 }
 
 wire_enum! {
-    /// Who asked for a goal run (`runs.origin`): the person on a workspace's home, a Loop that
+    /// Who asked for a goal run (`runs.origin`): the person on a team's home, a Loop that
     /// dispatched it (then `runs.loop_id` names the Loop), or the steward, passing on
     /// what the person asked of it (then `steward_delegations.run` names the run).
     #[derive(Default)]
@@ -111,7 +111,7 @@ impl RunKind {
 
     /// Whether it pursues a goal to a delivery: it goes through the dispatch queue, has a
     /// snapshot of its team, records what it changed for the delivery, counts towards its
-    /// workspace's team memory, carries on by itself after a restart, and is stopped before it
+    /// team memory, carries on by itself after a restart, and is stopped before it
     /// is deleted.
     pub fn delivers(self) -> bool {
         self == RunKind::Goal
@@ -170,7 +170,7 @@ impl RunKind {
     pub fn resumable(self, previous: RunStatus) -> Result<bool, &'static str> {
         match self {
             RunKind::Chat | RunKind::Loop => Ok(previous != RunStatus::Cancelled),
-            // A consolidation is one turn; a new one starts from the workspace's page.
+            // A consolidation is one turn; a new one starts from the team's page.
             RunKind::Consolidation => Err("整理团队记忆只有一轮，结束后不能继续；可以在工作区页重新整理"),
             RunKind::Goal => Ok(matches!(
                 previous,
@@ -216,7 +216,7 @@ impl RunStatus {
         }
         matches!(
             (self, to),
-            // A queued run starts, is cancelled, or cannot start (its workspace is gone).
+            // A queued run starts, is cancelled, or cannot start (its team is gone).
             (Queued, Planning | Cancelled | Failed)
                 // One that never got set up goes back on the queue: the service stopped while it
                 // was being set up, or it could not start and the person continues it.
@@ -551,7 +551,7 @@ mod tests {
             RunFailure::of(&d).text(Lang::Zh, "进程退出"),
             "对话的会话结束了：进程退出。再发一条消息会重新打开会话"
         );
-        assert_eq!(RunFailure::NotStarted.text(Lang::En, "no workspace"), "The run could not start: no workspace");
+        assert_eq!(RunFailure::NotStarted.text(Lang::En, "no team"), "The run could not start: no team");
         // One that names no reason, or one Janus does not know, is the plain failure.
         assert_eq!(RunFailure::of(&serde_json::json!({ "error": "x" })), RunFailure::Failed);
         assert_eq!(RunFailure::of(&serde_json::json!({ "reason": "odd" })), RunFailure::Failed);

@@ -97,7 +97,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
 
     let goals = h.app.db.runs(RunKind::Goal).unwrap();
     let chats = h.app.db.runs(RunKind::Chat).unwrap();
-    assert!(!goals.iter().any(|r| r.id == id), "a chat is not on a workspace's list");
+    assert!(!goals.iter().any(|r| r.id == id), "a chat is not on a team's list");
     assert!(chats.iter().any(|r| r.id == id));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
