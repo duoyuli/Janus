@@ -170,7 +170,7 @@ async fn a_stream_whose_backlog_cannot_be_read_is_refused() {
     let url = format!("http://{}/api/runs/{run}/stream?after=0", h.app.cfg.addr);
     h.app
         .db
-        .exec_for_test(&format!("INSERT INTO events (run_id, seq, ts, type, actor, text) VALUES ('{run}', 100000, 'not a time', 'run.note', 'janus', '')"))
+        .exec_for_test(&format!("INSERT INTO events (run_id, seq, ts, type, actor, text, owner) VALUES ('{run}', 100000, 'not a time', 'run.note', 'janus', '', 'run')"))
         .unwrap();
     let refused = mac(&h.app).get(&url).send().await.unwrap();
     assert_eq!(refused.status(), 400, "an unreadable backlog is not an empty one");

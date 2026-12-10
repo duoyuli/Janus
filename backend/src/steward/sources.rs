@@ -632,7 +632,7 @@ impl App {
         let mut items = vec![];
         for &records in &source.janus {
             let label = records.label(l);
-            for w in self.db.person_words(records.run_kind(), SESSIONS_MAX)? {
+            for w in self.db.person_words(records.record_kind(), SESSIONS_MAX)? {
                 let goal = (records == JanusRecords::Runs).then(|| (w.goal.clone(), w.created_at));
                 let said: Vec<(String, i64)> = goal
                     .into_iter()
@@ -733,7 +733,7 @@ impl App {
         if source.kind == SourceKind::Sessions {
             let mut janus = std::collections::HashSet::new();
             for &r in &source.janus {
-                janus.extend(self.db.person_words(r.run_kind(), SESSIONS_MAX)?.iter().map(|w| janus_key(r, &w.run)));
+                janus.extend(self.db.person_words(r.record_kind(), SESSIONS_MAX)?.iter().map(|w| janus_key(r, &w.run)));
             }
             let gone: Vec<String> = self
                 .db

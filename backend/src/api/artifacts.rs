@@ -43,7 +43,7 @@ fn opened(
     artifact: &str,
     version: u32,
     token: &str,
-) -> Result<crate::store::db::RunRow, ApiError> {
+) -> Result<crate::store::db::RecordRow, ApiError> {
     let missing = || ApiError::not_found("没有这个页面");
     let row = stored_run(app, run).map_err(|_| missing())?;
     if !same_secret(token, &page_token(&app.local_token()?, &row.id, artifact, version)) {

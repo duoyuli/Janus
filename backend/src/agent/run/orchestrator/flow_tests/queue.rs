@@ -39,7 +39,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(queued.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), ["run.queued"]);
     assert_eq!(queued[0].data.as_ref().unwrap()["goal"], "第二个");
     assert!(
-        serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap()["snapshot"]["members"].is_null(),
+        serde_json::to_value(app.db.record(&second).unwrap().unwrap()).unwrap()["snapshot"]["members"].is_null(),
         "no team snapshot while queued"
     );
     assert_eq!(app.db.queued_runs().unwrap(), [second.clone(), third.clone()], "oldest first");
@@ -54,10 +54,10 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(ok(&first), ["cancel", "pause"], "it is not paused, so it does not resume");
     let view = app.run_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
-    let listed = app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = app.listed(vec![app.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
     // A list shows the snapshot's team and who its members are, not each member's setup.
-    let full = app.db.run(&first).unwrap().unwrap().snapshot;
+    let full = app.db.record(&first).unwrap().unwrap().snapshot;
     let shown = &listed[0].row.snapshot;
     assert_eq!(shown["team"]["id"], full["team"]["id"]);
     let named = app.teams().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].team.as_ref());
@@ -70,9 +70,9 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
         "{keys:?}"
     );
     assert!(full["members"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
-    let queued = app.listed(vec![app.db.run(&second).unwrap().unwrap()], Lang::En).unwrap();
+    let queued = app.listed(vec![app.db.record(&second).unwrap().unwrap()], Lang::En).unwrap();
     assert_eq!((queued[0].title.as_str(), queued[0].label.text.as_str()), ("第二个", "Queued · #1"));
-    assert_eq!(app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text, "干活中");
+    assert_eq!(app.listed(vec![app.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text, "干活中");
     // At work is the running one, not the one still waiting for a slot: lists and views agree.
     assert!(listed[0].at_work && !queued[0].at_work);
     assert!(view.at_work && !app.run_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work);
@@ -87,7 +87,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // Pausing the working run frees its slot: the second one starts, with its members taken now.
     act_on(&app, &first, json!({ "type": "pause" }));
     wait_live(&app, &second).await;
-    let started = serde_json::to_value(app.db.run(&second).unwrap().unwrap()).unwrap();
+    let started = serde_json::to_value(app.db.record(&second).unwrap().unwrap()).unwrap();
     assert!(started["snapshot"]["members"].is_array(), "the team is taken when the run starts");
     let log: Vec<String> = events(&app, &second).into_iter().map(|e| e.kind).collect();
     assert_eq!(log[..2], ["run.queued", "run.starting"], "leaving the queue is on record before the setup");
@@ -105,7 +105,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     let fifth = new_run(&app, "第五个").await;
     assert_eq!(status(&app, &fifth), "queued");
     app.delete_run(&fifth).await.map_err(|e| format!("{e:?}")).unwrap();
-    assert!(app.db.run(&fifth).unwrap().is_none());
+    assert!(app.db.record(&fifth).unwrap().is_none());
 
     // The queue survives a restart: queued runs stay queued, working ones are interrupted.
     let sixth = new_run(&app, "第六个").await;

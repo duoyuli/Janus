@@ -5,7 +5,8 @@
 // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
 
 use crate::agent::acp::seats::Asker;
-use crate::agent::run::model::status::RunKind;
+use crate::agent::record::LogOwner;
+use crate::agent::record::RecordKind;
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::actions::Refused;
@@ -191,7 +192,7 @@ impl App {
         let (workdir, _) = self.startable_members(&team)?;
         // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
         let id = crate::base::util::new_id("r");
-        let dirs = self.cfg.layout.run(RunKind::Goal, &id);
+        let dirs = self.cfg.layout.run(RecordKind::Goal, &id);
         let goal_images = crate::attachments::save(&dirs, images).inspect_err(|_| {
             crate::base::layout::remove(&dirs.data);
         })?;
@@ -208,7 +209,7 @@ impl App {
                 "goal": goal, "team": { "id": team.id, "name": team.name }, "images": goal_images,
                 "origin": origin.view(),
             }))
-            .into_event(&id);
+            .into_event(&id, LogOwner::Run);
         if hold {
             self.queue.hold(&id);
         }
@@ -297,7 +298,7 @@ impl App {
     /// Take queued run `id` off the queue into `to`, recording `e` with it: `false` when it was no
     /// longer queued. The event and the new status reach the app.
     fn claim(&self, id: &str, to: RunStatus, e: Ev) -> Result<bool> {
-        let Some(event) = self.db.leave_queue(id, to, e.into_event(id))? else { return Ok(false) };
+        let Some(event) = self.db.leave_queue(id, to, e.into_event(id, LogOwner::Run))? else { return Ok(false) };
         let _ = self.tx.send(event);
         self.run_changed(id, to);
         // A queued run cancelled before it started also ends a Loop's dispatch.
@@ -368,7 +369,7 @@ impl App {
     /// base commit), make its worktree and start its lead.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
-        let row = self.db.run(id)?.context("任务不存在")?;
+        let row = self.db.record(id)?.context("任务不存在")?;
         let queued = &row.snapshot;
         let team = self.team(queued["team"]["id"].as_str().unwrap_or(""))?;
         let (workdir, members) = self.startable_members(&team)?;
@@ -420,7 +421,7 @@ impl App {
             (workdir, None)
         };
         // A run that cannot start leaves no worktree behind.
-        let dirs = self.cfg.layout.run(RunKind::Goal, id);
+        let dirs = self.cfg.layout.run(RecordKind::Goal, id);
         if let Err(err) = self.bundle_members(&dirs, &members, crate::base::lang::Lang::of_snapshot(queued)) {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();

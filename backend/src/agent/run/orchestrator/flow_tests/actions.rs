@@ -118,7 +118,7 @@ async fn runs_created_together_get_distinct_ids() {
     assert_eq!(ids.len(), 8);
     for id in &ids {
         // With free slots every request's own run is set up before it is answered.
-        let row = serde_json::to_value(h.app.db.run(id).unwrap().unwrap()).unwrap();
+        let row = serde_json::to_value(h.app.db.record(id).unwrap().unwrap()).unwrap();
         assert!(row["snapshot"]["members"].is_array(), "{id} has its team when its request returns");
         h.app.action(&h.app.run(id).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
@@ -225,7 +225,7 @@ async fn a_move_decided_before_a_cancel_does_not_undo_it() {
     for late in [RunStatus::Running, RunStatus::Delivered, RunStatus::Failed] {
         h.app.set_status(&r, late);
         assert_eq!(r.hub.st.lock().unwrap().status, RunStatus::Cancelled, "{late:?}");
-        assert_eq!(h.app.db.run(&run).unwrap().unwrap().status, RunStatus::Cancelled, "{late:?}");
+        assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RunStatus::Cancelled, "{late:?}");
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -241,7 +241,7 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
     h.app.set_status(&r, RunStatus::Failed);
     let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("不能停止"), "{refused:#}");
-    assert_eq!(h.app.db.run(&run).unwrap().unwrap().status, RunStatus::Failed);
+    assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RunStatus::Failed);
     let events = h.app.db.events(&run, 0).unwrap();
     assert!(!events.iter().any(|e| e.kind == "run.cancelled"), "no cancel on record");
     let _ = std::fs::remove_dir_all(&h.dir);

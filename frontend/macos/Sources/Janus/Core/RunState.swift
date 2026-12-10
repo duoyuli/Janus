@@ -261,7 +261,7 @@ struct RunInfo {
     var chat: Bool { kind == .chat }
     /// A team Loop's session (`kind` `loop`): one member like a chat, woken on a rhythm.
     var loop: Bool { kind == .loop }
-    var kind = RunKind.goal
+    var kind = RecordKind.goal
 
     init() {}
 
@@ -280,7 +280,7 @@ struct RunInfo {
         git = j["git"].bool ?? false
         error = j["error"].str
         problem = Problem(j["problem"])
-        kind = RunKind(j["kind"].str)
+        kind = RecordKind(j["kind"].str)
     }
 }
 

@@ -7,8 +7,9 @@
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text, turn_over};
+use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::model::status::Tone;
-use crate::agent::run::model::status::{RunKind, RunStatus};
 use crate::agent::session::events::{EventKind, PromptChannel};
 use crate::base::lang::{Lang, tr};
 use crate::store::db::Event;
@@ -288,7 +289,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     let mut put = |key: String, events: Vec<i64>, f: Facts, subtask: Option<&str>, member: Option<&str>| {
         let composer = f.composer(live, replaying);
         // A stopped chat has no session to come back to.
-        let chat = f.chat && st.run.kind == RunKind::Chat && status != Some(RunStatus::Cancelled);
+        let chat = f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat) && status != Some(RunStatus::Cancelled);
         let controls_state = f.controls(live, replaying, chat);
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
@@ -340,7 +341,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     for a in members(st) {
         let key = member_key(a);
         let mut events = seqs(&key);
-        if a == "lead" && st.run.kind.single_session() {
+        if a == "lead" && st.run.kind.solo().is_some() {
             // What the person wrote is the prompt itself: it shows once, as their message.
             events.retain(|s| !st.sessions.followups.contains(s));
         }
@@ -378,7 +379,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
     let working = matches!(status, Some(RunStatus::Starting | RunStatus::Running));
     let turn = st.sessions.turn(a);
-    if a == "lead" && st.run.kind.single_session() {
+    if a == "lead" && st.run.kind.solo().is_some() {
         Facts {
             open: live && working,
             // While its session is still starting a message waits for it, sent the plain way.
@@ -480,7 +481,7 @@ pub struct Mode {
 
 /// The composer of a session with facts `f`, whose composer is `c`; `name` is who a chat or a
 /// Loop talks to.
-fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) -> Mode {
+fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lang) -> Mode {
     let b = |act, zh: &str, en: &str, primary: bool, danger: bool| Button {
         act,
         label: l.pick(zh, en).into(),
@@ -499,7 +500,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) 
     };
     let here = f.open && live;
     // A consolidation is one turn: once it ends there is nothing to send it.
-    if kind == RunKind::Consolidation && !here && c != Composer::Replay {
+    if kind == RecordKind::Solo(SoloKind::Consolidation) && !here && c != Composer::Replay {
         let ph = l.pick(
             "整理只有一轮；要再整理，在团队页点「现在整理」",
             "A consolidation is one turn; to consolidate again, click Consolidate Now on the team page",
@@ -579,7 +580,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) 
         ),
         // A chat waits for the next message; one whose session is gone reopens with it.
         Composer::Converse if f.chat => {
-            let state = match (kind == RunKind::Loop, here) {
+            let state = match (kind == RecordKind::Solo(SoloKind::Loop), here) {
                 (true, true) => l.pick("摸鱼中，等下次开工或你的消息", "Waiting for its next wake, or your message"),
                 (true, false) => l.pick("会话已结束，下次开工时再接上", "Session ended · picks up at the next wake"),
                 (false, true) => l.pick("等你回话", "Waiting for You"),

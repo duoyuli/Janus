@@ -33,13 +33,13 @@ enum AttemptStatus: String {
     case running, succeeded, failed
 }
 
-/// What a run is (`backend/src/agent/run/model/status.rs`, `RunKind`, `runs.kind`): a goal the lead pursues
-/// with its collaborators, a chat with one digital employee, a team Loop's session, or a team memory
-/// consolidation. A value this app does not know reads as a goal.
-enum RunKind: String, CaseIterable {
+/// What a record is (`backend/src/agent/record.rs`, `RecordKind`): a goal run the lead pursues with
+/// its collaborators (`runs`), or a Solo (`solos.kind`): a chat with one digital employee, a team
+/// Loop's session, or a team memory consolidation. A value this app does not know reads as a goal.
+enum RecordKind: String, CaseIterable {
     case goal, chat, loop, consolidation
 
-    init(_ raw: String) { self = RunKind(rawValue: raw) ?? .goal }
+    init(_ raw: String) { self = RecordKind(rawValue: raw) ?? .goal }
 }
 
 /// Who asked for a goal run (`backend/src/agent/run/model/status.rs`, `RunOrigin`, `runs.origin`): the person,

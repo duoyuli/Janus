@@ -385,6 +385,7 @@ fn the_assistant_becomes_the_steward() {
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
+    super::before_solos(&conn);
     conn.execute_batch(
         "INSERT INTO assistant_follow_ups (id, text, created_at) VALUES ('t1', '周五前回复', 0);
          INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at, origin, dispatch_key)

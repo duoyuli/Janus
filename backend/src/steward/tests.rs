@@ -2,6 +2,7 @@
 //! `tests/fixtures/fake_pi.py`), and what it may and may not do to a folder.
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::app::{App, test_app};
 use crate::base::lang::Lang;
 use std::path::{Path, PathBuf};
@@ -1103,11 +1104,11 @@ async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
 /// what they took back. Leaving one out takes its items with it.
 #[tokio::test]
 async fn janus_chats_and_teams_are_read_from_janus_records() {
-    use crate::agent::run::model::status::RunKind;
     use crate::store::db::Event;
     let (app, _d) = ready("janus-records");
     let said = |run: &str, seq: i64, actor: &str, kind: &str, data: Value| {
         let e = Event {
+            owner: crate::agent::record::LogOwner::Run,
             run_id: run.into(),
             seq,
             ts: 1_000 + seq,
@@ -1121,13 +1122,13 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
         };
         app.db.insert_event(&e).unwrap();
     };
-    app.db.insert_run("c1", RunKind::Chat, "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
+    app.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
     said("c1", 1, "user", "user.message", json!({ "id": "m1", "text": "周报怎么写" }));
     said("c1", 2, "user", "user.message", json!({ "id": "m2", "text": "我习惯用表格，别写长段落" }));
     said("c1", 3, "user", "user.message", json!({ "id": "m3", "text": "删掉的那句" }));
     said("c1", 4, "user", "message.retracted", json!({ "id": "m3" }));
     let team = json!({ "team": { "id": "w1", "name": "官网" } });
-    app.db.insert_run("g1", RunKind::Goal, "把结账页改成两步，周五前上线", "/work/site", &team, 800).unwrap();
+    app.db.insert_record("g1", RecordKind::Goal, "把结账页改成两步，周五前上线", "/work/site", &team, 800).unwrap();
     said("g1", 1, "user", "user.message", json!({ "id": "m4", "text": "/goal 把结账页改成两步（Janus 的包装）" }));
     said("g1", 2, "janus", "user.message", json!({ "id": "m5", "text": "Janus 给负责人的说明" }));
     said("g1", 3, "user", "user.message", json!({ "id": "m6", "text": "顺便把测试补上" }));
@@ -1179,10 +1180,10 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
 /// waits for the collection, which read them before, and takes what it kept.
 #[tokio::test]
 async fn janus_chats_left_out_during_a_collection_stay_out() {
-    use crate::agent::run::model::status::RunKind;
     let (app, _d) = ready("janus-left-out");
-    app.db.insert_run("c1", RunKind::Chat, "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
+    app.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
     let e = crate::store::db::Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: "c1".into(),
         seq: 1,
         ts: 1_001,

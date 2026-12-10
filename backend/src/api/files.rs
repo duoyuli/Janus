@@ -9,7 +9,7 @@ use super::runs::stored_run;
 use super::setup::PathQuery;
 use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::app::App;
-use crate::store::db::RunRow;
+use crate::store::db::RecordRow;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
@@ -33,7 +33,7 @@ fn inside(real: &Path, dir: &Path) -> bool {
 
 /// A file Janus stored for run `row` itself: an output or a diff of its subtasks (`outputs`), or
 /// an image pasted into it (`attachment`).
-fn stored_for(app: &App, row: &RunRow, real: &Path, attachment: bool) -> bool {
+fn stored_for(app: &App, row: &RecordRow, real: &Path, attachment: bool) -> bool {
     let layout = &app.cfg.layout;
     let ok = if attachment { layout.is_attachment(real) } else { layout.is_output(real) };
     ok && inside(real, &layout.run(row.kind, &row.id).data)
@@ -41,7 +41,7 @@ fn stored_for(app: &App, row: &RunRow, real: &Path, attachment: bool) -> bool {
 
 /// The document `path` of run `row`, when the client may read it: one of the run's Markdown
 /// documents (`RunView::docs`), or one of its outputs.
-fn run_doc(app: &App, row: &RunRow, path: &str) -> Result<PathBuf, ApiError> {
+fn run_doc(app: &App, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> {
     let real = real_file(Path::new(path))?;
     if stored_for(app, row, &real, false) {
         return Ok(real);
@@ -57,7 +57,7 @@ fn run_doc(app: &App, row: &RunRow, path: &str) -> Result<PathBuf, ApiError> {
 }
 
 /// In Janus home only what is the run's own: its working copy and what Janus stored for it.
-fn own_in_home(app: &App, row: &RunRow, real: &Path) -> Result<(), ApiError> {
+fn own_in_home(app: &App, row: &RecordRow, real: &Path) -> Result<(), ApiError> {
     let layout = &app.cfg.layout;
     let own = inside(real, &layout.run(row.kind, &row.id).work)
         || stored_for(app, row, real, false)

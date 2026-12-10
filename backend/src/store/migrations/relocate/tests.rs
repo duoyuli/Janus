@@ -1,6 +1,7 @@
 //! Version 14 moving a home of the first layout into the categories of `Layout`.
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::base::testkit::{git, resolved_dir, write};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -27,6 +28,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     crate::store::migrations::upgrade(&mut conn, None).unwrap();
     conn.pragma_update(None, "user_version", 13).unwrap();
     // The tables and columns had their names of then (versions 77, 87, 88, 91 and 95 renamed them).
+    crate::store::migrations::tests::before_solos(&conn);
     crate::store::migrations::tests::before_run_records(&conn);
     crate::store::migrations::tests::before_subtasks(&conn);
     crate::store::migrations::tests::before_teams(&conn);
@@ -120,7 +122,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     assert_eq!((report14.from, report14.to), (13, crate::store::migrations::latest()));
     assert!(report14.backup.is_some_and(|b| b.starts_with(layout.backups())));
 
-    let (rg, rc) = (layout.run(RunKind::Goal, "rg"), layout.run(RunKind::Chat, "rc"));
+    let (rg, rc) = (layout.run(RecordKind::Goal, "rg"), layout.run(RecordKind::Solo(SoloKind::Chat), "rc"));
     for path in [
         layout.db(),
         rg.outputs("T1").join("T1-a1-report.md"),
@@ -169,7 +171,7 @@ fn version_14_moves_the_first_layout_into_categories() {
         "a longer name is left alone"
     );
     assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), rg.work.to_string_lossy());
-    assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rc'"), rc.work.to_string_lossy());
+    assert_eq!(one("SELECT workdir FROM solos WHERE id = 'rc'"), rc.work.to_string_lossy());
     let snapshot: Value = serde_json::from_str(&one("SELECT snapshot FROM runs WHERE id = 'rg'")).unwrap();
     assert_eq!(snapshot["goalImages"][0]["path"], json!(rg.attachments().join("1.png")));
     assert_eq!(snapshot["worktree"]["repo"], json!(repo), "what is outside the home stays");
@@ -195,6 +197,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     drop(db);
     let mut conn = Connection::open(layout.db()).unwrap();
     // Their names in version 14.
+    crate::store::migrations::tests::before_solos(&conn);
     conn.execute_batch(
         "ALTER TABLE outputs RENAME COLUMN subtask TO task;
          ALTER TABLE outputs RENAME TO artifacts;

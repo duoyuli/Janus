@@ -344,6 +344,7 @@ fn agents_and_runtimes_take_the_screens_words() {
 
     // Again, on the columns of `runs` named as they were then.
     let mut conn = Connection::open(&path).unwrap();
+    super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     for step in MIGRATIONS.iter().find(|m| m.version == 92).unwrap().steps {

@@ -16,6 +16,7 @@ mod sessions;
 mod turns;
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::Tone;
 use crate::base::lang::Lang;
 use serde_json::json;
@@ -25,6 +26,7 @@ pub(super) struct E(Event);
 
 pub(super) fn ev(kind: &str) -> E {
     E(Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: "r1".into(),
         seq: 0,
         ts: 0,
@@ -492,7 +494,7 @@ pub(super) fn chat_opened() -> Log {
 #[test]
 fn a_chat_waiting_for_the_next_message_asks_nothing() {
     let v = chat_opened().view();
-    assert_eq!(v.state.run.kind, RunKind::Chat);
+    assert_eq!(v.state.run.kind, RecordKind::Solo(SoloKind::Chat));
     assert_eq!(v.state.run.status, Some(RunStatus::Running));
     assert!(v.state.inbox.is_empty());
     assert!(v.board.pending.is_empty());
@@ -592,7 +594,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
             .data(json!({ "status": "waiting_for_input" })),
     );
     let s = log.state();
-    assert!(s.run.kind == RunKind::Loop && s.run.kind.single_session());
+    assert!(s.run.kind == RecordKind::Solo(SoloKind::Loop) && s.run.kind.solo().is_some());
     assert_eq!(s.inbox.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["q1"], "only its question waits");
     log.add(ev("run.interrupted").text("编排器重启"));
     let s = log.state();
@@ -710,7 +712,7 @@ fn pruning_the_folds_keeps_the_runs_last_asked_about() {
 fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
     let dir = crate::base::scratch::dir("ledger");
     let app = crate::app::test_app(&dir);
-    app.db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
+    app.db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
     let mut log = goal_run();
     let usage = |n: i64| ev("session.usage").actor("lead").data(json!({ "used": n, "size": 1000, "inputTokens": n }));
     log.add(usage(100));

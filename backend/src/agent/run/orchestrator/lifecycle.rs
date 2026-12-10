@@ -1,6 +1,7 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::MergeState;
 use crate::agent::session::watch::call_fingerprint;
 use crate::base::lang::tr;
@@ -36,7 +37,7 @@ impl App {
             .at_work_in(&cwd, l)?
             .into_iter()
             .map(|(kind, title)| match kind {
-                RunKind::Chat => tr!(
+                RecordKind::Solo(SoloKind::Chat) => tr!(
                     l,
                     "这个目录里开着对话「{title}」。这个目录不是 Git 仓库，任务会和对话直接改同一批文件。",
                     "A chat is open in this directory: “{title}”. It is not a Git repository, so the run and the chat would edit the same files."
@@ -54,8 +55,8 @@ impl App {
     /// The runs at work in folder `cwd` itself, each with what the lists call it: a goal of a
     /// team outside Git, a chat open in a project. (A goal in a Git repository works
     /// in its own copy, not in the folder.)
-    pub(crate) fn at_work_in(&self, cwd: &Path, lang: crate::base::lang::Lang) -> Result<Vec<(RunKind, String)>> {
-        let rows = self.db.active_runs_in(&cwd.to_string_lossy())?;
+    pub(crate) fn at_work_in(&self, cwd: &Path, lang: crate::base::lang::Lang) -> Result<Vec<(RecordKind, String)>> {
+        let rows = self.db.active_in(&cwd.to_string_lossy())?;
         Ok(rows.iter().map(|r| (r.kind, crate::agent::run::view::row_title(r, lang))).collect())
     }
 
@@ -106,7 +107,7 @@ impl App {
 
     /// Where a run's worktree lives (see `crate::agent::run::model::worktrees`): its `work` directory.
     pub(crate) fn worktree_dir(&self, run_id: &str) -> PathBuf {
-        self.cfg.layout.run(RunKind::Goal, run_id).work
+        self.cfg.layout.run(RecordKind::Goal, run_id).work
     }
 
     /// The top of a run's worktree as the agents' tools report it. The run's `workdir` is a folder in
@@ -624,7 +625,7 @@ impl App {
     pub async fn delete_run(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
         let _runs = self.runs.revival().await;
         let _solos = self.solos.revival().await;
-        let row = self.db.run(run_id)?;
+        let row = self.db.record(run_id)?;
         let Some(row) = row else { return Err(Refused::NotFound) };
         run_ops::allowed(&self.stored_facts(&row), RunOp::Delete)?;
         // A queued run is taken off the queue first, so it cannot start while it is deleted.
@@ -674,7 +675,7 @@ impl App {
                 return Err(Refused::Invalid(anyhow!("删除 {} 失败：{err}", path.display())));
             }
         }
-        self.db.delete_run(run_id)?;
+        self.db.delete_record(run_id, row.kind.owner())?;
         // Other clients drop it from their lists (and the runs queued behind it move up).
         self.run_changed(run_id, row.status);
         Ok(())
@@ -737,9 +738,10 @@ mod delete_tests {
     fn finished_app(name: &str) -> (Arc<App>, PathBuf) {
         let dir = crate::base::scratch::dir(&format!("delete-{name}"));
         let app = test_app(&dir);
-        app.db.insert_run("r1", RunKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
+        app.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
         app.db.set_run_status("r1", RunStatus::Cancelled).unwrap();
         let event = |seq, kind: &str| Event {
+            owner: crate::agent::record::LogOwner::Run,
             run_id: "r1".into(),
             seq,
             ts: 1,
@@ -753,7 +755,7 @@ mod delete_tests {
         };
         app.db.insert_event(&event(1, "run.created")).unwrap();
         app.db.insert_event(&event(2, "run.cancelled")).unwrap();
-        let dirs = app.cfg.layout.run(RunKind::Goal, "r1");
+        let dirs = app.cfg.layout.run(RecordKind::Goal, "r1");
         for path in [dirs.outputs("T1"), dirs.bundle("lead"), dirs.attachments(), dirs.logs.clone()] {
             std::fs::create_dir_all(path).unwrap();
         }
@@ -766,7 +768,7 @@ mod delete_tests {
         let (app, dir) = finished_app("active");
         app.db.set_run_status("r1", RunStatus::Running).unwrap();
         assert!(matches!(app.delete_run("r1").await, Err(Refused::Conflict(_))));
-        assert!(app.db.run("r1").unwrap().is_some());
+        assert!(app.db.record("r1").unwrap().is_some());
         assert_eq!(app.db.events("r1", 0).unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -777,9 +779,9 @@ mod delete_tests {
     async fn deleting_a_finished_run_removes_its_rows_and_directories() {
         let (app, dir) = finished_app("finished");
         app.delete_run("r1").await.unwrap();
-        assert!(app.db.run("r1").unwrap().is_none());
+        assert!(app.db.record("r1").unwrap().is_none());
         assert!(app.db.events("r1", 0).unwrap().is_empty());
-        let dirs = app.cfg.layout.run(RunKind::Goal, "r1");
+        let dirs = app.cfg.layout.run(RecordKind::Goal, "r1");
         for path in [&dirs.data, &dirs.work, &dirs.logs] {
             assert!(!path.exists(), "{} should be gone", path.display());
         }
@@ -793,18 +795,18 @@ mod delete_tests {
     async fn a_delete_that_could_not_remove_a_directory_can_be_repeated() {
         use std::os::unix::fs::PermissionsExt;
         let (app, dir) = finished_app("retry");
-        let locked = app.cfg.layout.run(RunKind::Goal, "r1").log("locked");
+        let locked = app.cfg.layout.run(RecordKind::Goal, "r1").log("locked");
         std::fs::create_dir_all(&locked).unwrap();
         std::fs::write(locked.join("lead.log"), "x").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
 
         assert!(matches!(app.delete_run("r1").await, Err(Refused::Invalid(_))));
-        assert!(app.db.run("r1").unwrap().is_some(), "the run is still there to delete again");
+        assert!(app.db.record("r1").unwrap().is_some(), "the run is still there to delete again");
 
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
         app.delete_run("r1").await.unwrap();
-        assert!(app.db.run("r1").unwrap().is_none());
-        let dirs = app.cfg.layout.run(RunKind::Goal, "r1");
+        assert!(app.db.record("r1").unwrap().is_none());
+        let dirs = app.cfg.layout.run(RecordKind::Goal, "r1");
         for path in [&dirs.data, &dirs.work, &dirs.logs] {
             assert!(!path.exists(), "{} should be gone", path.display());
         }

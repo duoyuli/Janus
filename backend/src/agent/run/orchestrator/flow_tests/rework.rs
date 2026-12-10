@@ -3,6 +3,7 @@
 //! boundary on recovery, a rework across a restart and what it names downstream.
 
 use super::*;
+use crate::agent::record::RecordKind;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn verifier_receives_targeted_evidence_and_drives_warm_fix_and_reverify() {
@@ -167,13 +168,13 @@ async fn recovery_uses_the_recorded_plan_boundary_and_preserves_legacy_holds() {
     let original = start(&h, json!([subtask("SEED", "m1", json!({}))])).await;
     finish_lead(&h);
     wait_until(&h.app, &original, "seed delivered", |e| has(e, "run.delivered")).await;
-    let row = serde_json::to_value(h.app.db.run(&original).unwrap().unwrap()).unwrap();
+    let row = serde_json::to_value(h.app.db.record(&original).unwrap().unwrap()).unwrap();
     let id = "replay-order";
     let mut config = row["snapshot"].clone();
     config["costLimitUsd"] = json!(4.0);
     h.app
         .db
-        .insert_run(id, RunKind::Goal, "恢复交错序列", row["workdir"].as_str().unwrap(), &config, now_ms())
+        .insert_record(id, RecordKind::Goal, "恢复交错序列", row["workdir"].as_str().unwrap(), &config, now_ms())
         .unwrap();
     let def = |id, agent, deps: &[&str]| json!({"id":id,"title":id,"member":agent,"deps":deps,"accept":["完成"]});
     let mut verifier = def("V1", "m2", &["T1"]);
@@ -393,11 +394,11 @@ async fn a_rework_survives_a_restart() {
     let original = start(&h, json!([subtask("SEED", "m1", json!({}))])).await;
     finish_lead(&h);
     wait_until(&h.app, &original, "seed delivered", |e| has(e, "run.delivered")).await;
-    let row = serde_json::to_value(h.app.db.run(&original).unwrap().unwrap()).unwrap();
+    let row = serde_json::to_value(h.app.db.record(&original).unwrap().unwrap()).unwrap();
     let id = "replay-rework";
     h.app
         .db
-        .insert_run(id, RunKind::Goal, "返工后重启", row["workdir"].as_str().unwrap(), &row["snapshot"], now_ms())
+        .insert_record(id, RecordKind::Goal, "返工后重启", row["workdir"].as_str().unwrap(), &row["snapshot"], now_ms())
         .unwrap();
     let def = |id, agent, deps: &[&str]| json!({"id":id,"title":id,"member":agent,"deps":deps,"accept":["完成"]});
     let mut verifier = def("V1", "m2", &["T1"]);

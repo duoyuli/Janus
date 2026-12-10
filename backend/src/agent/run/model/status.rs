@@ -36,26 +36,6 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What a Run is: a goal the lead pursues with its collaborators, a conversation with one digital
-    /// employee, a team Loop's session, or a consolidation of a team memory
-    /// (`runs.kind`). A chat has one member, no board, no goal and no delivery; it works in its own
-    /// scratch directory under Janus home. A Loop's session is the team lead alone, in the
-    /// team's directory, waking on a rhythm. A consolidation is the lead alone too, in its
-    /// own directory, with the memory tools only.
-    // @project-doc docs/domains/20261120-chats.md#chat_model
-    // @project-doc docs/domains/20261121-loops.md#loop_model
-    #[derive(Default)]
-    pub enum RunKind {
-        #[default]
-        Goal = "goal",
-        Chat = "chat",
-        Loop = "loop",
-        /// The team lead consolidating the team memory (`orchestrator/memory.rs`).
-        Consolidation = "consolidation",
-    }
-}
-
-wire_enum! {
     /// Who asked for a goal run (`runs.origin`): the person on a team's home, a Loop that
     /// dispatched it (then `runs.loop_id` names the Loop), or the steward, dispatching
     /// what the person asked of it (then `steward_dispatches.run_id` names the run).
@@ -97,63 +77,6 @@ impl ChatPlace {
     /// The chat a run's snapshot records; `None` for any other kind of run.
     pub fn of(snapshot: &serde_json::Value) -> Option<ChatPlace> {
         serde_json::from_value(snapshot["chat"].clone()).ok()
-    }
-}
-
-/// What differs between the kinds of run. Code that would branch on a run's kind asks here, so a
-/// new kind is one more arm in each of these, not another check in every module.
-impl RunKind {
-    /// One member in the run's main session, no board and no delivery: a chat, a Loop's session
-    /// or a consolidation.
-    pub fn single_session(self) -> bool {
-        self != RunKind::Goal
-    }
-
-    /// Whether it pursues a goal to a delivery: it goes through the dispatch queue, has a
-    /// snapshot of its members, records what it changed for the delivery, counts towards its
-    /// team memory, carries on by itself after a restart, and is stopped before it
-    /// is deleted.
-    pub fn delivers(self) -> bool {
-        self == RunKind::Goal
-    }
-
-    /// Whether the first message the person sends names it in the lists: a chat.
-    pub fn titled_by_first_message(self) -> bool {
-        self == RunKind::Chat
-    }
-
-    /// The folder its files sit in, in every category of Janus home (`data/<dir>/<id>`, ...).
-    pub fn dir(self) -> &'static str {
-        match self {
-            RunKind::Goal => "goals",
-            RunKind::Chat => "chats",
-            RunKind::Loop => "loops",
-            RunKind::Consolidation => "consolidations",
-        }
-    }
-
-    /// Whether the person stops and pauses it on the run page. A Loop's session is paused on its
-    /// Loop and goes when the Loop is deleted.
-    pub fn stopped_on_run_page(self) -> bool {
-        self != RunKind::Loop
-    }
-
-    /// Whether images can be pasted into it (a consolidation takes no messages).
-    pub fn takes_images(self) -> bool {
-        self != RunKind::Consolidation
-    }
-
-    /// Whether a run that is not live can be brought back after it ended `previous`, or why not.
-    pub fn resumable(self, previous: RunStatus) -> Result<bool, &'static str> {
-        match self {
-            RunKind::Chat | RunKind::Loop => Ok(previous != RunStatus::Cancelled),
-            // A consolidation is one turn; a new one starts from the team's page.
-            RunKind::Consolidation => Err("整理团队记忆只有一轮，结束后不能继续；可以在团队页重新整理"),
-            RunKind::Goal => Ok(matches!(
-                previous,
-                RunStatus::Interrupted | RunStatus::Failed | RunStatus::Delivered | RunStatus::Accepted
-            )),
-        }
     }
 }
 

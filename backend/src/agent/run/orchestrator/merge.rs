@@ -70,7 +70,7 @@ impl App {
     /// started on, or its own new branch (`run.merge_target`). Any time, live or not.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     pub(super) fn set_merge_target(&self, run_id: &str, branch: &str) -> Result<()> {
-        let row = self.db.run(run_id)?.context("run not found")?;
+        let row = self.db.record(run_id)?.context("run not found")?;
         let Some(w) = WorktreeOf::of_snapshot(&row.snapshot) else {
             bail!("这个任务不在 Git 仓库的独立副本里，没有合并目标");
         };
@@ -305,7 +305,7 @@ impl App {
     /// stops that waits in the worktree for the person to accept.
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub(super) fn redeliver_after_restart(&self, run_id: &str) -> Result<()> {
-        let row = self.db.run(run_id)?.context("run not found")?;
+        let row = self.db.record(run_id)?.context("run not found")?;
         let w = WorktreeOf::of_snapshot(&row.snapshot).context("the run has no worktree")?;
         let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
         let changed = self.unmerged_files(run_id, &w, base_ref);

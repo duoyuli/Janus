@@ -1,7 +1,7 @@
 //! How each employee's subtasks went in recent runs, for choosing its agent and model or rewriting its
 //! instructions.
 
-use crate::agent::run::model::status::RunKind;
+use crate::agent::record::RecordKind;
 use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::store::db::Event;
@@ -17,7 +17,7 @@ impl App {
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_stats
     pub fn employee_stats(&self) -> Result<Value> {
         let mut out: HashMap<String, EmployeeStat> = HashMap::new();
-        let runs = self.db.runs(RunKind::Goal)?;
+        let runs = self.db.records(RecordKind::Goal)?;
         for r in &runs {
             let run_id = r.id.as_str();
             let employee_of: HashMap<String, String> = r.snapshot["members"]

@@ -1,56 +1,22 @@
 //! What differs between the kinds of Solo, each a `match` over the three. What a kind tells its
 //! session and does after a turn comes from its own module (`chat`, `team::loops`,
 //! `team::memory::consolidation`); everything else about a Solo is the same for all three.
-// @project-doc docs/domains/20261120-chats.md#chat_model
-// @project-doc docs/domains/20261121-loops.md#loop_model
+// @project-doc docs/domains/20261120-chats.md#chat_session
 
 use super::Solo;
-use crate::agent::run::model::status::{RunKind, RunStatus};
+use crate::agent::record::RecordKind;
+pub(crate) use crate::agent::record::SoloKind;
+use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::board::{Tools, Toolset};
 use crate::agent::session::Member;
 use crate::agent::session::converse::Next;
 use crate::agent::session::status::StatusNote;
 use crate::app::App;
-use crate::base::wire::wire_enum;
 use crate::store::db::Event;
 use crate::team::memory::MemoryAccess;
 use anyhow::Result;
 
-wire_enum! {
-    /// What a Solo is: a conversation with one digital employee (or an Agent itself), a team
-    /// Loop's session, or a consolidation of a team's memory.
-    pub enum SoloKind {
-        /// One member, no goal: titled by the first message, in a directory of its own or the
-        /// person's project.
-        Chat = "chat",
-        /// The team's lead, in the team's directory, waking on a rhythm.
-        Loop = "loop",
-        /// The team's lead consolidating its memory, in a directory of its own, with the memory
-        /// tools only: one turn.
-        Consolidation = "consolidation",
-    }
-}
-
 impl SoloKind {
-    /// The Solo kind a record of `kind` is, if it is one (a goal is a run).
-    pub(crate) fn of(kind: RunKind) -> Option<SoloKind> {
-        match kind {
-            RunKind::Goal => None,
-            RunKind::Chat => Some(SoloKind::Chat),
-            RunKind::Loop => Some(SoloKind::Loop),
-            RunKind::Consolidation => Some(SoloKind::Consolidation),
-        }
-    }
-
-    /// The kind its record (`runs.kind`) has.
-    pub(crate) fn run_kind(self) -> RunKind {
-        match self {
-            SoloKind::Chat => RunKind::Chat,
-            SoloKind::Loop => RunKind::Loop,
-            SoloKind::Consolidation => RunKind::Consolidation,
-        }
-    }
-
     /// The log of its agent process.
     pub(crate) fn conversation_log(self) -> &'static str {
         match self {
@@ -83,7 +49,7 @@ impl SoloKind {
     /// Whether one that is not live can be brought back after it ended `previous`, or why not
     /// (the rule its record's kind states, which the run-action rule reads too).
     pub(crate) fn resumable(self, previous: RunStatus) -> Result<bool, &'static str> {
-        self.run_kind().resumable(previous)
+        RecordKind::Solo(self).resumable(previous)
     }
 
     /// How its session's opening reads: the old session `loaded`, or a new one after `before`, an

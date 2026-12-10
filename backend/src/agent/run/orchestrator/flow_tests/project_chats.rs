@@ -3,6 +3,7 @@
 
 use super::chats::{chat, replied, with_library_server};
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::base::lang::Lang;
 
 /// A project of the person's with a file in it, outside Git. The scripted agent answers
@@ -33,7 +34,7 @@ async fn an_agent_itself_works_in_a_project() {
     let id = h.app.create_chat(req).await.unwrap();
     wait_until(&h.app, &id, "the reply to the first message", |e| replied(e, "你好")).await;
 
-    let row = h.app.db.run(&id).unwrap().unwrap();
+    let row = h.app.db.record(&id).unwrap().unwrap();
     assert_eq!(row.workdir, project.to_string_lossy(), "the chat works in the person's project");
     assert_eq!(row.goal, "你好", "the first message titles it");
     assert_eq!(row.snapshot["chat"], json!({ "with": "agent", "dir": "project" }));
@@ -44,12 +45,15 @@ async fn an_agent_itself_works_in_a_project() {
     assert!(log.contains(&format!("chat session {}", project.display())), "the session opens in the project: {log}");
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
     assert!(mcp.contains(crate::library::MCP_ROUTER), "the library reaches it as it reaches an employee: {mcp}");
-    assert!(!h.app.cfg.layout.run(RunKind::Chat, &id).work.exists(), "no directory of its own is made");
+    assert!(
+        !h.app.cfg.layout.run(RecordKind::Solo(SoloKind::Chat), &id).work.exists(),
+        "no directory of its own is made"
+    );
     let created = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "run.created").unwrap();
     let data = created.data.unwrap();
     assert_eq!((data["agent"]["id"].as_str(), data["employee"].is_null()), (Some("fake"), true));
 
-    let listed = h.app.listed(vec![h.app.db.run(&id).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = h.app.listed(vec![h.app.db.record(&id).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!(listed[0].project.as_deref(), Some("notes"), "the lists name the project");
     let offered = h.app.chat_projects().unwrap();
     assert_eq!(offered[0].path, project.to_string_lossy(), "the project is offered again, the most recent first");
@@ -76,7 +80,7 @@ async fn an_agent_itself_works_in_a_project() {
 async fn a_chat_with_an_employee_says_it_has_its_own_directory() {
     let h = harness("chat-own", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "你好").await;
-    let row = h.app.db.run(&id).unwrap().unwrap();
+    let row = h.app.db.record(&id).unwrap().unwrap();
     assert_eq!(row.snapshot["chat"], json!({ "with": "employee", "dir": "own" }));
     let listed = h.app.listed(vec![row], Lang::Zh).unwrap();
     assert_eq!(listed[0].project, None);
@@ -97,7 +101,10 @@ async fn a_chat_needs_one_to_talk_with_and_a_project_that_is_there() {
         let err = h.app.create_chat(req).await.unwrap_err();
         assert!(format!("{err:#}").contains(why), "{err:#}");
     }
-    assert!(h.app.db.runs(RunKind::Chat).unwrap().is_empty(), "nothing was created for a refused chat");
+    assert!(
+        h.app.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().is_empty(),
+        "nothing was created for a refused chat"
+    );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -129,7 +136,7 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
     mode_only.remove("model");
     let id =
         h.app.create_chat(NewChat { employee: "m1".into(), controls: mode_only, ..NewChat::default() }).await.unwrap();
-    let row = h.app.db.run(&id).unwrap().unwrap();
+    let row = h.app.db.record(&id).unwrap().unwrap();
     assert_eq!(row.snapshot["members"][0]["session"]["mode"], "full", "the session opens with the pick");
     let employee = h.app.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
     assert_eq!(employee["session"], json!({ "mode": "read-only" }), "the employee keeps its own");

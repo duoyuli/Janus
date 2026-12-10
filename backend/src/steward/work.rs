@@ -741,7 +741,7 @@ impl App {
             ActivityData::FollowUpChanged(c) => self.undo_follow_up(&c.follow_up, Some(&c.was))?,
             ActivityData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, None)?,
             ActivityData::Dispatched(d) => {
-                let row = self.db.run(&d.run)?.context("这个任务已经删了")?;
+                let row = self.db.record(&d.run)?.context("这个任务已经删了")?;
                 self.stop_dispatched(&row).await?;
             }
             ActivityData::Tidied(t) => left = self.undo_tidied(t)?,
@@ -776,7 +776,7 @@ impl App {
                 },
                 ActivityData::FollowUpChanged(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
                 ActivityData::FollowUpClosed(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
-                ActivityData::Dispatched(d) => match self.db.run(&d.run)? {
+                ActivityData::Dispatched(d) => match self.db.record(&d.run)? {
                     None => Some("这个任务已经删了".into()),
                     Some(row) => self.stop_blocked(&row),
                 },

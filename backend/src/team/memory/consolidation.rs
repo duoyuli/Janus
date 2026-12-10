@@ -4,6 +4,7 @@
 // @project-doc docs/domains/20261123-team_memory.md#consolidation
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::Tone;
 use crate::base::turn::Turns;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
@@ -60,11 +61,11 @@ pub(crate) struct ConsolidationStarts(Turns);
 
 impl App {
     /// A team's consolidation runs, newest first.
-    pub(super) fn consolidations(&self, team: &str) -> Result<Vec<crate::store::db::RunRow>> {
+    pub(super) fn consolidations(&self, team: &str) -> Result<Vec<crate::store::db::RecordRow>> {
         Ok(self
             .db
-            .runs_page(&crate::store::db::RunsPage {
-                kind: RunKind::Consolidation,
+            .records_page(&crate::store::db::RecordsPage {
+                kind: RecordKind::Solo(SoloKind::Consolidation),
                 team: Some(team.to_string()),
                 statuses: None,
                 loop_id: None,
@@ -78,11 +79,11 @@ impl App {
     pub(super) fn delivered_runs_since(
         &self,
         team: &str,
-        last: Option<&crate::store::db::RunRow>,
-    ) -> Result<Vec<crate::store::db::RunRow>> {
+        last: Option<&crate::store::db::RecordRow>,
+    ) -> Result<Vec<crate::store::db::RecordRow>> {
         let since = last.map_or(0, |d| d.created_at);
-        let (runs, _) = self.db.runs_page(&crate::store::db::RunsPage {
-            kind: RunKind::Goal,
+        let (runs, _) = self.db.records_page(&crate::store::db::RecordsPage {
+            kind: RecordKind::Goal,
             team: Some(team.to_string()),
             statuses: Some(vec![RunStatus::Delivered, RunStatus::Accepted]),
             loop_id: None,
@@ -103,8 +104,13 @@ impl App {
         let Some(app) = self.me.upgrade() else { return };
         let run_id = run_id.to_string();
         tokio::spawn(async move {
-            let Some(team) =
-                app.db.run(&run_id).ok().flatten().filter(|r| r.kind.delivers()).and_then(|_| app.run_team(&run_id))
+            let Some(team) = app
+                .db
+                .record(&run_id)
+                .ok()
+                .flatten()
+                .filter(|r| r.kind == RecordKind::Goal)
+                .and_then(|_| app.run_team(&run_id))
             else {
                 return;
             };
@@ -193,7 +199,7 @@ impl App {
             crate::base::config::logged(self.db.events_of(run_id, kind, 0), "reading what was said in a run")
                 .unwrap_or_default()
         };
-        let goal = self.db.run(run_id).ok().flatten().map(|r| r.goal).unwrap_or_default();
+        let goal = self.db.record(run_id).ok().flatten().map(|r| r.goal).unwrap_or_default();
         let text = |d: &Value, k: &str| d[k].as_str().unwrap_or_default().trim().to_string();
         let mut said: Vec<(i64, Speaker, String)> = vec![];
         for e in of(EventKind::UserMessage).into_iter().filter(|e| e.actor == "user") {
@@ -293,9 +299,9 @@ When you finish: send a message whose first line says what you changed (how many
     }
 
     /// A consolidation run, or why it is not one.
-    fn consolidation_row(&self, run: &str) -> std::result::Result<crate::store::db::RunRow, Refused> {
-        match self.db.run(run)? {
-            Some(row) if row.kind == RunKind::Consolidation => Ok(row),
+    fn consolidation_row(&self, run: &str) -> std::result::Result<crate::store::db::RecordRow, Refused> {
+        match self.db.record(run)? {
+            Some(row) if row.kind == RecordKind::Solo(SoloKind::Consolidation) => Ok(row),
             _ => Err(Refused::NotFound),
         }
     }
@@ -488,7 +494,12 @@ struct Told<'a> {
 
 /// The prompt that starts a consolidation: the runs delivered since the last one (the latest
 /// `PROMPT_RUNS`), each with what was said in it, and the memories the person deleted since.
-fn consolidation_prompt(runs: &[crate::store::db::RunRow], told: &Told<'_>, deleted: &[String], lang: Lang) -> String {
+fn consolidation_prompt(
+    runs: &[crate::store::db::RecordRow],
+    told: &Told<'_>,
+    deleted: &[String],
+    lang: Lang,
+) -> String {
     let mut p = tr!(lang, "现在整理团队记忆。", "Consolidate the team memory now.");
     if runs.is_empty() {
         p.push_str(
@@ -535,15 +546,15 @@ fn consolidation_prompt(runs: &[crate::store::db::RunRow], told: &Told<'_>, dele
 mod tests {
     use super::*;
 
-    fn delivered(id: &str, goal: &str) -> crate::store::db::RunRow {
-        crate::store::db::RunRow {
+    fn delivered(id: &str, goal: &str) -> crate::store::db::RecordRow {
+        crate::store::db::RecordRow {
             id: id.into(),
             goal: goal.into(),
             workdir: String::new(),
             snapshot: json!({}),
             status: RunStatus::Delivered,
             created_at: 0,
-            kind: RunKind::Goal,
+            kind: RecordKind::Goal,
             origin: RunOrigin::User,
             loop_id: None,
             dispatch_key: None,

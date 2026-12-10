@@ -9,7 +9,7 @@
 /// wire_enum! {
 ///     /// What a run is.
 ///     #[derive(Default)]
-///     pub enum RunKind {
+///     pub enum RecordKind {
 ///         #[default]
 ///         Goal = "goal",
 ///         Chat = "chat",

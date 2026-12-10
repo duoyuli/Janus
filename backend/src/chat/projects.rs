@@ -1,7 +1,7 @@
 //! The projects a new chat can work in: the ones offered, and what the page says of the one picked.
 
 use super::*;
-use crate::agent::run::model::status::RunKind;
+use crate::agent::record::{RecordKind, SoloKind};
 
 /// A project as the new-chat page offers it: where it is and what it is called (the
 /// team's name when a team works in it).
@@ -69,7 +69,7 @@ impl App {
             .at_work_in(&path, l)?
             .into_iter()
             .map(|(kind, title)| match kind {
-                RunKind::Chat => tr!(
+                RecordKind::Solo(SoloKind::Chat) => tr!(
                     l,
                     "这个文件夹里还开着对话「{title}」，两个对话会改同一批文件。",
                     "A chat is still open in this folder: “{title}”. Both chats would edit the same files."

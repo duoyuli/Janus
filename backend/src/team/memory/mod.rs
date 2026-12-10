@@ -10,7 +10,7 @@
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
-use crate::agent::run::model::status::RunKind;
+use crate::agent::record::RecordKind;
 #[cfg(test)]
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::model::status::RunStatus;
@@ -94,7 +94,7 @@ fn kind_tone(kind: MemoryKind) -> Tone {
 }
 
 /// Whether a consolidation run is still at work.
-fn working(run: &crate::store::db::RunRow) -> bool {
+fn working(run: &crate::store::db::RecordRow) -> bool {
     run.status.is_active()
 }
 
@@ -211,14 +211,14 @@ impl App {
     /// The team a run belongs to (a goal run, a Loop's session, a consolidation), from its
     /// snapshot; a chat has none.
     pub(crate) fn run_team(&self, run_id: &str) -> Option<String> {
-        let row = self.db.run(run_id).ok()??;
+        let row = self.db.record(run_id).ok()??;
         row.snapshot["team"]["id"].as_str().filter(|s| !s.is_empty()).map(str::to_owned)
     }
 
     /// What Janus knows about a team's memories besides the memories themselves.
     fn memory_facts(&self, team: &str) -> Result<MemoryFacts> {
-        let (delivered, _) = self.db.runs_page(&crate::store::db::RunsPage {
-            kind: RunKind::Goal,
+        let (delivered, _) = self.db.records_page(&crate::store::db::RecordsPage {
+            kind: RecordKind::Goal,
             team: Some(team.to_string()),
             statuses: Some(vec![RunStatus::Delivered, RunStatus::Accepted]),
             loop_id: None,

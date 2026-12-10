@@ -7,6 +7,11 @@
 
 use super::actions::{never_started, reached_agent, taken_back};
 use super::*;
+use crate::agent::record::RecordKind;
+
+/// What a restart left for the person to pick up says on record.
+const INTERRUPTED_FOR_THE_PERSON: &str =
+    "编排器重启，进行中的 Agent 会话已关闭。可以从中断处继续，或者直接给某个 Agent 发消息";
 
 impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -32,15 +37,15 @@ impl App {
         if let Some(run) = self.run(run_id) {
             return Ok(run);
         }
-        let row = self.db.run(run_id)?.context("run not found")?;
-        if row.kind != RunKind::Goal {
+        let row = self.db.record(run_id)?.context("run not found")?;
+        if row.kind != RecordKind::Goal {
             bail!("对话、值班和整理不是目标任务");
         }
         let previous = row.status;
         // Delivered and accepted runs reopen as a conversation; interrupted and failed runs
         // rebuild the board and continue the goal.
         let conversation = matches!(previous, RunStatus::Delivered | RunStatus::Accepted);
-        if !RunKind::Goal.resumable(previous).map_err(|why| anyhow!(why))? {
+        if !RecordKind::Goal.resumable(previous).map_err(|why| anyhow!(why))? {
             bail!("只有中断、失败、已交付或已验收的子任务可以继续");
         }
         let events = self.db.events(run_id, 0)?;
@@ -167,10 +172,6 @@ impl App {
     /// anything: continuing it once more might only repeat whatever stopped the service.
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     fn goes_on_after_restart(&self, run_id: &str) -> Result<AfterRestart> {
-        let Some(row) = self.db.run(run_id)? else { return Ok(AfterRestart::Person) };
-        if !row.kind.delivers() {
-            return Ok(AfterRestart::Person);
-        }
         // Paused as the run's view replays it: the same rule as the service's memory
         // (`RunStatus::holds_pause`), so a pause the run moved on from (delivered, then a message)
         // or a continue ended does not hold.
@@ -253,7 +254,7 @@ impl App {
         }
         for run_id in self.db.unfinished_runs()? {
             // Taken off the queue but not set up yet: it goes back in its place.
-            if self.db.run(&run_id)?.is_some_and(|r| never_started(&r)) {
+            if self.db.record(&run_id)?.is_some_and(|r| never_started(&r)) {
                 self.requeue(&run_id, "服务重启时这个任务还在准备，重新排队")?;
                 continue;
             }
@@ -264,15 +265,22 @@ impl App {
                 AfterRestart::NoProgress => {
                     "编排器重启，进行中的 Agent 会话已关闭。上次重启后自动继续，还没有任何进展又中断了，等你决定是否继续"
                 }
-                AfterRestart::Person => {
-                    "编排器重启，进行中的 Agent 会话已关闭。可以从中断处继续，或者直接给某个 Agent 发消息"
-                }
+                AfterRestart::Person => INTERRUPTED_FOR_THE_PERSON,
             };
             self.record(&run_id, ev(EventKind::RunInterrupted, "janus", text).data(json!({ "after": goes_on })))?;
             self.db.set_run_status(&run_id, RunStatus::Interrupted)?;
             if goes_on == AfterRestart::GoesOn {
                 self.queue.continue_later(run_id);
             }
+        }
+        // A chat, a Loop's session or a consolidation waits for the person, or its Loop's next wake.
+        for id in self.db.unfinished_solos()? {
+            self.record(
+                &id,
+                ev(EventKind::RunInterrupted, "janus", INTERRUPTED_FOR_THE_PERSON)
+                    .data(json!({ "after": AfterRestart::Person })),
+            )?;
+            self.db.set_solo_status(&id, RunStatus::Interrupted)?;
         }
         self.withdraw_stale_requests()?;
         // An accepted run kept its worktree while its conversation was open; nothing works there

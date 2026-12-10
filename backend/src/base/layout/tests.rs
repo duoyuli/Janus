@@ -1,6 +1,7 @@
 //! The layout: what it recognizes.
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::base::testkit::{resolved_dir, write};
 
 /// Only outputs are served and only stored attachments are sent; a path that leads out does
@@ -9,9 +10,9 @@ use crate::base::testkit::{resolved_dir, write};
 fn it_recognizes_only_what_janus_stored() {
     let home = resolved_dir("layout-recognize");
     let layout = Layout::new(&home);
-    let run = layout.run(RunKind::Goal, "r1");
+    let run = layout.run(RecordKind::Goal, "r1");
     let report = run.outputs("T1").join("T1-a1-report.md");
-    let image = layout.run(RunKind::Chat, "c1").attachments().join("1.png");
+    let image = layout.run(RecordKind::Solo(SoloKind::Chat), "c1").attachments().join("1.png");
     write(&report, "done");
     write(&image, "png");
     write(&layout.db(), "");

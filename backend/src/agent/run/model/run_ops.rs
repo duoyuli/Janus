@@ -5,7 +5,8 @@
 //! state themselves.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
 
-use crate::agent::run::model::status::{RunKind, RunStatus};
+use crate::agent::record::RecordKind;
+use crate::agent::run::model::status::RunStatus;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
 use serde::Serialize;
@@ -30,7 +31,7 @@ wire_enum! {
 #[derive(Clone, Copy, Debug)]
 pub struct OpFacts {
     pub status: RunStatus,
-    pub kind: RunKind,
+    pub kind: RecordKind,
     /// In the service's memory.
     pub live: bool,
     /// A delivery already put its result on the person's branch (or in their folder).
@@ -212,7 +213,7 @@ pub fn gate(f: &OpFacts) -> Result<(), Why> {
     match f.status {
         RunStatus::Queued => Err(Why::Queued),
         RunStatus::Failed if f.never_started => Err(Why::NeverStarted),
-        RunStatus::Starting if f.kind.delivers() => Err(Why::Starting),
+        RunStatus::Starting if f.kind == RecordKind::Goal => Err(Why::Starting),
         _ => Ok(()),
     }
 }
@@ -227,7 +228,7 @@ pub fn not_going(f: &OpFacts) -> Why {
 pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
     if op == RunOp::Delete {
         // A goal's sessions and attempts would keep writing; a chat or a Loop goes while it talks.
-        return if f.kind.delivers() && f.status.is_active() { Err(Why::StillWorking) } else { Ok(()) };
+        return if f.kind == RecordKind::Goal && f.status.is_active() { Err(Why::StillWorking) } else { Ok(()) };
     }
     if !f.live {
         match (op, f.status) {
@@ -239,7 +240,7 @@ pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
         return match op {
             // Acceptance needs no live agents: a run delivered before a restart is accepted from
             // its record.
-            RunOp::Accept if !f.kind.delivers() => Err(Why::OnlyGoals(op)),
+            RunOp::Accept if f.kind != RecordKind::Goal => Err(Why::OnlyGoals(op)),
             RunOp::Accept if f.status == RunStatus::Delivered => Ok(()),
             RunOp::Accept => Err(Why::NotDelivered(f.status)),
             RunOp::ResumeRun => match f.kind.resumable(f.status) {
@@ -251,8 +252,8 @@ pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
         };
     }
     match op {
-        RunOp::Pause | RunOp::Resume | RunOp::Cancel if !f.kind.stopped_on_run_page() => Err(Why::OnLoopPage),
-        RunOp::Pause | RunOp::Resume | RunOp::Accept if !f.kind.delivers() => Err(Why::OnlyGoals(op)),
+        RunOp::Pause | RunOp::Resume | RunOp::Cancel if !f.kind.stopped_on_its_page() => Err(Why::OnLoopPage),
+        RunOp::Pause | RunOp::Resume | RunOp::Accept if f.kind != RecordKind::Goal => Err(Why::OnlyGoals(op)),
         // A delivery already put its result on the person's branch: stopping would only end the
         // lead's conversation and call the run cancelled.
         // @project-doc docs/domains/20261031-run_lifecycle.md#user_actions
@@ -305,6 +306,7 @@ pub fn answers(f: &OpFacts, replaying: bool, lang: Lang) -> BTreeMap<&'static st
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::record::SoloKind;
 
     /// Each refusal says its own reason in both languages, naming the action and the run's state
     /// where it depends on them; the HTTP error is the Chinese one.
@@ -350,7 +352,7 @@ mod tests {
     fn facts(status: RunStatus, live: bool) -> OpFacts {
         OpFacts {
             status,
-            kind: RunKind::Goal,
+            kind: RecordKind::Goal,
             live,
             delivered: false,
             never_started: false,
@@ -383,7 +385,8 @@ mod tests {
             assert_eq!(allowed(&facts(status, false), RunOp::ResumeRun).is_ok(), ok, "{status}");
         }
         assert_eq!(allowed(&facts(RunStatus::Running, true), RunOp::ResumeRun), Err(Why::Live));
-        let consolidation = OpFacts { kind: RunKind::Consolidation, ..facts(RunStatus::Interrupted, false) };
+        let consolidation =
+            OpFacts { kind: RecordKind::Solo(SoloKind::Consolidation), ..facts(RunStatus::Interrupted, false) };
         assert!(matches!(allowed(&consolidation, RunOp::ResumeRun), Err(Why::NotResumable(Some(_)))));
         let never = OpFacts { never_started: true, ..facts(RunStatus::Failed, false) };
         assert!(allowed(&never, RunOp::ResumeRun).is_ok());
@@ -402,7 +405,7 @@ mod tests {
         assert_eq!(allowed(&OpFacts { asking: true, ..delivered }, RunOp::Accept), Err(Why::Asking));
         assert_eq!(allowed(&delivered, RunOp::Pause), Err(Why::NotActive(RunOp::Pause, RunStatus::Delivered)));
         assert_eq!(allowed(&running, RunOp::Accept), Err(Why::NotDelivered(RunStatus::Running)));
-        let lp = OpFacts { kind: RunKind::Loop, ..running };
+        let lp = OpFacts { kind: RecordKind::Solo(SoloKind::Loop), ..running };
         assert_eq!(allowed(&lp, RunOp::Cancel), Err(Why::OnLoopPage));
     }
 
@@ -410,11 +413,12 @@ mod tests {
     /// not; only a goal does.
     #[test]
     fn only_a_goal_pauses_and_is_accepted() {
-        let chat = OpFacts { kind: RunKind::Chat, ..facts(RunStatus::Running, true) };
+        let chat = OpFacts { kind: RecordKind::Solo(SoloKind::Chat), ..facts(RunStatus::Running, true) };
         assert!(allowed(&chat, RunOp::Cancel).is_ok());
         assert_eq!(allowed(&chat, RunOp::Pause), Err(Why::OnlyGoals(RunOp::Pause)));
         assert_eq!(allowed(&chat, RunOp::Resume), Err(Why::OnlyGoals(RunOp::Resume)));
-        let consolidated = OpFacts { kind: RunKind::Consolidation, ..facts(RunStatus::Delivered, true) };
+        let consolidated =
+            OpFacts { kind: RecordKind::Solo(SoloKind::Consolidation), ..facts(RunStatus::Delivered, true) };
         assert_eq!(allowed(&consolidated, RunOp::Accept), Err(Why::OnlyGoals(RunOp::Accept)));
         let stored = OpFacts { live: false, ..consolidated };
         assert_eq!(allowed(&stored, RunOp::Accept), Err(Why::OnlyGoals(RunOp::Accept)));
@@ -438,7 +442,7 @@ mod tests {
     #[test]
     fn a_goal_at_work_is_stopped_before_it_is_deleted_and_a_chat_goes_while_it_talks() {
         assert_eq!(allowed(&facts(RunStatus::Running, true), RunOp::Delete), Err(Why::StillWorking));
-        let chat = OpFacts { kind: RunKind::Chat, ..facts(RunStatus::Running, true) };
+        let chat = OpFacts { kind: RecordKind::Solo(SoloKind::Chat), ..facts(RunStatus::Running, true) };
         assert!(allowed(&chat, RunOp::Delete).is_ok());
         assert!(allowed(&facts(RunStatus::Cancelled, false), RunOp::Delete).is_ok());
     }

@@ -11,7 +11,8 @@
 use super::tools::{log, log_by, tool};
 use super::work::Wake;
 use super::{Settings, TeamAccess};
-use crate::agent::run::model::status::{RunKind, RunStatus};
+use crate::agent::record::RecordKind;
+use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::{ActionRequest, Refused, RunAction, SessionTarget};
 use crate::agent::run::view::{goal_title, row_label, row_title};
 use crate::agent::session::InputAction;
@@ -26,7 +27,7 @@ use crate::steward::store::activity::{
 use crate::steward::store::teams::{Dispatch, DispatchState};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
-use crate::store::db::{RunRow, RunsPage};
+use crate::store::db::{RecordRow, RecordsPage};
 use crate::team::Team;
 use crate::team::goal::queue::Origin;
 use anyhow::{Context, Result, anyhow, bail};
@@ -283,7 +284,7 @@ fn form_content(schema: &Value, content: &Value, n: i64, l: Lang) -> Result<Valu
 }
 
 /// A run's state in words, with where it waits in the queue.
-fn state_line(row: &RunRow, l: Lang) -> String {
+fn state_line(row: &RecordRow, l: Lang) -> String {
     row_label(row, l).text
 }
 
@@ -342,14 +343,14 @@ impl App {
 
     /// A run the steward dispatched, while its team is still one it may see: what it wrote for
     /// it, the team, the run's record.
-    fn dispatched_run(&self, s: &Settings, run: &str) -> Result<(Dispatch, Team, RunRow)> {
+    fn dispatched_run(&self, s: &Settings, run: &str) -> Result<(Dispatch, Team, RecordRow)> {
         let d = self.db.dispatch_of_run(run.trim())?.context("这不是你派出的任务")?;
         let (team, _) = self
             .steward_teams(s)?
             .into_iter()
             .find(|(team, _)| team.id == d.team)
             .context("用户不再让你管这个团队的事")?;
-        let row = self.db.run(run.trim())?.context("这个任务已经删了")?;
+        let row = self.db.record(run.trim())?.context("这个任务已经删了")?;
         Ok((d, team, row))
     }
 
@@ -412,8 +413,8 @@ impl App {
                     format!("  - {name}{lead}：{}", crate::base::text::one_line(&duty, 120))
                 })
                 .collect();
-            let page = RunsPage {
-                kind: RunKind::Goal,
+            let page = RecordsPage {
+                kind: RecordKind::Goal,
                 team: Some(team.id.clone()),
                 statuses: None,
                 loop_id: None,
@@ -422,7 +423,7 @@ impl App {
             };
             let recent: Vec<String> = self
                 .db
-                .runs_page(&page)?
+                .records_page(&page)?
                 .0
                 .iter()
                 .map(|r| format!("  - {} · {}", row_title(r, l), state_line(r, l)))
@@ -446,7 +447,7 @@ impl App {
 
     /// Where a run it dispatched stands, from what the run's page shows: its state, what waits on
     /// the person, the latest delivery.
-    fn run_status(&self, team: &Team, row: &RunRow, l: Lang) -> Result<String> {
+    fn run_status(&self, team: &Team, row: &RecordRow, l: Lang) -> Result<String> {
         let asks = self.run_asks(row, l)?;
         let mut out =
             vec![tr!(l, "「{}」团队 · {} · {}", "{} team · {} · {}", team.name, row_title(row, l), state_line(row, l))];
@@ -533,7 +534,7 @@ impl App {
         let name = &team.name;
         Ok(match (d.state, &d.run, d.code) {
             (DispatchState::Dispatched, Some(run), _) => {
-                let state = self.db.run(run)?.map(|r| state_line(&r, l)).unwrap_or_default();
+                let state = self.db.record(run)?.map(|r| state_line(&r, l)).unwrap_or_default();
                 let back = match d.via {
                     Via::Wechat => tr!(l, "对话和微信", "the conversation and WeChat"),
                     Via::App => tr!(l, "对话", "the conversation"),
@@ -564,7 +565,7 @@ impl App {
     /// Where draft `d` went as run `run`, and how that stands: 「交给「X」团队（任务 r），排队中。」.
     fn passed_to(&self, d: &Dispatch, run: &str, l: Lang) -> Result<String> {
         let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
-        let state = match self.db.run(run)? {
+        let state = match self.db.record(run)? {
             Some(r) => state_line(&r, l),
             None => tr!(l, "任务已经删了", "the run was deleted"),
         };
@@ -888,7 +889,7 @@ impl App {
 
     /// Why run `row` the steward dispatched cannot be stopped: it delivered or ended. None while
     /// it can.
-    pub(super) fn stop_blocked(&self, row: &RunRow) -> Option<String> {
+    pub(super) fn stop_blocked(&self, row: &RecordRow) -> Option<String> {
         use RunStatus::*;
         (!matches!(row.status, Queued | Starting | Running | Interrupted)).then(|| {
             let l = self.language();
@@ -897,7 +898,7 @@ impl App {
     }
 
     /// Stop run `row` the steward dispatched, while it has not delivered.
-    pub(super) async fn stop_dispatched(self: &Arc<Self>, row: &RunRow) -> Result<()> {
+    pub(super) async fn stop_dispatched(self: &Arc<Self>, row: &RecordRow) -> Result<()> {
         if let Some(why) = self.stop_blocked(row) {
             bail!(why);
         }
@@ -907,12 +908,12 @@ impl App {
 
     /// The runs it dispatched and has not seen end (accepted, stopped or failed), newest first,
     /// with their teams.
-    fn dispatched_lately(&self) -> Result<Vec<(Dispatch, RunRow)>> {
+    fn dispatched_lately(&self) -> Result<Vec<(Dispatch, RecordRow)>> {
         let since = now_ms() - DISPATCHED_DAYS * DAY;
         let mut out = vec![];
         for d in self.db.dispatches(since)?.into_iter().rev() {
             let Some(run) = d.run.as_deref() else { continue };
-            if let Some(row) = self.db.run(run)? {
+            if let Some(row) = self.db.record(run)? {
                 out.push((d, row));
             }
         }

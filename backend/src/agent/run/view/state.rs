@@ -3,6 +3,7 @@
 //! deliveries. The rest of `run_view` reads it to lay out the views.
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::{Pill, SubtaskStatus};
 use crate::base::problem::Problem;
 
@@ -175,7 +176,7 @@ pub struct RunInfo {
     /// What `error` means for the person; the view fills it in (`Words::problems`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<Problem>,
-    pub kind: RunKind,
+    pub kind: RecordKind,
 }
 
 impl RunInfo {
@@ -871,7 +872,7 @@ impl RunState {
             // The lead's agent closed while idle to give its seat back: a chat or a Loop's session
             // reads as closed, as after a restart; a goal keeps its status.
             EventKind::SessionParked => {
-                if matches!(self.run.kind, RunKind::Chat | RunKind::Loop) {
+                if matches!(self.run.kind, RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Loop)) {
                     self.run.move_to(RunStatus::Interrupted);
                 }
                 let a = self.member("lead");
@@ -966,7 +967,7 @@ impl RunState {
         }
         self.run.git = truthy(&d["git"]);
         self.run.base_ref = text(&d["baseRef"]);
-        self.run.kind = RunKind::parse(&text(&d["kind"])).unwrap_or_default();
+        self.run.kind = RecordKind::parse(&text(&d["kind"])).unwrap_or_default();
         self.member("lead").phase = MemberStatus::Thinking;
     }
 
@@ -1005,7 +1006,7 @@ impl RunState {
 
     /// An agent saying where it is; at the end of its turn, its session waits for the person.
     fn on_member_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
-        let single = self.run.kind.single_session();
+        let single = self.run.kind.solo().is_some();
         let a = self.member(&e.actor);
         a.phase = MemberStatus::parse(&text(&d["status"])).unwrap_or_default();
         a.say(e.text.clone());
@@ -1155,7 +1156,7 @@ impl RunState {
     fn on_interrupted(&mut self, e: &Event) {
         self.run.move_to(RunStatus::Interrupted);
         // A Loop's questions outlive its session: the answer wakes it whenever it comes.
-        if self.run.kind == RunKind::Loop {
+        if self.run.kind == RecordKind::Solo(SoloKind::Loop) {
             self.inbox.retain(|r| r.kind == RequestKind::Question);
         } else {
             self.inbox.clear();

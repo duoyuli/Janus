@@ -161,6 +161,7 @@ async fn a_run_delivered_before_a_restart_is_accepted() {
 #[test]
 fn history_leaves_out_the_message_still_waiting() {
     let e = |seq: i64, kind: &str, text: &str, data: Value| Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: "r".into(),
         seq,
         ts: seq,

@@ -383,6 +383,7 @@ mod tests {
 
     fn event(kind: &str, subtask: &str, data: Value) -> Event {
         Event {
+            owner: crate::agent::record::LogOwner::Run,
             run_id: "r".into(),
             seq: 1,
             ts: 1,

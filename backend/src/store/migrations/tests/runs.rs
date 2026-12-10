@@ -10,6 +10,7 @@ fn loop_id_names_only_the_loop_that_dispatched_a_run() {
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     for (id, kind) in [("r-session", "loop"), ("r-dispatched", "goal")] {
+        super::before_solos(&conn);
         conn.execute(
             "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at, origin, loop_id)
              VALUES (?1, ?2, 'g', '/w', '{}', 'running', 0, 'loop', 'l1')",
@@ -24,7 +25,8 @@ fn loop_id_names_only_the_loop_that_dispatched_a_run() {
     let loop_of = |id: &str| -> Option<String> {
         conn.query_row("SELECT loop_id FROM runs WHERE id = ?1", params![id], |r| r.get(0)).unwrap()
     };
-    assert_eq!(loop_of("r-session"), None);
+    let session: i64 = conn.query_row("SELECT COUNT(*) FROM solos WHERE id = 'r-session'", [], |r| r.get(0)).unwrap();
+    assert_eq!(session, 1, "a Loop's own session is a Solo, which names no Loop (version 97)");
     assert_eq!(loop_of("r-dispatched").as_deref(), Some("l1"));
 }
 
@@ -198,6 +200,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
     for (id, kind, config) in
         [("c1", "chat", json!({ "team": [] })), ("c2", "chat", project.clone()), ("g1", "goal", json!({}))]
     {
+        super::before_solos(&conn);
         conn.execute(
             "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, '', '/tmp', ?3, 'interrupted', 0)",
             params![id, kind, config.to_string()],
@@ -209,7 +212,13 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let chat = |id: &str| -> Value {
-        let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", params![id], |r| r.get(0)).unwrap();
+        let c: String = conn
+            .query_row(
+                "SELECT snapshot FROM runs WHERE id = ?1 UNION ALL SELECT snapshot FROM solos WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .unwrap();
         serde_json::from_str::<Value>(&c).unwrap()["chat"].clone()
     };
     assert_eq!(chat("c1"), json!({ "with": "employee", "dir": "own" }), "a role until version 86");
@@ -249,6 +258,7 @@ fn run_failures_take_the_reason_their_text_says() {
     let path = temp_path("run-failure-reason");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    super::before_solos(&conn);
     conn.execute(
         "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES ('r', 'chat', 'g', '/w', '{}', 'failed', 0)",
         [],
@@ -342,6 +352,7 @@ fn artifacts_of_attempts_become_outputs() {
     assert_eq!(tables, 0);
 
     // Again: nothing left to rename or move.
+    super::before_solos(&conn);
     before_run_records(&conn);
     before_subtasks(&conn);
     conn.pragma_update(None, "user_version", 76).unwrap();
@@ -371,7 +382,8 @@ fn artifacts_of_attempts_become_outputs() {
             (93, 0),
             (94, 0),
             (95, 2),
-            (96, 0)
+            (96, 0),
+            (97, 1)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -383,6 +395,7 @@ fn board_blockers_become_notes() {
     let path = temp_path("board-blockers");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    super::before_solos(&conn);
     conn.execute(
         "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
         [],
@@ -414,6 +427,7 @@ fn delivery_evidence_names_its_task_apart() {
     let path = temp_path("delivery-evidence");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    super::before_solos(&conn);
     conn.execute(
         "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
         [],
@@ -446,6 +460,7 @@ fn verifications_from_before_get_their_verdict() {
     let path = temp_path("verification-verdicts");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    super::before_solos(&conn);
     conn.execute(
         "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
         [],
@@ -498,6 +513,7 @@ fn a_snapshots_team_becomes_its_members() {
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     for (id, config) in [("old", r#"{"team":[{"id":"lead"}],"git":false}"#), ("new", r#"{"members":[{"id":"m"}]}"#)] {
+        super::before_solos(&conn);
         conn.execute(
             "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'running', 0)",
             params![id, config],
@@ -534,6 +550,7 @@ fn dreams_become_consolidations() {
     // A folder of the new name already there: the old one's entries join it.
     std::fs::create_dir_all(home.join("data/consolidations/rn")).unwrap();
     for (id, kind, cwd) in [("rd", "dream", work.as_str()), ("rg", "goal", "/w/dreams/rd")] {
+        super::before_solos(&conn);
         conn.execute(
             "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, 'g', ?3, '{}', 'delivered', 0)",
             params![id, kind, cwd],
@@ -558,8 +575,8 @@ fn dreams_become_consolidations() {
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
     let new_work = home.join("work/consolidations/rd").to_string_lossy().into_owned();
-    assert_eq!(one("SELECT kind FROM runs WHERE id = 'rd'"), "consolidation");
-    assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rd'"), new_work);
+    assert_eq!(one("SELECT kind FROM solos WHERE id = 'rd'"), "consolidation");
+    assert_eq!(one("SELECT workdir FROM solos WHERE id = 'rd'"), new_work);
     assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), "/w/dreams/rd", "another run's paths stay");
     let data = |run: &str| -> Value {
         serde_json::from_str(&one(&format!("SELECT data FROM events WHERE run_id = '{run}'"))).unwrap()
@@ -584,6 +601,7 @@ fn dreams_become_consolidations() {
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 
     // Again: nothing left to rename or move but the columns of `runs`, named as they were then.
+    super::before_solos(&conn);
     before_run_records(&conn);
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
@@ -603,7 +621,8 @@ fn dreams_become_consolidations() {
             (93, 0),
             (94, 0),
             (95, 2),
-            (96, 0)
+            (96, 0),
+            (97, 1)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -938,4 +957,61 @@ fn run_events_follow_the_screens() {
     assert_eq!(event(18).1, json!({ "tool": "janus.retry", "args": { "subtask": "T1", "description": "再写" } }));
     assert_eq!(event(19).1, events[18].1, "another tool's arguments are its own");
     assert_eq!(event(20).1, events[19].1, "a status already named so");
+}
+
+/// Version 97: chats, Loops' sessions and consolidations move to `solos` with their title, status
+/// and snapshot; `runs` keeps the goals and no kind; every event says whose log it is in; a Loop
+/// names its session's Solo; and a second run changes nothing.
+#[test]
+fn solos_leave_runs() {
+    let path = temp_path("solos");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 96);
+    for (id, kind, goal) in [("g1", "goal", "上线支付页"), ("c1", "chat", "看看日志"), ("l1", "loop", "早报")]
+    {
+        conn.execute(
+            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, '/w', '{\"x\":1}', 'running', 5)",
+            params![id, kind, goal],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, text) VALUES (?1, 1, 0, 'run.created', 'user', '')",
+            [id],
+        )
+        .unwrap();
+        conn.execute("INSERT INTO commands (run_id, command_id, result, created_at) VALUES (?1, 'k', '{}', 0)", [id])
+            .unwrap();
+    }
+    let l =
+        json!({ "id": "l", "team": "w", "name": "", "prompt": "p", "schedule": null, "state": "active", "run": "l1" });
+    conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('loop', 'l', ?1, 0)", [l.to_string()])
+        .unwrap();
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(97, 3)], "a Loop and two rows");
+    let conn = Connection::open(&path).unwrap();
+
+    let ids = |sql: &str| -> Vec<String> {
+        conn.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    };
+    assert_eq!(ids("SELECT id FROM runs"), ["g1"]);
+    assert_eq!(
+        ids("SELECT id || ' ' || kind || ' ' || title || ' ' || status FROM solos ORDER BY id"),
+        ["c1 chat 看看日志 running", "l1 loop 早报 running"]
+    );
+    assert_eq!(ids("SELECT snapshot FROM solos WHERE id = 'c1'"), ["{\"x\":1}"]);
+    assert_eq!(ids("SELECT run_id || ' ' || owner FROM events ORDER BY run_id"), ["c1 solo", "g1 run", "l1 solo"]);
+    assert_eq!(ids("SELECT run_id FROM commands ORDER BY run_id"), ["c1", "g1", "l1"]);
+    let kind: i64 =
+        conn.query_row("SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'kind'", [], |r| r.get(0)).unwrap();
+    assert_eq!(kind, 0, "runs keeps no kind");
+    assert_eq!(config(&conn, "loop", "l")["solo"], "l1");
+    assert!(config(&conn, "loop", "l").get("run").is_none());
+
+    // Again: nothing left to move.
+    conn.pragma_update(None, "user_version", 96).unwrap();
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(97, 0)]);
 }

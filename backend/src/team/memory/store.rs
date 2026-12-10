@@ -125,12 +125,12 @@ pub struct ChangeBy<'a> {
 
 const SELECT: &str = "SELECT m.id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.run_id, m.who,
         m.author, m.created_at, m.updated_at, r.goal, r.status
-   FROM memories m LEFT JOIN runs r ON r.id = m.run_id";
+   FROM memories m LEFT JOIN (SELECT id, goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.run_id";
 
 const SELECT_REVISION: &str = "SELECT m.memory_id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external,
         m.run_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status,
         m.seq, m.change, m.changed_at, m.changed_in, m.reason, m.into_id
-   FROM memory_revisions m LEFT JOIN runs r ON r.id = m.run_id";
+   FROM memory_revisions m LEFT JOIN (SELECT id, goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.run_id";
 
 fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
     Ok(Memory {

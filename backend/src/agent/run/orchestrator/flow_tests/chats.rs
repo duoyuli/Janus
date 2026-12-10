@@ -2,6 +2,7 @@
 //! docs/domains/20261120-chats.md).
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::employee::employee_files::EmployeeFile;
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
@@ -40,7 +41,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert!(h.calls().contains("chat session"), "the session opens before anything is said");
     assert!(!has(&events(&h.app, &id), "member.message"), "the agent says nothing before the person writes");
     assert_eq!(
-        serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"],
+        serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap()["goal"],
         "",
         "untitled until the first message"
     );
@@ -53,11 +54,11 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
             .any(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().is_some_and(|d| d["delivery"] == "prompt")),
         "the first message is a turn of the open session"
     );
-    let row = serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap();
+    let row = serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap();
     assert_eq!(row["goal"], "你好\n第二行", "the first message titles the chat");
     assert_eq!(row["kind"], "chat");
     assert_eq!(row["status"], "running", "the session is open");
-    let dir = h.app.cfg.layout.run(RunKind::Chat, &id).work.canonicalize().unwrap();
+    let dir = h.app.cfg.layout.run(RecordKind::Solo(SoloKind::Chat), &id).work.canonicalize().unwrap();
     assert_eq!(row["workdir"], json!(dir), "the chat works in its own directory under Janus home");
     assert!(dir.starts_with(h.app.cfg.layout.home().join("work/chats").canonicalize().unwrap()), "apart from the runs");
     let members = row["snapshot"]["members"].as_array().unwrap();
@@ -84,7 +85,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     wait_until(&h.app, &id, "the second reply", |e| replied(e, "第二条")).await;
     assert_eq!(log.matches("chat session").count(), h.calls().matches("chat session").count(), "the same session");
     assert_eq!(
-        serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"],
+        serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap()["goal"],
         "你好\n第二行",
         "later messages keep the title"
     );
@@ -94,10 +95,14 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
         "after each turn the session waits for the person"
     );
 
-    let goals = h.app.db.runs(RunKind::Goal).unwrap();
-    let chats = h.app.db.runs(RunKind::Chat).unwrap();
+    let goals = h.app.db.records(RecordKind::Goal).unwrap();
+    let chats = h.app.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap();
     assert!(!goals.iter().any(|r| r.id == id), "a chat is not on a team's list");
     assert!(chats.iter().any(|r| r.id == id));
+    assert!(
+        events(&h.app, &id).iter().all(|e| e.owner == crate::agent::record::LogOwner::Solo),
+        "a chat's events are in a Solo's log"
+    );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -513,7 +518,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     let h = harness("chat-delete", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "写个文件").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "写个文件")).await;
-    let dirs = h.app.cfg.layout.run(RunKind::Chat, &id);
+    let dirs = h.app.cfg.layout.run(RecordKind::Solo(SoloKind::Chat), &id);
     std::fs::write(dirs.work.join("notes.md"), "scratch").unwrap();
     // What the agent itself kept of the chat's session, beside another session's.
     let sid = events(&h.app, &id)
@@ -540,7 +545,7 @@ async fn a_chat_is_deleted_with_its_directory() {
         "the agent's record of it goes too"
     );
     assert!(other.exists(), "another session's record stays");
-    assert!(h.app.db.run(&id).unwrap().is_none());
+    assert!(h.app.db.record(&id).unwrap().is_none());
     assert!(h.app.solo(&id).is_none());
 
     let mut unbound = crate::setup::test_employee("m2", json!({ "agent": "" }));
@@ -550,7 +555,11 @@ async fn a_chat_is_deleted_with_its_directory() {
     assert!(format!("{:#}", refused.unwrap_err()).contains("还没有绑定 Agent"));
     let missing = h.app.create_chat(NewChat { employee: "nobody".into(), ..NewChat::default() }).await;
     assert!(missing.is_err());
-    assert_eq!(h.app.db.runs(RunKind::Chat).unwrap().len(), 0, "nothing was created for a refused chat");
+    assert_eq!(
+        h.app.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().len(),
+        0,
+        "nothing was created for a refused chat"
+    );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -563,7 +572,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     let id = chat(&h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     let run = h.app.solo(&id).unwrap();
-    let dirs = h.app.cfg.layout.run(RunKind::Chat, &id);
+    let dirs = h.app.cfg.layout.run(RecordKind::Solo(SoloKind::Chat), &id);
 
     // Something of the run making its log, on a thread of its own as the real ones are brief and
     // never wait on the runtime while they hold the lock.
@@ -598,9 +607,9 @@ async fn a_refused_message_does_not_title_a_chat() {
     let r = h.app.solo(&id).unwrap();
     let bad = json!({ "type": "message", "member": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
     assert!(h.app.solo_action(&r, &action_of(bad)).is_err());
-    assert_eq!(serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"], "");
+    assert_eq!(serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "");
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "正式的问题" }));
-    assert_eq!(serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"], "正式的问题");
+    assert_eq!(serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "正式的问题");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

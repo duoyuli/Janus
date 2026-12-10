@@ -21,6 +21,7 @@
 //! the sources hold is sent to that model (`consented_at`).
 // @project-doc docs/domains/20261202-steward.md#model
 
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::app::{App, Change};
 use crate::base::util::{new_id, now_ms};
 use crate::base::wire::wire_enum;
@@ -185,11 +186,11 @@ wire_enum! {
 }
 
 impl JanusRecords {
-    /// The runs it reads.
-    pub fn run_kind(self) -> crate::agent::run::model::status::RunKind {
+    /// The records it reads.
+    pub fn record_kind(self) -> RecordKind {
         match self {
-            JanusRecords::Chats => crate::agent::run::model::status::RunKind::Chat,
-            JanusRecords::Runs => crate::agent::run::model::status::RunKind::Goal,
+            JanusRecords::Chats => RecordKind::Solo(SoloKind::Chat),
+            JanusRecords::Runs => RecordKind::Goal,
         }
     }
 

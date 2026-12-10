@@ -86,6 +86,9 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 97 {
+        before_solos(conn);
+    }
     if version < 96 {
         before_employee_fields(conn);
     }
@@ -131,6 +134,31 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
     }
     conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// Undo version 97 on a database at the latest version, for a test of an earlier migration: a chat,
+/// a Loop's session and a consolidation are runs again (`runs.kind`, `goal` for their title), the
+/// events say no owner, and a Loop names its session `run`. A test that puts in runs of a kind
+/// calls it before it does; a database undone already is left as it is.
+pub(super) fn before_solos(conn: &Connection) {
+    let undone: bool = conn
+        .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('runs') WHERE name = 'kind'", [], |r| r.get(0))
+        .unwrap();
+    if undone {
+        return;
+    }
+    conn.execute_batch(
+        "ALTER TABLE runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'goal';
+         INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, kind)
+           SELECT id, title, workdir, snapshot, status, created_at, kind FROM solos;
+         DROP TABLE solos;
+         DROP INDEX runs_listed;
+         CREATE INDEX runs_listed ON runs (kind, created_at, id);
+         ALTER TABLE events DROP COLUMN owner;
+         UPDATE configs SET data = json_remove(json_set(data, '$.run', json_extract(data, '$.solo')), '$.solo')
+           WHERE kind = 'loop' AND json_extract(data, '$.solo') IS NOT NULL;",
+    )
+    .unwrap();
 }
 
 /// The fields version 96 renamed in each digital employee and in the members of each run's

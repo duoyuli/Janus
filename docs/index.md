@@ -37,13 +37,14 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 
 | 中文界面 | 英文界面 | 代码、存储、路由 | 含义 |
 | --- | --- | --- | --- |
-| 任务 | Run | `run`、`Run`、`runs` 表、`RunKind`，接口 `/api/runs`，Web 地址 `/runs`（新建是 `/runs/new`） | `runs` 表中的一条记录，按类型（`kind`）分四种：在团队中提交的一个目标（`goal`），从创建到验收的全过程，界面上的「任务」就是它；[对话](domains/20261120-chats.md)（`chat`）；[团队值班](domains/20261121-loops.md)的会话（`loop`）；[团队记忆](domains/20261123-team_memory.md)的整理（`consolidation`）。各类型的差异集中在 `RunKind`；目标 Run 在 Janus home 的 `data/`、`work/`、`logs/` 下各有一个 `goals/` 目录 |
+| 任务 | Run | `run`、`Run`、`runs` 表，接口 `/api/runs`，Web 地址 `/runs`（新建是 `/runs/new`） | `runs` 表中的一条记录：在团队中提交的一个目标，从创建到验收的全过程，界面上的「任务」就是它。目标 Run 在 Janus home 的 `data/`、`work/`、`logs/` 下各有一个 `goals/` 目录 |
+| — | Solo | `Solo`、`SoloKind`、`solos` 表（`agent/solo`） | 一名 Agent 单独做的事，没有看板和交付，分三种：[对话](domains/20261120-chats.md)（`chat`）、[团队值班](domains/20261121-loops.md)的会话（`loop`）、[团队记忆](domains/20261123-team_memory.md)的整理（`consolidation`）。界面上不出现这个词，分别叫对话、值班、整理。一条记录是目标 Run 还是哪种 Solo 由 `RecordKind` 表示，见 [ADR](decisions/20261210-solos_and_session_layer.md) |
 | 快照 | — | `runs.snapshot`（接口里 Run 的 `snapshot`） | 创建 Run 时冻结的团队、成员、语言（`language`）、Token 用量参考值等，之后改设置不影响它 |
-| 对话 | Chat | `RunKind::Chat`，接口 `/api/chats`，快照的 `chat`（`{with, dir}`），Mac 的新对话页 `NewChatView` | 和一个 Agent 或一名数字员工的一对一对话，没有团队和验收 |
+| 对话 | Chat | `SoloKind::Chat`，接口 `/api/chats`，快照的 `chat`（`{with, dir}`），Mac 的新对话页 `NewChatView` | 和一个 Agent 或一名数字员工的一对一对话，没有团队和验收 |
 | 项目 | Project | `project`（`NewChat.project`、`/api/chats/projects`、快照的 `chat.dir` 为 `project`，即 `ChatDir::Project`） | 对话选的用户自己的文件夹：对话直接在里面改，不建副本，删除对话不影响它；不选时对话在自己的目录里 |
-| 值班 | Loop | `RunKind::Loop`、`LoopDef`（`configs.kind` 为 `loop`），接口 `/api/loops` | 团队里按时间表开工的负责人会话 |
+| 值班 | Loop | `SoloKind::Loop`、`LoopDef`（`configs.kind` 为 `loop`），接口 `/api/loops` | 团队里按时间表开工的负责人会话 |
 | 团队记忆 / 记忆 | Team Memory / Memory | `memories` 表、`Memory`，接口 `/api/memories`，事件 `memory.remembered`、`memory.recalled`、`memory.forgotten` | 负责人和协作者写下、之后的 Run 读到的知识；其中一条也叫「记忆」，不叫笔记 |
-| 整理 | Consolidate | `consolidation`（`RunKind::Consolidation`、`/api/memories/consolidations`、`memory.consolidated`，Janus home 的 `consolidations/` 目录） | 负责人合并、改正、删掉团队记忆的一次 Run |
+| 整理 | Consolidate | `consolidation`（`SoloKind::Consolidation`、`/api/memories/consolidations`、`memory.consolidated`，Janus home 的 `consolidations/` 目录） | 负责人合并、改正、删掉团队记忆的一次 Solo |
 | 正在开始 | Starting | Run 的状态 `starting`（`RunStatus::Starting`），事件 `run.starting` | Run 已创建，负责人还没开始做；状态胶囊写「负责人上岗中」 |
 | 成员 | Members | `member`、`Member`、`Hub::members`、快照里的 `runs.snapshot["members"]`（键用驼峰）、`attempts.member` 列，事件 `member.status`（`MemberStatus`，如 `waiting_for_approval`）、`member.message`、`member.thought`、`member.plan` | Run 创建时数字员工的快照；负责人的 id 固定为 `lead` |
 | 负责人 | Lead | 成员的 `lead` | 用 `/goal` 推进目标的 Agent（Claude Code 或 Codex） |

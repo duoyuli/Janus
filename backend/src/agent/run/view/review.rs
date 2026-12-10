@@ -119,7 +119,7 @@ pub struct Review {
 /// The review of the run's latest delivery; `None` before the first one, and for a chat, a Loop
 /// or a consolidation. `live`: the run is in the service's memory.
 pub fn review(s: &RunState, live: bool) -> Option<Review> {
-    let r = s.result().filter(|_| !s.run.kind.single_session())?;
+    let r = s.result().filter(|_| !s.run.kind.solo().is_some())?;
     let (stage, conflict) = stage(s, r, live);
     let requests = s.round_requests(r).into_iter().map(|(seq, text)| Asked { seq, text }).collect();
     let tone = match stage {

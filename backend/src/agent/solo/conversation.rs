@@ -66,8 +66,8 @@ impl App {
         if let Some(solo) = self.solo(id) {
             return Ok(solo);
         }
-        let row = self.db.run(id)?.context("run not found")?;
-        let kind = SoloKind::of(row.kind).context("这不是对话、值班或整理")?;
+        let row = self.db.record(id)?.context("run not found")?;
+        let kind = row.kind.solo().context("这不是对话、值班或整理")?;
         if !kind.resumable(row.status).map_err(|why| anyhow!(why))? {
             bail!("只有中断、失败、已交付或已验收的子任务可以继续");
         }
@@ -121,7 +121,7 @@ impl App {
         st.status = status;
         // Stored while the state is held, so two changes reach the database in the order they
         // were made: a late write cannot undo a cancel.
-        crate::base::config::logged(self.db.set_run_status(&solo.hub.id, status), "storing a Solo's status");
+        crate::base::config::logged(self.db.set_solo_status(&solo.hub.id, status), "storing a Solo's status");
         Some(changed)
     }
 

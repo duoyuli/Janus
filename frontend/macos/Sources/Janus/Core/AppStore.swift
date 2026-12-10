@@ -246,7 +246,7 @@ final class AppStore {
     init(api: API, permissions: MacPermissions? = nil) {
         self.api = api
         self.permissions = permissions ?? .unavailable()
-        self.chatList = RunPager(query: "kind=\(RunKind.chat.rawValue)", api: api)
+        self.chatList = RunPager(query: "kind=\(RecordKind.chat.rawValue)", api: api)
     }
 
     // MARK: Loading
@@ -290,8 +290,8 @@ final class AppStore {
         await chatList.refresh()
         for pager in histories.values { await pager.refresh() }
         if let r = try? await api.get("/api/runs?attention=1&limit=500"), r["runs"].array != attention { attention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RunKind.chat.rawValue)&attention=1&limit=500"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RunKind.loop.rawValue)&attention=1&limit=500"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
+        if let r = try? await api.get("/api/runs?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
+        if let r = try? await api.get("/api/runs?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
         if let r = try? await api.get("/api/runs/teams") {
             if r["teams"].array != runTeams { runTeams = r["teams"].array }
             let working = Set(r["working"].strings)

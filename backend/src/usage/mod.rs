@@ -1265,6 +1265,7 @@ pub fn event_from_json(run: &str, v: &Value) -> Event {
         attempt: v["attempt"].as_i64(),
         text: String::new(),
         data: v.get("data").cloned(),
+        owner: crate::agent::record::LogOwner::Run,
     }
 }
 

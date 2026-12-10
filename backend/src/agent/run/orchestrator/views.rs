@@ -2,10 +2,11 @@
 //! its log, and the inbox across every run, with what the person did with its entries.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::run_ops;
 use crate::agent::run::model::run_ops::RunOp;
 use crate::agent::run::model::status::Pill;
-use crate::agent::run::model::status::{ChatDir, ChatPlace, RunKind, RunStatus};
+use crate::agent::run::model::status::{ChatDir, ChatPlace, RunStatus};
 use crate::agent::run::view::{
     Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, RunView, Words, fold, inbox_entries, pending, row_label,
     row_title,
@@ -14,7 +15,7 @@ use crate::agent::run::view::{resources, suggest};
 use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::Lang;
-use crate::store::db::{Event, InboxMark, RunRow, RunsPage};
+use crate::store::db::{Event, InboxMark, RecordRow, RecordsPage};
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::Value;
@@ -75,7 +76,7 @@ pub struct Waiting {
 #[serde(rename_all = "camelCase")]
 pub struct ListedRun {
     #[serde(flatten)]
-    pub row: RunRow,
+    pub row: RecordRow,
     /// What it is called in the lists.
     pub title: String,
     /// Its state in a word or two.
@@ -121,8 +122,8 @@ fn listed_snapshot(snapshot: &Value) -> Value {
 /// The team run `row` is one of: the one its record names, or (an older record that names
 /// none) the one working in its folder. Every client groups runs by it.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
-pub fn team_of(row: &RunRow, teams: &[crate::team::Team]) -> Option<String> {
-    if row.kind == RunKind::Chat {
+pub fn team_of(row: &RecordRow, teams: &[crate::team::Team]) -> Option<String> {
+    if row.kind == RecordKind::Solo(SoloKind::Chat) {
         return None;
     }
     let id = crate::agent::run::view::text(&row.snapshot["team"]["id"]);
@@ -135,7 +136,7 @@ pub fn team_of(row: &RunRow, teams: &[crate::team::Team]) -> Option<String> {
 
 /// The name of the project chat `row` works in, if it works in one of the person's.
 // @project-doc docs/domains/20261120-chats.md#chat_app
-pub fn chat_project(row: &RunRow) -> Option<String> {
+pub fn chat_project(row: &RecordRow) -> Option<String> {
     ChatPlace::of(&row.snapshot).filter(|c| c.dir == ChatDir::Project)?;
     Some(crate::chat::project_name(Path::new(&row.workdir)))
 }
@@ -152,7 +153,7 @@ fn waiting_by_run(entries: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWai
 impl App {
     /// `rows` as the run lists show them, written in `lang`.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
-    pub fn listed(&self, rows: Vec<RunRow>, lang: Lang) -> Result<Vec<ListedRun>> {
+    pub fn listed(&self, rows: Vec<RecordRow>, lang: Lang) -> Result<Vec<ListedRun>> {
         let teams = self.teams()?;
         let listed = rows
             .into_iter()
@@ -167,7 +168,7 @@ impl App {
                 let at_work = row.status.is_active();
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
                 let project = chat_project(&row);
-                let row = RunRow { snapshot: listed_snapshot(&row.snapshot), ..row };
+                let row = RecordRow { snapshot: listed_snapshot(&row.snapshot), ..row };
                 ListedRun { title, label, row, delete, at_work, team, team_name, project }
             })
             .collect();
@@ -179,8 +180,8 @@ impl App {
     // @project-doc docs/architecture/20261206-macos_screens.md#screens
     pub fn working_teams(&self) -> Result<Vec<String>> {
         use RunStatus::*;
-        let page = RunsPage {
-            kind: RunKind::Goal,
+        let page = RecordsPage {
+            kind: RecordKind::Goal,
             team: None,
             statuses: Some(vec![Queued, Starting, Running]),
             loop_id: None,
@@ -188,7 +189,7 @@ impl App {
             limit: 500,
         };
         let teams = self.teams()?;
-        let mut out: Vec<String> = self.db.runs_page(&page)?.0.iter().filter_map(|r| team_of(r, &teams)).collect();
+        let mut out: Vec<String> = self.db.records_page(&page)?.0.iter().filter_map(|r| team_of(r, &teams)).collect();
         for l in self.loops(None)? {
             if l["status"]["phase"] == "awake" {
                 out.push(crate::agent::run::view::text(&l["team"]));
@@ -202,10 +203,10 @@ impl App {
     /// Run `id`'s view written in `lang`, up to and including seq `until` (all of it without),
     /// laid out as `layout` asks. `None` when there is no such run.
     pub fn run_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RunView>> {
-        let Some(row) = self.db.run(id)? else { return Ok(None) };
+        let Some(row) = self.db.record(id)? else { return Ok(None) };
         let mut words = Words::of(lang, &row.snapshot, self.time_zone());
         words.title = row_title(&row, lang);
-        if row.kind == RunKind::Loop {
+        if row.kind == RecordKind::Solo(SoloKind::Loop) {
             words.loop_title = self.loop_of(id).map(|def| def.title());
         }
         // A replayed position has no live session to work or to be held.
@@ -248,7 +249,7 @@ impl App {
     /// running ledger must be made again (`usage::Running`). A live page asks with `until` its
     /// newest event: that is the kept fold's position, and its running ledger answers.
     pub fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<crate::usage::Ledger>> {
-        if self.db.run(id)?.is_none() {
+        if self.db.record(id)?.is_none() {
             return Ok(None);
         }
         let ledger = self.views.current_mut(
@@ -286,7 +287,7 @@ impl App {
 
     /// `with` over run `id`'s fold now, or at seq `until`; `None` when there is no such run.
     pub fn with_fold<R>(&self, id: &str, until: Option<i64>, with: impl FnOnce(&Fold) -> R) -> Result<Option<R>> {
-        if self.db.run(id)?.is_none() {
+        if self.db.record(id)?.is_none() {
             return Ok(None);
         }
         Ok(Some(match until {
@@ -301,7 +302,7 @@ impl App {
     /// conversation that is not there.
     // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
     pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
-        let Some(row) = self.db.run(id)? else { return Ok(None) };
+        let Some(row) = self.db.record(id)? else { return Ok(None) };
         let live = self.holding(id).is_some();
         // The run's fold only for the agent's commands: a working directory listed after `@` does not
         // hold up the run's view.
@@ -348,7 +349,7 @@ impl App {
 
     /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it
     /// (`Fold::asks`); the steward reads it for the runs it dispatched.
-    pub(crate) fn run_asks(&self, row: &RunRow, lang: Lang) -> Result<Asks> {
+    pub(crate) fn run_asks(&self, row: &RecordRow, lang: Lang) -> Result<Asks> {
         let words = Words::of(lang, &row.snapshot, self.time_zone());
         let live = self.holding(&row.id).is_some();
         self.views.current(&row.id, |after| self.db.events(&row.id, after), |f| f.asks(live, &words))
@@ -359,8 +360,8 @@ impl App {
     // @project-doc docs/architecture/20261206-macos_screens.md#inbox
     pub fn inbox(&self, lang: Lang, now: i64) -> Result<Inbox> {
         use RunStatus::*;
-        let rows = |kind: RunKind| -> Result<Vec<RunRow>> {
-            let page = RunsPage {
+        let rows = |kind: RecordKind| -> Result<Vec<RecordRow>> {
+            let page = RecordsPage {
                 kind,
                 team: None,
                 statuses: Some(vec![Starting, Running, Delivered, Interrupted, Failed]),
@@ -368,14 +369,14 @@ impl App {
                 before: None,
                 limit: 500,
             };
-            Ok(self.db.runs_page(&page)?.0)
+            Ok(self.db.records_page(&page)?.0)
         };
         // A chat with no open session asks nothing (the next message reopens it); a Loop asks
         // whether or not its session is open.
-        let mut candidates = rows(RunKind::Goal)?;
-        candidates.extend(rows(RunKind::Chat)?.into_iter().filter(|r| r.status.is_active()));
-        candidates.extend(rows(RunKind::Loop)?);
-        candidates.extend(rows(RunKind::Consolidation)?);
+        let mut candidates = rows(RecordKind::Goal)?;
+        candidates.extend(rows(RecordKind::Solo(SoloKind::Chat))?.into_iter().filter(|r| r.status.is_active()));
+        candidates.extend(rows(RecordKind::Solo(SoloKind::Loop))?);
+        candidates.extend(rows(RecordKind::Solo(SoloKind::Consolidation))?);
         let teams = self.teams()?;
         let names: HashMap<String, String> = teams.iter().map(|team| (team.id.clone(), team.name.clone())).collect();
         let mut all = vec![];
@@ -383,7 +384,7 @@ impl App {
         let mut read = HashSet::new();
         for row in &candidates {
             let team_id = crate::agent::run::view::text(&row.snapshot["team"]["id"]);
-            let team_name = if row.kind == RunKind::Chat {
+            let team_name = if row.kind == RecordKind::Solo(SoloKind::Chat) {
                 lang.pick("对话", "Chat").to_string()
             } else {
                 names
@@ -439,7 +440,7 @@ impl App {
     fn waiting_by_team(
         &self,
         pending: &[InboxEntry],
-        rows: &[RunRow],
+        rows: &[RecordRow],
         teams: &[crate::team::Team],
         lang: Lang,
     ) -> Result<BTreeMap<String, Vec<Waiting>>> {
@@ -447,16 +448,16 @@ impl App {
         let mut out: BTreeMap<String, Vec<Waiting>> = BTreeMap::new();
         for e in pending {
             let place = match e.run_kind {
-                RunKind::Goal => rows
+                RecordKind::Goal => rows
                     .iter()
                     .find(|r| r.id == e.run)
                     .and_then(|r| team_of(r, teams))
                     .map(|team| (team, None, e.run_title.clone())),
-                RunKind::Loop => loops.iter().find(|l| l["run"] == e.run.as_str()).map(|l| {
+                RecordKind::Solo(SoloKind::Loop) => loops.iter().find(|l| l["run"] == e.run.as_str()).map(|l| {
                     let text = |k: &str| crate::agent::run::view::text(&l[k]);
                     (text("team"), Some(text("id")), text("title"))
                 }),
-                RunKind::Chat | RunKind::Consolidation => None,
+                RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Consolidation) => None,
             };
             let Some((team, r#loop, title)) = place else { continue };
             let list = out.entry(team).or_default();

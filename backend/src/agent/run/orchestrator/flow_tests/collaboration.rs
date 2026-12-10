@@ -274,7 +274,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     let live = h.app.run(&run).unwrap();
     assert!(h.app.usage(&live).run.tokens.total.unwrap() >= 1_200);
     assert_eq!(
-        serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["snapshot"]["tokenReference"],
+        serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["snapshot"]["tokenReference"],
         1_000
     );
     // The page says the reference in the reader's words; a run without one says nothing.

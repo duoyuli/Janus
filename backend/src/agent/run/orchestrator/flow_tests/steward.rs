@@ -5,6 +5,7 @@
 //! prompt names (`call <tool> <args>`).
 
 use super::*;
+use crate::agent::record::RecordKind;
 use crate::steward::store::MessageKind;
 use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::tests::typed;
@@ -42,15 +43,15 @@ async fn sent(app: &Arc<App>, words: &str, goal: &str) -> String {
 
 /// The run dispatched to the team for the person's latest message.
 fn dispatched_run(app: &App) -> String {
-    let page = crate::store::db::RunsPage {
-        kind: RunKind::Goal,
+    let page = crate::store::db::RecordsPage {
+        kind: RecordKind::Goal,
         team: Some("ws".into()),
         statuses: None,
         loop_id: None,
         before: None,
         limit: 10,
     };
-    app.db.runs_page(&page).unwrap().0.first().map(|r| r.id.clone()).expect("a run dispatched")
+    app.db.records_page(&page).unwrap().0.first().map(|r| r.id.clone()).expect("a run dispatched")
 }
 
 async fn wait_note(app: &App, kind: TeamMessageKind) -> crate::steward::store::Message {
@@ -85,7 +86,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     let h = harness("steward-team", &[("lead", false)], json!({}));
     steward(&h, "ask");
     let run = sent(&h.app, "把白屏修了", "修好 Safari 白屏").await;
-    let row = h.app.db.run(&run).unwrap().unwrap();
+    let row = h.app.db.record(&run).unwrap().unwrap();
     assert_eq!(row.origin, crate::agent::run::model::status::RunOrigin::Steward);
     assert!(row.dispatch_key.as_deref().is_some_and(|k| k.starts_with("steward:u")));
     // The goal: what the steward wrote, then the person's words as Janus copied them, then the
@@ -248,7 +249,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     assert!(sent.starts_with("已派出草稿 1"), "{sent}");
     assert!(h.app.db.drafts().unwrap().is_empty());
     let run = dispatched_run(&h.app);
-    assert!(h.app.db.run(&run).unwrap().unwrap().goal.starts_with("整理发布说明"));
+    assert!(h.app.db.record(&run).unwrap().unwrap().goal.starts_with("整理发布说明"));
     // A draft goes once; named again, the person hears where it went.
     let gone = say(&h.app, "派1").await;
     assert!(gone.starts_with(&format!("草稿 1 已经派出了：交给「ws」团队（任务 {run}）")), "{gone}");
@@ -423,7 +424,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
 
     let sent = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
     let run = sent["run"].as_str().unwrap();
-    let row = h.app.db.run(run).unwrap().unwrap();
+    let row = h.app.db.record(run).unwrap().unwrap();
     assert_eq!(row.goal, "把报价单发给王总");
     assert_eq!(row.origin, crate::agent::run::model::status::RunOrigin::Steward);
     assert_eq!(row.dispatch_key.as_deref(), Some(format!("follow-up:{id}").as_str()));
@@ -453,18 +454,18 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     lead_ready(&h.app, run).await;
     h.app.undo_steward(&dispatched.id).await.unwrap();
     for _ in 0..300 {
-        if h.app.db.run(run).unwrap().unwrap().status == RunStatus::Cancelled {
+        if h.app.db.record(run).unwrap().unwrap().status == RunStatus::Cancelled {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert_eq!(h.app.db.run(run).unwrap().unwrap().status, RunStatus::Cancelled);
+    assert_eq!(h.app.db.record(run).unwrap().unwrap().status, RunStatus::Cancelled);
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["today"]["followUps"][0]["sendable"], true, "{view}");
     let again = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
     let again = again["run"].as_str().unwrap();
     assert_ne!(again, run);
-    let key = h.app.db.run(again).unwrap().unwrap().dispatch_key;
+    let key = h.app.db.record(again).unwrap().unwrap().dispatch_key;
     assert_eq!(key.as_deref(), Some(format!("follow-up:{id}:{run}").as_str()));
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["today"]["followUps"][0]["sendable"], false, "out again");

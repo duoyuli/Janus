@@ -7,10 +7,11 @@ use super::Asks;
 use super::board::{PendingKind, QuickAction};
 use super::review::ReviewStage;
 use super::words::Words;
+use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::model::status::Tone;
-use crate::agent::run::model::status::{RunKind, RunStatus};
 use crate::base::lang::{Lang, tr};
-use crate::store::db::RunRow;
+use crate::store::db::RecordRow;
 use serde::Serialize;
 
 /// What an inbox entry is about: one of the run's open items, a delivery's stage, or what the
@@ -72,7 +73,7 @@ pub struct InboxEntry {
     /// `<run id>/<what>`: stable while the request is open, so a snooze or an ignore sticks to it.
     pub key: String,
     pub run: String,
-    pub run_kind: RunKind,
+    pub run_kind: RecordKind,
     pub goal: String,
     /// What the run is called in the lists (`card::row_title`).
     pub run_title: String,
@@ -120,8 +121,8 @@ impl Alert {
     }
 
     /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
-    pub fn reply(row: &RunRow, asks: &Asks, lang: Lang) -> Option<Alert> {
-        let reply = asks.reply.as_ref().filter(|_| row.kind == RunKind::Chat)?;
+    pub fn reply(row: &RecordRow, asks: &Asks, lang: Lang) -> Option<Alert> {
+        let reply = asks.reply.as_ref().filter(|_| row.kind == RecordKind::Solo(SoloKind::Chat))?;
         let name = super::text(&row.snapshot["members"][0]["name"]);
         let said = crate::base::text::first_line(&super::plain(&reply.text));
         Some(Alert {
@@ -135,7 +136,7 @@ impl Alert {
 
 /// The rows the inbox reads, and what it needs to know about each.
 pub struct Candidate<'a> {
-    pub row: &'a RunRow,
+    pub row: &'a RecordRow,
     pub team_name: String,
 }
 
@@ -146,8 +147,8 @@ impl Candidate<'_> {
     pub fn reads_events(&self) -> bool {
         let r = self.row;
         r.status.is_active()
-            || (r.status == RunStatus::Delivered && r.kind != RunKind::Consolidation)
-            || r.kind == RunKind::Loop
+            || (r.status == RunStatus::Delivered && r.kind != RecordKind::Solo(SoloKind::Consolidation))
+            || r.kind == RecordKind::Solo(SoloKind::Loop)
     }
 }
 
@@ -267,10 +268,10 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
     // rests, and the next message or wake reopens it.
     let at = row.created_at;
     match (row.kind, row.status) {
-        (RunKind::Chat | RunKind::Loop, _) => {}
+        (RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Loop), _) => {}
         // A consolidation of the team memory asks only to be looked at, and is ignored once seen.
         // @project-doc docs/domains/20261123-team_memory.md#memory_review
-        (RunKind::Consolidation, RunStatus::Delivered) => out.push(entry(
+        (RecordKind::Solo(SoloKind::Consolidation), RunStatus::Delivered) => out.push(entry(
             InboxKind::Consolidated,
             "consolidated",
             l.pick("整理好了", "Consolidated").into(),
@@ -279,7 +280,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             l.pick("看看改了什么，看过就忽略", "See what changed, then ignore it").into(),
             at,
         )),
-        (RunKind::Consolidation, RunStatus::Interrupted | RunStatus::Failed) => out.push(entry(
+        (RecordKind::Solo(SoloKind::Consolidation), RunStatus::Interrupted | RunStatus::Failed) => out.push(entry(
             InboxKind::ConsolidationFailed,
             "consolidation_failed",
             l.pick("没整理完", "Not finished").into(),
@@ -289,7 +290,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 .into(),
             at,
         )),
-        (RunKind::Goal, RunStatus::Interrupted) => out.push(entry(
+        (RecordKind::Goal, RunStatus::Interrupted) => out.push(entry(
             InboxKind::Interrupted,
             "interrupted",
             l.pick("已中断", "Interrupted").into(),
@@ -298,7 +299,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             l.pick("继续，或者忽略", "Resume the run or ignore it").into(),
             at,
         )),
-        (RunKind::Goal, RunStatus::Failed) => out.push(entry(
+        (RecordKind::Goal, RunStatus::Failed) => out.push(entry(
             InboxKind::Failed,
             "failed",
             l.pick("失败了", "Failed").into(),

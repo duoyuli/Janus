@@ -4,6 +4,7 @@
 //! the versions of a memory and bringing them back are in `memory_history`.
 
 use super::*;
+use crate::agent::record::RecordKind;
 use crate::base::lang::Lang;
 use crate::team::memory::store::{MemoryKind, MemoryWrite};
 
@@ -309,7 +310,7 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
 
     let consolidation = h.app.consolidate("ws").await.unwrap();
     assert!(h.app.db.user_deleted_memories("ws").unwrap().is_empty(), "told once, then let go");
-    let row = serde_json::to_value(h.app.db.run(&consolidation).unwrap().unwrap()).unwrap();
+    let row = serde_json::to_value(h.app.db.record(&consolidation).unwrap().unwrap()).unwrap();
     assert_eq!((row["kind"].as_str(), row["snapshot"]["team"]["id"].as_str()), (Some("consolidation"), Some("ws")));
     let again = h.app.consolidate("ws").await.unwrap_err();
     assert!(matches!(again, Refused::Conflict(_)), "one consolidation at a time");
@@ -410,7 +411,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
     let delivered = |i: usize| {
         let id = format!("r-done-{i}");
         let config = json!({ "team": { "id": "ws", "name": "ws" } });
-        h.app.db.insert_run(&id, RunKind::Goal, "目标", "/tmp", &config, now_ms() - 1000).unwrap();
+        h.app.db.insert_record(&id, RecordKind::Goal, "目标", "/tmp", &config, now_ms() - 1000).unwrap();
         h.app.db.set_run_status(&id, RunStatus::Delivered).unwrap();
         id
     };

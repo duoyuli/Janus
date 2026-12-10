@@ -225,7 +225,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<crate::team::loops::LoopDef>,
             vec![json!({
                 "id": "l", "team": "w", "name": "n", "prompt": "p", "schedule": { "cron": "0 9 * * *" },
-                "state": "active", "run": "r",
+                "state": "active", "solo": "r",
             })],
         ),
         (

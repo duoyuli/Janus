@@ -489,7 +489,7 @@ impl App {
         version: u32,
         comments: &[PageComment],
     ) -> Result<ActionReply, Refused> {
-        let Some(row) = self.db.run(run_id)? else { return Err(Refused::NotFound) };
+        let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
         if let Some(why) = comments_refused(comments) {
             return Err(Refused::Invalid(anyhow!(why)));
         }

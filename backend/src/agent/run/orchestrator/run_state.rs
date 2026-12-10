@@ -3,6 +3,7 @@
 //! `App` and its core stay in `orchestrator.rs`; this is what it holds per run.
 
 use super::*;
+use crate::agent::record::RecordKind;
 use crate::team::goal::hand_in;
 
 /// The watchdog tells the lead about an attempt whose session has shown no sign of work this long.
@@ -684,7 +685,7 @@ impl Run {
                 r.workdir,
                 r.members,
                 r.asker,
-                r.last_seq,
+                crate::agent::session::Log::new(crate::agent::record::LogOwner::Run, r.last_seq),
                 RunState { status: r.status, ..Default::default() },
             ),
             goal: r.goal,
@@ -729,7 +730,7 @@ impl Holder for Run {
     }
 
     fn dirs(&self, layout: &crate::base::layout::Layout) -> crate::base::layout::RunDirs {
-        layout.run(RunKind::Goal, &self.hub.id)
+        layout.run(RecordKind::Goal, &self.hub.id)
     }
 
     fn takes_over(&self) -> bool {

@@ -2,6 +2,7 @@
 //! only then broadcast, so the app never shows what a reload would not find.
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 
+use crate::agent::record::LogOwner;
 use crate::agent::session::Holder;
 use crate::agent::session::events::EventKind;
 use crate::agent::session::status::{MemberStatus, StatusNote};
@@ -14,6 +15,8 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 /// Where a holder's events go.
 pub(crate) struct Log {
+    /// Whose log it is: a goal run's or a Solo's (`events.owner`).
+    owner: LogOwner,
     /// The seq of the newest event in the log, as the database numbered it (`Db::insert_event`):
     /// what a reader asks for when it wants "where the log stands now".
     last_seq: AtomicI64,
@@ -25,8 +28,8 @@ pub(crate) struct Log {
 
 impl Log {
     /// The log of a holder whose newest event so far is `last_seq`.
-    pub(crate) fn new(last_seq: i64) -> Log {
-        Log { last_seq: AtomicI64::new(last_seq), closed: Mutex::new(false) }
+    pub(crate) fn new(owner: LogOwner, last_seq: i64) -> Log {
+        Log { owner, last_seq: AtomicI64::new(last_seq), closed: Mutex::new(false) }
     }
 
     pub(crate) fn last_seq(&self) -> i64 {
@@ -52,7 +55,7 @@ impl App {
         if *closed {
             return None;
         }
-        let event = self.store(e.into_event(id))?;
+        let event = self.store(e.into_event(id, log.owner))?;
         log.last_seq.store(event.seq, Ordering::SeqCst);
         Some(event)
     }
@@ -117,10 +120,12 @@ impl Ev {
         }
         self
     }
-    /// The event for the log of `id`, stamped now; the database gives it its seq when it is stored.
-    pub(crate) fn into_event(self, id: &str) -> Event {
+    /// The event for the log of `id`, whose `owner` it is, stamped now; the database gives it its
+    /// seq when it is stored.
+    pub(crate) fn into_event(self, id: &str, owner: LogOwner) -> Event {
         Event {
             run_id: id.into(),
+            owner,
             seq: 0,
             ts: now_ms(),
             kind: self.kind.as_str().into(),

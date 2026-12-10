@@ -13,8 +13,9 @@ pub(crate) mod kind;
 pub(crate) use kind::SoloKind;
 
 use crate::agent::acp::seats::Asker;
+use crate::agent::record::{LogOwner, RecordKind};
 use crate::agent::run::model::status::RunStatus;
-use crate::agent::session::{Ctx, Holder, Hub, Member, Own, SessionKey};
+use crate::agent::session::{Ctx, Holder, Hub, Log, Member, Own, SessionKey};
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::layout::{Layout, RunDirs};
@@ -54,7 +55,15 @@ pub(crate) struct SoloRecord {
 impl Solo {
     pub(crate) fn new(r: SoloRecord) -> Solo {
         Solo {
-            hub: Hub::new(r.id, r.lang, r.workdir, vec![r.member], r.asker, r.last_seq, SoloState { status: r.status }),
+            hub: Hub::new(
+                r.id,
+                r.lang,
+                r.workdir,
+                vec![r.member],
+                r.asker,
+                Log::new(LogOwner::Solo, r.last_seq),
+                SoloState { status: r.status },
+            ),
             kind: r.kind,
         }
     }
@@ -77,7 +86,7 @@ impl Holder for Solo {
     fn written(&self, _e: &Event) {}
 
     fn dirs(&self, layout: &Layout) -> RunDirs {
-        layout.run(self.kind.run_kind(), &self.hub.id)
+        layout.run(RecordKind::Solo(self.kind), &self.hub.id)
     }
 
     /// Stopping a Solo's turn only stops it: the session waits for the next message.

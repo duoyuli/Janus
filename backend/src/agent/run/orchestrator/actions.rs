@@ -2,6 +2,7 @@
 //! recovering after a restart are in `recovery`.
 
 use super::*;
+use crate::agent::record::RecordKind;
 use crate::team::goal::lead;
 
 /// A person's request to act on a run (`POST /api/runs/{id}/actions`): the action, and the
@@ -181,7 +182,7 @@ impl App {
     /// can be accepted, resumed, or talked to (which resumes it).
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
     pub async fn request_action(self: &Arc<Self>, run_id: &str, req: &ActionRequest) -> Result<ActionReply, Refused> {
-        if self.db.run(run_id)?.is_none() {
+        if self.db.record(run_id)?.is_none() {
             return Err(Refused::NotFound);
         }
         // Answered twice, from two places: the second one is told what became of it, not refused.
@@ -296,8 +297,8 @@ impl App {
             Some(Holding::Run(run)) => run,
             Some(Holding::Solo(solo)) => return Ok(self.solo_action(&solo, action)?),
             None => {
-                let Some(row) = self.db.run(run_id)? else { return Err(Refused::NotFound) };
-                if crate::agent::solo::SoloKind::of(row.kind).is_some() {
+                let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
+                if row.kind.solo().is_some() {
                     return self.dispatch_stored_solo(&row, action).await;
                 }
                 let facts = self.stored_facts(&row);
@@ -695,11 +696,11 @@ impl App {
         if let Some(run) = self.run(run_id) {
             return Ok(Some(run));
         }
-        let status = self.db.run(run_id)?.map(|r| r.status).context("run not found")?;
+        let status = self.db.record(run_id)?.map(|r| r.status).context("run not found")?;
         if status != RunStatus::Delivered {
             bail!("只有已交付的任务 可以验收");
         }
-        let row = self.db.run(run_id)?.context("run not found")?;
+        let row = self.db.record(run_id)?.context("run not found")?;
         let worktree = WorktreeOf::of_snapshot(&row.snapshot);
         let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
         let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
@@ -727,7 +728,7 @@ impl App {
 
     /// What the run-action rule reads about the run or Solo `row` records: the service's memory of
     /// it when it is live, its record otherwise.
-    pub(crate) fn facts(&self, row: &RunRow) -> OpFacts {
+    pub(crate) fn facts(&self, row: &RecordRow) -> OpFacts {
         match self.holding(&row.id) {
             Some(Holding::Run(run)) => self.live_facts(&run),
             Some(Holding::Solo(solo)) => self.solo_facts(&solo, &solo.hub.st.lock().unwrap()),
@@ -736,7 +737,7 @@ impl App {
     }
 
     /// What the run-action rule reads about a run the service does not hold: its record.
-    pub(crate) fn stored_facts(&self, row: &RunRow) -> OpFacts {
+    pub(crate) fn stored_facts(&self, row: &RecordRow) -> OpFacts {
         OpFacts {
             status: row.status,
             kind: row.kind,
@@ -810,8 +811,8 @@ impl From<run_ops::Why> for Refused {
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
 /// (members included) in one update once the worktree and the members' bundle are ready
 /// (`Db::start_run`), so a goal run's snapshot without members is one whose setup did not finish.
-pub(super) fn never_started(row: &RunRow) -> bool {
-    row.kind.delivers() && row.snapshot["members"].is_null()
+pub(super) fn never_started(row: &RecordRow) -> bool {
+    row.kind == RecordKind::Goal && row.snapshot["members"].is_null()
 }
 
 /// The ids of the messages the person took back (`message.retracted`).
@@ -857,7 +858,7 @@ fn decided_by<'a>(assignee: &'a str, member: &'a str) -> &'a str {
 fn facts_in(st: &RunSt, delivered: bool) -> OpFacts {
     OpFacts {
         status: st.status,
-        kind: RunKind::Goal,
+        kind: RecordKind::Goal,
         live: true,
         delivered,
         never_started: false,

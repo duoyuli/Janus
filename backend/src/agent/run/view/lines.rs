@@ -7,7 +7,8 @@
 
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
-use crate::agent::run::model::status::{ChatDir, ChatPlace, ChatWith, RunKind};
+use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::run::model::status::{ChatDir, ChatPlace, ChatWith};
 use crate::agent::run::model::status::{Pill, Tone};
 use crate::agent::session::events::{Delivery, EventKind, PromptChannel};
 use crate::agent::session::status::{StatusNote, StopReason};
@@ -671,8 +672,8 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let st = c.st;
     let when = |ms: i64| c.clock.date_time(ms, l);
-    match RunKind::parse(&text(&d["kind"])) {
-        Some(RunKind::Chat) => {
+    match RecordKind::parse(&text(&d["kind"])) {
+        Some(RecordKind::Solo(SoloKind::Chat)) => {
             // A chat from before it could be with an Agent itself, or in a project,
             // says neither: it is with an employee, in a directory of its own.
             let chat = ChatPlace::of(d);
@@ -702,7 +703,7 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
                 images: vec![],
             })
         }
-        Some(RunKind::Consolidation) => {
+        Some(RecordKind::Solo(SoloKind::Consolidation)) => {
             let at = when(e.ts);
             Some(Line::Divider {
                 text: tr!(l, "整理团队记忆 · {at}", "Consolidate team memory · {at}"),
@@ -742,14 +743,14 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             ),
         ),
         Some(PromptChannel::Collaboration) => match run_kind {
-            RunKind::Loop => (
+            RecordKind::Solo(SoloKind::Loop) => (
                 tr!(l, "值班的工作方式 · {via}", "How a Loop works · {via}"),
                 l.pick(
                     "值班守则：不亲自改文件，活儿派成任务，拿不准才问你；附带共享资料。",
                     "Loop rules: never edits files itself, dispatches work as runs, asks you only when unsure; plus shared context.",
                 ),
             ),
-            RunKind::Consolidation => (
+            RecordKind::Solo(SoloKind::Consolidation) => (
                 tr!(l, "怎么整理团队记忆 · {via}", "How to consolidate team memory · {via}"),
                 l.pick(
                     "只动记忆：合并重复的、改正过时的、删掉没用的；附带全部记忆的索引。",
@@ -1048,7 +1049,11 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     };
     if let Some(call) = name.strip_prefix("janus.") {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
-        let tag = if c.st.run.kind == RunKind::Loop { l.pick("值班", "Loop") } else { l.pick("看板", "Board") };
+        let tag = if c.st.run.kind == RecordKind::Solo(SoloKind::Loop) {
+            l.pick("值班", "Loop")
+        } else {
+            l.pick("看板", "Board")
+        };
         return ToolLine {
             board: true,
             tag: tag.into(),

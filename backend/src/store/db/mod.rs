@@ -1,7 +1,8 @@
-//! SQLite fact store. Events are the source of truth; `runs`, `attempts` and `outputs`
+//! SQLite fact store. Events are the source of truth; `runs`, `solos`, `attempts` and `outputs`
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
-use crate::agent::run::model::status::{AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus};
+use crate::agent::record::{LogOwner, RecordKind, SoloKind};
+use crate::agent::run::model::status::{AttemptStatus, CommandState, RunOrigin, RunStatus};
 use crate::agent::session::events::EventKind;
 use crate::base::wire::wire_enum;
 use anyhow::{Context, Result};
@@ -11,6 +12,7 @@ use serde_json::Value;
 use std::sync::Mutex;
 
 pub(crate) mod inbox_marks;
+mod solos;
 #[cfg(test)]
 pub use crate::steward::store::activity::{Activity, ActivityData};
 pub use inbox_marks::InboxMark;
@@ -18,7 +20,9 @@ pub use inbox_marks::InboxMark;
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Event {
+    /// The id of the run or Solo whose log it is in; `owner` says which.
     pub run_id: String,
+    pub owner: LogOwner,
     pub seq: i64,
     pub ts: i64,
     #[serde(rename = "type")]
@@ -122,9 +126,9 @@ pub struct VerificationRow<'a> {
     pub created_at: i64,
 }
 
-/// Which runs a list asks for (`Db::runs_page`).
-pub struct RunsPage {
-    pub kind: RunKind,
+/// Which records a list asks for (`Db::records_page`).
+pub struct RecordsPage {
+    pub kind: RecordKind,
     pub team: Option<String>,
     /// Only runs in one of these states; `None` for any.
     pub statuses: Option<Vec<RunStatus>>,
@@ -141,8 +145,8 @@ pub struct RunsPage {
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
     Ok(conn.query_row(
-        "INSERT INTO events (run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data)
-         VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        "INSERT INTO events (run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner)
+         VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          RETURNING seq",
         params![
             e.run_id,
@@ -153,7 +157,8 @@ fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
             e.subtask,
             e.attempt,
             e.text,
-            e.data.as_ref().map(Value::to_string)
+            e.data.as_ref().map(Value::to_string),
+            e.owner.as_str()
         ],
         |r| r.get(0),
     )?)
@@ -166,7 +171,7 @@ fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
 macro_rules! select_runs {
     ($rest:literal) => {
         concat!(
-            "SELECT id, goal, workdir, snapshot, status, created_at, kind, origin, loop_id, dispatch_key, source_url,
+            "SELECT id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url,
                     CASE WHEN status = 'queued' THEN (
                       SELECT COUNT(*) FROM runs q WHERE q.status = 'queued'
                         AND (q.created_at < runs.created_at OR (q.created_at = runs.created_at AND q.id <= runs.id))
@@ -178,47 +183,75 @@ macro_rules! select_runs {
 }
 
 /// A `runs` row as the API and the orchestrator read it.
-fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RunRow> {
-    fn wire<T>(r: &rusqlite::Row<'_>, i: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
-        let s = r.get::<_, String>(i)?;
-        parse(&s).ok_or_else(|| {
-            rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, format!("不认识的值 {s}").into())
-        })
-    }
-    Ok(RunRow {
+fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
+    Ok(RecordRow {
         id: r.get(0)?,
         goal: r.get(1)?,
         workdir: r.get(2)?,
         snapshot: serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or(Value::Null),
         status: wire(r, 4, RunStatus::parse)?,
         created_at: r.get(5)?,
-        kind: wire(r, 6, RunKind::parse)?,
-        origin: wire(r, 7, RunOrigin::parse)?,
-        loop_id: r.get(8)?,
-        dispatch_key: r.get(9)?,
-        source_url: r.get(10)?,
-        queue_position: r.get(11)?,
+        kind: RecordKind::Goal,
+        origin: wire(r, 6, RunOrigin::parse)?,
+        loop_id: r.get(7)?,
+        dispatch_key: r.get(8)?,
+        source_url: r.get(9)?,
+        queue_position: r.get(10)?,
     })
 }
 
-/// A `runs` row, as the API sends it.
+/// A query over `solos` that reads whole rows (`solo_row`): `rest` follows `FROM solos`.
+macro_rules! select_solos {
+    ($rest:literal) => {
+        concat!("SELECT id, title, workdir, snapshot, status, created_at, kind FROM solos ", $rest)
+    };
+}
+
+/// A `solos` row as the API and the service read it.
+fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
+    Ok(RecordRow {
+        id: r.get(0)?,
+        goal: r.get(1)?,
+        workdir: r.get(2)?,
+        snapshot: serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or(Value::Null),
+        status: wire(r, 4, RunStatus::parse)?,
+        created_at: r.get(5)?,
+        kind: RecordKind::Solo(wire(r, 6, SoloKind::parse)?),
+        origin: RunOrigin::User,
+        loop_id: None,
+        dispatch_key: None,
+        source_url: None,
+        queue_position: None,
+    })
+}
+
+/// A stored string as the wire enum it names; a string no value has is an error, not a default.
+fn wire<T>(r: &rusqlite::Row<'_>, i: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
+    let s = r.get::<_, String>(i)?;
+    parse(&s).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, format!("不认识的值 {s}").into())
+    })
+}
+
+/// A row of `runs` (a goal) or of `solos`, as the API sends it. A Solo has no origin, dispatch or
+/// place in the queue: those are the user's, `None`, `None` and `None`.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct RunRow {
+pub struct RecordRow {
     pub id: String,
-    /// The goal; a chat's first message.
+    /// The goal; a Solo's title (a chat's first message, a Loop's name).
     pub goal: String,
     /// Where its sessions work (`docs/domains/20261206-run_workdir.md`): its worktree, the team's
     /// directory, or a chat's own directory or project.
     pub workdir: String,
-    /// The snapshot the run started with (`runs.snapshot`): its team, its members, its worktree.
+    /// The snapshot it started with (`snapshot`): its team, its members, its worktree.
     pub snapshot: Value,
     pub status: RunStatus,
     pub created_at: i64,
-    pub kind: RunKind,
+    pub kind: RecordKind,
     pub origin: RunOrigin,
     /// The Loop that dispatched it (`origin` `loop`). A Loop's own session is found from the Loop
-    /// (`LoopDef.run`), not from here.
+    /// (`LoopDef.solo`), not from here.
     pub loop_id: Option<String>,
     pub dispatch_key: Option<String>,
     pub source_url: Option<String>,
@@ -251,6 +284,7 @@ fn raw_event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Event, Option<Strin
         attempt: r.get(7)?,
         text: r.get(8)?,
         data: None,
+        owner: wire(r, 10, LogOwner::parse)?,
     };
     Ok((e, r.get(9)?))
 }
@@ -299,19 +333,28 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn insert_run(
+    /// A record that starts now: a goal run into `runs`, a Solo into `solos`. `goal` is a run's
+    /// goal or a Solo's title.
+    pub fn insert_record(
         &self,
         id: &str,
-        kind: RunKind,
+        kind: RecordKind,
         goal: &str,
         workdir: &str,
         snapshot: &Value,
         now: i64,
     ) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'starting', ?6)",
-            params![id, kind.as_str(), goal, workdir, snapshot.to_string(), now],
-        )?;
+        let conn = self.0.lock().unwrap();
+        match kind {
+            RecordKind::Goal => conn.execute(
+                "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, 'starting', ?5)",
+                params![id, goal, workdir, snapshot.to_string(), now],
+            )?,
+            RecordKind::Solo(kind) => conn.execute(
+                "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'starting', ?6)",
+                params![id, kind.as_str(), goal, workdir, snapshot.to_string(), now],
+            )?,
+        };
         Ok(())
     }
 
@@ -331,8 +374,8 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
-             VALUES (?1, 'goal', ?2, ?3, ?4, 'queued', ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
+             VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?6, ?7, ?8, ?9)",
             params![
                 first.run_id,
                 goal,
@@ -381,7 +424,7 @@ impl Db {
     }
 
     /// The goal runs a Loop dispatched (in one status), newest first.
-    pub fn dispatched_runs(&self, loop_id: &str, status: Option<RunStatus>, limit: usize) -> Result<Vec<RunRow>> {
+    pub fn dispatched_runs(&self, loop_id: &str, status: Option<RunStatus>, limit: usize) -> Result<Vec<RecordRow>> {
         self.rows(
             select_runs!(
                 "WHERE loop_id = ?1 AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3"
@@ -420,18 +463,7 @@ impl Db {
 
     /// Goal runs working now (starting or running), the ones that take a slot of the queue.
     pub fn working_goal_runs(&self) -> Result<Vec<String>> {
-        self.rows("SELECT id FROM runs WHERE kind = 'goal' AND status IN ('starting', 'running')", [], |r| r.get(0))
-    }
-
-    /// A run's directory changed (a Loop's session follows its team).
-    pub fn set_run_workdir(&self, id: &str, workdir: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE runs SET workdir = ?2 WHERE id = ?1", params![id, workdir])?;
-        Ok(())
-    }
-
-    pub fn set_run_goal(&self, id: &str, goal: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE runs SET goal = ?2 WHERE id = ?1", params![id, goal])?;
-        Ok(())
+        self.rows("SELECT id FROM runs WHERE status IN ('starting', 'running')", [], |r| r.get(0))
     }
 
     /// Run raw SQL, for tests that make a write fail (a trigger) to see what the service does then.
@@ -488,7 +520,7 @@ impl Db {
         let raw: Vec<(Event, Option<String>)> = {
             let conn = self.0.lock().unwrap();
             let mut stmt = conn.prepare_cached(&format!(
-                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data
+                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
                  FROM events WHERE run_id = ?1 AND {filter} ORDER BY seq"
             ))?;
             let rows = stmt.query_map(params, raw_event_row)?;
@@ -505,7 +537,7 @@ impl Db {
         let settled = sql_kinds(&K::SETTLES_REQUEST);
         self.rows(
             &format!(
-                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data
+                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
              FROM events e WHERE type IN ({asked}) AND NOT EXISTS (
                  SELECT 1 FROM events s WHERE s.run_id = e.run_id AND s.seq > e.seq AND s.type IN ({settled})
                    AND json_extract(s.data, '$.key') = json_extract(e.data, '$.key'))
@@ -543,7 +575,7 @@ impl Db {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data
+                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
                  FROM events WHERE run_id = ?1 AND type = ?2 ORDER BY seq DESC LIMIT 1",
                 params![run_id, kind.as_str()],
                 event_row,
@@ -563,7 +595,8 @@ impl Db {
             .unwrap()
             .query_row(
                 &format!(
-                    "SELECT e.data FROM events e JOIN runs r ON r.id = e.run_id
+                    "SELECT e.data FROM events e
+                     JOIN (SELECT id, snapshot FROM runs UNION ALL SELECT id, snapshot FROM solos) r ON r.id = e.run_id
                      WHERE e.type IN ({said}) AND EXISTS (
                          SELECT 1 FROM json_each(r.snapshot, '$.members') m
                           WHERE json_extract(m.value, '$.id') = e.actor
@@ -585,10 +618,10 @@ impl Db {
         let at_work = sql_kinds(&[K::SessionUsage, K::SessionPrompt, K::MemberMessage]);
         self.rows(
             &format!(
-                "SELECT id, snapshot FROM runs WHERE id IN
-               (SELECT DISTINCT run_id FROM events
-                 WHERE type IN ({at_work}) AND ts >= ?1 AND ts < ?2)
-             ORDER BY created_at"
+                "SELECT id, snapshot FROM (
+                   SELECT id, snapshot, created_at FROM runs UNION ALL SELECT id, snapshot, created_at FROM solos)
+                 WHERE id IN (SELECT DISTINCT run_id FROM events WHERE type IN ({at_work}) AND ts >= ?1 AND ts < ?2)
+                 ORDER BY created_at"
             ),
             params![from, to],
             |r| {
@@ -624,9 +657,11 @@ impl Db {
         )?)
     }
 
-    /// The newest 50 runs of one kind, for the employee statistics. Goals and chats are counted apart.
-    pub fn runs(&self, kind: RunKind) -> Result<Vec<RunRow>> {
-        Ok(self.runs_page(&RunsPage { kind, team: None, statuses: None, loop_id: None, before: None, limit: 50 })?.0)
+    /// The newest 50 records of one kind, for the employee statistics. Goals and chats are counted apart.
+    pub fn records(&self, kind: RecordKind) -> Result<Vec<RecordRow>> {
+        Ok(self
+            .records_page(&RecordsPage { kind, team: None, statuses: None, loop_id: None, before: None, limit: 50 })?
+            .0)
     }
 
     /// One page of runs, newest first: of one kind, of one team when given (`snapshot.team.id`),
@@ -634,26 +669,44 @@ impl Db {
     /// the second value. The order is total (creation time, then id), so paging never skips or
     /// repeats a run, however many were created in the same millisecond.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
-    pub fn runs_page(&self, page: &RunsPage) -> Result<(Vec<RunRow>, bool)> {
+    pub fn records_page(&self, page: &RecordsPage) -> Result<(Vec<RecordRow>, bool)> {
         let conn = self.0.lock().unwrap();
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
-        let mut stmt = conn.prepare(select_runs!(
-            "WHERE kind = ?1
-               AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
-               AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
-               AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
-               AND (?7 IS NULL OR loop_id = ?7)
-             ORDER BY created_at DESC, id DESC LIMIT ?5"
-        ))?;
+        // A run's kind is always a goal (?1 unused there); a Solo has no Loop that dispatched it.
+        let (sql, row): (&str, fn(&rusqlite::Row<'_>) -> rusqlite::Result<RecordRow>) = match page.kind {
+            RecordKind::Goal => (
+                select_runs!(
+                    "WHERE ?1 = 'goal'
+                       AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
+                       AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
+                       AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
+                       AND (?7 IS NULL OR loop_id = ?7)
+                     ORDER BY created_at DESC, id DESC LIMIT ?5"
+                ),
+                run_row,
+            ),
+            RecordKind::Solo(_) => (
+                select_solos!(
+                    "WHERE kind = ?1
+                       AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
+                       AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
+                       AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
+                       AND ?7 IS NULL
+                     ORDER BY created_at DESC, id DESC LIMIT ?5"
+                ),
+                solo_row,
+            ),
+        };
+        let mut stmt = conn.prepare(sql)?;
         let statuses = page
             .statuses
             .as_ref()
             .map(|s| serde_json::to_string(&s.iter().map(|x| x.as_str()).collect::<Vec<_>>()).unwrap_or_default());
         let rows = stmt.query_map(
             params![page.kind.as_str(), page.team, time, id, page.limit as i64 + 1, statuses, page.loop_id],
-            run_row,
+            row,
         )?;
-        let mut runs: Vec<RunRow> = rows.collect::<rusqlite::Result<_>>()?;
+        let mut runs: Vec<RecordRow> = rows.collect::<rusqlite::Result<_>>()?;
         let more = runs.len() > page.limit;
         runs.truncate(page.limit);
         Ok((runs, more))
@@ -665,7 +718,7 @@ impl Db {
     pub fn run_teams(&self) -> Result<Vec<Value>> {
         self.rows("SELECT json_extract(snapshot, '$.team.id') AS team_id, json_extract(snapshot, '$.team.name'),
                     json_extract(snapshot, '$.team.path'), COUNT(*), MAX(created_at)
-             FROM runs WHERE kind = 'goal' AND team_id IS NOT NULL GROUP BY team_id ORDER BY MAX(created_at) DESC", [], |r| {
+             FROM runs WHERE team_id IS NOT NULL GROUP BY team_id ORDER BY MAX(created_at) DESC", [], |r| {
             Ok(serde_json::json!({
                 "id": r.get::<_, String>(0)?, "name": r.get::<_, Option<String>>(1)?, "path": r.get::<_, Option<String>>(2)?,
                 "runs": r.get::<_, i64>(3)?, "lastAt": r.get::<_, i64>(4)?,
@@ -673,34 +726,46 @@ impl Db {
         })
     }
 
-    /// The runs still working (starting or running) in directory `workdir`.
-    pub fn active_runs_in(&self, workdir: &str) -> Result<Vec<RunRow>> {
-        self.rows(
-            select_runs!("WHERE workdir = ?1 AND status IN ('starting', 'running') ORDER BY created_at"),
+    /// The runs and Solos still working (starting or running) in directory `workdir`, oldest first.
+    pub fn active_in(&self, workdir: &str) -> Result<Vec<RecordRow>> {
+        let mut rows: Vec<RecordRow> = self.rows(
+            select_runs!("WHERE workdir = ?1 AND status IN ('starting', 'running')"),
             params![workdir],
             run_row,
-        )
+        )?;
+        let solos: Vec<RecordRow> = self.rows(
+            select_solos!("WHERE workdir = ?1 AND status IN ('starting', 'running')"),
+            params![workdir],
+            solo_row,
+        )?;
+        rows.extend(solos);
+        rows.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+        Ok(rows)
     }
 
     /// The projects chats were started in (`ChatDir::Project`), the most recent first, at
     /// most `limit` of them.
     pub fn chat_projects(&self, limit: usize) -> Result<Vec<String>> {
         self.rows(
-            "SELECT workdir FROM runs WHERE kind = 'chat' AND json_extract(snapshot, '$.chat.dir') = 'project'
+            "SELECT workdir FROM solos WHERE kind = 'chat' AND json_extract(snapshot, '$.chat.dir') = 'project'
              GROUP BY workdir ORDER BY MAX(created_at) DESC LIMIT ?1",
             params![limit as i64],
             |r| r.get(0),
         )
     }
 
-    /// Runs that work in a worktree (`snapshot.worktree`).
-    pub fn worktree_runs(&self) -> Result<Vec<RunRow>> {
+    /// Goal runs that work in a worktree (`snapshot.worktree`).
+    pub fn worktree_runs(&self) -> Result<Vec<RecordRow>> {
         self.rows(select_runs!("WHERE json_extract(snapshot, '$.worktree.repo') IS NOT NULL"), [], run_row)
     }
 
-    /// One run by id, however old it is.
-    pub fn run(&self, id: &str) -> Result<Option<RunRow>> {
-        Ok(self.0.lock().unwrap().query_row(select_runs!("WHERE id = ?1"), params![id], run_row).optional()?)
+    /// One run or Solo by id, however old it is.
+    pub fn record(&self, id: &str) -> Result<Option<RecordRow>> {
+        let conn = self.0.lock().unwrap();
+        match conn.query_row(select_runs!("WHERE id = ?1"), params![id], run_row).optional()? {
+            Some(row) => Ok(Some(row)),
+            None => Ok(conn.query_row(select_solos!("WHERE id = ?1"), params![id], solo_row).optional()?),
+        }
     }
 
     /// The agent sessions a run opened: each attempt's, and the lead's or the chat's (recorded
@@ -717,15 +782,18 @@ impl Db {
         Ok(found)
     }
 
-    /// Remove a run's facts and the indexes beside them. The run's directories under Janus home
-    /// are the caller's; the event log goes with the row it belongs to.
-    pub fn delete_run(&self, run_id: &str) -> Result<()> {
+    /// Remove a run's or a Solo's facts and the indexes beside them. Its directories under Janus
+    /// home are the caller's; the event log goes with the row it belongs to.
+    pub fn delete_record(&self, id: &str, owner: LogOwner) -> Result<()> {
         let conn = self.0.lock().unwrap();
         let tx = conn.unchecked_transaction()?;
         for table in ["events", "attempts", "outputs", "verifications", "commands"] {
-            tx.execute(&format!("DELETE FROM {table} WHERE run_id = ?1"), params![run_id])?;
+            tx.execute(&format!("DELETE FROM {table} WHERE run_id = ?1"), params![id])?;
         }
-        tx.execute("DELETE FROM runs WHERE id = ?1", params![run_id])?;
+        match owner {
+            LogOwner::Run => tx.execute("DELETE FROM runs WHERE id = ?1", params![id])?,
+            LogOwner::Solo => tx.execute("DELETE FROM solos WHERE id = ?1", params![id])?,
+        };
         tx.commit()?;
         Ok(())
     }
@@ -948,22 +1016,29 @@ mod tests {
         for i in 0..130 {
             let team = if i % 2 == 0 { "w1" } else { "w2" };
             // Three runs share each millisecond.
-            db.insert_run(&format!("r{i:03}"), RunKind::Goal, "g", "/tmp", &json!({ "team": { "id": team } }), i / 3)
-                .unwrap();
+            db.insert_record(
+                &format!("r{i:03}"),
+                RecordKind::Goal,
+                "g",
+                "/tmp",
+                &json!({ "team": { "id": team } }),
+                i / 3,
+            )
+            .unwrap();
         }
-        db.insert_run("c1", RunKind::Chat, "", "/tmp", &json!({}), 5).unwrap();
+        db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &json!({}), 5).unwrap();
         let walk = |team: Option<&str>, limit: usize| {
             let (mut seen, mut before) = (vec![], None);
             loop {
-                let page = RunsPage {
-                    kind: RunKind::Goal,
+                let page = RecordsPage {
+                    kind: RecordKind::Goal,
                     team: team.map(str::to_owned),
                     statuses: None,
                     loop_id: None,
                     before,
                     limit,
                 };
-                let (runs, more) = db.runs_page(&page).unwrap();
+                let (runs, more) = db.records_page(&page).unwrap();
                 seen.extend(runs.iter().map(|r| r.id.clone()));
                 let last = runs.last().unwrap();
                 before = Some((last.created_at, last.id.clone()));
@@ -982,15 +1057,15 @@ mod tests {
         assert!(w1.iter().all(|id| id[1..].parse::<u32>().unwrap() % 2 == 0), "only the team's runs");
         // However many newer runs there are, one that waits on the person is still listed.
         db.set_run_status("r000", RunStatus::Interrupted).unwrap();
-        let waiting = RunsPage {
-            kind: RunKind::Goal,
+        let waiting = RecordsPage {
+            kind: RecordKind::Goal,
             team: None,
             statuses: Some(vec![RunStatus::Interrupted, RunStatus::Delivered]),
             loop_id: None,
             before: None,
             limit: 50,
         };
-        let (runs, _) = db.runs_page(&waiting).unwrap();
+        let (runs, _) = db.records_page(&waiting).unwrap();
         assert_eq!(runs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["r000"]);
         let _ = std::fs::remove_dir_all(path);
     }
@@ -1001,10 +1076,10 @@ mod tests {
     fn teams_of_runs_outlive_the_team() {
         let (db, path) = temp_db("run-teams");
         let in_team = |id: &str| json!({ "team": { "id": id, "name": format!("{id} 名"), "path": "/tmp/x" } });
-        db.insert_run("a", RunKind::Goal, "g", "/tmp", &in_team("w1"), 1).unwrap();
-        db.insert_run("b", RunKind::Goal, "g", "/tmp", &in_team("w1"), 3).unwrap();
-        db.insert_run("c", RunKind::Goal, "g", "/tmp", &in_team("w2"), 2).unwrap();
-        db.insert_run("d", RunKind::Chat, "", "/tmp", &json!({}), 4).unwrap();
+        db.insert_record("a", RecordKind::Goal, "g", "/tmp", &in_team("w1"), 1).unwrap();
+        db.insert_record("b", RecordKind::Goal, "g", "/tmp", &in_team("w1"), 3).unwrap();
+        db.insert_record("c", RecordKind::Goal, "g", "/tmp", &in_team("w2"), 2).unwrap();
+        db.insert_record("d", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &json!({}), 4).unwrap();
         let listed = db.run_teams().unwrap();
         assert_eq!(listed.len(), 2, "chats have no team");
         assert_eq!(
@@ -1019,12 +1094,12 @@ mod tests {
     fn a_run_past_the_newest_fifty_is_still_found() {
         let (db, path) = temp_db("run-lookup");
         for i in 0..60 {
-            db.insert_run(&format!("r{i}"), RunKind::Goal, "test", "/tmp", &json!({}), i).unwrap();
+            db.insert_record(&format!("r{i}"), RecordKind::Goal, "test", "/tmp", &json!({}), i).unwrap();
         }
-        assert_eq!(db.runs(RunKind::Goal).unwrap().len(), 50);
-        assert!(!db.runs(RunKind::Goal).unwrap().iter().any(|r| r.id == "r0"), "the oldest is not on the list");
-        assert_eq!(serde_json::to_value(db.run("r0").unwrap().unwrap()).unwrap()["createdAt"], 0);
-        assert!(db.run("nope").unwrap().is_none());
+        assert_eq!(db.records(RecordKind::Goal).unwrap().len(), 50);
+        assert!(!db.records(RecordKind::Goal).unwrap().iter().any(|r| r.id == "r0"), "the oldest is not on the list");
+        assert_eq!(serde_json::to_value(db.record("r0").unwrap().unwrap()).unwrap()["createdAt"], 0);
+        assert!(db.record("nope").unwrap().is_none());
         let _ = std::fs::remove_dir_all(path);
     }
 
@@ -1033,12 +1108,13 @@ mod tests {
     #[test]
     fn a_log_is_read_up_to_a_position_or_by_kind() {
         let (db, path) = temp_db("event-reads");
-        db.insert_run("r1", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
-        db.insert_run("r2", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
+        db.insert_record("r1", RecordKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
+        db.insert_record("r2", RecordKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
         let kinds = ["run.created", "member.thought", "subtask.assigned", "member.thought", "subtask.succeeded"];
         for (i, kind) in kinds.iter().enumerate() {
             for run in ["r1", "r2"] {
                 let e = Event {
+                    owner: crate::agent::record::LogOwner::Run,
                     run_id: run.into(),
                     seq: 0,
                     ts: i as i64,
@@ -1066,7 +1142,7 @@ mod tests {
     #[test]
     fn a_command_id_is_claimed_once_until_it_is_released() {
         let (db, path) = temp_db("commands");
-        db.insert_run("r1", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
+        db.insert_record("r1", RecordKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
         let claim = |id: &str| db.claim_command("r1", id, &json!({ "type": "pause" }), 2).unwrap();
         assert_eq!(claim("c1"), None);
         assert_eq!(claim("c1"), Some(CommandState::Running), "a second claim of one id fails");
@@ -1086,8 +1162,9 @@ mod tests {
     fn deleting_a_run_removes_its_rows_and_leaves_other_runs_whole() {
         let (db, path) = temp_db("delete-run");
         for (id, created) in [("r1", 1), ("r2", 2)] {
-            db.insert_run(id, RunKind::Goal, "g", "/tmp", &json!({}), created).unwrap();
+            db.insert_record(id, RecordKind::Goal, "g", "/tmp", &json!({}), created).unwrap();
             db.insert_event(&Event {
+                owner: crate::agent::record::LogOwner::Run,
                 run_id: id.into(),
                 seq: 1,
                 ts: created,
@@ -1125,14 +1202,14 @@ mod tests {
             .unwrap();
             db.claim_command(id, "c", &json!({}), created).unwrap();
         }
-        db.delete_run("r1").unwrap();
-        assert!(db.run("r1").unwrap().is_none());
+        db.delete_record("r1", LogOwner::Run).unwrap();
+        assert!(db.record("r1").unwrap().is_none());
         assert!(db.events("r1", 0).unwrap().is_empty());
-        assert_eq!(serde_json::to_value(db.run("r2").unwrap().unwrap()).unwrap()["goal"], "g");
+        assert_eq!(serde_json::to_value(db.record("r2").unwrap().unwrap()).unwrap()["goal"], "g");
         assert_eq!(db.events("r2", 0).unwrap().len(), 1);
         // Deleting it again changes nothing else.
-        db.delete_run("r1").unwrap();
-        assert!(db.run("r2").unwrap().is_some());
+        db.delete_record("r1", LogOwner::Run).unwrap();
+        assert!(db.record("r2").unwrap().is_some());
         let _ = std::fs::remove_dir_all(path);
     }
 }

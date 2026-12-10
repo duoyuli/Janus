@@ -26,6 +26,7 @@ fn workspace_members_slots_become_clones() {
         ("named", json!({ "members": [], "workspace": "e2e" })),
     ];
     for (id, config) in &runs {
+        super::before_solos(&conn);
         conn.execute(
             "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'delivered', 0)",
             params![id, config.to_string()],
@@ -60,6 +61,7 @@ fn workspace_members_slots_become_clones() {
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     // Again, on the columns of `runs` named as they were then.
+    super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::teams::workspace_members_have_clones);
@@ -94,6 +96,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
         ("named", json!({ "members": [], "workspace": "e2e" })),
     ];
     for (id, config) in &runs {
+        super::before_solos(&conn);
         conn.execute(
             "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at) VALUES (?1, 'goal', 'g', '/w', ?2, 'delivered', 0)",
             params![id, config.to_string()],
@@ -150,6 +153,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     // Again, on the columns of `runs` named as they were then.
+    super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::teams::workspaces_have_shared_context);
@@ -233,8 +237,8 @@ fn workspaces_become_teams() {
     );
     assert!(!indexes.iter().any(|i| i.ends_with("_workspace")), "{indexes:?}");
     let dispatched = conn.execute(
-        "INSERT INTO runs (id, kind, goal, workdir, snapshot, status, created_at, dispatch_key)
-         VALUES ('again', 'goal', 'g', '/w', ?1, 'queued', 0, 'k')",
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, dispatch_key)
+         VALUES ('again', 'g', '/w', ?1, 'queued', 0, 'k')",
         [json!({ "team": { "id": "w" } }).to_string()],
     );
     assert!(dispatched.is_err(), "a Loop's key is still unique in its team");
@@ -251,6 +255,7 @@ fn workspaces_become_teams() {
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     // Again, on the columns of `runs` named as they were then.
+    super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::teams::workspaces_become_teams);

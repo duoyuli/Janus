@@ -58,7 +58,7 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
     assert_eq!(offer["text"], "[slow] 写错了", "{offer}");
     let first = sent(&events(&h.app, &id), "[slow] 写错了");
     assert_eq!(offer["id"], first.as_str());
-    assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "[slow] 写错了");
+    assert_eq!(h.app.db.record(&id).unwrap().unwrap().goal, "[slow] 写错了");
 
     assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &first).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the retraction", |e| retraction(e, &first).is_some()).await;
@@ -66,7 +66,7 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(true), Some(true)));
     assert!(has(&events(&h.app, &id), "session.interrupted"), "the turn stopped");
     assert!(offered(&h, &id, "member:lead").is_null(), "taken back once");
-    assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "", "the chat's title went with its first message");
+    assert_eq!(h.app.db.record(&id).unwrap().unwrap().goal, "", "the chat's title went with its first message");
     // The message's bubble in the conversation, wherever it falls: the session may have opened
     // before the message was sent, with a line of its own first.
     let view = serde_json::to_value(h.app.run_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap()).unwrap();
@@ -91,13 +91,13 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
     assert!(second.ends_with("改好的"), "{second}");
     let m = evs.iter().find(|e| e.kind == "user.message" && e.data.as_ref().unwrap()["text"] == "改好的").unwrap();
     assert_eq!(m.data.as_ref().unwrap()["replaces"], first.as_str(), "the conversation shows the words as written");
-    assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "改好的", "the new first message titles the chat");
+    assert_eq!(h.app.db.record(&id).unwrap().unwrap().goal, "改好的", "the new first message titles the chat");
 
     // Taken back in turn, the one that replaced it took the title with it too.
     let fixed = sent(&evs, "改好的");
     assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &fixed).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the second retraction", |e| retraction(e, &fixed).is_some()).await;
-    assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "", "no message the person kept titles the chat");
+    assert_eq!(h.app.db.record(&id).unwrap().unwrap().goal, "", "no message the person kept titles the chat");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -123,7 +123,7 @@ async fn taking_back_a_queued_message_leaves_the_turn_alone() {
     assert!(!has(&events(&h.app, &id), "session.interrupted"), "the turn goes on");
     let view = h.app.run_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     assert!(view.sessions["member:lead"].pending.is_empty(), "nothing waits any more");
-    assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "[slow] 先想想", "the first message still titles the chat");
+    assert_eq!(h.app.db.record(&id).unwrap().unwrap().goal, "[slow] 先想想", "the first message still titles the chat");
 
     act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &id, "the stop", |e| has(e, "session.interrupted")).await;
@@ -163,7 +163,7 @@ async fn only_the_newest_message_can_be_taken_back() {
     );
     assert!(refused(retract(&h, &id, json!({ "member": "lead" }), &second).await), "taken back already");
     assert!(refused(retract(&h, &id, json!({ "member": "lead" }), &first).await), "still not the newest");
-    assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "第一条", "only the first message's retraction untitles");
+    assert_eq!(h.app.db.record(&id).unwrap().unwrap().goal, "第一条", "only the first message's retraction untitles");
 
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "/compact" }));
     wait_until(&h.app, &id, "the command ran", |e| replied(e, "/compact")).await;

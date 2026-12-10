@@ -10,6 +10,7 @@ pub(crate) mod environment;
 pub(crate) mod holding;
 pub(crate) mod host_env;
 pub(crate) mod local_config;
+pub(crate) mod record;
 pub(crate) mod run;
 pub(crate) mod runtimes;
 pub(crate) mod session;

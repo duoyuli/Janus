@@ -10,7 +10,8 @@ use super::evidence::{AcceptanceRow, DeliveryEvidence};
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{DeliveryView, OutputView, RunState, SubtaskShown, list, text, texts};
-use crate::agent::run::model::status::{RunKind, RunStatus, Tone};
+use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::run::model::status::{RunStatus, Tone};
 use crate::agent::session::events::{EventKind, OutputKind};
 use crate::base::lang::tr;
 use crate::base::text::{clip, short_sha};
@@ -324,10 +325,10 @@ impl TraceFold {
 pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: &Words, only: Option<&str>) -> Page {
     let (review, delivery, docs, title, sessions) =
         (view.review.as_ref(), view.delivery.as_ref(), &view.docs, view.title.as_str(), &view.sessions);
-    let result = st.result().filter(|_| !st.run.kind.single_session());
+    let result = st.result().filter(|_| !st.run.kind.solo().is_some());
     Page {
         title: page_title(st.run.kind, title, w),
-        subtitle: (st.run.kind == RunKind::Goal && view.read_only)
+        subtitle: (st.run.kind == RecordKind::Goal && view.read_only)
             .then(|| w.lang.pick("只读 · 这个任务已停止", "Read-only · This run was stopped").to_string()),
         unfinished: unfinished(st, view, w),
         headings: headings(st.deliveries.len() > 1, w.lang),
@@ -369,18 +370,18 @@ fn headings(again: bool, l: crate::base::lang::Lang) -> Headings {
 }
 
 /// The page's title for a run of `kind` the lists call `listed`.
-fn page_title(kind: RunKind, listed: &str, w: &Words) -> String {
+fn page_title(kind: RecordKind, listed: &str, w: &Words) -> String {
     match kind {
-        RunKind::Goal | RunKind::Chat => listed.to_string(),
-        RunKind::Consolidation => w.lang.pick("整理团队记忆", "Consolidate Team Memory").to_string(),
-        RunKind::Loop => w.loop_title.clone().unwrap_or_else(|| listed.to_string()),
+        RecordKind::Goal | RecordKind::Solo(SoloKind::Chat) => listed.to_string(),
+        RecordKind::Solo(SoloKind::Consolidation) => w.lang.pick("整理团队记忆", "Consolidate Team Memory").to_string(),
+        RecordKind::Solo(SoloKind::Loop) => w.loop_title.clone().unwrap_or_else(|| listed.to_string()),
     }
 }
 
 /// What a consolidation's page says when it ended without finishing: why, when the agent's
 /// words make a problem of it the page shows under this line, and that the memories it changed stay.
 fn unfinished(st: &RunState, view: &super::RunView, w: &Words) -> Option<String> {
-    if st.run.kind != RunKind::Consolidation || view.consolidated.is_some() {
+    if st.run.kind != RecordKind::Solo(SoloKind::Consolidation) || view.consolidated.is_some() {
         return None;
     }
     let l = w.lang;

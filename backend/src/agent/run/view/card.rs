@@ -5,12 +5,12 @@
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{RunState, SubtaskShown, goal_title};
-use crate::agent::run::model::status::RunKind;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::{Pill, RunStatus, Tone};
 use crate::agent::session::status::MemberStatus;
 use crate::base::lang::Lang;
 use crate::base::lang::tr;
-use crate::store::db::RunRow;
+use crate::store::db::RecordRow;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -197,8 +197,8 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
 
 /// What a run is called in the lists: its goal's first line; a chat by its first message, before
 /// there is one by who it is with.
-pub fn row_title(row: &RunRow, lang: Lang) -> String {
-    if row.kind == RunKind::Chat && row.goal.trim().is_empty() {
+pub fn row_title(row: &RecordRow, lang: Lang) -> String {
+    if row.kind == RecordKind::Solo(SoloKind::Chat) && row.goal.trim().is_empty() {
         let name = super::text(&row.snapshot["members"][0]["name"]);
         return tr!(lang, "和 {name} 的新对话", "New chat with {name}");
     }
@@ -207,10 +207,10 @@ pub fn row_title(row: &RunRow, lang: Lang) -> String {
 
 /// A run's state as its row in the lists shows it: a chat is in session or ended; a queued run
 /// says where it is in the queue.
-pub fn row_label(row: &RunRow, lang: Lang) -> Pill {
+pub fn row_label(row: &RecordRow, lang: Lang) -> Pill {
     let l = lang;
     let pill = |text: &str, tone| Pill { text: text.into(), tone };
-    if row.kind == RunKind::Chat {
+    if row.kind == RecordKind::Solo(SoloKind::Chat) {
         return if row.status.is_active() {
             pill(l.pick("会话中", "In session"), Tone::Blue)
         } else {

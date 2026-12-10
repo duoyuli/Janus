@@ -101,14 +101,15 @@ fn agent_of(config: &Value, actor: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::record::{RecordKind, SoloKind};
 
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-    use crate::agent::run::model::status::RunKind;
     use crate::store::db::Event;
     use serde_json::json;
 
     fn ev(seq: i64, ts: i64, kind: &str, actor: &str, to: Option<&str>, subtask: Option<&str>, data: Value) -> Event {
         Event {
+            owner: crate::agent::record::LogOwner::Run,
             run_id: "r1".into(),
             seq,
             ts,
@@ -135,7 +136,7 @@ mod tests {
         let path = crate::base::scratch::dir("period-usage");
         let db = Db::open(&crate::base::layout::Layout::new(&path)).unwrap().0;
         let day = DAY_MS;
-        db.insert_run("r1", RunKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
+        db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
         let events = [
             ev(1, 0, "run.created", "user", None, None, json!({ "goal": "g" })),
             ev(2, 10, "member.status", "lead", None, None, json!({ "session": "lead-1" })),
@@ -198,7 +199,7 @@ mod tests {
             db.insert_event(e).unwrap();
         }
         // A run without usage in the period is not read.
-        db.insert_run("r2", RunKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
+        db.insert_record("r2", RecordKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
         db.insert_event(&Event {
             run_id: "r2".into(),
             ..ev(1, 0, "session.usage", "lead", None, None, json!({ "totalTokens": 77 }))
@@ -259,7 +260,7 @@ mod tests {
     fn a_session_that_reported_nothing_counts_as_not_reported() {
         let path = crate::base::scratch::dir("period-usage-silent");
         let db = Db::open(&crate::base::layout::Layout::new(&path)).unwrap().0;
-        db.insert_run("r1", RunKind::Chat, "", "/tmp", &snapshot(), 0).unwrap();
+        db.insert_record("r1", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &snapshot(), 0).unwrap();
         let t = 10 * DAY_MS;
         for e in [
             ev(1, t, "run.created", "user", None, None, json!({ "kind": "chat" })),

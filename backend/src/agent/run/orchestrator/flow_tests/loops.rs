@@ -3,6 +3,7 @@
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
 use super::*;
+use crate::agent::record::RecordKind;
 use crate::agent::solo::SoloKind;
 use crate::team::loops::WakeReason;
 
@@ -18,16 +19,16 @@ fn cron(expr: &str) -> Value {
 async fn new_loop(h: &Harness, prompt: &str, schedule: Value, wake_now: bool) -> (String, String) {
     let view =
         h.app.create_loop("ws", &json!({ "prompt": prompt, "schedule": schedule, "wakeNow": wake_now })).await.unwrap();
-    (view["id"].as_str().unwrap().to_string(), view["run"].as_str().unwrap().to_string())
+    (view["id"].as_str().unwrap().to_string(), view["solo"].as_str().unwrap().to_string())
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let h = harness("loops", &[("lead", false), ("m1", false)], json!({}));
     let (id, run) = new_loop(&h, "看看有什么新 issue", cron("0 * * * *"), true).await;
-    assert_eq!(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["kind"], "loop");
+    assert_eq!(serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["kind"], "loop");
     assert_eq!(h.app.loop_of(&run).map(|d| d.id).as_deref(), Some(id.as_str()), "found from the Loop");
-    assert!(h.app.db.run(&run).unwrap().unwrap().loop_id.is_none(), "loop_id names only a dispatching Loop");
+    assert!(h.app.db.record(&run).unwrap().unwrap().loop_id.is_none(), "loop_id names only a dispatching Loop");
 
     // One wake: the prompt goes in as a turn from Janus, the turn ends, the Loop sleeps until its
     // schedule comes round.
@@ -71,7 +72,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
         json!({ "name": "  issue 分拣\n多余的行", "prompt": "看看有什么新 issue", "schedule": cron("0 * * * *") });
     h.app.update_loop(&id, &named).unwrap();
     assert_eq!(h.app.loop_def(&id).unwrap().name, "issue 分拣");
-    assert_eq!(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["goal"], "issue 分拣");
+    assert_eq!(serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["goal"], "issue 分拣");
     let unnamed = json!({ "name": "", "prompt": "看看有什么新 issue", "schedule": cron("0 * * * *") });
     assert_eq!(h.app.update_loop(&id, &unnamed).unwrap()["title"], "看看有什么新 issue");
 
@@ -142,8 +143,8 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
 
     // Deleting the Loop removes its session; the run it dispatched stays.
     h.app.delete_loop(&id).await.unwrap();
-    assert!(h.app.db.run(&run).unwrap().is_none());
-    assert!(h.app.db.run(&goal_run).unwrap().is_some());
+    assert!(h.app.db.record(&run).unwrap().is_none());
+    assert!(h.app.db.record(&goal_run).unwrap().is_some());
     assert!(h.app.loops(None).unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -170,14 +171,14 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 2, "the two waiting wakes were one");
     // It works in its own copy of the repository: the file it wrote is noticed there, and the
     // person's folder never had it.
-    let copy = h.app.cfg.layout.run(RunKind::Loop, &run).work;
+    let copy = h.app.cfg.layout.run(RecordKind::Solo(SoloKind::Loop), &run).work;
     let touched = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "loop.touched").unwrap();
     assert_eq!(touched.data.unwrap()["files"], json!(["loop-notes.md"]));
     assert!(!h.repo.join("loop-notes.md").exists(), "the team is untouched");
     // Each wake starts from a clean copy: the second one wrote the file again, it did not add to it.
     assert_eq!(std::fs::read_to_string(copy.join("loop-notes.md")).unwrap(), "loop\n");
     let session_cwd =
-        serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap().to_string();
+        serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap().to_string();
     assert_eq!(PathBuf::from(&session_cwd), copy.canonicalize().unwrap(), "its session works in the copy");
     // The person commits meanwhile: the next wake starts from that commit, without its old file.
     std::fs::write(h.repo.join("new.md"), "new\n").unwrap();
@@ -255,7 +256,7 @@ async fn a_loop_goes_by_its_prompt_until_its_agent_names_it() {
     let changed = h.app.update_loop(id, &json!({ "prompt": "看 CI", "schedule": null })).unwrap();
     assert_eq!(changed["title"], "看 CI");
     assert_eq!(
-        serde_json::to_value(h.app.db.run(view["run"].as_str().unwrap()).unwrap().unwrap()).unwrap()["goal"],
+        serde_json::to_value(h.app.db.record(view["solo"].as_str().unwrap()).unwrap().unwrap()).unwrap()["goal"],
         "看 CI"
     );
     let refused = h.app.create_loop("ws", &json!({ "prompt": "  ", "schedule": null })).await;

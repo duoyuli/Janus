@@ -80,7 +80,7 @@ extension Snapshots {
             "chatTitles": .object(Dictionary(store.chats.map { ($0["id"].str, $0["goal"]) }, uniquingKeysWith: { a, _ in a })),
             // Every team's Loops as the app shows them: what each is doing and how it reads.
             "loops": JSON.array(store.loops.map {
-                ["id": $0["id"], "run": $0["run"], "team": $0["team"], "name": $0["name"], "phase": $0["status"]["phase"],
+                ["id": $0["id"], "solo": $0["solo"], "team": $0["team"], "name": $0["name"], "phase": $0["status"]["phase"],
                  "wakes": $0["status"]["wakes"], "label": JSON(LoopText.phase($0).0),
                  "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
             }),

@@ -5,13 +5,14 @@
 
 use super::{Solo, SoloKind};
 use crate::agent::acp::client::AcpConn;
+use crate::agent::record::RecordKind;
 use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::actions::{Refused, RunAction};
 use crate::agent::session::ev;
 use crate::agent::session::events::EventKind;
 use crate::app::App;
-use crate::store::db::RunRow;
+use crate::store::db::RecordRow;
 use crate::team::loops::WakeReason;
 use anyhow::{Result, anyhow, bail};
 use std::sync::Arc;
@@ -61,7 +62,7 @@ impl App {
     /// bring it back first; taking a message back needs nothing running.
     pub(crate) async fn dispatch_stored_solo(
         self: &Arc<Self>,
-        row: &RunRow,
+        row: &RecordRow,
         action: &RunAction,
     ) -> Result<(), Refused> {
         let facts = self.stored_facts(row);
@@ -110,7 +111,7 @@ impl App {
     pub(crate) fn solo_facts(&self, solo: &Solo, st: &crate::agent::session::HubState<super::SoloState>) -> OpFacts {
         OpFacts {
             status: st.status,
-            kind: solo.kind.run_kind(),
+            kind: RecordKind::Solo(solo.kind),
             live: true,
             delivered: false,
             never_started: false,
@@ -126,8 +127,8 @@ impl App {
     /// A stopped chat stays as it is. Only a chat opens this way.
     // @project-doc docs/domains/20261120-chats.md#chat_session
     pub(crate) async fn open_chat(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
-        let Some(row) = self.db.run(id)? else { return Err(Refused::NotFound) };
-        if SoloKind::of(row.kind) != Some(SoloKind::Chat) {
+        let Some(row) = self.db.record(id)? else { return Err(Refused::NotFound) };
+        if row.kind.solo() != Some(SoloKind::Chat) {
             return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
         }
         if let Some(solo) = self.solo(id) {

@@ -3,6 +3,7 @@
 //! scanned heard, each message answered once and back in its context, the 24 hours, a lapsed
 //! token, and disconnecting from every way it ends.
 
+use crate::agent::record::RecordKind;
 use crate::app::{App, test_app_with};
 use crate::base::lang::Lang;
 use crate::base::testkit::until;
@@ -1252,9 +1253,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     let passed = |run: &str, via: Via| {
-        app.db
-            .insert_run(run, crate::agent::run::model::status::RunKind::Goal, "修好白屏", "/tmp", &json!({}), 1)
-            .unwrap();
+        app.db.insert_record(run, RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
             said: "u1".into(),
@@ -1273,6 +1272,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         app.db.put_dispatch(&d).unwrap();
     };
     let delivered = |run: &str, seq: i64| Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: run.into(),
         seq,
         ts: 1,
@@ -1368,9 +1368,7 @@ async fn a_note_waits_out_a_paused_token() {
     s.lock().unwrap().updates.push_back(json!({ "ret": -14, "errmsg": "session timeout" }));
     until("lapsed", || wechat(&app)["state"] == "lapsed").await;
 
-    app.db
-        .insert_run("r-p", crate::agent::run::model::status::RunKind::Goal, "修好白屏", "/tmp", &json!({}), 1)
-        .unwrap();
+    app.db.insert_record("r-p", RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
     let d = Dispatch {
         id: "d-p".into(),
         said: "u1".into(),
@@ -1388,6 +1386,7 @@ async fn a_note_waits_out_a_paused_token() {
     };
     app.db.put_dispatch(&d).unwrap();
     let e = Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: "r-p".into(),
         seq: 5,
         ts: 1,

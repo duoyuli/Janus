@@ -19,7 +19,7 @@ def loops(ctx, c):
     c(code == 400 and "5 段" in str(why), f"不是 5 段的 cron 被拒绝，说明原因（{code}）")
     made = ctx.api("POST", f"/api/teams/{ws}/loops",
                    {"prompt": "看看有什么新 issue", "schedule": {"cron": "0 * * * *"}, "wakeNow": True})
-    loop_id, run = made["id"], made["run"]
+    loop_id, run = made["id"], made["solo"]
     c(made["name"] == "" and made["title"] == "看看有什么新 issue", "新建时不填名字：醒来之前用指令的第一行")
 
     h = ctx.run(run)

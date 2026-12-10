@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::agent::agent_kind::{AgentKind, InstructionChannel};
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::hub::Driving;
 use crate::agent::session::requests::is_user_request;
 use crate::agent::session::state::MainSession;
@@ -222,7 +223,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
             && !rules.contains("janus-skills"),
         "{rules}"
     );
-    let say = tools_of(RunKind::Goal, &SessionKey::Subtask("T1".into()), false).instructions(Lang::En);
+    let say = tools_of(RecordKind::Goal, &SessionKey::Subtask("T1".into()), false).instructions(Lang::En);
     assert!(say.contains("- submit: ") && say.contains("- board_post: ") && say.is_ascii(), "{say}");
     assert!(rules.is_ascii(), "{rules}");
     let zh = collaborator_rules(Lang::Zh);
@@ -276,6 +277,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
 #[test]
 fn the_lead_summary_joins_the_last_reply_back_together() {
     let e = |seq: i64, kind: &str, text: &str| Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: "r".into(),
         seq,
         ts: 0,
@@ -334,7 +336,7 @@ fn a_commands_terminal_output_is_its_output() {
     let dir = crate::base::scratch::dir("terminal-output");
     let app = test_app(&dir);
     let run = test_run(1);
-    app.db.insert_run(&run.hub.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::agent::acp::updates::Turn::default());
@@ -375,7 +377,7 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
     let dir = crate::base::scratch::dir("calls-cancelled");
     let app = test_app(&dir);
     let run = test_run(1);
-    app.db.insert_run(&run.hub.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::agent::acp::updates::Turn::default());
@@ -435,7 +437,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     let dir = crate::base::scratch::dir("after-last-turn");
     let app = test_app(&dir);
     let run = test_run(2);
-    app.db.insert_run(&run.hub.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
@@ -545,7 +547,7 @@ fn concurrent_events_are_broadcast_in_seq_order() {
     let dir = crate::base::scratch::dir("unit-emit-order");
     let app = test_app(&dir);
     let run = Arc::new(test_run(2));
-    app.db.insert_run(&run.hub.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let threads: Vec<_> = (0..8)
         .map(|_| {
@@ -570,9 +572,10 @@ fn concurrent_events_are_broadcast_in_seq_order() {
 fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast() {
     let dir = crate::base::scratch::dir("store");
     let app = test_app(&dir);
-    app.db.insert_run("r1", RunKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let event = |text: &str| Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: "r1".into(),
         seq: 0,
         ts: 1,
@@ -734,10 +737,10 @@ fn a_goal_with_an_unknown_field_is_refused() {
 /// artifacts, every name once; a chat has only the artifacts, and a consolidation no artifacts.
 /// The tools a run or a Solo of `kind` gives `seat` (`Holding::tools`), a Solo's one member
 /// proposing digital employees or not.
-fn tools_of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Tools {
+fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     let mut m = test_run(1).hub.members.remove(0);
     m.propose_employees = proposes;
-    match crate::agent::solo::SoloKind::of(kind) {
+    match kind.solo() {
         Some(solo) => solo.tools(&m),
         None => crate::team::goal::tools(seat),
     }
@@ -748,12 +751,12 @@ fn tools_of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Tools {
 #[test]
 fn the_instructions_name_every_listed_tool() {
     let seats = [
-        (RunKind::Goal, SessionKey::Lead, false),
-        (RunKind::Goal, SessionKey::Subtask("T1".into()), false),
-        (RunKind::Loop, SessionKey::Lead, false),
-        (RunKind::Consolidation, SessionKey::Lead, false),
-        (RunKind::Chat, SessionKey::Lead, false),
-        (RunKind::Chat, SessionKey::Lead, true),
+        (RecordKind::Goal, SessionKey::Lead, false),
+        (RecordKind::Goal, SessionKey::Subtask("T1".into()), false),
+        (RecordKind::Solo(SoloKind::Loop), SessionKey::Lead, false),
+        (RecordKind::Solo(SoloKind::Consolidation), SessionKey::Lead, false),
+        (RecordKind::Solo(SoloKind::Chat), SessionKey::Lead, false),
+        (RecordKind::Solo(SoloKind::Chat), SessionKey::Lead, true),
     ];
     for (kind, seat, proposes) in seats {
         let tools = tools_of(kind, &seat, proposes);
@@ -773,31 +776,41 @@ fn each_caller_lists_its_own_tools_once() {
         c.list(crate::base::lang::Lang::Zh).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
     };
     let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
-    for (kind, seat) in
-        [(RunKind::Goal, &lead), (RunKind::Goal, &t1), (RunKind::Loop, &lead), (RunKind::Consolidation, &lead)]
-    {
+    for (kind, seat) in [
+        (RecordKind::Goal, &lead),
+        (RecordKind::Goal, &t1),
+        (RecordKind::Solo(SoloKind::Loop), &lead),
+        (RecordKind::Solo(SoloKind::Consolidation), &lead),
+    ] {
         let c = tools_of(kind, seat, false);
         let listed = names(c);
         let unique: HashSet<&String> = listed.iter().collect();
         assert_eq!(unique.len(), listed.len(), "{c:?} lists a tool twice: {listed:?}");
         assert!(listed.iter().all(|n| !n.is_empty()), "{c:?}");
-        let consolidation = kind == RunKind::Consolidation;
+        let consolidation = kind == RecordKind::Solo(SoloKind::Consolidation);
         assert_eq!(listed.contains(&"forget".to_string()), consolidation, "{c:?}");
         assert!(listed.contains(&"recall".to_string()), "{c:?}");
         assert_eq!(listed.contains(&"publish_artifact".to_string()), !consolidation, "{c:?}");
     }
-    assert_eq!(names(tools_of(RunKind::Consolidation, &lead, false)), ["recall", "remember", "forget"]);
-    assert!(names(tools_of(RunKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
-    let member = names(tools_of(RunKind::Goal, &t1, false));
+    assert_eq!(
+        names(tools_of(RecordKind::Solo(SoloKind::Consolidation), &lead, false)),
+        ["recall", "remember", "forget"]
+    );
+    assert!(names(tools_of(RecordKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
+    let member = names(tools_of(RecordKind::Goal, &t1, false));
     assert!(["board_post", "submit", "ask"].iter().all(|t| member.contains(&t.to_string())), "{member:?}");
     // A subtask whose id is `lead` is still a subtask: its seat says so, not its id.
-    let named_lead = names(tools_of(RunKind::Goal, &SessionKey::Subtask("lead".into()), false));
+    let named_lead = names(tools_of(RecordKind::Goal, &SessionKey::Subtask("lead".into()), false));
     assert!(named_lead.contains(&"submit".to_string()) && !named_lead.contains(&"orchestrate".to_string()));
-    assert!(names(tools_of(RunKind::Loop, &lead, false)).contains(&"dispatch".to_string()));
+    assert!(names(tools_of(RecordKind::Solo(SoloKind::Loop), &lead, false)).contains(&"dispatch".to_string()));
     let artifacts = ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"];
-    assert_eq!(names(tools_of(RunKind::Chat, &lead, false)), artifacts, "a chat has no tools of its own");
     assert_eq!(
-        names(tools_of(RunKind::Chat, &lead, true)),
+        names(tools_of(RecordKind::Solo(SoloKind::Chat), &lead, false)),
+        artifacts,
+        "a chat has no tools of its own"
+    );
+    assert_eq!(
+        names(tools_of(RecordKind::Solo(SoloKind::Chat), &lead, true)),
         [&["list_employees", "propose_employees"][..], &artifacts].concat(),
         "nor team memory"
     );
@@ -860,9 +873,9 @@ fn the_board_speaks_the_runs_language() {
     }
     let cjk = |s: &str| s.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
     let seats = [
-        (RunKind::Goal, SessionKey::Lead, false),
-        (RunKind::Goal, SessionKey::Subtask("T1".into()), false),
-        (RunKind::Chat, SessionKey::Lead, true),
+        (RecordKind::Goal, SessionKey::Lead, false),
+        (RecordKind::Goal, SessionKey::Subtask("T1".into()), false),
+        (RecordKind::Solo(SoloKind::Chat), SessionKey::Lead, true),
     ];
     for (kind, seat, proposes) in seats {
         let caller = tools_of(kind, &seat, proposes);
@@ -897,6 +910,7 @@ fn the_board_speaks_the_runs_language() {
     };
     run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
     let asked = crate::store::db::Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: run.hub.id.clone(),
         seq: 5,
         ts: 0,
@@ -939,8 +953,8 @@ fn a_subtask_named_lead_has_its_own_seat() {
     let (a, b) = (session_token("secret", &lead), session_token("secret", &subtask));
     assert_ne!(a, b);
     assert_eq!(subtask.who(), "lead", "inside the run it is still the subtask called lead");
-    assert_eq!(tools_of(RunKind::Goal, &subtask, false).own, Some(Toolset::Member));
-    assert_eq!(tools_of(RunKind::Goal, &lead, false).own, Some(Toolset::Lead));
+    assert_eq!(tools_of(RecordKind::Goal, &subtask, false).own, Some(Toolset::Member));
+    assert_eq!(tools_of(RecordKind::Goal, &lead, false).own, Some(Toolset::Lead));
 }
 
 /// A reopened attempt's prompt, in either language, lists the criteria to report against and never
@@ -994,6 +1008,7 @@ fn settings_shorten_only_the_waits_they_name() {
 #[test]
 fn a_reloaded_goal_is_followed_as_it_last_stood() {
     let e = |seq: i64, kind: &str, data: Value| Event {
+        owner: crate::agent::record::LogOwner::Run,
         run_id: "r".into(),
         seq,
         ts: 0,

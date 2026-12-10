@@ -163,7 +163,7 @@ impl App {
         if !self.steward_ready(&s) || s.team(&d.team) == super::TeamAccess::Off {
             return Ok(());
         }
-        let Some(row) = self.db.run(&e.run_id)? else { return Ok(()) };
+        let Some(row) = self.db.record(&e.run_id)? else { return Ok(()) };
         let l = self.language();
         let data = e.data.clone().unwrap_or(Value::Null);
         let key = data["key"].as_str().map(str::to_string);
@@ -259,7 +259,7 @@ impl App {
         let Some(t) = self.db.team_message(&m.id)? else { return Ok(Value::Null) };
         let d: Option<Dispatch> = self.db.dispatch_of_run(&t.run)?;
         let team = d.and_then(|d| self.team(&d.team).ok()).map(|team| team.name).unwrap_or_default();
-        let title = self.db.run(&t.run)?.map(|r| row_title(&r, l)).unwrap_or_default();
+        let title = self.db.record(&t.run)?.map(|r| row_title(&r, l)).unwrap_or_default();
         Ok(json!({
             "head": tr!(l, "◆ {team} 团队", "◆ {team} team"),
             "src": kind_words(t.kind, t.n, l),

@@ -36,7 +36,7 @@ impl App {
         let mut files: Vec<(PathBuf, usize)> = match of {
             None => vec![],
             Some(Logs::Run { id }) => {
-                let row = self.db.run(id)?.ok_or_else(|| anyhow!("任务 {id} 不存在"))?;
+                let row = self.db.record(id)?.ok_or_else(|| anyhow!("任务 {id} 不存在"))?;
                 newest(&layout.run(row.kind, &row.id).logs, RUN_LOGS).into_iter().map(|p| (p, LINES)).collect()
             }
             Some(Logs::Agent { id }) => {

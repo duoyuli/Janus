@@ -92,7 +92,7 @@ fn run_events(
     // Subscribe before reading the backlog so nothing falls between the two.
     let mut events = app.tx.subscribe();
     let mut frames = app.live.subscribe();
-    let workdir = app.db.run(&id)?.map(|r| r.workdir).unwrap_or_default();
+    let workdir = app.db.record(&id)?.map(|r| r.workdir).unwrap_or_default();
     let backlog = app.db.events(&id, after)?;
     let last = backlog.last().map(|e| e.seq).unwrap_or(after);
     let (out, rx) = tokio::sync::mpsc::channel::<Result<SseEvent, Infallible>>(256);

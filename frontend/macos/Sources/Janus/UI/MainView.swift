@@ -461,7 +461,7 @@ struct TeamRow: View {
         switch store.screen {
         case .home(let id): return id == team.id
         case .run(let id):
-            return store.runs(of: team).contains { $0["id"].str == id } || store.loops(of: team.id).contains { $0["run"].str == id }
+            return store.runs(of: team).contains { $0["id"].str == id } || store.loops(of: team.id).contains { $0["solo"].str == id }
         default: return false
         }
     }

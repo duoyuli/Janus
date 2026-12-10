@@ -35,7 +35,8 @@ mod tests;
 mod turns;
 mod words;
 
-use crate::agent::run::model::status::{RunKind, RunStatus};
+use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::run::model::status::RunStatus;
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, PromptChannel};
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::base::lang::Lang;
@@ -194,7 +195,11 @@ impl Fold {
         }
         let counts =
             |seq: i64, i: usize| self.diffs.get(&seq).and_then(|c| c.get(i)).map_or((0, 0), |c| (c.added, c.removed));
-        let name = if self.state.run.kind == RunKind::Loop { words.title.clone() } else { words.name("lead") };
+        let name = if self.state.run.kind == RecordKind::Solo(SoloKind::Loop) {
+            words.title.clone()
+        } else {
+            words.name("lead")
+        };
         let only = layout.session.as_deref();
         let drawn =
             sessions::Drawn { events: &self.shown, counts: &counts, lang: words.lang, detail, name: &name, only };

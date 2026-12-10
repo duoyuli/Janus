@@ -389,7 +389,7 @@ impl App {
     /// whose run stopped, failed or was deleted can go again.
     pub(super) fn follow_up_out(&self, f: &FollowUp) -> Result<bool> {
         let Some(run) = &f.run else { return Ok(false) };
-        Ok(self.db.run(run)?.is_some_and(|r| !matches!(r.status, RunStatus::Cancelled | RunStatus::Failed)))
+        Ok(self.db.record(run)?.is_some_and(|r| !matches!(r.status, RunStatus::Cancelled | RunStatus::Failed)))
     }
 
     /// The goal a follow-up would go with, for the person to read before it goes: what to do, by
@@ -435,7 +435,7 @@ impl App {
             .map(|f| {
                 let team = f.team.as_deref().and_then(|t| teams.iter().find(|team| team.id == t));
                 let run = match &f.run {
-                    Some(r) => self.db.run(r)?.map(|row| json!({ "id": r, "line": row_label(&row, l).text })),
+                    Some(r) => self.db.record(r)?.map(|row| json!({ "id": r, "line": row_label(&row, l).text })),
                     None => None,
                 };
                 Ok(json!({

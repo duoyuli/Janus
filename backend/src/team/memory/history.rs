@@ -5,6 +5,7 @@
 // @project-doc docs/domains/20261123-team_memory.md#memory_history
 
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 
 /// A memory's version as the clients show it: the memory's words (`memory_words`), with the run it came
@@ -20,14 +21,14 @@ pub(super) fn memory_view(m: &Memory, lang: Lang) -> Value {
 impl App {
     /// Who made a change to a memory, for the person: 「你」, 「整理」 or the run.
     fn changed_by(&self, run: Option<&str>, lang: Lang) -> String {
-        let Some(row) = run.and_then(|r| self.db.run(r).ok().flatten()) else {
+        let Some(row) = run.and_then(|r| self.db.record(r).ok().flatten()) else {
             return match run {
                 None => lang.pick("你", "You").to_string(),
                 Some(_) => lang.pick("已删除的任务", "a deleted run").to_string(),
             };
         };
         match row.kind {
-            RunKind::Consolidation => lang.pick("整理", "A consolidation").to_string(),
+            RecordKind::Solo(SoloKind::Consolidation) => lang.pick("整理", "A consolidation").to_string(),
             _ => {
                 let title = crate::agent::run::view::goal_title(&row.goal);
                 tr!(lang, "任务「{title}」", "Run \"{title}\"")

@@ -33,7 +33,7 @@ extension AppStore {
     func loops(of team: String) -> [JSON] { loops.filter { $0["team"].str == team } }
 
     /// The Loop whose session is run `id`.
-    func loop(ofRun id: String) -> JSON? { loops.first { $0["run"].str == id } }
+    func loop(ofRun id: String) -> JSON? { loops.first { $0["solo"].str == id } }
 
     /// Make a Loop (`original` without an id) or change one; `false` when the server refused.
     func saveLoop(_ original: JSON, _ body: JSON) async -> Bool {
@@ -42,7 +42,7 @@ extension AppStore {
                 let made = try await api.post("/api/teams/\(API.q(original["team"].str))/loops", body)
                 await loadLoops()
                 await loadRuns()
-                open(.run(made["run"].str))
+                open(.run(made["solo"].str))
             } else {
                 _ = try await api.put("/api/loops/\(API.q(original["id"].str))", body)
                 await loadLoops()
@@ -67,7 +67,7 @@ extension AppStore {
         guard confirm(L.text("删除值班「\(loop["title"].str)」？"), L.text("它的会话和记录一起删掉，找不回来；派出的任务保留。"), ok: L.text("删除")) else { return }
         do {
             try await api.delete("/api/loops/\(API.q(loop["id"].str))")
-            leave(.run(loop["run"].str))
+            leave(.run(loop["solo"].str))
             await loadLoops()
             await loadRuns()
         } catch { fail(error) }

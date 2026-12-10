@@ -355,13 +355,13 @@ final class RunModel {
     /// Its place in the dispatch queue (1 is next), while it waits: an open queued run is read
     /// again whenever any run's status changes (`AppStore.loadRuns`), so it follows runs ahead of it.
     var queuePosition: Int? { runJSON["queuePosition"].int }
-    /// A conversation with one digital employee (`runs.kind`), shown as a chat page instead of the workbench.
+    /// A conversation with one digital employee (`solos.kind` `chat`), shown as a chat page instead of the workbench.
     var isChat: Bool { kind == .chat }
-    /// A Loop's session (`runs.kind` `loop`), shown as the Loop's page.
+    /// A Loop's session (`solos.kind` `loop`), shown as the Loop's page.
     var isLoop: Bool { kind == .loop }
-    /// A consolidation of a team memory (`runs.kind` `consolidation`), shown as its own page.
+    /// A consolidation of a team memory (`solos.kind` `consolidation`), shown as its own page.
     var isConsolidation: Bool { kind == .consolidation }
-    var kind: RunKind { RunKind(runJSON["kind"].str) }
+    var kind: RecordKind { RecordKind(runJSON["kind"].str) }
     /// A Loop's page: the runs it dispatched that the page has read, newest first, and where the
     /// next page of them starts (nil when all are read).
     var loopDispatched: [JSON] = []

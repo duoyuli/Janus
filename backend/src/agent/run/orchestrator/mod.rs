@@ -17,7 +17,7 @@ use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
 use crate::agent::holding::{Holding, on_holding};
 use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
-use crate::agent::run::model::status::{AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus, SubtaskStatus};
+use crate::agent::run::model::status::{AttemptStatus, CommandState, RunOrigin, RunStatus, SubtaskStatus};
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, ReopenReason};
 use crate::agent::session::status::StatusNote;
 use crate::app::{App, Change};
@@ -28,7 +28,7 @@ use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
 #[cfg(test)]
 use crate::store::db::ConfigKind;
-use crate::store::db::{AttemptUpdate, Event, OutputRow, RunRow};
+use crate::store::db::{AttemptUpdate, Event, OutputRow, RecordRow};
 use crate::team::goal::model::evidence::{Check, SubtaskAcceptance, Summary, Verdict, Verification};
 use crate::team::goal::model::subtasks::SubtaskDef;
 use crate::team::goal::model::traces::Overlap;
@@ -156,15 +156,17 @@ impl App {
         }
     }
 
-    /// Write an event to a run that is not live (queued, interrupted, delivered before a restart).
+    /// Write an event to a run or Solo that is not live (queued, interrupted, delivered before a
+    /// restart, a chat whose session closed).
     pub(crate) fn record(&self, run_id: &str, e: Ev) -> Result<i64> {
-        self.store(e.into_event(run_id)).map(|e| e.seq).with_context(|| format!("任务 {run_id} 的事件没有写入"))
+        let owner = self.db.record(run_id)?.with_context(|| format!("没有任务 {run_id}"))?.kind.owner();
+        self.store(e.into_event(run_id, owner)).map(|e| e.seq).with_context(|| format!("任务 {run_id} 的事件没有写入"))
     }
 
     /// Tell the global stream a run's status changed, with the Loop that dispatched it; a run the
     /// steward dispatched changes the steward's view too (its teams page lists how it stands).
     pub(crate) fn run_changed(&self, run_id: &str, status: RunStatus) {
-        let row = self.db.run(run_id).ok().flatten();
+        let row = self.db.record(run_id).ok().flatten();
         let from_steward = row.as_ref().is_some_and(|r| r.origin == RunOrigin::Steward);
         let loop_id = row.and_then(|r| r.loop_id);
         let _ = self.changes.send(Change::Run { run: run_id.into(), status, loop_id });

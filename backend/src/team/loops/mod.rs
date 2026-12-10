@@ -7,7 +7,7 @@
 // @project-doc docs/domains/20261121-loops.md#loop_model
 
 use crate::agent::acp::seats::Asker;
-use crate::agent::run::model::status::RunKind;
+use crate::agent::record::RecordKind;
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::*;
@@ -84,8 +84,8 @@ pub struct LoopDef {
     /// time it asked for.
     pub schedule: Option<Schedule>,
     pub state: LoopState,
-    /// The run of kind `loop` its session lives in.
-    pub run: String,
+    /// The Solo of kind `loop` its session lives in.
+    pub solo: String,
 }
 
 impl crate::store::db::Setting for LoopDef {
@@ -185,7 +185,7 @@ impl App {
 
     /// The Loop whose session run `run_id` is.
     pub(crate) fn loop_of(&self, run_id: &str) -> Option<LoopDef> {
-        self.db.list::<LoopDef>().ok()?.into_iter().find(|d| d.run == run_id)
+        self.db.list::<LoopDef>().ok()?.into_iter().find(|d| d.solo == run_id)
     }
 
     /// Every Loop (of one team), with what it is doing now.
@@ -212,13 +212,13 @@ impl App {
         let asked = match next {
             Some((_, WakeReason::Chosen)) => self
                 .db
-                .latest_event(&def.run, EventKind::LoopNextWake)?
+                .latest_event(&def.solo, EventKind::LoopNextWake)?
                 .and_then(|e| e.data?["reason"].as_str().map(str::to_owned)),
             _ => None,
         };
-        let woke = self.db.latest_event(&def.run, EventKind::LoopWoke)?;
-        let slept = self.db.latest_event(&def.run, EventKind::LoopSlept)?;
-        let failed = self.db.latest_event(&def.run, EventKind::LoopFailed)?;
+        let woke = self.db.latest_event(&def.solo, EventKind::LoopWoke)?;
+        let slept = self.db.latest_event(&def.solo, EventKind::LoopSlept)?;
+        let failed = self.db.latest_event(&def.solo, EventKind::LoopFailed)?;
         let last_wake = woke.as_ref().map_or(0, |e| e.seq).max(slept.as_ref().map_or(0, |e| e.seq));
         let phase = match (def.state, awake, failed.as_ref().is_some_and(|f| f.seq > last_wake)) {
             (LoopState::Paused, _, _) => "paused",
@@ -265,7 +265,7 @@ impl App {
             prompt,
             schedule,
             state: LoopState::Active,
-            run: run_id.clone(),
+            solo: run_id.clone(),
         };
         let title = def.title();
         let config = json!({ "team": { "id": team.id, "name": team.name } });
@@ -274,7 +274,7 @@ impl App {
         self.record(
             &run_id,
             ev(EventKind::RunCreated, "user", format!("新建值班：{title}")).data(json!({
-                "kind": RunKind::Loop, "workdir": workdir, "git": false, "loop": { "id": id, "name": title },
+                "kind": RecordKind::Solo(SoloKind::Loop), "workdir": workdir, "git": false, "loop": { "id": id, "name": title },
                 "employee": { "id": employee.id, "name": employee.name },
             })),
         )?;
@@ -302,7 +302,7 @@ impl App {
         let mut def = self.loop_def(id)?;
         let schedule_changed = schedule != def.schedule;
         (def.name, def.prompt, def.schedule) = (name, prompt, schedule);
-        self.db.set_run_goal(&def.run, &def.title())?;
+        self.db.set_solo_title(&def.solo, &def.title())?;
         self.save_loop(&def)?;
         if schedule_changed && def.state == LoopState::Active {
             let kept = self.loops.timers.lock().unwrap().get(id).and_then(asked);
@@ -320,7 +320,7 @@ impl App {
         self.save_loop(&def)?;
         crate::base::config::logged(
             self.note(
-                &def.run,
+                &def.solo,
                 ev(
                     if pause { EventKind::LoopPaused } else { EventKind::LoopResumed },
                     "user",
@@ -340,7 +340,7 @@ impl App {
         let def = self.loop_def(id)?;
         self.loops.timers.lock().unwrap().remove(id);
         self.drop_loop_worktree(&def).await?;
-        match self.delete_run(&def.run).await {
+        match self.delete_run(&def.solo).await {
             Ok(()) | Err(Refused::NotFound) => {}
             Err(Refused::Conflict(m)) => bail!(m),
             Err(Refused::Invalid(e)) => return Err(e),
@@ -375,7 +375,7 @@ impl App {
         self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
         crate::base::config::logged(
             self.note(
-                &def.run,
+                &def.solo,
                 ev(EventKind::LoopScheduled, "janus", "排好下次开工")
                     .data(json!({ "until": next.map(|n| n.0), "reason": next.map(|n| n.1) })),
             ),
@@ -452,16 +452,16 @@ impl App {
                 .as_ref()
                 .and_then(|b| crate::agent::run::model::worktrees::changed_since(&seen_at, b))
                 .map(|f| f.into_iter().collect());
-            let woke = self.db.latest_event(&def.run, EventKind::LoopWoke)?;
+            let woke = self.db.latest_event(&def.solo, EventKind::LoopWoke)?;
             let n = woke.as_ref().and_then(|e| e.data.as_ref()?["n"].as_i64()).unwrap_or(0) + 1;
-            let since = self.db.latest_event(&def.run, EventKind::LoopSlept)?.map(|e| e.ts);
+            let since = self.db.latest_event(&def.solo, EventKind::LoopSlept)?.map(|e| e.ts);
             // Its session opens again when it is closed (a restart, the first wake, parked while
             // it slept): like a chat, from its log. A timer's wake waits for a seat as a schedule.
             let asker = match reason {
                 WakeReason::Timer | WakeReason::Chosen | WakeReason::Dispatch => Asker::Schedule,
                 WakeReason::Manual | WakeReason::Answer => Asker::Person,
             };
-            let run = self.resume_solo_by(&def.run, asker).await?;
+            let run = self.resume_solo_by(&def.solo, asker).await?;
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
                 w.workdir = seen_at;
                 w.base = base;
@@ -476,8 +476,8 @@ impl App {
             // The answers and the dispatched runs that ended between its last wake and this one;
             // what comes later goes in the next wake.
             let last = woke.as_ref().map_or(0, |e| e.seq);
-            let answers = self.loop_answers(&def.run, last, seq)?;
-            let ended = self.ended_dispatches(&def.run, last, seq)?;
+            let answers = self.loop_answers(&def.solo, last, seq)?;
+            let ended = self.ended_dispatches(&def.solo, last, seq)?;
             // The stall watch follows the wake's turn, as it follows the lead's goal.
             self.watch_session(&run, &SessionKey::Lead, 0);
             self.watch_wake(&run, id);
@@ -512,17 +512,17 @@ impl App {
             return Ok(LoopPlace { workdir: team.to_path_buf(), copy: None });
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
-        let path = self.cfg.layout.run(RunKind::Loop, &def.run).work;
-        let talking = self.solo(&def.run).is_some_and(|r| r.hub.st.lock().unwrap().main.in_turn());
+        let path = self.cfg.layout.run(RecordKind::Solo(SoloKind::Loop), &def.solo).work;
+        let talking = self.solo(&def.solo).is_some_and(|r| r.hub.st.lock().unwrap().main.in_turn());
         {
             let _writing = self.worktree_writes.take();
             // Its team may be another repository now: its old worktree goes first.
             if path.exists() && crate::agent::run::model::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top))
             {
                 let old = crate::agent::run::model::worktrees::repo_of(&path).unwrap_or_default();
-                crate::agent::run::model::worktrees::remove(&old, &path, &self.cfg.layout.deleted_runs(), &def.run)?;
+                crate::agent::run::model::worktrees::remove(&old, &path, &self.cfg.layout.deleted_runs(), &def.solo)?;
             }
-            if !crate::agent::run::model::worktrees::ensure(&top, &path, &head, &def.run)? && !talking {
+            if !crate::agent::run::model::worktrees::ensure(&top, &path, &head, &def.solo)? && !talking {
                 crate::agent::run::model::worktrees::move_to(&path, &head)?;
             }
         }
@@ -539,7 +539,7 @@ impl App {
     /// Remove a Loop's worktree and its entry in the repository (its team's, or the one the
     /// worktree still names), keeping what it left there as a patch like a deleted run's.
     async fn drop_loop_worktree(&self, def: &LoopDef) -> Result<()> {
-        let path = self.cfg.layout.run(RunKind::Loop, &def.run).work;
+        let path = self.cfg.layout.run(RecordKind::Solo(SoloKind::Loop), &def.solo).work;
         let team_dir = self.find_team(&def.team)?.map(|team| PathBuf::from(team.path));
         let top = match &team_dir {
             Some(dir) => crate::base::git::query(dir, &["rev-parse", "--show-toplevel"])
@@ -553,7 +553,7 @@ impl App {
             return Ok(());
         };
         let _writing = self.worktree_writes.take();
-        crate::agent::run::model::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.run)?;
+        crate::agent::run::model::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.solo)?;
         Ok(())
     }
 
@@ -561,26 +561,26 @@ impl App {
     /// where its runs work. The open session is finished (a turn in it is stopped) and the next
     /// one opens in the new directory.
     async fn follow_team(&self, def: &LoopDef, workdir: &Path) -> Result<()> {
-        let Some(row) = self.db.run(&def.run)? else { bail!("值班的会话不存在") };
+        let Some(row) = self.db.record(&def.solo)? else { bail!("值班的会话不存在") };
         let was = PathBuf::from(row.workdir.as_str());
         if was == workdir {
             return Ok(());
         }
-        if let Some(solo) = self.solo(&def.run) {
+        if let Some(solo) = self.solo(&def.solo) {
             let _ = self.send_steer(&*solo, "lead", "", Steer::Finish);
             for _ in 0..100 {
-                if self.solo(&def.run).is_none() {
+                if self.solo(&def.solo).is_none() {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            if self.solo(&def.run).is_some() {
+            if self.solo(&def.solo).is_some() {
                 bail!("值班的会话没有结束，没法移到团队的新目录");
             }
         }
-        self.db.set_run_workdir(&def.run, &workdir.to_string_lossy())?;
+        self.db.set_solo_workdir(&def.solo, &workdir.to_string_lossy())?;
         self.record(
-            &def.run,
+            &def.solo,
             ev(EventKind::LoopMoved, "janus", format!("团队目录改为 {}，值班的会话随之移过去", workdir.display()))
                 .data(json!({ "from": was, "to": workdir })),
         )?;
@@ -654,13 +654,13 @@ impl App {
         let Some(app) = self.me.upgrade() else { return };
         let run_id = run_id.to_string();
         tokio::spawn(async move {
-            let Ok(Some(row)) = app.db.run(&run_id) else { return };
+            let Ok(Some(row)) = app.db.record(&run_id) else { return };
             let Some(loop_id) = row.loop_id.as_deref() else { return };
             let Ok(def) = app.loop_def(loop_id) else { return };
             let key = row.dispatch_key.as_deref().unwrap_or("");
             crate::base::config::logged(
                 app.note(
-                    &def.run,
+                    &def.solo,
                     ev(EventKind::LoopDispatchEnded, "janus", format!("派出的任务 {run_id}（{key}）{status}"))
                         .data(json!({ "run": run_id, "key": key, "status": status })),
                 ),
@@ -680,12 +680,12 @@ impl App {
             t.wake = None;
             (t.pending.take(), asked(t))
         };
-        if let Some(solo) = self.solo(&def.run) {
+        if let Some(solo) = self.solo(&def.solo) {
             solo.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         }
         crate::base::config::logged(
             self.note(
-                &def.run,
+                &def.solo,
                 ev(EventKind::LoopFailed, "janus", format!("值班没能开工：{error}")).data(json!({ "error": error })),
             ),
             "recording that a Loop's wake failed",
@@ -796,7 +796,7 @@ impl App {
             if def.state == LoopState::Paused {
                 continue;
             }
-            let next = match self.db.latest_event(&def.run, EventKind::LoopScheduled)?.and_then(|e| e.data) {
+            let next = match self.db.latest_event(&def.solo, EventKind::LoopScheduled)?.and_then(|e| e.data) {
                 Some(d) => d["until"]
                     .as_i64()
                     .map(|t| (t, WakeReason::parse(d["reason"].as_str().unwrap_or("")).unwrap_or(WakeReason::Timer))),
@@ -979,7 +979,7 @@ Decisions:
                 None => return Err(err),
             },
         };
-        let status = self.db.run(&id)?.map(|r| r.status.as_str()).unwrap_or_default();
+        let status = self.db.record(&id)?.map(|r| r.status.as_str()).unwrap_or_default();
         let _ = self.changes.send(Change::Loop(def.id.clone()));
         Ok(tr!(lang, "已派出任务 {id}（{status}）。", "Dispatched run {id} ({status})."))
     }
@@ -988,7 +988,7 @@ Decisions:
     /// dispatched it, `news` goes to its lead, as a message from Janus that says it comes from the
     /// Loop, in that run's language; otherwise the Loop hears what became of the run.
     fn dispatched_again(&self, def: &LoopDef, id: &str, key: &str, news: &str, lang: Lang) -> Result<String> {
-        let row = self.db.run(id)?.with_context(|| tr!(lang, "没有任务 {id}", "No run {id}"))?;
+        let row = self.db.record(id)?.with_context(|| tr!(lang, "没有任务 {id}", "No run {id}"))?;
         let status = row.status;
         let mine = row.loop_id.as_deref() == Some(def.id.as_str());
         let live = match status {
@@ -1251,7 +1251,7 @@ mod tests {
             prompt: "p".into(),
             schedule: Some(Schedule::new("0 * * * *", &TimeZone::UTC).unwrap()),
             state: LoopState::Active,
-            run: "r".into(),
+            solo: "r".into(),
         };
         let now = 1_795_000_000_000 - 1_795_000_000_000 % 3_600_000 + 600_000; // ten past an hour
         let hour = now + 50 * 60_000;
@@ -1275,7 +1275,7 @@ mod tests {
             prompt: "Watch the queue".into(),
             schedule: None,
             state: LoopState::Active,
-            run: "r".into(),
+            solo: "r".into(),
         };
         let answers = [("Which first?".to_string(), "Export".to_string(), "today".to_string())];
         let ended = [Dispatched { run: "r2".into(), key: "k".into(), status: RunStatus::Cancelled, outcome: None }];

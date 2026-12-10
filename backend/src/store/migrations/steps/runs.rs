@@ -6,8 +6,8 @@
 //! it (87), its members named `member` where they were `agent` (89), its subtasks named
 //! `subtask` where they were `task` (91), the Agent its members and attempts ran on named as
 //! the screens name it (92), its events, states and the values they hold named as the
-//! screens name them (94), and its record, outputs and folders named as the screens name them
-//! (95).
+//! screens name them (94), its record, outputs and folders named as the screens name them
+//! (95), and chats, Loops' sessions and consolidations moved out to `solos` (97).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -868,4 +868,79 @@ fn names(dir: &Path) -> Vec<String> {
         .unwrap_or_default();
     out.sort();
     out
+}
+
+/// Data version 97: a chat, a Loop's session and a consolidation are Solos, kept in their own
+/// table `solos` (`id`, `kind`, `title`, `workdir`, `snapshot`, `status`, `created_at`); `runs`
+/// keeps the goals alone and loses its `kind`. The two share `events`, which says whose log each
+/// event is in (`owner`: `run` or `solo`) and no longer points into `runs`; so does `commands`.
+/// A Loop names its session's Solo (`solo`, which was `run`). How many rows moved.
+pub(crate) fn solos_leave_runs(tx: &Transaction) -> Result<usize> {
+    let loops = super::super::edit_configs(tx, "loop", |_, o| match o.remove("run") {
+        Some(id) => {
+            o.insert("solo".into(), id);
+            true
+        }
+        None => false,
+    })?;
+    let has_kind: bool =
+        tx.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('runs') WHERE name = 'kind'", [], |r| r.get(0))?;
+    if !has_kind {
+        return Ok(loops);
+    }
+    tx.execute_batch(
+        "CREATE TABLE solos (
+           id TEXT PRIMARY KEY,
+           kind TEXT NOT NULL,
+           title TEXT NOT NULL,
+           workdir TEXT NOT NULL,
+           snapshot TEXT NOT NULL,
+           status TEXT NOT NULL,
+           created_at INTEGER NOT NULL
+         );
+         CREATE INDEX solos_listed ON solos (kind, created_at, id);
+         INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at)
+           SELECT id, kind, goal, workdir, snapshot, status, created_at FROM runs WHERE kind != 'goal';
+
+         CREATE TABLE events_owned (
+           run_id TEXT NOT NULL,
+           seq INTEGER NOT NULL,
+           ts INTEGER NOT NULL,
+           type TEXT NOT NULL,
+           actor TEXT NOT NULL,
+           to_member TEXT,
+           subtask TEXT,
+           attempt INTEGER,
+           text TEXT NOT NULL,
+           data TEXT,
+           owner TEXT NOT NULL,
+           PRIMARY KEY (run_id, seq)
+         );
+         INSERT INTO events_owned (run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner)
+           SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data,
+                  CASE WHEN run_id IN (SELECT id FROM solos) THEN 'solo' ELSE 'run' END
+           FROM events;
+         DROP TABLE events;
+         ALTER TABLE events_owned RENAME TO events;
+         CREATE INDEX events_type_ts ON events (type, ts);
+
+         CREATE TABLE commands_owned (
+           run_id TEXT NOT NULL,
+           command_id TEXT NOT NULL,
+           result TEXT NOT NULL,
+           created_at INTEGER NOT NULL,
+           state TEXT NOT NULL DEFAULT 'done',
+           PRIMARY KEY (run_id, command_id)
+         );
+         INSERT INTO commands_owned SELECT run_id, command_id, result, created_at, state FROM commands;
+         DROP TABLE commands;
+         ALTER TABLE commands_owned RENAME TO commands;
+
+         DELETE FROM runs WHERE kind != 'goal';
+         DROP INDEX runs_listed;
+         ALTER TABLE runs DROP COLUMN kind;
+         CREATE INDEX runs_listed ON runs (created_at, id);",
+    )?;
+    let moved: i64 = tx.query_row("SELECT COUNT(*) FROM solos", [], |r| r.get(0))?;
+    Ok(loops + moved as usize)
 }

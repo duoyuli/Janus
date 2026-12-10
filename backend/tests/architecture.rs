@@ -538,6 +538,7 @@ fn every_place_names_one_node_floor() {
 /// route) lives in a module above, as the language setting does in `prefs.rs`.
 const FOUNDATION: &[&str] = &[
     "agent::acp::seats",
+    "agent::record",
     "agent::run::model::diff",
     "agent::run::model::run_ops",
     "agent::run::model::status",
@@ -1163,6 +1164,11 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("accept_suggestion", "adopt_suggestion", false),
     // One resource of the library (资源).
     ("/api/library/items", "/api/library/resources", false),
+    // A chat, a Loop's session and a consolidation are Solos; a run is a goal (ADR
+    // 20261210-solos_and_session_layer).
+    ("RunKind", "RecordKind", true),
+    ("single_member_run", "new_solo", true),
+    ("lead_conversation", "hold_conversation", true),
 ];
 
 /// Whether `line` has `name`; as a whole word (no letter, digit or `_` on either side) when `whole`.

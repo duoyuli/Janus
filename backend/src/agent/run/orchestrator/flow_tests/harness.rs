@@ -195,7 +195,7 @@ pub(super) fn has(evs: &[Event], kind: &str) -> bool {
 }
 
 pub(super) fn status(app: &App, run: &str) -> String {
-    serde_json::to_value(app.db.run(run).unwrap().unwrap()).unwrap()["status"].as_str().unwrap().to_string()
+    serde_json::to_value(app.db.record(run).unwrap().unwrap()).unwrap()["status"].as_str().unwrap().to_string()
 }
 
 /// Wait for a delivery: its event, then the run's stored status, which is set just after the

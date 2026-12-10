@@ -15,6 +15,7 @@ pub use propose::*;
 pub(crate) use session::chat_history;
 
 use crate::agent::acp::seats::Asker;
+use crate::agent::record::RecordKind;
 use crate::agent::run::model::status::ChatDir;
 use crate::agent::run::model::status::ChatPlace;
 use crate::agent::run::model::status::ChatWith;
@@ -140,7 +141,7 @@ impl App {
     /// The working directory of a Solo that has its own (a chat, a consolidation), made now: the
     /// path the agent's own tools report, so the files it names resolve against it.
     pub(crate) fn own_workdir(&self, kind: SoloKind, id: &str) -> Result<PathBuf> {
-        let dir = self.cfg.layout.run(kind.run_kind(), id).work;
+        let dir = self.cfg.layout.run(RecordKind::Solo(kind), id).work;
         std::fs::create_dir_all(&dir).with_context(|| format!("创建目录 {} 失败", dir.display()))?;
         Ok(dir.canonicalize().unwrap_or(dir))
     }
@@ -168,12 +169,12 @@ impl App {
         extra: Value,
     ) -> Result<Arc<Solo>> {
         let lang = self.language();
-        self.bundle_members(&self.cfg.layout.run(kind.run_kind(), id), std::slice::from_ref(&member), lang)?;
+        self.bundle_members(&self.cfg.layout.run(RecordKind::Solo(kind), id), std::slice::from_ref(&member), lang)?;
         let mut config = json!({ "members": [member], "git": false, "baseRef": "", "language": lang });
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }
-        self.db.insert_run(id, kind.run_kind(), goal, &workdir.to_string_lossy(), &config, now_ms())?;
+        self.db.insert_record(id, RecordKind::Solo(kind), goal, &workdir.to_string_lossy(), &config, now_ms())?;
         Ok(Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,
@@ -188,14 +189,14 @@ impl App {
 
     /// A chat is listed by its first message: the first one the person sends titles it.
     pub(crate) fn title_chat(&self, solo: &Solo, text: &str) -> Result<()> {
-        if !solo.kind.titled_by_first_message() || self.db.run(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
+        if !solo.kind.titled_by_first_message() || self.db.record(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
             return Ok(());
         }
         let title = match text.trim() {
             "" => "看看这些图片",
             t => t,
         };
-        self.db.set_run_goal(&solo.hub.id, title)
+        self.db.set_solo_title(&solo.hub.id, title)
     }
 }
 

@@ -11,6 +11,7 @@ pub(crate) mod tidy;
 pub(crate) mod wechat;
 pub(crate) mod wiki;
 
+use crate::agent::record::RecordKind;
 use crate::base::wire::wire_enum;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, activity_of};
 use crate::store::db::Db;
@@ -189,14 +190,17 @@ pub struct PersonWords {
 
 impl Db {
     /// What the person said in the newest `limit` runs of `kind`, newest run first.
-    pub fn person_words(
-        &self,
-        kind: crate::agent::run::model::status::RunKind,
-        limit: usize,
-    ) -> Result<Vec<PersonWords>> {
+    pub fn person_words(&self, kind: RecordKind, limit: usize) -> Result<Vec<PersonWords>> {
         use crate::agent::session::events::EventKind;
         let conn = self.0.lock().unwrap();
-        let newest = "SELECT id, goal, workdir, snapshot, created_at FROM runs WHERE kind = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2";
+        let newest = match kind {
+            RecordKind::Goal => {
+                "SELECT id, goal, workdir, snapshot, created_at FROM runs WHERE ?1 = 'goal' ORDER BY created_at DESC, id DESC LIMIT ?2"
+            }
+            RecordKind::Solo(_) => {
+                "SELECT id, title AS goal, workdir, snapshot, created_at FROM solos WHERE kind = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2"
+            }
+        };
         let taken: std::collections::HashSet<String> = conn
             .prepare(&format!(
                 "SELECT json_extract(data, '$.id') FROM events WHERE type = ?3 AND run_id IN (SELECT id FROM ({newest}))"

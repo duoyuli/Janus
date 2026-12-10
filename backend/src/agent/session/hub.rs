@@ -52,7 +52,7 @@ impl<X> Hub<X> {
         workdir: PathBuf,
         members: Vec<Member>,
         asker: Asker,
-        last_seq: i64,
+        log: Log,
         holder: X,
     ) -> Hub<X> {
         Hub {
@@ -61,7 +61,7 @@ impl<X> Hub<X> {
             workdir,
             members,
             asker,
-            log: Log::new(last_seq),
+            log,
             files: RwLock::new(()),
             router: Default::default(),
             driving: Driving::default(),

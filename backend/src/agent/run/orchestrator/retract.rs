@@ -40,7 +40,7 @@ impl App {
             self.retracted(h, &recipient, &to.subtask, 0, Taken { id, read: !unread, stopped: false });
         }
         if first {
-            self.db.set_run_goal(&h.hub().id, "")?;
+            self.db.set_solo_title(&h.hub().id, "")?;
         }
         Ok(())
     }
@@ -59,7 +59,7 @@ impl App {
         let read = m.delivered_seq.is_some() || m.delivery.reached_turn();
         self.record(run_id, retracted_event(&m.to, &m.to, &to.subtask, 0, Taken { id, read, stopped: false }))?;
         if first {
-            self.db.set_run_goal(run_id, "")?;
+            self.db.set_solo_title(run_id, "")?;
         }
         Ok(())
     }
@@ -77,7 +77,7 @@ impl App {
             m.map(|m| (m, first))
         })?;
         let Some(Some((m, first))) = found else { bail!("只能撤回你在这个会话里最近发的一条消息") };
-        let titled = self.db.run(run_id)?.is_some_and(|r| r.kind.titled_by_first_message());
+        let titled = self.db.record(run_id)?.is_some_and(|r| r.kind.titled_by_first_message());
         Ok((m, first && titled))
     }
 

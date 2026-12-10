@@ -2,12 +2,13 @@
 
 use super::review::{ask, delivered};
 use super::*;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::view::inbox::{Candidate, inbox_entries};
-use crate::store::db::{InboxMark, RunRow};
+use crate::store::db::{InboxMark, RecordRow};
 
-fn row(id: &str, kind: RunKind, status: RunStatus) -> RunRow {
-    RunRow {
+fn row(id: &str, kind: RecordKind, status: RunStatus) -> RecordRow {
+    RecordRow {
         id: id.into(),
         goal: "上线支付页".into(),
         workdir: "/tmp/x".into(),
@@ -33,7 +34,7 @@ fn entries(log: &Log, status: RunStatus) -> Vec<InboxEntry> {
 }
 
 fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
-    let r = row("r1", RunKind::Goal, status);
+    let r = row("r1", RecordKind::Goal, status);
     let c = Candidate { row: &r, team_name: "商城".into() };
     // What the service reads for the inbox: the person's items only, not the whole view.
     let words = Words::of(lang, &snapshot(), jiff::tz::TimeZone::system());
@@ -49,7 +50,7 @@ fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
 }
 
 /// What a run's record alone asks.
-fn row_entries(id: &str, kind: RunKind, status: RunStatus) -> Vec<InboxEntry> {
+fn row_entries(id: &str, kind: RecordKind, status: RunStatus) -> Vec<InboxEntry> {
     let r = row(id, kind, status);
     let c = Candidate { row: &r, team_name: "W".into() };
     inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()))
@@ -95,23 +96,23 @@ fn the_inbox_takes_the_persons_items_from_a_live_run() {
 #[test]
 fn a_finished_run_asks_for_a_final_word() {
     // A delivered run is read like a live one: its delivery speaks for it.
-    assert!(row_entries("r2", RunKind::Goal, RunStatus::Delivered).is_empty());
-    let stopped = row_entries("r3", RunKind::Goal, RunStatus::Interrupted);
+    assert!(row_entries("r2", RecordKind::Goal, RunStatus::Delivered).is_empty());
+    let stopped = row_entries("r3", RecordKind::Goal, RunStatus::Interrupted);
     assert!(stopped.len() == 1 && stopped[0].can_wait && stopped[0].key == "r3/interrupted");
     assert_eq!(stopped[0].title, "已中断，可以从中断处继续");
-    assert_eq!(row_entries("r3", RunKind::Goal, RunStatus::Failed)[0].kind.as_str(), "failed");
+    assert_eq!(row_entries("r3", RecordKind::Goal, RunStatus::Failed)[0].kind.as_str(), "failed");
     assert_eq!(stopped[0].tone, Tone::Gray);
-    assert_eq!(row_entries("r3", RunKind::Goal, RunStatus::Failed)[0].tone, Tone::Red);
-    assert!(row_entries("r4", RunKind::Goal, RunStatus::Accepted).is_empty());
-    assert!(row_entries("r5", RunKind::Goal, RunStatus::Cancelled).is_empty());
+    assert_eq!(row_entries("r3", RecordKind::Goal, RunStatus::Failed)[0].tone, Tone::Red);
+    assert!(row_entries("r4", RecordKind::Goal, RunStatus::Accepted).is_empty());
+    assert!(row_entries("r5", RecordKind::Goal, RunStatus::Cancelled).is_empty());
 }
 
 /// A Loop's session closes between wakes, and a chat's between messages: that is how they rest.
 #[test]
 fn resting_loops_and_chats_ask_nothing() {
-    assert!(row_entries("l1", RunKind::Loop, RunStatus::Interrupted).is_empty());
-    assert!(row_entries("c1", RunKind::Chat, RunStatus::Interrupted).is_empty());
-    assert_eq!(row_entries("r6", RunKind::Goal, RunStatus::Interrupted).len(), 1);
+    assert!(row_entries("l1", RecordKind::Solo(SoloKind::Loop), RunStatus::Interrupted).is_empty());
+    assert!(row_entries("c1", RecordKind::Solo(SoloKind::Chat), RunStatus::Interrupted).is_empty());
+    assert_eq!(row_entries("r6", RecordKind::Goal, RunStatus::Interrupted).len(), 1);
 }
 
 /// A delivery is the lead's turn ending: the run asks for acceptance once, not also for a reply,
@@ -254,12 +255,12 @@ fn permission_options_without_options_allow_or_reject_once() {
 /// nothing.
 #[test]
 fn a_consolidation_asks_to_be_looked_at() {
-    let done = row_entries("d1", RunKind::Consolidation, RunStatus::Delivered);
+    let done = row_entries("d1", RecordKind::Solo(SoloKind::Consolidation), RunStatus::Delivered);
     assert!(done.len() == 1 && done[0].kind.as_str() == "consolidated" && done[0].can_wait);
     assert_eq!(done[0].title, "团队记忆整理好了");
-    let broke = row_entries("d2", RunKind::Consolidation, RunStatus::Failed);
+    let broke = row_entries("d2", RecordKind::Solo(SoloKind::Consolidation), RunStatus::Failed);
     assert!(broke.len() == 1 && broke[0].kind.as_str() == "consolidation_failed" && broke[0].can_wait);
-    assert!(row_entries("d3", RunKind::Consolidation, RunStatus::Running).is_empty());
+    assert!(row_entries("d3", RecordKind::Solo(SoloKind::Consolidation), RunStatus::Running).is_empty());
 }
 
 /// The service keeps what the person did with each entry: a snooze moves an entry that can wait to
@@ -270,9 +271,9 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     let dir = crate::base::scratch::dir("inbox");
     let app = crate::app::test_app(&dir);
     let db = &app.db;
-    db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
+    db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
     db.set_run_status("r1", RunStatus::Running).unwrap();
-    db.insert_run("r2", RunKind::Goal, "修复", "/tmp/x", &snapshot(), 2_000_000).unwrap();
+    db.insert_record("r2", RecordKind::Goal, "修复", "/tmp/x", &snapshot(), 2_000_000).unwrap();
     db.set_run_status("r2", RunStatus::Interrupted).unwrap();
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
@@ -342,10 +343,10 @@ fn the_inbox_says_what_to_notify_of() {
     let dir = crate::base::scratch::dir("inbox-alerts");
     let app = crate::app::test_app(&dir);
     let db = &app.db;
-    db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
+    db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
     db.set_run_status("r1", RunStatus::Running).unwrap();
     let chat = json!({ "members": [{ "id": "lead", "name": "小林" }] });
-    db.insert_run("c1", RunKind::Chat, "看看日志", "/tmp/y", &chat, 2_000_000).unwrap();
+    db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "看看日志", "/tmp/y", &chat, 2_000_000).unwrap();
     db.set_run_status("c1", RunStatus::Running).unwrap();
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [

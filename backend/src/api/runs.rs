@@ -2,7 +2,8 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
-use crate::agent::run::model::status::{RunKind, RunStatus};
+use crate::agent::record::RecordKind;
+use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::{ActionReply, ActionRequest, NewChat, NewRun};
 use crate::app::App;
 use crate::store::db;
@@ -37,8 +38,8 @@ pub(super) async fn list(
     Wording(lang): Wording,
 ) -> ApiResult {
     let kind = match q.kind.as_deref() {
-        None => RunKind::Goal,
-        Some(k) => RunKind::parse(k).ok_or_else(|| ApiError::bad_request(format!("未知的类型：{k}")))?,
+        None => RecordKind::Goal,
+        Some(k) => RecordKind::parse(k).ok_or_else(|| ApiError::bad_request(format!("未知的类型：{k}")))?,
     };
     let before = match q.cursor.as_deref() {
         None => None,
@@ -50,7 +51,7 @@ pub(super) async fn list(
     };
     use RunStatus::*;
     let statuses = (q.attention == Some(1)).then(|| vec![Starting, Running, Delivered, Interrupted, Failed]);
-    let page = db::RunsPage {
+    let page = db::RecordsPage {
         kind,
         team: q.team,
         statuses,
@@ -58,7 +59,7 @@ pub(super) async fn list(
         before,
         limit: q.limit.unwrap_or(50).clamp(1, 500),
     };
-    let (runs, more) = app.db.runs_page(&page)?;
+    let (runs, more) = app.db.records_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
     reply(json!({ "runs": app.listed(runs, lang)?, "next": next }))
 }
@@ -136,8 +137,8 @@ pub(super) struct After {
 }
 
 /// The stored record of run `id`, or 404.
-pub(super) fn stored_run(app: &App, id: &str) -> Result<db::RunRow, ApiError> {
-    app.db.run(id)?.ok_or_else(|| ApiError::from(crate::agent::run::orchestrator::Refused::NotFound))
+pub(super) fn stored_run(app: &App, id: &str) -> Result<db::RecordRow, ApiError> {
+    app.db.record(id)?.ok_or_else(|| ApiError::from(crate::agent::run::orchestrator::Refused::NotFound))
 }
 
 #[derive(Deserialize)]

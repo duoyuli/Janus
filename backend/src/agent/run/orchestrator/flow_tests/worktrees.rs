@@ -7,9 +7,10 @@
 //! runs still working in a directory outside git.
 
 use super::*;
+use crate::agent::record::RecordKind;
 
 fn cwd_of(h: &Harness, run: &str) -> PathBuf {
-    PathBuf::from(serde_json::to_value(h.app.db.run(run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap())
+    PathBuf::from(serde_json::to_value(h.app.db.record(run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap())
 }
 
 fn git_out(dir: &Path, args: &[&str]) -> String {
@@ -380,7 +381,7 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
         .map(|d| d.flatten().map(|e| e.file_name()).collect())
         .unwrap_or_default();
     assert!(left.is_empty(), "no worktree directory left: {left:?}");
-    assert!(h.app.db.runs(RunKind::Goal).unwrap().is_empty());
+    assert!(h.app.db.records(RecordKind::Goal).unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -412,7 +413,7 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     assert!(sub.join("notes.md").exists(), "delivering brings it back into the folder");
 
     h.app.delete_run(&run).await.unwrap();
-    assert!(!h.app.cfg.layout.run(RunKind::Goal, &run).work.exists(), "the whole worktree goes");
+    assert!(!h.app.cfg.layout.run(RecordKind::Goal, &run).work.exists(), "the whole worktree goes");
     assert_eq!(git_out(&h.repo, &["worktree", "list"]).lines().count(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -425,8 +426,9 @@ async fn subtasks_work_in_the_runs_own_worktree() {
     let h = harness("inplace", &[("lead", false), ("m1", false)], json!({ "T1": ["write:notes.md"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
-    let cwd =
-        PathBuf::from(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap());
+    let cwd = PathBuf::from(
+        serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap(),
+    );
     assert_ne!(cwd, h.repo.canonicalize().unwrap());
     assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "T1\n", "written in the worktree");
     assert!(!h.repo.join("notes.md").exists(), "the person's checkout is untouched while it works");
