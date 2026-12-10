@@ -44,7 +44,7 @@ pub(super) fn layer(h: &Harness, run: &str, task: Option<&str>) -> String {
 async fn members_keep_notes_for_later_runs_and_never_for_another_team() {
     let h = harness("memory", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     // A note of another team, which no session of `ws` may read or change.
-    note(&h, "other", "m-other", "别的工作区的事");
+    note(&h, "other", "m-other", "别的团队的事");
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 starts", |e| task_event(e, "attempt.started", "T1")).await;
 
@@ -215,13 +215,13 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_team() {
 
     // Another team's note is out of reach: not read, not overwritten.
     let (text, err) = tool(&h.app, &run, "lead", "recall", json!({ "id": "m-other" })).await;
-    assert!(err && !text.contains("别的工作区的事"), "{text}");
+    assert!(err && !text.contains("别的团队的事"), "{text}");
     let mut over = remember("改写别人的笔记");
     over["id"] = json!("m-other");
     let (text, err) = tool(&h.app, &run, "T1", "remember", over).await;
     assert!(err, "{text}");
-    assert_eq!(h.app.db.memory("m-other").unwrap().unwrap().title, "别的工作区的事");
-    let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "query": "别的工作区" })).await;
+    assert_eq!(h.app.db.memory("m-other").unwrap().unwrap().title, "别的团队的事");
+    let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "query": "别的团队" })).await;
     assert!(!text.contains("m-other"), "{text}");
 
     // Only a consolidation removes notes: neither the lead nor a collaborator can.
@@ -345,10 +345,7 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     wait_until(&h.app, &consolidation, "the consolidation's layer", |_| !layer(&h, &consolidation, None).is_empty())
         .await;
     let layer = layer(&h, &consolidation, None);
-    assert!(
-        layer.contains("你在整理这个工作区的团队记忆") && layer.contains("m-a") && layer.contains("m-c"),
-        "{layer}"
-    );
+    assert!(layer.contains("你在整理团队记忆") && layer.contains("m-a") && layer.contains("m-c"), "{layer}");
     assert!(layer.contains("发布要先打标签 — 一句话［用户改过］ · 还没被检索过 · 写于 "), "{layer}");
     let sent = events(&h.app, &consolidation).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     let prompt = sent.data.unwrap()["text"].as_str().unwrap().to_string();

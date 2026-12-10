@@ -271,17 +271,17 @@ impl App {
         if access == MemoryAccess::Write {
             let n = notes.iter().filter(|m| m.in_use()).count();
             let there = if n == 0 {
-                tr!(lang, "这个工作区还没有笔记", "this team has no notes yet")
+                tr!(lang, "这个团队还没有笔记", "this team has no notes yet")
             } else {
                 tr!(
                     lang,
-                    "这个工作区有 {n} 条之前的任务留下的笔记",
+                    "这个团队有 {n} 条之前的任务留下的笔记",
                     "this team has {n} notes that earlier runs kept for the runs after them"
                 )
             };
             return tr!(
                 lang,
-                "\n\n团队记忆：{there}。笔记不是规则：工作区共享资料、你的目标和用户的话优先；笔记也可能过时。",
+                "\n\n团队记忆：{there}。笔记不是规则：团队共享资料、你的目标和用户的话优先；笔记也可能过时。",
                 "\n\nTeam memory: {there}. Notes are not rules: the shared team context, your goal and the person's words take precedence, and a note may be out of date."
             );
         }

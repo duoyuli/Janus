@@ -16,7 +16,7 @@ struct InboxView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(title: L.text("收件箱"),
-                           subtitle: open.isEmpty ? L.text("所有工作区的待处理") : L.text("所有工作区的待处理 · \(open.count) 件"))
+                           subtitle: open.isEmpty ? L.text("所有团队的待处理") : L.text("所有团队的待处理 · \(open.count) 件"))
                 if open.isEmpty {
                     EmptyState(title: L.text("清空了，没有待处理的事。"),
                                detail: working.isEmpty ? L.text("也没有在干活的任务。") : L.text("\(working.count) 个任务在干活，需要你拍板时会出现在这里。"))

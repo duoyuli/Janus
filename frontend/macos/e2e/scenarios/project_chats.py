@@ -11,7 +11,7 @@ from scenarios import scenario
 
 @scenario("project-chats", budget=60)
 def project_chats(ctx, c):
-    """在项目里和 Agent 对话：新对话页只有输入框，选项目和 Agent 后看到服务端写的说明（直接改、分支、没提交的文件），输入框下是 Agent 的会话选项、开始前就能选，写下的话发出即开始、会话一开就用选的值；对话直接在项目文件夹里改，侧栏行尾写项目名；同一个文件夹再开对话时提醒；工作区的「在这里对话」选好它的目录；设置里「试聊」直接进入和数字员工的对话；删除对话不碰项目文件夹"""
+    """在项目里和 Agent 对话：新对话页只有输入框，选项目和 Agent 后看到服务端写的说明（直接改、分支、没提交的文件），输入框下是 Agent 的会话选项、开始前就能选，写下的话发出即开始、会话一开就用选的值；对话直接在项目文件夹里改，侧栏行尾写项目名；同一个文件夹再开对话时提醒；团队的「在这里对话」选好它的目录；设置里「试聊」直接进入和数字员工的对话；删除对话不碰项目文件夹"""
     t = ctx.team("project-chats", members=("m1",))
     agent = t.member_conn["id"]
     # The stand-in agent answers as in a chat in a directory whose path has `/chats/` in it.
@@ -65,9 +65,9 @@ def project_chats(ctx, c):
         st = ctx.ui(c, chat, lambda r, s: any(x["id"] == chat and x["project"] == "notes" for x in s["chats"]),
                     "对话打开，侧栏这一行的行尾写项目名", pages=("open run:" + chat,))
         ws = t.ws
-        st = ctx.app.until(lambda s: s["newChat"]["project"] == ws["path"] and s["newChat"]["line"], "工作区的「在这里对话」选好它的目录",
+        st = ctx.app.until(lambda s: s["newChat"]["project"] == ws["path"] and s["newChat"]["line"], "团队的「在这里对话」选好它的目录",
                            f"chat-in {ws['path']}")
-        c("分支" in st["newChat"]["line"], f"应用：从工作区进来时项目已选好，输入框下是它的说明（{st['newChat']['line']}）")
+        c("分支" in st["newChat"]["line"], f"应用：从团队进来时项目已选好，输入框下是它的说明（{st['newChat']['line']}）")
         ctx.app.do("chat-project ")
         # 试聊 in Settings › 数字员工: straight into a chat with the employee, in a directory of its own.
         employee = t.member("m1")

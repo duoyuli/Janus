@@ -85,11 +85,11 @@ fn task_prompts_carry_the_shared_context() {
         verifies: None,
         continues: None,
     };
-    assert!(!task_prompt(&run, &def, "", &[], &[], None).contains("工作区共享资料"));
+    assert!(!task_prompt(&run, &def, "", &[], &[], None).contains("团队共享资料"));
     run.shared_context = "目标用户是独立开发者".into();
     let p = task_prompt(&run, &def, "", &[], &[], None);
     assert!(p.starts_with("你的子任务 T1：t\n说明：d\n\n验收标准：\n- a"), "the task comes first: {p}");
-    assert!(p.ends_with("工作区共享资料（用户维护；和子任务说明冲突时以说明为准）：\n目标用户是独立开发者"), "{p}");
+    assert!(p.ends_with("团队共享资料（用户维护；和子任务说明冲突时以说明为准）：\n目标用户是独立开发者"), "{p}");
     run.lang = Lang::En;
     let p = task_prompt(&run, &def, "", &[], &[], None);
     assert!(

@@ -12,7 +12,7 @@ async fn a_consolidation_is_listed_note_by_note_and_undone_whole() {
     note(&h, "ws", "m-a", "测试命令");
     note(&h, "ws", "m-b", "测试命令（重复）");
     note(&h, "ws", "m-c", "上周换了数据库");
-    note(&h, "other", "m-x", "别的工作区的笔记");
+    note(&h, "other", "m-x", "别的团队的笔记");
     let consolidation = h.app.consolidate("ws").await.unwrap();
     wait_until(&h.app, &consolidation, "the consolidation's layer", |_| !layer(&h, &consolidation, None).is_empty())
         .await;

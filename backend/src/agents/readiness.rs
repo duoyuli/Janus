@@ -81,7 +81,7 @@ pub fn problems(team: &Value, employees: &[Value], connections: &[Value], lang: 
         out.push(fix(
             tr!(
                 l,
-                "有 {deleted} 个数字员工已被删除，去工作区设置里移除或换人。",
+                "有 {deleted} 个数字员工已被删除，去团队设置里移除或换人。",
                 "{deleted} digital employees were deleted. Remove or replace them in Team Settings."
             ),
             settings,
@@ -236,7 +236,7 @@ pub fn onboarding(connections: &[Value], employees: &[Value], teams: usize, lang
             text: l.pick("定义数字员工（含一个负责人）", "Create Digital Employees, Including a Lead").into(),
             done: bound.iter().any(|r| r["lead"].as_bool().unwrap_or(false)) && bound.len() >= 2,
         },
-        Step { id: StepId::Team, text: l.pick("新建工作区", "New Team").into(), done: teams > 0 },
+        Step { id: StepId::Team, text: l.pick("新建团队", "New Team").into(), done: teams > 0 },
     ]
 }
 
@@ -401,7 +401,7 @@ mod tests {
         assert_eq!(
             texts,
             [
-                "有 1 个数字员工已被删除，去工作区设置里移除或换人。",
+                "有 1 个数字员工已被删除，去团队设置里移除或换人。",
                 "还没绑 Agent：丙",
                 "Agent「Codex」还没通过检查或没登录，这些数字员工跑不起来：甲、乙",
             ]

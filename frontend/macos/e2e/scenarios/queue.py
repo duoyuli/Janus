@@ -6,7 +6,7 @@ from scenarios import scenario
 
 @scenario("queue", own=True)
 def queue(ctx, c):
-    """派发队列：同时在做的任务满了时新目标排队，按先后开始；排队的任务只能马上开工或取消；暂停的任务让出位置；应用显示排位；队列跨工作区，服务重启后在做的目标先自动继续、排队的目标等它让出位置"""
+    """派发队列：同时在做的任务满了时新目标排队，按先后开始；排队的任务只能马上开工或取消；暂停的任务让出位置；应用显示排位；队列跨团队，服务重启后在做的目标先自动继续、排队的目标等它让出位置"""
     # A server of its own with one slot.
     with ctx.private("queue", JANUS_MAX_RUNNING_RUNS="1") as ctx:
         t = ctx.team("queue", members=("m1",), script={"Q1": ["slow"]})
@@ -29,10 +29,10 @@ def queue(ctx, c):
         ctx.ui(c, third.id, lambda r, s: r["status"] == "queued" and r["queuePosition"] == 2 and r["goal"] == "排在第二位的目标",
                "排队的任务显示目标和排位 2", pages=("board",))
         if ctx.app:
-            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("label") in ("排队中 · 第 2 位", "Queued · #2"), "工作区的任务记录写出排位",
+            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("label") in ("排队中 · 第 2 位", "Queued · #2"), "团队的任务记录写出排位",
                           "reload", f"open home:{t.ws['id']}")
             ctx.app.do("shot queue-home")
-            c(True, "应用：工作区页的任务记录写「排队中 · 第 2 位」（queue-home.png）")
+            c(True, "应用：团队页的任务记录写「排队中 · 第 2 位」（queue-home.png）")
 
         code, _ = second.act_error("message", agent="lead", text="你好")
         c(code == 409, "排队的目标不能发消息（409）")
@@ -53,20 +53,20 @@ def queue(ctx, c):
         fourth.wait_status("running")
         c(True, "「马上开工」越过位置开始排队的目标")
         if ctx.app:
-            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("status") == "cancelled", "工作区的任务记录读到取消的目标",
+            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("status") == "cancelled", "团队的任务记录读到取消的目标",
                           "reload", f"open home:{t.ws['id']}")
-            c(True, "应用：工作区页列出排队后取消的目标")
+            c(True, "应用：团队页列出排队后取消的目标")
         for r in (first, second, fourth):
             r.act("cancel")
             r.wait_status("cancelled")
 
         # One queue for every team, and it survives the service stopping.
         u = ctx.team("queue-other", members=("m1",), script={"Q2": ["slow"]})
-        blocker = u.run("另一个工作区占着位置的目标")
+        blocker = u.run("另一个团队占着位置的目标")
         blocker.orchestrate(task("Q2", u.member("m1")))
         blocker.wait_event("attempt.started", task="Q2")
-        waiting = t.run("排在另一个工作区后面的目标")
-        c(waiting.status() == "queued", "队列跨工作区：另一个工作区的目标占着唯一的位置，这个目标排队")
+        waiting = t.run("排在另一个团队后面的目标")
+        c(waiting.status() == "queued", "队列跨团队：另一个团队的目标占着唯一的位置，这个目标排队")
         ctx.server.stop()
         ctx.server.start()
         blocker.wait_event("run.recovered")

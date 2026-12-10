@@ -4,7 +4,7 @@
 
 本文列出一次 Run 中三方各自能做什么：负责人和协作者通过看板 MCP 调用的工具，以及编排器（Janus 自己）在后台自动做的事。它是一张总览，每一项只写一句用途，参数和校验规则见[看板 MCP 工具](../interfaces/20261031-board_mcp.md)，流程细节见 [Run 生命周期](20261031-run_lifecycle.md)和[目标模式与共享看板](20261031-goal_mode.md)。
 
-负责人和协作者在看板工具之外，还有团队记忆的 `recall` 和 `remember`（见[团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)），以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见 [Agent、数字员工与工作区](20261031-agents_and_employees.md#permission_modes)。用户自己的操作（暂停、停止、接管、发消息、审批、验收）见[用户操作](20261031-run_lifecycle.md#user_actions)。
+负责人和协作者在看板工具之外，还有团队记忆的 `recall` 和 `remember`（见[团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)），以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见 [Agent、数字员工与团队](20261031-agents_and_employees.md#permission_modes)。用户自己的操作（暂停、停止、接管、发消息、审批、验收）见[用户操作](20261031-run_lifecycle.md#user_actions)。
 
 <a id="division"></a>
 ## 分工
@@ -45,7 +45,7 @@
 负责人在这些工具之外还会：
 
 - 读到推送进它当前这一轮的看板消息（[看板推送](20261031-goal_mode.md#board_push)）。
-- 用最后的回复写交付摘要，可以附上建议写入工作区共享资料的条目（[交付](20261031-goal_mode.md#delivery_in_goal_mode)）。
+- 用最后的回复写交付摘要，可以附上建议写入团队共享资料的条目（[交付](20261031-goal_mode.md#delivery_in_goal_mode)）。
 
 `retry` 和 `amend` 都会改变下游用过的结果：`amend` 只改结论、不动工作目录，`retry` 让执行者重做工作。两者对已经用了旧结果的下游处理相同：正在执行的会收到通知，已经完成的列给负责人。
 

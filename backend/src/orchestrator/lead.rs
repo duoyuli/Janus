@@ -799,16 +799,16 @@ pub(super) fn shared_context_section(shared_context: &str, wins: Wins, lang: Lan
     }
     let head = match (wins, lang) {
         (Wins::Goal, Lang::Zh) => {
-            "工作区共享资料（用户维护，所有协作者都能看到；已有的事实直接用，不再调研或问用户；和本次目标冲突时以目标为准）："
+            "团队共享资料（用户维护，所有协作者都能看到；已有的事实直接用，不再调研或问用户；和本次目标冲突时以目标为准）："
         }
         (Wins::Goal, Lang::En) => {
             "Shared team context (kept by the user and given to every collaborator; use the facts in it without researching or asking again; the current goal wins where they conflict):"
         }
-        (Wins::Task, Lang::Zh) => "工作区共享资料（用户维护；和子任务说明冲突时以说明为准）：",
+        (Wins::Task, Lang::Zh) => "团队共享资料（用户维护；和子任务说明冲突时以说明为准）：",
         (Wins::Task, Lang::En) => {
             "Shared team context (kept by the user; your subtask's instructions win where they conflict):"
         }
-        (Wins::Loop, Lang::Zh) => "工作区共享资料（用户维护；和值班的提示冲突时以提示为准）：",
+        (Wins::Loop, Lang::Zh) => "团队共享资料（用户维护；和值班的提示冲突时以提示为准）：",
         (Wins::Loop, Lang::En) => {
             "Shared team context (kept by the user; this Loop's prompt wins where they conflict):"
         }

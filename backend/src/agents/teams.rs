@@ -59,7 +59,7 @@ impl App {
     }
 
     pub fn team(&self, id: &str) -> Result<Team> {
-        self.find_team(id)?.ok_or_else(|| anyhow!("工作区 {id} 不存在"))
+        self.find_team(id)?.ok_or_else(|| anyhow!("团队 {id} 不存在"))
     }
 
     /// Team `id`, or `None` when it was deleted: for work that goes on without it, so that a
@@ -169,7 +169,7 @@ impl App {
                 self.db.get::<Employee>(&m.employee)?.ok_or_else(|| anyhow!("数字员工 {} 已被删除", m.employee))?;
             let lead = m.employee == ws.lead;
             if lead && !employee.lead {
-                bail!("数字员工「{}」没有开启「可以担任负责人」，请在工作区里换一个负责人", employee.name);
+                bail!("数字员工「{}」没有开启「可以担任负责人」，请在团队设置里换一个负责人", employee.name);
             }
             if lead {
                 self.check_lead_runtime(&employee.name, &employee.connection)?;
@@ -195,7 +195,7 @@ impl App {
             }
         }
         if !members.iter().any(|m| m.lead) {
-            bail!("工作区没有负责人");
+            bail!("团队没有负责人");
         }
         Ok((PathBuf::from(&ws.path), members))
     }

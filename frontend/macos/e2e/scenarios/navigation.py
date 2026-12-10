@@ -6,7 +6,7 @@ from scenarios import scenario
 
 @scenario("navigation")
 def navigation(ctx, c):
-    """返回与前进：从收件箱到工作区首页再到一个任务，⌘[ 一步步退回来，⌘] 再前进；在任务里先从子任务页回到工作台，再回到来的页面；新的跳转清空前进的记录"""
+    """返回与前进：从收件箱到团队首页再到一个任务，⌘[ 一步步退回来，⌘] 再前进；在任务里先从子任务页回到工作台，再回到来的页面；新的跳转清空前进的记录"""
     if not ctx.app:
         c(True, "没有应用，跳过")
         return
@@ -19,10 +19,10 @@ def navigation(ctx, c):
     st = ctx.app.do("open inbox", f"open home:{ws}", f"open run:{run.id}", "back", "shot-frame navigation-back")
     c(st["screen"].endswith(home + ")") and st["history"]["back"][-1].endswith(inbox + ")")
       and st["history"]["forward"] == [f"Optional(Janus.Screen.{page})"] and drawn(ctx.app.picture("navigation-back")),
-      f"应用：收件箱 → 工作区首页 → 任务，返回一步回到工作区首页，前进的记录是这个任务；窗口连同工具栏的后退、前进箭头截在 navigation-back.png（{st['history']}）")
+      f"应用：收件箱 → 团队首页 → 任务，返回一步回到团队首页，前进的记录是这个任务；窗口连同工具栏的后退、前进箭头截在 navigation-back.png（{st['history']}）")
     st = ctx.app.do("open inbox", f"open home:{ws}", f"open run:{run.id}", "back", "back", "forward")
     c(st["screen"].endswith(home + ")") and st["history"]["forward"][-1].endswith(page + ")"),
-      f"应用：再退一步到收件箱，前进一步回到工作区首页（{st['screen']}）")
+      f"应用：再退一步到收件箱，前进一步回到团队首页（{st['screen']}）")
     st = ctx.app.do("open inbox", f"open home:{ws}", "back", "open chats")
     c(st["screen"].endswith("chats)") and st["history"]["forward"] == [], "应用：新的跳转清空前进的记录")
     # Inside a run, 返回 first leaves the task's page for the workbench, then goes to the page before.

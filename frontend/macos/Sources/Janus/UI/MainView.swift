@@ -130,7 +130,7 @@ struct Sidebar: View {
                     StewardButton(store: store)
                     // Every team, one row each: a click opens it (its task records are on its
                     // page), the plus makes a new one.
-                    SidebarHeading(title: L.text("团队"), plus: L.text("新建工作区…")) {
+                    SidebarHeading(title: L.text("团队"), plus: L.text("新建团队…")) {
                         store.editingTeam = AppStore.blankTeam
                     }
                     ForEach(store.teams, id: \.self) { w in
@@ -139,7 +139,7 @@ struct Sidebar: View {
                     // Deleted teams whose runs stay, so those runs are still found.
                     ForEach(store.pastTeams, id: \.self) { w in
                         let open: Bool = { if case .home(let id) = store.screen { return id == w["id"].str } else { return false } }()
-                        SidebarItem(title: L.text("\(w["name"].str)（已删除）"), selected: open, help: L.text("已删除的工作区，留下 \(w["runs"].int ?? 0) 个任务记录"),
+                        SidebarItem(title: L.text("\(w["name"].str)（已删除）"), selected: open, help: L.text("已删除的团队，留下 \(w["runs"].int ?? 0) 个任务记录"),
                                     action: { store.open(.home(w["id"].str)) }) {
                             InitialMark(text: w["name"].str, selected: open).opacity(0.6)
                         }
@@ -354,15 +354,15 @@ struct NoTeamView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 OnboardingBar(store: store)
-                EmptyState(title: L.text("还没有工作区"), detail: L.text("工作区 = 一个目录 + 一支数字员工团队")) {
-                    Button(L.text("新建工作区")) { store.editingTeam = AppStore.blankTeam }
+                EmptyState(title: L.text("还没有团队"), detail: L.text("团队 = 一个目录 + 一组数字员工")) {
+                    Button(L.text("新建团队")) { store.editingTeam = AppStore.blankTeam }
                         .buttonStyle(.primary)
                 }
             }
             .padding(24)
             .frame(maxWidth: 860)
         }
-        .navigationTitle(L.text("新建工作区"))
+        .navigationTitle(L.text("新建团队"))
     }
 }
 
@@ -419,8 +419,8 @@ struct InboxButton: View {
 
     var body: some View {
         let n = store.inbox.open.count
-        SidebarItem(title: L.text("收件箱"), selected: on, waiting: n, help: L.text("所有工作区的待处理"),
-                    accessibility: n > 0 ? L.text("所有工作区，\(n) 件待处理") : L.text("所有工作区"),
+        SidebarItem(title: L.text("收件箱"), selected: on, waiting: n, help: L.text("所有团队的待处理"),
+                    accessibility: n > 0 ? L.text("所有团队，\(n) 件待处理") : L.text("所有团队"),
                     action: { store.open(.inbox) }) {
             Image(systemName: "tray").foregroundStyle(on ? Color.primary : Color.secondary)
         }
@@ -477,7 +477,7 @@ struct TeamRow: View {
         }
         .contextMenu {
             Button(L.text("在这里对话")) { store.chatIn(ws.path) }
-            Button(L.text("工作区设置…")) { store.editingTeam = ws.json }
+            Button(L.text("团队设置…")) { store.editingTeam = ws.json }
             Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
         }
     }

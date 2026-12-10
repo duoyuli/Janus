@@ -141,7 +141,7 @@ impl Caller {
             ],
             Caller::Loop => &[
                 (
-                    "dispatch：把一件事派成这个工作区的一个目标任务；同一件事的任务还在进行时，把新情况转告给它。",
+                    "dispatch：把一件事派成这个团队的一个目标任务；同一件事的任务还在进行时，把新情况转告给它。",
                     "dispatch: start a goal run in this team for something; while the run for it is still at work, pass it the news instead.",
                 ),
                 (

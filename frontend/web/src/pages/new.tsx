@@ -15,7 +15,7 @@ export function New() {
   useEffect(() => void loadTeams(), []);
   const chosen = team || list[0]?.id || "";
   useDrawn("new", () => ({ teams: list.map((w) => w.id), team: chosen }));
-  if (!list.length) return <Empty>{t`还没有工作区，先在 Mac 上建一个。`}</Empty>;
+  if (!list.length) return <Empty>{t`还没有团队，先在 Mac 上建一个。`}</Empty>;
   const start = async () => {
     const { id } = await post("/api/runs", { goal: goal.trim(), team: chosen });
     void loadRuns();
@@ -24,7 +24,7 @@ export function New() {
   return (
     <form class="card stack" onSubmit={(e) => e.preventDefault()}>
       <label class="field">
-        <span>{t`工作区`}</span>
+        <span>{t`团队`}</span>
         <select value={chosen} onChange={(e) => setTeam(e.currentTarget.value)}>
           {list.map((w) => (
             <option key={w.id} value={w.id}>

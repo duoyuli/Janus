@@ -171,7 +171,7 @@ impl RunKind {
         match self {
             RunKind::Chat | RunKind::Loop => Ok(previous != RunStatus::Cancelled),
             // A consolidation is one turn; a new one starts from the team's page.
-            RunKind::Consolidation => Err("整理团队记忆只有一轮，结束后不能继续；可以在工作区页重新整理"),
+            RunKind::Consolidation => Err("整理团队记忆只有一轮，结束后不能继续；可以在团队页重新整理"),
             RunKind::Goal => Ok(matches!(
                 previous,
                 RunStatus::Interrupted | RunStatus::Failed | RunStatus::Delivered | RunStatus::Accepted

@@ -36,7 +36,7 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
         .map(|e| e.data.as_ref().unwrap()["prompt"].as_str().unwrap_or("").to_string())
         .collect();
     assert!(
-        prompts.iter().any(|p| p.contains("工作区共享资料") && p.contains("目标用户是独立开发者")),
+        prompts.iter().any(|p| p.contains("团队共享资料") && p.contains("目标用户是独立开发者")),
         "the lead sees it: {prompts:?}"
     );
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();

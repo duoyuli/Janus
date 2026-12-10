@@ -264,7 +264,7 @@ impl App {
 
     pub fn delete_employee(&self, id: &str) -> Result<()> {
         if let Some(ws) = self.teams()?.into_iter().find(|w| w.members.iter().any(|m| m.employee == id)) {
-            bail!("工作区「{}」正在使用这名数字员工，请先移除", ws.name);
+            bail!("团队「{}」正在使用这名数字员工，请先移除", ws.name);
         }
         check_id(id)?;
         self.db.delete_config(ConfigKind::Employee, id)?;

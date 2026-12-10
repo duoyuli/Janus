@@ -57,14 +57,14 @@ employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 ha
 "propose taken|refused"; "[artifact]" first publishes a page with a stylesheet, a form and a saved count with
 janus.publish_artifact, the next "[artifact]" in the same session a new version of it built on the one before, and logs "artifact taken|refused <artifact> v<n>"; a lead
 whose lead-go report holds "[artifact]" publishes it the same way before replying).
-A team Loop's session (its system layer opens "You are the Loop of the team", or 「你是工作区…的值班」 in Chinese) answers each wake
+A team Loop's session (its system layer opens "You are the Loop of the team", or 「你是团队…的值班」 in Chinese) answers each wake
 with "看过了：<first line>"; on its first wake it titles the session ("标题：<the prompt's last line>",
 as `session_info_update`, which must not name the Loop); "[write <file>]" in the Loop's prompt appends to that file in its directory first,
 and "[hold]" keeps the turn going until FAKE_DIR/loop-go exists (then removes it). Each wake's prompt is logged
 ("loop prompt <json>"); with a `loop-exit` file in FAKE_DIR the agent removes it and exits in the middle of the wake.
 The person's own messages to a Loop are answered "回复：<prompt>".
 A consolidation of a team memory (its system layer says "consolidating this team memory", or
-「整理这个工作区的团队记忆」 in Chinese)
+「你在整理团队记忆」 in Chinese)
 logs "consolidation prompt <json>" and keeps its one turn going until FAKE_DIR/consolidation-go exists, then ends it with that file's
 text (and removes it), so a test can call the memory tools meanwhile.
 With a `content.json` in FAKE_DIR the agent says and writes what the file gives it (frontend/macos/e2e/screenshots.py stages
@@ -521,7 +521,7 @@ def content_turn(sid, task, d):
 def prompt(msg):
     sid = msg["params"]["sessionId"]
     text = msg["params"]["prompt"][0]["text"]
-    if re.search(r"^You are the Loop of the team|^你是工作区「[^」]*」（[^）]*）的值班", SYSTEM.get(sid, "")):
+    if re.search(r"^You are the Loop of the team|^你是团队「[^」]*」（[^）]*）的值班", SYSTEM.get(sid, "")):
         # A wake sends the Loop's prompt as it is; the tests talk to a Loop as the person with "[me] ".
         if text.startswith("[me] "):
             say(sid, "回复：" + text[len("[me] "):])
@@ -548,7 +548,7 @@ def prompt(msg):
         given = content()
         say(sid, (given.get("loops") or {}).get(text.strip().splitlines()[0]) or given.get("loop_default") or "看过了：" + text.splitlines()[0])
         return {"stopReason": "end_turn"}
-    if re.search(r"consolidating this team memory|整理这个工作区的团队记忆", SYSTEM.get(sid, "")):
+    if re.search(r"consolidating this team memory|你在整理团队记忆", SYSTEM.get(sid, "")):
         log("consolidation prompt " + json.dumps(text, ensure_ascii=False))
         go = os.path.join(DIR, "consolidation-go")
         while not os.path.exists(go):

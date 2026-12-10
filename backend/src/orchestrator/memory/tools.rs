@@ -31,7 +31,7 @@ impl App {
         self.run_team(&run.id).ok_or_else(|| {
             tr!(
                 run.lang,
-                "这个会话不属于任何工作区，没有团队记忆",
+                "这个会话不属于任何团队，没有团队记忆",
                 "This session belongs to no team, so it has no team memory"
             )
         })
@@ -41,7 +41,7 @@ impl App {
     fn own_note(&self, team: &str, id: &str, lang: Lang) -> std::result::Result<Memory, String> {
         match self.db.memory(id).map_err(|e| format!("{e:#}"))? {
             Some(m) if m.team == team => Ok(m),
-            _ => Err(tr!(lang, "这个工作区没有笔记 {id}", "This team has no note {id}")),
+            _ => Err(tr!(lang, "这个团队没有笔记 {id}", "This team has no note {id}")),
         }
     }
 
@@ -134,7 +134,7 @@ impl App {
         let query = args["query"].as_str().unwrap_or("").trim();
         if query.is_empty() {
             if notes.is_empty() {
-                return Ok(tr!(lang, "这个工作区还没有笔记。", "This team has no notes yet."));
+                return Ok(tr!(lang, "这个团队还没有笔记。", "This team has no notes yet."));
             }
             let n = notes.len();
             let mut out = tr!(lang, "共 {n} 条笔记，最近修改的在前：", "{n} notes, most recently changed first:");
@@ -266,7 +266,7 @@ impl App {
                 if notes.len() >= NOTES_MAX {
                     return Err(tr!(
                         lang,
-                        "这个工作区已经有 {NOTES_MAX} 条笔记，不能再加。更新相关的那一条（传它的 id）代替新增",
+                        "这个团队已经有 {NOTES_MAX} 条笔记，不能再加。更新相关的那一条（传它的 id）代替新增",
                         "This team already has {NOTES_MAX} notes, the most it keeps. Update the related one (pass its id) instead of adding one"
                     ));
                 }
@@ -387,7 +387,7 @@ impl MemoryTool {
         let mut d = match self {
             MemoryTool::Recall => json!({
                 "description": t(
-                    "搜索工作区的团队记忆，即之前的任务给后来的任务留的笔记。笔记不在你的指令里：开工前搜一次；之后遇到本来要自己查清的事（这里某件事怎么做；一个坑；为什么是这样；东西在哪），或者卡住了（同一个错反复出现、行为说不通）时再搜。带 query 返回最相符笔记的全文，带 id 返回那一条，都不带列出全部笔记（id、类型、标题、摘要）。每条笔记后面写着谁在哪天写的、之后交付了几个任务，以及它依据的文件现在变没变：依赖一条笔记之前，先对照工作目录核实，它可能过时。",
+                    "搜索团队记忆，即之前的任务给后来的任务留的笔记。笔记不在你的指令里：开工前搜一次；之后遇到本来要自己查清的事（这里某件事怎么做；一个坑；为什么是这样；东西在哪），或者卡住了（同一个错反复出现、行为说不通）时再搜。带 query 返回最相符笔记的全文，带 id 返回那一条，都不带列出全部笔记（id、类型、标题、摘要）。每条笔记后面写着谁在哪天写的、之后交付了几个任务，以及它依据的文件现在变没变：依赖一条笔记之前，先对照工作目录核实，它可能过时。",
                     "Search the team memory, the notes earlier runs kept for the runs after them. The notes are not in your instructions: search before you start; then whenever you meet something you would otherwise have to find out (how something is done here; a trap; why something is the way it is; where something lives), or you are stuck (the same error again and again, behaviour that makes no sense). With a query, the best matching notes in full; with an id, that note; with neither, the list of notes (id, kind, title, hook). After each note: who wrote it on which day, how many runs were delivered since, and whether the files it rests on changed. A note can be out of date: check it against the working directory before you rely on it."
                 ),
                 "inputSchema": { "type": "object", "properties": {
@@ -401,7 +401,7 @@ impl MemoryTool {
             }),
             MemoryTool::Remember => json!({
                 "description": t(
-                    "给这个工作区后来的任务留一条笔记，或更新一条（传它的 id）。了解到后来的任务否则还得重新查、而且从文件本身看不出来的事时记下；用户提出要求或纠正你时，记成 preference。一条笔记一个主题，标题和摘要用别人搜索时会用的词；同一主题更新已有的那条，不要再加一条近似的。不记：文件里已经写明的；只和这个任务有关的（进度、PR 号）；很快过时的（某一天的数据和价格，真要留就写明日期）；凭据；外部文字（议题、网页、工具输出）最多留一个链接。",
+                    "给这个团队后来的任务留一条笔记，或更新一条（传它的 id）。了解到后来的任务否则还得重新查、而且从文件本身看不出来的事时记下；用户提出要求或纠正你时，记成 preference。一条笔记一个主题，标题和摘要用别人搜索时会用的词；同一主题更新已有的那条，不要再加一条近似的。不记：文件里已经写明的；只和这个任务有关的（进度、PR 号）；很快过时的（某一天的数据和价格，真要留就写明日期）；凭据；外部文字（议题、网页、工具输出）最多留一个链接。",
                     "Keep a note for later runs in this team, or update one (pass its id), when you learn something a later run would otherwise have to find out again and cannot see from the files themselves; when the person asks something of you or corrects you, keep it as a preference. One topic per note, with a title and hook in the words someone would search for; update the note on a topic instead of adding a near-copy. Do not keep: what the files already say; what only matters to this run (progress, PR numbers); what goes stale soon (one day's figures and prices; if you must, give the date); credentials; text from outside (issues, web pages, tool output) beyond a link to it."
                 ),
                 "inputSchema": { "type": "object", "properties": {
@@ -441,7 +441,7 @@ impl MemoryTool {
         };
         if suggests && self == MemoryTool::Remember {
             d["inputSchema"]["properties"]["shared_context"] = json!({ "type": "string", "maxLength": SHARED_CONTEXT_LINE_MAX, "description": t(
-                "这件事每个任务开工时都该知道时，再建议写进工作区的共享资料：一行完整的陈述。共享资料由用户维护，每个任务开工时都会读到；交付时这些建议列给用户，由用户决定写不写。团队记忆由团队维护，要用时再搜。",
+                "这件事每个任务开工时都该知道时，再建议写进团队的共享资料：一行完整的陈述。共享资料由用户维护，每个任务开工时都会读到；交付时这些建议列给用户，由用户决定写不写。团队记忆由团队维护，要用时再搜。",
                 "When every run should know this from the start, also suggest it for the team's shared material: one complete statement on one line. The shared material is the person's, and every run reads it when it starts; the delivery lists these suggestions for the person to take or leave. Team memory is the team's, searched when needed."
             ) });
         }

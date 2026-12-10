@@ -26,7 +26,7 @@ struct AgentSetupButton: View {
                     Text(L.text("把这段话发给你终端里的 Claude Code 或 Codex。它先看本机和 Janus 的现状、给出方案，你确认后再动手。"))
                         .fixedSize(horizontal: false, vertical: true)
                     AgentSetupLine(store: store)
-                    Text(L.text("它能配 Agent 的凭据和登录、数字员工用哪个 Agent、管家的模型。工作区、管家的隐私同意和删除仍在应用里做。配置时保持 Janus 开着。"))
+                    Text(L.text("它能配 Agent 的凭据和登录、数字员工用哪个 Agent、管家的模型。团队、管家的隐私同意和删除仍在应用里做。配置时保持 Janus 开着。"))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {

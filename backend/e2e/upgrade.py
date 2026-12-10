@@ -312,7 +312,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         general = employees.get("generalist")
         used = any(m["employee"] == "generalist" or w["lead"] == "generalist" for w in setup["teams"] for m in w["members"])
         check(general is None and not used or general is not None and "seed" not in general and general.get("group") != "通用",
-              f"通用数字员工不再是默认：没人用就删掉，工作区在用的留给用户（{'保留' if general else '删除'}，工作区{'在用' if used else '没用'}）")
+              f"通用数字员工不再是默认：没人用就删掉，团队在用的留给用户（{'保留' if general else '删除'}，团队{'在用' if used else '没用'}）")
         hires = {rid: r.get("hires") for rid, r in employees.items()}
         check(hires.get("recruiter") is True and not any(v for rid, v in hires.items() if rid != "recruiter"),
               f"升级后只有招聘顾问能在对话里提议数字员工（{hires}）")
@@ -358,7 +358,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             if "brief" in w:  # Data version 85 calls the shared context `sharedContext`.
                 w["sharedContext"] = w.pop("brief")
         stored = [{k: v for k, v in w.items() if k not in served} for w in setup["teams"]]  # Data version 88: `teams`.
-        check(stored == renamed, "工作区除了默认数字员工的新 id、分身数和共享资料的名字外不变")
+        check(stored == renamed, "团队除了默认数字员工的新 id、分身数和共享资料的名字外不变")
         db = sqlite3.connect(home_db(home))
         members = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
         worktree = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]

@@ -203,7 +203,7 @@ struct TextArea: View {
 /// under a separator.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct MoreMenu<Items: View>: View {
-    /// What VoiceOver and the hover help call it, such as 「工作区操作」.
+    /// What VoiceOver and the hover help call it, such as 「团队操作」.
     var label = L.text("更多操作")
     @ViewBuilder var items: Items
 

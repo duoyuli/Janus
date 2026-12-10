@@ -93,7 +93,7 @@ No project needed: without one it works in a fresh directory that is cleared awa
 
 **You set the goal, a team of agents delivers.**
 
-A team is made of digital employees. Each is bound to Codex, Claude Code or Pi and carries preset instructions (its responsibilities and how it works), a model and a permission mode, and all three agents can mix in one team. A team moves into one folder: each item under Team in the sidebar is a folder plus a team, which settings and the docs call a workspace.
+A team is made of digital employees. Each is bound to Codex, Claude Code or Pi and carries preset instructions (its responsibilities and how it works), a model and a permission mode, and all three agents can mix in one team. A team moves into one folder: each item under Team in the sidebar is a folder plus a group of digital employees.
 
 You hand the goal to the lead agent. It does the work itself or splits it among the other employees, checks what comes back, and delivers to you. No more watching four terminals at once:
 
@@ -306,7 +306,7 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 - **Agent**: A launchable coding agent (Codex, Claude Code or Pi) with its own configuration directory and credentials.
 - **Chat**: Working one-on-one with an Agent or a digital employee, outside any team. Without a project it works in a fresh directory that is deleted with the chat; with one it edits that folder directly, and deleting the chat leaves the folder as it is.
 - **Employee**: A digital employee: an agent bound to a name, avatar, responsibilities, instructions, model, reasoning effort and permission mode. The defaults are a team of five (lead, product, engineering, quality, marketing) plus an Old Friend and the Recruiter.
-- **Team (workspace)**: Each item under Team in the sidebar, made of a local directory, a team of employees with one lead agent, and shared context that every run and Loop starts from.
+- **Team**: Each item under Team in the sidebar, made of a local directory, a group of digital employees with one lead agent, and shared context that every run and Loop starts from.
 - **Lead agent**: An employee with **Can Be Lead** turned on, bound to Codex or Claude Code. It drives the goal with `/goal`, delegates, checks the results and delivers. Loops are run by it too.
 - **Collaborator agent**: Any other employee on the team. It takes the subtasks the lead agent delegates.
 - **Run**: A goal given to a team, followed from creation through delivery and acceptance.
@@ -323,7 +323,7 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 Engineering documentation starts at [docs/index.md](docs/index.md). It is written in Chinese.
 
 - **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, ACP adapter management, macOS app, web client
-- **[Domains](docs/domains/index.md)**: What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / workspaces and permission modes, chats, Loops, team memory, resource library, steward
+- **[Domains](docs/domains/index.md)**: What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / teams and permission modes, chats, Loops, team memory, resource library, steward
 - **[Interfaces](docs/interfaces/index.md)**: HTTP API, events, board MCP tools, ACP integration, configuration
 - **[Operations](docs/operations/index.md)**: Deployment, CI and releases, runbook, testing, security boundaries
 - **[Decisions](docs/decisions/index.md)**: Architecture decision records (ADRs)

@@ -140,9 +140,9 @@ impl App {
             return Err(Refused::Conflict(anyhow::anyhow!("团队记忆正在整理（{}）", d.id)));
         }
         if self.db.memories(team)?.is_empty() {
-            return Err(anyhow!("这个工作区还没有团队记忆，没有可整理的").into());
+            return Err(anyhow!("还没有团队记忆，没有可整理的").into());
         }
-        let employee = self.db.get::<Employee>(&ws.lead)?.ok_or_else(|| anyhow!("工作区的负责人已被删除"))?;
+        let employee = self.db.get::<Employee>(&ws.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
         let member = self.single_member(&employee)?;
         let runs = self.delivered_runs_since(team, consolidations.first())?;
         let deleted = self.db.user_deleted_memories(team)?;
@@ -237,12 +237,12 @@ impl App {
     pub(in crate::orchestrator) fn consolidation_collaboration(&self, run: &Run) -> String {
         let mut out = tr!(
             run.lang,
-            "你在整理这个工作区的团队记忆：各任务的 Agent 给之后的任务记下的笔记。之后的会话靠搜索标题、钩子（hook）和正文找到它们，所以每条都要好找：标题和钩子用别人搜索时会用的词说出它的主题。这次只动笔记，不改文件。
+            "你在整理团队记忆：各任务的 Agent 给之后的任务记下的笔记。之后的会话靠搜索标题、钩子（hook）和正文找到它们，所以每条都要好找：标题和钩子用别人搜索时会用的词说出它的主题。这次只动笔记，不改文件。
 
 整理：
 - 先看下面的索引，要判断的笔记读全文。
 - 对照提示里上次整理以来交付的任务（目标、交付和过程中用户说的话、返工、没通过的核对），找出它们定下来、而笔记漏掉或说错的事，补上或改正；用户的要求和纠正记成 preference，只说过一次的不写成长期偏好。
-- 同一主题的笔记合成一条：先用 remember 写好留下的那条，再用 forget 带 into 删掉并进去的。被后来的任务推翻的，在原笔记上改正；过时的、只和某个已结束任务有关的（进度、PR 号）、和工作区文件重复的，删掉并写明原因；相对日期（昨天、上周）改成具体日期，某一天的数据要写明日期。来自被取消任务的笔记，只有后来的任务证实了才留下。放错类型的改过来。
+- 同一主题的笔记合成一条：先用 remember 写好留下的那条，再用 forget 带 into 删掉并进去的。被后来的任务推翻的，在原笔记上改正；过时的、只和某个已结束任务有关的（进度、PR 号）、和目录里的文件重复的，删掉并写明原因；相对日期（昨天、上周）改成具体日期，某一天的数据要写明日期。来自被取消任务的笔记，只有后来的任务证实了才留下。放错类型的改过来。
 - 标着「用户改过」的笔记不改写也不删，有疑问写进总结；提示里列出的用户删掉的笔记，不要再写回来。
 - 标着「读过外部内容」的笔记先核实再留。标着「一直没被用到」的（写了 30 天以上、之后交付了 5 个以上任务、从没被检索到），判断还有没有用；很少用到但关键的（发布流程、少见事故的处理）留下。
 - 标题要短，钩子一行，一个主题一条。

@@ -50,7 +50,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
         .find(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "system"))
         .and_then(|e| e.data.as_ref().unwrap()["prompt"].as_str().map(str::to_owned))
         .unwrap();
-    assert!(layer.starts_with("你是工作区「") && !layer.contains("看看有什么新 issue"), "{layer}");
+    assert!(layer.starts_with("你是团队「") && !layer.contains("看看有什么新 issue"), "{layer}");
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
     let say = Caller::Loop.instructions(crate::lang::Lang::Zh);
@@ -440,7 +440,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     let note = events(&h.app, &a).into_iter().rfind(|e| e.kind.as_str() == "user.message").unwrap();
     assert_eq!((note.actor.as_str(), note.to.as_deref()), ("janus", Some("lead")));
     let said = note.data.unwrap()["text"].as_str().unwrap().to_string();
-    assert!(said.contains("来自工作区的值班") && said.contains("UTF-8 BOM"), "says who it is from: {said}");
+    assert!(said.contains("来自团队的值班") && said.contains("UTF-8 BOM"), "says who it is from: {said}");
     assert_eq!(h.app.db.dispatched_runs(&id, None, 10).unwrap().len(), 2, "a and b");
     // Only to its own runs: another Loop of the team with the same key passes nothing on.
     let (_, other) = new_loop(&h, "盯着别的", Value::Null, true).await;

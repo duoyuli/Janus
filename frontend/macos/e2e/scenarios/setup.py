@@ -15,7 +15,7 @@ SECRET = "secret-e2e-value-7f3a"
 
 @scenario("setup", first=True)
 def setup(ctx, c):
-    """首次配置：Agent 检查、默认数字员工、负责人规则、资源库和两个路由、工作区，再用默认团队跑通一个目标"""
+    """首次配置：Agent 检查、默认数字员工、负责人规则、资源库和两个路由、团队，再用默认团队跑通一个目标"""
     meta = ctx.api("GET", "/api/meta")
     c(meta["home"] == ctx.home, f"服务使用临时 Janus home（{meta['home']}）")
     c(meta.get("version") and isinstance(meta.get("dataVersion"), int), f"meta 带版本 {meta.get('version')} 和数据版本 {meta.get('dataVersion')}")
@@ -136,13 +136,13 @@ def setup(ctx, c):
     c(not any("resources" in r for r in employees.values()), "数字员工不再选资源")
     ws = ctx.api("POST", "/api/setup/teams", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。",
                                                    "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
-    c(ws["path"] == repo, "工作区保存规范化的绝对路径")
+    c(ws["path"] == repo, "团队保存规范化的绝对路径")
     insp = ctx.api("GET", f"/api/inspect?path={repo}&lang=zh")
     c(insp.get("git") is True and insp.get("text", "").startswith("✓ Git 仓库 · 当前分支 "), f"检查目录识别出 Git 仓库，并写好一行说明：{insp}")
     gone = ctx.api("GET", "/api/inspect?path=/no/such/dir&lang=en")
     c(gone.get("exists") is False and gone.get("text") == "Directory does not exist", f"不存在的目录按语言说明：{gone}")
     code, _ = ctx.api_error("DELETE", "/api/setup/employees/qiu-bojun")
-    c(code == 400, "被工作区使用的数字员工不能删除")
+    c(code == 400, "被团队使用的数字员工不能删除")
 
     team = Team(ctx, "setup", fake, repo, ws, {"qiu-bojun": "qiu-bojun", "lei-jun": "lei-jun"}, cs["setup-codex"], cs["setup-claude"])
     fake.script({"T1": ["write:hello.py"], "V1": ["approve"]})
@@ -193,7 +193,7 @@ def setup(ctx, c):
     c(near.get("isError") and "e2e-route__echo" in near["content"][0]["text"], f"call_tool 给错名字时列出相近的工具：{near}")
     detail = json.dumps(run.detail(), ensure_ascii=False)
     c(SECRET not in detail and SECRET not in ctx.api("GET", f"/api/runs/{run.id}/export", raw=True)[1].decode(), "Run 记录和导出中没有 MCP 的值")
-    c("共享资料：用 Python 3。" in detail, "工作区共享资料进入负责人说明")
+    c("共享资料：用 Python 3。" in detail, "团队共享资料进入负责人说明")
     run.finish("hello.py 写好了")
     c(run.status() == "delivered", "负责人结束后 Run 交付")
 
@@ -209,7 +209,7 @@ def setup_settings(ctx, c):
         c(True, "（--no-app：跳过）")
         return
     st = ctx.app.until(lambda s: {x["id"]: x["phase"] for x in s["connections"]}.get("setup-codex") == "ok"
-                       and "setup" in [w["id"] for w in s["teams"]], "应用读到 Agent、数字员工和工作区", "reload", "open home:setup")
+                       and "setup" in [w["id"] for w in s["teams"]], "应用读到 Agent、数字员工和团队", "reload", "open home:setup")
     pill = {x["id"]: x["pill"] for x in st["connections"]}.get("setup-codex")
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["connections"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
@@ -261,7 +261,7 @@ def setup_settings(ctx, c):
 
 @scenario("setup-editors", needs="setup")
 def setup_editors(ctx, c):
-    """首次配置在应用里：Agent 和 MCP 的编辑器、数字员工的头像、数字员工、工作区和共享资料的表单"""
+    """首次配置在应用里：Agent 和 MCP 的编辑器、数字员工的头像、数字员工、团队和共享资料的表单"""
     if not ctx.app:
         c(True, "（--no-app：跳过）")
         return
@@ -307,36 +307,36 @@ def setup_editors(ctx, c):
     c(st["setupLimits"] == served == {"clones": 8, "sharedContext": 8000},
       f"应用：分身数和共享资料长度的上限是服务端给的（{st['setupLimits']}）")
     c(st.get("editingSharedContext") == "setup" and st.get("editingTeam") is None and _drawn(ctx, "shared-context-editor"),
-      "应用：共享资料在单独的表单里编辑，不打开工作区设置（shared-context-editor.png）")
+      "应用：共享资料在单独的表单里编辑，不打开团队设置（shared-context-editor.png）")
     ctx.app.do("close-sheet")
     c(_drawn(ctx, "employee-editor"), "应用：数字员工编辑器画出来了")
     st = ctx.app.do("avatar qiu-bojun none")
     code, _ = ctx.api_error("GET", "/api/employees/qiu-bojun/avatar")
     c(code == 404 and "qiu-bojun" not in (st.get("avatars") or {}), f"移除头像后回到文字头像（{code}）")
-    c(_drawn(ctx, "team-editor"), "应用：工作区编辑器画出来了")
+    c(_drawn(ctx, "team-editor"), "应用：团队编辑器画出来了")
 
 
 @scenario("setup-run", needs="setup")
 def setup_run(ctx, c):
-    """首次配置在应用里：setup 跑通的那个目标的各页、工作区页的任务记录和目标输入框"""
+    """首次配置在应用里：setup 跑通的那个目标的各页、团队页的任务记录和目标输入框"""
     if not ctx.app:
         c(True, "（--no-app：跳过）")
         return
     run_id = next(r["id"] for r in ctx.api("GET", "/api/runs?team=setup")["runs"] if r["goal"] == "写一个 hello.py")
     listed = ctx.api("GET", "/api/runs?team=setup")["runs"]
-    c(listed and all(r["config"]["team"]["id"] == "setup" for r in listed), "按工作区读取它的任务记录")
+    c(listed and all(r["config"]["team"]["id"] == "setup" for r in listed), "按团队读取它的任务记录")
     # The team's page lists its task records, newest first; the sidebar lists the teams.
     want = [r["id"] for r in listed]
     # The app started before setup made the team: it reads the settings again first.
     st = ctx.app.until(lambda s: [r["id"] for r in s.get("histories", {}).get("setup", [])] == want,
-                       "工作区页读到它的任务记录", "reload", "open home:setup")
-    c([r["id"] for r in st["histories"]["setup"]] == want, f"应用：工作区页列出它的全部任务记录，从新到旧（{want}）")
+                       "团队页读到它的任务记录", "reload", "open home:setup")
+    c([r["id"] for r in st["histories"]["setup"]] == want, f"应用：团队页列出它的全部任务记录，从新到旧（{want}）")
     ctx.app.do("shot team-home")
-    c(_drawn(ctx, "team-home"), "应用：工作区页画出来了（team-home.png）")
+    c(_drawn(ctx, "team-home"), "应用：团队页画出来了（team-home.png）")
     # Opened afresh, the page puts the keyboard in the goal box; the tiles beside the name say
     # what the shared context and the team memory hold.
     chars = len("共享资料：用 Python 3。")
-    st = ctx.app.until(lambda s: (s.get("home") or {}).get("goalFocused"), "工作区页的目标输入框拿到键盘", "open inbox", "open home:setup")
+    st = ctx.app.until(lambda s: (s.get("home") or {}).get("goalFocused"), "团队页的目标输入框拿到键盘", "open inbox", "open home:setup")
     c(st["home"]["sharedContext"] in (f"{chars} 字", f"{chars} characters") and st["home"]["memory"] in ("还没有笔记", "No notes yet"),
       f"应用：名称旁的共享资料写着它的长度，团队记忆写着还没有笔记（{st['home']['sharedContext']}，{st['home']['memory']}）")
     ctx.ui(c, run_id, lambda r, s: r["status"] == "delivered" and {t["id"]: t["status"] for t in r["tasks"]} == {"T1": "succeeded", "V1": "succeeded"}

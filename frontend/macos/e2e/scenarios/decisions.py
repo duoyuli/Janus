@@ -53,7 +53,7 @@ def decisions(ctx, c):
             waits = served["byRun"].get(run.id)
             return (row is not None and waits is not None and row["shown"] == waits["label"]["text"]
                     and s["sidebar"].get(ws) == served["teamCounts"].get(ws))
-        home = ctx.app.until(agrees, "侧栏的工作区数字和任务记录的胶囊来自服务端", f"open home:{ws}")
+        home = ctx.app.until(agrees, "侧栏的团队数字和任务记录的胶囊来自服务端", f"open home:{ws}")
         row = next(r for r in home["histories"][ws] if r["id"] == run.id)
         c(row["shown"].endswith("件待处理") and home["sidebar"][ws] >= len(mine),
           f"应用：侧栏的数字（{home['sidebar'][ws]}）和任务的胶囊（{row['shown']}）与服务端一致")

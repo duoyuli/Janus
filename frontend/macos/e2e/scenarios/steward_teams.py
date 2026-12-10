@@ -10,7 +10,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_teams", own=True, budget=60)
 def steward_teams(ctx, c):
-    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个工作区，只有不能派和先问我两档，默认不能派，不能派时管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你批准 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
+    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个团队，只有不能派和先问我两档，默认不能派，不能派时管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你批准 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -37,7 +37,7 @@ def run(ctx, c):
     c([x["title"] for x in teams["flow"]] == ["你说一句", "管家选团队、写目标", "你确认了才派出", "团队做，消息回到对话"],
       "「怎么协作」按四步写出流程")
     c(row["access"] == "off" and [x["access"] for x in teams["choices"]] == ["off", "ask"],
-      "「哪些团队可以协作」每个工作区一行，默认不能派，两档是不能派、先问我")
+      "「哪些团队可以协作」每个团队一行，默认不能派，两档是不能派、先问我")
     c("团队 Agent 的模型" in teams["note"] and teams["sent"] == [], f"上方写明打开后什么发给谁（{teams['note'][:40]}）；还没有派出的任务")
     said = ask(ctx, call("delegate", {"team": ws, "goal": "把首页改成深色"}))
     c(runs() == [], f"不能派时管家派不出去（{str(said)[:60]}）")
@@ -72,9 +72,9 @@ def run(ctx, c):
     app.do("open steward", "steward-page teams", "shot steward-teams-page")
     c(drawn(app.picture("steward-teams-page")), "应用：与团队协作页画出来了（steward-teams-page.png）")
     hist = lambda s: {x["id"]: x for x in (s.get("histories") or {}).get(ws, [])}
-    app.until(lambda s: hist(s).get(r.id, {}).get("origin") == "steward", "工作区的任务记录标着来自管家", "reload", f"open home:{ws}")
+    app.until(lambda s: hist(s).get(r.id, {}).get("origin") == "steward", "团队的任务记录标着来自管家", "reload", f"open home:{ws}")
     app.do(f"open home:{ws}", "shot steward-teams-home")
-    c(True, "应用：工作区的任务记录里这个任务标着来自管家（steward-teams-home.png）")
+    c(True, "应用：团队的任务记录里这个任务标着来自管家（steward-teams-home.png）")
 
     # The lead asks; Janus writes it into the conversation, numbered; the person's answer goes back.
     lead = r.lead()

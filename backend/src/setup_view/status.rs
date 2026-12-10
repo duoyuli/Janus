@@ -156,7 +156,7 @@ fn left(connections: &[Value], employees: &[Value], steward: &Value, teams: usiz
     if teams == 0 {
         out.push(tr!(
             lang,
-            "还没有工作区：请用户在 Janus 应用里新建，要选一个本机目录",
+            "还没有团队：请用户在 Janus 应用里新建，要选一个本机目录",
             "No team yet: the person creates one in the Janus app, choosing a folder on this Mac"
         ));
     }

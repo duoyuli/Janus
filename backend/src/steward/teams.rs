@@ -278,7 +278,7 @@ impl App {
         let known: Vec<String> = self.teams()?.into_iter().map(|w| w.id).collect();
         for (id, &access) in teams {
             if access != TeamAccess::Off && !known.contains(id) {
-                bail!("工作区 {id} 不存在");
+                bail!("团队 {id} 不存在");
             }
             if s.team(id) == access {
                 continue;
@@ -850,10 +850,10 @@ impl App {
         let list = list.join("\n");
         Ok(Some(tr!(
             l,
-            "团队（用户允许你给它起草目标的工作区，详情用 list_teams 查）：\n{list}\n\n\
+            "团队（用户允许你给它起草目标的那些，详情用 list_teams 查）：\n{list}\n\n\
              把事交给团队：\n\
              - 用户要你做的事适合交给团队时，用 delegate 起草目标：goal 写清要达成什么，context 只写团队用得上、它又不知道的背景；用户的原话由 Janus 附上。用户确认了才派出。\n\
-             - 拿不准交给哪个团队就先问用户，不要猜；没有合适的团队就直说。你不能建工作区、改团队。\n\
+             - 拿不准交给哪个团队就先问用户，不要猜；没有合适的团队就直说。你不能新建或修改团队。\n\
              - 照 delegate 的回答告诉用户怎么确认，不要说已经派出。\n\
              - 团队的提问、等你批准、等你填写、交付、失败由 Janus 写进对话，前三种带编号 #N。用户回复 #N 时用 answer_team：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求用 tell_team；要停用 stop_team。只对你派出的任务这样做。\n\
              - 验收只能由用户在 Mac 或手机网页上做，你没有这个工具。",

@@ -10,7 +10,7 @@
 | 表 | 一行是什么 | 说明 |
 | --- | --- | --- |
 | `steward_items` | 信息源收来的一个条目 | `source`（信息源 id）加 `key`（文件的相对路径、记录文件的路径、通知的 `uuid`，没有时是行号加送达时间）唯一；一条通知一个条目，内容改了就覆盖成最新的；`title`、`body`、`summary`（收集的 Agent 写的一两句，别的信息源和数据版本 75 之前的为空）、`at`（事情发生的时间：文件和记录最后修改、通知送达）、`seen_at`（收进来的时间）、`link`（连接器的条目在原处的地址，别的为空，数据版本 59 加）。内容没变的条目不重写 |
-| `steward_follow_ups` | 一条跟进 | `text`、`due`、`done_at`、`team`（管家认出的团队，工作区 id，可空）、`page`（相关的 Wiki 页，可空）、`run`（派出后的目标 Run）、`closed_why`（管家关掉它的依据；开着的、用户自己勾掉的为空，数据版本 58 加）、`reminded_due`（上一次提醒过的截止时间，和 `due` 相同就不再提醒；数据版本 75 加，升级时已过截止时间的算提醒过），见[跟进](20261206-steward_teams.md#follow_ups) |
+| `steward_follow_ups` | 一条跟进 | `text`、`due`、`done_at`、`team`（管家认出的团队的 id，可空）、`page`（相关的 Wiki 页，可空）、`run`（派出后的目标 Run）、`closed_why`（管家关掉它的依据；开着的、用户自己勾掉的为空，数据版本 58 加）、`reminded_due`（上一次提醒过的截止时间，和 `due` 相同就不再提醒；数据版本 75 加，升级时已过截止时间的算提醒过），见[跟进](20261206-steward_teams.md#follow_ups) |
 | `steward_citations` | Wiki 一个脚注引用的条目 | 不可变；`item`、`source`（当时信息源的名字）、`title`、`quote`（从条目原文摘的一句）、`body`（当时条目的正文），条目被删以后照样在 |
 | `steward_wiki_marks` | Wiki 的一页上次被管家改和被用户打开的时间 | `page`（路径）、`changed_at`、`seen_at`；`changed_at` 晚于 `seen_at` 就是没看过，见 [Wiki](20261206-steward_wiki.md#wiki) |
 | `steward_suggestions` | 管家想改用户写的内容，等用户决定 | `page`（页的路径，同名的两页分得开）、`item`（`i3`，摘要为空）、`action`（`update`、`retract`、`summary`）、`was`（当时用户写的）、`text`、`why`、`refs`（引用 id）、`state`（`open`；`accepted` 采纳；`dismissed` 用户不要；`replaced` 同一条的新建议替掉了它；`void` 作废：用户改过那句，或页删了）；用户不要过的同一条（同一句原文、同样的改法）不再提 |

@@ -167,13 +167,13 @@ struct HomeView: View {
     }
 
     /// The name, the folder and the team, one under the other; models, permissions and tools are in the
-    /// team settings, reached from the 「工作区操作」 menu beside the name (one way in, not two).
+    /// team settings, reached from the 「团队操作」 menu beside the name (one way in, not two).
     private func identity(_ members: [(Team.Member, Employee?)]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             PageHeader(title: ws.name, subtitle: L.tilde(ws.path)) {
-                MoreMenu(label: L.text("工作区操作")) {
+                MoreMenu(label: L.text("团队操作")) {
                     Button(L.text("在这里对话")) { store.chatIn(ws.path) }
-                    Button(L.text("工作区设置…")) { store.editingTeam = ws.json }
+                    Button(L.text("团队设置…")) { store.editingTeam = ws.json }
                     Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
                 }
             } actions: {}
@@ -288,15 +288,15 @@ struct PastTeamView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                PageHeader(title: ws["name"].str.isEmpty ? L.text("已删除的工作区") : ws["name"].str, subtitle: L.tilde(ws["path"].str))
-                Note(text: L.text("工作区已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个工作区。"))
+                PageHeader(title: ws["name"].str.isEmpty ? L.text("已删除的团队") : ws["name"].str, subtitle: L.tilde(ws["path"].str))
+                Note(text: L.text("团队已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个团队。"))
                 TeamHistory(store: store, team: ws["id"].str)
             }
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle(ws["name"].str.isEmpty ? L.text("已删除的工作区") : ws["name"].str)
+        .navigationTitle(ws["name"].str.isEmpty ? L.text("已删除的团队") : ws["name"].str)
     }
 }
 
@@ -440,7 +440,7 @@ struct TeamEditor: View {
 
     var body: some View {
         let isNew = original["id"].str.isEmpty
-        SheetLayout(title: isNew ? L.text("新建工作区") : L.text("工作区设置 · \(original["name"].str)")) {
+        SheetLayout(title: isNew ? L.text("新建团队") : L.text("团队设置 · \(original["name"].str)")) {
             VStack(alignment: .leading, spacing: 14) {
                 FormField(L.text("项目目录")) {
                     HStack {
@@ -465,8 +465,8 @@ struct TeamEditor: View {
                 }
             }
         } footer: {
-            if !isNew { SheetDelete(title: L.text("删除工作区…")) { remove() } }
-            SheetActions(primary: isNew ? L.text("创建工作区") : L.text("保存"), dirty: dirty, busy: saving,
+            if !isNew { SheetDelete(title: L.text("删除团队…")) { remove() } }
+            SheetActions(primary: isNew ? L.text("创建团队") : L.text("保存"), dirty: dirty, busy: saving,
                          disabled: path.trimmingCharacters(in: .whitespaces).isEmpty || inspect?["exists"].bool == false,
                          help: path.trimmingCharacters(in: .whitespaces).isEmpty ? L.text("先选一个目录") : "") { save() }
         }
@@ -582,7 +582,7 @@ struct TeamEditor: View {
         Task {
             do {
                 let ws = try await store.save(.teams, body)
-                store.show(L.text("已保存工作区 \(ws["name"].str)"))
+                store.show(L.text("已保存团队 \(ws["name"].str)"))
                 dismiss()
                 store.open(.home(ws["id"].str))
             } catch { store.fail(error) }
@@ -591,7 +591,7 @@ struct TeamEditor: View {
     }
 
     private func remove() {
-        guard confirm(L.text("删除工作区「\(original["name"].str)」？"), L.text("任务记录会保留，在侧栏的「团队」里还能找到。"), ok: L.text("删除")) else { return }
+        guard confirm(L.text("删除团队「\(original["name"].str)」？"), L.text("任务记录会保留，在侧栏的「团队」里还能找到。"), ok: L.text("删除")) else { return }
         Task {
             do {
                 try await store.delete(.teams, original["id"].str)

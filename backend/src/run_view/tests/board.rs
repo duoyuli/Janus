@@ -170,13 +170,13 @@ fn a_loops_wake_notices_reach_the_person_until_the_next_wake() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "kind": "loop", "cwd": "/tmp/ws", "git": false })));
     log.add(ev("loop.woke").data(json!({ "reason": "timer", "n": 1 })));
-    log.add(ev("loop.touched").text("Loop 醒来期间工作区多了 1 处改动").data(json!({ "files": ["notes.md"] })));
+    log.add(ev("loop.touched").text("Loop 醒来期间副本多了 1 处改动").data(json!({ "files": ["notes.md"] })));
     let v = log.view();
     let touched = v.board.open.iter().find(|o| o.kind == OpenKind::LoopTouched).unwrap();
     assert!(touched.you && touched.sub == "notes.md");
     log.add(ev("loop.woke").data(json!({ "reason": "timer", "n": 2 })));
     assert!(!log.view().board.open.iter().any(|o| o.kind == OpenKind::LoopTouched), "the next wake replaces it");
-    log.add(ev("loop.failed").text("Loop 没能醒来：工作区不存在"));
+    log.add(ev("loop.failed").text("Loop 没能醒来：团队不存在"));
     assert!(log.view().board.open.iter().any(|o| o.kind == OpenKind::LoopFailed));
 }
 

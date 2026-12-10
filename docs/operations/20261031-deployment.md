@@ -28,7 +28,7 @@
 ├── janus.pid                        # 单实例锁，内容是正在运行的 Janus 的进程号
 ├── bin/janus                        # 安装的 Janus 二进制（just install）
 ├── data/                            # 无法再有：备份 Janus 只需备份它
-│   ├── janus.db                     # SQLite：Agent、数字员工、工作区、Run、事件
+│   ├── janus.db                     # SQLite：Agent、数字员工、团队、Run、事件
 │   ├── secrets/                     # 0700，Janus 保存的全部凭据，文件 0600
 │   │   ├── agents/<agent>.json      # Agent 的凭据字段和环境变量中的私有值
 │   │   ├── steward/key.json       # 管家的模型密钥，保存时写、清空或删除管家的数据时删
@@ -51,14 +51,14 @@
 │   │   ├── outputs/<任务>/        # 每次尝试的回复和 diff
 │   │   └── changes/                 # 整个任务相对开始时的 diff，按内容命名，负责人每一轮结束时有变化就存一份
 │   ├── chats/<对话>/                # 对话：bundle/<成员>/、attachments/
-│   ├── loops/<run>/                 # 工作区值班的会话：bundle/<成员>/、attachments/
+│   ├── loops/<run>/                 # 团队值班的会话：bundle/<成员>/、attachments/
 │   ├── consolidations/<run>/        # 团队记忆的整理：bundle/<成员>/
 │   ├── deleted-runs/<run>.patch     # 删除 Run 时 worktree 里还没提交的改动
 │   └── app/permissions.json         # macOS 权限引导：安装标识和是否处理过引导（应用写）
 ├── work/                            # Agent 读写的目录
 │   ├── runs/<run>/                  # Git 仓库上每个任务自己的 worktree（元数据在原仓库的 .git/worktrees/）；runs/ 和 loops/ 下各有一个 .metadata_never_index，不让 Spotlight 索引这些副本
-│   ├── loops/<run>/                 # Git 仓库上每个值班自己的副本（worktree），每次开工前对齐到工作区当前的提交
-│   ├── consolidations/<run>/        # 团队记忆的整理会话自己的空目录，不在工作区里
+│   ├── loops/<run>/                 # Git 仓库上每个值班自己的副本（worktree），每次开工前对齐到团队当前的提交
+│   ├── consolidations/<run>/        # 团队记忆的整理会话自己的空目录，不在团队目录里
 │   └── chats/<对话>/                # 对话的工作目录
 ├── backups/                         # 数据升级前的 janus.db：janus-v<旧数据版本>-<毫秒时间>.db，保留 5 份
 ├── cache/                           # 停止 Janus 后可以整个删掉，用到时重新生成
@@ -208,7 +208,7 @@ just install
 - 标准输出和错误写入 `~/.janus/logs/janus.out.log`；Janus 自己的日志在 `~/.janus/logs/janus.log`。
 - `just plist` 只打印将要写入的配置，不安装。
 
-启动后打开 Janus 应用（安装包中的 Janus.app，或从源码 `just mac`），它会连接这个服务，然后按顺序配置 Agent、数字员工和工作区。第一次检查某个 Agent 时，它需要的 ACP 适配器会自动下载安装，之后由 Janus 在后台保持最新。
+启动后打开 Janus 应用（安装包中的 Janus.app，或从源码 `just mac`），它会连接这个服务，然后按顺序配置 Agent、数字员工和团队。第一次检查某个 Agent 时，它需要的 ACP 适配器会自动下载安装，之后由 Janus 在后台保持最新。
 
 其他系统没有 launchd：用 `just run`，或者把 `~/.janus/bin/janus` 交给 systemd 用户服务等进程管理器，并给它设置包含 `node` 和 Agent CLI 的 `PATH`。
 

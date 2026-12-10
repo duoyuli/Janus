@@ -13,7 +13,7 @@ def by_id(rows, id_):
 
 @scenario("memory")
 def memory(ctx, c):
-    """团队记忆：负责人和协作者用 remember 记笔记，记下是谁在哪个任务里写的、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的笔记记在事件里；新笔记和旧笔记相近时提醒；不收空笔记、未知类型和像凭据的内容；别的工作区的笔记读不到也改不了；只有整理能删笔记；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索笔记；你改过的笔记算你的，整理不能改也不能删；笔记留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；应用的工作区页（笔记、来源、检索次数、整理删掉的、整理）、笔记的表单和整理页都与服务端一致"""
+    """团队记忆：负责人和协作者用 remember 记笔记，记下是谁在哪个任务里写的、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的笔记记在事件里；新笔记和旧笔记相近时提醒；不收空笔记、未知类型和像凭据的内容；别的团队的笔记读不到也改不了；只有整理能删笔记；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索笔记；你改过的笔记算你的，整理不能改也不能删；笔记留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；应用的团队页（笔记、来源、检索次数、整理删掉的、整理）、笔记的表单和整理页都与服务端一致"""
     t = ctx.team("memory", members=("m1",), script={"T1": ["hold:t1-go"]})
     other = ctx.team("memory-b", members=("m1",))
     ws = t.ws["id"]
@@ -26,9 +26,9 @@ def memory(ctx, c):
         return ctx.api("GET", f"/api/teams/{w}/memories?lang=zh")
 
     # Another team's note, written by its own lead.
-    rb = other.run("别的工作区的目标")
-    text, err = rb.lead().call("remember", {"kind": "fact", "title": "别的工作区的事", "hook": "只属于 memory-b", "body": "b"})
-    c(not err, f"另一个工作区的负责人记下一条笔记（{text[:30]}）")
+    rb = other.run("别的团队的目标")
+    text, err = rb.lead().call("remember", {"kind": "fact", "title": "别的团队的事", "hook": "只属于 memory-b", "body": "b"})
+    c(not err, f"另一个团队的负责人记下一条笔记（{text[:30]}）")
     foreign = notes(other.ws["id"])[0]["id"]
 
     r = t.run("整理测试命令")
@@ -92,9 +92,9 @@ def memory(ctx, c):
         text, err = lead.call("remember", args)
         c(err, f"{why}的笔记被拒绝（{text[:30]}）")
     text, err = lead.call("recall", {"id": foreign})
-    c(err and "只属于" not in text, "读不到别的工作区的笔记")
+    c(err and "只属于" not in text, "读不到别的团队的笔记")
     text, err = t1.call("remember", {"id": foreign, "kind": "fact", "title": "改写", "hook": "h", "body": "b"})
-    c(err and notes(other.ws["id"])[0]["title"] == "别的工作区的事", "改不了别的工作区的笔记")
+    c(err and notes(other.ws["id"])[0]["title"] == "别的团队的事", "改不了别的团队的笔记")
     for who, mcp in (("负责人", lead), ("协作者", t1)):
         text, err = mcp.call("forget", {"id": howto["id"], "reason": "x"})
         c(err and "没有这个工具" in text, f"{who}不能删笔记")
@@ -118,7 +118,7 @@ def memory(ctx, c):
                   and (e.get("data") or {}).get("channel") == "system"), "")
     c("有 2 条" in first and howto["id"] not in first and "端口被占用" not in first, "之后任务的负责人只知道有几条笔记，笔记不在说明里")
     text, _ = lead2.call("recall", {"query": "测试的端口被占用"})
-    c("端口被占用" in text and foreign not in text, "之后任务的负责人按需检索到这个工作区的笔记，别的工作区的检索不到")
+    c("端口被占用" in text and foreign not in text, "之后任务的负责人按需检索到这个团队的笔记，别的团队的检索不到")
     r2.finish()
 
     # The person's change makes the note theirs.
@@ -140,14 +140,14 @@ def memory(ctx, c):
         def shown(s):
             return ((s.get("memories") or {}).get(ws) or {}).get("notes") or []
         server = notes()
-        st = ctx.app.until(lambda s: [n["id"] for n in shown(s)] == [m["id"] for m in server], "工作区页列出团队记忆", "reload", f"open home:{ws}")
+        st = ctx.app.until(lambda s: [n["id"] for n in shown(s)] == [m["id"] for m in server], "团队页列出团队记忆", "reload", f"open home:{ws}")
         rows = {n["id"]: n for n in shown(st)}
         c(all(rows[m["id"]]["facts"] == [m[k] for k in ("origin", "usage", "refsLine", "externalLabel") if m[k]] for m in server),
           "应用：每条笔记旁的来源、检索次数、依据和外部内容标记与服务端一致")
         c(all(rows[m["id"]]["title"] == m["title"] and rows[m["id"]]["hook"] == m["hook"] for m in server)
           and rows[pitfall["id"]]["kind"] in ("坑", "Pitfall") and rows[pitfall["id"]]["source"].startswith(("你 · ", "You · "))
           and "memory 负责人" in rows[howto["id"]]["source"],
-          "应用：工作区页的笔记（类型、标题、摘要、来源）与服务端一致")
+          "应用：团队页的笔记（类型、标题、摘要、来源）与服务端一致")
         c(all(rows[m["id"]]["tone"] == m["kindTone"] for m in server) and rows[pitfall["id"]]["tone"] == "amber",
           "应用：笔记类型的颜色是服务端给的（坑是 amber）")
         st = ctx.app.do(f"open home:{ws}", "shot memory-home")
@@ -155,7 +155,7 @@ def memory(ctx, c):
           and [n["id"] for n in shown(st)] == [m["id"] for m in server]
           and (st.get("home") or {}).get("memory") in (f"{len(server)} 条笔记", f"{len(server)} notes")
           and drawn(ctx.app.picture("memory-home")),
-          f"应用：工作区首页名称旁的团队记忆写着 {len(server)} 条笔记，笔记与服务端一致（memory-home.png）")
+          f"应用：团队首页名称旁的团队记忆写着 {len(server)} 条笔记，笔记与服务端一致（memory-home.png）")
         # One batch: scenarios running beside this one move the app between batches.
         st = ctx.app.do(f"open home:{ws}", f"memory {howto['id']}", "shot memory-editor")
         c(st["editingMemory"] == howto["id"] and drawn(ctx.app.picture("memory-editor")), "应用：笔记的表单打开了这条笔记（memory-editor.png）")
@@ -170,7 +170,7 @@ def memory(ctx, c):
     code, why = ctx.api_error("POST", f"/api/teams/{ws}/memories/consolidate")
     c(code == 409 and "正在整理" in str(why), f"同一时间只有一次整理（{code}）")
     row = ctx.api("GET", f"/api/runs/{consolidation}")["run"]
-    c(row["kind"] == "consolidation" and row["config"]["team"]["id"] == ws, "整理是这个工作区的一个整理会话")
+    c(row["kind"] == "consolidation" and row["config"]["team"]["id"] == ws, "整理是这个团队的一个整理会话")
     keeper = t.fake.board(consolidation, "lead")
     names = sorted(keeper.tools())
     c(names == ["forget", "recall", "remember"], f"整理会话只有记忆工具（{names}）")
@@ -190,7 +190,7 @@ def memory(ctx, c):
     wait(lambda: ctx.api("GET", f"/api/runs/{consolidation}")["run"]["status"] == "delivered", "整理已交付", 30)
     full = zh()
     view = full["consolidation"]
-    c(view["running"] is None and view["last"]["run"] == consolidation, "工作区记下上一次整理")
+    c(view["running"] is None and view["last"]["run"] == consolidation, "团队记下上一次整理")
     c(by_id(full["memories"], howto["id"])["origin"].startswith("最初由 ") and "整理时并入了 1 条" in by_id(full["memories"], howto["id"])["origin"]
       and [m["id"] for m in full["takenOut"]] == [extra], "并进去的笔记算到留下的那条上，被并的那条 30 天内可以恢复")
     changes = ctx.api("GET", f"/api/memories/consolidations/{consolidation}?lang=zh")
@@ -216,8 +216,8 @@ def memory(ctx, c):
         st = ctx.app.until(lambda s: ((s.get("memories") or {}).get(ws) or {}).get("last") == consolidation
                            and [n["id"] for n in ((s.get("memories") or {}).get(ws) or {}).get("notes", [])] == [m["id"] for m in server]
                            and ((s.get("memories") or {}).get(ws) or {}).get("takenOut") == [extra],
-                           "工作区页跟上整理的结果", f"open home:{ws}")
-        c(True, "应用：工作区页的笔记、整理删掉的和上次整理跟上了服务端")
+                           "团队页跟上整理的结果", f"open home:{ws}")
+        c(True, "应用：团队页的笔记、整理删掉的和上次整理跟上了服务端")
 
     # Undoing the consolidation: the note it rewrote goes back, once only.
     undone = ctx.api("POST", f"/api/memories/consolidations/{consolidation}/undo")

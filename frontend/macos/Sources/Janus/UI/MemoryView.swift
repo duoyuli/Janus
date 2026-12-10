@@ -194,15 +194,15 @@ struct ConsolidationView: View {
                     Text(L.text("\(me.name) · \(run.runJSON["config"]["team"]["name"].str)")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(L.text("打开工作区")) { run.store.open(.home(run.teamId)) }
+                Button(L.text("打开团队")) { run.store.open(.home(run.teamId)) }
                     .disabled(run.store.team(run.teamId) == nil)
             }
             if let done = st.consolidated["text"].string {
                 Note(text: done, tone: .green)
             } else if st.run.status == .failed, let p = st.run.problem {
-                ProblemNote(problem: p.within(L.text("这次整理没有完成，已经改的笔记保留，可以在工作区页重新整理")), store: run.store)
+                ProblemNote(problem: p.within(L.text("这次整理没有完成，已经改的笔记保留，可以在团队页重新整理")), store: run.store)
             } else if st.run.status == .failed || st.run.status == .interrupted {
-                Note(text: L.text("这次整理没有完成：会话中断了。已经改的笔记保留，可以在工作区页重新整理。"), tone: .amber)
+                Note(text: L.text("这次整理没有完成：会话中断了。已经改的笔记保留，可以在团队页重新整理。"), tone: .amber)
             }
             ConsolidationChanges(store: run.store, run: run.id)
             ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))

@@ -63,7 +63,7 @@ struct StewardTeamsPage: View {
         return Card {
             let rows = teams["rows"].array
             if rows.isEmpty {
-                Text(L.text("还没有工作区")).foregroundStyle(.secondary)
+                Text(L.text("还没有团队")).foregroundStyle(.secondary)
             }
             ForEach(Array(rows.enumerated()), id: \.element["id"].str) { i, w in
                 if i > 0 { Divider() }

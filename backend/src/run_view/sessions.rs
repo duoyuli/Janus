@@ -495,7 +495,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RunKind, name: &str, l: Lang) 
     // A consolidation is one turn: once it ends there is nothing to send it.
     if kind == RunKind::Consolidation && !here && c != Composer::Replay {
         let ph = l.pick(
-            "整理只有一轮；要再整理，在工作区页点「现在整理」",
+            "整理只有一轮；要再整理，在团队页点「现在整理」",
             "A consolidation is one turn; to consolidate again, click Consolidate Now on the team page",
         );
         return m(l.pick("整理结束", "Consolidation finished"), Tone::Gray, vec![], ph.into(), false, false);

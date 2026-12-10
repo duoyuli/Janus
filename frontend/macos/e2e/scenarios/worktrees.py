@@ -43,10 +43,10 @@ def worktrees(ctx, c):
     first.wait_event("task.succeeded", task="T1")
     second.wait_event("task.succeeded", task="T2")
     a, b = first.cwd(), second.cwd()
-    c(a != b and a != t.repo and b != t.repo, "两个任务各有一个 worktree，都不是工作区目录")
+    c(a != b and a != t.repo and b != t.repo, "两个任务各有一个 worktree，都不是团队目录")
     c(read_file(f"{a}/a.txt") == "T1\n" and read_file(f"{b}/a.txt") == "T2\n",
       "两个任务同时改同一个文件 a.txt，各改各的")
-    c(not os.path.exists(f"{t.repo}/a.txt"), "工作区目录不受影响")
+    c(not os.path.exists(f"{t.repo}/a.txt"), "团队目录不受影响")
     c(read_file(f"{a}/.env") == "KEY=1\n" and not os.path.exists(f"{a}/draft.md"),
       ".worktreeinclude 带上了被忽略的 .env，未提交的 draft.md 没有带进去")
     c(not first.has("task.conflict") and not second.has("task.conflict"), "两个任务之间没有冲突")
@@ -73,7 +73,7 @@ def worktrees(ctx, c):
       f"交付时结果作为一个提交合并回 {branch}（快进，没有合并提交），记为 Janus 的 run.merged")
     c(read_file(f"{t.repo}/a.txt") == text and read_file(f"{t.repo}/draft.md") == "half done\n"
       and _git(t.repo, "branch", "--show-current").strip() == branch,
-      "工作区目录里有了结果，用户没提交的 draft.md 原样保留，还在原来的分支上")
+      "团队目录里有了结果，用户没提交的 draft.md 原样保留，还在原来的分支上")
     c(not _git(t.repo, "branch", "--list", "janus/*").strip(), "不新建 janus/ 分支")
     ctx.ui(c, won.id, lambda r, s: r["status"] == "delivered" and r.get("branch") == branch and r.get("merged"),
            "应用显示结果已合并到哪个分支", pages=("board",))

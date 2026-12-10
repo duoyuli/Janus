@@ -6,7 +6,7 @@ import Testing
 @Test func theGuideOpensByItselfOnlyWhenAFirstStepIsLeft() {
     let steps: [JSON] = [["id": "agent", "text": "接入一个 Agent", "done": true],
                          ["id": "employees", "text": "定义数字员工", "done": false],
-                         ["id": "team", "text": "新建工作区", "done": false],
+                         ["id": "team", "text": "新建团队", "done": false],
                          ["id": "later", "text": "以后的步骤", "done": false]]
     let progress = steps.compactMap(SetupProgress.init)
     #expect(progress.map(\.step) == [.agent, .employees, .team], "a step the app does not know is left out")

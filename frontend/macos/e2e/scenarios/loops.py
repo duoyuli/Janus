@@ -9,7 +9,7 @@ from scenarios import scenario
 
 @scenario("loops")
 def loops(ctx, c):
-    """工作区值班：时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒、删除；应用的工作区页（待处理里的值班、不重复的任务记录）、侧栏的数字和值班页（派出的任务和数量、会话里每次开工和收工的时刻）都与服务端一致"""
+    """团队值班：时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒、删除；应用的团队页（待处理里的值班、不重复的任务记录）、侧栏的数字和值班页（派出的任务和数量、会话里每次开工和收工的时刻）都与服务端一致"""
     t = ctx.team("loops", members=("m1",))
     ws = t.ws["id"]
     preview = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5")
@@ -93,17 +93,17 @@ def loops(ctx, c):
     wait(lambda: ctx.api("GET", f"/api/runs/{dispatched}")["run"]["status"] == "running", "派出的任务开始干活", 60)
     text, err = janus.call("dispatch", {"goal": "文件名里可能有全角空格", "key": "github:o/r#7"})
     told = [e for e in ctx.api("GET", f"/api/runs/{dispatched}")["events"] if e["type"] == "user.message" and e["actor"] == "janus"]
-    c(not err and told and "来自工作区的值班" in told[-1]["data"]["text"] and "全角空格" in told[-1]["data"]["text"],
+    c(not err and told and "来自团队的值班" in told[-1]["data"]["text"] and "全角空格" in told[-1]["data"]["text"],
       f"同一个 key 再派时，值班的补充转给进行中的派出任务的负责人，写明来自值班（{text[:40]}）")
     if ctx.app:
         def row(s):
             return next((r for r in (s.get("histories") or {}).get(ws, []) if r["id"] == dispatched), None)
-        ctx.app.until(lambda s: (row(s) or {}).get("origin") == "loop", "工作区的任务记录标出来自值班", "reload", f"open home:{ws}")
+        ctx.app.until(lambda s: (row(s) or {}).get("origin") == "loop", "团队的任务记录标出来自值班", "reload", f"open home:{ws}")
         st = ctx.app.until(lambda s: any(l["id"] == loop_id and l["wakes"] == view()["status"]["wakes"] and l["schedule"] in ("每小时", "Every hour")
-                                         for l in s.get("loops", [])), "工作区页列出值班和它的时间表", f"open home:{ws}")
-        c(loop_id in ((st.get("home") or {}).get("loops") or []), "应用：值班列在工作区页右边的值班一栏")
+                                         for l in s.get("loops", [])), "团队页列出值班和它的时间表", f"open home:{ws}")
+        c(loop_id in ((st.get("home") or {}).get("loops") or []), "应用：值班列在团队页右边的值班一栏")
         ctx.app.do("shot loops-home")
-        c(True, "应用：工作区页的值班一节和来自值班的任务记录（loops-home.png）")
+        c(True, "应用：团队页的值班一节和来自值班的任务记录（loops-home.png）")
         ctx.app.do(f"loop-new {ws}", "shot loop-editor", "close-sheet")
         c(drawn(ctx.app.picture("loop-editor")), "应用：新建值班的表单画出来了（loop-editor.png）")
         # Its page lists what it dispatched as the server has it, with the count in its header.
@@ -142,13 +142,13 @@ def loops(ctx, c):
         # run is listed both there and in the task records.
         mine = [e for e in s["open"] if e["run"] == run]
         home = ctx.app.until(lambda h: any(w["loop"] == loop_id for w in ((h.get("home") or {}).get("waiting") or [])),
-                             "工作区页的待处理列出值班", "reload", f"open home:{ws}")
+                             "团队页的待处理列出值班", "reload", f"open home:{ws}")
         w = next(w for w in home["home"]["waiting"] if w["loop"] == loop_id)
         c(w["run"] == run and w["items"] == len(mine) and (len(mine) > 1 or w["label"] in ("等你拍板", "Your Call")),
-          f"应用：工作区页的待处理有值班这一行，写它在等什么（{w['label']}）")
+          f"应用：团队页的待处理有值班这一行，写它在等什么（{w['label']}）")
         here = sum(x["items"] for x in home["home"]["waiting"])
         c(home["sidebar"].get(ws) == here == len([e for e in home["open"] if e["run"] in {x["run"] for x in home["home"]["waiting"]}]),
-          f"应用：侧栏的工作区数字算上值班的事，和工作区页一致（{here}）")
+          f"应用：侧栏的团队数字算上值班的事，和团队页一致（{here}）")
         c(not {x["run"] for x in home["home"]["waiting"]} & set(home["home"]["records"]), "应用：待处理的任务不在任务记录里重复列出")
         ctx.app.do("shot loops-waiting")
         ctx.app.until(lambda s: any(i["key"] == asked["data"]["key"] for i in (s.get("run") or {}).get("inbox", [])),

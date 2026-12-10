@@ -219,7 +219,7 @@ impl App {
     pub async fn create_loop(self: &Arc<Self>, team: &str, body: &Value) -> Result<Value> {
         let (name, prompt, schedule) = loop_fields(body, &self.time_zone())?;
         let ws = self.team(team)?;
-        let employee = self.db.get::<Employee>(&ws.lead)?.context("工作区没有负责人，先在工作区设置里选一名负责人")?;
+        let employee = self.db.get::<Employee>(&ws.lead)?.context("团队没有负责人，先在团队设置里选一名负责人")?;
         let member = self.single_member(&employee)?;
         let cwd = PathBuf::from(&ws.path);
         if !cwd.is_dir() {
@@ -254,7 +254,7 @@ impl App {
         // Its team may have been deleted meanwhile, after it listed its Loops to delete.
         if self.team(team).is_err() {
             self.delete_loop(&id).await?;
-            bail!("工作区 {team} 已经删除");
+            bail!("团队 {team} 已经删除");
         }
         if body["wakeNow"] == true {
             self.wake_loop_later(&id, WakeReason::Manual);
@@ -537,13 +537,13 @@ impl App {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
             if self.run(&def.run).is_some() {
-                bail!("值班的会话没有结束，没法移到工作区的新目录");
+                bail!("值班的会话没有结束，没法移到团队的新目录");
             }
         }
         self.db.set_run_cwd(&def.run, &cwd.to_string_lossy())?;
         self.record(
             &def.run,
-            ev(EventKind::LoopMoved, "janus", format!("工作区目录改为 {}，值班的会话随之移过去", cwd.display()))
+            ev(EventKind::LoopMoved, "janus", format!("团队目录改为 {}，值班的会话随之移过去", cwd.display()))
                 .data(json!({ "from": was, "to": cwd })),
         )?;
         Ok(())
@@ -809,7 +809,7 @@ impl App {
         let (name, path) = (&ws.name, &ws.path);
         let mut out = tr!(
             lang,
-            "你是工作区「{name}」（{path}）的值班，替用户照看这个工作区。值班按时间表醒来，每次醒来只有一轮：看看有什么变化，做出判断，采取行动，然后停下。
+            "你是团队「{name}」（{path}）的值班，替用户照看它。值班按时间表醒来，每次醒来只有一轮：看看有什么变化，做出判断，采取行动，然后停下。
 
 每次醒来：
 - 提示里写着你照看什么，后面附着你派出、还在进行的任务，上次醒来后结束的派出任务，以及用户对你问题的回答。
@@ -954,7 +954,7 @@ Decisions:
             let title = def.title();
             let text = tr!(
                 run.lang,
-                "（来自工作区的值班「{title}」，不是用户本人）\n{news}",
+                "（来自团队的值班「{title}」，不是用户本人）\n{news}",
                 "(From the team Loop \"{title}\", not the person)\n{news}"
             );
             let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
@@ -1121,7 +1121,7 @@ impl LoopTool {
         let mut d = match self {
             LoopTool::Dispatch => json!({
                 "description": t(
-                    "为会改变东西的事（代码、文档、配置）在这个工作区开一个目标任务。它经过 Janus 的派发队列，由工作区的团队执行，结果进用户的收件箱。一件事一个 key，不要换个 key 再派同一件事。用派出过的 key 再调用不会再派：那个任务还在进行时，goal 作为新情况转告给它的负责人；已经结束的，返回它的结果。任务结束时会唤醒你并带上结果。",
+                    "为会改变东西的事（代码、文档、配置）在这个团队开一个目标任务。它经过 Janus 的派发队列，由团队执行，结果进用户的收件箱。一件事一个 key，不要换个 key 再派同一件事。用派出过的 key 再调用不会再派：那个任务还在进行时，goal 作为新情况转告给它的负责人；已经结束的，返回它的结果。任务结束时会唤醒你并带上结果。",
                     "Start a goal run in this team for anything that changes things (code, documents, configuration). It goes through Janus's dispatch queue, runs with the team and ends in the person's inbox. One key per thing: do not dispatch the same thing again under another key. A call with a key already dispatched starts nothing: while that run is at work, goal goes to its lead as news; once it has ended, you get what it came to. Its end wakes you with what it came to."
                 ),
                 "inputSchema": { "type": "object", "properties": {

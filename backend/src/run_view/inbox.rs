@@ -285,7 +285,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             l.pick("没整理完", "Not finished").into(),
             l.pick("团队记忆没整理完", "Team memory not fully consolidated").into(),
             String::new(),
-            l.pick("已经改的保留；可以在工作区页重新整理", "Changes so far stay; consolidate again from the team page")
+            l.pick("已经改的保留；可以在团队页重新整理", "Changes so far stay; consolidate again from the team page")
                 .into(),
             at,
         )),
