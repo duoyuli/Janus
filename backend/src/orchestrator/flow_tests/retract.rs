@@ -54,23 +54,23 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
     let h = harness("retract-running", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "[slow] 写错了").await;
     wait_until(&h.app, &id, "the turn at work", |e| !prompts(e).is_empty()).await;
-    let offer = offered(&h, &id, "agent:lead");
+    let offer = offered(&h, &id, "member:lead");
     assert_eq!(offer["text"], "[slow] 写错了", "{offer}");
     let first = sent(&events(&h.app, &id), "[slow] 写错了");
     assert_eq!(offer["id"], first.as_str());
     assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "[slow] 写错了");
 
-    assert!(matches!(retract(&h, &id, json!({ "agent": "lead" }), &first).await, Ok(ActionReply::Done)));
+    assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &first).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the retraction", |e| retraction(e, &first).is_some()).await;
     let taken = retraction(&events(&h.app, &id), &first).unwrap();
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(true), Some(true)));
     assert!(has(&events(&h.app, &id), "session.interrupted"), "the turn stopped");
-    assert!(offered(&h, &id, "agent:lead").is_null(), "taken back once");
+    assert!(offered(&h, &id, "member:lead").is_null(), "taken back once");
     assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "", "the chat's title went with its first message");
     // The message's bubble in the conversation, wherever it falls: the session may have opened
     // before the message was sent, with a line of its own first.
     let view = serde_json::to_value(h.app.run_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap()).unwrap();
-    let bubbles: Vec<&Value> = view["sessions"]["agent:lead"]["rows"]
+    let bubbles: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
         .unwrap()
         .iter()
@@ -83,7 +83,7 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
         view["lines"]
     );
 
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "改好的" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "改好的" }));
     wait_until(&h.app, &id, "the second prompt", |e| prompts(e).len() == 2).await;
     let evs = events(&h.app, &id);
     let second = &prompts(&evs)[1];
@@ -95,7 +95,7 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
 
     // Taken back in turn, the one that replaced it took the title with it too.
     let fixed = sent(&evs, "改好的");
-    assert!(matches!(retract(&h, &id, json!({ "agent": "lead" }), &fixed).await, Ok(ActionReply::Done)));
+    assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &fixed).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the second retraction", |e| retraction(e, &fixed).is_some()).await;
     assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "", "no message the person kept titles the chat");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -108,26 +108,26 @@ async fn taking_back_a_queued_message_leaves_the_turn_alone() {
     let h = harness("retract-queued", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "[slow] 先想想").await;
     wait_until(&h.app, &id, "the turn at work", |e| !prompts(e).is_empty()).await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "第二条" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第二条" }));
     let second = sent(&events(&h.app, &id), "第二条");
     wait_until(&h.app, &id, "queued", |e| {
         e.iter().any(|e| e.kind == "message.routed" && e.data.as_ref().is_some_and(|d| d["id"] == second.as_str()))
     })
     .await;
-    assert_eq!(offered(&h, &id, "agent:lead")["id"], second.as_str(), "the newest message is the one offered");
+    assert_eq!(offered(&h, &id, "member:lead")["id"], second.as_str(), "the newest message is the one offered");
 
-    assert!(matches!(retract(&h, &id, json!({ "agent": "lead" }), &second).await, Ok(ActionReply::Done)));
+    assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &second).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the retraction", |e| retraction(e, &second).is_some()).await;
     let taken = retraction(&events(&h.app, &id), &second).unwrap();
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(false), Some(false)));
     assert!(!has(&events(&h.app, &id), "session.interrupted"), "the turn goes on");
     let view = h.app.run_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
-    assert!(view.sessions["agent:lead"].pending.is_empty(), "nothing waits any more");
+    assert!(view.sessions["member:lead"].pending.is_empty(), "nothing waits any more");
     assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "[slow] 先想想", "the first message still titles the chat");
 
-    act(&h, &id, json!({ "type": "interrupt", "agent": "lead" }));
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &id, "the stop", |e| has(e, "session.interrupted")).await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "第三条" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第三条" }));
     wait_until(&h.app, &id, "the next reply", |e| replied(e, "第三条")).await;
     let evs = events(&h.app, &id);
     assert!(!delivered(&evs, &second), "the queued message never went in");
@@ -143,17 +143,17 @@ async fn only_the_newest_message_can_be_taken_back() {
     let h = harness("retract-refused", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "第一条").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "第一条")).await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "第二条" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第二条" }));
     wait_until(&h.app, &id, "the second reply", |e| replied(e, "第二条")).await;
     let (first, second) = (sent(&events(&h.app, &id), "第一条"), sent(&events(&h.app, &id), "第二条"));
 
     let refused = |r: Result<ActionReply, Refused>| matches!(r, Err(Refused::Invalid(_)));
-    assert!(refused(retract(&h, &id, json!({ "agent": "lead" }), &first).await), "an older message");
-    assert!(refused(retract(&h, &id, json!({ "agent": "m1" }), &second).await), "another conversation");
-    assert!(refused(retract(&h, &id, json!({ "agent": "lead" }), "m-nothing").await), "no such message");
+    assert!(refused(retract(&h, &id, json!({ "member": "lead" }), &first).await), "an older message");
+    assert!(refused(retract(&h, &id, json!({ "member": "m1" }), &second).await), "another conversation");
+    assert!(refused(retract(&h, &id, json!({ "member": "lead" }), "m-nothing").await), "no such message");
     assert!(!has(&events(&h.app, &id), "message.retracted"));
 
-    assert!(matches!(retract(&h, &id, json!({ "agent": "lead" }), &second).await, Ok(ActionReply::Done)));
+    assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &second).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the retraction", |e| retraction(e, &second).is_some()).await;
     let taken = retraction(&events(&h.app, &id), &second).unwrap();
     assert_eq!(
@@ -161,15 +161,15 @@ async fn only_the_newest_message_can_be_taken_back() {
         (Some(true), Some(false)),
         "read, no turn to stop"
     );
-    assert!(refused(retract(&h, &id, json!({ "agent": "lead" }), &second).await), "taken back already");
-    assert!(refused(retract(&h, &id, json!({ "agent": "lead" }), &first).await), "still not the newest");
+    assert!(refused(retract(&h, &id, json!({ "member": "lead" }), &second).await), "taken back already");
+    assert!(refused(retract(&h, &id, json!({ "member": "lead" }), &first).await), "still not the newest");
     assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "第一条", "only the first message's retraction untitles");
 
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "/compact" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "/compact" }));
     wait_until(&h.app, &id, "the command ran", |e| replied(e, "/compact")).await;
-    assert!(offered(&h, &id, "agent:lead").is_null(), "a slash command is not offered");
+    assert!(offered(&h, &id, "member:lead").is_null(), "a slash command is not offered");
     let command = sent(&events(&h.app, &id), "/compact");
-    assert!(refused(retract(&h, &id, json!({ "agent": "lead" }), &command).await), "nor taken back");
+    assert!(refused(retract(&h, &id, json!({ "member": "lead" }), &command).await), "nor taken back");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -182,9 +182,9 @@ async fn a_closed_chat_takes_a_message_back_on_record() {
     wait_until(&h.app, &id, "the reply", |e| replied(e, "旧的说法")).await;
     restart(&h, &id).await;
     let old = sent(&events(&h.app, &id), "旧的说法");
-    assert_eq!(offered(&h, &id, "agent:lead")["id"], old.as_str(), "offered while the session is closed");
+    assert_eq!(offered(&h, &id, "member:lead")["id"], old.as_str(), "offered while the session is closed");
 
-    assert!(matches!(retract(&h, &id, json!({ "agent": "lead" }), &old).await, Ok(ActionReply::Done)));
+    assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &old).await, Ok(ActionReply::Done)));
     assert!(h.app.run(&id).is_none(), "nothing reopened to take it back");
     let taken = retraction(&events(&h.app, &id), &old).expect("on record at once");
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(true), Some(false)));
@@ -195,7 +195,7 @@ async fn a_closed_chat_takes_a_message_back_on_record() {
     );
     assert!(!history.contains("用户：旧的说法"), "{history}");
 
-    let body = json!({ "type": "message", "agent": "lead", "text": "新的说法" });
+    let body = json!({ "type": "message", "member": "lead", "text": "新的说法" });
     assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the prompt after reopening", |e| prompts(e).len() == 2).await;
     let last = prompts(&events(&h.app, &id)).pop().unwrap();
@@ -232,9 +232,9 @@ async fn a_goal_run_takes_back_queued_messages_and_notes() {
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     assert!(!delivered(&events(&h.app, &run), &queued), "the queued message never went in");
 
-    act(&h, &run, json!({ "type": "message", "agent": "m1", "text": "下一个子任务注意测试" }));
+    act(&h, &run, json!({ "type": "message", "member": "m1", "text": "下一个子任务注意测试" }));
     let note = sent(&events(&h.app, &run), "下一个子任务注意测试");
-    assert!(matches!(retract(&h, &run, json!({ "agent": "m1" }), &note).await, Ok(ActionReply::Done)));
+    assert!(matches!(retract(&h, &run, json!({ "member": "m1" }), &note).await, Ok(ActionReply::Done)));
     assert_eq!(retraction(&events(&h.app, &run), &note).expect("on record at once")["read"], false);
     assert!(h.app.run(&run).unwrap().st.lock().unwrap().notes.get("m1").is_none_or(Vec::is_empty));
     let (text, err) =

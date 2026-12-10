@@ -89,14 +89,14 @@ def employees(ctx, c):
         chat = ctx.open_chat("recruiter", opened=False).id
     c([m["employee_id"] for m in ctx.api("GET", f"/api/runs/{chat}")["run"]["config"]["members"]] == ["recruiter"], "对话的数字员工是招聘顾问")
     ctx.wait_open(chat, "招聘顾问的会话打开")
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "开一家网店 [team]"})
+    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "member": "lead", "text": "开一家网店 [team]"})
     proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal"), "招聘顾问用工具交出三位数字员工", 60)
     c([r["name"] for r in proposal["employees"]] == ["店铺负责人", "文案", "客服"] and [r["n"] for r in proposal["employees"]] == ["1", "2", "3"],
       "服务端记下这一批，按顺序编号")
     c(not any(r["group"] == "电商运营" for r in ctx.api("GET", "/api/setup")["employees"]), "用户确认之前一个也没有创建")
     def card():
         """The proposal's card in the conversation, as the server words it."""
-        return ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")["lines"][str(proposal["proposal"])]
+        return ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")["lines"][str(proposal["proposal"])]
 
     def drawn_card(r):
         return next((p for p in r.get("proposals", []) if p["proposal"] == proposal["proposal"]), None)
@@ -159,7 +159,7 @@ def employees(ctx, c):
     with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
         json.dump([{"name": "主播", "desc": "按脚本直播带货", "group": "电商运营", "color": "#7c3aed", "init": "播", "instructions": "你做直播。"},
                    {"id": copy["id"], "desc": "写商品详情、活动文案和直播脚本"}], f, ensure_ascii=False)
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "再加个主播，文案也写直播脚本 [team]"})
+    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "member": "lead", "text": "再加个主播，文案也写直播脚本 [team]"})
     proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal?lang=zh"), "招聘顾问交出一位新人和一处修改", 60)
     change = proposal["employees"][1]["change"]
     c([r["name"] for r in proposal["employees"]] == ["主播", "文案"] and proposal["employees"][0]["change"] is None
@@ -194,6 +194,6 @@ def employees(ctx, c):
       "修改没有多出一位文案，主播创建了")
     # A chat with someone who may not propose has no such tool.
     other = ctx.open_chat(t.member("m1"), what="别的数字员工的对话打开").id
-    ctx.api("POST", f"/api/runs/{other}/actions", {"type": "message", "agent": "lead", "text": "也开一家网店 [team]"})
+    ctx.api("POST", f"/api/runs/{other}/actions", {"type": "message", "member": "lead", "text": "也开一家网店 [team]"})
     wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{other}")["events"] if e["type"] == "agent.message"], "它回复了", 60)
     c(ctx.api("GET", f"/api/runs/{other}/proposal") is None, "不能提议数字员工的对话交不出这一批")

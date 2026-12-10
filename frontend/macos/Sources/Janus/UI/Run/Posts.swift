@@ -128,7 +128,7 @@ struct PostRow: View {
     private func dispatched(_ id: String, scope: String) -> some View {
         let t = st.tasks[id]
         let (label, tone) = t?.pill ?? ("", .gray)
-        let w = run.who(t?.agent ?? "")
+        let w = run.who(t?.member ?? "")
         let said = st.feed.topics[id]?.count ?? 0
         return Button { open(id) } label: {
             HStack(alignment: .center, spacing: 10) {

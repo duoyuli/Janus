@@ -30,8 +30,8 @@ impl App {
     /// not sent again; the person sees that it may not have gone in.
     fn steered_unsure(&self, run: &Run, ctx: &Ctx<'_>, id: &str) {
         let (task, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-        let mut e = super::messages::routed_event(ctx.agent, task, n, id, Delivery::Steer);
-        e.text = format!("没等到 {} 确认插话", ctx.agent);
+        let mut e = super::messages::routed_event(ctx.member, task, n, id, Delivery::Steer);
+        e.text = format!("没等到 {} 确认插话", ctx.member);
         if let Some(d) = e.data.as_mut() {
             d["unconfirmed"] = json!(true);
         }
@@ -42,8 +42,8 @@ impl App {
     fn delivered_steer(&self, run: &Run, ctx: &Ctx<'_>, id: &str) {
         self.emit(
             run,
-            ev(EventKind::MessageDelivered, "janus", format!("{} 已经读到插入的消息", ctx.agent))
-                .to(ctx.agent)
+            ev(EventKind::MessageDelivered, "janus", format!("{} 已经读到插入的消息", ctx.member))
+                .to(ctx.member)
                 .scope(ctx)
                 .data(json!({ "ids": [id], "applied": true })),
         );
@@ -56,7 +56,7 @@ impl App {
         match steered {
             Steered::Injected => {
                 let (task, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-                self.route_message(run, ctx.agent, task, n, &m.id, Delivery::Steer);
+                self.route_message(run, ctx.member, task, n, &m.id, Delivery::Steer);
                 self.delivered_steer(run, ctx, &m.id);
                 true
             }
@@ -86,7 +86,7 @@ impl App {
         }
         let (task, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let delivery = if held { Delivery::Queued } else { Delivery::Interrupt };
-        self.route_message(run, ctx.agent, task, n, id, delivery);
+        self.route_message(run, ctx.member, task, n, id, delivery);
         Ok(())
     }
 
@@ -102,7 +102,7 @@ impl App {
         ctx: &Ctx<'_>,
         finish: bool,
     ) -> Result<()> {
-        let (agent, task, n) = (ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let (member, task, n) = (ctx.member, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
         c.interrupted = true;
         // A chat has no takeover: stopping its turn leaves it waiting for the next message.
@@ -112,7 +112,7 @@ impl App {
         } else if !chat && !c.held_by_person() {
             c.set_hold(run, Hold::Person);
         }
-        let name = run.member_name(agent);
+        let name = run.member_name(member);
         let text = if finish {
             format!("停止 {name} 这一轮，并以当前结果完成子任务")
         } else if chat {
@@ -125,7 +125,7 @@ impl App {
             ev(EventKind::SessionInterrupted, "user", text)
                 .task(task)
                 .attempt(n)
-                .to(agent)
+                .to(member)
                 .data(json!({ "finish": finish })),
         );
         Ok(())
@@ -142,7 +142,7 @@ impl App {
         cmd: Steer,
         ctx: &Ctx<'_>,
     ) -> Result<()> {
-        let (agent, task, n) = (ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let (member, task, n) = (ctx.member, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         match cmd {
             Steer::Message(m) => {
                 // Mid-turn steering joins the running turn; without it, or when the agent turns
@@ -154,7 +154,7 @@ impl App {
                 // would read it as words. It waits for the turn to end like any queued message.
                 let offered = c.steering && !crate::text::is_command(&m.text);
                 if !self.steer_in(run, conn, sid, offered, &m, ctx).await {
-                    self.route_message(run, agent, task, n, &m.id, Delivery::Queued);
+                    self.route_message(run, member, task, n, &m.id, Delivery::Queued);
                     c.queued.push(m);
                 }
             }
@@ -180,7 +180,7 @@ impl App {
                     return Ok(());
                 }
                 self.stop_turn(run, conn, sid, c, ctx, false).await?;
-                self.retracted(run, ctx.agent, task, n, Taken { id: &id, read: true, stopped: true });
+                self.retracted(run, ctx.member, task, n, Taken { id: &id, read: true, stopped: true });
             }
             // In a turn the session is not idle.
             Steer::Park(_) => {}
@@ -192,11 +192,11 @@ impl App {
                         ev(
                             EventKind::ControlTaken,
                             "user",
-                            format!("接管 {} 的会话：这一轮结束后等你的消息", run.member_name(agent)),
+                            format!("接管 {} 的会话：这一轮结束后等你的消息", run.member_name(member)),
                         )
                         .task(task)
                         .attempt(n)
-                        .to(agent),
+                        .to(member),
                     );
                 }
             }
@@ -209,11 +209,11 @@ impl App {
                         ev(
                             EventKind::ControlReleased,
                             "user",
-                            format!("交还托管：{} 继续自主完成子任务", run.member_name(agent)),
+                            format!("交还托管：{} 继续自主完成子任务", run.member_name(member)),
                         )
                         .task(task)
                         .attempt(n)
-                        .to(agent),
+                        .to(member),
                     );
                 }
             }

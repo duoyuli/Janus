@@ -88,7 +88,7 @@ impl DocsFold {
             }
             // Janus's own prompts quote instructions, not files the team produced; status lines
             // repeat tool calls.
-            EventKind::SessionPrompt | EventKind::AgentStatus => return,
+            EventKind::SessionPrompt | EventKind::MemberStatus => return,
             _ => {}
         }
         let mut all = vec![];

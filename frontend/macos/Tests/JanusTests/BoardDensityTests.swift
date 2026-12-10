@@ -118,8 +118,8 @@ import Testing
     }
     add("run.created", actor: "user", ts: 1_000_000, data: ["goal": "把工作台的信息密度调好"])
     add("orchestration.accepted", actor: "lead", ts: 1_001_000, data: ["tasks": [
-        ["id": "T1", "title": "调研调用方", "agent": "researcher", "deps": [], "accept": ["列出调用方"]],
-        ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "agent": "impl", "deps": ["T1"], "accept": ["测试通过"]],
+        ["id": "T1", "title": "调研调用方", "member": "researcher", "deps": [], "accept": ["列出调用方"]],
+        ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "member": "impl", "deps": ["T1"], "accept": ["测试通过"]],
     ]])
     add("attempt.started", actor: "researcher", task: "T1", attempt: 1, ts: 1_010_000, data: ["session": "s1"])
     add("session.usage", actor: "researcher", task: "T1", attempt: 1, ts: 1_020_000,
@@ -143,8 +143,8 @@ import Testing
     // The view the server serves for these events: the delivery awaits review, with what to look at.
     let st = RunState([
         "run": ["status": "delivered", "goal": "把工作台的信息密度调好", "start": 1_000_000, "now": 1_200_000],
-        "tasks": [["id": "T1", "title": "调研调用方", "agent": "researcher", "status": "succeeded", "accept": ["列出调用方"]],
-                  ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "agent": "impl", "status": "pending", "deps": ["T1"], "accept": ["测试通过"]]],
+        "tasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"]],
+                  ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "member": "impl", "status": "pending", "deps": ["T1"], "accept": ["测试通过"]]],
         "deliveries": [["d": deliveredData, "seq": JSON(events.count), "n": 1, "since": 0]],
         // Each task's row as the server writes it from the record.
         "delivery": ["facts": "子任务 1/2 完成 · 验收标准 6/8 达到 · 运行 5 · 检查 1 · 只是说法 1 · 改了 2 个文件", "tasks": [

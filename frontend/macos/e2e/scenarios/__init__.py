@@ -100,14 +100,14 @@ class Ctx(lib.Ctx):
     def chat(self, employee, text):
         """A new conversation with `employee`, `text` said in it and answered; its run id."""
         chat = self.open_chat(employee, opened=False)
-        chat.act("message", agent="lead", text=text)
+        chat.act("message", member="lead", text=text)
         lib.wait(lambda: self.replied(chat.id, text), f"对话回复「{text}」", 60)
         return chat.id
 
     def ui(self, c, run_id, pred, what, pages=(), timeout=60, on=()):
         """The app shows run `run_id` as `pred` expects, checked after the commands `on` (the
         page where the person sees it: the view is read for the session on screen); pictures each
-        page in `pages` (`board`, `audit`, `task:<id>`, `agent:<id>`, or a full command)."""
+        page in `pages` (`board`, `audit`, `task:<id>`, `member:<id>`, or a full command)."""
         if not self.app:
             return None
         st = self.app.until(lambda s: (s.get("run") or {}).get("id") == run_id and s["run"]["loaded"] and pred(s["run"], s),

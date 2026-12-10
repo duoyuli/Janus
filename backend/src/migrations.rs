@@ -559,6 +559,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "工作区在代码和存储里改叫 team，和界面上的「团队」（Team）一致：设置对象的种类 workspace 改为 team，值班的 workspace、Run 快照的 config.workspace（和按它去重的派发 key 索引）、团队记忆的笔记和历史版本的 workspace 列（和它们的索引）、管家起草的目标的 workspace 列、排队事件 run.queued 里的 workspace 都改名 team",
         steps: &[Step::Custom(steps::teams::workspaces_become_teams)],
     },
+    Migration {
+        version: 89,
+        name: "Run 里的成员在代码和存储里改叫 member，把 agent 让给界面上的「Agent」：尝试表的 agent 列改名 member，事件表的 to_agent 列改名 to_member，成员会话的状态事件 agent.status 改为 member.status，orchestration.accepted 里各子任务的 agent、task.assigned、approval.requested 和 input.requested 里的 agent 改名 member，context.handoff 里的 fromAgent 改名 fromMember",
+        steps: &[Step::Custom(steps::runs::agents_become_members)],
+    },
 ];
 
 /// The data version this build reads and writes.

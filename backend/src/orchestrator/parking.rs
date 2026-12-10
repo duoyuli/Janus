@@ -98,7 +98,7 @@ impl App {
     /// A seat for an agent of `run` (`owner`'s session), waiting in line as `asker` when every
     /// seat is taken: the idlest session is asked to close, and the agent's status says it waits.
     /// A run cancelled or deleted meanwhile stops waiting.
-    pub(super) async fn take_seat(&self, run: &Run, owner: &Owner, agent: &str, asker: Asker) -> Result<Seat> {
+    pub(super) async fn take_seat(&self, run: &Run, owner: &Owner, member: &str, asker: Asker) -> Result<Seat> {
         let mut line = match self.seats.take(asker) {
             Ok(seat) => return Ok(seat),
             Err(line) => line,
@@ -108,7 +108,7 @@ impl App {
             SessionKey::Lead => "",
         };
         let seats = self.seats.cap() as u64;
-        let mut e = status_ev(agent, AgentPhase::WaitingForSeat, StatusNote::SeatsFull, seats)
+        let mut e = status_ev(member, MemberPhase::WaitingForSeat, StatusNote::SeatsFull, seats)
             .task(task)
             .also(json!({ "seats": seats }));
         e.attempt = (owner.attempt > 0).then_some(owner.attempt);

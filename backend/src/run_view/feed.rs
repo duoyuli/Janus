@@ -238,9 +238,9 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::AttemptStarted => {
             let t = st.task(&id)?;
             p.kind = PostKind::Start;
-            p.by = t.agent.clone();
+            p.by = t.member.clone();
             p.group = true;
-            let who = name(&t.agent);
+            let who = name(&t.member);
             let n = e.attempt.unwrap_or(1);
             let from = handed.remove(&id).unwrap_or_default();
             p.text = match (n > 1, t.verifies.is_empty()) {
@@ -272,7 +272,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::TaskSucceeded => {
             let t = st.task(&id)?;
             p.kind = PostKind::Result;
-            p.by = t.agent.clone();
+            p.by = t.member.clone();
             p.group = true;
             p.text = text(&d["summary"]);
             let target = &t.verifies;

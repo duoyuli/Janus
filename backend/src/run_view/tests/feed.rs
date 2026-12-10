@@ -3,12 +3,12 @@
 
 use super::*;
 use crate::run_view::feed::{Post, PostKind};
-use crate::run_view::sessions::agent_key;
+use crate::run_view::sessions::member_key;
 use crate::run_view::turns::{Row, post_id};
 
 /// The lead's conversation as the group shows it: each row by kind, posts by theirs.
 fn group(v: &RunView) -> Vec<String> {
-    v.sessions[&agent_key("lead")]
+    v.sessions[&member_key("lead")]
         .rows
         .iter()
         .map(|r| match r {
@@ -23,7 +23,7 @@ fn group(v: &RunView) -> Vec<String> {
 }
 
 fn posts(v: &RunView) -> Vec<&Post> {
-    v.sessions[&agent_key("lead")]
+    v.sessions[&member_key("lead")]
         .rows
         .iter()
         .filter_map(|r| match r {
@@ -253,13 +253,13 @@ fn a_view_of_one_session_lays_out_only_that_one() {
         (v, page)
     };
     let (whole, whole_page) = at(None);
-    let lead_seqs: Vec<i64> = whole.sessions[&agent_key("lead")].events.clone();
+    let lead_seqs: Vec<i64> = whole.sessions[&member_key("lead")].events.clone();
     let t1_seqs: Vec<i64> = whole.sessions["task:T1"].events.clone();
     assert!(!whole.sessions["task:T1"].rows.is_empty() && !whole_page.tasks["T1"].trace.is_empty());
     assert!(whole.lines.keys().any(|s| t1_seqs.contains(s)));
 
-    let (group, page) = at(Some("agent:lead"));
-    assert_eq!(group.sessions[&agent_key("lead")].rows.len(), whole.sessions[&agent_key("lead")].rows.len());
+    let (group, page) = at(Some("member:lead"));
+    assert_eq!(group.sessions[&member_key("lead")].rows.len(), whole.sessions[&member_key("lead")].rows.len());
     let t1 = &group.sessions["task:T1"];
     assert!(t1.rows.is_empty() && t1.events.is_empty(), "another session keeps no rows");
     assert_eq!(t1.open, whole.sessions["task:T1"].open, "but keeps its state");
@@ -268,7 +268,7 @@ fn a_view_of_one_session_lays_out_only_that_one() {
 
     let (task, page) = at(Some("task:T1"));
     assert_eq!(task.sessions["task:T1"].rows.len(), whole.sessions["task:T1"].rows.len());
-    assert!(task.sessions[&agent_key("lead")].rows.is_empty());
+    assert!(task.sessions[&member_key("lead")].rows.is_empty());
     assert!(task.lines.keys().all(|s| t1_seqs.contains(s)) && !task.lines.is_empty());
     assert!(!page.tasks["T1"].trace.is_empty(), "its own trace for the task page");
 }
@@ -285,7 +285,7 @@ fn a_result_in_the_group_shows_its_opening_in_the_summary() {
     })));
     log.add(ev("task.succeeded").task("T2").attempt(1).data(json!({ "summary": "没过", "verdict": "rejected" })));
     let folds = |v: &RunView| -> Vec<(Option<String>, Option<bool>)> {
-        v.sessions[&agent_key("lead")]
+        v.sessions[&member_key("lead")]
             .rows
             .iter()
             .filter_map(|r| match r {

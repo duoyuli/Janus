@@ -49,13 +49,13 @@ def sessions(ctx, c):
     run.finish("会话都看过了")
 
     # `@path` references a working-directory file; the run's file search finds it.
-    files = [r["label"] for r in ctx.api("GET", f"/api/runs/{run.id}/suggest?key=agent:lead&draft=%40READ")["rows"]]
+    files = [r["label"] for r in ctx.api("GET", f"/api/runs/{run.id}/suggest?key=member:lead&draft=%40READ")["rows"]]
     c(files and files[0] == "@README.md", f"输入框的 @ 菜单能搜到工作目录里的文件：{files}")
-    run.act("message", agent="lead", text="看看 @README.md 和 @missing.md")
+    run.act("message", member="lead", text="看看 @README.md 和 @missing.md")
     t.fake.wait_call("links README.md")
     c("missing.md" not in t.fake.calls().split("links README.md", 1)[1].split("\n", 1)[0], "@ 引用只带工作目录里存在的文件")
     ctx.ui(c, run.id, lambda r, s: next(x for x in r["tasks"] if x["id"] == "T1")["status"] == "succeeded", "T1 的会话已完成",
-           pages=("task:T2", "task:T1", "density summary", "task:T1", "density detail", "draft task:T1 /", "agent:lead"))
+           pages=("task:T2", "task:T1", "density summary", "task:T1", "density detail", "draft task:T1 /", "member:lead"))
     if ctx.app:
         conversation_in_turns(ctx, c, run)
 
@@ -87,7 +87,7 @@ def conversation_in_turns(ctx, c, run):
     c(kinds[0] == "section" and "system" in rows[0]["injected"],
       f"每次尝试开头列出 Janus 注入的系统层，留在对话里：{rows[0]}")
     head = next((r for r in rows if r["kind"] == "head"), None)
-    c(head and head["agent"] and f"改 {len(edited)} 个文件" in head["stats"] and not head["running"], f"Agent 的一行写出这一轮做了什么：{head}")
+    c(head and head["member"] and f"改 {len(edited)} 个文件" in head["stats"] and not head["running"], f"Agent 的一行写出这一轮做了什么：{head}")
     # A turn ending in a reply folds to it; one that only handed in its result keeps its work in view.
     replied = "reply" in kinds
     c(head["open"] is (not replied) and ("activity" in kinds) is (not replied), f"摘要档：有回复的一轮收起，没有回复的保持展开：{kinds}")

@@ -39,14 +39,14 @@ private var screenLocked: Bool {
             let n = e.seq
             rows.append(["kind": "item", "id": JSON(n), "seq": JSON(n), "turn": JSON(n), "fold": false, "gap": "round"])
             guard events.contains(where: { $0.seq == n + 1 }) else { continue }
-            rows.append(["kind": "head", "id": JSON(-(n * 8 + 1)), "turn": JSON(n), "agent": "lead", "running": false, "open": .null,
+            rows.append(["kind": "head", "id": JSON(-(n * 8 + 1)), "turn": JSON(n), "member": "lead", "running": false, "open": .null,
                          "start": JSON(n * 1000), "end": JSON((n + 1) * 1000), "stats": "", "summary": "工作了 1 秒", "gap": "block"])
             rows.append(["kind": "text", "id": JSON(n + 1), "events": [JSON(n + 1)], "reply": true, "turn": JSON(n), "fold": false, "gap": "block"])
         }
         let st = RunState(["run": ["status": "running", "goal": "长对话"], "lines": lines,
-                           "sessions": ["agent:lead": ["events": .array(events.map { JSON($0.seq) }), "open": true, "composer": "replay",
+                           "sessions": ["member:lead": ["events": .array(events.map { JSON($0.seq) }), "open": true, "composer": "replay",
                                                        "rows": .array(rows)]]], events: events)
-        return AnyView(ChatCard(run: run, st: st, title: "负责人", info: st.session(.agent("lead")), target: .agent("lead")).frame(width: 700, height: 600))
+        return AnyView(ChatCard(run: run, st: st, title: "负责人", info: st.session(.member("lead")), target: .member("lead")).frame(width: 700, height: 600))
     }
     let host = NSHostingView(rootView: view())
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)

@@ -3,7 +3,7 @@
     "name": "per-turn numbers that grow are all added",
     "events": [
       { "seq": 1, "ts": 0, "type": "run.created", "actor": "user", "data": { "goal": "g" } },
-      { "seq": 2, "ts": 1000, "type": "agent.status", "actor": "lead", "data": { "phase": "thinking", "session": "lead-1" } },
+      { "seq": 2, "ts": 1000, "type": "member.status", "actor": "lead", "data": { "phase": "thinking", "session": "lead-1" } },
       { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "lead", "data": { "inputTokens": 15687, "outputTokens": 24, "cachedReadTokens": 0, "totalTokens": 15711 } },
       { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "lead", "data": { "inputTokens": 107327, "outputTokens": 8565, "cachedReadTokens": 2854016, "totalTokens": 2969908 } },
       { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "lead", "data": { "inputTokens": 117502, "outputTokens": 536, "cachedReadTokens": 4736, "totalTokens": 122774 } },

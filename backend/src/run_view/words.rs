@@ -11,7 +11,7 @@ use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use crate::problem::Problem;
-use crate::status::{AgentPhase, RunFailure};
+use crate::status::{MemberPhase, RunFailure};
 use crate::status::{Pill, Tone};
 use crate::text::{clip, show_hidden};
 use serde_json::{Value, json};
@@ -133,8 +133,8 @@ impl Words {
     }
 
     /// What a member is doing, as its pill on the team panel reads.
-    pub fn phase_pill(&self, p: AgentPhase) -> Pill {
-        use AgentPhase::*;
+    pub fn phase_pill(&self, p: MemberPhase) -> Pill {
+        use MemberPhase::*;
         let l = self.lang;
         let (text, tone) = match p {
             Idle => (l.pick("摸鱼中", "Idle"), Tone::Gray),
@@ -145,7 +145,7 @@ impl Words {
             RunningTool => (l.pick("用工具", "Using tools"), Tone::Blue),
             RunningTest => (l.pick("跑测试", "Running tests"), Tone::Blue),
             WaitingForInput => (l.pick("等你输入", "Waiting for you"), Tone::Amber),
-            WaitingForAgent => (l.pick("等队友", "Waiting on a teammate"), Tone::Amber),
+            WaitingForMember => (l.pick("等队友", "Waiting on a teammate"), Tone::Amber),
             WaitingApproval => (l.pick("等你审批", "Waiting for approval"), Tone::Amber),
             WaitingForSeat => (l.pick("等空位", "Waiting for a Seat"), Tone::Amber),
             Error => (l.pick("出错了", "Error"), Tone::Red),
@@ -171,7 +171,7 @@ impl Words {
             st.run.problem = Some(self.failure(&st.run.error, lead));
         }
         for t in &mut st.tasks {
-            let name = if t.agent.is_empty() { lead.to_string() } else { self.name(&t.agent) };
+            let name = if t.member.is_empty() { lead.to_string() } else { self.name(&t.member) };
             t.problem = (!t.error.is_empty()).then(|| self.failure(&t.error, &name));
             for a in &mut t.attempts {
                 a.problem = a.error.as_deref().filter(|e| !e.is_empty()).map(|e| self.failure(e, &name));
@@ -369,7 +369,7 @@ impl Words {
             .enumerate()
             .map(|(i, p)| {
                 let body = json!({
-                    "type": "approve", "key": o.decision, "task": task, "agent": o.who,
+                    "type": "approve", "key": o.decision, "task": task, "member": o.who,
                     "allow": p.kind.is_some_and(PermissionKind::allows),
                     "option": if p.id.is_empty() { Value::Null } else { json!(p.id) }, "label": p.name,
                 });

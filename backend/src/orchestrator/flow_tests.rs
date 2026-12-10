@@ -354,10 +354,10 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     std::fs::write(h.repo.join("pay.js"), "a\n").unwrap();
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
-    act(&h, &run, json!({ "type": "takeover", "task": "T1", "agent": "" }));
+    act(&h, &run, json!({ "type": "takeover", "task": "T1", "member": "" }));
     wait_until(&h.app, &run, "T1 waits for the person", |e| {
         e.iter().any(|e| {
-            e.kind.as_str() == "agent.status"
+            e.kind.as_str() == "member.status"
                 && e.task.as_deref() == Some("T1")
                 && e.data.as_ref().unwrap()["phase"] == "waiting_for_input"
         })
@@ -407,7 +407,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     act(
         &h,
         &run,
-        json!({ "type": "control", "task": "T1", "agent": "", "id": "mode", "value": "full", "via": "config" }),
+        json!({ "type": "control", "task": "T1", "member": "", "id": "mode", "value": "full", "via": "config" }),
     );
     for _ in 0..50 {
         if h.calls().contains("set mode \"full\"") {
@@ -422,12 +422,12 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     .await;
     // An empty control, or an empty value, is refused.
     for bad in [json!({ "id": "", "value": "x" }), json!({ "id": "mode", "value": " " })] {
-        let mut a = json!({ "type": "control", "task": "T1", "agent": "" });
+        let mut a = json!({ "type": "control", "task": "T1", "member": "" });
         a["id"] = bad["id"].clone();
         a["value"] = bad["value"].clone();
         assert!(h.app.action(&h.app.run(&run).unwrap(), &action_of(a.clone())).is_err(), "{a}");
     }
-    act(&h, &run, json!({ "type": "message", "task": "T1", "agent": "", "text": "看看 @pay.js 还有 @nope.js" }));
+    act(&h, &run, json!({ "type": "message", "task": "T1", "member": "", "text": "看看 @pay.js 还有 @nope.js" }));
     for _ in 0..50 {
         if h.calls().contains("links pay.js") {
             break;
@@ -436,7 +436,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     }
     let log = h.calls();
     assert!(log.contains("links pay.js\n"), "only the file that exists is linked: {log}");
-    act(&h, &run, json!({ "type": "finish", "task": "T1", "agent": "" }));
+    act(&h, &run, json!({ "type": "finish", "task": "T1", "member": "" }));
     wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
     finish_lead(&h);
     wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;

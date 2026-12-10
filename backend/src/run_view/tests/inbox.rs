@@ -70,7 +70,7 @@ fn start() -> Log {
 fn the_inbox_takes_the_persons_items_from_a_live_run() {
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "实现", "agent": "m1", "deps": [], "accept": ["能付款"] },
+        { "id": "T1", "title": "实现", "member": "m1", "deps": [], "accept": ["能付款"] },
     ]})));
     log.add(ev("attempt.started").task("T1"));
     log.add(ev("approval.requested").actor("m1").task("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
@@ -120,16 +120,16 @@ fn resting_loops_and_chats_ask_nothing() {
 fn a_delivered_run_asks_once_not_also_for_a_reply() {
     let idle = json!({ "phase": "waiting_for_input" });
     let mut asking = start();
-    asking.add(ev("agent.status").actor("lead").data(idle.clone()));
+    asking.add(ev("member.status").actor("lead").data(idle.clone()));
     assert_eq!(kinds(&entries(&asking, RunStatus::Running)), ["session"]);
     for idle_first in [true, false] {
         let mut log = start();
         if idle_first {
-            log.add(ev("agent.status").actor("lead").data(idle.clone()));
+            log.add(ev("member.status").actor("lead").data(idle.clone()));
         }
         log.add(ev("run.delivered").actor("lead").data(json!({ "summary": "好了" })));
         if !idle_first {
-            log.add(ev("agent.status").actor("lead").data(idle.clone()));
+            log.add(ev("member.status").actor("lead").data(idle.clone()));
         }
         assert_eq!(kinds(&entries(&log, RunStatus::Delivered)), ["delivered"]);
     }
@@ -162,7 +162,7 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     let mut held = first.clone();
     ask(&mut held, "再查");
     held.add(ev("session.interrupted").actor("user").to("lead"));
-    held.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
+    held.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
     assert_eq!(kinds(&entries(&held, RunStatus::Delivered)), ["held"]);
     let mut conflict = start();
     delivered(&mut conflict, json!({ "merge": { "state": "conflict", "note": "仍然冲突" } }));
@@ -179,7 +179,7 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
 fn plain_choices_can_be_answered_from_the_inbox() {
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "清理旧构建", "agent": "m1", "deps": [], "accept": ["干净"] },
+        { "id": "T1", "title": "清理旧构建", "member": "m1", "deps": [], "accept": ["干净"] },
     ]})));
     log.add(ev("attempt.started").task("T1"));
     log.add(ev("approval.requested").actor("m1").task("T1").data(
@@ -210,7 +210,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
         a[0].body["type"] == "approve"
             && a[0].body["key"] == "a-1"
             && a[0].body["task"] == "T1"
-            && a[0].body["agent"] == "m1"
+            && a[0].body["member"] == "m1"
     );
     assert!(a[2].body["allow"] == false && a[2].body["label"] == "Reject", "the agent's own words go back");
     assert!(a[1].help.contains("不再询问") && a[1].help.contains("Always allow"), "{}", a[1].help);
@@ -276,7 +276,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     db.set_run_status("r2", RunStatus::Interrupted).unwrap();
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "实现", "agent": "m1", "deps": [], "accept": ["能付款"] },
+        { "id": "T1", "title": "实现", "member": "m1", "deps": [], "accept": ["能付款"] },
     ]})));
     log.add(ev("attempt.started").task("T1"));
     log.add(ev("approval.requested").actor("m1").task("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
@@ -349,7 +349,7 @@ fn the_inbox_says_what_to_notify_of() {
     db.set_run_status("c1", RunStatus::Running).unwrap();
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "实现", "agent": "m1", "deps": [], "accept": ["能付款"] },
+        { "id": "T1", "title": "实现", "member": "m1", "deps": [], "accept": ["能付款"] },
     ]})));
     log.add(ev("attempt.started").task("T1"));
     log.add(ev("approval.requested").actor("m1").task("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
@@ -366,7 +366,7 @@ fn the_inbox_says_what_to_notify_of() {
     );
     talk.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
     talk.add(ev("agent.message").actor("lead").data(json!({ "text": "**日志里**有两处报错\n细节在下面" })));
-    talk.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
+    talk.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
     let insert = |e: &Event| {
         db.insert_event(&Event { run_id: "c1".into(), ..e.clone() }).unwrap();
     };

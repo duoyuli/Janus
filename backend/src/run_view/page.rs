@@ -227,7 +227,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         | EventKind::TaskFailed
         | EventKind::RunFailed
         | EventKind::RunInterrupted => Some(Tone::Red),
-        EventKind::AgentStatus
+        EventKind::MemberStatus
         | EventKind::ToolCall
         | EventKind::ToolCompleted
         | EventKind::TaskReady
@@ -575,7 +575,7 @@ fn task_page(
     let cfg = &started["config"];
     let mut runtime = vec![];
     let rt = text(&started["runtime"]);
-    runtime.push(if rt.is_empty() { w.runtime(&t.agent) } else { rt });
+    runtime.push(if rt.is_empty() { w.runtime(&t.member) } else { rt });
     let model = text(&cfg["model"]);
     if !model.is_empty() {
         let effort = text(&cfg["effort"]);

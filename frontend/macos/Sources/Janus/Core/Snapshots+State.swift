@@ -237,14 +237,14 @@ extension Snapshots {
             let s = r.state
             // The proposals of digital employees drawn in the lead's conversation, as their
             // cards read: where each stands, who is on it and who was made from it.
-            let proposals = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
+            let proposals = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                 guard case .item(let e, _) = row, case .proposal(let p)? = r.shown.lines[e.seq] else { return nil }
                 return ["proposal": JSON(p.proposal), "title": JSON(p.title), "state": JSON(p.state.rawValue), "status": JSON(p.status),
                         "employees": JSON.array(p.employees.map { JSON($0.name) }), "created": JSON.array(p.created.map { JSON($0.name) }),
                         "changes": JSON.array(p.employees.filter(\.change).map { JSON($0.name) }), "updated": JSON.array(p.updated.map { JSON($0.name) })]
             })
             // The artifacts drawn in the lead's conversation, as their cards read.
-            let artifacts = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
+            let artifacts = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                 guard case .item(let e, _) = row, case .artifact(let a)? = r.shown.lines[e.seq] else { return nil }
                 return ["artifact": JSON(a.artifact), "version": JSON(a.version), "title": JSON(a.title), "description": JSON(a.description),
                         "meta": JSON(a.meta), "newest": JSON(a.newest), "status": JSON(a.status)]
@@ -278,7 +278,7 @@ extension Snapshots {
                 // The group as drawn: each post in the lead's conversation (kind, by, task, text,
                 // whether it waits on the person), each task's topic, who is at work, and the
                 // composer's addressee (docs/architecture/20261206-macos_run_page.md#run_group).
-                "group": JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
+                "group": JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                     guard case .post(_, let p, _, _) = row else { return nil }
                     return Self.post(p)
                 }),
@@ -306,7 +306,7 @@ extension Snapshots {
                             "dispatchedCount": JSON(LoopText.dispatchedCount(l)),
                             "dispatched": JSON.array(r.loopDispatched.map { ["id": $0["id"], "key": $0["dispatchKey"], "status": $0["status"]] }),
                             // Where each wake starts and ends in its session, with the lines drawn there.
-                            "marks": JSON.array(s.session(.agent("lead")).evs.filter { [.loopWoke, .loopSlept].contains($0.type) }.map { e in
+                            "marks": JSON.array(s.session(.member("lead")).evs.filter { [.loopWoke, .loopSlept].contains($0.type) }.map { e in
                                 let text: String = switch s.lines[e.seq] {
                                 case .divider(let t, _, _, _)?: t
                                 case .note(let t, _)?: t
@@ -315,13 +315,13 @@ extension Snapshots {
                                 return ["seq": JSON(e.seq), "type": JSON(e.type.rawValue), "text": JSON(text)]
                             })]
                 }() : .null,
-                // What each session's composer holds, by session (`task:T1`, `agent:lead`).
+                // What each session's composer holds, by session (`task:T1`, `member:lead`).
                 "drafts": .object(Dictionary(uniqueKeysWithValues: r.sessionDrafts.map { ($0.key.label, JSON($0.value)) })),
                 "draftImages": .object(Dictionary(uniqueKeysWithValues: r.sessionImages.map { ($0.key.label, JSON($0.value.count)) })),
                 // Each task's conversation and the lead's, as their cards lay them out: the rows in
                 // turns at the display level chosen, what the composer suggests for its draft and the
                 // live preview (docs/architecture/20261206-macos_run_page.md#session_turns).
-                "conversations": .object(Dictionary(uniqueKeysWithValues: (s.orderedTasks.map { (SessionTarget.task($0.id), s.session(.task($0.id))) } + [(SessionTarget.agent("lead"), s.session(.agent("lead")))]).map { target, info in
+                "conversations": .object(Dictionary(uniqueKeysWithValues: (s.orderedTasks.map { (SessionTarget.task($0.id), s.session(.task($0.id))) } + [(SessionTarget.member("lead"), s.session(.member("lead")))]).map { target, info in
                     let draft = r.sessionDrafts[target] ?? ""
                     let live = r.preview[target.label]
                     // What the server offered for this very draft (an answer for an earlier one is stale).
@@ -398,7 +398,7 @@ extension Snapshots {
                     "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.tasks ?? []).map { ($0.task, JSON.array($0.checks.map(Self.check))) })),
                 ],
                 "tasks": JSON.array(s.orderedTasks.map { t in
-                    ["id": JSON(t.id), "status": JSON(t.status.rawValue), "agent": JSON(t.agent), "attempts": JSON(t.attempts.count),
+                    ["id": JSON(t.id), "status": JSON(t.status.rawValue), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
                      "problem": t.attempts.last?.problem?.json ?? .null,
                      "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
                      "git": JSON(s.session(.task(t.id)).git)]
@@ -440,7 +440,7 @@ extension Snapshots {
         case .section(let e, let injected, _): return ["kind": "section", "type": JSON(e.type.rawValue), "injected": JSON.array(injected.map { JSON($0.data["channel"].string ?? $0.type.rawValue) })]
         case .item(let e, _): return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq)]
         case .head(let id, let t, let open, _):
-            return ["kind": "head", "id": JSON(id), "agent": JSON(t.agent), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats)]
+            return ["kind": "head", "id": JSON(id), "member": JSON(t.member), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats)]
         case .activity(let id, let es, let open, _, _): return ["kind": "activity", "id": JSON(id), "calls": JSON(es.count), "open": open.map { JSON.bool($0) } ?? .null]
         case .text(let id, let es, let reply, let folded, _):
             return ["kind": reply ? "reply" : "text", "id": JSON(id), "text": JSON(es.map { $0.data["text"].str }.joined()), "folded": Self.folded(folded)]

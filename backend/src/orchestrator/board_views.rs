@@ -21,7 +21,7 @@ impl App {
         let Some(t) = st.tasks.iter().find(|t| t.def.id == task) else {
             return Err(no_task(lang, task));
         };
-        let name = |agent: &str| run.member_name(agent).to_string();
+        let name = |member: &str| run.member_name(member).to_string();
         let label = |id: &str| {
             let status = st
                 .tasks
@@ -35,10 +35,10 @@ impl App {
             items.iter().map(|x| format!("{indent}- {x}")).collect::<Vec<_>>().join("\n")
         };
         let mine = |e: &&Event| e.task.as_deref() == Some(task);
-        let (it, who, agent, status, tried, desc) = (
+        let (it, who, member, status, tried, desc) = (
             titled(lang, task, &t.def.title),
-            name(&t.agent),
-            &t.agent,
+            name(&t.member),
+            &t.member,
             t.status().label_in(lang),
             t.attempts,
             &t.def.desc,
@@ -46,8 +46,8 @@ impl App {
         let mut out = vec![
             tr!(
                 lang,
-                "子任务 {it}· 执行者 {who}（{agent}）· {status} · 已尝试 {tried} 次",
-                "Subtask {it} · assignee {who} ({agent}) · {status} · {tried} attempts so far"
+                "子任务 {it}· 执行者 {who}（{member}）· {status} · 已尝试 {tried} 次",
+                "Subtask {it} · assignee {who} ({member}) · {status} · {tried} attempts so far"
             ),
             tr!(lang, "说明：{desc}", "Instructions: {desc}"),
         ];
@@ -310,7 +310,7 @@ impl App {
                         ));
                     }
                 }
-                let who = run.member_name(&t.agent);
+                let who = run.member_name(&t.member);
                 let (it, status) = (titled(lang, &t.def.id, &t.def.title), t.status().label_in(lang));
                 let tags = if tags.is_empty() { String::new() } else { format!(" · {}", tags.join(" · ")) };
                 tr!(lang, "- {it}· {who} · {status}{tags}", "- {it} · {who} · {status}{tags}")

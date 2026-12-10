@@ -3,9 +3,9 @@ import Observation
 
 /// Pages inside an open run.
 enum RunPage: Hashable {
-    case board, audit, task(String), agent(String)
+    case board, audit, task(String), member(String)
     /// A task or agent page, which goes back to the workbench.
-    var isDetail: Bool { switch self { case .task, .agent: return true; default: return false } }
+    var isDetail: Bool { switch self { case .task, .member: return true; default: return false } }
 }
 
 /// One open run: its events, live stream, the state the server works out from them, and the
@@ -206,8 +206,8 @@ final class RunModel {
     nonisolated static func shown(page: RunPage, focus: String?) -> SessionTarget {
         switch page {
         case .task(let id): return .task(id)
-        case .agent(let id): return .agent(id)
-        case .board, .audit: return focus.map { .task($0) } ?? .agent("lead")
+        case .member(let id): return .member(id)
+        case .board, .audit: return focus.map { .task($0) } ?? .member("lead")
         }
     }
     var resultOpen = false

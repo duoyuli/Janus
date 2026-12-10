@@ -60,7 +60,7 @@ impl App {
                 .tasks
                 .iter()
                 .find(|t| t.def.id == id)
-                .and_then(|t| run.member(&t.agent))
+                .and_then(|t| run.member(&t.member))
                 .map(|m| m.name.clone())
                 .unwrap_or_default()
         };

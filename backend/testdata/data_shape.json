@@ -1,5 +1,5 @@
 {
-  "dataVersion": 88,
+  "dataVersion": 89,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_team ON memories (team, updated_at)",
@@ -18,10 +18,10 @@
     "CREATE INDEX steward_suggestions_open ON steward_suggestions (state, created_at)",
     "CREATE INDEX steward_tidy_plans_open ON steward_tidy_plans (state, created_at)",
     "CREATE INDEX steward_weixin_outbox_kind ON steward_weixin_outbox (kind, outcome)",
-    "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, n INTEGER NOT NULL, agent TEXT NOT NULL, runtime TEXT NOT NULL, session TEXT, workdir TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, task, n) )",
+    "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, n INTEGER NOT NULL, member TEXT NOT NULL, runtime TEXT NOT NULL, session TEXT, workdir TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, task, n) )",
     "CREATE TABLE commands ( run_id TEXT NOT NULL REFERENCES runs(id), command_id TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'done', PRIMARY KEY (run_id, command_id) )",
     "CREATE TABLE configs ( kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (kind, id) )",
-    "CREATE TABLE events ( run_id TEXT NOT NULL REFERENCES runs(id), seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, actor TEXT NOT NULL, to_agent TEXT, task TEXT, attempt INTEGER, text TEXT NOT NULL, data TEXT, PRIMARY KEY (run_id, seq) )",
+    "CREATE TABLE events ( run_id TEXT NOT NULL REFERENCES runs(id), seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, actor TEXT NOT NULL, to_member TEXT, task TEXT, attempt INTEGER, text TEXT NOT NULL, data TEXT, PRIMARY KEY (run_id, seq) )",
     "CREATE TABLE inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE memories ( id TEXT PRIMARY KEY, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, run_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE memory_revisions ( seq INTEGER PRIMARY KEY, memory_id TEXT NOT NULL, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, refs TEXT NOT NULL, external INTEGER NOT NULL, run_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, written_at INTEGER NOT NULL, change TEXT NOT NULL, changed_at INTEGER NOT NULL, changed_in TEXT, reason TEXT NOT NULL, into_id TEXT )",

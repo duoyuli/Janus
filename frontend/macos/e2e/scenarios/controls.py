@@ -30,7 +30,7 @@ def controls(ctx, c):
     run.act("interrupt", task="T1")
     run.wait_event("session.interrupted", task="T1")
     c(True, "打断 T1 当前的一轮")
-    wait(lambda: any("人工接管" in e["text"] for e in run.has("agent.status", task="T1")), "T1 转为人工接管")
+    wait(lambda: any("人工接管" in e["text"] for e in run.has("member.status", task="T1")), "T1 转为人工接管")
     c(True, "打断后转为人工接管")
     run.act("message", task="T1", text="按原来的说明继续")
     wait(lambda: len(run.has("agent.message", task="T1")) >= 1, "T1 回复用户的消息")

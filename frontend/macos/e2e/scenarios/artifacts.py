@@ -16,11 +16,11 @@ def artifacts(ctx, c):
         return h.has("artifact.published")
 
     def cards():
-        view = ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")
-        rows = view["sessions"]["agent:lead"]["rows"]
+        view = ctx.api("GET", f"/api/runs/{chat}/view?session=member:lead")
+        rows = view["sessions"]["member:lead"]["rows"]
         return [view["lines"][str(r["seq"])] for r in rows if r["kind"] == "item" and view["lines"].get(str(r["seq"]), {}).get("kind") == "artifact"]
 
-    h.act("message", agent="lead", text="[artifact] 做一份季度报告")
+    h.act("message", member="lead", text="[artifact] 做一份季度报告")
     wait(lambda: ctx.replied(chat, "[artifact] 做一份季度报告"), "Agent 发布后回复", 60)
     first = published()
     c(len(first) == 1 and first[0]["data"]["version"] == 1 and first[0]["data"]["files"] == 2,
@@ -67,7 +67,7 @@ def artifacts(ctx, c):
         st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) == 2, "点「打开」再在浏览器里打开", f"open run:{chat}", "artifact-open")
         c(st["artifactsOpened"][1].endswith(link), "应用：卡片的「打开」在浏览器里打开这一版")
 
-    h.act("message", agent="lead", text="[artifact] 改一下")
+    h.act("message", member="lead", text="[artifact] 改一下")
     wait(lambda: len(published()) == 2, "Agent 发布 v2", 60)
     second = published()[1]["data"]
     c(second["artifact"] == artifact and second["version"] == 2, f"在 v1 上再发布得到同一个 Artifact 的 v2（{second['version']}）")

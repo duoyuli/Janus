@@ -303,7 +303,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     .await;
     // At work: stopped before it read the prompt, its agent would not know the session's task.
     wait_logged(&h, "T1 hold:t1-go").await;
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "先别急着交付" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "先别急着交付" }));
 
     // The process goes away while the lead and T1 are still working.
     stop(&h.app).await;
@@ -344,7 +344,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
         && e.data.as_ref().is_some_and(|d| d["channel"] == "resume" && d["session"] == lead_sid.as_str())));
     assert!(!after.iter().any(|e| e.kind.as_str() == "session.prompt"
         && e.data.as_ref().is_some_and(|d| d["channel"] == "system" || d["channel"] == "goal")));
-    assert!(after.iter().any(|e| e.kind.as_str() == "agent.status" && e.text.contains("恢复了原来的会话")));
+    assert!(after.iter().any(|e| e.kind.as_str() == "member.status" && e.text.contains("恢复了原来的会话")));
 
     // It builds on the board it found.
     std::fs::write(h.dir.join("fake/t1-go"), "").unwrap();
@@ -404,7 +404,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     assert!(brief.contains("这是一个新会话"), "{brief}");
     assert!(brief.contains("- T1 (m1): 第一步 · 已完成：T1 完成"), "{brief}");
     assert!(brief.contains("你和用户最近的对话"), "{brief}");
-    assert!(evs[restart..].iter().any(|e| e.kind.as_str() == "agent.status" && e.text.contains("新开会话")));
+    assert!(evs[restart..].iter().any(|e| e.kind.as_str() == "member.status" && e.text.contains("新开会话")));
     // An app update waits for it: its lead is at work.
     assert_eq!(app2.at_work(), vec![run.clone()]);
 
@@ -448,7 +448,7 @@ async fn board_events_are_pushed_into_a_steerable_lead() {
     assert!(!board.contains("[提问]"), "a pushed entry does not come again: {board}");
 
     // The person steers into the lead's turn: routed at once, delivered when applied.
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "先处理 T1 的提问" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "先处理 T1 的提问" }));
     let id = events(&h.app, &run).into_iter().rev().find(|e| e.kind.as_str() == "user.message").unwrap().data.unwrap()
         ["id"]
         .as_str()
@@ -602,7 +602,7 @@ async fn a_lead_silent_in_a_round_after_delivery_is_reported() {
         e.iter().filter(|e| e.kind.as_str() == "lead.stalled" && e.data.as_ref().unwrap()["resolved"] != true).count()
     };
     let before = stalls(&events(&h.app, &run));
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再做一件事" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再做一件事" }));
     wait_until(&h.app, &run, "a stall in the round", |e| stalls(e) > before).await;
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);

@@ -13,7 +13,7 @@ fn parked(evs: &[Event], why: &str) -> bool {
 
 async fn chat(h: &Harness, text: &str) -> String {
     let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
-    act(h, &id, json!({ "type": "message", "agent": "lead", "text": text }));
+    act(h, &id, json!({ "type": "message", "member": "lead", "text": text }));
     wait_until(&h.app, &id, "the reply", |e| replied(e, text)).await;
     id
 }
@@ -74,7 +74,7 @@ async fn chats_beyond_the_limit_close_the_one_used_longest_ago() {
     wait_until(&h.app, &a, "a open again", |e| {
         e.iter()
             .rev()
-            .find(|x| x.kind.as_str() == "agent.status")
+            .find(|x| x.kind.as_str() == "member.status")
             .is_some_and(|x| x.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input"))
     })
     .await;
@@ -86,7 +86,7 @@ async fn chats_beyond_the_limit_close_the_one_used_longest_ago() {
     // Looking at c makes it the one used last: when b opens again, a is the one to close.
     tokio::time::sleep(Duration::from_millis(30)).await;
     assert!(open(&h, &c).await.is_ok());
-    let message = json!({ "type": "message", "agent": "lead", "text": "还在吗" });
+    let message = json!({ "type": "message", "member": "lead", "text": "还在吗" });
     assert!(h.app.request_action(&b, &req(message)).await.is_ok(), "a message opens a closed chat too");
     wait_until(&h.app, &b, "the reply after reopening", |e| replied(e, "还在吗")).await;
     wait_until(&h.app, &a, "a closed again", |e| e.iter().filter(|x| x.kind.as_str() == "session.parked").count() == 2)
@@ -102,7 +102,7 @@ async fn a_busy_chat_stays_open_over_the_limit() {
         c.max_open_chats = 1;
     });
     let busy = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
-    act(&h, &busy, json!({ "type": "message", "agent": "lead", "text": "[slow] 想一想" }));
+    act(&h, &busy, json!({ "type": "message", "member": "lead", "text": "[slow] 想一想" }));
     wait_until(&h.app, &busy, "the slow turn under way", |e| e.iter().any(|x| x.kind.as_str() == "message.routed"))
         .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -111,7 +111,7 @@ async fn a_busy_chat_stays_open_over_the_limit() {
     assert_eq!(parks(&h, &other, "chats"), 0, "nor the one just opened: both stay, over the limit");
     assert_eq!(h.app.seats.open(), 2);
 
-    act(&h, &busy, json!({ "type": "interrupt", "agent": "lead" }));
+    act(&h, &busy, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &other, "the idle one closed once the busy one was done", |e| parked(e, "chats")).await;
     assert_eq!(parks(&h, &busy, "chats"), 0);
 }
@@ -156,7 +156,7 @@ async fn a_full_house_parks_the_idlest_session() {
     assert!(
         events(&h.app, &third)
             .iter()
-            .any(|e| e.kind.as_str() == "agent.status"
+            .any(|e| e.kind.as_str() == "member.status"
                 && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_seat")),
         "the waiting session says it waits for a seat"
     );
@@ -193,7 +193,7 @@ async fn a_goal_lead_is_parked_only_after_delivery() {
     gone(&h, &run).await;
     assert_eq!(status(&h.app, &run), "delivered", "parking keeps a goal's status");
 
-    let message = json!({ "type": "message", "agent": "lead", "text": "结果是什么？" });
+    let message = json!({ "type": "message", "member": "lead", "text": "结果是什么？" });
     assert!(h.app.request_action(&run, &req(message)).await.is_ok());
     wait_until(&h.app, &run, "the lead answers again", |e| {
         e.iter().filter(|x| x.kind.as_str() == "agent.message").count() >= 2

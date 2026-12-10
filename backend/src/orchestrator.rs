@@ -24,7 +24,7 @@ use crate::evidence::{Check, Summary, TaskAcceptance, Verdict, Verification};
 use crate::run_ops::{self, OpFacts, RunOp};
 use crate::seats::Asker;
 use crate::status::{
-    AgentPhase, AttemptStatus, ChatDir, ChatPlace, ChatWith, CommandState, RunKind, RunOrigin, RunStatus, StatusNote,
+    AttemptStatus, ChatDir, ChatPlace, ChatWith, CommandState, MemberPhase, RunKind, RunOrigin, RunStatus, StatusNote,
     TaskStatus,
 };
 use crate::teamwork::{MAX_ATTEMPTS, TaskDef};
@@ -311,10 +311,10 @@ pub fn ev(kind: EventKind, actor: &str, text: impl Into<String>) -> Ev {
     Ev { kind, actor: actor.into(), text: text.into(), to: None, task: None, attempt: None, data: None }
 }
 
-/// An `agent.status` event: `agent` is in `phase` because of `note` (`seats` fills `SeatsFull`'s
+/// A `member.status` event: `member` is in `phase` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.
-fn status_ev(agent: &str, phase: AgentPhase, note: StatusNote, seats: u64) -> Ev {
-    ev(EventKind::AgentStatus, agent, note.text(crate::lang::Lang::Zh, seats))
+fn status_ev(member: &str, phase: MemberPhase, note: StatusNote, seats: u64) -> Ev {
+    ev(EventKind::MemberStatus, member, note.text(crate::lang::Lang::Zh, seats))
         .data(json!({ "phase": phase, "note": note }))
 }
 
@@ -374,7 +374,7 @@ impl Ev {
 }
 
 struct Ctx<'a> {
-    agent: &'a str,
+    member: &'a str,
     task: Option<&'a str>,
     attempt: Option<i64>,
     /// The lead's goal session: a prompt that returns while the agent's goal is still active
@@ -406,7 +406,8 @@ struct NewOutput<'a> {
     /// The task it belongs to; `None` for one of the whole run (`run_diff`).
     task: Option<&'a str>,
     attempt: i64,
-    agent: &'a str,
+    /// Who writes it: the member whose attempt it is, or `janus`.
+    actor: &'a str,
     name: &'a str,
     kind: OutputKind,
     bytes: &'a [u8],

@@ -347,10 +347,10 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What an agent's session is doing, as `agent.status` events report it. The app maps unknown
+    /// What an agent's session is doing, as `member.status` events report it. The app maps unknown
     /// values to `idle`, but this is the complete set Janus emits.
     #[derive(Default)]
-    pub enum AgentPhase {
+    pub enum MemberPhase {
         #[default]
         Idle = "idle",
         Thinking = "thinking",
@@ -360,7 +360,7 @@ wire_enum! {
         RunningTool = "running_tool",
         RunningTest = "running_test",
         WaitingForInput = "waiting_for_input",
-        WaitingForAgent = "waiting_for_agent",
+        WaitingForMember = "waiting_for_member",
         WaitingApproval = "waiting_approval",
         /// Every seat for an agent process is taken (`seats`).
         WaitingForSeat = "waiting_for_seat",
@@ -368,22 +368,22 @@ wire_enum! {
     }
 }
 
-impl AgentPhase {
+impl MemberPhase {
     /// What an agent reads, in the run's language.
     pub fn label_in(self, lang: Lang) -> &'static str {
         match self {
-            AgentPhase::Idle => lang.pick("空闲", "idle"),
-            AgentPhase::Thinking => lang.pick("思考中", "thinking"),
-            AgentPhase::Coordinating => lang.pick("协调中", "coordinating"),
-            AgentPhase::ReadingFiles => lang.pick("读取文件", "reading files"),
-            AgentPhase::Editing => lang.pick("修改文件", "editing files"),
-            AgentPhase::RunningTool => lang.pick("调用工具", "calling a tool"),
-            AgentPhase::RunningTest => lang.pick("运行测试", "running tests"),
-            AgentPhase::WaitingForInput => lang.pick("等待输入", "waiting for input"),
-            AgentPhase::WaitingForAgent => lang.pick("等待协作者", "waiting for a collaborator"),
-            AgentPhase::WaitingApproval => lang.pick("等待用户审批", "waiting for the user's approval"),
-            AgentPhase::WaitingForSeat => lang.pick("等空位", "waiting for a free seat"),
-            AgentPhase::Error => lang.pick("出错", "error"),
+            MemberPhase::Idle => lang.pick("空闲", "idle"),
+            MemberPhase::Thinking => lang.pick("思考中", "thinking"),
+            MemberPhase::Coordinating => lang.pick("协调中", "coordinating"),
+            MemberPhase::ReadingFiles => lang.pick("读取文件", "reading files"),
+            MemberPhase::Editing => lang.pick("修改文件", "editing files"),
+            MemberPhase::RunningTool => lang.pick("调用工具", "calling a tool"),
+            MemberPhase::RunningTest => lang.pick("运行测试", "running tests"),
+            MemberPhase::WaitingForInput => lang.pick("等待输入", "waiting for input"),
+            MemberPhase::WaitingForMember => lang.pick("等待协作者", "waiting for a collaborator"),
+            MemberPhase::WaitingApproval => lang.pick("等待用户审批", "waiting for the user's approval"),
+            MemberPhase::WaitingForSeat => lang.pick("等空位", "waiting for a free seat"),
+            MemberPhase::Error => lang.pick("出错", "error"),
         }
     }
 }
@@ -424,7 +424,7 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What Janus itself says in an `agent.status` event (`data.note`), so the conversation shows
+    /// What Janus itself says in a `member.status` event (`data.note`), so the conversation shows
     /// it in the reader's language; an agent's own status has none and keeps its words.
     pub enum StatusNote {
         GoalStarted = "goal_started",

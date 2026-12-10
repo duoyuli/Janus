@@ -12,7 +12,7 @@ impl App {
     /// of either does it cover the whole tree, and then nothing is saved when the tree is as the
     /// last task left it.
     // @project-doc docs/domains/20261031-goal_mode.md#traces
-    pub(super) fn record_changes(&self, run: &Run, id: &str, n: i64, agent: &str, workdir: &Path) -> Result<()> {
+    pub(super) fn record_changes(&self, run: &Run, id: &str, n: i64, member: &str, workdir: &Path) -> Result<()> {
         if !run.git {
             return Ok(());
         }
@@ -47,7 +47,7 @@ impl App {
             NewOutput {
                 task: Some(id),
                 attempt: n,
-                agent,
+                actor: member,
                 name: &format!("{id}-a{n}.diff"),
                 kind: OutputKind::GitDiff,
                 bytes: diff.as_bytes(),
@@ -103,7 +103,7 @@ impl App {
             NewOutput {
                 task: None,
                 attempt: 0,
-                agent: "janus",
+                actor: "janus",
                 name: &name,
                 kind: OutputKind::RunDiff,
                 bytes: diff.as_bytes(),
@@ -116,7 +116,7 @@ impl App {
 
     /// Store an output and announce it; returns it as the run's state and the delivery list it.
     pub(super) fn save_output(&self, run: &Run, output: NewOutput<'_>) -> Result<Output> {
-        let NewOutput { task, attempt: n, agent, name, kind, bytes, desc } = output;
+        let NewOutput { task, attempt: n, actor, name, kind, bytes, desc } = output;
         let dirs = self.dirs(run);
         let dir = task.map_or_else(|| dirs.changes(), |t| dirs.outputs(t));
         std::fs::create_dir_all(&dir)?;
@@ -135,7 +135,7 @@ impl App {
             bytes: bytes.len() as i64,
             created_at: now_ms(),
         })?;
-        let mut e = ev(EventKind::OutputCreated, agent, format!("提交输出 {name}")).data(json!({
+        let mut e = ev(EventKind::OutputCreated, actor, format!("提交输出 {name}")).data(json!({
             "name": name, "kind": kind, "desc": desc, "path": path, "hash": &sha[..12], "bytes": bytes.len()
         }));
         if let Some(t) = task {

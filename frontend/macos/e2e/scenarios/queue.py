@@ -34,7 +34,7 @@ def queue(ctx, c):
             ctx.app.do("shot queue-home")
             c(True, "应用：团队页的任务记录写「排队中 · 第 2 位」（queue-home.png）")
 
-        code, _ = second.act_error("message", agent="lead", text="你好")
+        code, _ = second.act_error("message", member="lead", text="你好")
         c(code == 409, "排队的目标不能发消息（409）")
         third.act("cancel")
         third.wait_status("cancelled")

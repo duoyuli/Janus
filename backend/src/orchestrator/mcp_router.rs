@@ -215,8 +215,8 @@ fn session_member<'a>(run: &'a Run, seat: &SessionKey) -> Option<&'a Member> {
     match seat {
         SessionKey::Lead => run.lead().ok(),
         SessionKey::Task(task) => {
-            let agent = run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == *task).map(|t| t.agent.clone());
-            agent.and_then(|a| run.member(&a))
+            let member = run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == *task).map(|t| t.member.clone());
+            member.and_then(|a| run.member(&a))
         }
     }
 }

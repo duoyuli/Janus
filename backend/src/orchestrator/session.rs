@@ -46,7 +46,7 @@ impl App {
         &self,
         run: &Run,
         owner: &Owner,
-        agent: &str,
+        member: &str,
         spec: &crate::acp::RuntimeSpec,
         log: &Path,
         who: &str,
@@ -55,7 +55,7 @@ impl App {
             SessionKey::Task(_) => Asker::Collaborator,
             SessionKey::Lead => run.asker,
         };
-        let seat = self.take_seat(run, owner, agent, asker).await?;
+        let seat = self.take_seat(run, owner, member, asker).await?;
         // The log goes in the run's folders: never once `delete_run` has marked the run (`Run.files`).
         let open = || {
             let _files = run.files.read().unwrap_or_else(|p| p.into_inner());
@@ -78,7 +78,7 @@ impl App {
             if !st.cancelled() && !deleted {
                 st.conns.insert(key.clone(), conn.clone());
                 st.live.insert(key.clone(), tx);
-                st.live_agent.insert(agent.to_string(), key.clone());
+                st.live_member.insert(member.to_string(), key.clone());
                 st.commands.remove(key);
                 if conn.steering {
                     st.steerable.insert(key.clone());
@@ -100,7 +100,7 @@ impl App {
         let now = now_ms();
         run.watch.lock().unwrap().insert(
             key.clone(),
-            Watch { attempt, started_ms: now, last_ms: now, phase: AgentPhase::Thinking, ..Default::default() },
+            Watch { attempt, started_ms: now, last_ms: now, phase: MemberPhase::Thinking, ..Default::default() },
         );
     }
 
@@ -144,7 +144,7 @@ impl App {
             };
             if mine {
                 st.live.remove(key);
-                st.live_agent.retain(|_, k| k != key);
+                st.live_member.retain(|_, k| k != key);
                 st.steerable.remove(key);
                 st.conns.remove(key)
             } else {

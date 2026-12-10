@@ -305,7 +305,7 @@ impl App {
         }
         self.record_session_prompt(
             run,
-            &Ctx { agent: "lead", task: None, attempt: None, goal: false },
+            &Ctx { member: "lead", task: None, attempt: None, goal: false },
             &sid,
             PromptChannel::Board,
             &text,
@@ -406,7 +406,7 @@ impl App {
             };
             self.emit(
                 run,
-                status_ev("lead", AgentPhase::Thinking, opened, 0).also(json!({ "session": sid, "config": applied })),
+                status_ev("lead", MemberPhase::Thinking, opened, 0).also(json!({ "session": sid, "config": applied })),
             );
             {
                 let mut st = run.st.lock().unwrap();
@@ -418,7 +418,7 @@ impl App {
                 }
             }
             self.watch_session(run, &owner.session, 0);
-            let ctx = Ctx { agent: "lead", task: None, attempt: None, goal: true };
+            let ctx = Ctx { member: "lead", task: None, attempt: None, goal: true };
             // A loaded session may not return its options: keep the ones on record then.
             if !loaded || has_controls(&controls) {
                 self.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
@@ -562,7 +562,7 @@ impl App {
         }
         run.lead_nudge.notify_one();
         run.wake.notify_one();
-        self.emit(run, status_ev("lead", AgentPhase::WaitingForInput, StatusNote::GoalDone, 0));
+        self.emit(run, status_ev("lead", MemberPhase::WaitingForInput, StatusNote::GoalDone, 0));
     }
 
     /// What went into the system layer is invisible in the transcript: record each part, with its
@@ -590,7 +590,7 @@ impl App {
         self.emit(
             run,
             ev(EventKind::SessionPrompt, "janus", label)
-                .to(ctx.agent)
+                .to(ctx.member)
                 .scope(ctx)
                 .data(json!({ "channel": part.channel(), "via": via, "session": sid, "prompt": text })),
         );
@@ -607,7 +607,7 @@ impl App {
         self.emit(
             run,
             ev(EventKind::SessionPrompt, "janus", channel.label())
-                .to(ctx.agent)
+                .to(ctx.member)
                 .scope(ctx)
                 .data(json!({ "channel": channel, "session": sid, "prompt": prompt })),
         );
@@ -785,7 +785,7 @@ impl App {
 
     /// The lead's turn is over and it waits for the person's next message.
     pub(super) fn lead_turn_idle(&self, run: &Run) {
-        self.emit(run, status_ev("lead", AgentPhase::WaitingForInput, StatusNote::TurnOver, 0));
+        self.emit(run, status_ev("lead", MemberPhase::WaitingForInput, StatusNote::TurnOver, 0));
     }
 }
 

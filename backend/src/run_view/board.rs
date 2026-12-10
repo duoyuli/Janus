@@ -96,7 +96,7 @@ pub struct OpenFact {
     /// Answers in one click, where it is a plain choice: an approval's options, a question's.
     pub actions: Vec<QuickAction>,
     pub tasks: Vec<String>,
-    pub agents: Vec<String>,
+    pub members: Vec<String>,
     /// Who asks, for the person's requests: the task's agent, or the agent that asked.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub who: String,
@@ -145,7 +145,7 @@ impl OpenFact {
             label: String::new(),
             actions: vec![],
             tasks: vec![],
-            agents: vec![],
+            members: vec![],
             who: String::new(),
             task_title: String::new(),
             text: String::new(),
@@ -161,9 +161,9 @@ impl OpenFact {
         }
     }
 
-    fn about(mut self, tasks: &[&str], agents: &[&str]) -> OpenFact {
+    fn about(mut self, tasks: &[&str], members: &[&str]) -> OpenFact {
         self.tasks = tasks.iter().map(|t| t.to_string()).collect();
-        self.agents = agents.iter().map(|a| a.to_string()).collect();
+        self.members = members.iter().map(|a| a.to_string()).collect();
         self
     }
 
@@ -279,7 +279,7 @@ impl BoardFold {
         let d = e.data.as_ref().unwrap_or(&null);
         if let Some(task) = &e.task
             && self.stalls.contains_key(task)
-            && (st.task(task).is_some_and(|t| t.agent == e.actor) || e.kind() == EventKind::AttemptStarted)
+            && (st.task(task).is_some_and(|t| t.member == e.actor) || e.kind() == EventKind::AttemptStarted)
         {
             self.stalls.remove(task);
         }
@@ -380,7 +380,7 @@ impl BoardFold {
     /// Everything else that holds work up: the lead's to settle, not the person's.
     fn lead_facts(&self, st: &RunState, open: &mut Vec<OpenFact>) {
         let status = |task: &str| st.task(task).map(|t| t.status);
-        let agent = |task: &str| st.task(task).map(|t| t.agent.clone()).unwrap_or_default();
+        let member = |task: &str| st.task(task).map(|t| t.member.clone()).unwrap_or_default();
         for c in self.conflicts.iter().filter(|c| !c.covered(&self.conflicts)) {
             let kind = if c.owned { OpenKind::Overstep } else { OpenKind::Conflict };
             let fact = if c.by_lead {
@@ -388,14 +388,14 @@ impl BoardFold {
                     continue;
                 }
                 OpenFact::new(OpenKey::Conflict(c.seq), kind, Some(c.seq), false)
-                    .about(&[&c.task], &[&agent(&c.task), "lead"])
+                    .about(&[&c.task], &[&member(&c.task), "lead"])
             } else {
                 let running = |t: &str| status(t) == Some(TaskShown::Running);
                 if !(if c.owned { running(&c.task) } else { running(&c.task) || running(&c.other) }) {
                     continue;
                 }
                 OpenFact::new(OpenKey::Conflict(c.seq), kind, Some(c.seq), false)
-                    .about(&[&c.task, &c.other], &[&agent(&c.task), &agent(&c.other), "lead"])
+                    .about(&[&c.task, &c.other], &[&member(&c.task), &member(&c.other), "lead"])
             };
             let mut fact = fact;
             fact.other = c.other.clone();
@@ -413,7 +413,7 @@ impl BoardFold {
                 continue;
             }
             let o = OpenFact::new(OpenKey::Split(&task, seq), OpenKind::SplitRequest, Some(seq), false);
-            open.push(o.about(&[&task], &[&agent(&task), "lead"]).says(says));
+            open.push(o.about(&[&task], &[&member(&task), "lead"]).says(says));
         }
         // Until the lead redoes or corrects the task, or the run is handed over.
         if !(st.run.is_done() || st.run.status == Some(RunStatus::Cancelled)) {
@@ -424,7 +424,7 @@ impl BoardFold {
                     continue;
                 }
                 let mut o = OpenFact::new(OpenKey::Gap(*seq), OpenKind::Trace, Some(*seq), false)
-                    .about(&[task], &[&agent(task), "lead"]);
+                    .about(&[task], &[&member(task), "lead"]);
                 o.lines = lines.clone();
                 open.push(o);
             }
@@ -434,7 +434,7 @@ impl BoardFold {
                 continue;
             }
             let o = OpenFact::new(OpenKey::Stall(&task, seq), OpenKind::Stall, Some(seq), false);
-            open.push(o.about(&[&task], &[&agent(&task), "lead"]).says(says));
+            open.push(o.about(&[&task], &[&member(&task), "lead"]).says(says));
         }
         for t in st.tasks.iter().filter(|t| t.status == TaskShown::WaitingInput) {
             let Some(q) = t.question.as_ref().filter(|q| q.answer.is_none()) else { continue };
@@ -442,19 +442,19 @@ impl BoardFold {
                 continue;
             }
             let o = OpenFact::new(OpenKey::LeadQuestion(&t.id, q.seq), OpenKind::LeadQuestion, Some(q.seq), false);
-            open.push(o.about(&[&t.id], &[&t.agent, "lead"]).says(&q.question));
+            open.push(o.about(&[&t.id], &[&t.member, "lead"]).says(&q.question));
         }
         for t in st.tasks.iter().filter(|t| matches!(t.status, TaskShown::Failed | TaskShown::VerificationFailed)) {
             let seq = t.attempts.last().map(|a| a.seq);
             let mut o = OpenFact::new(OpenKey::Failed(&t.id), OpenKind::Failed, seq, false)
-                .about(&[&t.id], &[&t.agent, "lead"])
+                .about(&[&t.id], &[&t.member, "lead"])
                 .says(&t.error);
             o.lines = t.verification_failures.clone();
             open.push(o);
         }
         for t in st.tasks.iter().filter(|t| t.status == TaskShown::Blocked) {
             let mut o = OpenFact::new(OpenKey::Blocked(&t.id), OpenKind::Blocked, None, false)
-                .about(&[&t.blocked_by, &t.id], &[&t.agent, "lead"]);
+                .about(&[&t.blocked_by, &t.id], &[&t.member, "lead"]);
             o.other = t.blocked_by.clone();
             open.push(o);
         }
@@ -470,10 +470,10 @@ fn request_fact(st: &RunState, r: &Request) -> OpenFact {
         RequestKind::Input => OpenKind::Input,
         RequestKind::Session => OpenKind::Session,
     };
-    let who = t.map(|t| t.agent.clone()).or_else(|| r.agent.clone()).unwrap_or_default();
+    let who = t.map(|t| t.member.clone()).or_else(|| r.member.clone()).unwrap_or_default();
     let mut o = OpenFact::new(OpenKey::Request { seq: r.seq, kind: r.kind.as_str() }, kind, Some(r.seq), true);
     o.tasks = r.task.iter().cloned().collect();
-    o.agents = vec![if who.is_empty() { "lead".into() } else { who.clone() }];
+    o.members = vec![if who.is_empty() { "lead".into() } else { who.clone() }];
     o.who = who;
     o.ts = Some(r.ts);
     o.decision = r.key.clone();

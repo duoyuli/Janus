@@ -233,8 +233,8 @@ struct DiffReviewView: View {
     }
 
     private var footer: some View {
-        let agent = run.state.tasks[output.task]?.agent ?? ""
-        let name = run.who(agent).name
+        let member = run.state.tasks[output.task]?.member ?? ""
+        let name = run.who(member).name
         let ready = !comments.isEmpty || !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 10) {
             TextField(L.text("总体意见（可选）"), text: $summary).textFieldStyle(.roundedBorder)
@@ -242,8 +242,8 @@ struct DiffReviewView: View {
             if let sent { Text(sent).font(.callout).foregroundStyle(Tone.green.color).fixedSize() }
             // The whole run's diff has no one agent behind it: its review goes to the lead.
             if !output.ofRun {
-                Button(L.text("发给\(name)")) { send(to: agent, label: name) }
-                    .disabled(!run.canAct || !ready || agent.isEmpty)
+                Button(L.text("发给\(name)")) { send(to: member, label: name) }
+                    .disabled(!run.canAct || !ready || member.isEmpty)
                     .help(L.text("直接发给做这个子任务的 Agent：在线就插进这一轮，不在线就下次会话带给它"))
             }
             Button(L.text("交给负责人")) { send(to: "lead", label: L.text("负责人")) }
@@ -257,13 +257,13 @@ struct DiffReviewView: View {
 
     /// The comments as one message, written by the server in the run's language
     /// (`POST /api/runs/{id}/diff/message`), sent as any message.
-    private func send(to agent: String, label: String) {
+    private func send(to member: String, label: String) {
         let body: JSON = ["path": JSON(output.path), "summary": JSON(summary),
                           "comments": JSON.array(comments.map { ["line": JSON($0.key), "text": JSON($0.value)] })]
         Task {
             do {
                 let text = try await run.diffMessage(body)
-                if await run.act(.message(.agent(agent), text: text, images: [])) {
+                if await run.act(.message(.member(member), text: text, images: [])) {
                     comments = [:]; summary = ""; sent = L.text("已发给\(label)")
                 }
             } catch {

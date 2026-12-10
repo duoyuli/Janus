@@ -99,7 +99,7 @@ impl App {
             };
             self.emit(
                 run,
-                status_ev("lead", AgentPhase::Thinking, opened, 0)
+                status_ev("lead", MemberPhase::Thinking, opened, 0)
                     .also(json!({ "session": sid, "config": applied, "mode": "chat" })),
             );
             {
@@ -113,7 +113,7 @@ impl App {
                 let (app, r) = (self.clone(), run.clone());
                 tokio::spawn(async move { app.push_loop(&r).await });
             }
-            let ctx = Ctx { agent: "lead", task: None, attempt: None, goal: true };
+            let ctx = Ctx { member: "lead", task: None, attempt: None, goal: true };
             // A loaded session may not return its options. Keep the controls already in the
             // event log instead of replacing them with an empty list.
             if has_controls(&controls) {
@@ -139,7 +139,7 @@ impl App {
             if prompt.is_empty() {
                 if chat {
                     // A new chat, or one reopened without a message waiting: the person writes first.
-                    self.emit(run, status_ev("lead", AgentPhase::WaitingForInput, StatusNote::SessionOpen, 0));
+                    self.emit(run, status_ev("lead", MemberPhase::WaitingForInput, StatusNote::SessionOpen, 0));
                 }
                 match self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
                     Some(text) => prompt.push(Msg { id: "chat-open".into(), text, from: Sender::User }),

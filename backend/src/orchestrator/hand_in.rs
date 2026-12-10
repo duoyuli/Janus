@@ -204,19 +204,19 @@ impl App {
                 ));
             }
         };
-        let agent = run
+        let member = run
             .st
             .lock()
             .unwrap()
             .tasks
             .iter()
             .find(|t| t.def.id == task)
-            .map(|t| t.agent.clone())
+            .map(|t| t.member.clone())
             .ok_or_else(|| no_task(lang, task))?;
         let label = kind.label(Lang::Zh);
         self.emit(
             run,
-            ev(EventKind::BoardPosted, &agent, format!("{label}：{}", clip(text, 80)))
+            ev(EventKind::BoardPosted, &member, format!("{label}：{}", clip(text, 80)))
                 .task(task)
                 .to("lead")
                 .data(json!({ "kind": kind, "text": text })),
@@ -245,7 +245,7 @@ impl App {
                 "At most {SPLIT_MAX_SUBTASKS} subtasks per proposal"
             ));
         }
-        let agent = {
+        let member = {
             let st = run.st.lock().unwrap();
             let me = st.tasks.iter().find(|t| t.def.id == task).ok_or_else(|| no_task(lang, task))?;
             if me.def.verifies.is_some() {
@@ -255,7 +255,7 @@ impl App {
                     "{task} is a verification subtask and cannot propose a split"
                 ));
             }
-            me.agent.clone()
+            me.member.clone()
         };
         let mut errors = vec![];
         let mut subtasks = vec![];
@@ -289,7 +289,7 @@ impl App {
         }
         self.emit(
             run,
-            ev(EventKind::TaskSplitRequested, &agent, format!("请求拆分子任务：{}", clip(reason, 80)))
+            ev(EventKind::TaskSplitRequested, &member, format!("请求拆分子任务：{}", clip(reason, 80)))
                 .task(task)
                 .to("lead")
                 .data(data),

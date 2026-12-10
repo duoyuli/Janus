@@ -674,7 +674,7 @@ impl App {
             "来自用户的管家，转述用户的话：{text}\n\n用户的原话：{words}",
             "From the person's steward, passing on their words: {text}\n\nTheir own words: {words}"
         );
-        let to = SessionTarget { agent: "lead".into(), task: String::new() };
+        let to = SessionTarget { member: "lead".into(), task: String::new() };
         let action = RunAction::Message { text: message, images: vec![], to };
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
@@ -769,8 +769,8 @@ impl App {
                 if o.mode == Some(crate::run_view::InputMode::Url) {
                     bail!("#{n} 要打开链接填写，只能由用户在 Mac 或手机网页上处理");
                 }
-                let agent = e.as_ref().map(|e| crate::run_view::text(&e.data.clone().unwrap_or_default()["agent"]));
-                let agent = agent.unwrap_or_default();
+                let member = e.as_ref().map(|e| crate::run_view::text(&e.data.clone().unwrap_or_default()["member"]));
+                let member = member.unwrap_or_default();
                 let (action, content) = if r.decline {
                     (InputAction::Decline, Value::Null)
                 } else {
@@ -783,12 +783,12 @@ impl App {
                     _ => tr!(l, "填写：{content}", "filled in: {content}"),
                 };
                 let done = if r.answer.is_empty() { done } else { tr!(l, "{done}；{}", "{done}; {}", r.answer) };
-                (RunAction::Input { key, task: task.clone(), agent, action, content }, more, done)
+                (RunAction::Input { key, task: task.clone(), member, action, content }, more, done)
             }
         };
         let session = match &action {
-            RunAction::Approve { task, agent, .. } | RunAction::Input { task, agent, .. } => {
-                SessionTarget { agent: agent.clone(), task: task.clone() }
+            RunAction::Approve { task, member, .. } | RunAction::Input { task, member, .. } => {
+                SessionTarget { member: member.clone(), task: task.clone() }
             }
             _ => SessionTarget::default(),
         };

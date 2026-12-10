@@ -19,7 +19,7 @@ impl App {
     // @project-doc docs/interfaces/20261031-events.md#usage_records
     pub(super) fn records_turn<'a>(&'a self, run: &'a Run, ctx: &'a Ctx<'a>, sid: &str) -> RecordsTurn<'a> {
         let reader = run.records.lock().unwrap().remove(sid).or_else(|| {
-            let member = run.member(ctx.agent)?;
+            let member = run.member(ctx.member)?;
             crate::agent_records::Reader::new(member.runtime, self.cfg.layout.agent_config(&member.connection), sid)
         });
         let next = tokio::time::Instant::now() + crate::agent_records::EVERY;

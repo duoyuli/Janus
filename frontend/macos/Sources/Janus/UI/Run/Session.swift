@@ -1,23 +1,23 @@
 import SwiftUI
 
-/// Who a session view is about: a task's attempts, or everything one agent did in the run. Task
-/// ids and agent ids are separate names (a task may be called `lead`), so the case is part of
+/// Who a session view is about: a task's attempts, or everything one member did in the run. Task
+/// ids and member ids are separate names (a task may be called `lead`), so the case is part of
 /// every key built from it: drafts, pasted images, folds and inbox entries.
 enum SessionTarget: Hashable {
-    case task(String), agent(String)
+    case task(String), member(String)
     /// Its key, as the server writes a conversation (`sessions::task_key`) and the end-to-end
-    /// driver's `page` command names it: `task:T1`, `agent:lead`.
-    var label: String { switch self { case .task(let t): return "task:" + t; case .agent(let a): return "agent:" + a } }
+    /// driver's `page` command names it: `task:T1`, `member:lead`.
+    var label: String { switch self { case .task(let t): return "task:" + t; case .member(let a): return "member:" + a } }
     init?(label: String) {
         let p = label.split(separator: ":", maxSplits: 1).map(String.init)
         guard p.count == 2 else { return nil }
         switch p[0] {
         case "task": self = .task(p[1])
-        case "agent": self = .agent(p[1])
+        case "member": self = .member(p[1])
         default: return nil
         }
     }
-    var body: JSON { switch self { case .task(let t): return ["task": JSON(t), "agent": ""]; case .agent(let a): return ["task": "", "agent": JSON(a)] } }
+    var body: JSON { switch self { case .task(let t): return ["task": JSON(t), "member": ""]; case .member(let a): return ["task": "", "member": JSON(a)] } }
 }
 
 /// One conversation as the server works it out (`backend/src/run_view/sessions.rs`): the events it
@@ -271,7 +271,7 @@ struct ComposerArea: View {
             let to = target
             let draft = Binding(get: { run.sessionDrafts[to] ?? "" }, set: { run.sessionDrafts[to] = $0 })
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
-            Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .agent("lead") ? run.leadFocus : 0,
+            Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .member("lead") ? run.leadFocus : 0,
                      onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
                 .popover(isPresented: Binding(get: { run.janusPanel[to] != nil }, set: { if !$0 { run.janusPanel[to] = nil } }), arrowEdge: .top) {
                     SessionResources(run: run, target: to, command: run.janusPanel[to] ?? "")

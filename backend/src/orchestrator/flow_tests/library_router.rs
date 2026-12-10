@@ -590,9 +590,9 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         assert!(!line.contains(secret), "no value reaches the agent: {secret}");
     }
 
-    wait_until(&h.app, &run, "the lead's session record", |e| has(e, "agent.status")).await;
+    wait_until(&h.app, &run, "the lead's session record", |e| has(e, "member.status")).await;
     let evs = events(&h.app, &run);
-    let status = evs.iter().find(|e| e.kind.as_str() == "agent.status").unwrap().data.clone().unwrap();
+    let status = evs.iter().find(|e| e.kind.as_str() == "member.status").unwrap().data.clone().unwrap();
     let via: Vec<(String, String)> = status["config"]["resources"]
         .as_array()
         .unwrap()
@@ -647,7 +647,7 @@ async fn a_session_shows_the_resources_it_was_given() {
             r.text().await.unwrap()
         }
     };
-    let raw = read("agent:lead").await;
+    let raw = read("member:lead").await;
     assert!(!raw.contains("own-secret-value"), "no value of a server: {raw}");
     let lead: Value = serde_json::from_str(&raw).unwrap();
     let probe = &lead["mcp"]["rows"][0];
@@ -667,7 +667,7 @@ async fn a_session_shows_the_resources_it_was_given() {
     // Without the local token, as an agent's curl would ask: refused. A conversation the run does
     // not have is not there.
     let plain = reqwest::Client::builder().no_proxy().build().unwrap();
-    assert_eq!(plain.get(url("agent:lead")).send().await.unwrap().status(), reqwest::StatusCode::UNAUTHORIZED);
+    assert_eq!(plain.get(url("member:lead")).send().await.unwrap().status(), reqwest::StatusCode::UNAUTHORIZED);
     assert_eq!(mac.get(url("task:NOPE")).send().await.unwrap().status(), reqwest::StatusCode::NOT_FOUND);
 
     finish_lead(&h);

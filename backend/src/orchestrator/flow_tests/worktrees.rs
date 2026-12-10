@@ -70,7 +70,7 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
     assert!(!cwd.exists(), "nothing works there after a restart");
-    app2.request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": "再补一份说明" })))
+    app2.request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": "再补一份说明" })))
         .await
         .ok()
         .unwrap();
@@ -128,7 +128,10 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     stop(&h.app).await;
     let app = served_app(&h.dir, |_| {});
     app.recover().unwrap();
-    app.request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": "再看看" }))).await.ok().unwrap();
+    app.request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": "再看看" })))
+        .await
+        .ok()
+        .unwrap();
     wait_until(&app, &run, "delivered a third time", |evs| {
         evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count() == 3
     })
@@ -140,7 +143,10 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
 
     // The person moves theirs away and tells the lead: its turn delivers again, which merges.
     std::fs::remove_file(h.repo.join("notes.md")).unwrap();
-    app.request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": "移走了" }))).await.ok().unwrap();
+    app.request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": "移走了" })))
+        .await
+        .ok()
+        .unwrap();
     wait_until(&app, &run, "merged", |evs| has(evs, "run.merged")).await;
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -209,7 +215,7 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
     // The lead edits a file itself after delivery: the run's diff has it, and it is delivered
     // and merged again.
     h.app
-        .request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": "[write lead.md]" })))
+        .request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": "[write lead.md]" })))
         .await
         .ok()
         .unwrap();
@@ -490,7 +496,7 @@ async fn work_after_acceptance_committed_or_cut_off_is_delivered_again() {
     h.app
         .request_action(
             &run,
-            &req(json!({ "type": "message", "agent": "lead", "text": "再写一份 [write more.md] 并提交 [commit]" })),
+            &req(json!({ "type": "message", "member": "lead", "text": "再写一份 [write more.md] 并提交 [commit]" })),
         )
         .await
         .ok()

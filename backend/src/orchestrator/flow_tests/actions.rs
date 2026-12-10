@@ -15,7 +15,7 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
 
-    let body = json!({ "type": "message", "agent": "lead", "text": "只说一次", "commandId": "c-1" });
+    let body = json!({ "type": "message", "member": "lead", "text": "只说一次", "commandId": "c-1" });
     let spawn = |body: Value| {
         let (app, run) = (h.app.clone(), run.clone());
         tokio::spawn(async move { app.request_action(&run, &req(body)).await })
@@ -38,7 +38,7 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
     // An action that fails releases its id: the same id then acts.
     let failing = json!({ "type": "answer", "key": "nobody-asked", "commandId": "c-2" });
     assert!(matches!(h.app.request_action(&run, &req(failing)).await, Err(Refused::Invalid(_))));
-    let retry = json!({ "type": "message", "agent": "lead", "text": "第二次", "commandId": "c-2" });
+    let retry = json!({ "type": "message", "member": "lead", "text": "第二次", "commandId": "c-2" });
     assert!(matches!(h.app.request_action(&run, &req(retry)).await, Ok(ActionReply::Done)));
     assert_eq!(said("第二次"), 1);
 
@@ -46,7 +46,7 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
     // the same id is refused rather than answered as done, and nothing is said.
     h.app.db.claim_command(&run, "c-3", &json!({ "type": "message" }), now_ms()).unwrap();
     h.app.db.interrupt_commands().unwrap();
-    let cut_off = json!({ "type": "message", "agent": "lead", "text": "第三次", "commandId": "c-3" });
+    let cut_off = json!({ "type": "message", "member": "lead", "text": "第三次", "commandId": "c-3" });
     assert!(matches!(h.app.request_action(&run, &req(cut_off)).await, Err(Refused::Conflict(_))));
     assert_eq!(said("第三次"), 0);
 
@@ -149,7 +149,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
     let send = |text: &'static str| {
         let (app, run) = (h.app.clone(), run.clone());
         tokio::spawn(async move {
-            app.request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": text }))).await
+            app.request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": text }))).await
         })
     };
     let (a, b) = (send("第一条"), send("第二条"));
@@ -287,7 +287,7 @@ async fn a_goal_typed_to_the_lead_stops_its_turn() {
     let h = harness("actions-goal-typed", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "/goal 只加除法" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "/goal 只加除法" }));
     wait_until(&h.app, &run, "the new goal went in", |e| {
         e.iter().any(|x| x.kind.as_str() == "message.delivered" && x.text.contains("新目标"))
     })

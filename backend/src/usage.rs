@@ -316,7 +316,7 @@ impl SessionReadings {
         let d = e.data.as_ref().unwrap_or(&Value::Null);
         let sid = d["session"].as_str().filter(|s| !s.is_empty());
         match e.kind() {
-            EventKind::AttemptStarted | EventKind::AgentStatus => {
+            EventKind::AttemptStarted | EventKind::MemberStatus => {
                 let owner = (actor.into(), e.task.clone(), e.attempt);
                 if let Some(sid) = sid {
                     self.current.insert(owner, sid.into());
@@ -674,7 +674,7 @@ impl Ledger {
 /// waits need the rest. A kind `Scan::event` starts to read for a session goes here too.
 pub const SESSION_KINDS: [EventKind; 5] = [
     EventKind::AttemptStarted,
-    EventKind::AgentStatus,
+    EventKind::MemberStatus,
     EventKind::SessionUsage,
     EventKind::SessionControls,
     EventKind::SessionControl,
@@ -818,9 +818,9 @@ impl Scan {
         let cost = self.costs.observe(e);
         match e.kind() {
             EventKind::RunCreated => self.created_ms = Some(e.ts),
-            EventKind::AttemptStarted | EventKind::AgentStatus => {
+            EventKind::AttemptStarted | EventKind::MemberStatus => {
                 let actor = session_actor(e).to_string();
-                if e.kind() == EventKind::AgentStatus && data["session"].as_str().is_none_or(str::is_empty) {
+                if e.kind() == EventKind::MemberStatus && data["session"].as_str().is_none_or(str::is_empty) {
                     return;
                 }
                 // An opened session can be one whose usage never arrives: it counts as unreported.
@@ -891,8 +891,8 @@ impl Scan {
                             self.verifiers.insert(id.to_string());
                         }
                     }
-                    if let Some(agent) = t["agent"].as_str() {
-                        self.collaborators.insert(agent.to_string());
+                    if let Some(member) = t["member"].as_str() {
+                        self.collaborators.insert(member.to_string());
                     }
                 }
             }

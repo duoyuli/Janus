@@ -103,7 +103,7 @@ struct RunView: View {
             }
             .onChange(of: board) { if !board { NSApp.keyWindow?.makeFirstResponder(nil) } }
         case .task(let id): TaskView(run: run, taskId: id)
-        case .agent(let id): AgentView(run: run, agentId: id)
+        case .member(let id): MemberView(run: run, memberId: id)
         }
     }
 

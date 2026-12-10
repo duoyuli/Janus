@@ -325,14 +325,14 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_resources
     pub fn session_resources(&self, id: &str, key: &str, lang: Lang) -> Result<Option<resources::Resources>> {
         let Some(Some((whose, agent_mcp))) = self.with_fold(id, None, |f| f.whose(key))? else { return Ok(None) };
-        use EventKind::{AgentStatus, AttemptStarted, McpRouted, SkillUsed};
-        let evs = self.db.events_of_kinds(id, &[AttemptStarted, AgentStatus, McpRouted, SkillUsed])?;
+        use EventKind::{AttemptStarted, McpRouted, MemberStatus, SkillUsed};
+        let evs = self.db.events_of_kinds(id, &[AttemptStarted, MemberStatus, McpRouted, SkillUsed])?;
         let own: Vec<&Event> = evs.iter().filter(|e| whose.holds(e)).collect();
         // The newest opening of this session says what it was given.
         let delivered = own
             .iter()
             .rev()
-            .filter(|e| matches!(e.kind(), AttemptStarted | AgentStatus))
+            .filter(|e| matches!(e.kind(), AttemptStarted | MemberStatus))
             .find_map(|e| e.data.as_ref().map(|d| &d["config"]["resources"]).filter(|r| r.is_array()));
         let library: HashMap<String, Value> = match self.library_view()?["items"].take() {
             Value::Array(items) => {

@@ -145,7 +145,7 @@ Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己�
 2. 会话控制项：对成员 `session` 中的每个值（数字员工的选择，加上数字员工没有选择时 Codex 的 Full access 或 Claude Code 的 Bypass permissions，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)），按控制项的来源调用 `session/set_config_option`（`configId` + `value`）或 `session/set_mode`（`modeId`）。
 3. Plan 模式：开启着的 Plan 控制项设为关闭值（布尔为 `false`，Codex 的下拉为 `off`）；当前值为 `plan` 的下拉控制项改为第一个其他选项。规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。
 
-实际生效的设置记录在 `data.config` 中：主会话（负责人、对话、值班、整理）在打开时的 `agent.status`，协作者在 `attempt.started`。
+实际生效的设置记录在 `data.config` 中：主会话（负责人、对话、值班、整理）在打开时的 `member.status`，协作者在 `attempt.started`。
 
 <a id="session_view"></a>
 ## 会话中能看到什么
@@ -199,7 +199,7 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 - 每帧都带 `actor`、`task`、`attempt`，说明是哪个会话的；还带 `seq`，即发出这一帧时这个 Run 最新事件的序号。
 - 事件流为它自己发出的东西维护每个会话的预览（`run_view/preview.rs` 的 `Previews`），只把比客户端已经收到的同一会话记录更新的内容放进去：`say` 帧的 `seq` 小于这个会话最新一条 `agent.message` 或 `agent.thought` 时丢弃，发出更新的这两种事件时清掉预览；`tool` 帧在同一 `callId` 的 `tool.call` 发出后丢弃；`end` 帧清掉这个会话的预览。事件和帧走两路广播，到达顺序不固定，靠 `seq` 判断而不靠先后。
 - 预览变了时，事件流发一条 `event: live`，`data` 是 `{"previews": {"<会话>": <预览> | null}, "seq": <事件序号>}`。`seq` 是这一帧对应的最新事件：事件流已经发出的最新事件，帧本身是在更新的事件之后做出的时取帧的 `seq`；因记录到达而清掉预览的帧就是那条记录的序号。客户端等它显示的视图覆盖了这条事件再换上预览，让预览和取代它的记录在同一次重画里交接。
-- 预览的内容：会话按 `task:<id>`、`agent:<id>` 命名（一个子任务会话的帧同时改变它的子任务会话和它的 Agent 会话），预览是 `{text, thought, tools}`，`tools` 按 `callId` 给出每个运行中的调用 `{title, tool, input, output, status, verb, what, mono}`（后三项是这次调用写成一行的动词和对象，按事件流的 `lang` 写好，`mono` 表示对象是命令或文件名）；`null` 表示这个会话没有要预览的了。客户端原样放进去，不自己合并或丢弃。一个 Agent 的会话优先显示它任务之外的预览。
+- 预览的内容：会话按 `task:<id>`、`member:<id>` 命名（一个子任务会话的帧同时改变它的子任务会话和执行它的成员的会话），预览是 `{text, thought, tools}`，`tools` 按 `callId` 给出每个运行中的调用 `{title, tool, input, output, status, verb, what, mono}`（后三项是这次调用写成一行的动词和对象，按事件流的 `lang` 写好，`mono` 表示对象是命令或文件名）；`null` 表示这个会话没有要预览的了。客户端原样放进去，不自己合并或丢弃。一个 Agent 的会话优先显示它任务之外的预览。
 - 同一会话最多每 100 毫秒一帧：回复或思考有新片段、或某个运行中的调用有更新时才发，第一帧不等。写入事件的时机和内容不变，所以回放、用量账本、看板和收件箱都和没有实时帧时完全一样；实时帧只是预览，Run 不在内存中时没有，回放时应用也不显示。
 - 没有应用订阅时不发帧。
 
@@ -266,7 +266,7 @@ Janus 为 Claude Code 设置 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`：Janus �
 
 Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memory 按工作目录保存，而 Janus 里每个 Run 和对话都有自己的目录，下一个 Run 读不到；团队的知识放在[团队记忆](../domains/20261123-team_memory.md#native_memory)里。
 
-官方 Claude Code 适配器不提供 `dontAsk` 权限模式。选了这个模式的数字员工会以 Agent 当前的模式运行（实际生效的模式记在 `agent.status` 的 `data.config` 中），需要在数字员工设置中重新选择。
+官方 Claude Code 适配器不提供 `dontAsk` 权限模式。选了这个模式的数字员工会以 Agent 当前的模式运行（实际生效的模式记在 `member.status` 的 `data.config` 中），需要在数字员工设置中重新选择。
 
 <a id="request_timeout"></a>
 ### 模型请求的超时

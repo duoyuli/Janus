@@ -193,19 +193,19 @@ impl App {
                         .tasks
                         .iter()
                         .filter(|t| t.status() == TaskStatus::Running)
-                        .map(|t| t.agent.clone())
+                        .map(|t| t.member.clone())
                         .collect();
                     for t in st.tasks.iter_mut().filter(|t| t.status() == TaskStatus::Pending) {
                         if running_count >= cap {
                             break;
                         }
-                        if t.def.deps.iter().all(|d| succeeded.contains(d)) && !busy.contains(&t.agent) {
-                            busy.insert(t.agent.clone());
+                        if t.def.deps.iter().all(|d| succeeded.contains(d)) && !busy.contains(&t.member) {
+                            busy.insert(t.member.clone());
                             running_count += 1;
                             t.attempts += 1;
                             let attempt_id = format!("{}-{}-{}-{}", run.id, t.def.id, t.attempts, now_ms());
                             t.set_phase(TaskPhase::Running { attempt: attempt_id.clone() });
-                            starts.push((t.def.id.clone(), t.attempts, t.agent.clone(), attempt_id));
+                            starts.push((t.def.id.clone(), t.attempts, t.member.clone(), attempt_id));
                         }
                     }
                 }
@@ -247,7 +247,7 @@ impl App {
                 };
                 self.emit(run, ev(EventKind::TaskBlocked, "janus", text).task(&id).data(data));
             }
-            for (id, n, agent, attempt_id) in starts {
+            for (id, n, member, attempt_id) in starts {
                 if n == 1 {
                     self.emit(
                         run,
@@ -257,10 +257,10 @@ impl App {
                     );
                     self.emit(
                         run,
-                        ev(EventKind::TaskAssigned, "janus", format!("{id} 分配给 {}", run.member_name(&agent)))
+                        ev(EventKind::TaskAssigned, "janus", format!("{id} 分配给 {}", run.member_name(&member)))
                             .task(&id)
-                            .to(&agent)
-                            .data(json!({ "agent": agent })),
+                            .to(&member)
+                            .data(json!({ "member": member })),
                     );
                 }
                 self.emit(

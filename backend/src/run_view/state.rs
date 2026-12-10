@@ -123,7 +123,7 @@ impl SessionTurn {
             EventKind::ControlTaken => SessionTurn { person: true, idle: self.idle },
             EventKind::SessionInterrupted if truthy(&d["finish"]) => self,
             EventKind::SessionInterrupted => SessionTurn { person: true, idle: self.idle },
-            EventKind::AgentStatus if turn_over(d) => self.with_idle(true),
+            EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
                 self.with_idle(false)
             }
@@ -280,7 +280,7 @@ pub struct TaskView {
     pub id: String,
     pub title: String,
     pub desc: String,
-    pub agent: String,
+    pub member: String,
     pub deps: Vec<String>,
     pub accept: Vec<String>,
     pub status: TaskShown,
@@ -322,7 +322,7 @@ impl TaskView {
             id: text(&x["id"]),
             title: text(&x["title"]),
             desc: text(&x["desc"]),
-            agent: text(&x["agent"]),
+            member: text(&x["member"]),
             deps: texts(&x["deps"]),
             accept: texts(&x["accept"]),
             status: TaskShown::Pending,
@@ -353,8 +353,8 @@ impl TaskView {
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AgentView {
-    pub phase: AgentPhase,
+pub struct MemberView {
+    pub phase: MemberPhase,
     pub note: String,
     /// What Janus said of it in its latest status (`data.note`) and the seat count with it, so
     /// the member line reads in the reader's language; none once something else is noted.
@@ -366,7 +366,7 @@ pub struct AgentView {
     pub session: Option<String>,
 }
 
-impl AgentView {
+impl MemberView {
     /// What it is doing now, as an event put it.
     pub(super) fn say(&mut self, text: String) {
         self.note = text;
@@ -422,11 +422,11 @@ pub struct Request {
     /// When it arrived.
     pub ts: i64,
     pub task: Option<String>,
-    pub agent: Option<String>,
+    pub member: Option<String>,
     /// The rest of the request as it was asked: reason, recommend, question, options, schema,
     /// url, command …
     pub d: Value,
-    /// A session's turn: the key of the conversation it waits in (`task:T1`, `agent:lead`).
+    /// A session's turn: the key of the conversation it waits in (`task:T1`, `member:lead`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
 }
@@ -436,7 +436,7 @@ impl Request {
         self.kind == RequestKind::Session
             && match target {
                 SessionTarget::Task(t) => self.task.as_deref() == Some(t),
-                SessionTarget::Agent(a) => self.task.is_none() && self.agent.as_deref() == Some(a),
+                SessionTarget::Member(a) => self.task.is_none() && self.member.as_deref() == Some(a),
             }
     }
 }
@@ -444,7 +444,7 @@ impl Request {
 /// Whose session a turn belongs to: a task's, or an agent's outside any task.
 pub(super) enum SessionTarget {
     Task(String),
-    Agent(String),
+    Member(String),
 }
 
 /// One delivery (`run.delivered`): what the lead handed over at the end of a round.
@@ -480,7 +480,7 @@ pub struct Published {
 pub struct RunState {
     pub run: RunInfo,
     pub tasks: Vec<TaskView>,
-    pub agents: BTreeMap<String, AgentView>,
+    pub members: BTreeMap<String, MemberView>,
     /// What waits on someone, in the order it arrived.
     pub inbox: Vec<Request>,
     pub outputs: Vec<OutputView>,
@@ -536,8 +536,8 @@ impl RunState {
         self.tasks.iter_mut().find(|t| t.id == id)
     }
 
-    pub(super) fn agent(&mut self, id: &str) -> &mut AgentView {
-        self.agents.entry(id.to_string()).or_default()
+    pub(super) fn member(&mut self, id: &str) -> &mut MemberView {
+        self.members.entry(id.to_string()).or_default()
     }
 
     fn msg_mut(&mut self, id: &str) -> Option<&mut MsgView> {
@@ -594,11 +594,11 @@ impl RunState {
         if let Some(id) = task {
             let t = self.task_mut(id).expect("task");
             t.session = t.session.map(|s| s.after(e, d));
-            let agent = t.agent.clone();
+            let member = t.member.clone();
             self.drop_session(SessionTarget::Task(id.into()));
-            self.agent(&agent).phase = AgentPhase::Thinking;
+            self.member(&member).phase = MemberPhase::Thinking;
         } else if let Some(to) = &e.to {
-            self.drop_session(SessionTarget::Agent(to.clone()));
+            self.drop_session(SessionTarget::Member(to.clone()));
         }
     }
 
@@ -624,7 +624,7 @@ impl RunState {
             });
         }
         if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
-            self.agent(&e.actor).beat = e.ts;
+            self.member(&e.actor).beat = e.ts;
         }
         let mut t = e.task.clone().filter(|t| self.task(t).is_some());
         // Where the scheduler put the task, read as a restart reads it.
@@ -651,14 +651,14 @@ impl RunState {
                         None => self.tasks.push(nt),
                     }
                 }
-                self.agent("lead").phase = AgentPhase::Coordinating;
+                self.member("lead").phase = MemberPhase::Coordinating;
                 // New work after a delivery: the run is running again until it is delivered anew,
                 // so the earlier delivery is not offered for acceptance meanwhile (FL-10).
                 if self.run.is_done() {
                     self.run.move_to(RunStatus::Running);
                 }
             }
-            EventKind::GoalStatus => self.agent("lead").say(e.text.clone()),
+            EventKind::GoalStatus => self.member("lead").say(e.text.clone()),
             EventKind::DecisionWithdrawn => {
                 self.drop_key(&text(&d["key"]));
                 if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id))
@@ -735,17 +735,18 @@ impl RunState {
                 }
             }
             EventKind::AttemptStarted => self.on_attempt_started(e, d, t.as_deref()),
-            EventKind::AgentStatus => self.on_agent_status(e, d, t.as_deref()),
+            EventKind::MemberStatus => self.on_member_status(e, d, t.as_deref()),
             EventKind::ToolStarted => {
-                let a = self.agent(&e.actor);
-                a.phase = if d["tool"] == "janus.wait" { AgentPhase::WaitingForAgent } else { AgentPhase::RunningTool };
+                let a = self.member(&e.actor);
+                a.phase =
+                    if d["tool"] == "janus.wait" { MemberPhase::WaitingForMember } else { MemberPhase::RunningTool };
                 a.say(e.text.clone());
             }
             EventKind::ToolCompleted => {
                 if ["janus.wait", "janus.reply", "janus.orchestrate"].contains(&text(&d["tool"]).as_str()) {
                     let lead = e.actor == "lead";
-                    let a = self.agent(&e.actor);
-                    a.phase = if lead { AgentPhase::Coordinating } else { AgentPhase::Thinking };
+                    let a = self.member(&e.actor);
+                    a.phase = if lead { MemberPhase::Coordinating } else { MemberPhase::Thinking };
                     a.say(e.text.clone());
                 }
             }
@@ -760,7 +761,7 @@ impl RunState {
                     x.session = x.session.map(|s| s.after(e, d));
                     self.drop_session(SessionTarget::Task(id.into()));
                 } else if let Some(to) = &e.to {
-                    self.drop_session(SessionTarget::Agent(to.clone()));
+                    self.drop_session(SessionTarget::Member(to.clone()));
                 }
             }
             EventKind::UserMessage => self.on_user_message(e, d),
@@ -808,8 +809,8 @@ impl RunState {
                     if let Some(q) = &mut x.question {
                         q.answer = Some(text(&d["answer"]));
                     }
-                    let agent = x.agent.clone();
-                    self.agent(&agent).phase = AgentPhase::Thinking;
+                    let member = x.member.clone();
+                    self.member(&member).phase = MemberPhase::Thinking;
                 }
             }
             EventKind::ApprovalRequested | EventKind::InputRequested => self.on_request(e, d, t.as_deref()),
@@ -823,7 +824,7 @@ impl RunState {
                     x.status = TaskShown::Running;
                 }
                 if let Some(to) = &e.to {
-                    self.agent(to).phase = AgentPhase::Thinking;
+                    self.member(to).phase = MemberPhase::Thinking;
                 }
             }
             EventKind::ApprovalGranted | EventKind::ApprovalDenied => {
@@ -835,8 +836,8 @@ impl RunState {
                     && x.status == TaskShown::WaitingApproval
                 {
                     x.status = TaskShown::Running;
-                    let agent = x.agent.clone();
-                    self.agent(&agent).phase = AgentPhase::RunningTool;
+                    let member = x.member.clone();
+                    self.member(&member).phase = MemberPhase::RunningTool;
                 }
             }
             // The lead deals with a failure (it reads it on the board), so nothing waits for the
@@ -857,8 +858,8 @@ impl RunState {
                 if matches!(self.run.kind, RunKind::Chat | RunKind::Loop) {
                     self.run.move_to(RunStatus::Interrupted);
                 }
-                let a = self.agent("lead");
-                a.phase = AgentPhase::Idle;
+                let a = self.member("lead");
+                a.phase = MemberPhase::Idle;
                 a.say(e.text.clone());
             }
             EventKind::RunRecovered => {
@@ -890,9 +891,9 @@ impl RunState {
                     {
                         x.status = TaskShown::Ready;
                     }
-                    let agent = x.agent.clone();
-                    let a = self.agent(&agent);
-                    a.phase = AgentPhase::Error;
+                    let member = x.member.clone();
+                    let a = self.member(&member);
+                    a.phase = MemberPhase::Error;
                     a.say(text(&d["error"]));
                     a.progress = None;
                 }
@@ -950,7 +951,7 @@ impl RunState {
         self.run.git = truthy(&d["git"]);
         self.run.base_ref = text(&d["baseRef"]);
         self.run.kind = RunKind::parse(&text(&d["kind"])).unwrap_or_default();
-        self.agent("lead").phase = AgentPhase::Thinking;
+        self.member("lead").phase = MemberPhase::Thinking;
     }
 
     /// An attempt of task `t` starting: a new attempt on its page, its agent at work.
@@ -977,20 +978,20 @@ impl RunState {
             x.session = Some(SessionTurn::OPENED);
             x.status = TaskShown::Running;
             x.progress = 5.0;
-            let agent = x.agent.clone();
-            let a = self.agent(&agent);
+            let member = x.member.clone();
+            let a = self.member(&member);
             a.session = session;
-            a.phase = AgentPhase::Thinking;
+            a.phase = MemberPhase::Thinking;
             a.say(String::new());
             a.progress = Some(5.0);
         }
     }
 
     /// An agent saying where it is; at the end of its turn, its session waits for the person.
-    fn on_agent_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+    fn on_member_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         let single = self.run.kind.single_session();
-        let a = self.agent(&e.actor);
-        a.phase = AgentPhase::parse(&text(&d["phase"])).unwrap_or_default();
+        let a = self.member(&e.actor);
+        a.phase = MemberPhase::parse(&text(&d["phase"])).unwrap_or_default();
         a.say(e.text.clone());
         a.said = StatusNote::parse(&text(&d["note"])).map(|n| (n, d["seats"].as_u64().unwrap_or(0)));
         a.progress = d["progress"].as_f64();
@@ -1019,7 +1020,7 @@ impl RunState {
                         seq: e.seq,
                         ts: e.ts,
                         task: Some(id.into()),
-                        agent: None,
+                        member: None,
                         d: json!({}),
                         session: Some(sessions::task_key(id)),
                     });
@@ -1027,7 +1028,7 @@ impl RunState {
             // After a delivery the review says where the lead is, so its turn ending is not
             // a second entry.
             } else if !(e.actor == "lead" && self.result().is_some())
-                && !self.has_session(SessionTarget::Agent(e.actor.clone()))
+                && !self.has_session(SessionTarget::Member(e.actor.clone()))
             {
                 self.inbox.push(Request {
                     kind: RequestKind::Session,
@@ -1035,9 +1036,9 @@ impl RunState {
                     seq: e.seq,
                     ts: e.ts,
                     task: None,
-                    agent: Some(e.actor.clone()),
+                    member: Some(e.actor.clone()),
                     d: json!({}),
-                    session: Some(sessions::agent_key(&e.actor)),
+                    session: Some(sessions::member_key(&e.actor)),
                 });
             }
         }
@@ -1085,8 +1086,8 @@ impl RunState {
                 from: e.actor.clone(),
                 answer: None,
             });
-            let a = self.agent(&e.actor);
-            a.phase = AgentPhase::WaitingForInput;
+            let a = self.member(&e.actor);
+            a.phase = MemberPhase::WaitingForInput;
             a.say(e.text.clone());
         }
     }
@@ -1107,7 +1108,7 @@ impl RunState {
             seq: e.seq,
             ts: e.ts,
             task: e.task.clone(),
-            agent: None,
+            member: None,
             d: asked,
             session: None,
         });
@@ -1125,12 +1126,12 @@ impl RunState {
             seq: e.seq,
             ts: e.ts,
             task: e.task.clone(),
-            agent: Some(e.actor.clone()),
+            member: Some(e.actor.clone()),
             d: d.clone(),
             session: None,
         });
-        let a = self.agent(&e.actor);
-        a.phase = if approval { AgentPhase::WaitingApproval } else { AgentPhase::WaitingForInput };
+        let a = self.member(&e.actor);
+        a.phase = if approval { MemberPhase::WaitingApproval } else { MemberPhase::WaitingForInput };
         a.say(e.text.clone());
     }
 
@@ -1149,8 +1150,8 @@ impl RunState {
                 at.end = Some(e.ts);
             }
         }
-        for a in self.agents.values_mut() {
-            a.phase = AgentPhase::Idle;
+        for a in self.members.values_mut() {
+            a.phase = MemberPhase::Idle;
         }
     }
 
@@ -1221,9 +1222,9 @@ impl RunState {
             if let Some(at) = x.attempts.last_mut().filter(|a| a.status == AttemptShown::Running) {
                 at.status = AttemptShown::Succeeded;
             }
-            let agent = x.agent.clone();
-            let a = self.agent(&agent);
-            a.phase = if agent == "lead" { AgentPhase::Coordinating } else { AgentPhase::Idle };
+            let member = x.member.clone();
+            let a = self.member(&member);
+            a.phase = if member == "lead" { MemberPhase::Coordinating } else { MemberPhase::Idle };
             a.say(String::new());
             a.progress = None;
         }
@@ -1241,10 +1242,10 @@ impl RunState {
             since,
         });
         self.run.move_to(RunStatus::Delivered);
-        let a = self.agent("lead");
-        a.phase = AgentPhase::Idle;
+        let a = self.member("lead");
+        a.phase = MemberPhase::Idle;
         a.say(String::new());
-        self.drop_session(SessionTarget::Agent("lead".into()));
+        self.drop_session(SessionTarget::Member("lead".into()));
     }
 
     /// What the person asked the lead between the delivery before the one at `seq` (`since`) and

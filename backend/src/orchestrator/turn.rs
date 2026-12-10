@@ -233,7 +233,7 @@ impl App {
 
     /// The queued messages, taken to go in now while the agent's goal is still active.
     fn queued_while_following(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>) -> String {
-        self.take_queued(run, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.agent)).into_text()
+        self.take_queued(run, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.member)).into_text()
     }
 
     /// What the agent sent while the turn runs: an update (which, once a followed goal has
@@ -290,7 +290,7 @@ impl App {
         if raw.trim().is_empty() {
             return;
         }
-        let e = ev(EventKind::AgentMessage, ctx.agent, clip(raw.trim(), 80)).data(json!({ "text": raw })).scope(ctx);
+        let e = ev(EventKind::AgentMessage, ctx.member, clip(raw.trim(), 80)).data(json!({ "text": raw })).scope(ctx);
         self.emit(run, e);
     }
 
@@ -344,7 +344,7 @@ impl App {
                     run,
                     ev(
                         EventKind::GoalStatus,
-                        ctx.agent,
+                        ctx.member,
                         match status.as_deref() {
                             Some("active") => "目标进行中".to_string(),
                             Some(other) => format!("目标状态：{other}"),
@@ -359,7 +359,7 @@ impl App {
                     out.push_str(t);
                 }
                 run.with_watch(&key, n, |w| {
-                    w.phase = AgentPhase::Thinking;
+                    w.phase = MemberPhase::Thinking;
                     w.last_tool.clear();
                 });
             }
@@ -380,7 +380,7 @@ impl App {
                 // finished record (`tool.call`, same `callId`) replaces it.
                 if first && ended.is_none() {
                     let data = crate::acp_view::tool_started(&id, entry, &summarize_input(&entry["rawInput"], &title));
-                    let e = ev(EventKind::ToolStarted, ctx.agent, clip(&title, 80)).data(data).scope(ctx);
+                    let e = ev(EventKind::ToolStarted, ctx.member, clip(&title, 80)).data(data).scope(ctx);
                     self.emit(run, e);
                 }
                 if let Some(status) = ended {
@@ -388,7 +388,7 @@ impl App {
                     let entry = turn.tools.remove(&id).unwrap();
                     if turn.tools.is_empty() {
                         run.with_watch(&key, n, |w| {
-                            w.phase = AgentPhase::Thinking;
+                            w.phase = MemberPhase::Thinking;
                             w.last_tool = clip(&title, 60);
                         });
                     }
@@ -404,7 +404,7 @@ impl App {
                     if !edited.is_empty() {
                         match ctx.task {
                             Some(task) => self.record_edits(run, task, &edited, seq),
-                            None if ctx.agent == "lead" => self.record_lead_edits(run, &edited, seq),
+                            None if ctx.member == "lead" => self.record_lead_edits(run, &edited, seq),
                             None => {}
                         }
                     }
@@ -418,7 +418,7 @@ impl App {
                         turn.last_status = now_ms();
                         self.emit(
                             run,
-                            ev(EventKind::AgentStatus, ctx.agent, clip(&title, 80))
+                            ev(EventKind::MemberStatus, ctx.member, clip(&title, 80))
                                 .scope(ctx)
                                 .data(json!({ "phase": phase })),
                         );
@@ -455,7 +455,7 @@ impl App {
             data["diffs"] = json!(diffs);
         }
         let title = call["title"].as_str().unwrap_or("工具调用");
-        (self.emit(run, ev(EventKind::ToolCall, ctx.agent, clip(title, 80)).data(data).scope(ctx)), edited)
+        (self.emit(run, ev(EventKind::ToolCall, ctx.member, clip(title, 80)).data(data).scope(ctx)), edited)
     }
 
     /// The turn is over, however it ended: a call still not back never will be, and is recorded
@@ -492,14 +492,14 @@ impl App {
         if names.is_empty() {
             return;
         }
-        let Some(member) = run.member(ctx.agent) else { return };
+        let Some(member) = run.member(ctx.member) else { return };
         for name in names {
             let Some(item) = member.resources.iter().find(|i| i.name == name && i.body == crate::library::Body::Skill)
             else {
                 continue;
             };
             if seen.insert(name.clone()) {
-                let e = ev(EventKind::SkillUsed, ctx.agent, format!("读了资源库的 Skill {name}"))
+                let e = ev(EventKind::SkillUsed, ctx.member, format!("读了资源库的 Skill {name}"))
                     .data(json!({ "skill": name, "item": item.id, "revision": item.revision }))
                     .scope(ctx);
                 self.emit(run, e);
@@ -509,7 +509,7 @@ impl App {
 
     /// Record what `acp_view` made of an update, in the session it came from.
     pub(super) fn show(&self, run: &Run, (kind, text, data): crate::acp_view::Shown, ctx: &Ctx<'_>) {
-        let e = ev(kind, ctx.agent, text).data(data).scope(ctx);
+        let e = ev(kind, ctx.member, text).data(data).scope(ctx);
         self.emit(run, e);
     }
 
@@ -618,12 +618,12 @@ pub(super) fn summarize_output(entry: &Value) -> String {
     clip(&parts.join(" · "), 300)
 }
 
-fn tool_phase(kind: &str, title: &str) -> AgentPhase {
+fn tool_phase(kind: &str, title: &str) -> MemberPhase {
     match kind {
-        "read" | "search" | "fetch" => AgentPhase::ReadingFiles,
-        "edit" | "delete" | "move" => AgentPhase::Editing,
-        _ if title.contains("test") || title.contains("测试") => AgentPhase::RunningTest,
-        _ => AgentPhase::RunningTool,
+        "read" | "search" | "fetch" => MemberPhase::ReadingFiles,
+        "edit" | "delete" | "move" => MemberPhase::Editing,
+        _ if title.contains("test") || title.contains("测试") => MemberPhase::RunningTest,
+        _ => MemberPhase::RunningTool,
     }
 }
 

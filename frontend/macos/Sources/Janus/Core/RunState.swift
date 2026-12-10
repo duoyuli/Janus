@@ -121,7 +121,7 @@ enum SessionTurn: Equatable {
 
 struct TaskState {
     let id: String
-    let title, desc, agent: String
+    let title, desc, member: String
     let deps: [String]
     let accept: [String]
     /// The scheduler's status: the page draws `pill`; the end-to-end state reports this one.
@@ -154,7 +154,7 @@ struct TaskState {
     let traceGaps: [String]
 
     init(_ j: JSON) {
-        id = j["id"].str; title = j["title"].str; desc = j["desc"].str; agent = j["agent"].str
+        id = j["id"].str; title = j["title"].str; desc = j["desc"].str; member = j["member"].str
         deps = j["deps"].strings
         accept = j["accept"].strings
         status = TaskStatus(j["status"].str)
@@ -210,7 +210,7 @@ struct InboxItem: Identifiable {
     let ref: Ref
     let seq: Int
     var task: String?
-    var agent: String?
+    var member: String?
     /// The rest of the request: reason, recommend, question, options, schema, url, command …
     var d: JSON = [:]
     var id: Ref { ref }
@@ -221,7 +221,7 @@ struct InboxItem: Identifiable {
         kind = j["kind"].str
         seq = j["seq"].int ?? 0
         task = j["task"].string
-        agent = j["agent"].string
+        member = j["member"].string
         d = j["d"]
         // A session's turn names its conversation; anything else is a decision, by its key.
         if let target = j["session"].string.flatMap(SessionTarget.init(label:)) {
@@ -443,7 +443,7 @@ struct MemberLine {
     let setup: String
     let lead: Bool
     /// What it is doing as a phase: the panel draws `pill`; the end-to-end state reports this one.
-    let phase: AgentPhase
+    let phase: MemberPhase
     /// What it is doing, in the server's words and colour.
     let pill: (String, Tone)
     let line: String
@@ -458,7 +458,7 @@ struct MemberLine {
         initials = j["displayInit"].str
         setup = j["setup"].str
         lead = j["lead"].bool ?? false
-        phase = AgentPhase(j["phase"].str)
+        phase = MemberPhase(j["phase"].str)
         pill = servedPill(j["pill"])
         line = j["line"].str
         beat = j["beat"].double
@@ -486,7 +486,7 @@ struct OpenFact: Identifiable {
     let title: String
     let text: String
     let tasks: [String]
-    let agents: [String]
+    let members: [String]
     let you: Bool
     let sub: String
     /// What it is (`question`, `approval`, `input`, `session`, `lead_stall`, `conflict` …).
@@ -502,7 +502,7 @@ struct OpenFact: Identifiable {
         title = j["title"].str
         text = j["text"].str
         tasks = j["tasks"].strings
-        agents = j["agents"].strings
+        members = j["members"].strings
         you = j["you"].bool ?? false
         sub = j["sub"].str
         kind = j["kind"].str

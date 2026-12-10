@@ -98,12 +98,12 @@ pub(super) fn inline_list(items: &[String], lang: Lang) -> (String, bool) {
 fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
     let lang = run.lang;
     let task = e.task.as_deref();
-    let agent = match (e.to.as_deref(), task) {
+    let member = match (e.to.as_deref(), task) {
         (Some(to), _) if to != "lead" => to.to_string(),
-        (None, Some(t)) => run.st.lock().unwrap().tasks.iter().find(|x| x.def.id == t)?.agent.clone(),
+        (None, Some(t)) => run.st.lock().unwrap().tasks.iter().find(|x| x.def.id == t)?.member.clone(),
         _ => return None,
     };
-    let name = run.member_name(&agent).to_string();
+    let name = run.member_name(&member).to_string();
     let what = match e.kind() {
         EventKind::UserMessage => {
             let text = clip(d["text"].as_str().unwrap_or(&e.text), INLINE_SUMMARY);
@@ -168,13 +168,13 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         return Some(entry);
     }
     let task = e.task.as_deref()?;
-    let who = |agent: &str| run.member_name(agent).to_string();
-    let (agent, title, verifies) = {
+    let who = |member: &str| run.member_name(member).to_string();
+    let (member, title, verifies) = {
         let st = run.st.lock().unwrap();
         let t = st.tasks.iter().find(|t| t.def.id == task)?;
-        (t.agent.clone(), t.def.title.clone(), t.def.verifies.clone())
+        (t.member.clone(), t.def.title.clone(), t.def.verifies.clone())
     };
-    let name = who(&agent);
+    let name = who(&member);
     let it = titled(lang, task, &title);
     Some(match e.kind() {
         EventKind::AttemptStarted => {

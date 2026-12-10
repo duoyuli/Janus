@@ -481,8 +481,8 @@ impl App {
         let lang: Lang = serde_json::from_value(row.config["lang"].clone()).unwrap_or_default();
         let text = notes_message(title, artifact, version, notes, lang);
         let to = match &e.task {
-            Some(task) => SessionTarget { agent: String::new(), task: task.clone() },
-            None => SessionTarget { agent: e.actor.clone(), task: String::new() },
+            Some(task) => SessionTarget { member: String::new(), task: task.clone() },
+            None => SessionTarget { member: e.actor.clone(), task: String::new() },
         };
         let message = RunAction::Message { text, images: vec![], to };
         self.request_action(run_id, &ActionRequest { command_id: None, expected_sequence: None, action: message }).await

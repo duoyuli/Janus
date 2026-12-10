@@ -49,19 +49,19 @@ impl App {
         let command = summarize_input(&tool["rawInput"], &title);
         let selected = |id: &str| json!({ "outcome": { "outcome": "selected", "optionId": id } });
 
-        let key = format!("req-{}-{}-{}", if task.is_empty() { ctx.agent } else { task }, n, now_ms());
+        let key = format!("req-{}-{}-{}", if task.is_empty() { ctx.member } else { task }, n, now_ms());
         let mode = params["mode"].as_str().unwrap_or("form");
         let mut e = if elicit {
-            ev(EventKind::InputRequested, ctx.agent, format!("请你填写：{}", clip(&title, 50))).data(json!({
-                "key": key, "agent": ctx.agent, "mode": mode, "message": title,
+            ev(EventKind::InputRequested, ctx.member, format!("请你填写：{}", clip(&title, 50))).data(json!({
+                "key": key, "member": ctx.member, "mode": mode, "message": title,
                 "schema": params["requestedSchema"], "url": params["url"],
                 "toolCallId": params["toolCallId"], "meta": params["_meta"],
             }))
         } else {
             // The call it asks about (`toolCallId`), so the conversation marks that call; `meta`
             // carries what the agent says of the request itself (AIR's title and default answer).
-            ev(EventKind::ApprovalRequested, ctx.agent, format!("请求批准：{}", clip(&title, 50))).data(json!({
-                "key": key, "agent": ctx.agent, "command": command, "title": title,
+            ev(EventKind::ApprovalRequested, ctx.member, format!("请求批准：{}", clip(&title, 50))).data(json!({
+                "key": key, "member": ctx.member, "command": command, "title": title,
                 "toolCallId": tool["toolCallId"], "toolKind": tool["kind"], "content": tool["content"],
                 "rawInput": tool["rawInput"], "options": options, "meta": params["_meta"],
             }))
@@ -111,7 +111,7 @@ impl App {
                         }
                         Some(Steer::Message(m) | Steer::Redirect(m)) => {
                             // The agent is blocked on this request; the message goes in after the turn.
-                            self.route_message(run, ctx.agent, task, n, &m.id, Delivery::Queued);
+                            self.route_message(run, ctx.member, task, n, &m.id, Delivery::Queued);
                             c.queued.push(m);
                         }
                         Some(cmd) => self.steer_turn(run, conn, sid, c, cmd, ctx).await?,

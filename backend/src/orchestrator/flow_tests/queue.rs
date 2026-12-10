@@ -169,7 +169,7 @@ async fn a_run_that_never_got_set_up_queues_again() {
     restarted.pump();
     wait_status(&restarted, &second, "failed").await;
     let talk =
-        restarted.request_action(&second, &req(json!({ "type": "message", "agent": "lead", "text": "继续" }))).await;
+        restarted.request_action(&second, &req(json!({ "type": "message", "member": "lead", "text": "继续" }))).await;
     assert!(matches!(talk, Err(Refused::Conflict(_))), "nothing to talk to");
     // Continuing it puts it back on the queue.
     let mut ws = restarted.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
@@ -204,7 +204,7 @@ async fn a_pause_does_not_outlive_the_delivery_after_a_restart() {
     let restarted = served_app(&h.dir, |_| {});
     for (kind, data) in [
         ("run.delivered", json!({ "summary": "交付" })),
-        ("orchestration.accepted", json!({ "tasks": [{ "id": "T9", "title": "追加", "agent": "m1", "deps": [] }] })),
+        ("orchestration.accepted", json!({ "tasks": [{ "id": "T9", "title": "追加", "member": "m1", "deps": [] }] })),
     ] {
         let e = json!({ "ts": now_ms(), "type": kind, "actor": "lead", "data": data });
         restarted.db.insert_event(&crate::usage::event_from_json(&run, &e)).unwrap();

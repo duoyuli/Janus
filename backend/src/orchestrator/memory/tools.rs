@@ -232,7 +232,7 @@ impl App {
                 .tasks
                 .iter()
                 .find(|t| t.def.id == *task)
-                .map(|t| t.agent.clone())
+                .map(|t| t.member.clone())
                 .ok_or_else(|| tr!(lang, "看板上没有子任务 {task}", "No subtask {task} on the board"))?,
         };
         let author = run.member_name(&member).to_string();

@@ -26,7 +26,7 @@ struct TurnHead: View {
     let toggle: () -> Void
 
     var body: some View {
-        let w = run.who(turn.agent)
+        let w = run.who(turn.member)
         VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 8) {
             Avatar(initials: w.initials, color: w.color, size: 20, employee: w.employee)

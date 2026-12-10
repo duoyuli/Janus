@@ -325,15 +325,15 @@ fn live_previews_give_way_to_the_record() {
         p.apply(&say(0, "前半")).is_empty() && p.of(&Conversation::Task("T1".into())).is_none(),
         "made before the record"
     );
-    assert_eq!(p.apply(&say(1, "后半句")), [Conversation::Task("T1".into()), Conversation::Agent("m1".into())]);
+    assert_eq!(p.apply(&say(1, "后半句")), [Conversation::Task("T1".into()), Conversation::Member("m1".into())]);
     assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().text, "后半句");
-    assert_eq!(p.of(&Conversation::Agent("m1".into())).unwrap().text, "后半句");
+    assert_eq!(p.of(&Conversation::Member("m1".into())).unwrap().text, "后半句");
     let tool = json!({ "kind": "tool", "actor": "m1", "task": "T1", "seq": 1, "callId": "c9", "title": "pytest",
                        "tool": "execute", "input": "pytest", "output": "1 passed", "status": "in_progress" });
     p.apply(&tool);
     assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().tools["c9"].output, "1 passed");
     add(&mut log, "agent.message", json!({ "text": "后半句" }));
-    assert_eq!(p.recorded(&log.events[1]), [Conversation::Task("T1".into()), Conversation::Agent("m1".into())]);
+    assert_eq!(p.recorded(&log.events[1]), [Conversation::Task("T1".into()), Conversation::Member("m1".into())]);
     assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().text, "", "the record took over; the call still runs");
     add(&mut log, "tool.call", json!({ "callId": "c9", "tool": "execute", "status": "completed" }));
     p.recorded(&log.events[2]);

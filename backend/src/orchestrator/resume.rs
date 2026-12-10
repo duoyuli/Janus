@@ -123,7 +123,7 @@ pub(super) fn board_on_resume(run: &Run, events: &[Event]) -> String {
                 let told = clip(told.text.trim(), 200);
                 parts.push(tr!(lang, "你最后对它说：{told}", "your last message to it: {told}"));
             }
-            format!("- {id} ({}): {} · {}", t.agent, t.def.title, parts.join(" · "))
+            format!("- {id} ({}): {} · {}", t.member, t.def.title, parts.join(" · "))
         })
         .collect();
     lines.join("\n")

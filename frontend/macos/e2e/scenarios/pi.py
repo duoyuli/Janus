@@ -54,7 +54,7 @@ def pi(ctx, c):
 
     # A chat on Pi answers with its reply alone.
     chat = ctx.open_chat(member, opened=False)
-    chat.act("message", agent="lead", text="你好")
+    chat.act("message", member="lead", text="你好")
     said = wait(lambda: chat.has("agent.message"), "Pi 对话的回复", 60)
     c(said[0]["text"].startswith("回复：你好") and BANNER not in json.dumps(said, ensure_ascii=False),
       f"Pi 对话的第一句就是回复，没有启动横幅（{said[0]['text'][:40]}）")
@@ -87,4 +87,4 @@ def pi(ctx, c):
                        f"open run:{run.id}", "page board", "focus T1", "shot pi-collaborator")
     c(BANNER not in json.dumps(conv(st)["rows"], ensure_ascii=False), "应用：Pi 协作者的会话里有交回的结果，没有启动横幅")
     ctx.ui(c, chat.id, lambda r, s: "回复：你好" in json.dumps(r, ensure_ascii=False) and BANNER not in json.dumps(r, ensure_ascii=False),
-           "Pi 对话显示回复，没有启动横幅", pages=("agent:lead",))
+           "Pi 对话显示回复，没有启动横幅", pages=("member:lead",))

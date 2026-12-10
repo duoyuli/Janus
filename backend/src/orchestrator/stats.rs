@@ -22,7 +22,7 @@ impl App {
                 .collect();
             let events = self.db.events_of_kinds(run_id, OUTCOME_EVENTS)?;
             for stat in task_outcomes(&events).into_values() {
-                let Some(employee) = stat.agent.as_ref().and_then(|a| employee_of.get(a)) else { continue };
+                let Some(employee) = stat.member.as_ref().and_then(|a| employee_of.get(a)) else { continue };
                 let s = out.entry(employee.clone()).or_default();
                 match stat.outcome {
                     Some(true) => {
@@ -69,7 +69,7 @@ pub(super) struct EmployeeStat {
 /// How one task went, read from a run's events.
 #[derive(Default)]
 pub(super) struct TaskOutcome {
-    agent: Option<String>,
+    member: Option<String>,
     attempts: i64,
     verification_failures: i64,
     started: Option<i64>,
@@ -94,12 +94,12 @@ pub(super) fn task_outcomes(events: &[Event]) -> HashMap<String, TaskOutcome> {
         let Some(task) = e.task.as_deref() else { continue };
         let t = out.entry(task.to_string()).or_default();
         match e.kind() {
-            EventKind::TaskAssigned => t.agent = e.to.clone().or(t.agent.take()),
+            EventKind::TaskAssigned => t.member = e.to.clone().or(t.member.take()),
             EventKind::AttemptStarted => {
                 t.attempts += 1;
                 t.started.get_or_insert(e.ts);
-                if t.agent.is_none() {
-                    t.agent = e.to.clone();
+                if t.member.is_none() {
+                    t.member = e.to.clone();
                 }
             }
             EventKind::VerificationFailed => t.verification_failures += 1,

@@ -122,7 +122,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
 
     // The person talking to it is a turn of its own, not a wake: the clock does not move.
     let before = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone();
-    h.app.action(&live, &action_of(json!({ "type": "message", "agent": "lead", "text": "[me] 你好" }))).unwrap();
+    h.app.action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 你好" }))).unwrap();
     wait_until(&h.app, &run, "its reply", |e| {
         e.iter().any(|e| e.kind.as_str() == "agent.message" && e.text.contains("回复：你好"))
     })

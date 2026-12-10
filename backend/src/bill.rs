@@ -141,7 +141,7 @@ mod tests {
         db.insert_run("r1", RunKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
         let events = [
             ev(1, 0, "run.created", "user", None, None, json!({ "goal": "g" })),
-            ev(2, 10, "agent.status", "lead", None, None, json!({ "session": "lead-1" })),
+            ev(2, 10, "member.status", "lead", None, None, json!({ "session": "lead-1" })),
             ev(3, 20, "session.controls", "lead", None, None, json!({ "model": { "current": "gpt-6" } })),
             // Before the period: not billed.
             ev(
@@ -266,7 +266,7 @@ mod tests {
         let t = 10 * DAY_MS;
         for e in [
             ev(1, t, "run.created", "user", None, None, json!({ "kind": "chat" })),
-            ev(2, t + 1, "agent.status", "lead", None, None, json!({ "phase": "thinking", "session": "s1" })),
+            ev(2, t + 1, "member.status", "lead", None, None, json!({ "phase": "thinking", "session": "s1" })),
             ev(
                 3,
                 t + 2,

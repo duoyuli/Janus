@@ -68,7 +68,7 @@ pub(super) fn role(e: &Event) -> Role {
         }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => Role::Tool,
         EventKind::AgentMessage => Role::Message,
-        // The session's own status lines (`agent.status` once a turn is idle) say where it stands: they stay.
+        // The session's own status lines (`member.status` once a turn is idle) say where it stands: they stay.
         EventKind::AgentThought
         | EventKind::SkillUsed
         | EventKind::SessionControl
@@ -294,7 +294,7 @@ pub enum Row {
     Head {
         id: i64,
         turn: i64,
-        agent: String,
+        member: String,
         running: bool,
         open: Option<bool>,
         start: i64,
@@ -442,7 +442,7 @@ impl<'a> Turn<'a> {
     }
 
     /// Whose work the turn is: the first agent that did something in it.
-    fn agent(&self) -> String {
+    fn member(&self) -> String {
         self.items
             .iter()
             .find(|e| e.actor != "janus" && e.actor != "user" && role(e) != Role::Pinned)
@@ -611,7 +611,7 @@ fn waits_only(t: &Turn<'_>) -> bool {
             Role::Work => e.kind() == EventKind::AgentThought,
             // Its status, and what Janus pushed into the wait (the team's posts say it).
             Role::Pinned => {
-                e.kind() == EventKind::AgentStatus
+                e.kind() == EventKind::MemberStatus
                     || (e.kind() == EventKind::SessionPrompt
                         && PromptChannel::of(data(e)) == Some(PromptChannel::Board))
             }
@@ -635,7 +635,7 @@ fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) 
         return;
     }
     let turns: Vec<Turn<'_>> = std::mem::take(waits);
-    let (id, start, end, agent) = (turns[0].id, turns[0].start, turns[turns.len() - 1].end, turns[0].agent());
+    let (id, start, end, member) = (turns[0].id, turns[0].start, turns[turns.len() - 1].end, turns[0].member());
     let all: Vec<&Event> = turns.iter().flat_map(|t| t.items.iter().copied()).collect();
     let stats = Stats::of(&all, o.cwd).text(o.lang);
     let n = turns.len();
@@ -643,7 +643,7 @@ fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) 
     rows.push(Row::Head {
         id: head_id(id),
         turn: id,
-        agent,
+        member,
         running: false,
         open: Some(false),
         start,
@@ -693,7 +693,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
         rows.push(Row::Head {
             id: head_id(t.id),
             turn: t.id,
-            agent: t.agent(),
+            member: t.member(),
             running,
             open: has_work.then_some(open),
             start: t.start,

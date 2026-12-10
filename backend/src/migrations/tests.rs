@@ -86,6 +86,13 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 89 {
+        conn.execute_batch(
+            "ALTER TABLE attempts RENAME COLUMN member TO agent;
+             ALTER TABLE events RENAME COLUMN to_member TO to_agent;",
+        )
+        .unwrap();
+    }
     if version < 88 {
         before_teams(conn);
     }

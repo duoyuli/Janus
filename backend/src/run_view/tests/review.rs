@@ -46,7 +46,7 @@ fn a_delivery_is_reviewed_only_while_it_waits_for_the_person() {
     assert_eq!(stage(&log, false), Some(ReviewStage::Awaiting), "no lead session is there after a restart");
     // It answered without changing anything: the same delivery waits again.
     let mut answered = log.clone();
-    answered.add(ev("agent.status").actor("lead").data(idle()));
+    answered.add(ev("member.status").actor("lead").data(idle()));
     assert_eq!(stage(&answered, true), Some(ReviewStage::Awaiting));
     // It changed something: a second delivery, of this round.
     delivered(&mut log, done());
@@ -70,7 +70,7 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     // The person interrupts the lead and holds it, until they hand it back.
     let mut held = first.clone();
     held.add(ev("session.interrupted").actor("user").to("lead"));
-    held.add(ev("agent.status").actor("lead").data(idle()));
+    held.add(ev("member.status").actor("lead").data(idle()));
     assert_eq!(stage(&held, true), Some(ReviewStage::Held));
     let review = held.view().review.unwrap();
     assert!(!review.full && review.tone == Tone::Amber, "held folds to an amber line");
@@ -79,7 +79,7 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     // The lead hands out subtasks: the team works, the run is running again.
     let mut team = first.clone();
     team.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T2", "title": "改", "agent": "m1", "deps": [], "accept": ["好"] },
+        { "id": "T2", "title": "改", "member": "m1", "deps": [], "accept": ["好"] },
     ]})));
     assert_eq!(stage(&team, true), Some(ReviewStage::TeamWorking));
     team.add(ev("attempt.started").task("T2"));

@@ -20,7 +20,7 @@ private let events = [
 /// the step the agent is on.
 private let served: JSON = [
     ["kind": "section", "id": 1, "seq": 1, "injected": [2], "gap": "none"],
-    ["kind": "head", "id": -25, "turn": 3, "agent": "m1", "running": true, "open": false, "start": 3000, "end": 6000,
+    ["kind": "head", "id": -25, "turn": 3, "member": "m1", "running": true, "open": false, "start": 3000, "end": 6000,
      "stats": "运行 1 条命令", "summary": "", "gap": "block"],
     ["kind": "activity", "id": -26, "events": [3, 4], "open": false, "summary": "思考", "turn": 3, "fold": true,
      "whole": [3, 4, 6], "sole": false, "gap": "line"],
@@ -51,7 +51,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
                       "tasks": [["id": "T1", "scope": ""], ["id": "T2", "scope": "依赖 T1"]], "you": false]
     let ask: JSON = ["seq": 5, "ts": 5000, "kind": "ask", "by": "lead", "task": "T2", "group": true, "key": "q1", "text": "上限多少？", "you": true]
     let rows: JSON = [
-        ["kind": "head", "id": -9, "turn": 1, "agent": "lead", "running": false, "open": false, "start": 0, "end": 0, "stats": "", "summary": "工作了 1 分", "gap": "none"],
+        ["kind": "head", "id": -9, "turn": 1, "member": "lead", "running": false, "open": false, "start": 0, "end": 0, "stats": "", "summary": "工作了 1 分", "gap": "none"],
         ["kind": "post", "id": -20, "post": post, "gap": "round"],
         ["kind": "activity", "id": -26, "events": [3, 4], "open": .null, "summary": "", "turn": 1, "fold": true, "sole": false, "gap": "block"],
         ["kind": "post", "id": -44, "post": ask, "gap": "round"],
@@ -88,7 +88,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
                    "git": "Git 仓库 /a", "notes": ["1": ["note": " · 接上原会话", "git": "Git 仓库 /a"]],
                    "pending": [["id": "m1", "text": "先别改", "delivery": "queued", "label": "排队"]], "requests": [["key": "a-1", "row": 5], ["key": "i-1"]], "rows": served]
     // Picked out of the run's events in one pass, as the state does for every session.
-    let s = try #require(RunState.infos(["agent:lead": j], events: events)["agent:lead"])
+    let s = try #require(RunState.infos(["member:lead": j], events: events)["member:lead"])
     #expect(s.evs.map(\.seq) == [1, 5] && s.busy && s.composer == .managed)
     #expect(s.plan.map(\.content) == ["读"] && s.controls[0].label == "模式：full" && s.controls[0].options.count == 2)
     #expect(s.usage?.meter == "25%" && s.git == "Git 仓库 /a" && s.notes[1]?.note == " · 接上原会话")
@@ -166,11 +166,11 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 /// The view is read for the one session on screen: the group's (the lead's) on the workbench and
 /// the audit, a collaborator's opened where the group is, a task's or an agent's page.
 @Test func theViewIsReadForTheSessionOnScreen() {
-    #expect(RunModel.shown(page: .board, focus: nil) == .agent("lead"))
-    #expect(RunModel.shown(page: .audit, focus: nil) == .agent("lead"))
+    #expect(RunModel.shown(page: .board, focus: nil) == .member("lead"))
+    #expect(RunModel.shown(page: .audit, focus: nil) == .member("lead"))
     #expect(RunModel.shown(page: .board, focus: "T2") == .task("T2"))
     #expect(RunModel.shown(page: .task("T1"), focus: "T2") == .task("T1"))
-    #expect(RunModel.shown(page: .agent("m1"), focus: nil) == .agent("m1"))
+    #expect(RunModel.shown(page: .member("m1"), focus: nil) == .member("m1"))
 }
 
 /// An opening conversation builds its newest rows first, a step a frame up to the batch; rows

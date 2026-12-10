@@ -76,7 +76,7 @@ def restart(ctx, c):
                and e["actor"] == "janus" and e.get("to") == "lead" and e["data"].get("via")],
           "恢复的负责人会话没有再注入负责人说明和指令")
         c(run.id in ctx.api("GET", "/api/meta")["atWork"], "服务报告这个 Run 在干活（/api/meta 的 atWork），应用自动更新会等它")
-        ctx.ui(c, run.id, lambda r, s: r["status"] == "running", "恢复后的负责人会话显示恢复提示", pages=("agent:lead",))
+        ctx.ui(c, run.id, lambda r, s: r["status"] == "running", "恢复后的负责人会话显示恢复提示", pages=("member:lead",))
         board = run.read_board(lambda b: "[完成] T3" in b, timeout=90)
         c("[完成] T2" in board, "中断的 T2 重新执行并完成，下游 T3 随后完成")
         c(not [e for e in run.has("attempt.started") if e.get("task") == "T1"][1:], "已完成的 T1 不重跑")
@@ -101,7 +101,7 @@ def restart(ctx, c):
               "重启前交付的 Run 能验收、能继续（服务端允许交付过的 Run 继续），不能停止，可以删除")
             # Replaying it shows the lead's session read-only: a draft typed there stays and is not sent.
             shot = f"{done.id}-replay-draft"
-            ctx.app.do(f"open run:{done.id}", "page replay:3", "draft agent:lead 回放时写的草稿", f"shot {shot}")
+            ctx.app.do(f"open run:{done.id}", "page replay:3", "draft member:lead 回放时写的草稿", f"shot {shot}")
             c(drawn(ctx.app.picture(shot)), f"应用：回放中负责人会话显示「回放中」、输入框只读、草稿保留（{shot}.png）")
             ctx.app.do("page board")
             c(not done.has("user.message"), "回放中写的草稿没有发出去")
@@ -109,7 +109,7 @@ def restart(ctx, c):
         # A run delivered before the restart takes a message: the lead's session reopens. Two sent at
         # once bring it back once, and both reach the lead.
         texts = ("重启后还记得吗", "再补一句")
-        sends = [threading.Thread(target=done.act, args=("message",), kwargs={"agent": "lead", "text": t}) for t in texts]
+        sends = [threading.Thread(target=done.act, args=("message",), kwargs={"member": "lead", "text": t}) for t in texts]
         for s in sends:
             s.start()
         for s in sends:
@@ -131,7 +131,7 @@ def restart(ctx, c):
 
         # A chat opened before the restart: the next message loads its session, which hears nothing again.
         before = max(e["seq"] for e in ctx.api("GET", f"/api/runs/{chat}")["events"])
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "重启后还在吗"})
+        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "member": "lead", "text": "重启后还在吗"})
         wait(lambda: ctx.replied(chat, "重启后还在吗"), "重新打开的对话回复", 60)
         kept_layer(c, h.fake.calls(), "重启前的对话")
         c(not [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["seq"] > before and e["type"] == "session.prompt" and e["data"].get("via")],

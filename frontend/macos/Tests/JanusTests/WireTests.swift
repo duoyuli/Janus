@@ -29,7 +29,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
 @Test func runAndAgentStatesMatchTheBackend() throws {
     #expect(Set(RunKind.allCases.map(\.rawValue)) == (try backendEnum("RunKind")))
     #expect(Set(RunOrigin.allCases.map(\.rawValue)) == (try backendEnum("RunOrigin")))
-    #expect(Set(AgentPhase.allCases.map(\.rawValue)) == (try backendEnum("AgentPhase")))
+    #expect(Set(MemberPhase.allCases.map(\.rawValue)) == (try backendEnum("MemberPhase")))
 }
 
 /// The settings' and the steward's states the app compares: a source's kind, a connection's check
@@ -60,7 +60,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
         .appendingPathComponent("../../../../backend/src/orchestrator/actions.rs").standardizedFileURL
     let text = try String(contentsOf: src, encoding: .utf8)
     let names = Set(text.matches(of: try Regex(#"RunAction::\w+(?:\s*\{ \.\. \}|\(_\))? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
-    let lead = SessionTarget.agent("lead")
+    let lead = SessionTarget.member("lead")
     // Answers to the person's requests: the bodies the server laid out (`ServedCard.Reply`, `QuickAction`).
     let all: [RunAction] = [.served(["type": "answer"]), .served(["type": "approve"]),
                             .served(["type": "input"]), .message(lead, text: "hi", images: []),
@@ -69,10 +69,10 @@ private func backendEnum(_ name: String) throws -> Set<String> {
                             // Where the result goes: the body the server writes (`page.team.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"])]
     #expect(Set(all.map(\.name)) == names)
-    #expect(RunAction.message(.task("T1"), text: "hi", images: []).body == ["type": "message", "task": "T1", "agent": "", "text": "hi"])
+    #expect(RunAction.message(.task("T1"), text: "hi", images: []).body == ["type": "message", "task": "T1", "member": "", "text": "hi"])
     #expect(RunAction.goal("只加除法").body == ["type": "goal", "text": "只加除法"])
-    #expect(RunAction.retract(.task("T1"), id: "m1").body == ["type": "retract", "task": "T1", "agent": "", "id": "m1"])
-    #expect(RunAction.release(lead).body == ["type": "release", "task": "", "agent": "lead"])
+    #expect(RunAction.retract(.task("T1"), id: "m1").body == ["type": "retract", "task": "T1", "member": "", "id": "m1"])
+    #expect(RunAction.release(lead).body == ["type": "release", "task": "", "member": "lead"])
     #expect(RunAction.open.body == ["type": "open"])
 }
 

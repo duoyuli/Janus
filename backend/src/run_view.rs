@@ -39,7 +39,7 @@ use crate::db::Event;
 use crate::events::{Delivery, EventKind, OutputKind, PromptChannel};
 use crate::evidence::Verdict;
 use crate::lang::Lang;
-use crate::status::{AgentPhase, RunKind, RunStatus, StatusNote};
+use crate::status::{MemberPhase, RunKind, RunStatus, StatusNote};
 use crate::wire::wire_enum;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -198,7 +198,7 @@ impl Fold {
         let mut sessions = sessions::sessions(&self.state, live, replaying, &drawn);
         // The group: the lead's conversation with the posts everyone should see in their place.
         let posts = self.feed.posts(&self.state, review.as_ref(), words);
-        let lead_key = sessions::agent_key("lead");
+        let lead_key = sessions::member_key("lead");
         let lead_shown = only.is_none_or(|k| k == lead_key);
         if let Some(lead) = sessions.get_mut(&lead_key).filter(|_| lead_shown) {
             let pushes: Vec<i64> = self
@@ -324,7 +324,7 @@ impl Fold {
 pub struct Layout {
     /// The conversations at the detail level: every tool call shown.
     pub detail: bool,
-    /// The one session the client shows (`agent:lead`, `task:T1`): only it is laid out in rows,
+    /// The one session the client shows (`member:lead`, `task:T1`): only it is laid out in rows,
     /// with its events' lines, diffs and (a task's) trace; the others keep their state without
     /// rows. `None`: everything.
     pub session: Option<String>,
@@ -434,7 +434,7 @@ pub struct RunView {
     pub check_table: checks::CheckTable,
     pub board: BoardFacts,
     pub review: Option<Review>,
-    /// Each conversation's events and what its composer offers, by `task:<id>` or `agent:<id>`.
+    /// Each conversation's events and what its composer offers, by `task:<id>` or `member:<id>`.
     pub sessions: std::collections::BTreeMap<String, sessions::SessionView>,
     /// The file changes the conversations' events carry, by event seq, in their order there.
     pub diffs: BTreeMap<i64, Vec<DiffView>>,
@@ -618,10 +618,10 @@ fn verdict(v: &Value) -> Option<Verdict> {
     v.as_str().and_then(Verdict::parse)
 }
 
-/// Whether an `agent.status` says the session's turn is over and it waits for the next message:
+/// Whether a `member.status` says the session's turn is over and it waits for the next message:
 /// Janus writes `waiting_for_input` only then.
 pub(super) fn turn_over(d: &Value) -> bool {
-    d["phase"].as_str().and_then(AgentPhase::parse) == Some(AgentPhase::WaitingForInput)
+    d["phase"].as_str().and_then(MemberPhase::parse) == Some(MemberPhase::WaitingForInput)
 }
 
 /// How a message went into a session (`messages::Delivery`).

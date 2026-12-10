@@ -126,7 +126,7 @@ Content-Type: application/json
 - SQLite 中这个 Run 的 `runs`、`events`、`attempts`、`outputs`、`verifications` 和 `commands` 行。
 - `$JANUS_HOME` 下这个 Run 的三处目录（`Layout::run`）：`data/runs/<run>/`（成员资源包、图片附件、输出）、`logs/runs/<run>/`、`work/runs/<run>/`；对话是 `data/chats/<run>/`、`logs/chats/<run>/` 和它的工作目录 `work/chats/<run>/`，里面 Agent 留下的文件一起删除。
 - 这个 Run 的 worktree（`work/runs/<run>/`）：先把还没提交的改动存成补丁 `data/deleted-runs/<run>.patch`，再从原仓库移除 worktree。已经合并回源分支的结果不受影响。
-- 这个 Run 的会话在 Agent 配置目录里留下的会话记录（`forget_sessions`）：会话 id 取自 `attempt.started`、`agent.status` 和 `session.prompt` 事件，删除 Claude Code 的 `projects/<项目>/<会话>.jsonl`（和同名目录）、`session-env/<会话>/`，Codex 的 `sessions/<日期>/rollout-<时间>-<会话>.jsonl`，Pi 的 `sessions/<项目>/<时间>_<会话>.jsonl`（`pi-acp` 的会话 id 就是 Pi 的会话 id）。
+- 这个 Run 的会话在 Agent 配置目录里留下的会话记录（`forget_sessions`）：会话 id 取自 `attempt.started`、`member.status` 和 `session.prompt` 事件，删除 Claude Code 的 `projects/<项目>/<会话>.jsonl`（和同名目录）、`session-env/<会话>/`，Codex 的 `sessions/<日期>/rollout-<时间>-<会话>.jsonl`，Pi 的 `sessions/<项目>/<时间>_<会话>.jsonl`（`pi-acp` 的会话 id 就是 Pi 的会话 id）。
 
 删除和恢复同一个 Run 依次进行，不会删到一半时被一条消息恢复。已交付的 Run 还开着负责人会话时，先停止写入它的事件，再关闭会话，会话关闭时说的话不再写进已删除的 Run。先移除 worktree，再删除目录，最后在一个事务里删除 SQLite 行：worktree 里的改动存不成补丁（暂存或读出改动失败、补丁写不进去）或某个目录删不掉时返回 400，worktree 和 Run 的行都还在，排除原因后用同一个请求再删一次即可。
 
@@ -230,16 +230,16 @@ Content-Type: application/json
 | `type` | 其他字段 | 说明 |
 | --- | --- | --- |
 | `answer` | `key`、`task`、`answer`、`note` | 回答提问；回答负责人用 `ask_user` 提的问题时 `task` 为空 |
-| `approve` | `key`、`task`、`agent`、`allow`、`option`、`label` | 处理审批请求，`option` 是 Agent 给出的 `optionId` |
-| `input` | `key`、`task`、`agent`、`action`、`content` | 处理表单请求，`action` 是 `accept`、`decline` 或 `cancel` |
-| `message` | `text`、`images`（可选，见[图片](#images)），`agent` 或 `task` | 给会话发消息，`text` 和 `images` 至少有一个；Run 已中断时先恢复。已交付和已验收的 Run 作为普通对话继续；服务重启后第一次发消息会重新打开负责人会话（能加载原会话就加载，否则新建会话并带上简要上下文），不重跑已有任务。`text` 中的 `@路径` 作为文件引用交给 Agent，见 [ACP 集成](20261031-acp_integration.md#methods) |
+| `approve` | `key`、`task`、`member`、`allow`、`option`、`label` | 处理审批请求，`option` 是 Agent 给出的 `optionId` |
+| `input` | `key`、`task`、`member`、`action`、`content` | 处理表单请求，`action` 是 `accept`、`decline` 或 `cancel` |
+| `message` | `text`、`images`（可选，见[图片](#images)），`member` 或 `task` | 给会话发消息，`text` 和 `images` 至少有一个；Run 已中断时先恢复。已交付和已验收的 Run 作为普通对话继续；服务重启后第一次发消息会重新打开负责人会话（能加载原会话就加载，否则新建会话并带上简要上下文），不重跑已有任务。`text` 中的 `@路径` 作为文件引用交给 Agent，见 [ACP 集成](20261031-acp_integration.md#methods) |
 | `goal` | `text` | 给目标 Run 的负责人一个新目标：服务端把它写成负责人的 `/goal <目标>`（换行并成空格，和创建时一样截到 3800 个字符）发给负责人：负责人正在做时打断这一轮（`message.routed` 的 `delivery` 为 `interrupt`），新目标紧接着作为下一轮单独发出，空闲时直接作为新的一轮，用户接管着负责人时作为用户的下一条；Agent 用自己的 `/goal` 换掉目标；之后视图的 `run.goalNow` 是它。`text` 为空、或 Run 不是目标（对话、值班）时返回 400；Run 不在服务里时和 `message` 一样先恢复 |
-| `retract` | `id`，`agent` 或 `task` | 撤回用户在这个会话里最近发的一条消息（`id` 是视图里这个会话的 `retract.id`）：还没送到的从队列或留言里拿掉，Agent 已经读到的先停下正在进行的这一轮，下一条消息告诉它以新的为准，见[撤回消息](../domains/20261031-run_lifecycle.md#retract)。不是最近一条、已经撤回过或是斜杠命令时返回 400。Run 不在服务里时只写记录，不重新打开会话 |
-| `control` | `id`、`value`、`via`（`mode` / `config`，默认 `config`），`agent` 或 `task` | 切换打开着的会话的模型、推理强度或模式；`id` 或 `value` 为空时拒绝；会话没有打开时报错。见[会话中切换控制项](20261031-acp_integration.md#session_controls) |
-| `interrupt` | `agent` 或 `task` | 打断当前一轮 |
-| `takeover` | `agent` 或 `task` | 接管会话，Agent 每轮结束后等用户消息 |
-| `release` | `agent` 或 `task` | 交还托管 |
-| `finish` | `agent` 或 `task` | 以当前结果结束会话 |
+| `retract` | `id`，`member` 或 `task` | 撤回用户在这个会话里最近发的一条消息（`id` 是视图里这个会话的 `retract.id`）：还没送到的从队列或留言里拿掉，Agent 已经读到的先停下正在进行的这一轮，下一条消息告诉它以新的为准，见[撤回消息](../domains/20261031-run_lifecycle.md#retract)。不是最近一条、已经撤回过或是斜杠命令时返回 400。Run 不在服务里时只写记录，不重新打开会话 |
+| `control` | `id`、`value`、`via`（`mode` / `config`，默认 `config`），`member` 或 `task` | 切换打开着的会话的模型、推理强度或模式；`id` 或 `value` 为空时拒绝；会话没有打开时报错。见[会话中切换控制项](20261031-acp_integration.md#session_controls) |
+| `interrupt` | `member` 或 `task` | 打断当前一轮 |
+| `takeover` | `member` 或 `task` | 接管会话，Agent 每轮结束后等用户消息 |
+| `release` | `member` 或 `task` | 交还托管 |
+| `finish` | `member` 或 `task` | 以当前结果结束会话 |
 | `pause` / `resume` | 无 | 暂停时进行中的尝试继续完成，不再启动新任务；暂停的 Run 让出派发队列的槽位。只在 `planning`、`running` 时有效；已暂停时 `pause`、没暂停时 `resume` 返回 400。交付、失败、取消、中断结束暂停 |
 | `start` | 无 | 让排队的 Run 立即开始，不等空位。只对 `queued` 的 Run 有效 |
 | `cancel` | 无 | 取消 Run，终止所有会话；排队的 Run 取消后不再开始。交付过的 Run（结果已在用户的分支或目录里）和 `accepted`、`cancelled` 等已结束的 Run 返回错误，见[用户操作](../domains/20261031-run_lifecycle.md#user_actions) |

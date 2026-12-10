@@ -30,7 +30,7 @@ struct AskShell<Body: View, Controls: View>: View {
     @ViewBuilder var controls: Controls
 
     var body: some View {
-        let w = run.who(card.agent)
+        let w = run.who(card.member)
         let tone = card.pill.1
         Card(tint: tone.color) {
             HStack(spacing: 8) {
@@ -306,7 +306,7 @@ struct SessionAsk: View {
     let card: ServedCard
 
     var body: some View {
-        let w = run.who(card.agent)
+        let w = run.who(card.member)
         Card(tint: Tone.amber.color) {
             HStack(spacing: 8) {
                 Pill(card.pill.0, .amber)
@@ -318,7 +318,7 @@ struct SessionAsk: View {
             if !card.text.isEmpty { Text(card.text).font(.callout).foregroundStyle(.secondary) }
             switch card.session {
             case .task(let t)?: Button(L.text("打开会话")) { run.show(.task(t)) }.buttonStyle(.primary)
-            case .agent(let a)?: Button(L.text("打开对话")) { run.show(.agent(a)) }.buttonStyle(.primary)
+            case .member(let a)?: Button(L.text("打开对话")) { run.show(.member(a)) }.buttonStyle(.primary)
             case nil: EmptyView()
             }
         }

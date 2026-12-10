@@ -2,8 +2,8 @@
 //! what an attempt leaves called its outputs (77), the task of each piece of a delivery's evidence
 //! (79), the verdict of each finished independent verification (80), its members snapshot named
 //! `members` (81), a consolidation's kind, folders and inbox entries named `consolidation` (84),
-//! and the working directory an attempt records named `workdir`, without the lines written about
-//! it (87).
+//! the working directory an attempt records named `workdir`, without the lines written about
+//! it (87), and its members named `member` where they were `agent` (89).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -426,5 +426,58 @@ pub(crate) fn workdirs_are_workdirs(tx: &Transaction) -> Result<usize> {
            AND json_type(data, '$.workspace') = 'text'",
         [],
     )?;
+    Ok(changed)
+}
+
+/// Data version 89: a run's member is `member` where it was `agent`, freeing that word for an
+/// Agent (what the screens call 「Agent」, stored as a connection until version 90). The column of
+/// the member an attempt ran as (`attempts.agent`) and of the member an event is for
+/// (`events.to_agent`) are renamed; a member session's phase is `member.status` (it was
+/// `agent.status`); the member an orchestration gave each task (`orchestration.accepted`'s
+/// `tasks[].agent`), a task went to (`task.assigned`'s `agent`) and an approval or a form came
+/// from (`approval.requested`'s and `input.requested`'s `agent`) are `member`; and the upstream
+/// member a handoff came from (`context.handoff`'s `fromAgent`) is `fromMember`. A key already
+/// renamed is left as it is.
+pub(crate) fn agents_become_members(tx: &Transaction) -> Result<usize> {
+    let mut changed = super::rename_column(tx, "attempts", "agent", "member")?;
+    changed += super::rename_column(tx, "events", "to_agent", "to_member")?;
+    changed += tx.execute("UPDATE events SET type = 'member.status' WHERE type = 'agent.status'", [])?;
+    for (kinds, from, to) in [
+        ("'task.assigned', 'approval.requested', 'input.requested'", "agent", "member"),
+        ("'context.handoff'", "fromAgent", "fromMember"),
+    ] {
+        changed += tx.execute(
+            &format!(
+                "UPDATE events SET data = json_remove(json_set(data, '$.{to}', json_extract(data, '$.{from}')), '$.{from}')
+                 WHERE type IN ({kinds}) AND json_valid(data)
+                   AND json_type(data, '$.{from}') IS NOT NULL AND json_type(data, '$.{to}') IS NULL"
+            ),
+            [],
+        )?;
+    }
+    let accepted: Vec<(String, i64, String)> = tx
+        .prepare("SELECT run_id, seq, data FROM events WHERE type = 'orchestration.accepted' AND json_valid(data)")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (run, seq, data) in accepted {
+        let Ok(mut d) = serde_json::from_str::<serde_json::Value>(&data) else { continue };
+        let mut renamed = false;
+        for t in d["tasks"].as_array_mut().into_iter().flatten() {
+            let Some(t) = t.as_object_mut() else { continue };
+            if t.contains_key("member") {
+                continue;
+            }
+            if let Some(member) = t.remove("agent") {
+                t.insert("member".into(), member);
+                renamed = true;
+            }
+        }
+        if renamed {
+            changed += tx.execute(
+                "UPDATE events SET data = ?1 WHERE run_id = ?2 AND seq = ?3",
+                params![d.to_string(), run, seq],
+            )?;
+        }
+    }
     Ok(changed)
 }

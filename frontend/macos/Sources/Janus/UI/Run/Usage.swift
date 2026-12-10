@@ -59,7 +59,7 @@ struct UsageSection: View {
             }
             if !u.tasks.isEmpty && !u.members.isEmpty { Divider() }
             ForEach(u.members, id: \.id) { member in
-                Button { run.page = .agent(member.id) } label: {
+                Button { run.page = .member(member.id) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         let w = run.who(member.id)
                         Avatar(initials: w.initials, color: w.color, size: 14, employee: w.employee)

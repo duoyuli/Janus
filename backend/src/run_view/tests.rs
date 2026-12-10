@@ -109,8 +109,8 @@ pub(super) fn goal_run() -> Log {
             .data(json!({ "mode": "goal", "goal": "给 divide 增加除零保护\n细节……", "cwd": "/tmp/x", "git": true })),
     );
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "调研", "agent": "researcher", "deps": [], "accept": ["列出调用方"] },
-        { "id": "T2", "title": "实现", "agent": "implementer", "deps": ["T1"], "accept": ["测试通过", "有除零保护"] },
+        { "id": "T1", "title": "调研", "member": "researcher", "deps": [], "accept": ["列出调用方"] },
+        { "id": "T2", "title": "实现", "member": "implementer", "deps": ["T1"], "accept": ["测试通过", "有除零保护"] },
     ]})));
     log.add(ev("task.ready").task("T1"));
     log.add(
@@ -127,8 +127,8 @@ fn msg<'a>(s: &'a RunState, id: &str) -> &'a MsgView {
     s.msgs.iter().find(|m| m.id == id).unwrap()
 }
 
-fn phase(s: &RunState, agent: &str) -> AgentPhase {
-    s.agents[agent].phase
+fn phase(s: &RunState, member: &str) -> MemberPhase {
+    s.members[member].phase
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn a_goal_run_tracks_its_tasks_and_agents() {
     assert_eq!(status(&s1, "T1"), TaskShown::Running);
     assert!(s1.task("T1").unwrap().session.is_some());
     assert_eq!(status(&s1, "T2"), TaskShown::Pending);
-    assert_eq!(phase(&s1, "researcher"), AgentPhase::Thinking);
+    assert_eq!(phase(&s1, "researcher"), MemberPhase::Thinking);
 
     let checks = json!([{ "criterion": "列出调用方", "passed": true, "evidence": "calc.py:3" }]);
     log.add(
@@ -162,7 +162,7 @@ fn a_goal_run_tracks_its_tasks_and_agents() {
     assert_eq!(t1.checks[0]["passed"], true);
     assert!(t1.session.is_none());
     assert_eq!(t1.attempts.last().unwrap().status, AttemptShown::Succeeded);
-    assert_eq!(phase(&s2, "researcher"), AgentPhase::Idle);
+    assert_eq!(phase(&s2, "researcher"), MemberPhase::Idle);
 }
 
 #[test]
@@ -179,7 +179,7 @@ fn requests_enter_and_leave_the_inbox() {
     assert_eq!(status(&s, "T1"), TaskShown::WaitingApproval);
     assert!(s.inbox[1].task.is_none());
     assert_eq!(s.inbox[1].d["options"], json!(["A", "B"]));
-    assert_eq!(phase(&s, "researcher"), AgentPhase::WaitingApproval);
+    assert_eq!(phase(&s, "researcher"), MemberPhase::WaitingApproval);
 
     log.add(ev("approval.granted").actor("user").to("researcher").task("T1").data(json!({ "key": "a-1" })));
     log.add(ev("question.answered").actor("user").to("lead").data(json!({ "key": "q-lead-1", "answer": "A" })));
@@ -309,9 +309,9 @@ fn attempts_record_when_they_end() {
 fn a_conclusion_keeps_methods_evidence_risks_and_its_verifier() {
     let mut log = goal_run();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "调研", "agent": "researcher", "deps": [], "accept": ["列出调用方"] },
-        { "id": "T2", "title": "实现", "agent": "implementer", "deps": ["T1"], "accept": ["测试通过", "有除零保护"] },
-        { "id": "V1", "title": "验证", "agent": "reviewer", "deps": ["T2"], "accept": ["复现行为"], "verifies": "T2" },
+        { "id": "T1", "title": "调研", "member": "researcher", "deps": [], "accept": ["列出调用方"] },
+        { "id": "T2", "title": "实现", "member": "implementer", "deps": ["T1"], "accept": ["测试通过", "有除零保护"] },
+        { "id": "V1", "title": "验证", "member": "reviewer", "deps": ["T2"], "accept": ["复现行为"], "verifies": "T2" },
     ]})));
     log.add(ev("result.submitted").actor("implementer").task("T2").attempt(1).data(json!({
         "summary": "加了保护", "evidence": ["calc.py:12", "docs/calc.md"], "risks": ["没有覆盖负数"],
@@ -398,7 +398,7 @@ fn a_sessions_turn_follows_its_events() {
         turn.after(&e, &d)
     };
     let mut turn = SessionTurn::OPENED;
-    turn = after(turn, "agent.status", json!({ "phase": "waiting_for_input" }));
+    turn = after(turn, "member.status", json!({ "phase": "waiting_for_input" }));
     assert_eq!(turn, SessionTurn { person: false, idle: true });
     turn = after(turn, "control.taken", json!({}));
     assert!(turn.person && turn.idle, "taking over keeps the turn's state");
@@ -438,12 +438,12 @@ fn a_task_named_lead_keeps_its_own_inbox_entry() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "g", "cwd": "/tmp/x", "git": true })));
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "lead", "title": "叫 lead 的子任务", "agent": "m1", "deps": [], "accept": [] },
+        { "id": "lead", "title": "叫 lead 的子任务", "member": "m1", "deps": [], "accept": [] },
     ]})));
     log.add(ev("attempt.started").to("m1").task("lead").attempt(1).data(json!({ "session": "s1" })));
-    log.add(ev("agent.status").actor("m1").task("lead").data(json!({ "phase": "waiting_for_input" })));
-    log.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
-    let refs = |s: &RunState| s.inbox.iter().map(|r| (r.task.clone(), r.agent.clone())).collect::<Vec<_>>();
+    log.add(ev("member.status").actor("m1").task("lead").data(json!({ "phase": "waiting_for_input" })));
+    log.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
+    let refs = |s: &RunState| s.inbox.iter().map(|r| (r.task.clone(), r.member.clone())).collect::<Vec<_>>();
     assert_eq!(refs(&log.state()), [(Some("lead".to_string()), None), (None, Some("lead".to_string()))]);
     log.add(ev("control.released").actor("user").to("lead"));
     assert_eq!(refs(&log.state()), [(Some("lead".to_string()), None)]);
@@ -464,14 +464,14 @@ pub(super) fn chat_opened() -> Log {
             .data(json!({ "id": "m1", "text": "你好", "delivery": "pending" })),
     );
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("开始对话")
             .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
     );
     log.add(ev("agent.message").actor("lead").text("回复：你好").data(json!({ "text": "回复：你好" })));
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
             .data(json!({ "phase": "waiting_for_input" })),
@@ -496,7 +496,7 @@ fn a_chat_reopens_and_keeps_its_failure() {
     log.add(ev("run.interrupted").text("编排器重启"));
     assert_eq!(log.state().run.status, Some(RunStatus::Interrupted));
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
             .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
@@ -520,7 +520,7 @@ fn new_work_after_a_delivery_runs_again() {
     log.add(ev("run.delivered").data(json!({ "summary": "第一次" })));
     assert_eq!(log.state().run.status, Some(RunStatus::Delivered));
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T9", "title": "追加", "agent": "m1", "deps": [], "accept": ["做完"] },
+        { "id": "T9", "title": "追加", "member": "m1", "deps": [], "accept": ["做完"] },
     ]})));
     assert_eq!(log.state().run.status, Some(RunStatus::Running));
     log.add(ev("run.delivered").data(json!({ "summary": "第二次" })));
@@ -536,7 +536,7 @@ fn rework_and_resume_show_what_the_server_does() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "cwd": "/tmp/x" })));
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "t", "agent": "m1", "deps": [], "accept": ["A"] },
+        { "id": "T1", "title": "t", "member": "m1", "deps": [], "accept": ["A"] },
     ]})));
     log.add(ev("run.paused").actor("user"));
     let before = log.state();
@@ -567,7 +567,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
     );
     log.add(ev("loop.woke").data(json!({ "reason": "manual", "n": 1 })));
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("开始对话")
             .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
@@ -576,7 +576,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
         "key": "q1", "question": "先修哪个？", "options": ["导出"], "from": "lead",
     })));
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
             .data(json!({ "phase": "waiting_for_input" })),
@@ -593,7 +593,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
         "a restart does not take its question away"
     );
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
             .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
@@ -798,9 +798,9 @@ fn the_view_brings_the_events_its_conversation_is_drawn_from() {
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
     log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
-    let layout = |events| Layout { detail: false, session: Some("agent:lead".into()), events, open: vec![] };
+    let layout = |events| Layout { detail: false, session: Some("member:lead".into()), events, open: vec![] };
     let v = fold(&log.events).view(true, false, &words, layout(true));
-    let lead = &v.sessions["agent:lead"];
+    let lead = &v.sessions["member:lead"];
     let mut drawn: std::collections::BTreeSet<i64> = super::turns::in_view(&lead.rows, &[]).into_iter().collect();
     drawn.extend(lead.events.last());
     let brought: Vec<i64> = v.events.as_ref().unwrap().iter().map(|e| e.seq).collect();
@@ -818,7 +818,7 @@ fn a_proposal_is_a_card_in_the_conversation() {
     let employee = json!({ "name": "律师", "desc": "看合同", "group": "律所", "lead": false, "prompt": "你是律师。" });
     let card = |log: &Log, seq: i64| {
         let v = log.view();
-        let rows = &v.sessions["agent:lead"].rows;
+        let rows = &v.sessions["member:lead"].rows;
         assert!(
             rows.iter().any(|r| matches!(r, super::turns::Row::Item { seq: s, fold: false, .. } if *s == seq)),
             "a row of its own"
@@ -862,7 +862,10 @@ fn an_artifact_is_a_card_where_it_was_published() {
     let first = log.events.last().unwrap().seq;
     let v = log.view();
     assert!(
-        v.sessions["agent:lead"].rows.iter().any(|r| matches!(r, super::turns::Row::Item { seq, .. } if *seq == first))
+        v.sessions["member:lead"]
+            .rows
+            .iter()
+            .any(|r| matches!(r, super::turns::Row::Item { seq, .. } if *seq == first))
     );
     let card = json!(v.lines[&first]);
     assert_eq!(card["kind"], "artifact");
@@ -893,12 +896,12 @@ fn opening_rows_brings_only_what_they_draw() {
     let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let f = fold(&log.events);
     let view = |open: Vec<i64>| {
-        f.view(false, false, &words, Layout { detail: false, session: Some("agent:lead".into()), events: true, open })
+        f.view(false, false, &words, Layout { detail: false, session: Some("member:lead".into()), events: true, open })
     };
     let seqs =
         |v: &RunView| v.events.as_ref().unwrap().iter().map(|e| e.seq).collect::<std::collections::BTreeSet<_>>();
     let first = view(vec![]);
-    let rows = &first.sessions["agent:lead"].rows;
+    let rows = &first.sessions["member:lead"].rows;
     let head = rows
         .iter()
         .find_map(|r| if let super::turns::Row::Head { id, open: Some(false), .. } = r { Some(*id) } else { None })
@@ -908,7 +911,7 @@ fn opening_rows_brings_only_what_they_draw() {
         .find_map(|r| if let super::turns::Row::Activity { id, .. } = r { Some(*id) } else { None })
         .unwrap();
     let opened = view(vec![head, group]);
-    let drawn = Drawn::of(view(vec![head, group]), "agent:lead", &[]);
+    let drawn = Drawn::of(view(vec![head, group]), "member:lead", &[]);
     let brought: std::collections::BTreeSet<i64> = drawn.events.iter().map(|e| e.seq).collect();
     let calls: Vec<i64> = log.events.iter().filter(|e| e.kind == "tool.call").map(|e| e.seq).collect();
     assert!(calls.iter().all(|c| brought.contains(c) && !seqs(&first).contains(c)), "{brought:?}");

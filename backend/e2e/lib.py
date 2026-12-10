@@ -509,7 +509,7 @@ class Ctx:
 
     def wait_open(self, run_id, what="会话打开后等用户先说"):
         """Until run `run_id`'s session is open and waits for the person to speak first."""
-        wait(lambda: self.run(run_id).has("agent.status", data__phase="waiting_for_input"), what, 60)
+        wait(lambda: self.run(run_id).has("member.status", data__phase="waiting_for_input"), what, 60)
 
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude"):
         """A team with a lead on a stand-in `lead` adapter (codex or claude) and collaborators

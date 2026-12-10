@@ -30,7 +30,7 @@ impl App {
         if self.live.receiver_count() == 0 {
             return;
         }
-        data["actor"] = json!(ctx.agent);
+        data["actor"] = json!(ctx.member);
         data["task"] = json!(ctx.task);
         data["attempt"] = json!(ctx.attempt);
         data["seq"] = json!(run.last_seq.load(Ordering::SeqCst));

@@ -18,7 +18,7 @@ export function Run({ id }: { id: string }) {
   // What the service said of an answer that came second (answered on the Mac meanwhile).
   const [notice, setNotice] = useState("");
   const load = () =>
-    get(`/api/runs/${encodeURIComponent(id)}/view?session=agent:lead`).then(
+    get(`/api/runs/${encodeURIComponent(id)}/view?session=member:lead`).then(
       (v) => (setView(v), setError("")),
       (e: Error) => setError(e.message),
     );
@@ -73,7 +73,7 @@ export function Run({ id }: { id: string }) {
             <p class="meta">{ago(view.leadReply.ts)}</p>
           </>
         )}
-        <Composer run={id} mode={view.sessions["agent:lead"]?.mode} done={() => done()} />
+        <Composer run={id} mode={view.sessions["member:lead"]?.mode} done={() => done()} />
       </section>
       {view.tasks.length > 0 && (
         <section class="card">
@@ -83,7 +83,7 @@ export function Run({ id }: { id: string }) {
               <li key={x.id} class="row">
                 <span class="grow">
                   {x.id} {x.title}
-                  <span class="meta"> · {names.get(x.agent) ?? x.agent}</span>
+                  <span class="meta"> · {names.get(x.member) ?? x.member}</span>
                 </span>
                 <Pill label={x.pill} />
               </li>
@@ -105,11 +105,11 @@ function Composer({ run, mode, done }: { run: string; mode: Json; done: () => vo
       <textarea rows={2} value={text} disabled={!mode.enabled} placeholder={mode.placeholder} onInput={(e) => setText(e.currentTarget.value)} />
       <div class="buttons">
         {interrupt && (
-          <Act kind="danger" work={() => act(run, { type: "interrupt", agent: "lead" }).then(done)}>
+          <Act kind="danger" work={() => act(run, { type: "interrupt", member: "lead" }).then(done)}>
             {interrupt.label}
           </Act>
         )}
-        <Act kind="primary" disabled={!mode.enabled || !text.trim()} work={() => act(run, { type: "message", agent: "lead", text: text.trim() }).then(() => (setText(""), done()))}>
+        <Act kind="primary" disabled={!mode.enabled || !text.trim()} work={() => act(run, { type: "message", member: "lead", text: text.trim() }).then(() => (setText(""), done()))}>
           {t`发给负责人`}
         </Act>
       </div>

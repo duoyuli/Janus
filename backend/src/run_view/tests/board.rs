@@ -124,9 +124,9 @@ fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
             .data(json!({ "mode": "goal", "goal": "核验与协作", "cwd": "/tmp/x", "git": true })),
     );
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "实现", "agent": "dev", "deps": [], "owns": ["src/api.rs"], "accept": ["接口可用"] },
-        { "id": "V1", "title": "核验", "agent": "qa", "deps": ["T1"], "verifies": "T1", "accept": ["边界通过"] },
-        { "id": "T2", "title": "修复", "agent": "dev", "deps": ["V1"], "continues": "T1", "accept": ["修复通过"] },
+        { "id": "T1", "title": "实现", "member": "dev", "deps": [], "owns": ["src/api.rs"], "accept": ["接口可用"] },
+        { "id": "V1", "title": "核验", "member": "qa", "deps": ["T1"], "verifies": "T1", "accept": ["边界通过"] },
+        { "id": "T2", "title": "修复", "member": "dev", "deps": ["V1"], "continues": "T1", "accept": ["修复通过"] },
     ]})));
     log.add(ev("attempt.started").to("dev").task("T1").attempt(1).data(json!({ "session": "s1" })));
     log.add(ev("task.split_requested").actor("dev").to("lead").task("T1").data(json!({
@@ -186,8 +186,8 @@ fn open_items_never_share_an_id() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "g", "cwd": "/tmp/x", "git": true })));
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T1", "title": "a", "agent": "m1", "deps": [], "accept": [] },
-        { "id": "T12", "title": "b", "agent": "m2", "deps": [], "accept": [] },
+        { "id": "T1", "title": "a", "member": "m1", "deps": [], "accept": [] },
+        { "id": "T12", "title": "b", "member": "m2", "deps": [], "accept": [] },
     ]})));
     log.add(ev("attempt.started").to("m2").task("T12").attempt(1).data(json!({ "session": "s2" })));
     log.add(ev("task.stalled").task("T12").text("卡住"));

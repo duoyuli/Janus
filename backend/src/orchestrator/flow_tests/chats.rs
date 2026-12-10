@@ -18,7 +18,7 @@ pub(super) async fn with_library_server(h: &Harness) {
 /// Start a chat with `employee` and send it `text` once its session is open, as the app does.
 pub(super) async fn chat(h: &Harness, employee: &str, text: &str) -> String {
     let id = h.app.create_chat(NewChat { employee: employee.into(), ..NewChat::default() }).await.unwrap();
-    act(h, &id, json!({ "type": "message", "agent": "lead", "text": text }));
+    act(h, &id, json!({ "type": "message", "member": "lead", "text": text }));
     id
 }
 
@@ -33,7 +33,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the session waiting for the person", |evs| {
         evs.iter().any(|e| {
-            e.kind.as_str() == "agent.status" && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")
+            e.kind.as_str() == "member.status" && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")
         })
     })
     .await;
@@ -45,7 +45,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
         "untitled until the first message"
     );
 
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "你好\n第二行" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "你好\n第二行" }));
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     assert!(
         events(&h.app, &id)
@@ -79,7 +79,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert!(mcp.contains("\"name\": \"janus\""), "a chat reaches janus for its artifacts: {mcp}");
     assert!(mcp.contains(crate::library::MCP_ROUTER), "the library still reaches it: {mcp}");
 
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "第二条" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第二条" }));
     wait_until(&h.app, &id, "the second reply", |e| replied(e, "第二条")).await;
     assert_eq!(log.matches("chat session").count(), h.calls().matches("chat session").count(), "the same session");
     assert_eq!(
@@ -88,10 +88,8 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
         "later messages keep the title"
     );
     assert!(
-        events(&h.app, &id)
-            .iter()
-            .any(|e| e.kind.as_str() == "agent.status"
-                && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")),
+        events(&h.app, &id).iter().any(|e| e.kind.as_str() == "member.status"
+            && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")),
         "after each turn the session waits for the person"
     );
 
@@ -217,9 +215,9 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(!h.app.employees().unwrap().iter().any(|r| r["name"] == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
-    let layout = crate::run_view::Layout { session: Some("agent:lead".into()), ..Default::default() };
+    let layout = crate::run_view::Layout { session: Some("member:lead".into()), ..Default::default() };
     let view = json!(h.app.run_view(&id, None, crate::lang::Lang::Zh, layout).unwrap().unwrap());
-    let cards: Vec<&Value> = view["sessions"]["agent:lead"]["rows"]
+    let cards: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
         .unwrap()
         .iter()
@@ -382,7 +380,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     h.app.decline_proposed(&id, only.proposal).unwrap();
 
     // The cards say what was proposed and what became of it.
-    let layout = crate::run_view::Layout { session: Some("agent:lead".into()), ..Default::default() };
+    let layout = crate::run_view::Layout { session: Some("member:lead".into()), ..Default::default() };
     let view = json!(h.app.run_view(&id, None, crate::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "proposal").collect();
     let said: Vec<(&str, &str)> =
@@ -449,14 +447,14 @@ async fn a_chat_reopens_with_the_next_message() {
     let sid = events(&h.app, &id)
         .iter()
         .find_map(|e| {
-            e.data.as_ref()?["session"].as_str().filter(|_| e.kind.as_str() == "agent.status").map(str::to_owned)
+            e.data.as_ref()?["session"].as_str().filter(|_| e.kind.as_str() == "member.status").map(str::to_owned)
         })
         .unwrap();
     let before = recorded_layer(&events(&h.app, &id));
     assert_eq!(before, vec!["instructions".to_string()], "a new chat records only the employee's instructions");
 
     restart(&h, &id).await;
-    let body = json!({ "type": "message", "agent": "lead", "text": "还在吗" });
+    let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
     assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the reply after reopening", |e| replied(e, "还在吗")).await;
     assert!(h.calls().contains(&format!("load {sid}")), "the old session is loaded");
@@ -486,7 +484,7 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
 
         restart(&h, &id).await;
         std::fs::write(h.dir.join("fake").join("fail-load"), "").unwrap();
-        let body = json!({ "type": "message", "agent": "lead", "text": "还在吗" });
+        let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
         assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
         wait_until(&h.app, &id, "the reply in a new session", |e| replied(e, "还在吗")).await;
         let seen = layers(&h);
@@ -520,7 +518,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     let sid = events(&h.app, &id)
         .into_iter()
         .find_map(|e| {
-            (e.kind.as_str() == "agent.status").then(|| e.data?["session"].as_str().map(str::to_owned)).flatten()
+            (e.kind.as_str() == "member.status").then(|| e.data?["session"].as_str().map(str::to_owned)).flatten()
         })
         .unwrap();
     let connection = h.app.run(&id).unwrap().members[0].connection.clone();
@@ -597,10 +595,10 @@ async fn a_refused_message_does_not_title_a_chat() {
     let h = harness("chat-title", &[("lead", false), ("m1", true)], json!({}));
     let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let r = h.app.run(&id).unwrap();
-    let bad = json!({ "type": "message", "agent": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
+    let bad = json!({ "type": "message", "member": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
     assert!(h.app.action(&r, &action_of(bad)).is_err());
     assert_eq!(serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"], "");
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "正式的问题" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "正式的问题" }));
     assert_eq!(serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"], "正式的问题");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -612,9 +610,9 @@ async fn a_chat_takes_messages_after_a_control_switch() {
     let h = harness("chat-control", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    act(&h, &id, json!({ "type": "control", "agent": "lead", "id": "mode", "value": "full", "via": "config" }));
+    act(&h, &id, json!({ "type": "control", "member": "lead", "id": "mode", "value": "full", "via": "config" }));
     wait_until(&h.app, &id, "the switch", |e| has(e, "session.control")).await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "换了之后" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "换了之后" }));
     wait_until(&h.app, &id, "the reply after the switch", |e| replied(e, "换了之后")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -630,12 +628,12 @@ async fn stopping_a_chat_turn_waits_for_the_next_message() {
             .any(|x| x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
     })
     .await;
-    act(&h, &id, json!({ "type": "interrupt", "agent": "lead" }));
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &id, "the stop", |e| has(e, "session.interrupted")).await;
     let stop = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "session.interrupted").unwrap();
     assert!(stop.text.contains("停止") && !stop.text.contains("接管"), "{}", stop.text);
     assert!(!has(&events(&h.app, &id), "control.taken"));
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "下一条" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "下一条" }));
     wait_until(&h.app, &id, "the next reply", |e| replied(e, "下一条")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -652,8 +650,8 @@ async fn a_queued_slash_command_goes_in_as_a_turn_of_its_own() {
             .any(|x| x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
     })
     .await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "先看 README" }));
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "/compact" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "先看 README" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "/compact" }));
     wait_until(&h.app, &id, "both queued", |e| {
         e.iter()
             .filter(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().unwrap()["delivery"] == "queued")
@@ -698,7 +696,7 @@ async fn a_steer_without_an_answer_is_not_sent_again() {
     };
     let id = chat(&h, "m1", "[hold] 先等等").await;
     wait_until(&h.app, &id, "the turn at work", |e| at_work(e) == 1).await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "补一句" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "补一句" }));
     let routed = |e: &[Event], how: &str| {
         e.iter().any(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().is_some_and(|d| d["delivery"] == how))
     };
@@ -712,7 +710,7 @@ async fn a_steer_without_an_answer_is_not_sent_again() {
     assert!(!has(&evs, "message.delivered"), "not on record as read");
     std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
     wait_until(&h.app, &id, "the turn's reply", |e| replied(e, "[hold] 先等等")).await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "下一条" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "下一条" }));
     wait_until(&h.app, &id, "the next turn", |e| replied(e, "下一条")).await;
     let evs = events(&h.app, &id);
     assert!(!replied(&evs, "补一句"), "the steered message did not go in again as a turn");
@@ -721,9 +719,9 @@ async fn a_steer_without_an_answer_is_not_sent_again() {
     // Turned down: it waits for the turn and goes in then.
     std::fs::remove_file(h.dir.join("fake/steer-mute")).unwrap();
     std::fs::write(h.dir.join("fake/steer-refuse"), "").unwrap();
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "[hold] 再等等" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[hold] 再等等" }));
     wait_until(&h.app, &id, "the third turn at work", |e| at_work(e) == 3).await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "再补一句" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "再补一句" }));
     wait_until(&h.app, &id, "queued", |e| routed(e, "queued")).await;
     std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
     wait_until(&h.app, &id, "the refused message as a turn", |e| replied(e, "再补一句")).await;
@@ -762,7 +760,7 @@ async fn a_turn_stopped_short_is_on_record_with_its_reason() {
     let evs = events(&h.app, &id);
     let stop = evs.iter().find(|e| e.kind.as_str() == "turn.stopped").unwrap();
     assert_eq!(stop.data.as_ref().unwrap()["reason"], "max_tokens");
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "接着写" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "接着写" }));
     wait_until(&h.app, &id, "the next turn", |e| replied(e, "接着写")).await;
     assert_eq!(
         events(&h.app, &id).iter().filter(|e| e.kind.as_str() == "turn.stopped").count(),
@@ -810,18 +808,18 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     std::fs::write(h.dir.join("fake/commands"), "").unwrap();
     let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the commands of the session just opened", |e| has(e, "session.commands")).await;
-    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "你好" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "你好" }));
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     let found = |h: &Harness, name: &str| command_lists(h, &id).iter().any(|l| l.iter().any(|n| n == name));
     assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "found-skill")).await, "{:?}", command_lists(&h, &id));
     assert_eq!(command_lists(&h, &id)[0], ["compact", "mcp"], "the list the session opened with");
-    let menu = |run: &str| h.app.suggest(run, "agent:lead", "/", crate::lang::Lang::Zh).unwrap().unwrap();
+    let menu = |run: &str| h.app.suggest(run, "member:lead", "/", crate::lang::Lang::Zh).unwrap().unwrap();
     let open = menu(&id);
     assert!(open.rows.iter().any(|r| r.label == "/found-skill") && open.note.is_none(), "{open:?}");
 
     restart(&h, &id).await;
     assert_eq!(menu(&id).note.as_deref(), Some("上次会话的命令，接上后可能有变"), "a closed session's list");
-    let body = json!({ "type": "message", "agent": "lead", "text": "还在吗" });
+    let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
     assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the reply after reopening", |e| replied(e, "还在吗")).await;
     assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "after-load")).await, "{:?}", command_lists(&h, &id));

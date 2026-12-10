@@ -11,7 +11,7 @@ async fn messages_are_shown_then_routed_and_delivered() {
     let h = harness("messages", &[("lead", false), ("m1", false)], json!({ "T1": ["permission", "ok"], "T2": ["ok"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
-    act(&h, &run, json!({ "type": "message", "agent": "m1", "text": "顺便看看 README" }));
+    act(&h, &run, json!({ "type": "message", "member": "m1", "text": "顺便看看 README" }));
     let evs = events(&h.app, &run);
     let sent = evs.iter().find(|e| e.kind.as_str() == "user.message").expect("recorded at once");
     let d = sent.data.as_ref().unwrap();
@@ -42,7 +42,7 @@ async fn messages_are_shown_then_routed_and_delivered() {
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
 
     // No session now: a note, carried into m1's next session.
-    act(&h, &run, json!({ "type": "message", "agent": "m1", "text": "下一个子任务注意测试" }));
+    act(&h, &run, json!({ "type": "message", "member": "m1", "text": "下一个子任务注意测试" }));
     let note = events(&h.app, &run).into_iter().rev().find(|e| e.kind.as_str() == "user.message").unwrap();
     let note_id = note.data.as_ref().unwrap()["id"].as_str().unwrap().to_string();
     assert!(events(&h.app, &run).iter().any(|e| e.kind.as_str() == "message.routed"
@@ -83,7 +83,7 @@ async fn a_delivered_goal_stays_open_for_the_next_instruction() {
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再看看 README" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再看看 README" }));
     wait_until(&h.app, &run, "follow-up prompt", |evs| {
         evs.iter().any(|e| {
             e.kind.as_str() == "session.prompt"
@@ -114,7 +114,7 @@ async fn an_accepted_goal_still_takes_instructions() {
     act(&h, &run, json!({ "type": "accept" }));
     wait_until(&h.app, &run, "accepted", |e| has(e, "risk.accepted")).await;
 
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再补一份说明" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再补一份说明" }));
     wait_until(&h.app, &run, "follow-up prompt", |evs| {
         evs.iter().any(|e| {
             e.kind.as_str() == "session.prompt"
@@ -141,7 +141,7 @@ async fn a_historical_delivered_run_reopens_for_chat() {
     h.app.runs.lock().unwrap().remove(&run);
     let reopened = h.app.resume_run(&run).await.expect("a delivered run reopens");
     h.app
-        .action(&reopened, &action_of(json!({ "type": "message", "agent": "lead", "text": "历史子任务继续" })))
+        .action(&reopened, &action_of(json!({ "type": "message", "member": "lead", "text": "历史子任务继续" })))
         .unwrap();
     wait_until(&h.app, &run, "reopened prompt", |evs| {
         evs.iter().any(|e| {
@@ -168,7 +168,7 @@ async fn a_delivered_goal_takes_a_new_slash_command() {
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "/goal 新目标" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "/goal 新目标" }));
     wait_until(&h.app, &run, "new goal prompt", |evs| {
         evs.iter().any(|e| {
             e.kind.as_str() == "session.prompt"
@@ -196,7 +196,7 @@ async fn a_follow_up_goal_keeps_questions_with_the_lead_while_it_works() {
 
     // The fake lead works on a goal until `lead-go` appears again.
     std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "/goal 第二个目标" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "/goal 第二个目标" }));
     let logged = |text: &str| h.calls().contains(text);
     for _ in 0..100 {
         if logged("goal 第二个目标") {
@@ -255,7 +255,7 @@ async fn lead_reply_does_not_wait_for_a_long_turn() {
     act(&h, &run, json!({ "type": "interrupt", "task": "T2" }));
     wait_until(&h.app, &run, "T2 waiting for the person", |e| {
         e.iter().any(|e| {
-            e.kind.as_str() == "agent.status" && e.task.as_deref() == Some("T2") && e.text.contains("人工接管")
+            e.kind.as_str() == "member.status" && e.task.as_deref() == Some("T2") && e.text.contains("人工接管")
         })
     })
     .await;
@@ -316,9 +316,9 @@ async fn a_leads_takeover_outlives_a_restart() {
     let h = harness("lead-held-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
-    act(&h, &run, json!({ "type": "interrupt", "agent": "lead" }));
+    act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &run, "the lead waiting for the person", |e| {
-        e.iter().any(|x| x.kind.as_str() == "agent.status" && x.actor == "lead" && x.text.contains("人工接管"))
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("人工接管"))
     })
     .await;
 
@@ -335,7 +335,7 @@ async fn a_leads_takeover_outlives_a_restart() {
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert_eq!(to_lead_after(&events(&app2, &run)), 0, "nothing goes in until the person writes");
 
-    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "release", "agent": "lead" }))).unwrap();
+    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "release", "member": "lead" }))).unwrap();
     wait_until(&app2, &run, "the lead told after the hand-back", |e| to_lead_after(e) > 0).await;
     app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -392,7 +392,7 @@ async fn pasted_images_reach_the_agent() {
     act(
         &h,
         &run,
-        json!({ "type": "message", "agent": "lead", "text": "", "images": [{ "data": shot, "name": "报错.png" }] }),
+        json!({ "type": "message", "member": "lead", "text": "", "images": [{ "data": shot, "name": "报错.png" }] }),
     );
     let evs = events(&h.app, &run);
     let sent = evs.iter().find(|e| e.kind.as_str() == "user.message").unwrap();
@@ -408,7 +408,7 @@ async fn pasted_images_reach_the_agent() {
     // Not an image: refused, nothing recorded.
     let bad = h.app.action(
         &h.app.run(&run).unwrap(),
-        &action_of(json!({ "type": "message", "agent": "lead", "text": "x", "images": [{ "data": "aGVsbG8=" }] })),
+        &action_of(json!({ "type": "message", "member": "lead", "text": "x", "images": [{ "data": "aGVsbG8=" }] })),
     );
     assert!(bad.is_err());
     h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
@@ -490,17 +490,17 @@ async fn a_queued_command_runs_before_the_session_is_handed_back() {
     let h = harness("release-command", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "/compact" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "/compact" }));
     wait_until(&h.app, &run, "queued", |e| {
         e.iter().any(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().unwrap()["delivery"] == "queued")
     })
     .await;
-    act(&h, &run, json!({ "type": "interrupt", "agent": "lead" }));
+    act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &run, "the lead waiting for the person", |e| {
-        e.iter().any(|x| x.kind.as_str() == "agent.status" && x.actor == "lead" && x.text.contains("人工接管"))
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("人工接管"))
     })
     .await;
-    act(&h, &run, json!({ "type": "release", "agent": "lead" }));
+    act(&h, &run, json!({ "type": "release", "member": "lead" }));
     let prompts = |evs: &[Event]| -> Vec<String> {
         evs.iter()
             .filter(|e| e.kind.as_str() == "session.prompt" && e.to.as_deref() == Some("lead"))

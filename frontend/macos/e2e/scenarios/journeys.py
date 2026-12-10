@@ -104,7 +104,7 @@ def goal_codex(ctx, c):
     c(code == 404, "删除不存在的 Run 返回 404")
 
     # An accepted goal still takes instructions: the lead's session answers.
-    run.act("message", text="再检查一遍笔记", agent="lead")
+    run.act("message", text="再检查一遍笔记", member="lead")
     sent = run.wait_event("user.message")["seq"]
     wait(lambda: [e for e in run.events() if e["type"] == "agent.message" and e["actor"] == "lead" and e["seq"] > sent],
          "负责人回复验收后的消息")
@@ -117,7 +117,7 @@ def goal_codex(ctx, c):
         c(st["run"]["written"] == [], f"Git 仓库里右栏「文件」不逐个列 Agent 写或读过的文件（{st['run']['written']}）")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["tasks"]} == {"T1": "succeeded", "T2": "succeeded"}
            and r["delivered"] and r["accepted"], "T1、T2 已完成，Run 已交付并验收",
-           pages=("board", "audit", "task:T2", "agent:lead"))
+           pages=("board", "audit", "task:T2", "member:lead"))
 
 
 def _sse(ctx, run):
@@ -164,7 +164,7 @@ def goal_claude(ctx, c):
     c(run.status() == "delivered", "第一个目标交付")
 
     t.fake.remove("lead-go")
-    run.act("message", text="/goal 再加一个页脚", agent="lead")
+    run.act("message", text="/goal 再加一个页脚", member="lead")
     t.fake.wait_call("goal 再加一个页脚")
     c(True, "交付后负责人会话接受新的 /goal")
     run.orchestrate(task("T2", m1))
@@ -172,7 +172,7 @@ def goal_claude(ctx, c):
     c(not run.has("question.escalated"), "交付后负责人推进新目标时，协作者的提问推送给负责人，不转给用户")
     lead.call("reply", {"task": "T2", "text": "alpha"})
     run.wait_event("task.succeeded", task="T2")
-    run.act("message", text="页脚参考这张图", agent="lead", images=[{"data": PNG, "name": "页脚.png", "mimeType": "image/png"}])
+    run.act("message", text="页脚参考这张图", member="lead", images=[{"data": PNG, "name": "页脚.png", "mimeType": "image/png"}])
     t.fake.wait_call("steer 页脚参考这张图")
     c("[Image 1]" in t.fake.calls().split("steer 页脚参考这张图", 1)[1].split("\n", 1)[0], "消息里粘贴的图片随插话进入进行中的目标")
     t.fake.finish_lead("页脚也加好了")
@@ -181,7 +181,7 @@ def goal_claude(ctx, c):
     code, text = ctx.api_error("POST", "/api/runs", {"goal": "x", "team": t.ws["id"], "images": [{"data": "bm90IGFuIGltYWdl", "name": "a.png"}]})
     c(code == 400, f"不是图片的附件被拒绝（{text.strip()[:60]}）")
     ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and {x["id"] for x in r["tasks"]} == {"T1", "T2"},
-           "两个目标的任务都在，Run 已交付", pages=("board", "agent:lead"))
+           "两个目标的任务都在，Run 已交付", pages=("board", "member:lead"))
     if ctx.app:
         key = f"{run.id}/delivered-{len(run.has('run.delivered'))}"
         st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("open", [])), "收件箱出现等你验收", "reload", "open inbox")

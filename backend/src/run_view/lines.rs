@@ -206,7 +206,7 @@ pub struct ToolLine {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<CallFile>,
     /// While it runs: the conversation whose live preview holds its newest frame (`task:T1`,
-    /// `agent:m1`, the keys of the stream's `previews`).
+    /// `member:m1`, the keys of the stream's `previews`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub preview: String,
 }
@@ -373,7 +373,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::VerificationPassed => "✓",
         K::RunFailed => "✕",
         K::RunInterrupted => "■",
-        K::AgentStatus => "·",
+        K::MemberStatus => "·",
         K::ToolCall | K::ToolStarted => "⌘",
         K::ToolCompleted => "✓",
         K::SessionPrompt => "→",
@@ -412,7 +412,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::AttemptFailed | K::ApprovalDenied | K::RunCancelled | K::TaskFailed | K::RunFailed | K::RunInterrupted => {
             Some(Tone::Red)
         }
-        K::AgentStatus | K::ToolCall | K::ToolCompleted | K::TaskReady | K::SessionParked => Some(Tone::Gray),
+        K::MemberStatus | K::ToolCall | K::ToolCompleted | K::TaskReady | K::SessionParked => Some(Tone::Gray),
         K::ToolStarted | K::SessionPrompt => Some(Tone::Blue),
         _ => None,
     };
@@ -619,7 +619,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         EventKind::ArtifactPublished => Some(artifact(d, st, l)),
         EventKind::ResultSubmitted => result_line(c, e, d),
         // What Janus said in the reader's language; an agent's own words as it wrote them.
-        EventKind::AgentStatus => {
+        EventKind::MemberStatus => {
             let said = StatusNote::parse(&text(&d["note"]))
                 .map_or_else(|| e.text.clone(), |n| n.text(l, d["seats"].as_u64().unwrap_or(0)));
             note(format!("◌ {said}"), Some(Tone::Amber))
@@ -1082,7 +1082,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let preview = match (&e.task, running) {
         (_, false) => String::new(),
         (Some(t), true) => super::sessions::task_key(t),
-        (None, true) => super::sessions::agent_key(&e.actor),
+        (None, true) => super::sessions::member_key(&e.actor),
     };
     if let Some(call) = name.strip_prefix("janus.") {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
@@ -1140,7 +1140,7 @@ fn awaits_approval(st: &RunState, e: &Event, d: &Value) -> bool {
     !call.is_empty()
         && st.inbox.iter().any(|r| {
             r.kind == super::RequestKind::Approval
-                && r.agent.as_deref() == Some(e.actor.as_str())
+                && r.member.as_deref() == Some(e.actor.as_str())
                 && r.task == e.task
                 && text(&r.d["toolCallId"]) == call
         })

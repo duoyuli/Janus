@@ -76,11 +76,11 @@ fn shown_rows(rows: &[Row], open: &HashMap<i64, bool>) -> Vec<Row> {
         })
         .cloned()
         .map(|r| match r {
-            Row::Head { id, open: Some(o), turn, agent, running, start, end, stats, summary, gap } => Row::Head {
+            Row::Head { id, open: Some(o), turn, member, running, start, end, stats, summary, gap } => Row::Head {
                 id,
                 open: Some(*open.get(&id).unwrap_or(&o)),
                 turn,
-                agent,
+                member,
                 running,
                 start,
                 end,
@@ -135,11 +135,11 @@ fn a_finished_turn_folds_to_its_reply() {
         kinds(&log, &shown_rows(&rows, &none())),
         ["section:attempt.started+2", "head:folded", "text:2:reply", "edits:1"]
     );
-    let Row::Head { start, end, stats, summary, agent, .. } = &rows[1] else { panic!("no head") };
+    let Row::Head { start, end, stats, summary, member, .. } = &rows[1] else { panic!("no head") };
     assert_eq!(end - start, 7000, "from its first event to its last");
     assert_eq!(stats, "运行 2 条命令 · 改 1 个文件");
     assert_eq!(summary, "工作了 7 秒 · 运行 2 条命令 · 改 1 个文件");
-    assert_eq!(agent, "m1");
+    assert_eq!(member, "m1");
     let Row::Edits { files, .. } = rows.last().unwrap() else { panic!("no edits") };
     assert_eq!((files[0].added, files[0].removed), (2, 1));
     assert_eq!(files[0].changes[0].seq, 8);
@@ -299,9 +299,12 @@ fn the_prompt_carrying_a_message_stays_in_its_turn() {
 fn a_status_line_is_not_work() {
     let mut log = Log::default();
     log.add(
-        ev("agent.status").actor("lead").text("会话已打开，等待你的消息").data(json!({ "phase": "waiting_for_input" })),
+        ev("member.status")
+            .actor("lead")
+            .text("会话已打开，等待你的消息")
+            .data(json!({ "phase": "waiting_for_input" })),
     );
-    assert_eq!(kinds(&log, &rows_of(&log, false, false, "")), ["item:agent.status"]);
+    assert_eq!(kinds(&log, &rows_of(&log, false, false, "")), ["item:member.status"]);
 }
 
 /// While a turn runs, the two levels differ at the bottom too: the summary folds the newest calls

@@ -308,7 +308,7 @@ fn goal_status_comes_from_the_air_metadata() {
     let dir = crate::scratch::dir("goal-meta");
     let app = test_app(&dir);
     let run = test_run(1);
-    let ctx = Ctx { agent: "lead", task: None, attempt: None, goal: true };
+    let ctx = Ctx { member: "lead", task: None, attempt: None, goal: true };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::acp_view::Turn::default());
     for status in ["active", "complete"] {
         let u = json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": { "objective": "x", "status": status } } } } });
@@ -327,7 +327,7 @@ fn a_commands_terminal_output_is_its_output() {
     let run = test_run(1);
     app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
-    let ctx = Ctx { agent: "lead", task: None, attempt: None, goal: false };
+    let ctx = Ctx { member: "lead", task: None, attempt: None, goal: false };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::acp_view::Turn::default());
     let mut update =
         |u: Value, turn: &mut crate::acp_view::Turn| app.on_update(&run, &u, &mut out, &mut flushed, turn, &ctx);
@@ -364,7 +364,7 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
     let run = test_run(1);
     app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
-    let ctx = Ctx { agent: "lead", task: None, attempt: None, goal: false };
+    let ctx = Ctx { member: "lead", task: None, attempt: None, goal: false };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::acp_view::Turn::default());
     for id in ["c1", "c2"] {
         let u = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "make", "kind": "execute", "status": "in_progress" });

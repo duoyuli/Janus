@@ -270,7 +270,7 @@ fn cost_is_never_added_across_currencies() {
 fn the_lead_is_counted_and_shown_apart_from_the_collaborators() {
     let mut e = vec![];
     created(&mut e);
-    e.push(ev(2, 2_000, "agent.status", "lead", None, None, json!({ "phase": "thinking", "session": "lead-1" })));
+    e.push(ev(2, 2_000, "member.status", "lead", None, None, json!({ "phase": "thinking", "session": "lead-1" })));
     usage(&mut e, 3, 3_000, "lead", None, None, json!({ "totalTokens": 1500 }));
     let only_lead = ledger(&e);
     assert_eq!(only_lead.run.tokens.total, Some(1500));
@@ -395,7 +395,7 @@ fn reminders_carry_their_numbers() {
     let run = |total: i64| {
         let mut e = vec![];
         created(&mut e);
-        e.push(ev(2, 2_000, "agent.status", "lead", None, None, json!({ "session": "lead-1" })));
+        e.push(ev(2, 2_000, "member.status", "lead", None, None, json!({ "session": "lead-1" })));
         usage(&mut e, 3, 3_000, "lead", None, None, json!({ "used": 4000, "size": 200000 }));
         started(&mut e, 4, 4_000, "m1", "T1", 1, "s1");
         usage(&mut e, 5, 5_000, "m1", Some("T1"), Some(1), json!({ "totalTokens": total }));
@@ -507,7 +507,7 @@ fn attempts_split_time_into_work_verification_and_rework() {
         "lead",
         None,
         None,
-        json!({ "tasks": [{ "id": "T1", "agent": "m1" }, { "id": "V1", "agent": "m2", "verifies": "T1" }] }),
+        json!({ "tasks": [{ "id": "T1", "member": "m1" }, { "id": "V1", "member": "m2", "verifies": "T1" }] }),
     ));
     let start = |e: &mut Vec<Event>, seq, ts, task: &str, n, data: Value| {
         e.push(ev(seq, ts, "attempt.started", "janus", Some(task), Some(n), data));
@@ -691,8 +691,8 @@ fn sessions_are_made_of_their_kinds_alone() {
         seq += 1;
         e.push(ev(seq, ts, kind, actor, task, task.map(|_| 1), data));
     };
-    push(&mut e, 1_100, "orchestration.accepted", "lead", None, json!({ "tasks": [{ "id": "T1", "agent": "m1" }] }));
-    push(&mut e, 1_200, "agent.status", "lead", None, json!({ "phase": "thinking", "session": "lead-1" }));
+    push(&mut e, 1_100, "orchestration.accepted", "lead", None, json!({ "tasks": [{ "id": "T1", "member": "m1" }] }));
+    push(&mut e, 1_200, "member.status", "lead", None, json!({ "phase": "thinking", "session": "lead-1" }));
     push(&mut e, 1_300, "session.controls", "lead", None, json!({ "model": { "current": "gpt-6" } }));
     push(&mut e, 1_400, "agent.message", "lead", None, json!({ "text": "开始" }));
     push(

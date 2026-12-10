@@ -28,7 +28,7 @@ private struct Log {
 
 /// A task as the view serves it.
 private func servedTask(_ id: String, agent: String = "m1", status: String = "running", _ more: [String: JSON] = [:]) -> JSON {
-    var t: JSON = ["id": JSON(id), "title": JSON(id), "agent": JSON(agent), "status": JSON(status), "deps": [], "accept": [], "attempts": [], "checks": []]
+    var t: JSON = ["id": JSON(id), "title": JSON(id), "member": JSON(agent), "status": JSON(status), "deps": [], "accept": [], "attempts": [], "checks": []]
     for (k, v) in more { t[k] = v }
     return t
 }
@@ -42,12 +42,12 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     let view: JSON = [
         "run": ["status": "delivered", "goal": "g", "kind": "goal", "start": 1_000_000, "merged": true],
         "tasks": [servedTask("T2", ["session": ["person": true, "idle": true]]), servedTask("T1", status: "succeeded")],
-        "inbox": [["kind": "approval", "key": "a-1", "seq": 9, "task": "T2", "agent": "m1", "d": ["command": "rm"]],
-                  ["kind": "session", "key": "", "seq": 10, "agent": "lead", "d": [:], "session": "agent:lead"]],
+        "inbox": [["kind": "approval", "key": "a-1", "seq": 9, "task": "T2", "member": "m1", "d": ["command": "rm"]],
+                  ["kind": "session", "key": "", "seq": 10, "member": "lead", "d": [:], "session": "member:lead"]],
         "msgs": [["id": "m9", "text": "顺便", "by": "user", "to": "lead", "seq": 7, "images": [], "delivery": "steer", "deliveredSeq": 8]],
         "deliveries": [["d": ["summary": "完成"], "seq": 11, "n": 1, "since": 0, "accepted": .null]],
         "board": ["open": [["key": "o9approval", "kind": "approval", "seq": 9, "you": true, "title": "「m1」等你拍板", "text": "rm", "sub": "T2 · T2", "label": "等你审批",
-                            "tasks": ["T2"], "agents": ["m1"], "actions": [["label": "允许一次", "help": "", "prominent": true, "body": ["type": "approve", "key": "a-1"]]]]]],
+                            "tasks": ["T2"], "members": ["m1"], "actions": [["label": "允许一次", "help": "", "prominent": true, "body": ["type": "approve", "key": "a-1"]]]]]],
         "review": ["stage": "blocked", "conflict": true, "full": true, "tone": "amber", "mergeWaits": true, "signals": [["source": "lead", "kind": "decision", "text": "要不要发版？", "task": .null]], "requests": [["seq": 5, "text": "再改"]]],
         "sessions": ["task:T2": ["events": [2], "open": true, "human": true, "idle": true, "converse": false, "chat": false, "composer": "human"]],
         "seq": 11,
@@ -55,13 +55,13 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     let st = RunState(view, events: log.events)
     #expect(st.order == ["T2", "T1"] && st.tasks["T2"]?.human == true && st.tasks["T2"]?.idle == true && st.tasks["T1"]?.live == false)
     #expect(st.run.status == .delivered && st.run.merged && st.result?.d["summary"] == "完成")
-    #expect(st.inbox.map(\.ref) == [.decision("a-1"), .session(.agent("lead"))])
+    #expect(st.inbox.map(\.ref) == [.decision("a-1"), .session(.member("lead"))])
     #expect(st.msgs["m9"]?.delivery == .steer)
     #expect(st.board.open.first?.actions.first?.body["key"] == "a-1")
     #expect(st.review?.stage == .blocked(conflict: true) && st.review?.requests.map(\.text) == ["再改"])
     let s = st.session(.task("T2"))
     #expect(s.evs.map(\.seq) == [2] && s.composer == .human(idle: true))
-    #expect(st.session(.agent("nobody")).composer == .ended, "a conversation the server did not serve takes nothing")
+    #expect(st.session(.member("nobody")).composer == .ended, "a conversation the server did not serve takes nothing")
 }
 
 /// A task's evidence reads as the server pairs and counts it, its independent verifier apart with
@@ -240,10 +240,10 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
 @Test func theViewBringsTheEventsItsConversationIsDrawnFrom() {
     let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "agent.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(seq) 条")]] }
     let st = RunState(["seq": 40, "events": [e(3), e(7), e(31)],
-                       "sessions": ["agent:lead": ["events": [3, 5, 7, 31], "rows": []]]])
+                       "sessions": ["member:lead": ["events": [3, 5, 7, 31], "rows": []]]])
     #expect(st.event(7)?.data["text"].str == "第 7 条" && st.event(31)?.seq == 31 && st.event(3)?.seq == 3)
     #expect(st.event(5) == nil && st.event(40) == nil && st.event(0) == nil)
-    #expect(st.session(.agent("lead")).evs.map(\.seq) == [3, 7, 31])
+    #expect(st.session(.member("lead")).evs.map(\.seq) == [3, 7, 31])
     #expect(st.seq == 40)
 }
 
@@ -251,7 +251,7 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
 /// had, none twice, and their lines.
 @Test func openedRowsAddTheirEventsAndLines() {
     let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "tool.call", "actor": "lead", "text": "", "data": ["callId": JSON("c\(seq)")]] }
-    var st = RunState(["seq": 9, "events": [e(3), e(7)], "sessions": ["agent:lead": ["events": [3, 5, 6, 7], "rows": []]],
+    var st = RunState(["seq": 9, "events": [e(3), e(7)], "sessions": ["member:lead": ["events": [3, 5, 6, 7], "rows": []]],
                        "lines": ["7": ["kind": "note", "text": "现在的说法"]]])
     st.add(drawn: ["seq": 8, "events": [e(5), e(6), e(7)], "lines": ["5": ["kind": "tool", "verb": "运行", "what": "ls"],
                                                                      "7": ["kind": "note", "text": "更早的说法"]]])
@@ -259,7 +259,7 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     #expect(kept == "现在的说法", "a line the view has stays as it is")
     #expect(st.events.map(\.seq) == [3, 5, 6, 7])
     #expect(st.event(6)?.data["callId"].str == "c6")
-    #expect(st.session(.agent("lead")).evs.map(\.seq) == [3, 5, 6, 7], "the session's events follow")
+    #expect(st.session(.member("lead")).evs.map(\.seq) == [3, 5, 6, 7], "the session's events follow")
     guard case .tool(let t)? = st.lines[5] else { Issue.record("no line"); return }
     #expect(t.verb == "运行" && t.what == "ls")
 }
@@ -268,7 +268,7 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
 /// inside a turn folded then is asked for again; a delta goes only into the view it was asked
 /// under, and only when worked out at the same event.
 @Test func aViewHoldsTheRowsItWasDrawnWith() {
-    let lead = SessionTarget.agent("lead")
+    let lead = SessionTarget.member("lead")
     // Read with group G (2) open inside turn H (1) folded: G's calls are not in it.
     let read = Drawing(session: lead, open: [2], generation: 1)
     #expect(!read.lacks([]) && !read.lacks([2]) && read.lacks([1]))

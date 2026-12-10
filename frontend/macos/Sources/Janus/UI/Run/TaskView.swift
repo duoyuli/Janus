@@ -23,7 +23,7 @@ struct TaskView: View {
         let (label, tone) = t.pill
         let page = st.page.tasks[t.id] ?? ServedPage.TaskPage()
         let trace = page.trace
-        let w = run.who(t.agent)
+        let w = run.who(t.member)
         // The evidence summary is a display grouping of what the events recorded; whether the task
         // passed stays with `task.succeeded` / `verification.*`.
         let summary = st.evidence[t.id] ?? TaskEvidence()

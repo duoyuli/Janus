@@ -227,7 +227,7 @@ struct ChatView: View {
     var body: some View {
         let st = run.shown
         let me = run.who("lead")
-        let info = st.session(.agent("lead"))
+        let info = st.session(.member("lead"))
         let chat = run.runJSON["config"]["chat"]
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
@@ -255,7 +255,7 @@ struct ChatView: View {
             if st.run.status == .failed, let p = st.run.problem {
                 ProblemNote(problem: p.within(L.text("会话已结束")), store: run.store)
             }
-            ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))
+            ChatCard(run: run, st: st, title: me.name, info: info, target: .member("lead"))
                 .frame(maxHeight: .infinity)
         }
         .padding(20)

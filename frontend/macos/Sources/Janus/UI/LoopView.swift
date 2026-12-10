@@ -343,7 +343,7 @@ struct LoopView: View {
     var body: some View {
         let st = run.shown
         let loop = run.store.loop(ofRun: run.id) ?? .null
-        let info = st.session(.agent("lead"))
+        let info = st.session(.member("lead"))
         let (phase, tone) = LoopText.phase(loop)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 10) {
@@ -384,7 +384,7 @@ struct LoopView: View {
                 ProblemNote(problem: p.within(L.text("会话已结束，下次开工时再接上")), store: run.store)
             }
             HStack(alignment: .top, spacing: 14) {
-                ChatCard(run: run, st: st, title: loop["title"].str, info: info, target: .agent("lead"))
+                ChatCard(run: run, st: st, title: loop["title"].str, info: info, target: .member("lead"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // One scroll for the whole column: a request with a long diff scrolls with the
                 // dispatched tasks instead of pushing the page past the window.

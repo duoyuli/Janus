@@ -72,9 +72,9 @@ async fn a_task_called_lead_is_not_the_lead() {
     {
         let st = r.st.lock().unwrap();
         assert!(st.live.contains_key(&SessionKey::Lead), "the lead's session is still open");
-        assert_eq!(st.live_agent.get("lead"), Some(&SessionKey::Lead));
+        assert_eq!(st.live_member.get("lead"), Some(&SessionKey::Lead));
     }
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "负责人请看一下" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "负责人请看一下" }));
     wait_until(&h.app, &run, "the message reaches the lead's session", |e| {
         e.iter().any(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead") && e.task.is_none())
     })

@@ -30,10 +30,10 @@ fn session(log: &Log, key: &str, live: bool, replaying: bool) -> SessionView {
 #[test]
 fn a_chat_always_takes_the_next_message() {
     let mut log = chat_opened();
-    let idle = session(&log, "agent:lead", true, false);
+    let idle = session(&log, "member:lead", true, false);
     assert!(idle.open && idle.idle && idle.chat && idle.converse);
     assert_eq!(idle.composer, Composer::Converse);
-    assert_eq!(session(&log, "agent:lead", true, true).composer, Composer::Replay);
+    assert_eq!(session(&log, "member:lead", true, true).composer, Composer::Replay);
 
     log.add(
         ev("user.message")
@@ -43,35 +43,35 @@ fn a_chat_always_takes_the_next_message() {
             .data(json!({ "id": "m2", "text": "再来", "delivery": "pending" })),
     );
     log.add(ev("message.routed").to("lead").data(json!({ "id": "m2", "delivery": "prompt" })));
-    let working = session(&log, "agent:lead", true, false);
+    let working = session(&log, "member:lead", true, false);
     assert_eq!(working.composer, Composer::Managed);
     assert!(working.chat, "a chat at work offers to stop the turn or add to it, never a takeover");
 
     // Stopping the turn: the chat waits for the next message, not in a takeover.
     log.add(ev("session.interrupted").actor("user").to("lead").text("停止 研究员 这一轮"));
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
             .data(json!({ "phase": "waiting_for_input" })),
     );
-    let stopped = session(&log, "agent:lead", true, false);
+    let stopped = session(&log, "member:lead", true, false);
     assert!(!stopped.human);
     assert_eq!(stopped.composer, Composer::Converse);
 
     log.add(ev("run.interrupted").text("编排器重启"));
-    let closed = session(&log, "agent:lead", false, false);
+    let closed = session(&log, "member:lead", false, false);
     assert!(!closed.open);
     assert_eq!(closed.composer, Composer::Converse, "not「从中断处继续」: sending reopens it");
 
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
             .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
     );
     log.add(ev("run.failed").text("对话的会话结束了").data(json!({ "error": "Agent 进程已退出" })));
-    assert_eq!(session(&log, "agent:lead", false, false).composer, Composer::Converse);
+    assert_eq!(session(&log, "member:lead", false, false).composer, Composer::Converse);
 }
 
 /// A chat just started: its session is still opening, and the person can already write the first
@@ -82,7 +82,7 @@ fn a_new_chat_takes_the_first_message_while_it_opens() {
     log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "cwd": "/c", "git": false })));
     let mut st = log.state();
     st.run.status = Some(RunStatus::Planning);
-    let s = &sessions(&st, true, false)["agent:lead"];
+    let s = &sessions(&st, true, false)["member:lead"];
     assert!(s.open && s.idle);
     assert_eq!(s.composer, Composer::Converse);
 }
@@ -93,30 +93,30 @@ fn a_new_chat_takes_the_first_message_while_it_opens() {
 #[test]
 fn a_chats_controls_stay_and_grey_while_its_session_opens() {
     let mut log = chat_opened();
-    assert_eq!(session(&log, "agent:lead", true, false).controls_state, ControlsState::Ready);
-    assert_eq!(session(&log, "agent:lead", true, true).controls_state, ControlsState::Hidden, "a past position");
+    assert_eq!(session(&log, "member:lead", true, false).controls_state, ControlsState::Ready);
+    assert_eq!(session(&log, "member:lead", true, true).controls_state, ControlsState::Hidden, "a past position");
 
     log.add(
         ev("session.parked").actor("janus").to("lead").text("同时开着的对话满了").data(json!({ "reason": "chats" })),
     );
     log.add(ev("run.interrupted").text("关掉 Agent 进程"));
-    assert_eq!(session(&log, "agent:lead", false, false).controls_state, ControlsState::Opening, "closed: greyed");
+    assert_eq!(session(&log, "member:lead", false, false).controls_state, ControlsState::Opening, "closed: greyed");
     // Opening it again: in memory, its record still says interrupted until the session is open.
-    assert_eq!(session(&log, "agent:lead", true, false).controls_state, ControlsState::Opening);
+    assert_eq!(session(&log, "member:lead", true, false).controls_state, ControlsState::Opening);
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
             .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
     );
-    assert_eq!(session(&log, "agent:lead", true, false).controls_state, ControlsState::Ready, "open again");
+    assert_eq!(session(&log, "member:lead", true, false).controls_state, ControlsState::Ready, "open again");
 
     log.add(ev("run.cancelled").actor("user").text("停止对话"));
-    assert_eq!(session(&log, "agent:lead", false, false).controls_state, ControlsState::Hidden, "stopped");
+    assert_eq!(session(&log, "member:lead", false, false).controls_state, ControlsState::Hidden, "stopped");
 
     let goal =
         RunState { run: RunInfo { status: Some(RunStatus::Interrupted), ..RunInfo::default() }, ..RunState::default() };
-    assert_eq!(sessions(&goal, false, false)["agent:lead"].controls_state, ControlsState::Hidden, "not a chat");
+    assert_eq!(sessions(&goal, false, false)["member:lead"].controls_state, ControlsState::Hidden, "not a chat");
 }
 
 /// A goal's lead conversation keeps its own composer: an open lead session is still managed.
@@ -124,7 +124,7 @@ fn a_chats_controls_stay_and_grey_while_its_session_opens() {
 fn a_goal_lead_is_not_a_chat() {
     let st =
         RunState { run: RunInfo { status: Some(RunStatus::Running), ..RunInfo::default() }, ..RunState::default() };
-    let lead = &sessions(&st, true, false)["agent:lead"];
+    let lead = &sessions(&st, true, false)["member:lead"];
     assert!(!lead.chat);
     assert_eq!(lead.composer, Composer::Managed);
 }
@@ -134,7 +134,7 @@ fn a_goal_lead_is_not_a_chat() {
 fn a_chat_shows_the_persons_message_not_the_prompt_carrying_it() {
     let mut log = chat_opened();
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "followup", "prompt": "再来" })));
-    let s = session(&log, "agent:lead", true, false);
+    let s = session(&log, "member:lead", true, false);
     let shown: Vec<&str> = s.events.iter().map(|seq| log.events[*seq as usize - 1].kind.as_str()).collect();
     assert!(!shown.contains(&"session.prompt"), "{shown:?}");
     assert!(shown.contains(&"user.message") && shown.contains(&"agent.message"));
@@ -151,7 +151,7 @@ fn a_loop_and_a_consolidation_are_conversations() {
         log.add(ev("agent.message").actor("lead").data(json!({ "text": "看过了" })));
         log.add(ev("loop.slept").data(json!({ "until": null, "reason": null, "summary": "看过了" })));
         log.add(ev("loop.failed").text("没能醒来"));
-        let s = session(&log, "agent:lead", true, false);
+        let s = session(&log, "member:lead", true, false);
         assert!(s.chat && s.converse, "{kind}");
         assert_eq!(s.events, [1, 2, 3, 4, 5], "{kind}: the run's start and each wake are in the lead's conversation");
     }
@@ -163,8 +163,8 @@ fn a_loop_and_a_consolidation_are_conversations() {
 fn a_delivered_lead_stays_in_conversation() {
     let mut st = RunState::default();
     st.run.goal = "目标".into();
-    st.agents.insert("m1".into(), AgentView::default());
-    let at = |st: &RunState, agent: &str| sessions(st, false, false)[&format!("agent:{agent}")].converse;
+    st.members.insert("m1".into(), MemberView::default());
+    let at = |st: &RunState, member: &str| sessions(st, false, false)[&format!("member:{member}")].converse;
     st.run.status = Some(RunStatus::Delivered);
     assert!(at(&st, "lead"));
     assert!(!at(&st, "m1"));
@@ -182,14 +182,14 @@ fn replayed_sessions_take_no_messages() {
     st.run.goal = "目标".into();
     st.run.status = Some(RunStatus::Delivered);
     assert_eq!(
-        sessions(&st, false, false)["agent:lead"].composer,
+        sessions(&st, false, false)["member:lead"].composer,
         Composer::Converse,
         "a historical run reopens on send"
     );
-    assert_eq!(sessions(&st, false, true)["agent:lead"].composer, Composer::Replay);
+    assert_eq!(sessions(&st, false, true)["member:lead"].composer, Composer::Replay);
     st.run.status = Some(RunStatus::Interrupted);
-    assert_eq!(sessions(&st, false, false)["agent:lead"].composer, Composer::Interrupted);
-    assert_eq!(sessions(&st, false, true)["agent:lead"].composer, Composer::Replay);
+    assert_eq!(sessions(&st, false, false)["member:lead"].composer, Composer::Interrupted);
+    assert_eq!(sessions(&st, false, true)["member:lead"].composer, Composer::Replay);
 }
 
 /// A task's conversation is its attempts: open while its session is, the person holding it after a
@@ -224,13 +224,13 @@ fn a_tasks_conversation_follows_its_session() {
 fn an_agents_conversation_is_what_it_did_in_the_run() {
     let mut log = goal_run();
     log.add(ev("agent.message").actor("researcher").task("T1").data(json!({ "text": "读完了" })));
-    log.add(ev("agent.status").actor("researcher").task("T1").data(json!({ "phase": "thinking" })));
-    let s = session(&log, "agent:researcher", true, false);
+    log.add(ev("member.status").actor("researcher").task("T1").data(json!({ "phase": "thinking" })));
+    let s = session(&log, "member:researcher", true, false);
     let shown: Vec<&str> = s.events.iter().map(|seq| log.events[*seq as usize - 1].kind.as_str()).collect();
     assert_eq!(shown, ["attempt.started", "agent.message"], "a status without an idle turn is not shown");
     assert!(s.open, "its task's session is open");
     log.add(ev("task.succeeded").task("T1").data(json!({ "summary": "x" })));
-    let done = session(&log, "agent:researcher", true, false);
+    let done = session(&log, "member:researcher", true, false);
     assert!(!done.open);
     assert_eq!(done.composer, Composer::Leave);
 }
@@ -244,7 +244,7 @@ fn a_delivery_ends_the_leads_turn_for_the_review_and_the_composer() {
     log.add(ev("run.status").data(json!({ "status": "running" })));
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "开始" })));
     log.add(ev("run.delivered").data(json!({ "headline": "做完了" })));
-    let lead = session(&log, "agent:lead", true, false);
+    let lead = session(&log, "member:lead", true, false);
     assert!(lead.idle && !lead.human, "the composer sends a plain message");
     let review = fold(&log.events)
         .view(true, false, &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()), Layout::default())

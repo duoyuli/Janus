@@ -9,7 +9,7 @@ use crate::lang::{Lang, tr};
 /// What an attempt starts from, read from the run's state before its session opens.
 struct Brief {
     def: TaskDef,
-    agent: String,
+    member: String,
     /// One line per upstream task, for the prompt.
     upstream: Vec<String>,
     /// What each upstream task, and a verification whose findings a retry hands over, gives this
@@ -186,8 +186,8 @@ impl App {
 
     pub(super) async fn attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) -> Result<()> {
         let brief = self.attempt_brief(run, id)?;
-        let agent = brief.agent.as_str();
-        let member = run.member(agent).context("member missing")?.clone();
+        let member_id = brief.member.as_str();
+        let member = run.member(member_id).context("member missing")?.clone();
         let standing = standing_instructions(&member, run.lang);
         let channel = member.runtime.instruction_channel();
         // The collaborator rules, then the person's standing rules, in the system layer. Codex and
@@ -205,19 +205,19 @@ impl App {
             spec = opening().at_launch(member.runtime, spec);
         }
         let started_ms = now_ms();
-        self.db.start_attempt(&run.id, id, n, agent, &spec.id, started_ms)?;
+        self.db.start_attempt(&run.id, id, n, member_id, &spec.id, started_ms)?;
 
         let workdir = run.cwd.clone();
         let log = self.dirs(run).log(&format!("{id}-a{n}.log"));
         let owner = Owner { session: SessionKey::task(id), attempt: n };
-        let (conn, mut rx, mut ctl) = self.open_session(run, &owner, agent, &spec, &log, "Agent ").await?;
-        let ctx = Ctx { agent, task: Some(id), attempt: Some(n), goal: false };
+        let (conn, mut rx, mut ctl) = self.open_session(run, &owner, member_id, &spec, &log, "Agent ").await?;
+        let ctx = Ctx { member: member_id, task: Some(id), attempt: Some(n), goal: false };
         let outcome = async {
             let resume = self.session_resume(run, id, n, brief.reopen.as_ref(), brief.def.continues.as_deref());
             let held = matches!(&resume, Some(SessionResume::BrokeOff(Reload { held: true, .. })));
             let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
                 if !member.runtime.takes_http_mcp(&conn.capabilities) {
-                    bail!("{agent} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
+                    bail!("{member_id} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
                 }
                 let opening = opening();
                 let opened = self.attempt_session(run, id, &conn, &mut rx, &opening, resume).await?;
@@ -229,7 +229,7 @@ impl App {
             .map_err(|_| anyhow!("打开 ACP 会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
             let (Opened { session, resumed, followup_from, continuation }, applied) = opened;
             let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
-            let notes = self.take_notes(run, agent, Some(id));
+            let notes = self.take_notes(run, member_id, Some(id));
             // Taken over before a restart: nothing goes in until the person writes.
             let prompt =
                 (!held).then(|| first_prompt(run, id, n, &brief, resumed.as_ref(), followup_from.as_deref(), &notes));
@@ -261,7 +261,7 @@ impl App {
                 ev(EventKind::AttemptStarted, "janus", format!("启动 {id} 第 {n} 次尝试 · {}", spec.name))
                     .task(id)
                     .attempt(n)
-                    .to(agent)
+                    .to(member_id)
                     .data(started_data),
             );
             if held {
@@ -271,11 +271,11 @@ impl App {
                     ev(
                         EventKind::ControlTaken,
                         "janus",
-                        format!("服务重启前你接管了 {} 的会话，重启后仍等你的消息", run.member_name(agent)),
+                        format!("服务重启前你接管了 {} 的会话，重启后仍等你的消息", run.member_name(member_id)),
                     )
                     .task(id)
                     .attempt(n)
-                    .to(agent),
+                    .to(member_id),
                 );
             }
             // What each upstream task handed to this session: the fact behind "who used whose result".
@@ -302,7 +302,7 @@ impl App {
         self.close_session(run, &owner, Some(&conn), &format!("{id} 的这次尝试已经结束，撤回待处理的请求")).await;
         let finished = outcome?;
         self.check_aborted(run, id, &mut ctl)?;
-        self.record_changes(run, id, n, agent, &workdir)?;
+        self.record_changes(run, id, n, member_id, &workdir)?;
         self.attempt_succeeded(run, &ctx, attempt_id, &brief.def, finished, started_ms);
         Ok(())
     }
@@ -352,11 +352,11 @@ impl App {
             .tasks
             .iter()
             .filter(|t| t.status() == TaskStatus::Running && t.def.id != id)
-            .map(|t| format!("- {}「{}」· {}", t.def.id, t.def.title, run.member_name(&t.agent)))
+            .map(|t| format!("- {}「{}」· {}", t.def.id, t.def.title, run.member_name(&t.member)))
             .collect();
         Ok(Brief {
             def: t.def.clone(),
-            agent: t.agent.clone(),
+            member: t.member.clone(),
             upstream,
             handoffs,
             last_error: self.db_last_error(&run.id, id),
@@ -372,13 +372,13 @@ impl App {
         let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         for h in handoffs {
             let from = h["from"].as_str().unwrap_or_default();
-            let actor = h["fromAgent"].as_str().unwrap_or("janus");
+            let actor = h["fromMember"].as_str().unwrap_or("janus");
             self.emit(
                 run,
                 ev(EventKind::ContextHandoff, actor, format!("{from} 的结果交给 {id}"))
                     .task(id)
                     .attempt(n)
-                    .to(ctx.agent)
+                    .to(ctx.member)
                     .data(h.clone()),
             );
         }
@@ -396,7 +396,7 @@ impl App {
         attempt_id: &str,
         prompt: Option<String>,
     ) -> Result<Ending> {
-        let (id, n, agent, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.agent, run.lang);
+        let (id, n, member, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member, run.lang);
         let mut next = prompt;
         let mut round = 0;
         let mut asked = 0;
@@ -418,7 +418,7 @@ impl App {
             }
             // Under takeover the agent waits for the person; queued messages wait with it.
             if !ctl.held_by_person() && ctl.has_queued() {
-                let batch = self.take_queued(run, ctl, ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {agent}"));
+                let batch = self.take_queued(run, ctl, ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {member}"));
                 next = Some(batch.into_text());
                 continue;
             }
@@ -443,7 +443,7 @@ impl App {
                     next = Some(prompt);
                     continue;
                 }
-                None => return Err(NoResult(format!("{agent} 没有用 janus.submit 交结果")).into()),
+                None => return Err(NoResult(format!("{member} 没有用 janus.submit 交结果")).into()),
             };
             let (q, split) = q;
             total_pauses += 1;
@@ -474,7 +474,7 @@ impl App {
             NewOutput {
                 task: Some(id),
                 attempt: n,
-                agent: ctx.agent,
+                actor: ctx.member,
                 name: &format!("{id}-a{n}-report{suffix}.md"),
                 kind: OutputKind::Report,
                 bytes: text.as_bytes(),
@@ -495,11 +495,11 @@ impl App {
         key: &str,
         q: &Question,
     ) -> Result<Option<String>> {
-        let (id, n, agent, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.agent, run.lang);
+        let (id, n, member, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member, run.lang);
         let answer = self.wait_for(run, key, ctx.owner(), Ask::Question)?;
         self.emit(
             run,
-            ev(EventKind::QuestionAsked, agent, clip(&q.text, 60)).task(id).attempt(n).to("lead").data(json!({
+            ev(EventKind::QuestionAsked, member, clip(&q.text, 60)).task(id).attempt(n).to("lead").data(json!({
                 "key": key, "question": q.text, "options": q.options, "recommend": q.recommend, "blocking": true
             })),
         );
@@ -538,7 +538,7 @@ impl App {
                     let reply = match cmd {
                         None => return Err(Cancelled.into()),
                         Some(Steer::Message(m) | Steer::Redirect(m)) => {
-                            self.route_message(run, agent, id, n, &m.id, Delivery::Prompt);
+                            self.route_message(run, member, id, n, &m.id, Delivery::Prompt);
                             next = Some(m.text.clone());
                             m.text
                         }
@@ -549,11 +549,11 @@ impl App {
                         }
                         Some(_) => {
                             ctl.set_hold(run, Hold::Person);
-                            self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member_name(agent))).task(id).attempt(n).to(agent));
+                            self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member_name(member))).task(id).attempt(n).to(member));
                             "（转为人工接管，在会话中继续）".into()
                         }
                     };
-                    self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).task(id).to(agent).data(json!({ "key": key, "answer": reply, "via": "session" })));
+                    self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).task(id).to(member).data(json!({ "key": key, "answer": reply, "via": "session" })));
                     return Ok(next);
                 }
             }
@@ -593,7 +593,7 @@ impl App {
         }
         self.emit(
             run,
-            ev(EventKind::ResultSubmitted, ctx.agent, format!("提交结构化结果：{}", clip(&result.summary, 60)))
+            ev(EventKind::ResultSubmitted, ctx.member, format!("提交结构化结果：{}", clip(&result.summary, 60)))
                 .task(id)
                 .attempt(n)
                 .data(submitted_data),
@@ -730,18 +730,18 @@ impl App {
                 _ => {}
             }
         }
-        if let Some(agent) = run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == id).map(|t| t.agent.clone()) {
+        if let Some(member) = run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == id).map(|t| t.member.clone()) {
             for (m, read) in &taken {
-                self.retracted(run, &agent, id, 0, Taken { id: m, read: *read, stopped: false });
+                self.retracted(run, &member, id, 0, Taken { id: m, read: *read, stopped: false });
             }
             for n in &late {
-                self.route_message(run, &agent, id, 0, &n.msg.id, Delivery::Next);
+                self.route_message(run, &member, id, 0, &n.msg.id, Delivery::Next);
             }
         }
         let mut st = run.st.lock().unwrap();
         // Messages sent after the last turn are kept for this agent's next session.
-        if let Some(agent) = st.tasks.iter().find(|t| t.def.id == id && !late.is_empty()).map(|t| t.agent.clone()) {
-            st.notes.entry(agent).or_default().extend(late);
+        if let Some(member) = st.tasks.iter().find(|t| t.def.id == id && !late.is_empty()).map(|t| t.member.clone()) {
+            st.notes.entry(member).or_default().extend(late);
         }
         if st.cancelled() {
             return Err(Cancelled.into());
@@ -936,16 +936,16 @@ fn upstream_entry(st: &RunState, u: &Task, lang: Lang) -> (String, Value) {
             note
         })
         .unwrap_or_default();
-    let (uid, title, agent, status) = (&u.def.id, &u.def.title, &u.agent, u.status());
+    let (uid, title, member, status) = (&u.def.id, &u.def.title, &u.member, u.status());
     let summary = clip(&r.summary, INLINE_SUMMARY);
     let outputs = if files.is_empty() { lang.pick("无", "none").into() } else { files.join(lang.pick("，", ", ")) };
     let line = tr!(
         lang,
-        "- {uid} {title}（{agent}，状态 {status}）：{summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  输出：{outputs}",
-        "- {uid} {title} ({agent}, status {status}): {summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  Outputs: {outputs}"
+        "- {uid} {title}（{member}，状态 {status}）：{summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  输出：{outputs}",
+        "- {uid} {title} ({member}, status {status}): {summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  Outputs: {outputs}"
     );
     let mut handoff = json!({
-        "from": u.def.id, "fromAgent": u.agent, "status": u.status(), "summary": r.summary,
+        "from": u.def.id, "fromMember": u.member, "status": u.status(), "summary": r.summary,
         "handoff": r.handoff, "outputs": names, "risks": r.risks.len(), "riskItems": r.risks,
         "amendments": u.amendments, "files": edited,
         "stale": stale.iter().map(|(p, by)| json!({ "path": p, "by": by.label(Lang::Zh) })).collect::<Vec<_>>()

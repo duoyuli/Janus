@@ -340,7 +340,21 @@ fn artifacts_of_attempts_become_outputs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (85, 0), (86, 0), (87, 0), (88, 0)]
+        [
+            (77, 0),
+            (78, 0),
+            (79, 0),
+            (80, 0),
+            (81, 0),
+            (82, 0),
+            (83, 0),
+            (84, 0),
+            (85, 0),
+            (86, 0),
+            (87, 0),
+            (88, 0),
+            (89, 0)
+        ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
@@ -556,7 +570,7 @@ fn dreams_become_consolidations() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0)]
+        [(84, 0), (85, 0), (86, 0), (87, 0), (88, 0), (89, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }
@@ -611,4 +625,66 @@ fn working_directories_become_workdirs() {
     assert_eq!(data(2), json!({ "goal": "g", "baseRef": "abc", "worktree": { "repo": "/code" } }));
     assert_eq!(data(3), json!({ "session": "s", "path": "/w" }));
     assert_eq!(data(4), events[3].1);
+}
+
+/// Version 89: a run's member is `member` where it was `agent`: the columns of the member an
+/// attempt ran as and an event is for, a session's `agent.status`, the member of each task an
+/// orchestration accepted, of a task assigned, of an approval or a form asked for, and the member a
+/// handoff came from. A key already renamed and another event's `agent` (a chat's Agent) stay.
+#[test]
+fn agents_of_a_run_become_members() {
+    let path = temp_path("members");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 88);
+    conn.execute_batch(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0);
+         INSERT INTO attempts (run_id, task, n, agent, runtime, workdir, status, started_at)
+           VALUES ('r', 'T1', 1, 'm1', 'claude', '/w', 'succeeded', 0);",
+    )
+    .unwrap();
+    let events = [
+        ("agent.status", json!({ "phase": "thinking" })),
+        (
+            "orchestration.accepted",
+            json!({ "tasks": [{ "id": "T1", "agent": "m1" }, { "id": "T2", "member": "m2" }, { "id": "T3" }] }),
+        ),
+        ("task.assigned", json!({ "agent": "m1" })),
+        ("approval.requested", json!({ "key": "k1", "agent": "m1", "title": "rm" })),
+        ("input.requested", json!({ "key": "k2", "agent": "lead", "mode": "form" })),
+        ("context.handoff", json!({ "from": "T1", "fromAgent": "m1" })),
+        ("task.assigned", json!({ "member": "m2" })),
+        ("run.created", json!({ "kind": "chat", "agent": { "id": "cx", "name": "Codex" } })),
+    ];
+    for (seq, (kind, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, to_agent, text, data) VALUES ('r', ?1, 0, ?2, 'janus', 'm1', '', ?3)",
+            params![seq as i64 + 1, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let member: String = conn.query_row("SELECT member FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
+    assert_eq!(member, "m1");
+    let event = |seq: i64| -> (String, Option<String>, serde_json::Value) {
+        let (kind, to, d): (String, Option<String>, String) = conn
+            .query_row("SELECT type, to_member, data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        (kind, to, serde_json::from_str(&d).unwrap())
+    };
+    assert_eq!(event(1), ("member.status".into(), Some("m1".into()), json!({ "phase": "thinking" })));
+    assert_eq!(
+        event(2).2,
+        json!({ "tasks": [{ "id": "T1", "member": "m1" }, { "id": "T2", "member": "m2" }, { "id": "T3" }] })
+    );
+    assert_eq!(event(3).2, json!({ "member": "m1" }));
+    assert_eq!(event(4).2, json!({ "key": "k1", "member": "m1", "title": "rm" }));
+    assert_eq!(event(5).2, json!({ "key": "k2", "member": "lead", "mode": "form" }));
+    assert_eq!(event(6).2, json!({ "from": "T1", "fromMember": "m1" }));
+    assert_eq!(event(7).2, events[6].1, "already a member");
+    assert_eq!(event(8).2, events[7].1, "a chat's Agent is not a member");
 }

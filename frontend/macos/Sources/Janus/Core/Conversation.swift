@@ -33,7 +33,7 @@ enum Conversation {
     /// The agent's line at the top of its turn.
     struct Head: Equatable {
         let turn: Int
-        let agent: String
+        let member: String
         let running: Bool
         let start: Double
         let end: Double
@@ -111,7 +111,7 @@ enum Conversation {
                 guard let e = r["seq"].int.flatMap(events) else { continue }
                 out.append(.item(e, gap: gap))
             case "head":
-                let h = Head(turn: r["turn"].int ?? 0, agent: r["agent"].str, running: r["running"].bool ?? false,
+                let h = Head(turn: r["turn"].int ?? 0, member: r["member"].str, running: r["running"].bool ?? false,
                              start: r["start"].double ?? 0, end: r["end"].double ?? 0, stats: r["stats"].str, summary: r["summary"].str)
                 out.append(.head(id: id, h, open: r["open"].bool.map { open[id] ?? $0 }, gap: gap))
             case "activity":
@@ -470,7 +470,7 @@ struct ServedCard {
     let seq: Int
     let ts: Double
     let pill: (String, Tone)
-    let agent: String
+    let member: String
     let title: String
     let text: String
     /// A line to read before answering: an approval holds characters that do not show.
@@ -497,7 +497,7 @@ struct ServedCard {
         seq = j["seq"].int ?? 0
         ts = j["ts"].double ?? 0
         pill = (j["pill"]["text"].str, j["pill"].tone(.amber))
-        agent = j["agent"].str
+        member = j["member"].str
         title = j["title"].str
         text = j["text"].str
         warning = j["warning"].str

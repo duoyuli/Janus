@@ -50,22 +50,22 @@ enum RunOrigin: String, CaseIterable {
     init(_ raw: String) { self = RunOrigin(rawValue: raw) ?? .user }
 }
 
-/// What an agent's session is doing (`backend/src/status.rs`, `AgentPhase`): what its
-/// `agent.status` events say, and what the app reads from its tool calls on the way. A value this
+/// What an agent's session is doing (`backend/src/status.rs`, `MemberPhase`): what its
+/// `member.status` events say, and what the app reads from its tool calls on the way. A value this
 /// app does not know reads as idle.
-enum AgentPhase: String, CaseIterable {
+enum MemberPhase: String, CaseIterable {
     case idle, thinking, coordinating
     case readingFiles = "reading_files"
     case editing
     case runningTool = "running_tool"
     case runningTest = "running_test"
     case waitingForInput = "waiting_for_input"
-    case waitingForAgent = "waiting_for_agent"
+    case waitingForMember = "waiting_for_member"
     case waitingApproval = "waiting_approval"
     case waitingForSeat = "waiting_for_seat"
     case error
 
-    init(_ raw: String) { self = AgentPhase(rawValue: raw) ?? .idle }
+    init(_ raw: String) { self = MemberPhase(rawValue: raw) ?? .idle }
 }
 
 /// How a sent message went into a session (`message.routed` / `user.message`, `data.delivery`;

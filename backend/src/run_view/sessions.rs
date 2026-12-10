@@ -65,14 +65,14 @@ const SHOWN: &[EventKind] = &[
 const LEAD_MARKS: &[EventKind] =
     &[EventKind::RunCreated, EventKind::LoopWoke, EventKind::LoopSlept, EventKind::LoopFailed];
 
-/// The key of a task's conversation, `task:<id>`, and of an agent's, `agent:<id>`: task ids and
+/// The key of a task's conversation, `task:<id>`, and of a member's, `member:<id>`: task ids and
 /// agent ids are separate names (a task may be called `lead`).
 pub fn task_key(task: &str) -> String {
     format!("task:{task}")
 }
 
-pub fn agent_key(agent: &str) -> String {
-    format!("agent:{agent}")
+pub fn member_key(member: &str) -> String {
+    format!("member:{member}")
 }
 
 /// What the fold keeps for the conversations while the events go by.
@@ -89,7 +89,7 @@ pub(super) struct SessionFold {
 /// Whether some conversation shows `e`: the events a conversation's rows are made of.
 pub(super) fn in_conversation(e: &Event, d: &Value) -> bool {
     let kind = e.kind();
-    SHOWN.contains(&kind) || (kind == EventKind::AgentStatus && turn_over(d)) || LEAD_MARKS.contains(&kind)
+    SHOWN.contains(&kind) || (kind == EventKind::MemberStatus && turn_over(d)) || LEAD_MARKS.contains(&kind)
 }
 
 impl SessionFold {
@@ -103,7 +103,7 @@ impl SessionFold {
         if kind == EventKind::SessionPrompt && PromptChannel::of(d) == Some(PromptChannel::Followup) {
             self.followups.push(e.seq);
         }
-        let shown = SHOWN.contains(&kind) || (kind == EventKind::AgentStatus && turn_over(d));
+        let shown = SHOWN.contains(&kind) || (kind == EventKind::MemberStatus && turn_over(d));
         if shown {
             if let Some(task) = &e.task {
                 self.events.entry(task_key(task)).or_default().push(e.seq);
@@ -114,17 +114,17 @@ impl SessionFold {
                 self.events.entry(task_key(&other)).or_default().push(e.seq);
             }
         }
-        let mut agents: Vec<&str> = vec![];
+        let mut members: Vec<&str> = vec![];
         if shown {
-            agents.extend([e.actor.as_str(), e.to.as_deref().unwrap_or("")]);
+            members.extend([e.actor.as_str(), e.to.as_deref().unwrap_or("")]);
         }
         if LEAD_MARKS.contains(&kind) {
-            agents.push("lead");
+            members.push("lead");
         }
-        agents.retain(|a| !a.is_empty() && *a != "user" && *a != "janus");
-        agents.dedup();
-        for a in agents {
-            self.events.entry(agent_key(a)).or_default().push(e.seq);
+        members.retain(|a| !a.is_empty() && *a != "user" && *a != "janus");
+        members.dedup();
+        for a in members {
+            self.events.entry(member_key(a)).or_default().push(e.seq);
             let turn = self.turns.entry(a.to_string()).or_insert(SessionTurn::OPENED);
             *turn = turn.after(e, d);
         }
@@ -285,7 +285,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     conflicts.sort_by_key(|e| e.seq);
     let seqs = |key: &str| st.sessions.events.get(key).cloned().unwrap_or_default();
     let mut out = BTreeMap::new();
-    let mut put = |key: String, events: Vec<i64>, f: Facts, task: Option<&str>, agent: Option<&str>| {
+    let mut put = |key: String, events: Vec<i64>, f: Facts, task: Option<&str>, member: Option<&str>| {
         let composer = f.composer(live, replaying);
         // A stopped chat has no session to come back to.
         let chat = f.chat && st.run.kind == RunKind::Chat && status != Some(RunStatus::Cancelled);
@@ -299,7 +299,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             turns::Options { detail: drawn.detail, busy, replaying, cwd: &st.run.cwd, lang: l, counts: drawn.counts };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
-        let retract = if mode.enabled { aside::retractable(st, task, agent).map(Retract::of) } else { None };
+        let retract = if mode.enabled { aside::retractable(st, task, member).map(Retract::of) } else { None };
         let rows = turns::rows(&shown, &options);
         out.insert(
             key,
@@ -319,7 +319,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 git: task.and_then(|t| aside::task_git(&evs, t, l)),
                 notes,
                 mode,
-                pending: aside::pending(st, task, agent, l),
+                pending: aside::pending(st, task, member, l),
                 requests: aside::requests(&evs, st, &rows),
                 retract,
                 rows,
@@ -331,25 +331,25 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let key = task_key(&t.id);
         put(key.clone(), seqs(&key), task_facts(st, t), Some(&t.id), None);
     }
-    for a in agents(st) {
-        let key = agent_key(a);
+    for a in members(st) {
+        let key = member_key(a);
         let mut events = seqs(&key);
         if a == "lead" && st.run.kind.single_session() {
             // What the person wrote is the prompt itself: it shows once, as their message.
             events.retain(|s| !st.sessions.followups.contains(s));
         }
-        put(key, events, agent_facts(st, a, live), None, Some(a));
+        put(key, events, member_facts(st, a, live), None, Some(a));
     }
     out
 }
 
 /// The agents with a conversation: those with events, and the lead always.
-fn agents(st: &RunState) -> Vec<&str> {
-    let mut agents: Vec<&str> = st.agents.keys().map(String::as_str).collect();
-    if !agents.contains(&"lead") {
-        agents.push("lead");
+fn members(st: &RunState) -> Vec<&str> {
+    let mut members: Vec<&str> = st.members.keys().map(String::as_str).collect();
+    if !members.contains(&"lead") {
+        members.push("lead");
     }
-    agents
+    members
 }
 
 /// A task's session: open while an attempt runs.
@@ -368,7 +368,7 @@ fn task_facts(st: &RunState, t: &super::TaskView) -> Facts {
 
 /// Agent `a`'s session: a chat's (a Loop's, a consolidation's) one session, or an agent's in a
 /// goal, open while one of its tasks runs (the lead's while the run works).
-fn agent_facts(st: &RunState, a: &str, live: bool) -> Facts {
+fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
     let working = matches!(status, Some(RunStatus::Planning | RunStatus::Running));
     let turn = st.sessions.turn(a);
@@ -387,7 +387,7 @@ fn agent_facts(st: &RunState, a: &str, live: bool) -> Facts {
     } else {
         let done = st.run.is_done();
         Facts {
-            open: st.tasks.iter().any(|t| t.agent == a && t.session.is_some()) || (a == "lead" && working),
+            open: st.tasks.iter().any(|t| t.member == a && t.session.is_some()) || (a == "lead" && working),
             human: turn.person,
             idle: turn.idle,
             resume: matches!(status, Some(RunStatus::Interrupted | RunStatus::Failed)),
@@ -420,9 +420,9 @@ impl Whose {
 /// Whose conversation `key` is; none for a conversation the run does not have.
 pub(super) fn whose(st: &RunState, key: &str) -> Option<Whose> {
     if let Some(t) = st.tasks.iter().find(|t| task_key(&t.id) == key) {
-        return Some(Whose { member: t.agent.clone(), task: Some(t.id.clone()) });
+        return Some(Whose { member: t.member.clone(), task: Some(t.id.clone()) });
     }
-    let a = agents(st).into_iter().find(|a| agent_key(a) == key)?;
+    let a = members(st).into_iter().find(|a| member_key(a) == key)?;
     Some(Whose { member: a.to_string(), task: None })
 }
 
@@ -432,7 +432,7 @@ pub(super) fn talks_to(st: &RunState, key: &str, live: bool) -> Option<(Whose, b
     let w = whose(st, key)?;
     let open = match &w.task {
         Some(task) => st.tasks.iter().find(|t| &t.id == task).is_some_and(|t| task_facts(st, t).open),
-        None => agent_facts(st, &w.member, live).open,
+        None => member_facts(st, &w.member, live).open,
     };
     Some((w, live && open))
 }

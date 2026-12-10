@@ -5,7 +5,7 @@
 //! sends each conversation's whole preview when it changes, so a client only puts it in place.
 // @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
 
-use super::sessions::{agent_key, task_key};
+use super::sessions::{member_key, task_key};
 use super::text;
 use crate::db::Event;
 use crate::events::EventKind;
@@ -14,18 +14,18 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// A conversation a preview shows in: a task's, or an agent's. Written as its key (`task:<id>`,
-/// `agent:<id>`, `sessions::task_key`) only in the frame the client reads.
+/// `member:<id>`, `sessions::task_key`) only in the frame the client reads.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Conversation {
     Task(String),
-    Agent(String),
+    Member(String),
 }
 
 impl Conversation {
     fn key(&self) -> String {
         match self {
             Conversation::Task(t) => task_key(t),
-            Conversation::Agent(a) => agent_key(a),
+            Conversation::Member(a) => member_key(a),
         }
     }
 }
@@ -159,7 +159,7 @@ impl Previews {
 
     /// The conversations session `k` shows in: its task's, and its agent's.
     fn touched(&self, k: &Session) -> Vec<Conversation> {
-        let mut shown = vec![Conversation::Agent(k.0.clone())];
+        let mut shown = vec![Conversation::Member(k.0.clone())];
         if let Some(t) = &k.1 {
             shown.insert(0, Conversation::Task(t.clone()));
         }
@@ -173,10 +173,10 @@ impl Previews {
             Conversation::Task(task) => {
                 self.sessions.iter().find(|(k, _)| k.1.as_deref() == Some(task.as_str())).map(|(_, s)| s)
             }
-            Conversation::Agent(agent) => self
+            Conversation::Member(member) => self
                 .sessions
-                .get(&(agent.clone(), None))
-                .or_else(|| self.sessions.iter().find(|(k, _)| &k.0 == agent).map(|(_, s)| s)),
+                .get(&(member.clone(), None))
+                .or_else(|| self.sessions.iter().find(|(k, _)| &k.0 == member).map(|(_, s)| s)),
         };
         found.filter(|s| !s.is_empty())
     }

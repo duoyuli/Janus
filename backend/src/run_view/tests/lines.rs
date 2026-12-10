@@ -513,7 +513,7 @@ fn a_form_is_read_into_fields() {
     let reply = c.reply.as_ref().expect("a form is answered");
     assert_eq!(
         reply.body,
-        json!({ "type": "input", "key": "f-1", "task": "T1", "agent": "researcher", "action": "accept", "content": {} })
+        json!({ "type": "input", "key": "f-1", "task": "T1", "member": "researcher", "action": "accept", "content": {} })
     );
     assert_eq!(reply.form, "content");
     let needs: Vec<(String, &str)> = reply.needs.iter().map(|n| (n.at.join("/"), n.title.as_str())).collect();
@@ -553,10 +553,10 @@ fn cards_say_how_they_are_answered() {
     assert!(a.reply.is_none() && !a.actions.is_empty(), "an approval is answered with its actions");
 
     // A session that waits on the person takes the text as a message to that session.
-    log.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
+    log.add(ev("member.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
     let v = log.view();
     let s = v.cards.iter().find(|c| c.kind == CardKind::Session).and_then(|c| c.reply.as_ref()).expect("its reply");
-    assert_eq!(s.body, json!({ "type": "message", "task": "", "agent": "lead", "text": "" }));
+    assert_eq!(s.body, json!({ "type": "message", "task": "", "member": "lead", "text": "" }));
     assert_eq!((s.text.as_str(), s.needs[0].at.clone()), ("text", vec!["text".to_string()]));
 }
 
@@ -564,7 +564,7 @@ fn cards_say_how_they_are_answered() {
 #[test]
 fn composers_offer_what_the_session_takes() {
     let chat = chat_opened().view();
-    let m = &chat.sessions["agent:lead"].mode;
+    let m = &chat.sessions["member:lead"].mode;
     assert_eq!(m.state, "等你回话");
     assert_eq!(m.buttons.iter().map(|b| b.act).collect::<Vec<_>>(), [Act::Message]);
     assert!(m.enabled && m.keys);
@@ -600,13 +600,13 @@ fn a_loops_session_marks_when_each_wake_starts_and_ends() {
     assert!(note_of(&v, 6).ends_with("收工（1 秒）· 下次等你叫它"), "{}", note_of(&v, 6));
 }
 
-/// What Janus says of a session (`agent.status` with `data.note`) reads in the reader's language,
+/// What Janus says of a session (`member.status` with `data.note`) reads in the reader's language,
 /// with the seat count where it has one; an agent's own status keeps its words.
 #[test]
 fn janus_status_reads_in_the_readers_language() {
     let mut log = goal_run();
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("目标已完成，可以继续对话或设置新的目标")
             .data(json!({ "phase": "waiting_for_input", "note": "goal_done" })),
@@ -614,7 +614,7 @@ fn janus_status_reads_in_the_readers_language() {
     let done = log.events.len() as i64;
     // Written before notes were typed: shown as it was written.
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
             .data(json!({ "phase": "waiting_for_input" })),

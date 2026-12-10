@@ -86,7 +86,7 @@ def prepare(ctx):
          "web-new 的 Agent 通过配置检查", timeout=90)
     # A chat whose agent published a page: Chrome opens its frame, comments on it and fills its form.
     shown = ctx.open_chat(ctx.team("web-artifact", members=("m1",)).member("m1"))
-    shown.act("message", agent="lead", text="[artifact] 做一份季度报告")
+    shown.act("message", member="lead", text="[artifact] 做一份季度报告")
     published = shown.wait_event("artifact.published")["data"]
     # Each one is in the inbox before the browser opens it.
     wait(lambda: {asked.id, later.id, picked.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["open"]},

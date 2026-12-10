@@ -18,8 +18,8 @@ import Testing
     }
     add("run.created", actor: "user", data: ["goal": "统计这次 Run 的用量", "cwd": "/tmp/x"])
     add("orchestration.accepted", actor: "lead", data: ["tasks": [
-        ["id": "T1", "title": "调研调用方", "agent": "researcher", "deps": [], "accept": ["列出调用方"]],
-        ["id": "T2", "title": "补充测试", "agent": "implementer", "deps": ["T1"], "accept": ["测试通过"]],
+        ["id": "T1", "title": "调研调用方", "member": "researcher", "deps": [], "accept": ["列出调用方"]],
+        ["id": "T2", "title": "补充测试", "member": "implementer", "deps": ["T1"], "accept": ["测试通过"]],
     ]])
     add("attempt.started", actor: "researcher", task: "T1", attempt: 1, data: ["session": "s1"])
     add("session.controls", actor: "researcher", task: "T1", attempt: 1, data: ["model": ["id": "model", "current": "claude/claude-opus-5-5"]])
@@ -48,8 +48,8 @@ import Testing
     let t1 = events.filter { $0.task == "T1" }.map { JSON($0.seq) }
     let st = RunState([
         "run": ["status": "running", "goal": "统计这次 Run 的用量", "cwd": "/tmp/x", "start": 1_000_000, "now": .number(events.last!.ts)],
-        "tasks": [["id": "T1", "title": "调研调用方", "agent": "researcher", "status": "succeeded", "accept": ["列出调用方"], "summary": "三处调用方"],
-                  ["id": "T2", "title": "补充测试", "agent": "implementer", "status": "running", "deps": ["T1"], "accept": ["测试通过"], "session": ["person": false, "idle": false]]],
+        "tasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"], "summary": "三处调用方"],
+                  ["id": "T2", "title": "补充测试", "member": "implementer", "status": "running", "deps": ["T1"], "accept": ["测试通过"], "session": ["person": false, "idle": false]]],
         "sessions": ["task:T1": ["events": .array(t1), "composer": "replay"]],
     ], events: events)
     #expect(run.usage.words.rows.first?.value.contains("部分上报") == true, "the rendered card says partial")

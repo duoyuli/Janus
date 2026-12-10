@@ -47,10 +47,10 @@ struct ReviewLine: View {
             }
             if stage == .held && run.canAct {
                 HStack(spacing: 8) {
-                    Button(L.text("让它接着做")) { Task { await run.act(.release(.agent("lead"))) } }
+                    Button(L.text("让它接着做")) { Task { await run.act(.release(.member("lead"))) } }
                         .buttonStyle(.primary)
                         .help(L.text("交还负责人，它接着做你交代的事"))
-                    Button(L.text("按现在的样子交付")) { Task { await run.act(.finish(.agent("lead"))) } }
+                    Button(L.text("按现在的样子交付")) { Task { await run.act(.finish(.member("lead"))) } }
                         .help(L.text("这一轮做到哪里就交付到哪里，交付时合并"))
                 }
             }

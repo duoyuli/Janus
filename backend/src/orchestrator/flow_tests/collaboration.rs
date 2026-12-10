@@ -530,7 +530,7 @@ async fn ending_a_held_session_is_on_record_for_the_lead() {
     act(&h, &run, json!({ "type": "interrupt", "task": "T1" }));
     wait_until(&h.app, &run, "held by the person", |e| {
         e.iter().any(|e| {
-            e.kind.as_str() == "agent.status" && e.task.as_deref() == Some("T1") && e.text.contains("人工接管")
+            e.kind.as_str() == "member.status" && e.task.as_deref() == Some("T1") && e.text.contains("人工接管")
         })
     })
     .await;

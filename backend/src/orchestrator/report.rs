@@ -86,7 +86,7 @@ pub(super) fn replies_from_last(events: &[Event]) -> Vec<String> {
         e.in_lead_session()
             && !matches!(
                 e.kind(),
-                EventKind::AgentStatus | EventKind::SessionUsage | EventKind::AgentThought | EventKind::MessageRouted
+                EventKind::MemberStatus | EventKind::SessionUsage | EventKind::AgentThought | EventKind::MessageRouted
             )
     };
     let mut replies = vec![];

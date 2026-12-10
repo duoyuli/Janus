@@ -9,7 +9,7 @@ use crate::db::RunRow;
 use crate::lang::Lang;
 use crate::lang::tr;
 use crate::status::RunKind;
-use crate::status::{AgentPhase, Pill, RunStatus, Tone};
+use crate::status::{MemberPhase, Pill, RunStatus, Tone};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -73,7 +73,7 @@ pub struct MemberLine {
     pub lead: bool,
     /// What it is doing: a collaborator with no task in progress is idle, whatever its last
     /// status said; nobody works in a finished run.
-    pub phase: AgentPhase,
+    pub phase: MemberPhase,
     /// `phase` in the reader's words and colour.
     pub pill: Pill,
     /// What it is on, or what it waits for next.
@@ -97,12 +97,12 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
     w.members
         .iter()
         .map(|(id, lead)| {
-            let a = st.agents.get(id);
-            let mine: Vec<_> = st.tasks.iter().filter(|t| &t.agent == id).collect();
+            let a = st.members.get(id);
+            let mine: Vec<_> = st.tasks.iter().filter(|t| &t.member == id).collect();
             let cur = mine.iter().find(|t| t.status.is_busy());
             let next = mine.iter().find(|t| t.status.is_waiting_to_start());
-            let said = if finished { AgentPhase::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
-            let phase = if !lead && cur.is_none() && said != AgentPhase::Error { AgentPhase::Idle } else { said };
+            let said = if finished { MemberPhase::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
+            let phase = if !lead && cur.is_none() && said != MemberPhase::Error { MemberPhase::Idle } else { said };
             let note = a.map(|a| a.note_in(l)).unwrap_or_default();
             let line = if *lead {
                 if !st.inbox.is_empty() {
@@ -152,7 +152,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             } else {
                 l.pick("待命", "Standing by").into()
             };
-            let beat = a.map(|a| a.beat).filter(|b| phase != AgentPhase::Idle && *b > 0);
+            let beat = a.map(|a| a.beat).filter(|b| phase != MemberPhase::Idle && *b > 0);
             let stats = (!lead).then(|| {
                 let ended: Vec<_> =
                     mine.iter().filter(|t| matches!(t.status, TaskShown::Succeeded | TaskShown::Failed)).collect();

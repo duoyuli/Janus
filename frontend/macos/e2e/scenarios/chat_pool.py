@@ -20,7 +20,7 @@ def chat_pool(ctx, c):
             return [e["data"]["reason"] for e in run(r)["events"] if e["type"] == "session.parked"]
 
         def lead(r):
-            return ctx.api("GET", f"/api/runs/{r}/view?session=agent:lead")["sessions"]["agent:lead"]
+            return ctx.api("GET", f"/api/runs/{r}/view?session=member:lead")["sessions"]["member:lead"]
 
         first = ctx.chat(employee, "一")
         second = ctx.chat(employee, "二")
@@ -35,7 +35,7 @@ def chat_pool(ctx, c):
         said = len([e for e in run(first)["events"] if e["type"] == "user.message"])
 
         def conv(s):
-            return ((s.get("run") or {}).get("conversations") or {}).get("agent:lead") or {}
+            return ((s.get("run") or {}).get("conversations") or {}).get("member:lead") or {}
 
         # Opened in the app: its session opens with nothing sent, and the other one closes for it.
         st = ctx.ui(c, first, lambda r, s: r["status"] == "running" and conv(s).get("controlsState") == "ready",

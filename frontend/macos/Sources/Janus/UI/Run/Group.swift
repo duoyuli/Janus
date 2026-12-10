@@ -31,9 +31,9 @@ struct GroupView: View {
                     if let id = run.focus, st.tasks[id] != nil {
                         WorkLogBar(run: run, st: st, taskId: id)
                         Divider()
-                        ChatCard(run: run, st: st, title: run.who(st.tasks[id]?.agent ?? "").name, info: st.session(.task(id)), target: .task(id), chrome: false)
+                        ChatCard(run: run, st: st, title: run.who(st.tasks[id]?.member ?? "").name, info: st.session(.task(id)), target: .task(id), chrome: false)
                     } else {
-                        ChatCard(run: run, st: st, title: run.who("lead").name, info: st.session(.agent("lead")), target: .agent("lead"), chrome: false)
+                        ChatCard(run: run, st: st, title: run.who("lead").name, info: st.session(.member("lead")), target: .member("lead"), chrome: false)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -265,7 +265,7 @@ struct SessionTabs: View {
                 .id(Self.leadTab)
                 Divider().frame(height: 18).padding(.horizontal, 4)
                 ForEach(st.orderedTasks, id: \.id) { t in
-                    let w = run.who(t.agent)
+                    let w = run.who(t.member)
                     let (label, tone) = t.pill
                     tab(selected: run.focus == t.id, help: L.text("\(w.name) 的工作记录 · \(t.id) \(t.title) · \(label)")) {
                         Avatar(initials: w.initials, color: w.color, size: 18, employee: w.employee)
@@ -328,7 +328,7 @@ extension RunModel {
         guard !ids.isEmpty else { return }
         showSession(nil)
         let n = (jump?.n ?? -1) + 1
-        jump = Jump(target: .agent("lead"), row: ids[n % ids.count], n: n)
+        jump = Jump(target: .member("lead"), row: ids[n % ids.count], n: n)
     }
 }
 
@@ -341,7 +341,7 @@ struct WorkLogBar: View {
 
     var body: some View {
         let t = st.tasks[taskId]
-        let w = run.who(t?.agent ?? "")
+        let w = run.who(t?.member ?? "")
         HStack(spacing: 10) {
             Avatar(initials: w.initials, color: w.color, size: 18, employee: w.employee)
                 .memberHover(w)
@@ -379,7 +379,7 @@ struct GoalPanel: View {
     var body: some View {
         let r = st.run
         let now = r.goalNow ?? r.goal
-        let lead = st.session(.agent("lead"))
+        let lead = st.session(.member("lead"))
         let editable = lead.mode.enabled && r.kind == .goal
         let text = draft ?? now
         let changed = text.trimmingCharacters(in: .whitespacesAndNewlines) != now.trimmingCharacters(in: .whitespacesAndNewlines)

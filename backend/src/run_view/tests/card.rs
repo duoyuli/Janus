@@ -45,7 +45,7 @@ fn leaving_running_ends_the_pause() {
     assert_eq!(log.view().capsule.text, "已交付 · 等你验收");
     assert!(!log.state().run.paused, "a delivered run is not paused");
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "T9", "title": "追加", "agent": "implementer", "deps": [], "accept": ["做完"] },
+        { "id": "T9", "title": "追加", "member": "implementer", "deps": [], "accept": ["做完"] },
     ]})));
     let st = log.state();
     assert_eq!((st.run.status, st.run.paused), (Some(RunStatus::Running), false), "new work after it is not paused");
@@ -66,9 +66,9 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["lead", "researcher", "implementer", "idle"]);
     assert_eq!(r[0].line, "按依赖调度子任务");
     assert_eq!(r[1].line, "T1 调研");
-    assert_eq!(r[1].phase, AgentPhase::Thinking);
+    assert_eq!(r[1].phase, MemberPhase::Thinking);
     assert_eq!(r[2].line, "下一步 T2 · 等待 T1");
-    assert_eq!(r[2].phase, AgentPhase::Idle, "no task in progress is idle");
+    assert_eq!(r[2].phase, MemberPhase::Idle, "no task in progress is idle");
     assert_eq!(r[3].line, "负责人没有给它派子任务");
     assert!(r[1].stats.is_none(), "nothing ended yet");
 
@@ -90,7 +90,7 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
 fn the_leads_line_reads_janus_notes_in_the_readers_language() {
     let mut log = goal_run();
     log.add(
-        ev("agent.status")
+        ev("member.status")
             .actor("lead")
             .text("开始推进目标")
             .data(json!({ "phase": "thinking", "note": "goal_started" })),

@@ -27,10 +27,10 @@ async fn work_after_acceptance_is_delivered_again() {
     act(&h, &run, json!({ "type": "accept" }));
     assert_eq!(status(&h.app, &run), "accepted");
 
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "结果是什么？" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "结果是什么？" }));
     // The turn says it ended, so the app knows the delivery stands and the lead waits again.
     wait_until(&h.app, &run, "the turn's end", |e| {
-        e.iter().any(|x| x.kind.as_str() == "agent.status" && x.text == "这一轮已结束，等待你的消息")
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.text == "这一轮已结束，等待你的消息")
     })
     .await;
     assert_eq!((status(&h.app, &run).as_str(), deliveries(&h, &run)), ("accepted", 1), "a question changes nothing");
@@ -38,7 +38,7 @@ async fn work_after_acceptance_is_delivered_again() {
     let r = h.app.run(&run).unwrap();
     h.app.emit(&r, ev(EventKind::TaskStalled, "janus", "T1 可能卡住了").task("T1").data(json!({ "idleMs": 61_000 })));
 
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "补一份说明 [write extra.md]" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "补一份说明 [write extra.md]" }));
     wait_until(&h.app, &run, "a second delivery", |e| {
         e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
     })
@@ -63,7 +63,7 @@ async fn work_after_acceptance_is_delivered_again() {
 async fn acceptance_waits_for_the_lead() {
     let h = harness("deliver-busy", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"], "unknown": ["slow"] }));
     let run = delivered(&h).await;
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再检查一遍" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再检查一遍" }));
     wait_until(&h.app, &run, "the follow-up prompt", |e| {
         e.iter()
             .any(|x| x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
@@ -95,7 +95,7 @@ async fn a_lead_that_exited_after_delivery_is_reopened_by_the_next_message() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(h.app.run(&run).is_none(), "nothing listens in the run any more");
-    let body = json!({ "type": "message", "agent": "lead", "text": "还在吗？" });
+    let body = json!({ "type": "message", "member": "lead", "text": "还在吗？" });
     assert!(matches!(h.app.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &run, "the message in a reopened session", |e| {
         e.iter().any(|x| {
@@ -177,7 +177,7 @@ async fn work_after_delivery_outside_git_is_delivered_again() {
     let h = harness("deliver-plain", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
     let run = delivered(&h).await;
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "补一份说明 [write extra.md]" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "补一份说明 [write extra.md]" }));
     wait_until(&h.app, &run, "a second delivery", |e| {
         e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
     })
@@ -206,7 +206,7 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let body = json!({ "type": "message", "agent": "lead", "text": "再检查一遍" });
+    let body = json!({ "type": "message", "member": "lead", "text": "再检查一遍" });
     assert!(matches!(h.app.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &run, "the slow turn", |e| {
         e.iter().any(|x| {
@@ -216,15 +216,15 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
     .await;
     let cwd = h.app.run(&run).unwrap().cwd.clone();
     std::fs::write(cwd.join("half.md"), "half\n").unwrap();
-    act(&h, &run, json!({ "type": "interrupt", "agent": "lead" }));
+    act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &run, "the person holds the lead", |e| {
-        e.iter().any(|x| x.kind.as_str() == "agent.status" && x.text.contains("人工接管中"))
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.text.contains("人工接管中"))
     })
     .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(deliveries(&h, &run), 1, "nothing half done is delivered while the person holds it");
     assert!(!h.repo.join("half.md").exists());
-    act(&h, &run, json!({ "type": "finish", "agent": "lead" }));
+    act(&h, &run, json!({ "type": "finish", "member": "lead" }));
     wait_until(&h.app, &run, "delivered as it is", |e| {
         e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
     })
@@ -271,7 +271,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     let answered = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.answered").unwrap();
     assert_eq!(answered.data.as_ref().unwrap()["asMessage"], true, "the board leaves it out");
     wait_until(&h.app, &run, "the lead's turn on it", |e| {
-        e.iter().any(|x| x.kind.as_str() == "agent.status" && x.text == "这一轮已结束，等待你的消息")
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.text == "这一轮已结束，等待你的消息")
     })
     .await;
 
@@ -307,7 +307,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
             .iter()
             .position(|x| x.kind.as_str() == "user.message" && x.actor == "janus" && x.text.contains("发布吗？"));
         told.is_some_and(|i| {
-            e[i..].iter().any(|x| x.kind.as_str() == "agent.status" && x.text == "这一轮已结束，等待你的消息")
+            e[i..].iter().any(|x| x.kind.as_str() == "member.status" && x.text == "这一轮已结束，等待你的消息")
         })
     })
     .await;
@@ -381,7 +381,7 @@ async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
         json!({ "T1": ["ok"], "T2": ["ok"], "unknown": ["hold:round-go"] }),
     );
     let run = delivered(&h).await;
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再做一件事" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再做一件事" }));
     wait_until(&h.app, &run, "the follow-up prompt", |e| {
         e.iter().any(|x| {
             x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再做一件事")
@@ -419,7 +419,7 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
         json!({ "T1": ["ok"], "T2": ["ask"], "unknown": ["hold:round-go"] }),
     );
     let run = delivered(&h).await;
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再做一件事" }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再做一件事" }));
     wait_until(&h.app, &run, "the follow-up prompt", |e| {
         e.iter().any(|x| {
             x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再做一件事")

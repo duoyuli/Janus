@@ -157,7 +157,7 @@ pub struct RunsPage {
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
     Ok(conn.query_row(
-        "INSERT INTO events (run_id, seq, ts, type, actor, to_agent, task, attempt, text, data)
+        "INSERT INTO events (run_id, seq, ts, type, actor, to_member, task, attempt, text, data)
          VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          RETURNING seq",
         params![
@@ -486,7 +486,7 @@ impl Db {
         let raw: Vec<(Event, Option<String>)> = {
             let conn = self.0.lock().unwrap();
             let mut stmt = conn.prepare_cached(&format!(
-                "SELECT run_id, seq, ts, type, actor, to_agent, task, attempt, text, data
+                "SELECT run_id, seq, ts, type, actor, to_member, task, attempt, text, data
                  FROM events WHERE run_id = ?1 AND {filter} ORDER BY seq"
             ))?;
             let rows = stmt.query_map(params, raw_event_row)?;
@@ -503,7 +503,7 @@ impl Db {
         let settled = sql_kinds(&K::SETTLES_REQUEST);
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(&format!(
-            "SELECT run_id, seq, ts, type, actor, to_agent, task, attempt, text, data
+            "SELECT run_id, seq, ts, type, actor, to_member, task, attempt, text, data
              FROM events e WHERE type IN ({asked}) AND NOT EXISTS (
                  SELECT 1 FROM events s WHERE s.run_id = e.run_id AND s.seq > e.seq AND s.type IN ({settled})
                    AND json_extract(s.data, '$.key') = json_extract(e.data, '$.key'))
@@ -540,7 +540,7 @@ impl Db {
             .lock()
             .unwrap()
             .query_row(
-                "SELECT run_id, seq, ts, type, actor, to_agent, task, attempt, text, data
+                "SELECT run_id, seq, ts, type, actor, to_member, task, attempt, text, data
                  FROM events WHERE run_id = ?1 AND type = ?2 ORDER BY seq DESC LIMIT 1",
                 params![run_id, kind.as_str()],
                 event_row,
@@ -709,7 +709,7 @@ impl Db {
     /// when it starts thinking). Their transcripts in the agents' own folders go with the run.
     pub fn run_sessions(&self, run_id: &str) -> Result<std::collections::HashSet<String>> {
         let conn = self.0.lock().unwrap();
-        let opened = sql_kinds(&[EventKind::AttemptStarted, EventKind::AgentStatus, EventKind::SessionPrompt]);
+        let opened = sql_kinds(&[EventKind::AttemptStarted, EventKind::MemberStatus, EventKind::SessionPrompt]);
         let mut stmt = conn.prepare(&format!(
             "SELECT json_extract(data, '$.session') FROM events WHERE run_id = ?1
                AND type IN ({opened})
@@ -732,10 +732,10 @@ impl Db {
         Ok(())
     }
 
-    pub fn start_attempt(&self, run_id: &str, task: &str, n: i64, agent: &str, runtime: &str, now: i64) -> Result<()> {
+    pub fn start_attempt(&self, run_id: &str, task: &str, n: i64, member: &str, runtime: &str, now: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT OR REPLACE INTO attempts (run_id, task, n, agent, runtime, status, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![run_id, task, n, agent, runtime, AttemptStatus::Starting.as_str(), now],
+            "INSERT OR REPLACE INTO attempts (run_id, task, n, member, runtime, status, started_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![run_id, task, n, member, runtime, AttemptStatus::Starting.as_str(), now],
         )?;
         Ok(())
     }

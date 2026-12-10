@@ -102,7 +102,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     std::fs::write(work.join("shot.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
     std::fs::write(work.join("other doc.md"), "另一份").unwrap();
     let notes = work.join("notes.md").to_string_lossy().into_owned();
-    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": format!("看看 {notes}") }));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": format!("看看 {notes}") }));
     wait_until(&h.app, &run, "the message", |e| has(e, "user.message")).await;
     let view = h.app.run_view(&run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     assert!(view.docs.iter().any(|d| d.path == notes), "{:?}", view.docs);
@@ -154,7 +154,7 @@ async fn the_stream_sends_each_conversations_preview() {
     let data = seen.lines().find(|l| l.starts_with("data:") && l.contains("previews")).unwrap();
     let f: Value = serde_json::from_str(data.trim_start_matches("data:").trim()).unwrap();
     assert_eq!(f["previews"]["task:T1"]["text"], "正在写");
-    assert_eq!(f["previews"]["agent:m1"]["text"], "正在写");
+    assert_eq!(f["previews"]["member:m1"]["text"], "正在写");
     assert_eq!(f["seq"], last, "the newest event sent when the frame went out");
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);

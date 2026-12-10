@@ -45,14 +45,14 @@ test("a question without choices is answered on its run page", async ({ page, re
 
 test("a run page shows the service's view, approves, fills a form and talks to the lead", async ({ page, request }, info) => {
   await page.goto(`/runs/${data.goal}`);
-  const view = await service(request, `/api/runs/${data.goal}/view?lang=zh&session=agent:lead`);
+  const view = await service(request, `/api/runs/${data.goal}/view?lang=zh&session=member:lead`);
   await expect.poll(async () => (await drawn(page)).pages.run?.cards).toEqual(view.cards.map((c: any) => c.key));
   const run = (await drawn(page)).pages.run;
   expect(run.title).toBe(view.title);
   expect(run.tasks).toEqual(view.tasks.map((t: any) => t.id));
   expect(run.reply).toBe(view.leadReply?.text ?? null);
   for (const m of view.members.filter((m: any) => !m.lead)) {
-    const task = view.tasks.find((t: any) => t.agent === m.id);
+    const task = view.tasks.find((t: any) => t.member === m.id);
     if (task) await expect(page.locator(".tasks li", { hasText: task.title }).getByText(m.name)).toBeVisible();
   }
   await fits(page);
@@ -84,7 +84,7 @@ test("a run page shows the service's view, approves, fills a form and talks to t
   // Answered on the Mac first while the page still shows the card (its view held back): the page's
   // answer comes second, and the page shows the service's words for that, not a failure.
   await expect.poll(async () => (await drawn(page)).pages.run?.cards).not.toContain(served.key);
-  const now = await service(request, `/api/runs/${data.goal}/view?lang=zh&session=agent:lead`);
+  const now = await service(request, `/api/runs/${data.goal}/view?lang=zh&session=member:lead`);
   await page.route(/\/api\/runs\/[^/]+\/view/, (r) => r.fulfill({ json: now }));
   const mac = await service(request, `/api/runs/${data.goal}/actions?lang=zh`, { ...allow.body, commandId: "e2e-mac-allow" });
   expect(mac.settled).toBeUndefined();
@@ -121,7 +121,7 @@ test("the runs tab lists the newest goals as the service names them", async ({ p
   await fits(page);
   await shot(page, info, "runs");
   await page.locator(`a[href="/runs/${data.delivered}"]`).click();
-  const view = await service(request, `/api/runs/${data.delivered}/view?lang=zh&session=agent:lead`);
+  const view = await service(request, `/api/runs/${data.delivered}/view?lang=zh&session=member:lead`);
   await expect(page.locator(".reply")).toHaveText(view.leadReply.text);
   await shot(page, info, "delivered");
 });

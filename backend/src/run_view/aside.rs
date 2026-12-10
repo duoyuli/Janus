@@ -350,12 +350,12 @@ pub struct Pending {
 
 /// Whether message `m` belongs to a conversation: to the task (or routed to it), or to an agent;
 /// a message to a task's agent naming no task belongs to that task's conversation too.
-fn in_session(st: &RunState, m: &MsgView, task: Option<&str>, agent: Option<&str>) -> bool {
-    match (task, agent) {
+fn in_session(st: &RunState, m: &MsgView, task: Option<&str>, member: Option<&str>) -> bool {
+    match (task, member) {
         (Some(t), _) => {
-            let task_agent = st.task(t).map(|t| t.agent.as_str());
+            let task_member = st.task(t).map(|t| t.member.as_str());
             m.task.as_deref().or(m.routed_task.as_deref()) == Some(t)
-                || (m.task.is_none() && m.routed_task.is_none() && Some(m.to.as_str()) == task_agent)
+                || (m.task.is_none() && m.routed_task.is_none() && Some(m.to.as_str()) == task_member)
         }
         (None, Some(a)) => m.to == a,
         _ => false,
@@ -364,7 +364,7 @@ fn in_session(st: &RunState, m: &MsgView, task: Option<&str>, agent: Option<&str
 
 /// The messages to a conversation still on their way, oldest first; one the person took back is
 /// not on its way any more.
-pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l: Lang) -> Vec<Pending> {
+pub(super) fn pending(st: &RunState, task: Option<&str>, member: Option<&str>, l: Lang) -> Vec<Pending> {
     let label = |d: Delivery| -> Option<(&'static str, Tone)> {
         Some(match d {
             Delivery::Pending => (l.pick("发送中…", "Sending…"), Tone::Blue),
@@ -380,7 +380,7 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
         .msgs
         .iter()
         .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none())
-        .filter(|m| in_session(st, m, task, agent))
+        .filter(|m| in_session(st, m, task, member))
         .filter_map(|m| {
             let (label, tone) = label(m.delivery)?;
             Some((
@@ -395,8 +395,8 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
 
 /// The person's newest message to a conversation, taken back or not: no other message of theirs
 /// came after it.
-pub fn last_from_person<'a>(st: &'a RunState, task: Option<&str>, agent: Option<&str>) -> Option<&'a MsgView> {
-    st.msgs.iter().filter(|m| m.by == "user" && in_session(st, m, task, agent)).max_by_key(|m| m.seq)
+pub fn last_from_person<'a>(st: &'a RunState, task: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
+    st.msgs.iter().filter(|m| m.by == "user" && in_session(st, m, task, member)).max_by_key(|m| m.seq)
 }
 
 /// The message the person can take back in a conversation: their newest one there, unless they
@@ -404,8 +404,8 @@ pub fn last_from_person<'a>(st: &'a RunState, task: Option<&str>, agent: Option<
 /// that stops the turn). Esc in the composer takes it back (`retract`), whether or not the agent
 /// has it yet; the view offers it (`SessionView::retract`) and the action checks the same rule.
 // @project-doc docs/domains/20261031-run_lifecycle.md#retract
-pub fn retractable<'a>(st: &'a RunState, task: Option<&str>, agent: Option<&str>) -> Option<&'a MsgView> {
-    last_from_person(st, task, agent).filter(|m| m.retracted.is_none() && !crate::text::is_command(&m.text))
+pub fn retractable<'a>(st: &'a RunState, task: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
+    last_from_person(st, task, member).filter(|m| m.retracted.is_none() && !crate::text::is_command(&m.text))
 }
 
 /// What taking back a conversation's message puts back in its composer: the words as the person

@@ -178,11 +178,11 @@ def real_pi(ctx, c):
 
             # A chat: the first words are the model's, not pi-acp's startup info.
             chat = ctx.open_chat(member, opened=False)
-            chat.act("message", agent="lead", text="你好")
+            chat.act("message", member="lead", text="你好")
             said = wait(lambda: chat.has("agent.message"), "Pi 对话的回复", 120)
             c(said[0]["text"].strip() == "收到：你好", f"Pi 对话的第一句就是模型的回答（{said[0]['text'][:80]!r}）")
             if ctx.app:
-                ctx.ui(c, chat.id, lambda r, s: "收到：你好" in json.dumps(r, ensure_ascii=False), "真实 Pi 的对话", pages=("agent:lead",))
+                ctx.ui(c, chat.id, lambda r, s: "收到：你好" in json.dumps(r, ensure_ascii=False), "真实 Pi 的对话", pages=("member:lead",))
         finally:
             model.httpd.shutdown()
             # Copied credentials do not outlive the test, even with --keep.

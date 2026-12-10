@@ -12,7 +12,7 @@ fn a_tasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     let mut log = goal_run();
     // T2 has two criteria; its result checks the first and adds one that names none.
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
-        { "id": "V2", "title": "核对实现", "agent": "researcher", "deps": [], "accept": ["测试通过"], "verifies": "T2" },
+        { "id": "V2", "title": "核对实现", "member": "researcher", "deps": [], "accept": ["测试通过"], "verifies": "T2" },
     ]})));
     log.add(ev("attempt.started").to("implementer").task("T2").attempt(1).data(json!({ "session": "s2" })));
     let checks = json!([

@@ -104,7 +104,7 @@ def worktrees(ctx, c):
     # The person already has the same more.md, not committed: it is no reason to stop.
     with open(f"{t.repo}/more.md", "w") as f:
         f.write("follow-up\n")
-    won.act("message", agent="lead", text="再补一份说明 [write more.md] 并提交 [commit]")
+    won.act("message", member="lead", text="再补一份说明 [write more.md] 并提交 [commit]")
     wait(lambda: len(won.has("run.delivered")) == 2, "验收后负责人提交的改动再次交付", 60)
     won.wait_status("delivered")
     c(not _git(won_cwd, "status", "--porcelain").strip() and read_file(f"{t.repo}/more.md") == "follow-up\n"
@@ -126,7 +126,7 @@ def worktrees(ctx, c):
     own = f"janus/{won.id}"
     won.act("mergeTarget", branch=own)
     before = _git(t.repo, "rev-parse", "HEAD").strip()
-    won.act("message", agent="lead", text="再写一份 [write extra.md]")
+    won.act("message", member="lead", text="再写一份 [write extra.md]")
     wait(lambda: len(won.has("run.merged")) == 3, "改了合并目标后的交付合并到新分支", 60)
     c(won.has("run.merged")[2]["data"]["branch"] == own and _git(t.repo, "rev-parse", "HEAD").strip() == before
       and not os.path.exists(f"{t.repo}/extra.md") and _git(t.repo, "show", f"{own}:extra.md"),

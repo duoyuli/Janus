@@ -73,7 +73,7 @@ enum EventKind: String {
     case verificationPassed = "verification.passed"
     case verificationFailed = "verification.failed"
     // Sessions
-    case agentStatus = "agent.status"
+    case memberStatus = "member.status"
     case agentMessage = "agent.message"
     case sessionPrompt = "session.prompt"
     case toolCall = "tool.call"

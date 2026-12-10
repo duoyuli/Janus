@@ -433,7 +433,7 @@ impl TaskPhase {
 
 pub(super) struct Task {
     pub(super) def: TaskDef,
-    pub(super) agent: String,
+    pub(super) member: String,
     /// The run's last event when the lead wrote this task to the board: what the lead knew when
     /// it planned the task (see `DepGate::holds`).
     pub(super) planned_seq: i64,
@@ -481,10 +481,10 @@ impl Task {
         }
     }
 
-    pub(super) fn new(def: TaskDef, agent: String, planned_seq: i64) -> Task {
+    pub(super) fn new(def: TaskDef, member: String, planned_seq: i64) -> Task {
         Task {
             def,
-            agent,
+            member,
             planned_seq,
             phase: TaskPhase::Pending,
             attempts: 0,
@@ -700,7 +700,7 @@ pub(super) struct RunState {
     /// Control channels of open ACP sessions.
     pub(super) live: HashMap<SessionKey, mpsc::UnboundedSender<Steer>>,
     /// Which open session each agent is in, so a person can talk to an agent without knowing its task.
-    pub(super) live_agent: HashMap<String, SessionKey>,
+    pub(super) live_member: HashMap<String, SessionKey>,
     /// Messages for an agent that had no open session, by agent; delivered with its next session
     /// (one about a task, with that task's).
     pub(super) notes: HashMap<String, Vec<Note>>,
@@ -729,8 +729,8 @@ pub(super) struct RunState {
 
 impl RunState {
     /// The control channel of the session a message to `agent` (or to `task`) goes to now.
-    pub(super) fn session_for(&self, agent: &str, task: &str) -> Option<mpsc::UnboundedSender<Steer>> {
-        let key = if task.is_empty() { self.live_agent.get(agent).cloned() } else { Some(SessionKey::task(task)) };
+    pub(super) fn session_for(&self, member: &str, task: &str) -> Option<mpsc::UnboundedSender<Steer>> {
+        let key = if task.is_empty() { self.live_member.get(member).cloned() } else { Some(SessionKey::task(task)) };
         key.and_then(|k| self.live.get(&k).cloned())
     }
 
@@ -1083,7 +1083,7 @@ pub(super) struct Watch {
     /// Questions, approvals and forms of this attempt waiting on a person (`Held` guards).
     pub(super) waits: u32,
     /// Current phase and latest tool title, shown in `janus.wait` live pulse on timeout.
-    pub(super) phase: AgentPhase,
+    pub(super) phase: MemberPhase,
     pub(super) last_tool: String,
     /// Recent finished tool calls, for loop detection.
     pub(super) calls: lifecycle::CallLoop,

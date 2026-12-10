@@ -43,7 +43,7 @@ impl Takers {
             running: downstream
                 .iter()
                 .filter_map(|x| {
-                    st.live.get(&SessionKey::task(&x.def.id)).map(|tx| (x.def.id.clone(), x.agent.clone(), tx.clone()))
+                    st.live.get(&SessionKey::task(&x.def.id)).map(|tx| (x.def.id.clone(), x.member.clone(), tx.clone()))
                 })
                 .collect(),
             between: downstream
@@ -53,7 +53,7 @@ impl Takers {
                         && matches!(x.status(), TaskStatus::Pending | TaskStatus::Running)
                         && !st.live.contains_key(&SessionKey::task(&x.def.id))
                 })
-                .map(|x| (x.def.id.clone(), x.agent.clone()))
+                .map(|x| (x.def.id.clone(), x.member.clone()))
                 .collect(),
             done: downstream.iter().filter(|x| x.status() == TaskStatus::Succeeded).map(|x| x.def.id.clone()).collect(),
         }
@@ -72,8 +72,9 @@ impl App {
             .tasks
             .iter()
             .map(|t| {
-                let (it, agent, status) = (titled(lang, &t.def.id, &t.def.title), &t.agent, t.status().label_in(lang));
-                tr!(lang, "- {it}· {agent} · {status}", "- {it} · {agent} · {status}")
+                let (it, member, status) =
+                    (titled(lang, &t.def.id, &t.def.title), &t.member, t.status().label_in(lang));
+                tr!(lang, "- {it}· {member} · {status}", "- {it} · {member} · {status}")
             })
             .collect();
         drop(st);
@@ -123,7 +124,7 @@ impl App {
             .map(|d| {
                 let mut obj = json!({
                     "id": d.id, "title": d.title, "desc": d.desc, "deps": d.deps,
-                    "accept": d.accept, "maxAttempts": d.max_attempts, "agent": d.assignee,
+                    "accept": d.accept, "maxAttempts": d.max_attempts, "member": d.assignee,
                     "owns": d.owns, "verifies": d.verifies,
                 });
                 if let Some(c) = &d.continues {
@@ -253,7 +254,7 @@ impl App {
         if text.is_empty() {
             return Err(tr!(lang, "text 不能为空", "text cannot be empty"));
         }
-        let (agent, question, live) = {
+        let (member, question, live) = {
             let st = run.st.lock().unwrap();
             let Some(t) = st.tasks.iter().find(|t| t.def.id == task) else {
                 return Err(no_task(lang, task));
@@ -264,22 +265,22 @@ impl App {
                 .iter()
                 .find(|(_, p)| p.ask == Ask::Question && p.owner.session == session)
                 .map(|(k, _)| k.clone());
-            (t.agent.clone(), question, st.live.get(&session).cloned())
+            (t.member.clone(), question, st.live.get(&session).cloned())
         };
         if let Some(key) = question {
             self.emit(
                 run,
                 ev(EventKind::QuestionAnswered, "lead", format!("负责人回答：{}", clip(text, 40)))
                     .task(task)
-                    .to(&agent)
+                    .to(&member)
                     .data(json!({ "key": key, "answer": text })),
             );
             self.resolve(run, &key, Decision::Answer { answer: text.to_string(), note: String::new() })
                 .map_err(|e| format!("{e:#}"))?;
             return Ok(tr!(
                 lang,
-                "已回答 {task} 的提问，{agent} 会接着做。",
-                "Answered {task}'s question; {agent} carries on."
+                "已回答 {task} 的提问，{member} 会接着做。",
+                "Answered {task}'s question; {member} carries on."
             ));
         }
         let status = run
@@ -300,20 +301,20 @@ impl App {
                 "{task} has ended ({status}), so the message would not arrive. To have it go on, use janus.retry."
             ));
         }
-        let msg = self.post_message(run, Sender::Lead, &agent, task, &lead_reply(lang, text), &[]);
+        let msg = self.post_message(run, Sender::Lead, &member, task, &lead_reply(lang, text), &[]);
         match live {
             Some(tx) => {
                 tx.send(Steer::Redirect(msg))
                     .map_err(|_| tr!(lang, "{task} 的会话刚刚结束", "{task}'s session has just ended"))?;
-                Ok(tr!(lang, "已发给正在执行 {task} 的 {agent}。", "Sent to {agent}, working on {task}."))
+                Ok(tr!(lang, "已发给正在执行 {task} 的 {member}。", "Sent to {member}, working on {task}."))
             }
             None => {
-                self.route_message(run, &agent, task, 0, &msg.id, Delivery::Next);
-                run.st.lock().unwrap().notes.entry(agent.clone()).or_default().push(Note::new(msg, task));
+                self.route_message(run, &member, task, 0, &msg.id, Delivery::Next);
+                run.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, task));
                 Ok(tr!(
                     lang,
-                    "{task} 现在没有在执行，{agent} 下一次开始工作时收到。",
-                    "{task} is not running now; {agent} gets it the next time it starts work."
+                    "{task} 现在没有在执行，{member} 下一次开始工作时收到。",
+                    "{task} is not running now; {member} gets it the next time it starts work."
                 ))
             }
         }
@@ -651,14 +652,14 @@ impl App {
     fn tell_takers(&self, run: &Arc<Run>, takers: &Takers, text: &str) -> String {
         let lang = run.lang;
         let text = format!("[Janus] {text}");
-        for (id, agent, tx) in &takers.running {
-            let msg = self.post_message(run, Sender::Janus, agent, id, &text, &[]);
+        for (id, member, tx) in &takers.running {
+            let msg = self.post_message(run, Sender::Janus, member, id, &text, &[]);
             let _ = tx.send(Steer::Redirect(msg));
         }
-        for (id, agent) in &takers.between {
-            let msg = self.post_message(run, Sender::Janus, agent, id, &text, &[]);
-            self.route_message(run, agent, id, 0, &msg.id, Delivery::Next);
-            run.st.lock().unwrap().notes.entry(agent.clone()).or_default().push(Note::new(msg, id));
+        for (id, member) in &takers.between {
+            let msg = self.post_message(run, Sender::Janus, member, id, &text, &[]);
+            self.route_message(run, member, id, 0, &msg.id, Delivery::Next);
+            run.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, id));
         }
         if takers.between.is_empty() {
             return String::new();
@@ -864,7 +865,7 @@ impl App {
 /// One-line live heartbeat per running task (plus pending count) when `janus.wait` times out.
 fn running_pulse(run: &Run) -> String {
     let now = now_ms();
-    let watches: HashMap<SessionKey, (i64, AgentPhase, String)> = run
+    let watches: HashMap<SessionKey, (i64, MemberPhase, String)> = run
         .watch
         .lock()
         .unwrap()
@@ -875,7 +876,7 @@ fn running_pulse(run: &Run) -> String {
     let st = run.st.lock().unwrap();
     let mut lines = vec![];
     for t in st.tasks.iter().filter(|t| t.status() == TaskStatus::Running) {
-        let who = run.member_name(&t.agent);
+        let who = run.member_name(&t.member);
         let edited = st.traces.files(&t.def.id).len();
         let detail = match watches.get(&SessionKey::task(&t.def.id)) {
             Some((started, phase, tool)) => {

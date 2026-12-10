@@ -102,8 +102,8 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
     assert!(kept.is_empty(), "delete what is not used (AGENTS.md rule 7):\n{}", kept.join("\n"));
 }
 
-/// A conversation's key (`task:<id>`, `agent:<id>`) is written in `run_view/sessions.rs` alone, and
-/// never taken apart again: code that knows the task or the agent keeps it as such (rule 10).
+/// A conversation's key (`task:<id>`, `member:<id>`) is written in `run_view/sessions.rs` alone, and
+/// never taken apart again: code that knows the task or the member keeps it as such (rule 10).
 #[test]
 fn conversation_keys_are_made_in_one_place() {
     let mut found = Vec::new();
@@ -113,12 +113,16 @@ fn conversation_keys_are_made_in_one_place() {
         }
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
-            if line.contains("\"task:") || line.contains("\"agent:") {
+            if line.contains("\"task:") || line.contains("\"member:") {
                 found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
             }
         }
     }
-    assert!(found.is_empty(), "use sessions::task_key / agent_key, or the typed task or agent:\n{}", found.join("\n"));
+    assert!(
+        found.is_empty(),
+        "use sessions::task_key / member_key, or the typed task or member:\n{}",
+        found.join("\n")
+    );
 }
 
 /// A route's `?lang=` is read by the `Wording` extractor alone, so that every route takes and

@@ -36,7 +36,7 @@ pub enum RunAction {
         #[serde(default)]
         task: String,
         #[serde(default)]
-        agent: String,
+        member: String,
         #[serde(default)]
         allow: bool,
         #[serde(default)]
@@ -50,7 +50,7 @@ pub enum RunAction {
         #[serde(default)]
         task: String,
         #[serde(default)]
-        agent: String,
+        member: String,
         action: InputAction,
         #[serde(default)]
         content: Value,
@@ -110,7 +110,7 @@ pub enum RunAction {
 #[derive(Deserialize, Debug, Clone, Default)]
 pub struct SessionTarget {
     #[serde(default)]
-    pub agent: String,
+    pub member: String,
     #[serde(default)]
     pub task: String,
 }
@@ -118,7 +118,7 @@ pub struct SessionTarget {
 impl SessionTarget {
     /// The conversation it names in the run's view: a task's, or else an agent's.
     pub fn conversation(&self) -> (Option<&str>, Option<&str>) {
-        if self.task.is_empty() { (None, Some(self.agent.as_str())) } else { (Some(self.task.as_str()), None) }
+        if self.task.is_empty() { (None, Some(self.member.as_str())) } else { (Some(self.task.as_str()), None) }
     }
 }
 
@@ -350,28 +350,28 @@ impl App {
 
     /// Hand `cmd` to the open session of `agent` (or of `task`); a message for an agent without an
     /// open session waits for its next one.
-    pub(super) fn send_steer(&self, run: &Run, agent: &str, task: &str, cmd: Steer) -> Result<()> {
+    pub(super) fn send_steer(&self, run: &Run, member: &str, task: &str, cmd: Steer) -> Result<()> {
         // Choosing the open session and leaving the message for the next one happen under one
         // lock, the one a session registers under: a session that opens meanwhile either is
         // chosen, or finds the message among the notes it takes when it starts.
         let left = {
             let mut st = run.st.lock().unwrap();
-            match (st.session_for(agent, task), cmd) {
+            match (st.session_for(member, task), cmd) {
                 (Some(tx), cmd) => {
                     tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
                     None
                 }
                 // No open session: keep the message for this agent's next one.
-                (None, Steer::Message(m) | Steer::Goal(m)) if !agent.is_empty() => {
+                (None, Steer::Message(m) | Steer::Goal(m)) if !member.is_empty() => {
                     let id = m.id.clone();
-                    st.notes.entry(agent.to_string()).or_default().push(Note::new(m, task));
+                    st.notes.entry(member.to_string()).or_default().push(Note::new(m, task));
                     Some(id)
                 }
-                (None, _) => bail!("{} 现在没有打开的会话", if agent.is_empty() { task } else { agent }),
+                (None, _) => bail!("{} 现在没有打开的会话", if member.is_empty() { task } else { member }),
             }
         };
         if let Some(id) = left {
-            self.route_message(run, agent, "", 0, &id, Delivery::Next);
+            self.route_message(run, member, "", 0, &id, Delivery::Next);
         }
         Ok(())
     }
@@ -384,7 +384,7 @@ impl App {
         }
         match action {
             RunAction::Answer { key, task, answer, note } => self.answer(run, key, task, answer, note),
-            RunAction::Approve { key, task, agent, allow, option, label } => {
+            RunAction::Approve { key, task, member, allow, option, label } => {
                 let text = match (label.as_deref().filter(|l| !l.is_empty()), allow) {
                     (Some(l), _) => format!("选择：{l}"),
                     (None, true) => "批准执行这一次".into(),
@@ -396,12 +396,12 @@ impl App {
                     run,
                     key,
                     task,
-                    agent,
+                    member,
                     ev(kind, "user", text).data(data),
                     Decision::Approval { allow: *allow, option: option.clone() },
                 )
             }
-            RunAction::Input { key, task, agent, action, content } => {
+            RunAction::Input { key, task, member, action, content } => {
                 let text = match action {
                     InputAction::Accept => "提交了填写的内容",
                     InputAction::Decline => "拒绝填写",
@@ -413,7 +413,7 @@ impl App {
                     run,
                     key,
                     task,
-                    agent,
+                    member,
                     ev(EventKind::InputAnswered, "user", text).data(data),
                     Decision::Input { action: *action, content },
                 )
@@ -432,7 +432,7 @@ impl App {
                 self.title_chat(run, text)?;
                 let text = crate::attachments::with_lines(text, &images);
                 // Shown the moment it is sent; its session routes it once it can.
-                let recipient = if to.agent.is_empty() { self.assignee(run, &to.task) } else { to.agent.clone() };
+                let recipient = if to.member.is_empty() { self.assignee(run, &to.task) } else { to.member.clone() };
                 // After taking back a message the agent read, this one says to go by it instead; a
                 // slash command runs on its own, as typed.
                 let taken = if crate::text::is_command(&text) { None } else { self.read_and_taken_back(&run.id, to)? };
@@ -444,7 +444,7 @@ impl App {
                 // stops the running turn instead of waiting for it.
                 let goal =
                     run.kind == RunKind::Goal && recipient == "lead" && to.task.is_empty() && lead::starts_goal(&text);
-                self.send_steer(run, &to.agent, &to.task, if goal { Steer::Goal(m) } else { Steer::Message(m) })
+                self.send_steer(run, &to.member, &to.task, if goal { Steer::Goal(m) } else { Steer::Message(m) })
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
             // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
@@ -474,13 +474,13 @@ impl App {
                 }
                 let control =
                     SessionControl { id: id.to_string(), value: value.clone(), via: via.unwrap_or(ControlVia::Config) };
-                self.send_steer(run, &to.agent, &to.task, Steer::Control(control))
+                self.send_steer(run, &to.member, &to.task, Steer::Control(control))
             }
             RunAction::Retract { id, to } => self.retract(run, id, to),
-            RunAction::Interrupt(to) => self.send_steer(run, &to.agent, &to.task, Steer::Interrupt),
-            RunAction::Takeover(to) => self.send_steer(run, &to.agent, &to.task, Steer::TakeOver),
-            RunAction::Release(to) => self.send_steer(run, &to.agent, &to.task, Steer::Release),
-            RunAction::Finish(to) => self.send_steer(run, &to.agent, &to.task, Steer::Finish),
+            RunAction::Interrupt(to) => self.send_steer(run, &to.member, &to.task, Steer::Interrupt),
+            RunAction::Takeover(to) => self.send_steer(run, &to.member, &to.task, Steer::TakeOver),
+            RunAction::Release(to) => self.send_steer(run, &to.member, &to.task, Steer::Release),
+            RunAction::Finish(to) => self.send_steer(run, &to.member, &to.task, Steer::Finish),
             RunAction::Accept => self.accept_live(run),
             // The rule above refuses both for a live run.
             RunAction::Start | RunAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
@@ -492,7 +492,7 @@ impl App {
 
     /// The agent that works on `task`; empty when the board has no such task.
     fn assignee(&self, run: &Run, task: &str) -> String {
-        run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == task).map(|t| t.agent.clone()).unwrap_or_default()
+        run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == task).map(|t| t.member.clone()).unwrap_or_default()
     }
 
     /// The person answers a question: a task's agent's, or the lead's (`ask_user`, no task). A
@@ -502,7 +502,7 @@ impl App {
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     fn answer(&self, run: &Run, key: &str, task: &str, answer: &str, note: &str) -> Result<()> {
         let owner = self.pending_owner(run, key)?;
-        let agent = match &owner.session {
+        let member = match &owner.session {
             SessionKey::Lead => "lead".to_string(),
             SessionKey::Task(t) => self.assignee(run, t),
         };
@@ -511,7 +511,10 @@ impl App {
         let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
         self.emit(
             run,
-            ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}")).task(task).to(&agent).data(data.clone()),
+            ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}"))
+                .task(task)
+                .to(&member)
+                .data(data.clone()),
         );
         self.resolve(run, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
         if task.is_empty() {
@@ -537,7 +540,7 @@ impl App {
             run,
             ev(EventKind::AnswerDelivered, "janus", format!("通过 ACP 将回答发回 {task} 的会话"))
                 .task(task)
-                .to(&agent)
+                .to(&member)
                 .data(json!({ "key": key })),
         );
         Ok(())
@@ -559,15 +562,15 @@ impl App {
 
     /// The person decides an agent's approval or form: recorded as `e`, then handed to the
     /// session waiting on `key`.
-    fn decide(&self, run: &Run, key: &str, task: &str, agent: &str, e: Ev, decision: Decision) -> Result<()> {
+    fn decide(&self, run: &Run, key: &str, task: &str, member: &str, e: Ev, decision: Decision) -> Result<()> {
         self.pending_owner(run, key)?;
         let assignee = self.assignee(run, task);
         let to = if !assignee.is_empty() {
             assignee
-        } else if agent.is_empty() {
+        } else if member.is_empty() {
             "lead".to_string()
         } else {
-            agent.to_string()
+            member.to_string()
         };
         self.emit(run, e.to(&to).task(task));
         self.resolve(run, key, decision)

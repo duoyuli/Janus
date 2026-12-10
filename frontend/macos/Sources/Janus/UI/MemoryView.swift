@@ -185,7 +185,7 @@ struct ConsolidationView: View {
     var body: some View {
         let st = run.shown
         let me = run.who("lead")
-        let info = st.session(.agent("lead"))
+        let info = st.session(.member("lead"))
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
                 Avatar(initials: me.initials, color: me.color, size: 34, employee: me.employee)
@@ -205,7 +205,7 @@ struct ConsolidationView: View {
                 Note(text: L.text("这次整理没有完成：会话中断了。已经改的笔记保留，可以在团队页重新整理。"), tone: .amber)
             }
             ConsolidationChanges(store: run.store, run: run.id)
-            ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))
+            ChatCard(run: run, st: st, title: me.name, info: info, target: .member("lead"))
                 .frame(maxHeight: .infinity)
         }
         .padding(20)

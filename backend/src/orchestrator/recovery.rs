@@ -316,7 +316,7 @@ fn restored_task(
     item: &Value,
 ) -> Result<(Task, Option<Reload>)> {
     let mut def: TaskDef = serde_json::from_value(item.clone())?;
-    def.assignee = item["agent"].as_str().unwrap_or("").to_string();
+    def.assignee = item["member"].as_str().unwrap_or("").to_string();
     let id = def.id.clone();
     // The lead may have retried it with new instructions or acceptance criteria, and in a
     // chosen session; a verification of reworked work checks it again after it.
@@ -338,7 +338,7 @@ fn restored_task(
         }
         last_reopen_seq = e.seq;
     }
-    let agent = def.assignee.clone();
+    let member = def.assignee.clone();
     let mine = |kind: EventKind| -> Vec<&Event> {
         events.iter().filter(|e| e.kind() == kind && e.task.as_deref() == Some(id.as_str())).collect()
     };
@@ -435,7 +435,7 @@ fn restored_task(
         }
         before
     });
-    let mut task = Task::new(def, agent, planned);
+    let mut task = Task::new(def, member, planned);
     // Rebuilding the board, not a transition: the event log already decided this state.
     task.restore(match status {
         TaskStatus::Succeeded => TaskPhase::Succeeded { seq: succeeded.map(|e| e.seq) },
@@ -521,7 +521,7 @@ fn restore_notes(st: &mut RunState, events: &[Event], lang: crate::lang::Lang) {
         })
     };
     for (i, e) in events.iter().enumerate() {
-        let Some(agent) = e.to.as_deref() else {
+        let Some(member) = e.to.as_deref() else {
             continue;
         };
         let d = e.data.clone().unwrap_or_default();
@@ -536,7 +536,7 @@ fn restore_notes(st: &mut RunState, events: &[Event], lang: crate::lang::Lang) {
             };
             let from = Sender::parse(e.actor.as_str()).unwrap_or(Sender::User);
             let msg = Msg { id: id.to_string(), text, from };
-            st.notes.entry(agent.to_string()).or_default().push(Note::new(msg, e.task.as_deref().unwrap_or("")));
+            st.notes.entry(member.to_string()).or_default().push(Note::new(msg, e.task.as_deref().unwrap_or("")));
         }
     }
 }

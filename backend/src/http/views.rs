@@ -18,7 +18,7 @@ pub(super) struct ViewQuery {
     /// `1`: the conversations at the detail level, every tool call shown.
     #[serde(default)]
     detail: u8,
-    /// The one session the client shows (`agent:lead`, `task:T1`): only it in rows; all without.
+    /// The one session the client shows (`member:lead`, `task:T1`): only it in rows; all without.
     session: Option<String>,
     /// `1`: with the events the shown session's rows are made of (`events`).
     #[serde(default)]
@@ -73,7 +73,7 @@ pub(super) async fn drawn(
 
 #[derive(Deserialize)]
 pub(super) struct SuggestQuery {
-    /// The conversation: `task:<id>` or `agent:<id>`.
+    /// The conversation: `task:<id>` or `member:<id>`.
     key: String,
     #[serde(default)]
     draft: String,
@@ -99,7 +99,7 @@ pub(super) async fn suggest(
 
 #[derive(Deserialize)]
 pub(super) struct ResourcesQuery {
-    /// The conversation: `task:<id>` or `agent:<id>`.
+    /// The conversation: `task:<id>` or `member:<id>`.
     key: String,
 }
 

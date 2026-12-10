@@ -83,7 +83,7 @@ wire_enum! {
         VerificationPassed = "verification.passed",
         VerificationFailed = "verification.failed",
         // Sessions
-        AgentStatus = "agent.status",
+        MemberStatus = "member.status",
         AgentMessage = "agent.message",
         SessionPrompt = "session.prompt",
         ToolCall = "tool.call",
@@ -323,7 +323,7 @@ impl EventKind {
             AuditCategory::Progress
         } else if family == "output" || self == ContextHandoff {
             AuditCategory::Outputs
-        } else if family == "tool" || self == AgentStatus {
+        } else if family == "tool" || self == MemberStatus {
             AuditCategory::Progress
         } else {
             AuditCategory::Tasks
@@ -374,7 +374,7 @@ mod tests {
             ("session.prompt", "messages"),
             ("session.usage", "messages"),
             ("agent.message", "progress"),
-            ("agent.status", "progress"),
+            ("member.status", "progress"),
             ("tool.call", "progress"),
             ("tool.completed", "progress"),
             ("output.created", "outputs"),
