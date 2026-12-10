@@ -728,6 +728,14 @@ pub(super) struct RunState {
 }
 
 impl RunState {
+    /// A subtask waits to start and nothing holds it back: every one it depends on succeeded.
+    /// The scheduler does not end a run while one does.
+    pub(super) fn runnable(&self) -> bool {
+        let succeeded =
+            |id: &String| self.subtasks.iter().any(|t| &t.def.id == id && t.status() == SubtaskStatus::Succeeded);
+        self.subtasks.iter().any(|t| t.status() == SubtaskStatus::Pending && t.def.deps.iter().all(succeeded))
+    }
+
     /// The control channel of the session a message to `agent` (or to `subtask`) goes to now.
     pub(super) fn session_for(&self, member: &str, subtask: &str) -> Option<mpsc::UnboundedSender<Steer>> {
         let key =

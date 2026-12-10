@@ -67,17 +67,28 @@ impl App {
                 Phase::Execute => app.execute(&run).await,
                 Phase::Goal { resumed } => app.goal(&run, resumed).await,
             };
-            run.driving.set(false);
-            if let Err(err) = result
-                && err.downcast_ref::<Cancelled>().is_none()
-                && !run.st.lock().unwrap().cancelled()
-            {
-                app.emit(&run, failed_event(crate::status::RunFailure::Failed, &format!("{err:#}")));
-                app.set_status(&run, RunStatus::Failed);
-                // A failed run is rebuilt from its event log when the person continues it.
-                app.runs.lock().unwrap().remove(&run.id);
-            }
+            app.driver_ended(&run, result);
         });
+    }
+
+    /// A driver of `run` returned `result`: the run is free for the next one.
+    pub(super) fn driver_ended(self: &Arc<Self>, run: &Arc<Run>, result: Result<()>) {
+        run.driving.set(false);
+        // Work handed out while this driver was on its way out found it still alive, so
+        // `ensure_driver` left it to this one, which had already decided it was done: start a
+        // driver for it now. A driver that returns leaves nothing runnable that it saw.
+        if result.is_ok() && run.st.lock().unwrap().runnable() {
+            self.ensure_driver(run);
+        }
+        if let Err(err) = result
+            && err.downcast_ref::<Cancelled>().is_none()
+            && !run.st.lock().unwrap().cancelled()
+        {
+            self.emit(run, failed_event(crate::status::RunFailure::Failed, &format!("{err:#}")));
+            self.set_status(run, RunStatus::Failed);
+            // A failed run is rebuilt from its event log when the person continues it.
+            self.runs.lock().unwrap().remove(&run.id);
+        }
     }
 
     /// Restart execution when a decision arrives after the driver has stopped, e.g. a retry
@@ -216,11 +227,7 @@ impl App {
                 let active = st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running);
                 // A subtask that could start but for a pause or the concurrency cap is still work
                 // to do: the run waits instead of delivering without it.
-                let runnable = st
-                    .subtasks
-                    .iter()
-                    .any(|t| t.status() == SubtaskStatus::Pending && t.def.deps.iter().all(|d| succeeded.contains(d)));
-                let finished = !active && !runnable;
+                let finished = !active && !st.runnable();
                 // The lead decides what a failure means (it reads it on the board), so nothing
                 // waits for the person; the run ends once the lead is done and no subtask is running
                 // or can still start.

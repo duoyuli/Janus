@@ -414,6 +414,26 @@ async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The lead hands out work just as the scheduler is on its way out, past deciding it is done:
+/// `ensure_driver` finds that driver still alive and leaves the work to it, so the one ending
+/// starts another for it. Before, the work waited for a driver that never came.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_handed_out_as_the_scheduler_ends_still_starts() {
+    let h = harness("deliver-driver-ending", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"], "T2": ["ok"] }));
+    let run = delivered(&h).await;
+    let r = h.app.run(&run).unwrap();
+    r.driving.idle().await;
+    // A driver still alive, about to return.
+    assert!(r.driving.claim());
+    let (text, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
+    assert!(!err, "{text}");
+    assert!(!subtask_event(&events(&h.app, &run), "attempt.launch_requested", "T2"), "left to the driver alive");
+    h.app.driver_ended(&r, Ok(()));
+    wait_until(&h.app, &run, "T2", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A collaborator asks during a round after delivery and the lead's agent then exits: nobody is on
 /// the board any more, so the question goes to the person instead of waiting forever (TA-02).
 #[tokio::test(flavor = "multi_thread")]
