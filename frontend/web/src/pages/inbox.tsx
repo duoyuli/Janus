@@ -1,4 +1,4 @@
-// The inbox: what waits on the person, newest first, as the service lists it (`open`). A plain
+// The inbox: what waits on the person, newest first, as the service lists it (`pending`). A plain
 // choice is answered right here with the request body the service gives; anything else opens the
 // run, where its card is. Putting off and ignoring stay in the Mac app.
 
@@ -45,7 +45,7 @@ export function Inbox() {
           ))}
         </ul>
       ) : (
-        <Empty>{t`没有等你处理的事。`}</Empty>
+        <Empty>{t`清空了，没有待处理的事。`}</Empty>
       )}
     </>
   );

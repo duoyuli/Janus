@@ -58,7 +58,7 @@ export function Run({ id }: { id: string }) {
       {notice && <p class="notice">{notice}</p>}
       {view.cards.length > 0 && (
         <section class="stack">
-          <h2>{t`等你处理`}</h2>
+          <h2>{t`待处理`}</h2>
           {view.cards.map((c: Json) => (
             <Card key={c.key} run={id} card={c} live={view.live} diffs={view.diffs?.[c.seq]} done={done} />
           ))}
