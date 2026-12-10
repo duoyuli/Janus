@@ -30,7 +30,7 @@ test("where the reply takes the text alone, the text is the answer while nothing
 
 test("a form sends its filled values and waits for the required ones", () => {
   const form: Reply = {
-    body: { type: "input", key: "f1", subtask: "T3", agent: "m3", action: "accept", content: {} },
+    body: { type: "input", key: "f1", subtask: "T3", member: "m3", action: "accept", content: {} },
     form: "content",
     needs: [{ at: ["content", "name"], title: "名字" }],
   };
