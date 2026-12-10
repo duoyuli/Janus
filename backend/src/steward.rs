@@ -409,6 +409,9 @@ pub struct StewardState {
     /// started or the interval changed, when the next look waits a whole interval. Where a look
     /// starts reading is the last look's activity row (`Organized`), not this.
     pub(crate) organized: Mutex<Option<i64>>,
+    /// Whether the copies named with their kind were folded back since the service started
+    /// (`fold_kind_copies`): once, at the first minute's check.
+    pub(crate) kind_copies_folded: std::sync::atomic::AtomicBool,
     /// Whether the brief was asked for and is not answered yet: a second (the person's "write
     /// now", or the minute's check) is not asked.
     pub(crate) briefing: std::sync::atomic::AtomicBool,

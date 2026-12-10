@@ -1021,6 +1021,38 @@ async fn copies_named_with_their_kind_fold_back() {
     assert!(lint.contains("「李四」和「李四（人）」"), "left to the revisit's checks: {lint}");
 }
 
+/// The copies an earlier version made are folded back at the first minute's check after the
+/// service starts, not left until night; an item the steward already copied over by hand (the page
+/// quotes all its sources) is taken out, not there twice. Once only.
+#[tokio::test]
+async fn the_first_check_folds_the_copies_back() {
+    let (app, _d) = ready("wiki-kind-copies-start");
+    commit_pages(
+        &app,
+        Author::Steward,
+        &[
+            (
+                "人/张三",
+                "# 张三\n\n产品负责人。\n\n## 往来\n- 2026-12-09 10:01 · 见面，说「下周评审」 [^ex] ^i1\n\n[^ex]: 「张三：下周评审」——微信 · 2026-12-09\n",
+            ),
+            (
+                "人/张三（人）",
+                "# 张三（人）\n\n## 往来\n- 2026-12-10 过了评审 [^ea] ^i1\n- 2026-12-09 见面 [^eb] ^i2\n\n[^ea]: 「过了评审」——文件夹 · 2026-12-10\n[^eb]: 「下周评审」——微信 · 2026-12-09\n",
+            ),
+        ],
+    );
+    app.steward_tick().await.unwrap();
+    let store = app.wiki();
+    assert!(store.read("人/张三（人）").unwrap().is_none(), "folded back at once");
+    let p = store.read("人/张三").unwrap().unwrap();
+    let order: Vec<&str> = p.parsed.items.iter().map(|it| it.text.as_str()).collect();
+    assert_eq!(order, ["2026-12-10 过了评审", "2026-12-09 10:01 · 见面，说「下周评审」"], "the copied one once");
+
+    commit_pages(&app, Author::Steward, &[("人/张三（人）", "# 张三（人）\n\n## 往来\n- 2026-12-11 又见面 ^i1\n")]);
+    app.steward_tick().await.unwrap();
+    assert!(store.read("人/张三（人）").unwrap().is_some(), "only once a start: the revisit does the rest");
+}
+
 /// Asked in the conversation, the steward moves its items to another page and folds the page in,
 /// in a call of its own, as its own lines; looking over what came in, it folds no page.
 #[tokio::test]

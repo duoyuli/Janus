@@ -209,22 +209,33 @@ impl App {
     }
 
     /// Fold each page named after another with its kind after the name (`张三（人）` beside
-    /// `张三`, a copy an earlier page list led the steward to make) into that page, before the
-    /// nightly revisit looks: its items moved there with their sources, links to it made links to
-    /// that one, the copy gone, as `edit_page` does it. A copy holding what the person wrote, or one
-    /// of another kind, is left to the revisit's checks.
+    /// `张三`, a copy an earlier page list led the steward to make) into that page: once after the
+    /// service starts and before each nightly revisit. Its items go there with their sources, but
+    /// one whose sources that page already quotes (the steward copied it over by hand) is taken
+    /// out instead, so as not to be there twice; links to it become links to that one, the copy
+    /// gone, as `edit_page` does it. A copy holding what the person wrote, or one of another kind,
+    /// is left to the revisit's checks.
     pub(super) fn fold_kind_copies(&self, wake: &mut super::work::Wake, l: Lang) {
         let store = self.wiki();
         let pages = self.readable_pages();
         for p in &pages {
             let Some(base) = page::without_kind(title(&p.name)) else { continue };
             let Some(target) = store.resolve(base).filter(|t| *t != p.name) else { continue };
-            if !pages.iter().any(|o| o.name == target && o.kind == p.kind) {
-                continue;
-            }
+            let Some(to) = pages.iter().find(|o| o.name == target && o.kind == p.kind) else { continue };
+            let quoted: Vec<&str> = to.parsed.footnotes.iter().map(|(_, _, t)| quote(t)).collect();
+            let there = |it: &page::Item| {
+                !it.refs.is_empty()
+                    && it.refs.iter().all(|r| {
+                        let q = p.parsed.footnote(r).map(quote).unwrap_or_default();
+                        !q.is_empty() && quoted.iter().any(|t| t.contains(q) || q.contains(t))
+                    })
+            };
+            let (copied, moved): (Vec<&page::Item>, Vec<&page::Item>) = p.parsed.items.iter().partition(|it| there(it));
             let moves: Vec<Value> =
-                p.parsed.items.iter().map(|it| json!({ "id": it.id, "section": it.section, "to": target })).collect();
-            let args = json!({ "page": p.name, "move": moves, "into": title(&target) });
+                moved.iter().map(|it| json!({ "id": it.id, "section": it.section, "to": target })).collect();
+            let why = tr!(l, "「{base}」已经有这一条", "{base} has it already");
+            let retracts: Vec<Value> = copied.iter().map(|it| json!({ "id": it.id, "why": why })).collect();
+            let args = json!({ "page": p.name, "move": moves, "retract": retracts, "into": title(&target) });
             if let Err(e) = self.edit_page(&args, wake, l) {
                 crate::config::log(format!("管家没能把「{}」并进「{target}」：{e:#}", p.name));
             }
@@ -870,4 +881,10 @@ impl App {
             },
         }))
     }
+}
+
+/// The words a footnote quotes, inside 「」 (or the whole of it): what tells one source from another.
+fn quote(footnote: &str) -> &str {
+    let t = footnote.trim();
+    t.strip_prefix('「').and_then(|r| r.split_once('」')).map_or(t, |(q, _)| q).trim()
 }

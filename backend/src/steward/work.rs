@@ -455,8 +455,9 @@ impl App {
         Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
     }
 
-    /// Every minute: settle the conflicts with the person's Git repository when some wait; else
-    /// when the daily brief is due, look over what came in and then ask the conversation's agent
+    /// Every minute: settle the conflicts with the person's Git repository when some wait; fold
+    /// back the copies named with their kind once after the service starts; then when the daily
+    /// brief is due, look over what came in and then ask the conversation's agent
     /// for it; else revisit the wiki once a night (late, when the Mac slept through 03:00); else
     /// look over what came in once the person's interval has passed. Background work is one at
     /// a time; the conversation goes on beside it.
@@ -474,6 +475,11 @@ impl App {
         // Conflicts with the person's repository hold its sync back: settled before anything else.
         if self.merge_due() {
             return self.steward_merge().await;
+        }
+        // Copies an earlier version made are folded back once it starts, not left until night.
+        if !self.steward.kind_copies_folded.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            let _one = self.steward.busy.lock().await;
+            self.fold_kind_copies(&mut Wake::new(Job::Revisit, None, None), self.language());
         }
         if self.brief_due(&s)? {
             // The brief reads what the look made of what came in; a look that fails holds it
