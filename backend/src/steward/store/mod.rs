@@ -194,7 +194,7 @@ impl Db {
         kind: crate::agent::run::model::status::RunKind,
         limit: usize,
     ) -> Result<Vec<PersonWords>> {
-        use crate::agent::run::model::events::EventKind;
+        use crate::agent::session::events::EventKind;
         let conn = self.0.lock().unwrap();
         let newest = "SELECT id, goal, workdir, snapshot, created_at FROM runs WHERE kind = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2";
         let taken: std::collections::HashSet<String> = conn

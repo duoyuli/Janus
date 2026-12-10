@@ -4,16 +4,16 @@
 // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
 
 use crate::agent::acp::client::AcpConn;
-use crate::agent::run::model::events::Delivery;
-use crate::agent::run::model::events::EventKind;
-use crate::agent::run::model::events::FailReason;
-use crate::agent::run::model::events::ReopenReason;
-use crate::agent::run::model::status::MemberStatus;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::board::no_subtask;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::Decision;
+use crate::agent::session::events::Delivery;
+use crate::agent::session::events::EventKind;
+use crate::agent::session::events::FailReason;
+use crate::agent::session::events::ReopenReason;
+use crate::agent::session::status::MemberStatus;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;

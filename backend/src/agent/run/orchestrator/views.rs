@@ -2,7 +2,6 @@
 //! its log, and the inbox across every run, with what the person did with its entries.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::model::run_ops;
 use crate::agent::run::model::run_ops::RunOp;
 use crate::agent::run::model::status::Pill;
@@ -12,6 +11,7 @@ use crate::agent::run::view::{
     row_title,
 };
 use crate::agent::run::view::{resources, suggest};
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::store::db::{Event, InboxMark, RunRow, RunsPage};

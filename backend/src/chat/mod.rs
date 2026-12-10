@@ -16,7 +16,6 @@ pub(crate) use session::{ChatRun, chat_history};
 
 use crate::agent::acp::seats::Asker;
 use crate::agent::run::kind::RunSpec;
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::model::status::ChatDir;
 use crate::agent::run::model::status::ChatPlace;
 use crate::agent::run::model::status::ChatWith;
@@ -29,6 +28,7 @@ use crate::agent::run::orchestrator::actions::SessionTarget;
 use crate::agent::run::orchestrator::board::{Tools, Toolset};
 use crate::agent::run::orchestrator::conversation::*;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;

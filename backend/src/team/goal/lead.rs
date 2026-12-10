@@ -2,12 +2,8 @@
 //! ends, and recording what goes into a session.
 
 use crate::agent::agent_kind::InstructionChannel;
-use crate::agent::run::model::events::EventKind;
-use crate::agent::run::model::events::PromptChannel;
-use crate::agent::run::model::status::MemberStatus;
 use crate::agent::run::model::status::RunKind;
 use crate::agent::run::model::status::RunStatus;
-use crate::agent::run::model::status::StatusNote;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::changes::*;
 use crate::agent::run::orchestrator::conversation::*;
@@ -15,6 +11,10 @@ use crate::agent::run::orchestrator::mcp_server::*;
 use crate::agent::run::orchestrator::messages::Batch;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::events::EventKind;
+use crate::agent::session::events::PromptChannel;
+use crate::agent::session::status::MemberStatus;
+use crate::agent::session::status::StatusNote;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;

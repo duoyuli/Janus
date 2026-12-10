@@ -1,10 +1,10 @@
 //! What the board offers: the tool schemas and the orchestration check. What it says to the lead is
 //! in `board_entries`.
 
-use crate::agent::run::model::events::BoardPostKind;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::events::BoardPostKind;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
 use crate::team::goal::board_entries::*;

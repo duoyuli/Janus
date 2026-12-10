@@ -5,8 +5,8 @@
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::store::db::Event;

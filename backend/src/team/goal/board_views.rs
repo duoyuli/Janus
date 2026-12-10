@@ -1,11 +1,11 @@
 //! What the board shows a session about its subtasks: one subtask in full (`board` with `subtask`),
 //! and a collaborator's view of the others (`board`).
 
-use crate::agent::run::model::events::BoardPostKind;
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::board::no_subtask;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::events::BoardPostKind;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;

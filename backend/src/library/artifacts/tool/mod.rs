@@ -5,13 +5,13 @@
 //! how, is `crate::library::artifacts`; the page's frame is `crate::api::artifacts`.
 // @project-doc docs/domains/20261209-artifacts.md#artifact_tools
 
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::orchestrator::actions::ActionReply;
 use crate::agent::run::orchestrator::actions::ActionRequest;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::actions::RunAction;
 use crate::agent::run::orchestrator::actions::SessionTarget;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;

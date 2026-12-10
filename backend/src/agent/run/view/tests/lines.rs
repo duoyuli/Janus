@@ -634,7 +634,7 @@ fn janus_status_reads_in_the_readers_language() {
     let en = log.view_in(Lang::En, true, &json!({}));
     assert_eq!(note_of(&en, done), "◌ Goal done: keep talking or set a new goal");
     assert_eq!(note_of(&en, plain), "◌ 这一轮已结束，等待你的消息", "a status without a note keeps its words");
-    use crate::agent::run::model::status::StatusNote;
+    use crate::agent::session::status::StatusNote;
     assert_eq!(StatusNote::SeatsFull.text(Lang::En, 12), "All 12 agent seats are taken, waiting for one");
     assert_eq!(StatusNote::SeatsFull.text(Lang::Zh, 12), "同时开着的 Agent 已满（12 个），等空位");
     // Every note Janus writes has both languages.

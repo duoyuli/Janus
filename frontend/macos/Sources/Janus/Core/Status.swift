@@ -50,7 +50,7 @@ enum RunOrigin: String, CaseIterable {
     init(_ raw: String) { self = RunOrigin(rawValue: raw) ?? .user }
 }
 
-/// What an agent's session is doing (`backend/src/agent/run/model/status.rs`, `MemberStatus`): what its
+/// What an agent's session is doing (`backend/src/agent/session/status.rs`, `MemberStatus`): what its
 /// `member.status` events say, and what the app reads from its tool calls on the way. A value this
 /// app does not know reads as idle.
 enum MemberStatus: String, CaseIterable {

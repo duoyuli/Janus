@@ -7,7 +7,7 @@
 
 use super::sessions::{member_key, subtask_key};
 use super::text;
-use crate::agent::run::model::events::EventKind;
+use crate::agent::session::events::EventKind;
 use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::{Value, json};

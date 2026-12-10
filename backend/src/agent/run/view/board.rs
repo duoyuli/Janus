@@ -4,8 +4,8 @@
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 use super::{Request, RequestKind, RunState, SubtaskShown, data, text, texts, truthy};
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::model::status::RunStatus;
+use crate::agent::session::events::EventKind;
 use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::Value;

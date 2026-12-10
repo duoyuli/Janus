@@ -43,7 +43,7 @@
 | `backend/src/setup/readiness.rs` 的 `tests` | 首页的第一步、分组和团队一行按列表的样子写；数字员工的权限一行用它的 Agent 的说法；团队的问题按原因归在一起；新建团队预设负责人所在的分组 |
 | `backend/src/employee/employee_files.rs` 的 `tests` | 数字员工文件读回和写出的一样；整组改名并一起改用同一个 Agent |
 | `backend/src/agent/host_env.rs` 的 `tests` | 本机环境：路径不出用户目录；沙箱照用户目录摆放、挡住的除外，用户的被挡住时沙箱自己的那份回来，指向不存在或被挡住的链接收回；挡住的列表从默认值开始、整体保存、同时改变所有沙箱，Janus home 总被挡住，互相包含的路径被拒；试的命令以用户和 Agent 两种身份运行，各自给出输出 |
-| `backend/src/agent/run/model/events.rs` 的 `tests` | 每种事件在审计日志里仍归在原来的筛选类别下 |
+| `backend/src/agent/session/events.rs` 的 `tests` | 每种事件在审计日志里仍归在原来的筛选类别下 |
 | `backend/src/base/text.rs`、`lang.rs`、`prefs.rs`、`front_matter.rs` 的 `tests` | 写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；时区偏移写成 GMT；front matter 的字段读回和写出的一样 |
 | `backend/src/team/loops/model/schedule.rs` 的 `tests` | 时间表按所在时区的钟点到点，夏令时前后钟点不变，不是时间表的写法被拒 |
 | `backend/src/agent/acp/seats.rs` 的 `tests` | Agent 进程的座位满时，空出的座位依次给用户、时间表、团队，不再等的跳过，交出的座位不重复计数 |

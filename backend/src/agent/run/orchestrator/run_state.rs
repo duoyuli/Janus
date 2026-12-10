@@ -66,10 +66,10 @@ pub(crate) enum BrokeOff {
 
 impl BrokeOff {
     /// How `attempt.started` records it (`data.brokeOff`).
-    pub(crate) fn record(&self) -> crate::agent::run::model::events::BrokeOffKind {
+    pub(crate) fn record(&self) -> crate::agent::session::events::BrokeOffKind {
         match self {
-            BrokeOff::Restart => crate::agent::run::model::events::BrokeOffKind::Restart,
-            BrokeOff::Failure(_) => crate::agent::run::model::events::BrokeOffKind::Failure,
+            BrokeOff::Restart => crate::agent::session::events::BrokeOffKind::Restart,
+            BrokeOff::Failure(_) => crate::agent::session::events::BrokeOffKind::Failure,
         }
     }
 }

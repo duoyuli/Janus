@@ -5,7 +5,7 @@
 
 use super::words::Words;
 use super::{list, truthy};
-use crate::agent::run::model::events::EventKind;
+use crate::agent::session::events::EventKind;
 use crate::base::lang::tr;
 use crate::store::db::Event;
 use serde::Serialize;

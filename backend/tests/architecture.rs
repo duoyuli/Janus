@@ -383,7 +383,7 @@ fn only_text_rs_writes_numbers_for_people() {
 /// history and name the kinds of their time.
 #[test]
 fn event_kinds_are_matched_as_eventkind() {
-    let declared = fs::read_to_string(root().join("backend/src/agent/run/model/events.rs")).unwrap();
+    let declared = fs::read_to_string(root().join("backend/src/agent/session/events.rs")).unwrap();
     let kinds: Vec<String> = declared
         .lines()
         .filter_map(|l| l.split_once(" = \"").and_then(|(_, r)| r.split_once('"')).map(|(k, _)| format!("\"{k}\"")))
@@ -392,8 +392,7 @@ fn event_kinds_are_matched_as_eventkind() {
     assert!(kinds.len() > 50, "read the kinds from events.rs: {kinds:?}");
     let mut strings = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/agent/run/model/events.rs"
-            || rel(&path).starts_with("backend/src/store/migrations")
+        if rel(&path) == "backend/src/agent/session/events.rs" || rel(&path).starts_with("backend/src/store/migrations")
         {
             continue;
         }
@@ -406,7 +405,7 @@ fn event_kinds_are_matched_as_eventkind() {
     }
     assert!(
         strings.is_empty(),
-        "match crate::agent::run::model::events::EventKind, not its string:\n{}",
+        "match crate::agent::session::events::EventKind, not its string:\n{}",
         strings.join("\n")
     );
 }
@@ -540,10 +539,11 @@ fn every_place_names_one_node_floor() {
 const FOUNDATION: &[&str] = &[
     "agent::acp::seats",
     "agent::run::model::diff",
-    "agent::run::model::events",
     "agent::run::model::run_ops",
     "agent::run::model::status",
     "agent::run::model::worktrees",
+    "agent::session::events",
+    "agent::session::status",
     "base::config",
     "base::front_matter",
     "base::git",

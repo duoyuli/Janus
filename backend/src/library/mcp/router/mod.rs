@@ -11,9 +11,9 @@
 //! the processes it spawned (its process group). The transports themselves are in `mcp_client`.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::orchestrator::mcp_server::*;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::app::Change;
 use crate::base::lang::{Lang, tr};

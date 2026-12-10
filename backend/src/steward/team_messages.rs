@@ -6,8 +6,8 @@
 //! own words (`answer_run`).
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{clip, one_line};

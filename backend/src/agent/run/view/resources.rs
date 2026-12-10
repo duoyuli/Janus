@@ -5,7 +5,7 @@
 //! resource on or off.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_resources
 
-use crate::agent::run::model::events::EventKind;
+use crate::agent::session::events::EventKind;
 use crate::base::lang::{Lang, tr};
 use crate::library::view::{WarmStatus, origin, tools_title, warm_status};
 use crate::library::{McpTool, Warm};

@@ -8,7 +8,7 @@
 // @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 
 use super::text;
-use crate::agent::run::model::events::EventKind;
+use crate::agent::session::events::EventKind;
 use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::Value;

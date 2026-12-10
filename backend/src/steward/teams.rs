@@ -11,11 +11,11 @@
 use super::tools::{log, log_by, tool};
 use super::work::Wake;
 use super::{Settings, TeamAccess};
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::model::status::{RunKind, RunStatus};
 use crate::agent::run::orchestrator::{ActionRequest, Refused, RunAction, SessionTarget};
 use crate::agent::run::view::{goal_title, row_label, row_title};
 use crate::agent::session::InputAction;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{Clock, clip};

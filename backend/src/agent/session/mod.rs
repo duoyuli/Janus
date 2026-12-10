@@ -4,10 +4,12 @@
 //! or boards: what only a holder knows it is given.
 
 pub(crate) mod ask;
+pub(crate) mod events;
 pub(crate) mod holder;
 pub(crate) mod hub;
 pub(crate) mod log;
 pub(crate) mod state;
+pub(crate) mod status;
 pub(crate) mod steer;
 
 pub(crate) use ask::{Ask, Awaited, Decision, Owner, Pending};

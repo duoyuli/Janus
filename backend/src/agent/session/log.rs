@@ -2,7 +2,7 @@
 //! only then broadcast, so the app never shows what a reload would not find.
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 
-use crate::agent::run::model::events::EventKind;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::util::now_ms;
 use crate::store::db::Event;

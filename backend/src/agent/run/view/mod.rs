@@ -35,8 +35,9 @@ mod tests;
 mod turns;
 mod words;
 
-use crate::agent::run::model::events::{Delivery, EventKind, OutputKind, PromptChannel};
-use crate::agent::run::model::status::{MemberStatus, RunKind, RunStatus, StatusNote};
+use crate::agent::run::model::status::{RunKind, RunStatus};
+use crate::agent::session::events::{Delivery, EventKind, OutputKind, PromptChannel};
+use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
 use crate::store::db::Event;

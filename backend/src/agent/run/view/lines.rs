@@ -7,9 +7,10 @@
 
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
-use crate::agent::run::model::events::{Delivery, EventKind, PromptChannel};
-use crate::agent::run::model::status::{ChatDir, ChatPlace, ChatWith, RunKind, StatusNote, StopReason};
+use crate::agent::run::model::status::{ChatDir, ChatPlace, ChatWith, RunKind};
 use crate::agent::run::model::status::{Pill, Tone};
+use crate::agent::session::events::{Delivery, EventKind, PromptChannel};
+use crate::agent::session::status::{StatusNote, StopReason};
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{Clock, clip, duration};
 use crate::store::db::Event;
@@ -566,9 +567,9 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             )
         }
         EventKind::BoardPosted => {
-            let m = match crate::agent::run::model::events::BoardPostKind::of(d) {
-                crate::agent::run::model::events::BoardPostKind::Note => "·",
-                crate::agent::run::model::events::BoardPostKind::Progress => "↗",
+            let m = match crate::agent::session::events::BoardPostKind::of(d) {
+                crate::agent::session::events::BoardPostKind::Note => "·",
+                crate::agent::session::events::BoardPostKind::Progress => "↗",
             };
             let t = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
             note(tr!(l, "{m} 协作者写回看板：{t}", "{m} Collaborator posted to the board: {t}"), None)

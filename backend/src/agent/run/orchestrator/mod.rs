@@ -19,11 +19,10 @@
 use crate::agent::acp::client::{AcpConn, Incoming};
 use crate::agent::acp::seats::Asker;
 use crate::agent::agent_kind::{AgentKind, InstructionChannel};
-use crate::agent::run::model::events::{Delivery, EventKind, OutputKind, PromptChannel, ReopenReason};
 use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
-use crate::agent::run::model::status::{
-    AttemptStatus, CommandState, MemberStatus, RunKind, RunOrigin, RunStatus, StatusNote, SubtaskStatus,
-};
+use crate::agent::run::model::status::{AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus, SubtaskStatus};
+use crate::agent::session::events::{Delivery, EventKind, OutputKind, PromptChannel, ReopenReason};
+use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::app::{App, Change};
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};

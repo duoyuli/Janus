@@ -1,8 +1,8 @@
 //! How each employee's subtasks went in recent runs, for choosing its agent and model or rewriting its
 //! instructions.
 
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::model::status::RunKind;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::store::db::Event;
 use anyhow::Result;

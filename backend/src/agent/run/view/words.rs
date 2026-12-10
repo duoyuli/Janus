@@ -7,9 +7,10 @@
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{Signal, SignalKind};
 use super::{RunState, text};
-use crate::agent::run::model::events::EventKind;
-use crate::agent::run::model::status::{MemberStatus, RunFailure};
+use crate::agent::run::model::status::RunFailure;
 use crate::agent::run::model::status::{Pill, Tone};
+use crate::agent::session::events::EventKind;
+use crate::agent::session::status::MemberStatus;
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::Problem;
 use crate::base::text::{clip, show_hidden};

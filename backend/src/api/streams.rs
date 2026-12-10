@@ -151,7 +151,7 @@ fn run_events(
 /// published artifact names itself and its version too, for the app to open it.
 fn event_notice(e: &db::Event) -> Value {
     let mut notice = json!({ "run": e.run_id, "seq": e.seq, "type": e.kind });
-    if e.kind() == crate::agent::run::model::events::EventKind::ArtifactPublished
+    if e.kind() == crate::agent::session::events::EventKind::ArtifactPublished
         && let Some(d) = &e.data
     {
         notice["artifact"] = d["artifact"].clone();

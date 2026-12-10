@@ -5,12 +5,12 @@
 // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
 
 use crate::agent::acp::seats::Asker;
-use crate::agent::run::model::events::EventKind;
 use crate::agent::run::model::status::RunKind;
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::turn::Turns;
 use crate::team::Team;
