@@ -587,7 +587,6 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         EventKind::MessageRouted => routed_line(c, d),
         EventKind::MessageDelivered if !d["ids"].is_null() => delivered_line(c, d),
-        EventKind::MessageRetracted => retracted_line(c, e, d),
         EventKind::MessageDelivered => {
             let (icon, tone) = mark(kind);
             note(format!("{icon} {}", e.text), tone)
@@ -873,27 +872,6 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         })
         .collect();
     Some(Line::Bubbles { items })
-}
-
-/// A message taken back.
-fn retracted_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
-    let w = c.words;
-    let l = w.lang;
-    let who = w.name(e.to.as_deref().unwrap_or_default());
-    let said = match (truthy(&d["read"]), truthy(&d["stopped"])) {
-        (false, _) => tr!(l, "撤回了还没送到 {who} 的消息", "Took back a message before it reached {who}"),
-        (true, true) => tr!(
-            l,
-            "撤回了 {who} 已读到的消息，停下这一轮；下一条消息会告诉它以新的为准",
-            "Took back a message {who} had read and stopped this turn; the next message tells it to go by the new one"
-        ),
-        (true, false) => tr!(
-            l,
-            "撤回了 {who} 已读到的消息；下一条消息会告诉它以新的为准",
-            "Took back a message {who} had read; the next message tells it to go by the new one"
-        ),
-    };
-    note(format!("↶ {said}"), Some(Tone::Gray))
 }
 
 /// A result handed in, with its checks and risks.
