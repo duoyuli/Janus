@@ -635,7 +635,11 @@ async fn taking_over_a_session_answers_its_open_question() {
     wait_until(&h.app, &run, "T1 asked", |e| subtask_event(e, "question.asked", "T1")).await;
 
     act(&h, &run, json!({ "type": "takeover", "subtask": "T1" }));
-    wait_until(&h.app, &run, "taken over", |e| subtask_event(e, "control.taken", "T1")).await;
+    // The takeover is written first, then the question it answers.
+    wait_until(&h.app, &run, "taken over, its question answered", |e| {
+        subtask_event(e, "control.taken", "T1") && subtask_event(e, "question.answered", "T1")
+    })
+    .await;
     let evs = events(&h.app, &run);
     assert_eq!(answered_in_session(&evs, "T1")["answer"], "（转为人工接管，在会话中继续）");
     let taken = evs.iter().find(|e| subtask_event(std::slice::from_ref(e), "control.taken", "T1")).unwrap();
