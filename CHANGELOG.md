@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.10.7-rc.1
+
+- 内部：服务端的代码按功能分进文件夹：应用本身、接口、命令行、管家、团队（目标、值班、团队记忆）、对话、Agent（协议、Agent 本身、任务）、数字员工、资源库（MCP、Skill、Artifact）、用量、配对的设备、设置、存储和通用机制；编进 Janus 的说明、默认数字员工和脚本也放到用到它们的代码旁边。各种任务（目标、对话、值班、整理团队记忆）往会话里放的说明、历史和工具，改由它们各自通过同一个接口交给任务的运行机制。功能和数据都没变，不用重新安装 Agent 或管家。
+
+- Internal: the service's code is grouped into folders by what it does: the app itself, the API, the command line, the steward, teams (goals, Loops, team memory), chats, agents (the protocol, the agents themselves, runs), digital employees, the library (MCP, skills, artifacts), usage, paired devices, setup, storage and shared mechanisms; the guides, default digital employees and scripts built into Janus sit beside the code that uses them. What each kind of run (a goal, a chat, a Loop, a team memory consolidation) puts into its sessions — its instructions, history and tools — now goes to the run machinery through one interface. Nothing changes in what Janus does or in your data, and no agent or the steward is reinstalled.
+
 ## 2026.12.10.6
 
 - 修复：重复的 Wiki 页已经并好后，再在对话里让管家合并，它会收到一句说不通的提示（「王小广」还有条目，先挪到「王小广」），于是在页内挪了条目，还告诉你并页要求目标页是空的。现在它会被告知两个名字已经是同一页、已经并好了。
