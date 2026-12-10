@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::agent::run::model::status::Tone;
+use crate::store::db::Event;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 
 /// A consolidation starts on its own once this many goal runs were delivered since the last one,
@@ -523,6 +524,24 @@ fn consolidation_prompt(runs: &[crate::store::db::RunRow], told: &Told<'_>, dele
         }
     }
     p
+}
+
+/// A consolidation in the run machinery: its subtask and the memories, what was said so far when
+/// its session opens anew, and the memory tools alone.
+pub(crate) struct ConsolidationRun;
+
+impl crate::agent::run::kind::RunSpec for ConsolidationRun {
+    fn collaboration(&self, app: &App, run: &Run, _events: &[Event]) -> Result<String> {
+        Ok(app.consolidation_collaboration(run))
+    }
+
+    fn history(&self, events: &[Event], lang: Lang) -> String {
+        crate::chat::chat_history(events, lang)
+    }
+
+    fn caller(&self, _seat: &SessionKey, _members: &[Member]) -> crate::agent::run::orchestrator::board::Caller {
+        crate::agent::run::orchestrator::board::Caller::Consolidation
+    }
 }
 
 #[cfg(test)]

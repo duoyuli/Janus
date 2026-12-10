@@ -860,7 +860,7 @@ impl LeadState {
     }
 
     /// Open and between turns, since when it was last used.
-    pub(super) fn idle_since(&self) -> Option<i64> {
+    pub(crate) fn idle_since(&self) -> Option<i64> {
         match self.session {
             LeadSession::Open { in_turn: false, used, .. } => Some(used),
             _ => None,

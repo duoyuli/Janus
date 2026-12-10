@@ -3,6 +3,7 @@
 //! stream tells clients besides each new event (`Change`). Each part of Janus adds its own
 //! `impl App` in its own module.
 
+mod kinds;
 #[cfg(test)]
 pub(crate) mod testkit;
 #[cfg(test)]

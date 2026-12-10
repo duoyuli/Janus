@@ -36,22 +36,9 @@ pub(crate) enum Caller {
 }
 
 impl Caller {
-    /// The caller in a run of `kind` at `seat`; `proposes` is whether the run's member proposes
-    /// digital employees, which only a chat reads.
-    pub(super) fn of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Caller {
-        match (kind, seat) {
-            (RunKind::Chat, _) if proposes => Caller::Proposer,
-            (RunKind::Chat, _) => Caller::Chat,
-            (RunKind::Loop, _) => Caller::Loop,
-            (RunKind::Consolidation, _) => Caller::Consolidation,
-            (RunKind::Goal, SessionKey::Lead) => Caller::Lead,
-            (RunKind::Goal, SessionKey::Subtask(_)) => Caller::Member,
-        }
-    }
-
-    /// The caller of one of `run`'s sessions.
+    /// The caller of one of `run`'s sessions, as its kind says (`RunSpec::caller`).
     pub(super) fn of_run(run: &Run, seat: &SessionKey) -> Caller {
-        Caller::of(run.kind, seat, run.members.first().is_some_and(|m| m.propose_employees))
+        run.kind.spec().caller(seat, &run.members)
     }
 
     /// Whether the caller publishes artifacts: every one but a consolidation, which only tidies

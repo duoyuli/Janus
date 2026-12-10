@@ -68,7 +68,7 @@ use crate::team::loops::LoopTool;
 use crate::team::memory::{MemoryAccess, MemoryTool};
 use merge::DeliveryMerge;
 pub(crate) mod messages;
-mod parking;
+pub(crate) mod parking;
 pub(crate) mod prompts;
 pub(crate) mod session;
 mod steer;

@@ -726,6 +726,14 @@ fn a_goal_with_an_unknown_field_is_refused() {
 
 /// Each caller of the `janus` server lists its own tools, the memory tools it may use and the
 /// artifacts, every name once; a chat has only the artifacts, and a consolidation no artifacts.
+/// The caller a run of `kind` gives `seat` (`RunSpec::caller`), its one member proposing digital
+/// employees or not.
+fn caller_of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Caller {
+    let mut m = test_run(1).members.remove(0);
+    m.propose_employees = proposes;
+    kind.spec().caller(seat, &[m])
+}
+
 #[test]
 fn each_caller_lists_its_own_tools_once() {
     let names = |c: Caller| -> Vec<String> {
@@ -735,7 +743,7 @@ fn each_caller_lists_its_own_tools_once() {
     for (kind, seat) in
         [(RunKind::Goal, &lead), (RunKind::Goal, &t1), (RunKind::Loop, &lead), (RunKind::Consolidation, &lead)]
     {
-        let c = Caller::of(kind, seat, false);
+        let c = caller_of(kind, seat, false);
         let listed = names(c);
         let unique: HashSet<&String> = listed.iter().collect();
         assert_eq!(unique.len(), listed.len(), "{c:?} lists a tool twice: {listed:?}");
@@ -744,18 +752,18 @@ fn each_caller_lists_its_own_tools_once() {
         assert!(listed.contains(&"recall".to_string()), "{c:?}");
         assert_eq!(listed.contains(&"publish_artifact".to_string()), c != Caller::Consolidation, "{c:?}");
     }
-    assert_eq!(names(Caller::of(RunKind::Consolidation, &lead, false)), ["recall", "remember", "forget"]);
-    assert!(names(Caller::of(RunKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
-    let member = names(Caller::of(RunKind::Goal, &t1, false));
+    assert_eq!(names(caller_of(RunKind::Consolidation, &lead, false)), ["recall", "remember", "forget"]);
+    assert!(names(caller_of(RunKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
+    let member = names(caller_of(RunKind::Goal, &t1, false));
     assert!(["board_post", "submit", "ask"].iter().all(|t| member.contains(&t.to_string())), "{member:?}");
     // A subtask whose id is `lead` is still a subtask: its seat says so, not its id.
-    let named_lead = names(Caller::of(RunKind::Goal, &SessionKey::Subtask("lead".into()), false));
+    let named_lead = names(caller_of(RunKind::Goal, &SessionKey::Subtask("lead".into()), false));
     assert!(named_lead.contains(&"submit".to_string()) && !named_lead.contains(&"orchestrate".to_string()));
-    assert!(names(Caller::of(RunKind::Loop, &lead, false)).contains(&"dispatch".to_string()));
+    assert!(names(caller_of(RunKind::Loop, &lead, false)).contains(&"dispatch".to_string()));
     let artifacts = ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"];
-    assert_eq!(names(Caller::of(RunKind::Chat, &lead, false)), artifacts, "a chat has no tools of its own");
+    assert_eq!(names(caller_of(RunKind::Chat, &lead, false)), artifacts, "a chat has no tools of its own");
     assert_eq!(
-        names(Caller::of(RunKind::Chat, &lead, true)),
+        names(caller_of(RunKind::Chat, &lead, true)),
         [&["list_employees", "propose_employees"][..], &artifacts].concat(),
         "nor team memory"
     );
@@ -891,8 +899,8 @@ fn a_subtask_named_lead_has_its_own_seat() {
     let (a, b) = (session_token("secret", &lead), session_token("secret", &subtask));
     assert_ne!(a, b);
     assert_eq!(subtask.who(), "lead", "inside the run it is still the subtask called lead");
-    assert_eq!(Caller::of(RunKind::Goal, &subtask, false), Caller::Member);
-    assert_eq!(Caller::of(RunKind::Goal, &lead, false), Caller::Lead);
+    assert_eq!(caller_of(RunKind::Goal, &subtask, false), Caller::Member);
+    assert_eq!(caller_of(RunKind::Goal, &lead, false), Caller::Lead);
 }
 
 /// A reopened attempt's prompt, in either language, lists the criteria to report against and never

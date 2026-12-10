@@ -1225,6 +1225,32 @@ fn by_attention(loops: &mut [Value]) {
     });
 }
 
+/// A Loop in the run machinery: its rules and the team memory, what was said so far when its
+/// session opens anew, the Loop's tools, and its wake failing with its session.
+pub(crate) struct LoopRun;
+
+impl crate::agent::run::kind::RunSpec for LoopRun {
+    fn collaboration(&self, app: &App, run: &Run, _events: &[crate::store::db::Event]) -> Result<String> {
+        Ok(format!(
+            "{}{}",
+            app.loop_collaboration(run),
+            app.memory_section(run, crate::team::memory::MemoryAccess::Write)
+        ))
+    }
+
+    fn history(&self, events: &[crate::store::db::Event], lang: Lang) -> String {
+        crate::chat::chat_history(events, lang)
+    }
+
+    fn caller(&self, _seat: &SessionKey, _members: &[Member]) -> crate::agent::run::orchestrator::board::Caller {
+        crate::agent::run::orchestrator::board::Caller::Loop
+    }
+
+    fn session_failed(&self, app: &App, run: &Run, error: &str) {
+        app.loop_session_ended(run, error);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

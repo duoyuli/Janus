@@ -5,8 +5,7 @@
 
 use super::actions::{reached_agent, taken_back};
 use super::*;
-use crate::base::lang::{Lang, tr};
-use crate::chat::chat_history;
+use crate::base::lang::Lang;
 
 impl App {
     /// Run a conversation in the background (`lead_conversation`). When it cannot open or its
@@ -19,8 +18,8 @@ impl App {
             if err.downcast_ref::<Cancelled>().is_some() || run.st.lock().unwrap().cancelled() {
                 return;
             }
-            // A Loop's session ending ends its wake (nothing for another kind: it has no Loop).
-            app.loop_session_ended(&run, &format!("{err:#}"));
+            // The kind hears first: a Loop's session ending ends its wake.
+            run.kind.spec().session_failed(&app, &run, &format!("{err:#}"));
             if run.kind.single_session() && !run.driving.active() {
                 app.runs.lock().unwrap().remove(&run.id);
                 app.emit(
@@ -58,20 +57,9 @@ impl App {
         // How to work with Janus (the lead's collaboration text after delivery, a Loop's rules), and for a chat
         // or a Loop opened in a new session, what was said so far.
         // @project-doc docs/domains/20261121-loops.md#loop_session
-        let guide = match run.kind {
-            RunKind::Goal => format!(
-                "{}{}{}",
-                goal_collaboration(run, &self.run_merge_target(run)?),
-                conversation_collaboration(run, &events),
-                self.memory_section(run, MemoryAccess::Write)
-            ),
-            RunKind::Loop => {
-                format!("{}{}", self.loop_collaboration(run), self.memory_section(run, MemoryAccess::Write))
-            }
-            RunKind::Consolidation => self.consolidation_collaboration(run),
-            RunKind::Chat => String::new(),
-        };
-        let history = if chat { chat_history(&events, run.lang) } else { String::new() };
+        let spec = run.kind.spec();
+        let guide = spec.collaboration(self, run, &events)?;
+        let history = spec.history(&events, run.lang);
         let fresh = system_layer(&[&guide, &history, &standing]);
         let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
@@ -200,9 +188,7 @@ impl App {
             st.lead.set_in_turn(true);
             starts_goal(prompt) || st.lead.goal_active
         };
-        if run.kind == RunKind::Goal {
-            self.watch_lead_turn(run);
-        }
+        run.kind.spec().main_turn_started(self, run);
         self.record_session_prompt(run, ctx, session.sid, channel, prompt);
         let text = self.stream_prompt(run, session, prompt, ctx, Some(ctl)).await?;
         self.run_changes_after_turn(run);
@@ -360,10 +346,7 @@ impl App {
         ctx: &Ctx<'_>,
     ) -> Result<Option<String>> {
         run.st.lock().unwrap().lead.used_now();
-        // A chat that has just opened or answered is the one used last: one beyond the limit closes.
-        if run.kind == RunKind::Chat {
-            self.trim_chats(run);
-        }
+        run.kind.spec().waits_for_message(self, run);
         let mut idle = Box::pin(tokio::time::sleep(self.cfg.idle_after));
         loop {
             tokio::select! {
@@ -441,49 +424,6 @@ pub(crate) fn has_controls(controls: &Value) -> bool {
     controls["model"].is_object()
         || controls["mode"].is_object()
         || controls["controls"].as_array().is_some_and(|a| !a.is_empty())
-}
-
-/// Where a delivered goal stands, for a lead whose conversation goes on in a new session: after its
-/// collaboration text (the same as the goal's), the goal, the delivery and the last things said. Used when the
-/// runtime cannot load the original session.
-pub(super) fn conversation_collaboration(run: &Run, events: &[Event]) -> String {
-    let lang = run.lang;
-    let summary = delivery_summary(events);
-    let summary = if summary.is_empty() {
-        lang.pick("（没有记录摘要）", "(No summary recorded)").to_string()
-    } else {
-        summary
-    };
-    let recent = recent_exchanges(events, Speakers::Lead, lang);
-    let recent = if recent.is_empty() { lang.pick("（无）", "(none)").to_string() } else { recent };
-    let goal = &run.goal;
-    tr!(
-        lang,
-        "
-
-交付之后：这个目标已经交付，用户在继续和你对话。这是一个新会话，之前的上下文不在里面，按下面的记录接上。
-
-目标：
-{goal}
-
-上次交付：
-{summary}
-
-最近的对话：
-{recent}",
-        "
-
-After delivery: this goal has been delivered, and the user is continuing the conversation. This is a new session without the earlier context; pick up from the record below.
-
-Goal:
-{goal}
-
-Last delivery:
-{summary}
-
-Recent conversation:
-{recent}"
-    )
 }
 
 /// What the agent of the main session is called in its recent exchanges.

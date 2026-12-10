@@ -645,7 +645,7 @@ impl App {
 
 /// What the lead knows about its collaborators and how to work with them. Everything it learns about
 /// the collaborators comes from here (and `janus.board`, which repeats it). The recruiter's
-/// instructions (`employees/recruiter.md`) list what it covers, so employees' own don't repeat it.
+/// instructions (`assets/employees/recruiter.md`) list what it covers, so employees' own don't repeat it.
 // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
 pub(crate) fn goal_collaboration(run: &Run, target: &str) -> String {
     let lang = run.lang;
@@ -864,4 +864,47 @@ pub(crate) fn goal_was_active(events: &[Event]) -> bool {
         .rev()
         .find(|e| matches!(e.kind(), EventKind::GoalStatus | EventKind::RunDelivered))
         .is_some_and(|e| e.kind() == EventKind::GoalStatus && e.data.as_ref().is_some_and(|d| d["status"] == "active"))
+}
+
+/// Where a delivered goal stands, for a lead whose conversation goes on in a new session: after its
+/// collaboration text (the same as the goal's), the goal, the delivery and the last things said. Used when the
+/// runtime cannot load the original session.
+pub(crate) fn conversation_collaboration(run: &Run, events: &[Event]) -> String {
+    let lang = run.lang;
+    let summary = delivery_summary(events);
+    let summary = if summary.is_empty() {
+        lang.pick("（没有记录摘要）", "(No summary recorded)").to_string()
+    } else {
+        summary
+    };
+    let recent = recent_exchanges(events, Speakers::Lead, lang);
+    let recent = if recent.is_empty() { lang.pick("（无）", "(none)").to_string() } else { recent };
+    let goal = &run.goal;
+    tr!(
+        lang,
+        "
+
+交付之后：这个目标已经交付，用户在继续和你对话。这是一个新会话，之前的上下文不在里面，按下面的记录接上。
+
+目标：
+{goal}
+
+上次交付：
+{summary}
+
+最近的对话：
+{recent}",
+        "
+
+After delivery: this goal has been delivered, and the user is continuing the conversation. This is a new session without the earlier context; pick up from the record below.
+
+Goal:
+{goal}
+
+Last delivery:
+{summary}
+
+Recent conversation:
+{recent}"
+    )
 }

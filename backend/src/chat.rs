@@ -7,6 +7,7 @@
 // @project-doc docs/domains/20261120-chats.md#chat_model
 
 use crate::agent::acp::seats::Asker;
+use crate::agent::run::kind::RunSpec;
 use crate::agent::run::model::events::EventKind;
 use crate::agent::run::model::status::ChatDir;
 use crate::agent::run::model::status::ChatPlace;
@@ -17,7 +18,9 @@ use crate::agent::run::orchestrator::actions::ActionRequest;
 use crate::agent::run::orchestrator::actions::Refused;
 use crate::agent::run::orchestrator::actions::RunAction;
 use crate::agent::run::orchestrator::actions::SessionTarget;
+use crate::agent::run::orchestrator::board::Caller;
 use crate::agent::run::orchestrator::conversation::*;
+use crate::agent::run::orchestrator::parking;
 use crate::agent::run::orchestrator::*;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -808,4 +811,56 @@ pub(crate) fn created(run: &Run, employee: &str) -> Value {
     json!({
         "kind": run.kind, "workdir": run.workdir, "git": false, "employee": { "id": employee, "name": run.members[0].name },
     })
+}
+
+/// A chat in the run machinery: no collaboration text, what was said so far when its session
+/// opens anew, the artifacts (and proposing digital employees, when its employee does), and at most
+/// `max_open_chats` open.
+pub(crate) struct ChatRun;
+
+impl RunSpec for ChatRun {
+    fn collaboration(&self, _app: &App, _run: &Run, _events: &[Event]) -> Result<String> {
+        Ok(String::new())
+    }
+
+    fn history(&self, events: &[Event], lang: Lang) -> String {
+        chat_history(events, lang)
+    }
+
+    fn caller(&self, _seat: &SessionKey, members: &[Member]) -> Caller {
+        if members.first().is_some_and(|m| m.propose_employees) { Caller::Proposer } else { Caller::Chat }
+    }
+
+    /// A chat that has just opened or answered is the one used last: one beyond the limit closes.
+    fn waits_for_message(&self, app: &App, run: &Run) {
+        app.trim_chats(run);
+    }
+}
+
+impl App {
+    /// Keep at most `max_open_chats` chats open: beyond that, the ones used longest ago (opened,
+    /// messaged or answered) close, but never `used`, the one used just now, nor one at work or
+    /// waiting on the person. When every other one is busy it stays over the limit until one of
+    /// them ends its turn and comes here.
+    fn trim_chats(&self, used: &Run) {
+        let chats: Vec<Arc<Run>> =
+            self.runs.lock().unwrap().values().filter(|r| r.kind == RunKind::Chat).cloned().collect();
+        let open = chats
+            .iter()
+            .filter(|r| {
+                let st = r.st.lock().unwrap();
+                st.lead.sid().is_some()
+            })
+            .count();
+        let over = open.saturating_sub(self.cfg.max_open_chats);
+        let mut idle: Vec<(i64, &Arc<Run>)> = chats
+            .iter()
+            .filter(|r| !std::ptr::eq(r.as_ref(), used) && self.parkable(r))
+            .filter_map(|r| Some((r.st.lock().unwrap().lead.idle_since()?, r)))
+            .collect();
+        idle.sort_by_key(|(since, _)| *since);
+        for (_, run) in idle.into_iter().take(over) {
+            let _ = self.send_steer(run, "lead", "", Steer::Park(parking::Parked::Chats));
+        }
+    }
 }
