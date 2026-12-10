@@ -21,9 +21,9 @@ impl App {
     /// one subtask at a time.
     // @project-doc docs/interfaces/20261031-board_mcp.md#task_detail
     pub(crate) fn subtask_detail(&self, run: &Run, subtask: &str) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let sep = list_sep(lang);
-        let events = self.db.events(&run.id, 0).map_err(|e| format!("{e:#}"))?;
+        let events = self.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
         // The usage ledger is read-only and never a reason to fail: a subtask without usage still
         // answers, saying 「未上报」.
         let usage = crate::usage::ledger(&events);
@@ -31,7 +31,7 @@ impl App {
         let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
             return Err(no_subtask(lang, subtask));
         };
-        let name = |member: &str| run.member_name(member).to_string();
+        let name = |member: &str| run.hub.member_name(member).to_string();
         let label = |id: &str| {
             let status = st
                 .subtasks
@@ -158,9 +158,9 @@ impl App {
         if let Some(t) = args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
             return self.subtask_detail(run, t);
         }
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let sep = list_sep(lang);
-        let events = self.db.events(&run.id, 0).map_err(|e| format!("{e:#}"))?;
+        let events = self.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
         let st = run.st.lock().unwrap();
         let deps: Vec<String> =
             st.subtasks.iter().find(|t| t.def.id == me).map(|t| t.def.deps.clone()).unwrap_or_default();
@@ -201,7 +201,7 @@ impl App {
                         ));
                     }
                 }
-                let who = run.member_name(&t.member);
+                let who = run.hub.member_name(&t.member);
                 let (it, status) = (titled(lang, &t.def.id, &t.def.title), t.status().label_in(lang));
                 let tags = if tags.is_empty() { String::new() } else { format!(" · {}", tags.join(" · ")) };
                 tr!(lang, "- {it}· {who} · {status}{tags}", "- {it} · {who} · {status}{tags}")

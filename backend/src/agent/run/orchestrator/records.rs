@@ -18,8 +18,8 @@ impl App {
     /// directory.
     // @project-doc docs/interfaces/20261031-events.md#usage_records
     pub(super) fn records_turn<'a>(&'a self, run: &'a Run, ctx: &'a Ctx<'a>, sid: &str) -> RecordsTurn<'a> {
-        let reader = run.records.lock().unwrap().remove(sid).or_else(|| {
-            let member = run.member(ctx.member)?;
+        let reader = run.hub.records.lock().unwrap().remove(sid).or_else(|| {
+            let member = run.hub.member(ctx.member)?;
             crate::agent::agent_records::Reader::new(member.kind, self.cfg.layout.agent_config(&member.agent), sid)
         });
         let next = tokio::time::Instant::now() + crate::agent::agent_records::EVERY;
@@ -50,7 +50,7 @@ impl Drop for RecordsTurn<'_> {
     fn drop(&mut self) {
         self.read(true);
         if let Some(reader) = self.reader.take() {
-            self.run.records.lock().unwrap().insert(reader.sid().to_owned(), reader);
+            self.run.hub.records.lock().unwrap().insert(reader.sid().to_owned(), reader);
         }
     }
 }

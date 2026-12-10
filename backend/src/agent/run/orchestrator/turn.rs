@@ -203,7 +203,7 @@ impl App {
     /// Following a goal that does not settle by itself: ask the lead whether it is done.
     fn ask_whether_goal_done(&self, run: &Run, ctx: &Ctx<'_>, sid: &str, s: &mut Streaming<'_>) -> Next {
         s.asks += 1;
-        let text = crate::team::goal::model::goal_settle::ask(run.lang);
+        let text = crate::team::goal::model::goal_settle::ask(run.hub.lang);
         self.record_session_prompt(run, ctx, sid, PromptChannel::GoalCheck, &text);
         self.flush_said(run, s, ctx);
         s.asked_at = Some(s.out.len());
@@ -307,7 +307,7 @@ impl App {
         // Any update from the session (a chunk of text or thought, a tool's progress) is a sign of work.
         let key = ctx.session();
         let n = ctx.attempt.unwrap_or(0);
-        let quiet = run.with_watch(&key, n, |w| {
+        let quiet = run.hub.with_watch(&key, n, |w| {
             w.last_ms = now_ms();
             std::mem::take(&mut w.idle_noticed)
         });
@@ -359,7 +359,7 @@ impl App {
                 if let Some(t) = u["content"]["text"].as_str() {
                     out.push_str(t);
                 }
-                run.with_watch(&key, n, |w| {
+                run.hub.with_watch(&key, n, |w| {
                     w.phase = MemberStatus::Thinking;
                     w.last_tool.clear();
                 });
@@ -392,7 +392,7 @@ impl App {
                     turn.live_tools.remove(&id);
                     let entry = turn.tools.remove(&id).unwrap();
                     if turn.tools.is_empty() {
-                        run.with_watch(&key, n, |w| {
+                        run.hub.with_watch(&key, n, |w| {
                             w.phase = MemberStatus::Thinking;
                             w.last_tool = clip(&title, 60);
                         });
@@ -415,7 +415,7 @@ impl App {
                     }
                 } else {
                     turn.live_tools.insert(id);
-                    run.with_watch(&key, n, |w| {
+                    run.hub.with_watch(&key, n, |w| {
                         w.phase = phase;
                         w.last_tool = clip(&title, 60);
                     });
@@ -450,8 +450,8 @@ impl App {
         ms: Option<i64>,
         ctx: &Ctx<'_>,
     ) -> (i64, Vec<String>) {
-        let edited = if status == "completed" { edited_paths(call, &run.workdir) } else { vec![] };
-        let mut data = super::calls::record(id, call, status, &run.workdir, ms);
+        let edited = if status == "completed" { edited_paths(call, &run.hub.workdir) } else { vec![] };
+        let mut data = super::calls::record(id, call, status, &run.hub.workdir, ms);
         if !edited.is_empty() {
             data["paths"] = json!(edited);
         }
@@ -499,7 +499,7 @@ impl App {
         if names.is_empty() {
             return;
         }
-        let Some(member) = run.member(ctx.member) else { return };
+        let Some(member) = run.hub.member(ctx.member) else { return };
         for name in names {
             let Some(item) = member.resources.iter().find(|i| i.name == name && i.body == crate::library::Body::Skill)
             else {
@@ -535,7 +535,7 @@ impl App {
     /// mentions as `@path` (`acp_view::resource_links`).
     pub(super) fn prompt_blocks(&self, run: &Run, conn: &AcpConn, text: &str) -> Vec<Value> {
         let mut blocks = crate::attachments::prompt_blocks(&self.cfg.layout, text, takes_images(conn));
-        blocks.extend(crate::agent::acp::updates::resource_links(text, &run.workdir));
+        blocks.extend(crate::agent::acp::updates::resource_links(text, &run.hub.workdir));
         blocks
     }
 }

@@ -29,7 +29,7 @@ impl App {
         if st.lead.idle_since().is_none() || st.cancelled() {
             return false;
         }
-        run.kind.parks_when_idle(!st.lead.phase.ended() || run.driving.active())
+        run.kind.parks_when_idle(!st.lead.phase.ended() || run.hub.driving.active())
     }
 
     /// Record that the session closes for `why`; the caller closes it. A chat's or a Loop's run is
@@ -117,7 +117,7 @@ impl App {
             tokio::select! {
                 seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
                 () = tokio::time::sleep(SEAT_RETRY) => {
-                    let gone = run.st.lock().unwrap().cancelled() || run.log.closed();
+                    let gone = run.st.lock().unwrap().cancelled() || run.hub.log.closed();
                     if gone {
                         return Err(Cancelled.into());
                     }

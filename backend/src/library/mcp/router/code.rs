@@ -121,7 +121,7 @@ impl App {
         args: &Value,
         stop: &CancellationToken,
     ) -> Value {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let code = args["code"].as_str().unwrap_or_default();
         if code.trim().is_empty() {
             return tool_text(
@@ -154,7 +154,7 @@ impl App {
                     // A tool added since the script was given its names is still found.
                     None => match app.named_tool(&run, &seat, &name).await {
                         (Some(t), _) => t,
-                        (None, now) => bail!(find::no_such(&now, &name, run.lang)),
+                        (None, now) => bail!(find::no_such(&now, &name, run.hub.lang)),
                     },
                 };
                 Ok(app.call_routed(&run, &seat, &tool, inner, &stop).await)

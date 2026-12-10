@@ -522,7 +522,7 @@ async fn a_chat_is_deleted_with_its_directory() {
             (e.kind.as_str() == "member.status").then(|| e.data?["session"].as_str().map(str::to_owned)).flatten()
         })
         .unwrap();
-    let agent = h.app.run(&id).unwrap().members[0].agent.clone();
+    let agent = h.app.run(&id).unwrap().hub.members[0].agent.clone();
     let config = h.app.cfg.layout.agent_config(&agent);
     let transcript = config.join("projects/-chat").join(format!("{sid}.jsonl"));
     let other = config.join("projects/-chat/00000000-0000-4000-8000-000000000000.jsonl");
@@ -571,7 +571,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     let making = {
         let (run, logs) = (run.clone(), dirs.logs.clone());
         std::thread::spawn(move || {
-            let _files = run.files.read().unwrap();
+            let _files = run.hub.files.read().unwrap();
             held_tx.send(()).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(300));
             let waited = logs.exists();
@@ -583,7 +583,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     assert!(h.app.delete_run(&id).await.is_ok(), "the chat is deleted once the log is made");
     assert!(making.join().unwrap(), "the folders waited for the log being made");
     assert!(!dirs.logs.exists() && !dirs.work.exists(), "with the log made meanwhile");
-    assert!(run.log.closed(), "what still opens for it sees the mark and makes no log");
+    assert!(run.hub.log.closed(), "what still opens for it sees the mark and makes no log");
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(!dirs.logs.exists(), "nothing writes there again");
     let _ = std::fs::remove_dir_all(&h.dir);

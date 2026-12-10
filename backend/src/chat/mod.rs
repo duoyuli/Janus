@@ -74,7 +74,7 @@ impl App {
         let place = ChatPlace { with, dir };
         // Titled by its first message, once there is one (`title_chat`).
         let run = self.single_member_run(RunKind::Chat, &id, member, workdir, "", json!({ "chat": place }))?;
-        let name = run.members[0].name.clone();
+        let name = run.hub.members[0].name.clone();
         let mut data = created(&run, &employee.id);
         data["chat"] = json!(place);
         if with == ChatWith::Agent {
@@ -227,14 +227,14 @@ impl App {
 
     /// A chat is listed by its first message: the first one the person sends titles it.
     pub(crate) fn title_chat(&self, run: &Run, text: &str) -> Result<()> {
-        if !run.kind.titled_by_first_message() || self.db.run(&run.id)?.is_some_and(|r| !r.goal.is_empty()) {
+        if !run.kind.titled_by_first_message() || self.db.run(&run.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
             return Ok(());
         }
         let title = match text.trim() {
             "" => "看看这些图片",
             t => t,
         };
-        self.db.set_run_goal(&run.id, title)
+        self.db.set_run_goal(&run.hub.id, title)
     }
 }
 
@@ -267,6 +267,6 @@ fn with_picks(mut employee: Employee, picks: &serde_json::Map<String, Value>, op
 /// What `run.created` says of a single-member run: its kind, directory and the employee it is.
 pub(crate) fn created(run: &Run, employee: &str) -> Value {
     json!({
-        "kind": run.kind, "workdir": run.workdir, "git": false, "employee": { "id": employee, "name": run.members[0].name },
+        "kind": run.kind, "workdir": run.hub.workdir, "git": false, "employee": { "id": employee, "name": run.hub.members[0].name },
     })
 }

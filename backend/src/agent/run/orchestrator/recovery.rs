@@ -118,7 +118,7 @@ impl App {
         // Messages that were sent, queued or left for an agent but never reached it survive the
         // restart: every message not delivered, not joined into a turn (steer / prompt) and not
         // taken back. One sent after taking back a message the agent read says so again.
-        restore_notes(&mut run.st.lock().unwrap(), &events, run.lang);
+        restore_notes(&mut run.st.lock().unwrap(), &events, run.hub.lang);
         // The lead's questions to the person outlive the session that asked: they wait again.
         for (key, _) in open_lead_questions(&events) {
             let _ = self.add_pending(&run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);

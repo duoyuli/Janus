@@ -67,7 +67,7 @@ impl Toolset {
 impl Tools {
     /// The tools of one of `run`'s sessions, as its kind gives them (`RunSpec::tools`).
     pub(super) fn of_run(run: &Run, seat: &SessionKey) -> Tools {
-        run.kind.spec().tools(seat, &run.members)
+        run.kind.spec().tools(seat, &run.hub.members)
     }
 
     /// Every tool the session has (`tools/list`), described in the run's language: its own, then
@@ -130,14 +130,20 @@ impl App {
             return Ok(None);
         };
         let result = match req["method"].as_str().unwrap_or("") {
-            "initialize" => initialize(&req, "janus", &tools.instructions(run.lang)),
+            "initialize" => initialize(&req, "janus", &tools.instructions(run.hub.lang)),
             "ping" => json!({}),
-            "tools/list" => json!({ "tools": tools.list(run.lang) }),
+            "tools/list" => json!({ "tools": tools.list(run.hub.lang) }),
             "tools/call" => {
                 let name = req["params"]["name"].as_str().unwrap_or("");
                 self.janus_tool_call(&run, seat, tools, name, &req["params"]["arguments"], &id.to_string()).await
             }
-            m => return Ok(Some(rpc_error(id, METHOD_NOT_FOUND, tr!(run.lang, "不支持 {m}", "{m} is not supported")))),
+            m => {
+                return Ok(Some(rpc_error(
+                    id,
+                    METHOD_NOT_FOUND,
+                    tr!(run.hub.lang, "不支持 {m}", "{m} is not supported"),
+                )));
+            }
         };
         Ok(Some(rpc_result(id, result)))
     }
@@ -184,7 +190,7 @@ impl App {
         name: &str,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let missing = || Err(tr!(run.lang, "没有这个工具：{name}", "No such tool: {name}"));
+        let missing = || Err(tr!(run.hub.lang, "没有这个工具：{name}", "No such tool: {name}"));
         if let Some(tool) = MemoryTool::parse(name) {
             return match tools.memory.filter(|access| tool.allowed(*access)) {
                 Some(access) => self.memory_tool(run, seat, access, tool, args),
@@ -236,11 +242,11 @@ impl App {
     /// read the log gives an empty ledger, never an error, so nothing a person or the lead does
     /// depends on usage being available.
     pub(crate) fn usage(&self, run: &Run) -> crate::usage::Ledger {
-        match self.usage_ledger(&run.id, None) {
+        match self.usage_ledger(&run.hub.id, None) {
             Ok(Some(ledger)) => ledger,
             Ok(None) => crate::usage::ledger(&[]),
             Err(err) => {
-                crate::base::config::log(format!("usage of {} unavailable: {err:#}", run.id));
+                crate::base::config::log(format!("usage of {} unavailable: {err:#}", run.hub.id));
                 crate::usage::ledger(&[])
             }
         }
@@ -248,6 +254,6 @@ impl App {
 
     /// Agent ids to display names, for the usage text. Empty when the run is gone (history).
     pub(crate) fn usage_names(run: &Run) -> crate::usage::Names {
-        run.members.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
+        run.hub.members.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
     }
 }

@@ -66,7 +66,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     assert_eq!((lead_memory.who.as_str(), lead_memory.run_id.as_deref()), ("lead", Some(run.as_str())));
     let member_memory = memories.iter().find(|m| m.title == "端口被占用").unwrap();
     assert_eq!((member_memory.who.as_str(), member_memory.kind), ("m1", MemoryKind::Pitfall));
-    assert_eq!(member_memory.author, h.app.run(&run).unwrap().member("m1").unwrap().name);
+    assert_eq!(member_memory.author, h.app.run(&run).unwrap().hub.member("m1").unwrap().name);
     assert_eq!(events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "memory.remembered").count(), 2);
 
     // Updating by id changes that memory instead of adding one.
@@ -89,7 +89,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     let pref = h.app.db.memories("ws").unwrap().into_iter().find(|m| m.kind == MemoryKind::Preference).unwrap();
 
     // A memory rests on files of the working directory; reading it says whether they changed since.
-    let cwd = h.app.run(&run).unwrap().workdir.clone();
+    let cwd = h.app.run(&run).unwrap().hub.workdir.clone();
     std::fs::write(cwd.join("ports.md"), "测试用空闲端口\n").unwrap();
     std::fs::write(cwd.join("hosts.md"), "127.0.0.1\n").unwrap();
     let (said, err) = tool(
@@ -505,7 +505,7 @@ async fn a_run_in_english_hears_about_its_memories_in_english() {
         tool(&h.app, &run, "lead", "remember", json!({ "kind": "rumor", "title": "t", "hook": "h", "body": "b" }))
             .await;
     assert!(err && text == "kind is one of fact, decision, pitfall, howto or preference", "{text}");
-    let recall = MemoryTool::Recall.definition(live.lang, false);
+    let recall = MemoryTool::Recall.definition(live.hub.lang, false);
     assert!(recall["description"].as_str().unwrap().contains("before you start"), "{recall}");
 
     std::fs::write(h.dir.join("fake/go"), "").unwrap();

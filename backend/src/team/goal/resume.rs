@@ -16,7 +16,7 @@ impl App {
     /// Whether the lead did anything in run `run` after event `seq`: spoke, called a tool, put
     /// subtasks on the board.
     pub(crate) fn lead_worked_since(&self, run: &Run, seq: i64) -> bool {
-        crate::base::config::logged(self.db.events(&run.id, seq), "reading what the lead did")
+        crate::base::config::logged(self.db.events(&run.hub.id, seq), "reading what the lead did")
             .is_some_and(|evs| evs.iter().any(|e| e.actor == "lead" && e.kind().is_agent_progress()))
     }
 }
@@ -27,7 +27,7 @@ impl App {
 /// earlier attempt is marked as such, so it is not taken for the current state.
 // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
 pub(crate) fn board_on_resume(run: &Run, events: &[Event]) -> String {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     let st = run.st.lock().unwrap();
     if st.subtasks.is_empty() {
         return lang.pick("还没有给协作者派过子任务。", "No subtasks were assigned to collaborators.").into();
@@ -229,5 +229,5 @@ pub(crate) fn resume_after_hold(run: &Run, delivered: bool) -> String {
             "The person has handed the session back. Taking the conversation above into account, carry the goal on to completion.",
         ),
     };
-    run.lang.pick(text.0, text.1).into()
+    run.hub.lang.pick(text.0, text.1).into()
 }

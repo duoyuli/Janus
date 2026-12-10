@@ -72,7 +72,7 @@ impl App {
         }
         // What the delivery brings: since the last merge-back, without the branch's own commits.
         let from = self.run_changes_from(run);
-        let diff = working_diff(&run.workdir, &from, &[]);
+        let diff = working_diff(&run.hub.workdir, &from, &[]);
         let hash = crate::base::util::hex(&Sha256::digest(diff.as_bytes()));
         let name = format!("run-{}.diff", &hash[..12]);
         // After a restart nothing is remembered: the same diff saved before is already there.
@@ -87,8 +87,8 @@ impl App {
         if saved {
             return Ok(());
         }
-        let stat = crate::base::git::output(&run.workdir, &["diff-index", "--shortstat", &from]);
-        let new_files = crate::base::git::output(&run.workdir, &["ls-files", "--others", "--exclude-standard"])
+        let stat = crate::base::git::output(&run.hub.workdir, &["diff-index", "--shortstat", &from]);
+        let new_files = crate::base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"])
             .lines()
             .filter(|l| !l.is_empty())
             .count();
@@ -126,7 +126,7 @@ impl App {
         std::fs::write(&path, bytes)?;
         let sha = crate::base::util::hex(&Sha256::digest(bytes));
         self.db.insert_output(&OutputRow {
-            run_id: &run.id,
+            run_id: &run.hub.id,
             // The table's column has no empty value of its own: the whole run's has kind `run_changes`.
             subtask: subtask.unwrap_or_default(),
             attempt: n,

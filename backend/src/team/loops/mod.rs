@@ -481,7 +481,7 @@ impl App {
             self.watch_session(&run, &SessionKey::Lead, 0);
             self.watch_wake(&run, id);
             let at_work = self.dispatches_at_work(&def)?;
-            let text = wake_prompt(&def, &answers, &at_work, &ended, run.lang);
+            let text = wake_prompt(&def, &answers, &at_work, &ended, run.hub.lang);
             let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
                 w.msg = m.id.clone();
@@ -680,7 +680,7 @@ impl App {
             (t.pending.take(), asked(t))
         };
         if let Some(run) = self.run(&def.run) {
-            run.watch.lock().unwrap().remove(&SessionKey::Lead);
+            run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         }
         crate::base::config::logged(
             self.note(
@@ -698,7 +698,7 @@ impl App {
     /// A Loop's session ended on an error (it could not open, its agent exited): a wake in
     /// progress fails with it.
     pub(crate) fn loop_session_ended(&self, run: &Run, error: &str) {
-        let Some(def) = self.loop_of(&run.id) else { return };
+        let Some(def) = self.loop_of(&run.hub.id) else { return };
         if self.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.wake.is_some()) {
             self.wake_failed(&def, error);
         }
@@ -710,7 +710,7 @@ impl App {
     /// A turn the person started by talking to it changes nothing about its clock.
     // @project-doc docs/domains/20261121-loops.md#waking
     pub(crate) fn loop_turn_ended(&self, run: &Run) {
-        let Some(def) = self.loop_of(&run.id) else { return };
+        let Some(def) = self.loop_of(&run.hub.id) else { return };
         // The wake stays taken while it settles, so a wake that comes now waits behind it.
         let Some((wake, kept)) =
             self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| Some((t.wake.clone()?, asked(t))))
@@ -719,14 +719,14 @@ impl App {
         };
         let reached = !wake.msg.is_empty()
             && crate::base::config::logged(
-                self.db.events(&run.id, wake.woke),
+                self.db.events(&run.hub.id, wake.woke),
                 "reading whether a wake reached the agent",
             )
             .is_some_and(|later| crate::agent::run::orchestrator::actions::reached_agent(&wake.msg, &later));
         if !reached {
             return;
         }
-        run.watch.lock().unwrap().remove(&SessionKey::Lead);
+        run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         // In its own worktree every change is the Loop's: nobody else works there.
         if let (Some(before), Some(base)) = (&wake.dirty_before, &wake.base) {
             let touched: Vec<String> = crate::agent::run::model::worktrees::changed_since(&wake.workdir, base)
@@ -752,12 +752,14 @@ impl App {
         let chosen = wake.chosen_secs.map(|s| now + s * 1000).into_iter().chain(kept).min();
         let next = def.next_wake(now, chosen, &self.time_zone());
         // What the wake did: the first line of its last message (the ones before it are progress).
-        let woke =
-            crate::base::config::logged(self.db.latest_event(&run.id, EventKind::LoopWoke), "reading the last wake")
-                .flatten()
-                .map_or(0, |e| e.seq);
+        let woke = crate::base::config::logged(
+            self.db.latest_event(&run.hub.id, EventKind::LoopWoke),
+            "reading the last wake",
+        )
+        .flatten()
+        .map_or(0, |e| e.seq);
         let summary = crate::base::config::logged(
-            self.db.events_of(&run.id, EventKind::MemberMessage, woke),
+            self.db.events_of(&run.hub.id, EventKind::MemberMessage, woke),
             "reading what a wake said",
         )
         .unwrap_or_default()
@@ -843,11 +845,11 @@ impl App {
     /// material. How each tool is used is in the tool's description.
     // @project-doc docs/domains/20261121-loops.md#loop_session
     pub(crate) fn loop_collaboration(&self, run: &Run) -> String {
-        let Some(def) = self.loop_of(&run.id) else { return String::new() };
+        let Some(def) = self.loop_of(&run.hub.id) else { return String::new() };
         let team = crate::base::config::logged(self.find_team(&def.team), "reading a Loop's team")
             .flatten()
             .unwrap_or_default();
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let (name, path) = (&team.name, &team.path);
         let mut out = tr!(
             lang,
@@ -895,8 +897,8 @@ Decisions:
         tool: LoopTool,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let lang = run.lang;
-        let def = self.loop_of(&run.id).ok_or_else(|| deleted(lang))?;
+        let lang = run.hub.lang;
+        let def = self.loop_of(&run.hub.id).ok_or_else(|| deleted(lang))?;
         let failed = |e: anyhow::Error| format!("{e:#}");
         match tool {
             LoopTool::Dispatch => self.loop_dispatch(&def, args, lang).await.map_err(failed),
@@ -995,7 +997,7 @@ Decisions:
         if let Some(run) = live {
             let title = def.title();
             let text = tr!(
-                run.lang,
+                run.hub.lang,
                 "（来自团队的值班「{title}」，不是用户本人）\n{news}",
                 "(From the team Loop \"{title}\", not the person)\n{news}"
             );

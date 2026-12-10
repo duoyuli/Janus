@@ -22,7 +22,7 @@ impl Runs {
     }
 
     pub(crate) fn insert(&self, run: Arc<Run>) {
-        self.live.lock().unwrap().insert(run.id.clone(), run);
+        self.live.lock().unwrap().insert(run.hub.id.clone(), run);
     }
 
     pub(crate) fn remove(&self, id: &str) -> Option<Arc<Run>> {

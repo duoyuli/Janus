@@ -505,12 +505,12 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     let (_, run) = new_loop(&h, "Watch the queue", Value::Null, true).await;
     wait_until(&h.app, &run, "the first wake ends", |e| has(e, "loop.slept")).await;
     let live = h.app.run(&run).unwrap();
-    assert_eq!(live.lang, crate::base::lang::Lang::En);
+    assert_eq!(live.hub.lang, crate::base::lang::Lang::En);
     let layer = h.app.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
-    assert!(RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).instructions(live.lang).contains("- next_wake: "));
+    assert!(RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).instructions(live.hub.lang).contains("- next_wake: "));
     assert!(!layer.contains("值班"), "{layer}");
-    let tools = RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).list(live.lang);
+    let tools = RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).list(live.hub.lang);
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();
     assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the team"));

@@ -238,11 +238,11 @@ fn callable(tool: &Value) -> bool {
 /// is assigned to.
 fn session_member<'a>(run: &'a Run, seat: &SessionKey) -> Option<&'a Member> {
     match seat {
-        SessionKey::Lead => run.lead().ok(),
+        SessionKey::Lead => run.hub.lead().ok(),
         SessionKey::Subtask(subtask) => {
             let member =
                 run.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == *subtask).map(|t| t.member.clone());
-            member.and_then(|a| run.member(&a))
+            member.and_then(|a| run.hub.member(&a))
         }
     }
 }
@@ -316,7 +316,7 @@ impl App {
     /// it as it is now (or not at all).
     pub(crate) fn stop_item_servers(&self, id: &str) {
         for run in self.runs.all() {
-            run.router.stop_item(id);
+            run.hub.router.stop_item(id);
         }
     }
 
@@ -331,7 +331,7 @@ impl App {
         let now: std::collections::HashMap<String, Resource> = match self.items() {
             Ok(items) => items.into_iter().map(|i| (i.id.clone(), i)).collect(),
             Err(err) => {
-                crate::base::config::log(format!("the library could not be read for run {}: {err:#}", run.id));
+                crate::base::config::log(format!("the library could not be read for run {}: {err:#}", run.hub.id));
                 return BTreeMap::new();
             }
         };
@@ -348,10 +348,10 @@ impl App {
     /// The running backend of `item` for the run: the one already started, unless it exited or was
     /// stopped, in which case it starts now.
     async fn backend(self: &Arc<Self>, run: &Arc<Run>, item: &Resource) -> Result<Arc<Backend>> {
-        if run.router.closed.load(Ordering::SeqCst) {
-            return Err(stopped(run.lang));
+        if run.hub.router.closed.load(Ordering::SeqCst) {
+            return Err(stopped(run.hub.lang));
         }
-        let slot = run.router.slot(&item.id);
+        let slot = run.hub.router.slot(&item.id);
         let mut held = slot.lock().await;
         if let Some(b) = held.as_ref().filter(|b| b.usable()) {
             return Ok(b.clone());
@@ -360,23 +360,24 @@ impl App {
             old.stop();
         }
         let crate::library::Body::Mcp { server } = &item.body else {
-            bail!(tr!(run.lang, "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
+            bail!(tr!(run.hub.lang, "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
         };
-        let log = self.cfg.layout.run(run.kind, &run.id).log(&format!("mcp-{}.log", item.name));
+        let log = self.cfg.layout.run(run.kind, &run.hub.id).log(&format!("mcp-{}.log", item.name));
         let sandbox = self.cfg.layout.server_sandbox(&item.id);
         self.link_host(&sandbox)?;
-        // Its log goes in the run's folders, so not once the run is closed for deleting (`Run.files`).
+        // Its log goes in the run's folders, so not once the run is closed for deleting (`Hub::files`).
         let open = || {
-            let _files = run.files.read().unwrap_or_else(|p| p.into_inner());
-            if run.router.closed.load(Ordering::SeqCst) {
-                return Err(stopped(run.lang));
+            let _files = run.hub.files.read().unwrap_or_else(|p| p.into_inner());
+            if run.hub.router.closed.load(Ordering::SeqCst) {
+                return Err(stopped(run.hub.lang));
             }
             crate::base::util::open_log(&log)
         };
-        let b = Backend::start(server, &self.mcp_values(&item.id), &sandbox, &run.workdir, open, START_WAIT).await?;
-        if run.router.closed.load(Ordering::SeqCst) {
+        let b =
+            Backend::start(server, &self.mcp_values(&item.id), &sandbox, &run.hub.workdir, open, START_WAIT).await?;
+        if run.hub.router.closed.load(Ordering::SeqCst) {
             b.stop();
-            return Err(stopped(run.lang));
+            return Err(stopped(run.hub.lang));
         }
         *held = Some(b.clone());
         Self::sweep_idle(run);
@@ -385,7 +386,7 @@ impl App {
 
     /// Starts the run's idle sweep once; it ends with the run.
     fn sweep_idle(run: &Arc<Run>) {
-        if run.router.sweeping.swap(true, Ordering::SeqCst) {
+        if run.hub.router.sweeping.swap(true, Ordering::SeqCst) {
             return;
         }
         let run = Arc::downgrade(run);
@@ -393,10 +394,10 @@ impl App {
             loop {
                 tokio::time::sleep(SWEEP_EVERY).await;
                 let Some(run) = run.upgrade() else { break };
-                if run.router.closed.load(Ordering::SeqCst) {
+                if run.hub.router.closed.load(Ordering::SeqCst) {
                     break;
                 }
-                run.router.sweep();
+                run.hub.router.sweep();
             }
         });
     }
@@ -467,7 +468,7 @@ impl App {
         let mut out = vec![];
         let mut asking = vec![];
         for item in self.routed_servers(run, seat).into_values() {
-            let running = if fresh { None } else { run.router.running(&item.id) };
+            let running = if fresh { None } else { run.hub.router.running(&item.id) };
             let known = if fresh { None } else { self.card(&item) };
             let listed = match (running, known) {
                 (Some(b), _) => {
@@ -625,11 +626,11 @@ impl App {
         let run = self.session_run(run_id, token, seat)?;
         let Some(id) = req.get("id").cloned() else {
             if req["method"] == "notifications/cancelled" {
-                run.router.cancel(seat, &req["params"]["requestId"]);
+                run.hub.router.cancel(seat, &req["params"]["requestId"]);
             }
             return Ok(None);
         };
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let result = match req["method"].as_str().unwrap_or("") {
             "initialize" => {
                 let servers = self.described(&run, seat, DESCRIBE_WAIT).await;
@@ -647,7 +648,7 @@ impl App {
             }
             "tools/call" => {
                 // From now on the agent can cancel it, even while the tool is still looked up.
-                let calling = run.router.calling(seat, &id);
+                let calling = run.hub.router.calling(seat, &id);
                 let args = &req["params"]["arguments"];
                 match req["params"]["name"].as_str().unwrap_or_default() {
                     find::FIND => {

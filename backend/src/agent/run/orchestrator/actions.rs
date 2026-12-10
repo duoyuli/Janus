@@ -441,8 +441,11 @@ impl App {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
                 // After taking back a message the agent read, this one says to go by it instead; a
                 // slash command runs on its own, as typed.
-                let taken =
-                    if crate::base::text::is_command(&text) { None } else { self.read_and_taken_back(&run.id, to)? };
+                let taken = if crate::base::text::is_command(&text) {
+                    None
+                } else {
+                    self.read_and_taken_back(&run.hub.id, to)?
+                };
                 let m = match &taken {
                     Some((id, said)) => self.post_retold(run, &recipient, &to.subtask, &text, &images, (id, said)),
                     None => self.post_message(run, Sender::User, &recipient, &to.subtask, &text, &images),
@@ -495,7 +498,7 @@ impl App {
             RunAction::Start | RunAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
             // Answered from the chat's record before a run is chosen (`open_chat`).
             RunAction::Open => unreachable!("opening a chat does not go through a live run"),
-            RunAction::MergeTarget { branch } => self.set_merge_target(&run.id, branch),
+            RunAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
         }
     }
 
@@ -535,17 +538,17 @@ impl App {
         self.resolve(run, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
         if subtask.is_empty() {
             // A Loop does not wait for the answer to its question: the answer wakes it.
-            if let Some(def) = self.loop_of(&run.id) {
+            if let Some(def) = self.loop_of(&run.hub.id) {
                 self.wake_loop_later(&def.id, WakeReason::Answer);
             }
             if as_message {
-                let question = self.asked_question(&run.id, key);
+                let question = self.asked_question(&run.hub.id, key);
                 let m = self.post_message(
                     run,
                     Sender::Janus,
                     "lead",
                     "",
-                    &answer_for_lead(run.lang, &question, &data),
+                    &answer_for_lead(run.hub.lang, &question, &data),
                     &[],
                 );
                 self.send_steer(run, "lead", "", Steer::Message(m))?;
@@ -611,7 +614,7 @@ impl App {
 
     /// Stop a live run the rule lets stop (`run_ops::allowed`).
     fn cancel(&self, run: &Run) -> Result<()> {
-        let delivered = self.last_delivery_seq(&run.id) > 0;
+        let delivered = self.last_delivery_seq(&run.hub.id) > 0;
         let (conns, moved) = {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
@@ -638,7 +641,7 @@ impl App {
     fn accept_live(&self, run: &Run) -> Result<()> {
         // The lead's conversation stays open and works in the worktree, so it stays; the next
         // start removes it once nothing works there (`recover`).
-        let (text, data) = self.accept_worktree(&run.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
+        let (text, data) = self.accept_worktree(&run.hub.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
         self.emit(run, ev(EventKind::RunAccepted, "user", text).data(data));
         self.set_status(run, RunStatus::Accepted);
         let keys: Vec<String> = run
@@ -687,7 +690,7 @@ impl App {
 
     /// What the run-action rule reads about a run the service holds: its memory of it.
     pub(crate) fn live_facts(&self, run: &Run) -> OpFacts {
-        let delivered = self.last_delivery_seq(&run.id) > 0;
+        let delivered = self.last_delivery_seq(&run.hub.id) > 0;
         facts_in(run, &run.st.lock().unwrap(), delivered)
     }
 

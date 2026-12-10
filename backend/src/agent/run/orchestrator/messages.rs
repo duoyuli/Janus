@@ -60,7 +60,7 @@ impl App {
             d["replaces"] = json!(taken.0);
         }
         self.emit(run, e);
-        Msg { id, text: format!("{}{text}", after_retract(taken.1, run.lang)), from: Sender::User }
+        Msg { id, text: format!("{}{text}", after_retract(taken.1, run.hub.lang)), from: Sender::User }
     }
 
     /// How a sent message went in.
@@ -124,7 +124,7 @@ impl App {
     /// session, or the agent waits on a question): on record like ending a running turn, so the
     /// audit log and the lead's board show it.
     pub(crate) fn record_finish(&self, run: &Run, ctx: &Ctx<'_>) {
-        let name = run.member_name(ctx.member);
+        let name = run.hub.member_name(ctx.member);
         self.emit(
             run,
             ev(EventKind::SessionInterrupted, "user", format!("以当前结果完成 {name} 的子任务"))
@@ -166,7 +166,7 @@ impl App {
                     if let Some(g) = ctl.goal.take() {
                         return Ok(Some(self.take_goal(run, ctx, g)));
                     }
-                    let name = run.member_name(member);
+                    let name = run.hub.member_name(member);
                     let text = if ctx.subtask.is_some() {
                         format!("交还托管：{name} 继续自主完成子任务")
                     } else {
@@ -199,7 +199,7 @@ impl App {
     /// a note left for it is taken back. A chat's title goes with its first message.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retract
     pub(super) fn retract(&self, run: &Run, id: &str, to: &SessionTarget) -> Result<()> {
-        let (m, first) = self.check_retract(&run.id, id, to)?;
+        let (m, first) = self.check_retract(&run.hub.id, id, to)?;
         let recipient = m.to.clone();
         let left = {
             let mut st = run.st.lock().unwrap();
@@ -226,7 +226,7 @@ impl App {
             self.retracted(run, &recipient, &to.subtask, 0, Taken { id, read: !unread, stopped: false });
         }
         if first {
-            self.db.set_run_goal(&run.id, "")?;
+            self.db.set_run_goal(&run.hub.id, "")?;
         }
         Ok(())
     }
@@ -299,14 +299,14 @@ impl App {
 
     /// On record: the person took back a message to `agent` in its session (`subtask`, attempt `n`).
     pub(crate) fn retracted(&self, run: &Run, member: &str, subtask: &str, n: i64, taken: Taken<'_>) {
-        let name = run.member_name(member);
+        let name = run.hub.member_name(member);
         self.emit(run, retracted_event(member, name, subtask, n, taken));
     }
 
     /// Take the notes for an agent's session working on `subtask`; notes about its other subtasks stay.
     pub(crate) fn take_notes(&self, run: &Run, member: &str, subtask: Option<&str>) -> String {
         let notes = self.take_notes_where(run, member, |n| n.goes_with(subtask));
-        notes_text(&notes, run.lang)
+        notes_text(&notes, run.hub.lang)
     }
 
     /// The notes left for an agent, without taking them: a session that has to know them before
@@ -314,7 +314,7 @@ impl App {
     pub(crate) fn peek_notes(&self, run: &Run, member: &str) -> (String, Vec<String>) {
         let st = run.st.lock().unwrap();
         let notes: Vec<Msg> = st.notes.get(member).into_iter().flatten().map(|n| n.msg.clone()).collect();
-        (notes_text(&notes, run.lang), notes.iter().map(|m| m.id.clone()).collect())
+        (notes_text(&notes, run.hub.lang), notes.iter().map(|m| m.id.clone()).collect())
     }
 
     /// Take the notes `peek_notes` saw; any left since stay for the next prompt.

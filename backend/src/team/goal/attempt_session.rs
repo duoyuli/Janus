@@ -107,7 +107,7 @@ impl App {
         if let Some(reload) = reload {
             return Some(SessionResume::BrokeOff(reload));
         }
-        let follow = |from: &str| match self.last_subtask_session(&run.id, from) {
+        let follow = |from: &str| match self.last_subtask_session(&run.hub.id, from) {
             Some(session) => SessionResume::Followup { from: from.to_string(), session },
             None => SessionResume::Missing { from: from.to_string() },
         };
@@ -132,7 +132,7 @@ impl App {
         opening: &Opening,
         resume: Option<SessionResume>,
     ) -> Result<Opened> {
-        let workdir = run.workdir.as_path();
+        let workdir = run.hub.workdir.as_path();
         let mut resumed: Option<BrokeOff> = None;
         let mut followup_from: Option<String> = None;
         let mut continuation: Option<Continuation> = None;

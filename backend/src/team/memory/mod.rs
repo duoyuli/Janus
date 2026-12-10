@@ -289,9 +289,9 @@ impl App {
     /// their index, each memory with what it needs to judge it. Nothing for a run outside a team.
     // @project-doc docs/domains/20261123-team_memory.md#memory_read
     pub(crate) fn memory_section(&self, run: &Run, access: MemoryAccess) -> String {
-        let Some(team) = self.run_team(&run.id) else { return String::new() };
+        let Some(team) = self.run_team(&run.hub.id) else { return String::new() };
         let memories = self.db.memories(&team).unwrap_or_default();
-        let lang = run.lang;
+        let lang = run.hub.lang;
         if access == MemoryAccess::Write {
             let n = memories.iter().filter(|m| m.in_use()).count();
             let there = if n == 0 {

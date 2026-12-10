@@ -45,7 +45,7 @@ impl App {
     /// pushes into it when it takes steering. `who` names it in the timeout message. Everything
     /// here is taken back by `close_session`.
     /// Its process takes a seat first (`take_seat`): a collaborator's waits in line as the collaborators',
-    /// the lead's as its run's (`Run::asker`).
+    /// the lead's as its run's (`Hub::asker`).
     pub(crate) async fn open_session(
         &self,
         run: &Run,
@@ -57,18 +57,18 @@ impl App {
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
         let asker = match owner.session {
             SessionKey::Subtask(_) => Asker::Collaborator,
-            SessionKey::Lead => run.asker,
+            SessionKey::Lead => run.hub.asker,
         };
         let seat = self.take_seat(run, owner, member, asker).await?;
-        // The log goes in the run's folders: never once `delete_run` has marked the run (`Run.files`).
+        // The log goes in the run's folders: never once `delete_run` has marked the run (`Hub::files`).
         let open = || {
-            let _files = run.files.read().unwrap_or_else(|p| p.into_inner());
-            if run.log.closed() {
+            let _files = run.hub.files.read().unwrap_or_else(|p| p.into_inner());
+            if run.hub.log.closed() {
                 return Err(Cancelled.into());
             }
             crate::base::util::open_log(log)
         };
-        let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &run.workdir, open))
+        let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &run.hub.workdir, open))
             .await
             .map_err(|_| anyhow!("{who}启动超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
         conn.hold(seat);
@@ -78,7 +78,7 @@ impl App {
             let mut st = run.st.lock().unwrap();
             // A run being deleted (`delete_run` marks it, then stops what is registered) takes no
             // new agent either: checked while registering, so none slips in between the two.
-            let deleted = run.log.closed();
+            let deleted = run.hub.log.closed();
             if !st.cancelled() && !deleted {
                 let open = OpenSession {
                     conn: conn.clone(),
@@ -103,7 +103,7 @@ impl App {
     /// The session is open and working: the watchdog follows it from now on.
     pub(crate) fn watch_session(&self, run: &Run, key: &SessionKey, attempt: i64) {
         let now = now_ms();
-        run.watch.lock().unwrap().insert(
+        run.hub.watch.lock().unwrap().insert(
             key.clone(),
             Watch { attempt, started_ms: now, last_ms: now, phase: MemberStatus::Thinking, ..Default::default() },
         );
@@ -115,15 +115,16 @@ impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
     pub(super) fn watch_lead_turn(&self, run: &Run) {
         self.watch_session(run, &SessionKey::Lead, 0);
-        let (Some(app), Some(run)) = (self.me.upgrade(), self.run(&run.id)) else { return };
+        let (Some(app), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id)) else { return };
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                if !run.st.lock().unwrap().lead.in_turn() || !run.watch.lock().unwrap().contains_key(&SessionKey::Lead)
+                if !run.st.lock().unwrap().lead.in_turn()
+                    || !run.hub.watch.lock().unwrap().contains_key(&SessionKey::Lead)
                 {
                     return;
                 }
-                if !run.driving.active() {
+                if !run.hub.driving.active() {
                     app.watchdog(&run);
                 }
             }
@@ -136,7 +137,7 @@ impl App {
     pub(crate) async fn close_session(&self, run: &Run, owner: &Owner, conn: Option<&Arc<AcpConn>>, why: &str) {
         let key = &owner.session;
         {
-            let mut watch = run.watch.lock().unwrap();
+            let mut watch = run.hub.watch.lock().unwrap();
             if watch.get(key).is_some_and(|w| w.attempt == owner.attempt) {
                 watch.remove(key);
             }

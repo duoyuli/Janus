@@ -33,8 +33,8 @@ impl App {
         data["actor"] = json!(ctx.member);
         data["subtask"] = json!(ctx.subtask);
         data["attempt"] = json!(ctx.attempt);
-        data["seq"] = json!(run.log.last_seq());
-        let _ = self.live.send(Live { run: run.id.clone(), data });
+        data["seq"] = json!(run.hub.log.last_seq());
+        let _ = self.live.send(Live { run: run.hub.id.clone(), data });
     }
 
     /// The preview of what changed since the last frame: the text and thought not yet recorded,

@@ -114,7 +114,7 @@ impl App {
         } else if !chat && !c.held_by_person() {
             c.set_hold(run, Hold::Person);
         }
-        let name = run.member_name(member);
+        let name = run.hub.member_name(member);
         let text = if finish {
             format!("停止 {name} 这一轮，并以当前结果完成子任务")
         } else if chat {
@@ -194,7 +194,7 @@ impl App {
                         ev(
                             EventKind::SessionTakenOver,
                             "user",
-                            format!("接管 {} 的会话：这一轮结束后等你的消息", run.member_name(member)),
+                            format!("接管 {} 的会话：这一轮结束后等你的消息", run.hub.member_name(member)),
                         )
                         .subtask(subtask)
                         .attempt(n)
@@ -211,7 +211,7 @@ impl App {
                         ev(
                             EventKind::SessionHandedBack,
                             "user",
-                            format!("交还托管：{} 继续自主完成子任务", run.member_name(member)),
+                            format!("交还托管：{} 继续自主完成子任务", run.hub.member_name(member)),
                         )
                         .subtask(subtask)
                         .attempt(n)

@@ -100,7 +100,7 @@ pub use run_state::*;
 use session::*;
 use turn::*;
 
-pub(crate) use crate::agent::session::{Ev, Log, ev};
+pub(crate) use crate::agent::session::{Ev, Hub, ev};
 
 /// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.
@@ -182,7 +182,7 @@ impl App {
                     || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
                     || (!r.kind.single_session() && matches!(st.status, RunStatus::Starting | RunStatus::Running))
             })
-            .map(|r| r.id.clone())
+            .map(|r| r.hub.id.clone())
             .collect();
         ids.sort();
         ids
@@ -196,7 +196,7 @@ impl App {
     /// `emit` for an event that what follows depends on: `None` when it could not be stored (nor
     /// broadcast), so the caller does not act as if it were on record.
     pub(crate) fn emit_kept(&self, run: &Run, e: Ev) -> Option<i64> {
-        let event = self.write(&run.id, &run.log, e)?;
+        let event = self.write(&run.hub.id, &run.hub.log, e)?;
         // What the board waits on and what the lead has to hear about wake them.
         if wakes_board_wait(&event) {
             run.board_wake.notify_waiters();
@@ -262,14 +262,14 @@ impl App {
             }
             let changed = st.status != status;
             if !st.status.can_transition_to(status) {
-                crate::base::config::log(format!("run {}: illegal status {:?} -> {:?}", run.id, st.status, status));
+                crate::base::config::log(format!("run {}: illegal status {:?} -> {:?}", run.hub.id, st.status, status));
             }
-            debug_assert!(st.status.can_transition_to(status), "run {}: {:?} -> {:?}", run.id, st.status, status);
+            debug_assert!(st.status.can_transition_to(status), "run {}: {:?} -> {:?}", run.hub.id, st.status, status);
             st.status = status;
             st.paused &= status.holds_pause();
             // Stored while the state is held, so two changes reach the database in the order they
             // were made: a late write cannot undo a cancel (and leave its slot taken).
-            crate::base::config::logged(self.db.set_run_status(&run.id, status), "storing a run's status");
+            crate::base::config::logged(self.db.set_run_status(&run.hub.id, status), "storing a run's status");
             Some(changed)
         }
     }
@@ -281,14 +281,14 @@ impl App {
         // acting after the person stopped it. A delivered run keeps them for the conversation.
         // @project-doc docs/domains/20261116-resource_library.md#mcp_router
         if matches!(status, RunStatus::Cancelled | RunStatus::Failed | RunStatus::Interrupted) {
-            run.router.close();
+            run.hub.router.close();
         }
         if changed {
-            self.run_changed(&run.id, status);
+            self.run_changed(&run.hub.id, status);
             // A run a Loop dispatched that ended wakes the Loop.
-            self.dispatch_ended(&run.id, status);
+            self.dispatch_ended(&run.hub.id, status);
             // Enough delivered runs consolidate their team memory.
-            self.run_delivered(&run.id, status);
+            self.run_delivered(&run.hub.id, status);
             // A run that stops working frees its slot for the next queued one.
             self.pump();
         }

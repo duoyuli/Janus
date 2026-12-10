@@ -109,14 +109,14 @@ pub(crate) fn inline_list(items: &[String], lang: Lang) -> (String, bool) {
 /// interrupt or ending the subtask with the result so far) as the lead reads it; `None` for
 /// anything else, and for the lead's own session.
 fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     let subtask = e.subtask.as_deref();
     let member = match (e.to.as_deref(), subtask) {
         (Some(to), _) if to != "lead" => to.to_string(),
         (None, Some(t)) => run.st.lock().unwrap().subtasks.iter().find(|x| x.def.id == t)?.member.clone(),
         _ => return None,
     };
-    let name = run.member_name(&member).to_string();
+    let name = run.hub.member_name(&member).to_string();
     let what = match e.kind() {
         EventKind::UserMessage => {
             let text = clip(d["text"].as_str().unwrap_or(&e.text), INLINE_SUMMARY);
@@ -175,13 +175,13 @@ pub(crate) fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
 /// the tools' descriptions, not repeated here (TA-26).
 // @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub(crate) fn board_entry(run: &Run, e: &Event) -> Option<String> {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     let d = e.data.clone().unwrap_or_default();
     if let Some(entry) = lead_entry(run, e, &d) {
         return Some(entry);
     }
     let subtask = e.subtask.as_deref()?;
-    let who = |member: &str| run.member_name(member).to_string();
+    let who = |member: &str| run.hub.member_name(member).to_string();
     let (member, title, verifies) = {
         let st = run.st.lock().unwrap();
         let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
@@ -345,7 +345,7 @@ pub(crate) fn board_entry(run: &Run, e: &Event) -> Option<String> {
 /// the lead handed the person, the person in a collaborator's session, and the lead's own edits
 /// and library calls after it handed out subtasks.
 fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     // The person's answer to a decision the lead handed them (`ask_user`): addressed to the lead,
     // about no subtask.
     if e.kind() == EventKind::QuestionAnswered && e.subtask.is_none() && e.to.as_deref() == Some("lead") {
@@ -400,7 +400,7 @@ fn succeeded_entry(
     name: &str,
     verifies: &Option<String>,
 ) -> Option<String> {
-    let (lang, sep) = (run.lang, list_sep(run.lang));
+    let (lang, sep) = (run.hub.lang, list_sep(run.hub.lang));
     let st = run.st.lock().unwrap();
     let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
     let r = t.result.clone().unwrap_or_default();

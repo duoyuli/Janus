@@ -91,7 +91,8 @@ impl App {
         // The lead's collaboration text says where the result goes and where to push: an open session hears
         // of the change now, a new one has it in its collaboration text.
         if let Some(run) = self.run(run_id) {
-            let m = self.post_message(&run, Sender::Janus, "lead", "", &merge_target_note(&w, branch, run.lang), &[]);
+            let m =
+                self.post_message(&run, Sender::Janus, "lead", "", &merge_target_note(&w, branch, run.hub.lang), &[]);
             if let Err(err) = self.send_steer(&run, "lead", "", Steer::Message(m)) {
                 crate::base::config::log(format!(
                     "run {run_id}: could not tell the lead the new merge target: {err:#}"
@@ -104,7 +105,7 @@ impl App {
     /// `merge_target` of a live run; empty for one outside a worktree.
     pub(crate) fn run_merge_target(&self, run: &Run) -> Result<String> {
         Ok(match &run.worktree {
-            Some(w) => self.merge_target(&run.id, w)?,
+            Some(w) => self.merge_target(&run.hub.id, w)?,
             None => String::new(),
         })
     }
@@ -265,7 +266,7 @@ impl App {
     /// (`crate::agent::run::model::worktrees::fork_point`). Outside a worktree, the run's start.
     pub(super) fn run_changes_from(&self, run: &Run) -> String {
         match &run.worktree {
-            Some(w) => self.changes_from(&run.id, w, &run.base_ref),
+            Some(w) => self.changes_from(&run.hub.id, w, &run.base_ref),
             None => run.base_ref.clone(),
         }
     }

@@ -64,7 +64,7 @@ impl App {
                 .subtasks
                 .iter()
                 .find(|t| t.def.id == id)
-                .and_then(|t| run.member(&t.member))
+                .and_then(|t| run.hub.member(&t.member))
                 .map(|m| m.name.clone())
                 .unwrap_or_default()
         };
@@ -78,9 +78,9 @@ impl App {
                     .data(json!({ "other": other, "paths": files })),
             );
             for (me, them) in [(subtask, other.as_str()), (other.as_str(), subtask)] {
-                let (who, list) = (name(them), files.join(run.lang.pick("、", ", ")));
+                let (who, list) = (name(them), files.join(run.hub.lang.pick("、", ", ")));
                 self.notify(run, me, &tr!(
-                    run.lang,
+                    run.hub.lang,
                     "[Janus] 子任务 {them}（{who}）也在改 {list}。再改这些文件前先读最新内容，不要覆盖它的改动；分工不清时用 janus.ask 问负责人。",
                     "[Janus] Subtask {them} ({who}) is also changing {list}. Read the latest content before you change these files again, and do not overwrite its changes; if the split of work is unclear, ask the lead with janus.ask."
                 ));
@@ -95,9 +95,9 @@ impl App {
                     .to("lead")
                     .data(json!({ "other": other, "paths": files, "owned": true })),
             );
-            let (who, list) = (name(&other), files.join(run.lang.pick("、", ", ")));
+            let (who, list) = (name(&other), files.join(run.hub.lang.pick("、", ", ")));
             self.notify(run, subtask, &tr!(
-                run.lang,
+                run.hub.lang,
                 "[Janus] {list} 归子任务 {other}（{who}）负责，它可能正在改。不要再改这些文件；确实需要改时用 janus.ask 问负责人，说明原因。",
                 "[Janus] {list} belongs to subtask {other} ({who}), which may be changing it. Do not change these files again; if you really need to, ask the lead with janus.ask and say why."
             ));
@@ -179,7 +179,7 @@ impl App {
                 run,
                 &other,
                 &tr!(
-                    run.lang,
+                    run.hub.lang,
                     "[Janus] 负责人刚改了归你负责的 {list}，以负责人的改动为准。继续前先读最新内容。",
                     "[Janus] The lead has just changed {list}, which you own, and the lead's changes hold. Read the latest content before you go on."
                 ),
@@ -198,7 +198,7 @@ impl App {
                 run,
                 &other,
                 &tr!(
-                    run.lang,
+                    run.hub.lang,
                     "[Janus] 负责人刚也改了 {list}。再改这些文件前先读最新内容，不要覆盖负责人的改动。",
                     "[Janus] The lead has just changed {list} too. Read the latest content before you change these files again, and do not overwrite the lead's changes."
                 ),

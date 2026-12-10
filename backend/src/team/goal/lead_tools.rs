@@ -98,7 +98,7 @@ impl Takers {
 
 impl App {
     pub(crate) fn board_members(&self, run: &Run) -> String {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let st = run.st.lock().unwrap();
         let subtasks: Vec<String> = st
             .subtasks
@@ -147,7 +147,7 @@ impl App {
                 );
                 let errors = errors.join("\n- ");
                 return Err(tr!(
-                    run.lang,
+                    run.hub.lang,
                     "编排没有通过校验，没有子任务开始：\n- {errors}",
                     "The orchestration failed its check and no subtask started:\n- {errors}"
                 ));
@@ -170,7 +170,7 @@ impl App {
         // The record comes first: subtasks go on the board only once their orchestration is in the
         // log, which is what a restart rebuilds the board from (FL-08).
         // @project-doc docs/interfaces/20261031-board_mcp.md#orchestrate
-        let planned = run.log.last_seq();
+        let planned = run.hub.log.last_seq();
         let n = run.st.lock().unwrap().subtasks.len() + defs.len();
         let kept = self.emit_kept(
             run,
@@ -183,7 +183,7 @@ impl App {
         );
         if kept.is_none() {
             return Err(tr!(
-                run.lang,
+                run.hub.lang,
                 "编排没有写进事件日志（Janus 的数据库写入失败），所以没有生效，没有子任务开始。稍后重试同一份编排。",
                 "The orchestration was not written to the event log (Janus's database write failed), so it did not take effect and no subtask started. Try the same orchestration again shortly."
             ));
@@ -198,8 +198,8 @@ impl App {
         self.ensure_driver(run);
         run.wake.notify_one();
         let started =
-            defs.iter().map(|d| format!("{}→{}", d.id, d.member)).collect::<Vec<_>>().join(list_sep(run.lang));
-        Ok(tr!(run.lang, "编排已写入看板：{started}。", "The orchestration is on the board: {started}."))
+            defs.iter().map(|d| format!("{}→{}", d.id, d.member)).collect::<Vec<_>>().join(list_sep(run.hub.lang));
+        Ok(tr!(run.hub.lang, "编排已写入看板：{started}。", "The orchestration is on the board: {started}."))
     }
 
     /// Board entries for the lead since it last looked, waiting up to the given time for some.
@@ -216,7 +216,7 @@ impl App {
     }
 
     async fn board_wait_inner(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let limit = wait_limit(args);
         let until = tokio::time::Instant::now() + limit;
         loop {
@@ -224,7 +224,7 @@ impl App {
             tokio::pin!(notified);
             notified.as_mut().enable();
             let cursor = run.st.lock().unwrap().lead.cursor;
-            let events = self.db.events(&run.id, cursor).map_err(|e| format!("{e:#}"))?;
+            let events = self.db.events(&run.hub.id, cursor).map_err(|e| format!("{e:#}"))?;
             let last = events.last().map(|e| e.seq).unwrap_or(cursor);
             let mut entries = vec![];
             let mut urgent = false;
@@ -282,7 +282,7 @@ impl App {
 
     /// The lead answers a collaborator's question, or adds instructions to its subtask.
     pub(crate) fn board_reply(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();
         let text = args["text"].as_str().unwrap_or("").trim();
         if text.is_empty() {
@@ -361,7 +361,7 @@ impl App {
     /// once it succeeds.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     pub(crate) fn board_retry(self: &Arc<Self>, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();
         let text = |k: &str| args[k].as_str().map(str::trim).filter(|s| !s.is_empty());
         let description = text("description");
@@ -382,7 +382,7 @@ impl App {
         // starts without that context and writes what it needs into the note.
         let too_full = match session {
             SessionChoice::Continue => {
-                self.last_subtask_session(&run.id, subtask).and_then(|sid| self.session_too_full(run, &sid))
+                self.last_subtask_session(&run.hub.id, subtask).and_then(|sid| self.session_too_full(run, &sid))
             }
             SessionChoice::New => None,
         };
@@ -521,7 +521,8 @@ impl App {
         self.ensure_driver(run);
         run.wake.notify_one();
         let sep = list_sep(lang);
-        let never_opened = session == SessionChoice::Continue && self.last_subtask_session(&run.id, subtask).is_none();
+        let never_opened =
+            session == SessionChoice::Continue && self.last_subtask_session(&run.hub.id, subtask).is_none();
         let mut reply = match session {
             SessionChoice::Continue if never_opened => tr!(
                 lang,
@@ -579,9 +580,9 @@ impl App {
     /// `amend` on a subtask that failed its acceptance check: the lead accepts the result it handed
     /// in. The subtask counts as done; the failure stays on record as a risk, with `reason`.
     fn accept_result(&self, run: &Arc<Run>, subtask: &str, reason: &str) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let kinds = [EventKind::SubtaskFailed, EventKind::ResultSubmitted];
-        let events = self.db.events_of_kinds(&run.id, &kinds).map_err(|e| format!("{e:#}"))?;
+        let events = self.db.events_of_kinds(&run.hub.id, &kinds).map_err(|e| format!("{e:#}"))?;
         let mine =
             |kind: EventKind| events.iter().rev().find(|e| e.kind() == kind && e.subtask.as_deref() == Some(subtask));
         let failed = mine(EventKind::SubtaskFailed)
@@ -638,7 +639,7 @@ impl App {
     /// rebuilds it, and its conclusion on the earlier result stays in the log.
     // @project-doc docs/domains/20261031-goal_mode.md#team_structure
     pub(crate) fn recheck_verifications(&self, run: &Arc<Run>, subtask: &str, n: i64, seq: i64) {
-        let starts = self.db.events_of(&run.id, EventKind::AttemptStarted, 0);
+        let starts = self.db.events_of(&run.hub.id, EventKind::AttemptStarted, 0);
         let started = crate::base::config::logged(starts, "reading when a subtask started")
             .unwrap_or_default()
             .iter()
@@ -687,7 +688,7 @@ impl App {
     /// Tell the takers of a changed result: a running one in its turn, one between attempts with
     /// a note its next attempt reads. Returns what the lead is told about who heard.
     fn tell_takers(&self, run: &Arc<Run>, takers: &Takers, text: &str) -> String {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let text = format!("[Janus] {text}");
         for (id, member, tx) in &takers.running {
             let msg = self.post_message(run, Sender::Janus, member, id, &text, &[]);
@@ -716,7 +717,7 @@ impl App {
     /// subtask in the other state is refused, not taken for what the lead did not say. A verification
     /// is never amended: its verdict changes only when it verifies again.
     pub(crate) fn board_amend(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();
         let text = args["text"].as_str().unwrap_or("").trim();
         if text.is_empty() {
@@ -798,7 +799,7 @@ impl App {
     /// The lead drops subtasks it no longer needs; subtasks that depend on them are dropped too.
     /// A running one is stopped.
     pub(crate) fn board_cancel(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let reason = args["reason"].as_str().unwrap_or("").trim().to_string();
         let wanted = strings(&args["subtasks"]);
         if wanted.is_empty() {
@@ -874,7 +875,7 @@ impl App {
     /// comes back through `wait`, and the lead keeps working on what does not depend on it.
     pub(crate) fn board_ask_user(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         self.escalate(run, args)?;
-        Ok(tr!(run.lang, "已交给用户。", "Handed to the user."))
+        Ok(tr!(run.hub.lang, "已交给用户。", "Handed to the user."))
     }
 
     /// The lead's (or a Loop's) question for the person (`ask_user`): checked, put on record and
@@ -883,7 +884,7 @@ impl App {
         let question = args["question"].as_str().unwrap_or("").trim();
         let why = args["why"].as_str().unwrap_or("").trim();
         if question.is_empty() || why.is_empty() {
-            return Err(tr!(run.lang, "question 和 why 都不能为空", "question and why cannot be empty"));
+            return Err(tr!(run.hub.lang, "question 和 why 都不能为空", "question and why cannot be empty"));
         }
         let options: Vec<String> = args["options"]
             .as_array()
@@ -905,17 +906,18 @@ impl App {
 fn running_pulse(run: &Run) -> String {
     let now = now_ms();
     let watches: HashMap<SessionKey, (i64, MemberStatus, String)> = run
+        .hub
         .watch
         .lock()
         .unwrap()
         .iter()
         .map(|(k, w)| (k.clone(), (w.started_ms, w.phase, w.last_tool.clone())))
         .collect();
-    let lang = run.lang;
+    let lang = run.hub.lang;
     let st = run.st.lock().unwrap();
     let mut lines = vec![];
     for t in st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Running) {
-        let who = run.member_name(&t.member);
+        let who = run.hub.member_name(&t.member);
         let edited = st.traces.files(&t.def.id).len();
         let detail = match watches.get(&SessionKey::subtask(&t.def.id)) {
             Some((started, phase, tool)) => {

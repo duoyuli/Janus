@@ -219,7 +219,7 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
         })
     })
     .await;
-    let cwd = h.app.run(&run).unwrap().workdir.clone();
+    let cwd = h.app.run(&run).unwrap().hub.workdir.clone();
     std::fs::write(cwd.join("half.md"), "half\n").unwrap();
     act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &run, "the person holds the lead", |e| {
@@ -424,7 +424,7 @@ async fn a_delivery_from_a_turn_is_accepted_as_soon_as_it_shows() {
     let h = harness("deliver-turn-over", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = delivered(&h).await;
     let r = h.app.run(&run).unwrap();
-    r.driving.idle().await;
+    r.hub.driving.idle().await;
     // A turn with a new goal ends: it delivers at once, no driver being left.
     r.st.lock().unwrap().lead.set_in_turn(true);
     h.app.turn_after_delivery(&r, "新的目标完成了", true);
@@ -442,9 +442,9 @@ async fn work_handed_out_as_the_scheduler_ends_still_starts() {
     let h = harness("deliver-driver-ending", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"], "T2": ["ok"] }));
     let run = delivered(&h).await;
     let r = h.app.run(&run).unwrap();
-    r.driving.idle().await;
+    r.hub.driving.idle().await;
     // A driver still alive, about to return.
-    assert!(r.driving.claim());
+    assert!(r.hub.driving.claim());
     let (text, err) =
         tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");

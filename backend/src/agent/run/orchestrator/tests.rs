@@ -6,7 +6,7 @@ use crate::team::goal::lead;
 use crate::team::goal::lead_tools::wait_limit;
 
 fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
-    let mut m = test_run(1).members.remove(0);
+    let mut m = test_run(1).hub.members.remove(0);
     m.name = "Reviewer".into();
     m.kind = kind;
     m.agent_name = "Codex".into();
@@ -80,7 +80,7 @@ fn subtask_prompts_carry_the_shared_context() {
         description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        member: run.members[1].id.clone(),
+        member: run.hub.members[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
@@ -91,7 +91,7 @@ fn subtask_prompts_carry_the_shared_context() {
     let p = subtask_prompt(&run, &def, "", &[], &[], None);
     assert!(p.starts_with("你的子任务 T1：t\n描述：d\n\n验收标准：\n- a"), "the subtask comes first: {p}");
     assert!(p.ends_with("团队共享资料（用户维护；和子任务描述冲突时以描述为准）：\n目标用户是独立开发者"), "{p}");
-    run.lang = Lang::En;
+    run.hub.lang = Lang::En;
     let p = subtask_prompt(&run, &def, "", &[], &[], None);
     assert!(
         p.starts_with("Your subtask T1: t")
@@ -255,7 +255,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
         description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        member: run.members[1].id.clone(),
+        member: run.hub.members[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
@@ -330,7 +330,7 @@ fn a_commands_terminal_output_is_its_output() {
     let dir = crate::base::scratch::dir("terminal-output");
     let app = test_app(&dir);
     let run = test_run(1);
-    app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_run(&run.hub.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::agent::acp::updates::Turn::default());
@@ -368,7 +368,7 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
     let dir = crate::base::scratch::dir("calls-cancelled");
     let app = test_app(&dir);
     let run = test_run(1);
-    app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_run(&run.hub.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::agent::acp::updates::Turn::default());
@@ -428,7 +428,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     let dir = crate::base::scratch::dir("after-last-turn");
     let app = test_app(&dir);
     let run = test_run(2);
-    app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_run(&run.hub.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
@@ -459,7 +459,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     let notes = run.st.lock().unwrap().notes.remove("m1").unwrap();
     let kept: Vec<(&str, bool)> = notes.iter().map(|n| (n.msg.id.as_str(), n.goes_with(Some("T2")))).collect();
     assert_eq!(kept, [("a", true), ("b", false)], "the redirect is about T1 only");
-    let evs = app.db.events(&run.id, 0).unwrap();
+    let evs = app.db.events(&run.hub.id, 0).unwrap();
     let routed: Vec<_> = evs
         .iter()
         .filter(|e| e.kind() == EventKind::MessageRouted)
@@ -522,13 +522,13 @@ fn test_run(team_size: usize) -> Run {
 #[test]
 fn the_lead_is_told_each_collaborator() {
     let mut run = test_run(2);
-    run.members[1].duty = "独立检查变更，寻找风险与反例".into();
-    run.members[1].agent_name = "Codex".into();
-    run.members[1].permission = "Full access".into();
+    run.hub.members[1].duty = "独立检查变更，寻找风险与反例".into();
+    run.hub.members[1].agent_name = "Codex".into();
+    run.hub.members[1].permission = "Full access".into();
     let lines = member_lines(&run);
     assert_eq!(lines, "- m1：成员1 · 职责：独立检查变更，寻找风险与反例", "only who and what for");
     assert!(!lines.contains("m0"), "the lead is not its own collaborator: {lines}");
-    run.lang = Lang::En;
+    run.hub.lang = Lang::En;
     assert_eq!(member_lines(&run), "- m1: 成员1 · Duty: 独立检查变更，寻找风险与反例");
 }
 
@@ -539,7 +539,7 @@ fn concurrent_events_are_broadcast_in_seq_order() {
     let dir = crate::base::scratch::dir("unit-emit-order");
     let app = test_app(&dir);
     let run = Arc::new(test_run(2));
-    app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.db.insert_run(&run.hub.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let threads: Vec<_> = (0..8)
         .map(|_| {
@@ -729,7 +729,7 @@ fn a_goal_with_an_unknown_field_is_refused() {
 /// The tools a run of `kind` gives `seat` (`RunSpec::tools`), its one member proposing digital
 /// employees or not.
 fn tools_of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Tools {
-    let mut m = test_run(1).members.remove(0);
+    let mut m = test_run(1).hub.members.remove(0);
     m.propose_employees = proposes;
     kind.spec().tools(seat, &[m])
 }
@@ -873,7 +873,7 @@ fn the_board_speaks_the_runs_language() {
     assert!(amend["description"].as_str().unwrap().contains("独立验证子任务的判定和结论不能用它改"), "{amend}");
 
     let mut run = test_run(2);
-    run.lang = Lang::En;
+    run.hub.lang = Lang::En;
     let def = SubtaskDef {
         id: "T1".into(),
         title: "Parser".into(),
@@ -888,7 +888,7 @@ fn the_board_speaks_the_runs_language() {
     };
     run.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
     let asked = crate::store::db::Event {
-        run_id: run.id.clone(),
+        run_id: run.hub.id.clone(),
         seq: 5,
         ts: 0,
         kind: EventKind::QuestionAsked.as_str().into(),
@@ -901,7 +901,7 @@ fn the_board_speaks_the_runs_language() {
     };
     let entry = board_entry(&run, &asked).unwrap();
     assert_eq!(entry, "- [Question] T1 \"Parser\" · 成员1 waits for your answer: Which name? (options: a / b)");
-    run.lang = Lang::Zh;
+    run.hub.lang = Lang::Zh;
     assert!(
         board_entry(&run, &asked)
             .unwrap()

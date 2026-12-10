@@ -71,7 +71,7 @@ impl App {
         }
         let wait = self.wait_for(run, &key, ctx.owner(), Ask::Request)?;
         self.emit(run, e);
-        let _held = run.held(&ctx.session(), n);
+        let _held = run.hub.held(&ctx.session(), n);
         tokio::pin!(wait);
         loop {
             let steer = next_steer(&mut ctl);

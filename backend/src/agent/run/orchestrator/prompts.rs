@@ -64,10 +64,10 @@ pub(crate) fn subtask_prompt(
     peers: &[String],
     last_error: Option<&str>,
 ) -> String {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     let (goal, id, title, description) = (&run.goal, &def.id, &def.title, &def.description);
     let accept = criteria(&def.accept);
-    let workdir = run.workdir.display();
+    let workdir = run.hub.workdir.display();
     let note = workdir_note(run, def.verifies.is_some());
     let shared_context = shared_context_section(&run.shared_context, Wins::Subtask, lang);
     let mut p = tr!(
@@ -162,7 +162,7 @@ pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> Str
 /// run's own checkout, which delivery brings back to the user's branch.
 // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
 pub(crate) fn workdir_collaboration(run: &Run, target: &str) -> String {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     match &run.worktree {
         Some(w) => {
             let (repo, home) = (w.repo.display(), result_home(w, target, lang));
@@ -181,7 +181,7 @@ pub(crate) fn workdir_collaboration(run: &Run, target: &str) -> String {
 /// worktree, a commit or merge the user asks for is what delivery does, and a push goes out from
 /// the latest branch.
 pub(crate) fn commit_rule(run: &Run, target: &str) -> String {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     let rule = lang.pick(
         "只有用户要求时（在目标里、回答里或之后的消息里）才 commit、push、部署或发布，并且只做到要求的程度：要求提交不等于要求推送。照做时不再询问；子任务要做其中一件时，写进它的说明。",
         "Commit, push, deploy, or release only when the user asks (in the goal, an answer, or a later message), and only as far as asked: a request to commit is not one to push. Carry it out without asking again; when a subtask is to do one of them, say so in its instructions.",
@@ -202,7 +202,7 @@ fn workdir_note(run: &Run, verifier: bool) -> String {
     if run.worktree.is_none() {
         return String::new();
     }
-    let note = match (verifier, run.lang) {
+    let note = match (verifier, run.hub.lang) {
         (true, Lang::Zh) => "（为这个任务单独建的 Git worktree：依赖和构建输出不在这里，需要时按项目的方式准备。）",
         (true, Lang::En) => {
             " (a Git worktree made for this run: dependencies and build outputs are not here, so prepare them the way the project does when you need them.)"

@@ -86,11 +86,11 @@ impl App {
             st.lead.phase = LeadPhase::Pursuing;
             // Changes already in the directory are not this run's: a subtask's diff starts from here.
             if run.git && st.last_diff.is_empty() {
-                st.last_diff = working_diff(&run.workdir, "HEAD", &[]);
+                st.last_diff = working_diff(&run.hub.workdir, "HEAD", &[]);
             }
             // Continuing: the restarted lead is told the board so far; `wait` brings only what is new.
             if resumed {
-                st.lead.cursor = run.log.last_seq();
+                st.lead.cursor = run.hub.log.last_seq();
             }
             if st.mcp_token.is_empty() {
                 st.mcp_token = token;
@@ -99,9 +99,10 @@ impl App {
         self.set_status(run, RunStatus::Running);
         // Where the board stood when Janus stopped, taken before the scheduler starts subtasks again.
         let board = match resumed {
-            true => {
-                Some(LeadResume { board: board_on_resume(run, &self.db.events(&run.id, 0)?), broke: BrokeOff::Restart })
-            }
+            true => Some(LeadResume {
+                board: board_on_resume(run, &self.db.events(&run.hub.id, 0)?),
+                broke: BrokeOff::Restart,
+            }),
             false => None,
         };
         let (app, r) = (self.clone(), run.clone());
@@ -143,10 +144,10 @@ impl App {
                 if r.st.lock().unwrap().cancelled() {
                     return;
                 }
-                since = Some(r.log.last_seq());
+                since = Some(r.hub.log.last_seq());
                 // It is told where the board stands now; `wait` brings only what happens next.
-                r.st.lock().unwrap().lead.cursor = r.log.last_seq();
-                outcome = match app.db.events(&r.id, 0) {
+                r.st.lock().unwrap().lead.cursor = r.hub.log.last_seq();
+                outcome = match app.db.events(&r.hub.id, 0) {
                     Ok(events) => {
                         let board = board_on_resume(&r, &events);
                         app.lead_goal(&r, Some(LeadResume { board, broke: BrokeOff::Failure(error) })).await
@@ -197,10 +198,10 @@ impl App {
             return false;
         }
         match &run.worktree {
-            Some(_) => self.moved_on_since_merge(&run.id, &run.base_ref),
+            Some(_) => self.moved_on_since_merge(&run.hub.id, &run.base_ref),
             // No Git to ask: the lead's own edits since the delivery, from its tool calls.
             None => {
-                let since = self.last_delivery_seq(&run.id);
+                let since = self.last_delivery_seq(&run.hub.id);
                 !run.st.lock().unwrap().traces.lead_edited_since(since).is_empty()
             }
         }
@@ -218,7 +219,7 @@ impl App {
     /// result back.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn delivers_again(&self, run: &Run) -> bool {
-        self.merge_stop(&run.id).is_some()
+        self.merge_stop(&run.hub.id).is_some()
             || self.changed_since_delivery(run)
             || self.collaborators_worked_since_delivery(run)
     }
@@ -226,9 +227,9 @@ impl App {
     /// Subtasks handed out or sent back since the last delivery: their results are this round's,
     /// and from then on in the round the lead only manages.
     pub(crate) fn collaborators_worked_since_delivery(&self, run: &Run) -> bool {
-        let since = self.last_delivery_seq(&run.id);
+        let since = self.last_delivery_seq(&run.hub.id);
         [EventKind::OrchestrationAccepted, EventKind::SubtaskReopened].into_iter().any(|kind| {
-            crate::base::config::logged(self.db.events_of(&run.id, kind, since), "reading the round's subtasks")
+            crate::base::config::logged(self.db.events_of(&run.hub.id, kind, since), "reading the round's subtasks")
                 .is_some_and(|e| !e.is_empty())
         })
     }
@@ -237,7 +238,7 @@ impl App {
     /// it. Failing to read it only costs the Run page that diff.
     pub(crate) fn run_changes_after_turn(&self, run: &Run) {
         if let Err(err) = self.record_run_changes(run) {
-            crate::base::config::log(format!("run {}: could not save the run's changes: {err:#}", run.id));
+            crate::base::config::log(format!("run {}: could not save the run's changes: {err:#}", run.hub.id));
         }
     }
 
@@ -253,7 +254,7 @@ impl App {
             !st.lead.on_duty()
         };
         if run.kind == RunKind::Goal {
-            run.watch.lock().unwrap().remove(&SessionKey::Lead);
+            run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         }
         if off_duty {
             self.escalate_open_questions(run);
@@ -304,7 +305,8 @@ impl App {
             )
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
-        let Some(events) = crate::base::config::logged(self.db.events(&run.id, cursor), "reading the board to push")
+        let Some(events) =
+            crate::base::config::logged(self.db.events(&run.hub.id, cursor), "reading the board to push")
         else {
             return;
         };
@@ -325,7 +327,7 @@ impl App {
         }
         let entries = entries.join("\n");
         let text = tr!(
-            run.lang,
+            run.hub.lang,
             "[Janus 看板推送] 看板上有需要你处理的新消息：\n{entries}",
             "[Janus board push] New board messages need you:\n{entries}"
         );
@@ -352,7 +354,8 @@ impl App {
     /// for the lead goes to the person instead.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(crate) fn escalate_open_questions(&self, run: &Run) {
-        let Some(events) = crate::base::config::logged(self.db.events(&run.id, 0), "reading the open questions") else {
+        let Some(events) = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the open questions")
+        else {
             return;
         };
         let key_of = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
@@ -398,20 +401,22 @@ impl App {
     /// broke off: where its subtasks stand (`board_on_resume`) and what broke it off.
     pub(crate) async fn lead_goal(self: &Arc<Self>, run: &Arc<Run>, resume: Option<LeadResume>) -> Result<String> {
         let resumed = resume.is_some();
-        let lead = run.lead()?.clone();
-        let standing = standing_instructions(&lead, run.lang);
+        let lead = run.hub.lead()?.clone();
+        let standing = standing_instructions(&lead, run.hub.lang);
         let channel = lead.kind.instruction_channel();
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
         // with everything it did and was told; otherwise a new one is told where things stand.
         // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
-        let events = if resumed { self.db.events(&run.id, 0)? } else { vec![] };
+        let events = if resumed { self.db.events(&run.hub.id, 0)? } else { vec![] };
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.
         // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
         let (notes, note_ids) = self.peek_notes(run, "lead");
-        let told =
-            resume.as_ref().map(|r| resume_collaboration(&r.board, &r.broke, &events, run.lang)).unwrap_or_default();
+        let told = resume
+            .as_ref()
+            .map(|r| resume_collaboration(&r.board, &r.broke, &events, run.hub.lang))
+            .unwrap_or_default();
         let collaboration = format!(
             "{}{told}{}{notes}",
             goal_collaboration(run, &self.run_merge_target(run)?),
@@ -461,7 +466,7 @@ impl App {
             // A loaded session has its system layer already and got it again unchanged: nothing new
             // went in. It is told what happened instead of being given the goal again.
             let (mut prompt, mut opening) = if let (true, Some(r)) = (loaded, &resume) {
-                (resume_prompt(&r.board, &r.broke, &notes, run.lang), Some(PromptChannel::Resume))
+                (resume_prompt(&r.board, &r.broke, &notes, run.hub.lang), Some(PromptChannel::Resume))
             } else {
                 self.record_system(run, &ctx, &sid, &channel, SystemPart::Collaboration, &collaboration);
                 self.record_system(run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
@@ -527,7 +532,7 @@ impl App {
             let pursuing = !chat && !run.st.lock().unwrap().lead.phase.ended();
             if let Some(reason) = goal_refused(&prompt, &text) {
                 if pursuing {
-                    let name = &run.lead()?.agent_name;
+                    let name = &run.hub.lead()?.agent_name;
                     return Err(GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
                 }
                 self.emit(
@@ -549,7 +554,7 @@ impl App {
                 prompt = match self.take_queued(run, ctl, ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
                 {
                     Batch::Messages(next) if pursuing => tr!(
-                        run.lang,
+                        run.hub.lang,
                         "{next}\n\n请结合这些信息继续推进目标。",
                         "{next}\n\nTake this into account and go on with the goal."
                     ),
@@ -654,8 +659,8 @@ impl App {
 /// instructions (`assets/employees/recruiter.md`) list what it covers, so employees' own don't repeat it.
 // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
 pub(crate) fn goal_collaboration(run: &Run, target: &str) -> String {
-    let lang = run.lang;
-    let cwd = run.workdir.display();
+    let lang = run.hub.lang;
+    let cwd = run.hub.workdir.display();
     let collaborators = member_lines(run);
     let (workdir, commit) = (workdir_collaboration(run, target), commit_rule(run, target));
     let headline = HEADLINE_HEADING.in_(lang);
@@ -757,18 +762,19 @@ impl std::error::Error for GoalRefused {}
 /// for. The lead picks assignees by responsibility alone; agent, model and permission mode stay out.
 pub(crate) fn member_lines(run: &Run) -> String {
     let lines: Vec<String> = run
+        .hub
         .members
         .iter()
         .filter(|m| !m.lead)
         .map(|m| {
             let duty = m.duty.trim();
-            let duty = if duty.is_empty() { run.lang.pick("未填写", "Unspecified") } else { duty };
+            let duty = if duty.is_empty() { run.hub.lang.pick("未填写", "Unspecified") } else { duty };
             let (id, name) = (&m.id, &m.name);
-            tr!(run.lang, "- {id}：{name} · 职责：{duty}", "- {id}: {name} · Duty: {duty}")
+            tr!(run.hub.lang, "- {id}：{name} · 职责：{duty}", "- {id}: {name} · Duty: {duty}")
         })
         .collect();
     if lines.is_empty() {
-        run.lang.pick("- 没有协作者，自己完成全部工作。", "- No collaborators. Complete the work yourself.").into()
+        run.hub.lang.pick("- 没有协作者，自己完成全部工作。", "- No collaborators. Complete the work yourself.").into()
     } else {
         lines.join("\n")
     }
@@ -810,10 +816,10 @@ impl App {
             let report = self.lead_report(run, text);
             run.st.lock().unwrap().lead.ready(report);
             run.wake.notify_one();
-            if !run.driving.active() {
+            if !run.hub.driving.active() {
                 self.deliver(run);
             }
-        } else if !run.driving.active() {
+        } else if !run.hub.driving.active() {
             self.lead_turn_idle(run);
         }
     }
@@ -876,7 +882,7 @@ pub(crate) fn goal_was_active(events: &[Event]) -> bool {
 /// collaboration text (the same as the goal's), the goal, the delivery and the last things said. Used when the
 /// runtime cannot load the original session.
 pub(crate) fn conversation_collaboration(run: &Run, events: &[Event]) -> String {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     let summary = delivery_summary(events);
     let summary = if summary.is_empty() {
         lang.pick("（没有记录摘要）", "(No summary recorded)").to_string()

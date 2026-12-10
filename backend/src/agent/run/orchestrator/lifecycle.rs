@@ -59,7 +59,7 @@ impl App {
     }
 
     pub(crate) fn launch(self: &Arc<Self>, run: Arc<Run>, phase: Phase) {
-        run.driving.set(true);
+        run.hub.driving.set(true);
         let app = self.clone();
         tokio::spawn(async move {
             let result = match phase {
@@ -73,7 +73,7 @@ impl App {
 
     /// A driver of `run` returned `result`: the run is free for the next one.
     pub(super) fn driver_ended(self: &Arc<Self>, run: &Arc<Run>, result: Result<()>) {
-        run.driving.set(false);
+        run.hub.driving.set(false);
         // Work handed out while this driver was on its way out found it still alive, so
         // `ensure_driver` left it to this one, which had already decided it was done: start a
         // driver for it now. A driver that returns leaves nothing runnable that it saw.
@@ -87,7 +87,7 @@ impl App {
             self.emit(run, failed_event(crate::agent::run::model::status::RunFailure::Failed, &format!("{err:#}")));
             self.set_status(run, RunStatus::Failed);
             // A failed run is rebuilt from its event log when the person continues it.
-            self.runs.remove(&run.id);
+            self.runs.remove(&run.hub.id);
         }
     }
 
@@ -98,7 +98,7 @@ impl App {
             let st = run.st.lock().unwrap();
             !st.cancelled() && !st.subtasks.is_empty()
         };
-        if executable && run.driving.claim() {
+        if executable && run.hub.driving.claim() {
             self.launch(run.clone(), Phase::Execute);
         }
     }
@@ -117,7 +117,7 @@ impl App {
 
     /// The places of a run or chat (`Layout::run`).
     pub(crate) fn dirs(&self, run: &Run) -> crate::base::layout::RunDirs {
-        self.cfg.layout.run(run.kind, &run.id)
+        self.cfg.layout.run(run.kind, &run.hub.id)
     }
 
     /// Copy each member's skills into its bundle, so later edits to the library do not change
@@ -138,7 +138,7 @@ impl App {
 
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         let mut data = json!({
-            "goal": run.goal, "workdir": run.workdir, "git": run.git, "baseRef": run.base_ref, "images": run.goal_images
+            "goal": run.goal, "workdir": run.hub.workdir, "git": run.git, "baseRef": run.base_ref, "images": run.goal_images
         });
         if let Some(w) = &run.worktree {
             data["worktree"] =
@@ -218,7 +218,7 @@ impl App {
                             busy.insert(t.member.clone());
                             running_count += 1;
                             t.attempts += 1;
-                            let attempt_id = format!("{}-{}-{}-{}", run.id, t.def.id, t.attempts, now_ms());
+                            let attempt_id = format!("{}-{}-{}-{}", run.hub.id, t.def.id, t.attempts, now_ms());
                             t.set_phase(SubtaskPhase::Running { attempt: attempt_id.clone() });
                             starts.push((t.def.id.clone(), t.attempts, t.member.clone(), attempt_id));
                         }
@@ -268,10 +268,14 @@ impl App {
                     );
                     self.emit(
                         run,
-                        ev(EventKind::SubtaskAssigned, "janus", format!("{id} 分配给 {}", run.member_name(&member)))
-                            .subtask(&id)
-                            .to(&member)
-                            .data(json!({ "member": member })),
+                        ev(
+                            EventKind::SubtaskAssigned,
+                            "janus",
+                            format!("{id} 分配给 {}", run.hub.member_name(&member)),
+                        )
+                        .subtask(&id)
+                        .to(&member)
+                        .data(json!({ "member": member })),
                     );
                 }
                 self.emit(
@@ -322,6 +326,7 @@ impl App {
         let now = now_ms();
         let limit = self.cfg.stall_after.as_millis() as i64;
         let due: Vec<(SessionKey, i64, i64)> = run
+            .hub
             .watch
             .lock()
             .unwrap()
@@ -376,7 +381,7 @@ impl App {
         let call = call_fingerprint(entry);
         let title = entry["title"].as_str().unwrap_or("工具调用");
         let hit = {
-            let mut watch = run.watch.lock().unwrap();
+            let mut watch = run.hub.watch.lock().unwrap();
             let Some(w) = watch.get_mut(session) else { return };
             w.calls.record(call, title).map(|(p, r, pat)| (w.attempt, p, r, pat))
         };
@@ -412,21 +417,21 @@ impl App {
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     pub(crate) fn deliver(&self, run: &Run) {
-        let since = self.last_delivery_seq(&run.id);
+        let since = self.last_delivery_seq(&run.hub.id);
         // Listed before the merge below takes them onto the branch.
-        let unmerged = run.worktree.as_ref().map(|w| self.unmerged_files(&run.id, w, &run.base_ref));
+        let unmerged = run.worktree.as_ref().map(|w| self.unmerged_files(&run.hub.id, w, &run.base_ref));
         // A run in a worktree brings its result to its branch now; what takes judgement goes to
         // the lead, unless its last turn left the same stop as it was.
         let merge = run.worktree.as_ref().map(|w| {
-            let merge = self.merge_at_delivery(&run.id, w, &run.base_ref, &run.goal);
+            let merge = self.merge_at_delivery(&run.hub.id, w, &run.base_ref, &run.goal);
             let again = match &merge {
-                DeliveryMerge::HandBack(h) => self.merge_stop(&run.id).as_deref() == Some(h.key.as_str()),
+                DeliveryMerge::HandBack(h) => self.merge_stop(&run.hub.id).as_deref() == Some(h.key.as_str()),
                 DeliveryMerge::Merged { .. } | DeliveryMerge::Nothing | DeliveryMerge::Failed(_) => false,
             };
             if let DeliveryMerge::Merged { text, data } = &merge {
                 self.emit(run, ev(EventKind::RunMerged, "janus", text.clone()).data(data.clone()));
             }
-            let note = self.delivery_note(&run.id, w, &merge, again);
+            let note = self.delivery_note(&run.hub.id, w, &merge, again);
             let state = merge.state(again);
             let hand_back = match merge {
                 DeliveryMerge::HandBack(hand) if !again => Some(hand),
@@ -437,7 +442,7 @@ impl App {
         let result = {
             // Where a finished subtask's result disagreed with the working directory, from its own event.
             // Delivered whatever: without its events the note leaves out the round's subtasks.
-            let events = crate::base::config::logged(self.db.events(&run.id, 0), "reading the round to deliver")
+            let events = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the round to deliver")
                 .unwrap_or_default();
             let trace_gaps = |id: &str| -> Vec<String> {
                 events
@@ -577,7 +582,7 @@ impl App {
             let merge = match &merge {
                 Some((merge, _)) => merge.clone(),
                 None => {
-                    json!({ "state": MergeState::InPlace, "note": format!("改动直接在工作目录 {} 中，Janus 没有提交。", run.workdir.display()) })
+                    json!({ "state": MergeState::InPlace, "note": format!("改动直接在工作目录 {} 中，Janus 没有提交。", run.hub.workdir.display()) })
                 }
             };
             // The questions the lead handed the person and nobody answered yet: they stay open,
@@ -610,7 +615,7 @@ impl App {
         if let Some((_, Some(hand))) = merge
             && let Err(err) = self.hand_merge_to_lead(run, &hand)
         {
-            crate::base::config::log(format!("run {}: could not hand the merge to the lead: {err:#}", run.id));
+            crate::base::config::log(format!("run {}: could not hand the merge to the lead: {err:#}", run.hub.id));
         }
     }
 
@@ -634,7 +639,7 @@ impl App {
         let live = self.runs.remove(run_id);
         self.views.forget(run_id);
         if let Some(run) = live {
-            run.log.close();
+            run.hub.log.close();
             let conns: Vec<Arc<AcpConn>> = {
                 let mut st = run.st.lock().unwrap();
                 st.pending.clear();
@@ -644,10 +649,10 @@ impl App {
                 c.kill().await;
             }
             // No library server starts for it any more, and a session or server making its log
-            // right now finishes first (`Run.files`): one still opening stops itself on seeing the
+            // right now finishes first (`Hub::files`): one still opening stops itself on seeing the
             // mark, so nothing is written into the folders removed below.
-            run.router.close();
-            drop(run.files.write().unwrap_or_else(|p| p.into_inner()));
+            run.hub.router.close();
+            drop(run.hub.files.write().unwrap_or_else(|p| p.into_inner()));
         }
         // The run's worktree goes too; changes never committed are kept as a patch first.
         if let Some(repo) = row.snapshot["worktree"]["repo"].as_str() {

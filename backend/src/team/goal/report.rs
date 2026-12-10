@@ -20,7 +20,7 @@ impl App {
     /// A confirmation with nothing after the marker points back at the reply before Janus's ask,
     /// which was the report.
     pub(crate) fn lead_report(&self, run: &Run, text: &str) -> String {
-        let events = crate::base::config::logged(self.db.events(&run.id, 0), "reading the lead's last reply");
+        let events = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the lead's last reply");
         let mut replies = events.as_deref().map(replies_from_last).unwrap_or_default().into_iter();
         let Some(last) = replies.next() else { return text.to_string() };
         match crate::team::goal::model::goal_settle::confirmed(&last) {

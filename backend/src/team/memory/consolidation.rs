@@ -172,7 +172,7 @@ impl App {
             Sender::Janus,
             "lead",
             "",
-            &consolidation_prompt(&runs, &told, &deleted, run.lang),
+            &consolidation_prompt(&runs, &told, &deleted, run.hub.lang),
             &[],
         );
         self.send_steer(&run, "lead", "", Steer::Message(m))?;
@@ -243,7 +243,7 @@ impl App {
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub(crate) fn consolidation_collaboration(&self, run: &Run) -> String {
         let mut out = tr!(
-            run.lang,
+            run.hub.lang,
             "你在整理团队记忆：各任务的 Agent 给之后的任务留下的记忆。之后的会话靠搜索标题、钩子（hook）和正文找到它们，所以每条都要好找：标题和钩子用别人搜索时会用的词说出它的主题。这次只动记忆，不改文件。
 
 整理：
@@ -277,7 +277,7 @@ When you finish: send a message whose first line says what you changed (how many
     /// person to look at. Its session closes after it.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub(crate) fn consolidation_turn_ended(&self, run: &Run, text: &str) -> Result<()> {
-        let events = self.db.events(&run.id, 0)?;
+        let events = self.db.events(&run.hub.id, 0)?;
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemoryRemembered), count(EventKind::MemoryForgotten));
         let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").trim_start_matches('#').trim();
@@ -287,7 +287,7 @@ When you finish: send a message whose first line says what you changed (how many
                 .data(json!({ "summary": clip(first, 200), "saved": saved, "forgotten": forgotten })),
         );
         self.set_status(run, RunStatus::Delivered);
-        if let Some(team) = self.run_team(&run.id) {
+        if let Some(team) = self.run_team(&run.hub.id) {
             let _ = self.changes.send(Change::Memory { team });
         }
         Ok(())

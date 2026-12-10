@@ -75,7 +75,7 @@ pub(super) async fn stop(app: &App) {
         for c in conns {
             c.kill().await;
         }
-        run.router.close();
+        run.hub.router.close();
     }
 }
 

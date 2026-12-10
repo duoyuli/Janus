@@ -629,7 +629,7 @@ impl App {
         check_id(id)?;
         // A run holds the agent while it works or keeps a session open; one that was stopped
         // and has none left does not, though it stays in memory until the service restarts.
-        let busy = self.runs.all().iter().any(|r| r.members.iter().any(|m| m.agent == id) && r.holds_agents());
+        let busy = self.runs.all().iter().any(|r| r.hub.members.iter().any(|m| m.agent == id) && r.holds_agents());
         if busy {
             bail!("有正在运行的子任务在使用这个 Agent，请等它结束或取消后再删除");
         }

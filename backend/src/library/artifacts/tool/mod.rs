@@ -387,7 +387,7 @@ impl App {
         tool: ArtifactTool,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let root = self.dirs(run).artifacts();
         let base = args["base_version"].as_u64().map(|n| n as u32);
         let description = args["description"].as_str().unwrap_or("");
@@ -454,7 +454,7 @@ impl App {
 
     /// Store a version, then put its card in the session's conversation (`artifact.published`).
     fn publish_artifact(&self, run: &Run, seat: &SessionKey, p: Publish) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let root = self.dirs(run).artifacts();
         let v = store::publish(&root, p, lang).map_err(|e| format!("{e:#}"))??;
         let e = ev(EventKind::ArtifactPublished, seat.who(), format!("发布了 Artifact「{}」v{}", v.title, v.version))

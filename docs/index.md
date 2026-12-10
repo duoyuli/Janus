@@ -45,7 +45,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 团队记忆 / 记忆 | Team Memory / Memory | `memories` 表、`Memory`，接口 `/api/memories`，事件 `memory.remembered`、`memory.recalled`、`memory.forgotten` | 负责人和协作者写下、之后的 Run 读到的知识；其中一条也叫「记忆」，不叫笔记 |
 | 整理 | Consolidate | `consolidation`（`RunKind::Consolidation`、`/api/memories/consolidations`、`memory.consolidated`，Janus home 的 `consolidations/` 目录） | 负责人合并、改正、删掉团队记忆的一次 Run |
 | 正在开始 | Starting | Run 的状态 `starting`（`RunStatus::Starting`），事件 `run.starting` | Run 已创建，负责人还没开始做；状态胶囊写「负责人上岗中」 |
-| 成员 | Members | `member`、`Member`、`Run.members`、快照里的 `runs.snapshot["members"]`（键用驼峰）、`attempts.member` 列，事件 `member.status`（`MemberStatus`，如 `waiting_for_approval`）、`member.message`、`member.thought`、`member.plan` | Run 创建时数字员工的快照；负责人的 id 固定为 `lead` |
+| 成员 | Members | `member`、`Member`、`Hub::members`、快照里的 `runs.snapshot["members"]`（键用驼峰）、`attempts.member` 列，事件 `member.status`（`MemberStatus`，如 `waiting_for_approval`）、`member.message`、`member.thought`、`member.plan` | Run 创建时数字员工的快照；负责人的 id 固定为 `lead` |
 | 负责人 | Lead | 成员的 `lead` | 用 `/goal` 推进目标的 Agent（Claude Code 或 Codex） |
 | 协作者 | Collaborator | 负责人以外的成员 | 做子任务的成员 |
 | 说明 | Team Collaboration | `*_collaboration` 函数（`goal_collaboration`、`subtask_collaboration`、`loop_collaboration` …）、`SystemPart::Collaboration`，`session.prompt` 的 `channel` 为 `collaboration` | Janus 在会话开始时注入的协作机制（团队名单、看板、工作目录），会话里显示为「团队协作说明」 |

@@ -71,7 +71,7 @@ impl App {
         let t = st.subtasks.iter().find(|t| t.def.id == subtask);
         match t.and_then(|t| Some((t.attempt()?.to_string(), t.def.clone()))) {
             Some(running) => Ok(running),
-            None => Err(tr!(run.lang, "子任务 {subtask} 现在没有在执行", "Subtask {subtask} is not running now")),
+            None => Err(tr!(run.hub.lang, "子任务 {subtask} 现在没有在执行", "Subtask {subtask} is not running now")),
         }
     }
 
@@ -81,7 +81,7 @@ impl App {
     /// agent hears it may fix it and hand in once more.
     // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
     pub(crate) fn board_submit(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let (attempt, def) = self.running(run, subtask)?;
         let mut result = result_from_json(args);
         // The checks answer the criteria in order: each is named by the criterion it answers.
@@ -148,7 +148,7 @@ impl App {
     /// `janus.ask`: a question for the lead. It goes to the lead when the turn ends; the answer
     /// comes as the next prompt. A split proposal with it goes to the lead at once.
     pub(crate) fn board_ask(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let (attempt, _) = self.running(run, subtask)?;
         let Some(question) = Question::of(args) else {
             return Err(lang.pick("text 不能为空", "text cannot be empty").into());
@@ -195,7 +195,7 @@ impl App {
     /// A collaborator writes progress or a note to the board while it works; what it has to wait on
     /// the lead for is a question (`ask`), which ends its turn.
     pub(crate) fn board_post(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let text = args["text"].as_str().unwrap_or("").trim();
         if text.is_empty() {
             return Err(tr!(lang, "text 不能为空", "text cannot be empty"));
@@ -239,7 +239,7 @@ impl App {
     /// (`janus.orchestrate`). The lead gets the proposal at once.
     // @project-doc docs/interfaces/20261031-board_mcp.md#ask
     pub(crate) fn propose_split(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<(), String> {
-        let lang = run.lang;
+        let lang = run.hub.lang;
         let reason = args["reason"].as_str().unwrap_or("").trim();
         if reason.is_empty() {
             return Err(tr!(lang, "reason 不能为空", "reason cannot be empty"));

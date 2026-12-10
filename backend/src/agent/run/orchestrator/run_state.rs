@@ -325,7 +325,7 @@ impl Control {
     /// Hand the session to `hold`; the watchdog leaves a session the person holds alone.
     pub(crate) fn set_hold(&mut self, run: &Run, hold: Hold) {
         self.hold = hold;
-        run.set_human(&self.owner.session, self.owner.attempt, hold == Hold::Person);
+        run.hub.set_human(&self.owner.session, self.owner.attempt, hold == Hold::Person);
     }
 
     /// A finished turn of the lead's conversation: the next one starts with the agent in charge.
@@ -990,50 +990,29 @@ pub(crate) struct RunRecord {
 }
 
 pub struct Run {
-    pub id: String,
+    /// What its sessions share (`session::Hub`): its id and log, language, working directory,
+    /// members and library servers.
+    pub(crate) hub: Hub,
     /// A goal for the lead and its collaborators, or a conversation with one digital employee.
     pub kind: RunKind,
     /// The goal. A chat has none: it is listed by its first message (`runs.goal`, `title_chat`).
     pub goal: String,
-    /// Where the run's sessions work: the worktree for a run on a git repository, otherwise the
-    /// team directory.
-    pub workdir: PathBuf,
     pub(crate) worktree: Option<WorktreeOf>,
-    /// The members as the run was created with them (`runs.snapshot["members"]`), the lead among them.
-    pub members: Vec<Member>,
-    /// Who this opening of the run is for: its lead's agent waits for a seat in that order (`seats`).
-    pub(super) asker: Asker,
     pub(crate) git: bool,
     pub(crate) base_ref: String,
     /// The team's shared context when the run was created (see `shared_context_section`).
     pub(crate) shared_context: String,
     /// Images pasted with the goal, as `attachments::save` stored them (kept in the run's snapshot).
     pub(crate) goal_images: Vec<Value>,
-    /// What its sessions are told is in this language: the app's when the run was created.
-    pub lang: crate::base::lang::Lang,
-    /// Its event log (`session::Log`).
-    pub(crate) log: Log,
-    /// Held (shared) while a session or library server of the run makes its log file, after
-    /// checking the run is not being deleted; `delete_run` takes it alone before removing the run's
-    /// folders, so nothing new appears in them while they go.
-    pub(crate) files: std::sync::RwLock<()>,
     /// Held from checking an orchestration to putting its subtasks on the board, so two submitted at
     /// once are checked one after the other and cannot both take the same subtask id (AT-05).
     pub(crate) orchestrating: StdMutex<()>,
     pub(crate) st: StdMutex<RunState>,
     pub(crate) wake: Notify,
-    pub(crate) driving: Driving,
     /// Something the lead should hear about reached the board (see `push_board`).
     pub(crate) lead_nudge: Notify,
     /// Any board-relevant event or subtask terminal change arrived (wakes `board_wait` immediately).
     pub(crate) board_wake: Notify,
-    /// The library's command servers for everyone, run for this run's sessions (`mcp_router`).
-    pub(crate) router: crate::library::mcp::router::McpRouter,
-    /// The watchdog's view of each open session. Its own lock: session updates touch it often,
-    /// and nothing else is held while it is.
-    pub(crate) watch: StdMutex<HashMap<SessionKey, Watch>>,
-    /// Where reading each native session's records stopped, kept between its turns (`records`).
-    pub(super) records: StdMutex<HashMap<String, crate::agent::agent_records::Reader>>,
 }
 
 /// Whose session something belongs to: the run's main session (its lead, a chat's, a Loop's or a
@@ -1107,15 +1086,15 @@ impl Pending {
 /// work, what phase/tool it is currently in, and recent tool calls for loop detection.
 #[derive(Default)]
 pub(crate) struct Watch {
-    pub(super) attempt: i64,
+    pub(crate) attempt: i64,
     pub(crate) started_ms: i64,
-    pub(super) last_ms: i64,
+    pub(crate) last_ms: i64,
     /// This quiet spell was already reported; any sign of work starts a new one.
     pub(super) idle_noticed: bool,
     /// The person holds the session (takeover or interrupt), so its silence is theirs.
-    pub(super) human: bool,
+    pub(crate) human: bool,
     /// Questions, approvals and forms of this attempt waiting on a person (`Held` guards).
-    pub(super) waits: u32,
+    pub(crate) waits: u32,
     /// Current phase and latest tool title, shown in `janus.wait` live pulse on timeout.
     pub(crate) phase: MemberStatus,
     pub(crate) last_tool: String,
@@ -1126,14 +1105,14 @@ pub(crate) struct Watch {
 /// While alive, the session waits on a person and the watchdog leaves it alone; dropping it
 /// starts the quiet clock again.
 pub(crate) struct Held<'a> {
-    pub(super) run: &'a Run,
-    pub(super) session: SessionKey,
-    pub(super) attempt: i64,
+    pub(crate) hub: &'a Hub,
+    pub(crate) session: SessionKey,
+    pub(crate) attempt: i64,
 }
 
 impl Drop for Held<'_> {
     fn drop(&mut self) {
-        self.run.with_watch(&self.session, self.attempt, |w| {
+        self.hub.with_watch(&self.session, self.attempt, |w| {
             w.waits = w.waits.saturating_sub(1);
             w.last_ms = now_ms();
         });
@@ -1148,35 +1127,25 @@ impl Run {
     pub(crate) async fn git_facts(&self) -> Option<Value> {
         let w = self.worktree.as_ref()?;
         let head =
-            crate::base::git::query(&self.workdir, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_string());
-        Some(json!({ "repo": w.repo, "branch": w.branch, "worktree": self.workdir, "head": head }))
+            crate::base::git::query(&self.hub.workdir, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_string());
+        Some(json!({ "repo": w.repo, "branch": w.branch, "worktree": self.hub.workdir, "head": head }))
     }
 
     pub(crate) fn new(r: RunRecord) -> Run {
         Run {
-            id: r.id,
+            hub: Hub::new(r.id, r.lang, r.workdir, r.members, r.asker, r.last_seq),
             kind: r.kind,
             goal: r.goal,
-            workdir: r.workdir,
             worktree: r.worktree,
-            members: r.members,
-            asker: r.asker,
             git: r.git,
             base_ref: r.base_ref,
             shared_context: r.shared_context,
             goal_images: r.goal_images,
-            lang: r.lang,
-            log: Log::new(r.last_seq),
-            files: std::sync::RwLock::new(()),
             orchestrating: StdMutex::new(()),
             st: StdMutex::new(RunState { status: r.status, ..Default::default() }),
             wake: Notify::new(),
-            driving: Driving::default(),
             lead_nudge: Notify::new(),
             board_wake: Notify::new(),
-            watch: Default::default(),
-            records: Default::default(),
-            router: Default::default(),
         }
     }
 
@@ -1186,40 +1155,7 @@ impl Run {
         st.status.is_active() || !st.sessions.is_empty()
     }
 
-    pub(crate) fn member(&self, id: &str) -> Option<&Member> {
-        self.members.iter().find(|m| m.id == id)
-    }
-
-    /// The member who leads the run; every run has one.
-    pub(crate) fn lead(&self) -> Result<&Member> {
-        self.members.iter().find(|m| m.lead).context("no lead")
-    }
-
-    /// What the person calls member `id`: its name, or the id itself when no member has it.
-    pub(crate) fn member_name<'a>(&'a self, id: &'a str) -> &'a str {
-        self.member(id).map_or(id, |m| m.name.as_str())
-    }
-
     pub(crate) fn subtask_mut<'a>(st: &'a mut RunState, id: &str) -> Option<&'a mut Subtask> {
         st.subtasks.iter_mut().find(|t| t.def.id == id)
-    }
-
-    /// Change what the watchdog knows about attempt `n` of a session, if that attempt is open.
-    pub(super) fn with_watch<T>(&self, session: &SessionKey, n: i64, f: impl FnOnce(&mut Watch) -> T) -> Option<T> {
-        self.watch.lock().unwrap().get_mut(session).filter(|w| w.attempt == n).map(f)
-    }
-
-    /// The session waits on a person until the returned guard is dropped.
-    pub(crate) fn held(&self, session: &SessionKey, n: i64) -> Held<'_> {
-        self.with_watch(session, n, |w| w.waits += 1);
-        Held { run: self, session: session.clone(), attempt: n }
-    }
-
-    /// The person took over (or interrupted) the session, or handed it back.
-    pub(super) fn set_human(&self, session: &SessionKey, n: i64, human: bool) {
-        self.with_watch(session, n, |w| {
-            w.human = human;
-            w.last_ms = now_ms();
-        });
     }
 }

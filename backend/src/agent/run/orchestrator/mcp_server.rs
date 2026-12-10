@@ -56,7 +56,7 @@ impl App {
     /// lists it, at `/mcp/<run>/<token>/<seat><path>`.
     pub(crate) fn session_server(&self, run: &Run, seat: &SessionKey, name: &str, path: &str) -> Value {
         let token = session_token(&run.st.lock().unwrap().mcp_token, seat);
-        let url = format!("http://{}/mcp/{}/{}/{}{path}", self.cfg.addr, run.id, token, seat.path());
+        let url = format!("http://{}/mcp/{}/{}/{}{path}", self.cfg.addr, run.hub.id, token, seat.path());
         json!({ "type": "http", "name": name, "url": url, "headers": [] })
     }
 

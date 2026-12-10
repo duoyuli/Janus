@@ -443,13 +443,13 @@ pub(crate) fn validate_orchestration(
     board: &[(SubtaskDef, SubtaskStatus)],
     args: &Value,
 ) -> std::result::Result<Vec<SubtaskDef>, Vec<String>> {
-    let lang = run.lang;
+    let lang = run.hub.lang;
     let mut errors = vec![];
     let existing: Vec<String> = board.iter().map(|(d, _)| d.id.clone()).collect();
     let Some(items) = args["subtasks"].as_array().filter(|a| !a.is_empty()) else {
         return Err(vec![tr!(lang, "subtasks 必须是非空数组", "subtasks must be a non-empty array")]);
     };
-    let members: Vec<&str> = run.members.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
+    let members: Vec<&str> = run.hub.members.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
     let mut ids: Vec<String> = vec![];
     let mut defs = vec![];
     for (i, t) in items.iter().enumerate() {

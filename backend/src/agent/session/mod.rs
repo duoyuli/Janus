@@ -2,8 +2,9 @@
 //! its collaborators, a chat, a Loop, a consolidation). It starts the agent, opens or reloads the
 //! session, runs its turns and records what happens in its holder's log. It knows nothing of runs
 //! or boards: what only a holder knows it is given.
-// @project-doc docs/decisions/20261210-solos_and_session_layer.md
 
+pub(crate) mod hub;
 pub(crate) mod log;
 
+pub(crate) use hub::Hub;
 pub(crate) use log::{Ev, Log, ev};

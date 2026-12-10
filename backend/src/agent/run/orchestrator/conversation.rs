@@ -22,23 +22,23 @@ impl App {
             if run.kind == RunKind::Loop {
                 app.loop_session_ended(&run, &format!("{err:#}"));
             }
-            if run.kind.single_session() && !run.driving.active() {
-                app.runs.remove(&run.id);
+            if run.kind.single_session() && !run.hub.driving.active() {
+                app.runs.remove(&run.hub.id);
                 app.emit(
                     &run,
                     failed_event(crate::agent::run::model::status::RunFailure::SessionEnded, &format!("{err:#}")),
                 );
                 app.set_status(&run, RunStatus::Failed);
             }
-            crate::base::config::log(format!("conversation {} ended: {err:#}", run.id));
+            crate::base::config::log(format!("conversation {} ended: {err:#}", run.hub.id));
         });
     }
 
     /// Once no driver is left in `run`, it leaves memory: nothing listens in it any more, and the
     /// next message reopens it.
     pub(crate) async fn forget_once_idle(&self, run: &Run) {
-        run.driving.idle().await;
-        self.runs.remove(&run.id);
+        run.hub.driving.idle().await;
+        self.runs.remove(&run.hub.id);
     }
 
     /// A conversation in the run's main session. For a delivered or accepted run it is the lead's
@@ -51,17 +51,17 @@ impl App {
     pub(super) async fn lead_conversation(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         // A chat and a Loop's session: one member, no board to run, no delivery.
         let chat = run.kind.single_session();
-        let lead = run.lead()?.clone();
-        let standing = standing_instructions(&lead, run.lang);
+        let lead = run.hub.lead()?.clone();
+        let standing = standing_instructions(&lead, run.hub.lang);
         let channel = lead.kind.instruction_channel();
-        let events = self.db.events(&run.id, 0)?;
+        let events = self.db.events(&run.hub.id, 0)?;
         let old_session = last_lead_session(&events);
         // How to work with Janus (the lead's collaboration text after delivery, a Loop's rules), and for a chat
         // or a Loop opened in a new session, what was said so far.
         // @project-doc docs/domains/20261121-loops.md#loop_session
         let spec = run.kind.spec();
         let guide = spec.collaboration(self, run, &events)?;
-        let history = spec.history(&events, run.lang);
+        let history = spec.history(&events, run.hub.lang);
         let fresh = system_layer(&[&guide, &history, &standing]);
         let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
@@ -78,7 +78,7 @@ impl App {
         let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = match opened {
             Ok(opened) => opened,
             Err(err) => {
-                self.runs.remove(&run.id);
+                self.runs.remove(&run.hub.id);
                 return Err(err);
             }
         };
@@ -164,11 +164,11 @@ impl App {
         self.end_main_session(run, &owner, &conn).await;
         // Without a live session the run is read-only again; the next message reopens it. If the
         // scheduler is still running subtasks, leave the run reachable until they finish.
-        if run.driving.active() {
+        if run.hub.driving.active() {
             let (app, r) = (self.clone(), run.clone());
             tokio::spawn(async move { app.forget_once_idle(&r).await });
         } else {
-            self.runs.remove(&run.id);
+            self.runs.remove(&run.hub.id);
         }
         result
     }
@@ -251,7 +251,7 @@ impl App {
             if conn.capabilities["loadSession"] == true {
                 let http = lead.kind.takes_http_mcp(&conn.capabilities);
                 let opening = self.conversation_opening(run, lead, http, channel, kept);
-                let params = opening.load_params(sid, &run.workdir);
+                let params = opening.load_params(sid, &run.hub.workdir);
                 if let Ok(Ok(session)) =
                     tokio::time::timeout(STARTUP_TIMEOUT, load_session(&conn, &mut rx, params, sid)).await
                 {
@@ -272,7 +272,7 @@ impl App {
         };
         let http = lead.kind.takes_http_mcp(&conn.capabilities);
         let opening = self.conversation_opening(run, lead, http, channel, fresh);
-        let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &mut rx, &run.workdir, &opening))
+        let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &mut rx, &run.hub.workdir, &opening))
             .await
             .map_err(|_| anyhow!("负责人打开会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))
             .and_then(|r| r);
@@ -297,7 +297,7 @@ impl App {
         let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system);
         if lead.kind.trusts_workspaces() {
             // Claude Code only runs /goal in a workspace it trusts, in a chat too.
-            self.trust_claude_workspace(&lead.agent, &run.workdir)?;
+            self.trust_claude_workspace(&lead.agent, &run.hub.workdir)?;
         }
         // The library router's URL carries this secret; a run reopened after a restart has none yet.
         let token = random_token()?;
