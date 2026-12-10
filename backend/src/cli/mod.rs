@@ -22,8 +22,8 @@ pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "employee", "stewar
 /// How long a check or a sign-in link is waited for.
 const WAIT: Duration = Duration::from_secs(300);
 
-const GUIDE_ZH: &str = include_str!("assets/cli/guide.zh.md");
-const GUIDE_EN: &str = include_str!("assets/cli/guide.en.md");
+const GUIDE_ZH: &str = include_str!("../assets/cli/guide.zh.md");
+const GUIDE_EN: &str = include_str!("../assets/cli/guide.en.md");
 
 const USAGE: &str = "用法（说明见 janus guide）：
   janus guide

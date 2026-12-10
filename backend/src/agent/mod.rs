@@ -746,7 +746,7 @@ mod tests {
     /// every sign-in method of every kind, private variables by name, a check running, failed
     /// (with a step an older Janus took) and passed, and a login running and done.
     fn written_as_json() -> Vec<Value> {
-        serde_json::from_str(include_str!("../tests/fixtures/agents.json")).unwrap()
+        serde_json::from_str(include_str!("../../tests/fixtures/agents.json")).unwrap()
     }
 
     /// The record reads into `Agent` and writes back as the same JSON, so the app and the web

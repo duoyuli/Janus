@@ -36,7 +36,7 @@ fn old_database(name: &str) -> PathBuf {
     let path = temp_path(name);
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(BASELINE).unwrap();
-    conn.execute_batch(include_str!("../../../tests/fixtures/upgrade/v0.sql")).unwrap();
+    conn.execute_batch(include_str!("../../../../tests/fixtures/upgrade/v0.sql")).unwrap();
     path
 }
 
@@ -558,7 +558,7 @@ fn field_steps_apply_once() {
 /// change of stored data: add a migration, then refresh the file with `just data-shape`.
 #[test]
 fn the_data_shape_matches_its_snapshot() {
-    let recorded: Value = serde_json::from_str(include_str!("../../../tests/fixtures/data_shape.json")).unwrap();
+    let recorded: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/data_shape.json")).unwrap();
     let now = crate::store::data_shape::snapshot().unwrap();
     if recorded == now {
         return;

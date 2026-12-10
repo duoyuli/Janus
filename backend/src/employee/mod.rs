@@ -527,19 +527,31 @@ pub(crate) struct EmployeeSeed {
 const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     (
         "zhang-yiming",
-        include_str!("assets/employees/zhang-yiming.md"),
-        include_bytes!("assets/employees/zhang-yiming.png"),
+        include_str!("../assets/employees/zhang-yiming.md"),
+        include_bytes!("../assets/employees/zhang-yiming.png"),
     ),
-    ("li-yanhong", include_str!("assets/employees/li-yanhong.md"), include_bytes!("assets/employees/li-yanhong.png")),
+    (
+        "li-yanhong",
+        include_str!("../assets/employees/li-yanhong.md"),
+        include_bytes!("../assets/employees/li-yanhong.png"),
+    ),
     (
         "zhang-xiaolong",
-        include_str!("assets/employees/zhang-xiaolong.md"),
-        include_bytes!("assets/employees/zhang-xiaolong.png"),
+        include_str!("../assets/employees/zhang-xiaolong.md"),
+        include_bytes!("../assets/employees/zhang-xiaolong.png"),
     ),
-    ("qiu-bojun", include_str!("assets/employees/qiu-bojun.md"), include_bytes!("assets/employees/qiu-bojun.png")),
-    ("lei-jun", include_str!("assets/employees/lei-jun.md"), include_bytes!("assets/employees/lei-jun.png")),
-    ("friend", include_str!("assets/employees/friend.md"), include_bytes!("assets/employees/friend.png")),
-    ("recruiter", include_str!("assets/employees/recruiter.md"), include_bytes!("assets/employees/recruiter.png")),
+    (
+        "qiu-bojun",
+        include_str!("../assets/employees/qiu-bojun.md"),
+        include_bytes!("../assets/employees/qiu-bojun.png"),
+    ),
+    ("lei-jun", include_str!("../assets/employees/lei-jun.md"), include_bytes!("../assets/employees/lei-jun.png")),
+    ("friend", include_str!("../assets/employees/friend.md"), include_bytes!("../assets/employees/friend.png")),
+    (
+        "recruiter",
+        include_str!("../assets/employees/recruiter.md"),
+        include_bytes!("../assets/employees/recruiter.png"),
+    ),
 ];
 
 // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees

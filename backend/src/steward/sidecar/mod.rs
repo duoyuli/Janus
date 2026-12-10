@@ -23,11 +23,11 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-const SCRIPT: &str = include_str!("sidecar/sidecar.mjs");
+const SCRIPT: &str = include_str!("sidecar.mjs");
 /// How the context is kept within the model's window (`context.mjs`), imported by the script.
-const CONTEXT: &str = include_str!("sidecar/context.mjs");
-const PACKAGE: &str = include_str!("sidecar/package.json");
-const LOCK: &str = include_str!("sidecar/package-lock.json");
+const CONTEXT: &str = include_str!("context.mjs");
+const PACKAGE: &str = include_str!("package.json");
+const LOCK: &str = include_str!("package-lock.json");
 /// The marker of a finished install.
 const MARKER: &str = ".janus-sidecar.json";
 /// How long one wake may take, all tool calls included.
