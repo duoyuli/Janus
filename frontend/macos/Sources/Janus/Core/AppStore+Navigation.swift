@@ -65,9 +65,9 @@ extension AppStore {
     }
 
     var currentTeamId: String {
-        get { UserDefaults.janus.string(forKey: "janus.ws") ?? "" }
+        get { UserDefaults.janus.string(forKey: "janus.team") ?? "" }
     }
-    func rememberTeam(_ id: String) { UserDefaults.janus.set(id, forKey: "janus.ws") }
+    func rememberTeam(_ id: String) { UserDefaults.janus.set(id, forKey: "janus.team") }
     var currentTeam: Team? { team(currentTeamId) ?? teams.first }
 
     func editAgent(_ request: AgentEditorRequest) {

@@ -832,6 +832,8 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("EventKind::Task", "EventKind::Subtask", false),
     ("SessionKey::Task", "SessionKey::Subtask", false),
     ("\"task:", "\"subtask:", false),
+    // The Mac app's own settings keys.
+    ("\"janus.ws\"", "\"janus.team\"", false),
 ];
 
 /// Whether `line` has `name`; as a whole word (no letter, digit or `_` on either side) when `whole`.
