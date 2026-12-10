@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.10.7-rc.2
+
+- 内部：「任务」现在只指交给团队的目标，看板、验收和交付这一整套编排只为它而设。对话、值班和整理团队记忆是一名 Agent 单独做的事，直接用 Agent 的会话，不再走任务的那套机制，各自的页面、列表和链接也和任务分开。用起来和以前一样。
+- 内部：升级时，已有的对话、值班和整理记录自动挪到它们自己的存储里，内容和历史都在。升级后旧版本的 Janus 打不开这份数据；要退回旧版本，先从 `~/.janus/backups/` 恢复升级前的备份。
+- 内部：服务端的内部结构继续整理：Agent 的会话单独成层，任务、对话、值班共用它；每种 Agent 的差异集中写在一处，以后加新的 Agent 时漏掉的地方编译不过；各部分的状态归各部分自己管。
+
+- Internal: a "run" now means only a goal handed to a team; the board, acceptance and delivery are there for it alone. Chats, Loops and team memory consolidations are things one agent does on its own: they use the agent's session directly instead of the run machinery, and their pages, lists and links are kept apart from runs. Nothing changes in how you use them.
+- Internal: on upgrading, existing chats, Loops and consolidations move to storage of their own, with their content and history. An older Janus will not open the upgraded data; to go back to an older version, first restore the pre-upgrade backup from `~/.janus/backups/`.
+- Internal: the service's insides are tidied further: agent sessions are a layer of their own that runs, chats and Loops share; what differs between agents is decided in one place, so adding an agent fails to build wherever it is missed; each part keeps its own state.
+
 ## 2026.12.10.7-rc.1
 
 - 内部：服务端的代码按功能分进文件夹：应用本身、接口、命令行、管家、团队（目标、值班、团队记忆）、对话、Agent（协议、Agent 本身、任务）、数字员工、资源库（MCP、Skill、Artifact）、用量、配对的设备、设置、存储和通用机制；编进 Janus 的说明、默认数字员工和脚本也放到用到它们的代码旁边。各种任务（目标、对话、值班、整理团队记忆）往会话里放的说明、历史和工具，改由它们各自通过同一个接口交给任务的运行机制。功能和数据都没变，不用重新安装 Agent 或管家。
