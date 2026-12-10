@@ -215,13 +215,18 @@ enum Snapshots {
             await store.loadSetup(); await store.loadLibrary(); await store.loadLoops(); await store.loadRuns(); await store.loadAdapters(quiet: true)
         // The editor is a sheet of the settings panel, as when a person opens it from there.
         case "employee":
-            // Asked for while another sheet was still closing on a loaded Mac, the editor never
-            // showed, and asking again for the same employee changes nothing: take it down first.
+            // Done once its sheet is on the window, so the next command finds it up. Asked for
+            // while the settings panel was still going on a loaded Mac, the editor never showed, and
+            // asking again for the same employee changes nothing: one still not up is taken down
+            // first. (Returning at once, a sheet still coming up was found missing by the next
+            // command, sent half a second later, and taken down again and again.)
             if store.editingEmployee != nil, sheets == 0 {
                 store.closeEmployeeEditor()
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
             if arg == "new" { store.newEmployee() } else if let employee = store.employee(arg) { store.editEmployee(employee.json) }
+            let end = Date().addingTimeInterval(5)
+            while store.editingEmployee != nil, sheets == 0, Date() < end { try? await Task.sleep(nanoseconds: 20_000_000) }
         case "team": store.editingTeam = store.team(arg)?.json
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
