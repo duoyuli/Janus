@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.10.2
+
+- 内部：仓库里和 Pi 有关的两份 Node.js 脚本放到一起：Pi 的启动器和扩展在 `backend/pi/adapters/`，管家的 sidecar 在 `backend/pi/steward/`。文件内容没变，管家和 Pi 都不会重新安装。
+- 内部：测试用的替身程序和样本数据从 `backend/testdata/` 移到 `backend/tests/fixtures/`，和集成测试放在同一个目录。
+
+- Internal: the repository's two Node.js parts for Pi now sit together: Pi's launcher and extensions in `backend/pi/adapters/`, the steward's sidecar in `backend/pi/steward/`. Their files are unchanged, so neither the steward nor Pi is reinstalled.
+- Internal: the test stand-ins and sample data moved from `backend/testdata/` to `backend/tests/fixtures/`, next to the integration tests.
+
 ## 2026.12.10
 
 - 修复：交付之后负责人接着派的子任务，如果正赶上上一轮的调度在收尾，有时不会开始；现在收尾时会再看一眼，能开始的照常开始。
