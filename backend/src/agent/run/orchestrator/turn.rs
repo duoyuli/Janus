@@ -165,7 +165,7 @@ impl App {
         if let Some(why) = crate::agent::acp::updates::stopped_short(&res) {
             self.show(run, why, ctx);
         }
-        if run.st.lock().unwrap().cancelled() {
+        if run.hub.st.lock().unwrap().cancelled() {
             return Err(Cancelled.into());
         }
         let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
@@ -177,7 +177,7 @@ impl App {
             let _ = conn
                 .send_request("_session/goal", json!({ "sessionId": sid, "action": "clear" }), Some(STEER_TIMEOUT))
                 .await;
-            run.st.lock().unwrap().lead.goal_active = false;
+            run.hub.st.lock().unwrap().goal_active = false;
             self.emit(
                 run,
                 ev(EventKind::GoalStatus, "janus", "负责人确认目标已完成，Janus 结束了目标")
@@ -340,7 +340,7 @@ impl App {
             "session_info_update" if ctx.goal && goal_meta.is_some() => {
                 let goal = goal_meta.unwrap();
                 let status = goal["status"].as_str().map(str::to_owned);
-                run.st.lock().unwrap().lead.goal_active = status.as_deref() == Some("active");
+                run.hub.st.lock().unwrap().goal_active = status.as_deref() == Some("active");
                 self.emit(
                     run,
                     ev(
@@ -483,7 +483,7 @@ impl App {
         let Some(shown) = crate::agent::acp::updates::commands(u) else { return };
         let said = shown.2.to_string();
         let before =
-            run.st.lock().unwrap().sessions.get_mut(&ctx.session()).and_then(|s| s.commands.replace(said.clone()));
+            run.hub.st.lock().unwrap().sessions.get_mut(&ctx.session()).and_then(|s| s.commands.replace(said.clone()));
         if before.is_some_and(|before| before == said) {
             return;
         }
@@ -652,5 +652,5 @@ pub(super) async fn next_steer(ctl: &mut Option<&mut Control>) -> Option<Steer> 
 
 /// The lead's goal session with its `/goal` still active.
 fn goal_active(run: &Run, ctx: &Ctx<'_>) -> bool {
-    ctx.goal && run.st.lock().unwrap().lead.goal_active
+    ctx.goal && run.hub.st.lock().unwrap().goal_active
 }

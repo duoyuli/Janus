@@ -22,7 +22,7 @@ impl App {
         // memory, then open it anew, so nothing sent now goes to the closing session.
         for _ in 0..600 {
             match self.run(run_id) {
-                Some(run) if run.st.lock().unwrap().lead.parking() => {
+                Some(run) if run.hub.st.lock().unwrap().main.parking() => {
                     tokio::time::sleep(Duration::from_millis(50)).await
                 }
                 _ => break,
@@ -111,22 +111,22 @@ impl App {
             }
             subtasks.push(subtask);
         }
-        run.st.lock().unwrap().subtasks = subtasks;
+        run.hub.st.lock().unwrap().subtasks = subtasks;
         // What the subtasks left in the working directory and what was already reported about it, so peers,
         // conflicts and the out-of-date marks carry on where they were.
-        restore_traces(&mut run.st.lock().unwrap(), &events);
+        restore_traces(&mut run.hub.st.lock().unwrap(), &events);
         // Messages that were sent, queued or left for an agent but never reached it survive the
         // restart: every message not delivered, not joined into a turn (steer / prompt) and not
         // taken back. One sent after taking back a message the agent read says so again.
-        restore_notes(&mut run.st.lock().unwrap(), &events, run.hub.lang);
+        restore_notes(&mut run.hub.st.lock().unwrap(), &events, run.hub.lang);
         // The lead's questions to the person outlive the session that asked: they wait again.
         for (key, _) in open_lead_questions(&events) {
             let _ = self.add_pending(&run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
         }
         // A delivered goal comes back delivered, before its session opens: until a message opens
-        // a turn, nobody reads its board (`LeadState::on_duty`).
+        // a turn, nobody reads its board (`RunSt::lead_on_duty`).
         if conversation && !kind.single_session() {
-            run.st.lock().unwrap().lead.phase = LeadPhase::Delivered(delivery_summary(&events));
+            run.hub.st.lock().unwrap().lead.phase = LeadPhase::Delivered(delivery_summary(&events));
         }
         self.runs.insert(run.clone());
         if conversation {
@@ -138,6 +138,7 @@ impl App {
         self.set_status(&run, RunStatus::Running);
         // What each subtask came back as, so the app rebuilds the same state.
         let restored: Vec<Value> = run
+            .hub
             .st
             .lock()
             .unwrap()
@@ -513,7 +514,7 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
 }
 
 /// The messages in run `events` that never reached their agent, queued for it again.
-fn restore_notes(st: &mut RunState, events: &[Event], lang: crate::base::lang::Lang) {
+fn restore_notes(st: &mut RunSt, events: &[Event], lang: crate::base::lang::Lang) {
     let taken = taken_back(events);
     let said = |id: &str| {
         events.iter().find_map(|e| {

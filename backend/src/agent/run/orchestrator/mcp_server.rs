@@ -55,7 +55,7 @@ impl App {
     /// The entry a session in `seat` is given for one of the run's servers: `name` as the agent
     /// lists it, at `/mcp/<run>/<token>/<seat><path>`.
     pub(crate) fn session_server(&self, run: &Run, seat: &SessionKey, name: &str, path: &str) -> Value {
-        let token = session_token(&run.st.lock().unwrap().mcp_token, seat);
+        let token = session_token(&run.hub.st.lock().unwrap().mcp_token, seat);
         let url = format!("http://{}/mcp/{}/{}/{}{path}", self.cfg.addr, run.hub.id, token, seat.path());
         json!({ "type": "http", "name": name, "url": url, "headers": [] })
     }
@@ -65,7 +65,7 @@ impl App {
     /// itself the lead or another subtask: only the session Janus started holds the token for it.
     pub(crate) fn session_run(&self, run_id: &str, token: &str, seat: &SessionKey) -> Result<Arc<Run>> {
         let run = self.run(run_id).context("这个任务不在运行")?;
-        let run_token = run.st.lock().unwrap().mcp_token.clone();
+        let run_token = run.hub.st.lock().unwrap().mcp_token.clone();
         if run_token.is_empty() || token != session_token(&run_token, seat) {
             bail!("token 不对");
         }

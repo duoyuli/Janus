@@ -123,7 +123,7 @@ impl App {
 
     /// Drop a pending decision nobody can act on any more, and tell the app to remove its card.
     pub(super) fn withdraw(&self, run: &Run, key: &str, subtask: &str, n: i64, text: &str) {
-        run.st.lock().unwrap().pending.remove(key);
+        run.hub.st.lock().unwrap().pending.remove(key);
         let mut e = ev(EventKind::DecisionWithdrawn, "janus", text).data(json!({ "key": key }));
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);

@@ -71,7 +71,7 @@ pub(super) async fn stop(app: &App) {
     app.db.detach();
     let runs = app.runs.drain();
     for run in runs {
-        let conns: Vec<_> = run.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
+        let conns: Vec<_> = run.hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
         for c in conns {
             c.kill().await;
         }
@@ -218,7 +218,7 @@ pub(super) async fn wait_status(app: &App, run: &str, want: &str) {
 pub(super) async fn start(h: &Harness, subtasks: Value) -> String {
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     settle(&h.app, Duration::from_secs(10), || {
-        h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty())
+        h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty())
     })
     .await;
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
@@ -274,8 +274,8 @@ pub(super) fn mcp_credential(url: &str) -> Option<(String, String, SessionKey)> 
 pub(super) async fn tool_as(app: &Arc<App>, run: &str, seat: &SessionKey, name: &str, args: Value) -> (String, bool) {
     // A run that was just started or resumed gets its board token when its lead starts.
     let r = app.run(run).unwrap();
-    settle(app, Duration::from_secs(60), || !r.st.lock().unwrap().mcp_token.is_empty()).await;
-    let token = session_token(&r.st.lock().unwrap().mcp_token, seat);
+    settle(app, Duration::from_secs(60), || !r.hub.st.lock().unwrap().mcp_token.is_empty()).await;
+    let token = session_token(&r.hub.st.lock().unwrap().mcp_token, seat);
     let req =
         json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
     let r = app.mcp(run, &token, seat, req).await.unwrap().unwrap();
@@ -289,7 +289,7 @@ pub(super) async fn tool(app: &Arc<App>, run: &str, who: &str, name: &str, args:
 }
 
 /// Extract the `(token, who)` credential handed to a session over ACP (`mcp [...]` in `calls.log`),
-/// never reading `RunState::mcp_token` directly (`AGENTS.md` Rule 1).
+/// never reading `HubState::mcp_token` directly (`AGENTS.md` Rule 1).
 pub(super) async fn client_mcp_cred(h: &Harness, expected_who: &str) -> (String, SessionKey) {
     for _ in 0..200 {
         let content = h.calls();

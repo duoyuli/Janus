@@ -251,7 +251,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         .await
         .unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -420,7 +420,7 @@ async fn the_lead_only_manages_once_it_delegates() {
     );
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -464,7 +464,7 @@ async fn the_lead_only_manages_once_it_delegates() {
     edit(&["small.rs"]);
     let last = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "lead.edited").unwrap();
     assert_eq!((edited(), last.data.unwrap()), (2, json!({ "paths": ["small.rs"] })), "reported again this round");
-    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

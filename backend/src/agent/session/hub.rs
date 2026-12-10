@@ -3,7 +3,7 @@
 //! of its sessions. A goal run holds one for its lead and its collaborators; a Solo holds one for
 //! its one agent.
 
-use super::Log;
+use super::{HubState, Log};
 use crate::agent::acp::seats::Asker;
 use crate::agent::run::orchestrator::{Driving, Held, Member, SessionKey, Watch};
 use crate::base::lang::Lang;
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, RwLock};
 
-pub(crate) struct Hub {
+pub(crate) struct Hub<X> {
     /// The id of its holder, which names its log.
     pub(crate) id: String,
     /// What its sessions are told is in this language: the app's when the holder was created.
@@ -39,9 +39,11 @@ pub(crate) struct Hub {
     pub(crate) watch: Mutex<HashMap<SessionKey, Watch>>,
     /// Where reading each native session's records stopped, kept between its turns (`records`).
     pub(crate) records: Mutex<HashMap<String, crate::agent::agent_records::Reader>>,
+    /// Its sessions' state and the holder's own (`X`), under one lock.
+    pub(crate) st: Mutex<HubState<X>>,
 }
 
-impl Hub {
+impl<X> Hub<X> {
     pub(crate) fn new(
         id: String,
         lang: Lang,
@@ -49,7 +51,8 @@ impl Hub {
         members: Vec<Member>,
         asker: Asker,
         last_seq: i64,
-    ) -> Hub {
+        holder: X,
+    ) -> Hub<X> {
         Hub {
             id,
             lang,
@@ -62,6 +65,7 @@ impl Hub {
             driving: Driving::default(),
             watch: Default::default(),
             records: Default::default(),
+            st: Mutex::new(HubState::new(holder)),
         }
     }
 
@@ -81,13 +85,13 @@ impl Hub {
 
     /// Change what the watchdog knows about attempt `n` of a session, if that attempt is open.
     pub(crate) fn with_watch<T>(&self, session: &SessionKey, n: i64, f: impl FnOnce(&mut Watch) -> T) -> Option<T> {
-        self.watch.lock().unwrap().get_mut(session).filter(|w| w.attempt == n).map(f)
+        with_watch(&self.watch, session, n, f)
     }
 
     /// The session waits on a person until the returned guard is dropped.
     pub(crate) fn held(&self, session: &SessionKey, n: i64) -> Held<'_> {
         self.with_watch(session, n, |w| w.waits += 1);
-        Held { hub: self, session: session.clone(), attempt: n }
+        Held { watch: &self.watch, session: session.clone(), attempt: n }
     }
 
     /// The person took over (or interrupted) the session, or handed it back.
@@ -97,4 +101,14 @@ impl Hub {
             w.last_ms = now_ms();
         });
     }
+}
+
+/// Change what the watchdog knows about attempt `n` of a session, if that attempt is open.
+pub(crate) fn with_watch<T>(
+    watch: &Mutex<HashMap<SessionKey, Watch>>,
+    session: &SessionKey,
+    n: i64,
+    f: impl FnOnce(&mut Watch) -> T,
+) -> Option<T> {
+    watch.lock().unwrap().get_mut(session).filter(|w| w.attempt == n).map(f)
 }

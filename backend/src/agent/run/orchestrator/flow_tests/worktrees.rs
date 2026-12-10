@@ -471,7 +471,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
 /// The run's worktree, after waiting for the lead's turn to end.
 async fn lead_idle(h: &Harness, run: &str) {
     for _ in 0..100 {
-        if h.app.run(run).is_some_and(|r| !r.st.lock().unwrap().lead.in_turn()) {
+        if h.app.run(run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;

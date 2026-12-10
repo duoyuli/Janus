@@ -28,7 +28,7 @@ impl App {
 // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
 pub(crate) fn board_on_resume(run: &Run, events: &[Event]) -> String {
     let lang = run.hub.lang;
-    let st = run.st.lock().unwrap();
+    let st = run.hub.st.lock().unwrap();
     if st.subtasks.is_empty() {
         return lang.pick("还没有给协作者派过子任务。", "No subtasks were assigned to collaborators.").into();
     }

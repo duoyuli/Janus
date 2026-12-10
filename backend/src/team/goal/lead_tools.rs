@@ -62,7 +62,7 @@ pub(crate) fn wait_limit(args: &Value) -> Duration {
 }
 
 impl Takers {
-    fn of(st: &RunState, subtask: &str) -> Takers {
+    fn of(st: &RunSt, subtask: &str) -> Takers {
         let downstream: Vec<&Subtask> =
             st.subtasks.iter().filter(|x| x.def.deps.iter().any(|d| d == subtask)).collect();
         Takers {
@@ -99,7 +99,7 @@ impl Takers {
 impl App {
     pub(crate) fn board_members(&self, run: &Run) -> String {
         let lang = run.hub.lang;
-        let st = run.st.lock().unwrap();
+        let st = run.hub.st.lock().unwrap();
         let subtasks: Vec<String> = st
             .subtasks
             .iter()
@@ -128,7 +128,7 @@ impl App {
     ) -> std::result::Result<String, String> {
         let _one_at_a_time = run.orchestrating.lock().unwrap();
         let defs = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             let board: Vec<(SubtaskDef, SubtaskStatus)> =
                 st.subtasks.iter().map(|t| (t.def.clone(), t.status())).collect();
             validate_orchestration(run, &board, args)
@@ -171,7 +171,7 @@ impl App {
         // log, which is what a restart rebuilds the board from (FL-08).
         // @project-doc docs/interfaces/20261031-board_mcp.md#orchestrate
         let planned = run.hub.log.last_seq();
-        let n = run.st.lock().unwrap().subtasks.len() + defs.len();
+        let n = run.hub.st.lock().unwrap().subtasks.len() + defs.len();
         let kept = self.emit_kept(
             run,
             ev(
@@ -189,7 +189,7 @@ impl App {
             ));
         }
         {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             for d in &defs {
                 st.subtasks.push(Subtask::new(d.clone(), d.member.clone(), planned));
             }
@@ -207,10 +207,10 @@ impl App {
         struct WaitGuard<'a>(&'a Run);
         impl Drop for WaitGuard<'_> {
             fn drop(&mut self) {
-                self.0.st.lock().unwrap().lead.waiting = false;
+                self.0.hub.st.lock().unwrap().lead.waiting = false;
             }
         }
-        run.st.lock().unwrap().lead.waiting = true;
+        run.hub.st.lock().unwrap().lead.waiting = true;
         let _guard = WaitGuard(run);
         self.board_wait_inner(run, args).await
     }
@@ -223,7 +223,7 @@ impl App {
             let notified = run.board_wake.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            let cursor = run.st.lock().unwrap().lead.cursor;
+            let cursor = run.hub.st.lock().unwrap().lead.cursor;
             let events = self.db.events(&run.hub.id, cursor).map_err(|e| format!("{e:#}"))?;
             let last = events.last().map(|e| e.seq).unwrap_or(cursor);
             let mut entries = vec![];
@@ -235,13 +235,13 @@ impl App {
                 }
             }
             let (open, cancelled) = {
-                let st = run.st.lock().unwrap();
+                let st = run.hub.st.lock().unwrap();
                 (st.subtasks.iter().any(|t| !t.status().terminal()), st.cancelled())
             };
             let timed_out = tokio::time::Instant::now() >= until || cancelled;
             // Entries that only inform wait for one that needs the lead, or for the timeout.
             if !entries.is_empty() && (urgent || !open || timed_out) {
-                run.st.lock().unwrap().lead.cursor = last;
+                run.hub.st.lock().unwrap().lead.cursor = last;
                 let entries = entries.join("\n");
                 let mut text = tr!(lang, "看板上的新消息：\n{entries}", "New on the board:\n{entries}");
                 let pulse = if open && !urgent { running_pulse(run) } else { String::new() };
@@ -251,7 +251,7 @@ impl App {
                 return Ok(text);
             }
             if entries.is_empty() {
-                run.st.lock().unwrap().lead.cursor = last;
+                run.hub.st.lock().unwrap().lead.cursor = last;
             }
             if !open {
                 return Ok(tr!(
@@ -289,7 +289,7 @@ impl App {
             return Err(tr!(lang, "text 不能为空", "text cannot be empty"));
         }
         let (member, question, live) = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
                 return Err(no_subtask(lang, subtask));
             };
@@ -318,6 +318,7 @@ impl App {
             ));
         }
         let status = run
+            .hub
             .st
             .lock()
             .unwrap()
@@ -344,7 +345,7 @@ impl App {
             }
             None => {
                 self.route_message(run, &member, subtask, 0, &msg.id, Delivery::Next);
-                run.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, subtask));
+                run.hub.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, subtask));
                 Ok(tr!(
                     lang,
                     "{subtask} 现在没有在执行，{member} 下一次开始工作时收到。",
@@ -387,7 +388,7 @@ impl App {
             SessionChoice::New => None,
         };
         let reverify: Vec<String> = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
                 return Err(no_subtask(lang, subtask));
             };
@@ -469,7 +470,7 @@ impl App {
         // with them); a subtask the lead cancelled by name stays cancelled.
         let mut revived: Vec<(String, String)> = vec![];
         {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let mut queue = vec![subtask.to_string()];
             while let Some(up) = queue.pop() {
                 for t in st.subtasks.iter_mut().filter(|t| t.skipped_because() == Some(up.as_str())) {
@@ -546,7 +547,7 @@ impl App {
         }
         // What already took the old result: a running one is told the work under it is changing
         // (it may share files with the rework), a finished one is the lead's to redo or keep.
-        let takers = Takers::of(&run.st.lock().unwrap(), subtask);
+        let takers = Takers::of(&run.hub.st.lock().unwrap(), subtask);
         let heard = self.tell_takers(
             run,
             &takers,
@@ -602,7 +603,7 @@ impl App {
         result.risks.push(format!("{error}；负责人接受了结果：{reason}"));
         {
             // Checked and settled in one step, so a retry or cancel in between is not overwritten.
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let Some(t) = Run::subtask_mut(&mut st, subtask).filter(|t| t.status() == SubtaskStatus::Failed) else {
                 return Err(tr!(lang, "{subtask} 已经不在失败状态", "{subtask} is no longer failed"));
             };
@@ -623,7 +624,7 @@ impl App {
                 .attempt(submitted.attempt.unwrap_or(0))
                 .data(event_data),
         );
-        if let Some(t) = Run::subtask_mut(&mut run.st.lock().unwrap(), subtask) {
+        if let Some(t) = Run::subtask_mut(&mut run.hub.st.lock().unwrap(), subtask) {
             t.success_recorded(seq);
         }
         self.recheck_verifications(run, subtask, submitted.attempt.unwrap_or(0), seq);
@@ -646,7 +647,7 @@ impl App {
             .rfind(|e| e.subtask.as_deref() == Some(subtask) && e.attempt == Some(n))
             .map_or(0, |e| e.seq);
         let reopened: Vec<(String, String)> = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let mut stale: Vec<(String, String)> = st
                 .subtasks
                 .iter()
@@ -697,7 +698,7 @@ impl App {
         for (id, member) in &takers.between {
             let msg = self.post_message(run, Sender::Janus, member, id, &text, &[]);
             self.route_message(run, member, id, 0, &msg.id, Delivery::Next);
-            run.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, id));
+            run.hub.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, id));
         }
         if takers.between.is_empty() {
             return String::new();
@@ -724,7 +725,7 @@ impl App {
             return Err(tr!(lang, "text 不能为空", "text cannot be empty"));
         }
         let (status, refused) = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == subtask);
             (t.map(|t| t.status()), t.and_then(|t| crate::team::goal::model::subtasks::amend_refused(&t.def, lang)))
         };
@@ -752,7 +753,7 @@ impl App {
             _ => {}
         }
         let takers = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let Some(t) = Run::subtask_mut(&mut st, subtask) else {
                 return Err(no_subtask(lang, subtask));
             };
@@ -806,7 +807,7 @@ impl App {
             return Err(tr!(lang, "subtasks 不能为空", "subtasks cannot be empty"));
         }
         let (dropped, conns) = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             if let Some(missing) = wanted.iter().find(|id| !st.subtasks.iter().any(|t| &t.def.id == *id)) {
                 return Err(no_subtask(lang, missing));
             }
@@ -848,7 +849,7 @@ impl App {
         }
         run.wake.notify_one();
         if dropped.is_empty() {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             if let Some(t) = st.subtasks.iter().find(|t| {
                 wanted.contains(&t.def.id)
                     && t.status() == SubtaskStatus::Succeeded
@@ -914,7 +915,7 @@ fn running_pulse(run: &Run) -> String {
         .map(|(k, w)| (k.clone(), (w.started_ms, w.phase, w.last_tool.clone())))
         .collect();
     let lang = run.hub.lang;
-    let st = run.st.lock().unwrap();
+    let st = run.hub.st.lock().unwrap();
     let mut lines = vec![];
     for t in st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Running) {
         let who = run.hub.member_name(&t.member);

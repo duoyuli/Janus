@@ -361,7 +361,7 @@ impl App {
         // lock, the one a session registers under: a session that opens meanwhile either is
         // chosen, or finds the message among the notes it takes when it starts.
         let left = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             match (st.session_for(member, subtask), cmd) {
                 (Some(tx), cmd) => {
                     tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
@@ -504,7 +504,8 @@ impl App {
 
     /// The agent that works on `subtask`; empty when the board has no such subtask.
     fn assignee(&self, run: &Run, subtask: &str) -> String {
-        run.st
+        run.hub
+            .st
             .lock()
             .unwrap()
             .subtasks
@@ -525,8 +526,9 @@ impl App {
             SessionKey::Lead => "lead".to_string(),
             SessionKey::Subtask(t) => self.assignee(run, t),
         };
-        let as_message =
-            owner.session == SessionKey::Lead && run.kind == RunKind::Goal && !run.st.lock().unwrap().lead.on_duty();
+        let as_message = owner.session == SessionKey::Lead
+            && run.kind == RunKind::Goal
+            && !run.hub.st.lock().unwrap().lead_on_duty();
         let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
         self.emit(
             run,
@@ -598,7 +600,7 @@ impl App {
     }
 
     fn pause(self: &Arc<Self>, run: &Arc<Run>, pause: bool) -> Result<()> {
-        run.st.lock().unwrap().set_paused(pause)?;
+        run.hub.st.lock().unwrap().set_paused(pause)?;
         let (kind, text) = if pause {
             (EventKind::RunPaused, "暂停任务：进行中的尝试会继续完成，不再启动新子任务")
         } else {
@@ -618,7 +620,7 @@ impl App {
         let (conns, moved) = {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             run_ops::allowed(&facts_in(run, &st, delivered), RunOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
@@ -645,6 +647,7 @@ impl App {
         self.emit(run, ev(EventKind::RunAccepted, "user", text).data(data));
         self.set_status(run, RunStatus::Accepted);
         let keys: Vec<String> = run
+            .hub
             .st
             .lock()
             .unwrap()
@@ -691,7 +694,7 @@ impl App {
     /// What the run-action rule reads about a run the service holds: its memory of it.
     pub(crate) fn live_facts(&self, run: &Run) -> OpFacts {
         let delivered = self.last_delivery_seq(&run.hub.id) > 0;
-        facts_in(run, &run.st.lock().unwrap(), delivered)
+        facts_in(run, &run.hub.st.lock().unwrap(), delivered)
     }
 
     /// What the run-action rule reads about a run the service does not hold: its record.
@@ -801,14 +804,14 @@ pub(crate) fn reached_agent(id: &str, later: &[Event]) -> bool {
 
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
 /// the caller.
-fn facts_in(run: &Run, st: &RunState, delivered: bool) -> OpFacts {
+fn facts_in(run: &Run, st: &RunSt, delivered: bool) -> OpFacts {
     OpFacts {
         status: st.status,
         kind: run.kind,
         live: true,
         delivered,
         never_started: false,
-        lead_busy: st.lead.in_turn(),
+        lead_busy: st.main.in_turn(),
         asking: st.pending.values().any(|p| !p.outlives_session()),
         paused: st.paused(),
     }

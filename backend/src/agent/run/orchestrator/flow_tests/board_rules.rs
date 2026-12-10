@@ -17,7 +17,7 @@ async fn orchestrations_are_checked_one_at_a_time() {
         tokio::join!(tool(&h.app, &run, "lead", "orchestrate", one), tool(&h.app, &run, "lead", "orchestrate", other));
     assert!(a.1 != b.1, "exactly one is refused: {a:?} {b:?}");
     let ids: Vec<String> =
-        h.app.run(&run).unwrap().st.lock().unwrap().subtasks.iter().map(|t| t.def.id.clone()).collect();
+        h.app.run(&run).unwrap().hub.st.lock().unwrap().subtasks.iter().map(|t| t.def.id.clone()).collect();
     assert_eq!(ids.iter().filter(|id| *id == "T1").count(), 1, "{ids:?}");
 
     let (text, err) = tool(
@@ -33,6 +33,7 @@ async fn orchestrations_are_checked_one_at_a_time() {
         .app
         .run(&run)
         .unwrap()
+        .hub
         .st
         .lock()
         .unwrap()
@@ -312,8 +313,8 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = h.app.run(&run).unwrap();
     let ready = || {
-        let st = r.st.lock().unwrap();
-        st.sessions.get(&SessionKey::Lead).is_some_and(|s| s.steerable()) && st.lead.sid().is_some()
+        let st = r.hub.st.lock().unwrap();
+        st.sessions.get(&SessionKey::Lead).is_some_and(|s| s.steerable()) && st.main.sid().is_some()
     };
     for _ in 0..100 {
         if ready() {
@@ -324,15 +325,16 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     assert!(ready(), "the lead's session is open and takes steering");
     // The session's own sender is kept, so only this push finds the channel closed.
     let (gone, _) = tokio::sync::mpsc::unbounded_channel();
-    let _open = std::mem::replace(&mut r.st.lock().unwrap().sessions.get_mut(&SessionKey::Lead).unwrap().steer, gone);
+    let _open =
+        std::mem::replace(&mut r.hub.st.lock().unwrap().sessions.get_mut(&SessionKey::Lead).unwrap().steer, gone);
     // Something the lead has to act on: a stall of T1.
     h.app.emit(
         &r,
         ev(EventKind::SubtaskStalled, "janus", "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
     );
-    let before = r.st.lock().unwrap().lead.cursor;
+    let before = r.hub.st.lock().unwrap().lead.cursor;
     h.app.push_board(&r);
-    assert_eq!(r.st.lock().unwrap().lead.cursor, before, "nothing counts as read");
+    assert_eq!(r.hub.st.lock().unwrap().lead.cursor, before, "nothing counts as read");
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[停滞]"), "{board}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();

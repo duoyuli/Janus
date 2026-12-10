@@ -25,8 +25,8 @@ impl App {
     /// Whether run `run`'s lead session may close now: between turns, and nothing in the run
     /// needs it (a goal's lead works until its goal ends, and answers its collaborators while they work).
     pub(super) fn parkable(&self, run: &Run) -> bool {
-        let st = run.st.lock().unwrap();
-        if st.lead.idle_since().is_none() || st.cancelled() {
+        let st = run.hub.st.lock().unwrap();
+        if st.main.idle_since().is_none() || st.cancelled() {
             return false;
         }
         run.kind.parks_when_idle(!st.lead.phase.ended() || run.hub.driving.active())
@@ -36,7 +36,7 @@ impl App {
     /// interrupted, as after a restart; a goal run keeps its status. Until it leaves memory the run
     /// is marked parked, so the next message waits for it to go and opens it anew (`resume_run_by`).
     pub(super) fn park(&self, run: &Run, why: Parked) {
-        run.st.lock().unwrap().lead.park();
+        run.hub.st.lock().unwrap().main.park();
         let text = match why {
             Parked::Idle => {
                 format!(
@@ -63,7 +63,8 @@ impl App {
     /// Ask the idlest parkable session to close, to free a seat.
     fn park_idlest(&self) {
         let runs = self.runs.all();
-        let idlest = runs.iter().filter(|r| self.parkable(r)).min_by_key(|r| r.st.lock().unwrap().lead.idle_since());
+        let idlest =
+            runs.iter().filter(|r| self.parkable(r)).min_by_key(|r| r.hub.st.lock().unwrap().main.idle_since());
         if let Some(run) = idlest {
             let _ = self.send_steer(run, "lead", "", Steer::Park(Parked::Full));
         }
@@ -78,15 +79,15 @@ impl App {
         let open = chats
             .iter()
             .filter(|r| {
-                let st = r.st.lock().unwrap();
-                st.lead.sid().is_some()
+                let st = r.hub.st.lock().unwrap();
+                st.main.sid().is_some()
             })
             .count();
         let over = open.saturating_sub(self.cfg.max_open_chats);
         let mut idle: Vec<(i64, &Arc<Run>)> = chats
             .iter()
             .filter(|r| !std::ptr::eq(r.as_ref(), used) && self.parkable(r))
-            .filter_map(|r| Some((r.st.lock().unwrap().lead.idle_since()?, r)))
+            .filter_map(|r| Some((r.hub.st.lock().unwrap().main.idle_since()?, r)))
             .collect();
         idle.sort_by_key(|(since, _)| *since);
         for (_, run) in idle.into_iter().take(over) {
@@ -117,7 +118,7 @@ impl App {
             tokio::select! {
                 seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
                 () = tokio::time::sleep(SEAT_RETRY) => {
-                    let gone = run.st.lock().unwrap().cancelled() || run.hub.log.closed();
+                    let gone = run.hub.st.lock().unwrap().cancelled() || run.hub.log.closed();
                     if gone {
                         return Err(Cancelled.into());
                     }

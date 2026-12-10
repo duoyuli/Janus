@@ -113,7 +113,7 @@ fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
     let subtask = e.subtask.as_deref();
     let member = match (e.to.as_deref(), subtask) {
         (Some(to), _) if to != "lead" => to.to_string(),
-        (None, Some(t)) => run.st.lock().unwrap().subtasks.iter().find(|x| x.def.id == t)?.member.clone(),
+        (None, Some(t)) => run.hub.st.lock().unwrap().subtasks.iter().find(|x| x.def.id == t)?.member.clone(),
         _ => return None,
     };
     let name = run.hub.member_name(&member).to_string();
@@ -138,7 +138,7 @@ fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
     };
     let at = match subtask {
         Some(t) => {
-            let title = run.st.lock().unwrap().subtasks.iter().find(|x| x.def.id == t).map(|x| x.def.title.clone());
+            let title = run.hub.st.lock().unwrap().subtasks.iter().find(|x| x.def.id == t).map(|x| x.def.title.clone());
             let it = titled(lang, t, &title.unwrap_or_default());
             tr!(lang, "{it}· ", "{it} · ")
         }
@@ -183,7 +183,7 @@ pub(crate) fn board_entry(run: &Run, e: &Event) -> Option<String> {
     let subtask = e.subtask.as_deref()?;
     let who = |member: &str| run.hub.member_name(member).to_string();
     let (member, title, verifies) = {
-        let st = run.st.lock().unwrap();
+        let st = run.hub.st.lock().unwrap();
         let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
         (t.member.clone(), t.def.title.clone(), t.def.verifies.clone())
     };
@@ -401,7 +401,7 @@ fn succeeded_entry(
     verifies: &Option<String>,
 ) -> Option<String> {
     let (lang, sep) = (run.hub.lang, list_sep(run.hub.lang));
-    let st = run.st.lock().unwrap();
+    let st = run.hub.st.lock().unwrap();
     let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
     let r = t.result.clone().unwrap_or_default();
     let arts: Vec<String> = t.outputs.iter().map(|a| a.path.clone()).collect();

@@ -17,12 +17,12 @@ impl App {
             return Ok(());
         }
         let scope = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
             crate::team::goal::model::traces::scope(&t.def, &st.traces.files(id))
         };
         let whole = working_diff(workdir, "HEAD", &[]);
-        let unchanged = std::mem::replace(&mut run.st.lock().unwrap().last_diff, whole.clone()) == whole;
+        let unchanged = std::mem::replace(&mut run.hub.st.lock().unwrap().last_diff, whole.clone()) == whole;
         let diff = if scope.is_empty() { whole } else { working_diff(workdir, "HEAD", &scope) };
         if diff.trim().is_empty() || (scope.is_empty() && unchanged) {
             return Ok(());
@@ -76,12 +76,12 @@ impl App {
         let hash = crate::base::util::hex(&Sha256::digest(diff.as_bytes()));
         let name = format!("run-{}.diff", &hash[..12]);
         // After a restart nothing is remembered: the same diff saved before is already there.
-        let saved = match &run.st.lock().unwrap().run_changes {
+        let saved = match &run.hub.st.lock().unwrap().run_changes {
             Some((last, _)) => *last == hash,
             None => self.dirs(run).changes().join(&name).exists(),
         };
         if diff.trim().is_empty() {
-            run.st.lock().unwrap().run_changes = None;
+            run.hub.st.lock().unwrap().run_changes = None;
             return Ok(());
         }
         if saved {
@@ -112,7 +112,7 @@ impl App {
                 desc: &desc,
             },
         )?;
-        run.st.lock().unwrap().run_changes = Some((hash, output));
+        run.hub.st.lock().unwrap().run_changes = Some((hash, output));
         Ok(())
     }
 
@@ -151,7 +151,7 @@ impl App {
             path: path.to_string_lossy().into_owned(),
             seq,
         };
-        let mut st = run.st.lock().unwrap();
+        let mut st = run.hub.st.lock().unwrap();
         if let Some(t) = subtask.and_then(|t| Run::subtask_mut(&mut st, t)) {
             // A subtask's reports add up; its latest diff stands for its work.
             t.outputs.retain(|a| a.kind != kind || kind == OutputKind::Report);

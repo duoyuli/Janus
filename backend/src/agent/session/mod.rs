@@ -5,6 +5,8 @@
 
 pub(crate) mod hub;
 pub(crate) mod log;
+pub(crate) mod state;
 
 pub(crate) use hub::Hub;
 pub(crate) use log::{Ev, Log, ev};
+pub(crate) use state::HubState;

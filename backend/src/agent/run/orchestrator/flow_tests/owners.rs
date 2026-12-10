@@ -51,7 +51,7 @@ async fn a_subtask_never_touches_the_decisions_of_a_subtask_whose_id_extends_its
             .any(|e| e.kind.as_str() == "decision.withdrawn" && e.data.as_ref().unwrap()["key"] == theirs.as_str()),
         "api ending leaves api-1's question"
     );
-    assert!(h.app.run(&run).unwrap().st.lock().unwrap().pending.contains_key(&theirs));
+    assert!(h.app.run(&run).unwrap().hub.st.lock().unwrap().pending.contains_key(&theirs));
 
     let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "api-1", "text": "用 B 方案" })).await;
     assert!(!err, "{text}");
@@ -70,7 +70,7 @@ async fn a_subtask_called_lead_is_not_the_lead() {
     wait_until(&h.app, &run, "the subtask called lead succeeds", succeeded("lead")).await;
     let r = h.app.run(&run).unwrap();
     {
-        let st = r.st.lock().unwrap();
+        let st = r.hub.st.lock().unwrap();
         assert!(
             st.sessions.get(&SessionKey::Lead).is_some_and(|s| s.member == "lead"),
             "the lead's session is still open"

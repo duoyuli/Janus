@@ -75,7 +75,7 @@ impl App {
         let key = &owner.session;
         let (tx, steer_rx) = mpsc::unbounded_channel();
         let cancelled = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             // A run being deleted (`delete_run` marks it, then stops what is registered) takes no
             // new agent either: checked while registering, so none slips in between the two.
             let deleted = run.hub.log.closed();
@@ -119,7 +119,7 @@ impl App {
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                if !run.st.lock().unwrap().lead.in_turn()
+                if !run.hub.st.lock().unwrap().main.in_turn()
                     || !run.hub.watch.lock().unwrap().contains_key(&SessionKey::Lead)
                 {
                     return;
@@ -143,7 +143,7 @@ impl App {
             }
         }
         let stopped = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let mine = match (st.sessions.get(key), conn) {
                 (Some(registered), Some(conn)) => Arc::ptr_eq(&registered.conn, conn),
                 _ => true,

@@ -82,7 +82,7 @@ impl App {
     pub(crate) async fn goal(self: &Arc<Self>, run: &Arc<Run>, resumed: bool) -> Result<()> {
         let token = random_token()?;
         {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             st.lead.phase = LeadPhase::Pursuing;
             // Changes already in the directory are not this run's: a subtask's diff starts from here.
             if run.git && st.last_diff.is_empty() {
@@ -116,12 +116,13 @@ impl App {
             // @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
             let mut since = None;
             while let Err(err) = &outcome {
-                if r.st.lock().unwrap().cancelled() || err.downcast_ref::<Cancelled>().is_some() {
+                if r.hub.st.lock().unwrap().cancelled() || err.downcast_ref::<Cancelled>().is_some() {
                     return;
                 }
                 let worked = since.is_none_or(|seq| app.lead_worked_since(&r, seq));
-                let again =
-                    worked && err.downcast_ref::<GoalRefused>().is_none() && !r.st.lock().unwrap().lead.phase.ended();
+                let again = worked
+                    && err.downcast_ref::<GoalRefused>().is_none()
+                    && !r.hub.st.lock().unwrap().lead.phase.ended();
                 let error = format!("{err:#}");
                 let text = if again {
                     format!(
@@ -141,12 +142,12 @@ impl App {
                     break;
                 }
                 tokio::time::sleep(app.cfg.retry_after).await;
-                if r.st.lock().unwrap().cancelled() {
+                if r.hub.st.lock().unwrap().cancelled() {
                     return;
                 }
                 since = Some(r.hub.log.last_seq());
                 // It is told where the board stands now; `wait` brings only what happens next.
-                r.st.lock().unwrap().lead.cursor = r.hub.log.last_seq();
+                r.hub.st.lock().unwrap().lead.cursor = r.hub.log.last_seq();
                 outcome = match app.db.events(&r.hub.id, 0) {
                     Ok(events) => {
                         let board = board_on_resume(&r, &events);
@@ -155,7 +156,7 @@ impl App {
                     Err(err) => Err(err),
                 };
             }
-            if r.st.lock().unwrap().cancelled() {
+            if r.hub.st.lock().unwrap().cancelled() {
                 return;
             }
             let done = match outcome {
@@ -166,7 +167,7 @@ impl App {
             // The lead sets this when its first goal completes, while the session stays open for
             // conversation. Do not replace the delivered summary with a later chat reply.
             let first = {
-                let mut st = r.st.lock().unwrap();
+                let mut st = r.hub.st.lock().unwrap();
                 if !st.lead.phase.ended() {
                     st.lead.phase = done;
                     true
@@ -194,7 +195,7 @@ impl App {
     /// leave the delivery as it was.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn changed_since_delivery(&self, run: &Run) -> bool {
-        if !matches!(run.st.lock().unwrap().status, RunStatus::Delivered | RunStatus::Accepted) {
+        if !matches!(run.hub.st.lock().unwrap().status, RunStatus::Delivered | RunStatus::Accepted) {
             return false;
         }
         match &run.worktree {
@@ -202,7 +203,7 @@ impl App {
             // No Git to ask: the lead's own edits since the delivery, from its tool calls.
             None => {
                 let since = self.last_delivery_seq(&run.hub.id);
-                !run.st.lock().unwrap().traces.lead_edited_since(since).is_empty()
+                !run.hub.st.lock().unwrap().traces.lead_edited_since(since).is_empty()
             }
         }
     }
@@ -243,15 +244,15 @@ impl App {
     }
 
     /// The one way the lead leaves a turn, whether it finished it or its session ended. Once
-    /// nobody reads the board (`LeadState::on_duty`), a collaborator still waiting on the lead
+    /// nobody reads the board (`RunSt::lead_on_duty`), a collaborator still waiting on the lead
     /// waits on the person instead. The questions the lead handed the person stay open
     /// (`Pending::outlives_session`): their answers reach it as messages (`answer`).
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(crate) fn lead_off_turn(&self, run: &Run) {
         let off_duty = {
-            let mut st = run.st.lock().unwrap();
-            st.lead.set_in_turn(false);
-            !st.lead.on_duty()
+            let mut st = run.hub.st.lock().unwrap();
+            st.main.set_in_turn(false);
+            !st.lead_on_duty()
         };
         if run.kind == RunKind::Goal {
             run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
@@ -269,10 +270,10 @@ impl App {
         loop {
             run.lead_nudge.notified().await;
             {
-                let st = run.st.lock().unwrap();
+                let st = run.hub.st.lock().unwrap();
                 // A session that ended after its goal ends the pushes; before the goal ends the
                 // session may not be open yet.
-                if st.cancelled() || (st.lead.phase.ended() && st.lead.sid().is_none()) {
+                if st.cancelled() || (st.lead.phase.ended() && st.main.sid().is_none()) {
                     return;
                 }
             }
@@ -290,10 +291,10 @@ impl App {
     // @project-doc docs/domains/20261031-goal_mode.md#board_push
     pub(crate) fn push_board(&self, run: &Run) {
         let (tx, cursor, sid) = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             // After delivery, an idle lead hears about the board when the person writes to it.
             if st.lead.waiting
-                || !st.lead.on_duty()
+                || !st.lead_on_duty()
                 || !st.sessions.get(&SessionKey::Lead).is_some_and(OpenSession::steerable)
             {
                 return;
@@ -301,7 +302,7 @@ impl App {
             (
                 st.sessions.get(&SessionKey::Lead).map(|s| s.steer.clone()),
                 st.lead.cursor,
-                st.lead.sid().map(str::to_owned),
+                st.main.sid().map(str::to_owned),
             )
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
@@ -316,7 +317,7 @@ impl App {
         let entries: Vec<String> = events.iter().filter_map(|e| board_entry(run, e)).collect();
         let last = events.last().map(|e| e.seq).unwrap_or(cursor);
         {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             if st.lead.waiting || st.lead.cursor != cursor {
                 return;
             }
@@ -334,7 +335,7 @@ impl App {
         let id = crate::base::util::new_id("push");
         if tx.send(Steer::Message(Msg { id, text: text.clone(), from: Sender::Janus })).is_err() {
             // The session ended in between: the entries were not seen, so `wait` still brings them (AT-03).
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             if st.lead.cursor == last {
                 st.lead.cursor = cursor;
             }
@@ -365,6 +366,7 @@ impl App {
             .filter_map(key_of)
             .collect();
         let running: HashSet<String> = run
+            .hub
             .st
             .lock()
             .unwrap()
@@ -449,12 +451,12 @@ impl App {
                 status_ev("lead", MemberStatus::Thinking, opened, 0).also(json!({ "session": sid, "config": applied })),
             );
             {
-                let mut st = run.st.lock().unwrap();
-                st.lead.opened(&sid);
+                let mut st = run.hub.st.lock().unwrap();
+                st.main.opened(&sid);
                 // The agent keeps its goal with the session (Claude Code restores it from the
                 // transcript): follow it as before when it was active when Janus stopped.
                 if loaded {
-                    st.lead.goal_active = goal_was_active(&events);
+                    st.goal_active = goal_was_active(&events);
                 }
             }
             self.watch_session(run, &owner.session, 0);
@@ -529,7 +531,7 @@ impl App {
                 RunKind::Goal | RunKind::Chat => {}
             }
             // Still pursuing the goal the run was started with, before its first delivery.
-            let pursuing = !chat && !run.st.lock().unwrap().lead.phase.ended();
+            let pursuing = !chat && !run.hub.st.lock().unwrap().lead.phase.ended();
             if let Some(reason) = goal_refused(&prompt, &text) {
                 if pursuing {
                     let name = &run.hub.lead()?.agent_name;
@@ -595,10 +597,10 @@ impl App {
     fn goal_met(&self, run: &Run, text: &str) {
         let report = self.lead_report(run, text);
         {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             // A goal that was ended by hand must not make the next chat turn follow it.
-            st.lead.goal_active = false;
-            st.lead.ready(report);
+            st.goal_active = false;
+            st.lead_ready(report);
         }
         run.lead_nudge.notify_one();
         run.wake.notify_one();
@@ -814,7 +816,7 @@ impl App {
     pub(crate) fn turn_after_delivery(&self, run: &Run, text: &str, goal_turn: bool) {
         if self.delivers_again(run) || goal_turn {
             let report = self.lead_report(run, text);
-            run.st.lock().unwrap().lead.ready(report);
+            run.hub.st.lock().unwrap().lead_ready(report);
             run.wake.notify_one();
             if !run.hub.driving.active() {
                 self.deliver(run);

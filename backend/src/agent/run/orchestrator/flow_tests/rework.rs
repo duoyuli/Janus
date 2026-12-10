@@ -67,7 +67,7 @@ async fn verifier_receives_targeted_evidence_and_drives_warm_fix_and_reverify() 
         evs.iter().find(|e| e.kind.as_str() == "orchestration.accepted").unwrap().data.as_ref().unwrap()["plannedSeq"]
             .as_i64()
             .unwrap();
-    assert_eq!(live.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == "SHIP").unwrap().planned_seq, planned);
+    assert_eq!(live.hub.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == "SHIP").unwrap().planned_seq, planned);
     let (cancelled, err) = tool(&h.app, &run, "lead", "cancel", json!({"subtasks":["SHIP"],"reason":"先修复"})).await;
     assert!(!err && cancelled.contains("已取消：SHIP"), "{cancelled}");
     assert!(subtask_event(&events(&h.app, &run), "subtask.skipped_by_decision", "SHIP"));
@@ -202,7 +202,7 @@ async fn recovery_uses_the_recorded_plan_boundary_and_preserves_legacy_holds() {
     let live = h.app.resume_run(id).await.unwrap();
     wait_until(&h.app, id, "repair completed", |e| subtask_event(e, "subtask.succeeded", "FIX")).await;
     {
-        let st = live.st.lock().unwrap();
+        let st = live.hub.st.lock().unwrap();
         for id in ["BEFORE", "LEGACY"] {
             assert_eq!(st.subtasks.iter().find(|t| t.def.id == id).unwrap().status(), SubtaskStatus::Blocked);
         }

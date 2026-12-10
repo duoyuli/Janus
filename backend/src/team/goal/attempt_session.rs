@@ -103,7 +103,7 @@ impl App {
         reopen: Option<&Reopen>,
         continues: Option<&str>,
     ) -> Option<SessionResume> {
-        let reload = Run::subtask_mut(&mut run.st.lock().unwrap(), id).and_then(|t| t.reload.take());
+        let reload = Run::subtask_mut(&mut run.hub.st.lock().unwrap(), id).and_then(|t| t.reload.take());
         if let Some(reload) = reload {
             return Some(SessionResume::BrokeOff(reload));
         }

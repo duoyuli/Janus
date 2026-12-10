@@ -697,13 +697,6 @@ pub(crate) struct RunState {
     /// (`RunStatus::holds_pause`), and `App::move_status` ends it when the run moves on.
     pub(crate) paused: bool,
     pub(crate) subtasks: Vec<Subtask>,
-    /// Decisions a session waits on, by the key the app and the lead answer them with.
-    pub(crate) pending: HashMap<String, Pending>,
-    /// The run's open sessions (`open_session` to `close_session`).
-    pub(crate) sessions: HashMap<SessionKey, OpenSession>,
-    /// Messages for an agent that had no open session, by agent; delivered with its next session
-    /// (one about a subtask, with that subtask's).
-    pub(crate) notes: HashMap<String, Vec<Note>>,
     /// What each running subtask's session handed in with `janus.submit` or `janus.ask`, until its
     /// turn ends and the attempt takes it (`hand_in`).
     pub(crate) handed: HashMap<String, hand_in::Handed>,
@@ -713,8 +706,6 @@ pub(crate) struct RunState {
     /// The last diff of the whole run saved (`record_run_changes`): its hash, so an unchanged
     /// directory saves nothing, and its output, which the delivery lists first.
     pub(crate) run_changes: Option<(String, Output)>,
-    /// Secret in this run's MCP URL, so only its lead reaches the team tools.
-    pub(crate) mcp_token: String,
     pub(crate) lead: LeadState,
     /// What each subtask left in the working directory: the files it edited, who edited each file last,
     /// and the conflicts already reported (see `traces`).
@@ -728,21 +719,6 @@ impl RunState {
         let succeeded =
             |id: &String| self.subtasks.iter().any(|t| &t.def.id == id && t.status() == SubtaskStatus::Succeeded);
         self.subtasks.iter().any(|t| t.status() == SubtaskStatus::Pending && t.def.deps.iter().all(succeeded))
-    }
-
-    /// The control channel of the session a message to `agent` (or to `subtask`) goes to now.
-    pub(super) fn session_for(&self, member: &str, subtask: &str) -> Option<mpsc::UnboundedSender<Steer>> {
-        let key = if subtask.is_empty() {
-            // The member's newest session, when it has more than one (a collaborator's clones).
-            self.sessions
-                .iter()
-                .filter(|(_, s)| s.member == member)
-                .max_by_key(|(_, s)| s.opened)
-                .map(|(k, _)| k.clone())
-        } else {
-            Some(SessionKey::subtask(subtask))
-        };
-        key.and_then(|k| self.sessions.get(&k).map(|s| s.steer.clone()))
     }
 
     /// Cancelling is the run's status, not a flag of its own: nothing leaves `Cancelled`.
@@ -785,105 +761,33 @@ impl OpenSession {
     }
 }
 
-/// What the run knows about its lead.
+/// What the run knows about its lead beyond its main session (`HubState::main`).
 #[derive(Default)]
 pub(crate) struct LeadState {
     pub(crate) phase: LeadPhase,
-    /// The lead's agent reports its `/goal` active: it keeps working between prompts until the
-    /// goal settles (Codex), so the session is followed after a prompt returns.
-    pub(crate) goal_active: bool,
     /// The last event the lead has seen on the board, through `wait` or pushed into its session.
     pub(crate) cursor: i64,
     /// The lead is inside `wait`, which hands it the board itself.
     pub(crate) waiting: bool,
-    /// Its main session; changed only through the methods below.
-    session: LeadSession,
 }
 
-/// The run's main session: the lead's, a chat's or a Loop's.
-#[derive(Default)]
-enum LeadSession {
-    /// None open: before it opens, and after it ended.
-    #[default]
-    Closed,
-    /// Open: `in_turn` while it works on a prompt (a follow-up goal included), else it waits for
-    /// the next message; `used` is when it was last used (ms), and the longest unused closes first
-    /// when every seat is taken or too many chats are open.
-    Open { sid: String, in_turn: bool, used: i64 },
-    /// Closing to free its seat (`park`), and closed: the run leaves memory soon, and the next
-    /// message opens it anew.
-    Parking,
-}
+/// A goal run's state under its hub's lock: its own, and its sessions'.
+pub(crate) type RunSt = HubState<RunState>;
 
-impl LeadState {
+impl HubState<RunState> {
     /// The lead reads the board: until its first goal ends, and after delivery while it works on
     /// a message. Otherwise nobody does, so questions go to the person and nothing is pushed.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
-    pub(crate) fn on_duty(&self) -> bool {
-        !self.phase.ended() || self.in_turn()
+    pub(crate) fn lead_on_duty(&self) -> bool {
+        !self.lead.phase.ended() || self.main.in_turn()
     }
 
-    /// Its session `sid` opened, waiting for its first prompt.
-    pub(crate) fn opened(&mut self, sid: &str) {
-        self.session = LeadSession::Open { sid: sid.to_string(), in_turn: false, used: now_ms() };
-    }
-
-    /// Its turn ended with `report` to deliver. The turn is over from here, under the same lock:
-    /// the delivery that follows takes the person's acceptance as soon as it shows, instead of
-    /// telling them the lead is still at work (`lead_off_turn` does the rest of ending the turn).
-    pub(crate) fn ready(&mut self, report: String) {
-        self.phase = LeadPhase::Ready(report);
-        self.set_in_turn(false);
-    }
-
-    /// A prompt went in (`true`), or the turn it started ended (`false`).
-    pub(crate) fn set_in_turn(&mut self, on: bool) {
-        if let LeadSession::Open { in_turn, .. } = &mut self.session {
-            *in_turn = on;
-        }
-    }
-
-    /// The session is used now: it waits for the next message, or the person opened its chat.
-    pub(crate) fn used_now(&mut self) {
-        if let LeadSession::Open { used, .. } = &mut self.session {
-            *used = now_ms();
-        }
-    }
-
-    /// The session closes to free its seat.
-    pub(super) fn park(&mut self) {
-        self.session = LeadSession::Parking;
-    }
-
-    /// The session ended; one parked stays so until the run leaves memory.
-    pub(super) fn closed(&mut self) {
-        if !self.parking() {
-            self.session = LeadSession::Closed;
-        }
-    }
-
-    pub(crate) fn in_turn(&self) -> bool {
-        matches!(self.session, LeadSession::Open { in_turn: true, .. })
-    }
-
-    pub(crate) fn parking(&self) -> bool {
-        matches!(self.session, LeadSession::Parking)
-    }
-
-    /// The open session's id.
-    pub(crate) fn sid(&self) -> Option<&str> {
-        match &self.session {
-            LeadSession::Open { sid, .. } => Some(sid),
-            _ => None,
-        }
-    }
-
-    /// Open and between turns, since when it was last used.
-    pub(super) fn idle_since(&self) -> Option<i64> {
-        match self.session {
-            LeadSession::Open { in_turn: false, used, .. } => Some(used),
-            _ => None,
-        }
+    /// The lead's turn ended with `report` to deliver. The turn is over from here, under the same
+    /// lock: the delivery that follows takes the person's acceptance as soon as it shows, instead
+    /// of telling them the lead is still at work (`lead_off_turn` does the rest of ending the turn).
+    pub(crate) fn lead_ready(&mut self, report: String) {
+        self.lead.phase = LeadPhase::Ready(report);
+        self.main.set_in_turn(false);
     }
 }
 
@@ -992,7 +896,7 @@ pub(crate) struct RunRecord {
 pub struct Run {
     /// What its sessions share (`session::Hub`): its id and log, language, working directory,
     /// members and library servers.
-    pub(crate) hub: Hub,
+    pub(crate) hub: Hub<RunState>,
     /// A goal for the lead and its collaborators, or a conversation with one digital employee.
     pub kind: RunKind,
     /// The goal. A chat has none: it is listed by its first message (`runs.goal`, `title_chat`).
@@ -1007,7 +911,6 @@ pub struct Run {
     /// Held from checking an orchestration to putting its subtasks on the board, so two submitted at
     /// once are checked one after the other and cannot both take the same subtask id (AT-05).
     pub(crate) orchestrating: StdMutex<()>,
-    pub(crate) st: StdMutex<RunState>,
     pub(crate) wake: Notify,
     /// Something the lead should hear about reached the board (see `push_board`).
     pub(crate) lead_nudge: Notify,
@@ -1105,14 +1008,14 @@ pub(crate) struct Watch {
 /// While alive, the session waits on a person and the watchdog leaves it alone; dropping it
 /// starts the quiet clock again.
 pub(crate) struct Held<'a> {
-    pub(crate) hub: &'a Hub,
+    pub(crate) watch: &'a StdMutex<HashMap<SessionKey, Watch>>,
     pub(crate) session: SessionKey,
     pub(crate) attempt: i64,
 }
 
 impl Drop for Held<'_> {
     fn drop(&mut self) {
-        self.hub.with_watch(&self.session, self.attempt, |w| {
+        crate::agent::session::hub::with_watch(self.watch, &self.session, self.attempt, |w| {
             w.waits = w.waits.saturating_sub(1);
             w.last_ms = now_ms();
         });
@@ -1133,7 +1036,15 @@ impl Run {
 
     pub(crate) fn new(r: RunRecord) -> Run {
         Run {
-            hub: Hub::new(r.id, r.lang, r.workdir, r.members, r.asker, r.last_seq),
+            hub: Hub::new(
+                r.id,
+                r.lang,
+                r.workdir,
+                r.members,
+                r.asker,
+                r.last_seq,
+                RunState { status: r.status, ..Default::default() },
+            ),
             kind: r.kind,
             goal: r.goal,
             worktree: r.worktree,
@@ -1142,7 +1053,6 @@ impl Run {
             shared_context: r.shared_context,
             goal_images: r.goal_images,
             orchestrating: StdMutex::new(()),
-            st: StdMutex::new(RunState { status: r.status, ..Default::default() }),
             wake: Notify::new(),
             lead_nudge: Notify::new(),
             board_wake: Notify::new(),
@@ -1151,7 +1061,7 @@ impl Run {
 
     /// Whether the run still needs its agents: it works, or keeps a session open.
     pub fn holds_agents(&self) -> bool {
-        let st = self.st.lock().unwrap();
+        let st = self.hub.st.lock().unwrap();
         st.status.is_active() || !st.sessions.is_empty()
     }
 

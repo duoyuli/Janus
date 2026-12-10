@@ -100,7 +100,7 @@ pub use run_state::*;
 use session::*;
 use turn::*;
 
-pub(crate) use crate::agent::session::{Ev, Hub, ev};
+pub(crate) use crate::agent::session::{Ev, Hub, HubState, ev};
 
 /// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.
@@ -177,8 +177,8 @@ impl App {
         let mut ids: Vec<String> = runs
             .iter()
             .filter(|r| {
-                let st = r.st.lock().unwrap();
-                st.lead.in_turn()
+                let st = r.hub.st.lock().unwrap();
+                st.main.in_turn()
                     || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
                     || (!r.kind.single_session() && matches!(st.status, RunStatus::Starting | RunStatus::Running))
             })
@@ -245,7 +245,7 @@ impl App {
     /// The only place a run's lifecycle state changes. `RunStatus` states the legal moves;
     /// cancelling also records the flag the schedulers check.
     pub(crate) fn set_status(&self, run: &Run, status: RunStatus) {
-        let moved = self.move_status(run, &mut run.st.lock().unwrap(), status);
+        let moved = self.move_status(run, &mut run.hub.st.lock().unwrap(), status);
         self.status_moved(run, status, moved);
     }
 
@@ -316,7 +316,7 @@ impl App {
         ask: Ask,
     ) -> Result<oneshot::Receiver<Decision>> {
         let (tx, rx) = oneshot::channel();
-        let mut st = run.st.lock().unwrap();
+        let mut st = run.hub.st.lock().unwrap();
         // Cancelling clears the pending decisions; one added afterwards would never be resolved.
         if st.cancelled() {
             return Err(Cancelled.into());
@@ -328,14 +328,15 @@ impl App {
     /// Who is waiting on `key`. Checked before a decision is logged, so the audit trail never
     /// records an answer nobody was waiting for.
     fn pending_owner(&self, run: &Run, key: &str) -> Result<Owner> {
-        match run.st.lock().unwrap().pending.get(key) {
+        match run.hub.st.lock().unwrap().pending.get(key) {
             Some(p) => Ok(p.owner.clone()),
             None => bail!("没有等待中的决定：{key}"),
         }
     }
 
     pub(crate) fn resolve(&self, run: &Run, key: &str, decision: Decision) -> Result<()> {
-        let pending = run.st.lock().unwrap().pending.remove(key).ok_or_else(|| anyhow!("没有等待中的决定：{key}"))?;
+        let pending =
+            run.hub.st.lock().unwrap().pending.remove(key).ok_or_else(|| anyhow!("没有等待中的决定：{key}"))?;
         let _ = pending.tx.send(decision);
         Ok(())
     }
@@ -345,7 +346,7 @@ impl App {
     fn withdraw_owned(&self, run: &Run, owner: &Owner, text: &str) {
         // The lead's questions to the person are not about its session (`Pending::outlives_session`).
         let keys: Vec<String> = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let keys: Vec<String> = st
                 .pending
                 .iter()

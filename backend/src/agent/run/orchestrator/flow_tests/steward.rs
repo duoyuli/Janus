@@ -72,7 +72,7 @@ async fn wait_note(app: &App, kind: TeamMessageKind) -> crate::steward::store::M
 
 async fn lead_ready(app: &App, run: &str) {
     for _ in 0..300 {
-        if app.run(run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
+        if app.run(run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

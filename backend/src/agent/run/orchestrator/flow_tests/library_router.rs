@@ -237,7 +237,7 @@ async fn command_servers_are_served_by_the_runs_router() {
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "lead.routed").filter_map(|e| e.data).collect();
     assert_eq!(noted.iter().filter(|d| d["tool"] == "probe__echo").count(), 1, "once per tool: {noted:?}");
     let live = h.app.run(&run).unwrap();
-    assert!(live.st.lock().unwrap().traces.lead_tools_after_plan().contains("probe__echo"));
+    assert!(live.hub.st.lock().unwrap().traces.lead_tools_after_plan().contains("probe__echo"));
 
     // A session that closes leaves the run's server, and what it spawned, to the run.
     let shared_child = text(&tool(&h, &at, "probe__spawn", json!({})).await);
@@ -613,7 +613,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         assert!(!record.contains(secret), "the run record and its events hold no values: {secret}");
     }
     assert!(record.contains(&local.id), "the items the member uses are pinned in the run");
-    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

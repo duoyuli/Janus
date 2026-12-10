@@ -53,7 +53,7 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
     assert!(matches!(h.app.request_action("no-such-run", &req(body)).await, Err(Refused::NotFound)));
     // An action Janus does not have is refused before anything is claimed.
     assert!(serde_json::from_value::<ActionRequest>(json!({ "type": "nonsense", "commandId": "c-4" })).is_err());
-    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -94,7 +94,7 @@ async fn answering_again_says_the_request_was_settled() {
     // Nobody asked: refused as before.
     let unknown = json!({ "type": "approve", "key": "nobody-asked", "allow": true });
     assert!(matches!(h.app.request_action(&run, &req(unknown)).await, Err(Refused::Invalid(_))));
-    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -138,7 +138,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
 
     // Only the event log is left, as after a restart.
     let old = h.app.runs.remove(&run).unwrap();
-    let conns: Vec<Arc<AcpConn>> = old.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
+    let conns: Vec<Arc<AcpConn>> = old.hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
     for c in conns {
         c.kill().await;
     }
@@ -224,7 +224,7 @@ async fn a_move_decided_before_a_cancel_does_not_undo_it() {
     let r = h.app.run(&run).unwrap();
     for late in [RunStatus::Running, RunStatus::Delivered, RunStatus::Failed] {
         h.app.set_status(&r, late);
-        assert_eq!(r.st.lock().unwrap().status, RunStatus::Cancelled, "{late:?}");
+        assert_eq!(r.hub.st.lock().unwrap().status, RunStatus::Cancelled, "{late:?}");
         assert_eq!(h.app.db.run(&run).unwrap().unwrap().status, RunStatus::Cancelled, "{late:?}");
     }
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -295,7 +295,7 @@ async fn a_goal_typed_to_the_lead_stops_its_turn() {
     let evs = events(&h.app, &run);
     let routed = evs.iter().find(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead")).unwrap();
     assert_eq!(routed.data.as_ref().unwrap()["delivery"], "interrupt", "it did not wait for the turn to end");
-    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -346,6 +346,6 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     let chat = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let to_chat = json!({ "type": "goal", "text": "换个目标" });
     assert!(matches!(h.app.request_action(&chat, &req(to_chat)).await, Err(Refused::Invalid(_))));
-    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

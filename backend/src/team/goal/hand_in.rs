@@ -67,7 +67,7 @@ impl Question {
 impl App {
     /// The attempt subtask `subtask` is on, and its definition, for a tool call from its session.
     fn running(&self, run: &Run, subtask: &str) -> std::result::Result<(String, SubtaskDef), String> {
-        let st = run.st.lock().unwrap();
+        let st = run.hub.st.lock().unwrap();
         let t = st.subtasks.iter().find(|t| t.def.id == subtask);
         match t.and_then(|t| Some((t.attempt()?.to_string(), t.def.clone()))) {
             Some(running) => Ok(running),
@@ -121,7 +121,7 @@ impl App {
             let list = malformed.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n");
             return Err(tr!(lang, "结果没有收下：\n{list}", "The result was not taken:\n{list}"));
         }
-        let mut st = run.st.lock().unwrap();
+        let mut st = run.hub.st.lock().unwrap();
         let before = st.handed.get(subtask).filter(|h| h.attempt() == attempt);
         let warned_before = matches!(before, Some(Handed::Result { warned: true, .. }));
         // A result after a question in the same turn: the agent settled it itself.
@@ -155,7 +155,7 @@ impl App {
         };
         // One thing is handed in per turn, and a result taken stays taken: a question after it
         // would silently drop it.
-        if matches!(run.st.lock().unwrap().handed.get(subtask), Some(h @ Handed::Result { .. }) if h.attempt() == attempt)
+        if matches!(run.hub.st.lock().unwrap().handed.get(subtask), Some(h @ Handed::Result { .. }) if h.attempt() == attempt)
         {
             return Err(lang
                 .pick(
@@ -168,7 +168,7 @@ impl App {
         if split {
             self.propose_split(run, subtask, &args["split"])?;
         }
-        let mut st = run.st.lock().unwrap();
+        let mut st = run.hub.st.lock().unwrap();
         let proposed =
             matches!(st.handed.get(subtask), Some(h @ Handed::Question { split: true, .. }) if h.attempt() == attempt);
         st.handed.insert(subtask.to_string(), Handed::Question { attempt, question, split: split || proposed });
@@ -183,7 +183,7 @@ impl App {
 
     /// What the session of subtask `subtask` handed in during attempt `attempt`, taken for good.
     pub(crate) fn take_handed(&self, run: &Run, subtask: &str, attempt: &str) -> Option<Handed> {
-        let mut st = run.st.lock().unwrap();
+        let mut st = run.hub.st.lock().unwrap();
         match st.handed.get(subtask) {
             Some(h) if h.attempt() == attempt => st.handed.remove(subtask),
             _ => None,
@@ -215,6 +215,7 @@ impl App {
             }
         };
         let member = run
+            .hub
             .st
             .lock()
             .unwrap()
@@ -256,7 +257,7 @@ impl App {
             ));
         }
         let member = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             let me = st.subtasks.iter().find(|t| t.def.id == subtask).ok_or_else(|| no_subtask(lang, subtask))?;
             if me.def.verifies.is_some() {
                 return Err(tr!(

@@ -50,7 +50,7 @@ async fn goal_mode_orchestrates_through_the_board() {
     }));
 
     // The board's MCP surface, and its token.
-    let secret = h.app.run(&run).unwrap().st.lock().unwrap().mcp_token.clone();
+    let secret = h.app.run(&run).unwrap().hub.st.lock().unwrap().mcp_token.clone();
     let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
     let token = session_token(&secret, &lead);
     let member_token = session_token(&secret, &t1);
@@ -134,7 +134,7 @@ async fn goal_mode_orchestrates_through_the_board() {
     )
     .await;
     assert!(err && text.contains("nobody") && text.contains("T9") && text.contains("子任务 T3：缺少 accept"), "{text}");
-    assert!(h.app.run(&run).unwrap().st.lock().unwrap().subtasks.is_empty());
+    assert!(h.app.run(&run).unwrap().hub.st.lock().unwrap().subtasks.is_empty());
 
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [
         { "id": "T1", "title": "写笔记", "description": "在 notes.md 写笔记", "member": "m1", "accept": ["notes.md 里有笔记"] },
@@ -228,7 +228,7 @@ async fn questions_left_by_the_lead_go_to_the_person() {
     let run =
         h.app.create_run(NewRun { goal: "定个名字".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

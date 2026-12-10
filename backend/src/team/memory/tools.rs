@@ -229,6 +229,7 @@ impl App {
         let member = match seat {
             SessionKey::Lead => "lead".to_string(),
             SessionKey::Subtask(subtask) => run
+                .hub
                 .st
                 .lock()
                 .unwrap()

@@ -1,6 +1,7 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
+use crate::agent::session::state::MainSession;
 use crate::base::lang::Lang;
 use crate::team::goal::lead;
 use crate::team::goal::lead_tools::wait_limit;
@@ -318,7 +319,7 @@ fn goal_status_comes_from_the_air_metadata() {
     for status in ["active", "complete"] {
         let u = json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": { "objective": "x", "status": status } } } } });
         app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
-        assert_eq!(run.st.lock().unwrap().lead.goal_active, status == "active");
+        assert_eq!(run.hub.st.lock().unwrap().goal_active, status == "active");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -441,7 +442,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
         verifies: None,
         continues: None,
     };
-    run.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
+    run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
     let (tx, rx) = mpsc::unbounded_channel();
     let mut ctl = Control::new(rx, false, Owner { session: SessionKey::subtask("T1"), attempt: 1 });
     let msg = |id: &str| Msg { id: id.into(), text: format!("消息 {id}"), from: Sender::User };
@@ -456,7 +457,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     }
     app.check_aborted(&run, "T1", &mut ctl).unwrap();
 
-    let notes = run.st.lock().unwrap().notes.remove("m1").unwrap();
+    let notes = run.hub.st.lock().unwrap().notes.remove("m1").unwrap();
     let kept: Vec<(&str, bool)> = notes.iter().map(|n| (n.msg.id.as_str(), n.goes_with(Some("T2")))).collect();
     assert_eq!(kept, [("a", true), ("b", false)], "the redirect is about T1 only");
     let evs = app.db.events(&run.hub.id, 0).unwrap();
@@ -473,7 +474,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
         .collect();
     assert_eq!(retracted, [(json!("c"), json!(false)), (json!("read-before"), json!(true))]);
 
-    run.st.lock().unwrap().status = RunStatus::Cancelled;
+    run.hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let stopped = app.check_aborted(&run, "T1", &mut ctl).unwrap_err();
     assert!(stopped.downcast_ref::<Cancelled>().is_some(), "{stopped:#}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -618,8 +619,8 @@ fn cancelling_is_the_status() {
     let run = test_run(1);
     let owner = Owner { session: SessionKey::Lead, attempt: 0 };
     assert!(app.add_pending(&run, "k1", owner.clone(), Ask::Question).is_ok());
-    run.st.lock().unwrap().status = RunStatus::Cancelled;
-    assert!(run.st.lock().unwrap().cancelled());
+    run.hub.st.lock().unwrap().status = RunStatus::Cancelled;
+    assert!(run.hub.st.lock().unwrap().cancelled());
     assert!(app.add_pending(&run, "k2", owner, Ask::Question).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -886,7 +887,7 @@ fn the_board_speaks_the_runs_language() {
         verifies: None,
         continues: None,
     };
-    run.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
+    run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
     let asked = crate::store::db::Event {
         run_id: run.hub.id.clone(),
         seq: 5,
@@ -1009,7 +1010,7 @@ fn a_reloaded_goal_is_followed_as_it_last_stood() {
 /// at a time: a parked session stays parked once it closes, and only an idle one may close.
 #[test]
 fn the_leads_session_is_in_one_state() {
-    let mut lead = LeadState::default();
+    let mut lead = MainSession::default();
     assert!(lead.sid().is_none() && !lead.in_turn() && lead.idle_since().is_none());
     lead.set_in_turn(true);
     assert!(!lead.in_turn(), "no turn without a session");
@@ -1023,7 +1024,7 @@ fn the_leads_session_is_in_one_state() {
     assert!(lead.parking() && lead.sid().is_none() && lead.idle_since().is_none());
     lead.closed();
     assert!(lead.parking(), "parked until the run leaves memory");
-    let mut ended = LeadState::default();
+    let mut ended = MainSession::default();
     ended.opened("s2");
     ended.closed();
     assert!(ended.sid().is_none() && !ended.parking());

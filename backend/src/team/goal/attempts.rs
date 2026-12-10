@@ -96,7 +96,7 @@ impl App {
         // An attempt that will be tried again waits a moment first, still holding its subtask: a
         // cancel or retry by the lead meanwhile is seen below as usual (AT-10).
         let retrying = again && {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             !st.cancelled()
                 && st.subtasks.iter().any(|t| {
                     t.def.id == id && t.on_attempt(attempt_id) && t.attempts - t.retry_base < t.def.max_attempts
@@ -108,7 +108,7 @@ impl App {
         // Decide under one lock whether this attempt still owns its subtask, and settle the subtask
         // in the same step: a cancel or retry by the lead in between must not be overwritten.
         let (next, max_attempts) = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let cancelled = st.cancelled();
             match Run::subtask_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
                 None => (AfterFailure::Late, 0),
@@ -342,7 +342,7 @@ impl App {
     fn attempt_start(&self, run: &Run, id: &str) -> Result<AttemptStart> {
         // A verification hears whether the files are still those the subtask it checks handed in.
         let files_since = self.files_note(run, id);
-        let mut st = run.st.lock().unwrap();
+        let mut st = run.hub.st.lock().unwrap();
         let reopen = Run::subtask_mut(&mut st, id).and_then(|t| t.reopen.take());
         let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
         let collaboration = subtask_collaboration(&st, t, run.hub.lang, &files_since);
@@ -537,7 +537,7 @@ impl App {
         );
         // The lead answers questions on the board (it reads them with `wait` or has them
         // pushed); while it is not there, they go to the person.
-        if !run.st.lock().unwrap().lead.on_duty() {
+        if !run.hub.st.lock().unwrap().lead_on_duty() {
             self.escalate_open_questions(run);
         }
         // The question card and the session both reach the same agent; whichever you use first wins.
@@ -565,7 +565,7 @@ impl App {
                         self.retract_between_turns(run, ctl, ctx, m);
                         continue;
                     }
-                    run.st.lock().unwrap().pending.remove(key);
+                    run.hub.st.lock().unwrap().pending.remove(key);
                     let mut next = None;
                     let reply = match cmd {
                         None => return Err(Cancelled.into()),
@@ -674,7 +674,7 @@ impl App {
                     &crate::base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"]),
                 )
             });
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             st.subtasks
                 .iter()
                 .find(|t| t.def.id == id)
@@ -686,7 +686,7 @@ impl App {
         // Settle the subtask in the same step as checking that this attempt still owns it, so a cancel
         // by the lead in between is not overwritten by a success.
         let current = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             match Run::subtask_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
                 Some(t) => {
                     t.set_phase(SubtaskPhase::Succeeded { seq: None });
@@ -737,7 +737,7 @@ impl App {
                 .attempt(n)
                 .data(succeeded_data),
         );
-        if let Some(t) = Run::subtask_mut(&mut run.st.lock().unwrap(), id) {
+        if let Some(t) = Run::subtask_mut(&mut run.hub.st.lock().unwrap(), id) {
             t.success_recorded(seq);
         }
         self.recheck_verifications(run, id, n, seq);
@@ -764,7 +764,8 @@ impl App {
                 _ => {}
             }
         }
-        if let Some(member) = run.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == id).map(|t| t.member.clone())
+        if let Some(member) =
+            run.hub.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == id).map(|t| t.member.clone())
         {
             for (m, read) in &taken {
                 self.retracted(run, &member, id, 0, Taken { id: m, read: *read, stopped: false });
@@ -773,7 +774,7 @@ impl App {
                 self.route_message(run, &member, id, 0, &n.msg.id, Delivery::Next);
             }
         }
-        let mut st = run.st.lock().unwrap();
+        let mut st = run.hub.st.lock().unwrap();
         // Messages sent after the last turn are kept for this agent's next session.
         if let Some(member) = st.subtasks.iter().find(|t| t.def.id == id && !late.is_empty()).map(|t| t.member.clone())
         {
@@ -853,7 +854,7 @@ impl App {
     /// result in on. Nothing outside Git, or when either state is unknown.
     fn files_note(&self, run: &Run, id: &str) -> String {
         let (target, earlier) = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             let Some(target) = st.subtasks.iter().find(|t| t.def.id == id).and_then(|t| t.def.verifies.clone()) else {
                 return String::new();
             };

@@ -150,10 +150,10 @@ impl App {
             return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
         }
         if let Some(run) = self.run(run_id) {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             // One closing to free its place opens anew once it has gone (`resume_run`).
-            if !st.lead.parking() {
-                st.lead.used_now();
+            if !st.main.parking() {
+                st.main.used_now();
                 return Ok(());
             }
         }

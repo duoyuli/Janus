@@ -512,7 +512,7 @@ impl App {
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
         let path = self.cfg.layout.run(RunKind::Loop, &def.run).work;
-        let talking = self.run(&def.run).is_some_and(|r| r.st.lock().unwrap().lead.in_turn());
+        let talking = self.run(&def.run).is_some_and(|r| r.hub.st.lock().unwrap().main.in_turn());
         {
             let _writing = self.worktree_writes.take();
             // Its team may be another repository now: its old worktree goes first.

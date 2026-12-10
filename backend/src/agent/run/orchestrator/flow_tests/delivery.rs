@@ -89,8 +89,18 @@ async fn acceptance_waits_for_the_lead() {
 async fn a_lead_that_exited_after_delivery_is_reopened_by_the_next_message() {
     let h = harness("deliver-exit", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = delivered(&h).await;
-    let conn =
-        h.app.run(&run).unwrap().st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone()).unwrap();
+    let conn = h
+        .app
+        .run(&run)
+        .unwrap()
+        .hub
+        .st
+        .lock()
+        .unwrap()
+        .sessions
+        .get(&SessionKey::Lead)
+        .map(|s| s.conn.clone())
+        .unwrap();
     conn.kill().await;
     for _ in 0..100 {
         if h.app.run(&run).is_none() {
@@ -127,7 +137,7 @@ async fn a_run_delivered_before_a_restart_is_accepted() {
     let run = delivered(&h).await;
     // Only the stored run is left, as after a restart.
     let old = h.app.runs.remove(&run).unwrap();
-    let conns: Vec<Arc<AcpConn>> = old.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
+    let conns: Vec<Arc<AcpConn>> = old.hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
     for c in conns {
         c.kill().await;
     }
@@ -202,8 +212,18 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
     let h = harness("deliver-held", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"], "unknown": ["slow"] }));
     let run = delivered(&h).await;
     // The lead's agent exits: the next message reopens the run as a conversation.
-    let conn =
-        h.app.run(&run).unwrap().st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone()).unwrap();
+    let conn = h
+        .app
+        .run(&run)
+        .unwrap()
+        .hub
+        .st
+        .lock()
+        .unwrap()
+        .sessions
+        .get(&SessionKey::Lead)
+        .map(|s| s.conn.clone())
+        .unwrap();
     conn.kill().await;
     for _ in 0..100 {
         if h.app.run(&run).is_none() {
@@ -426,7 +446,7 @@ async fn a_delivery_from_a_turn_is_accepted_as_soon_as_it_shows() {
     let r = h.app.run(&run).unwrap();
     r.hub.driving.idle().await;
     // A turn with a new goal ends: it delivers at once, no driver being left.
-    r.st.lock().unwrap().lead.set_in_turn(true);
+    r.hub.st.lock().unwrap().main.set_in_turn(true);
     h.app.turn_after_delivery(&r, "新的目标完成了", true);
     assert_eq!((status(&h.app, &run).as_str(), deliveries(&h, &run)), ("delivered", 2));
     act(&h, &run, json!({ "type": "accept" }));
@@ -476,8 +496,18 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T2's question", |e| subtask_event(e, "question.asked", "T2")).await;
     assert!(!subtask_event(&events(&h.app, &run), "question.escalated", "T2"), "the lead is on the board");
-    let conn =
-        h.app.run(&run).unwrap().st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone()).unwrap();
+    let conn = h
+        .app
+        .run(&run)
+        .unwrap()
+        .hub
+        .st
+        .lock()
+        .unwrap()
+        .sessions
+        .get(&SessionKey::Lead)
+        .map(|s| s.conn.clone())
+        .unwrap();
     conn.kill().await;
     wait_until(&h.app, &run, "the question handed to the person", |e| subtask_event(e, "question.escalated", "T2"))
         .await;

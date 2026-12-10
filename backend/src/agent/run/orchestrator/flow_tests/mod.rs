@@ -199,7 +199,7 @@ async fn lead_resolves_failed_subtasks() {
     );
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -494,7 +494,7 @@ async fn pause_keeps_running_status() {
     let h = harness("pause", &[("lead", false), ("m1", false)], json!({}));
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -615,7 +615,7 @@ async fn restart_restores_failed_and_blocked() {
     let subtasks = recovered.data.as_ref().unwrap()["subtasks"].clone();
     assert_eq!(subtasks[0]["status"], "failed", "{subtasks}");
     assert_eq!(subtasks[1]["status"], "blocked", "{subtasks}");
-    while r.st.lock().unwrap().mcp_token.is_empty() {
+    while r.hub.st.lock().unwrap().mcp_token.is_empty() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let (text, err) = tool(&app2, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;

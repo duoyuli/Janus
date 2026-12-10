@@ -27,7 +27,7 @@ impl App {
         // The usage ledger is read-only and never a reason to fail: a subtask without usage still
         // answers, saying 「未上报」.
         let usage = crate::usage::ledger(&events);
-        let st = run.st.lock().unwrap();
+        let st = run.hub.st.lock().unwrap();
         let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
             return Err(no_subtask(lang, subtask));
         };
@@ -161,7 +161,7 @@ impl App {
         let lang = run.hub.lang;
         let sep = list_sep(lang);
         let events = self.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
-        let st = run.st.lock().unwrap();
+        let st = run.hub.st.lock().unwrap();
         let deps: Vec<String> =
             st.subtasks.iter().find(|t| t.def.id == me).map(|t| t.def.deps.clone()).unwrap_or_default();
         let my_files = st.traces.files(me);

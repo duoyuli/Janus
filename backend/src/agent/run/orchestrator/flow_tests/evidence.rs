@@ -211,6 +211,6 @@ async fn a_failed_check_is_told_kept_and_cleared_by_a_retry() {
     .await;
     let (detail, _) = tool(&app, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(!detail.contains("最近一次没通过验收核对"), "sent back, the old check is not this result's: {detail}");
-    app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -15,7 +15,7 @@ impl App {
     // @project-doc docs/domains/20261031-goal_mode.md#conflicts
     pub(super) fn record_edits(&self, run: &Run, subtask: &str, paths: &[String], seq: i64) {
         let (shared, owned) = {
-            let mut guard = run.st.lock().unwrap();
+            let mut guard = run.hub.st.lock().unwrap();
             let st = &mut *guard;
             st.traces.record(subtask, paths, seq);
             let shared: Vec<(String, Vec<String>)> = st
@@ -58,7 +58,8 @@ impl App {
             (shared, owned)
         };
         let name = |id: &str| {
-            run.st
+            run.hub
+                .st
                 .lock()
                 .unwrap()
                 .subtasks
@@ -117,8 +118,8 @@ impl App {
         // @project-doc docs/domains/20261031-goal_mode.md#lead_role
         let handed_out = self.collaborators_worked_since_delivery(run);
         let (shared, owned, after_plan) = {
-            let mut guard = run.st.lock().unwrap();
-            let st = &mut *guard;
+            let mut guard = run.hub.st.lock().unwrap();
+            let st = &mut **guard;
             st.traces.record_lead(paths, seq);
             let after_plan = if handed_out { st.traces.record_lead_after_plan(paths) } else { vec![] };
             let mut shared: Vec<(String, Vec<String>)> = vec![];
@@ -210,7 +211,7 @@ impl App {
     /// until the turn ends, it would arrive after the fact, so other agents do not get it.
     fn notify(&self, run: &Run, subtask: &str, text: &str) {
         let tx = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             let key = SessionKey::subtask(subtask);
             st.sessions.get(&key).filter(|s| s.steerable()).map(|s| s.steer.clone())
         };

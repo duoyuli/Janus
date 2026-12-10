@@ -236,7 +236,7 @@ async fn a_goal_run_takes_back_queued_messages_and_notes() {
     let note = sent(&events(&h.app, &run), "下一个子任务注意测试");
     assert!(matches!(retract(&h, &run, json!({ "member": "m1" }), &note).await, Ok(ActionReply::Done)));
     assert_eq!(retraction(&events(&h.app, &run), &note).expect("on record at once")["read"], false);
-    assert!(h.app.run(&run).unwrap().st.lock().unwrap().notes.get("m1").is_none_or(Vec::is_empty));
+    assert!(h.app.run(&run).unwrap().hub.st.lock().unwrap().notes.get("m1").is_none_or(Vec::is_empty));
     let (text, err) =
         tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
@@ -261,7 +261,7 @@ async fn taking_back_a_steered_message_stops_a_subtask_for_the_person() {
     wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = h.app.run(&run).unwrap();
     for _ in 0..100 {
-        if r.st.lock().unwrap().sessions.get(&SessionKey::subtask("T1")).is_some_and(|s| s.steerable()) {
+        if r.hub.st.lock().unwrap().sessions.get(&SessionKey::subtask("T1")).is_some_and(|s| s.steerable()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

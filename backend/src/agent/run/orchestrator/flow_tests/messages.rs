@@ -310,7 +310,7 @@ async fn a_takeover_outlives_a_restart() {
 
     app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "subtask": "T1" }))).unwrap();
     wait_until(&app2, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
-    app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -349,7 +349,7 @@ async fn a_leads_takeover_outlives_a_restart() {
 
     app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
     wait_until(&app2, &run, "the lead told after the hand-back", |e| to_lead_after(e) > 0).await;
-    app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -425,7 +425,7 @@ async fn pasted_images_reach_the_agent() {
         &action_of(json!({ "type": "message", "member": "lead", "text": "x", "images": [{ "data": "aGVsbG8=" }] })),
     );
     assert!(bad.is_err());
-    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -482,7 +482,7 @@ async fn a_message_sent_while_the_session_opens_joins_the_first_turn() {
 async fn wait_steerable(h: &Harness, run: &str, subtask: &str) {
     let r = h.app.run(run).unwrap();
     for _ in 0..600 {
-        if r.st.lock().unwrap().sessions.get(&SessionKey::subtask(subtask)).is_some_and(|s| s.steerable()) {
+        if r.hub.st.lock().unwrap().sessions.get(&SessionKey::subtask(subtask)).is_some_and(|s| s.steerable()) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -531,6 +531,6 @@ async fn a_queued_command_runs_before_the_session_is_handed_back() {
     assert!(sent[1].starts_with("人工介入结束"), "then the words handing it back: {sent:?}");
     // The lead holds the goal: handing back does not send it again (TA-24).
     assert!(sent[1].contains("继续推进目标") && !sent[1].contains("测试"), "{sent:?}");
-    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

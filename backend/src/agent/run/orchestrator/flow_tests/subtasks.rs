@@ -230,7 +230,7 @@ async fn a_freed_subtask_stays_freed_across_a_restart() {
     let d1 = recovered.data.unwrap()["subtasks"].as_array().unwrap().iter().find(|t| t["id"] == "D1").unwrap().clone();
     assert_ne!(d1["status"], "blocked", "{d1}");
     assert!(d1["blockedBy"].is_null(), "{d1}");
-    app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -345,7 +345,7 @@ async fn traces_check_results_and_mark_stale_conclusions() {
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
     let r = app2.resume_run(&run).await.unwrap();
-    while r.st.lock().unwrap().mcp_token.is_empty() {
+    while r.hub.st.lock().unwrap().mcp_token.is_empty() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let (detail, _) = tool(&app2, &run, "lead", "board", json!({ "subtask": "T1" })).await;

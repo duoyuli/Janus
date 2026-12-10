@@ -267,7 +267,7 @@ impl App {
         let continuing = self.queue.continuing();
         let held: HashSet<&str> = working
             .iter()
-            .filter(|id| !self.run(id).is_some_and(|r| r.st.lock().unwrap().paused()))
+            .filter(|id| !self.run(id).is_some_and(|r| r.hub.st.lock().unwrap().paused()))
             .chain(&continuing)
             .map(String::as_str)
             .collect();

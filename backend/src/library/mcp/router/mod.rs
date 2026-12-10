@@ -241,7 +241,7 @@ fn session_member<'a>(run: &'a Run, seat: &SessionKey) -> Option<&'a Member> {
         SessionKey::Lead => run.hub.lead().ok(),
         SessionKey::Subtask(subtask) => {
             let member =
-                run.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == *subtask).map(|t| t.member.clone());
+                run.hub.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == *subtask).map(|t| t.member.clone());
             member.and_then(|a| run.hub.member(&a))
         }
     }
@@ -603,7 +603,7 @@ impl App {
         // @project-doc docs/domains/20261031-goal_mode.md#lead_role
         let after_plan = *seat == SessionKey::Lead
             && self.collaborators_worked_since_delivery(run)
-            && run.st.lock().unwrap().traces.record_lead_tool_after_plan(&tool.name);
+            && run.hub.st.lock().unwrap().traces.record_lead_tool_after_plan(&tool.name);
         if after_plan {
             self.emit(
                 run,

@@ -202,10 +202,10 @@ impl App {
         let (m, first) = self.check_retract(&run.hub.id, id, to)?;
         let recipient = m.to.clone();
         let left = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             // A session closing to free its seat (`park`) is between turns: nothing to stop, and
             // it may close before it reads the command.
-            let closing = st.lead.parking() && to.subtask.is_empty() && to.member == "lead";
+            let closing = st.main.parking() && to.subtask.is_empty() && to.member == "lead";
             match st.session_for(&to.member, &to.subtask).filter(|_| !closing) {
                 Some(tx) => {
                     tx.send(Steer::Retract(id.to_string())).map_err(|_| anyhow!("这个会话已经结束"))?;
@@ -312,7 +312,7 @@ impl App {
     /// The notes left for an agent, without taking them: a session that has to know them before
     /// it starts (Codex's system layer is in its environment) takes them once it is open.
     pub(crate) fn peek_notes(&self, run: &Run, member: &str) -> (String, Vec<String>) {
-        let st = run.st.lock().unwrap();
+        let st = run.hub.st.lock().unwrap();
         let notes: Vec<Msg> = st.notes.get(member).into_iter().flatten().map(|n| n.msg.clone()).collect();
         (notes_text(&notes, run.hub.lang), notes.iter().map(|m| m.id.clone()).collect())
     }
@@ -325,7 +325,7 @@ impl App {
     /// Take the notes left for `agent` that `pick` chooses, the rest stay; recorded as delivered.
     fn take_notes_where(&self, run: &Run, member: &str, pick: impl Fn(&Note) -> bool) -> Vec<Msg> {
         let taken: Vec<Msg> = {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             let Some(kept) = st.notes.get_mut(member) else { return vec![] };
             let (taken, left): (Vec<Note>, Vec<Note>) = std::mem::take(kept).into_iter().partition(|n| pick(n));
             *kept = left;

@@ -15,7 +15,7 @@ impl App {
         let app = self.clone();
         tokio::spawn(async move {
             let Err(err) = app.lead_conversation(&run).await else { return };
-            if err.downcast_ref::<Cancelled>().is_some() || run.st.lock().unwrap().cancelled() {
+            if err.downcast_ref::<Cancelled>().is_some() || run.hub.st.lock().unwrap().cancelled() {
                 return;
             }
             // A Loop's session ending ends its wake.
@@ -96,8 +96,8 @@ impl App {
                     .also(json!({ "session": sid, "config": applied, "mode": "chat" })),
             );
             {
-                let mut st = run.st.lock().unwrap();
-                st.lead.opened(&sid);
+                let mut st = run.hub.st.lock().unwrap();
+                st.main.opened(&sid);
             }
             if chat {
                 self.set_status(run, RunStatus::Running);
@@ -126,7 +126,7 @@ impl App {
 
             // The message that reopened the run was queued as a note; otherwise wait for one.
             let mut prompt = {
-                let mut st = run.st.lock().unwrap();
+                let mut st = run.hub.st.lock().unwrap();
                 st.notes.remove("lead").unwrap_or_default().into_iter().map(|n| n.msg).collect::<Vec<_>>()
             };
             if prompt.is_empty() {
@@ -186,9 +186,9 @@ impl App {
         prompt: &str,
     ) -> Result<(String, bool)> {
         let goal_turn = {
-            let mut st = run.st.lock().unwrap();
-            st.lead.set_in_turn(true);
-            starts_goal(prompt) || st.lead.goal_active
+            let mut st = run.hub.st.lock().unwrap();
+            st.main.set_in_turn(true);
+            starts_goal(prompt) || st.goal_active
         };
         // A goal's lead is watched for stalls through each turn.
         if run.kind == RunKind::Goal {
@@ -203,7 +203,7 @@ impl App {
     /// A run's main session ended, however it did: nothing is in it any more, what it waited for
     /// is withdrawn, its agent stops, and whoever waits on the lead hears.
     pub(crate) async fn end_main_session(&self, run: &Run, owner: &Owner, conn: &Arc<AcpConn>) {
-        run.st.lock().unwrap().lead.closed();
+        run.hub.st.lock().unwrap().main.closed();
         self.close_session(run, owner, Some(conn), "负责人的会话已结束，撤回这个请求").await;
         self.lead_off_turn(run);
         run.lead_nudge.notify_one();
@@ -223,7 +223,7 @@ impl App {
         let ids: Vec<String> = unread.iter().map(|m| m.id.clone()).collect();
         // Ahead of any left since the session closed, which were sent after them.
         let notes = unread.into_iter().map(|m| Note::new(m, ""));
-        run.st.lock().unwrap().notes.entry("lead".into()).or_default().splice(0..0, notes);
+        run.hub.st.lock().unwrap().notes.entry("lead".into()).or_default().splice(0..0, notes);
         for id in ids {
             self.route_message(run, "lead", "", 0, &id, Delivery::Next);
         }
@@ -302,7 +302,7 @@ impl App {
         // The library router's URL carries this secret; a run reopened after a restart has none yet.
         let token = random_token()?;
         {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             if st.mcp_token.is_empty() {
                 st.mcp_token = token;
             }
@@ -350,7 +350,7 @@ impl App {
         ctl: &mut Control,
         ctx: &Ctx<'_>,
     ) -> Result<Option<String>> {
-        run.st.lock().unwrap().lead.used_now();
+        run.hub.st.lock().unwrap().main.used_now();
         // A chat that has just opened or answered is the one used last: one beyond the limit closes.
         if run.kind == RunKind::Chat {
             self.trim_chats(run);

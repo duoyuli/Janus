@@ -77,12 +77,12 @@ impl App {
         // Work handed out while this driver was on its way out found it still alive, so
         // `ensure_driver` left it to this one, which had already decided it was done: start a
         // driver for it now. A driver that returns leaves nothing runnable that it saw.
-        if result.is_ok() && run.st.lock().unwrap().runnable() {
+        if result.is_ok() && run.hub.st.lock().unwrap().runnable() {
             self.ensure_driver(run);
         }
         if let Err(err) = result
             && err.downcast_ref::<Cancelled>().is_none()
-            && !run.st.lock().unwrap().cancelled()
+            && !run.hub.st.lock().unwrap().cancelled()
         {
             self.emit(run, failed_event(crate::agent::run::model::status::RunFailure::Failed, &format!("{err:#}")));
             self.set_status(run, RunStatus::Failed);
@@ -95,7 +95,7 @@ impl App {
     /// after delivery. Only runs whose plan is frozen have anything to execute.
     pub(crate) fn ensure_driver(self: &Arc<Self>, run: &Arc<Run>) {
         let executable = {
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             !st.cancelled() && !st.subtasks.is_empty()
         };
         if executable && run.hub.driving.claim() {
@@ -164,12 +164,12 @@ impl App {
             Running,
         }
         loop {
-            if run.st.lock().unwrap().cancelled() {
+            if run.hub.st.lock().unwrap().cancelled() {
                 return Err(Cancelled.into());
             }
             let cap = self.cfg.max_concurrent_attempts.max(1);
             let (starts, blocked, unblocked, outcome) = {
-                let mut st = run.st.lock().unwrap();
+                let mut st = run.hub.st.lock().unwrap();
                 let gate = DepGate::of(&st.subtasks);
                 let succeeded: HashSet<String> = st
                     .subtasks
@@ -235,7 +235,7 @@ impl App {
                 let outcome = match (&st.lead.phase, finished) {
                     (LeadPhase::Failed(err), true) => Outcome::LeadFailed(err.clone()),
                     (LeadPhase::Ready(_), true) => Outcome::Deliver,
-                    (LeadPhase::Delivered(_), true) if !st.lead.in_turn() => Outcome::Settled,
+                    (LeadPhase::Delivered(_), true) if !st.main.in_turn() => Outcome::Settled,
                     _ if !active && starts.is_empty() && st.paused() => Outcome::Paused,
                     _ => Outcome::Running,
                 };
@@ -294,7 +294,7 @@ impl App {
                     return Ok(());
                 }
                 Outcome::Settled => {
-                    let status = run.st.lock().unwrap().status;
+                    let status = run.hub.st.lock().unwrap().status;
                     if !matches!(status, RunStatus::Delivered | RunStatus::Accepted) {
                         self.deliver(run);
                     }
@@ -305,7 +305,7 @@ impl App {
                     bail!("负责人的会话异常结束：{err}");
                 }
                 Outcome::Running | Outcome::Paused => {
-                    let status = run.st.lock().unwrap().status;
+                    let status = run.hub.st.lock().unwrap().status;
                     if status != RunStatus::Running {
                         self.set_status(run, RunStatus::Running);
                     }
@@ -462,7 +462,7 @@ impl App {
                 .filter(|e| e.seq > since && works_on_subtask(e.kind()))
                 .filter_map(|e| e.subtask.as_deref())
                 .collect();
-            let st = run.st.lock().unwrap();
+            let st = run.hub.st.lock().unwrap();
             let subtasks: Vec<&Subtask> = st.subtasks.iter().filter(|t| round.contains(t.def.id.as_str())).collect();
             // Everything the round changed comes first: with a lead that did the work itself, it
             // is the only diff there is.
@@ -604,7 +604,7 @@ impl App {
             })
         };
         {
-            let mut st = run.st.lock().unwrap();
+            let mut st = run.hub.st.lock().unwrap();
             if let LeadPhase::Ready(text) = &st.lead.phase {
                 st.lead.phase = LeadPhase::Delivered(text.clone());
             }
@@ -641,7 +641,7 @@ impl App {
         if let Some(run) = live {
             run.hub.log.close();
             let conns: Vec<Arc<AcpConn>> = {
-                let mut st = run.st.lock().unwrap();
+                let mut st = run.hub.st.lock().unwrap();
                 st.pending.clear();
                 st.sessions.drain().map(|(_, s)| s.conn).collect()
             };
