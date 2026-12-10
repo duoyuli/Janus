@@ -88,7 +88,7 @@ use actions::Decision;
 pub use actions::{ActionReply, ActionRequest, InputAction, Refused, RunAction, SessionTarget};
 use agent_requests::*;
 #[cfg(test)]
-use board::Caller;
+use board::{Tools, Toolset};
 #[cfg(test)]
 use changes::*;
 use mcp_server::*;

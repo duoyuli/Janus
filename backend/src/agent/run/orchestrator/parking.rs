@@ -24,7 +24,7 @@ pub(crate) enum Parked {
 impl App {
     /// Whether run `run`'s lead session may close now: between turns, and nothing in the run
     /// needs it (a goal's lead works until its goal ends, and answers its collaborators while they work).
-    pub(crate) fn parkable(&self, run: &Run) -> bool {
+    pub(super) fn parkable(&self, run: &Run) -> bool {
         let st = run.st.lock().unwrap();
         if st.lead.idle_since().is_none() || st.cancelled() {
             return false;
@@ -66,6 +66,32 @@ impl App {
         let idlest = runs.iter().filter(|r| self.parkable(r)).min_by_key(|r| r.st.lock().unwrap().lead.idle_since());
         if let Some(run) = idlest {
             let _ = self.send_steer(run, "lead", "", Steer::Park(Parked::Full));
+        }
+    }
+
+    /// Keep at most `max_open_chats` chats open: beyond that, the ones used longest ago (opened,
+    /// messaged or answered) close, but never `used`, the one used just now, nor one at work or
+    /// waiting on the person. When every other one is busy it stays over the limit until one of
+    /// them ends its turn and comes here.
+    pub(super) fn trim_chats(&self, used: &Run) {
+        let chats: Vec<Arc<Run>> =
+            self.runs.lock().unwrap().values().filter(|r| r.kind == RunKind::Chat).cloned().collect();
+        let open = chats
+            .iter()
+            .filter(|r| {
+                let st = r.st.lock().unwrap();
+                st.lead.sid().is_some()
+            })
+            .count();
+        let over = open.saturating_sub(self.cfg.max_open_chats);
+        let mut idle: Vec<(i64, &Arc<Run>)> = chats
+            .iter()
+            .filter(|r| !std::ptr::eq(r.as_ref(), used) && self.parkable(r))
+            .filter_map(|r| Some((r.st.lock().unwrap().lead.idle_since()?, r)))
+            .collect();
+        idle.sort_by_key(|(since, _)| *since);
+        for (_, run) in idle.into_iter().take(over) {
+            let _ = self.send_steer(run, "lead", "", Steer::Park(Parked::Chats));
         }
     }
 

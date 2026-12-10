@@ -218,7 +218,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
             && !rules.contains("janus-skills"),
         "{rules}"
     );
-    let say = Caller::Member.instructions(Lang::En);
+    let say = tools_of(RunKind::Goal, &SessionKey::Subtask("T1".into()), false).instructions(Lang::En);
     assert!(say.contains("- submit: ") && say.contains("- board_post: ") && say.is_ascii(), "{say}");
     assert!(rules.is_ascii(), "{rules}");
     let zh = collaborator_rules(Lang::Zh);
@@ -726,44 +726,69 @@ fn a_goal_with_an_unknown_field_is_refused() {
 
 /// Each caller of the `janus` server lists its own tools, the memory tools it may use and the
 /// artifacts, every name once; a chat has only the artifacts, and a consolidation no artifacts.
-/// The caller a run of `kind` gives `seat` (`RunSpec::caller`), its one member proposing digital
+/// The tools a run of `kind` gives `seat` (`RunSpec::tools`), its one member proposing digital
 /// employees or not.
-fn caller_of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Caller {
+fn tools_of(kind: RunKind, seat: &SessionKey, proposes: bool) -> Tools {
     let mut m = test_run(1).members.remove(0);
     m.propose_employees = proposes;
-    kind.spec().caller(seat, &[m])
+    kind.spec().tools(seat, &[m])
+}
+
+/// What `initialize` tells a session names every tool it lists, in both languages: the list and
+/// the instructions come from the same `Tools`, so a session learns of each tool it has.
+#[test]
+fn the_instructions_name_every_listed_tool() {
+    let seats = [
+        (RunKind::Goal, SessionKey::Lead, false),
+        (RunKind::Goal, SessionKey::Subtask("T1".into()), false),
+        (RunKind::Loop, SessionKey::Lead, false),
+        (RunKind::Consolidation, SessionKey::Lead, false),
+        (RunKind::Chat, SessionKey::Lead, false),
+        (RunKind::Chat, SessionKey::Lead, true),
+    ];
+    for (kind, seat, proposes) in seats {
+        let tools = tools_of(kind, &seat, proposes);
+        for lang in [Lang::Zh, Lang::En] {
+            let say = tools.instructions(lang);
+            for tool in tools.list(lang) {
+                let name = tool["name"].as_str().unwrap();
+                assert!(say.contains(name), "{kind:?} {seat:?} {lang:?}: {name} is not in\n{say}");
+            }
+        }
+    }
 }
 
 #[test]
 fn each_caller_lists_its_own_tools_once() {
-    let names = |c: Caller| -> Vec<String> {
-        c.tools(crate::base::lang::Lang::Zh).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    let names = |c: Tools| -> Vec<String> {
+        c.list(crate::base::lang::Lang::Zh).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
     };
     let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
     for (kind, seat) in
         [(RunKind::Goal, &lead), (RunKind::Goal, &t1), (RunKind::Loop, &lead), (RunKind::Consolidation, &lead)]
     {
-        let c = caller_of(kind, seat, false);
+        let c = tools_of(kind, seat, false);
         let listed = names(c);
         let unique: HashSet<&String> = listed.iter().collect();
         assert_eq!(unique.len(), listed.len(), "{c:?} lists a tool twice: {listed:?}");
         assert!(listed.iter().all(|n| !n.is_empty()), "{c:?}");
-        assert_eq!(listed.contains(&"forget".to_string()), c == Caller::Consolidation, "{c:?}");
+        let consolidation = kind == RunKind::Consolidation;
+        assert_eq!(listed.contains(&"forget".to_string()), consolidation, "{c:?}");
         assert!(listed.contains(&"recall".to_string()), "{c:?}");
-        assert_eq!(listed.contains(&"publish_artifact".to_string()), c != Caller::Consolidation, "{c:?}");
+        assert_eq!(listed.contains(&"publish_artifact".to_string()), !consolidation, "{c:?}");
     }
-    assert_eq!(names(caller_of(RunKind::Consolidation, &lead, false)), ["recall", "remember", "forget"]);
-    assert!(names(caller_of(RunKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
-    let member = names(caller_of(RunKind::Goal, &t1, false));
+    assert_eq!(names(tools_of(RunKind::Consolidation, &lead, false)), ["recall", "remember", "forget"]);
+    assert!(names(tools_of(RunKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
+    let member = names(tools_of(RunKind::Goal, &t1, false));
     assert!(["board_post", "submit", "ask"].iter().all(|t| member.contains(&t.to_string())), "{member:?}");
     // A subtask whose id is `lead` is still a subtask: its seat says so, not its id.
-    let named_lead = names(caller_of(RunKind::Goal, &SessionKey::Subtask("lead".into()), false));
+    let named_lead = names(tools_of(RunKind::Goal, &SessionKey::Subtask("lead".into()), false));
     assert!(named_lead.contains(&"submit".to_string()) && !named_lead.contains(&"orchestrate".to_string()));
-    assert!(names(caller_of(RunKind::Loop, &lead, false)).contains(&"dispatch".to_string()));
+    assert!(names(tools_of(RunKind::Loop, &lead, false)).contains(&"dispatch".to_string()));
     let artifacts = ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"];
-    assert_eq!(names(caller_of(RunKind::Chat, &lead, false)), artifacts, "a chat has no tools of its own");
+    assert_eq!(names(tools_of(RunKind::Chat, &lead, false)), artifacts, "a chat has no tools of its own");
     assert_eq!(
-        names(caller_of(RunKind::Chat, &lead, true)),
+        names(tools_of(RunKind::Chat, &lead, true)),
         [&["list_employees", "propose_employees"][..], &artifacts].concat(),
         "nor team memory"
     );
@@ -825,10 +850,16 @@ fn the_board_speaks_the_runs_language() {
         }
     }
     let cjk = |s: &str| s.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
-    for caller in [Caller::Lead, Caller::Member, Caller::Proposer] {
+    let seats = [
+        (RunKind::Goal, SessionKey::Lead, false),
+        (RunKind::Goal, SessionKey::Subtask("T1".into()), false),
+        (RunKind::Chat, SessionKey::Lead, true),
+    ];
+    for (kind, seat, proposes) in seats {
+        let caller = tools_of(kind, &seat, proposes);
         for (lang, chinese) in [(Lang::Zh, true), (Lang::En, false)] {
             let mut all = vec![];
-            texts(&json!(caller.tools(lang)), &mut all);
+            texts(&json!(caller.list(lang)), &mut all);
             assert!(!all.is_empty());
             for d in all.iter().filter(|d| !d.is_empty()) {
                 assert_eq!(cjk(d), chinese, "{caller:?} {lang:?}: {d}");
@@ -899,8 +930,8 @@ fn a_subtask_named_lead_has_its_own_seat() {
     let (a, b) = (session_token("secret", &lead), session_token("secret", &subtask));
     assert_ne!(a, b);
     assert_eq!(subtask.who(), "lead", "inside the run it is still the subtask called lead");
-    assert_eq!(caller_of(RunKind::Goal, &subtask, false), Caller::Member);
-    assert_eq!(caller_of(RunKind::Goal, &lead, false), Caller::Lead);
+    assert_eq!(tools_of(RunKind::Goal, &subtask, false).own, Some(Toolset::Member));
+    assert_eq!(tools_of(RunKind::Goal, &lead, false).own, Some(Toolset::Lead));
 }
 
 /// A reopened attempt's prompt, in either language, lists the criteria to report against and never

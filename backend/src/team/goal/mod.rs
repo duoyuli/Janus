@@ -16,7 +16,7 @@ pub(crate) mod report;
 pub(crate) mod resume;
 
 use crate::agent::run::kind::RunSpec;
-use crate::agent::run::orchestrator::board::Caller;
+use crate::agent::run::orchestrator::board::{Tools, Toolset};
 use crate::agent::run::orchestrator::{Member, Run, SessionKey};
 use crate::app::App;
 use crate::store::db::Event;
@@ -24,8 +24,7 @@ use crate::team::memory::MemoryAccess;
 use anyhow::Result;
 
 /// A goal in the run machinery: the lead's collaboration text (and, after delivery in a new
-/// session, where the goal stands), the board's tools for the lead and its collaborators, and the
-/// lead's turns watched for stalls.
+/// session, where the goal stands) and the board's tools for the lead and its collaborators.
 pub(crate) struct GoalRun;
 
 impl RunSpec for GoalRun {
@@ -38,14 +37,12 @@ impl RunSpec for GoalRun {
         ))
     }
 
-    fn caller(&self, seat: &SessionKey, _members: &[Member]) -> Caller {
-        match seat {
-            SessionKey::Lead => Caller::Lead,
-            SessionKey::Subtask(_) => Caller::Member,
-        }
-    }
-
-    fn main_turn_started(&self, app: &App, run: &Run) {
-        app.watch_lead_turn(run);
+    /// The board, the lead's or a collaborator's, with the team memory and the artifacts.
+    fn tools(&self, seat: &SessionKey, _members: &[Member]) -> Tools {
+        let own = match seat {
+            SessionKey::Lead => Toolset::Lead,
+            SessionKey::Subtask(_) => Toolset::Member,
+        };
+        Tools { own: Some(own), memory: Some(MemoryAccess::Write), artifacts: true }
     }
 }

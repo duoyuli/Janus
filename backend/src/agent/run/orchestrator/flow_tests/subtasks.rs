@@ -41,8 +41,9 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     );
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert_eq!(d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md", "免费版限 3 个项目"]));
-    let lead = Caller::Lead.tools(crate::base::lang::Lang::Zh);
-    let member = Caller::Member.tools(crate::base::lang::Lang::Zh);
+    let goal = RunKind::Goal.spec();
+    let lead = goal.tools(&SessionKey::Lead, &[]).list(crate::base::lang::Lang::Zh);
+    let member = goal.tools(&SessionKey::Subtask("T1".into()), &[]).list(crate::base::lang::Lang::Zh);
     let suggests = |tools: &[Value]| {
         tools
             .iter()

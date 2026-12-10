@@ -99,7 +99,7 @@ fn working(run: &crate::store::db::RunRow) -> bool {
 
 /// What a session may do with the team's memories: read and write them (every member of a goal
 /// run, a Loop), or also remove them (the consolidation).
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum MemoryAccess {
     Write,
     Consolidate,

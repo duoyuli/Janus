@@ -395,7 +395,7 @@ impl App {
 }
 
 wire_enum! {
-    /// A tool a chat has, for what its digital employee may do (`Caller::Proposer`).
+    /// A tool a chat has, for what its digital employee may do (`Toolset::Proposer`).
     pub(crate) enum ChatTool {
         ListEmployees = "list_employees",
         ProposeEmployees = "propose_employees",
@@ -403,6 +403,18 @@ wire_enum! {
 }
 
 impl ChatTool {
+    /// What the `janus` server's `instructions` say of these tools, one line each.
+    pub(crate) const LINES: &[(&str, &str)] = &[
+        (
+            "list_employees：看用户已有的数字员工，修改之前先看。",
+            "list_employees: see the person's digital employees, before changing any.",
+        ),
+        (
+            "propose_employees：把你为用户设计的一批数字员工（新的人，或对已有的人的修改）交给用户，由用户挑选后保存。",
+            "propose_employees: hand the person a set of digital employees you designed (new ones, or changes to ones they have); they pick which to save.",
+        ),
+    ];
+
     /// What `tools/list` says about the tool, in `lang`.
     // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
     pub(crate) fn definition(self, lang: Lang) -> Value {

@@ -112,7 +112,7 @@ impl App {
     /// scheduler checks while it runs; between subtasks after a delivery nothing else would, so
     /// the turn checks on its own then.
     // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
-    pub(crate) fn watch_lead_turn(&self, run: &Run) {
+    pub(super) fn watch_lead_turn(&self, run: &Run) {
         self.watch_session(run, &SessionKey::Lead, 0);
         let (Some(app), Some(run)) = (self.me.upgrade(), self.run(&run.id)) else { return };
         tokio::spawn(async move {

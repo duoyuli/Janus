@@ -18,8 +18,10 @@ impl App {
             if err.downcast_ref::<Cancelled>().is_some() || run.st.lock().unwrap().cancelled() {
                 return;
             }
-            // The kind hears first: a Loop's session ending ends its wake.
-            run.kind.spec().session_failed(&app, &run, &format!("{err:#}"));
+            // A Loop's session ending ends its wake.
+            if run.kind == RunKind::Loop {
+                app.loop_session_ended(&run, &format!("{err:#}"));
+            }
             if run.kind.single_session() && !run.driving.active() {
                 app.runs.lock().unwrap().remove(&run.id);
                 app.emit(
@@ -188,7 +190,10 @@ impl App {
             st.lead.set_in_turn(true);
             starts_goal(prompt) || st.lead.goal_active
         };
-        run.kind.spec().main_turn_started(self, run);
+        // A goal's lead is watched for stalls through each turn.
+        if run.kind == RunKind::Goal {
+            self.watch_lead_turn(run);
+        }
         self.record_session_prompt(run, ctx, session.sid, channel, prompt);
         let text = self.stream_prompt(run, session, prompt, ctx, Some(ctl)).await?;
         self.run_changes_after_turn(run);
@@ -313,7 +318,7 @@ impl App {
 
     /// The opening of a conversation's main session, with `system` as its system layer where the
     /// agent takes it in the session's parameters (Claude Code). Every conversation reaches the
-    /// `janus` server, with the tools of its caller (`Caller::of_run`): a chat has no board, since
+    /// `janus` server, with the tools its kind gives it (`Tools::of_run`): a chat has no board, since
     /// its one member has no collaborators to lead, but it publishes artifacts.
     pub(super) fn conversation_opening(
         &self,
@@ -346,7 +351,10 @@ impl App {
         ctx: &Ctx<'_>,
     ) -> Result<Option<String>> {
         run.st.lock().unwrap().lead.used_now();
-        run.kind.spec().waits_for_message(self, run);
+        // A chat that has just opened or answered is the one used last: one beyond the limit closes.
+        if run.kind == RunKind::Chat {
+            self.trim_chats(run);
+        }
         let mut idle = Box::pin(tokio::time::sleep(self.cfg.idle_after));
         loop {
             tokio::select! {

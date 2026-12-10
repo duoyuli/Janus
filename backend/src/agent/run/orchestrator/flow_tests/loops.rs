@@ -55,7 +55,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(layer.starts_with("你是团队「") && !layer.contains("看看有什么新 issue"), "{layer}");
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
-    let say = Caller::Loop.instructions(crate::base::lang::Lang::Zh);
+    let say = RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).instructions(crate::base::lang::Lang::Zh);
     for tool in ["- dispatch：", "- ask_user：", "- next_wake："] {
         assert_eq!(say.matches(tool).count(), 1, "{tool}: {say}");
         assert!(!layer.contains(&format!("janus.{}", &tool[2..])), "{tool}: {layer}");
@@ -508,9 +508,9 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     assert_eq!(live.lang, crate::base::lang::Lang::En);
     let layer = h.app.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
-    assert!(Caller::Loop.instructions(live.lang).contains("- next_wake: "));
+    assert!(RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).instructions(live.lang).contains("- next_wake: "));
     assert!(!layer.contains("值班"), "{layer}");
-    let tools = Caller::Loop.tools(live.lang);
+    let tools = RunKind::Loop.spec().tools(&SessionKey::Lead, &[]).list(live.lang);
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();
     assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the team"));

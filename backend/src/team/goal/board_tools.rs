@@ -64,6 +64,35 @@ wire_enum! {
 }
 
 impl LeadTool {
+    /// What the `janus` server's `instructions` say of the lead's tools, one line each.
+    pub(crate) const LINES: &[(&str, &str)] = &[
+        (
+            "orchestrate：把一组子任务派给协作者，写明执行者、依赖、验收标准，可选负责的文件、独立验证和续接会话。",
+            "orchestrate: hand a set of subtasks to collaborators, with assignee, dependencies, and acceptance criteria, and optionally owned files, independent verification, and a continued session.",
+        ),
+        (
+            "wait：读看板，等子任务完成或有需要你处理的消息。",
+            "wait: read the board, waiting for a subtask to finish or for a message that needs you.",
+        ),
+        (
+            "board：看团队和所有子任务的状态；传 subtask 看一个子任务的全部信息。",
+            "board: see the team and every subtask's status; with subtask, everything about one subtask.",
+        ),
+        (
+            "reply：回答协作者的提问，或给正在执行的子任务补充指示。",
+            "reply: answer a collaborator's question, or add instructions to a running subtask.",
+        ),
+        (
+            "retry、cancel：让结束的子任务返工；取消不再需要的子任务。",
+            "retry, cancel: send an ended subtask back for rework; cancel a subtask no longer needed.",
+        ),
+        (
+            "amend：修订已完成子任务的结论，让下游用修订后的；或接受没完全达标但可以接受的结果。",
+            "amend: correct a finished subtask's findings so downstream work uses the correction, or accept a result that falls short but is acceptable.",
+        ),
+        ("ask_user：把只有用户能做的决定交给用户。", "ask_user: hand a decision only the user can make to the user."),
+    ];
+
     /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
     /// description carries how the tool is used and its limits: no collaboration text explains the tools.
     // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
@@ -262,6 +291,23 @@ wire_enum! {
 }
 
 impl MemberTool {
+    /// What the `janus` server's `instructions` say of a collaborator's tools, one line each.
+    pub(crate) const LINES: &[(&str, &str)] = &[
+        ("submit：交子任务的结果。", "submit: hand in your subtask's result."),
+        (
+            "ask：向负责人提问；子任务远超预期时，附上拆分提议。",
+            "ask: ask the lead a question; when the subtask is far bigger than expected, add a split proposal.",
+        ),
+        (
+            "board_post：在看板上写进展、阻塞或备注；阻塞会立即推给负责人。",
+            "board_post: post progress or a note on the board; it does not stop you.",
+        ),
+        (
+            "board：看其他子任务的状态、负责和改过的文件，以及某个子任务的完整结果。",
+            "board: see the other subtasks' status, owned and changed files, and any subtask's full result.",
+        ),
+    ];
+
     /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
     /// description carries how the tool is used and its limits: the collaborator's rules do not
     /// explain the tools.

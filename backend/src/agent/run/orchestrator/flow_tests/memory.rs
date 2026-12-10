@@ -238,8 +238,9 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     assert!(lead_layer.contains("团队记忆：") && !lead_layer.contains("janus.remember"), "{lead_layer}");
     let subtask_layer = layer(&h, &run, Some("T1"));
     assert!(subtask_layer.contains("团队记忆：") && !subtask_layer.contains("janus.recall"), "{subtask_layer}");
-    for caller in [Caller::Lead, Caller::Member] {
-        assert!(caller.instructions(crate::base::lang::Lang::Zh).contains(tool_line), "{caller:?}");
+    for seat in [SessionKey::Lead, SessionKey::Subtask("T1".into())] {
+        let tools = RunKind::Goal.spec().tools(&seat, &[]);
+        assert!(tools.instructions(crate::base::lang::Lang::Zh).contains(tool_line), "{tools:?}");
     }
     let live = h.app.run(&run).unwrap();
     let section = h.app.memory_section(&live, MemoryAccess::Write);

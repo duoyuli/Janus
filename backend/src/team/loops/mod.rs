@@ -1155,6 +1155,16 @@ wire_enum! {
 }
 
 impl LoopTool {
+    /// What the `janus` server's `instructions` say of a Loop's tools, one line each.
+    pub(crate) const LINES: &[(&str, &str)] = &[
+        (
+            "dispatch：把一件事派成这个团队的一个目标任务；同一件事的任务还在进行时，把新情况转告给它。",
+            "dispatch: start a goal run in this team for something; while the run for it is still at work, pass it the news instead.",
+        ),
+        ("ask_user：把只有用户能做的决定交给用户。", "ask_user: hand a decision only the person can make to them."),
+        ("next_wake：在时间表之外约一次醒来。", "next_wake: wake once more outside your schedule."),
+    ];
+
     /// What `tools/list` says about the tool, in `lang`: what it does and how and when to use it;
     /// its name is the enum's.
     // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
@@ -1226,7 +1236,7 @@ fn by_attention(loops: &mut [Value]) {
 }
 
 /// A Loop in the run machinery: its rules and the team memory, what was said so far when its
-/// session opens anew, the Loop's tools, and its wake failing with its session.
+/// session opens anew, and the Loop's tools.
 pub(crate) struct LoopRun;
 
 impl crate::agent::run::kind::RunSpec for LoopRun {
@@ -1242,12 +1252,13 @@ impl crate::agent::run::kind::RunSpec for LoopRun {
         crate::chat::chat_history(events, lang)
     }
 
-    fn caller(&self, _seat: &SessionKey, _members: &[Member]) -> crate::agent::run::orchestrator::board::Caller {
-        crate::agent::run::orchestrator::board::Caller::Loop
-    }
-
-    fn session_failed(&self, app: &App, run: &Run, error: &str) {
-        app.loop_session_ended(run, error);
+    /// The Loop's tools, with the team memory and the artifacts.
+    fn tools(&self, _seat: &SessionKey, _members: &[Member]) -> crate::agent::run::orchestrator::board::Tools {
+        crate::agent::run::orchestrator::board::Tools {
+            own: Some(crate::agent::run::orchestrator::board::Toolset::Loop),
+            memory: Some(crate::team::memory::MemoryAccess::Write),
+            artifacts: true,
+        }
     }
 }
 

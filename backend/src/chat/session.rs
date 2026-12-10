@@ -1,5 +1,5 @@
-//! A chat in the run machinery (`RunSpec`): what was said so far when its session opens anew,
-//! its tools, and at most `max_open_chats` chats open.
+//! A chat in the run machinery (`RunSpec`): what was said so far when its session opens anew, and
+//! its tools.
 
 use super::*;
 
@@ -21,8 +21,7 @@ pub(crate) fn chat_history(events: &[Event], lang: Lang) -> String {
 }
 
 /// A chat in the run machinery: no collaboration text, what was said so far when its session
-/// opens anew, the artifacts (and proposing digital employees, when its employee does), and at most
-/// `max_open_chats` open.
+/// opens anew, and the artifacts (and proposing digital employees, when its employee does).
 pub(crate) struct ChatRun;
 
 impl RunSpec for ChatRun {
@@ -34,40 +33,10 @@ impl RunSpec for ChatRun {
         chat_history(events, lang)
     }
 
-    fn caller(&self, _seat: &SessionKey, members: &[Member]) -> Caller {
-        if members.first().is_some_and(|m| m.propose_employees) { Caller::Proposer } else { Caller::Chat }
-    }
-
-    /// A chat that has just opened or answered is the one used last: one beyond the limit closes.
-    fn waits_for_message(&self, app: &App, run: &Run) {
-        app.trim_chats(run);
-    }
-}
-
-impl App {
-    /// Keep at most `max_open_chats` chats open: beyond that, the ones used longest ago (opened,
-    /// messaged or answered) close, but never `used`, the one used just now, nor one at work or
-    /// waiting on the person. When every other one is busy it stays over the limit until one of
-    /// them ends its turn and comes here.
-    fn trim_chats(&self, used: &Run) {
-        let chats: Vec<Arc<Run>> =
-            self.runs.lock().unwrap().values().filter(|r| r.kind == RunKind::Chat).cloned().collect();
-        let open = chats
-            .iter()
-            .filter(|r| {
-                let st = r.st.lock().unwrap();
-                st.lead.sid().is_some()
-            })
-            .count();
-        let over = open.saturating_sub(self.cfg.max_open_chats);
-        let mut idle: Vec<(i64, &Arc<Run>)> = chats
-            .iter()
-            .filter(|r| !std::ptr::eq(r.as_ref(), used) && self.parkable(r))
-            .filter_map(|r| Some((r.st.lock().unwrap().lead.idle_since()?, r)))
-            .collect();
-        idle.sort_by_key(|(since, _)| *since);
-        for (_, run) in idle.into_iter().take(over) {
-            let _ = self.send_steer(run, "lead", "", Steer::Park(parking::Parked::Chats));
-        }
+    /// The artifacts, and proposing digital employees when its employee does. A chat belongs to
+    /// no team, so it has no team memory.
+    fn tools(&self, _seat: &SessionKey, members: &[Member]) -> Tools {
+        let proposes = members.first().is_some_and(|m| m.propose_employees);
+        Tools { own: proposes.then_some(Toolset::Proposer), memory: None, artifacts: true }
     }
 }

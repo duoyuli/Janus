@@ -1,21 +1,24 @@
-//! What each kind of run gives the run machinery. The machinery (`orchestrator`) opens sessions,
-//! runs turns and records events the same way for every kind; where a goal, a chat, a Loop or a
-//! consolidation differs it asks the run's `RunSpec`, which the kind implements in its own module
-//! (`team::goal`, `chat`, `team::loops`, `team::memory::consolidation`). `RunKind::spec` in
-//! `app/kinds.rs` says which one a run of each kind has.
+//! What each kind of run puts into its sessions. The machinery (`orchestrator`) opens sessions,
+//! runs turns and records events the same way for every kind; what a goal, a chat, a Loop or a
+//! consolidation tells its sessions and which `janus` tools they have comes from the run's
+//! `RunSpec`, which each kind implements in its own module (`team::goal`, `chat`, `team::loops`,
+//! `team::memory::consolidation`). `RunKind::spec` in `app/kinds.rs` says which one a run has.
 //!
-//! A kind starts its runs itself, with the members, working directory and first prompt it chooses;
-//! the facts every part of Janus reads about a kind without a run at hand (its folder, whether it
-//! delivers, whether it has one session, whether it can be continued) are rules of `RunKind`.
+//! The rest of what differs is not here. A kind starts its runs itself, with the members, working
+//! directory and first prompt it chooses. The facts read without a run at hand (its folder, whether
+//! it delivers, whether it has one session, whether it can be continued) are rules of `RunKind`.
+//! What only one kind does at a point of the machinery (a goal's lead watched for stalls, open
+//! chats trimmed, a Loop's wake failing with its session) is called there by name, and the goal's
+//! board (its subtasks, the lead's view of the board and what wakes it) is still the machinery's.
 
-use crate::agent::run::orchestrator::board::Caller;
+use crate::agent::run::orchestrator::board::Tools;
 use crate::agent::run::orchestrator::{Member, Run, SessionKey};
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::store::db::Event;
 use anyhow::Result;
 
-/// What a kind of run puts into the parts of a run that are the same for every kind.
+/// What a kind of run puts into its sessions.
 pub(crate) trait RunSpec: Sync {
     /// How the run's main session works with Janus: the collaboration part of its system layer,
     /// given `events`, the run's event log so far. Empty when the kind tells it nothing.
@@ -27,15 +30,6 @@ pub(crate) trait RunSpec: Sync {
         String::new()
     }
 
-    /// Which `janus` tools the session at `seat` has, for a run with `members`.
-    fn caller(&self, seat: &SessionKey, members: &[Member]) -> Caller;
-
-    /// A turn of the main session starts.
-    fn main_turn_started(&self, _app: &App, _run: &Run) {}
-
-    /// The main session waits for the person's next message.
-    fn waits_for_message(&self, _app: &App, _run: &Run) {}
-
-    /// The main session ended on `error` (it could not open, or its agent exited).
-    fn session_failed(&self, _app: &App, _run: &Run, _error: &str) {}
+    /// The `janus` tools of the session at `seat`, in a run with `members`.
+    fn tools(&self, seat: &SessionKey, members: &[Member]) -> Tools;
 }

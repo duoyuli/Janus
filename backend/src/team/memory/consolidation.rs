@@ -539,8 +539,13 @@ impl crate::agent::run::kind::RunSpec for ConsolidationRun {
         crate::chat::chat_history(events, lang)
     }
 
-    fn caller(&self, _seat: &SessionKey, _members: &[Member]) -> crate::agent::run::orchestrator::board::Caller {
-        crate::agent::run::orchestrator::board::Caller::Consolidation
+    /// The memory tools alone: no tools of its own and no artifacts.
+    fn tools(&self, _seat: &SessionKey, _members: &[Member]) -> crate::agent::run::orchestrator::board::Tools {
+        crate::agent::run::orchestrator::board::Tools {
+            own: None,
+            memory: Some(MemoryAccess::Consolidate),
+            artifacts: false,
+        }
     }
 }
 
