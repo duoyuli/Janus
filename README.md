@@ -8,7 +8,7 @@
 
 Chat: one agent, at work in any folder the moment you pick it.<br>
 Teams: a team of agents that divides the work, does it and checks each other, then delivers results that pass acceptance.<br>
-Steward: understands what you are working on, remembers what you want done and hands it to the right team; reach it in WeChat too.
+Steward: understands what you are working on, remembers what you promised and passes it to the right team; reach it in WeChat too.
 
 <sub>Creation challenged, Perfection forged.</sub>
 
@@ -18,7 +18,7 @@ Steward: understands what you are working on, remembers what you want done and h
 
 [English](README.md) · [中文](README.zh-CN.md)
 
-**[Download for macOS](https://github.com/duoyuli/Janus/releases/latest)** · [Three ways to work](#three-ways-to-work) · [Get started](#get-started) · [Chat](#chat) · [Teams](#teams) · [Steward](#the-steward) · [Documentation](#documentation) · [Changelog](CHANGELOG.md)
+**[Download for macOS](https://github.com/duoyuli/Janus/releases/latest)** · [Website](https://janus.liduoyu.site/) · [Three ways to work](#three-ways-to-work) · [Get started](#get-started) · [Chat](#chat) · [Teams](#teams) · [Steward](#the-steward) · [Artifacts](#artifacts) · [Documentation](#documentation) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -43,7 +43,9 @@ Pick a folder and an agent and start. Codex, Claude Code and Pi keep every nativ
 Codex, Claude Code and Pi agents serve as digital employees, each with its own duties, and form a team that moves into one project folder. The lead agent breaks the goal down, hands out subtasks and arranges independent verification, and every acceptance criterion has to be answered with evidence. You stop watching four terminals and step in only when a decision is yours.
 
 **[Steward](#the-steward) · Mention it once; it remembers and hands it out**<br>
-A personal steward that works for you alone. It learns what you are working on and what you care about from the sources you add: folders, what you said in Claude Code, Codex, Pi and Janus, system notifications, Calendar, Reminders and Notes, and the GitHub, Gmail and Notion accounts you connect. It keeps this in a personal wiki you can edit at any time. When something should be done in a folder that has a team, it writes it up as a goal and sends it there. Folders you allow, like Downloads, it tidies on a schedule: it proposes a plan and you run it in one click. It is also the only agent you can talk to in WeChat.
+A personal steward that works for you alone. It learns what you are working on and what you care about from the sources you add: folders, what you said in Claude Code, Codex, Pi and Janus, system notifications, Calendar, Reminders and Notes, and the GitHub, Gmail and Notion accounts you connect. What it reads becomes a personal wiki you can edit at any time, and what you promised becomes follow-ups it reminds you of when they come due. When it sees something should go to one of your teams, it drafts the goal, and one click sends it. It is also the only agent you can talk to in WeChat.
+
+Whatever the three hand back that you need to look at, click or fill in can come as a web page: an agent publishes an [artifact](#artifacts), Janus opens it in your browser, and you annotate the page and send it all back at once.
 
 ```mermaid
 flowchart LR
@@ -53,19 +55,19 @@ flowchart LR
     sources[("Folders<br>agent sessions<br>notifications and calendar<br>accounts")] -.->|reads| steward
     chat -.->|"what you said"| steward
     team -.->|"what you said"| steward
-    steward -->|"hands off work"| team
+    steward -->|"drafts a goal, you send it"| team
 ```
 
 ## Get started
 
-Janus needs an Apple silicon Mac on macOS 15 or later. The app bundles the Janus service and Node.js, and the agents' adapters bundle their CLIs, so it works out of the box with nothing else to install.
+Janus needs an Apple silicon Mac on macOS 15 or later. The app bundles the Janus service and Node.js, and the agents' runtimes bundle their CLIs, so it works out of the box with nothing else to install.
 
-1. **Download and install** `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. The package is not signed with an Apple certificate, so on first launch macOS may say the developer cannot be verified: open System Settings › Privacy & Security and choose Open Anyway. The guide is one page: send the line it gives to Claude Code or Codex on your Mac, and it sets Janus up for you. You can switch between Chinese and English right in the guide, and see it again under Settings › General › Guide. You can also follow the steps below yourself.
+1. **Download and install** `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. The package is not signed with an Apple certificate, so on first launch macOS may say the developer cannot be verified: open System Settings › Privacy & Security and choose Open Anyway. The guide is one page: send the line it gives to Claude Code or Codex on your Mac, and it sets Janus up for you. You can switch between Chinese and English right in the guide, and see it again under Settings › About › Guide. You can also follow the steps below yourself.
 2. **Connect an agent** under Settings › Agents and run the configuration check. Choose **Copy Local Settings** to reuse the model settings and sign-in already on this Mac, or sign in again, or use a custom API.
 
 That is all a **chat** needs: click + beside Chat in the sidebar (⌥⌘N), pick an agent and a project folder, and start talking.
 
-3. **Bind employees to the agent**, choose a model and permission mode, and turn on **Can Be Lead** for the ones that should lead. A default team of five is ready to go.
+3. **Bind employees to the agent** under Settings › Employees: choose the agent, model and permission mode, and turn on **Can Be Lead** for the ones that should lead. A default team of five is ready to go; for another trade, chat with the Recruiter and let it design a group for you.
 4. **Form a team**: click + beside Team in the sidebar, pick a folder, choose the employees and the lead agent.
 5. **Hand over a goal**: write it on the team's home page and choose **Send to Lead**.
 
@@ -85,9 +87,9 @@ Permissions, updates, the example and building from source are covered in [Insta
 
 **You and one agent, hands on.**
 
-Work one-on-one with an agent (Codex, Claude Code, Pi) or a digital employee. Pick a project folder and it reads code, edits files and runs commands there under its own permission mode, exactly as it would in your terminal. Janus only changes the window: the plan, the thinking, each tool call and how much of the context is used are all laid out for you, and screenshots paste straight in.
+Work one-on-one with an agent (Codex, Claude Code, Pi) or a digital employee. Pick a project folder and it reads code, edits files and runs commands there under its own permission mode, exactly as it would in your terminal. Janus only changes the window: the plan, the thinking, each tool call (how long it took, its exit code, the files it touched) and how much of the context is used are all laid out for you, and screenshots paste straight in; switch the model, reasoning effort and permission mode right under the composer.
 
-No project needed: without one it works in a fresh directory that is cleared away with the chat. With one it edits that folder directly, and deleting the chat leaves the folder alone. A chat stands apart from teams, with no lead agent and no acceptance.
+No project needed: without one it works in a fresh directory that is cleared away with the chat. With one it edits that folder directly, and deleting the chat leaves the folder alone. A chat stands apart from teams, with no lead agent and no acceptance. A report, chart or prototype for you to look over, it can publish as an [artifact](#artifacts) that opens in your browser.
 
 ## Teams
 
@@ -131,6 +133,8 @@ Every subtask carries acceptance criteria. The agent that did it answers each on
 
 The delivery card (the screenshot at the top) gets straight to the point: the lead agent's conclusion first, then a line of counts separating what was actually run from what was only claimed, then what needs your eyes. Each item says where it comes from: a question the lead agent left for you, or something Janus found itself, such as a criterion that was not met, a subtask that changed files without independent verification, or a file the lead agent edited on its own.
 
+When the delivery is a report (research, analysis, a plan), the lead publishes it as an [artifact](#artifacts): tables, charts, how it was checked and what is left undone are all on the page. The delivery card opens with the report's title and Open, and the reply holds only a one-line conclusion and the decisions that are yours.
+
 ### Only your decisions reach you
 
 Technical choices and trade-offs are the lead agent's call. Approvals, decisions it hands to you and deliveries waiting for acceptance all flow into one inbox, from every team. Answer choices in place, leave what nobody is waiting on for later, and ignore what you do not care about.
@@ -171,7 +175,7 @@ There is no time or token budget. Tokens, cost and context are in plain view for
 
 ### Decide from your phone
 
-Open Settings › Phone Access on the Mac, and a phone on the same local network or Tailscale network scans a QR code to pair. The Janus service serves the web version itself, so there is nothing to install on the phone. It is built for what you do away from your desk: answer the inbox with a tap, see who is on each subtask and how far along, handle the approvals and questions a run is waiting on you for, send the lead agent a line, or start a run with one sentence. Acceptance, diffs, settings and Loops stay on the Mac.
+Open Settings › Phone Access on the Mac, and a phone on the same local network or Tailscale network scans a QR code to pair. The Janus service serves the web version itself, so there is nothing to install on the phone. It is built for what you do away from your desk: answer the inbox with a tap, see who is on each subtask and how far along, approve commands with their diff in view, fill in the forms an agent asks for, send the lead agent a line, or start a run with one sentence. Acceptance, settings, Loops and artifacts stay on the Mac.
 
 Every paired device is listed in the Mac's settings, and unpairing one cuts it off at once. Traffic on the local network is plain HTTP, so turn this on only on a network you trust. When away, connect back through Tailscale, and never forward the port to the Internet.
 
@@ -187,33 +191,35 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 
 - **Worktrees that merge back.** On a Git repository each run starts from your `HEAD` in its own worktree, and asks first whether to bring your uncommitted changes along. Each delivery fast-forwards the branch you were on, or goes to a branch of its own if you choose. Janus never leaves a half-done merge in your checkout or loses your uncommitted changes; when something does not fit, the lead agent asks you.
 - **Files have owners.** Subtasks that may run at the same time cannot own the same files, or the whole plan is rejected. An agent that edits a file another subtask owns is reported at once.
-- **A team that knows your project better with every run.** Each team has shared context that every run starts from, and a team memory: notes agents keep for the runs after them, each marked with who wrote it and which files it rests on. Every earlier version is kept.
-- **Hire by talking.** Ask the Recruiter to design a group of employees for your trade in a chat, or to rework the ones you have; edit what it proposes, then save. Groups export as Markdown files.
+- **A team that knows your project better with every run.** Each team has shared context that every run starts from, and a team memory: notes agents keep for the runs after them, each marked with who wrote it and which files it rests on. Every earlier version is kept. After a few deliveries the lead merges duplicates and drops what is stale; see each change and undo the whole pass.
+- **Hire by talking.** Ask the Recruiter to design a group of employees for your trade in a chat, or to rework the ones you have (names, duties, groups and instructions, with the old instructions beside the new); edit what it proposes, then save. Groups export as Markdown files.
 
 ## The Steward
 
 **Mention it once; it remembers and hands it out.**
 
-The Steward belongs to no team and works for you alone, and it is the only part of Janus that talks to you in WeChat. It reads the sources you add, works out your preferences and what you want done, and keeps it as a wiki you can edit at any time. When it sees you want something done in a folder where you already set up a team, it writes that as a goal and hands it to the team; you decide which teams it may hand work to, and it always asks you before it does.
+The Steward belongs to no team and works for you alone, and it is the only part of Janus that talks to you in WeChat. It reads the sources you add, works out your preferences and what you want done, keeps it as a wiki you can edit at any time, and notes what you promised as follow-ups. When it sees something should be done in a folder where you already set up a team, it drafts that as a goal; it goes out only when you click, or reply in WeChat.
 
 It uses a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages format) and reads only the sources you add, in four groups:
 
 - **This Mac**: the folders you choose for it; what you said in Claude Code, Codex, Pi and Janus, both the session records already on this computer and your chats and team runs in Janus, your own words only and never the agents' replies; and system notifications from the apps you pick.
 - **Apple apps**: Calendar, Reminders and Notes, read only after you allow it in the macOS dialog, never from their databases and with no Full Disk Access.
-- **Accounts**: GitHub notifications, your Gmail inbox and Notion pages you viewed lately. Tell it in a few words what to collect and it collects that, saying why for each thing it leaves; click "Collect these" and it remembers. Before connecting it says what it reads and who the data passes through, and lets you preview what it would collect; Gmail is opened read-only, without even marking mail read.
-- **Services**: a remote MCP server of your own, looked into while answering, or collected like an account by what you tell it.
+- **Accounts**: GitHub notifications, your Gmail inbox and Notion pages you viewed lately. Tell it in a few words what to collect, and a collecting agent searches with that account's read-only tools accordingly, saying why for each thing it keeps or leaves; click "Collect these" and it remembers. Before connecting it says what it reads and who the data passes through, and lets you preview what it would collect; Gmail is opened read-only, without even marking mail read.
+- **Services**: a remote MCP server of your own. By default it is looked into while answering; turn on Collect too and it is collected like an account, by what you wrote.
 
 What it does with them:
 
-- **A wiki of you.** What it learns about you, your projects, the people and organizations you deal with and the topics you care about is written as Markdown pages in folders by kind, each kind with a fixed set of sections, plus a journal page a day; each item says where it came from, and pages link to each other with `[[page name]]`. It organizes what came in at the interval you choose (30 minutes by default) and looks the whole wiki over at 3 AM each night, merging duplicates, fixing what went stale and adding links. The folder is both a Git repository and an Obsidian vault: edit pages in Janus or in Obsidian, see who changed what, and undo any change. It never rewrites what you wrote; when something new contradicts it, it suggests a change and waits for you. Pages you mark private it never reads. Give it a private Git repository of your own and the wiki syncs there with its whole history; on another Mac, give the same address and it comes back. When both sides changed the same lines, the steward picks between the two originals, and what you wrote always wins.
-- **Follow-ups: promises are not forgotten.** It notes what you need to follow up (promises you made, people waiting on you, deadlines) and which team it belongs to. When later information shows one is done, no longer needed or moved, it closes or changes it itself, says why, and you can undo it. When one comes due, it reminds you in the conversation, and in WeChat when connected. Pass one to that team in one click after reading the goal Janus wrote; the follow-up then shows how the run is going.
-- **Briefs: one a day.** At 08:30 by default, listing changed and upcoming follow-ups, what changed in the wiki and the runs it passed on; a line in the conversation opens the full brief. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it.
-- **Passes work on to your teams.** On the Steward's Teams page, give each team one of two choices: Off (the default) or Ask me. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds; it only drafts, and the goal goes once you click Send or reply "派1". Janus writes the team's questions, approval requests and deliveries into your conversation (and to WeChat when you asked there). Reply in your own words, whether you pick an option, add a note or fill in a form, and it passes that on. Acceptance stays on the Mac or the phone's web page.
+- **One conversation that stays.** The Mac and WeChat share one conversation that is never cut off by day: it remembers what you talked about and looked up, and summarizes the older part as it grows. Add a line while it is answering and it joins the same turn.
+- **A wiki of you.** What it learns about you, your projects, the people and organizations you deal with and the topics you care about is written as Markdown pages in folders by kind, each kind with a fixed set of sections, plus a journal page a day; each item says where it came from, and pages link to each other with `[[page name]]`. It organizes what came in at the interval you choose (30 minutes by default) and looks the whole wiki over at 3 AM each night, merging duplicates, fixing what went stale and adding links. The folder is both a Git repository and an Obsidian vault: edit pages in Janus or in Obsidian, see who changed what, and undo any change. It never rewrites what you wrote; when something new contradicts it, it suggests a change and waits for you. Pages you mark private it never reads.
+- **A wiki that moves with you.** Give it a private Git repository of your own and the wiki syncs there with its whole history; on another Mac, give the same address and it comes back. When both sides changed the same lines, what you wrote always wins; when both were the steward's, it picks one of the two originals and says why.
+- **Follow-ups: promises are not forgotten.** It notes what you need to follow up (promises you made, people waiting on you, deadlines) and which team it belongs to. When later information shows one is done, no longer needed or moved, it closes or changes it itself, says why, and you can undo it. When one comes due, it reminds you in the conversation, and in WeChat when connected.
+- **Briefs: one a day.** At 08:30 by default, it first sorts what came in, then writes about changed and upcoming follow-ups, what changed in the wiki and the runs it passed on; a line in the conversation opens the full brief. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it.
+- **Passes work on to your teams.** On the Steward's Teams page, give each team one of two choices: Off (the default) or Ask me. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds; it only drafts, and the goal goes once you click Send or reply "派1". Janus writes the team's questions, approval requests and deliveries into your conversation (and to WeChat when you asked there). Reply in your own words, whether you pick an option, approve a command, add a note or fill in a form, and it passes that on. Acceptance stays on the Mac or the phone's web page.
 - **Always a message away in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation as on the Mac, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and confirming tidy plans and changing settings stay on the Mac.
-- **Tidies your folders.** Choose Daily or Weekly on a folder and it takes a look on that schedule while organizing what came in and proposes a plan: installers you already used go to the Trash, screenshots go together, stray files move where they belong. The plan is grouped by kind; untick what you don't want and run the rest in one click. Each change is checked again against the folder as it is now; nothing changed in the last 7 days goes to the Trash, and nothing is overwritten. The whole plan can be undone, and what went to the Trash can be put back from the Finder.
-- **Reads only by default, and everything it does can be undone.** It only reads your apps and accounts: tools that change things can't be turned on, and it never reads Contacts, Messages or Photos. Folders change only when you allow it and run a plan. Every wiki change, every follow-up it notes or closes and every tidied folder can be undone. It cannot send messages, delete files for good or pay for anything; these limits are in the code, and no prompt can change them.
+- **Tidies your folders.** Choose Daily or Weekly on a folder and it takes a look on that schedule and proposes a plan: installers you already used go to the Trash, screenshots go together, stray files move where they belong. The plan is grouped by kind; untick what you don't want and run the rest in one click. Each change is checked again against the folder as it is now; nothing changed in the last 7 days goes to the Trash, and nothing is overwritten. The whole plan can be undone, and what went to the Trash can be put back from the Finder.
+- **Reads only by default, and everything it does can be undone.** It only reads your apps and accounts: tools that change things can't be turned on, and it never reads Contacts, Messages or Photos. Folders change only when you allow it and run a plan. Every wiki change, every follow-up it notes or closes and every tidied folder can be undone. It cannot send messages, delete files for good or pay for anything, and work for a team is only ever drafted; these limits are in the code, and no prompt can change them.
 
-Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. Account sign-ins stay only on this Mac and are deleted when you sign out or remove the source. The Steward's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
+Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. To keep something from it, don't add that source, don't tick that app, or say what to leave out in an account's What to collect. Account sign-ins stay only on this Mac and are deleted when you sign out or remove the source. The Steward's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
 
 <p align="center">
   <picture>
@@ -231,14 +237,25 @@ Before it collects anything, it explains that this information is sent to your m
 </p>
 <p align="center"><sub>Passing work on from WeChat (illustration): the Steward drafts a goal, you reply “派1” to send it, answer the team's question right there, and the delivery comes back to WeChat.</sub></p>
 
+## Artifacts
+
+**What you need to see, click or fill in, as a web page.**
+
+Reports, charts, clickable prototypes, comparison tables: instead of a long reply, chats, a team's lead and collaborators, and Loops can publish them as an artifact. Each version opens in your browser as soon as it is published, and the conversation keeps a card with its title and version, marked when a newer one exists.
+
+- **Comment on the page itself.** Press Comment, then click the spot or select the text you want changed and write right there; the page shows a number for each. Comments and overall notes wait under To send, through reloads and closed tabs, and Send to Agent sends them all at once. The agent's message says where on the page each comment sits, and it makes the changes and publishes the next version.
+- **Forms for what you need to fill in.** What needs your decision or your details, the agent can put in a form on the page; it goes back with your comments. The page also remembers your ticks and counts, across versions.
+- **Every version is kept.** Edits send only what changed; when two agents edit the same page, the later one reads the newest version first, so neither overwrites the other. Artifacts are deleted with their chat or run.
+- **Opens only on this Mac.** Each version has its own address that only a browser on this Mac can open; the page can't reach Janus's credentials or use your browser to call Janus as you. Artifacts don't show on the phone's web page.
+
 ## Underneath it all
 
 - **Local-first, replayable end to end.** One Mac, no account. Data lives in `~/.janus`, and every step is recorded as an event: a run replays to any event, and work continues after a restart.
-- **Your setup stays yours.** Janus never writes `~/.codex` or `~/.claude`; each agent gets its own configuration directory under `~/.janus`.
+- **Your setup stays yours.** Janus never writes `~/.codex`, `~/.claude` or `~/.pi`; each agent gets its own configuration directory under `~/.janus`.
 - **Native permissions.** Each agent keeps its own permission modes, and Janus adds no second switchboard.
-- **One library for skills and MCP servers.** Kept once and shared by every employee, through a single skill and a single MCP server per session. No agent configuration file is written.
-- **Incremental updates.** New releases install from Settings, downloading only the changed parts. The interface is in English and 简体中文.
-- **Feedback in one go.** Settings › About › Feedback (or Help › Send Feedback…) turns a few lines into a filled-in GitHub issue for you to submit.
+- **One library for skills and MCP servers.** Kept once and shared by every employee, through a single skill and a single MCP server per session. No agent configuration file is written. Type `/janus:skills` or `/janus:mcp` in a session to see what it got.
+- **Errors that say what to do.** Every error says what happened and what to do next, with a button that takes you there (Go to Settings › Agents, Retry); common ones, such as an agent signed out or out of quota, a network or proxy in the way, or a rejected Git push, come with the fix. When it isn't your doing, Report This Problem fills it into Settings › About › Feedback for you to read and submit as a GitHub issue.
+- **Incremental updates.** New releases install from Settings › About, downloading only the changed parts. The interface is in English and 简体中文.
 - **[Built by agents.](#built-the-same-way)** Janus's own changes are written, reviewed and merged by coding agents, under rules that each come from something that went wrong.
 
 ## Why Janus
@@ -266,20 +283,21 @@ Janus is built for one machine and one person. Know these boundaries before poin
 - **No OS-level sandbox.** Agents see a mirror of your home directory, so `gh`, SSH and your other tools keep working. They can read and write everything in it except the paths you hide. By default those are other agents' configuration and high-risk credentials.
 - **Runs and chats change your directory.** A team's run on Git works in a worktree that is merged back on delivery; without Git, the directory is edited in place and no diff is kept. A chat with a project edits that folder directly.
 - **The service is local.** It lets in only the Janus app on this Mac and the phones and browsers you paired from it, over plain HTTP on the local network.
+- **Artifact pages run scripts.** Pages run in the browser's sandbox and can't reach Janus's credentials, but they may load outside resources and reach the network, the same kind of risk as an agent that can go online.
 - **The Steward sends data out.** What you point it at goes to the model endpoint you configure; the goals it passes to a team (your words and the background it adds) go to the team's agents' models; when it looks into an MCP server of your own, the query goes to that server.
 
 The full list is in [security boundaries](docs/operations/20261031-security.md).
 
 ## Built the same way
 
-Janus is developed by agents. Its own changes are written, reviewed and merged by coding agents working under [AGENTS.md](AGENTS.md). Each rule in its pre-merge checklist comes from something that went wrong: a run once deleted files inside the repository, and a collaborator agent once impersonated the lead agent on the board. More than 50 such lessons are recorded in [LESSONS.md](LESSONS.md), and more than 80 decisions in [docs/decisions](docs/decisions/index.md). Every change ends with `just e2e`, which runs every user journey on a real build of the service and the app and checks what each page shows against the service's own records.
+Janus is developed by agents. Its own changes are written, reviewed and merged by coding agents working under [AGENTS.md](AGENTS.md). Each rule in its pre-merge checklist comes from something that went wrong: a run once deleted files inside the repository, and a collaborator agent once impersonated the lead agent on the board. More than 60 such lessons are recorded in [LESSONS.md](LESSONS.md), and more than 100 decisions in [docs/decisions](docs/decisions/index.md). Every change ends with `just e2e`, which runs every user journey on a real build of the service and the app and checks what each page shows against the service's own records.
 
 ## Installation notes
 
 - **macOS versions.** Janus supports the three latest major versions of macOS (15, 26 and 27).
 - **Permissions.** On first launch Janus shows a checklist for Full Disk Access, App Management and Screen Recording. One button walks through them in order; you still switch each one on in macOS. It is also under Settings › Permissions. See [macOS permissions](docs/architecture/20261031-frontend.md#macos_permissions).
 - **Updates.** Later releases install from Settings › About › Updates, and the app restarts into the new version. The app follows stable releases by default. To try features still in testing, set the update channel to Release candidates (RC).
-- **Language.** Press ⌘, and choose Follow System, 简体中文 or English under General › Language.
+- **Language and input.** Press ⌘, and choose Follow System, 简体中文 or English under General › Language. The composer sends with ↩ and adds a line with ⇧↩; to send with ⌘↩ instead, change General › Send Messages.
 - **Claude through an API.** Select **Custom API** under authentication, then click **Insert Template** or paste your `export KEY=value` lines for the endpoint, token and models.
 - **An existing service.** The app ships with its own Janus service. If you already run one with `just start`, the app connects to it. See [Deployment](docs/operations/20261031-deployment.md#macos_app).
 - **The example.** `examples/calc/` must be copied outside the repository before a team or chat uses it. As a Git repository with one commit, each run works in its own worktree and keeps a diff. Without Git, agents edit the directory in place; if another run is already working there, Janus warns you but does not stop you. Verify the result with `python3 -m unittest discover -s ~/calc`.
@@ -287,7 +305,7 @@ Janus is developed by agents. Its own changes are written, reviewed and merged b
 <details>
 <summary><b>Build from source</b></summary>
 
-You need the Rust toolchain and Cargo (edition 2024), Swift 6 (Xcode or the Command Line Tools), [just](https://github.com/casey/just), and Node.js 22.19 or later with its npm. The first use of an agent needs network access to download its ACP adapter.
+You need the Rust toolchain and Cargo (edition 2024), Swift 6 (Xcode or the Command Line Tools), [just](https://github.com/casey/just), and Node.js 22.19 or later with its npm. The first use of an agent needs network access to download its runtime (ACP adapter).
 
 ```sh
 just install   # build the web version, then the service (which embeds it), and install to ~/.janus/bin/janus
@@ -297,7 +315,7 @@ just mac       # run the app from source and connect it to this service
 
 `just dmg` builds `Janus.app` and a DMG locally. For development, `just dev` starts the service from source. Running `just` without arguments lists every command.
 
-The repository holds code only. Janus data, adapters, configuration and logs live in `~/.janus`; see [Deployment](docs/operations/20261031-deployment.md).
+The repository holds code only. Janus data, runtimes, configuration and logs live in `~/.janus`; see [Deployment](docs/operations/20261031-deployment.md).
 
 </details>
 
@@ -314,17 +332,18 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 - **Loop**: A team's lead agent on a schedule, in your time zone. It dispatches runs and asks you questions, and both land in the inbox.
 - **Inbox**: Everything waiting on you across all teams.
 - **Team memory**: Notes agents keep in a team's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it.
+- **Artifact**: A web page an agent publishes for you. Each publish is a new version that opens in your browser; comments and forms go back to the session that published it.
 - **Library**: Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended.
 - **Phone access**: Phones and browsers paired from the Mac with a QR code, using the web version.
-- **Steward**: Your personal steward. It reads the folders, notifications, Apple apps and accounts you add and what you said in Claude Code, Codex, Pi and your Janus chats and teams, keeps a wiki of you and your follow-ups, tidies the folders you allow, and can hand work to the teams you allow. The only part of Janus that talks in WeChat.
+- **Steward**: Your personal steward. It reads the folders, notifications, Apple apps and accounts you add and what you said in Claude Code, Codex, Pi and your Janus chats and teams, keeps a wiki of you and your follow-ups, tidies the folders you allow, and drafts goals for the teams you allow. The only part of Janus that talks in WeChat.
 
 ## Documentation
 
 Engineering documentation starts at [docs/index.md](docs/index.md). It is written in Chinese.
 
-- **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, ACP adapter management, macOS app, web client
-- **[Domains](docs/domains/index.md)**: What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / teams and permission modes, chats, Loops, team memory, resource library, steward
-- **[Interfaces](docs/interfaces/index.md)**: HTTP API, events, board MCP tools, ACP integration, configuration
+- **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, runtime (ACP adapter) management, macOS app, web client
+- **[Domains](docs/domains/index.md)**: What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / teams and permission modes, chats, artifacts, Loops, team memory, resource library, steward
+- **[Interfaces](docs/interfaces/index.md)**: HTTP API, events, board MCP tools, ACP integration, the `janus` command, configuration
 - **[Operations](docs/operations/index.md)**: Deployment, CI and releases, runbook, testing, security boundaries
 - **[Decisions](docs/decisions/index.md)**: Architecture decision records (ADRs)
 - **[Research](docs/research/index.md)**: Reports on external multi-agent and agent-team work, with takeaways for this project
