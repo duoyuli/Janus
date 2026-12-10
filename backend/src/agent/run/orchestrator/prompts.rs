@@ -4,54 +4,6 @@
 use super::*;
 use crate::base::lang::{Lang, tr};
 
-/// The person's standing rules for this member: the agent's custom prompt, then the employee's instructions.
-/// Skills and MCP are not here: they reach the agent through its own mechanisms.
-pub(crate) fn standing_instructions(m: &Member, lang: Lang) -> String {
-    let mut parts = vec![];
-    if !m.prompt.trim().is_empty() {
-        let from = if m.agent_name.is_empty() { m.kind.as_str() } else { &m.agent_name };
-        let prompt = m.prompt.trim();
-        parts.push(tr!(lang, "Agent 设置（{from}）：\n{prompt}", "Agent settings ({from}):\n{prompt}"));
-    }
-    if !m.employee_prompt.trim().is_empty() {
-        let (name, prompt) = (&m.name, m.employee_prompt.trim());
-        parts.push(tr!(lang, "数字员工的指令（{name}）：\n{prompt}", "Employee instructions ({name}):\n{prompt}"));
-    }
-    if parts.is_empty() {
-        return String::new();
-    }
-    let parts = parts.join("\n\n");
-    tr!(
-        lang,
-        "以下是用户的长期要求，整个会话都有效。\n\n{parts}",
-        "The following standing instructions from the user apply throughout the session.\n\n{parts}"
-    )
-}
-
-/// Codex takes developer instructions, and its thread's approval and sandbox settings, only from
-/// its config: merge `settings` into the one this runtime process starts with. Janus starts a
-/// process per session, so each member gets its own.
-fn with_codex_config(
-    mut spec: crate::agent::acp::client::AgentSpec,
-    settings: &[(&str, Value)],
-) -> crate::agent::acp::client::AgentSpec {
-    if settings.is_empty() {
-        return spec;
-    }
-    let i = spec.env.iter().position(|(k, _)| k == "CODEX_CONFIG");
-    let mut cfg: Value =
-        i.and_then(|i| serde_json::from_str(&spec.env[i].1).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
-    for (k, v) in settings {
-        cfg[*k] = v.clone();
-    }
-    let v = cfg.to_string();
-    match i {
-        Some(i) => spec.env[i].1 = v,
-        None => spec.env.push(("CODEX_CONFIG".into(), v)),
-    }
-    spec
-}
-
 /// What a collaborator's session is told about its subtask: the subtask and its acceptance criteria
 /// first, then where it sits (the goal, the working directory, the shared context), upstream
 /// results, peers and the last failure. How to work with Janus is in the system layer
@@ -364,29 +316,6 @@ When you need a decision: If a decision is beyond your authority, ask the lead a
 When you finish: Hand in your result, reporting each acceptance criterion in order with whether it is met and the evidence. Say why an unmet one is not met; if a criterion is unreasonable or cannot be checked here, ask the lead to revise it. Once it is taken, end your turn: that hands the subtask in.",
     )
     .to_string()
-}
-
-/// A session's system layer: Janus's instructions for it (its collaboration text or rules), then the person's
-/// standing rules.
-pub(crate) fn system_layer(parts: &[&str]) -> String {
-    parts.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")
-}
-
-/// How the runtime starts for `member`'s session: with the system layer when its agent takes it
-/// from the environment (Codex's developer instructions; Claude Code takes it in `session/new`),
-/// and with the settings its permission mode needs from the start (`AgentKind::mode_settings`).
-pub(crate) fn member_spec(
-    spec: crate::agent::acp::client::AgentSpec,
-    member: &Member,
-    system: &str,
-) -> crate::agent::acp::client::AgentSpec {
-    let mut settings: Vec<(&str, Value)> = vec![];
-    if member.kind.instruction_channel() == InstructionChannel::Developer && !system.is_empty() {
-        settings.push(("developer_instructions", json!(system)));
-    }
-    let mode = member.session["mode"].as_str().unwrap_or_default();
-    settings.extend(member.kind.mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
-    with_codex_config(spec, &settings)
 }
 
 /// Read the checks of a result, with their evidence methods; a check without one reports 「未说明」.

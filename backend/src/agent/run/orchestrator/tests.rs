@@ -1,11 +1,13 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
-use crate::agent::agent_kind::AgentKind;
+use crate::agent::agent_kind::{AgentKind, InstructionChannel};
 use crate::agent::session::hub::Driving;
+use crate::agent::session::requests::is_user_request;
 use crate::agent::session::state::MainSession;
 use crate::base::lang::Lang;
 use crate::team::goal::lead_tools::wait_limit;
+use tokio::sync::mpsc;
 
 fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
     let mut m = test_run(1).hub.members.remove(0);

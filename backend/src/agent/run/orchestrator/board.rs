@@ -105,11 +105,6 @@ impl Tools {
 }
 
 impl App {
-    /// The Janus MCP server one session reaches, with the tools it has (`Tools`).
-    pub(crate) fn mcp_server(&self, run: &Run, seat: &SessionKey) -> Value {
-        self.session_server(run, seat, "janus", "")
-    }
-
     /// One MCP request (streamable HTTP, JSON responses) from a session of this run. Its `seat`,
     /// with the run's kind, says which tools the session has (`Tools`). Notifications get no
     /// response.

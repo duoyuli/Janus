@@ -23,7 +23,6 @@ use crate::base::util::now_ms;
 use crate::store::db::AttemptUpdate;
 use crate::store::db::VerificationRow;
 use crate::team::goal::attempt_session::*;
-use crate::team::goal::lead::*;
 use crate::team::goal::model::evidence::Summary;
 use crate::team::goal::model::evidence::Verdict;
 use crate::team::goal::model::subtasks::SubtaskDef;
@@ -316,8 +315,8 @@ impl App {
             // A loaded session is the same member's, so its system layer is the same as when it opened:
             // nothing new went in, so nothing new is recorded.
             if resumed.is_none() && followup_from.is_none() {
-                self.record_system(run, &ctx, &sid, &channel, SystemPart::Collaboration, &rules);
-                self.record_system(run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
+                self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &rules);
+                self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
             }
             self.watch_session(run, &owner.session, n);
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };

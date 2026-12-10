@@ -16,12 +16,11 @@
 //! What each kind of run does lives with that kind (`team::goal`, `chat`, `team::loops`,
 //! `team::memory`; see `kind`).
 
-use crate::agent::acp::client::{AcpConn, Incoming};
+use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
-use crate::agent::agent_kind::InstructionChannel;
 use crate::agent::run::model::run_ops::{self, OpFacts, RunOp};
 use crate::agent::run::model::status::{AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus, SubtaskStatus};
-use crate::agent::session::events::{Delivery, EventKind, OutputKind, PromptChannel, ReopenReason};
+use crate::agent::session::events::{Delivery, EventKind, OutputKind, ReopenReason};
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::app::{App, Change};
 #[cfg(test)]
@@ -43,7 +42,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::Notify;
 
 pub(crate) mod actions;
 pub(crate) mod board;
@@ -70,7 +69,6 @@ pub(crate) mod prompts;
 mod tests;
 mod views;
 
-use crate::agent::session::requests::*;
 use crate::team::goal::board_entries::*;
 use crate::team::goal::board_tools::*;
 use crate::team::goal::lead::*;
@@ -86,15 +84,15 @@ use changes::*;
 use mcp_server::*;
 use prompts::*;
 
-use crate::agent::session::open::*;
 pub use crate::agent::session::requests::cancelled_reply;
 use crate::agent::session::turn::*;
 pub use run_state::*;
 
+pub(crate) use crate::agent::session::converse::*;
 pub(crate) use crate::agent::session::mcp::{random_token, session_token};
 pub(crate) use crate::agent::session::{
     Ask, Control, Ctx, Decision, Ev, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own, Owner,
-    Parked, PromptSession, STARTUP_TIMEOUT, ev, status_ev,
+    Parked, PromptSession, ev, status_ev,
 };
 pub use crate::agent::session::{
     Cancelled, ControlVia, InputAction, Msg, STEER_TIMEOUT, Sender, SessionControl, SessionKey, Steer,

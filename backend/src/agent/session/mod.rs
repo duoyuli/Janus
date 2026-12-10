@@ -5,6 +5,7 @@
 
 pub(crate) mod ask;
 pub(crate) mod calls;
+pub(crate) mod converse;
 pub(crate) mod ctx;
 pub(crate) mod events;
 pub(crate) mod goal_settle;
@@ -33,7 +34,6 @@ pub(crate) use holder::{Holder, Own};
 pub(crate) use hub::Hub;
 pub(crate) use log::{Ev, Log, ev, status_ev};
 pub use member::Member;
-pub(crate) use open::STARTUP_TIMEOUT;
 pub(crate) use state::{HubState, OpenSession};
 pub(crate) use steer::{Control, Hold, Note, Parked};
 pub use steer::{ControlVia, Msg, Sender, SessionControl, Steer};

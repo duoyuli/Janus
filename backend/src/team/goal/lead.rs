@@ -1,7 +1,6 @@
 //! The lead: its goal session, its collaboration text, the board pushed into it, how a round after delivery
 //! ends, and recording what goes into a session.
 
-use crate::agent::agent_kind::InstructionChannel;
 use crate::agent::run::model::status::RunKind;
 use crate::agent::run::model::status::RunStatus;
 use crate::agent::run::model::status::SubtaskStatus;
@@ -11,7 +10,6 @@ use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
 use crate::agent::session::events::PromptChannel;
-use crate::agent::session::messages::Batch;
 use crate::agent::session::status::MemberStatus;
 use crate::agent::session::status::StatusNote;
 use crate::app::App;
@@ -27,28 +25,6 @@ use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
 use std::sync::Arc;
-
-/// What Janus puts in a session's system layer before the person's standing instructions.
-#[derive(Clone, Copy)]
-pub(crate) enum SystemPart {
-    /// How to work with Janus and the other members: the lead's collaboration text, a collaborator's rules. A goal's,
-    /// a Loop's and a consolidation's sessions get it; a chat has the digital employee's instructions alone.
-    Collaboration,
-    /// A chat reopened: its recent exchanges, so the new session knows the conversation.
-    History,
-    /// The digital employee's own standing instructions.
-    Instructions,
-}
-
-impl SystemPart {
-    fn channel(self) -> PromptChannel {
-        match self {
-            SystemPart::Collaboration => PromptChannel::Collaboration,
-            SystemPart::History => PromptChannel::History,
-            SystemPart::Instructions => PromptChannel::Instructions,
-        }
-    }
-}
 
 impl App {
     /// Goal mode: the lead pursues the goal in its own session (Claude Code and Codex `/goal`) and
@@ -407,7 +383,7 @@ impl App {
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = self
             .open_conversation(
-                run,
+                &**run,
                 &lead,
                 &channel,
                 old.as_ref().map(|(s, k)| (*s, k.as_str())),
@@ -447,8 +423,8 @@ impl App {
             let (mut prompt, mut opening) = if let (true, Some(r)) = (loaded, &resume) {
                 (resume_prompt(&r.board, &r.broke, &notes, run.hub.lang), Some(PromptChannel::Resume))
             } else {
-                self.record_system(run, &ctx, &sid, &channel, SystemPart::Collaboration, &collaboration);
-                self.record_system(run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
+                self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &collaboration);
+                self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
                 (format!("/goal {}", goal_condition(&run.goal)), None)
             };
             // Back in the session the person had taken over before Janus stopped: it waits for
@@ -472,106 +448,16 @@ impl App {
                 }
             }
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-            self.lead_turns(run, &mut session, &mut ctl, &ctx, prompt, opening).await
+            self.converse(&**run, &mut session, &mut ctl, &ctx, prompt, opening).await
         }
         .await;
-        self.end_main_session(run, &owner, &conn).await;
+        self.end_main_session(&**run, &owner, &conn).await;
         result
-    }
-
-    /// The turns of a run's main session, from `prompt` (sent on `opening`, or on the channel its
-    /// words make) until the session closes: the one loop of a goal's lead before and after its
-    /// delivery, a chat, a Loop's session and a consolidation. After each turn: a new goal or the
-    /// person's queued words go in next; a session the person holds waits for them; then the turn
-    /// settles by what the run is doing (the goal met, a round after delivery, a chat's reply) and
-    /// the session waits for the next message. Returns the last reply.
-    pub(crate) async fn lead_turns(
-        self: &Arc<Self>,
-        run: &Arc<Run>,
-        session: &mut PromptSession<'_>,
-        ctl: &mut Control,
-        ctx: &Ctx<'_>,
-        mut prompt: String,
-        mut opening: Option<PromptChannel>,
-    ) -> Result<String> {
-        let chat = run.kind.single_session();
-        loop {
-            let channel = opening.take().unwrap_or_else(|| PromptChannel::of_lead_prompt(&prompt));
-            let (text, goal_turn) = self.main_turn(run, session, ctl, ctx, channel, &prompt).await?;
-            match run.kind {
-                RunKind::Loop => self.loop_turn_ended(run),
-                // A consolidation is one turn: on record, delivered, and its session closes.
-                RunKind::Consolidation => {
-                    self.consolidation_turn_ended(run, &text)?;
-                    return Ok(text);
-                }
-                RunKind::Goal | RunKind::Chat => {}
-            }
-            // Still pursuing the goal the run was started with, before its first delivery.
-            let pursuing = !chat && !run.hub.st.lock().unwrap().lead.phase.ended();
-            if let Some(reason) = crate::agent::session::goal_settle::goal_refused(&prompt, &text) {
-                if pursuing {
-                    let name = &run.hub.lead()?.agent_name;
-                    return Err(GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
-                }
-                self.emit(
-                    run,
-                    ev(EventKind::SessionPrompt, "janus", format!("负责人没有把它当作新的目标：{reason}")).to("lead"),
-                );
-            }
-            // A new goal stopped the turn: it is the next prompt, the goal from now on.
-            if !ctl.held_by_person()
-                && let Some(g) = ctl.goal.take()
-            {
-                prompt = self.take_goal(run, ctx, g);
-                continue;
-            }
-            if !ctl.held_by_person() && ctl.has_queued() {
-                // While pursuing, the person's words come with a word to go on with the goal (the
-                // lead holds it: its /goal and its collaboration text); a slash command goes as typed, and the
-                // words handing the session back say it.
-                prompt = match self.take_queued(run, ctl, ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
-                {
-                    Batch::Messages(next) if pursuing => tr!(
-                        run.hub.lang,
-                        "{next}\n\n请结合这些信息继续推进目标。",
-                        "{next}\n\nTake this into account and go on with the goal."
-                    ),
-                    batch => batch.into_text(),
-                };
-                continue;
-            }
-            // Interrupted: the person holds the lead, and decides whether it goes on or the turn's
-            // work stands as it is. Nothing is delivered (and so merged) before that. A chat has no
-            // takeover.
-            if !chat && ctl.held_by_person() {
-                let resume = resume_after_hold(run, !pursuing);
-                if let Some(next) = self.wait_for_person(run, session, ctl, ctx, &resume).await? {
-                    prompt = next;
-                    continue;
-                }
-            }
-            if pursuing {
-                self.goal_met(run, &text);
-            } else if chat {
-                // Nothing to deliver: the reply is the result. The session waits for the next message.
-                self.lead_turn_idle(run);
-            } else {
-                self.turn_after_delivery(run, &text, goal_turn);
-            }
-            ctl.next_turn(run);
-            self.lead_off_turn(run);
-            let PromptSession { conn, rx, sid } = session;
-            match self.wait_for_lead_message(run, conn, rx, sid, ctl, ctx).await? {
-                Some(next) => prompt = next,
-                None => return Ok(text),
-            }
-        }
     }
 
     /// The goal is met. Delivery can happen while the session stays open: the person may write the
     /// next request or set a new goal with a slash command.
-    fn goal_met(&self, run: &Run, text: &str) {
+    pub(crate) fn goal_met(&self, run: &Run, text: &str) {
         let report = self.lead_report(run, text);
         {
             let mut st = run.hub.st.lock().unwrap();
@@ -582,37 +468,6 @@ impl App {
         run.lead_nudge.notify_one();
         run.wake.notify_one();
         self.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::GoalDone, 0));
-    }
-
-    /// What went into the system layer is invisible in the transcript: record each part, with its
-    /// channel.
-    pub(crate) fn record_system(
-        &self,
-        run: &Run,
-        ctx: &Ctx<'_>,
-        sid: &str,
-        channel: &InstructionChannel,
-        part: SystemPart,
-        text: &str,
-    ) {
-        if text.is_empty() {
-            return;
-        }
-        let via = channel.as_str();
-        let label = match part {
-            SystemPart::Collaboration if let Some(label) = run.kind.collaboration_label() => label,
-            SystemPart::Collaboration if ctx.subtask.is_none() => "向负责人注入协作说明",
-            SystemPart::Collaboration => "向协作者注入协作说明",
-            SystemPart::History => "向 Agent 注入之前的对话",
-            SystemPart::Instructions => "向 Agent 注入数字员工的指令",
-        };
-        self.emit(
-            run,
-            ev(EventKind::SessionPrompt, "janus", label)
-                .to(ctx.member)
-                .scope(ctx)
-                .data(json!({ "channel": part.channel(), "via": via, "session": sid, "prompt": text })),
-        );
     }
 }
 
@@ -705,7 +560,7 @@ Decisions:
 
 /// The lead's agent turned `/goal` down: going back into the session would only hear it again.
 #[derive(Debug)]
-struct GoalRefused(String);
+pub(crate) struct GoalRefused(pub(crate) String);
 
 impl std::fmt::Display for GoalRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -1,0 +1,560 @@
+//! A holder's main session as a conversation: opened (loading the old session when it can, else
+//! a new one with what it needs to know), then turn after turn until it closes. The holder says
+//! what each turn's end means for it (`Conversant`); the session layer runs the rest.
+// @project-doc docs/domains/20261120-chats.md#chat_session
+
+use crate::agent::acp::client::{AcpConn, Incoming};
+use crate::agent::agent_kind::InstructionChannel;
+use crate::agent::session::events::{Delivery, EventKind, PromptChannel};
+use crate::agent::session::mcp::random_token;
+use crate::agent::session::messages::Batch;
+use crate::agent::session::open::*;
+use crate::agent::session::requests::*;
+use crate::agent::session::*;
+use crate::app::App;
+use crate::base::lang::{Lang, tr};
+use crate::store::db::Event;
+use anyhow::{Result, anyhow, bail};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
+/// What a holder makes of its main session's conversation, which the session layer drives: the
+/// one place it is asked about the turns of that session.
+pub(crate) trait Conversant: Holder {
+    /// What the person reads the main session's agent called when its start times out.
+    fn speaker(&self, lead: &Member) -> String;
+
+    /// How the system layer's collaboration part is labelled on record, if not the lead's.
+    fn collaboration_label(&self) -> Option<&'static str>;
+
+    /// A turn of the main session starts (a goal's lead is watched for stalls through it).
+    fn turn_starting(&self, app: &App);
+
+    /// The turn's reply is in (a goal saves what the run changed).
+    fn turn_streamed(&self, app: &App);
+
+    /// The turn that `prompt` started ended with `text`: whether the conversation goes on.
+    fn turn_ended(&self, app: &App, prompt: &str, text: &str) -> Result<Next>;
+
+    /// The person's messages queued during the turn, as the next prompt (`next`).
+    fn queued_messages(&self, next: String) -> String;
+
+    /// The words that hand the session back to its agent after the person held it.
+    fn resume_words(&self) -> String;
+
+    /// Nothing more goes in after the turn that ended with `text` (`goal_turn`: it belonged to a
+    /// `/goal`): the holder settles it before the session waits for the next message.
+    fn settled(&self, app: &App, text: &str, goal_turn: bool);
+
+    /// The main session left its turn, finished or ended.
+    fn off_turn(&self, app: &App);
+
+    /// The main session ended.
+    fn main_ended(&self);
+
+    /// The main session waits for the next message.
+    fn waiting(&self, app: &App);
+
+    /// An idle main session closes after `idle_after`.
+    fn closes_when_idle(&self) -> bool;
+
+    /// The main session may close now to free its seat.
+    fn parkable(&self, app: &App) -> bool;
+
+    /// Record that the main session closes for `why`; the caller closes it.
+    fn park(&self, app: &App, why: Parked);
+}
+
+/// Whether a conversation goes on after a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Next {
+    GoOn,
+    /// The conversation ends with this turn (a consolidation is one turn).
+    Stop,
+}
+
+/// A conversation's main session once it is open: loaded (the old session, with the system layer
+/// it had) or new.
+pub(crate) struct Conversation {
+    pub(crate) conn: Arc<AcpConn>,
+    pub(crate) rx: mpsc::UnboundedReceiver<Incoming>,
+    pub(crate) ctl: Control,
+    pub(crate) session: Value,
+    pub(crate) loaded: bool,
+    pub(crate) resources: Vec<crate::library::Delivery>,
+}
+
+/// What Janus puts in a session's system layer before the person's standing instructions.
+#[derive(Clone, Copy)]
+pub(crate) enum SystemPart {
+    /// How to work with Janus and the other members: the lead's collaboration text, a collaborator's rules. A goal's,
+    /// a Loop's and a consolidation's sessions get it; a chat has the digital employee's instructions alone.
+    Collaboration,
+    /// A chat reopened: its recent exchanges, so the new session knows the conversation.
+    History,
+    /// The digital employee's own standing instructions.
+    Instructions,
+}
+
+impl SystemPart {
+    fn channel(self) -> PromptChannel {
+        match self {
+            SystemPart::Collaboration => PromptChannel::Collaboration,
+            SystemPart::History => PromptChannel::History,
+            SystemPart::Instructions => PromptChannel::Instructions,
+        }
+    }
+}
+
+/// A run's main session just opened: its id, the controls applied to it with the resources it
+/// was given, and the options it offers.
+pub(crate) async fn main_session_ready(
+    conn: &AcpConn,
+    session: &Value,
+    lead: &Member,
+    resources: &[crate::library::Delivery],
+) -> Result<(String, Value, Value)> {
+    let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
+    if sid.is_empty() {
+        bail!("负责人的会话没有返回 sessionId");
+    }
+    let mut applied = configure_session(conn, session, lead).await?;
+    applied["resources"] = json!(resources);
+    let controls = crate::agent::acp::updates::controls(session, &applied);
+    Ok((sid, applied, controls))
+}
+
+/// Whether a session's options (`acp_view::controls`) name anything; a loaded session may return none.
+pub(crate) fn has_controls(controls: &Value) -> bool {
+    controls["model"].is_object()
+        || controls["mode"].is_object()
+        || controls["controls"].as_array().is_some_and(|a| !a.is_empty())
+}
+
+/// The ACP session id of the lead's last session, from the event log.
+pub(crate) fn last_lead_session(events: &[Event]) -> Option<String> {
+    events.iter().rev().find_map(|e| {
+        if e.attempt.is_some() || !e.in_lead_session() {
+            return None;
+        }
+        e.data.as_ref()?.get("session")?.as_str().map(str::to_owned)
+    })
+}
+
+/// The session `sid` to go back into, if any, with the system layer it last opened with
+/// (`recorded_system`), or `standing` when none was recorded.
+pub(crate) fn previous_system<'a>(events: &[Event], sid: Option<&'a str>, standing: &str) -> Option<(&'a str, String)> {
+    sid.map(|sid| (sid, recorded_system(events, sid).unwrap_or_else(|| standing.to_string())))
+}
+
+/// The system layer session `sid` last opened with, put back together from what Janus recorded of
+/// it (`session.prompt` events with a `via`). Loading the session with exactly this layer changes
+/// nothing in it: the runtime re-sends instructions only when the layer differs (codex-acp treats
+/// a different one as a system prompt change). A session recorded twice keeps its last layer.
+// @project-doc docs/interfaces/20261031-acp_integration.md#standing_instructions
+pub(crate) fn recorded_system(events: &[Event], sid: &str) -> Option<String> {
+    let mut parts: Vec<(Option<PromptChannel>, &str)> = vec![];
+    for d in events.iter().rev().filter(|e| e.kind() == EventKind::SessionPrompt).filter_map(|e| e.data.as_ref()) {
+        if d["session"].as_str() != Some(sid) || !d["via"].is_string() {
+            continue;
+        }
+        let channel = PromptChannel::of(d);
+        if parts.iter().any(|(c, _)| *c == channel) {
+            break;
+        }
+        parts.push((channel, d["prompt"].as_str().unwrap_or_default()));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    let texts: Vec<&str> = parts.iter().rev().map(|(_, t)| *t).collect();
+    Some(system_layer(&texts))
+}
+
+/// The person's standing rules for this member: the agent's custom prompt, then the employee's instructions.
+/// Skills and MCP are not here: they reach the agent through its own mechanisms.
+pub(crate) fn standing_instructions(m: &Member, lang: Lang) -> String {
+    let mut parts = vec![];
+    if !m.prompt.trim().is_empty() {
+        let from = if m.agent_name.is_empty() { m.kind.as_str() } else { &m.agent_name };
+        let prompt = m.prompt.trim();
+        parts.push(tr!(lang, "Agent 设置（{from}）：\n{prompt}", "Agent settings ({from}):\n{prompt}"));
+    }
+    if !m.employee_prompt.trim().is_empty() {
+        let (name, prompt) = (&m.name, m.employee_prompt.trim());
+        parts.push(tr!(lang, "数字员工的指令（{name}）：\n{prompt}", "Employee instructions ({name}):\n{prompt}"));
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    let parts = parts.join("\n\n");
+    tr!(
+        lang,
+        "以下是用户的长期要求，整个会话都有效。\n\n{parts}",
+        "The following standing instructions from the user apply throughout the session.\n\n{parts}"
+    )
+}
+
+/// A session's system layer: Janus's instructions for it (its collaboration text or rules), then the person's
+/// standing rules.
+pub(crate) fn system_layer(parts: &[&str]) -> String {
+    parts.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")
+}
+
+/// How the runtime starts for `member`'s session: with the system layer when its agent takes it
+/// from the environment (Codex's developer instructions; Claude Code takes it in `session/new`),
+/// and with the settings its permission mode needs from the start (`AgentKind::mode_settings`).
+pub(crate) fn member_spec(
+    spec: crate::agent::acp::client::AgentSpec,
+    member: &Member,
+    system: &str,
+) -> crate::agent::acp::client::AgentSpec {
+    let mut settings: Vec<(&str, Value)> = vec![];
+    if member.kind.instruction_channel() == InstructionChannel::Developer && !system.is_empty() {
+        settings.push(("developer_instructions", json!(system)));
+    }
+    let mode = member.session["mode"].as_str().unwrap_or_default();
+    settings.extend(member.kind.mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
+    with_codex_config(spec, &settings)
+}
+
+/// Codex takes developer instructions, and its thread's approval and sandbox settings, only from
+/// its config: merge `settings` into the one this runtime process starts with. Janus starts a
+/// process per session, so each member gets its own.
+fn with_codex_config(
+    mut spec: crate::agent::acp::client::AgentSpec,
+    settings: &[(&str, Value)],
+) -> crate::agent::acp::client::AgentSpec {
+    if settings.is_empty() {
+        return spec;
+    }
+    let i = spec.env.iter().position(|(k, _)| k == "CODEX_CONFIG");
+    let mut cfg: Value =
+        i.and_then(|i| serde_json::from_str(&spec.env[i].1).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
+    for (k, v) in settings {
+        cfg[*k] = v.clone();
+    }
+    let v = cfg.to_string();
+    match i {
+        Some(i) => spec.env[i].1 = v,
+        None => spec.env.push(("CODEX_CONFIG".into(), v)),
+    }
+    spec
+}
+
+impl App {
+    /// One turn of a run's main session: `prompt` recorded as sent on `channel`, streamed until
+    /// the turn ends, and what the run changed meanwhile recorded. Returns the reply and whether
+    /// the turn belonged to a goal (a `/goal` command, or a message while one was active).
+    pub(crate) async fn main_turn<H: Conversant + ?Sized>(
+        &self,
+        h: &H,
+        session: &mut PromptSession<'_>,
+        ctl: &mut Control,
+        ctx: &Ctx<'_>,
+        channel: PromptChannel,
+        prompt: &str,
+    ) -> Result<(String, bool)> {
+        let goal_turn = {
+            let mut st = h.hub().st.lock().unwrap();
+            st.main.set_in_turn(true);
+            crate::agent::session::goal_settle::starts_goal(prompt) || st.goal_active
+        };
+        // A goal's lead is watched for stalls through each turn.
+        h.turn_starting(self);
+        self.record_session_prompt(h, ctx, session.sid, channel, prompt);
+        let text = self.stream_prompt(h, session, prompt, ctx, Some(ctl)).await?;
+        h.turn_streamed(self);
+        Ok((text, goal_turn))
+    }
+
+    /// A run's main session ended, however it did: nothing is in it any more, what it waited for
+    /// is withdrawn, its agent stops, and whoever waits on the lead hears.
+    pub(crate) async fn end_main_session<H: Conversant + ?Sized>(&self, h: &H, owner: &Owner, conn: &Arc<AcpConn>) {
+        h.hub().st.lock().unwrap().main.closed();
+        self.close_session(h, owner, Some(conn), "负责人的会话已结束，撤回这个请求").await;
+        h.off_turn(self);
+        h.main_ended();
+    }
+
+    /// Keep what the person sent to a session closed before it read anything: their messages wait
+    /// in the notes the next session takes when it starts, as if none had been open.
+    fn keep_unread<H: Holder + ?Sized>(&self, h: &H, mut ctl: Control) {
+        let mut unread = vec![];
+        while let Ok(cmd) = ctl.rx.try_recv() {
+            match cmd {
+                Steer::Message(m) | Steer::Goal(m) => unread.push(m),
+                Steer::Retract(id) => unread.retain(|m| m.id != id),
+                _ => {}
+            }
+        }
+        let ids: Vec<String> = unread.iter().map(|m| m.id.clone()).collect();
+        // Ahead of any left since the session closed, which were sent after them.
+        let notes = unread.into_iter().map(|m| Note::new(m, ""));
+        h.hub().st.lock().unwrap().notes.entry("lead".into()).or_default().splice(0..0, notes);
+        for id in ids {
+            self.route_message(h, "lead", "", 0, &id, Delivery::Next);
+        }
+    }
+
+    /// Open a run's main session: a conversation's, or the lead's goal session (new, or continued
+    /// after a restart). `old` is the session to load and the system layer it already has: it is
+    /// loaded with exactly that layer. When it cannot be loaded, a new session starts with
+    /// `fresh`, which carries what the agent needs to know. Codex reads its layer from the
+    /// environment its runtime starts with, so that new session needs a new runtime process.
+    /// The agent's output goes to `log` in the run's log directory.
+    pub(crate) async fn open_conversation<H: Conversant + ?Sized>(
+        &self,
+        h: &H,
+        lead: &Member,
+        channel: &InstructionChannel,
+        old: Option<(&str, &str)>,
+        fresh: &str,
+        log: &str,
+    ) -> Result<Conversation> {
+        let owner = Owner { session: SessionKey::Lead, attempt: 0 };
+        let mut started = None;
+        if let Some((sid, kept)) = old {
+            let (conn, mut rx, ctl) = self.start_conversation_agent(h, lead, kept, log).await?;
+            if conn.capabilities["loadSession"] == true {
+                let http = lead.kind.takes_http_mcp(&conn.capabilities);
+                let opening = self.conversation_opening(h, lead, http, channel, kept);
+                let params = opening.load_params(sid, &h.hub().workdir);
+                if let Ok(Ok(session)) =
+                    tokio::time::timeout(STARTUP_TIMEOUT, load_session(&conn, &mut rx, params, sid)).await
+                {
+                    let resources = opening.resources;
+                    return Ok(Conversation { conn, rx, ctl, session, loaded: true, resources });
+                }
+            }
+            if lead.kind.system_at_launch() && kept != fresh {
+                self.close_session(h, &owner, Some(&conn), "重新打开会话，撤回这个请求").await;
+                self.keep_unread(h, ctl);
+            } else {
+                started = Some((conn, rx, ctl));
+            }
+        }
+        let (conn, mut rx, ctl) = match started {
+            Some(started) => started,
+            None => self.start_conversation_agent(h, lead, fresh, log).await?,
+        };
+        let http = lead.kind.takes_http_mcp(&conn.capabilities);
+        let opening = self.conversation_opening(h, lead, http, channel, fresh);
+        let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &mut rx, &h.hub().workdir, &opening))
+            .await
+            .map_err(|_| anyhow!("负责人打开会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))
+            .and_then(|r| r);
+        match session {
+            Ok(session) => Ok(Conversation { conn, rx, ctl, session, loaded: false, resources: opening.resources }),
+            Err(err) => {
+                self.close_session(h, &owner, Some(&conn), "负责人的会话已结束，撤回这个请求").await;
+                Err(err)
+            }
+        }
+    }
+
+    /// Start the runtime of a conversation's main session, with `system` as its system layer where
+    /// the agent reads it from its environment (Codex) and the settings of its permission mode.
+    pub(crate) async fn start_conversation_agent<H: Conversant + ?Sized>(
+        &self,
+        h: &H,
+        lead: &Member,
+        system: &str,
+        log: &str,
+    ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
+        let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system);
+        if lead.kind.trusts_workspaces() {
+            // Claude Code only runs /goal in a workspace it trusts, in a chat too.
+            self.trust_claude_workspace(&lead.agent, &h.hub().workdir)?;
+        }
+        // The library router's URL carries this secret; a run reopened after a restart has none yet.
+        let token = random_token()?;
+        {
+            let mut st = h.hub().st.lock().unwrap();
+            if st.mcp_token.is_empty() {
+                st.mcp_token = token;
+            }
+        }
+        if lead.kind.opens_at_launch() {
+            let channel = lead.kind.instruction_channel();
+            spec = self.conversation_opening(h, lead, true, &channel, system).at_launch(lead.kind, spec);
+        }
+        let log = self.dirs(h).log(log);
+        let who = h.speaker(lead);
+        self.open_session(h, &Owner { session: SessionKey::Lead, attempt: 0 }, "lead", &spec, &log, &who).await
+    }
+
+    /// The opening of a conversation's main session, with `system` as its system layer where the
+    /// agent takes it in the session's parameters (Claude Code). Every conversation reaches the
+    /// `janus` server, with the tools its kind gives it (`Tools::of_run`): a chat has no board, since
+    /// its one member has no collaborators to lead, but it publishes artifacts.
+    pub(crate) fn conversation_opening<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        lead: &Member,
+        http: bool,
+        channel: &InstructionChannel,
+        system: &str,
+    ) -> Opening {
+        let board = if http { vec![self.mcp_server(h, &SessionKey::Lead)] } else { vec![] };
+        self.opening(
+            h,
+            &SessionKey::Lead,
+            lead,
+            http,
+            board,
+            (*channel == InstructionChannel::System).then_some(system),
+        )
+    }
+
+    /// After the first goal, the lead session is a regular conversation: wait for the person's
+    /// next message (or `/goal`), answer the agent's requests on the way, and give up if it exits.
+    pub(crate) async fn wait_for_message<H: Conversant + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        rx: &mut mpsc::UnboundedReceiver<Incoming>,
+        sid: &str,
+        ctl: &mut Control,
+        ctx: &Ctx<'_>,
+    ) -> Result<Option<String>> {
+        h.hub().st.lock().unwrap().main.used_now();
+        // A chat that has just opened or answered is the one used last: one beyond the limit closes.
+        h.waiting(self);
+        let mut idle = Box::pin(tokio::time::sleep(self.cfg.idle_after));
+        loop {
+            tokio::select! {
+                cmd = ctl.rx.recv() => match cmd {
+                    None => return Err(Cancelled.into()),
+                    Some(Steer::Message(m) | Steer::Goal(m)) => {
+                        self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
+                        return Ok(Some(m.text));
+                    }
+                    Some(Steer::Control(c)) => self.apply_control(h, conn, sid, c, ctx).await,
+                    Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),
+                    Some(Steer::Finish) => return Ok(None),
+                    Some(Steer::Park(why)) if h.parkable(self) => {
+                        h.park(self, why);
+                        return Ok(None);
+                    }
+                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt | Steer::HandBack | Steer::Redirect(_)) => {}
+                },
+                () = &mut idle => {
+                    if h.closes_when_idle() && h.parkable(self) {
+                        h.park(self, Parked::Idle);
+                        return Ok(None);
+                    }
+                    idle.as_mut().reset(tokio::time::Instant::now() + self.cfg.idle_after);
+                }
+                msg = rx.recv() => match msg {
+                    None | Some(Incoming::Closed) => return Err(anyhow!("Agent 进程已退出")),
+                    Some(Incoming::Request { id, method, .. }) => {
+                        if is_user_request(&method) {
+                            conn.respond(id, cancelled_reply(&method)).await?;
+                        } else {
+                            conn.respond_error(id, "janus does not implement this client method").await?;
+                        }
+                    }
+                    // Between turns only a new command list is the session's news (a skill it
+                    // found, the list after a load); the rest waits for nothing.
+                    Some(Incoming::Notification { params, .. }) => self.record_commands(h, &params["update"], ctx),
+                }
+            }
+        }
+    }
+
+    /// What went into the system layer is invisible in the transcript: record each part, with its
+    /// channel.
+    pub(crate) fn record_system<H: Conversant + ?Sized>(
+        &self,
+        h: &H,
+        ctx: &Ctx<'_>,
+        sid: &str,
+        channel: &InstructionChannel,
+        part: SystemPart,
+        text: &str,
+    ) {
+        if text.is_empty() {
+            return;
+        }
+        let via = channel.as_str();
+        let label = match part {
+            SystemPart::Collaboration if let Some(label) = h.collaboration_label() => label,
+            SystemPart::Collaboration if ctx.subtask.is_none() => "向负责人注入协作说明",
+            SystemPart::Collaboration => "向协作者注入协作说明",
+            SystemPart::History => "向 Agent 注入之前的对话",
+            SystemPart::Instructions => "向 Agent 注入数字员工的指令",
+        };
+        self.emit(
+            h,
+            ev(EventKind::SessionPrompt, "janus", label)
+                .to(ctx.member)
+                .scope(ctx)
+                .data(json!({ "channel": part.channel(), "via": via, "session": sid, "prompt": text })),
+        );
+    }
+
+    /// The Janus MCP server one session reaches, with the tools it has (`Tools`).
+    pub(crate) fn mcp_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey) -> Value {
+        self.session_server(h, seat, "janus", "")
+    }
+
+    /// The turns of a run's main session, from `prompt` (sent on `opening`, or on the channel its
+    /// words make) until the session closes: the one loop of a goal's lead before and after its
+    /// delivery, a chat, a Loop's session and a consolidation. After each turn: a new goal or the
+    /// person's queued words go in next; a session the person holds waits for them; then the turn
+    /// settles by what the run is doing (the goal met, a round after delivery, a chat's reply) and
+    /// the session waits for the next message. Returns the last reply.
+    pub(crate) async fn converse<H: Conversant + ?Sized>(
+        &self,
+        h: &H,
+        session: &mut PromptSession<'_>,
+        ctl: &mut Control,
+        ctx: &Ctx<'_>,
+        mut prompt: String,
+        mut opening: Option<PromptChannel>,
+    ) -> Result<String> {
+        loop {
+            let channel = opening.take().unwrap_or_else(|| PromptChannel::of_lead_prompt(&prompt));
+            let (text, goal_turn) = self.main_turn(h, session, ctl, ctx, channel, &prompt).await?;
+            if h.turn_ended(self, &prompt, &text)? == Next::Stop {
+                return Ok(text);
+            }
+            // A new goal stopped the turn: it is the next prompt, the goal from now on.
+            if !ctl.held_by_person()
+                && let Some(g) = ctl.goal.take()
+            {
+                prompt = self.take_goal(h, ctx, g);
+                continue;
+            }
+            if !ctl.held_by_person() && ctl.has_queued() {
+                // A slash command goes as typed, and the words handing the session back say it;
+                // the person's words go as the holder puts them.
+                prompt = match self.take_queued(h, ctl, ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
+                {
+                    Batch::Messages(next) => h.queued_messages(next),
+                    batch => batch.into_text(),
+                };
+                continue;
+            }
+            // Interrupted: the person holds the session, and decides whether it goes on or the
+            // turn's work stands as it is. A holder without takeover is never held.
+            if h.takes_over() && ctl.held_by_person() {
+                let resume = h.resume_words();
+                if let Some(next) = self.wait_for_person(h, session, ctl, ctx, &resume).await? {
+                    prompt = next;
+                    continue;
+                }
+            }
+            h.settled(self, &text, goal_turn);
+            ctl.next_turn(h);
+            h.off_turn(self);
+            let PromptSession { conn, rx, sid } = session;
+            match self.wait_for_message(h, conn, rx, sid, ctl, ctx).await? {
+                Some(next) => prompt = next,
+                None => return Ok(text),
+            }
+        }
+    }
+}
