@@ -300,6 +300,19 @@ impl Db {
         Ok(self.0.lock().unwrap().pragma_query_value(None, "user_version", |r| r.get(0))?)
     }
 
+    /// Every row `sql` selects with `params`, each read by `row`, gathered into `C` (a list, a map).
+    pub(crate) fn rows<T, C: FromIterator<T>>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        row: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<C> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt.query_map(params, row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn insert_run(&self, id: &str, kind: RunKind, goal: &str, cwd: &str, config: &Value, now: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
             "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'planning', ?6)",
@@ -375,12 +388,13 @@ impl Db {
 
     /// The goal runs a Loop dispatched (in one status), newest first.
     pub fn dispatched_runs(&self, loop_id: &str, status: Option<RunStatus>, limit: usize) -> Result<Vec<RunRow>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(select_runs!(
-            "WHERE loop_id = ?1 AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3"
-        ))?;
-        let rows = stmt.query_map(params![loop_id, status.map(|s| s.as_str()), limit as i64], run_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(
+            select_runs!(
+                "WHERE loop_id = ?1 AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3"
+            ),
+            params![loop_id, status.map(|s| s.as_str()), limit as i64],
+            run_row,
+        )
     }
 
     /// How many runs a Loop dispatched, by status.
@@ -407,18 +421,12 @@ impl Db {
 
     /// The dispatch queue: queued runs, the one waiting longest first.
     pub fn queued_runs(&self) -> Result<Vec<String>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT id FROM runs WHERE status = 'queued' ORDER BY created_at, id")?;
-        let rows = stmt.query_map([], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows("SELECT id FROM runs WHERE status = 'queued' ORDER BY created_at, id", [], |r| r.get(0))
     }
 
     /// Goal runs working now (planning or running), the ones that take a slot of the queue.
     pub fn working_goal_runs(&self) -> Result<Vec<String>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT id FROM runs WHERE kind = 'goal' AND status IN ('planning', 'running')")?;
-        let rows = stmt.query_map([], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows("SELECT id FROM runs WHERE kind = 'goal' AND status IN ('planning', 'running')", [], |r| r.get(0))
     }
 
     /// A run's directory changed (a Loop's session follows its team).
@@ -501,16 +509,17 @@ impl Db {
         use EventKind as K;
         let asked = sql_kinds(&[K::QuestionEscalated, K::ApprovalRequested, K::InputRequested]);
         let settled = sql_kinds(&K::SETTLES_REQUEST);
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!(
-            "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data
+        self.rows(
+            &format!(
+                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data
              FROM events e WHERE type IN ({asked}) AND NOT EXISTS (
                  SELECT 1 FROM events s WHERE s.run_id = e.run_id AND s.seq > e.seq AND s.type IN ({settled})
                    AND json_extract(s.data, '$.key') = json_extract(e.data, '$.key'))
              ORDER BY run_id, seq"
-        ))?;
-        let rows = stmt.query_map([], event_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            ),
+            [],
+            event_row,
+        )
     }
 
     /// How request `key` of a run was settled: the kind of the event that answered or withdrew it;
@@ -580,17 +589,21 @@ impl Db {
     pub fn runs_with_usage(&self, from: i64, to: i64) -> Result<Vec<(String, Value)>> {
         use EventKind as K;
         let at_work = sql_kinds(&[K::SessionUsage, K::SessionPrompt, K::AgentMessage]);
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!(
-            "SELECT id, config FROM runs WHERE id IN
+        self.rows(
+            &format!(
+                "SELECT id, config FROM runs WHERE id IN
                (SELECT DISTINCT run_id FROM events
                  WHERE type IN ({at_work}) AND ts >= ?1 AND ts < ?2)
              ORDER BY created_at"
-        ))?;
-        let rows = stmt.query_map(params![from, to], |r| {
-            Ok((r.get::<_, String>(0)?, serde_json::from_str::<Value>(&r.get::<_, String>(1)?).unwrap_or(Value::Null)))
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            ),
+            params![from, to],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    serde_json::from_str::<Value>(&r.get::<_, String>(1)?).unwrap_or(Value::Null),
+                ))
+            },
+        )
     }
 
     /// How often each library skill was read, by item id: the sessions that read it (one per run,
@@ -656,48 +669,39 @@ impl Db {
     /// when the last began: so a team deleted since still leads to its runs.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn run_teams(&self) -> Result<Vec<Value>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT json_extract(config, '$.team.id') AS team_id, json_extract(config, '$.team.name'),
+        self.rows("SELECT json_extract(config, '$.team.id') AS team_id, json_extract(config, '$.team.name'),
                     json_extract(config, '$.team.path'), COUNT(*), MAX(created_at)
-             FROM runs WHERE kind = 'goal' AND team_id IS NOT NULL GROUP BY team_id ORDER BY MAX(created_at) DESC",
-        )?;
-        let rows = stmt.query_map([], |r| {
+             FROM runs WHERE kind = 'goal' AND team_id IS NOT NULL GROUP BY team_id ORDER BY MAX(created_at) DESC", [], |r| {
             Ok(serde_json::json!({
                 "id": r.get::<_, String>(0)?, "name": r.get::<_, Option<String>>(1)?, "path": r.get::<_, Option<String>>(2)?,
                 "runs": r.get::<_, i64>(3)?, "lastAt": r.get::<_, i64>(4)?,
             }))
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
     }
 
     /// The runs still working (planning or running) in directory `cwd`.
     pub fn active_runs_in(&self, cwd: &str) -> Result<Vec<RunRow>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt =
-            conn.prepare(select_runs!("WHERE cwd = ?1 AND status IN ('planning', 'running') ORDER BY created_at"))?;
-        let rows = stmt.query_map(params![cwd], run_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(
+            select_runs!("WHERE cwd = ?1 AND status IN ('planning', 'running') ORDER BY created_at"),
+            params![cwd],
+            run_row,
+        )
     }
 
     /// The projects chats were started in (`ChatDir::Project`), the most recent first, at
     /// most `limit` of them.
     pub fn chat_projects(&self, limit: usize) -> Result<Vec<String>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT cwd FROM runs WHERE kind = 'chat' AND json_extract(config, '$.chat.dir') = 'project'
              GROUP BY cwd ORDER BY MAX(created_at) DESC LIMIT ?1",
-        )?;
-        let rows = stmt.query_map(params![limit as i64], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            params![limit as i64],
+            |r| r.get(0),
+        )
     }
 
     /// Runs that work in a worktree (`config.worktree`).
     pub fn worktree_runs(&self) -> Result<Vec<RunRow>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(select_runs!("WHERE json_extract(config, '$.worktree.repo') IS NOT NULL"))?;
-        let rows = stmt.query_map([], run_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(select_runs!("WHERE json_extract(config, '$.worktree.repo') IS NOT NULL"), [], run_row)
     }
 
     /// One run by id, however old it is.
@@ -769,20 +773,13 @@ impl Db {
 
     /// Attempts left running by a previous process; recovery closes them instead of guessing.
     pub fn orphaned_attempts(&self) -> Result<Vec<(String, String, i64)>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt =
-            conn.prepare("SELECT run_id, subtask, n FROM attempts WHERE status IN ('starting', 'running')")?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows("SELECT run_id, subtask, n FROM attempts WHERE status IN ('starting', 'running')", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
     }
 
     pub fn unfinished_runs(&self) -> Result<Vec<String>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id FROM runs WHERE status NOT IN ('queued', 'delivered', 'accepted', 'cancelled', 'failed', 'interrupted')",
-        )?;
-        let rows = stmt.query_map([], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows("SELECT id FROM runs WHERE status NOT IN ('queued', 'delivered', 'accepted', 'cancelled', 'failed', 'interrupted')", [], |r| r.get(0))
     }
 
     pub fn insert_output(&self, a: &OutputRow<'_>) -> Result<()> {

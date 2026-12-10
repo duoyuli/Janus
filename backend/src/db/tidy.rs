@@ -131,10 +131,7 @@ impl Db {
 
     /// The plans waiting for the person, oldest first.
     pub fn open_tidy_plans(&self) -> Result<Vec<TidyPlan>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{PLAN} WHERE state = 'open' ORDER BY created_at, id"))?;
-        let rows = stmt.query_map([], plan_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(&format!("{PLAN} WHERE state = 'open' ORDER BY created_at, id"), [], plan_of)
     }
 
     /// Decide open plan `id` (`Done` or `Dismissed`) at `at`: whether it was still open, so a plan

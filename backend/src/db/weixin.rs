@@ -264,17 +264,13 @@ impl Db {
 
     /// The person's WeChat messages still waiting for their answer, oldest first.
     pub fn weixin_pending(&self) -> Result<Vec<super::Message>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked FROM steward_weixin_outbox o
              JOIN steward_messages m ON m.id = o.message
              WHERE o.kind = ?1 AND o.outcome = ?2 ORDER BY m.at, m.id",
-        )?;
-        let rows = stmt.query_map(
             params![OutboxKind::Answer.as_str(), WeixinDelivery::Pending.as_str()],
             super::steward::message_of,
-        )?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        )
     }
 
     /// Everything of `kinds` still waiting in the outbox (for its answer, or to go) will not go,
@@ -298,14 +294,12 @@ impl Db {
 
     /// The person's WeChat messages whose answers are kept and still to go back, oldest first.
     pub fn weixin_answers_to_go(&self) -> Result<Vec<String>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT o.message FROM steward_weixin_outbox o JOIN steward_messages m ON m.id = o.message
              WHERE o.kind = ?1 AND o.outcome = ?2 ORDER BY m.at, m.id",
-        )?;
-        let rows =
-            stmt.query_map(params![OutboxKind::Answer.as_str(), WeixinDelivery::Sending.as_str()], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            params![OutboxKind::Answer.as_str(), WeixinDelivery::Sending.as_str()],
+            |r| r.get(0),
+        )
     }
 
     /// What the outbox row of message `message` sends while it still waits to go, and its kind: a

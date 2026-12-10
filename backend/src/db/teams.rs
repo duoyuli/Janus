@@ -166,18 +166,16 @@ impl Db {
 
     /// Every goal written since `since`, oldest first.
     pub fn delegations(&self, since: i64) -> Result<Vec<Delegation>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{DELEGATION} WHERE created_at >= ?1 ORDER BY created_at, id"))?;
-        let rows = stmt.query_map(params![since], delegation_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(
+            &format!("{DELEGATION} WHERE created_at >= ?1 ORDER BY created_at, id"),
+            params![since],
+            delegation_of,
+        )
     }
 
     /// The drafts not yet decided on, oldest first; whether each still may go is the caller's.
     pub fn drafts(&self) -> Result<Vec<Delegation>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{DELEGATION} WHERE state = 'draft' ORDER BY created_at, id"))?;
-        let rows = stmt.query_map([], delegation_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(&format!("{DELEGATION} WHERE state = 'draft' ORDER BY created_at, id"), [], delegation_of)
     }
 
     /// The drafts for team `team` do not go: the person turned the team off. How many.

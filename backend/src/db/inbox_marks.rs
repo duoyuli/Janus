@@ -18,12 +18,9 @@ pub struct InboxMark {
 impl Db {
     /// Every entry's mark, by its key.
     pub fn inbox_marks(&self) -> Result<HashMap<String, InboxMark>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT key, snoozed_until, ignored FROM inbox_marks")?;
-        let rows = stmt.query_map([], |r| {
+        self.rows("SELECT key, snoozed_until, ignored FROM inbox_marks", [], |r| {
             Ok((r.get::<_, String>(0)?, InboxMark { snoozed_until: r.get(1)?, ignored: r.get::<_, i64>(2)? != 0 }))
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
     }
 
     /// Set entry `key`'s mark; a mark of nothing is removed.

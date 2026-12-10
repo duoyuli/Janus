@@ -184,10 +184,7 @@ fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> 
 impl Db {
     /// A team's notes, the most recently changed first.
     pub fn memories(&self, team: &str) -> Result<Vec<Memory>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{SELECT} WHERE m.team = ?1 ORDER BY m.updated_at DESC, m.id"))?;
-        let rows = stmt.query_map(params![team], memory_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(&format!("{SELECT} WHERE m.team = ?1 ORDER BY m.updated_at DESC, m.id"), params![team], memory_row)
     }
 
     pub fn memory(&self, id: &str) -> Result<Option<Memory>> {
@@ -220,12 +217,8 @@ impl Db {
     /// Rewrite a note: the version it had is kept as a revision ended by `by`, and this write's
     /// writer is who the note is from now.
     pub fn update_memory(&self, id: &str, w: &MemoryWrite<'_>, by: &ChangeBy<'_>, now: i64) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
-        let tx = conn.transaction()?;
-        if !keep_version(&tx, id, by, now)? {
-            bail!("笔记 {id} 不存在");
-        }
-        tx.execute(
+        self.after_keeping_version(id, by, now, |tx| {
+            tx.execute(
             "UPDATE memories SET kind = ?2, title = ?3, hook = ?4, body = ?5, refs = ?6, external = ?7, run_id = ?8,
                     who = ?9, author = ?10, updated_at = ?11
              WHERE id = ?1",
@@ -243,6 +236,24 @@ impl Db {
                 now
             ],
         )?;
+            Ok(())
+        })
+    }
+
+    /// Keep note `id`'s version as a revision ended by `by`, then `change` it, in one transaction.
+    fn after_keeping_version(
+        &self,
+        id: &str,
+        by: &ChangeBy<'_>,
+        now: i64,
+        change: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<()>,
+    ) -> Result<()> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        if !keep_version(&tx, id, by, now)? {
+            bail!("笔记 {id} 不存在");
+        }
+        change(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -257,14 +268,10 @@ impl Db {
     /// Take a note out, keeping it as its last revision (merged or removed by a consolidation), so
     /// it can be brought back.
     pub fn take_out_memory(&self, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
-        let tx = conn.transaction()?;
-        if !keep_version(&tx, id, by, now)? {
-            bail!("笔记 {id} 不存在");
-        }
-        tx.execute("DELETE FROM memories WHERE id = ?1", params![id])?;
-        tx.commit()?;
-        Ok(())
+        self.after_keeping_version(id, by, now, |tx| {
+            tx.execute("DELETE FROM memories WHERE id = ?1", params![id])?;
+            Ok(())
+        })
     }
 
     /// Put version `from` of a note back as the note: over the note as it is now (kept as a
@@ -321,52 +328,45 @@ impl Db {
 
     /// The earlier versions of a note, oldest first.
     pub fn memory_revisions(&self, id: &str) -> Result<Vec<MemoryRevision>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{SELECT_REVISION} WHERE m.memory_id = ?1 ORDER BY m.seq"))?;
-        let rows = stmt.query_map(params![id], revision_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(&format!("{SELECT_REVISION} WHERE m.memory_id = ?1 ORDER BY m.seq"), params![id], revision_row)
     }
 
     /// The first version of each note of a team that has been changed since: who wrote it first.
     pub fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!(
-            "{SELECT_REVISION} WHERE m.team = ?1 AND m.change != 'user_deleted'
+        self.rows(
+            &format!(
+                "{SELECT_REVISION} WHERE m.team = ?1 AND m.change != 'user_deleted'
                AND m.seq = (SELECT MIN(seq) FROM memory_revisions WHERE memory_id = m.memory_id)"
-        ))?;
-        let rows = stmt.query_map(params![team], revision_row)?;
-        Ok(rows.map(|r| r.map(|r| (r.note.id.clone(), r))).collect::<rusqlite::Result<_>>()?)
+            ),
+            params![team],
+            |r| revision_row(r).map(|v| (v.note.id.clone(), v)),
+        )
     }
 
     /// The versions run `run` ended, oldest first: what a consolidation changed.
     pub fn memory_revisions_changed_in(&self, run: &str) -> Result<Vec<MemoryRevision>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{SELECT_REVISION} WHERE m.changed_in = ?1 ORDER BY m.seq"))?;
-        let rows = stmt.query_map(params![run], revision_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(&format!("{SELECT_REVISION} WHERE m.changed_in = ?1 ORDER BY m.seq"), params![run], revision_row)
     }
 
     /// The versions run `run` wrote that a later change ended, oldest first.
     pub fn memory_revisions_written_in(&self, run: &str) -> Result<Vec<MemoryRevision>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{SELECT_REVISION} WHERE m.run_id = ?1 ORDER BY m.seq"))?;
-        let rows = stmt.query_map(params![run], revision_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(&format!("{SELECT_REVISION} WHERE m.run_id = ?1 ORDER BY m.seq"), params![run], revision_row)
     }
 
     /// The notes of a team a consolidation took out and nobody brought back, each as its
     /// last version, the most recently taken out first.
     pub fn taken_out_memories(&self, team: &str) -> Result<Vec<MemoryRevision>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!(
-            "{SELECT_REVISION}
+        self.rows(
+            &format!(
+                "{SELECT_REVISION}
              WHERE m.team = ?1 AND m.change IN ('merged', 'removed')
                AND m.seq = (SELECT MAX(seq) FROM memory_revisions WHERE memory_id = m.memory_id)
                AND m.memory_id NOT IN (SELECT id FROM memories)
              ORDER BY m.changed_at DESC, m.seq DESC"
-        ))?;
-        let rows = stmt.query_map(params![team], revision_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            ),
+            params![team],
+            revision_row,
+        )
     }
 
     /// How many notes still taken out were merged into each note of a team.
@@ -384,12 +384,11 @@ impl Db {
 
     /// The titles of the notes of a team the person deleted since its last consolidation.
     pub fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT title FROM memory_revisions WHERE team = ?1 AND change = 'user_deleted' ORDER BY changed_at",
-        )?;
-        let rows = stmt.query_map(params![team], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            params![team],
+            |r| r.get(0),
+        )
     }
 
     /// A consolidation was told what the person deleted: the titles go.
@@ -416,13 +415,12 @@ impl Db {
     /// How often each note was handed to a working session by `janus.recall`, and when last, from
     /// the `memory.recalled` events of every run.
     pub fn memory_recalls(&self) -> Result<HashMap<String, (usize, i64)>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT j.value, COUNT(*), MAX(e.ts) FROM events e, json_each(e.data, '$.ids') j
               WHERE e.type = 'memory.recalled' GROUP BY j.value",
-        )?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as usize, r.get(2)?))))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            [],
+            |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as usize, r.get(2)?))),
+        )
     }
 
     /// A deleted team takes its notes and their versions with it.

@@ -246,15 +246,12 @@ impl Db {
 
     /// What a source left aside since `since`, newest first, at most `limit`.
     pub fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT key, title, reason, at FROM steward_skips WHERE source = ?1 AND at >= ?2
              ORDER BY at DESC, key LIMIT ?3",
-        )?;
-        let rows = stmt.query_map(params![source, since, limit as i64], |r| {
-            Ok(Skipped { key: r.get(0)?, title: r.get(1)?, reason: r.get(2)?, at: r.get(3)? })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            params![source, since, limit as i64],
+            |r| Ok(Skipped { key: r.get(0)?, title: r.get(1)?, reason: r.get(2)?, at: r.get(3)? }),
+        )
     }
 
     /// Forget one thing source `source` left aside: the person asked for its kind.
@@ -278,18 +275,18 @@ impl Db {
 
     /// A source's newest items, by when they happened.
     pub fn latest_items(&self, source: &str, limit: usize) -> Result<Vec<Item>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{ITEM} WHERE source = ?1 ORDER BY at DESC, id LIMIT ?2"))?;
-        let rows = stmt.query_map(params![source, limit as i64], item_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(
+            &format!("{ITEM} WHERE source = ?1 ORDER BY at DESC, id LIMIT ?2"),
+            params![source, limit as i64],
+            item_of,
+        )
     }
 
     /// The keys a source's items have, with when each happened.
     pub fn item_keys(&self, source: &str) -> Result<std::collections::HashMap<String, i64>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT key, at FROM steward_items WHERE source = ?1")?;
-        let rows = stmt.query_map(params![source], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows("SELECT key, at FROM steward_items WHERE source = ?1", params![source], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
     }
 
     /// Drop a source's items under `keys` (files gone from its folder).
@@ -303,12 +300,11 @@ impl Db {
 
     /// How many items of each source came in or changed between `from` and `to`, by source id.
     pub fn item_counts(&self, from: i64, to: i64) -> Result<std::collections::BTreeMap<String, i64>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT source, COUNT(*) FROM steward_items WHERE seen_at >= ?1 AND seen_at < ?2 GROUP BY source",
-        )?;
-        let rows = stmt.query_map(params![from, to], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            params![from, to],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
     }
 
     /// The latest time a source's items happened at, for collecting only what is newer.
@@ -421,12 +417,11 @@ impl Db {
 
     /// The conversation's messages since `since`, oldest first.
     pub fn messages(&self, since: i64) -> Result<Vec<Message>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT id, kind, text, at, via, images, looked FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
-        )?;
-        let rows = stmt.query_map(params![since], message_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            params![since],
+            message_of,
+        )
     }
 
     /// Message `id`, if it is still there.
@@ -604,10 +599,7 @@ impl Db {
 
     /// Every brief, newest first, until the person deletes it.
     pub fn briefs(&self) -> Result<Vec<Message>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt =
-            conn.prepare("SELECT id, text, at FROM steward_messages WHERE kind = 'brief' ORDER BY at DESC, id DESC")?;
-        let rows = stmt.query_map([], |r| {
+        self.rows("SELECT id, text, at FROM steward_messages WHERE kind = 'brief' ORDER BY at DESC, id DESC", [], |r| {
             Ok(Message {
                 id: r.get(0)?,
                 kind: MessageKind::Brief,
@@ -617,8 +609,7 @@ impl Db {
                 images: vec![],
                 looked: vec![],
             })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
     }
 
     pub fn add_log(&self, e: &LogEntry) -> Result<()> {
@@ -656,22 +647,18 @@ impl Db {
     /// The newest log entries, newest first, without the looks over what came in: those come
     /// every interval, and would push out what the steward and the person did.
     pub fn log(&self, limit: usize) -> Result<Vec<LogEntry>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!(
+        self.rows(&format!(
             "SELECT id, kind, data, at, undone_at FROM steward_log WHERE kind != 'organized' ORDER BY at DESC, id DESC LIMIT {limit}"
-        ))?;
-        let rows = stmt.query_map([], log_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        ), [], log_of)
     }
 
     /// The log entries from `from` until before `to`, oldest first.
     pub fn log_between(&self, from: i64, to: i64) -> Result<Vec<LogEntry>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
+        self.rows(
             "SELECT id, kind, data, at, undone_at FROM steward_log WHERE at >= ?1 AND at < ?2 ORDER BY at, id",
-        )?;
-        let rows = stmt.query_map(params![from, to], log_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            params![from, to],
+            log_of,
+        )
     }
 
     /// Remove everything the steward keeps in the database's own tables.

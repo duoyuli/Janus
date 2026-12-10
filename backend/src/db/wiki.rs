@@ -223,10 +223,7 @@ impl Db {
 
     /// The suggestions waiting for the person, oldest first.
     pub fn open_suggestions(&self) -> Result<Vec<Suggestion>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{SUGGESTION} WHERE state = 'open' ORDER BY created_at, id"))?;
-        let rows = stmt.query_map([], suggestion_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(&format!("{SUGGESTION} WHERE state = 'open' ORDER BY created_at, id"), [], suggestion_of)
     }
 
     pub fn put_follow_up(&self, f: &FollowUp) -> Result<()> {
@@ -246,23 +243,21 @@ impl Db {
 
     /// Follow-ups not done, and those done since `done_since`, the open ones first.
     pub fn follow_ups(&self, done_since: i64) -> Result<Vec<FollowUp>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!(
+        self.rows(&format!(
             "{FOLLOW_UP} WHERE done_at IS NULL OR done_at >= ?1 ORDER BY done_at IS NOT NULL, COALESCE(due, created_at)"
-        ))?;
-        let rows = stmt.query_map(params![done_since], follow_up_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        ), params![done_since], follow_up_of)
     }
 
     /// The open follow-ups whose due time has come by `now` and was not yet told the person of,
     /// due after `after`, oldest due first.
     pub fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!(
-            "{FOLLOW_UP} WHERE done_at IS NULL AND due <= ?1 AND due > ?2 AND reminded_due IS NOT due ORDER BY due"
-        ))?;
-        let rows = stmt.query_map(params![now, after], follow_up_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows(
+            &format!(
+                "{FOLLOW_UP} WHERE done_at IS NULL AND due <= ?1 AND due > ?2 AND reminded_due IS NOT due ORDER BY due"
+            ),
+            params![now, after],
+            follow_up_of,
+        )
     }
 
     /// Write `m`, telling the person follow-up `id` is due at `due`, into the conversation (and
@@ -328,9 +323,6 @@ impl Db {
 
     /// The pages the steward changed since the person last opened them.
     pub fn wiki_unseen(&self) -> Result<std::collections::HashSet<String>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT page FROM steward_wiki_marks WHERE changed_at > COALESCE(seen_at, 0)")?;
-        let rows = stmt.query_map([], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.rows("SELECT page FROM steward_wiki_marks WHERE changed_at > COALESCE(seen_at, 0)", [], |r| r.get(0))
     }
 }
