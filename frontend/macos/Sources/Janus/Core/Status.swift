@@ -1,6 +1,6 @@
 import Foundation
 
-/// A run's lifecycle state, as the server records it (`backend/src/status.rs`, `RunStatus`). What
+/// A run's lifecycle state, as the server records it (`backend/src/agent/run/model/status.rs`, `RunStatus`). What
 /// a state allows and whether the run is at work are the server's (`actions`, `active`).
 enum RunStatus: String {
     /// Waiting in the dispatch queue for a free slot; nothing of it has started.
@@ -13,7 +13,7 @@ enum RunStatus: String {
     init(_ raw: String) { self = RunStatus(rawValue: raw) ?? .unknown }
 }
 
-/// A subtask as the app shows it: the scheduler's states (`backend/src/status.rs`, `SubtaskStatus`)
+/// A subtask as the app shows it: the scheduler's states (`backend/src/agent/run/model/status.rs`, `SubtaskStatus`)
 /// and the steps the app reads from events on the way (ready, assigned, verifying, waiting on
 /// the person).
 enum SubtaskStatus: String {
@@ -33,7 +33,7 @@ enum AttemptStatus: String {
     case running, succeeded, failed
 }
 
-/// What a run is (`backend/src/status.rs`, `RunKind`, `runs.kind`): a goal the lead pursues
+/// What a run is (`backend/src/agent/run/model/status.rs`, `RunKind`, `runs.kind`): a goal the lead pursues
 /// with its collaborators, a chat with one digital employee, a team Loop's session, or a team memory
 /// consolidation. A value this app does not know reads as a goal.
 enum RunKind: String, CaseIterable {
@@ -42,7 +42,7 @@ enum RunKind: String, CaseIterable {
     init(_ raw: String) { self = RunKind(rawValue: raw) ?? .goal }
 }
 
-/// Who asked for a goal run (`backend/src/status.rs`, `RunOrigin`, `runs.origin`): the person,
+/// Who asked for a goal run (`backend/src/agent/run/model/status.rs`, `RunOrigin`, `runs.origin`): the person,
 /// a Loop that dispatched it, or the steward passing on what the person asked of it.
 enum RunOrigin: String, CaseIterable {
     case user, loop, steward
@@ -50,7 +50,7 @@ enum RunOrigin: String, CaseIterable {
     init(_ raw: String) { self = RunOrigin(rawValue: raw) ?? .user }
 }
 
-/// What an agent's session is doing (`backend/src/status.rs`, `MemberStatus`): what its
+/// What an agent's session is doing (`backend/src/agent/run/model/status.rs`, `MemberStatus`): what its
 /// `member.status` events say, and what the app reads from its tool calls on the way. A value this
 /// app does not know reads as idle.
 enum MemberStatus: String, CaseIterable {
@@ -69,14 +69,14 @@ enum MemberStatus: String, CaseIterable {
 }
 
 /// How a sent message went into a session (`message.routed` / `user.message`, `data.delivery`;
-/// `backend/src/orchestrator/messages.rs`, `Delivery`), and `pending` before the server said.
+/// `backend/src/agent/run/orchestrator/messages.rs`, `Delivery`), and `pending` before the server said.
 enum MessageDelivery: String, CaseIterable {
     case pending, steer, queued, interrupt, prompt, next
 
     init?(_ raw: String) { self.init(rawValue: raw) }
 }
 
-/// What a steward source collects from (`backend/src/steward.rs`, `SourceKind`).
+/// What a steward source collects from (`backend/src/steward/mod.rs`, `SourceKind`).
 enum SourceKind: String, CaseIterable {
     case folder, sessions, notifications, connector
 
@@ -100,7 +100,7 @@ enum LoginState: String, CaseIterable {
     static func of(_ c: JSON) -> LoginState? { LoginState(rawValue: c["login"]["state"].str) }
 }
 
-/// A runtime's job (`backend/src/runtimes.rs`): where it is and who started it.
+/// A runtime's job (`backend/src/agent/runtimes.rs`): where it is and who started it.
 enum RuntimeJob {
     enum State: String, CaseIterable {
         case idle, running, ok, error

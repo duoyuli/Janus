@@ -5,7 +5,7 @@
 <a id="storage"></a>
 ## 存储
 
-管家的表都以 `steward_` 开头，按主题分在 `backend/src/db/` 的几个文件里读写：`steward.rs` 管条目、跟进、对话（连同它的起点和摘要）、跳过的事和清空；`steward_activity.rs` 管操作记录；`notifications.rs` 管[读通知](20261206-steward_sources.md#reading_notifications)的游标；`wechat.rs` 管[微信](20261206-steward_wechat.md#wechat)的连接和发件箱；`teams.rs` 管[交给团队](20261206-steward_teams.md#teams)的事；`wiki.rs` 管 [Wiki](20261206-steward_wiki.md#wiki) 的引用、建议和标记；`tidy.rs` 管[收拾文件夹](20261206-steward_sources.md#tidy)的方案。对用户的了解不在表里，在 Wiki 的文件里。
+管家的表都以 `steward_` 开头，按主题分在 `backend/src/steward/store/` 的几个文件里读写：`mod.rs` 管条目、跟进、对话（连同它的起点和摘要）、跳过的事和清空；`activity.rs` 管操作记录；`notifications.rs` 管[读通知](20261206-steward_sources.md#reading_notifications)的游标；`wechat.rs` 管[微信](20261206-steward_wechat.md#wechat)的连接和发件箱；`teams.rs` 管[交给团队](20261206-steward_teams.md#teams)的事；`wiki.rs` 管 [Wiki](20261206-steward_wiki.md#wiki) 的引用、建议和标记；`tidy.rs` 管[收拾文件夹](20261206-steward_sources.md#tidy)的方案。对用户的了解不在表里，在 Wiki 的文件里。
 
 | 表 | 一行是什么 | 说明 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 | `steward_messages` | 对话里的一句话或一份简报 | `kind`：`user`（用户）、`reply`（管家的回答）、`brief`（简报）、`team`（管家派出的 Run 的动态，组成在 `steward_team_messages`）、`due`（跟进到期的提醒）；写简报的请求只在前台的队列和上下文里，不存。`via`：在哪里说的（`app` 或 `wechat`，回答和它回答的那句相同，简报、到期提醒和数据版本 44 之前的都是 `app`）；`images`：用户随这句发的图片（`[{file, mimeType, size}]`，文件在 `data/steward/images/<消息 id>/`，数据版本 47 之前的都没有）；`looked`：回答时查了哪些连接器、各几次（`[{source, count}]`，数据版本 59 之前的和别的都是空） |
 | `steward_conversation` | 对话从哪里开始、较早的部分写成的摘要（只有一行） | `since`（对话的起点：上一次清空的时刻）；`summary`、`upto_at` 和 `upto_id`（摘要覆盖到的最后一条消息的时间和 id，只往后不往回）、`summarized_at`，没有摘要时都为空。清空对话时 `since` 设为那一刻、摘要清掉；删除全部数据时整行删掉。数据版本 74 加，读写见[对话的上下文](20261202-steward.md#context) |
 | `steward_skips` | 收集的 Agent 看过、没收的一件事 | `source` 加 `key` 唯一（`key` 是它给的键，没给时是标题）；`title`、`reason`（它写的原因）、`at`。只给用户看，不发给模型；留 7 天，之后又收进来的删掉。数据版本 75 加（取代原来按规则跳过的 `steward_skipped`，旧的记录不留），见[收集的 Agent](20261206-steward_sources.md#collect) |
-| `steward_activity` | 操作记录：管家或用户做过的一件事 | `kind` 和 `data`，见下表；`undone_at` 是撤销的时间。操作记录只存类型化的数据：每种 `kind` 的 `data` 有自己的结构（`backend/src/db/steward_activity.rs` 的 `ActivityData`，一种一个变体），写的一方构造它，读的一方按变体取字段，读不成该种类结构的行是错误。`data` 里另有 `by`：显示在哪条消息下面（做这件事的唤醒所回答的消息），没有时不写。文字由视图按用户的语言写 |
+| `steward_activity` | 操作记录：管家或用户做过的一件事 | `kind` 和 `data`，见下表；`undone_at` 是撤销的时间。操作记录只存类型化的数据：每种 `kind` 的 `data` 有自己的结构（`backend/src/steward/store/activity.rs` 的 `ActivityData`，一种一个变体），写的一方构造它，读的一方按变体取字段，读不成该种类结构的行是错误。`data` 里另有 `by`：显示在哪条消息下面（做这件事的唤醒所回答的消息），没有时不写。文字由视图按用户的语言写 |
 | `steward_notification_cursors` | 一个通知信息源读到了哪里 | 一个信息源一行：`delivered`、`rec_id`、`file`（数据库文件的 inode），见[读通知](20261206-steward_sources.md#reading_notifications) |
 | `steward_wechat` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `steward_wechat_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |

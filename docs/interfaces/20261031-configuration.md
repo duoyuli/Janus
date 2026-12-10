@@ -5,7 +5,7 @@
 <a id="settings"></a>
 ## 编排器配置项
 
-每一项先读环境变量（空值当作没有设置）；没有设置时读 `$JANUS_HOME/config.toml` 中对应的键；都没有时用默认值（`backend/src/config.rs`）。数量类的项超出范围时取最近的边界值，不报错。
+每一项先读环境变量（空值当作没有设置）；没有设置时读 `$JANUS_HOME/config.toml` 中对应的键；都没有时用默认值（`backend/src/base/config.rs`）。数量类的项超出范围时取最近的边界值，不报错。
 
 | 环境变量 | `config.toml` 键 | 默认值 | 作用 |
 | --- | --- | --- | --- |

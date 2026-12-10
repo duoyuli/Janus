@@ -1,7 +1,7 @@
 import Foundation
 
 // The run's read-only usage ledger, as the server computes it from the event log
-// (`GET /api/runs/{id}/usage`, `backend/src/usage.rs`, docs/architecture/20261206-macos_run_page.md#usage_ledger).
+// (`GET /api/runs/{id}/usage`, `backend/src/usage/mod.rs`, docs/architecture/20261206-macos_run_page.md#usage_ledger).
 // The app reads it for the live run and for each replayed position, with the words the server
 // writes for it (`words`, `backend/src/usage/words.rs`): the numbers, the reminders and their
 // thresholds have one source, the server's. Missing numbers are words, never 0.

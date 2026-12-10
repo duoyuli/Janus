@@ -72,7 +72,7 @@ enum ReviewStage: Equatable {
     case unknown(String)
 }
 
-/// The latest delivery's review as the server works it out (`backend/src/run_view/review.rs`):
+/// The latest delivery's review as the server works it out (`backend/src/agent/run/view/review.rs`):
 /// its stage, what the person should look at, and what they asked for in its round.
 struct ServedReview {
     let stage: ReviewStage

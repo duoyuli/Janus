@@ -99,7 +99,7 @@
 | `backups/` | 确认新版本正常后可以 | 退回旧版本或升级出问题时用，见[升级](#upgrade) |
 | `bin/`、`config.toml` | | 程序和配置，配置项见[配置](../interfaces/20261031-configuration.md#settings) |
 
-代码中的路径全部来自后端 `backend/src/layout.rs` 的 `Layout`（`App.cfg.layout`），应用中来自 `JanusHome`（`frontend/macos/Sources/Janus/Core/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RunDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261206-http_api_runs.md#run_delete)。
+代码中的路径全部来自后端 `backend/src/base/layout/mod.rs` 的 `Layout`（`App.cfg.layout`），应用中来自 `JanusHome`（`frontend/macos/Sources/Janus/Core/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RunDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261206-http_api_runs.md#run_delete)。
 
 仓库中的 `backend/target/`、`frontend/macos/.build/` 和 `dist/` 是构建产物，都在 `.gitignore` 中，运行时不会写入仓库。删除仓库不影响任何数据。
 
@@ -124,7 +124,7 @@
 3. **会增长的写明回收**：`cache/`、`logs/` 和 `data/` 中每次运行都会新增的东西，写明谁在什么时候删、保留多少，并在代码里实现。
 4. **顶层不加新名字**：上面的分类够用；确实需要新的顶层分类时，先写 ADR，再改 `layout::TOP`。
 5. **更新文档和测试**：在上面的目录树和分类表中加上它；删除对象时它也要删的，在删除的测试中检查。
-6. **移动已有的文件是一次数据升级**：在 `MIGRATIONS` 末尾加一条迁移（`Step::Home`），用 `backend/src/migrations/relocate.rs` 的 `Relocation` 列出移动和删除，它负责改名、改写数据库和 Agent 文件中记下的旧路径（规则 11）；不在读取代码里兼容旧位置。
+6. **移动已有的文件是一次数据升级**：在 `MIGRATIONS` 末尾加一条迁移（`Step::Home`），用 `backend/src/store/migrations/relocate/mod.rs` 的 `Relocation` 列出移动和删除，它负责改名、改写数据库和 Agent 文件中记下的旧路径（规则 11）；不在读取代码里兼容旧位置。
 
 <a id="macos_app"></a>
 ## macOS 应用

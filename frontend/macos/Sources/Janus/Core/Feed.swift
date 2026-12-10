@@ -1,6 +1,6 @@
 import Foundation
 
-/// The run page as a group chat, as the server writes it (`backend/src/run_view/feed.rs`): the
+/// The run page as a group chat, as the server writes it (`backend/src/agent/run/view/feed.rs`): the
 /// posts everyone should see sit in the lead's conversation at their place (`Conversation.Row.post`);
 /// each subtask's topic holds everything said about it; who is at work is one line each. The app
 /// decodes and draws them; it groups and words nothing itself

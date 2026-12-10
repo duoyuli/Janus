@@ -21,7 +21,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | Agent 类型 | Agent Type | Agent 的 `kind`、`AgentKind`，Run 快照成员的 `kind`，`/api/meta` 的 `kinds` | Agent 的底层类型：`codex`、`claude` 或 `pi`（Pi 只做协作者和对话） |
 | 命令路径 | Command Path | Agent 的 `commandPath` | Agent 自己的命令行程序（`codex`、`claude`）的路径，空着时用运行组件自带的 |
 | 检查 | Check | `/api/agents/{id}/check`，Agent 的 `status`（`unchecked`、`checking`、`ok`、`error`）、`checkStartedAt`，Janus home 的 `logs/agents/<id>/check.log` | 保存 Agent 后自动做的配置检查 |
-| 运行组件 | Runtime | `runtime`：`runtimes.rs`、接口 `/api/runtimes`，Janus home 的 `cache/runtimes/`、`logs/runtimes/`，仓库的 `backend/pi/runtimes/` | 启动 Agent 用的组件（ACP 适配器）及其版本；界面和代码都不说「适配器」 |
+| 运行组件 | Runtime | `runtime`：`runtimes.rs`、接口 `/api/runtimes`，Janus home 的 `cache/runtimes/`、`logs/runtimes/`，仓库的 `backend/src/agent/pi/` | 启动 Agent 用的组件（ACP 适配器）及其版本；界面和代码都不说「适配器」 |
 | 数字员工 | Digital Employee | `employee`、`Employee`（`configs.kind` 为 `employee`），增改删经 `/api/setup/employee`，其余接口在 `/api/employees/…`、`/api/employee-groups/…`，命令行 `janus employee`，Janus home 的 `data/employees/` | 绑定一个 Agent，指定名字、职责、模型、推理强度、会话控制项和指令；资源库的 Skill 和 MCP 给所有数字员工，不按数字员工选择 |
 | 职责 | Duty | 数字员工和成员的 `duty`，默认数字员工文件的 `duty:` | 数字员工负责什么，负责人按它派子任务 |
 | 头像 | Avatar | 数字员工的 `color`、`initials` 和图片 `avatar`，`EmployeeField::Avatar` | 数字员工的头像 |

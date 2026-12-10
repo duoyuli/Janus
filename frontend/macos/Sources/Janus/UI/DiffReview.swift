@@ -296,7 +296,7 @@ struct DiffList: Equatable {
     }
 }
 
-/// One file of a saved diff as the server parsed it (`backend/src/diff.rs`): its hunks and lines,
+/// One file of a saved diff as the server parsed it (`backend/src/agent/run/model/diff/mod.rs`): its hunks and lines,
 /// each line numbered on both sides and by its id in the whole diff.
 struct DiffFile: Identifiable, Equatable {
     struct Line: Identifiable, Equatable {

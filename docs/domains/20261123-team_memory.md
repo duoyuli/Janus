@@ -16,7 +16,7 @@
 
 记忆和 Run 一样不跨团队：会话只能读写自己 Run 所属团队的记忆，别的团队的 id 当作不存在。对话（`kind` 为 `chat`）不属于团队，没有团队记忆。
 
-实现在 `backend/src/orchestrator/memory.rs`（记忆给客户端和会话的样子、检索打分）及其子模块：`memory/tools.rs`（三个工具）、`memory/consolidation.rs`（整理和撤销）、`memory/history.rs`（用户的修改、历史版本和恢复）、`memory/refs.rs`（依据的文件）；存储在 `backend/src/db/memories.rs`。
+实现在 `backend/src/team/memory/mod.rs`（记忆给客户端和会话的样子、检索打分）及其子模块：`memory/tools.rs`（三个工具）、`memory/consolidation.rs`（整理和撤销）、`memory/history.rs`（用户的修改、历史版本和恢复）、`memory/refs.rs`（依据的文件）；存储在 `backend/src/team/memory/store.rs`。
 
 <a id="memory_write"></a>
 ## 写记忆

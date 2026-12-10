@@ -28,4 +28,4 @@
 
 - 删除 `GET /api/runs/{id}/artifacts/{artifact}/{version}/{*path}`、应用的 `janus-artifact://` 协议处理和 `API.file`。
 - 全局事件流的 `event` 通知对 `artifact.published` 多带 `artifact` 和 `version`。
-- 地址的派生和响应头在 `backend/src/http/artifacts.rs`，只在本机打开的检查在 `devices::guard`。
+- 地址的派生和响应头在 `backend/src/api/artifacts.rs`，只在本机打开的检查在 `devices::guard`。

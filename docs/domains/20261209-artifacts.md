@@ -28,7 +28,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 <a id="storage"></a>
 ## 存储与版本
 
-规则在 `backend/src/artifacts.rs`，存储在 Run 的数据目录（`RunDirs::artifacts`）：
+规则在 `backend/src/library/artifacts/mod.rs`，存储在 Run 的数据目录（`RunDirs::artifacts`）：
 
 ```text
 data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
@@ -86,7 +86,7 @@ Web 客户端不显示 Artifacts。
 <a id="page_frame"></a>
 ## 外壳和页面
 
-外壳是 Janus 自己的页面（`backend/src/http/artifacts.rs` 的 `shell`，脚本和样式在 `http/artifact_frame/`），文字按 Run 的语言由服务端给出：
+外壳是 Janus 自己的页面（`backend/src/api/artifacts.rs` 的 `shell`，脚本和样式在 `http/artifact_frame/`），文字按 Run 的语言由服务端给出：
 
 - **上方**：标题、版本；有更新的版本时写「已有新版本 v<n>，在对话的卡片上打开」（外壳不知道别的版本的地址）；「评论」和「待发送」两个按钮，「待发送」带着要发的条数。
 - **中间**：Agent 的页面，在沙箱的 `<iframe>` 里。

@@ -1,7 +1,7 @@
 import Foundation
 
 // A period's usage across runs as its card shows it (`UsageSummaryCard`), worded by the service
-// (`GET /api/usage`, `backend/src/setup_view/usage.rs`;
+// (`GET /api/usage`, `backend/src/usage/view.rs`;
 // docs/architecture/20261206-macos_run_page.md#usage_summary). It lists who used tokens (Agents) with
 // their models. The cost the agents reported stays apart from the estimate at models.dev list prices,
 // which is only for reference.

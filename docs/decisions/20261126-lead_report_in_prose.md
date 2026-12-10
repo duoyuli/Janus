@@ -21,5 +21,5 @@
 
 ## 后果
 
-- `LeadReport`、`take_section`（`backend/src/orchestrator/report.rs`）和 `goal_settle` 保留，代码注释指向本 ADR。
+- `LeadReport`、`take_section`（`backend/src/team/goal/report.rs`）和 `goal_settle` 保留，代码注释指向本 ADR。
 - 以后若 Janus 需要据负责人的报告做判断（例如按「需要你决定」自动生成待处理决定），先改成工具，再做这个功能。

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Janus
 
-// The run's state is the server's (`GET /api/runs/{id}/view`, `backend/src/run_view.rs`); what it
+// The run's state is the server's (`GET /api/runs/{id}/view`, `backend/src/agent/run/view/mod.rs`); what it
 // works out is tested there. These tests read the served shape and the app's own display code.
 
 extension RunState {

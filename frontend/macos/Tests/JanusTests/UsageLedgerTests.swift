@@ -8,7 +8,7 @@ import Testing
 /// machine.
 @MainActor let testStore = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
 
-/// A ledger shaped as `GET /api/runs/{id}/usage` returns it (`backend/src/usage.rs`): a partial run
+/// A ledger shaped as `GET /api/runs/{id}/usage` returns it (`backend/src/usage/mod.rs`): a partial run
 /// with one subtask, the lead, a cost and a reminder. The numbers are the server's; the app only reads
 /// and words them.
 let serverLedger: JSON = [

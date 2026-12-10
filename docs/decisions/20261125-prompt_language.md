@@ -23,6 +23,6 @@ Janus 写给 Agent 的文字原来两种语言混用：系统层（负责人说�
 
 ## 后果
 
-- 新增 `backend/src/lang.rs`（`Lang`、`tr!`、语言设置的读写），`configs` 多一类 `language`，数据版本 24 给以前的 Run 记为中文。
+- 新增 `backend/src/base/lang.rs`（`Lang`、`tr!`、语言设置的读写），`configs` 多一类 `language`，数据版本 24 给以前的 Run 记为中文。
 - 交付标题的常量改为一对中英文（`Heading`）。
 - 端到端测试的应用默认用简体中文，`language` 场景用英文核对服务端记下的语言和注入的文字。

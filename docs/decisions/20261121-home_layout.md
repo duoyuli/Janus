@@ -20,7 +20,7 @@
 2. **对象的东西放在对象的 id 下**：Agent、Run、对话、资源各有自己的目录；跨分类的部分（凭据、临时目录、日志）也按 id 命名。每类对象有一个列出它全部路径的方法（`agent_paths`、`item_paths`、`RunDirs`），删除对象就是删除这些路径。
 3. **任务和对话在目录上分开**：`data/runs/`、`work/runs/`、`logs/runs/` 和 `data/chats/`、`work/chats/`、`logs/chats/`，由 `runs.kind` 决定；数据模型、接口和其余代码不变。
 4. **凭据集中在 `data/secrets/`**：Agent 的和资源库 MCP 服务器的都在这里，目录 `0700`、文件 `0600`。Agent 原生的登录状态（如 `auth.json`）只能留在它自己的配置目录。
-5. **路径只从一处取**：后端是 `backend/src/layout.rs` 的 `Layout`，由 `App.cfg` 持有；应用是 `JanusHome`。其他代码不在 home 上拼名字，迁移里写死的旧路径除外。
+5. **路径只从一处取**：后端是 `backend/src/base/layout/mod.rs` 的 `Layout`，由 `App.cfg` 持有；应用是 `JanusHome`。其他代码不在 home 上拼名字，迁移里写死的旧路径除外。
 6. **删除 Run 也删除 Agent 原生的会话记录**：按事件和尝试记录里的会话 id，删掉 Claude Code 的 `projects/…/<会话>.jsonl` 和 Codex 的 `sessions/…/rollout-…-<会话>.jsonl`。
 7. **会增长的都有回收**：`tmp/` 启动时清空，`cache/updates/` 只留正在下载的版本和 `previous/`，`cache/mcp-tools/<资源>/` 只留当前 revision，`backups/` 留 5 份。
 8. **移动是一种数据升级**：数据版本 14 把旧布局搬进新布局（同一文件系统内的 `rename`），数据库、事件，以及 Agent 和 MCP 服务器自己写下的文件（配置、会话记录、在自己 HOME 里装的工具链，文本文件和符号链接）里记下的旧路径按前缀改成新路径，Claude Code 的项目目录随工作目录改名，worktree 用 `git worktree repair` 让原仓库知道新位置。以后改布局也这样做：加一条迁移，用 `backend/src/layout/relocate.rs` 的 `Relocation` 列出移动和删除，由它完成改名和改写。

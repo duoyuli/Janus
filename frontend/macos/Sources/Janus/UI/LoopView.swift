@@ -5,7 +5,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#loops
 
 /// What the app says about a Loop: its schedule, what it is doing now and when it wakes, as the
-/// server words it (`GET /api/loops`, `backend/src/orchestrator/loops/words.rs`). Its times are
+/// server words it (`GET /api/loops`, `backend/src/team/loops/words.rs`). Its times are
 /// written there in Janus's time zone; the app converts none of them through this Mac's.
 enum LoopText {
     static func schedule(_ l: JSON) -> String { l["scheduleText"].str }

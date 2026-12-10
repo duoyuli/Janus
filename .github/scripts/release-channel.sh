@@ -44,7 +44,7 @@ if [[ "$tag" =~ ^v([0-9]+(\.[0-9]+)+)-rc\.[0-9]+$ ]]; then
     echo "RC ${tag} 不比最新的稳定版 ${latest} 新，RC 渠道收不到它：用比 ${latest} 新的版本号。"
     exit 1
   fi
-  if ! git diff --quiet origin/main..."$sha" -- backend/src/migrations.rs backend/src/migrations; then
+  if ! git diff --quiet origin/main..."$sha" -- backend/src/store/migrations; then
     if ! git merge-base --is-ancestor origin/main "$sha"; then
       echo "RC ${tag} 改了数据迁移，但不在最新的 main 之上：先 rebase 到 main，迁移的版本号接在 main 的后面，合并回 main 时也不能变（AGENTS.md 合并前检查第 13 条）。"
       exit 1

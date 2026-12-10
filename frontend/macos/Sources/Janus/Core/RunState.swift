@@ -1,7 +1,7 @@
 import Foundation
 
 // A run as the server works it out from its event log (`GET /api/runs/{id}/view`,
-// `backend/src/run_view.rs`): its subtasks, agents, requests, messages, deliveries, the shared board
+// `backend/src/agent/run/view/mod.rs`): its subtasks, agents, requests, messages, deliveries, the shared board
 // and where its delivery's review stands, with the board's words already written in the app's
 // language. The app decodes it and computes none of it
 // (docs/decisions/20261126-backend_owns_derived_state.md).
@@ -438,7 +438,7 @@ struct RunState {
     }
 }
 
-/// One member's row in the members panel, as the server works it out (`backend/src/run_view/card.rs`):
+/// One member's row in the members panel, as the server works it out (`backend/src/agent/run/view/card.rs`):
 /// what it is doing, what it is on, and how its work in this run went.
 struct MemberLine {
     let id: String
@@ -472,7 +472,7 @@ struct MemberLine {
     }
 }
 
-/// What can be done to the whole run now, as the server answers it (`backend/src/run_ops.rs`):
+/// What can be done to the whole run now, as the server answers it (`backend/src/agent/run/model/run_ops.rs`):
 /// each action by its `type` (`pause`, `resume`, `cancel`, `start`, `accept`, `resumeRun`,
 /// `delete`), and why not. At a replayed position nothing can be done.
 struct RunActions {
@@ -550,7 +550,7 @@ struct BoardFacts {
     }
 }
 /// What the run page shows around the board, as the server writes it (`page` of the view,
-/// `backend/src/run_view/page.rs`): the delivery in one line and as text to copy, what the round
+/// `backend/src/agent/run/view/page.rs`): the delivery in one line and as text to copy, what the round
 /// changed, the deliveries before, the inspector's lists, each subtask page's trace and setting.
 struct ServedPage {
     struct Earlier { let n: Int; let seq: Int; let line: String; let accepted: Bool }
@@ -629,7 +629,7 @@ struct ServedPage {
 }
 
 /// One row of a subtask's execution trace, as the server writes it (`TraceRow` in
-/// `backend/src/run_view/page.rs`): an attempt's header, or an event with its mark, who did it, its
+/// `backend/src/agent/run/view/page.rs`): an attempt's header, or an event with its mark, who did it, its
 /// text and what it shows under that.
 struct TraceRow: Identifiable {
     struct Attempt { let title, agentName, session, place: String }

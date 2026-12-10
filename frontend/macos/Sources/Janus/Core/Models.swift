@@ -4,7 +4,7 @@ import Foundation
 // name here instead of by key, so a renamed field is a compile error, not an empty string. The
 // editors work on a JSON draft (`json`) and send it back as the server reads it.
 
-/// A digital employee (`backend/src/agents/employees.rs`, `Employee`).
+/// A digital employee (`backend/src/employee/mod.rs`, `Employee`).
 struct Employee: Hashable, Identifiable {
     let id: String
     let name: String
@@ -54,7 +54,7 @@ struct Employee: Hashable, Identifiable {
     var modelLine: String? { json["modelLine"].string }
 }
 
-/// A team: a folder, its shared context, its lead and members (`backend/src/agents/teams.rs`).
+/// A team: a folder, its shared context, its lead and members (`backend/src/team/mod.rs`).
 struct Team: Hashable, Identifiable {
     /// An employee in the team.
     struct Member: Hashable {

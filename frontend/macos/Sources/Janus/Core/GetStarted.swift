@@ -1,7 +1,7 @@
 import Foundation
 
 /// One of the steps of 「开始使用 Janus」 (Get Started), as the server counts them (`getStarted` of
-/// `GET /api/setup`, `GetStartedStep` in `backend/src/agents/readiness.rs`): an Agent that passed
+/// `GET /api/setup`, `GetStartedStep` in `backend/src/setup/readiness.rs`): an Agent that passed
 /// its check, digital employees with a lead, a team.
 enum GetStartedStep: String, CaseIterable {
     case agent, employees, team

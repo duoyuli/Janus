@@ -3,7 +3,7 @@ import Foundation
 /// An MCP server being written in the library's editor: the same server as a form or as JSON in
 /// Claude Code's `.mcp.json` shape. The form's fields are bound here; taking a typed command line
 /// or JSON apart, writing the server out and the body to save it with are the service's
-/// (`POST /api/library/mcp/draft`, `backend/src/setup_view/mcp_draft.rs`).
+/// (`POST /api/library/mcp/draft`, `backend/src/library/mcp/view.rs`).
 // @project-doc docs/domains/20261116-resource_library.md#mcp
 struct McpDraft: Equatable {
     enum Transport: String, CaseIterable { case stdio, http, sse }
