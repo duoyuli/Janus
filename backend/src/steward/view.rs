@@ -578,18 +578,12 @@ fn why_unsent(d: WeixinDelivery, l: Lang) -> Option<String> {
 /// Why a message from WeChat got no answer; none while it waits for one.
 fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
     let why = match d {
-        WeixinDelivery::Pending | WeixinDelivery::Sending | WeixinDelivery::Sent | WeixinDelivery::Partial => {
-            return None;
-        }
-        WeixinDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
+        WeixinDelivery::Partial => return None,
         WeixinDelivery::Interrupted => {
             tr!(l, "Janus 中途停了，这条不再回答", "Janus stopped meanwhile; it is not answered")
         }
-        WeixinDelivery::Failed => tr!(l, "管家出错了", "the steward failed"),
-        WeixinDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
-        WeixinDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
-        WeixinDelivery::Network => tr!(l, "连不上微信", "WeChat could not be reached"),
-        WeixinDelivery::Refused => tr!(l, "微信没有收下", "WeChat did not take it"),
+        // The rest failed as a reply would have.
+        _ => why_unsent(d, l)?,
     };
     Some(json!({ "ok": false, "text": tr!(l, "没回答：{why}", "Not answered: {why}") }))
 }
@@ -662,5 +656,43 @@ pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
             tr!(l, "每 {h} 小时", "Every {h} hours")
         }
         m => tr!(l, "每 {m} 分钟", "Every {m} minutes"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::WeixinDelivery as D;
+
+    /// Something not sent and a message not answered give the same reasons, except a message
+    /// part of whose answer went (answered), and one Janus stopped on (never answered now).
+    #[test]
+    fn what_did_not_go_to_wechat_says_why() {
+        let unanswered = |d| unanswered_because(d, Lang::En).map(|v| v["text"].as_str().unwrap().to_string());
+        for d in [D::Pending, D::Sending, D::Sent] {
+            assert_eq!((why_unsent(d, Lang::En), unanswered(d)), (None, None), "{d:?}");
+        }
+        assert_eq!(why_unsent(D::Partial, Lang::En).as_deref(), Some("only its first part went"));
+        assert_eq!(unanswered(D::Partial), None);
+        assert_eq!(why_unsent(D::Interrupted, Lang::En).as_deref(), Some("Janus stopped meanwhile"));
+        assert_eq!(
+            unanswered(D::Interrupted).as_deref(),
+            Some("Not answered: Janus stopped meanwhile; it is not answered")
+        );
+        let reasons = [
+            (D::Expired, "more than 24 hours later"),
+            (D::Lapsed, "the WeChat connection lapsed"),
+            (D::Network, "WeChat could not be reached"),
+            (D::Refused, "WeChat did not take it"),
+            (D::Disconnected, "WeChat was disconnected"),
+            (D::Failed, "the steward failed"),
+        ];
+        for (d, why) in reasons {
+            assert_eq!(why_unsent(d, Lang::En).as_deref(), Some(why));
+            assert_eq!(unanswered(d), Some(format!("Not answered: {why}")));
+        }
+        assert_eq!(why_unsent(D::Network, Lang::Zh).as_deref(), Some("连不上微信"));
+        let v = unanswered_because(D::Failed, Lang::Zh).unwrap();
+        assert_eq!((v["ok"].as_bool(), v["text"].as_str()), (Some(false), Some("没回答：管家出错了")));
     }
 }
