@@ -137,17 +137,21 @@ def old_member(id_, name, runtime, lead, employee_id, version):
     """A run member as a release at data `version` wrote it. Before data version 23 the agent
     connection was `runtime` and the runtime was `kind`; from 23 on they are `connection`,
     `connection_name` and `runtime` (migration `rename_member_connection`), from 90 on `agent` and
-    `agent_name`. From 27 on a member
+    `agent_name`, and from 92 on `agent`, `agentName` and `kind`. From 27 on a member
     says whether it proposes digital employees (`hires`). Before 86 its digital employee is its
-    `role_id` and their instructions its `role_prompt`. Data version 0 still had the role label
-    and the model label."""
+    `role_id` and their instructions its `role_prompt`; from 92 on they are `employee` and
+    `employeePrompt`. From 96 on `desc`, `init` and `hires` are `duty`, `initials` and
+    `proposeEmployees`. Data version 0 still had the role label and the model label."""
     was = "employee" if version >= 86 else "role"
     m = {
         "id": id_, "name": name, "desc": "旧职责", "lead": lead, "color": "#5452e8",
         "init": "LD", "model": "", "effort": "", "session": {}, "permission": "Auto",
         "prompt": "", f"{was}_prompt": "", "resources": [], f"{was}_id": employee_id,
     }
-    if version >= 90:
+    if version >= 92:
+        m.update({"agent": runtime, "agentName": "Claude", "kind": "claude",
+                  "employeePrompt": m.pop("employee_prompt"), "employee": m.pop("employee_id")})
+    elif version >= 90:
         m.update({"agent": runtime, "agent_name": "Claude", "runtime": "claude"})
     elif version >= 23:
         m.update({"connection": runtime, "connection_name": "Claude", "runtime": "claude"})
@@ -155,6 +159,9 @@ def old_member(id_, name, runtime, lead, employee_id, version):
         m.update({"runtime": runtime, "kind": "claude", "runtime_name": "Claude"})
     if version >= 27:
         m["hires"] = False
+    if version >= 96:
+        for was_key, key in (("desc", "duty"), ("init", "initials"), ("hires", "proposeEmployees")):
+            m[key] = m.pop(was_key)
     if version == 0:
         m.update({"role": "旧定位", "model_label": "Opus（Agent 默认）"})
     return m
@@ -205,9 +212,11 @@ def write_old_data(ws):
 def insert_old_run(home, version, ws, ids):
     """A delivered run working in place, and one in a worktree of `ws`. Written in the shape of
     data version `version`: before version 10 a worktree has no record of the branch it started on,
-    before version 81 the snapshot keeps its members under `team`, and before 88 its team under `workspace`."""
+    before version 81 the snapshot keeps its members under `team`, before 88 its team under `workspace`,
+    and before 95 the columns `workdir` and `snapshot` are `cwd` and `config`."""
     key = "members" if version >= 81 else "team"
     team_key = "team" if version >= 88 else "workspace"
+    workdir, snapshot = ("workdir", "snapshot") if version >= 95 else ("cwd", "config")
     team = [old_member("lead", "PMO", "claude", True, ids["coordinator"], version),
             old_member("implementer", "研发工程师", "claude", False, ids["implementer"], version)]
     head = subprocess.run(["git", "-C", ws, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
@@ -217,11 +226,11 @@ def insert_old_run(home, version, ws, ids):
                                             check=True).stdout.strip()
     db = sqlite3.connect(home_db(home))
     db.execute(
-        "INSERT INTO runs (id, goal, cwd, config, status, created_at) VALUES ('run-old', '旧目标', '/tmp', ?, 'delivered', 1)",
+        f"INSERT INTO runs (id, goal, {workdir}, {snapshot}, status, created_at) VALUES ('run-old', '旧目标', '/tmp', ?, 'delivered', 1)",
         (json.dumps({key: team, "git": False, "baseRef": None, team_key: "e2e", "goalImages": []}),),
     )
     db.execute(
-        "INSERT INTO runs (id, goal, cwd, config, status, created_at) VALUES ('run-wt', '旧目标', '/tmp/wt', ?, 'delivered', 2)",
+        f"INSERT INTO runs (id, goal, {workdir}, {snapshot}, status, created_at) VALUES ('run-wt', '旧目标', '/tmp/wt', ?, 'delivered', 2)",
         (json.dumps({key: team, "git": True, "baseRef": head, team_key: "e2e", "goalImages": [], "worktree": worktree}),),
     )
     db.commit()
