@@ -797,3 +797,49 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         detail,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Once a delivery is past review, one line says who it waits on; a delivery still waiting
+    /// for the person is shown whole, with no line. An accepted one says when, and how it merged.
+    #[test]
+    fn a_delivery_past_review_says_who_it_waits_on() {
+        let w = Words::of(crate::lang::Lang::En, &json!({}), jiff::tz::TimeZone::UTC);
+        let r = DeliveryView {
+            d: json!({ "merge": { "note": "Merged into main." } }),
+            seq: 9,
+            ts: 0,
+            accepted: Some(3_723_000),
+            n: 1,
+            since: 0,
+        };
+        let line = |stage: ReviewStage| review_line(&r, stage, &w);
+        assert_eq!(line(ReviewStage::Awaiting), None);
+        assert_eq!(line(ReviewStage::Blocked), None);
+        assert_eq!(
+            line(ReviewStage::Accepted).as_deref(),
+            Some("You accepted this delivery at 01:02:03. Merged into main.")
+        );
+        let waits_on = [
+            (ReviewStage::Resolving, "The lead is handling it"),
+            (ReviewStage::LeadWorking, "working on your message"),
+            (ReviewStage::TeamWorking, "new subtasks"),
+            (ReviewStage::Asking, "under Needs You above"),
+            (ReviewStage::Held, "You interrupted the lead's turn"),
+            (ReviewStage::Stopped, "The run stopped after this delivery"),
+        ];
+        for (stage, says) in waits_on {
+            let said = line(stage).unwrap();
+            assert!(said.contains(says), "{stage:?}: {said}");
+        }
+        let no_note = DeliveryView { d: json!({}), ..r };
+        let w = Words::of(crate::lang::Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
+        assert_eq!(
+            review_line(&no_note, ReviewStage::Accepted, &w).as_deref(),
+            Some("你已于 01:02:03 验收了这次交付。")
+        );
+    }
+}

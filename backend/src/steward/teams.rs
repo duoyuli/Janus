@@ -1070,4 +1070,46 @@ mod tests {
         assert_eq!(draft_words("好，不过先改一下目标"), None);
         assert_eq!(draft_words("派出所在哪"), None);
     }
+
+    /// The steward sees only the teams the person lets it: each with its folder, its members
+    /// (the lead marked, one whose employee is gone by its id), its shared context and its goals.
+    #[test]
+    fn the_steward_lists_only_the_teams_it_may_see() {
+        use crate::lang::Lang;
+        use serde_json::json;
+        let dir = crate::scratch::dir("steward-list-teams");
+        let app = crate::orchestrator::test_app(&dir);
+        let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
+        app.db.put_config(crate::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
+        let employee = |id: &str, name: &str, desc: &str| {
+            let body = json!({ "id": id, "name": name, "desc": desc, "agent": "codex-1", "lead": true });
+            app.save_employee(&crate::agents::input(body)).unwrap();
+        };
+        employee("ada", "Ada", "Plans the work");
+        employee("bob", "Bob", "Writes the code");
+        let folder = dir.join("site");
+        std::fs::create_dir_all(&folder).unwrap();
+        let team = |name: &str, context: &str| {
+            let body = json!({ "name": name, "path": folder.to_string_lossy(), "lead": "ada",
+                "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": context });
+            app.save_team(&crate::agents::input(body)).unwrap()
+        };
+        let (seen, hidden) = (team("Site", "Deploy on Fridays"), team("Secret", ""));
+        let mut settings = super::Settings::default();
+        assert_eq!(app.list_teams(&settings, Lang::En).unwrap(), "The person lets you pass work to no team yet.");
+
+        settings.teams.insert(seen.id.clone(), super::TeamAccess::Ask);
+        settings.teams.insert(hidden.id.clone(), super::TeamAccess::Off);
+        app.db.delete_config(crate::db::ConfigKind::Employee, "bob").unwrap();
+        let listed = app.list_teams(&settings, Lang::En).unwrap();
+        assert_eq!(
+            listed,
+            format!(
+                "Site ({}) · folder site\nMembers:\n  - Ada (lead)：Plans the work\n  - bob：\n\
+                 Shared context: Deploy on Fridays\nLatest goals:\n  (none)",
+                seen.id
+            )
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

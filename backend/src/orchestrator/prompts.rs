@@ -669,3 +669,78 @@ In this worktree:
     };
     Some(HandBack { prompt, key: stop.key(), why: stop.to_string() })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worktrees::{GitOp, Stop};
+    use std::path::PathBuf;
+
+    /// Each stop that takes judgement hands the lead what happened, the git command to run in the
+    /// worktree and the files involved, opening with where the merge stopped; the key and the
+    /// reason come from the stop. Any other failure is nobody's to fix in the run.
+    #[test]
+    fn a_merge_stop_hands_the_lead_what_to_run() {
+        let sha = "0123456789abcdef";
+        let files = vec!["a.rs".to_string(), "b.rs".to_string()];
+        let (branch, onto) = ("main".to_string(), "c0ffee".to_string());
+        let stops = [
+            (
+                Stop::Conflict { branch: branch.clone(), onto: onto.clone(), head: sha.into(), files: files.clone() },
+                vec!["GIT_EDITOR=true git rebase c0ffee", " (a.rs, b.rs)", "at 01234567."],
+            ),
+            (
+                Stop::Conflict { branch: branch.clone(), onto: onto.clone(), head: "abc".into(), files: vec![] },
+                vec!["conflict with this run's changes. ", "at abc."],
+            ),
+            (
+                Stop::Unfinished { what: GitOp::Rebase, files: files.clone() },
+                vec!["(files still in conflict: a.rs, b.rs)"],
+            ),
+            (Stop::Unfinished { what: GitOp::Merge, files: vec![] }, vec!["git merge --abort"]),
+            (
+                Stop::Rewritten { branch: branch.clone(), onto: onto.clone(), since: sha.into(), head: sha.into() },
+                vec![
+                    "git log --oneline c0ffee..0123456789abcdef",
+                    "--onto c0ffee 0123456789abcdef",
+                    "no longer has 01234567",
+                ],
+            ),
+            (
+                Stop::WorktreeRewritten { branch, onto, since: sha.into(), head: sha.into() },
+                vec!["this worktree's history was rewritten", "git rebase c0ffee"],
+            ),
+            (
+                Stop::Uncommitted { dir: PathBuf::from("/p"), files: files.clone() },
+                vec!["`git -C /p diff HEAD -- <file>`", ": a.rs, b.rs."],
+            ),
+            (Stop::Untracked { dir: PathBuf::from("/p"), files }, vec!["not under version control", ": a.rs, b.rs."]),
+        ];
+        for (stop, says) in stops {
+            let (key, why) = (stop.key(), stop.to_string());
+            let err = anyhow::Error::new(stop);
+            let back = merge_handback(&err, MergeAt::Delivery, Lang::En).unwrap();
+            assert!(back.prompt.starts_with("[Janus] Delivery could not merge"), "{}", back.prompt);
+            assert!(back.prompt.ends_with("After this turn Janus delivers again and merges."), "{}", back.prompt);
+            for said in says {
+                assert!(back.prompt.contains(said), "{said:?} in {}", back.prompt);
+            }
+            assert_eq!((back.key, back.why), (key, why));
+            let zh = merge_handback(&err, MergeAt::Acceptance, Lang::Zh).unwrap();
+            assert!(zh.prompt.starts_with("[Janus] 用户点了验收，但没能合并："), "{}", zh.prompt);
+        }
+        let conflict = Stop::Conflict {
+            branch: "m".into(),
+            onto: "o".into(),
+            head: "h".into(),
+            files: vec!["x".into(), "y".into()],
+        };
+        assert!(
+            merge_handback(&anyhow::Error::new(conflict), MergeAt::Delivery, Lang::Zh)
+                .unwrap()
+                .prompt
+                .contains("冲突（x、y）")
+        );
+        assert!(merge_handback(&anyhow::anyhow!("git failed"), MergeAt::Delivery, Lang::En).is_none());
+    }
+}

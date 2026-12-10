@@ -416,6 +416,62 @@ mod tests {
     use super::*;
     use crate::orchestrator::test_app;
 
+    /// Before a trial run, each sign-in method says whether what it needs is there: a key or a
+    /// token saved, a ChatGPT login, a Pi endpoint, files or variables copied. A secrets file Janus
+    /// cannot read fails every method.
+    #[test]
+    fn each_sign_in_says_whether_it_has_what_it_needs() {
+        let dir = crate::scratch::dir("credential-check");
+        let app = test_app(&dir);
+        let agent = |id: &str, base: &str, extra: Value| -> Agent {
+            serde_json::from_value(crate::agents::test_agent(id, base, extra)).unwrap()
+        };
+        let check = |c: &Agent, secrets: Value| {
+            super::super::environment::write_secrets(&app.cfg.layout.agent_secrets(&c.id), &secrets).unwrap();
+            app.credential_check(c)
+        };
+        let no = |why: &str| (false, why.to_string());
+        let yes = |what: &str| (true, what.to_string());
+
+        let codex = agent("cx", "codex", json!({}));
+        assert_eq!(check(&codex, json!({})), no("没有填写 API Key"));
+        assert_eq!(check(&codex, json!({ "apiKey": "" })), no("没有填写 API Key"));
+        assert_eq!(check(&codex, json!({ "apiKey": "k" })), yes("已保存 API Key"));
+        let claude = agent("cc", "claude", json!({}));
+        assert_eq!(check(&claude, json!({})), yes("由 Claude Code 在试运行时验证环境变量"));
+        let oauth = agent("oa", "claude", json!({ "auth": "oauth" }));
+        assert_eq!(check(&oauth, json!({})), no("没有填写 OAuth Token"));
+        assert_eq!(check(&oauth, json!({ "token": "t" })), yes("已保存 OAuth Token"));
+        let pi = agent("pi", "pi", json!({}));
+        assert_eq!(check(&pi, json!({ "apiKey": "k" })), no("没有填写 Base URL"));
+        let pi = agent("pi", "pi", json!({ "baseUrl": "https://gw.example/v1" }));
+        assert_eq!(check(&pi, json!({})), no("没有填写 API Key"));
+
+        let chatgpt = agent("gpt", "codex", json!({ "auth": "chatgpt" }));
+        assert_eq!(check(&chatgpt, json!({})), no("还没有登录"));
+        std::fs::create_dir_all(app.agent_config("gpt")).unwrap();
+        std::fs::write(app.agent_config("gpt").join("auth.json"), "{}").unwrap();
+        assert_eq!(check(&chatgpt, json!({})), yes("已登录"));
+
+        let import = agent("imp", "codex", json!({ "auth": "import" }));
+        assert_eq!(check(&import, json!({})), no("没有复制到任何配置，请检查来源目录后重新保存"));
+        let home = app.agent_config("imp");
+        std::fs::create_dir_all(&home).unwrap();
+        for f in ["config.toml", "auth.json", "notes.txt"] {
+            std::fs::write(home.join(f), "").unwrap();
+        }
+        let (ok, said) = check(&import, json!({ "importedEnv": { "OPENAI_API_KEY": "sk" } }));
+        let mut files: Vec<&str> = said.split('，').next().unwrap().split('、').collect();
+        files.sort();
+        assert!(ok);
+        assert_eq!(files, ["auth.json", "config.toml"], "{said}");
+        assert!(said.ends_with("，$OPENAI_API_KEY") && !said.contains("sk"), "{said}");
+
+        std::fs::write(app.cfg.layout.agent_secrets("cx"), "not json").unwrap();
+        assert_eq!(app.credential_check(&codex), no("无法读取 Agent 凭据文件"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A restart in the middle of a check or a login leaves neither stuck: the agent no
     /// longer reads as testing or logging in, and the next login is not taken for one running.
     #[test]
