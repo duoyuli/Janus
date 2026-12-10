@@ -125,7 +125,8 @@ mod tests {
 
     /// Every kind of new file comes out byte for byte as `git diff --no-index /dev/null` prints it:
     /// text with and without a last newline, empty, binary, executable, a name with spaces, quotes,
-    /// a tab or Chinese letters, and a symlink (which goes through git itself).
+    /// a backslash, Chinese letters or control characters, and a symlink (which goes through git
+    /// itself).
     #[test]
     fn new_files_read_as_git_prints_them() {
         let dir = crate::scratch::dir("new-files");
@@ -140,6 +141,11 @@ mod tests {
             ("with space.txt", b"x\n"),
             ("q\"t.txt", b"q\"uote\n"),
             ("t\tb.txt", b"tab\n"),
+            ("back\\slash.txt", b"b\n"),
+            ("new\nline.txt", b"n\n"),
+            ("cr\r.txt", b"r\n"),
+            ("bell\x07bs\x08vt\x0bff\x0c.txt", b"c\n"),
+            ("soh\x01del\x7f.txt", b"o\n"),
             ("lines.txt", b"1\n2\n3\n\n5\n"),
         ];
         for (name, body) in files {
