@@ -1,5 +1,6 @@
 //! The fold over a run's events, as the app's derivation tests had it: subtasks, agents, requests,
-//! messages, deliveries; the board, the review and the inbox are in the submodules.
+//! messages, deliveries; the board and the review are in the submodules. The event-log builders are
+//! the view's test kit (`testkit`), which the inbox's tests use too.
 
 mod aside;
 mod audit;
@@ -7,7 +8,6 @@ mod board;
 mod card;
 mod evidence;
 mod feed;
-mod inbox;
 mod lines;
 mod page;
 mod resources;
@@ -21,109 +21,7 @@ use crate::base::pill::Tone;
 use crate::engine::record::{RecordKind, SoloKind};
 use serde_json::json;
 
-/// An event under construction, as the orchestrator records one; `Janus` speaks unless `actor`.
-pub(super) struct E(Event);
-
-pub(super) fn ev(kind: &str) -> E {
-    E(Event {
-        owner: crate::engine::record::LogOwner::Run,
-        record_id: "r1".into(),
-        seq: 0,
-        ts: 0,
-        kind: kind.into(),
-        actor: "janus".into(),
-        to: None,
-        subtask: None,
-        attempt: None,
-        text: String::new(),
-        data: None,
-    })
-}
-
-impl E {
-    pub(super) fn actor(mut self, a: &str) -> E {
-        self.0.actor = a.into();
-        self
-    }
-    pub(super) fn to(mut self, t: &str) -> E {
-        self.0.to = Some(t.into());
-        self
-    }
-    pub(super) fn subtask(mut self, t: &str) -> E {
-        self.0.subtask = Some(t.into());
-        self
-    }
-    pub(super) fn attempt(mut self, n: i64) -> E {
-        self.0.attempt = Some(n);
-        self
-    }
-    pub(super) fn text(mut self, t: &str) -> E {
-        self.0.text = t.into();
-        self
-    }
-    pub(super) fn data(mut self, d: Value) -> E {
-        self.0.data = Some(d);
-        self
-    }
-}
-
-/// An event log: seq from 1, a second apart from 1_000_000.
-#[derive(Default, Clone)]
-pub(super) struct Log {
-    pub events: Vec<Event>,
-}
-
-impl Log {
-    pub(super) fn add(&mut self, e: E) {
-        let n = self.events.len() as i64;
-        self.events.push(Event { seq: n + 1, ts: 1_000_000 + n * 1000, ..e.0 });
-    }
-
-    pub(super) fn state(&self) -> RunState {
-        fold(&self.events).state
-    }
-
-    /// The view as the person reads it in Chinese, members named by their ids.
-    pub(super) fn view(&self) -> RecordView {
-        fold(&self.events).view(
-            true,
-            false,
-            &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
-            Layout::default(),
-        )
-    }
-
-    pub(super) fn view_in(&self, lang: Lang, live: bool, config: &Value) -> RecordView {
-        fold(&self.events).view(live, false, &Words::of(lang, config, jiff::tz::TimeZone::system()), Layout::default())
-    }
-
-    pub(super) fn last_ts(&self) -> i64 {
-        self.events.last().unwrap().ts
-    }
-}
-
-/// A goal with two subtasks on the board and the first one at work.
-pub(super) fn goal_run() -> Log {
-    let mut log = Log::default();
-    log.add(
-        ev("run.created").actor("user").data(
-            json!({ "mode": "goal", "goal": "给 divide 增加除零保护\n细节……", "workdir": "/tmp/x", "git": true }),
-        ),
-    );
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
-        { "id": "T1", "title": "调研", "member": "researcher", "deps": [], "accept": ["列出调用方"] },
-        { "id": "T2", "title": "实现", "member": "implementer", "deps": ["T1"], "accept": ["测试通过", "有除零保护"] },
-    ]})));
-    log.add(ev("subtask.ready").subtask("T1"));
-    log.add(
-        ev("attempt.started")
-            .to("researcher")
-            .subtask("T1")
-            .attempt(1)
-            .data(json!({ "session": "s1", "workdir": "/tmp/x" })),
-    );
-    log
-}
+use crate::engine::view::testkit::*;
 
 fn status(s: &RunState, subtask: &str) -> SubtaskShown {
     s.subtask(subtask).unwrap().status

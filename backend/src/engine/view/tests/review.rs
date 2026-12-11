@@ -15,17 +15,6 @@ fn start() -> Log {
     log
 }
 
-/// The person writes to the lead after a delivery: the message, then its routing as a prompt.
-pub(super) fn ask(log: &mut Log, text: &str) {
-    let id = format!("m{}", log.events.len() + 1);
-    log.add(ev("user.message").actor("user").to("lead").data(json!({ "id": id, "text": text })));
-    log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "prompt" })));
-}
-
-pub(super) fn delivered(log: &mut Log, d: Value) {
-    log.add(ev("run.delivered").data(d));
-}
-
 fn done() -> Value {
     json!({ "headline": "做完了", "summary": "改了 a.rs" })
 }

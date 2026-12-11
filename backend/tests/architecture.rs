@@ -724,6 +724,7 @@ const PARTS: &[&str] = &[
     "setup",
     "steward",
     "usage",
+    "inbox",
 ];
 
 /// The part a module path (`team::run::lead`, without `crate::`) is in, if any.
@@ -924,20 +925,20 @@ fn the_parts_name_each_other_in_one_direction() {
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
     &["base"],
-    &["engine::record", "engine::tools", "chat::model", "employee::file", "worktrees"],
-    &["team::run::model", "attachments", "employee::seeds"],
+    &["chat::model", "employee::file", "engine::record", "engine::tools", "worktrees"],
+    &["attachments", "employee::seeds", "team::run::model"],
     &["store"],
     &["devices", "prefs", "usage"],
     &["agents"],
-    &["engine::acp", "employee", "library"],
+    &["employee", "engine::acp", "library"],
     &["engine::launch"],
     &["engine::session"],
     &["engine::checks", "engine::view", "team"],
     &["engine::action", "setup", "team::memory"],
-    &["team::run", "engine::solo", "library::artifacts::tool"],
+    &["engine::solo", "library::artifacts::tool", "team::run"],
     &["chat", "team::loops", "team::memory::consolidation"],
     &["engine::holding"],
-    &["steward"],
+    &["inbox", "steward"],
 ];
 
 /// The top-level modules that put the parts together and serve them: above every part, in no level.

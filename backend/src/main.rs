@@ -8,6 +8,7 @@ mod cli;
 mod devices;
 mod employee;
 mod engine;
+mod inbox;
 mod library;
 mod prefs;
 mod setup;

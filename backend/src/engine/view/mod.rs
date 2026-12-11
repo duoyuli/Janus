@@ -21,7 +21,6 @@ pub mod docs;
 mod evidence;
 pub mod feed;
 mod folds;
-mod inbox;
 pub mod lines;
 mod page;
 pub mod preview;
@@ -31,6 +30,8 @@ mod sessions;
 pub use sessions::Whose;
 mod state;
 pub mod suggest;
+#[cfg(test)]
+pub(crate) mod testkit;
 #[cfg(test)]
 mod tests;
 mod turns;
@@ -52,10 +53,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use crate::engine::session::messages::visible_text;
 pub use crate::engine::session::requests::PermissionKind;
-pub use board::{BoardFacts, InputMode, PendingFact, PendingKind};
+pub use board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 pub use card::{pending, row_label, row_title};
-pub use inbox::{Alert, Candidate, InboxEntry, inbox_entries};
-pub use review::Review;
+pub use review::{Review, ReviewStage};
 pub use state::*;
 pub use words::{Words, said};
 
@@ -652,7 +652,7 @@ fn image_paths(d: &Value) -> Vec<String> {
 
 /// `t` with its Markdown marks dropped (links to their text, `**`, backticks, heading marks), for
 /// a preview cut to a length.
-fn plain(t: &str) -> String {
+pub(crate) fn plain(t: &str) -> String {
     // A link `[text](target)` keeps its text: the target has no whitespace, the text no newline.
     let mut s = String::with_capacity(t.len());
     let mut rest = t;

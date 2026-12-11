@@ -1,11 +1,12 @@
 //! The inbox: what each run waits on the person for, and what the person did with its entries.
 
-use super::review::{ask, delivered};
 use super::*;
+use crate::base::pill::Tone;
 use crate::engine::record::status::RunOrigin;
-use crate::engine::record::{RecordKind, SoloKind};
-use crate::engine::view::inbox::{Candidate, inbox_entries};
-use crate::store::db::{InboxMark, RecordRow};
+use crate::engine::view::fold;
+use crate::engine::view::testkit::*;
+use crate::store::db::{Event, InboxMark};
+use serde_json::{Value, json};
 
 fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {
     RecordRow {

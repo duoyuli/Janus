@@ -1,7 +1,6 @@
 //! The run page's own lines and lists: the delivery folded to one line and as text to copy, what
 //! the round changed, the inspector's lists, each subtask's trace and setting, the team's notes.
 
-use super::review::{ask, delivered};
 use super::*;
 
 fn page_of(log: &Log, lang: Lang) -> crate::engine::view::page::Page {

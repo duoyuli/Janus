@@ -1,16 +1,13 @@
-//! The inbox: what every run in every team waits on the person for, from the same facts the
-//! run page shows (`RecordView`), so the two never disagree; and what a run's own record asks of them
-//! (a run that stopped, a consolidation to look at).
+//! One record's entries in the inbox: what a goal run or a Solo waits on the person for, read from
+//! its record view's facts (`Asks`), and what its own record asks of them (a run that stopped, a
+//! consolidation to look at).
 // @project-doc docs/architecture/20261206-macos_screens.md#inbox
 
-use super::Asks;
-use super::board::{PendingKind, QuickAction};
-use super::review::ReviewStage;
-use super::words::Words;
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{LogOwner, RecordKind, SoloKind};
+use crate::engine::view::{Asks, PendingKind, QuickAction, ReviewStage, Words};
 use crate::store::db::RecordRow;
 use serde::Serialize;
 
@@ -129,14 +126,14 @@ impl Alert {
     /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
     pub fn reply(row: &RecordRow, asks: &Asks, lang: Lang) -> Option<Alert> {
         let reply = asks.reply.as_ref().filter(|_| row.kind == RecordKind::Solo(SoloKind::Chat))?;
-        let name = super::text(&row.snapshot["members"][0]["name"]);
-        let said = crate::base::text::first_line(&super::plain(&reply.text));
+        let name = crate::engine::view::text(&row.snapshot["members"][0]["name"]);
+        let said = crate::base::text::first_line(&crate::engine::view::plain(&reply.text));
         Some(Alert {
             key: format!("{}/reply-{}", row.id, reply.seq),
             run: row.id.clone(),
             owner: row.kind.owner(),
             title: tr!(lang, "{name} 回复了", "{name} replied"),
-            body: format!("{} · {said}", super::row_title(row, lang)),
+            body: format!("{} · {said}", crate::engine::view::row_title(row, lang)),
         })
     }
 }
@@ -170,8 +167,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             run_kind: row.kind,
             owner: row.kind.owner(),
             goal: row.goal.clone(),
-            run_title: super::row_title(row, words.lang),
-            team: super::text(&row.snapshot["team"]["id"]),
+            run_title: crate::engine::view::row_title(row, words.lang),
+            team: crate::engine::view::text(&row.snapshot["team"]["id"]),
             team_name: c.team_name.clone(),
             kind,
             label,
@@ -207,8 +204,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
         if let (Some(r), Some(review)) = (&v.result, &v.review) {
             let n = r.n;
             let first_line = {
-                let headline = super::text(&r.d["headline"]);
-                let t = if headline.is_empty() { super::text(&r.d["summary"]) } else { headline };
+                let headline = crate::engine::view::text(&r.d["headline"]);
+                let t = if headline.is_empty() { crate::engine::view::text(&r.d["summary"]) } else { headline };
                 t.lines().next().unwrap_or("").to_string()
             };
             match review.stage {
@@ -248,7 +245,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     };
                     let title = l.pick("结果没进你的分支", "The result is not on your branch").into();
                     let label = l.pick("结果没进分支", "Not on branch").into();
-                    let note = super::text(&r.d["merge"]["note"]);
+                    let note = crate::engine::view::text(&r.d["merge"]["note"]);
                     out.push(entry(
                         InboxKind::MergeBlocked,
                         &format!("merge_blocked-{n}"),
