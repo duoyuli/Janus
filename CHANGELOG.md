@@ -4,51 +4,25 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
-## 2026.12.11-rc.3
-
-- 内部：每种 Agent（Codex、Claude Code、Pi）的全部做法集中到它自己的「驱动」里（`backend/src/agents/kinds/`）：「添加 Agent」里的条目和运行组件、启动时的变量和凭据、登录、会话里的做法、Skill 包、复制本机配置、读会话记录。其他代码只问驱动，不再按 Agent 类型分支，由测试检查。以后接入新的 Agent 只需加一个驱动。用起来和以前一样，数据版本仍是 98。
-- 内部：配置检查里，「复制本机配置」列出的文件只看这种 Agent 自己会复制的文件。
-
-- Internal: everything Janus does differently for each kind of agent (Codex, Claude Code, Pi) now sits in that kind's own driver (`backend/src/agents/kinds/`): its entry in "Add Agent" and its runtime, the variables and credentials it starts with, signing in, how its sessions are opened, its bundle of skills, copying the local config, and reading its session records. The rest of the service asks the driver instead of branching on the kind, checked by a test, so a new agent is one new driver. Nothing changes in how you use Janus, and the data stays at version 98.
-- Internal: the agent check lists, for a copied local config, only the files that kind of agent copies.
-
-## 2026.12.11-rc.2
-
-- 内部：服务端的模块按功能重新分组，每一部分只用它下面的部分，由测试检查且覆盖全部代码：Agent 本身（`agents/`）、运行 Agent 的引擎（`engine/`：协议、会话、记录、视图、对话和值班的运行）、团队（目标、值班、团队记忆）、收件箱、管家各在一处；管家的文件按来源、自己的 Agent、团队、页面分进文件夹。功能和数据都没变，数据版本仍是 98。
-- 内部：管家改为从事件得知它派出的任务状态变了，不再由其他部分直接通知它；对应的测试不再依赖实际运行的任务，结果稳定。
-
-- Internal: the service's modules are regrouped by feature, each part using only the parts below it, checked by tests that cover all of the code: the agent itself (`agents/`), the engine that runs an agent (`engine/`: the protocol, sessions, records, views and the runs of chats and Loops), teams (goals, Loops, team memory), the inbox and the steward each sit in one place; the steward's files go into folders for its sources, its own agent, teams and pages. Nothing changes in what Janus does or in your data, which stays at version 98.
-- Internal: the steward now learns from an event that a run it dispatched changed, instead of other parts telling it directly; the test for this no longer depends on live runs, so its result is stable.
-
-## 2026.12.11-rc.1
+## 2026.12.11
 
 - 变化：删除团队时，团队和它的记忆立即删掉，它的值班随后在后台删除；万一删到一半中断，下次启动时删掉团队已经不在的值班。
 - 变化：已经停止的对话或值班不能再继续，提示写明「已经停止的对话或值班不能继续」，不再借用任务的说法。
-- 内部：升级到数据版本 98，日志、命令和团队记忆按它属于的记录（任务或对话、值班、整理）记名。升级后旧版本的 Janus 打不开这份数据；要退回旧版本，先从 `~/.janus/backups/` 恢复升级前的备份。
-- 内部：服务端继续按「每一部分只用它下面的部分」整理，并由测试检查：Agent 本身、启动 Agent、会话层、任务、对话和值班、它们交汇的地方各在一层；下层发生的事（状态变了、记录删了、团队或 Agent 删了）作为事件说出来，上层各自处理，以后加一种反应不用改说话的一方。删除 Agent 时，绑定它的数字员工照旧改为未绑定。
-- 内部：测试共用的替身 Agent、替身服务器和样本数据集中到 `backend/testdata/`。
+- 变化：配置检查里，「复制本机配置」列出的文件只看这种 Agent 自己会复制的文件。
+- 内部：「任务」现在只指交给团队的目标，看板、验收和交付这一整套编排只为它而设。对话、值班和整理团队记忆是一名 Agent 单独做的事，直接用 Agent 的会话，各自的页面、列表和链接也和任务分开。用起来和以前一样。
+- 内部：升级到数据版本 98：已有的对话、值班和整理记录挪到它们自己的存储里，内容和历史都在；日志、命令和团队记忆按它属于的记录记名。升级后旧版本的 Janus 打不开这份数据；要退回旧版本，先从 `~/.janus/backups/` 恢复升级前的备份。
+- 内部：服务端的模块按功能重新分组，每一部分只用它下面的部分，由测试检查且覆盖全部代码：Agent 本身（`agents/`）、运行 Agent 的引擎（`engine/`）、团队（目标、值班、团队记忆）、对话、收件箱、管家各在一处；下层发生的事作为事件说出来，上层各自处理，管家也从事件得知它派出的任务变了。
+- 内部：每种 Agent（Codex、Claude Code、Pi）的全部做法集中到它自己的「驱动」里（`backend/src/agents/kinds/`）：「添加 Agent」里的条目和运行组件、启动时的变量和凭据、登录、会话里的做法、Skill 包、复制本机配置、读会话记录。其他代码只问驱动，不再按 Agent 类型分支，以后接入新的 Agent 只需加一个驱动。
+- 内部：ACP 的 Rust 库升级到 `agent-client-protocol` 5.7.0，`serde_json` 升级到 1.0.157。测试共用的替身 Agent、替身服务器和样本数据集中到 `backend/testdata/`。
 
 - Changed: deleting a team deletes it and its memories at once, and its Loops in the background right after; should that stop halfway, the next start deletes the Loops whose team is gone.
 - Changed: a stopped chat or Loop session cannot go on, and it now says so in those words ("A stopped chat or Loop session cannot go on") instead of a run's.
-- Internal: the data upgrades to version 98: logs, commands and team memories are named by the record they belong to (a run, a chat, a Loop or a consolidation). An older Janus will not open the upgraded data; to go back to an older version, first restore the pre-upgrade backup from `~/.janus/backups/`.
-- Internal: the service is tidied further so that each part uses only the parts below it, checked by tests: the agent itself, starting an agent, the session layer, runs, chats and Loops, and where they meet each sit on a level of their own; what happens below (a status changed, a record, team or agent deleted) is told as an event that the parts above act on, so a new reaction leaves the part that tells it alone. Deleting an agent still unbinds the digital employees bound to it.
-- Internal: the stand-in agents, servers and sample data the tests share are kept together in `backend/testdata/`.
-
-## 2026.12.10.7-rc.2
-
-- 内部：「任务」现在只指交给团队的目标，看板、验收和交付这一整套编排只为它而设。对话、值班和整理团队记忆是一名 Agent 单独做的事，直接用 Agent 的会话，不再走任务的那套机制，各自的页面、列表和链接也和任务分开。用起来和以前一样。
-- 内部：升级时，已有的对话、值班和整理记录自动挪到它们自己的存储里，内容和历史都在。升级后旧版本的 Janus 打不开这份数据；要退回旧版本，先从 `~/.janus/backups/` 恢复升级前的备份。
-- 内部：服务端的内部结构继续整理：Agent 的会话单独成层，任务、对话、值班共用它；每种 Agent 的差异集中写在一处，以后加新的 Agent 时漏掉的地方编译不过；各部分的状态归各部分自己管。
-
-- Internal: a "run" now means only a goal handed to a team; the board, acceptance and delivery are there for it alone. Chats, Loops and team memory consolidations are things one agent does on its own: they use the agent's session directly instead of the run machinery, and their pages, lists and links are kept apart from runs. Nothing changes in how you use them.
-- Internal: on upgrading, existing chats, Loops and consolidations move to storage of their own, with their content and history. An older Janus will not open the upgraded data; to go back to an older version, first restore the pre-upgrade backup from `~/.janus/backups/`.
-- Internal: the service's insides are tidied further: agent sessions are a layer of their own that runs, chats and Loops share; what differs between agents is decided in one place, so adding an agent fails to build wherever it is missed; each part keeps its own state.
-
-## 2026.12.10.7-rc.1
-
-- 内部：服务端的代码按功能分进文件夹：应用本身、接口、命令行、管家、团队（目标、值班、团队记忆）、对话、Agent（协议、Agent 本身、任务）、数字员工、资源库（MCP、Skill、Artifact）、用量、配对的设备、设置、存储和通用机制；编进 Janus 的说明、默认数字员工和脚本也放到用到它们的代码旁边。各种任务（目标、对话、值班、整理团队记忆）往会话里放的说明、历史和工具，改由它们各自通过同一个接口交给任务的运行机制。功能和数据都没变，不用重新安装 Agent 或管家。
-
-- Internal: the service's code is grouped into folders by what it does: the app itself, the API, the command line, the steward, teams (goals, Loops, team memory), chats, agents (the protocol, the agents themselves, runs), digital employees, the library (MCP, skills, artifacts), usage, paired devices, setup, storage and shared mechanisms; the guides, default digital employees and scripts built into Janus sit beside the code that uses them. What each kind of run (a goal, a chat, a Loop, a team memory consolidation) puts into its sessions — its instructions, history and tools — now goes to the run machinery through one interface. Nothing changes in what Janus does or in your data, and no agent or the steward is reinstalled.
+- Changed: the agent check lists, for a copied local config, only the files that kind of agent copies.
+- Internal: a "run" now means only a goal handed to a team; the board, acceptance and delivery are there for it alone. Chats, Loops and team memory consolidations are things one agent does on its own: they use the agent's session directly, and their pages, lists and links are kept apart from runs. Nothing changes in how you use them.
+- Internal: the data upgrades to version 98: existing chats, Loops and consolidations move to storage of their own, with their content and history, and logs, commands and team memories are named by the record they belong to. An older Janus will not open the upgraded data; to go back to an older version, first restore the pre-upgrade backup from `~/.janus/backups/`.
+- Internal: the service's modules are regrouped by feature, each part using only the parts below it, checked by tests that cover all of the code: the agent itself (`agents/`), the engine that runs an agent (`engine/`), teams (goals, Loops, team memory), chats, the inbox and the steward each sit in one place; what happens below is told as an event the parts above act on, and the steward too learns that way that a run it dispatched changed.
+- Internal: everything Janus does differently for each kind of agent (Codex, Claude Code, Pi) now sits in that kind's own driver (`backend/src/agents/kinds/`): its entry in "Add Agent" and its runtime, the variables and credentials it starts with, signing in, how its sessions are opened, its bundle of skills, copying the local config, and reading its session records. The rest of the service asks the driver instead of branching on the kind, so a new agent is one new driver.
+- Internal: the ACP Rust library is updated to `agent-client-protocol` 5.7.0, and `serde_json` to 1.0.157. The stand-in agents, servers and sample data the tests share are kept together in `backend/testdata/`.
 
 ## 2026.12.10.6
 
