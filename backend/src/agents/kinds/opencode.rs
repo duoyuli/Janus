@@ -136,6 +136,10 @@ impl Driver for Opencode {
         GoalClear::Command("/goal clear")
     }
 
+    fn session_update<'a>(&self, method: &str, params: &'a Value) -> Option<&'a Value> {
+        super::acp_update(method, params)
+    }
+
     /// Its config's `instructions`, which Janus gives it at launch (`launch_opening`).
     fn instruction_channel(&self) -> InstructionChannel {
         InstructionChannel::System

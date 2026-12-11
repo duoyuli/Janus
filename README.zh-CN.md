@@ -30,7 +30,7 @@
 </p>
 <p align="center"><sub>团队的一次交付：一名数字员工做了三个子任务，另一名做独立验证，8 条验收标准全部通过，还有两件事留给你看。</sub></p>
 
-Janus 是一个原生的 macOS 应用，直接驱动你已经在用的 Codex、Claude Code、OpenCode、Antigravity 和 Pi。一切都在你的机器上运行，不用注册账号。侧栏的三块，就是下面三种工作方式。
+Janus 是一个原生的 macOS 应用，直接驱动你已经在用的 Codex、Claude Code、OpenCode、Grok、Antigravity 和 Pi。一切都在你的机器上运行，不用注册账号。侧栏的三块，就是下面三种工作方式。
 
 ## 三种工作方式
 
@@ -87,7 +87,7 @@ cp -R examples/calc ~/calc && cd ~/calc && git init && git add -A && git commit 
 
 **你亲自带一个 Agent。**
 
-和一个 Agent（Codex、Claude Code、OpenCode、Antigravity、Pi）或一名数字员工一对一干活。选一个项目文件夹，它就在里面读代码、改文件、跑命令，权限沿用它自己的模式，和你在终端里直接用它没有两样。Janus 换掉的只是界面：计划、思考、每一次工具调用（用了多久、退出码、改了哪些文件）和上下文用量都摊开给你看，截图直接贴进来；模型、推理强度和权限模式在输入框下面直接切换。
+和一个 Agent（Codex、Claude Code、OpenCode、Grok、Antigravity、Pi）或一名数字员工一对一干活。选一个项目文件夹，它就在里面读代码、改文件、跑命令，权限沿用它自己的模式，和你在终端里直接用它没有两样。Janus 换掉的只是界面：计划、思考、每一次工具调用（用了多久、退出码、改了哪些文件）和上下文用量都摊开给你看，截图直接贴进来；模型、推理强度和权限模式在输入框下面直接切换。
 
 不选项目也能聊：它在一个新建的目录里工作，删除对话时目录一并清掉。选了项目就直接改那个文件夹，删除对话不会动它。对话独立于团队，没有负责人，也没有验收。要你过目的报告、图表或原型，它可以发布成 [Artifact](#artifacts)，在你的浏览器里打开。
 
@@ -273,6 +273,7 @@ Janus 通过 ACP（Agent Client Protocol）连接 Agent。每个 Agent 在 `~/.j
 | Codex | 负责人或协作者 | 复制本机配置、ChatGPT 登录或自定义 API | Full access |
 | Claude Code | 负责人或协作者 | 复制本机配置、Claude 订阅令牌或自定义 API | Bypass permissions |
 | OpenCode | 负责人或协作者 | 复制本机配置或自定义 API | build（默认允许全部工具） |
+| Grok | 负责人或协作者 | 复制本机配置（包括自定义模型和 `grok login` 的登录）或 xAI API Key | Grok 没有权限模式，工具调用不询问 |
 | Antigravity | 协作者和对话（它的 `/goal` 不报告进度） | 共用这台 Mac 上 agy 登录的 Google 账号，或 Gemini API Key | Auto |
 | Pi | 协作者和对话（它没有 `/goal`） | 复制本机配置或 API Key | Pi 没有权限模式 |
 
@@ -323,11 +324,11 @@ just mac       # 从源码运行应用，连接这个服务
 
 ## 核心概念
 
-- **Agent**：一个可启动的编码 Agent（Codex、Claude Code、OpenCode、Antigravity 或 Pi），有独立的配置目录和凭据。
+- **Agent**：一个可启动的编码 Agent（Codex、Claude Code、OpenCode、Grok、Antigravity 或 Pi），有独立的配置目录和凭据。
 - **对话**：和一个 Agent 或一名数字员工一对一干活，不属于任何团队。没选项目时在新建的目录里工作，删除对话时目录一起删除；选了项目时直接改那个文件夹，删除对话不影响它。
 - **数字员工**：绑定一个 Agent，指定名字、头像、职责、指令、模型、推理强度和权限模式。默认有一支五人团队（负责人、产品、研发、质量、市场运营），还有「老友」和「招聘顾问」。
 - **团队**：侧栏「团队」下的每一项，就是一个本机目录，加上一组数字员工（其中一名是负责人 Agent）和共享资料。每个任务和值班都从共享资料开始。
-- **负责人 Agent**：一名开启「可以担任负责人」的数字员工，绑定 Codex、Claude Code 或 OpenCode。它用 `/goal` 推进目标，派出子任务，检查结果后交付。值班也由它执行。
+- **负责人 Agent**：一名开启「可以担任负责人」的数字员工，绑定 Codex、Claude Code、OpenCode 或 Grok。它用 `/goal` 推进目标，派出子任务，检查结果后交付。值班也由它执行。
 - **协作者 Agent**：团队里负责人 Agent 以外的数字员工，接负责人 Agent 派出的子任务。
 - **任务**：交给一个团队的目标，从创建到交付、验收的全过程。
 - **子任务与看板**：负责人 Agent 派出的工作，每项写明由谁做、依赖和验收标准。进展和提问写在共享看板上。

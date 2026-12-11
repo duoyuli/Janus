@@ -9,6 +9,7 @@
 mod antigravity;
 mod claude;
 mod codex;
+mod grok;
 mod opencode;
 mod pi;
 
@@ -23,14 +24,15 @@ pub(crate) use pi::PI_PROVIDER_VAR;
 wire_enum! {
     /// What an agent runs on (its kind): Codex or Claude Code, each started through its official runtime;
     /// Pi, started through `pi-acp` and Janus's launcher (docs/decisions/20261202-pi_runtime.md);
-    /// or OpenCode and Antigravity, whose own programs serve ACP
-    /// (docs/decisions/20261211-opencode_and_antigravity.md).
+    /// or OpenCode, Antigravity and Grok, whose own programs serve ACP
+    /// (docs/decisions/20261211-opencode_and_antigravity.md, docs/decisions/20261211-grok.md).
     pub enum AgentKind {
         Codex = "codex",
         Claude = "claude",
         Pi = "pi",
         Opencode = "opencode",
         Antigravity = "antigravity",
+        Grok = "grok",
     }
 }
 
@@ -48,6 +50,7 @@ impl AgentKind {
             AgentKind::Pi => &pi::Pi,
             AgentKind::Opencode => &opencode::Opencode,
             AgentKind::Antigravity => &antigravity::Antigravity,
+            AgentKind::Grok => &grok::Grok,
         }
     }
 }
@@ -64,6 +67,11 @@ wire_enum! {
         /// Codex: `developer_instructions` in the runtime's `CODEX_CONFIG`.
         Developer = "developer",
     }
+}
+
+/// The update of an ACP `session/update` notification, which every kind sends.
+pub(crate) fn acp_update<'a>(method: &str, params: &'a Value) -> Option<&'a Value> {
+    (method == "session/update").then(|| &params["update"])
 }
 
 /// How a folder fits an agent's session records (`fits`).
@@ -198,8 +206,8 @@ pub trait Driver: Sync {
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     fn can_lead(&self) -> bool;
 
-    /// The state of its `/goal` in a `session_info_update` (`update`): `{ objective, status }`, or
-    /// null once cleared; `None` when the update reports none, or the kind reports no goal.
+    /// The state of its `/goal` in a session update (`update`): `{ objective, status }`, or null
+    /// once cleared; `None` when the update reports none, or the kind reports no goal.
     // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
     fn goal_report<'a>(&self, update: &'a Value) -> Option<&'a Value>;
 
@@ -208,6 +216,11 @@ pub trait Driver: Sync {
     /// turn joins the work and returns only once the goal settles.
     // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
     fn goal_after_turn(&self) -> bool;
+
+    /// The session update a notification from the agent carries: ACP's `session/update`
+    /// (`acp_update`), or one the kind reports in an extension of its own (Grok's goal).
+    // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
+    fn session_update<'a>(&self, method: &str, params: &'a Value) -> Option<&'a Value>;
 
     /// How Janus ends its goal once the lead confirms it is done.
     // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status

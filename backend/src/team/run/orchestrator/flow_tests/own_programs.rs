@@ -1,7 +1,9 @@
-//! OpenCode and Antigravity, whose own programs serve ACP
-//! (docs/decisions/20261211-opencode_and_antigravity.md): OpenCode takes a session's skills and
-//! system layer with its launch (docs/interfaces/20261031-acp_integration.md#opencode_launch),
-//! Antigravity takes them in `_meta.antigravity` and its config folder as `--gemini-dir`. The
+//! OpenCode, Antigravity and Grok, whose own programs serve ACP
+//! (docs/decisions/20261211-opencode_and_antigravity.md, docs/decisions/20261211-grok.md):
+//! OpenCode takes a session's skills and system layer with its launch
+//! (docs/interfaces/20261031-acp_integration.md#opencode_launch), Antigravity takes them in
+//! `_meta.antigravity` and its config folder as `--gemini-dir`, Grok in `_meta.rules` and
+//! `_meta.pluginDirs`, running without asking. The
 //! scripted agent behind their stand-in runtimes reads them as each does (`as_kind` in
 //! testdata/fake_acp.py).
 
@@ -59,4 +61,25 @@ async fn an_opencode_collaborator_gets_its_opening_at_launch() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_antigravity_collaborator_gets_its_opening_and_its_folder() {
     collaborator_on("antigravity", "antigravity dir ok").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grok_collaborator_gets_its_rules_and_its_plugin() {
+    collaborator_on("grok", "grok rules ok plugins 1 yolo no-ask").await;
+}
+
+/// A Grok lead works on its goal in the `/goal` turn and reports it in its own notification,
+/// which the run shows as the goal's state.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grok_lead_reports_its_goal_in_its_own_notification() {
+    let h = harness("grok-lead", &[("lead", false), ("m1", true)], json!({}));
+    on_kind(&h, "lead", "grok");
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let active = |e: &[Event]| e.iter().any(|e| e.kind.as_str() == "goal.status" && e.text == "目标进行中");
+    wait_until(&h.app, &run, "goal active", active).await;
+    release(&h, "lead-go", "目标已完成：Grok 交付");
+    wait_delivered(&h.app, &run).await;
+    let calls = h.calls();
+    assert!(calls.contains("grok rules ok") && calls.contains("goal 测试"), "{calls}");
+    let _ = std::fs::remove_dir_all(&h.dir);
 }

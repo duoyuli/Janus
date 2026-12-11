@@ -19,8 +19,8 @@ def setup(ctx, c):
     meta = ctx.api("GET", "/api/meta")
     c(meta["home"] == ctx.home, f"服务使用临时 Janus home（{meta['home']}）")
     c(meta.get("version") and isinstance(meta.get("dataVersion"), int), f"meta 带版本 {meta.get('version')} 和数据版本 {meta.get('dataVersion')}")
-    c({k["id"] for k in meta["kinds"]} == {"codex", "claude", "pi", "opencode", "antigravity"},
-      "Agent 类型是 Codex、Claude Code、Pi、OpenCode 和 Antigravity")
+    c({k["id"] for k in meta["kinds"]} == {"codex", "claude", "pi", "opencode", "antigravity", "grok"},
+      "Agent 类型是 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok")
     code, _ = ctx.api_error("POST", "/api/setup/agents", {"kind": "custom", "name": "x", "command": "true"})
     c(code == 400, f"不能再添加自定义命令的 Agent（{code}）")
     runtimes = {a["id"]: a for a in ctx.api("GET", "/api/runtimes")["runtimes"]}

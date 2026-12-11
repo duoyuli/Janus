@@ -1,12 +1,12 @@
 # Setting up Janus from the command line
 
-You are helping the person set up Janus, a multi-agent workspace on their Mac: a team of "digital employees", one of them the lead, works on the person's goals in the person's folders. Each digital employee runs on an agent: Codex, Claude Code, Pi, OpenCode or Antigravity.
+You are helping the person set up Janus, a multi-agent workspace on their Mac: a team of "digital employees", one of them the lead, works on the person's goals in the person's folders. Each digital employee runs on an agent: Codex, Claude Code, Pi, OpenCode, Antigravity or Grok.
 
 This command is the program before `guide`, written `janus` below. It talks to the running Janus and prints JSON. On failure the reason goes to stderr with exit status 1; a wrong command line exits 2.
 
 ## Set up only these three
 
-1. **Agents**: add Codex, Claude Code, Pi, OpenCode or Antigravity, choose how each signs in, give its credentials, pass its check.
+1. **Agents**: add Codex, Claude Code, Pi, OpenCode, Antigravity or Grok, choose how each signs in, give its credentials, pass its check.
 2. **The agent each digital employee runs on**: bind every digital employee (the Recruiter too) to an agent, model, reasoning effort and permissions, and say who may lead. Digital employees are not added or removed here: the person asks the Recruiter in the app to design a team.
 3. **The Steward's model**: API format, address, model and API key.
 
@@ -49,7 +49,7 @@ janus steward test
 - `agent add` and `agent set` check the agent after saving and wait for the result; a failed check exits 1. `agent set` keeps what it is not given, saved credentials included.
 - `--env-stdin` reads environment lines from stdin, one `KEY=value` each; `agent set` replaces only the variables given. Claude Code's custom API (`--auth apikey`) takes its address, token and model this way; the template is in `kinds`.
 - `employee bind`: a new agent clears the model, effort and permissions chosen for the old one. The choices are that agent's `models`, `efforts` and `permissions` in `status`, there once it passed its check; `efforts` are the default model's, and `effortsByModel` gives each model's own when they differ. `--permission` is for an agent with one permission control; with more, use `--control ID=VALUE`.
-- Leads: only Codex, Claude Code and OpenCode can lead (`canLead`); Pi and Antigravity work as collaborators and in chats. At least one digital employee needs an agent and `--lead`.
+- Leads: only Codex, Claude Code, OpenCode and Grok can lead (`canLead`); Pi and Antigravity work as collaborators and in chats. At least one digital employee needs an agent and `--lead`.
 - The Steward: after `steward set`, try it with `steward test`. Only the person can give the privacy consent, on the Steward page of the app.
 
 ## Rules

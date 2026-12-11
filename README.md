@@ -30,7 +30,7 @@ Steward: understands what you are working on, remembers what you promised and pa
 </p>
 <p align="center"><sub>A team's delivery: three subtasks by one employee, an independent verification by another, 8 of 8 criteria met, and two things left for you to look at.</sub></p>
 
-Janus is a native macOS app that drives the coding agents you already use: Codex, Claude Code, OpenCode, Antigravity and Pi. Everything runs on your machine, with no account. The three sections of the sidebar are the three ways to work below.
+Janus is a native macOS app that drives the coding agents you already use: Codex, Claude Code, OpenCode, Grok, Antigravity and Pi. Everything runs on your machine, with no account. The three sections of the sidebar are the three ways to work below.
 
 ## Three ways to work
 
@@ -87,7 +87,7 @@ Permissions, updates, the example and building from source are covered in [Insta
 
 **You and one agent, hands on.**
 
-Work one-on-one with an agent (Codex, Claude Code, OpenCode, Antigravity, Pi) or a digital employee. Pick a project folder and it reads code, edits files and runs commands there under its own permission mode, exactly as it would in your terminal. Janus only changes the window: the plan, the thinking, each tool call (how long it took, its exit code, the files it touched) and how much of the context is used are all laid out for you, and screenshots paste straight in; switch the model, reasoning effort and permission mode right under the composer.
+Work one-on-one with an agent (Codex, Claude Code, OpenCode, Grok, Antigravity, Pi) or a digital employee. Pick a project folder and it reads code, edits files and runs commands there under its own permission mode, exactly as it would in your terminal. Janus only changes the window: the plan, the thinking, each tool call (how long it took, its exit code, the files it touched) and how much of the context is used are all laid out for you, and screenshots paste straight in; switch the model, reasoning effort and permission mode right under the composer.
 
 No project needed: without one it works in a fresh directory that is cleared away with the chat. With one it edits that folder directly, and deleting the chat leaves the folder alone. A chat stands apart from teams, with no lead agent and no acceptance. A report, chart or prototype for you to look over, it can publish as an [artifact](#artifacts) that opens in your browser.
 
@@ -273,6 +273,7 @@ Janus talks to agents over ACP (Agent Client Protocol). Each agent gets its own 
 | Codex | Lead or collaborator | Copy Local Settings, ChatGPT sign-in, or a custom API | Full access |
 | Claude Code | Lead or collaborator | Copy Local Settings, a Claude subscription token, or a custom API | Bypass permissions |
 | OpenCode | Lead or collaborator | Copy Local Settings, or a custom API | build (every tool allowed by default) |
+| Grok | Lead or collaborator | Copy Local Settings (including custom models and `grok login`), or an xAI API key | Grok has no permission modes; tools run without asking |
 | Antigravity | Collaborator and chat (its `/goal` reports no progress) | The Google account `agy` signed in with on this Mac, or a Gemini API key | Auto |
 | Pi | Collaborator and chat (it has no `/goal`) | Copy Local Settings, or API keys | Pi has no permission modes |
 
@@ -323,11 +324,11 @@ The repository holds code only. Janus data, runtimes, configuration and logs liv
 
 ## Concepts
 
-- **Agent**: A launchable coding agent (Codex, Claude Code, OpenCode, Antigravity or Pi) with its own configuration directory and credentials.
+- **Agent**: A launchable coding agent (Codex, Claude Code, OpenCode, Grok, Antigravity or Pi) with its own configuration directory and credentials.
 - **Chat**: Working one-on-one with an Agent or a digital employee, outside any team. Without a project it works in a fresh directory that is deleted with the chat; with one it edits that folder directly, and deleting the chat leaves the folder as it is.
 - **Employee**: A digital employee: an agent bound to a name, avatar, duty, instructions, model, reasoning effort and permission mode. The defaults are a team of five (lead, product, engineering, quality, marketing) plus an Old Friend and the Recruiter.
 - **Team**: Each item under Team in the sidebar, made of a local directory, a group of digital employees with one lead agent, and shared context that every run and Loop starts from.
-- **Lead agent**: An employee with **Can Be Lead** turned on, bound to Codex, Claude Code or OpenCode. It drives the goal with `/goal`, delegates, checks the results and delivers. Loops are run by it too.
+- **Lead agent**: An employee with **Can Be Lead** turned on, bound to Codex, Claude Code, OpenCode or Grok. It drives the goal with `/goal`, delegates, checks the results and delivers. Loops are run by it too.
 - **Collaborator agent**: Any other employee on the team. It takes the subtasks the lead agent delegates.
 - **Run**: A goal given to a team, followed from creation through delivery and acceptance.
 - **Subtasks and board**: The work the lead agent delegates, each with an assignee, dependencies and acceptance criteria. Progress and questions go on the shared board.

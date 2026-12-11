@@ -31,8 +31,9 @@
 | `pi` | `pi` | 复制本机配置（`~/.pi/agent`）、自定义 API（接口格式、Base URL、API Key 和可选的默认模型，模型列表由 Pi 启动时从地址拉取） | `PI_CODING_AGENT_DIR` |
 | `opencode` | `opencode` | 复制本机配置（`~/.config/opencode`）、自定义 API（用环境变量设置厂商的 Key，例如 `DEEPSEEK_API_KEY`） | `OPENCODE_CONFIG_DIR` |
 | `antigravity` | `antigravity` | 共用这台 Mac 上 `agy` 登录的 Google 账号（并复制 `~/.gemini` 里的默认模型）、Gemini API Key | 启动参数 `--gemini-dir`（`agy` 没有对应的环境变量） |
+| `grok` | `grok` | 复制本机配置（`~/.grok` 的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录）、xAI API Key | `GROK_HOME` |
 
-只有这五种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261211-opencode_and_antigravity.md)。Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
+只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261211-opencode_and_antigravity.md)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261211-grok.md)。Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
 
 规则：
 
@@ -40,14 +41,14 @@
 - 每种 Agent 通过自己的运行组件（ACP 适配器）启动。运行组件在第一次检查用到它的 Agent 时自动安装，见[运行组件管理](../architecture/20261031-runtimes.md#on_demand)。
 - 有正在运行的任务使用某个 Agent 时，不能删除它。
 - 「复制本机配置」只复制与模型接入有关的配置项和凭据，见[安全边界](../operations/20261031-security.md#local_config_import)。
-- Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的命令路径（`Driver::command_var` 为空），见[锁定版本的运行组件](../architecture/20261031-runtimes.md#fixed_versions)。OpenCode 和 Antigravity 的运行组件就是它们自己的程序，同样不能另指命令路径。
+- Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的命令路径（`Driver::command_var` 为空），见[锁定版本的运行组件](../architecture/20261031-runtimes.md#fixed_versions)。OpenCode、Antigravity 和 Grok 的运行组件就是它们自己的程序，同样不能另指命令路径。
 - 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧 Agent 中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。环境变量框里的灰色示例是这种认证方式的 `placeholder`；编辑器里每种 Agent 的环境变量各存各的，切换类型不带过去。
 - Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
 
 <a id="lead_capable"></a>
 ### 能担任负责人的 Agent
 
-负责人用 Agent 自己的 `/goal` 推进目标，所以只有提供 `/goal`、并通过 ACP 报告目标状态的 Agent 能担任负责人（`Driver::can_lead`）：现在是 Codex、Claude Code 和 OpenCode。Pi 没有 `/goal`；Antigravity 的 `/goal` 只在回复正文里写完成标记，不报告状态，所以都不能。以后接入的 Agent 同样按这条判断。
+负责人用 Agent 自己的 `/goal` 推进目标，所以只有提供 `/goal`、并通过 ACP 报告目标状态的 Agent 能担任负责人（`Driver::can_lead`）：现在是 Codex、Claude Code、OpenCode 和 Grok。Pi 没有 `/goal`；Antigravity 的 `/goal` 只在回复正文里写完成标记，不报告状态，所以都不能。以后接入的 Agent 同样按这条判断。
 
 - 数字员工编辑器读 `POST /api/employees/draft` 的 `canLead` 和 `leadNote`：Agent 不支持 `/goal` 时「可以担任负责人」关掉，下面写明原因；已经开启的仍可以关掉。
 - 保存数字员工（`save_employee`）、保存团队和创建 Run（`save_team`、`members_for`）时都检查（`check_lead_runtime`），换了 Agent 后还开着「可以担任负责人」的数字员工在这些地方被拒绝，提示先关掉它。
@@ -62,8 +63,8 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 
 1. 沙箱变量：`HOME` 和 XDG 目录指向 `~/.janus/data/agents/<id>/home`，`TMPDIR` 指向 `~/.janus/tmp/agents/<id>`。
 2. 这种 Agent 的默认值：Claude Code 的 `API_TIMEOUT_MS=120000`，原因见[模型请求的超时](../interfaces/20261031-acp_integration.md#request_timeout)。
-3. 用户在 Agent 上填写的环境变量，以及「复制本机配置」带来的变量。值为空（`KEY=`）表示去掉这个变量，第 2 步的默认值也可以这样改写或去掉。沙箱变量和每一种 Agent 的隔离目录变量（`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`，取自 `Driver::config_dir`）不能在这里改写，填了也不带进任何 Agent 的进程。
-4. 隔离目录变量（这种 Agent 自己的，如 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`；Antigravity 改为在启动参数后加 `--gemini-dir <隔离目录>`）、命令路径（Agent 的 `commandPath`）、所选登录方式的凭据（如 Claude 订阅的 `CLAUDE_CODE_OAUTH_TOKEN`、Antigravity 的 `GEMINI_API_KEY`）和关掉 Agent 自动更新的变量（OpenCode 的 `OPENCODE_DISABLE_AUTOUPDATE=1`、Antigravity 的 `AGY_CLI_DISABLE_AUTO_UPDATE=1`，版本由 Janus 管理）。Claude 的「自定义 API」使用第 3 步填写的变量。Claude Code 还有两项默认值 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 和 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`，原因见 [Claude Code 会话的环境默认值](../interfaces/20261031-acp_integration.md#background_tasks)。
+3. 用户在 Agent 上填写的环境变量，以及「复制本机配置」带来的变量。值为空（`KEY=`）表示去掉这个变量，第 2 步的默认值也可以这样改写或去掉。沙箱变量和每一种 Agent 的隔离目录变量（`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`、`GROK_HOME`，取自 `Driver::config_dir`）不能在这里改写，填了也不带进任何 Agent 的进程。
+4. 隔离目录变量（这种 Agent 自己的，如 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`、`GROK_HOME`；Antigravity 改为在启动参数后加 `--gemini-dir <隔离目录>`）、命令路径（Agent 的 `commandPath`）、所选登录方式的凭据（如 Claude 订阅的 `CLAUDE_CODE_OAUTH_TOKEN`、Antigravity 的 `GEMINI_API_KEY`、Grok 的 `XAI_API_KEY`）和关掉 Agent 自动更新的变量（OpenCode 的 `OPENCODE_DISABLE_AUTOUPDATE=1`、Antigravity 的 `AGY_CLI_DISABLE_AUTO_UPDATE=1`、Grok 的 `GROK_DISABLE_AUTOUPDATER=1`，版本由 Janus 管理）。Grok 另有 `GROK_FOLDER_TRUST=0`，见 [Grok 的启动方式](../operations/20261031-security.md#grok)。Claude 的「自定义 API」使用第 3 步填写的变量。Claude Code 还有两项默认值 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 和 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`，原因见 [Claude Code 会话的环境默认值](../interfaces/20261031-acp_integration.md#background_tasks)。
 
 <a id="agent_check"></a>
 ## 配置检查
@@ -99,7 +100,7 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 - `category` 是 `mode` 或 `_permission`。
 - id（`-` 视为 `_`）是 `mode`、`permission_mode`、`plan_mode`、`approval_policy` 或 `sandbox`。
 
-各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）、Antigravity 的 Default / Accept edits / Auto。OpenCode 只有 `build` 和 `plan` 两种模式，`plan` 被去掉（见[不使用 Plan 模式](#no_plan_mode)）后只剩 `build`，它默认允许全部工具。Pi 没有权限模式：它的运行组件把思考强度同时报成 `thought_level` 选项和 session modes，模式的取值和某个选项的取值完全相同时不再转换成 `mode` 控制项，所以 Pi 的「权限」区域是空的。具体选项以 Agent 实际声明为准。
+各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）、Antigravity 的 Default / Accept edits / Auto。Grok 在 ACP 里不声明权限模式，「权限」区域是空的，每个会话以 `_meta.yoloMode` 运行（工具调用不询问）。OpenCode 只有 `build` 和 `plan` 两种模式，`plan` 被去掉（见[不使用 Plan 模式](#no_plan_mode)）后只剩 `build`，它默认允许全部工具。Pi 没有权限模式：它的运行组件把思考强度同时报成 `thought_level` 选项和 session modes，模式的取值和某个选项的取值完全相同时不再转换成 `mode` 控制项，所以 Pi 的「权限」区域是空的。具体选项以 Agent 实际声明为准。
 
 数字员工没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），OpenCode 用 `build`，Antigravity 用 Auto（`auto`：工作区内的编辑和沙箱里的命令不询问，其他的先由它自己审查，需要时再请求批准），由 `Driver::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进数字员工：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的 Agent 给每个控制项带上 `default`，数字员工编辑器按它选中并标注「默认」，选回默认值时去掉数字员工中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)。
 

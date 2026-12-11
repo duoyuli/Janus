@@ -176,6 +176,10 @@ impl Driver for Pi {
         GoalClear::Method
     }
 
+    fn session_update<'a>(&self, method: &str, params: &'a Value) -> Option<&'a Value> {
+        super::acp_update(method, params)
+    }
+
     /// Its `--append-system-prompt`, which Janus's launcher adds.
     fn instruction_channel(&self) -> InstructionChannel {
         InstructionChannel::System

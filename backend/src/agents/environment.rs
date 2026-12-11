@@ -166,7 +166,7 @@ mod tests {
             let key = match kind {
                 AgentKind::Codex => "",
                 AgentKind::Claude => "\nANTHROPIC_AUTH_TOKEN=test-token",
-                AgentKind::Pi | AgentKind::Opencode | AgentKind::Antigravity => "",
+                AgentKind::Pi | AgentKind::Opencode | AgentKind::Antigravity | AgentKind::Grok => "",
             };
             let env_text = text.join("\n") + "\nOWN=mine" + key;
             let body = json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text,

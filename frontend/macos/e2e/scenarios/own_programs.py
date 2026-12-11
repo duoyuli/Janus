@@ -1,8 +1,10 @@
-"""OpenCode and Antigravity (docs/decisions/20261211-opencode_and_antigravity.md): their kinds and sign-ins
-in the catalog, why Antigravity can't lead, and a team led by OpenCode. The stand-in OpenCode runtime runs
-the scripted agent as its own program; with `goal-command` its `/goal` returns at once, as OpenCode's
-does (`as_kind` and `goal-command` in backend/testdata/fake_acp.py). Antigravity downloads from Google's
-release server, which no test reaches, so it is only checked as far as the catalog and the lead rule."""
+"""OpenCode, Antigravity (docs/decisions/20261211-opencode_and_antigravity.md) and Grok
+(docs/decisions/20261211-grok.md): their kinds and sign-ins in the catalog, why Antigravity can't lead, a
+team led by OpenCode and one led by Grok. The stand-in OpenCode and Grok runtimes run the scripted agent as
+their own program; with `goal-command` OpenCode's `/goal` returns at once, as OpenCode's does, and Grok's
+reports its goal in xAI's own notification (`as_kind`, `goal-command` and `GROK` in
+backend/testdata/fake_acp.py). Antigravity downloads from Google's release server, which no test reaches,
+so it is only checked as far as the catalog and the lead rule."""
 
 import re
 
@@ -12,7 +14,7 @@ from scenarios import scenario
 
 @scenario("own_programs")
 def own_programs(ctx, c):
-    """OpenCode 和 Antigravity：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -21,9 +23,14 @@ def own_programs(ctx, c):
     c([a["id"] for a in ag["auths"]] == ["import", "apikey"] and "负责人" in ag.get("note", "")
       and ag["isolation"] == "--gemini-dir",
       f"Antigravity 共用本机 Google 登录或用 API Key，写明不能担任负责人，配置目录经 --gemini-dir 给出（{ag.get('note')}）")
-    runtime = next(a for a in ctx.api("GET", "/api/runtimes")["runtimes"] if a["id"] == "antigravity")
+    runtimes = {a["id"]: a for a in ctx.api("GET", "/api/runtimes")["runtimes"]}
+    runtime = runtimes["antigravity"]
     c(runtime["source"]["kind"] == "release" and runtime["package"] is None and not runtime["current"],
       f"Antigravity 的运行组件来自发布服务器，没有 npm 包，用到时才下载（{runtime['source']}）")
+    gk = kinds["grok"]
+    c([a["id"] for a in gk["auths"]] == ["import", "apikey"] and gk["isolation"] == "GROK_HOME"
+      and runtimes["grok"]["package"] == "@xai-official/grok",
+      f"Grok 的登录是复制本机配置和 xAI API Key，隔离目录变量是 GROK_HOME，运行组件来自 npm（{gk['isolation']} {runtimes['grok']['package']}）")
 
     # Antigravity may not lead.
     ctx.api("POST", "/api/setup/agents", {"id": "own-ag", "kind": "antigravity", "name": "AG", "auth": "apikey", "apiKey": "e2e-key"})
@@ -74,6 +81,19 @@ def own_programs(ctx, c):
     c(effort({}) is None and picked and picked["current"] == "max",
       f"新对话页按所选模型给推理强度：默认模型没有，选 deep 后可以选 max（{picked}）")
     ctx.api("POST", "/api/setup/employees", {"id": "own-deep", "name": "深思", "duty": "x", "agent": agent_id, "model": "deep", "effort": "max"})
+
+    # A team led by Grok, with a Grok collaborator.
+    g = ctx.team("own-grok", lead="grok", members=("m1",), member_kind="grok")
+    run = g.run("Grok 负责人派一个子任务")
+    run.wait_event("goal.status", text="目标进行中")
+    run.orchestrate(subtask("T1", g.member("m1")))
+    run.wait_event("subtask.succeeded", subtask="T1")
+    calls = g.fake.calls()
+    c(calls.count("grok rules ok plugins 1 yolo no-ask") >= 2,
+      "Grok 负责人和协作者打开会话时都带着规则（rules）、资源包（pluginDirs）和 yoloMode，问用户的工具关掉了")
+    c("submit T1 taken" in calls, "Grok 协作者用看板的 submit 交回结果")
+    run.finish("Grok 负责人交付了")
+    c(run.has("goal.status", text="目标已完成"), "Grok 的目标完成经它自己的通知报告")
 
     if not ctx.app:
         return

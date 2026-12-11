@@ -22,7 +22,9 @@
 //! Pi's runtime is the exception (`Fixed`): `pi-acp` and Pi run in the versions Janus tested
 //! together, with Janus's launcher and extension beside them, and change only with Janus.
 
+mod packed;
 mod release;
+pub use packed::Packed;
 pub use release::Release;
 pub(crate) mod view;
 
@@ -63,6 +65,10 @@ pub enum Source {
     /// (`<package>-darwin-arm64`), which serves ACP itself: `program` in that package, started
     /// with `args`. Follows npm's newest version.
     NpmProgram { package: &'static str, program: &'static str, args: &'static [&'static str] },
+    /// The agent's own program on npm, compressed in each platform's package and signed by its
+    /// maker (Grok): Janus unpacks it into the version directory and keeps it once macOS confirms
+    /// the signature (`Packed`). Follows npm's newest version.
+    NpmPacked(Packed),
     /// The agent's own program from its maker's release server rather than npm (`Release`),
     /// started with `args`. Follows the newest release.
     Release(Release),
@@ -75,6 +81,7 @@ impl RuntimeDef {
         match &self.source {
             Source::Npm(package) | Source::NpmProgram { package, .. } => Some(package),
             Source::Fixed(f) => Some(f.package),
+            Source::NpmPacked(p) => Some(p.package),
             Source::Release(_) => None,
         }
     }
@@ -95,7 +102,9 @@ impl RuntimeDef {
             Source::Npm(_) | Source::Fixed(_) => {
                 (node.to_string(), std::iter::once(entry.to_string_lossy().to_string()).chain(args).collect())
             }
-            Source::NpmProgram { .. } | Source::Release(_) => (entry.to_string_lossy().to_string(), args.collect()),
+            Source::NpmProgram { .. } | Source::NpmPacked(_) | Source::Release(_) => {
+                (entry.to_string_lossy().to_string(), args.collect())
+            }
         }
     }
 
@@ -104,6 +113,7 @@ impl RuntimeDef {
         match &self.source {
             Source::Npm(_) | Source::Fixed(_) => &[],
             Source::NpmProgram { args, .. } => args,
+            Source::NpmPacked(p) => p.args,
             Source::Release(r) => r.args,
         }
     }
@@ -570,6 +580,7 @@ impl App {
                 Source::Release(r) => return release::install(r, version, &staging, &log_path),
                 Source::Fixed(f) => f.package,
                 Source::Npm(package) | Source::NpmProgram { package, .. } => package,
+                Source::NpmPacked(p) => p.package,
             };
             check_node(&self.cfg.node, d.name)?;
             std::fs::write(staging.join("package.json"), r#"{ "name": "janus-runtime", "private": true }"#)?;
@@ -578,6 +589,9 @@ impl App {
                 None => vec![format!("{package}@{}", version.unwrap_or("latest"))],
             };
             npm_install(&staging, Npm::Packages(&specs), &log_path)?;
+            if let Source::NpmPacked(p) = &d.source {
+                packed::unpack(p, &self.cfg.node, &staging, &log_path)?;
+            }
             if let Some(f) = d.fixed() {
                 write_fixed_files(f, &staging)?;
                 return Ok(f.version.to_string());
@@ -674,6 +688,7 @@ pub(crate) fn program_in(d: &RuntimeDef, dir: &Path) -> Option<PathBuf> {
         Source::NpmProgram { package, program, .. } => {
             Some(dir.join("node_modules").join(format!("{package}-{}", npm_platform())).join(program))
         }
+        Source::NpmPacked(p) => Some(dir.join(p.program)),
         Source::Release(r) => Some(dir.join(r.program)),
         Source::Npm(_) | Source::Fixed(_) => None,
     }
@@ -904,7 +919,7 @@ mod tests {
         let app = crate::app::test_app(&dir);
         // The test app's stand-in runtimes are installed as 9.9.9; remove all but one following
         // updates to see them skipped.
-        for id in ["codex", "opencode", "antigravity"] {
+        for id in ["codex", "opencode", "antigravity", "grok"] {
             std::fs::remove_file(app.runtimes_dir().join(id).join("current")).unwrap();
         }
         let asked = Mutex::new(vec![]);
@@ -1004,7 +1019,7 @@ mod tests {
             },
             |_, _| panic!("a running job is left alone"),
         );
-        assert_eq!(*asked.lock().unwrap(), ["codex", "opencode", "antigravity"], "the busy runtime is skipped");
+        assert_eq!(*asked.lock().unwrap(), ["codex", "opencode", "antigravity", "grok"], "the busy runtime is skipped");
         app.runtime_finish("claude", Ok("完成".into()));
         let _ = std::fs::remove_dir_all(&dir);
     }

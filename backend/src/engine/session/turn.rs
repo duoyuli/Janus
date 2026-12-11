@@ -170,8 +170,8 @@ impl App {
         while let Ok(msg) = session.rx.try_recv() {
             match msg {
                 Incoming::Notification { method, params } => {
-                    if method == "session/update" {
-                        self.on_update(h, &params["update"], &mut s.out, &mut s.flushed, s.turn, ctx);
+                    if let Some(u) = conn.kind.driver().session_update(&method, &params) {
+                        self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
                     }
                 }
                 Incoming::Request { id, method, .. } => {
@@ -309,8 +309,8 @@ impl App {
             None | Some(Incoming::Closed) => bail!("Agent 进程意外退出"),
             Some(Incoming::Notification { method, params }) => {
                 s.heard = tokio::time::Instant::now();
-                if method == "session/update" {
-                    self.on_update(h, &params["update"], &mut s.out, &mut s.flushed, s.turn, ctx);
+                if let Some(u) = conn.kind.driver().session_update(&method, &params) {
+                    self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
                 }
                 if s.following && !goal_active(h, ctx) {
                     self.flush_said(h, s, ctx);
@@ -386,14 +386,14 @@ impl App {
                 ),
             };
         }
-        // The /goal state comes as session info, { objective, status } or null once cleared,
-        // where the agent's kind reports it.
+        // The /goal state, { objective, status } or null once cleared, where the agent's kind
+        // reports it: session info, or an update of its own (Grok's `goal_updated`).
         let goal_meta = AgentKind::ALL.iter().find_map(|k| k.driver().goal_report(u));
         if matches!(u["sessionUpdate"].as_str(), Some("agent_message_chunk" | "agent_thought_chunk")) {
             turn.live_said = true;
         }
         match u["sessionUpdate"].as_str().unwrap_or("") {
-            "session_info_update" if ctx.goal && goal_meta.is_some() => {
+            "session_info_update" | "goal_updated" if ctx.goal && goal_meta.is_some() => {
                 let goal = goal_meta.unwrap();
                 let status = goal["status"].as_str().map(str::to_owned);
                 h.hub().st.lock().unwrap().goal_active = status.as_deref() == Some("active");
@@ -404,8 +404,11 @@ impl App {
                         ctx.member,
                         match status.as_deref() {
                             Some("active") => "目标进行中".to_string(),
+                            None | Some("cleared") => "目标已清除".to_string(),
+                            Some("complete") => "目标已完成".to_string(),
+                            // Codex's `paused`; Grok's `user_paused`, `infra_paused`, … and `budget_limited`.
+                            Some(s) if s.contains("paused") || s == "budget_limited" => format!("目标已暂停（{s}）"),
                             Some(other) => format!("目标状态：{other}"),
-                            None => "目标已清除".to_string(),
                         },
                     )
                     .data(json!({ "status": status, "objective": goal["objective"] })),

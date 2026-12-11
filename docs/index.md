@@ -4,7 +4,7 @@
 
 ## 项目
 
-Janus 是本地优先的多 Agent 协作工作空间。它通过 ACP（Agent Client Protocol）连接 Codex、Claude Code、Pi、OpenCode 和 Antigravity，让一个负责人 Agent 带着一组协作者完成用户给出的目标，并把每一次会话、编排、审批、输出和交付都记录成可回放的事件。
+Janus 是本地优先的多 Agent 协作工作空间。它通过 ACP（Agent Client Protocol）连接 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok，让一个负责人 Agent 带着一组协作者完成用户给出的目标，并把每一次会话、编排、审批、输出和交付都记录成可回放的事件。
 
 Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库上的每个任务在自己的 worktree 中修改文件，每次交付时由 Janus 提交并合并回任务开始时的分支；非 Git 目录中任务直接修改用户选择的目录。
 
@@ -18,7 +18,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 中文界面 | 英文界面 | 代码、存储、路由 | 含义 |
 | --- | --- | --- | --- |
 | Agent | Agent | `agent`、`Agent`（`configs.kind` 为 `agent`），增改删经 `/api/setup/agent`，其余接口在 `/api/agents/…`，命令行 `janus agent`，Janus home 的 `data/agents/<id>/`；数字员工和成员的 `agent` 字段指向它 | 一个可启动的编码 Agent，带独立配置目录和凭据 |
-| Agent 类型 | Agent Type | Agent 的 `kind`、`AgentKind`，Run 快照成员的 `kind`，`/api/meta` 的 `kinds` | Agent 的底层类型：`codex`、`claude`、`pi`、`opencode` 或 `antigravity`（Pi 和 Antigravity 只做协作者和对话） |
+| Agent 类型 | Agent Type | Agent 的 `kind`、`AgentKind`，Run 快照成员的 `kind`，`/api/meta` 的 `kinds` | Agent 的底层类型：`codex`、`claude`、`pi`、`opencode`、`antigravity` 或 `grok`（Pi 和 Antigravity 只做协作者和对话） |
 | — | — | `Driver`（驱动）、`AgentKind::driver()`，`backend/src/agents/kinds/` | 一种 Agent 类型在 Janus 里的全部做法：启动、会话、Skill 包、复制本机配置、会话记录、凭据检查；只在代码里，界面不出现 |
 | 命令路径 | Command Path | Agent 的 `commandPath` | Agent 自己的命令行程序（`codex`、`claude`）的路径，空着时用运行组件自带的 |
 | 检查 | Check | `/api/agents/{id}/check`，Agent 的 `status`（`unchecked`、`checking`、`ok`、`error`）、`checkStartedAt`，Janus home 的 `logs/agents/<id>/check.log` | 保存 Agent 后自动做的配置检查 |

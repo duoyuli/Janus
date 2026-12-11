@@ -39,9 +39,11 @@ STAND_IN_VERSION = "9.9.9"
 # Runtimes whose version Janus fixes (`Fixed` in backend/src/agents/runtimes/mod.rs): the stand-in sits in the
 # directory of that very version, since Janus starts nothing else.
 FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j2")}
-# Runtimes that are the agent's own program, from npm (`Source::NpmProgram`): the package, and where in the version
-# directory the program sits (`program_in`: the package for this platform; e2e runs on Apple silicon only).
-PROGRAM_RUNTIMES = {"opencode": ("@opencode/cli", "node_modules/@opencode/cli-darwin-arm64/bin/opencode")}
+# Runtimes that are the agent's own program, from npm (`Source::NpmProgram`, `Source::NpmPacked`): the package, and
+# where in the version directory the program sits (`program_in`: the package for this platform, or for a packed
+# program where Janus unpacked it; e2e runs on Apple silicon only).
+PROGRAM_RUNTIMES = {"opencode": ("@opencode/cli", "node_modules/@opencode/cli-darwin-arm64/bin/opencode"),
+                    "grok": ("@xai-official/grok", "grok")}
 # The names that may stand at the top of Janus home: `layout::TOP` in backend/src/base/layout/mod.rs
 # (docs/operations/20261031-deployment.md#layout).
 HOME_TOP = {"config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
@@ -547,7 +549,7 @@ class Ctx:
         wait(lambda: self.run(run_id).has("member.status", data__status="waiting_for_input"), what, 60)
 
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude"):
-        """A team with a lead on a stand-in `lead` runtime (codex, claude or opencode) and collaborators
+        """A team with a lead on a stand-in `lead` runtime (codex, claude, opencode or grok) and collaborators
         on the stand-in `member_kind` runtime (Claude Code unless told), all the scripted agent
         sharing one FAKE_DIR. Employee ids are `<name>-<member>`."""
         fake = Fake(self.path(name, "fake"), script)

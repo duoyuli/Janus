@@ -108,6 +108,9 @@ PI_PROVIDER = json.loads(os.environ["JANUS_PI_PROVIDER"]) if os.environ.get("JAN
 PI_BANNER = "pi v0.0.0-fake\n---\n\n## Context\n- AGENTS.md\n"
 # What Janus's launch handed OpenCode: its inline config (docs/interfaces/20261031-acp_integration.md#opencode_launch).
 OPENCODE = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if os.environ.get("OPENCODE_CONFIG_CONTENT") else None
+# Started as Grok (its GROK_HOME set): its opening is `_meta.rules` and `_meta.pluginDirs`, and it reports its goal in
+# its own notification (docs/interfaces/20261031-acp_integration.md#goal_status).
+GROK = bool(os.environ.get("GROK_HOME"))
 
 
 def content():
@@ -667,6 +670,17 @@ def prompt(msg):
                 "sessionUpdate": "session_info_update", "_meta": {"opencode/goal": {"objective": text[6:], "status": "active"}}}}})
         threading.Thread(target=active, daemon=True).start()
         return {"stopReason": "end_turn"}
+    if text.startswith("/goal ") and GROK:
+        # Grok: its goal is worked on in this turn, and reported in its own notification.
+        log("goal " + text[len("/goal "):])
+        grok_goal(sid, text[6:], "active")
+        go = os.path.join(DIR, "lead-go")
+        while not os.path.exists(go):
+            if wait_cancel(0.2):
+                return {"stopReason": "cancelled"}
+        grok_goal(sid, text[6:], "complete")
+        say(sid, open(go).read())
+        return {"stopReason": "end_turn"}
     if text.startswith("/goal "):
         log("goal " + text[len("/goal "):])
         broken = os.path.join(DIR, "lead-exit")
@@ -1046,11 +1060,18 @@ def as_pi(params):
                 _meta={"systemPrompt": {"append": PI.get("system") or ""}, "additionalRoots": roots})
 
 
+def grok_goal(sid, objective, status):
+    """Grok's goal state, in its own notification (`x.ai/session_notification`, `goal_updated`)."""
+    send({"jsonrpc": "2.0", "method": "_x.ai/session_notification", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "goal_updated", "goal_id": "g1", "objective": objective, "status": status}}})
+
+
 def as_kind(params):
     """The session as its kind has it, in Claude Code's shape for the rest of the script: Pi's opening (`as_pi`) and
-    OpenCode's came with the launch, Antigravity's system layer is under `_meta.antigravity`. OpenCode logs
-    "opencode launch <skill folders> <system ok|none>", Antigravity "antigravity dir <ok|missing>" for its
-    `--gemini-dir`."""
+    OpenCode's came with the launch, Antigravity's system layer is under `_meta.antigravity`, Grok's is `_meta.rules`
+    with its skills in `_meta.pluginDirs`. OpenCode logs "opencode launch <skill folders> <system ok|none>",
+    Antigravity "antigravity dir <ok|missing>" for its `--gemini-dir`, Grok "grok rules <ok|none> plugins <n>
+    <yolo|asks> <no-ask|ask>"."""
     params = as_pi(params)
     if OPENCODE is not None:
         system = "".join(open(f).read() for f in OPENCODE.get("instructions") or [])
@@ -1058,6 +1079,11 @@ def as_kind(params):
         log(f"opencode launch {len(roots)} {'system ok' if system else 'system none'}")
         return dict(params, _meta={"systemPrompt": {"append": system}, "additionalRoots": roots})
     meta = params.get("_meta") or {}
+    if GROK:
+        log(f"grok rules {'ok' if meta.get('rules') else 'none'} plugins {len(meta.get('pluginDirs') or [])}"
+            f" {'yolo' if meta.get('yoloMode') else 'asks'} {'no-ask' if meta.get('askUserQuestion') is False else 'ask'}")
+        return dict(params, _meta=dict(meta, systemPrompt={"append": meta.get("rules") or ""},
+                                       additionalRoots=meta.get("pluginDirs") or []))
     if "antigravity" in meta:
         at = sys.argv.index("--gemini-dir") + 1 if "--gemini-dir" in sys.argv else None
         log("antigravity dir " + ("ok" if at and os.path.isdir(sys.argv[at]) else "missing"))

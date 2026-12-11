@@ -140,6 +140,10 @@ impl Driver for Claude {
         GoalClear::Method
     }
 
+    fn session_update<'a>(&self, method: &str, params: &'a Value) -> Option<&'a Value> {
+        super::acp_update(method, params)
+    }
+
     fn instruction_channel(&self) -> InstructionChannel {
         InstructionChannel::System
     }
