@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.11-rc.1
+
+- 变化：删除团队时，团队和它的记忆立即删掉，它的值班随后在后台删除；万一删到一半中断，下次启动时删掉团队已经不在的值班。
+- 变化：已经停止的对话或值班不能再继续，提示写明「已经停止的对话或值班不能继续」，不再借用任务的说法。
+- 内部：升级到数据版本 98，日志、命令和团队记忆按它属于的记录（任务或对话、值班、整理）记名。升级后旧版本的 Janus 打不开这份数据；要退回旧版本，先从 `~/.janus/backups/` 恢复升级前的备份。
+- 内部：服务端继续按「每一部分只用它下面的部分」整理，并由测试检查：Agent 本身、启动 Agent、会话层、任务、对话和值班、它们交汇的地方各在一层；下层发生的事（状态变了、记录删了、团队或 Agent 删了）作为事件说出来，上层各自处理，以后加一种反应不用改说话的一方。删除 Agent 时，绑定它的数字员工照旧改为未绑定。
+- 内部：测试共用的替身 Agent、替身服务器和样本数据集中到 `backend/testdata/`。
+
+- Changed: deleting a team deletes it and its memories at once, and its Loops in the background right after; should that stop halfway, the next start deletes the Loops whose team is gone.
+- Changed: a stopped chat or Loop session cannot go on, and it now says so in those words ("A stopped chat or Loop session cannot go on") instead of a run's.
+- Internal: the data upgrades to version 98: logs, commands and team memories are named by the record they belong to (a run, a chat, a Loop or a consolidation). An older Janus will not open the upgraded data; to go back to an older version, first restore the pre-upgrade backup from `~/.janus/backups/`.
+- Internal: the service is tidied further so that each part uses only the parts below it, checked by tests: the agent itself, starting an agent, the session layer, runs, chats and Loops, and where they meet each sit on a level of their own; what happens below (a status changed, a record, team or agent deleted) is told as an event that the parts above act on, so a new reaction leaves the part that tells it alone. Deleting an agent still unbinds the digital employees bound to it.
+- Internal: the stand-in agents, servers and sample data the tests share are kept together in `backend/testdata/`.
+
 ## 2026.12.10.7-rc.2
 
 - 内部：「任务」现在只指交给团队的目标，看板、验收和交付这一整套编排只为它而设。对话、值班和整理团队记忆是一名 Agent 单独做的事，直接用 Agent 的会话，不再走任务的那套机制，各自的页面、列表和链接也和任务分开。用起来和以前一样。
