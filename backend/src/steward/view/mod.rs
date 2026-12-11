@@ -3,6 +3,11 @@
 //! and the activity. The app only lays it out.
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
+mod activity;
+mod wechat;
+
+pub(in crate::steward) use wechat::brief_delivery;
+
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::Problem;
@@ -14,85 +19,15 @@ use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{MessageKind, Via};
 use crate::steward::wiki::store::Author;
 use crate::steward::{Source, SourceKind};
+use activity::{kept, kind_label};
 use anyhow::Result;
 use serde_json::{Value, json};
+use wechat::{delivery, unanswered_because};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How many activity rows and conversation messages the view carries.
 const ACTIVITY_MAX: usize = 100;
 const MESSAGES_DAYS: i64 = 7;
-
-/// What activity row `e` says it did. Whether it can be undone now is `App::undo_blocked`.
-fn activity_line(e: &Activity, l: Lang) -> String {
-    match &e.data {
-        ActivityData::Wiki(w) => {
-            let who = match w.author {
-                Author::Steward => tr!(l, "改了", "Changed"),
-                Author::Person | Author::Relayed => tr!(l, "你改了", "You changed"),
-                Author::Sync => tr!(l, "同步了", "Synced"),
-            };
-            let page = crate::steward::wiki::store::title(&w.page);
-            tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", w.line)
-        }
-        ActivityData::Suggested(g) => {
-            tr!(l, "建议改你在「{}」里写的：{}", "Suggested changing what you wrote in {}: {}", g.page, g.text)
-        }
-        ActivityData::FollowUp(f) => tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", f.text),
-        ActivityData::FollowUpChanged(c) => {
-            tr!(l, "改了跟进「{}」：{}", "Changed the follow-up \"{}\": {}", c.text, c.why)
-        }
-        ActivityData::FollowUpClosed(c) => {
-            tr!(l, "关掉了跟进「{}」：{}", "Closed the follow-up \"{}\": {}", c.text, c.why)
-        }
-        ActivityData::Organized(o) => tr!(l, "归纳了 {} 条新内容", "Organized {} new items", o.count),
-        ActivityData::Revisited(r) => match r.changed {
-            0 => tr!(l, "回看了 Wiki：没有要改的", "Revisited the wiki: nothing needed changing"),
-            n => tr!(l, "回看了 Wiki：改了 {n} 处", "Revisited the wiki: {n} changes"),
-        },
-        ActivityData::Collected(c) => match c.skipped {
-            0 => tr!(l, "收集了「{}」：收进 {} 条", "Collected {}: kept {}", c.name, c.kept),
-            n => tr!(l, "收集了「{}」：收进 {} 条，没收 {n} 条", "Collected {}: kept {}, left {n}", c.name, c.kept),
-        },
-        // The brief's title needs the clock: `log_page` writes this row.
-        ActivityData::Brief(_) => String::new(),
-        ActivityData::Dispatched(d) => tr!(l, "交给「{}」团队：{}", "Dispatched to the {} team: {}", d.team, d.goal),
-        ActivityData::Drafted(d) => tr!(
-            l,
-            "起草了给「{}」团队的目标（草稿 {}）：{}，等你确认",
-            "Drafted a goal for the {} team (draft {}): {}, for your go",
-            d.team,
-            d.code,
-            d.goal
-        ),
-        ActivityData::Relayed(r) => tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", r.team, r.text),
-        ActivityData::Answered(a) => {
-            tr!(l, "替你回复了「{}」团队的 #{}：{}", "Replied to the {} team's #{} for you: {}", a.team, a.n, a.answer)
-        }
-        ActivityData::Stopped(s) => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s.team),
-        ActivityData::TidyLooked(t) => match t.plan {
-            Some(_) => tr!(
-                l,
-                "看了「{}」：提了收拾方案，{} 项，等你确认",
-                "Looked at {}: proposed a plan of {} changes, for your go",
-                t.name,
-                t.count
-            ),
-            None => tr!(l, "看了「{}」：没有要收拾的", "Looked at {}: nothing to tidy", t.name),
-        },
-        ActivityData::Tidied(t) => match t.skipped.len() {
-            0 => {
-                tr!(l, "按你的确认收拾了「{}」：{} 项", "Tidied \"{}\" as you said: {} changes", t.title, t.done.len())
-            }
-            m => tr!(
-                l,
-                "按你的确认收拾了「{}」：{} 项，跳过 {m} 项",
-                "Tidied \"{}\" as you said: {} changes, {m} left alone",
-                t.title,
-                t.done.len()
-            ),
-        },
-    }
-}
 
 /// A source's line on its card.
 fn source_line(
@@ -155,54 +90,6 @@ fn backstage_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> V
             n => tr!(l, "今天 {n} 次", "{n} today"),
         },
     })
-}
-
-/// What an activity row is about, as the activity page's column names it; none for a collection.
-fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
-    Some(match kind {
-        ActivityKind::Wiki | ActivityKind::Suggested => "Wiki".to_string(),
-        ActivityKind::FollowUp | ActivityKind::FollowUpChanged | ActivityKind::FollowUpClosed => {
-            tr!(l, "跟进", "Follow-up")
-        }
-        ActivityKind::Brief => tr!(l, "简报", "Brief"),
-        ActivityKind::Revisited => tr!(l, "回看", "Revisit"),
-        ActivityKind::Collected => tr!(l, "收集", "Collecting"),
-        ActivityKind::Dispatched
-        | ActivityKind::Drafted
-        | ActivityKind::Relayed
-        | ActivityKind::Answered
-        | ActivityKind::Stopped => {
-            tr!(l, "团队", "Teams")
-        }
-        ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
-        ActivityKind::Organized => return None,
-    })
-}
-
-/// What one wake kept, as a reply shows it under its text: each change of the wiki, each
-/// follow-up, to undo where it can be (`can_undo`).
-fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, l: Lang) -> Vec<Value> {
-    entries
-        .iter()
-        .filter_map(|e| {
-            let label = kind_label(e.kind(), l)?;
-            let text = match &e.data {
-                ActivityData::Wiki(w) => format!("「{}」{}", crate::steward::wiki::store::title(&w.page), w.line),
-                ActivityData::Suggested(g) => tr!(l, "建议改「{}」：{}", "Suggests in {}: {}", g.page, g.text),
-                ActivityData::FollowUp(f) => f.text.clone(),
-                ActivityData::FollowUpChanged(c) => tr!(l, "改了：{}", "Changed: {}", c.text),
-                ActivityData::FollowUpClosed(c) => tr!(l, "关掉：{}", "Closed: {}", c.text),
-                _ => activity_line(e, l),
-            };
-            Some(json!({
-                "id": e.id,
-                "label": label,
-                "text": text,
-                "canUndo": can_undo(e),
-                "undone": e.undone_at.is_some(),
-            }))
-        })
-        .collect()
 }
 
 impl App {
@@ -506,107 +393,6 @@ impl App {
             "wechat": self.wechat_view(&c, l)?,
         }))
     }
-
-    /// 操作记录: what it did, by day, newest first, with the briefs it wrote; each row with what
-    /// can be done about it (undo it, see the brief while it is kept).
-    fn activity_page(
-        &self,
-        entries: &[Activity],
-        briefs: &[crate::steward::store::Message],
-        c: &Clock,
-        l: Lang,
-    ) -> Result<Value> {
-        let look = self.undo_look();
-        let rows: Vec<(i64, Value)> = entries
-            .iter()
-            .filter_map(|e| {
-                let kind = kind_label(e.kind(), l)?;
-                if let ActivityData::Brief(brief) = &e.data {
-                    let id = brief.brief.as_str();
-                    let wrote = tr!(l, "写了{}", "Wrote {}", crate::steward::briefs::title(e.at, c, l).to_lowercase());
-                    let kept = briefs.iter().any(|b| b.id == id);
-                    let line = if kept { wrote } else { tr!(l, "{wrote}（已删除）", "{wrote} (deleted)") };
-                    return Some((
-                        e.at,
-                        json!({ "id": e.id, "at": c.time(e.at), "kind": kind, "line": line,
-                                "action": kept.then_some("brief"), "target": kept.then_some(id), "undone": false }),
-                    ));
-                }
-                let line = activity_line(e, l);
-                let (action, target) = match self.undo_blocked(e, &look) {
-                    None => (Some("undo"), Some(e.id.clone())),
-                    Some(_) => (None, None),
-                };
-                Some((
-                    e.at,
-                    json!({ "id": e.id, "at": c.time(e.at), "kind": kind, "line": line,
-                            "action": action, "target": target, "undone": e.undone_at.is_some() }),
-                ))
-            })
-            .collect();
-        let mut days: Vec<(String, Vec<Value>)> = vec![];
-        for (at, row) in rows {
-            let day = c.day(at, l);
-            match days.last_mut() {
-                Some((d, rows)) if *d == day => rows.push(row),
-                _ => days.push((day, vec![row])),
-            }
-        }
-        Ok(json!(days.into_iter().map(|(day, rows)| json!({ "day": day, "rows": rows })).collect::<Vec<_>>()))
-    }
-}
-
-/// How an answer went back to WeChat, as it is written under the answer: that it did, or why
-/// not; none while it is on its way.
-fn delivery(d: WechatDelivery, l: Lang) -> Option<Value> {
-    match (d, why_unsent(d, l)) {
-        (WechatDelivery::Pending | WechatDelivery::Sending, _) => None,
-        (_, None) => Some(json!({ "ok": true, "text": tr!(l, "已发回微信", "Sent to WeChat") })),
-        (_, Some(why)) => {
-            Some(json!({ "ok": false, "text": tr!(l, "没发回微信：{why}", "Not sent to WeChat: {why}") }))
-        }
-    }
-}
-
-/// How a brief went to WeChat, as its page says it: sent, waiting, or why not.
-pub(super) fn brief_delivery(d: WechatDelivery, l: Lang) -> Value {
-    match (d, why_unsent(d, l)) {
-        (WechatDelivery::Pending | WechatDelivery::Sending, _) => json!({ "ok": false, "text": tr!(
-            l,
-            "还没发到微信：微信只在你说话后的 24 小时内能发，你下次在微信里说话时先发它",
-            "Not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
-        ) }),
-        (_, None) => json!({ "ok": true, "text": tr!(l, "已发到微信", "Sent to WeChat") }),
-        (_, Some(why)) => json!({ "ok": false, "text": tr!(l, "没发到微信：{why}", "Not sent to WeChat: {why}") }),
-    }
-}
-
-/// Why something did not go to WeChat; none when it went, or is still on its way.
-fn why_unsent(d: WechatDelivery, l: Lang) -> Option<String> {
-    Some(match d {
-        WechatDelivery::Pending | WechatDelivery::Sending | WechatDelivery::Sent => return None,
-        WechatDelivery::Partial => tr!(l, "只发出了前面一部分", "only its first part went"),
-        WechatDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
-        WechatDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
-        WechatDelivery::Network => tr!(l, "连不上微信", "WeChat could not be reached"),
-        WechatDelivery::Refused => tr!(l, "微信没有收下", "WeChat did not take it"),
-        WechatDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
-        WechatDelivery::Interrupted => tr!(l, "Janus 中途停了", "Janus stopped meanwhile"),
-        WechatDelivery::Failed => tr!(l, "管家出错了", "the steward failed"),
-    })
-}
-
-/// Why a message from WeChat got no answer; none while it waits for one.
-fn unanswered_because(d: WechatDelivery, l: Lang) -> Option<Value> {
-    let why = match d {
-        WechatDelivery::Partial => return None,
-        WechatDelivery::Interrupted => {
-            tr!(l, "Janus 中途停了，这条不再回答", "Janus stopped meanwhile; it is not answered")
-        }
-        // The rest failed as a reply would have.
-        _ => why_unsent(d, l)?,
-    };
-    Some(json!({ "ok": false, "text": tr!(l, "没回答：{why}", "Not answered: {why}") }))
 }
 
 /// 「现在收一遍」 on the sources page: greyed with what holds it while a collection the person
@@ -683,6 +469,8 @@ pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::activity::activity_line;
+    use super::wechat::why_unsent;
     use super::*;
     use crate::steward::store::wechat::WechatDelivery as D;
 
