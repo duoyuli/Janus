@@ -299,10 +299,9 @@ impl App {
         Ok(())
     }
 
-    pub fn delete_employee(&self, id: &str) -> Result<()> {
-        if let Some(team) = self.teams()?.into_iter().find(|team| team.members.iter().any(|m| m.employee == id)) {
-            bail!("团队「{}」正在使用这名数字员工，请先移除", team.name);
-        }
+    /// Take a digital employee away with its files. Whether something still uses it is asked
+    /// first by the caller, which knows the users (`delete_employee`, with the teams).
+    pub(crate) fn remove_employee(&self, id: &str) -> Result<()> {
         check_id(id)?;
         self.db.delete_config(ConfigKind::Employee, id)?;
         for path in self.cfg.layout.employee_paths(id) {

@@ -156,6 +156,15 @@ impl App {
     /// memory go too. Its runs stay, with the name and folder they recorded, and so do its
     /// consolidations; the runs its Loops dispatched are the person's work. A Loop made meanwhile
     /// deletes itself when it finds its team gone (`create_loop`).
+    /// Delete a digital employee, unless a team has it as a member: the person takes it out of
+    /// the team first.
+    pub fn delete_employee(&self, id: &str) -> Result<()> {
+        if let Some(team) = self.teams()?.into_iter().find(|team| team.members.iter().any(|m| m.employee == id)) {
+            bail!("团队「{}」正在使用这名数字员工，请先移除", team.name);
+        }
+        self.remove_employee(id)
+    }
+
     pub fn delete_team(&self, id: &str) -> Result<()> {
         self.db.delete_config(ConfigKind::Team, id)?;
         self.tell(Happened::TeamGone(id));
@@ -261,6 +270,33 @@ mod team_tests {
             missing.contains(&format!("目录不存在：{}", app.cfg.host_home.join("elsewhere").display())),
             "{missing}"
         );
+    }
+
+    /// A team's member stays until the person takes it out of the team; then it can go.
+    #[tokio::test]
+    async fn an_employee_a_team_has_is_not_deleted() {
+        let dir = crate::base::scratch::dir("team-keeps-employee");
+        let app = test_app(&dir);
+        let agent = test_agent("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } }));
+        app.db.put_config(ConfigKind::Agent, "codex-1", &agent, now_ms()).unwrap();
+        for (id, lead) in [("lead", true), ("dev", false)] {
+            app.save_employee(&crate::base::testkit::input(
+                json!({ "id": id, "name": id, "agent": "codex-1", "lead": lead }),
+            ))
+            .unwrap();
+        }
+        let members = json!([{ "employee": "lead" }, { "employee": "dev" }]);
+        let team = app
+            .save_team(&crate::base::testkit::input(json!({
+                "name": "W", "path": dir.to_string_lossy(), "members": members, "lead": "lead"
+            })))
+            .unwrap();
+        let err = app.delete_employee("dev").unwrap_err().to_string();
+        assert!(err.contains("团队「W」正在使用这名数字员工"), "{err}");
+        assert!(app.employee("dev").is_ok(), "the employee is still there");
+        app.delete_team(&team.id).unwrap();
+        app.delete_employee("dev").unwrap();
+        assert!(app.employee("dev").is_err());
     }
 
     /// The runtime alone is not enough: the employee must also allow being the lead.
