@@ -73,7 +73,8 @@
 - [自动接受并安装适配器的新版本](20261124-automatic_adapter_updates.md)：后台自动升级运行组件，手动切回即固定，保留旧版本。阅读时机：修改适配器的检查、升级、固定或回滚之前。
 - [内置运行时只保留 Codex 和 Claude Code](20261116-codex_and_claude_only.md)（部分被取代：Pi 和自定义命令）：基础运行时用枚举 `Runtime` 表达。阅读时机：想新增一种内置 Agent 之前。
 - [去掉「自定义命令」，Agent 只有 Codex 和 Claude Code](20261120-codex_and_claude_code_only.md)（部分被取代：Pi 加入）：删除用启动命令接入的 Agent，测试改用替身适配器。阅读时机：想恢复用启动命令接入 Agent 之前。
-- [加入 Pi 作为第三种内置 Agent，只做协作者和对话](20261202-pi_runtime.md)：Janus 用自己的启动器把看板、Skill 和系统层交给 Pi，版本锁定；只有提供 `/goal` 的 Agent 能当负责人。阅读时机：接入新 Agent、修改 Pi 的启动方式，或改变谁能当负责人之前。
+- [加入 Pi 作为第三种内置 Agent，只做协作者和对话](20261202-pi_runtime.md)（部分被取代：能担任负责人的 Agent 名单）：Janus 用自己的启动器把看板、Skill 和系统层交给 Pi，版本锁定；只有提供 `/goal` 的 Agent 能当负责人。阅读时机：接入新 Agent、修改 Pi 的启动方式，或改变谁能当负责人之前。
+- [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)：两者用自己的 ACP 模式接入，`agy` 从 Google 的发布清单下载并校验，共用本机的 Google 登录；OpenCode 能当负责人，`/goal` 后跟一条继续推进的提示；Janus 自己工具的批准请求直接放行。阅读时机：修改这两种 Agent 的下载、登录、开场或目标跟随，或新增从发布服务器下载的运行组件之前。
 - [Pi 的自定义 API 填地址和密钥，模型列表由 Pi 进程拉取](20261204-pi_custom_api.md)：Pi 的认证和 Codex 一样填 Base URL 和 API Key，模型列表由 Pi 进程请求。阅读时机：修改 Pi 的认证或模型列表的来源之前。
 - [数字员工按分组管理，用文件导入导出，招聘顾问写文件交付](20261125-role_files.md)（部分被取代：导入和交付方式）：数字员工有单选分组，一人一个 Markdown 文件。阅读时机：修改分组、数字员工文件的格式或导出之前。
 - [不做从文件导入数字员工](20261126-no_role_import.md)：删除导入，数字员工文件只用于默认数字员工和导出。阅读时机：想恢复从文件导入数字员工之前。

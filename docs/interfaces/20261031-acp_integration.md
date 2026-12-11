@@ -16,6 +16,7 @@
 - [目标状态](#goal_status)：修改 `/goal` 的状态跟随时阅读。
 - [插话](#steering)：修改插话时阅读。
 - [Pi 的启动](#pi_launch)：修改 Pi 怎样拿到看板、Skill 和系统层，或它的启动信息时阅读。
+- [OpenCode 的启动](#opencode_launch)：修改 OpenCode 怎样拿到 Skill 和系统层，或它的启动变量时阅读。
 - [Claude Code 会话的环境默认值](#background_tasks)：修改 Claude Code 的环境变量时阅读。
 - [用户请求的回复](#user_request_replies)：修改审批、表单的回复时阅读。
 
@@ -77,7 +78,7 @@ Agent 发来的其他请求（例如 `fs/*`、`terminal/*`）回复「janus does
 <a id="session_meta"></a>
 ## `_meta` 扩展
 
-`session/new` 和 `session/load` 用同一组 `mcpServers` 和 `_meta`（`App::opening`），恢复的会话因此保留它的 Skill、MCP 和系统层。`mcpServers` 只有 Janus 自己的两个 HTTP 端点：成员有 MCP 服务器时是这个 Run 的 MCP 路由 `janus-tools`，然后是看板 `janus`（对话只在它的数字员工打开了 `proposeEmployees` 时有，见[看板 MCP 工具](20261031-board_mcp.md#transport)）；Agent 连不了 HTTP MCP 时两个都没有。资源库的服务器不逐个放进去，它们的值也不交给 Agent，见[资源库](../domains/20261116-resource_library.md#delivery)。`_meta` 按 Agent 类型不同；Pi 的运行组件不读它，Pi 的开场见 [Pi 的启动](#pi_launch)。
+`session/new` 和 `session/load` 用同一组 `mcpServers` 和 `_meta`（`App::opening`），恢复的会话因此保留它的 Skill、MCP 和系统层。`mcpServers` 只有 Janus 自己的两个 HTTP 端点：成员有 MCP 服务器时是这个 Run 的 MCP 路由 `janus-tools`，然后是看板 `janus`（对话只在它的数字员工打开了 `proposeEmployees` 时有，见[看板 MCP 工具](20261031-board_mcp.md#transport)）；Agent 连不了 HTTP MCP 时两个都没有。资源库的服务器不逐个放进去，它们的值也不交给 Agent，见[资源库](../domains/20261116-resource_library.md#delivery)。`_meta` 按 Agent 类型不同；Pi 和 OpenCode 的运行组件不读它，开场见 [Pi 的启动](#pi_launch) 和 [OpenCode 的启动](#opencode_launch)。
 
 Claude Code：
 
@@ -105,6 +106,19 @@ Codex：
 
 - 资源库里有 Skill 时才有。运行组件调用 Codex 的 `skills/extraRoots/set`，读取资源包中的 `.agents/skills`，其中只有 `janus-skills`，显示为 `$janus-skills`；这个目录同时加入会话的文件访问范围。Codex 的系统层在进程环境变量 `CODEX_CONFIG` 中，不在 `_meta` 里，见下一节。
 
+Antigravity：
+
+```json
+{
+  "antigravity": { "systemPrompt": { "append": "<Janus 的说明和用户的长期要求>" } },
+  "additionalRoots": ["<成员的资源包>"]
+}
+```
+
+- `antigravity.systemPrompt.append`：`agy acp` 在 `initialize` 的 `agentCapabilities._meta.antigravity.systemPrompt.append` 声明支持，只追加到它自己的系统提示之后。顶层的 `systemPrompt` 它不读。
+- `additionalRoots`：资源库里有 Skill 时才有。`agy` 从资源包的 `.agents/skills` 读到 `janus-skills`。
+- Antigravity 在 `auto` 模式下调用 MCP 工具前仍会请求批准，没有放行某个服务器的 `_meta`；Janus 自己工具的请求由 Janus 直接放行，见[用户请求的回复](#user_request_replies)。
+
 <a id="standing_instructions"></a>
 ## 系统层：Janus 的说明和用户的长期要求
 
@@ -123,6 +137,8 @@ Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语
 | --- | --- | --- |
 | Claude Code | 系统提示 | `session/new`、`session/load` 的 `_meta.systemPrompt.append` |
 | Pi | 系统提示 | Janus 的启动器给 Pi 加上 `--append-system-prompt`，见 [Pi 的启动](#pi_launch) |
+| OpenCode | 系统提示 | 写成一个指令文件，经启动时的 `OPENCODE_CONFIG_CONTENT` 的 `instructions` 引用，见 [OpenCode 的启动](#opencode_launch) |
+| Antigravity | 系统提示 | `session/new`、`session/load` 的 `_meta.antigravity.systemPrompt.append` |
 | Codex | 开发者指令 | 运行组件启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个运行组件进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)） |
 
 Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作说明（`channel` 为 `collaboration`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作说明」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。
@@ -132,7 +148,7 @@ Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system`
 
 `session/load` 恢复的会话已经有自己的系统层，Janus 原样交回它打开时的那一份，不重新拼：`recorded_system` 从事件日志中取这个会话最近一次记下的各段（带 `via` 的 `session.prompt`），按原顺序拼回。系统层一变，运行组件就会把它当作新的指令再交给模型（codex-acp 在 `thread/resume` 时把不同的 `developer_instructions` 当作修改系统提示词），所以恢复时只要有一个字不同，Agent 就会收到第二份指令。恢复成功时 Janus 不记新的 `session.prompt`，会话页不会出现第二份注入。
 
-负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`said_so_far`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex 和 Pi 的系统层在运行组件启动时就定了（`Driver::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动运行组件去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个运行组件，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个运行组件新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
+负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`said_so_far`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex、Pi 和 OpenCode 的系统层在运行组件启动时就定了（`Driver::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动运行组件去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个运行组件，用新的系统层重新启动。Claude Code 和 Antigravity 的系统层随 `session/new` 传入，用同一个运行组件新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
 
 Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己的机制生效，系统层不提它们，见[资源库](../domains/20261116-resource_library.md#delivery)。
 
@@ -211,7 +227,11 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 <a id="goal_status"></a>
 ## 目标状态
 
-官方 Codex 和 Claude Code 运行组件在 `session_info_update` 中报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），写在 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null`；`data.objective`）；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。负责人确认完成后，Janus 直接调用 `_session/goal`（`action: "clear"`，15 秒超时）清除目标，不读 Agent 声明的 `controlMethod`。
+Agent 在 `session_info_update` 中报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），位置由驱动的 `goal_report` 给出：官方 Codex 和 Claude Code 运行组件写在 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送；OpenCode 写在 `_meta["opencode/goal"]`。Pi 和 Antigravity 不报告，不能担任负责人。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null`；`data.objective`）；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。
+
+OpenCode 的 `/goal` 是一条命令：这一轮立刻返回，目标在后台推进，这部分工作不经过 ACP 发给客户端，状态 `active` 也在返回之后才到。驱动的 `goal_after_turn` 标出这种 Agent；`/goal` 这一轮返回后，Janus 紧接着发一条继续推进的提示（`goal_settle::carry_on`，记为 `channel` 为 `followup` 的 `session.prompt`）。这条提示加入正在进行的工作，它这一轮要到会话空闲、也就是目标结束推进时才返回，期间的思考和工具调用照常流式到达。
+
+负责人确认完成后，Janus 按驱动的 `goal_clear` 清除目标，不读 Agent 声明的 `controlMethod`：Codex、Claude Code 调用 `_session/goal`（`action: "clear"`，15 秒超时）；OpenCode 没有这个方法，发一轮 `/goal clear`。
 
 <a id="steering"></a>
 ## 插话
@@ -259,6 +279,18 @@ Pi 自己只认各厂商的 Key 变量，不读 `ANTHROPIC_BASE_URL` 这类地�
 
 拉列表失败（地址错、401、不是 JSON）或列表里没有对话模型时，扩展只在标准错误写一行原因（`Janus: could not read the model list: …`），Pi 照常启动但没有 `janus` 的模型，配置检查在打开会话或试运行一步失败，日志里能看到这行。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
 
+<a id="opencode_launch"></a>
+## OpenCode 的启动
+
+OpenCode 的运行组件不读 `session/new` 的 `_meta`，Skill 和系统层在启动 `opencode acp` 时给出（`Driver::opens_at_launch`），MCP 服务器照常放在 `mcpServers` 里：
+
+- **内联配置**：`launch_opening` 把一份配置写进进程的环境变量 `OPENCODE_CONFIG_CONTENT`。它的 `skills` 是成员资源包的 `skills` 目录，`instructions` 是系统层文件。OpenCode 的 `instructions` 只接受路径或链接，所以系统层写进 Agent 临时目录（`TMPDIR`）下的 `janus-opencode/<内容哈希>.md`，同样的内容落在同一个文件。这份配置只在这个进程里有效，不写进 Agent 的配置目录。
+- **配置目录**：`OPENCODE_CONFIG_DIR` 指向 Agent 的隔离配置目录，那里只有导入的模型和提供商设置，见[导入本机配置](../operations/20261031-security.md#local_config_import)。
+- **自动更新**：设 `OPENCODE_DISABLE_AUTOUPDATE=1`，版本由 Janus 的运行组件管理决定。
+- **权限**：OpenCode 默认允许全部工具，只有读 `.env` 一类的文件会询问；它只有 `build` 和 `plan` 两种模式，没有更细的权限模式。
+
+系统层在启动时就定了，恢复会话时系统层变了就要换一个进程，见[恢复会话时的系统层](#reload_system_layer)。
+
 <a id="background_tasks"></a>
 ## Claude Code 会话的环境默认值
 
@@ -276,7 +308,9 @@ Janus 默认设置 `API_TIMEOUT_MS=120000`：Claude Code 自己默认等模型�
 <a id="user_request_replies"></a>
 ## 用户请求的回复
 
-`session/request_permission` 和 `elicitation/create` 的处理（`user_request`）：
+`session/request_permission` 请求的是 Janus 自己的工具（看板 `janus` 的工具，或 `janus-tools` 只列出资源库的 `find_tools`）时，Janus 直接回复 Agent 的 `allow_once` 选项，不记事件，也不问用户（`calls::janus_own`）。这些工具是会话向 Janus 回报的通道，和 Claude Code 的 `permissions.allow`（见 [`_meta` 扩展](#session_meta)）作用相同；经 `call_tool` 或 `run_code` 调用的资源库工具照常按 Agent 的权限模式询问。Antigravity 在 `auto` 模式下调用 MCP 工具前也会请求批准，没有这一步，它的协作者交不了结果。
+
+其他 `session/request_permission` 和 `elicitation/create` 的处理（`user_request`）：
 
 1. 记录 `approval.requested` 或 `input.requested` 事件，带上 Agent 给出的选项或 JSON Schema。审批另记要批准的工具调用的 `toolCallId` 和请求的 `_meta`：Agent 在 `_meta.jetbrains.air.permission`（`{version, title, description?, defaultToNo?}`，JetBrains AIR 的约定，claude-agent-acp 会带）里给的标题和说明是卡片的标题和说明，`defaultToNo` 为真时卡片建议的一项是「拒绝」。选项按 Agent 给的顺序全部显示，不合并，按钮上的字按选项的 `kind` 写（允许一次、始终允许、拒绝、始终拒绝），回复的是 Agent 自己的 `optionId`，它的含义由 Agent 决定。
 2. 等待用户在应用中处理（`approve` 或 `input` 操作）。

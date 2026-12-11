@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-02。来源：[issue #13](https://github.com/duoyuli/Janus/issues/13)，方案在 issue 中经维护者确认。
 - 取代：[ADR：内置运行时只保留 Codex 和 Claude Code](20261116-codex_and_claude_only.md) 中删除 Pi 的第 1 条；[ADR：去掉「自定义命令」](20261120-codex_and_claude_code_only.md) 中「Agent 类型只有 Codex 和 Claude Code」（第 1 条）和「每个 Agent 都能做负责人」（第 2 条中的这一句）。
-- 部分取代：第 1 条的「API Key」已被 [ADR：Pi 的自定义 API](20261204-pi_custom_api.md) 取代。
+- 部分取代：第 1 条的「API Key」已被 [ADR：Pi 的自定义 API](20261204-pi_custom_api.md) 取代；第 4 条中「现在是 Codex 和 Claude Code」已被 [ADR：加入 OpenCode 和 Antigravity](20261211-opencode_and_antigravity.md) 取代。
 - 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_employees.md#providers)、[ACP 集成](../interfaces/20261031-acp_integration.md#pi_launch)、[ACP 适配器管理](../architecture/20261031-runtimes.md#fixed_versions)、[安全边界](../operations/20261031-security.md#pi_runtime)、[目标模式](../domains/20261031-goal_mode.md#lead_role)。
 
 ## 背景
