@@ -3,7 +3,7 @@
 
 use crate::agent::Agent;
 use crate::agent::agent_kind::AgentKind;
-use crate::setup::*;
+use crate::base::util::str_of;
 use serde_json::Value;
 use serde_json::json;
 
@@ -298,7 +298,7 @@ mod session_option_tests {
             )
         };
         let on = |base: &str, options: Value| -> Agent {
-            crate::setup::input(crate::setup::test_agent(base, base, json!({ "options": options })))
+            crate::base::testkit::input(crate::agent::test_agent(base, base, json!({ "options": options })))
         };
         let codex = on("codex", mode("agent", &["read-only", "agent", "agent-full-access"]));
         let claude = on("claude", mode("auto", &["default", "acceptEdits", "auto", "bypassPermissions"]));

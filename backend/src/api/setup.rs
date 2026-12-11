@@ -6,7 +6,6 @@ use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
 use crate::base::util::expand_home;
 use crate::base::wire::wire_enum;
-use crate::setup;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
@@ -43,7 +42,7 @@ wire_enum! {
 
 pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({
-        "kinds": setup::kinds(),
+        "kinds": crate::agent::catalog::kinds(),
         "version": crate::VERSION,
         "dataVersion": app.db.data_version().unwrap_or_default(),
         "home": app.cfg.layout.home(),
@@ -263,7 +262,7 @@ pub(super) struct LocalConfigQuery {
 /// What 「复制本机配置」 would bring into an Agent of `kind`: the files and variable names, never
 /// their values.
 pub(super) async fn local_config(State(app): State<Arc<App>>, Params(q): Params<LocalConfigQuery>) -> ApiResult {
-    reply(setup::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.cfg.host_home)?)
+    reply(crate::agent::local_config::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.cfg.host_home)?)
 }
 
 /// The ACP runtimes: installed versions, the newest known one, and any install in progress.
@@ -365,8 +364,8 @@ pub(super) struct EnvText {
 /// The environment text with its auth's template brought in: the template's lines for variables
 /// the text does not set yet, after what is there.
 pub(super) async fn env_template(Body(e): Body<EnvText>) -> ApiResult {
-    let template = setup::AgentKind::parse(&e.kind)
-        .map(setup::kind_of)
+    let template = crate::agent::agent_kind::AgentKind::parse(&e.kind)
+        .map(crate::agent::catalog::kind_of)
         .and_then(|k| k.auths.into_iter().find(|a| a.id.as_str() == e.auth))
         .and_then(|a| a.template)
         .ok_or_else(|| ApiError::bad_request("这种认证方式没有模板"))?;

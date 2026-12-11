@@ -11,8 +11,8 @@ use crate::agent::acp::client::Incoming;
 use crate::agent::agent_kind::AgentKind;
 use crate::app::App;
 use crate::base::util::now_ms;
+use crate::base::util::str_of;
 use crate::employee::session_options::session_options;
-use crate::setup::*;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
@@ -434,7 +434,9 @@ impl Drop for CheckEnded {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::AgentPhase;
     use crate::app::test_app;
+    use crate::base::testkit::input;
     use crate::store::db::ConfigKind;
 
     /// Before a trial run, each sign-in method says whether what it needs is there: a key or a
@@ -445,7 +447,7 @@ mod tests {
         let dir = crate::base::scratch::dir("credential-check");
         let app = test_app(&dir);
         let agent = |id: &str, base: &str, extra: Value| -> Agent {
-            serde_json::from_value(crate::setup::test_agent(id, base, extra)).unwrap()
+            serde_json::from_value(crate::agent::test_agent(id, base, extra)).unwrap()
         };
         let check = |c: &Agent, secrets: Value| {
             super::super::environment::write_secrets(&app.cfg.layout.agent_secrets(&c.id), &secrets).unwrap();
@@ -503,7 +505,7 @@ mod tests {
         let check = json!({ "status": "checking", "checkStartedAt": 1 });
         let settled = json!({ "status": "ok", "login": { "state": "done", "at": 1 } });
         for (id, extra) in [("logging-in", login), ("checking", check), ("settled", settled)] {
-            let c = crate::setup::test_agent(id, "codex", extra);
+            let c = crate::agent::test_agent(id, "codex", extra);
             app.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
 
@@ -538,7 +540,7 @@ mod tests {
         let fake = dir.join("fake");
         std::fs::create_dir_all(&fake).unwrap();
         std::fs::write(fake.join("mute"), "").unwrap();
-        let slow = crate::setup::test_agent("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
+        let slow = crate::agent::test_agent("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
         app.db.put_config(ConfigKind::Agent, "slow", &slow, 1).unwrap();
         let first = app.start_check("slow").unwrap();
         let again = app.start_check("slow").unwrap();
@@ -550,7 +552,7 @@ mod tests {
 
         // An agent that exits at once (the scripted agent without its FAKE_DIR) ends its check
         // quickly; the record now belongs to another.
-        let gone = crate::setup::test_agent(
+        let gone = crate::agent::test_agent(
             "gone",
             "claude",
             json!({ "status": "checking", "checkStartedAt": 2, "check": [] }),
@@ -578,7 +580,7 @@ mod tests {
         let dir = crate::base::scratch::dir("login-check");
         let app = test_app(&dir);
         for id in ["signed-in", "gave-up", "no-account"] {
-            let c = crate::setup::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));
+            let c = crate::agent::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));
             app.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
         let home = app.agent_config("signed-in");
@@ -605,7 +607,7 @@ mod tests {
     /// pass clears the reason of an earlier failure.
     #[test]
     fn a_check_state_is_written_whole() {
-        let mut c: Agent = input(crate::setup::test_agent("x", "claude", json!({})));
+        let mut c: Agent = input(crate::agent::test_agent("x", "claude", json!({})));
         c.set_check(AgentCheck::Checking { started: 5 });
         assert_eq!(c.check_state(), AgentCheck::Checking { started: 5 });
         c.set_check(AgentCheck::Error { error: "凭据：401".into(), log: "tail".into() });

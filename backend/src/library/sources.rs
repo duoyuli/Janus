@@ -188,7 +188,7 @@ async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
 
 impl App {
     fn source_dir(&self, id: &str) -> Result<PathBuf> {
-        crate::setup::check_id(id)?;
+        crate::base::util::check_id(id)?;
         Ok(self.cfg.layout.source(id))
     }
 

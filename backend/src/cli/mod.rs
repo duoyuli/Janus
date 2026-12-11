@@ -6,9 +6,9 @@
 // @project-doc docs/interfaces/20261205-cli.md#commands
 
 use crate::agent::AgentInput;
+use crate::agent::AgentPhase;
 use crate::agent::catalog::FieldKey;
 use crate::api::{AgentNotice, StreamEvent};
-use crate::setup::AgentPhase;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

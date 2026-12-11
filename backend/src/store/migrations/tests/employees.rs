@@ -121,7 +121,7 @@ fn default_roles_take_the_names_of_their_people() {
         [],
     )
     .unwrap();
-    let mine = crate::setup::test_employee("zhang-ruimin", json!({ "name": "我的质量" }));
+    let mine = crate::employee::test_employee("zhang-ruimin", json!({ "name": "我的质量" }));
     conn.execute(
         "INSERT INTO configs (kind, id, data, updated_at) VALUES ('role', 'zhang-ruimin', ?1, 0)",
         params![mine.to_string()],
@@ -278,7 +278,7 @@ fn the_general_worker_leaves_the_defaults() {
             params![role.to_string()],
         )
         .unwrap();
-        let mine = crate::setup::test_employee("mine", json!({ "group": "产品上线" }));
+        let mine = crate::employee::test_employee("mine", json!({ "group": "产品上线" }));
         conn.execute(
             "INSERT INTO configs (kind, id, data, updated_at) VALUES ('role', 'mine', ?1, 0)",
             params![mine.to_string()],
@@ -342,7 +342,7 @@ fn roles_become_employees() {
     let home = home_of(&path).to_path_buf();
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 85);
-    let role = crate::setup::test_employee("pm", json!({}));
+    let role = crate::employee::test_employee("pm", json!({}));
     conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('role', 'pm', ?1, 0)", [role.to_string()])
         .unwrap();
     let members = json!([{ "role": "pm" }, { "role": "dev", "clones": 2 }]);

@@ -274,14 +274,16 @@ mod tests {
         let home = dir("groups");
         let app = test_app(&home);
         for (id, group) in [("a", "旧组"), ("b", "旧组"), ("c", "")] {
-            app.save_employee(&crate::setup::input(json!({ "id": id, "name": id, "group": group }))).unwrap();
+            app.save_employee(&crate::base::testkit::input(json!({ "id": id, "name": id, "group": group }))).unwrap();
         }
-        assert!(app.save_employee(&crate::setup::input(json!({ "name": "x", "group": "长".repeat(41) }))).is_err());
+        assert!(
+            app.save_employee(&crate::base::testkit::input(json!({ "name": "x", "group": "长".repeat(41) }))).is_err()
+        );
         assert_eq!(app.rename_employee_group("旧组", "  新\n组 ").unwrap(), 2);
         assert_eq!(app.employee("a").unwrap().group, "新 组");
         assert!(app.rename_employee_group("新 组", " ").is_err(), "a group keeps a name");
         assert!(app.bind_employee_group("新 组", "missing").is_err());
-        app.db.put_config(ConfigKind::Agent, "cc", &crate::setup::test_agent("cc", "claude", json!({})), 1).unwrap();
+        app.db.put_config(ConfigKind::Agent, "cc", &crate::agent::test_agent("cc", "claude", json!({})), 1).unwrap();
         let bound = app.bind_employee_group("新 组", "cc").unwrap();
         assert_eq!(bound.len(), 2);
         assert!(bound.iter().all(|employee| employee.agent == "cc"));

@@ -24,7 +24,7 @@
    | 底层 | `base/`、`prefs/`、`store/` | 通用机制；用户的语言和时区；SQLite 和数据升级，只认表和 JSON，不认领域类型 |
    | 支撑 | `agents/`、`employee/`、`library/`、`worktrees/`、`usage/`、`devices/`、`attachments/` | Agent 本身；数字员工；资源库；worktree；用量；配对的设备；图片附件 |
    | 引擎 | `engine/` | `acp/`、`record/`、`session/`、`view/`、`action/`、`solo/`、`holding/`、`tools`：让 Agent 跑起来、记下来、给人看 |
-   | 功能 | `chat/`、`team/`、`steward/`、`inbox/`、`settings/` | 对话；团队（配置、`run/` 目标任务、`loops/` 值班、`memory/` 团队记忆）；管家（按功能分子目录）；收件箱；设置页的读法（能否开工、开始使用、各页的文字） |
+   | 功能 | `chat/`、`team/`、`steward/`、`inbox/`、`setup/` | 对话；团队（配置、`run/` 目标任务、`loops/` 值班、`memory/` 团队记忆）；管家（按功能分子目录）；收件箱；设置页的读法（能否开工、开始使用、各页的文字） |
    | 组合根和入口 | `app/`、`api/`、`cli/`、`main.rs` | `App` 和事件总线；HTTP 接口；`janus` 命令；启动顺序 |
 
 2. **只朝下引用**：每一层只用比它低的层，同一层的目录之间按架构测试里的 `LEVELS` 排先后，不成环。下层要让上层知道的事用事件总线说出来（`App::tell` 和 `Happened`），上层各自监听；下层要问上层的事由上层把答案传下来，或经 Kind 钩子这类小接口。`App` 持有各部分的状态，各部分都用它，不算在依赖里。
@@ -40,7 +40,7 @@
 ## 后果
 
 - 分五步，每步单独提交，编译和测试都通过：
-  1. 拆 `setup/`：语言和时区移到 `prefs/`，工具函数移到 `base/`，删掉替别的模块转出的名字，剩下的改名 `settings/`。
+  1. 拆 `setup/`：语言和时区移到 `prefs/`，工具函数移到 `base/`，删掉替别的模块转出的名字；剩下能否开工和各页的文字，名字仍叫 `setup/`，和它的接口 `/api/setup` 一致。
   2. `store/` 不认领域：数据结构的登记表上移，迁移不用当前的领域类型。
   3. 拆剩下的互相引用：资源库的 Artifact 工具、目标任务和团队记忆、目标任务和用量、数字员工和团队、`base/layout` 和记录的种类。
   4. 搬目录：`agent/run` 到 `team/run`，引擎到 `engine/`，Agent 本身到 `agents/`，收件箱到 `inbox/`；架构测试改为覆盖整个编排器。

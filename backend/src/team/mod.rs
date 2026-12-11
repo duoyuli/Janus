@@ -6,11 +6,11 @@ pub(crate) mod memory;
 use crate::agent::session::Member;
 use crate::app::App;
 use crate::app::told::Happened;
+use crate::base::util::check_id;
 use crate::base::util::expand_home;
 use crate::base::util::new_id;
 use crate::base::util::now_ms;
 use crate::employee::Employee;
-use crate::setup::*;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
 use anyhow::Result;
@@ -232,6 +232,7 @@ fn shared_context_with(shared_context: &str, lines: &[String]) -> String {
 #[cfg(test)]
 mod team_tests {
     use super::*;
+    use crate::agent::test_agent;
     use crate::app::test_app;
     use serde_json::json;
 
@@ -251,7 +252,7 @@ mod team_tests {
         let app = test_app(&dir);
         std::fs::create_dir_all(app.cfg.host_home.join("proj")).unwrap();
         let err = |path: &str| {
-            app.save_team(&crate::setup::input(json!({ "name": "W", "path": path }))).unwrap_err().to_string()
+            app.save_team(&crate::base::testkit::input(json!({ "name": "W", "path": path }))).unwrap_err().to_string()
         };
         // The folder is found there; what stops this team is that it has no lead yet.
         assert!(err("~/proj").contains("负责人"), "{}", err("~/proj"));
@@ -278,31 +279,31 @@ mod team_tests {
             .unwrap();
         let c = json!({ "id": "codex-1" });
         let can = app
-            .save_employee(&crate::setup::input(
+            .save_employee(&crate::base::testkit::input(
                 json!({ "id": "can-lead", "name": "负责人", "agent": c["id"], "lead": true }),
             ))
             .unwrap();
         let cannot = app
-            .save_employee(&crate::setup::input(
+            .save_employee(&crate::base::testkit::input(
                 json!({ "id": "cannot-lead", "name": "成员", "agent": c["id"], "lead": false }),
             ))
             .unwrap();
         let members = json!([{ "employee": can.id }, { "employee": cannot.id }]);
         let saved = app
-            .save_team(&crate::setup::input(
+            .save_team(&crate::base::testkit::input(
                 json!({ "name": "W", "path": dir.to_string_lossy(), "members": members, "lead": can.id }),
             ))
             .unwrap();
         assert_eq!(saved.lead, can.id);
         let err = app
-            .save_team(&crate::setup::input(
+            .save_team(&crate::base::testkit::input(
                 json!({ "name": "W2", "path": dir.to_string_lossy(), "members": members, "lead": cannot.id }),
             ))
             .unwrap_err()
             .to_string();
         assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
         // A team whose lead employee loses the flag cannot start a run either.
-        app.save_employee(&crate::setup::input(
+        app.save_employee(&crate::base::testkit::input(
             json!({ "id": "can-lead", "name": "负责人", "agent": c["id"], "lead": false }),
         ))
         .unwrap();
@@ -315,21 +316,21 @@ mod team_tests {
         let pi = test_agent("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
         app.db.put_config(ConfigKind::Agent, "pi-1", &pi, now_ms()).unwrap();
         let err = app
-            .save_employee(&crate::setup::input(
+            .save_employee(&crate::base::testkit::input(
                 json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": true }),
             ))
             .unwrap_err()
             .to_string();
         assert!(err.contains("不支持 /goal"), "{err}");
         let member = app
-            .save_employee(&crate::setup::input(
+            .save_employee(&crate::base::testkit::input(
                 json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": false }),
             ))
             .unwrap();
         app.db.put(&crate::employee::Employee { lead: true, ..member }, now_ms()).unwrap();
         let members = json!([{ "employee": "pi-lead" }, { "employee": cannot.id }]);
         let err = app
-            .save_team(&crate::setup::input(
+            .save_team(&crate::base::testkit::input(
                 json!({ "name": "W3", "path": dir.to_string_lossy(), "members": members, "lead": "pi-lead" }),
             ))
             .unwrap_err()
@@ -360,14 +361,16 @@ mod team_tests {
                 now_ms(),
             )
             .unwrap();
-        app.save_employee(&crate::setup::input(
+        app.save_employee(&crate::base::testkit::input(
             json!({ "id": "lead-r", "name": "PMO", "agent": "codex-1", "lead": true }),
         ))
         .unwrap();
-        app.save_employee(&crate::setup::input(json!({ "id": "dev", "name": "研发", "agent": "codex-1" }))).unwrap();
-        app.save_employee(&crate::setup::input(json!({ "id": "dev-1", "name": "专员", "agent": "codex-1" }))).unwrap();
+        app.save_employee(&crate::base::testkit::input(json!({ "id": "dev", "name": "研发", "agent": "codex-1" })))
+            .unwrap();
+        app.save_employee(&crate::base::testkit::input(json!({ "id": "dev-1", "name": "专员", "agent": "codex-1" })))
+            .unwrap();
         let team = app
-            .save_team(&crate::setup::input(json!({
+            .save_team(&crate::base::testkit::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "lead": "lead-r",
                 "members": [{ "employee": "lead-r", "clones": 4 }, { "employee": "dev", "clones": 3 }, { "employee": "dev-1" }]
             })))

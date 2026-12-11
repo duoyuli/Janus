@@ -7,7 +7,7 @@ use super::*;
 
 /// `employee` runs on a Pi agent with the scripted agent behind it.
 fn on_pi(h: &Harness, employee: &str) {
-    let pi = crate::setup::test_agent(
+    let pi = crate::agent::test_agent(
         "pi",
         "pi",
         json!({ "name": "Pi", "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),

@@ -5,9 +5,10 @@
 //! `agents::readiness`); this only picks them out and adds the list of what is left.
 // @project-doc docs/interfaces/20261205-cli.md#status
 
-use super::{catalog_label, dress_agent, s};
+use super::{catalog_label, dress_agent};
 use crate::agent::agent_kind::AgentKind;
 use crate::base::lang::{Lang, tr};
+use crate::base::util::s;
 use crate::setup::readiness;
 use serde_json::{Value, json};
 

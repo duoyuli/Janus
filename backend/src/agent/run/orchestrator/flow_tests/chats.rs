@@ -283,7 +283,7 @@ pub(super) struct ToolChat<'a> {
 }
 
 pub(super) async fn tool_chat(h: &Harness, proposes: bool) -> ToolChat<'_> {
-    let r = crate::setup::test_employee("m1", json!({ "agent": "fake", "proposeEmployees": proposes }));
+    let r = crate::employee::test_employee("m1", json!({ "agent": "fake", "proposeEmployees": proposes }));
     h.app.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
     let id = chat(h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -317,7 +317,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let call = |name: &'static str, args: Value| hc.call(name, args);
     for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {
         let r = json!({ "agent": "fake", "name": name, "duty": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
-        h.app.db.put_config(ConfigKind::Employee, rid, &crate::setup::test_employee(rid, r), now_ms()).unwrap();
+        h.app.db.put_config(ConfigKind::Employee, rid, &crate::employee::test_employee(rid, r), now_ms()).unwrap();
     }
 
     let (text, err) = call("list_employees", json!({})).await;
@@ -411,7 +411,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
 
 /// Give `employee` standing instructions, so its sessions have a system layer of the person's own.
 fn with_instructions(h: &Harness, employee: &str) {
-    let r = crate::setup::test_employee(employee, json!({ "agent": "fake", "prompt": "像朋友一样聊" }));
+    let r = crate::employee::test_employee(employee, json!({ "agent": "fake", "prompt": "像朋友一样聊" }));
     h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
@@ -554,7 +554,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     assert!(h.app.db.record(&id).unwrap().is_none());
     assert!(h.app.solo(&id).is_none());
 
-    let mut unbound = crate::setup::test_employee("m2", json!({ "agent": "" }));
+    let mut unbound = crate::employee::test_employee("m2", json!({ "agent": "" }));
     unbound["agent"] = json!("");
     h.app.db.put_config(ConfigKind::Employee, "m2", &unbound, now_ms()).unwrap();
     let refused = h.app.create_chat(NewChat { employee: "m2".into(), ..NewChat::default() }).await;

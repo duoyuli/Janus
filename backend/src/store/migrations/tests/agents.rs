@@ -225,15 +225,15 @@ fn connections_become_agents() {
         )
         .unwrap();
     };
-    put("connection", "cx", &crate::setup::test_agent("cx", "codex", json!({ "name": "Codex" })));
-    put("connection", "both", &crate::setup::test_agent("both", "claude", json!({ "name": "old" })));
-    put("agent", "both", &crate::setup::test_agent("both", "claude", json!({ "name": "new" })));
-    let mut bound = crate::setup::test_employee("dev", json!({}));
+    put("connection", "cx", &crate::agent::test_agent("cx", "codex", json!({ "name": "Codex" })));
+    put("connection", "both", &crate::agent::test_agent("both", "claude", json!({ "name": "old" })));
+    put("agent", "both", &crate::agent::test_agent("both", "claude", json!({ "name": "new" })));
+    let mut bound = crate::employee::test_employee("dev", json!({}));
     let o = bound.as_object_mut().unwrap();
     o.remove("agent");
     o.insert("connection".into(), json!("cx"));
     put("employee", "dev", &bound);
-    put("employee", "done", &crate::setup::test_employee("done", json!({ "agent": "cx" })));
+    put("employee", "done", &crate::employee::test_employee("done", json!({ "agent": "cx" })));
     let members = json!({ "members": [
         { "id": "lead", "connection": "cx", "connection_name": "Codex", "model": "m" },
         { "id": "m1", "agent": "cx", "agent_name": "Codex" },

@@ -1209,11 +1209,11 @@ mod tests {
         use serde_json::json;
         let dir = crate::base::scratch::dir("steward-list-teams");
         let app = crate::app::test_app(&dir);
-        let agent = crate::setup::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
+        let agent = crate::agent::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
         app.db.put_config(crate::store::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });
-            app.save_employee(&crate::setup::input(body)).unwrap();
+            app.save_employee(&crate::base::testkit::input(body)).unwrap();
         };
         employee("ada", "Ada", "Plans the work");
         employee("bob", "Bob", "Writes the code");
@@ -1222,7 +1222,7 @@ mod tests {
         let team = |name: &str, context: &str| {
             let body = json!({ "name": name, "path": folder.to_string_lossy(), "lead": "ada",
                 "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": context });
-            app.save_team(&crate::setup::input(body)).unwrap()
+            app.save_team(&crate::base::testkit::input(body)).unwrap()
         };
         let (seen, hidden) = (team("Site", "Deploy on Fridays"), team("Secret", ""));
         let mut settings = super::Settings::default();

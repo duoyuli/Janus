@@ -85,8 +85,9 @@ impl Draft {
     /// Take a typed command line apart; an unclosed quote keeps the words read so far.
     pub fn set_line(&mut self, text: &str) {
         let closed = if text.contains('"') { format!("{text}\"") } else { format!("{text}'") };
-        let words =
-            crate::setup::split_command(text).or_else(|_| crate::setup::split_command(&closed)).unwrap_or_default();
+        let words = crate::base::util::split_command(text)
+            .or_else(|_| crate::base::util::split_command(&closed))
+            .unwrap_or_default();
         let mut words = words.into_iter();
         self.command = words.next().unwrap_or_default();
         self.args = words.collect();

@@ -22,8 +22,8 @@ pub use sources::{CHECK_EVERY, Source};
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::base::util::new_id;
+use crate::base::util::str_of;
 use crate::base::util::{expand_home, now_ms};
-use crate::setup::str_of;
 use crate::store::db::ConfigKind;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -179,7 +179,7 @@ impl App {
     }
 
     fn values_path(&self, id: &str) -> Result<PathBuf> {
-        crate::setup::check_id(id)?;
+        crate::base::util::check_id(id)?;
         Ok(self.cfg.layout.mcp_values(id))
     }
 
@@ -503,7 +503,7 @@ impl App {
                     Value::Array(a) => std::iter::once(str_of(body, "command").to_string())
                         .chain(a.iter().filter_map(|x| x.as_str().map(str::to_owned)))
                         .collect(),
-                    _ => crate::setup::split_command(str_of(body, "command"))?,
+                    _ => crate::base::util::split_command(str_of(body, "command"))?,
                 };
                 if parts.first().is_none_or(|c| c.is_empty()) {
                     bail!("MCP {name} 没有启动命令");
@@ -578,7 +578,7 @@ impl App {
         let _guard = self.library.lock.lock().await;
         self.item(id)?;
         self.db.delete_config(ConfigKind::Resource, id)?;
-        crate::setup::check_id(id)?;
+        crate::base::util::check_id(id)?;
         // Its servers stop before the sandbox they run in goes; then everything it owns goes.
         self.tell(Happened::ItemChanged(id));
         for path in self.cfg.layout.item_paths(id) {

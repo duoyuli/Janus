@@ -6,6 +6,7 @@
 // @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 
 use crate::base::lang::{Lang, tr};
+use crate::base::util::s;
 use serde_json::{Value, json};
 
 pub mod status;
@@ -23,7 +24,7 @@ const CHECK_STEPS: [(&str, &str); 6] = [
     ("试运行", "Trial Run"),
 ];
 
-/// A label of the agent catalog (`setup::catalog::kinds`) in `lang`.
+/// A label of the agent catalog (`agent::catalog::kinds`) in `lang`.
 fn catalog_label(lang: Lang, label: &str) -> String {
     let en = match label {
         "复制本机配置" => "Copy Local Settings",
@@ -32,15 +33,6 @@ fn catalog_label(lang: Lang, label: &str) -> String {
         other => other,
     };
     lang.pick(label, en).to_string()
-}
-
-pub(crate) fn s(v: &Value) -> &str {
-    v.as_str().unwrap_or("")
-}
-
-/// What a library item as the library lists it is (`kind`), when it says something Janus knows.
-pub(crate) fn resource_kind(item: &Value) -> Option<crate::library::ResourceKind> {
-    serde::Deserialize::deserialize(&item["kind"]).ok()
 }
 
 /// The session controls the agent declared.
@@ -245,7 +237,7 @@ fn check_problem(c: &Value, lang: Lang) -> Option<crate::base::problem::Problem>
 /// Add what the setup screens show of an agent (`c`, as `App::agents` gives it).
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
-    let phase = crate::setup::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::setup::AgentPhase::Unchecked);
+    let phase = crate::agent::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agent::AgentPhase::Unchecked);
     c["pill"] = json!(phase.pill(lang));
     c["checkNote"] = json!(check_note(c, lang));
     c["problem"] = json!(check_problem(c, lang));
@@ -385,7 +377,7 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
 /// starts with, the first steps still to take and the employee groups.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<Value>, lang: Lang) -> Value {
-    use crate::setup::{self, readiness};
+    use crate::setup::readiness;
     for employee in employees.iter_mut() {
         employee["unavailable"] = json!(readiness::unavailable(employee, &agents, lang));
         employee["permLabel"] = json!(readiness::perm_label(employee, &agents, lang));
@@ -411,7 +403,7 @@ pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<V
             (readiness::unavailable(&bare, &agents, lang), readiness::perm_label(&bare, &agents, lang))
         })
         .collect();
-    let kinds = setup::kinds();
+    let kinds = crate::agent::catalog::kinds();
     for (c, (unavailable, perm)) in agents.iter_mut().zip(itself) {
         dress_agent(c, &kinds, lang);
         c["unavailable"] = json!(unavailable);
@@ -420,7 +412,7 @@ pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<V
     json!({
         "agents": agents, "employees": employees, "teams": teams, "newTeam": new_team,
         "getStarted": get_started, "employeeGroups": employee_groups,
-        "limits": { "clones": setup::MAX_CLONES, "sharedContext": setup::SHARED_CONTEXT_LIMIT },
+        "limits": { "clones": crate::team::MAX_CLONES, "sharedContext": crate::team::SHARED_CONTEXT_LIMIT },
     })
 }
 

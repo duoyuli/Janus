@@ -184,7 +184,7 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     );
     let ws = h
         .app
-        .save_team(&crate::setup::input(json!({
+        .save_team(&crate::base::testkit::input(json!({
             "id": "ws",
             "name": "ws",
             "path": h.repo.canonicalize().unwrap(),

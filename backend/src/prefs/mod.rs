@@ -7,6 +7,7 @@
 // @project-doc docs/domains/20261202-time_zone.md#rules
 // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
 
+use crate::app::told::Happened;
 use crate::app::{App, Change};
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
@@ -105,15 +106,16 @@ impl App {
         }))
     }
 
-    /// Choose the zone (`zone`, an IANA name; `""` follows the system). Every Loop's next wake
-    /// is worked out again in it, and the app hears of the change.
+    /// Choose the zone (`zone`, an IANA name; `""` follows the system). Whatever keeps clock
+    /// times hears of it (`Happened::TimeZoneChanged`: every Loop's next wake is worked out
+    /// again), and so does the app.
     pub fn save_time_zone(&self, body: &Value) -> Result<Value> {
         let zone = body["zone"].as_str().context("要给出 zone")?.trim().to_string();
         if !zone.is_empty() {
             TimeZone::get(&zone).with_context(|| format!("没有这个时区：{zone}"))?;
         }
         self.db.put(&AppZone { zone }, crate::base::util::now_ms())?;
-        self.reschedule_loops();
+        self.tell(Happened::TimeZoneChanged);
         let _ = self.changes.send(Change::TimeZone);
         Ok(json!({ "ok": true }))
     }

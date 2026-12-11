@@ -9,7 +9,7 @@
 use crate::base::lang::{Lang, tr};
 use crate::library::ResourceKind;
 use crate::library::mcp::view::{Draft, Var};
-use crate::setup::view::resource_kind;
+use crate::library::view::resource_kind;
 use serde_json::{Value, json};
 
 /// A skill in a GitHub repository: the folder holding its SKILL.md, empty when the SKILL.md is at

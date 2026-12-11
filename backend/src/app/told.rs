@@ -25,6 +25,8 @@ pub(crate) enum Happened<'a> {
     ItemChanged(&'a str),
     /// A session waits for a seat.
     SeatWanted,
+    /// The person chose another time zone.
+    TimeZoneChanged,
 }
 
 /// A part that acts on what happened elsewhere.

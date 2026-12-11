@@ -7,10 +7,15 @@ pub mod recommended;
 
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};
+use crate::base::util::s;
 use crate::library::{ResourceKind, Warm};
-use crate::setup::view::{resource_kind, s};
 use serde::Serialize;
 use serde_json::{Value, json};
+
+/// What a library item as the library lists it is (`kind`), when it says something Janus knows.
+pub(crate) fn resource_kind(item: &Value) -> Option<crate::library::ResourceKind> {
+    serde::Deserialize::deserialize(&item["kind"]).ok()
+}
 
 /// Where an item came from, in a few words.
 pub fn origin(item: &Value, lang: Lang) -> String {

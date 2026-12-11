@@ -3,7 +3,7 @@
 
 use crate::agent::AuthMethod;
 use crate::agent::agent_kind::AgentKind;
-use crate::setup::*;
+use crate::base::util::which;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;

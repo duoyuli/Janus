@@ -418,7 +418,7 @@ async fn loops_wake_by_janus_time_zone() {
     h.app.save_time_zone(&json!({ "zone": "" })).unwrap();
     assert_eq!(
         h.app.time_zone_view(crate::base::lang::Lang::Zh).unwrap()["using"],
-        crate::setup::prefs::zone_name(&jiff::tz::TimeZone::system())
+        crate::prefs::zone_name(&jiff::tz::TimeZone::system())
     );
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -8,6 +8,7 @@ mod cli;
 mod devices;
 mod employee;
 mod library;
+mod prefs;
 mod setup;
 mod steward;
 mod store;

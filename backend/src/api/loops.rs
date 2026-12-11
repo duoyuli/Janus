@@ -38,7 +38,7 @@ pub(super) async fn schedule(
     let words = words::words(&shape, lang);
     let upcoming = words::upcoming(&next, &app.clock(), lang);
     reply(json!({
-        "cron": s.cron, "tz": crate::setup::prefs::zone_name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
+        "cron": s.cron, "tz": crate::prefs::zone_name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
     }))
 }
 

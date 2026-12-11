@@ -109,6 +109,64 @@ pub fn open_log(path: &Path) -> Result<std::fs::File> {
     Ok(std::fs::OpenOptions::new().create(true).append(true).open(path)?)
 }
 
+/// Split a launch command like a shell would for the simple cases: whitespace, single and double quotes.
+pub(crate) fn split_command(cmd: &str) -> Result<Vec<String>> {
+    let (mut out, mut cur, mut quote, mut any) = (vec![], String::new(), None, false);
+    for c in cmd.chars() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), c) => cur.push(c),
+            (None, '"' | '\'') => {
+                quote = Some(c);
+                any = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if any || !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                    any = false;
+                }
+            }
+            (None, c) => cur.push(c),
+        }
+    }
+    if quote.is_some() {
+        anyhow::bail!("启动命令里有未闭合的引号");
+    }
+    if any || !cur.is_empty() {
+        out.push(cur);
+    }
+    Ok(out)
+}
+
+/// Where `bin` is on the PATH, if it is.
+pub fn which(bin: &str) -> Option<String> {
+    let out = std::process::Command::new("which").arg(bin).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The ids of agents, employees and teams: they name folders and files under Janus home, so only
+/// lowercase letters, digits and `-`, starting with a letter or digit.
+pub fn check_id(id: &str) -> Result<()> {
+    let ok = !id.is_empty()
+        && id.len() <= 40
+        && id.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !ok {
+        anyhow::bail!("ID「{id}」不合法：只能用小写字母、数字和 -，并以字母或数字开头");
+    }
+    Ok(())
+}
+
+/// The trimmed text at `key`, or empty.
+pub(crate) fn str_of<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
+    v[key].as_str().map(str::trim).unwrap_or("")
+}
+
+/// The text of `v`, or empty when it is not text.
+pub(crate) fn s(v: &serde_json::Value) -> &str {
+    v.as_str().unwrap_or("")
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;

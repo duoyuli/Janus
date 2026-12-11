@@ -1252,6 +1252,7 @@ impl Listener for LoopListener {
     fn heard(&self, app: &App, what: Happened<'_>) {
         match what {
             Happened::Status { id, owner: LogOwner::Run, status } => app.dispatch_ended(id, status),
+            Happened::TimeZoneChanged => app.reschedule_loops(),
             Happened::TeamGone(team) => {
                 let Some(app) = app.me.upgrade() else { return };
                 let team = team.to_string();

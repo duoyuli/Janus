@@ -21,16 +21,20 @@ pub(crate) mod solo;
 pub(crate) mod tools;
 pub mod view;
 
+use crate::agent::agent_kind::AgentKind;
 use crate::agent::catalog::parse_env;
+use crate::agent::catalog::{FieldKey, FieldType, kind_of};
+use crate::agent::environment::write_secrets;
 use crate::agent::environment::{private_env_value, protect_claude_env, read_secrets};
 use crate::agent::local_config::import_local;
 use crate::agent::local_config::local_source;
 use crate::app::App;
 use crate::app::told::Happened;
+use crate::base::lang::Lang;
+use crate::base::util::check_id;
 use crate::base::util::expand_home;
 use crate::base::util::now_ms;
 use crate::employee::session_options::*;
-use crate::setup::*;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
 use anyhow::Context;
@@ -73,6 +77,35 @@ crate::base::wire::wire_enum! {
         Checking = "checking",
         Ok = "ok",
         Error = "error",
+    }
+}
+
+crate::base::wire::wire_enum! {
+    /// Where an agent stands for the person, in the order they clear it: signing in, then the
+    /// check of its configuration (`AgentCheck`). The agent's card shows it as one pill.
+    pub(crate) enum AgentPhase {
+        LoggingIn = "logging_in",
+        LoggedOut = "logged_out",
+        Unchecked = "unchecked",
+        Checking = "checking",
+        Ok = "ok",
+        Error = "error",
+    }
+}
+
+impl AgentPhase {
+    /// The agent card's status pill.
+    pub(crate) fn pill(self, l: Lang) -> crate::base::pill::Pill {
+        use crate::base::pill::Tone;
+        let (zh, en, tone) = match self {
+            AgentPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
+            AgentPhase::LoggedOut => ("未登录", "Signed out", Tone::Amber),
+            AgentPhase::Unchecked => ("未检查", "Not checked", Tone::Gray),
+            AgentPhase::Checking => ("检查中…", "Checking…", Tone::Blue),
+            AgentPhase::Ok => ("可用", "Ready", Tone::Green),
+            AgentPhase::Error => ("失败", "Failed", Tone::Red),
+        };
+        crate::base::pill::Pill { text: l.pick(zh, en).into(), tone }
     }
 }
 
@@ -643,9 +676,24 @@ impl App {
     }
 }
 
+/// An agent with every field a saved one has, plus `extra`, for tests that write one directly.
+#[cfg(test)]
+pub(crate) fn test_agent(id: &str, kind: &str, extra: Value) -> Value {
+    let mut c = json!({
+        "id": id, "kind": kind, "name": id, "auth": "apikey", "commandPath": "", "prompt": "", "env": {},
+        "status": "ok", "createdAt": 1,
+    });
+    for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+        c[k] = v;
+    }
+    c
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::testkit::input;
+    use crate::base::util::str_of;
 
     /// Agents as Janus wrote them while it kept them as JSON (`testdata/agents.json`):
     /// every sign-in method of every kind, private variables by name, a check running, failed
@@ -727,7 +775,7 @@ mod tests {
     /// is a secret, one the record keeps.
     #[test]
     fn every_sign_in_field_has_a_place() {
-        let mut agent: Agent = input(crate::setup::test_agent("x", "codex", json!({})));
+        let mut agent: Agent = input(crate::agent::test_agent("x", "codex", json!({})));
         for base in AgentKind::ALL {
             for auth in kind_of(*base).auths {
                 for f in auth.fields {

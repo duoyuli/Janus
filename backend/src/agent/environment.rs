@@ -85,7 +85,7 @@ pub(crate) fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, sec
 mod tests {
     use super::*;
     use crate::agent::agent_kind::AgentKind;
-    use crate::setup::*;
+    use crate::base::testkit::input;
     use std::collections::HashMap;
     use std::os::unix::fs::PermissionsExt;
 

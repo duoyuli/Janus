@@ -62,3 +62,8 @@ pub async fn until(what: &str, mut ok: impl FnMut() -> bool) {
     }
     panic!("never happened: {what}");
 }
+
+/// A setting as the editor would send it, for tests.
+pub(crate) fn input<T: serde::de::DeserializeOwned>(body: Value) -> T {
+    serde_json::from_value(body).expect("a valid setting")
+}
