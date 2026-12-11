@@ -162,7 +162,7 @@ async fn main() -> Result<()> {
         steer_timeout: crate::engine::session::STEER_TIMEOUT,
         retry_after: crate::team::run::orchestrator::RETRY_AFTER,
         runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER,
-        steward_tick: steward::work::TICK,
+        steward_tick: steward::agent::work::TICK,
         max_concurrent_attempts: settings.max_concurrent_attempts,
         max_running_runs: settings.max_running_runs,
         max_agent_sessions: settings.max_agent_sessions,
@@ -212,17 +212,17 @@ async fn main() -> Result<()> {
     // within the minute, what changed there fetched every few minutes.
     periodic(&app, "wiki not synced", minute.mul_f32(1.4), minute, |app| async move { app.wiki_sync(false).await });
     periodic(&app, "steward notifications not collected", minute, minute, |app| async move {
-        app.steward_collect_tick(steward::work::NOTIFICATION_SOURCES).await
+        app.steward_collect_tick(steward::agent::work::NOTIFICATION_SOURCES).await
     });
     periodic(&app, "steward connectors not collected", minute.mul_f32(1.1), minute, |app| async move {
-        app.steward_collect_tick(steward::work::CONNECTOR_SOURCES).await
+        app.steward_collect_tick(steward::agent::work::CONNECTOR_SOURCES).await
     });
     periodic(
         &app,
         "steward sources not collected",
         Duration::from_secs(120),
-        steward::work::COLLECT_EVERY,
-        |app| async move { app.steward_collect_tick(steward::work::OTHER_SOURCES).await },
+        steward::agent::work::COLLECT_EVERY,
+        |app| async move { app.steward_collect_tick(steward::agent::work::OTHER_SOURCES).await },
     );
     // What the runs the steward dispatched ask and deliver, into its conversation.
     app.watch_team_messages();

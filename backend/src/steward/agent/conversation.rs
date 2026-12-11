@@ -13,10 +13,10 @@
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::util::{new_id, now_ms};
-use crate::steward::prompts;
+use crate::steward::agent::prompts;
+use crate::steward::agent::work::{Awake, Job, MAX_TURNS, Wake};
 use crate::steward::sidecar::{Ended, Process, Talk};
 use crate::steward::store::{Message, MessageKind};
-use crate::steward::work::{Awake, Job, MAX_TURNS, Wake};
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

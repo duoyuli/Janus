@@ -12,7 +12,7 @@
 
 use crate::app::App;
 use crate::base::util::{new_id, now_ms};
-use crate::steward::notifications::{self, Mark, Notification};
+use crate::steward::sources::notifications::{self, Mark, Notification};
 use crate::steward::store::Item;
 use crate::steward::store::notifications::NotificationCursor;
 use crate::steward::{Source, SourceKind};
@@ -58,7 +58,7 @@ fn item(source: &str, n: &Notification, file: i64) -> Item {
 impl App {
     /// Collect a notifications source: what was delivered since its cursor and in the last half
     /// hour, for the apps it collects. How many items are new or changed comes back.
-    pub(super) fn collect_notifications(&self, source: &Source) -> Result<usize> {
+    pub(in crate::steward) fn collect_notifications(&self, source: &Source) -> Result<usize> {
         let now = now_ms();
         let keep_from = now - KEEP_MS;
         let wanted: Vec<&str> = source.collected_apps().collect();
@@ -103,7 +103,7 @@ impl App {
 
     /// Remove the items of every notifications source's notifications past their 30 days, whether
     /// or not the source is on or consent given; the app hears of it when anything went.
-    pub(super) fn expire_steward_notifications(&self) -> Result<()> {
+    pub(in crate::steward) fn expire_steward_notifications(&self) -> Result<()> {
         let sources: Vec<String> = self
             .db
             .list::<Source>()?

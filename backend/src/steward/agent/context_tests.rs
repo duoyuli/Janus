@@ -5,9 +5,9 @@
 
 use crate::base::lang::Lang;
 use crate::base::util::now_ms;
+use crate::steward::agent::work::Job;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::tests::{ready, say, started, typed};
-use crate::steward::work::Job;
 use serde_json::{Value, json};
 
 const DAY: i64 = 24 * 3600 * 1000;

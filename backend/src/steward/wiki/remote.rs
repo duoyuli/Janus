@@ -15,7 +15,7 @@ use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
-use crate::steward::work::Job;
+use crate::steward::agent::work::Job;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -539,12 +539,12 @@ impl App {
         };
         let l = self.language();
         let merging = Merging::new(w.conflicts.clone());
-        let prompt = crate::steward::prompts::merge(l, &self.conflicts_text(&merging, l));
+        let prompt = crate::steward::agent::prompts::merge(l, &self.conflicts_text(&merging, l));
         let done = {
             let one = self.steward.busy.lock().await;
-            let mut wake = crate::steward::work::Wake {
+            let mut wake = crate::steward::agent::work::Wake {
                 merging: Some(merging),
-                ..crate::steward::work::Wake::new(Job::Merge, None, None)
+                ..crate::steward::agent::work::Wake::new(Job::Merge, None, None)
             };
             let ran = self.wake_held(&one, &mut wake, prompt).await;
             ran.ok().and(wake.merging).filter(Merging::done)

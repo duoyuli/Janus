@@ -13,7 +13,7 @@
 
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::{Place, Problem, open_label};
-use crate::steward::bplist;
+use crate::steward::sources::bplist;
 use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};

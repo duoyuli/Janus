@@ -3,11 +3,11 @@
 //! runs the plan, and can undo it all.
 
 use crate::base::lang::Lang;
+use crate::steward::agent::work::{Job, Wake};
 use crate::steward::store::activity::ActivityData;
 use crate::steward::store::tidy::{PlanState, TidyOp};
 use crate::steward::tests::{folder, ready, say, typed};
 use crate::steward::tidy::ops;
-use crate::steward::work::{Job, Wake};
 use crate::steward::*;
 use std::path::Path;
 use std::sync::Arc;

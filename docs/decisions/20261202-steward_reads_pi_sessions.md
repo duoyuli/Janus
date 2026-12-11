@@ -24,5 +24,5 @@ Pi 把每个会话存成 `~/.pi/agent/sessions/<项目>/<时间>_<会话 ID>.jso
 
 ## 后果
 
-- `backend/src/steward/sources.rs` 多一种读法，`backend/src/agents/runtime.rs` 多 `product_name` 和 `session_records`；`backend/src/steward/mod.rs` 删掉 `RecordsOf`。
+- `backend/src/steward/sources/mod.rs` 多一种读法，`backend/src/agents/runtime.rs` 多 `product_name` 和 `session_records`；`backend/src/steward/mod.rs` 删掉 `RecordsOf`。
 - 以后再加内置 Agent，在 `Runtime` 里写上会话记录的位置，在 `sources.rs` 加一种读法即可，应用不用改。

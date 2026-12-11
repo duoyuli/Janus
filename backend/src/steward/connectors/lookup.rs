@@ -8,8 +8,8 @@
 use super::{ToolInfo, call};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
-use crate::steward::tools::tool;
-use crate::steward::work::Wake;
+use crate::steward::agent::tools::tool;
+use crate::steward::agent::work::Wake;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;

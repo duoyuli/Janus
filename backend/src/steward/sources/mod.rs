@@ -12,12 +12,18 @@
 //!   hour. A source is collected by one collection at a time.
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 
+pub(in crate::steward) mod bplist;
+pub(in crate::steward) mod notification_items;
+#[cfg(test)]
+mod notification_tests;
+pub(in crate::steward) mod notifications;
+
 use crate::agents::agent_kind::{AgentKind, Fit};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::steward::connectors::{Preset, Use};
 use crate::steward::store::Item;
-use crate::steward::{JanusRecords, Records, Source, SourceKind, notifications};
+use crate::steward::{JanusRecords, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -495,7 +501,7 @@ impl App {
         }
         // A connector is collected when it is due on the minute's tick, and at once otherwise
         // (the person asked, or before a look).
-        let force = kinds != crate::steward::work::CONNECTOR_SOURCES;
+        let force = kinds != crate::steward::agent::work::CONNECTOR_SOURCES;
         let mut total = 0;
         let mut news = false;
         for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind)) {

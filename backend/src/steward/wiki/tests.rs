@@ -7,10 +7,10 @@ use super::store::Author;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::steward::SourceKind;
+use crate::steward::agent::work::{Job, Wake};
 use crate::steward::store::activity::{ActivityData, ActivityKind, WikiLog};
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;
-use crate::steward::work::{Job, Wake};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -725,7 +725,7 @@ async fn pages_it_changed_are_new_until_opened() {
             .collect()
     };
     w.first_look = true;
-    *app.steward.doing.lock().unwrap() = crate::steward::work::Doing { front: None, back: Some(Job::Organize) };
+    *app.steward.doing.lock().unwrap() = crate::steward::agent::work::Doing { front: None, back: Some(Job::Organize) };
     tool(&app, &mut w, Job::Organize, "edit_page", add("张三", "person")).await;
     tool(&app, &mut w, Job::Organize, "skip_page", json!({ "page": "李四", "why": "只出现过一次" })).await;
     assert!(unseen(&app).is_empty(), "the first look lights up nothing");
@@ -734,7 +734,7 @@ async fn pages_it_changed_are_new_until_opened() {
     assert_eq!(unseen(&app), ["人/王五"]);
     let lines = std::mem::take(&mut w.wiki_lines);
     assert_eq!(lines, ["「张三」：新增 1 条", "没建「李四」：只出现过一次", "「王五」：新增 1 条"]);
-    *app.steward.doing.lock().unwrap() = crate::steward::work::Doing::default();
+    *app.steward.doing.lock().unwrap() = crate::steward::agent::work::Doing::default();
     app.wiki().append_log("2026-12-05 06:00", &lines).unwrap();
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
     assert!(log.contains("## 2026-12-05 06:00\n\n- 「张三」：新增 1 条\n- 没建「李四」：只出现过一次\n"), "{log}");
@@ -789,7 +789,7 @@ async fn the_night_revisits_what_changed() {
     assert!(rows.iter().any(|r| r["kind"] == "回看" && r["line"] == "回看了 Wiki：改了 1 处"), "{rows:?}");
     // The next night: nothing changed since the revisit (its log and index do not count).
     assert_eq!(app.revisit_due_for(night + 24 * 3600 * 1000).unwrap(), None);
-    let prompt = crate::steward::prompts::revisit(Lang::Zh, "2026-12-05 03:00", "我", "");
+    let prompt = crate::steward::agent::prompts::revisit(Lang::Zh, "2026-12-05 03:00", "我", "");
     assert!(prompt.starts_with("回看 Wiki") && prompt.contains("不新建页"), "{prompt}");
 }
 

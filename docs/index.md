@@ -109,7 +109,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 采纳 | Adopt | `/api/steward/suggestions/{id}/adopt`、建议的状态 `adopted` | 用户接受管家对 Wiki 的修改建议 |
 | 跟进 | Follow-ups | `steward_follow_ups` 表，接口 `/api/steward/follow-ups` | 管家记下的、用户要跟进的事 |
 | 派活 / 派出 | Dispatch / Dispatched | `dispatch`：`steward_dispatches` 表、`Dispatch`、管家工具 `dispatch`，接口 `/api/steward/dispatches/…`，操作记录的 `dispatched` | 管家把用户交代的事写成目标草稿，用户确认后派给团队 |
-| 团队消息 | Team Messages | `steward_team_messages` 表、`steward/team_messages.rs` | 管家派出的任务里，团队的提问、审批、输入请求和交付写进管家对话的那些消息 |
+| 团队消息 | Team Messages | `steward_team_messages` 表、`steward/teams/messages.rs` | 管家派出的任务里，团队的提问、审批、输入请求和交付写进管家对话的那些消息 |
 | 操作记录 | Activity | `steward_activity` 表、`ActivityKind`，接口 `/api/steward/activity/{id}/undo` | 管家做过的事，每条可以撤销 |
 | 收拾 / 收拾方案 | Tidy / Tidy Plan | `tidy`（`steward_tidy_plans` 表、`/api/steward/tidy-plans/…`、`/api/steward/sources/{id}/tidy`） | 管家按周期看一遍下载等文件夹，提出方案，用户确认后执行 |
 | 微信 | WeChat | `wechat`（`steward_wechat*` 表、`/api/steward/wechat/…`、管家设置的 `briefWechat`、`JANUS_WECHAT_URL`） | 用户在微信里和管家说话的通道 |

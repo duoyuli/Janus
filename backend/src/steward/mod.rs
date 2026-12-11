@@ -35,43 +35,27 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-mod bplist;
+pub mod agent;
 mod briefs;
 pub mod connectors;
-mod conversation;
 mod follow_ups;
-mod model_error;
 pub(crate) mod store;
 pub use follow_ups::{FollowUpSend, FollowUpTick};
-mod notification_items;
-mod notifications;
-mod prompts;
 pub mod sidecar;
 mod sources;
 pub use sources::{NewSource, SourceEdit};
-mod team_messages;
 mod teams;
 pub use teams::DraftSend;
 mod tidy;
 pub use tidy::RunTidyPlan;
-mod tools;
 mod view;
 pub mod wechat;
 pub mod wiki;
+pub use agent::work::MessageAsk;
 pub use wiki::{AnswerAsk, PageRestore, PageSave, RemoteAsk};
-pub mod work;
-pub use work::MessageAsk;
 
 #[cfg(test)]
-mod connector_tests;
-#[cfg(test)]
-mod context_tests;
-#[cfg(test)]
-mod notification_tests;
-#[cfg(test)]
 pub(crate) mod tests;
-#[cfg(test)]
-mod tidy_tests;
 
 wire_enum! {
     /// The kind of model endpoint the person configured.
@@ -370,7 +354,7 @@ impl Source {
     /// them out, and a change that names one is refused); this keeps them unread even so, as
     /// defense in depth.
     pub(crate) fn collected_apps(&self) -> impl Iterator<Item = &str> {
-        self.apps.iter().map(String::as_str).filter(|a| !notifications::over_red_line(a))
+        self.apps.iter().map(String::as_str).filter(|a| !sources::notifications::over_red_line(a))
     }
 }
 
@@ -402,14 +386,14 @@ pub struct StewardState {
     /// Held through a background wake (`work::Job`): one at a time, beside the conversation.
     pub(crate) busy: tokio::sync::Mutex<()>,
     /// The conversation's agent, which stays, and the messages waiting for it (`conversation`).
-    pub(crate) talking: conversation::Talking,
+    pub(crate) talking: agent::conversation::Talking,
     /// What the conversation's agent and the background are at.
-    pub(crate) doing: Mutex<work::Doing>,
+    pub(crate) doing: Mutex<agent::work::Doing>,
     /// How installing the sidecar went (`sidecar`).
     pub(crate) install: Mutex<sidecar::Install>,
     /// What last went wrong in each kind of wake, and when, until the next of its kind goes
     /// well: a brief that failed one day is asked for the next.
-    pub(crate) failure: Mutex<HashMap<work::Job, Failure>>,
+    pub(crate) failure: Mutex<HashMap<agent::work::Job, Failure>>,
     /// When it last began to look over what came in, for the interval: none since the service
     /// started or the interval changed, when the next look waits a whole interval. Where a look
     /// starts reading is the last look's activity row (`Organized`), not this.

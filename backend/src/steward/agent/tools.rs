@@ -31,9 +31,9 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
+use crate::steward::agent::work::{Job, Wake};
 use crate::steward::store::Item;
 use crate::steward::store::activity::{Activity, ActivityData};
-use crate::steward::work::{Job, Wake};
 use crate::steward::{Source, teams};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -105,7 +105,7 @@ pub fn definitions(l: Lang, job: Job, teams: bool, looks: bool, folders: bool) -
 }
 
 /// A tool's definition as the model reads it.
-pub(super) fn tool(name: &str, description: String, properties: Value, required: &[&str]) -> Value {
+pub(in crate::steward) fn tool(name: &str, description: String, properties: Value, required: &[&str]) -> Value {
     json!({
         "name": name,
         "description": description,
@@ -274,7 +274,7 @@ fn item_line(it: &Item, sources: &[Source], c: &Clock, l: Lang) -> String {
 /// The items a look reads, for its prompt: what came in or changed since the last look,
 /// whenever it happened, oldest first; `more` came in after them and waits for the next look.
 /// Empty when there are none.
-pub(super) fn items_text(app: &App, items: &[Item], more: usize, l: Lang) -> Result<String> {
+pub(in crate::steward) fn items_text(app: &App, items: &[Item], more: usize, l: Lang) -> Result<String> {
     if items.is_empty() {
         return Ok(String::new());
     }
@@ -295,17 +295,17 @@ pub(super) fn items_text(app: &App, items: &[Item], more: usize, l: Lang) -> Res
 }
 
 /// Log what a tool did, with the message of the wake that did it (`by`).
-pub(super) fn log(app: &App, wake: &Wake, data: ActivityData) -> Result<()> {
+pub(in crate::steward) fn log(app: &App, wake: &Wake, data: ActivityData) -> Result<()> {
     log_by(app, data, wake.by.clone())
 }
 
 /// Log what was done, shown under message `by` (none: under no message).
-pub(super) fn log_by(app: &App, data: ActivityData, by: Option<String>) -> Result<()> {
+pub(in crate::steward) fn log_by(app: &App, data: ActivityData, by: Option<String>) -> Result<()> {
     app.db.add_activity(&Activity::new(data, by, now_ms()))
 }
 
 /// A due date as the agent writes it, in Janus's time zone.
-pub(super) fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
+pub(in crate::steward) fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
     let raw = raw.trim();
     let text = if raw.len() == 10 { format!("{raw} 09:00") } else { raw.to_string() };
     let dt =

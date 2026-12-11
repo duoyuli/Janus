@@ -16,11 +16,11 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
-use crate::steward::conversation::{Answer, Asked};
+use crate::steward::agent::conversation::{Answer, Asked};
+use crate::steward::agent::work::Job;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount};
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::view::joined;
-use crate::steward::work::Job;
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -119,7 +119,7 @@ impl App {
         let ask = Message {
             id: new_id("b"),
             kind: MessageKind::Brief,
-            text: crate::steward::prompts::brief(l, &materials),
+            text: crate::steward::agent::prompts::brief(l, &materials),
             at: now_ms(),
             via: Via::App,
             images: vec![],

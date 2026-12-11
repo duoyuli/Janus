@@ -16,6 +16,8 @@
 //!   rmcp's (`oauth`), its callback on the loopback listener only.
 // @project-doc docs/domains/20261206-steward_sources.md#connectors
 
+#[cfg(test)]
+mod connect_tests;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;

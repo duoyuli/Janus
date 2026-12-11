@@ -17,9 +17,10 @@ use crate::app::App;
 use crate::attachments::Checked;
 use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
+use crate::steward::agent::{prompts, tools};
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
 use crate::steward::store::{Message, MessageKind, Picture, Via};
-use crate::steward::{Source, SourceKind, prompts, tools};
+use crate::steward::{Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -40,10 +41,10 @@ pub const CONNECTOR_SOURCES: &[SourceKind] = &[SourceKind::Connector];
 const FIRST_LOOK_MS: i64 = 30 * DAY_MS;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How many new items one look reads; the rest wait for the next.
-pub(super) const LOOK_MAX: usize = 60;
+pub(in crate::steward) const LOOK_MAX: usize = 60;
 
 /// What undoing activity rows needs to know of the wiki (`App::undo_look`).
-pub(super) struct UndoLook {
+pub(in crate::steward) struct UndoLook {
     latest: std::collections::HashMap<String, String>,
     pending: Vec<String>,
 }
@@ -102,7 +103,7 @@ impl Doing {
 
 /// How many tool calls a run may make: only against a model that never stops, lookups are
 /// counted by the tools.
-pub(super) const MAX_TURNS: usize = 40;
+pub(in crate::steward) const MAX_TURNS: usize = 40;
 
 /// The minute of the day the nightly revisit is due: 03:00, Janus's time.
 pub const REVISIT_MINUTE: i64 = 3 * 60;
@@ -125,9 +126,9 @@ pub struct MessageAsk {
 }
 
 /// While a wake runs: once it ends, however it ends, its lane is at nothing.
-pub(super) struct Awake<'a> {
-    pub(super) app: &'a App,
-    pub(super) front: bool,
+pub(in crate::steward) struct Awake<'a> {
+    pub(in crate::steward) app: &'a App,
+    pub(in crate::steward) front: bool,
 }
 
 impl Drop for Awake<'_> {
@@ -211,7 +212,7 @@ impl App {
     /// Run one background wake (`wake`: its job and what it keeps) with `prompt`, its lock
     /// (`busy`) already held: one at a time, beside the conversation's agent. Its last words
     /// come back.
-    pub(super) async fn wake_held(
+    pub(in crate::steward) async fn wake_held(
         self: &Arc<Self>,
         _one: &tokio::sync::MutexGuard<'_, ()>,
         wake: &mut Wake,
@@ -229,7 +230,7 @@ impl App {
 
     /// Run `wake` with `prompt` in a process of its own, in no lane: what a background wake runs,
     /// and a preview of a collection. Its last words come back.
-    pub(super) async fn run_wake(self: &Arc<Self>, wake: &mut Wake, prompt: String) -> Result<String> {
+    pub(in crate::steward) async fn run_wake(self: &Arc<Self>, wake: &mut Wake, prompt: String) -> Result<String> {
         // Read once the wake begins: the person may have withdrawn consent meanwhile.
         let settings = self.steward_settings()?;
         if !self.steward_ready(&settings) {
@@ -261,7 +262,7 @@ impl App {
     }
 
     /// Keep how the last `job` went: what went wrong and when, or nothing once one went well.
-    pub(super) fn note_failure(&self, job: Job, e: Option<&anyhow::Error>) {
+    pub(in crate::steward) fn note_failure(&self, job: Job, e: Option<&anyhow::Error>) {
         let mut failure = self.steward.failure.lock().unwrap();
         match e {
             None => failure.remove(&job),
@@ -276,7 +277,7 @@ impl App {
     /// sources, now, who the person is in their accounts, the teams when it may reach them and
     /// the open follow-ups when it may keep them. Read anew for each run: the conversation's
     /// agent stays, and what it is told of now goes with each of its runs.
-    pub(super) fn steward_system(
+    pub(in crate::steward) fn steward_system(
         &self,
         job: Job,
         settings: &crate::steward::Settings,
@@ -317,7 +318,7 @@ impl App {
     /// What the conversation's agent folded its context into (`summary`, reaching the message
     /// `through`): kept, for the agent started next to go on from; as a tool writes, only while
     /// the consent holds. A wake of its own has no conversation: its folds end with it.
-    pub(super) fn keep_steward_summary(&self, summary: &str, through: Option<&str>) {
+    pub(in crate::steward) fn keep_steward_summary(&self, summary: &str, through: Option<&str>) {
         let _acting = self.steward.acting.lock().unwrap();
         if !self.steward_settings().is_ok_and(|s| self.steward_ready(&s)) {
             return;
@@ -418,7 +419,7 @@ impl App {
 
     /// The pictures of `m` as pi's image content, read back and checked again; one gone or
     /// changed is left out.
-    pub(super) fn steward_images_of(&self, m: &Message) -> Vec<Value> {
+    pub(in crate::steward) fn steward_images_of(&self, m: &Message) -> Vec<Value> {
         let dir = self.cfg.layout.steward_images().join(&m.id);
         m.images
             .iter()
@@ -760,14 +761,14 @@ impl App {
 
     /// What undoing an activity row needs to know of the wiki, read once for a page of rows: each
     /// page's latest commit, and the pages changed and not committed.
-    pub(super) fn undo_look(&self) -> UndoLook {
+    pub(in crate::steward) fn undo_look(&self) -> UndoLook {
         let store = self.wiki();
         UndoLook { latest: store.latest_commits(), pending: store.pending().into_iter().map(|(n, _)| n).collect() }
     }
 
     /// Why activity row `e` cannot be undone now; none when it can. The page offers undo only then,
     /// and `undo_steward` checks the same.
-    pub(super) fn undo_blocked(&self, e: &Activity, look: &UndoLook) -> Option<String> {
+    pub(in crate::steward) fn undo_blocked(&self, e: &Activity, look: &UndoLook) -> Option<String> {
         if e.undone_at.is_some() {
             return Some("这一步已经撤销过了".into());
         }

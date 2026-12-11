@@ -256,7 +256,7 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
     // Due again: the minute's tick collects it.
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(crate::steward::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES).await.unwrap();
     let c = card(&app, &id);
     assert_eq!(c["status"]["kind"], "login");
     assert_eq!(
@@ -381,7 +381,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
 
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(crate::steward::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES).await.unwrap();
     assert_eq!(card(&app, &id)["status"]["kind"], "login");
 }
 
@@ -403,7 +403,7 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     assert!(app.has_source_tools());
 
     let l = crate::base::lang::Lang::Zh;
-    let mut w = crate::steward::work::Wake::new(crate::steward::work::Job::Reply, None, None);
+    let mut w = crate::steward::agent::work::Wake::new(crate::steward::agent::work::Job::Reply, None, None);
     let listed = app.connector_tool(&mut w, "source_tools", &json!({}), l).await.unwrap();
     assert!(listed.contains("kb_search") && !listed.contains("kb_delete"), "{listed}");
     let refused = app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_delete" }), l).await;
@@ -615,7 +615,7 @@ async fn calendar_is_read_once_macos_allows_it() {
     off["calendar"]["allowed"] = json!(false);
     std::fs::write(&file, off.to_string()).unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(crate::steward::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES).await.unwrap();
     let c = card(&app, &id);
     assert_eq!((c["status"]["kind"].as_str(), c["status"]["label"].as_str()), (Some("login"), Some("需要允许")));
     assert!(c["status"]["line"].as_str().unwrap().contains("macOS 没有允许 Janus 读日历 · 2 条留着"), "{c}");

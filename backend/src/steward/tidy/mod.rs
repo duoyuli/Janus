@@ -10,13 +10,15 @@
 pub(super) mod ops;
 mod trash;
 
+#[cfg(test)]
+mod tests;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
+use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{ActivityData, TidiedLog, TidyLookedLog};
 use crate::steward::store::tidy::{PlanState, TidyOp, TidyPlan};
-use crate::steward::work::Wake;
 use crate::steward::{Source, SourceKind, TidyEvery};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -43,7 +45,7 @@ pub struct RunTidyPlan {
 
 /// The tools of a look at a folder, as the model reads them.
 pub(super) fn definitions(l: Lang) -> Vec<Value> {
-    let tool = crate::steward::tools::tool;
+    let tool = crate::steward::agent::tools::tool;
     vec![
         tool(
             "list_folder",
@@ -208,7 +210,7 @@ impl App {
                     plan: Some(p.id.clone()),
                     count: p.changes.len(),
                 };
-                crate::steward::tools::log(self, wake, ActivityData::TidyLooked(looked))?;
+                crate::steward::agent::tools::log(self, wake, ActivityData::TidyLooked(looked))?;
                 Ok(tr!(
                     l,
                     "方案已交给用户。用户确认前文件夹里什么都不会改，可能去掉其中几项，也可能不用。",
@@ -249,8 +251,14 @@ impl App {
         let when = |ms: i64| c.format(ms, "%Y-%m-%d");
         let listing = ops::list(Path::new(&source.path), "", LIST_MAX, &when, l)?.join("\n");
         let waiting = self.db.open_tidy_plans()?.into_iter().find(|p| p.source == source.id).map(|p| p.title);
-        let prompt =
-            crate::steward::prompts::tidy(l, &source.label(l), &source.id, &source.path, &listing, waiting.as_deref());
+        let prompt = crate::steward::agent::prompts::tidy(
+            l,
+            &source.label(l),
+            &source.id,
+            &source.path,
+            &listing,
+            waiting.as_deref(),
+        );
         Ok(TidyPart { source: source.id.clone(), name: source.label(l), prompt })
     }
 
@@ -259,7 +267,7 @@ impl App {
     pub(super) fn tidy_unlisted(&self, id: &str) -> Result<()> {
         let name = self.db.get::<Source>(id)?.map(|s| s.label(self.language())).unwrap_or_default();
         let looked = TidyLookedLog { source: id.to_string(), name, plan: None, count: 0 };
-        crate::steward::tools::log_by(self, ActivityData::TidyLooked(looked), None)
+        crate::steward::agent::tools::log_by(self, ActivityData::TidyLooked(looked), None)
     }
 
     /// A look that took folder `part` along ended well: when it proposed no plan for it, that is
@@ -271,7 +279,7 @@ impl App {
         };
         if !planned {
             let looked = TidyLookedLog { source: part.source.clone(), name: part.name.clone(), plan: None, count: 0 };
-            crate::steward::tools::log(self, wake, ActivityData::TidyLooked(looked))?;
+            crate::steward::agent::tools::log(self, wake, ActivityData::TidyLooked(looked))?;
         }
         Ok(())
     }
@@ -317,7 +325,7 @@ impl App {
                 done,
                 skipped: skipped.clone(),
             };
-            crate::steward::tools::log_by(self, ActivityData::Tidied(tidied), None)?;
+            crate::steward::agent::tools::log_by(self, ActivityData::Tidied(tidied), None)?;
         }
         self.steward_changed();
         let line = match skipped.len() {

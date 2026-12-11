@@ -12,11 +12,11 @@ use crate::base::util::{new_id, now_ms};
 use crate::engine::record::status::RecordStatus;
 use crate::engine::view::{goal_title, row_label};
 use crate::steward::TeamAccess;
+use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
 };
 use crate::steward::store::wiki::FollowUp;
-use crate::steward::work::Wake;
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -71,7 +71,7 @@ impl App {
         }
         let due = match s("due").as_str() {
             "" => None,
-            raw => Some(crate::steward::tools::due_ms(raw, &self.time_zone())?),
+            raw => Some(crate::steward::agent::tools::due_ms(raw, &self.time_zone())?),
         };
         let team = match s("team").as_str() {
             "" => None,
@@ -101,7 +101,11 @@ impl App {
             closed_why: None,
         };
         self.db.put_follow_up(&f)?;
-        crate::steward::tools::log(self, wake, ActivityData::FollowUp(FollowUpLog { follow_up: f.id, text: f.text }))?;
+        crate::steward::agent::tools::log(
+            self,
+            wake,
+            ActivityData::FollowUp(FollowUpLog { follow_up: f.id, text: f.text }),
+        )?;
         Ok(tr!(
             l,
             "已记进跟进：用户能看到，可以一键派给团队，也能撤回。",
@@ -146,13 +150,13 @@ impl App {
         match args["due"].as_str().map(str::trim) {
             None | Some("") => {}
             Some("none") => f.due = None,
-            Some(raw) => f.due = Some(crate::steward::tools::due_ms(raw, &self.time_zone())?),
+            Some(raw) => f.due = Some(crate::steward::agent::tools::due_ms(raw, &self.time_zone())?),
         }
         if was.text == f.text && was.due == f.due {
             bail!("text 和 due 都没变：要改就给出新的");
         }
         self.db.put_follow_up(&f)?;
-        crate::steward::tools::log(
+        crate::steward::agent::tools::log(
             self,
             wake,
             ActivityData::FollowUpChanged(FollowUpChangedLog { follow_up: f.id, text: f.text, due: f.due, was, why }),
@@ -172,7 +176,7 @@ impl App {
         f.done_at = Some(now_ms());
         f.closed_why = Some(why.clone());
         self.db.put_follow_up(&f)?;
-        crate::steward::tools::log(
+        crate::steward::agent::tools::log(
             self,
             wake,
             ActivityData::FollowUpClosed(FollowUpClosedLog { follow_up: f.id, text: f.text, why }),
@@ -380,7 +384,7 @@ impl App {
             team: team.name.clone(),
             goal: goal_title(goal),
         };
-        crate::steward::tools::log_by(self, ActivityData::Dispatched(dispatched), None)?;
+        crate::steward::agent::tools::log_by(self, ActivityData::Dispatched(dispatched), None)?;
         self.steward_changed();
         Ok(json!({ "run": run }))
     }

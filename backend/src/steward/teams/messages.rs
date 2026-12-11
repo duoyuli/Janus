@@ -47,18 +47,18 @@ fn message_kind(kind: EventKind) -> Option<TeamMessageKind> {
 }
 
 /// The letter a choice goes by, as the person answers with it: A, B, …
-pub(super) fn letter(i: usize) -> char {
+pub(in crate::steward) fn letter(i: usize) -> char {
     char::from(b'A' + (i % 26) as u8)
 }
 
 /// Choices as lines, each with its letter.
-pub(super) fn lettered(choices: &[String]) -> Vec<String> {
+pub(in crate::steward) fn lettered(choices: &[String]) -> Vec<String> {
     choices.iter().enumerate().map(|(i, c)| format!("{}. {c}", letter(i))).collect()
 }
 
 /// What the person may pick for an open ask, in their words: a question's options, an approval's
 /// (with what "always" does, or why it cannot be picked); none for a form.
-pub(super) fn choices(o: &PendingFact, l: Lang) -> Vec<String> {
+pub(in crate::steward) fn choices(o: &PendingFact, l: Lang) -> Vec<String> {
     match o.kind {
         PendingKind::Approval => o
             .actions
@@ -76,7 +76,7 @@ pub(super) fn choices(o: &PendingFact, l: Lang) -> Vec<String> {
 
 /// A form's fields, a line each: the name its answer is filled in under, its title, whether it
 /// must be filled, what it says and the values it takes.
-pub(super) fn form_fields(schema: &Value, l: Lang) -> Vec<String> {
+pub(in crate::steward) fn form_fields(schema: &Value, l: Lang) -> Vec<String> {
     let required = texts(&schema["required"]);
     let Some(fields) = schema["properties"].as_object() else { return vec![] };
     fields
@@ -255,7 +255,7 @@ impl App {
     }
 
     /// What a team message shows besides its text: the team, what it is, the run to open.
-    pub(super) fn team_message_parts(&self, m: &Message, l: Lang) -> Result<Value> {
+    pub(in crate::steward) fn team_message_parts(&self, m: &Message, l: Lang) -> Result<Value> {
         let Some(t) = self.db.team_message(&m.id)? else { return Ok(Value::Null) };
         let d: Option<Dispatch> = self.db.dispatch_of_run(&t.run)?;
         let team = d.and_then(|d| self.team(&d.team).ok()).map(|team| team.name).unwrap_or_default();

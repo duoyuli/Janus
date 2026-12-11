@@ -50,7 +50,7 @@ max_open_chats = 8
 | --- | --- | --- |
 | `JANUS_RETRY_AFTER_MS` | 30 秒（`RETRY_AFTER`） | 尝试失败后到再试一次，负责人会话断开后到重开，见 [Run 生命周期：重试](../domains/20261031-run_lifecycle.md#retry) |
 | `JANUS_RUNTIME_CHECK_AFTER_MS` | 45 秒（`runtimes::FIRST_CHECK_AFTER`） | 服务启动后到第一次检查运行组件的新版本，见 [运行组件管理：检查更新](../architecture/20261031-runtimes.md#update_check) |
-| `JANUS_STEWARD_TICK_MS` | 60 秒（`steward::work::TICK`） | 管家每隔多久检查一次简报、整理、回看和合并冲突到没到时间，读一次系统通知，看一次连接器到没到间隔；它们启动后依次在 1.5、1 和 1.1 个周期开始 |
+| `JANUS_STEWARD_TICK_MS` | 60 秒（`steward::agent::work::TICK`） | 管家每隔多久检查一次简报、整理、回看和合并冲突到没到时间，读一次系统通知，看一次连接器到没到间隔；它们启动后依次在 1.5、1 和 1.1 个周期开始 |
 
 哪些测试的服务用了多短的值见[测试：端到端验证](../operations/20261031-testing.md#e2e)。
 

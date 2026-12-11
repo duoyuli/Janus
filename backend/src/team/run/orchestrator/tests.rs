@@ -996,7 +996,7 @@ fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
 fn settings_shorten_only_the_waits_they_name() {
     assert_eq!(RETRY_AFTER, Duration::from_secs(30));
     assert_eq!(crate::agents::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
-    assert_eq!(crate::steward::work::TICK, Duration::from_secs(60));
+    assert_eq!(crate::steward::agent::work::TICK, Duration::from_secs(60));
 
     let short = Duration::from_millis(250);
     let timers =

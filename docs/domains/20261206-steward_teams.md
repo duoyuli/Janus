@@ -21,7 +21,7 @@
 <a id="teams"></a>
 ## 团队
 
-用户在管家页的「与团队协作」里给每个团队选一档（`TeamAccess`，存在 `Settings.teams`）：不能派（`off`，默认）、先问我（`ask`）。管家只能起草，派不派由用户定；数据版本 75 把原来「直接派」（`auto`）的团队改成先问我。管家页的「与团队协作」按几步写出怎么协作，列出每个团队所选的那档和最近 7 天派出的 Run 和它们的状态；派出的 Run 状态变了，全局事件流发 `steward` 通知（`run_changed`），页面跟着更新。管家只看得到不是「不能派」的团队，代码在 `backend/src/steward/teams.rs` 和 `team_messages.rs`。决策见 [ADR：管家把用户的事交给团队](../decisions/20261204-steward_teams.md)和 [ADR：管家派活只起草](../decisions/20261208-steward_drafts_only.md)，安全上的限制见[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)。
+用户在管家页的「与团队协作」里给每个团队选一档（`TeamAccess`，存在 `Settings.teams`）：不能派（`off`，默认）、先问我（`ask`）。管家只能起草，派不派由用户定；数据版本 75 把原来「直接派」（`auto`）的团队改成先问我。管家页的「与团队协作」按几步写出怎么协作，列出每个团队所选的那档和最近 7 天派出的 Run 和它们的状态；派出的 Run 状态变了，全局事件流发 `steward` 通知（`run_changed`），页面跟着更新。管家只看得到不是「不能派」的团队，代码在 `backend/src/steward/teams/mod.rs` 和 `team_messages.rs`。决策见 [ADR：管家把用户的事交给团队](../decisions/20261204-steward_teams.md)和 [ADR：管家派活只起草](../decisions/20261208-steward_drafts_only.md)，安全上的限制见[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)。
 
 **看到什么**：前台的系统提示列出打开了的团队的名字，并说明怎样起草；成员和职责、目录名、共享资料的前 600 字、最近 5 个目标和状态只在调用 `list_teams` 时给。提示末尾附上它派出、还没结束（没验收、没停止、没失败）、团队仍然打开着的 Run 和等确认的草稿，一个一行，草稿派出的 Run 写明是哪一号草稿；两样都没有时也写明没有。用户问「那个怎样了」时不用调工具，对话里早先说过的草稿是不是还在等也以这里为准。没有打开任何团队时，提示里不提团队，也不给团队的工具。
 

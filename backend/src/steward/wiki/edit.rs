@@ -28,9 +28,9 @@ use super::store::{Author, Page, Store};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::{new_id, now_ms};
+use crate::steward::agent::work::{Job, Wake};
 use crate::steward::store::activity::{ActivityData, SuggestedLog, WikiLog};
 use crate::steward::store::wiki::{Citation, Suggestion, SuggestionAction, SuggestionState};
-use crate::steward::work::{Job, Wake};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
@@ -707,7 +707,7 @@ impl App {
             if let Some(sha) = &commit {
                 for (page, line) in &changed {
                     let change = WikiLog { page: page.clone(), commit: sha.clone(), author, line: line.clone() };
-                    crate::steward::tools::log(self, wake, ActivityData::Wiki(change))?;
+                    crate::steward::agent::tools::log(self, wake, ActivityData::Wiki(change))?;
                     // New to the person until they open it; not what the first look writes, or
                     // every page would be.
                     let gone = folded && *page == name;
@@ -735,7 +735,7 @@ impl App {
             let text =
                 if g.text.is_empty() { tr!(l, "撤回「{}」", "Retract \"{}\"", g.was) } else { g.text.clone() };
             let suggested = SuggestedLog { suggestion: g.id.clone(), page: title.to_string(), text };
-            crate::steward::tools::log(self, wake, ActivityData::Suggested(suggested))?;
+            crate::steward::agent::tools::log(self, wake, ActivityData::Suggested(suggested))?;
         }
         let mut out = match (commit.is_some(), words.is_empty()) {
             (true, _) => tr!(l, "已改「{title}」：{words}。", "Changed {title}: {words}."),
@@ -783,7 +783,7 @@ impl App {
             let message = tr!(l, "「{name}」：{line}", "{name}: {line}");
             if let Some(sha) = store.commit(&[&format!("{name}.md")], Author::Person, &message)? {
                 let change = WikiLog { page: name.clone(), commit: sha, author: Author::Person, line };
-                crate::steward::tools::log_by(self, ActivityData::Wiki(change), None)?;
+                crate::steward::agent::tools::log_by(self, ActivityData::Wiki(change), None)?;
                 if store.read(name)?.is_none() {
                     self.wiki_page_gone(store, name)?;
                 }

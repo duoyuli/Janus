@@ -3,8 +3,8 @@
 //! red lines.
 
 use crate::base::lang::Lang;
-use crate::steward::notification_items::{AGAIN_MS, KEEP_MS};
-use crate::steward::notifications::{self, Fake, JANUS_APP, Mark};
+use crate::steward::sources::notification_items::{AGAIN_MS, KEEP_MS};
+use crate::steward::sources::notifications::{self, Fake, JANUS_APP, Mark};
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;
 use crate::steward::*;
@@ -182,7 +182,7 @@ async fn a_notification_changed_in_place_takes_its_new_words() {
     let conn = Connection::open(&db).unwrap();
     conn.execute(
         "UPDATE record SET data = ?1 WHERE rec_id = ?2",
-        params![bplist::tests::notification(SLACK, "张敏", "报价提前到今天", None), ids[1]],
+        params![crate::steward::sources::bplist::tests::notification(SLACK, "张敏", "报价提前到今天", None), ids[1]],
     )
     .unwrap();
     assert_eq!(collect(&app).await, 1, "its item has the new words");
@@ -191,7 +191,7 @@ async fn a_notification_changed_in_place_takes_its_new_words() {
     // Delivered over half an hour ago: changes to it are not looked for.
     conn.execute(
         "UPDATE record SET data = ?1 WHERE rec_id = ?2",
-        params![bplist::tests::notification(SLACK, "旧的", "改过了", None), ids[0]],
+        params![crate::steward::sources::bplist::tests::notification(SLACK, "旧的", "改过了", None), ids[0]],
     )
     .unwrap();
     assert_eq!(collect(&app).await, 0, "only the last {AGAIN_MS} ms are read again");
@@ -288,7 +288,7 @@ async fn words_go_after_30_days_and_with_their_source() {
     assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 2);
     app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
-    app.steward_collect_tick(crate::steward::work::NOTIFICATION_SOURCES).await.unwrap();
+    app.steward_collect_tick(crate::steward::agent::work::NOTIFICATION_SOURCES).await.unwrap();
     assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 1);
 
     assert!(app.remove_steward_source(&id).unwrap());

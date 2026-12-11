@@ -40,7 +40,7 @@ pub struct Config {
     /// (`runtimes::FIRST_CHECK_AFTER`).
     pub runtime_check_after: Duration,
     /// How often the steward looks whether its brief or a look over what came in is due, and
-    /// reads the notifications (`steward::work::TICK`).
+    /// reads the notifications (`steward::agent::work::TICK`).
     pub steward_tick: Duration,
     /// Maximum collaborator subtask attempts running concurrently in a run (`1..=32`).
     pub max_concurrent_attempts: usize,
