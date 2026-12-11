@@ -99,9 +99,7 @@ impl App {
     /// The status of a run that is not live changes: stored, and told to the global stream.
     pub(crate) fn set_stored_status(&self, run_id: &str, status: RecordStatus) -> Result<()> {
         self.db.set_run_status(run_id, status)?;
-        self.record_changed(run_id, status);
-        self.dispatch_ended(run_id, status);
-        self.run_delivered(run_id, status);
+        self.run_status_told(run_id, status);
         self.pump();
         Ok(())
     }
@@ -148,11 +146,7 @@ impl App {
             run.hub.router.close();
         }
         if changed {
-            self.record_changed(&run.hub.id, status);
-            // A run a Loop dispatched that ended wakes the Loop.
-            self.dispatch_ended(&run.hub.id, status);
-            // Enough delivered runs consolidate their team memory.
-            self.run_delivered(&run.hub.id, status);
+            self.run_status_told(&run.hub.id, status);
             // A run that stops working frees its slot for the next queued one.
             self.pump();
         }

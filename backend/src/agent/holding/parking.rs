@@ -12,27 +12,6 @@ use crate::agent::session::{Parked, Steer};
 use crate::app::App;
 
 impl App {
-    /// What the record says of a main session closing for `why`.
-    pub(crate) fn parked_text(&self, why: Parked) -> String {
-        match why {
-            Parked::Idle => {
-                format!(
-                    "闲置了 {} 分钟，先关掉 Agent 进程；发消息时重新打开",
-                    self.cfg.idle_after.as_secs().div_ceil(60)
-                )
-            }
-            Parked::Full => {
-                format!("同时开着的 Agent 满了（{} 个），先关掉闲得最久的这个会话；发消息时重新打开", self.seats.cap())
-            }
-            Parked::Chats => {
-                format!(
-                    "同时开着的对话满了（{} 个），先关掉最久没用的这个；打开对话时重新打开",
-                    self.cfg.max_open_chats
-                )
-            }
-        }
-    }
-
     /// Ask the idlest parkable main session, a run's or a Solo's, to close, to free a seat.
     pub(crate) fn park_idlest(&self) {
         let runs = self.runs.all().into_iter().filter(|r| self.parkable(r)).map(Holding::Run);

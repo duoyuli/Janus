@@ -1,0 +1,29 @@
+//! What a part tells the parts above it, without naming them. A goal run, a Solo and a session
+//! say here what happened to them; `App`, which holds every part, passes it on to the parts that
+//! act on it: the lists and the inbox, the Loop that dispatched a run, its team's memory, and the
+//! sessions that can close to free a seat.
+// @project-doc docs/architecture/20261116-modules.md#agent_parts
+
+use crate::agent::record::status::RecordStatus;
+use crate::app::App;
+
+impl App {
+    /// Goal run `run_id`'s status is now `status`, stored: the global stream and the steward hear
+    /// of it, a Loop that dispatched it wakes when it ended, and enough delivered runs consolidate
+    /// their team's memory.
+    pub(crate) fn run_status_told(&self, run_id: &str, status: RecordStatus) {
+        self.record_changed(run_id, status);
+        self.dispatch_ended(run_id, status);
+        self.run_delivered(run_id, status);
+    }
+
+    /// Solo `id`'s status is now `status`, stored: the global stream hears of it.
+    pub(crate) fn solo_status_told(&self, id: &str, status: RecordStatus) {
+        self.record_changed(id, status);
+    }
+
+    /// A session waits for a seat: the idlest main session a run or a Solo can close is asked to.
+    pub(crate) fn seat_wanted(&self) {
+        self.park_idlest();
+    }
+}

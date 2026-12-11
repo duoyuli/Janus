@@ -390,7 +390,7 @@ impl App {
             .also(json!({ "seats": seats }));
         e.attempt = (owner.attempt > 0).then_some(owner.attempt);
         self.emit(h, e);
-        self.park_idlest();
+        self.seat_wanted();
         loop {
             tokio::select! {
                 seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
@@ -400,7 +400,7 @@ impl App {
                         return Err(Cancelled.into());
                     }
                     // A session may have gone idle since.
-                    self.park_idlest();
+                    self.seat_wanted();
                 }
             }
         }

@@ -110,6 +110,29 @@ pub(crate) enum Parked {
     Chats,
 }
 
+impl crate::app::App {
+    /// What the record says of a main session closing for `why`.
+    pub(crate) fn parked_text(&self, why: Parked) -> String {
+        match why {
+            Parked::Idle => {
+                format!(
+                    "闲置了 {} 分钟，先关掉 Agent 进程；发消息时重新打开",
+                    self.cfg.idle_after.as_secs().div_ceil(60)
+                )
+            }
+            Parked::Full => {
+                format!("同时开着的 Agent 满了（{} 个），先关掉闲得最久的这个会话；发消息时重新打开", self.seats.cap())
+            }
+            Parked::Chats => {
+                format!(
+                    "同时开着的对话满了（{} 个），先关掉最久没用的这个；打开对话时重新打开",
+                    self.cfg.max_open_chats
+                )
+            }
+        }
+    }
+}
+
 /// The person's side of an open session: their commands, who holds it, and the messages that
 /// wait for the turn to end. Changing who holds it also tells the watchdog, so the two never
 /// disagree.

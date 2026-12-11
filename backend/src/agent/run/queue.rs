@@ -223,7 +223,7 @@ impl App {
             return Err(err);
         }
         let _ = self.tx.send(first);
-        self.record_changed(&id, RecordStatus::Queued);
+        self.run_status_told(&id, RecordStatus::Queued);
         Ok(id)
     }
 
@@ -303,9 +303,8 @@ impl App {
     fn claim(&self, id: &str, to: RecordStatus, e: Ev) -> Result<bool> {
         let Some(event) = self.db.leave_queue(id, to, e.into_event(id, LogOwner::Run))? else { return Ok(false) };
         let _ = self.tx.send(event);
-        self.record_changed(id, to);
         // A queued run cancelled before it started also ends a Loop's dispatch.
-        self.dispatch_ended(id, to);
+        self.run_status_told(id, to);
         Ok(true)
     }
 
@@ -348,7 +347,7 @@ impl App {
     pub(crate) fn requeue(&self, id: &str, why: &str) -> Result<()> {
         self.record(id, ev(EventKind::RunRequeued, "janus", why))?;
         self.db.set_run_status(id, RecordStatus::Queued)?;
-        self.record_changed(id, RecordStatus::Queued);
+        self.run_status_told(id, RecordStatus::Queued);
         Ok(())
     }
 

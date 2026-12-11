@@ -136,7 +136,7 @@ impl App {
             solo.hub.router.close();
         }
         if changed {
-            self.record_changed(&solo.hub.id, status);
+            self.solo_status_told(&solo.hub.id, status);
         }
     }
 
