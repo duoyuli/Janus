@@ -332,7 +332,7 @@ impl Backend {
         self.last_used.lock().unwrap().elapsed()
     }
 
-    /// Let it go; a call still waiting on it gets an error. A command's process group is ended (`acp::stop_group`):
+    /// Let it go; a call still waiting on it gets an error. A command's process group is ended (`base::process::stop_group`):
     /// TERM now, KILL a few seconds later for whatever ignored it, even when the server itself
     /// already exited, since what it spawned may not have. A Streamable HTTP session is ended on the
     /// server; an SSE stream is closed.
@@ -344,7 +344,7 @@ impl Backend {
         match &self.link {
             Link::Stdio { group, .. } => {
                 if let Some(pid) = *group {
-                    crate::agent::acp::client::stop_group(pid);
+                    crate::base::process::stop_group(pid);
                 }
             }
             Link::Http { web, session, .. } => {
