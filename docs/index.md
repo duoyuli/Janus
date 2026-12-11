@@ -21,7 +21,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | Agent 类型 | Agent Type | Agent 的 `kind`、`AgentKind`，Run 快照成员的 `kind`，`/api/meta` 的 `kinds` | Agent 的底层类型：`codex`、`claude` 或 `pi`（Pi 只做协作者和对话） |
 | 命令路径 | Command Path | Agent 的 `commandPath` | Agent 自己的命令行程序（`codex`、`claude`）的路径，空着时用运行组件自带的 |
 | 检查 | Check | `/api/agents/{id}/check`，Agent 的 `status`（`unchecked`、`checking`、`ok`、`error`）、`checkStartedAt`，Janus home 的 `logs/agents/<id>/check.log` | 保存 Agent 后自动做的配置检查 |
-| 运行组件 | Runtime | `runtime`：`runtimes.rs`、接口 `/api/runtimes`，Janus home 的 `cache/runtimes/`、`logs/runtimes/`，仓库的 `backend/src/agent/pi/` | 启动 Agent 用的组件（ACP 适配器）及其版本；界面和代码都不说「适配器」 |
+| 运行组件 | Runtime | `runtime`：`agent/runtimes/`、接口 `/api/runtimes`，Janus home 的 `cache/runtimes/`、`logs/runtimes/`，仓库的 `backend/src/agent/runtimes/pi/` | 启动 Agent 用的组件（ACP 适配器）及其版本；界面和代码都不说「适配器」 |
 | 数字员工 | Digital Employee | `employee`、`Employee`（`configs.kind` 为 `employee`），增改删经 `/api/setup/employee`，其余接口在 `/api/employees/…`、`/api/employee-groups/…`，命令行 `janus employee`，Janus home 的 `data/employees/` | 绑定一个 Agent，指定名字、职责、模型、推理强度、会话控制项和指令；资源库的 Skill 和 MCP 给所有数字员工，不按数字员工选择 |
 | 职责 | Duty | 数字员工和成员的 `duty`，默认数字员工文件的 `duty:` | 数字员工负责什么，负责人按它派子任务 |
 | 头像 | Avatar | 数字员工的 `color`、`initials` 和图片 `avatar`，`EmployeeField::Avatar` | 数字员工的头像 |
@@ -137,7 +137,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 
 ## 仓库结构
 
-- `backend/`：Rust 编排器（Cargo 包名 `janus`），各模块的职责见[模块与启动顺序](architecture/20261116-modules.md#modules)。`employees/` 是默认数字员工，一人一个 Markdown 文件，格式见[默认数字员工](domains/20261031-agents_and_employees.md#product_launch_employees)；`pi/` 放和 Pi 有关、编译进 `janus` 的 Node.js 脚本：`pi/runtimes/` 是 Pi 运行组件的启动器和扩展，安装 Pi 时写进它的版本目录；`pi/steward/` 是管家的 sidecar（pi SDK），用到时安装；`tests/` 是 Cargo 的集成测试（顶层每个 `.rs` 编成一个测试程序），只放从程序外面看的两个：`architecture.rs` 把源码当文本核对约定，`code_mode.rs` 启动编好的 `janus`；单元测试和流程测试都在 `src/` 里。`testdata/` 放单元测试、流程测试和端到端测试共用的替身 MCP 服务器和连接器、替身 ACP Agent、用量用例、数据结构快照和旧版本的样本数据；`e2e/` 是各端共用的端到端测试工具，`all.py` 是 `just e2e` 的入口。
+- `backend/`：Rust 编排器（Cargo 包名 `janus`），各模块的职责见[模块与启动顺序](architecture/20261116-modules.md#modules)。`src/assets/employees/` 是默认数字员工，一人一个 Markdown 文件，格式见[默认数字员工](domains/20261031-agents_and_employees.md#product_launch_employees)；编译进 `janus` 的 Node.js 脚本放在用它的模块旁边：`src/agent/runtimes/pi/` 是 Pi 运行组件的启动器和扩展，安装 Pi 时写进它的版本目录，`src/steward/sidecar/` 是管家的 sidecar（pi SDK），用到时安装；`tests/` 是 Cargo 的集成测试（顶层每个 `.rs` 编成一个测试程序），只放从程序外面看的两个：`architecture.rs` 把源码当文本核对约定，`code_mode.rs` 启动编好的 `janus`；单元测试和流程测试都在 `src/` 里。`testdata/` 放单元测试、流程测试和端到端测试共用的替身 MCP 服务器和连接器、替身 ACP Agent、用量用例、数据结构快照和旧版本的样本数据；`e2e/` 是各端共用的端到端测试工具，`all.py` 是 `just e2e` 的入口。
 - `frontend/`：所有客户端，一个客户端一个目录，各自的端到端测试在自己的 `e2e/` 里，总体见[端到端验证](operations/20261031-testing.md#e2e)。
   - `frontend/macos/`：macOS 应用（SwiftUI），源码结构见 [macOS 应用](architecture/20261031-frontend.md#source_layout)。
   - `frontend/web/`：Web 客户端（TypeScript、Vite、Preact），在手机上跟进任务、回答让任务停下来的请求，构建后嵌进编排器，见 [Web 客户端](architecture/20261126-web.md)。

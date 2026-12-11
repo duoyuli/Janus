@@ -316,7 +316,7 @@ fn only_git_rs_runs_git() {
 /// `runtimes::npm_install`, which adds `--ignore-scripts`.
 #[test]
 fn only_runtimes_rs_runs_npm() {
-    only_one_file_runs("npm", "backend/src/agent/runtimes.rs", "install with crate::agent::runtimes::npm_install");
+    only_one_file_runs("npm", "backend/src/agent/runtimes/mod.rs", "install with crate::agent::runtimes::npm_install");
 }
 
 /// The service code outside `file` that starts `program` itself.

@@ -32,10 +32,10 @@ def free_addr():
 
 ADDR = free_addr()
 FAKE_AGENT = os.path.join(ROOT, "backend", "testdata", "fake_acp.py")
-# The npm packages Janus runs for the built-in runtimes (backend/src/agent/runtimes.rs `RUNTIMES`).
+# The npm packages Janus runs for the built-in runtimes (backend/src/agent/runtimes/mod.rs `RUNTIMES`).
 RUNTIME_PACKAGES = {"codex": "@agentclientprotocol/codex-acp", "claude": "@agentclientprotocol/claude-agent-acp"}
 STAND_IN_VERSION = "9.9.9"
-# Runtimes whose version Janus fixes (`Fixed` in backend/src/agent/runtimes.rs): the stand-in sits in the
+# Runtimes whose version Janus fixes (`Fixed` in backend/src/agent/runtimes/mod.rs): the stand-in sits in the
 # directory of that very version, since Janus starts nothing else.
 FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j2")}
 # The names that may stand at the top of Janus home: `layout::TOP` in backend/src/base/layout/mod.rs

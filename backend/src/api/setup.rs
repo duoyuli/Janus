@@ -270,7 +270,7 @@ pub(super) async fn local_config(State(app): State<Arc<App>>, Params(q): Params<
 /// The runtimes, each with its runtime line in `lang` (`setup_view::runtimes`).
 fn runtimes_in(app: &App, lang: crate::base::lang::Lang) -> Value {
     let mut a = app.runtimes();
-    crate::agent::runtime_view::dress(&mut a, crate::base::util::now_ms() as f64, lang);
+    crate::agent::runtimes::view::dress(&mut a, crate::base::util::now_ms() as f64, lang);
     a
 }
 

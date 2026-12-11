@@ -22,6 +22,8 @@
 //! Pi's runtime is the exception (`Fixed`): `pi-acp` and Pi run in the versions Janus tested
 //! together, with Janus's launcher and extension beside them, and change only with Janus.
 
+pub(crate) mod view;
+
 use crate::app::{App, Change};
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;

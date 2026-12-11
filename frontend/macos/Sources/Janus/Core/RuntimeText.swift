@@ -1,7 +1,7 @@
 import Foundation
 
 /// An Agent card's runtime line as the service words it (`line` on each runtime of
-/// `GET /api/runtimes?lang=`, `backend/src/agent/runtime_view.rs`): the state, the word after the
+/// `GET /api/runtimes?lang=`, `backend/src/agent/runtimes/view.rs`): the state, the word after the
 /// version, the version menu, the notes for a failure. The one thing the app adds is the person's
 /// own: an automatic update they already saw on the settings page is not announced again
 /// (docs/architecture/20261031-runtimes.md#api_shape).

@@ -4,7 +4,7 @@
 //! Clients only lay these out; whether the person already saw an automatic update is theirs.
 // @project-doc docs/architecture/20261031-runtimes.md#api_shape
 
-use crate::agent::runtimes::{JobAction, JobState};
+use super::{JobAction, JobState};
 use crate::base::lang::{Lang, tr};
 use serde::Deserialize;
 use serde_json::{Value, json};
