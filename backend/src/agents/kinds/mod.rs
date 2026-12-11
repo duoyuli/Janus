@@ -89,6 +89,14 @@ pub trait Driver: Sync {
     /// The agent's name where the person reads it: the steward's session items and folders.
     fn product_name(&self) -> &'static str;
 
+    /// Its entry in the "Add Agent" dialog: name, look, and ways to sign in.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#providers
+    fn catalog(&self) -> super::catalog::Kind;
+
+    /// The runtime that starts it: its npm package, or the versions Janus fixed.
+    // @project-doc docs/architecture/20261031-runtimes.md#catalog
+    fn runtime(&self) -> &'static super::runtimes::RuntimeDef;
+
     // ---- How its process starts
 
     /// The variable that points the agent at its isolated config directory instead of the
@@ -233,5 +241,20 @@ impl dyn Driver {
     /// Whether file `name` in this agent's records folder is a session's record.
     pub fn is_session_record(&self, name: &str) -> bool {
         name.ends_with(".jsonl") && name.starts_with(self.session_records().prefix)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A runtime is installed, found and shown by its id, which is the kind of agent it starts.
+    #[test]
+    fn each_kind_runs_its_own_runtime() {
+        for kind in AgentKind::ALL {
+            let runtime = kind.driver().runtime();
+            assert_eq!(runtime.id, kind.as_str());
+            assert_eq!(runtime.name, kind.driver().product_name(), "{kind:?}");
+        }
     }
 }

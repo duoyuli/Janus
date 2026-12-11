@@ -16,7 +16,7 @@ use std::time::Duration;
 // @project-doc docs/operations/20261031-testing.md#fake_agent
 fn stand_in_runtimes(layout: &crate::base::layout::Layout) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_acp.py");
-    for a in crate::agents::runtimes::RUNTIMES {
+    for a in crate::agents::runtimes::defs() {
         // A fixed runtime (Pi) starts only from the version this Janus installs.
         let v = a.fixed.as_ref().map_or("9.9.9", |f| f.version);
         let dir = layout.runtimes().join(a.id);

@@ -24,6 +24,7 @@
 
 pub(crate) mod view;
 
+use crate::agents::kinds::AgentKind;
 use crate::app::{App, Change};
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
@@ -65,40 +66,14 @@ pub struct Fixed {
     pub env: fn(&Path, &str) -> Vec<(String, String)>,
 }
 
+/// Every runtime: each kind of agent's (`Driver::runtime`).
 // @project-doc docs/architecture/20261031-runtimes.md#catalog
-pub const RUNTIMES: &[RuntimeDef] = &[
-    RuntimeDef { id: "codex", name: "Codex", package: "@agentclientprotocol/codex-acp", fixed: None },
-    RuntimeDef { id: "claude", name: "Claude Code", package: "@agentclientprotocol/claude-agent-acp", fixed: None },
-    RuntimeDef { id: "pi", name: "Pi", package: "pi-acp", fixed: Some(PI) },
-];
-
-/// `pi-acp` starts `pi` with fixed arguments; Janus's launcher (`janus-pi`, run in its place)
-/// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
-// @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
-const PI: Fixed = Fixed {
-    version: "0.0.35-pi1.7.0-j2",
-    packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
-    files: &[
-        ("janus-pi", include_str!("pi/janus-pi"), true),
-        ("janus-pi.mjs", include_str!("pi/janus-pi.mjs"), false),
-        ("janus-pi-ext.mjs", include_str!("pi/janus-pi-ext.mjs"), false),
-        ("janus-pi-gateway.mjs", include_str!("pi/janus-pi-gateway.mjs"), false),
-    ],
-    env: |dir, node| {
-        vec![
-            ("PI_ACP_PI_COMMAND".into(), dir.join("janus-pi").to_string_lossy().to_string()),
-            ("JANUS_NODE".into(), node.to_string()),
-        ]
-    },
-};
-
-/// The runtime of an agent kind (`AgentKind`); none for a kind Janus doesn't run.
-pub fn for_kind(kind: &str) -> Option<&'static RuntimeDef> {
-    RUNTIMES.iter().find(|a| a.id == kind)
+pub fn defs() -> impl Iterator<Item = &'static RuntimeDef> {
+    AgentKind::ALL.iter().map(|kind| kind.driver().runtime())
 }
 
 fn def(id: &str) -> Result<&'static RuntimeDef> {
-    RUNTIMES.iter().find(|a| a.id == id).ok_or_else(|| anyhow!("没有这个运行组件：{id}"))
+    defs().find(|a| a.id == id).ok_or_else(|| anyhow!("没有这个运行组件：{id}"))
 }
 
 wire_enum! {
@@ -276,8 +251,7 @@ impl App {
     pub fn runtimes(&self) -> Value {
         let jobs = self.runtime_state.jobs.lock().unwrap().clone();
         let latest = self.runtime_state.latest.lock().unwrap().clone();
-        let list: Vec<Value> = RUNTIMES
-            .iter()
+        let list: Vec<Value> = defs()
             .map(|d| {
                 let current = self
                     .runtime_current(d.id)
@@ -478,7 +452,7 @@ impl App {
     /// A fixed runtime that an older Janus installed is replaced by this one's versions, as an
     /// automatic update; nothing is asked of npm.
     fn refresh_fixed_runtimes(&self) {
-        for d in RUNTIMES.iter().filter(|d| !self.runtime_state.running(d.id)) {
+        for d in defs().filter(|d| !self.runtime_state.running(d.id)) {
             let (Some(f), Some(current)) = (&d.fixed, self.runtime_version(d.id)) else { continue };
             if current == f.version || self.runtime_begin(d.id, JobAction::Auto).is_err() {
                 continue;
@@ -493,8 +467,7 @@ impl App {
         newest: impl Fn(&RuntimeDef) -> Result<String>,
         install: impl Fn(&str, &str) -> Result<String>,
     ) {
-        for d in RUNTIMES
-            .iter()
+        for d in defs()
             .filter(|d| d.fixed.is_none() && self.runtime_current(d.id).is_some() && !self.runtime_state.running(d.id))
         {
             let current = self.runtime_version(d.id).unwrap_or_default();

@@ -86,7 +86,7 @@ const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
 fn agent_fields() -> Vec<String> {
     let mut out: Vec<String> = crate::agents::kinds::AgentKind::ALL
         .iter()
-        .flat_map(|base| crate::agents::catalog::kind_of(*base).auths)
+        .flat_map(|kind| kind.driver().catalog().auths)
         .flat_map(|a| a.fields)
         .filter(|f| f.ty != crate::agents::catalog::FieldType::Secret)
         .map(|f| f.key.to_string())

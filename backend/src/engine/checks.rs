@@ -183,20 +183,19 @@ impl App {
 
         let outcome: Result<Found> = async {
             // An agent's runtime is installed the first time it is needed: here, before the check uses it.
-            if let Some(runtime) = crate::agents::runtimes::for_kind(c0.kind.as_str()) {
-                self.check_step(id, &mut check, "运行组件", None, "检查运行组件…".into());
-                let app = self.clone();
-                let installed = tokio::task::spawn_blocking(move || app.ensure_runtime(runtime.id)).await?;
-                match installed {
-                    Ok(Some(v)) => self.check_step(id, &mut check, "运行组件", Some(true), format!("已安装 {v}")),
-                    Ok(None) => {
-                        let v = self.runtime_version(runtime.id).unwrap_or_default();
-                        self.check_step(id, &mut check, "运行组件", Some(true), format!("已安装 {v}"));
-                    }
-                    Err(err) => {
-                        self.check_step(id, &mut check, "运行组件", Some(false), format!("安装失败：{err:#}"));
-                        return Err(err);
-                    }
+            let runtime = c0.kind.driver().runtime();
+            self.check_step(id, &mut check, "运行组件", None, "检查运行组件…".into());
+            let app = self.clone();
+            let installed = tokio::task::spawn_blocking(move || app.ensure_runtime(runtime.id)).await?;
+            match installed {
+                Ok(Some(v)) => self.check_step(id, &mut check, "运行组件", Some(true), format!("已安装 {v}")),
+                Ok(None) => {
+                    let v = self.runtime_version(runtime.id).unwrap_or_default();
+                    self.check_step(id, &mut check, "运行组件", Some(true), format!("已安装 {v}"));
+                }
+                Err(err) => {
+                    self.check_step(id, &mut check, "运行组件", Some(false), format!("安装失败：{err:#}"));
+                    return Err(err);
                 }
             }
             let spec = match self.spec_for(id) {

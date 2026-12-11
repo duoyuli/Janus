@@ -1,14 +1,50 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
 use super::{Driver, InstructionChannel, RecordLayout};
+use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
+use crate::agents::runtimes::RuntimeDef;
 use crate::agents::{Agent, AuthMethod};
 use serde_json::{Value, json};
 
 pub(super) struct Codex;
 
+pub(super) const RUNTIME: RuntimeDef =
+    RuntimeDef { id: "codex", name: "Codex", package: "@agentclientprotocol/codex-acp", fixed: None };
+
 impl Driver for Codex {
     fn product_name(&self) -> &'static str {
         "Codex"
+    }
+
+    fn catalog(&self) -> Kind {
+        Kind {
+            name: "Codex",
+            desc: "OpenAI Codex",
+            color: "#1f2937",
+            init: "CX",
+            cmd: Some("codex"),
+            note: None,
+            auths: vec![
+                Auth::import("", "~/.codex"),
+                Auth {
+                    login: true, ..Auth::new(AuthMethod::Chatgpt, "ChatGPT", "创建后在浏览器里登录。", vec![])
+                },
+                Auth::new(
+                    AuthMethod::Apikey,
+                    "自定义 API",
+                    "OpenAI API，或兼容 Responses API 的网关。",
+                    vec![
+                        Field::new(FieldKey::BaseUrl, "Base URL", FieldType::Text)
+                            .placeholder("https://api.openai.com/v1"),
+                        api_key(),
+                    ],
+                ),
+            ],
+        }
+    }
+
+    fn runtime(&self) -> &'static RuntimeDef {
+        &RUNTIME
     }
 
     fn config_dir_var(&self) -> &'static str {

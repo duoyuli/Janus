@@ -12,7 +12,7 @@ pub(crate) mod sandbox;
 pub(crate) mod session_options;
 
 use crate::agents::catalog::parse_env;
-use crate::agents::catalog::{FieldKey, FieldType, kind_of};
+use crate::agents::catalog::{FieldKey, FieldType};
 use crate::agents::environment::write_secrets;
 use crate::agents::environment::{private_env_value, protect_claude_env, read_secrets};
 use crate::agents::kinds::AgentKind;
@@ -516,7 +516,7 @@ impl App {
     pub fn save_agent(&self, input: &AgentInput) -> Result<Agent> {
         let kind =
             AgentKind::parse(input.kind.trim()).ok_or_else(|| anyhow!("不支持的 Agent 类型：{}", input.kind.trim()))?;
-        let desc = kind_of(kind);
+        let desc = kind.driver().catalog();
         let auth_desc = desc.auth(input.auth.trim());
         let auth = auth_desc.id;
         // Editing keeps its id; a new agent gets a readable one that also names its folder.
@@ -767,7 +767,7 @@ mod tests {
     fn every_sign_in_field_has_a_place() {
         let mut agent: Agent = input(crate::agents::test_agent("x", "codex", json!({})));
         for base in AgentKind::ALL {
-            for auth in kind_of(*base).auths {
+            for auth in base.driver().catalog().auths {
                 for f in auth.fields {
                     let key = f.key;
                     if f.ty == FieldType::Secret {

@@ -1,14 +1,60 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
 use super::{Driver, InstructionChannel, RecordLayout};
+use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind};
+use crate::agents::runtimes::RuntimeDef;
 use crate::agents::{Agent, AuthMethod};
 use serde_json::{Value, json};
 
 pub(super) struct Claude;
 
+pub(super) const RUNTIME: RuntimeDef =
+    RuntimeDef { id: "claude", name: "Claude Code", package: "@agentclientprotocol/claude-agent-acp", fixed: None };
+
 impl Driver for Claude {
     fn product_name(&self) -> &'static str {
         "Claude Code"
+    }
+
+    fn catalog(&self) -> Kind {
+        Kind {
+            name: "Claude",
+            desc: "Anthropic Claude Code",
+            color: "#b4532a",
+            init: "CC",
+            cmd: Some("claude"),
+            note: None,
+            auths: vec![
+                Auth::import("", "~/.claude"),
+                Auth::new(
+                    AuthMethod::Oauth,
+                    "Claude 订阅",
+                    "在终端运行 claude setup-token，把生成的 token 粘贴到这里。",
+                    vec![
+                        Field::new(FieldKey::Token, "OAuth Token", FieldType::Secret)
+                            .required()
+                            .placeholder("sk-ant-oat01-..."),
+                    ],
+                ),
+                Auth {
+                    env: true,
+                    template: Some(CLAUDE_API_TEMPLATE),
+                    placeholder: Some(
+                        "export ANTHROPIC_BASE_URL=https://api.example.com\nexport ANTHROPIC_AUTH_TOKEN=…\nexport ANTHROPIC_MODEL=…",
+                    ),
+                    ..Auth::new(
+                        AuthMethod::Apikey,
+                        "自定义 API",
+                        "Anthropic API，或兼容 Anthropic API 的网关：用环境变量设置地址、令牌和模型。",
+                        vec![],
+                    )
+                },
+            ],
+        }
+    }
+
+    fn runtime(&self) -> &'static RuntimeDef {
+        &RUNTIME
     }
 
     fn config_dir_var(&self) -> &'static str {
@@ -115,3 +161,15 @@ impl Driver for Claude {
         RecordLayout { dir: "projects", depth: 1, by_year: false, prefix: "" }
     }
 }
+
+/// The environment of Claude's custom API, as a gateway in front of another model expects it.
+const CLAUDE_API_TEMPLATE: &str = "export ANTHROPIC_BASE_URL=https://xxx.xxx.com
+export ANTHROPIC_AUTH_TOKEN=sk-xxx
+export ANTHROPIC_MODEL=deepseek-v4.1-flash
+export ANTHROPIC_DEFAULT_FABLE_MODEL=deepseek-v4.1-flash
+export ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4.1-flash
+export ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4.1-flash
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4.1-flash
+export CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4.1-flash
+export CLAUDE_CODE_EFFORT_LEVEL=max
+export CLAUDE_CODE_AUTO_COMPACT_WINDOW=786432";

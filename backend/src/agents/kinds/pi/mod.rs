@@ -3,10 +3,34 @@
 //! process starts, through Janus's launcher and extension.
 
 use super::{Driver, InstructionChannel, RecordLayout};
+use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
+use crate::agents::runtimes::{Fixed, RuntimeDef};
 use crate::agents::{Agent, AuthMethod, ModelApi};
 use serde_json::{Value, json};
 
 pub(super) struct Pi;
+
+/// `pi-acp` starts `pi` with fixed arguments; Janus's launcher (`janus-pi`, run in its place)
+/// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
+// @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
+const PI: Fixed = Fixed {
+    version: "0.0.35-pi1.7.0-j2",
+    packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
+    files: &[
+        ("janus-pi", include_str!("janus-pi"), true),
+        ("janus-pi.mjs", include_str!("janus-pi.mjs"), false),
+        ("janus-pi-ext.mjs", include_str!("janus-pi-ext.mjs"), false),
+        ("janus-pi-gateway.mjs", include_str!("janus-pi-gateway.mjs"), false),
+    ],
+    env: |dir, node| {
+        vec![
+            ("PI_ACP_PI_COMMAND".into(), dir.join("janus-pi").to_string_lossy().to_string()),
+            ("JANUS_NODE".into(), node.to_string()),
+        ]
+    },
+};
+
+const RUNTIME: RuntimeDef = RuntimeDef { id: "pi", name: "Pi", package: "pi-acp", fixed: Some(PI) };
 
 /// The variable Janus's launcher reads a session's opening from (`launch_opening`).
 const PI_LAUNCH_VAR: &str = "JANUS_PI_LAUNCH";
@@ -17,6 +41,53 @@ pub(crate) const PI_PROVIDER_VAR: &str = "JANUS_PI_PROVIDER";
 impl Driver for Pi {
     fn product_name(&self) -> &'static str {
         "Pi"
+    }
+
+    fn catalog(&self) -> Kind {
+        // Pi runs the version installed with its runtime: no command path to choose. It cannot
+        // lead a goal (`AgentKind::can_lead`), and has no permission modes.
+        Kind {
+            name: "Pi",
+            desc: "Pi coding agent",
+            color: "#4c4f9e",
+            init: "PI",
+            cmd: None,
+            note: Some("Pi 不能担任负责人，只做协作者和对话。它没有权限模式：命令和改文件都不经批准。"),
+            auths: vec![
+                Auth::import("复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。", "~/.pi/agent"),
+                // Like Codex's: an endpoint and a key. Janus's extension asks the endpoint for its
+                // models when Pi starts (`janus-pi-gateway.mjs`).
+                // @project-doc docs/interfaces/20261031-acp_integration.md#pi_gateway
+                Auth::new(
+                    AuthMethod::Apikey,
+                    "自定义 API",
+                    "模型厂商的 API，或兼容的网关。Pi 启动时从这个地址拉取模型列表。",
+                    vec![
+                        Field {
+                            help: Some(
+                                "DeepSeek、Kimi、智谱、OpenRouter 和多数网关用 OpenAI Chat Completions；Anthropic 官方或 Claude 网关选 Anthropic Messages。",
+                            ),
+                            options: &[
+                                ("openai-completions", "OpenAI Chat Completions"),
+                                ("anthropic-messages", "Anthropic Messages"),
+                                ("openai-responses", "OpenAI Responses"),
+                            ],
+                            ..Field::new(FieldKey::Api, "接口格式", FieldType::Select).required()
+                        },
+                        Field::new(FieldKey::BaseUrl, "Base URL", FieldType::Text)
+                            .required()
+                            .placeholder("https://api.deepseek.com/v1"),
+                        api_key(),
+                        Field::new(FieldKey::Model, "默认模型", FieldType::Text)
+                            .placeholder("留空用列表里的第一个对话模型"),
+                    ],
+                ),
+            ],
+        }
+    }
+
+    fn runtime(&self) -> &'static RuntimeDef {
+        &RUNTIME
     }
 
     fn config_dir_var(&self) -> &'static str {
