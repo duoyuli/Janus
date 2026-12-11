@@ -6,7 +6,7 @@
 // @project-doc docs/domains/20261116-resource_library.md#delivery
 
 use super::{Body, Resource, ResourceKind, place_skill};
-use crate::agent::agent_kind::AgentKind;
+use crate::agents::agent_kind::AgentKind;
 use crate::base::lang::Lang;
 use anyhow::Result;
 use serde::Serialize;

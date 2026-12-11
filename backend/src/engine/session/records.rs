@@ -11,7 +11,7 @@ pub(crate) struct RecordsTurn<'a, H: Holder + ?Sized> {
     app: &'a App,
     h: &'a H,
     ctx: &'a Ctx<'a>,
-    reader: Option<crate::agent::agent_records::Reader>,
+    reader: Option<crate::agents::agent_records::Reader>,
     next: tokio::time::Instant,
 }
 
@@ -27,9 +27,9 @@ impl App {
     ) -> RecordsTurn<'a, H> {
         let reader = h.hub().records.lock().unwrap().remove(sid).or_else(|| {
             let member = h.hub().member(ctx.member)?;
-            crate::agent::agent_records::Reader::new(member.kind, self.cfg.layout.agent_config(&member.agent), sid)
+            crate::agents::agent_records::Reader::new(member.kind, self.cfg.layout.agent_config(&member.agent), sid)
         });
-        let next = tokio::time::Instant::now() + crate::agent::agent_records::EVERY;
+        let next = tokio::time::Instant::now() + crate::agents::agent_records::EVERY;
         RecordsTurn { app: self, h, ctx, reader, next }
     }
 }
@@ -42,7 +42,7 @@ impl<H: Holder + ?Sized> RecordsTurn<'_, H> {
 
     /// Record what changed since the last reading.
     pub(crate) fn poll(&mut self) {
-        self.next = tokio::time::Instant::now() + crate::agent::agent_records::EVERY;
+        self.next = tokio::time::Instant::now() + crate::agents::agent_records::EVERY;
         self.read(false);
     }
 

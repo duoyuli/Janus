@@ -1,8 +1,8 @@
 //! The kinds of agent Janus can run and their ways to sign in: one entry per `AgentKind`, the
 //! agent's `kind`.
 
-use crate::agent::AuthMethod;
-use crate::agent::agent_kind::AgentKind;
+use crate::agents::AuthMethod;
+use crate::agents::agent_kind::AgentKind;
 use crate::base::util::which;
 use anyhow::Context;
 use anyhow::Result;

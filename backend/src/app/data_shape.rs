@@ -84,11 +84,11 @@ const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
 
 /// The plain fields the agent catalog lets an agent store (e.g. `source`, `baseUrl`).
 fn agent_fields() -> Vec<String> {
-    let mut out: Vec<String> = crate::agent::agent_kind::AgentKind::ALL
+    let mut out: Vec<String> = crate::agents::agent_kind::AgentKind::ALL
         .iter()
-        .flat_map(|base| crate::agent::catalog::kind_of(*base).auths)
+        .flat_map(|base| crate::agents::catalog::kind_of(*base).auths)
         .flat_map(|a| a.fields)
-        .filter(|f| f.ty != crate::agent::catalog::FieldType::Secret)
+        .filter(|f| f.ty != crate::agents::catalog::FieldType::Secret)
         .map(|f| f.key.to_string())
         .collect();
     out.sort();
@@ -124,8 +124,8 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
             // environment holds secrets (`AgentKind::env_holds_secrets`: Claude Code and Pi).
             let private_ok = data["kind"]
                 .as_str()
-                .and_then(|b| crate::agent::agent_kind::AgentKind::of(b).ok())
-                .is_some_and(crate::agent::agent_kind::AgentKind::env_holds_secrets);
+                .and_then(|b| crate::agents::agent_kind::AgentKind::of(b).ok())
+                .is_some_and(crate::agents::agent_kind::AgentKind::env_holds_secrets);
             if kind == ConfigKind::Agent
                 && !data["env"]
                     .as_object()

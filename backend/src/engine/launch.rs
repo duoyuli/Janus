@@ -1,9 +1,9 @@
 //! How a session of an agent is started: its ACP process, with the agent's sandbox, its
 //! runtime and the variables and credentials configured on it (`App::spec_for`).
 
-use crate::agent::catalog::override_env;
-use crate::agent::environment::{private_env_value, read_secrets};
-use crate::agent::sandbox::is_sandbox_var;
+use crate::agents::catalog::override_env;
+use crate::agents::environment::{private_env_value, read_secrets};
+use crate::agents::sandbox::is_sandbox_var;
 use crate::app::App;
 use crate::engine::acp::client::AgentSpec;
 use anyhow::Context;

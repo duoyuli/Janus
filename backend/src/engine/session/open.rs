@@ -1,7 +1,7 @@
 //! Opening an ACP session for a member: MCP servers, the system prompt, and the controls the employee
 //! asks for.
 
-use crate::agent::agent_kind::AgentKind;
+use crate::agents::agent_kind::AgentKind;
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::base::util::now_ms;
@@ -260,7 +260,7 @@ pub(crate) fn session_values(m: &Member) -> Value {
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
 pub(crate) async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> Result<Value> {
     let sid = session["sessionId"].as_str().unwrap_or_default();
-    let mut opts = crate::agent::session_options::session_options(session);
+    let mut opts = crate::agents::session_options::session_options(session);
     let mut applied = json!({ "controls": {} });
     for (cat, want, required) in [("model", m.model.as_str(), true), ("effort", m.effort.as_str(), false)] {
         let opt = opts[cat].clone();
@@ -287,7 +287,7 @@ pub(crate) async fn configure_session(conn: &AcpConn, session: &Value, m: &Membe
                 applied[cat] = json!(want);
                 // A model switch can change what else is on offer (Claude Code drops Auto on some models).
                 if r["configOptions"].is_array() {
-                    opts = crate::agent::session_options::session_options(&r);
+                    opts = crate::agents::session_options::session_options(&r);
                 }
             }
             Err(err) if required => return Err(err.context(format!("设置模型 {want} 失败"))),
@@ -300,7 +300,7 @@ pub(crate) async fn configure_session(conn: &AcpConn, session: &Value, m: &Membe
         let current = c["current"].clone();
         let mut want = wants.get(id).cloned().unwrap_or(Value::Null);
         // A session that starts in a plan mode (the agent's own default) moves to the first other option.
-        if want.is_null() && crate::agent::session_options::is_plan_value(&current) {
+        if want.is_null() && crate::agents::session_options::is_plan_value(&current) {
             want = c["options"][0]["value"].clone();
         }
         let offered = match &want {
@@ -323,7 +323,7 @@ pub(crate) async fn configure_session(conn: &AcpConn, session: &Value, m: &Membe
     }
     // Plan toggles are switched off; a plan mode never runs (Codex will not pursue /goal in one).
     for t in opts["planToggles"].as_array().cloned().unwrap_or_default() {
-        if let Some(off) = crate::agent::session_options::plan_off_value(&t) {
+        if let Some(off) = crate::agents::session_options::plan_off_value(&t) {
             let id = t["id"].as_str().unwrap_or_default();
             if let Err(err) = conn
                 .request("session/set_config_option", json!({ "sessionId": sid, "configId": id, "value": off }))
@@ -346,7 +346,7 @@ pub(crate) fn str_of_value<'a>(v: &'a Value, fallback: &'a str) -> &'a str {
 
 /// "Agent · Plan 关闭": the permission controls a session actually runs with, by display name.
 pub(crate) fn applied_label(opts: &Value, values: &Value) -> String {
-    crate::agent::session_options::session_label(
+    crate::agents::session_options::session_label(
         values,
         opts["controls"].as_array().map(Vec::as_slice).unwrap_or_default(),
     )

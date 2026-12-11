@@ -330,7 +330,7 @@ pub(super) async fn review_message(
 /// What installing and updating one runtime printed (`logs/runtimes/<id>.log`).
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn runtime_log(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    if !crate::agent::runtimes::RUNTIMES.iter().any(|a| a.id == id) {
+    if !crate::agents::runtimes::RUNTIMES.iter().any(|a| a.id == id) {
         return Err(ApiError::not_found(format!("没有这个运行组件：{id}")));
     }
     let path = app.cfg.layout.runtime_log(&id);

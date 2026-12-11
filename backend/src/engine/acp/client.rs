@@ -29,7 +29,7 @@ pub type RequestId = RawJsonRpcId;
 pub struct AgentSpec {
     pub id: String,
     /// Decides runtime-specific session settings.
-    pub kind: crate::agent::agent_kind::AgentKind,
+    pub kind: crate::agents::agent_kind::AgentKind,
     pub name: String,
     pub program: String,
     pub args: Vec<String>,
@@ -37,7 +37,7 @@ pub struct AgentSpec {
     /// only these variables, so the user's shell setup, credentials and agent settings cannot leak in.
     pub env: Vec<(String, String)>,
     /// The runtime version the session runs from, kept installed while the session lives.
-    pub pin: Option<Arc<crate::agent::runtimes::VersionPin>>,
+    pub pin: Option<Arc<crate::agents::runtimes::VersionPin>>,
 }
 
 pub enum Incoming {
@@ -60,7 +60,7 @@ pub struct AcpConn {
     /// The agent accepts `_session/steering` mid-turn (top-level `_meta.steering`).
     pub steering: bool,
     /// Keeps the runtime version this session was started from (`AgentSpec::pin`).
-    _pin: Option<Arc<crate::agent::runtimes::VersionPin>>,
+    _pin: Option<Arc<crate::agents::runtimes::VersionPin>>,
     /// The place this process takes among the open agent processes (`seats`), given back when it is
     /// killed or dropped.
     seat: StdMutex<Option<crate::engine::acp::seats::Seat>>,

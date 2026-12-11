@@ -3,7 +3,7 @@
 //! what each turn's end means for it (`Conversant`); the session layer runs the rest.
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
-use crate::agent::agent_kind::InstructionChannel;
+use crate::agents::agent_kind::InstructionChannel;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::engine::acp::client::{AcpConn, Incoming};

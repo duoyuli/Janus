@@ -127,7 +127,7 @@ impl App {
                 options[cat]["current"] = json!(chosen);
             }
         }
-        let session = crate::agent::session_options::member_session(&employee.session, &agent);
+        let session = crate::agents::session_options::member_session(&employee.session, &agent);
         for c in options["controls"].as_array_mut().into_iter().flatten() {
             if let Some(v) = session.get(c["id"].as_str().unwrap_or_default()) {
                 c["current"] = v.clone();

@@ -106,7 +106,7 @@ pub(super) fn harness_with(
     let modes: Vec<Value> =
         ["read-only", "ask", "agent", "full"].iter().map(|v| json!({ "value": v, "name": v })).collect();
     // The scripted agent, through the stand-in Claude Code runtime (`stand_in_runtimes`).
-    app.db.put_config(ConfigKind::Agent, "fake", &crate::agent::test_agent("fake", "claude", json!({
+    app.db.put_config(ConfigKind::Agent, "fake", &crate::agents::test_agent("fake", "claude", json!({
         "name": "Fake",
         "env": { "FAKE_DIR": fake.to_string_lossy() },
         "options": { "controls": [{ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "config", "current": "ask", "permission": true, "options": modes }] }

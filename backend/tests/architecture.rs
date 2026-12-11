@@ -316,7 +316,11 @@ fn only_git_rs_runs_git() {
 /// `runtimes::npm_install`, which adds `--ignore-scripts`.
 #[test]
 fn only_runtimes_rs_runs_npm() {
-    only_one_file_runs("npm", "backend/src/agent/runtimes/mod.rs", "install with crate::agent::runtimes::npm_install");
+    only_one_file_runs(
+        "npm",
+        "backend/src/agents/runtimes/mod.rs",
+        "install with crate::agents::runtimes::npm_install",
+    );
 }
 
 /// The service code outside `file` that starts `program` itself.
@@ -692,7 +696,7 @@ const PARTS: &[&str] = &[
     "prefs",
     "employee::file",
     "employee::seeds",
-    "agent",
+    "agents",
     "engine::launch",
     "engine::checks",
     "team",
@@ -924,7 +928,7 @@ const LEVELS: &[&[&str]] = &[
     &["team::run::model", "attachments", "employee::seeds"],
     &["store"],
     &["devices", "prefs", "usage"],
-    &["agent"],
+    &["agents"],
     &["engine::acp", "employee", "library"],
     &["engine::launch"],
     &["engine::session"],

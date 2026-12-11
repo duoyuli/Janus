@@ -112,7 +112,7 @@ enum LoginState: String, CaseIterable {
     static func of(_ c: JSON) -> LoginState? { LoginState(rawValue: c["login"]["state"].str) }
 }
 
-/// A runtime's job (`backend/src/agent/runtimes/mod.rs`): where it is and who started it.
+/// A runtime's job (`backend/src/agents/runtimes/mod.rs`): where it is and who started it.
 enum RuntimeJob {
     enum State: String, CaseIterable {
         case idle, running, ok, error

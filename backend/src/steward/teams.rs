@@ -1209,7 +1209,7 @@ mod tests {
         use serde_json::json;
         let dir = crate::base::scratch::dir("steward-list-teams");
         let app = crate::app::test_app(&dir);
-        let agent = crate::agent::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
+        let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
         app.db.put_config(crate::store::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });

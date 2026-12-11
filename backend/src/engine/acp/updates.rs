@@ -137,7 +137,7 @@ pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
         }
         "config_option_update" => {
             let controls =
-                crate::agent::session_options::session_options(&json!({ "configOptions": u["configOptions"] }));
+                crate::agents::session_options::session_options(&json!({ "configOptions": u["configOptions"] }));
             Some((EventKind::SessionControls, "会话选项已更新".into(), controls))
         }
         // Something the agent tells the person beside its work (an integration unavailable, a
@@ -283,7 +283,7 @@ pub fn diffs(entry: &Value) -> Vec<Value> {
 /// reasoning effort and the other selects (a permission mode among them), each with its current
 /// value. The app offers them for switching while the session is open.
 pub fn controls(session: &Value, applied: &Value) -> Value {
-    let mut c = crate::agent::session_options::session_options(session);
+    let mut c = crate::agents::session_options::session_options(session);
     for cat in ["model", "effort"] {
         if !c[cat].is_null() && !applied[cat].is_null() {
             c[cat]["current"] = applied[cat].clone();

@@ -52,7 +52,7 @@ impl App {
         }
         v["context"] = context.into();
         v["contextAt"] = at.into();
-        if let Err(e) = crate::agent::environment::write_secrets(&file, &v) {
+        if let Err(e) = crate::agents::environment::write_secrets(&file, &v) {
             crate::base::config::log(format!("微信：没记下最近一条消息的回复令牌：{e:#}"));
         }
     }

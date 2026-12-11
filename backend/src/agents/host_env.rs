@@ -386,7 +386,7 @@ impl App {
             bail!("请填写要试的命令，例如 gh auth status");
         }
         let probe = self.cfg.layout.host_probe();
-        let env = crate::agent::sandbox::sandbox_vars(&probe)?;
+        let env = crate::agents::sandbox::sandbox_vars(&probe)?;
         self.link_host(&probe)?;
         let mut mine: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "HOME").collect();
         mine.push(("HOME".into(), self.cfg.host_home.to_string_lossy().to_string()));

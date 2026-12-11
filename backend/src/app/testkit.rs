@@ -16,7 +16,7 @@ use std::time::Duration;
 // @project-doc docs/operations/20261031-testing.md#fake_agent
 fn stand_in_runtimes(layout: &crate::base::layout::Layout) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_acp.py");
-    for a in crate::agent::runtimes::RUNTIMES {
+    for a in crate::agents::runtimes::RUNTIMES {
         // A fixed runtime (Pi) starts only from the version this Janus installs.
         let v = a.fixed.as_ref().map_or("9.9.9", |f| f.version);
         let dir = layout.runtimes().join(a.id);
@@ -54,7 +54,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         steer_timeout: STEER_TIMEOUT,
         // Tests retry at once; the one about the pause sets it.
         retry_after: Duration::ZERO,
-        runtime_check_after: crate::agent::runtimes::FIRST_CHECK_AFTER,
+        runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER,
         steward_tick: crate::steward::work::TICK,
         max_concurrent_attempts: crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         max_running_runs: crate::base::config::DEFAULT_MAX_RUNNING_RUNS,

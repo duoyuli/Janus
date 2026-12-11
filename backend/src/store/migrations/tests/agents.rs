@@ -225,9 +225,9 @@ fn connections_become_agents() {
         )
         .unwrap();
     };
-    put("connection", "cx", &crate::agent::test_agent("cx", "codex", json!({ "name": "Codex" })));
-    put("connection", "both", &crate::agent::test_agent("both", "claude", json!({ "name": "old" })));
-    put("agent", "both", &crate::agent::test_agent("both", "claude", json!({ "name": "new" })));
+    put("connection", "cx", &crate::agents::test_agent("cx", "codex", json!({ "name": "Codex" })));
+    put("connection", "both", &crate::agents::test_agent("both", "claude", json!({ "name": "old" })));
+    put("agent", "both", &crate::agents::test_agent("both", "claude", json!({ "name": "new" })));
     let mut bound = crate::employee::test_employee("dev", json!({}));
     let o = bound.as_object_mut().unwrap();
     o.remove("agent");

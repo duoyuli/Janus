@@ -1,7 +1,7 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
-use crate::agent::agent_kind::{AgentKind, InstructionChannel};
+use crate::agents::agent_kind::{AgentKind, InstructionChannel};
 use crate::base::lang::Lang;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Control;
@@ -995,7 +995,7 @@ fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
 #[test]
 fn settings_shorten_only_the_waits_they_name() {
     assert_eq!(RETRY_AFTER, Duration::from_secs(30));
-    assert_eq!(crate::agent::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
+    assert_eq!(crate::agents::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
     assert_eq!(crate::steward::work::TICK, Duration::from_secs(60));
 
     let short = Duration::from_millis(250);
@@ -1004,7 +1004,7 @@ fn settings_shorten_only_the_waits_they_name() {
     let dir = crate::base::scratch::dir("shortened-waits");
     let app = test_app_with(&dir, |c| c.shorten(&timers));
     assert_eq!((app.cfg.retry_after, app.cfg.steward_tick), (short, short));
-    assert_eq!(app.cfg.runtime_check_after, crate::agent::runtimes::FIRST_CHECK_AFTER);
+    assert_eq!(app.cfg.runtime_check_after, crate::agents::runtimes::FIRST_CHECK_AFTER);
 }
 
 /// A lead's goal is followed again after a restart only when the agent last said it was active

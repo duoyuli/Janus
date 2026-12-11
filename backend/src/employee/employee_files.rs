@@ -172,7 +172,7 @@ mod tests {
         assert_eq!(app.employee("a").unwrap().group, "新 组");
         assert!(app.rename_employee_group("新 组", " ").is_err(), "a group keeps a name");
         assert!(app.bind_employee_group("新 组", "missing").is_err());
-        app.db.put_config(ConfigKind::Agent, "cc", &crate::agent::test_agent("cc", "claude", json!({})), 1).unwrap();
+        app.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", json!({})), 1).unwrap();
         let bound = app.bind_employee_group("新 组", "cc").unwrap();
         assert_eq!(bound.len(), 2);
         assert!(bound.iter().all(|employee| employee.agent == "cc"));

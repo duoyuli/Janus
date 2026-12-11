@@ -24,7 +24,7 @@ const CHECK_STEPS: [(&str, &str); 6] = [
     ("试运行", "Trial Run"),
 ];
 
-/// A label of the agent catalog (`agent::catalog::kinds`) in `lang`.
+/// A label of the agent catalog (`agents::catalog::kinds`) in `lang`.
 fn catalog_label(lang: Lang, label: &str) -> String {
     let en = match label {
         "复制本机配置" => "Copy Local Settings",
@@ -237,7 +237,7 @@ fn check_problem(c: &Value, lang: Lang) -> Option<crate::base::problem::Problem>
 /// Add what the setup screens show of an agent (`c`, as `App::agents` gives it).
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
-    let phase = crate::agent::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agent::AgentPhase::Unchecked);
+    let phase = crate::agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::AgentPhase::Unchecked);
     c["pill"] = json!(phase.pill(lang));
     c["checkNote"] = json!(check_note(c, lang));
     c["problem"] = json!(check_problem(c, lang));
@@ -344,10 +344,10 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
         .collect();
     let permissions: Vec<Value> = all.iter().filter(|x| is_permission(x)).map(with_value).collect();
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
-    let kind = c.and_then(|c| crate::agent::agent_kind::AgentKind::of(s(&c["kind"])).ok());
+    let kind = c.and_then(|c| crate::agents::agent_kind::AgentKind::of(s(&c["kind"])).ok());
     json!({
         "displayInitials": crate::employee::initials(s(&draft["initials"]), s(&draft["name"])),
-        "canLead": kind.is_some_and(crate::agent::agent_kind::AgentKind::can_lead),
+        "canLead": kind.is_some_and(crate::agents::agent_kind::AgentKind::can_lead),
         "leadNote": match kind {
             Some(r) if r.can_lead() => {
                 lang.pick("用 /goal 推进目标，需要时编排协作者", "Use /goal to pursue the goal and coordinate collaborators as needed")
@@ -394,7 +394,7 @@ pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<V
             (readiness::unavailable(&bare, &agents, lang), readiness::perm_label(&bare, &agents, lang))
         })
         .collect();
-    let kinds = crate::agent::catalog::kinds();
+    let kinds = crate::agents::catalog::kinds();
     for (c, (unavailable, perm)) in agents.iter_mut().zip(itself) {
         dress_agent(c, &kinds, lang);
         c["unavailable"] = json!(unavailable);

@@ -14,7 +14,7 @@
 
 use super::connectors::{Preset, Use};
 use super::{JanusRecords, Records, Source, SourceKind, notifications};
-use crate::agent::agent_kind::{AgentKind, Fit};
+use crate::agents::agent_kind::{AgentKind, Fit};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::steward::store::Item;

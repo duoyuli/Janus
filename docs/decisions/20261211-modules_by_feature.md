@@ -42,7 +42,7 @@
 - 分五步，每步单独提交，编译和测试都通过：
   1. 拆 `setup/`：语言和时区移到 `prefs/`，工具函数移到 `base/`，删掉替别的模块转出的名字；剩下能否开工和各页的文字，名字仍叫 `setup/`，和它的接口 `/api/setup` 一致。
   2. `store/` 不认领域：数据结构的登记表上移到 `app/`，存进列里的状态移到 `engine::record`，默认数字员工的数据和文件格式从 `employee/mod.rs` 分出；`base/layout` 不再认记录的种类（种类到目录组的对应和「是不是输出、附件」移到 `engine::record`），worktree 搬家后的修复移到 `base::git`。
-  3. 拆剩下的互相引用，架构测试改为覆盖整个编排器（每个源文件都属于 `LEVELS` 某一层的某一部分）。按测试划的部分来量，资源库的 Artifact 工具、目标任务和团队记忆、目标任务和用量本来就只朝一个方向：`library::artifacts::tool`、`team::memory::consolidation`、`team::run::model` 各是单独的部分。真正成环的五处：会话控制项移到 `agent/`；删数字员工时问团队，改由 `team/` 问；视图读设置页的头像文字，移到 `employee/`；交汇处直接通知管家，改为管家监听；资源库借 ACP 客户端结束进程组，移到 `base/process.rs`。
+  3. 拆剩下的互相引用，架构测试改为覆盖整个编排器（每个源文件都属于 `LEVELS` 某一层的某一部分）。按测试划的部分来量，资源库的 Artifact 工具、目标任务和团队记忆、目标任务和用量本来就只朝一个方向：`library::artifacts::tool`、`team::memory::consolidation`、`team::run::model` 各是单独的部分。真正成环的五处：会话控制项移到 Agent 本身的目录（现在的 `agents/`）；删数字员工时问团队，改由 `team/` 问；视图读设置页的头像文字，移到 `employee/`；交汇处直接通知管家，改为管家监听；资源库借 ACP 客户端结束进程组，移到 `base/process.rs`。
   4. 搬目录：`team/run` 到 `team/run`，引擎到 `engine/`，Agent 本身到 `agents/`，收件箱到 `inbox/`。
   5. 管家按功能分子目录，拆开 `teams.rs` 和 `view.rs`。
 - 每步之后更新[模块与启动顺序](../architecture/20261116-modules.md#modules)和其他写了路径的文档。存储和接口不变，数据版本不变。

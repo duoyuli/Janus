@@ -6,7 +6,7 @@
 // @project-doc docs/interfaces/20261205-cli.md#status
 
 use super::{catalog_label, dress_agent};
-use crate::agent::agent_kind::AgentKind;
+use crate::agents::agent_kind::AgentKind;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::s;
 use crate::setup::readiness;
@@ -54,7 +54,7 @@ fn agent(c: &Value) -> Value {
 
 /// The kinds of agent and how each signs in, with the fields each way takes.
 fn kinds(lang: Lang) -> Value {
-    let all = crate::agent::catalog::kinds();
+    let all = crate::agents::catalog::kinds();
     json!(
         all.as_array()
             .into_iter()
@@ -216,7 +216,7 @@ pub fn by_agent(lang: Lang) -> Value {
 /// The answer of `GET /api/setup-status`. `agents` and `employees` are as `App` lists them;
 /// `steward` is the `setup` part of the steward's view.
 pub fn status(mut agents: Vec<Value>, employees: Vec<Value>, steward: &Value, teams: usize, lang: Lang) -> Value {
-    let catalog = crate::agent::catalog::kinds();
+    let catalog = crate::agents::catalog::kinds();
     for c in agents.iter_mut() {
         dress_agent(c, &catalog, lang);
     }

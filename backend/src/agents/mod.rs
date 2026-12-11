@@ -11,14 +11,14 @@ pub(crate) mod runtimes;
 pub(crate) mod sandbox;
 pub(crate) mod session_options;
 
-use crate::agent::agent_kind::AgentKind;
-use crate::agent::catalog::parse_env;
-use crate::agent::catalog::{FieldKey, FieldType, kind_of};
-use crate::agent::environment::write_secrets;
-use crate::agent::environment::{private_env_value, protect_claude_env, read_secrets};
-use crate::agent::local_config::import_local;
-use crate::agent::local_config::local_source;
-use crate::agent::session_options::mark_defaults;
+use crate::agents::agent_kind::AgentKind;
+use crate::agents::catalog::parse_env;
+use crate::agents::catalog::{FieldKey, FieldType, kind_of};
+use crate::agents::environment::write_secrets;
+use crate::agents::environment::{private_env_value, protect_claude_env, read_secrets};
+use crate::agents::local_config::import_local;
+use crate::agents::local_config::local_source;
+use crate::agents::session_options::mark_defaults;
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::base::lang::Lang;
@@ -464,7 +464,7 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub(crate) fn forget_sessions(&self, id: &str, sessions: &std::collections::HashSet<String>) -> Result<()> {
         check_id(id)?;
-        crate::agent::agent_records::forget(&self.agent_config(id), sessions);
+        crate::agents::agent_records::forget(&self.agent_config(id), sessions);
         Ok(())
     }
 
@@ -765,7 +765,7 @@ mod tests {
     /// is a secret, one the record keeps.
     #[test]
     fn every_sign_in_field_has_a_place() {
-        let mut agent: Agent = input(crate::agent::test_agent("x", "codex", json!({})));
+        let mut agent: Agent = input(crate::agents::test_agent("x", "codex", json!({})));
         for base in AgentKind::ALL {
             for auth in kind_of(*base).auths {
                 for f in auth.fields {

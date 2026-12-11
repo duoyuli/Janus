@@ -1,7 +1,7 @@
 //! "复制本机配置": copying an agent's own setup on this machine into an agent's isolated home,
 //! without the user's history, sessions or other credentials.
 
-use crate::agent::agent_kind::AgentKind;
+use crate::agents::agent_kind::AgentKind;
 use crate::base::util::expand_home;
 use anyhow::Context;
 use anyhow::Result;

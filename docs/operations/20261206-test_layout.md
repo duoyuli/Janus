@@ -13,7 +13,7 @@
 | 位置 | 内容 |
 | --- | --- |
 | `backend/src/store/db/mod.rs` 的 `tests` | Run 列表分页时每个 Run 只出现一次、最新 50 个以外的 Run 仍找得到、团队删掉后它的 Run 仍记着团队；事件日志读到某个位置或按种类读；`commandId` 在释放前只能领一次；删除 Run 的行，其他 Run 不受影响 |
-| `backend/src/agent/session_options.rs` 的 `session_option_tests` | 各 Agent 声明的会话控制项如何解析为权限模式 |
+| `backend/src/agents/session_options.rs` 的 `session_option_tests` | 各 Agent 声明的会话控制项如何解析为权限模式 |
 | `backend/src/main.rs` 的 `lock_tests` | 同一个 Janus home 的第二个实例被拒绝且不改写 `janus.pid`，锁随持有者释放 |
 | `backend/src/devices/tests.rs`、`backend/src/api/devices.rs` 的 `tests` | 经 HTTP、按真实客户端的方式拿凭据：没有 cookie、伪造或取消配对的 cookie 被拒（401），配对码只能用一次、过期和连续配错后作废，令牌只存哈希（`0600` 文件、不进数据库），别的网站的修改被拒（403），取消配对后打开的事件流断开；局域网监听上自称本机的请求也要 cookie、没有 MCP 端点，关掉后拒绝并断流；配对的设备读到编辑器的凭据、读不到本机环境；macOS 上开关真的在所有接口上开始和停止监听，链接列出 tailnet（在前）和局域网的地址，最后是本机；地址按网络分开（Tailscale、私有网络、本机、公网）；同源判断和 cookie 解析 |
 | `backend/src/api/mod.rs` 的 `tests` | 本机应用和网页、重新绑定到回环地址的域名分得开；Run 操作和删除的拒绝保持各自的状态码和信息；每条路由用同一种方式读语言；不是可选值的词按名字拒绝，读不了的请求体或查询参数用文字说明拒绝原因 |
@@ -24,7 +24,7 @@
 | `backend/src/engine/record/status.rs` 的 `tests` | 每个记录状态的线上名字不变，只按生命周期允许的方向转移；失败按原因写成文字 |
 | `backend/src/team/run/model/status.rs` 的 `tests` | 子任务状态的线上名字不变，只按调度器允许的方向转移 |
 | `backend/src/base/util.rs` 的 `tests` | 同时生成的 id 互不相同；`write_whole`、`write_private` 写出的文件只有所有者能读写（`0600`，`write_private` 的目录是 `0700`） |
-| `backend/src/agent/mod.rs` 的 `tests` | 改成结构体之前写下的 Agent（`backend/testdata/agents.json`）经 `Agent` 读回再写出不变；设置接口返回的 Agent 带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和 Agent 记录里都有位置 |
+| `backend/src/agents/mod.rs` 的 `tests` | 改成结构体之前写下的 Agent（`backend/testdata/agents.json`）经 `Agent` 读回再写出不变；设置接口返回的 Agent 带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和 Agent 记录里都有位置 |
 | `backend/src/engine/checks.rs` 的 `tests` | 重启后留下的检查和登录不再卡在进行中；检查进行中再次发起返回正在跑的这一次，不在跑的重新开始；被保存或新检查取代的旧检查不写结果 |
 | `backend/src/team/mod.rs` 的 `team_tests` | 只有开启了「可以担任负责人」的数字员工能做团队的负责人 |
 | `backend/src/attachments/tests.rs` | 图片保存、在文字中点名，并且只从 Run 或对话的附件目录读取后发送 |
@@ -34,16 +34,16 @@
 | `backend/src/store/migrations/tests/mod.rs` 和 `tests/` 下按领域分的文件（`agents`、`employees`、`runs`、`steward`） | 见[数据升级测试](20261206-e2e_tests.md#upgrade_tests)；新迁移的测试放进对应领域的文件或新建一个，不往 `tests.rs` 里加；另外检查版本 11 从资源和 Run 快照中的资源删掉 `reach`、数字员工不再有 `resources`、版本 28 移出通用数字员工（没用也没改的删除连同头像，改过或团队在用的留给用户）并把「产品上线」改名「产品研发」、版本 15 加上「老友」（用户自己的同 id 数字员工保留，文本完全一样时才认作默认数字员工）、版本 7 把预设类型的 Agent 改为 Claude Code 并保留用户改过的变量、版本 10 给 worktree 中的旧 Run 记下检出的分支（分支的历史不含 Run 的起点时为 `null`） |
 | `backend/src/library/` 的测试 | 内容哈希与去重、只存目录自己的文件（不跟随指向外部的链接，跳过隐藏文件和 `node_modules`）、清理不用的内容；`SKILL.md` 的名字转换和 front matter 改写；粘贴配置的三种写法、SSE、保留名 `janus`；服务器只拿到声明过的非空值；每个 MCP 服务器不论传输方式都经 MCP 路由，会话只拿到路由的一项，Agent 不支持 HTTP MCP 时拿不到服务器；每个 Skill 不论多少都由 `janus-skills` 列出并放进隐藏目录；`skill_router.rs`：目录不大时逐行写完整描述和 `when_to_use`（不用资源上截短的描述）、点名才用的 Skill 带标注、按名字排，太大时只列名字并让 Agent 用 grep 搜 `catalog.txt`，`janus-skills` 的描述不超过 1000 个字节、先缩短片段再只留名字，读过的会话多的排在前面，英文的 Run 拿到英文的描述、正文和目录，从 Claude Code 和 Codex 的工具调用里认出读了哪个 Skill 的 `SKILL.md`（读目录、搜目录、读其他文件不算）；`quality.rs`：太短（汉字算两个）、没写什么时候用、超过 1536 个字符、和另一个 Skill 的描述很像（中文按相邻两字比较）各自给出提示，写清楚的不提示；资源包按运行时摆放，Agent 改资源包不影响存储；Claude Code 走插件、Codex 走 `additionalRoots`；GitHub 链接的写法和 `ls-remote` 的分支、标签选择 |
 | `backend/src/library/tests.rs` | 编辑器新建与编辑、名字唯一和导入时自动加后缀；本机目录的单个 Skill 复制与刷新、批量勾选、拒绝未扫描到的路径、部分失败后重试不重复导入；MCP 的值只在 `0600` 的值文件中，资源、列表、数据库都没有，留空保留旧值；删除资源时一并删除值；从本地 `file://` 仓库添加来源（隐藏目录、`node_modules`、符号链接、Skill 子目录，不扫描 `mcp.json`）、按选择导入、检测到更新、更新后内容跟随仓库而保存的值不变、仓库删掉的资源保留并标出、有资源时不能删除来源。不访问网络 |
-| `backend/src/agent/runtimes/mod.rs` 的 `tests` | 版本切换与旧版本清理、固定版本不被清理、自动升级的判定（有更新的已安装运行组件才自动装，相同/更旧/固定/有任务在跑时不装）、手动切回固定、`install {}` 解除固定并切到已安装的新版本、固定跨重启保留、失败原因和日志步骤不含 npm、包名或 `node_modules`、从 `package.json` 的 `bin` 读取入口 |
+| `backend/src/agents/runtimes/mod.rs` 的 `tests` | 版本切换与旧版本清理、固定版本不被清理、自动升级的判定（有更新的已安装运行组件才自动装，相同/更旧/固定/有任务在跑时不装）、手动切回固定、`install {}` 解除固定并切到已安装的新版本、固定跨重启保留、失败原因和日志步骤不含 npm、包名或 `node_modules`、从 `package.json` 的 `bin` 读取入口 |
 | `backend/src/worktrees/mod.rs` 的 `tests` | worktree 只有跟踪的文件和 `.worktreeinclude` 列出的被忽略文件、从 `HEAD` 开始不带未提交的改动；验收把结果作为一个提交快进到用户检出的分支和目录，用户其他文件的改动保留，仓库的钩子一个都不运行；再验收只带回新提交，从带回的提交重建 worktree；源分支有新提交时变基到上面（没有合并提交），冲突时分支、用户目录都不变、结果留在 worktree，停止点（`Stop`）带上分支现在的提交和冲突的文件；未提交的改动和结果冲突时停下并列出文件、什么都不暂存，干净时暂存、快进、放回（两边的改动都在、暂存区原样、stash 列表里不留东西），内容相同的未纳入版本的同名文件随结果合并；分支没有检出时只移动分支；不存在的分支（任务自己的 `janus/<run>`）建在结果上，没有改动时不建，用户的检出不动；删除时把未提交的改动存成补丁；没有改动时什么都不带回；目录被手动删掉的 worktree（仓库里还留着加锁的记录）能重建、能删干净、同一路径能再建，用户自己的过期 worktree 记录不动；建 worktree 中途失败（`.worktreeinclude` 的文件读不了）不留目录和记录；分支被回退到任务开始之前时停下，删掉的历史不回来，任务的提交接到分支现在的提交上之后才快进；用户目录里有被忽略的同名文件时拒绝验收，文件不被覆盖；结果已经在分支上时记下结果所在的提交、从它重建；另一个检出这个分支的 worktree 目录被手动删掉时只移动分支；原仓库被移走时删除 Run 把 worktree 目录原样留下、重建说明仓库不在了；`.worktreeinclude` 里非 ASCII 的文件名照常复制，改名算两个文件都改了 |
 | `backend/src/base/git/mod.rs`、`git/new_files.rs` 的 `tests` | 只读 Git 探测不刷新索引，输出与普通 `git status` 一致；记录 diff 用的 `diff-index` 不改写索引、输出与 `git diff HEAD` 一致，而 `git diff` 即使经过只读入口也会改写索引；`git` 不继承 Janus 启动环境里指向别处的变量；新文件的 diff 和 `git` 打印的一样（有无结尾换行、空文件、二进制、可执行、名字带空格、引号、制表符或中文、符号链接） |
 | `backend/src/base/config.rs` 的 `tests` | 日志时间格式；局域网监听地址是一个地址或所有接口；并发和 token 的设置按范围收紧，忽略非正数 |
 | `backend/src/base/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
-| `backend/src/agent/agent_records.rs` 的 `tests` | 读 Agent 自己的会话记录：Claude Code 一个响应只按最后一行计一次、只读新增的部分、文件变短时从头重读，Codex 的缓存从输入中分出并跟随模型，会话 id 只能是普通的名字 |
-| `backend/src/agent/environment.rs`、`agents/local_config.rs` 的 `tests` | Claude Code 导出的变量传到运行时、私有变量按名字来回不变；任何 Agent 都不能被指到它自己挑的配置目录；Claude Code 的模型请求两分钟没有回应就放弃，除非 Agent 自己另有设置；复制 Pi 的本机配置只带登录、自定义模型和默认模型，不带包、扩展和 Skill |
+| `backend/src/agents/agent_records.rs` 的 `tests` | 读 Agent 自己的会话记录：Claude Code 一个响应只按最后一行计一次、只读新增的部分、文件变短时从头重读，Codex 的缓存从输入中分出并跟随模型，会话 id 只能是普通的名字 |
+| `backend/src/agents/environment.rs`、`agents/local_config.rs` 的 `tests` | Claude Code 导出的变量传到运行时、私有变量按名字来回不变；任何 Agent 都不能被指到它自己挑的配置目录；Claude Code 的模型请求两分钟没有回应就放弃，除非 Agent 自己另有设置；复制 Pi 的本机配置只带登录、自定义模型和默认模型，不带包、扩展和 Skill |
 | `backend/src/setup/readiness.rs` 的 `tests` | 首页的第一步、分组和团队一行按列表的样子写；数字员工的权限一行用它的 Agent 的说法；团队的问题按原因归在一起；新建团队预设负责人所在的分组 |
 | `backend/src/employee/employee_files.rs` 的 `tests` | 数字员工文件读回和写出的一样；整组改名并一起改用同一个 Agent |
-| `backend/src/agent/host_env.rs` 的 `tests` | 本机环境：路径不出用户目录；沙箱照用户目录摆放、挡住的除外，用户的被挡住时沙箱自己的那份回来，指向不存在或被挡住的链接收回；挡住的列表从默认值开始、整体保存、同时改变所有沙箱，Janus home 总被挡住，互相包含的路径被拒；试的命令以用户和 Agent 两种身份运行，各自给出输出 |
+| `backend/src/agents/host_env.rs` 的 `tests` | 本机环境：路径不出用户目录；沙箱照用户目录摆放、挡住的除外，用户的被挡住时沙箱自己的那份回来，指向不存在或被挡住的链接收回；挡住的列表从默认值开始、整体保存、同时改变所有沙箱，Janus home 总被挡住，互相包含的路径被拒；试的命令以用户和 Agent 两种身份运行，各自给出输出 |
 | `backend/src/engine/record/events.rs` 的 `tests` | 每种事件在审计日志里仍归在原来的筛选类别下 |
 | `backend/src/base/text.rs`、`lang.rs`、`prefs.rs`、`front_matter.rs` 的 `tests` | 写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；时区偏移写成 GMT；front matter 的字段读回和写出的一样 |
 | `backend/src/team/loops/model/schedule.rs` 的 `tests` | 时间表按所在时区的钟点到点，夏令时前后钟点不变，不是时间表的写法被拒 |

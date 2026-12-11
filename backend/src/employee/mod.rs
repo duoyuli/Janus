@@ -6,7 +6,7 @@ pub(crate) mod file;
 pub(crate) mod seeds;
 pub(crate) mod stats;
 
-use crate::agent::session_options::employee_session;
+use crate::agents::session_options::employee_session;
 use crate::app::App;
 use crate::app::told::{Happened, Listener};
 use crate::base::util::check_id;
@@ -845,7 +845,7 @@ mod id_tests {
         );
         app.db.put_config(ConfigKind::Employee, "bound", &bound, 1).unwrap();
         app.db
-            .put_config(ConfigKind::Agent, "gone", &crate::agent::test_agent("gone", "claude", json!({})), 1)
+            .put_config(ConfigKind::Agent, "gone", &crate::agents::test_agent("gone", "claude", json!({})), 1)
             .unwrap();
         app.delete_agent("gone").unwrap();
         let employee = app.db.get_config(ConfigKind::Employee, "bound").unwrap().unwrap();

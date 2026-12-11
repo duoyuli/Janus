@@ -1,4 +1,4 @@
-mod agent;
+mod agents;
 mod api;
 mod app;
 mod attachments;
@@ -160,7 +160,7 @@ async fn main() -> Result<()> {
         goal_settle: crate::engine::session::goal_settle::SETTLE,
         steer_timeout: crate::engine::session::STEER_TIMEOUT,
         retry_after: crate::team::run::orchestrator::RETRY_AFTER,
-        runtime_check_after: crate::agent::runtimes::FIRST_CHECK_AFTER,
+        runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER,
         steward_tick: steward::work::TICK,
         max_concurrent_attempts: settings.max_concurrent_attempts,
         max_running_runs: settings.max_running_runs,
@@ -193,7 +193,7 @@ async fn main() -> Result<()> {
         &app,
         "runtime update check stopped",
         app.cfg.runtime_check_after,
-        crate::agent::runtimes::CHECK_EVERY,
+        crate::agents::runtimes::CHECK_EVERY,
         |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_runtime_updates()).await?) },
     );
     // The steward: whether the daily brief is due, every minute; collecting its notifications,

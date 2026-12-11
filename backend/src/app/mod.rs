@@ -126,11 +126,11 @@ pub struct App {
     pub files: crate::engine::acp::updates::FileIndex,
 
     // Agents.
-    pub runtime_state: crate::agent::runtimes::RuntimeState,
+    pub runtime_state: crate::agents::runtimes::RuntimeState,
     /// Configuration checks running now, see `start_check`.
     pub checks: crate::engine::checks::CheckState,
     /// One mirror of the person's home into a sandbox at a time (`host_env`).
-    pub(crate) host_mirror: crate::agent::host_env::HostMirror,
+    pub(crate) host_mirror: crate::agents::host_env::HostMirror,
 
     // Chats, teams and the steward.
     /// One chat proposal acted on at a time (`propose`).

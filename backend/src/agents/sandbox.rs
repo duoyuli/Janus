@@ -2,7 +2,7 @@
 //! HOME, XDG folders and temp dir, the person's home folder but what is hidden, and from the host
 //! only a few variables.
 
-use crate::agent::agent_kind::AgentKind;
+use crate::agents::agent_kind::AgentKind;
 use crate::app::App;
 use anyhow::Result;
 

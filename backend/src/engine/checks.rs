@@ -1,13 +1,13 @@
 //! Checking an agent step by step (runtime, launch command, credentials, a session and a trial prompt)
 //! and signing in to an agent account.
 
-use crate::agent::Agent;
-use crate::agent::AgentCheck;
-use crate::agent::AuthMethod;
-use crate::agent::CheckStep;
-use crate::agent::LoginState;
-use crate::agent::agent_kind::AgentKind;
-use crate::agent::session_options::session_options;
+use crate::agents::Agent;
+use crate::agents::AgentCheck;
+use crate::agents::AuthMethod;
+use crate::agents::CheckStep;
+use crate::agents::LoginState;
+use crate::agents::agent_kind::AgentKind;
+use crate::agents::session_options::session_options;
 use crate::app::App;
 use crate::base::util::now_ms;
 use crate::base::util::str_of;
@@ -91,7 +91,7 @@ impl App {
     /// What the chosen auth method needs before the agent can start, checked without launching it.
     pub(crate) fn credential_check(&self, c: &Agent) -> (bool, String) {
         let home = self.agent_config(&c.id);
-        let secrets = match crate::agent::environment::read_secrets(&self.cfg.layout.agent_secrets(&c.id)) {
+        let secrets = match crate::agents::environment::read_secrets(&self.cfg.layout.agent_secrets(&c.id)) {
             Ok(s) => s,
             Err(_) => return (false, "无法读取 Agent 凭据文件".into()),
         };
@@ -183,7 +183,7 @@ impl App {
 
         let outcome: Result<Found> = async {
             // An agent's runtime is installed the first time it is needed: here, before the check uses it.
-            if let Some(runtime) = crate::agent::runtimes::for_kind(c0.kind.as_str()) {
+            if let Some(runtime) = crate::agents::runtimes::for_kind(c0.kind.as_str()) {
                 self.check_step(id, &mut check, "运行组件", None, "检查运行组件…".into());
                 let app = self.clone();
                 let installed = tokio::task::spawn_blocking(move || app.ensure_runtime(runtime.id)).await?;
@@ -434,7 +434,7 @@ impl Drop for CheckEnded {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::AgentPhase;
+    use crate::agents::AgentPhase;
     use crate::app::test_app;
     use crate::base::testkit::input;
     use crate::store::db::ConfigKind;
@@ -447,10 +447,10 @@ mod tests {
         let dir = crate::base::scratch::dir("credential-check");
         let app = test_app(&dir);
         let agent = |id: &str, base: &str, extra: Value| -> Agent {
-            serde_json::from_value(crate::agent::test_agent(id, base, extra)).unwrap()
+            serde_json::from_value(crate::agents::test_agent(id, base, extra)).unwrap()
         };
         let check = |c: &Agent, secrets: Value| {
-            crate::agent::environment::write_secrets(&app.cfg.layout.agent_secrets(&c.id), &secrets).unwrap();
+            crate::agents::environment::write_secrets(&app.cfg.layout.agent_secrets(&c.id), &secrets).unwrap();
             app.credential_check(c)
         };
         let no = |why: &str| (false, why.to_string());
@@ -505,7 +505,7 @@ mod tests {
         let check = json!({ "status": "checking", "checkStartedAt": 1 });
         let settled = json!({ "status": "ok", "login": { "state": "done", "at": 1 } });
         for (id, extra) in [("logging-in", login), ("checking", check), ("settled", settled)] {
-            let c = crate::agent::test_agent(id, "codex", extra);
+            let c = crate::agents::test_agent(id, "codex", extra);
             app.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
 
@@ -540,7 +540,8 @@ mod tests {
         let fake = dir.join("fake");
         std::fs::create_dir_all(&fake).unwrap();
         std::fs::write(fake.join("mute"), "").unwrap();
-        let slow = crate::agent::test_agent("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
+        let slow =
+            crate::agents::test_agent("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
         app.db.put_config(ConfigKind::Agent, "slow", &slow, 1).unwrap();
         let first = app.start_check("slow").unwrap();
         let again = app.start_check("slow").unwrap();
@@ -552,7 +553,7 @@ mod tests {
 
         // An agent that exits at once (the scripted agent without its FAKE_DIR) ends its check
         // quickly; the record now belongs to another.
-        let gone = crate::agent::test_agent(
+        let gone = crate::agents::test_agent(
             "gone",
             "claude",
             json!({ "status": "checking", "checkStartedAt": 2, "check": [] }),
@@ -580,7 +581,7 @@ mod tests {
         let dir = crate::base::scratch::dir("login-check");
         let app = test_app(&dir);
         for id in ["signed-in", "gave-up", "no-account"] {
-            let c = crate::agent::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));
+            let c = crate::agents::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));
             app.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
         let home = app.agent_config("signed-in");
@@ -607,7 +608,7 @@ mod tests {
     /// pass clears the reason of an earlier failure.
     #[test]
     fn a_check_state_is_written_whole() {
-        let mut c: Agent = input(crate::agent::test_agent("x", "claude", json!({})));
+        let mut c: Agent = input(crate::agents::test_agent("x", "claude", json!({})));
         c.set_check(AgentCheck::Checking { started: 5 });
         assert_eq!(c.check_state(), AgentCheck::Checking { started: 5 });
         c.set_check(AgentCheck::Error { error: "凭据：401".into(), log: "tail".into() });

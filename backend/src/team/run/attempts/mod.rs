@@ -3,7 +3,7 @@
 
 pub(crate) mod session;
 
-use crate::agent::agent_kind::InstructionChannel;
+use crate::agents::agent_kind::InstructionChannel;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;

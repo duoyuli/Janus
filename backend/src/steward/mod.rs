@@ -310,7 +310,7 @@ impl Setting for Settings {
 /// they are; each agent's files are read differently.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Records {
-    pub of: crate::agent::agent_kind::AgentKind,
+    pub of: crate::agents::agent_kind::AgentKind,
     pub path: String,
 }
 
@@ -623,7 +623,7 @@ impl App {
                 s.key_version = String::new();
             } else {
                 s.key_version = new_id("k");
-                crate::agent::environment::write_secrets(
+                crate::agents::environment::write_secrets(
                     &file,
                     &json!({ "key": key.trim(), "version": s.key_version }),
                 )?;

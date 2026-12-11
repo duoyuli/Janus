@@ -243,7 +243,7 @@ fn shared_context_with(shared_context: &str, lines: &[String]) -> String {
 #[cfg(test)]
 mod team_tests {
     use super::*;
-    use crate::agent::test_agent;
+    use crate::agents::test_agent;
     use crate::app::test_app;
     use serde_json::json;
 

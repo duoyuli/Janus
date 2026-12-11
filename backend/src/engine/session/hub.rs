@@ -40,7 +40,7 @@ pub(crate) struct Hub<X> {
     /// and nothing else is held while it is.
     pub(crate) watch: Mutex<HashMap<SessionKey, Watch>>,
     /// Where reading each native session's records stopped, kept between its turns (`records`).
-    pub(crate) records: Mutex<HashMap<String, crate::agent::agent_records::Reader>>,
+    pub(crate) records: Mutex<HashMap<String, crate::agents::agent_records::Reader>>,
     /// Its sessions' state and the holder's own (`X`), under one lock.
     pub(crate) st: Mutex<HubState<X>>,
 }
