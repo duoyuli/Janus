@@ -33,7 +33,7 @@ pub(crate) struct Hub<X> {
     /// so nothing new appears in them while they go.
     pub(crate) files: RwLock<()>,
     /// The library's command servers, run for its sessions (`mcp_router`).
-    pub(crate) router: crate::library::mcp::router::McpRouter,
+    pub(crate) router: crate::agent::session::router::McpRouter,
     /// Whether something drives it now (a goal's scheduler), so it stays in memory meanwhile.
     pub(crate) driving: Driving,
     /// The watchdog's view of each open session. Its own lock: session updates touch it often,

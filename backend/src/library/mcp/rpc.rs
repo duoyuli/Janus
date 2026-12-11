@@ -2,7 +2,7 @@
 //! the library router): `initialize`'s answer, results and errors.
 // @project-doc docs/interfaces/20261031-board_mcp.md#transport
 
-use crate::library::mcp::router::client::agreed_version;
+use crate::library::mcp::client::agreed_version;
 use serde_json::{Value, json};
 
 /// JSON-RPC: the method does not exist.

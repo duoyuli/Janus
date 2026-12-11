@@ -2,8 +2,8 @@
 //! HTTP headers (kept apart, in `secrets/library/`), and the values a server is started or called
 //! with.
 
+pub(crate) mod client;
 pub(crate) mod code_mode;
-pub(crate) mod router;
 pub(crate) mod rpc;
 pub mod view;
 

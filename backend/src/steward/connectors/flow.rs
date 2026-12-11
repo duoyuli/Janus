@@ -13,7 +13,7 @@ use crate::base::lang::{Lang, tr};
 use crate::base::problem::{Problem, account};
 use crate::base::util::{new_id, now_ms};
 use crate::base::wire::wire_enum;
-use crate::library::mcp::router::client::{Backend, Refused};
+use crate::library::mcp::client::{Backend, Refused};
 use crate::steward::{Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use rmcp::transport::auth::AuthorizationManager;

@@ -20,7 +20,7 @@ use super::Source;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
-use crate::library::mcp::router::client::{Backend, Refused};
+use crate::library::mcp::client::{Backend, Refused};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

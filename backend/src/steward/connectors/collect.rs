@@ -19,7 +19,7 @@ use super::{Busy, Connector, Secrets, ToolInfo, Transport, Use, call, mail};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;
-use crate::library::mcp::router::client::Backend;
+use crate::library::mcp::client::Backend;
 use crate::steward::prompts;
 use crate::steward::store::activity::{Activity, ActivityData, CollectedLog};
 use crate::steward::store::{Item, Skipped};

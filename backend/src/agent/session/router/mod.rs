@@ -8,11 +8,9 @@
 //! share one backend of each, stopped after `IDLE` unused. What a server said of itself and the
 //! tools it listed are kept on disk by revision (a card), so describing and listing start nothing
 //! that ever answered. Stopping, cancelling or failing the run stops them all, each command with
-//! the processes it spawned (its process group). The transports themselves are in `mcp_client`.
+//! the processes it spawned (its process group). The transports themselves are in `library::mcp::client`.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
-use crate::agent::holding::Holding;
-use crate::agent::record::LogOwner;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
 use crate::agent::session::Holder;
@@ -22,8 +20,8 @@ use crate::app::App;
 use crate::app::Change;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;
+use crate::library::mcp::client::{Backend, Said};
 use crate::library::mcp::code_mode::tool_text;
-use crate::library::mcp::router::client::Backend;
 use crate::library::mcp::rpc::*;
 use crate::library::{McpServer, Resource, ResourceKind};
 use anyhow::Result;
@@ -45,7 +43,6 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-pub(crate) mod client;
 mod code;
 mod find;
 mod say;
@@ -87,7 +84,6 @@ pub(crate) struct Routed {
 
 /// What the router knows of one server without starting it: what it said of itself and the tools
 /// it listed, kept on disk for the server's revision.
-use client::Said;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Card {
@@ -614,23 +610,8 @@ impl App {
         outcome.unwrap_or_else(|err| tool_text(&format!("{err:#}"), true))
     }
 
-    /// One MCP request to the router from a session of a run or a Solo (`seat` as for the board).
-    pub async fn mcp_tools(
-        self: &Arc<Self>,
-        owner: LogOwner,
-        run_id: &str,
-        token: &str,
-        seat: &SessionKey,
-        req: Value,
-    ) -> Result<Option<Value>> {
-        match self.session_holder(owner, run_id, token, seat)? {
-            Holding::Run(run) => self.router_request(&run, seat, req).await,
-            Holding::Solo(solo) => self.router_request(&solo, seat, req).await,
-        }
-    }
-
     /// One MCP request to the router from the session in `seat` of `run`.
-    async fn router_request<H: Holder + Send + Sync + 'static>(
+    pub(crate) async fn router_request<H: Holder + Send + Sync + 'static>(
         self: &Arc<Self>,
         run: &Arc<H>,
         seat: &SessionKey,

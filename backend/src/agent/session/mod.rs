@@ -21,6 +21,7 @@ pub(crate) mod open;
 pub(crate) mod records;
 pub(crate) mod registry;
 pub(crate) mod requests;
+pub(crate) mod router;
 pub(crate) mod state;
 pub(crate) mod status;
 pub(crate) mod steer;
