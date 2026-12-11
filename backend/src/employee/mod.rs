@@ -6,6 +6,7 @@ pub(crate) mod session_options;
 pub(crate) mod stats;
 
 use crate::app::App;
+use crate::app::told::{Happened, Listener};
 use crate::base::util::new_id;
 use crate::base::util::now_ms;
 use crate::employee::session_options::employee_session;
@@ -210,6 +211,22 @@ impl App {
     pub(crate) fn put_employee(&self, employee: &Employee) -> Result<()> {
         self.db.put(employee, now_ms())?;
         let _ = self.changes.send(crate::app::Change::Employees);
+        Ok(())
+    }
+
+    /// Unbind the employees bound to agent `agent`: each comes out as an employee saved without an
+    /// agent, nothing chosen for one.
+    fn unbind_agent(&self, agent: &str) -> Result<()> {
+        for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.agent == agent) {
+            let unbound = Employee {
+                agent: String::new(),
+                model: String::new(),
+                effort: String::new(),
+                session: json!({}),
+                ..employee
+            };
+            self.put_employee(&unbound)?;
+        }
         Ok(())
     }
 
@@ -579,6 +596,17 @@ impl EmployeeSeed {
         }
         let propose_employees = crate::base::front_matter::field(text, "proposeEmployees").is_some_and(|v| v == "true");
         Ok(EmployeeSeed { file, propose_employees, avatar })
+    }
+}
+
+/// What employees do on what happened (`Happened`): a deleted agent's employees are unbound.
+pub(crate) struct EmployeeListener;
+
+impl Listener for EmployeeListener {
+    fn heard(&self, app: &App, what: Happened<'_>) {
+        if let Happened::AgentGone(agent) = what {
+            crate::base::config::logged(app.unbind_agent(agent), "unbinding a deleted agent's employees");
+        }
     }
 }
 

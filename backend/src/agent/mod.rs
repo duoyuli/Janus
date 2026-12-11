@@ -26,9 +26,9 @@ use crate::agent::environment::{private_env_value, protect_claude_env, read_secr
 use crate::agent::local_config::import_local;
 use crate::agent::local_config::local_source;
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::base::util::expand_home;
 use crate::base::util::now_ms;
-use crate::employee::Employee;
 use crate::employee::session_options::*;
 use crate::setup::*;
 use crate::store::db::ConfigKind;
@@ -628,33 +628,17 @@ impl App {
         (2..1000).map(|i| format!("{base}-{i}")).find(|id| !taken(id).unwrap_or(true)).context("没有可用的 ID")
     }
 
-    /// Deleting an agent unbinds the employees that used it; only a run at work keeps it alive.
-    pub fn delete_agent(&self, id: &str) -> Result<()> {
+    /// Delete an agent with everything Janus keeps for it, and tell what uses it
+    /// (`Happened::AgentGone`: the employees bound to it are unbound). Whether a run still holds
+    /// it is asked first, where runs and Solos are known (`App::delete_agent`).
+    pub(crate) fn remove_agent(&self, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;
-        // A run holds the agent while it works or keeps a session open; one that was stopped
-        // and has none left does not, though it stays in memory until the service restarts.
-        let uses = |members: &[crate::agent::session::Member]| members.iter().any(|m| m.agent == id);
-        let busy = self.runs.all().iter().any(|r| uses(&r.hub.members) && r.holds_agents())
-            || self.solos.all().iter().any(|s| uses(&s.hub.members) && s.holds_agents());
-        if busy {
-            bail!("有正在运行的子任务在使用这个 Agent，请等它结束或取消后再删除");
-        }
-        // The employees bound to it come out as an employee saved without an agent: nothing chosen for one.
-        for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.agent == id) {
-            let unbound = Employee {
-                agent: String::new(),
-                model: String::new(),
-                effort: String::new(),
-                session: json!({}),
-                ..employee
-            };
-            self.put_employee(&unbound)?;
-        }
         self.db.delete_config(ConfigKind::Agent, id)?;
         for path in self.cfg.layout.agent_paths(id) {
             crate::base::layout::remove(&path);
         }
+        self.tell(Happened::AgentGone(id));
         Ok(())
     }
 }

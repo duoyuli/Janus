@@ -1,9 +1,11 @@
 //! Deleting a record, a goal run or a Solo, by its kind (`App::delete_goal`, `App::delete_solo`;
-//! what both share is `agent::session::delete`), or a Loop's session with its Loop.
+//! what both share is `agent::session::delete`), or a Loop's session with its Loop; and deleting
+//! an agent no run or Solo holds.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
 
 use crate::agent::action::Refused;
 use crate::agent::record::RecordKind;
+use crate::agent::session::Member;
 use crate::app::App;
 use std::sync::Arc;
 
@@ -31,6 +33,19 @@ impl App {
             Some(def) => Ok(self.delete_loop(&def.id).await?),
             None => self.delete_record(run_id).await,
         }
+    }
+
+    /// Delete an agent (`App::remove_agent`), unless a run or a Solo holds it: one holds it while
+    /// it works or keeps a session open; one that was stopped and has none left does not, though
+    /// it stays in memory until the service restarts.
+    pub fn delete_agent(&self, id: &str) -> anyhow::Result<()> {
+        let uses = |members: &[Member]| members.iter().any(|m| m.agent == id);
+        let busy = self.runs.all().iter().any(|r| uses(&r.hub.members) && r.holds_agents())
+            || self.solos.all().iter().any(|s| uses(&s.hub.members) && s.holds_agents());
+        if busy {
+            anyhow::bail!("有正在运行的子任务在使用这个 Agent，请等它结束或取消后再删除");
+        }
+        self.remove_agent(id)
     }
 }
 
