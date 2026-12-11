@@ -10,7 +10,7 @@ from scenarios import same_actions, scenario
 
 @scenario("restart", own=True)
 def restart(ctx, c):
-    """服务重启：进行中的 Run 记为中断后自动从中断处继续，暂停的 Run 等你继续，看板和痕迹恢复，负责人恢复原来的会话并收到重启时的看板；已交付的 Run 回放时会话只读，重启后还能继续对话，同时发来的两条消息只恢复一次会话；恢复的会话拿到和原来一样的系统层，不再注入历史和第二份指令；应用重新连上"""
+    """服务重启：进行中的 Run 记为中断后自动从中断处继续，暂停的 Run 等你继续，看板和痕迹恢复，负责人恢复原来的会话并收到重启时的看板；已交付的 Run 回放时会话只读，重启后还能继续对话，交付时留下的决定不在内存里也能回答、回答重新打开负责人会话，同时发来的两条消息只恢复一次会话；恢复的会话拿到和原来一样的系统层，不再注入历史和第二份指令；应用重新连上"""
     # A server of its own: this scenario stops and starts it.
     with ctx.private("restart") as ctx:
         t = ctx.team("restart", members=("m1", "m2", "m3"), script={"T1": ["write:a.txt"], "T2": ["slow", "ok"], "T3": ["ok"]})
@@ -23,6 +23,13 @@ def restart(ctx, c):
         done.orchestrate(subtask("D1", d.member("m1")))
         done.wait_event("subtask.succeeded", subtask="D1")
         done.finish("交付了")
+        # Delivered with a decision left to the person: it waits across the restart.
+        q = ctx.team("restart-asked", members=("m1",))
+        asked = q.run("交付时留了个问题的目标")
+        text, err = asked.lead().call("ask_user", {"question": "要不要顺便发版？", "why": "发版要你的账号", "options": ["发", "不发"]})
+        c(not err, f"负责人交出一个决定，没等回答就交付（{text}）")
+        left = asked.wait_event("question.escalated", actor="lead")["data"]["key"]
+        asked.finish("先交付，发不发版等你定")
         # Paused by the person before the restart: it waits for them afterwards.
         p = ctx.team("restart-paused", members=("m1",))
         paused = p.run("暂停着跨过重启的目标")
@@ -105,6 +112,24 @@ def restart(ctx, c):
             c(drawn(ctx.app.picture(shot)), f"应用：回放中负责人会话显示「回放中」、输入框只读、草稿保留（{shot}.png）")
             ctx.app.do("page workbench")
             c(not done.has("user.message"), "回放中写的草稿没有发出去")
+
+        # The decision left with a delivery: the run is not in the service's memory, and the card
+        # can still be answered; the answer reopens the lead's session and reaches it.
+        if ctx.app:
+            st = ctx.ui(c, asked.id, lambda r, s: any(x["key"] == left for x in r["cards"]),
+                        "重启前交付、留了决定的 Run 在应用中列出这张卡片", pages=("workbench",))
+            card = next(x for x in st["run"]["cards"] if x["key"] == left)
+            c(not st["run"]["live"] and card["answerable"],
+              f"应用：Run 不在服务内存里，负责人留下的决定仍能回答（live {st['run']['live']}，answerable {card['answerable']}）")
+            ctx.app.do(f"open {ctx.owner(asked.id)}:{asked.id}", f"card-pick {left} 发", f"card-send {left}")
+        else:
+            asked.act("answer", key=left, subtask="", answer="发")
+        answered = asked.wait_event("question.answered", data__key=left, timeout=30)
+        c(answered["data"]["answer"] == "发" and answered["data"].get("asMessage") is True,
+          "回答记下，作为一条消息交给负责人")
+        wait(lambda: [e for e in asked.events() if e["type"] == "user.message" and e["actor"] == "janus" and "要不要顺便发版？" in e["text"]],
+             "回答重新打开负责人会话并送到", 60)
+        c(True, "回答把 Run 重新打开，负责人收到「发」")
 
         # A run delivered before the restart takes a message: the lead's session reopens. Two sent at
         # once bring it back once, and both reach the lead.

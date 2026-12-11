@@ -327,6 +327,11 @@ async fn questions_left_at_delivery_wait_for_the_person() {
         restarted.request_action(&run, &req(body)).await,
         Ok(ActionReply::Settled(crate::engine::action::Settled::Withdrawn))
     ));
+    // The service no longer holds the run, and the lead's question can still be answered there.
+    let view = restarted.record_view(&run, None, Lang::Zh, crate::engine::view::Layout::default()).unwrap().unwrap();
+    assert!(!view.live);
+    let card = view.cards.iter().find(|c| c.key == left).expect("the lead's question's card");
+    assert!(card.answerable, "answering it reopens the run");
     let body = json!({ "type": "answer", "key": left, "subtask": "", "answer": "发" });
     assert!(matches!(restarted.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&restarted, &run, "the reopened lead's turn on the answer", |e| {

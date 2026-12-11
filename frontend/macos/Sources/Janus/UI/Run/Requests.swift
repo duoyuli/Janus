@@ -124,12 +124,12 @@ struct QuestionAsk: View {
             if !card.reason.isEmpty { Text(verbatim: card.reason).font(.callout).foregroundStyle(.secondary) }
         } controls: {
             if !options.isEmpty {
-                OptionButtons(options: options, recommend: card.recommend, picked: Binding(get: { run.picks[card.key] }, set: { run.picks[card.key] = $0 }), disabled: !run.canAct)
+                OptionButtons(options: options, recommend: card.recommend, picked: Binding(get: { run.picks[card.key] }, set: { run.picks[card.key] = $0 }), disabled: !card.answerable)
             }
             let placeholder = options.isEmpty ? L.text("你的回答") : L.text("补充说明（可选）；不选选项时，写的就是回答")
             TextField(placeholder, text: Binding(get: { run.notes[card.key] ?? "" }, set: { run.notes[card.key] = $0 }), axis: .vertical)
-                .textFieldStyle(.roundedBorder).lineLimit(2...6).disabled(!run.canAct)
-            Button(decision ? L.text("提交") : L.text("提交回答")) { Task { await run.answer(card) } }.buttonStyle(.primary).disabled(!run.canAct || empty)
+                .textFieldStyle(.roundedBorder).lineLimit(2...6).disabled(!card.answerable)
+            Button(decision ? L.text("提交") : L.text("提交回答")) { Task { await run.answer(card) } }.buttonStyle(.primary).disabled(!card.answerable || empty)
                 .help(empty ? (options.isEmpty ? L.text("先写下你的回答") : L.text("先选择一个选项，或写下你的回答")) : "")
             // Notes go under the buttons, so a narrow card does not squeeze them into a strip.
             if !card.footnote.isEmpty { Text(verbatim: card.footnote).font(.caption).foregroundStyle(.secondary) }
@@ -164,7 +164,7 @@ struct ApprovalAsk: View {
                     let button = Button(o.label) {
                         Task { await run.act(.served(o.body)) }
                     }
-                    .disabled(!run.canAct || o.disabled)
+                    .disabled(!card.answerable || o.disabled)
                     .help(help(o))
                     if o.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.bordered) }
                 }
@@ -211,20 +211,20 @@ struct InputAsk: View {
                 if !card.url.isEmpty { Link(card.url, destination: URL(string: card.url) ?? URL(string: "about:blank")!).font(.system(.callout, design: .monospaced)) }
             } controls: {
                 HStack {
-                    Button(L.text("拒绝")) { send("decline") }.disabled(!run.canAct)
-                    Button(L.text("我已完成")) { send("accept") }.buttonStyle(.primary).disabled(!run.canAct)
+                    Button(L.text("拒绝")) { send("decline") }.disabled(!card.answerable)
+                    Button(L.text("我已完成")) { send("accept") }.buttonStyle(.primary).disabled(!card.answerable)
                 }
             }
         } else {
             AskShell(run: run, card: card) {
                 Text(card.text)
-                SchemaForm(run: run, key: card.key, fields: card.fields)
+                SchemaForm(run: run, key: card.key, fields: card.fields, enabled: card.answerable)
             } controls: {
                 let missing = (run.drafted(card)?.missing ?? []).map(\.title)
                 HStack {
-                    Button(L.text("取消请求"), role: .destructive) { send("cancel") }.disabled(!run.canAct).help(L.text("告诉 Agent 取消这次请求"))
-                    Button(L.text("跳过")) { send("decline") }.disabled(!run.canAct).help(L.text("跳过，让 Agent 接着干"))
-                    Button(L.text("提交")) { send("accept") }.buttonStyle(.primary).disabled(!run.canAct || !missing.isEmpty)
+                    Button(L.text("取消请求"), role: .destructive) { send("cancel") }.disabled(!card.answerable).help(L.text("告诉 Agent 取消这次请求"))
+                    Button(L.text("跳过")) { send("decline") }.disabled(!card.answerable).help(L.text("跳过，让 Agent 接着干"))
+                    Button(L.text("提交")) { send("accept") }.buttonStyle(.primary).disabled(!card.answerable || !missing.isEmpty)
                 }
                 Text(missing.isEmpty ? card.footnote : L.text("还有必填项：\(missing.joined(separator: L.text("、")))"))
                     .font(.caption).foregroundStyle(missing.isEmpty ? Color.secondary : Tone.amber.color)
@@ -242,6 +242,7 @@ struct SchemaForm: View {
     let run: RunModel
     let key: String
     let fields: [ServedCard.Field]
+    let enabled: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -256,7 +257,7 @@ struct SchemaForm: View {
                 }
             }
         }
-        .disabled(!run.canAct)
+        .disabled(!enabled)
     }
 
     @ViewBuilder private func field(_ f: ServedCard.Field) -> some View {

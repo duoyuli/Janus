@@ -25,6 +25,13 @@ test("the inbox lists what waits on the person and answers a plain choice in pla
 });
 
 test("a question without choices is answered on its run page", async ({ page, request }) => {
+  // Whether a card can be answered now is the card's to say (`answerable`), not the run's being in
+  // the service's memory: a lead's decision is answered on a run the service no longer holds (a
+  // delivery whose lead gave its seat back), so the page is shown such a run.
+  await page.route(`**/api/runs/${data.later}/view*`, async (route) => {
+    const served = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...served, live: false } });
+  });
   await page.goto("/");
   await page.locator(`li[data-run="${data.later}"]`).getByRole("link", { name: "去处理" }).click();
   await expect(page).toHaveURL(new RegExp(`/runs/${data.later}$`));
@@ -32,6 +39,7 @@ test("a question without choices is answered on its run page", async ({ page, re
   const served = (await service(request, `/api/runs/${data.later}/view?lang=zh`)).cards[0];
   expect([served.reply.free, served.reply.needs.map((n: any) => n.at)]).toEqual(["answer", [["answer"]]]);
   const card = page.locator("section.request").first();
+  expect(served.answerable, "the lead's decision can be answered").toBe(true);
   const submit = card.getByRole("button", { name: "提交回答" });
   await expect(submit).toBeDisabled();
   await card.locator("textarea").fill("   ");
@@ -41,6 +49,8 @@ test("a question without choices is answered on its run page", async ({ page, re
   await expect
     .poll(async () => (await service(request, `/api/runs/${data.later}`)).events.find((e: any) => e.type === "question.answered")?.data)
     .toMatchObject({ key: served.key, answer: "中文", note: "" });
+  // The view read again after the answer may still be on its way when the test ends.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a run page shows the service's view, approves, fills a form and talks to the lead", async ({ page, request }, info) => {

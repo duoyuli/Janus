@@ -253,7 +253,7 @@ impl Fold {
             clock,
             only: in_view.as_ref().or(keep.as_ref()),
         });
-        let cards = cards::cards(&self.state, &board.pending, words);
+        let cards = cards::cards(&self.state, &board.pending, words, live, replaying);
         // A waiting request's card shows its diff wherever it is answered.
         let diffs = match &keep {
             Some(keep) => self

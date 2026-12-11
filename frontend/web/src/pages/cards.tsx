@@ -1,7 +1,8 @@
 // A request waiting on the person, answered on the run page: the same cards (`view.cards`) the
 // Mac app's run page shows under 待处理. What a card says, an approval's buttons and diff, and how
 // an answer is sent (`card.reply`) come from the service; the page only collects the values and
-// sends them (`POST {at}/actions`, `at` being the run's or Solo's path). An answer to a request settled elsewhere meanwhile
+// sends them (`POST {at}/actions`, `at` being the run's or Solo's path), while the card says it can be
+// answered now (`card.answerable`). An answer to a request settled elsewhere meanwhile
 // comes back with the service's words for it (`note`), handed to `done`.
 
 import { useState } from "preact/hooks";
@@ -12,7 +13,7 @@ import { Act, Pill } from "../ui.tsx";
 
 /** `diffs`: the edits an approval asks about (`view.diffs` at the card's seq). `done` takes what
  * the service said of an answer that came second. */
-type Props = { at: string; card: Json; live: boolean; diffs?: Json[]; done: (note?: string) => void };
+type Props = { at: string; card: Json; diffs?: Json[]; done: (note?: string) => void };
 
 /** Send an answer; the service's word on one that came second goes to `done`. */
 const send = (p: Props, body: Json) => act(p.at, body).then((r) => p.done(r?.note));
@@ -50,7 +51,7 @@ function Answer(p: Props) {
       return (
         <div class="buttons">
           {(card.actions ?? []).map((a: Json) => (
-            <Act key={a.label} kind={a.prominent ? "primary" : "plain"} title={a.help} disabled={!p.live || a.disabled} work={() => send(p, a.body)}>
+            <Act key={a.label} kind={a.prominent ? "primary" : "plain"} title={a.help} disabled={!p.card.answerable || a.disabled} work={() => send(p, a.body)}>
               {a.label}
             </Act>
           ))}
@@ -85,7 +86,7 @@ function Diff({ diff }: { diff: Json }) {
 
 /** Pick an option and add a note, or write the answer where the reply takes the text alone. */
 function Question(p: Props) {
-  const { card, live } = p;
+  const { card } = p;
   const [picked, setPicked] = useState("");
   const [note, setNote] = useState("");
   const options: string[] = card.options ?? [];
@@ -102,7 +103,7 @@ function Question(p: Props) {
       </div>
       <textarea rows={2} value={note} placeholder={options.length ? t`补充说明（可选）；不选选项时，写的就是回答` : t`你的回答`} onInput={(e) => setNote(e.currentTarget.value)} />
       <div class="buttons">
-        <Act kind="primary" disabled={!live || !answer.ok} work={() => send(p, answer.body)}>
+        <Act kind="primary" disabled={!card.answerable || !answer.ok} work={() => send(p, answer.body)}>
           {t`提交回答`}
         </Act>
       </div>
@@ -112,7 +113,7 @@ function Question(p: Props) {
 
 /** A form's fields as the service read them from its schema, or a link to open and confirm. */
 function Form(p: Props) {
-  const { card, live } = p;
+  const { card } = p;
   const [values, setValues] = useState<Record<string, Json>>({});
   const set = (k: string, v: Json) => setValues({ ...values, [k]: v });
   const filled = fill(card.reply, { form: values });
@@ -127,10 +128,10 @@ function Form(p: Props) {
           </a>
         )}
         <div class="buttons">
-          <Act disabled={!live} work={() => reply("decline")}>
+          <Act disabled={!card.answerable} work={() => reply("decline")}>
             {t`拒绝`}
           </Act>
-          <Act kind="primary" disabled={!live} work={() => reply("accept")}>
+          <Act kind="primary" disabled={!card.answerable} work={() => reply("accept")}>
             {t`我已完成`}
           </Act>
         </div>
@@ -176,13 +177,13 @@ function Form(p: Props) {
         );
       })}
       <div class="buttons">
-        <Act kind="danger" disabled={!live} title={t`告诉 Agent 取消这次请求`} work={() => reply("cancel")}>
+        <Act kind="danger" disabled={!card.answerable} title={t`告诉 Agent 取消这次请求`} work={() => reply("cancel")}>
           {t`取消请求`}
         </Act>
-        <Act disabled={!live} title={t`跳过，让 Agent 接着干`} work={() => reply("decline")}>
+        <Act disabled={!card.answerable} title={t`跳过，让 Agent 接着干`} work={() => reply("decline")}>
           {t`跳过`}
         </Act>
-        <Act kind="primary" disabled={!live || !filled.ok} work={() => reply("accept")}>
+        <Act kind="primary" disabled={!card.answerable || !filled.ok} work={() => reply("accept")}>
           {t`提交`}
         </Act>
       </div>

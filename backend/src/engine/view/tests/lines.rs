@@ -565,6 +565,34 @@ fn cards_say_how_they_are_answered() {
     assert_eq!((s.text.as_str(), s.needs[0].at.clone()), ("text", vec!["text".to_string()]));
 }
 
+/// Whether a card can be answered now is the service's to say: every card of a run it holds; only
+/// the lead's decision of one it does not, since answering that brings the run back; none at a
+/// past position.
+#[test]
+fn cards_say_whether_they_can_be_answered_now() {
+    let mut log = goal_run();
+    log.add(ev("question.escalated").actor("lead").data(json!({ "key": "d1", "question": "中文还是英文？" })));
+    log.add(
+        ev("approval.requested").actor("researcher").subtask("T1").data(json!({ "key": "a-1", "title": "写 a.rs" })),
+    );
+    let answerable = |v: &RecordView| -> Vec<(String, bool)> {
+        let mut all: Vec<(String, bool)> = v.cards.iter().map(|c| (c.key.clone(), c.answerable)).collect();
+        all.sort();
+        all
+    };
+    let held = log.view_in(Lang::Zh, true, &json!({}));
+    assert_eq!(answerable(&held), [("a-1".to_string(), true), ("d1".to_string(), true)]);
+    let stored = log.view_in(Lang::Zh, false, &json!({}));
+    assert_eq!(
+        answerable(&stored),
+        [("a-1".to_string(), false), ("d1".to_string(), true)],
+        "the lead's decision outlives the session that asked"
+    );
+    let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
+    let past = fold(&log.events).view(true, true, &words, Layout::default());
+    assert!(past.cards.iter().all(|c| !c.answerable), "nothing is sent from a past position");
+}
+
 /// The composer of a chat waiting for the next message sends plainly; of a subtask at work cuts in.
 #[test]
 fn composers_offer_what_the_session_takes() {

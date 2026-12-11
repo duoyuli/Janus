@@ -254,12 +254,13 @@ extension Snapshots {
                 "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),
                 // What the run's menu and the workbench header offer, as the server allows at the shown position.
                 "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
-                // The cards waiting on the person, each with the answer its controls would send now
-                // and the needs it still lacks (what keeps its submit button off).
+                // The cards waiting on the person, each with the answer its controls would send now,
+                // the needs it still lacks, and whether it can be answered now (what keeps its
+                // submit button off).
                 "cards": JSON.array(r.state.cards.map { c in
                     let d = r.drafted(c)
                     return ["key": JSON(c.key), "kind": JSON(c.kind.rawValue), "title": JSON(c.title), "text": JSON(c.text),
-                            "warning": JSON(c.warning), "body": d?.body ?? .null,
+                            "warning": JSON(c.warning), "answerable": .bool(c.answerable), "body": d?.body ?? .null,
                             "missing": JSON.array((d?.missing ?? []).map { JSON($0.title) })]
                 }),
                 // The approval above the composer that ⌘↩ and ⌘⌫ answer, with the labels of what they send.

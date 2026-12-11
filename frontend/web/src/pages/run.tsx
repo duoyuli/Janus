@@ -62,7 +62,7 @@ export function Run({ id, owner }: { id: string; owner: Owner }) {
         <section class="stack">
           <h2>{t`待处理`}</h2>
           {view.cards.map((c: Json) => (
-            <Card key={c.key} at={at} card={c} live={view.live} diffs={view.diffs?.[c.seq]} done={done} />
+            <Card key={c.key} at={at} card={c} diffs={view.diffs?.[c.seq]} done={done} />
           ))}
         </section>
       )}

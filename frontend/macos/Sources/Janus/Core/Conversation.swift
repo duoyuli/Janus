@@ -490,6 +490,9 @@ struct ServedCard {
     let session: SessionTarget?
     /// None for an approval, whose `actions` carry their bodies.
     let reply: Reply?
+    /// It can be answered now, as the server says (`RequestCard.answerable`): a lead's decision
+    /// also while the service does not hold the run, which answering it brings back.
+    let answerable: Bool
 
     init(_ j: JSON) {
         kind = Kind(rawValue: j["kind"].str) ?? .session
@@ -514,6 +517,7 @@ struct ServedCard {
         footnote = j["footnote"].str
         session = SessionTarget(label: j["session"].str)
         reply = j["reply"].isNull ? nil : Reply(j["reply"])
+        answerable = j["answerable"].bool ?? false
     }
 }
 

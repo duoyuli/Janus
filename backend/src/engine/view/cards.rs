@@ -86,6 +86,8 @@ pub struct RequestCard {
     /// How the person's answer is sent; none for an approval, whose `actions` carry their bodies.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply: Option<Reply>,
+    /// It can be answered now (`answerable`); a client draws its controls disabled otherwise.
+    pub answerable: bool,
 }
 
 /// How the person's answer to a card is sent (`POST /api/runs/{id}/actions`): the body with their
@@ -184,9 +186,31 @@ pub struct Custom {
     pub placeholder: String,
 }
 
-/// The cards of every request waiting on the person, in the order they wait.
-pub(super) fn cards(st: &RunState, open: &[super::board::PendingFact], w: &Words) -> Vec<RequestCard> {
-    st.inbox.iter().map(|r| card(st, r, open, w)).collect()
+/// The cards of every request waiting on the person, in the order they wait. `live`: the service
+/// holds the run; `replaying`: a past position.
+pub(super) fn cards(
+    st: &RunState,
+    open: &[super::board::PendingFact],
+    w: &Words,
+    live: bool,
+    replaying: bool,
+) -> Vec<RequestCard> {
+    st.inbox
+        .iter()
+        .map(|r| {
+            let mut c = card(st, r, open, w);
+            c.answerable = answerable(c.kind, live, replaying);
+            c
+        })
+        .collect()
+}
+
+/// Whether a card can be answered now: never at a past position; any card of a run the service
+/// holds; and the lead's decision also when it does not, since it outlives the session that asked
+/// and answering it brings the run back (`Pending::outlives_session`, `App::act_on_run`).
+// @project-doc docs/domains/20261031-goal_mode.md#question_routing
+fn answerable(kind: CardKind, live: bool, replaying: bool) -> bool {
+    !replaying && (live || kind == CardKind::Decision)
 }
 
 fn card(st: &RunState, r: &Request, open: &[super::board::PendingFact], w: &Words) -> RequestCard {
@@ -224,6 +248,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::PendingFact], w: &Word
         footnote: String::new(),
         session: String::new(),
         reply: None,
+        answerable: false,
     };
     let subtask_id = r.subtask.clone().unwrap_or_default();
     let answer = l.pick("回答", "Answer");
