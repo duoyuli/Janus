@@ -2,9 +2,9 @@
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
 use crate::agent::record::events::EventKind;
+use crate::agent::record::status::{AttemptStatus, RunOrigin};
 use crate::agent::record::status::{CommandState, RecordStatus};
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
-use crate::agent::run::model::status::{AttemptStatus, RunOrigin};
 use crate::base::wire::wire_enum;
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -297,7 +297,7 @@ fn with_data(mut e: Event, data: Option<String>) -> Event {
 
 /// Who a goal run is for, as `runs` records it: the person's own, or a Loop's dispatch.
 pub struct OriginRow<'a> {
-    pub origin: crate::agent::run::model::status::RunOrigin,
+    pub origin: crate::agent::record::status::RunOrigin,
     pub loop_id: Option<&'a str>,
     pub key: Option<&'a str>,
     pub source: Option<&'a str>,
@@ -979,7 +979,7 @@ pub(crate) fn put_config_in(conn: &Connection, kind: ConfigKind, id: &str, data:
     // Every write in tests must have the shape the current migrations leave behind.
     #[cfg(test)]
     {
-        let problems = crate::store::data_shape::check(kind, data);
+        let problems = crate::app::data_shape::check(kind, data);
         assert!(problems.is_empty(), "{kind} {id} 的字段不符合登记的数据结构：{problems:?}");
     }
     conn.execute(
@@ -995,7 +995,7 @@ pub(crate) fn replace_in<T: Setting>(conn: &Connection, setting: &T, now: i64) -
     let data = serde_json::to_value(setting)?;
     #[cfg(test)]
     {
-        let problems = crate::store::data_shape::check(T::KIND, &data);
+        let problems = crate::app::data_shape::check(T::KIND, &data);
         assert!(problems.is_empty(), "{} {} 的字段不符合登记的数据结构：{problems:?}", T::KIND, setting.id());
     }
     let n = conn.execute(

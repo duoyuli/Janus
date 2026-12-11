@@ -196,7 +196,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 <a id="employee_files"></a>
 ### 数字员工文件
 
-一个数字员工是一个 Markdown 文件 `<id>.md`，默认数字员工和导出都用这一种格式（`agents/employee_files.rs` 的 `EmployeeFile`；元数据的读法和 Skill 的 `SKILL.md` 共用 `front_matter.rs`）。Janus 不从文件导入数字员工，见 [ADR：不做从文件导入数字员工](../decisions/20261126-no_role_import.md)。
+一个数字员工是一个 Markdown 文件 `<id>.md`，默认数字员工和导出都用这一种格式（`employee/file.rs` 的 `EmployeeFile`；元数据的读法和 Skill 的 `SKILL.md` 共用 `front_matter.rs`）。Janus 不从文件导入数字员工，见 [ADR：不做从文件导入数字员工](../decisions/20261126-no_role_import.md)。
 
 ```markdown
 ---

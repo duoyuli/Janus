@@ -5,6 +5,8 @@
 // @project-doc docs/architecture/20261031-data_model.md#migrations
 
 use crate::store::db::ConfigKind;
+use anyhow::Result;
+use rusqlite::Connection;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
@@ -311,4 +313,35 @@ pub fn snapshot() -> anyhow::Result<Value> {
         "agentFields": agent_fields(),
         "teamMembers": { "required": MEMBER_ENTRY.0, "optional": MEMBER_ENTRY.1 },
     }))
+}
+
+/// Every stored setup object and run member that does not have the latest shape, as
+/// `kind id: problem`.
+pub fn problems(conn: &Connection) -> Result<Vec<String>> {
+    let mut out = vec![];
+    let configs: Vec<(String, String, String)> = conn
+        .prepare("SELECT kind, id, data FROM configs ORDER BY kind, id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (kind, id, data) in configs {
+        let data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+        let problems = match ConfigKind::parse(&kind) {
+            Some(k) => check(k, &data),
+            None => vec![format!("没有登记的设置类型 {kind}")],
+        };
+        out.extend(problems.into_iter().map(|p| format!("{kind} {id}: {p}")));
+    }
+    let runs: Vec<(String, String)> = conn
+        .prepare("SELECT id, snapshot FROM runs ORDER BY id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, snapshot) in runs {
+        let snapshot: Value = serde_json::from_str(&snapshot).unwrap_or(Value::Null);
+        for m in snapshot["members"].as_array().into_iter().flatten() {
+            out.extend(
+                check_member(m).into_iter().map(|p| format!("run {id} 成员 {}: {p}", m["id"].as_str().unwrap_or("?"))),
+            );
+        }
+    }
+    Ok(out)
 }

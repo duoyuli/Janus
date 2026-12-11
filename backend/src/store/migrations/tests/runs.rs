@@ -1,6 +1,7 @@
 //! Upgrades of runs and Loops: worktrees, budgets, who a run is for, schedules, chats and notes.
 
 use super::*;
+use crate::store::db::ConfigKind;
 
 /// Version 30: a Loop's own session no longer names its Loop in `runs.loop_id`; a run the Loop
 /// dispatched still does.
@@ -180,9 +181,9 @@ fn loop_rhythms_become_schedules() {
         assert_eq!(def["schedule"], json!({ "cron": cron }), "{id}");
         assert!(def.get("rhythm").is_none());
         assert!(
-            crate::store::data_shape::check(ConfigKind::Loop, &def).is_empty(),
+            crate::app::data_shape::check(ConfigKind::Loop, &def).is_empty(),
             "{id}: {:?}",
-            crate::store::data_shape::check(ConfigKind::Loop, &def)
+            crate::app::data_shape::check(ConfigKind::Loop, &def)
         );
     }
     assert_eq!(config(&conn, "loop", "manual")["schedule"], Value::Null);

@@ -257,7 +257,7 @@ pub(super) struct Proposed {
     agent: String,
     /// The person's changes to some of them, by number: each one whole, as the proposal reads.
     #[serde(default)]
-    edits: std::collections::HashMap<String, crate::employee::employee_files::EmployeeFile>,
+    edits: std::collections::HashMap<String, crate::employee::file::EmployeeFile>,
 }
 
 /// Save the picked employees (`picks`, their numbers) of the chat's open proposal, with the

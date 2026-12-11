@@ -23,7 +23,7 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
 use crate::employee::Employee;
-use crate::employee::employee_files::EmployeeFile;
+use crate::employee::file::EmployeeFile;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;

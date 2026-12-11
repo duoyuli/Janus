@@ -88,7 +88,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     steward(&h, "ask");
     let run = sent(&h.app, "把白屏修了", "修好 Safari 白屏").await;
     let row = h.app.db.record(&run).unwrap().unwrap();
-    assert_eq!(row.origin, crate::agent::run::model::status::RunOrigin::Steward);
+    assert_eq!(row.origin, crate::agent::record::status::RunOrigin::Steward);
     assert!(row.dispatch_key.as_deref().is_some_and(|k| k.starts_with("steward:u")));
     // The goal: what the steward wrote, then the person's words as Janus copied them, then the
     // steward's background, each said for what it is.
@@ -427,7 +427,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     let run = sent["run"].as_str().unwrap();
     let row = h.app.db.record(run).unwrap().unwrap();
     assert_eq!(row.goal, "把报价单发给王总");
-    assert_eq!(row.origin, crate::agent::run::model::status::RunOrigin::Steward);
+    assert_eq!(row.origin, crate::agent::record::status::RunOrigin::Steward);
     assert_eq!(row.dispatch_key.as_deref(), Some(format!("follow-up:{id}").as_str()));
     assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "再来" }))).is_err(), "once");
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();

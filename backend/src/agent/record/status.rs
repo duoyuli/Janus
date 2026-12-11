@@ -1,4 +1,5 @@
-//! Where a record (a goal run or a Solo) stands, and why one failed: stored and sent as the
+//! Where a record (a goal run or a Solo) stands, why one failed, who asked for a goal run and
+//! where one of its attempts stands: stored and sent as the
 //! snake_case strings the database, the events and the app use, each written once in its
 //! `wire_enum!`. The allowed moves are stated once, in `can_transition_to`; a call that does not
 //! fit is a bug in the caller.
@@ -126,6 +127,34 @@ impl RecordFailure {
                 format!("The conversation's session ended: {error}. Sending another message opens it again")
             }
         }
+    }
+}
+
+wire_enum! {
+    /// Who asked for a goal run (`runs.origin`): the person on a team's home, a Loop that
+    /// dispatched it (then `runs.loop_id` names the Loop), or the steward, dispatching
+    /// what the person asked of it (then `steward_dispatches.run_id` names the run).
+    #[derive(Default)]
+    pub enum RunOrigin {
+        #[default]
+        User = "user",
+        Loop = "loop",
+        Steward = "steward",
+    }
+}
+
+wire_enum! {
+    /// One ACP attempt, as the `attempts` table records it.
+    #[derive(Default)]
+    pub enum AttemptStatus {
+        #[default]
+        Starting = "starting",
+        Running = "running",
+        Succeeded = "succeeded",
+        Failed = "failed",
+        Cancelled = "cancelled",
+        /// The orchestrator restarted while the attempt was open.
+        Interrupted = "interrupted",
     }
 }
 

@@ -12,9 +12,9 @@
 
 use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
-use crate::agent::record::{RecordKind, SoloKind};
 #[cfg(test)]
-use crate::agent::run::model::status::RunOrigin;
+use crate::agent::record::status::RunOrigin;
+use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::Holder;
 use crate::agent::tools::MemoryAccess;
 use crate::app::App;

@@ -5,7 +5,7 @@ use super::*;
 use crate::agent::action::ActionReply;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::chat::NewChat;
-use crate::employee::employee_files::EmployeeFile;
+use crate::employee::file::EmployeeFile;
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))

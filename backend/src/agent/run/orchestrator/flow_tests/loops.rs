@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::agent::record::RecordKind;
-use crate::agent::run::model::status::RunOrigin;
+use crate::agent::record::status::RunOrigin;
 use crate::agent::solo::SoloKind;
 use crate::team::loops::LoopTool;
 use crate::team::loops::WakeReason;

@@ -101,13 +101,14 @@ async fn main() -> Result<()> {
                     let home = janus_home(&crate::base::config::read())?;
                     print!(
                         "{}",
-                        crate::store::migrations::dry_run(&crate::store::migrations::current_db(
-                            &crate::base::layout::Layout::new(home)
-                        ))?
+                        crate::store::migrations::dry_run(
+                            &crate::store::migrations::current_db(&crate::base::layout::Layout::new(home)),
+                            crate::app::data_shape::problems,
+                        )?
                     )
                 }
                 Some("--shape") => {
-                    println!("{}", serde_json::to_string_pretty(&crate::store::data_shape::snapshot()?)?)
+                    println!("{}", serde_json::to_string_pretty(&crate::app::data_shape::snapshot()?)?)
                 }
                 _ => anyhow::bail!(
                     "janus migrate --dry-run 预览这份数据升级到数据版本 {} 会改什么（不修改数据）；janus migrate --shape 输出当前的数据结构快照。升级本身在服务启动时自动执行。",

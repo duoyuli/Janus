@@ -5,7 +5,7 @@
 //! `employee` everywhere (86) and the fields named as the screens name them (96). Defaults are named as they were at each version and get today's
 //! text (`seed_once_named`).
 
-use crate::employee::{EmployeeSeed, SEEDS};
+use crate::employee::seeds::{EmployeeSeed, SEEDS};
 use anyhow::Result;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};

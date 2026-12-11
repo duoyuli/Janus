@@ -8,7 +8,6 @@
 // @project-doc docs/architecture/20261031-data_model.md#migrations
 
 use crate::base::layout::Layout;
-use crate::store::db::ConfigKind;
 use anyhow::{Context, Result, bail};
 pub(crate) use relocate::{adopt_db, current_db};
 use rusqlite::{Connection, Transaction, params};
@@ -887,8 +886,9 @@ pub(crate) fn try_edit_configs(
 }
 
 /// What upgrading the database at `db` would do, worked out on a copy: the migrations it would
-/// run and anything still not in the latest shape afterwards. The database itself is untouched.
-pub fn dry_run(db: &Path) -> Result<String> {
+/// run and anything still not in the latest shape afterwards (`problems`, what the registered
+/// shapes say: `app::data_shape::problems`). The database itself is untouched.
+pub fn dry_run(db: &Path, problems: impl Fn(&Connection) -> Result<Vec<String>>) -> Result<String> {
     if !db.exists() {
         return Ok(format!("{} 不存在：第一次启动时直接建成数据版本 {}。\n", db.display(), latest()));
     }
@@ -931,39 +931,6 @@ fn undone_by(version: u32) -> Option<u32> {
         Step::UndoneBy(later) => Some(*later),
         _ => None,
     })
-}
-
-/// Every stored setup object and run member that does not have the latest shape, as
-/// `kind id: problem`.
-pub fn problems(conn: &Connection) -> Result<Vec<String>> {
-    let mut out = vec![];
-    let configs: Vec<(String, String, String)> = conn
-        .prepare("SELECT kind, id, data FROM configs ORDER BY kind, id")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (kind, id, data) in configs {
-        let data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
-        let problems = match ConfigKind::parse(&kind) {
-            Some(k) => crate::store::data_shape::check(k, &data),
-            None => vec![format!("没有登记的设置类型 {kind}")],
-        };
-        out.extend(problems.into_iter().map(|p| format!("{kind} {id}: {p}")));
-    }
-    let runs: Vec<(String, String)> = conn
-        .prepare("SELECT id, snapshot FROM runs ORDER BY id")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (id, snapshot) in runs {
-        let snapshot: Value = serde_json::from_str(&snapshot).unwrap_or(Value::Null);
-        for m in snapshot["members"].as_array().into_iter().flatten() {
-            out.extend(
-                crate::store::data_shape::check_member(m)
-                    .into_iter()
-                    .map(|p| format!("run {id} 成员 {}: {p}", m["id"].as_str().unwrap_or("?"))),
-            );
-        }
-    }
-    Ok(out)
 }
 
 #[cfg(test)]

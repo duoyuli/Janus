@@ -1,6 +1,7 @@
 //! Version 68: an agent's kind is its base runtime, so the record keeps `base` alone.
 
 use super::*;
+use crate::store::db::ConfigKind;
 
 /// A connection saved with `kind` beside `base` loses `kind` and nothing else, reads as the
 /// latest shape, and a second run changes nothing.
@@ -31,5 +32,5 @@ fn a_connection_keeps_its_base_and_drops_its_kind() {
         assert_eq!(apply(&tx, named, None).unwrap(), 1, "version {version}");
     }
     let data: String = tx.query_row("SELECT data FROM configs WHERE id = 'cc'", [], |r| r.get(0)).unwrap();
-    assert!(crate::store::data_shape::check(ConfigKind::Agent, &serde_json::from_str(&data).unwrap()).is_empty());
+    assert!(crate::app::data_shape::check(ConfigKind::Agent, &serde_json::from_str(&data).unwrap()).is_empty());
 }

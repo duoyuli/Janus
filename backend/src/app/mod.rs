@@ -3,6 +3,7 @@
 //! (`Change`). Each part of Janus keeps its state in a type of its own and adds its own `impl App`
 //! in its own module.
 
+pub(crate) mod data_shape;
 #[cfg(test)]
 pub(crate) mod testkit;
 pub(crate) mod told;

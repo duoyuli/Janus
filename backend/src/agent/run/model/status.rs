@@ -1,6 +1,6 @@
-//! The states a goal run's parts move through (who asked for it, its subtasks and attempts, how its
-//! result reached the branch), as types instead of strings. Where a whole record stands is
-//! `agent::record::status`.
+//! The states a goal run's parts move through (its subtasks and how its result reached the
+//! branch), as types instead of strings. Where a whole record stands, who asked for a run and
+//! where one attempt stands are the stored columns' types, in `agent::record::status`.
 //!
 //! Every value here is stored and sent as the same snake_case string the database, the events
 //! and the app already use (`SubtaskStatus::Running.as_str() == "running"`), written once in its
@@ -11,19 +11,6 @@
 use crate::agent::record::events::EventKind;
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
-
-wire_enum! {
-    /// Who asked for a goal run (`runs.origin`): the person on a team's home, a Loop that
-    /// dispatched it (then `runs.loop_id` names the Loop), or the steward, dispatching
-    /// what the person asked of it (then `steward_dispatches.run_id` names the run).
-    #[derive(Default)]
-    pub enum RunOrigin {
-        #[default]
-        User = "user",
-        Loop = "loop",
-        Steward = "steward",
-    }
-}
 
 wire_enum! {
     /// A subtask on the shared board. These are the states the scheduler writes; the run view derives
@@ -117,21 +104,6 @@ impl SubtaskStatus {
             EventKind::SubtaskUnblocked | EventKind::SubtaskReopened => Some(SubtaskStatus::Pending),
             _ => None,
         }
-    }
-}
-
-wire_enum! {
-    /// One ACP attempt, as the `attempts` table records it.
-    #[derive(Default)]
-    pub enum AttemptStatus {
-        #[default]
-        Starting = "starting",
-        Running = "running",
-        Succeeded = "succeeded",
-        Failed = "failed",
-        Cancelled = "cancelled",
-        /// The orchestrator restarted while the attempt was open.
-        Interrupted = "interrupted",
     }
 }
 

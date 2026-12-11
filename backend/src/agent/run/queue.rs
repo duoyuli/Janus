@@ -12,7 +12,7 @@ use crate::agent::record::events::EventKind;
 use crate::agent::record::log::Ev;
 use crate::agent::record::log::ev;
 use crate::agent::record::status::RecordStatus;
-use crate::agent::run::model::status::RunOrigin;
+use crate::agent::record::status::RunOrigin;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::Member;
 use crate::app::App;

@@ -2,8 +2,8 @@
 
 use super::review::{ask, delivered};
 use super::*;
+use crate::agent::record::status::RunOrigin;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::RunOrigin;
 use crate::agent::view::inbox::{Candidate, inbox_entries};
 use crate::store::db::{InboxMark, RecordRow};
 

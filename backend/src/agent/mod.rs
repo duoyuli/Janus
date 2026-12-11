@@ -713,7 +713,7 @@ mod tests {
         for c in stored {
             let typed: Agent = serde_json::from_value(c.clone()).unwrap();
             assert_eq!(json!(typed), c, "{} changed on the way through", c["id"]);
-            assert!(crate::store::data_shape::check(ConfigKind::Agent, &json!(typed)).is_empty());
+            assert!(crate::app::data_shape::check(ConfigKind::Agent, &json!(typed)).is_empty());
         }
         // A record from before a check wrote its reason reads, the reason empty.
         let old = json!({ "id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",

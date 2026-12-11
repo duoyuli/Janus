@@ -688,6 +688,11 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
 /// session layer read the views. `App`, the store and the rest of the service are not parts here:
 /// `App` holds every part's state, so every part names it.
 const PARTS: &[&str] = &[
+    "base",
+    "store",
+    "prefs",
+    "employee::file",
+    "employee::seeds",
     "agent",
     "agent::launch",
     "agent::checks",
@@ -909,7 +914,11 @@ fn the_parts_of_runs_and_solos_name_each_other_in_one_direction() {
 /// (docs/architecture/20261116-modules.md#agent_parts): a part names only parts on a level below
 /// its own.
 const LEVELS: &[&[&str]] = &[
-    &["agent::record", "agent::tools", "chat::model", "worktrees"],
+    &["base"],
+    &["agent::record", "employee::file"],
+    &["employee::seeds"],
+    &["store"],
+    &["prefs", "agent::tools", "chat::model", "worktrees"],
     &["agent"],
     &["agent::run::model", "agent::acp"],
     &["agent::launch", "library"],
@@ -954,8 +963,8 @@ const STEPS_MAY_USE: &[(&str, &str)] = &[
 
 /// Business code a step names on purpose: `(file under steps/, path, reason)`.
 const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[
-    ("employees.rs", "employee::EmployeeSeed", "older versions give a default today's text (`seed_once_named`)"),
-    ("employees.rs", "employee::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
+    ("employees.rs", "employee::seeds::EmployeeSeed", "older versions give a default today's text (`seed_once_named`)"),
+    ("employees.rs", "employee::seeds::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
 ];
 
 /// The paths a piece of Rust names through `crate::`, without the `crate::`, each item of a
