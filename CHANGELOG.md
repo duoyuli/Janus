@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.11-rc.2
+
+- 内部：服务端的模块按功能重新分组，每一部分只用它下面的部分，由测试检查且覆盖全部代码：Agent 本身（`agents/`）、运行 Agent 的引擎（`engine/`：协议、会话、记录、视图、对话和值班的运行）、团队（目标、值班、团队记忆）、收件箱、管家各在一处；管家的文件按来源、自己的 Agent、团队、页面分进文件夹。功能和数据都没变，数据版本仍是 98。
+- 内部：管家改为从事件得知它派出的任务状态变了，不再由其他部分直接通知它；对应的测试不再依赖实际运行的任务，结果稳定。
+
+- Internal: the service's modules are regrouped by feature, each part using only the parts below it, checked by tests that cover all of the code: the agent itself (`agents/`), the engine that runs an agent (`engine/`: the protocol, sessions, records, views and the runs of chats and Loops), teams (goals, Loops, team memory), the inbox and the steward each sit in one place; the steward's files go into folders for its sources, its own agent, teams and pages. Nothing changes in what Janus does or in your data, which stays at version 98.
+- Internal: the steward now learns from an event that a run it dispatched changed, instead of other parts telling it directly; the test for this no longer depends on live runs, so its result is stable.
+
 ## 2026.12.11-rc.1
 
 - 变化：删除团队时，团队和它的记忆立即删掉，它的值班随后在后台删除；万一删到一半中断，下次启动时删掉团队已经不在的值班。
