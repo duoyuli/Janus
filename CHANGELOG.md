@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.11.3
+
+- 新增：两种新的 Agent，经 ACP 接入。**OpenCode** 可以当负责人、协作者或用来对话，可以复制本机配置，也可以填自定义 API；数字员工的 Skill 和指令在会话启动时交给它，不写进它的配置文件。**Antigravity**（agy）可以当协作者或用来对话，由 Janus 从 Google 下载并校验，可以共用这台 Mac 上的 Google 登录，也可以填 Gemini API Key。
+- 变化：OpenCode 当负责人时，目标的进展会实时显示在任务里，目标完成后才结束这一轮。
+- 变化：Agent 请求使用 Janus 自己的工具（看板、查找工具）时，Janus 直接允许这一次，不再等你批准。
+- 内部：运行组件除了 npm 包，还可以是 npm 包里的程序，或者按清单下载、校验 sha512 的发布包；决策见 ADR `docs/decisions/20261211-opencode_and_antigravity.md`。
+
+- New: two more agents, connected over ACP. **OpenCode** can lead, collaborate or chat, from a copied local config or a custom API; a digital employee's skills and instructions reach it when its session starts, never in its config files. **Antigravity** (agy) can collaborate or chat; Janus downloads and checks it from Google, and it can share this Mac's Google sign-in or use a Gemini API key.
+- Changed: when OpenCode leads, the goal's progress shows in the run as it happens, and the turn ends once the goal is done.
+- Changed: when an agent asks to use Janus's own tools (the board, finding tools), Janus allows it that once instead of waiting for you.
+- Internal: a runtime can now be an npm package's own program, or a release downloaded from a manifest and checked against its sha512, besides an npm package; see the ADR `docs/decisions/20261211-opencode_and_antigravity.md`.
+
 ## 2026.12.11.2
 
 - 修复：负责人交付时留下、等你拍板的决定，交付后负责人会话让出座位或服务重启过以后，在手机和 Mac 上都点不了「提交」：卡片一直在，选了选项也交不出去。现在照常能回答，回答会先把任务重新打开，再交给负责人。
