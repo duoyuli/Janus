@@ -52,5 +52,5 @@
   4. 接口和客户端：`/api/solos/…`、MCP 和 Artifact 路由、全局事件流的 `owner`，Mac 应用和 Web 客户端，端到端场景。
 - 词汇表加「Solo」；「任务」只指目标 Run；「会话」仍是一次 ACP 连接，Run 和 Solo 都有会话。
 - 文档跟着改：模块与启动顺序、数据模型、对话、工作区值班、团队记忆、HTTP API、看板 MCP、macOS 应用。
-- 架构测试加两条：`agent/session` 不经 `crate::` 用 `agent::run`、`agent::solo` 和各领域模块；`agent/run` 不用 `agent::solo` 和 `chat`，`agent/solo` 和 `chat` 不用 `agent::run`（`a_run_and_a_solo_do_not_name_each_other`）。
+- 架构测试加三条：`agent/session` 不经 `crate::` 用 `agent::run`、`agent::solo` 和各领域模块；`agent/run` 不用 `agent::solo` 和 `chat`，`agent/solo` 和 `chat` 不用 `agent::run`（`a_run_and_a_solo_do_not_name_each_other`）。Run 和 Solo 共同依赖的 `agent/acp`、`agent/session`、`agent/record`、`agent/view`、`agent/action` 不用 `agent::holding`，需要区分 Run 和 Solo 时由调用它的持有者把所需的东西传进来（`what_runs_and_solos_stand_on_does_not_name_holding`）。
 - 四步之后又整理了一轮：两者共有的代码移出 `agent/run`（上面第 1 条的 `record`、`view`、`action`、`holding`），共有的类型和存储按记录改名（`RecordStatus`、`RecordDirs`、`RecordView`，数据版本 98 的 `record_id`），接口的处理函数在 `api/records.rs`。

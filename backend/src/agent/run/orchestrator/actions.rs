@@ -109,7 +109,7 @@ impl App {
                             // Nothing has to run to take a message back: on record, it never
                             // reaches the agent, or its next message says to go by the new one.
                             RecordAction::Session(SessionAction::Retract { id, to }) => {
-                                return Ok(self.retract_stored(run_id, id, to).await?);
+                                return Ok(self.retract_stored(&self.runs, run_id, id, to).await?);
                             }
                             // Talking to an agent brings an interrupted run back first, and so does
                             // answering the lead's question, the one kind of card that outlives the

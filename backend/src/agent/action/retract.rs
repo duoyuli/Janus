@@ -2,8 +2,8 @@
 //! for a record the service does not hold.
 
 use super::SessionTarget;
-use crate::agent::holding::on_holding;
 use crate::agent::session::messages::{Taken, retracted_event};
+use crate::agent::session::registry::Registry;
 use crate::agent::session::{Holder, Steer};
 use crate::agent::view::{MsgView, Retraction};
 use crate::app::App;
@@ -48,15 +48,21 @@ impl App {
         Ok(())
     }
 
-    /// `retract` for a run the service does not hold (a chat whose session closed, a run
-    /// delivered before a restart): on record only. A note it left waits in the log, and the run
-    /// leaves it out when it comes back; the agent had it otherwise.
-    pub(crate) async fn retract_stored(&self, record_id: &str, id: &str, to: &SessionTarget) -> Result<()> {
-        let _runs = self.runs.revival().await;
-        let _solos = self.solos.revival().await;
+    /// `retract` for a record the service does not hold (a chat whose session closed, a run
+    /// delivered before a restart): on record only. A note it left waits in the log, and the
+    /// holder leaves it out when it comes back; the agent had it otherwise. `held` is the live
+    /// holders of the record's kind, in case one brought it back meanwhile.
+    pub(crate) async fn retract_stored<H: Holder>(
+        &self,
+        held: &Registry<H>,
+        record_id: &str,
+        id: &str,
+        to: &SessionTarget,
+    ) -> Result<()> {
+        let _turn = held.revival().await;
         // Brought back meanwhile: taken back as a live one.
-        if let Some(h) = self.holding(record_id) {
-            return on_holding!(h, h => self.retract(&*h, id, to));
+        if let Some(h) = held.get(record_id) {
+            return self.retract(&*h, id, to);
         }
         let (m, first) = self.check_retract(record_id, id, to)?;
         let read = m.delivered_seq.is_some() || m.delivery.reached_turn();

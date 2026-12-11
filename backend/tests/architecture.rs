@@ -649,6 +649,35 @@ fn a_run_and_a_solo_do_not_name_each_other() {
     );
 }
 
+/// What a goal run and a Solo both stand on, below `agent::holding`: none of it names where the
+/// two meet. Something that has to tell a run from a Solo is `agent::holding`'s, or is handed what
+/// it needs by the holder that calls it (ADR 20261210-solos_and_session_layer).
+const BELOW_HOLDING: &[&str] = &[
+    "backend/src/agent/acp",
+    "backend/src/agent/session",
+    "backend/src/agent/record",
+    "backend/src/agent/view",
+    "backend/src/agent/action",
+];
+
+#[test]
+fn what_runs_and_solos_stand_on_does_not_name_holding() {
+    let mut up = Vec::new();
+    for dir in BELOW_HOLDING {
+        for path in sources(dir, &["rs"]) {
+            let text = fs::read_to_string(&path).unwrap();
+            for used in crate_paths(&production(&path, &text)) {
+                if used == "agent::holding" || used.starts_with("agent::holding::") {
+                    up.push(format!("{} uses crate::{used}", rel(&path)));
+                }
+            }
+        }
+    }
+    up.sort();
+    up.dedup();
+    assert!(up.is_empty(), "take what it needs from the caller instead:\n{}", up.join("\n"));
+}
+
 /// What a migration step may name through `crate::`, and why. Steps hold their own copy of the
 /// formats and rules they need (where a page was, how a commit was written, what a config kind
 /// was called): a step that called business code would do something else once that code

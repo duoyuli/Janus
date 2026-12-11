@@ -80,7 +80,7 @@ impl App {
             RecordAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),
             RecordAction::Session(SessionAction::Retract { id, to }) => {
                 ops::gate(&facts)?;
-                return Ok(self.retract_stored(&row.id, id, to).await?);
+                return Ok(self.retract_stored(&self.solos, &row.id, id, to).await?);
             }
             RecordAction::Message { .. } | RecordAction::Answer { .. } => {
                 ops::gate(&facts)?;
