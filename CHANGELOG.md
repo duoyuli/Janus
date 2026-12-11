@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.11.2
+
+- 修复：负责人交付时留下、等你拍板的决定，交付后负责人会话让出座位或服务重启过以后，在手机和 Mac 上都点不了「提交」：卡片一直在，选了选项也交不出去。现在照常能回答，回答会先把任务重新打开，再交给负责人。
+
+- Fixed: a decision the lead left for you at delivery could not be submitted on the phone or the Mac once the lead's session had given its seat back or the service had restarted: the card stayed, and picking an option sent nothing. It is answered as usual now; the answer reopens the run and reaches the lead.
+
 ## 2026.12.11
 
 - 变化：删除团队时，团队和它的记忆立即删掉，它的值班随后在后台删除；万一删到一半中断，下次启动时删掉团队已经不在的值班。
