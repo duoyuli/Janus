@@ -2,9 +2,13 @@
 
 use super::{Driver, InstructionChannel, RecordLayout};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
+use crate::agents::local_config::rewrite;
 use crate::agents::runtimes::RuntimeDef;
 use crate::agents::{Agent, AuthMethod};
+use crate::base::util::expand_home;
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
+use std::path::Path;
 
 pub(super) struct Codex;
 
@@ -151,8 +155,91 @@ impl Driver for Codex {
         "~/.codex"
     }
 
+    fn import_plan(&self, src: &Path, _person: &Path) -> Vec<(String, String)> {
+        let has = |f: &str| src.join(f).is_file();
+        let mut out = vec![];
+        if has("config.toml") {
+            let t: Option<toml::Table> =
+                std::fs::read_to_string(src.join("config.toml")).ok().and_then(|s| s.parse().ok());
+            let get =
+                |k: &str| t.as_ref().and_then(|t| t.get(k)).and_then(|v| v.as_str()).unwrap_or("默认").to_string();
+            out.push(("config.toml".into(), format!("{} · {}", get("model"), get("model_provider"))));
+        }
+        if has("auth.json") {
+            let mode = std::fs::read_to_string(src.join("auth.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                .and_then(|v| v["auth_mode"].as_str().map(str::to_owned))
+                .unwrap_or_default();
+            out.push((
+                "auth.json".into(),
+                if mode == "chatgpt" { "ChatGPT 登录令牌".into() } else { "API Key".into() },
+            ));
+        }
+        out
+    }
+
+    fn import_file(&self, _src: &Path, _file: &str) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    /// `config.toml` keeps only how to reach a model (`CODEX_KEEP`).
+    fn tidy_import(&self, home: &Path, person: &Path) -> Result<()> {
+        rewrite(home, "config.toml", &|t| sanitize_codex(t, home, person))
+    }
+
+    /// The standard ones, and any a model provider in its config names as its `env_key`.
+    fn credential_vars(&self, src: &Path) -> Vec<String> {
+        let mut vars: Vec<String> =
+            ["OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID"].map(str::to_owned).to_vec();
+        let t: Option<toml::Table> = std::fs::read_to_string(src.join("config.toml")).ok().and_then(|s| s.parse().ok());
+        if let Some(providers) = t.as_ref().and_then(|t| t.get("model_providers")).and_then(|v| v.as_table()) {
+            for p in providers.values() {
+                if let Some(k) = p.get("env_key").and_then(|v| v.as_str()) {
+                    vars.push(k.to_string());
+                }
+            }
+        }
+        vars
+    }
+
     /// By year, month and day, as `rollout-…` files.
     fn session_records(&self) -> RecordLayout {
         RecordLayout { dir: "sessions", depth: 4, by_year: true, prefix: "rollout-" }
     }
+}
+
+/// What may be carried over from the person's own Codex: how to reach a model, nothing else.
+/// Instructions, hooks, plugins, MCP, skills, permissions and sandbox policy stay behind.
+// @project-doc docs/operations/20261031-security.md#local_config_import
+const CODEX_KEEP: &[&str] = &[
+    "model",
+    "model_provider",
+    "model_providers",
+    "model_reasoning_effort",
+    "model_reasoning_summary",
+    "model_verbosity",
+    "model_context_window",
+    "model_auto_compact_token_limit",
+    "model_catalog_json",
+    "openai_base_url",
+    "service_tier",
+];
+
+/// Keep only the allowed keys; a referenced model catalog (`~` is the `person`'s home) is copied
+/// into `home` and re-pointed there.
+fn sanitize_codex(text: &str, home: &Path, person: &Path) -> Result<String> {
+    let mut t: toml::Table = text.parse().context("config.toml 不是有效的 TOML")?;
+    t.retain(|k, _| CODEX_KEEP.contains(&k));
+    if let Some(path) = t.get("model_catalog_json").and_then(|v| v.as_str()).map(|p| expand_home(p, person)) {
+        if path.starts_with(home) {
+        } else if path.is_file() {
+            let local = home.join("model-catalog.json");
+            crate::base::util::write_whole(&local, &std::fs::read(&path)?)?;
+            t.insert("model_catalog_json".into(), toml::Value::String(local.to_string_lossy().to_string()));
+        } else {
+            t.remove("model_catalog_json");
+        }
+    }
+    Ok(toml::to_string(&t)?)
 }

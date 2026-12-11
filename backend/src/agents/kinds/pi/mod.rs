@@ -4,9 +4,12 @@
 
 use super::{Driver, InstructionChannel, RecordLayout};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
+use crate::agents::local_config::{keep_json, rewrite};
 use crate::agents::runtimes::{Fixed, RuntimeDef};
 use crate::agents::{Agent, AuthMethod, ModelApi};
+use anyhow::Result;
 use serde_json::{Value, json};
+use std::path::Path;
 
 pub(super) struct Pi;
 
@@ -189,8 +192,64 @@ impl Driver for Pi {
         "~/.pi/agent"
     }
 
+    fn import_plan(&self, src: &Path, _person: &Path) -> Vec<(String, String)> {
+        [("auth.json", "登录凭据和 API Key"), ("models.json", "自定义的模型和接入点"), ("settings.json", "默认模型")]
+            .into_iter()
+            .filter(|(f, _)| src.join(f).is_file())
+            .map(|(f, note)| (f.to_string(), note.to_string()))
+            .collect()
+    }
+
+    fn import_file(&self, _src: &Path, _file: &str) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    /// `settings.json` keeps which model it starts with (`PI_KEEP`).
+    fn tidy_import(&self, home: &Path, _person: &Path) -> Result<()> {
+        rewrite(home, "settings.json", &|t| Ok(serde_json::to_string_pretty(&keep_json(t, PI_KEEP, "settings.json")?)?))
+    }
+
+    /// The keys Pi reads for its built-in providers.
+    fn credential_vars(&self, _src: &Path) -> Vec<String> {
+        [
+            "AI_GATEWAY_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_OAUTH_TOKEN",
+            "CEREBRAS_API_KEY",
+            "COPILOT_GITHUB_TOKEN",
+            "DEEPSEEK_API_KEY",
+            "FIREWORKS_API_KEY",
+            "GEMINI_API_KEY",
+            "GROQ_API_KEY",
+            "HF_TOKEN",
+            "KIMI_API_KEY",
+            "MINIMAX_API_KEY",
+            "MISTRAL_API_KEY",
+            "MOONSHOT_API_KEY",
+            "OPENAI_API_KEY",
+            "OPENROUTER_API_KEY",
+            "TOGETHER_API_KEY",
+            "XAI_API_KEY",
+            "ZAI_API_KEY",
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    }
+
     /// One folder per project.
     fn session_records(&self) -> RecordLayout {
         RecordLayout { dir: "sessions", depth: 1, by_year: false, prefix: "" }
     }
 }
+
+/// Pi's `settings.json`: which model it starts with. Packages, extensions, skills and project
+/// trust stay behind.
+// @project-doc docs/operations/20261031-security.md#local_config_import
+const PI_KEEP: &[&str] = &[
+    "defaultProvider",
+    "defaultModel",
+    "defaultThinkingLevel",
+    "modelThinkingLevels",
+    "thinkingBudgets",
+    "enabledModels",
+];

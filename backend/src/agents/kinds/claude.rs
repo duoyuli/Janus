@@ -2,9 +2,13 @@
 
 use super::{Driver, InstructionChannel, RecordLayout};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind};
+use crate::agents::local_config::{keep_json, rewrite};
 use crate::agents::runtimes::RuntimeDef;
 use crate::agents::{Agent, AuthMethod};
+use crate::base::util::expand_home;
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
+use std::path::Path;
 
 pub(super) struct Claude;
 
@@ -156,6 +160,82 @@ impl Driver for Claude {
         "~/.claude"
     }
 
+    /// Its settings, its account (beside `.claude`, where Claude Code keeps it), and its sign-in,
+    /// from the keychain when the folder is the person's own.
+    fn import_plan(&self, src: &Path, person: &Path) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = vec![];
+        if src.join("settings.json").is_file() {
+            out.push(("settings.json".into(), "模型与接入点变量".into()));
+        }
+        if account_file(src).is_file() {
+            out.push((".claude.json".into(), "账号信息".into()));
+        }
+        if src.join(".credentials.json").is_file() {
+            out.push((".credentials.json".into(), "登录令牌".into()));
+        } else if cfg!(target_os = "macos")
+            && src == expand_home(self.user_config_dir(), person)
+            && keychain_credentials().is_some()
+        {
+            out.push((".credentials.json".into(), "登录令牌（来自钥匙串）".into()));
+        }
+        out
+    }
+
+    /// The account without its history; the sign-in from the keychain when there is no file.
+    fn import_file(&self, src: &Path, file: &str) -> Result<Option<Vec<u8>>> {
+        match file {
+            ".claude.json" => {
+                let v: Value = serde_json::from_str(&std::fs::read_to_string(account_file(src))?)?;
+                let mut keep = serde_json::Map::new();
+                for k in ["hasCompletedOnboarding", "lastOnboardingVersion", "oauthAccount", "userID", "firstStartTime"]
+                {
+                    if let Some(x) = v.get(k) {
+                        keep.insert(k.into(), x.clone());
+                    }
+                }
+                Ok(Some(serde_json::to_vec_pretty(&keep)?))
+            }
+            ".credentials.json" if !src.join(file).is_file() => {
+                Ok(Some(keychain_credentials().context("无法从钥匙串读取 Claude 登录令牌")?.into_bytes()))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// `settings.json` keeps the model and the variables that reach it.
+    fn tidy_import(&self, home: &Path, _person: &Path) -> Result<()> {
+        rewrite(home, "settings.json", &|t| {
+            let mut v = keep_json(t, &["env", "model"], "settings.json")?;
+            if let Some(env) = v.get_mut("env").and_then(|e| e.as_object_mut()) {
+                env.retain(|k, _| env_kept(k));
+            }
+            Ok(serde_json::to_string_pretty(&v)?)
+        })
+    }
+
+    fn credential_vars(&self, _src: &Path) -> Vec<String> {
+        [
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_BASE_URL",
+            "ANTHROPIC_MODEL",
+            "ANTHROPIC_SMALL_FAST_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+            "ANTHROPIC_CUSTOM_HEADERS",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "CLAUDE_CODE_USE_VERTEX",
+            "AWS_REGION",
+            "AWS_PROFILE",
+            "ANTHROPIC_VERTEX_PROJECT_ID",
+            "CLOUD_ML_REGION",
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    }
+
     /// One folder per project.
     fn session_records(&self) -> RecordLayout {
         RecordLayout { dir: "projects", depth: 1, by_year: false, prefix: "" }
@@ -173,3 +253,51 @@ export ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4.1-flash
 export CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4.1-flash
 export CLAUDE_CODE_EFFORT_LEVEL=max
 export CLAUDE_CODE_AUTO_COMPACT_WINDOW=786432";
+
+/// Where Claude Code keeps its account: beside its `.claude` folder, or inside another one.
+fn account_file(src: &Path) -> std::path::PathBuf {
+    src.parent()
+        .map(|p| p.join(".claude.json"))
+        .filter(|p| p.is_file() && src.ends_with(".claude"))
+        .unwrap_or_else(|| src.join(".claude.json"))
+}
+
+/// `settings.json` env entries that configure the model endpoint; anything else is the person's
+/// preference.
+// @project-doc docs/operations/20261031-security.md#local_config_import
+fn env_kept(k: &str) -> bool {
+    k.starts_with("ANTHROPIC_")
+        || k.starts_with("CLAUDE_CODE_USE_")
+        || k.starts_with("AWS_")
+        || k.starts_with("CLOUD_ML_")
+        || matches!(k, "API_TIMEOUT_MS" | "CLAUDE_CODE_MAX_OUTPUT_TOKENS" | "MAX_THINKING_TOKENS")
+}
+
+/// Claude Code keeps its login in the macOS keychain; Claude Code itself reads it through `security`.
+fn keychain_credentials() -> Option<String> {
+    let user = std::env::var("USER").ok()?;
+    let out = std::process::Command::new("security")
+        .args(["find-generic-password", "-s", "Claude Code-credentials", "-a", &user, "-w"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (out.status.success() && serde_json::from_str::<Value>(&text).is_ok()).then_some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Claude settings Janus copies are the ones that reach the model; the rest are the
+    /// person's own.
+    #[test]
+    fn only_the_settings_that_reach_the_model_are_kept() {
+        let kept = ["ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "AWS_REGION", "CLOUD_ML_REGION", "API_TIMEOUT_MS"];
+        for k in kept.into_iter().chain(["CLAUDE_CODE_MAX_OUTPUT_TOKENS", "MAX_THINKING_TOKENS"]) {
+            assert!(env_kept(k), "{k}");
+        }
+        for k in ["EDITOR", "CLAUDE_CODE_DISABLE_TELEMETRY", "HTTP_PROXY", "API_KEY"] {
+            assert!(!env_kept(k), "{k}");
+        }
+    }
+}

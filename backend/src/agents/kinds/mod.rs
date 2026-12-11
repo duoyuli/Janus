@@ -182,6 +182,21 @@ pub trait Driver: Sync {
     /// from unless another folder is chosen.
     fn user_config_dir(&self) -> &'static str;
 
+    /// What 「复制本机配置」 copies from folder `src` (`~` is the `person`'s home): each file and
+    /// what it holds, never a secret.
+    // @project-doc docs/operations/20261031-security.md#local_config_import
+    fn import_plan(&self, src: &Path, person: &Path) -> Vec<(String, String)>;
+
+    /// What to write for planned file `file` instead of a plain copy; `None` copies it as it is.
+    fn import_file(&self, src: &Path, file: &str) -> Result<Option<Vec<u8>>>;
+
+    /// Cut the copied files in the agent's `home` down to how to reach a model.
+    fn tidy_import(&self, home: &Path, person: &Path) -> Result<()>;
+
+    /// The environment variables that carry its credentials or endpoint when it is not signed in
+    /// through its own store, read from the person's shell on import (`src` is the folder copied).
+    fn credential_vars(&self, src: &Path) -> Vec<String>;
+
     /// How the agent keeps its sessions' records inside its config directory.
     fn session_records(&self) -> RecordLayout;
 }
