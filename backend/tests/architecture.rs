@@ -735,8 +735,8 @@ fn fn_names(code: &str) -> Vec<String> {
     names
 }
 
-/// The bodies of the `impl App { … }` blocks in `code`.
-fn app_impls(code: &str) -> Vec<&str> {
+/// The `impl App { … }` blocks in `code`, as byte ranges of their bodies.
+fn app_impls(code: &str) -> Vec<std::ops::Range<usize>> {
     let mut bodies = Vec::new();
     for head in ["\nimpl App {", "\nimpl crate::app::App {"] {
         for (at, _) in code.match_indices(head) {
@@ -749,7 +749,7 @@ fn app_impls(code: &str) -> Vec<&str> {
                     _ => {}
                 }
                 if depth == 0 {
-                    bodies.push(&code[start..start + i]);
+                    bodies.push(start..start + i);
                     break;
                 }
             }
@@ -758,12 +758,17 @@ fn app_impls(code: &str) -> Vec<&str> {
     bodies
 }
 
-/// The `App` methods `code` calls, on `self`, on `app` or as `App::…`.
+/// The methods `code` calls on `App`: on `app` or as `App::…` anywhere, on `self` inside an
+/// `impl App` block (where `self` is the `App`).
 fn app_calls(code: &str) -> Vec<String> {
+    let impls = app_impls(code);
     let mut calls = Vec::new();
     for receiver in ["self.", "app.", "App::"] {
         for (at, _) in code.match_indices(receiver) {
             if code[..at].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') {
+                continue;
+            }
+            if receiver == "self." && !impls.iter().any(|r| r.contains(&at)) {
                 continue;
             }
             let after = &code[at + receiver.len()..];
@@ -805,9 +810,7 @@ fn relative_paths(module: &str, code: &str) -> Vec<String> {
 /// Which part names which, and the first place it does, for every part's service code: by a path
 /// (through `crate::`, `super::` or `self::`) or by calling a method of `App` another part
 /// defines. A part calls another through `App` as much as through a path: `App` holds every
-/// part's state, so its methods are spread over the parts that own them. A method name also
-/// defined anywhere else (another type's method, a function) is left out, since a call of it
-/// cannot be told apart from the text.
+/// part's state, so its methods are spread over the parts that own them.
 fn part_uses() -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
     let files: Vec<(PathBuf, String, String)> = sources("backend/src", &["rs"])
         .into_iter()
@@ -822,19 +825,14 @@ fn part_uses() -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
         })
         .map(|(module, code, rel)| (PathBuf::from(rel), module, code))
         .collect();
-    let mut defined: BTreeMap<String, usize> = BTreeMap::new();
     let mut methods: BTreeMap<String, (String, String)> = BTreeMap::new();
     for (path, module, code) in &files {
-        for name in fn_names(code) {
-            *defined.entry(name).or_default() += 1;
-        }
         for body in app_impls(code) {
-            for name in fn_names(body) {
+            for name in fn_names(&code[body]) {
                 methods.insert(name, (module.clone(), path.display().to_string()));
             }
         }
     }
-    methods.retain(|name, _| defined[name] == 1);
     let mut uses: BTreeMap<&str, BTreeMap<&str, String>> = BTreeMap::new();
     for (path, module, code) in &files {
         let Some(from) = part_of(module) else { continue };
@@ -857,11 +855,11 @@ fn part_uses() -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
 
 #[test]
 fn a_call_of_an_app_method_is_told_from_its_receiver() {
-    let code = "fn a(&self) { self.go(1); app.went::<u8>(); App::new(); conn.execute(x); myself.go(); self.field }";
+    let code = "\nimpl App {\n    fn a(&self) { self.go(1); app.went::<u8>(); App::new(); conn.execute(x); myself.go(); self.field }\n}\nimpl Db {\n    fn b(&self) { self.go(); }\n}";
     assert_eq!(app_calls(code), ["go", "went", "new"]);
     assert_eq!(fn_names("fn a() {}\npub(crate) fn b_c() {}\nlet fnx = 1;"), ["a", "b_c"]);
-    let code = "\nimpl App {\n    fn a(&self) { if x { y } }\n}\nimpl Other {\n    fn b() {}\n}";
-    assert_eq!(app_impls(code).iter().flat_map(|b| fn_names(b)).collect::<Vec<_>>(), ["a"]);
+    let defined: Vec<String> = app_impls(code).into_iter().flat_map(|b| fn_names(&code[b])).collect();
+    assert_eq!(defined, ["a"]);
     let paths = relative_paths("agent::run::queue", "use super::{lead, model::ops};\nuse self::x;");
     assert_eq!(paths, ["agent::run::lead", "agent::run::model::ops", "agent::run::queue::x"]);
 }
