@@ -47,7 +47,7 @@ impl App {
         for agent in agents {
             self.forget_sessions(agent, &sessions)?;
         }
-        let dirs = self.cfg.layout.record(row.kind, &row.id);
+        let dirs = row.kind.dirs(&self.cfg.layout, &row.id);
         for path in [&dirs.data, &dirs.work, &dirs.logs] {
             if let Err(err) = std::fs::remove_dir_all(path)
                 && err.kind() != std::io::ErrorKind::NotFound

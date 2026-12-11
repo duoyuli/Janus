@@ -509,7 +509,7 @@ impl App {
             return Ok(LoopPlace { workdir: team.to_path_buf(), copy: None });
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
-        let path = self.cfg.layout.record(RecordKind::Solo(SoloKind::Loop), &def.solo).work;
+        let path = RecordKind::Solo(SoloKind::Loop).dirs(&self.cfg.layout, &def.solo).work;
         let talking = self.solo(&def.solo).is_some_and(|r| r.hub.st.lock().unwrap().main.in_turn());
         {
             let _writing = self.worktree_writes.take();
@@ -532,7 +532,7 @@ impl App {
     /// Remove a Loop's worktree and its entry in the repository (its team's, or the one the
     /// worktree still names), keeping what it left there as a patch like a deleted run's.
     async fn drop_loop_worktree(&self, def: &LoopDef) -> Result<()> {
-        let path = self.cfg.layout.record(RecordKind::Solo(SoloKind::Loop), &def.solo).work;
+        let path = RecordKind::Solo(SoloKind::Loop).dirs(&self.cfg.layout, &def.solo).work;
         let team_dir = self.find_team(&def.team)?.map(|team| PathBuf::from(team.path));
         let top = match &team_dir {
             Some(dir) => crate::base::git::query(dir, &["rev-parse", "--show-toplevel"])

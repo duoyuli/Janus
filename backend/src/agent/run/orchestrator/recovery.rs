@@ -299,7 +299,7 @@ impl App {
             }
             let _writing = self.worktree_writes.take();
             if row.status != RecordStatus::Accepted {
-                crate::worktrees::heal(Path::new(repo), &self.worktree_root(id));
+                crate::base::git::heal_worktree(Path::new(repo), &self.worktree_root(id));
                 continue;
             }
             let kept = self.cfg.layout.deleted_runs();

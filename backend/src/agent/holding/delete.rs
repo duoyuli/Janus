@@ -79,7 +79,7 @@ mod delete_tests {
         };
         app.db.insert_event(&event(1, "run.created")).unwrap();
         app.db.insert_event(&event(2, "run.cancelled")).unwrap();
-        let dirs = app.cfg.layout.record(RecordKind::Goal, "r1");
+        let dirs = RecordKind::Goal.dirs(&app.cfg.layout, "r1");
         for path in [dirs.outputs("T1"), dirs.bundle("lead"), dirs.attachments(), dirs.logs.clone()] {
             std::fs::create_dir_all(path).unwrap();
         }
@@ -105,7 +105,7 @@ mod delete_tests {
         app.delete_record("r1").await.unwrap();
         assert!(app.db.record("r1").unwrap().is_none());
         assert!(app.db.events("r1", 0).unwrap().is_empty());
-        let dirs = app.cfg.layout.record(RecordKind::Goal, "r1");
+        let dirs = RecordKind::Goal.dirs(&app.cfg.layout, "r1");
         for path in [&dirs.data, &dirs.work, &dirs.logs] {
             assert!(!path.exists(), "{} should be gone", path.display());
         }
@@ -119,7 +119,7 @@ mod delete_tests {
     async fn a_delete_that_could_not_remove_a_directory_can_be_repeated() {
         use std::os::unix::fs::PermissionsExt;
         let (app, dir) = finished_app("retry");
-        let locked = app.cfg.layout.record(RecordKind::Goal, "r1").log("locked");
+        let locked = RecordKind::Goal.dirs(&app.cfg.layout, "r1").log("locked");
         std::fs::create_dir_all(&locked).unwrap();
         std::fs::write(locked.join("lead.log"), "x").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
@@ -130,7 +130,7 @@ mod delete_tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
         app.delete_record("r1").await.unwrap();
         assert!(app.db.record("r1").unwrap().is_none());
-        let dirs = app.cfg.layout.record(RecordKind::Goal, "r1");
+        let dirs = RecordKind::Goal.dirs(&app.cfg.layout, "r1");
         for path in [&dirs.data, &dirs.work, &dirs.logs] {
             assert!(!path.exists(), "{} should be gone", path.display());
         }

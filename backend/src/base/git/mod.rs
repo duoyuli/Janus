@@ -274,6 +274,27 @@ pub fn command(cwd: &Path) -> Command {
     cmd
 }
 
+/// Tell the repository its worktree moved to `path` (a data upgrade moved Janus home's folders).
+/// It only rewrites the two links between them; when the repository is gone there is nothing to
+/// tell. Done again at every start for a worktree git cannot read (`heal_worktree`).
+pub fn repair_worktree(repo: &Path, path: &Path) {
+    if let Err(err) = write(repo, &["worktree", "repair", &path.to_string_lossy()]) {
+        crate::base::config::log(format!(
+            "could not tell {} its worktree moved to {}: {err:#}",
+            repo.display(),
+            path.display()
+        ));
+    }
+}
+
+/// Repair a worktree that git cannot read although its repository is there (a move of Janus home
+/// whose repair failed then).
+pub fn heal_worktree(repo: &Path, path: &Path) {
+    if repo.is_dir() && path.is_dir() && read(path, &["rev-parse", "--git-dir"]).is_none() {
+        repair_worktree(repo, path);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

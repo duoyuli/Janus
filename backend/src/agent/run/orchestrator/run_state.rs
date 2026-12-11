@@ -706,7 +706,7 @@ impl Holder for Run {
     }
 
     fn dirs(&self, layout: &crate::base::layout::Layout) -> crate::base::layout::RecordDirs {
-        layout.record(RecordKind::Goal, &self.hub.id)
+        RecordKind::Goal.dirs(layout, &self.hub.id)
     }
 
     fn takes_over(&self) -> bool {

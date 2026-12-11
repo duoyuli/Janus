@@ -122,7 +122,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     assert_eq!((report14.from, report14.to), (13, crate::store::migrations::latest()));
     assert!(report14.backup.is_some_and(|b| b.starts_with(layout.backups())));
 
-    let (rg, rc) = (layout.record(RecordKind::Goal, "rg"), layout.record(RecordKind::Solo(SoloKind::Chat), "rc"));
+    let (rg, rc) = (RecordKind::Goal.dirs(&layout, "rg"), RecordKind::Solo(SoloKind::Chat).dirs(&layout, "rc"));
     for path in [
         layout.db(),
         rg.outputs("T1").join("T1-a1-report.md"),

@@ -11,7 +11,9 @@ pub(crate) mod log;
 pub(crate) mod ops;
 pub(crate) mod status;
 
+use crate::base::layout::{Layout, RecordDirs};
 use crate::base::wire::wire_enum;
+use std::path::Path;
 
 wire_enum! {
     /// Whose log an event is in (`events.owner`): a goal run's or a Solo's.
@@ -113,4 +115,25 @@ impl serde::Serialize for RecordKind {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(self.as_str())
     }
+}
+
+impl RecordKind {
+    /// Where Janus keeps record `id` of this kind: its data, its work and its logs.
+    pub fn dirs(self, layout: &Layout, id: &str) -> RecordDirs {
+        layout.record_dirs(self.dir(), id)
+    }
+}
+
+/// Whether `path` is an output of a goal run, `data/goals/<run>/outputs/<subtask>/<file>` or what
+/// the whole run changed, `data/goals/<run>/changes/<file>`: the only Janus files a client reads as
+/// a run's, since the rest of the home holds the database and secrets.
+pub fn is_output(layout: &Layout, path: &Path) -> bool {
+    let goals = [RecordKind::Goal.dir()];
+    layout.stored(path, &goals, "outputs", 3) || layout.stored(path, &goals, "changes", 2)
+}
+
+/// Whether `path` is an image pasted into a run, a chat or a Loop, `data/<goals|chats|loops>/<id>/attachments/<file>`.
+pub fn is_attachment(layout: &Layout, path: &Path) -> bool {
+    let groups: Vec<&str> = RecordKind::ALL.iter().filter(|k| k.takes_images()).map(|k| k.dir()).collect();
+    layout.stored(path, &groups, "attachments", 2)
 }

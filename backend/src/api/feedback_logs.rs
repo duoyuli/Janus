@@ -37,7 +37,7 @@ impl App {
             None => vec![],
             Some(Logs::Run { id }) => {
                 let row = self.db.record(id)?.ok_or_else(|| anyhow!("任务 {id} 不存在"))?;
-                newest(&layout.record(row.kind, &row.id).logs, RUN_LOGS).into_iter().map(|p| (p, LINES)).collect()
+                newest(&row.kind.dirs(layout, &row.id).logs, RUN_LOGS).into_iter().map(|p| (p, LINES)).collect()
             }
             Some(Logs::Agent { id }) => {
                 self.agent(id)?;

@@ -598,27 +598,6 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str) -> Result<Opt
     Ok(saved)
 }
 
-/// Tell the repository its worktree moved to `path` (a data upgrade moved Janus home's folders).
-/// It only rewrites the two links between them; when the repository is gone there is nothing to
-/// tell. Done again at every start for a worktree git cannot read (`heal`).
-pub fn repair(repo: &Path, path: &Path) {
-    if let Err(err) = write(repo, &["worktree", "repair", &path.to_string_lossy()]) {
-        crate::base::config::log(format!(
-            "could not tell {} its worktree moved to {}: {err:#}",
-            repo.display(),
-            path.display()
-        ));
-    }
-}
-
-/// Repair a worktree that git cannot read although its repository is there (a move of Janus home
-/// whose repair failed then).
-pub fn heal(repo: &Path, path: &Path) {
-    if repo.is_dir() && path.is_dir() && read(path, &["rev-parse", "--git-dir"]).is_none() {
-        repair(repo, path);
-    }
-}
-
 /// Remove the worktree at `path` and its entry in the repository, locked or not, with its
 /// directory there or already gone; only that entry, never other worktrees of the person. Fails
 /// when either is still there afterwards.

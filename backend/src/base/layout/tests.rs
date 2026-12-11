@@ -10,20 +10,22 @@ use crate::base::testkit::{resolved_dir, write};
 fn it_recognizes_only_what_janus_stored() {
     let home = resolved_dir("layout-recognize");
     let layout = Layout::new(&home);
-    let run = layout.record(RecordKind::Goal, "r1");
+    let run = RecordKind::Goal.dirs(&layout, "r1");
     let report = run.outputs("T1").join("T1-a1-report.md");
-    let image = layout.record(RecordKind::Solo(SoloKind::Chat), "c1").attachments().join("1.png");
+    let image = RecordKind::Solo(SoloKind::Chat).dirs(&layout, "c1").attachments().join("1.png");
     write(&report, "done");
     write(&image, "png");
     write(&layout.db(), "");
-    assert!(layout.is_output(&report));
+    assert!(crate::agent::record::is_output(&layout, &report));
     let whole = run.changes().join("run-0123456789ab.diff");
     write(&whole, "diff");
-    assert!(layout.is_output(&whole), "the whole run's diff");
-    assert!(!layout.is_output(&run.changes().join("../../../../janus.db")));
-    assert!(!layout.is_output(&layout.db()), "the database is not an output");
-    assert!(!layout.is_output(&run.outputs("T1").join("../../../../janus.db")));
-    assert!(layout.is_attachment(&image) && !layout.is_attachment(&report));
+    assert!(crate::agent::record::is_output(&layout, &whole), "the whole run's diff");
+    assert!(!crate::agent::record::is_output(&layout, &run.changes().join("../../../../janus.db")));
+    assert!(!crate::agent::record::is_output(&layout, &layout.db()), "the database is not an output");
+    assert!(!crate::agent::record::is_output(&layout, &run.outputs("T1").join("../../../../janus.db")));
+    assert!(
+        crate::agent::record::is_attachment(&layout, &image) && !crate::agent::record::is_attachment(&layout, &report)
+    );
     write(&home.join("signing/cert.pem"), "");
     write(&home.join(".DS_Store"), "");
     assert_eq!(layout.foreign(), ["signing"]);

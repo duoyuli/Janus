@@ -128,7 +128,7 @@ pub fn prompt_blocks(layout: &Layout, text: &str, images: bool) -> Vec<Value> {
         let line = line.trim();
         let Some((_, path)) = line.strip_prefix(MARKER).and_then(|r| r.split_once("] ")) else { continue };
         let path = PathBuf::from(path.trim());
-        if !seen.insert(path.clone()) || !layout.is_attachment(&path) {
+        if !seen.insert(path.clone()) || !crate::agent::record::is_attachment(layout, &path) {
             continue;
         }
         let Ok(bytes) = std::fs::read(&path) else { continue };

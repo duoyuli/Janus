@@ -98,7 +98,7 @@ impl App {
 
     /// Where a run's worktree lives (see `crate::worktrees`): its `work` directory.
     pub(crate) fn worktree_dir(&self, run_id: &str) -> PathBuf {
-        self.cfg.layout.record(RecordKind::Goal, run_id).work
+        RecordKind::Goal.dirs(&self.cfg.layout, run_id).work
     }
 
     /// The top of a run's worktree as the agents' tools report it. The run's `workdir` is a folder in

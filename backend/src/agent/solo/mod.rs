@@ -99,7 +99,7 @@ impl Holder for Solo {
     fn written(&self, _e: &Event) {}
 
     fn dirs(&self, layout: &Layout) -> RecordDirs {
-        layout.record(RecordKind::Solo(self.kind), &self.hub.id)
+        RecordKind::Solo(self.kind).dirs(layout, &self.hub.id)
     }
 
     /// Stopping a Solo's turn only stops it: the session waits for the next message.

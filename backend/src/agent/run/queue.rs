@@ -196,7 +196,7 @@ impl App {
         let (workdir, _) = self.startable_members(&team)?;
         // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
         let id = crate::base::util::new_id("r");
-        let dirs = self.cfg.layout.record(RecordKind::Goal, &id);
+        let dirs = RecordKind::Goal.dirs(&self.cfg.layout, &id);
         let goal_images = crate::attachments::save(&dirs, images).inspect_err(|_| {
             crate::base::layout::remove(&dirs.data);
         })?;
@@ -413,7 +413,7 @@ impl App {
             (workdir, None)
         };
         // A run that cannot start leaves no worktree behind.
-        let dirs = self.cfg.layout.record(RecordKind::Goal, id);
+        let dirs = RecordKind::Goal.dirs(&self.cfg.layout, id);
         if let Err(err) = self.bundle_members(&dirs, &members, crate::base::lang::Lang::of_snapshot(queued)) {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();

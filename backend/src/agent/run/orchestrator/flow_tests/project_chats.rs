@@ -47,7 +47,7 @@ async fn an_agent_itself_works_in_a_project() {
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
     assert!(mcp.contains(crate::library::MCP_ROUTER), "the library reaches it as it reaches an employee: {mcp}");
     assert!(
-        !h.app.cfg.layout.record(RecordKind::Solo(SoloKind::Chat), &id).work.exists(),
+        !RecordKind::Solo(SoloKind::Chat).dirs(&h.app.cfg.layout, &id).work.exists(),
         "no directory of its own is made"
     );
     let created = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "run.created").unwrap();

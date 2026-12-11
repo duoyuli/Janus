@@ -113,7 +113,7 @@ impl Relocation {
         }
         for (repo, path) in &self.worktrees {
             if path.exists() {
-                crate::worktrees::repair(repo, path);
+                crate::base::git::repair_worktree(repo, path);
             }
         }
         Ok(changed)

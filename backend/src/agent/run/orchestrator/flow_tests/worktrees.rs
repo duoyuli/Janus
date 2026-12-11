@@ -413,7 +413,7 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     assert!(sub.join("notes.md").exists(), "delivering brings it back into the folder");
 
     h.app.delete_record(&run).await.unwrap();
-    assert!(!h.app.cfg.layout.record(RecordKind::Goal, &run).work.exists(), "the whole worktree goes");
+    assert!(!RecordKind::Goal.dirs(&h.app.cfg.layout, &run).work.exists(), "the whole worktree goes");
     assert_eq!(git_out(&h.repo, &["worktree", "list"]).lines().count(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

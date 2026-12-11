@@ -13,7 +13,6 @@
 //! deleting those paths. How to place something new: docs/operations/20261031-deployment.md#new_files.
 
 // @project-doc docs/operations/20261031-deployment.md#layout
-use crate::agent::record::RecordKind;
 use std::path::{Path, PathBuf};
 
 #[cfg(test)]
@@ -245,8 +244,8 @@ impl Layout {
 
     // ---- Runs and chats
 
-    pub fn record(&self, kind: RecordKind, id: &str) -> RecordDirs {
-        let group = kind.dir();
+    /// Where Janus keeps record `id` of the kind whose folder is `group` (`RecordKind::dirs`).
+    pub fn record_dirs(&self, group: &str, id: &str) -> RecordDirs {
         RecordDirs {
             data: self.data().join(group).join(id),
             work: self.home.join("work").join(group).join(id),
@@ -359,25 +358,13 @@ impl Layout {
 
     // ---- Recognizing files Janus stored
 
-    /// Whether `path` is an output of a goal run, `data/goals/<run>/outputs/<subtask>/<file>` or what
-    /// the whole run changed, `data/goals/<run>/changes/<file>`: the only Janus files a client reads as
-    /// a run's, since the rest of the home holds the database and secrets.
-    pub fn is_output(&self, path: &Path) -> bool {
-        self.stored(path, &[RecordKind::Goal], "outputs", 3) || self.stored(path, &[RecordKind::Goal], "changes", 2)
-    }
-
-    /// Whether `path` is an image pasted into a run, a chat or a Loop, `data/<goals|chats|loops>/<id>/attachments/<file>`.
-    pub fn is_attachment(&self, path: &Path) -> bool {
-        let kinds: Vec<RecordKind> = RecordKind::ALL.iter().copied().filter(|k| k.takes_images()).collect();
-        self.stored(path, &kinds, "attachments", 2)
-    }
-
-    /// A file at `data/<group>/<id>/<part>/…`, `depth` names below the id; both sides resolved,
-    /// so a link cannot lead out.
-    fn stored(&self, path: &Path, kinds: &[RecordKind], part: &str, depth: usize) -> bool {
+    /// Whether `path` is a file at `data/<group>/<id>/<part>/…` for one of `groups`, `depth` names
+    /// below the id; both sides resolved, so a link cannot lead out. Which records' files a client
+    /// may read is `agent::record`'s (`is_output`, `is_attachment`).
+    pub fn stored(&self, path: &Path, groups: &[&str], part: &str, depth: usize) -> bool {
         let Ok(path) = path.canonicalize() else { return false };
-        kinds.iter().any(|&k| {
-            let Ok(group) = self.data().join(k.dir()).canonicalize() else { return false };
+        groups.iter().any(|g| {
+            let Ok(group) = self.data().join(g).canonicalize() else { return false };
             let Ok(rest) = path.strip_prefix(&group) else { return false };
             let parts: Vec<_> = rest.components().collect();
             parts.len() == depth + 1 && parts[1].as_os_str() == part && path.is_file()

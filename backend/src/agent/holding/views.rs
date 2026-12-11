@@ -217,7 +217,7 @@ impl App {
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.holding(id).is_some();
         let facts = self.facts(&row);
-        let work = self.cfg.layout.record(row.kind, id).work;
+        let work = row.kind.dirs(&self.cfg.layout, id).work;
         let show = |f: &Fold, replaying: bool| {
             let mut view = f.view(live, replaying, &words, layout.clone());
             view.state.report_problems_with_logs(id);
