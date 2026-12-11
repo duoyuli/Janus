@@ -539,12 +539,12 @@ impl App {
         };
         let l = self.language();
         let merging = Merging::new(w.conflicts.clone());
-        let prompt = super::super::prompts::merge(l, &self.conflicts_text(&merging, l));
+        let prompt = crate::steward::prompts::merge(l, &self.conflicts_text(&merging, l));
         let done = {
             let one = self.steward.busy.lock().await;
-            let mut wake = super::super::work::Wake {
+            let mut wake = crate::steward::work::Wake {
                 merging: Some(merging),
-                ..super::super::work::Wake::new(Job::Merge, None, None)
+                ..crate::steward::work::Wake::new(Job::Merge, None, None)
             };
             let ran = self.wake_held(&one, &mut wake, prompt).await;
             ran.ok().and(wake.merging).filter(Merging::done)

@@ -2,13 +2,13 @@
 //! a plan, on folders the person lets it tidy only; Janus makes what still holds once the person
 //! runs the plan, and can undo it all.
 
-use super::tests::{folder, ready, say, typed};
-use super::tidy::ops;
-use super::work::{Job, Wake};
-use super::*;
 use crate::base::lang::Lang;
 use crate::steward::store::activity::ActivityData;
 use crate::steward::store::tidy::{PlanState, TidyOp};
+use crate::steward::tests::{folder, ready, say, typed};
+use crate::steward::tidy::ops;
+use crate::steward::work::{Job, Wake};
+use crate::steward::*;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -150,7 +150,12 @@ async fn one_plan_waits_per_folder_and_a_look_reaches_only_its_own() {
     assert_ne!(open[0].id, first.id);
     assert_eq!(app.db.tidy_plan(&first.id).unwrap().unwrap().state, PlanState::Replaced);
     // The prompt said a plan was waiting.
-    assert!(super::tests::started(&app)["prompt"].as_str().unwrap().contains("还有一份等用户处理的方案「收拾下载」"));
+    assert!(
+        crate::steward::tests::started(&app)["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("还有一份等用户处理的方案「收拾下载」")
+    );
 
     // Not a folder the person no longer lets it tidy; nor in the nightly revisit.
     app.update_steward_source(&id, typed(json!({ "tidy": "off" }))).unwrap();
@@ -237,7 +242,7 @@ async fn an_answer_may_list_a_folder_it_may_tidy() {
     let id = folder(&app, &dl);
     say(&app, "你好").await;
     let names = |app: &App| -> Vec<String> {
-        super::tests::started(app)["tools"]
+        crate::steward::tests::started(app)["tools"]
             .as_array()
             .unwrap()
             .iter()

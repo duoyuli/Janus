@@ -8,9 +8,6 @@
 //! the person's words to the lead, answer a question the person answered, or stop it.
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
-use super::tools::{log, log_by, tool};
-use super::work::Wake;
-use super::{Settings, TeamAccess};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{Clock, clip};
@@ -27,6 +24,9 @@ use crate::steward::store::activity::{
 use crate::steward::store::teams::{Dispatch, DispatchState};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
+use crate::steward::tools::{log, log_by, tool};
+use crate::steward::work::Wake;
+use crate::steward::{Settings, TeamAccess};
 use crate::store::db::{RecordRow, RecordsPage};
 use crate::team::Team;
 use crate::team::run::queue::Origin;
@@ -269,7 +269,7 @@ fn chosen(options: &[String], c: &str) -> Option<usize> {
 
 /// The values a form is filled in with: every field it must have, given.
 fn form_content(schema: &Value, content: &Value, n: i64, l: Lang) -> Result<Value> {
-    let fields = || super::team_messages::form_fields(schema, l).join("\n");
+    let fields = || crate::steward::team_messages::form_fields(schema, l).join("\n");
     let Some(given) = content.as_object() else {
         bail!("#{n} 是一张表：content 按字段名写要填的值，用户不想填时 decline 为 true。字段：\n{}", fields())
     };
@@ -454,7 +454,7 @@ impl App {
         for o in &asks.pending {
             out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
             out.extend(
-                super::team_messages::lettered(&super::team_messages::choices(o, l))
+                crate::steward::team_messages::lettered(&crate::steward::team_messages::choices(o, l))
                     .into_iter()
                     .map(|c| format!("  {c}")),
             );
@@ -804,11 +804,11 @@ impl App {
         let e = self.db.events_of_kinds(&row.id, &[event])?.into_iter().find(|e| e.seq == note.seq);
         let subtask = e.as_ref().and_then(|e| e.subtask.clone()).unwrap_or_default();
         let words = quoted(&said.text, said.via, said.at, &self.clock(), l);
-        let options = super::team_messages::choices(o, l);
+        let options = crate::steward::team_messages::choices(o, l);
         let picked = match r.choice.as_str() {
             "" => None,
             c => Some(chosen(&options, c).with_context(|| {
-                format!("#{n} 没有选项 {c}。选项：\n{}", super::team_messages::lettered(&options).join("\n"))
+                format!("#{n} 没有选项 {c}。选项：\n{}", crate::steward::team_messages::lettered(&options).join("\n"))
             })?),
         };
         // What the person said beyond the option, passed on to the session that asked.
@@ -839,7 +839,7 @@ impl App {
                 let Some(i) = picked else {
                     bail!(
                         "批准要用户选一项，choice 写它的字母。选项：\n{}\n用户没说清选哪项就先问",
-                        super::team_messages::lettered(&options).join("\n")
+                        crate::steward::team_messages::lettered(&options).join("\n")
                     )
                 };
                 if o.actions[i].disabled {

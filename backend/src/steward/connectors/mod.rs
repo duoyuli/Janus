@@ -16,11 +16,11 @@
 //!   rmcp's (`oauth`), its callback on the loopback listener only.
 // @project-doc docs/domains/20261206-steward_sources.md#connectors
 
-use super::Source;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
 use crate::library::mcp::client::{Backend, Refused};
+use crate::steward::Source;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -567,7 +567,7 @@ impl App {
     }
 
     /// Who the person is, as their connected accounts say and as they added themselves, each once.
-    pub(crate) fn steward_me(&self, settings: &super::Settings) -> Result<Vec<(String, Option<String>)>> {
+    pub(crate) fn steward_me(&self, settings: &crate::steward::Settings) -> Result<Vec<(String, Option<String>)>> {
         let mut out: Vec<(String, Option<String>)> = vec![];
         for (s, c) in self.connector_sources()? {
             for m in &c.me {
@@ -592,11 +592,15 @@ impl App {
         if c.login == Login::System {
             bail!("macOS 的授权在「系统设置 › 隐私与安全性」里收回，不用退出登录");
         }
-        super::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
+        crate::steward::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
         self.steward.connectors.drop_source(id);
         self.steward.collected.lock().unwrap().insert(
             id.to_string(),
-            super::sources::Collected { at: crate::base::util::now_ms(), error: None, fault: Some(Fault::Login) },
+            crate::steward::sources::Collected {
+                at: crate::base::util::now_ms(),
+                error: None,
+                fault: Some(Fault::Login),
+            },
         );
         self.steward_changed();
         Ok(json!({ "ok": true }))
@@ -683,7 +687,7 @@ mod tests {
         let (app, _) = crate::steward::tests::ready("signout-stuck");
         let source = Source {
             id: "s-gmail".into(),
-            kind: super::super::SourceKind::Connector,
+            kind: crate::steward::SourceKind::Connector,
             name: "Gmail".into(),
             enabled: true,
             path: String::new(),

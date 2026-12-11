@@ -178,7 +178,7 @@ impl App {
     /// The brief as WeChat gets it: a line naming it and when it was written, then its words.
     fn brief_for_wechat(&self, b: &Message) -> String {
         let (c, l) = (self.clock(), self.language());
-        let title = super::super::briefs::title(b.at, &c, l);
+        let title = crate::steward::briefs::title(b.at, &c, l);
         let time = c.time(b.at);
         tr!(l, "{title} · {time}\n\n{}", "{title} · {time}\n\n{}", b.text)
     }

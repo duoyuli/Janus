@@ -460,7 +460,7 @@ impl App {
         for (page, why) in picked {
             let line = tr!(l, "合并了和仓库里的冲突：{why}", "Merged the conflict with the repository: {why}");
             let change = WikiLog { page, commit: sha.clone(), author: Author::Steward, line };
-            super::super::tools::log_by(self, ActivityData::Wiki(change), None)?;
+            crate::steward::tools::log_by(self, ActivityData::Wiki(change), None)?;
         }
         for page in both {
             let line = tr!(
@@ -469,7 +469,7 @@ impl App {
                 "Both sides changed this page; both are kept for you to tidy"
             );
             let change = WikiLog { page, commit: sha.clone(), author: Author::Sync, line };
-            super::super::tools::log_by(self, ActivityData::Wiki(change), None)?;
+            crate::steward::tools::log_by(self, ActivityData::Wiki(change), None)?;
         }
         Ok(None)
     }
@@ -567,7 +567,7 @@ impl App {
 
 /// The tool of a merge wake, as the model reads it.
 pub(in crate::steward) fn definitions(l: Lang) -> Vec<Value> {
-    vec![super::super::tools::tool(
+    vec![crate::steward::tools::tool(
         "resolve_conflicts",
         tr!(
             l,

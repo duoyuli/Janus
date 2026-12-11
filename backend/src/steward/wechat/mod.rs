@@ -11,7 +11,6 @@
 //! number never go into the database's rows the view reads, a log or a route's answer.
 // @project-doc docs/domains/20261206-steward_wechat.md#wechat
 
-use super::Settings;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
@@ -19,6 +18,7 @@ use crate::base::problem::{Problem, Target};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
+use crate::steward::Settings;
 use crate::steward::store::wechat::{Lapse, WechatDelivery, WechatLink};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -699,5 +699,5 @@ fn stop_binding(w: &WechatState, binding: &mut Option<Binding>) {
 
 /// Remove the token's file; that it is gone is fine, that it could not be removed is said.
 fn remove_secret(path: &Path) -> Result<()> {
-    super::remove_kept(path).context("微信的凭据文件没删掉，再断开一次试试")
+    crate::steward::remove_kept(path).context("微信的凭据文件没删掉，再断开一次试试")
 }

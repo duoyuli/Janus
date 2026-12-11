@@ -1,10 +1,10 @@
 //! The steward: setting it up, collecting, its wakes (with a stand-in sidecar,
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
-use super::*;
 use crate::app::{App, test_app};
 use crate::base::lang::Lang;
 use crate::engine::record::{RecordKind, SoloKind};
+use crate::steward::*;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -86,9 +86,9 @@ fn app(name: &str) -> (Arc<App>, PathBuf) {
 }
 
 /// An app set up the way the app's setup sheet leaves it: model, key, consent.
-impl super::work::Wake {
+impl crate::steward::work::Wake {
     /// This wake, now doing `job`: a test calls tools of several jobs in one wake.
-    fn with(&mut self, job: super::work::Job) -> &mut Self {
+    fn with(&mut self, job: crate::steward::work::Job) -> &mut Self {
         self.job = job;
         self
     }
@@ -142,7 +142,7 @@ pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
 /// Wait until the steward is at nothing, in either lane.
 pub(crate) async fn idle(app: &App) {
     for _ in 0..500 {
-        if *app.steward.doing.lock().unwrap() == super::work::Doing::default() {
+        if *app.steward.doing.lock().unwrap() == crate::steward::work::Doing::default() {
             return;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -151,7 +151,7 @@ pub(crate) async fn idle(app: &App) {
 }
 
 /// Wait until the steward is at `job`, in either lane.
-pub(super) async fn until_doing(app: &App, job: super::work::Job) {
+pub(super) async fn until_doing(app: &App, job: crate::steward::work::Job) {
     for _ in 0..500 {
         if app.steward.doing.lock().unwrap().at(job) {
             return;
@@ -592,11 +592,11 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("回你的消息没做成：") && failure.contains("模型不可用"), "{failure}");
     // A brief that failed earlier is not taken for the answer that failed later, nor the other way.
-    let earlier = super::Failure {
+    let earlier = crate::steward::Failure {
         at: crate::base::util::now_ms() - 60_000,
         error: std::sync::Arc::new(anyhow::anyhow!("404 page not found")),
     };
-    app.steward.failure.lock().unwrap().insert(super::work::Job::Brief, earlier);
+    app.steward.failure.lock().unwrap().insert(crate::steward::work::Job::Brief, earlier);
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("回你的消息没做成") && !failure.contains("404"), "the newest: {failure}");
     say(&app, "好了吗").await;
@@ -690,8 +690,8 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     // A brief that failed today is not tried again every minute; one that failed yesterday is.
     let failed = |at: i64| {
-        let f = super::Failure { at, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) };
-        app.steward.failure.lock().unwrap().insert(super::work::Job::Brief, f);
+        let f = crate::steward::Failure { at, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) };
+        app.steward.failure.lock().unwrap().insert(crate::steward::work::Job::Brief, f);
     };
     failed(crate::base::util::now_ms());
     app.steward_tick().await.unwrap();
@@ -729,7 +729,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         |m: i64| *app.steward.organized.lock().unwrap() = Some(crate::base::util::now_ms() - m * 60 * 1000);
     // A look went well before (the old file was in it): the next reads on from it, not the
     // month back (`wiki::tests`).
-    app.collect_steward(super::SourceKind::ALL).await.unwrap();
+    app.collect_steward(crate::steward::SourceKind::ALL).await.unwrap();
     app.db
         .add_activity(&crate::steward::store::activity::Activity::new(
             crate::steward::store::activity::ActivityData::Organized(crate::steward::store::activity::OrganizedLog {
@@ -804,8 +804,8 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
 
     // A failed look does not hold back the day's brief.
     app.steward.failure.lock().unwrap().insert(
-        super::work::Job::Organize,
-        super::Failure { at: 0, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) },
+        crate::steward::work::Job::Organize,
+        crate::steward::Failure { at: 0, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) },
     );
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick().await.unwrap();
@@ -939,9 +939,9 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
 /// work and failures show where they land, and 「现在收一遍」 is greyed, saying what holds it.
 #[tokio::test]
 async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere() {
-    use super::work::Job;
+    use crate::steward::work::Job;
     let (app, _d) = ready("lanes");
-    let doing = |front, back| *app.steward.doing.lock().unwrap() = super::work::Doing { front, back };
+    let doing = |front, back| *app.steward.doing.lock().unwrap() = crate::steward::work::Doing { front, back };
     let view = || app.steward_view(Lang::Zh, None).unwrap();
     let look = |v: &Value| (v["look"]["label"].as_str().unwrap().to_string(), v["look"]["busy"].as_bool().unwrap());
 
@@ -1011,8 +1011,8 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
 /// nightly revisit keeps the wiki and the open follow-ups, and only the conversation reaches teams.
 #[tokio::test]
 async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
-    use super::tools::definitions;
-    use super::work::Job;
+    use crate::steward::tools::definitions;
+    use crate::steward::work::Job;
     let names = |job, teams, looks, folders| -> Vec<String> {
         definitions(Lang::Zh, job, teams, looks, folders)
             .as_array()
@@ -1059,7 +1059,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
 
     // A tool outside the job is refused whatever the model was told, and nothing is kept.
     let (app, _d) = ready("purposes");
-    let mut w = super::work::Wake::new(Job::Reply, None, None);
+    let mut w = crate::steward::work::Wake::new(Job::Reply, None, None);
     let (text, error) =
         app.steward_tool(w.with(Job::Revisit), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(error && text.contains("add_follow_up"), "{text}");
@@ -1076,9 +1076,9 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
 /// found, and keeping still works (it used to be blocked with the lookups, so nothing was kept).
 #[tokio::test]
 async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
-    use super::work::Job;
+    use crate::steward::work::Job;
     let (app, _d) = ready("lookups");
-    let mut w = super::work::Wake::new(Job::Reply, None, None);
+    let mut w = crate::steward::work::Wake::new(Job::Reply, None, None);
     for _ in 0..16 {
         assert!(!app.steward_tool(w.with(Job::Reply), "wiki_pages", &json!({}), Lang::Zh).await.1);
     }
@@ -1243,9 +1243,9 @@ fn a_save_does_not_bring_back_a_withdrawn_consent() {
 /// waits for the tool at work, and a tool called after finds the consent gone and keeps nothing.
 #[tokio::test]
 async fn a_tool_after_the_consent_went_keeps_nothing() {
-    use super::work::Job;
+    use crate::steward::work::Job;
     let (app, _d) = ready("acting");
-    let mut w = super::work::Wake::new(Job::Reply, None, None);
+    let mut w = crate::steward::work::Wake::new(Job::Reply, None, None);
     let held = app.steward.acting.lock().unwrap();
     let forgetting = {
         let app = app.clone();

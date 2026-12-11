@@ -10,13 +10,13 @@
 //! kept: the summary and the messages after it.
 // @project-doc docs/domains/20261202-steward.md#context
 
-use super::prompts;
-use super::sidecar::{Ended, Process, Talk};
-use super::work::{Awake, Job, MAX_TURNS, Wake};
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::util::{new_id, now_ms};
+use crate::steward::prompts;
+use crate::steward::sidecar::{Ended, Process, Talk};
 use crate::steward::store::{Message, MessageKind};
+use crate::steward::work::{Awake, Job, MAX_TURNS, Wake};
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -283,7 +283,8 @@ impl App {
         loop {
             let mut a = {
                 let mut w = self.steward.talking.waiting.lock().unwrap();
-                if joining && w.line.front().is_some_and(|a| !a.is_brief() && super::teams::to_drafts(&a.said)) {
+                if joining && w.line.front().is_some_and(|a| !a.is_brief() && crate::steward::teams::to_drafts(&a.said))
+                {
                     return None;
                 }
                 w.line.pop_front()?
@@ -425,7 +426,7 @@ impl App {
     /// An error when the process failed: it is ended, and the next run starts another.
     async fn conversation_turn(
         self: &Arc<Self>,
-        settings: &super::Settings,
+        settings: &crate::steward::Settings,
         l: Lang,
         talk: &mut RunTalk<'_>,
     ) -> Result<Ended> {
@@ -532,7 +533,7 @@ fn job_of(batch: &[Asking]) -> Job {
 
 /// What the agent was started with that, changed, needs another: the model settings, the key
 /// (hashed) and the language its summaries are asked in.
-fn fingerprint(s: &super::Settings, key: &str, l: Lang) -> String {
+fn fingerprint(s: &crate::steward::Settings, key: &str, l: Lang) -> String {
     let mut h = Sha256::new();
     for part in
         [serde_json::to_string(&s.api).unwrap_or_default().as_str(), s.endpoint(), &s.model, key, l.pick("zh", "en")]

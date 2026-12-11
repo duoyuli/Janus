@@ -27,14 +27,14 @@
 //! the accounts' read-only tools and its own, and only the conversation reaches the teams.
 // @project-doc docs/domains/20261202-steward.md#tools
 
-use super::work::{Job, Wake};
-use super::{Source, teams};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
 use crate::steward::store::Item;
 use crate::steward::store::activity::{Activity, ActivityData};
+use crate::steward::work::{Job, Wake};
+use crate::steward::{Source, teams};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -243,9 +243,9 @@ fn all_definitions(l: Lang) -> Value {
     ]);
     if let Some(all) = all.as_array_mut() {
         all.extend(teams::definitions(l));
-        all.extend(super::connectors::lookup::definitions(l));
-        all.extend(super::tidy::definitions(l));
-        all.extend(super::wiki::merge::definitions(l));
+        all.extend(crate::steward::connectors::lookup::definitions(l));
+        all.extend(crate::steward::tidy::definitions(l));
+        all.extend(crate::steward::wiki::merge::definitions(l));
     }
     all
 }
@@ -411,7 +411,7 @@ impl App {
             "read_page" => self.read_page_text(&s("page"), l),
             "wiki_search" => Ok(self.wiki_search_text(&s("words"), l)),
             "edit_page" => self.edit_page(args, wake, l),
-            "skip_page" => super::wiki::skip_page(args, wake, l),
+            "skip_page" => crate::steward::wiki::skip_page(args, wake, l),
             "add_follow_up" => self.add_follow_up(args, wake, l),
             "update_follow_up" => self.update_follow_up(args, wake, l),
             "close_follow_up" => self.close_follow_up(args, wake, l),

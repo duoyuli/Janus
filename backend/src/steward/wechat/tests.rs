@@ -585,7 +585,7 @@ async fn a_cleared_conversation_does_not_come_back_from_wechat() {
     connected(&app, &url, &s).await;
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(71, "me", "旧话", "ctx")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
-    until("idle", || *app.steward.doing.lock().unwrap() == super::super::work::Doing::default()).await;
+    until("idle", || *app.steward.doing.lock().unwrap() == crate::steward::work::Doing::default()).await;
     app.clear_steward_messages().unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(71, "me", "旧话", "ctx")] }));
     let polled = s.lock().unwrap().cursors.len();
@@ -613,7 +613,7 @@ async fn an_answer_half_written_when_disconnected_stays_on_the_mac() {
     let go = app.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(81, "me", &slow, "c1")] }));
-    until("answering", || app.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
+    until("answering", || app.steward.doing.lock().unwrap().front == Some(crate::steward::work::Job::Reply)).await;
     app.wechat_disconnect().unwrap();
     std::fs::write(&go, "").unwrap();
     until("kept", || wechat_messages(&app).len() == 2 && wechat_messages(&app)[1]["delivery"].is_object()).await;
@@ -634,7 +634,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     let go = app.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(91, "me", &slow, "c1")] }));
-    until("answering", || app.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
+    until("answering", || app.steward.doing.lock().unwrap().front == Some(crate::steward::work::Job::Reply)).await;
     // Janus stops: the next start reads what was left.
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
@@ -652,7 +652,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     // before the message comes: a wake that began first would answer it.
     std::fs::remove_file(&go).unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(92, "me", &slow, "c2")] }));
-    until("answering", || again.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
+    until("answering", || again.steward.doing.lock().unwrap().front == Some(crate::steward::work::Job::Reply)).await;
     let old = again.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -864,7 +864,7 @@ async fn typing_stops_when_the_answer_is_stopped() {
     let msgs = wechat_messages(&app);
     assert_eq!(msgs.len(), 2, "the answer under way was stopped");
     assert!(msgs.iter().all(|m| m["delivery"]["text"] == "没回答：微信已断开"), "{msgs:?}");
-    until("idle", || *app.steward.doing.lock().unwrap() == super::super::work::Doing::default()).await;
+    until("idle", || *app.steward.doing.lock().unwrap() == crate::steward::work::Doing::default()).await;
 }
 
 /// A message is decided when its turn comes: kept a day before it is answered (the conversation
@@ -917,14 +917,14 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
         let go = app.cfg.layout.home().join("go");
         let slow = format!("wait {}", go.display());
         s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(121, "me", &slow, "c1")] }));
-        until("answering", || app.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
+        until("answering", || app.steward.doing.lock().unwrap().front == Some(crate::steward::work::Job::Reply)).await;
         app.wechat_disconnect().unwrap();
         if forget {
             app.forget_steward().unwrap();
         } else {
             app.steward_consent(typed(json!({ "agree": false }))).unwrap();
         }
-        until("stopped", || *app.steward.doing.lock().unwrap() == super::super::work::Doing::default()).await;
+        until("stopped", || *app.steward.doing.lock().unwrap() == crate::steward::work::Doing::default()).await;
         std::fs::write(&go, "").unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;
         let msgs = app.db.messages(0).unwrap();

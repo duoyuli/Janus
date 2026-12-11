@@ -3,9 +3,9 @@
 //! names neither the setting at fault nor where to change it.
 // @project-doc docs/domains/20261202-steward.md#model_errors
 
-use super::{ApiKind, Settings};
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::{Place, Problem, open_label, says, status};
+use crate::steward::{ApiKind, Settings};
 
 /// What a failed call to the model comes down to.
 #[derive(Clone, Copy, Debug, PartialEq)]

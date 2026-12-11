@@ -23,7 +23,6 @@
 //! Each call is one commit, logged, and undone by putting the page back.
 // @project-doc docs/domains/20261206-steward_wiki.md#wiki
 
-use super::super::work::{Job, Wake};
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
 use crate::app::App;
@@ -31,6 +30,7 @@ use crate::base::lang::{Lang, tr};
 use crate::base::util::{new_id, now_ms};
 use crate::steward::store::activity::{ActivityData, SuggestedLog, WikiLog};
 use crate::steward::store::wiki::{Citation, Suggestion, SuggestionAction, SuggestionState};
+use crate::steward::work::{Job, Wake};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
@@ -136,7 +136,7 @@ struct Done {
 
 impl Done {
     fn words(&self, l: Lang) -> String {
-        let parts = super::super::view::joined(
+        let parts = crate::steward::view::joined(
             vec![
                 (usize::from(self.summary), tr!(l, "改写了摘要", "rewrote the summary")),
                 (self.added, tr!(l, "新增 {} 条", "added {}", self.added)),
@@ -207,7 +207,7 @@ impl App {
         if need && refs.is_empty() {
             bail!("每一条都要有依据：refs 写这次读到的条目 id 和从条目原文里摘的一句");
         }
-        let sources = self.db.list::<super::super::Source>()?;
+        let sources = self.db.list::<crate::steward::Source>()?;
         let mut out = vec![];
         for r in refs {
             let id = r["item"].as_str().unwrap_or_default().trim();
@@ -707,7 +707,7 @@ impl App {
             if let Some(sha) = &commit {
                 for (page, line) in &changed {
                     let change = WikiLog { page: page.clone(), commit: sha.clone(), author, line: line.clone() };
-                    super::super::tools::log(self, wake, ActivityData::Wiki(change))?;
+                    crate::steward::tools::log(self, wake, ActivityData::Wiki(change))?;
                     // New to the person until they open it; not what the first look writes, or
                     // every page would be.
                     let gone = folded && *page == name;
@@ -735,7 +735,7 @@ impl App {
             let text =
                 if g.text.is_empty() { tr!(l, "撤回「{}」", "Retract \"{}\"", g.was) } else { g.text.clone() };
             let suggested = SuggestedLog { suggestion: g.id.clone(), page: title.to_string(), text };
-            super::super::tools::log(self, wake, ActivityData::Suggested(suggested))?;
+            crate::steward::tools::log(self, wake, ActivityData::Suggested(suggested))?;
         }
         let mut out = match (commit.is_some(), words.is_empty()) {
             (true, _) => tr!(l, "已改「{title}」：{words}。", "Changed {title}: {words}."),
@@ -783,7 +783,7 @@ impl App {
             let message = tr!(l, "「{name}」：{line}", "{name}: {line}");
             if let Some(sha) = store.commit(&[&format!("{name}.md")], Author::Person, &message)? {
                 let change = WikiLog { page: name.clone(), commit: sha, author: Author::Person, line };
-                super::super::tools::log_by(self, ActivityData::Wiki(change), None)?;
+                crate::steward::tools::log_by(self, ActivityData::Wiki(change), None)?;
                 if store.read(name)?.is_none() {
                     self.wiki_page_gone(store, name)?;
                 }

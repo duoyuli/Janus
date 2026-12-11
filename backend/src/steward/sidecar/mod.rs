@@ -198,7 +198,7 @@ impl App {
         start: &Value,
         talk: &mut impl Talk,
         stop: Option<&tokio::sync::Notify>,
-        settings: &super::Settings,
+        settings: &crate::steward::Settings,
         l: crate::base::lang::Lang,
     ) -> Result<String> {
         let mut p = self.spawn_sidecar(dir)?;

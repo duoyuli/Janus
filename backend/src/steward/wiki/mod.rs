@@ -21,13 +21,13 @@ mod tests;
 use page::{Lines, PageKind};
 use store::{Author, Commit, Page, Store, title};
 
-use super::work::Job;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
 use crate::steward::store::activity::{ActivityData, WikiLog};
 use crate::steward::store::wiki::{Suggestion, SuggestionAction, SuggestionState};
+use crate::steward::work::Job;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -216,7 +216,7 @@ impl App {
     /// out instead, so as not to be there twice; links to it become links to that one, the copy
     /// gone, as `edit_page` does it. A copy holding what the person wrote, or one of another kind,
     /// is left to the revisit's checks.
-    pub(super) fn fold_kind_copies(&self, wake: &mut super::work::Wake, l: Lang) {
+    pub(super) fn fold_kind_copies(&self, wake: &mut crate::steward::work::Wake, l: Lang) {
         let store = self.wiki();
         let pages = self.readable_pages();
         for p in &pages {
@@ -396,7 +396,7 @@ impl App {
             for p in &pages {
                 let change =
                     WikiLog { page: p.clone(), commit: sha.clone(), author: Author::Person, line: line.clone() };
-                super::tools::log_by(self, ActivityData::Wiki(change), None)?;
+                crate::steward::tools::log_by(self, ActivityData::Wiki(change), None)?;
                 if store.read(p)?.is_none() {
                     self.wiki_page_gone(&store, p)?;
                 }
@@ -485,7 +485,7 @@ impl App {
         let sha = store.commit(&[&format!("{name}.md")], author, &tr!(l, "「{t}」：{line}", "{t}: {line}"))?;
         if let Some(sha) = &sha {
             let change = WikiLog { page: name.to_string(), commit: sha.clone(), author, line: line.to_string() };
-            super::tools::log_by(self, ActivityData::Wiki(change), None)?;
+            crate::steward::tools::log_by(self, ActivityData::Wiki(change), None)?;
         }
         Ok(sha)
     }
@@ -641,7 +641,7 @@ impl App {
             let looked = self.steward.looked.lock().unwrap().map(|t| tr!(l, "{} 归纳过", "Organized {}", when(t)));
             let next = self.steward.organized.lock().unwrap().map(|t| tr!(l, "下次 {}", "next {}", when(t + every)));
             match (looked, next) {
-                (None, None) => super::view::organize_label(s.organize_minutes, l),
+                (None, None) => crate::steward::view::organize_label(s.organize_minutes, l),
                 (a, b) => a.into_iter().chain(b).collect::<Vec<_>>().join(" · "),
             }
         };
@@ -696,8 +696,8 @@ impl App {
             }));
         }
         // The first look is the one before any went well (`organized_until`).
-        let first =
-            self.steward.doing.lock().unwrap().at(super::work::Job::Organize) && self.organized_until()?.is_none();
+        let first = self.steward.doing.lock().unwrap().at(crate::steward::work::Job::Organize)
+            && self.organized_until()?.is_none();
         let empty = pages.is_empty().then(|| match first {
             true => tr!(
                 l,

@@ -10,12 +10,12 @@
 //! are removed every minute, whatever the source's state.
 // @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
 
-use super::notifications::{self, Mark, Notification};
-use super::{Source, SourceKind};
 use crate::app::App;
 use crate::base::util::{new_id, now_ms};
+use crate::steward::notifications::{self, Mark, Notification};
 use crate::steward::store::Item;
 use crate::steward::store::notifications::NotificationCursor;
+use crate::steward::{Source, SourceKind};
 use anyhow::Result;
 use std::path::Path;
 

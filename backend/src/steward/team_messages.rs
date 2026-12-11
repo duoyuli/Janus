@@ -160,7 +160,7 @@ impl App {
         let Some(kind) = message_kind(e.kind()) else { return Ok(()) };
         let Some(d) = self.db.dispatch_of_run(&e.record_id)? else { return Ok(()) };
         let s = self.steward_settings()?;
-        if !self.steward_ready(&s) || s.team(&d.team) == super::TeamAccess::Off {
+        if !self.steward_ready(&s) || s.team(&d.team) == crate::steward::TeamAccess::Off {
             return Ok(());
         }
         let Some(row) = self.db.record(&e.record_id)? else { return Ok(()) };
@@ -269,7 +269,7 @@ impl App {
             "run": t.run,
             "open": tr!(l, "打开任务", "Open run"),
             // How it went to WeChat, when it was to go there.
-            "delivery": t.wechat.map(|d| super::view::brief_delivery(d, l)),
+            "delivery": t.wechat.map(|d| crate::steward::view::brief_delivery(d, l)),
         }))
     }
 }

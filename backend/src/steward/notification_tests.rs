@@ -2,12 +2,12 @@
 //! picked, keeping words for 30 days, and never reading Janus's own nor those over the person's
 //! red lines.
 
-use super::notification_items::{AGAIN_MS, KEEP_MS};
-use super::notifications::{self, Fake, JANUS_APP, Mark};
-use super::tests::ready;
-use super::*;
 use crate::base::lang::Lang;
+use crate::steward::notification_items::{AGAIN_MS, KEEP_MS};
+use crate::steward::notifications::{self, Fake, JANUS_APP, Mark};
+use crate::steward::tests::ready;
 use crate::steward::tests::typed;
+use crate::steward::*;
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -56,7 +56,7 @@ fn words(app: &App, id: &str) -> Vec<String> {
 
 #[test]
 fn a_page_goes_on_from_its_mark_through_rows_delivered_at_the_same_time() {
-    let d = super::tests::dir("notification-pages");
+    let d = crate::steward::tests::dir("notification-pages");
     let db = d.join("db");
     let at = now() - 10.0;
     let ids =
@@ -158,7 +158,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     assert_eq!(collect(&app).await, 0, "read from where it stopped");
     // An app is collected or not: nothing in between.
     let judged = json!({ "app": { "app": SLACK, "tier": "judge" } });
-    assert!(serde_json::from_value::<super::SourceEdit>(judged).is_err());
+    assert!(serde_json::from_value::<crate::steward::SourceEdit>(judged).is_err());
 }
 
 #[tokio::test]
@@ -288,7 +288,7 @@ async fn words_go_after_30_days_and_with_their_source() {
     assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 2);
     app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
-    app.steward_collect_tick(super::work::NOTIFICATION_SOURCES).await.unwrap();
+    app.steward_collect_tick(crate::steward::work::NOTIFICATION_SOURCES).await.unwrap();
     assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 1);
 
     assert!(app.remove_steward_source(&id).unwrap());

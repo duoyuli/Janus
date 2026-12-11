@@ -12,12 +12,12 @@
 //!   hour. A source is collected by one collection at a time.
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 
-use super::connectors::{Preset, Use};
-use super::{JanusRecords, Records, Source, SourceKind, notifications};
 use crate::agents::agent_kind::{AgentKind, Fit};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
+use crate::steward::connectors::{Preset, Use};
 use crate::steward::store::Item;
+use crate::steward::{JanusRecords, Records, Source, SourceKind, notifications};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -31,7 +31,7 @@ pub struct Collected {
     /// Why it failed: the error itself, so the page can say what it means (`Problem::of_error`).
     pub error: Option<Arc<anyhow::Error>>,
     /// What the error means for a connector: sign in again, a limit, or down.
-    pub fault: Option<super::connectors::Fault>,
+    pub fault: Option<crate::steward::connectors::Fault>,
 }
 
 impl Collected {
@@ -384,9 +384,9 @@ pub struct SourceEdit {
     /// What the person wants collected from a connected account (`Connector::want`).
     pub want: Option<String>,
     /// How a server of the person's own is used: only looked into, or collected from too.
-    pub uses: Option<super::connectors::Use>,
+    pub uses: Option<crate::steward::connectors::Use>,
     /// How often the steward proposes tidying a folder.
-    pub tidy: Option<super::TidyEvery>,
+    pub tidy: Option<crate::steward::TidyEvery>,
 }
 
 /// A folder of session records as the app sends it: one already read names its agent (`of`); one
@@ -495,7 +495,7 @@ impl App {
         }
         // A connector is collected when it is due on the minute's tick, and at once otherwise
         // (the person asked, or before a look).
-        let force = kinds != super::work::CONNECTOR_SOURCES;
+        let force = kinds != crate::steward::work::CONNECTOR_SOURCES;
         let mut total = 0;
         let mut news = false;
         for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind)) {
@@ -546,7 +546,7 @@ impl App {
             Ok(None) => return Ok(None),
             Ok(Some(n)) => (n, Collected { at: now, error: None, fault: None }),
             Err(e) => {
-                let fault = super::connectors::fault_of(&e);
+                let fault = crate::steward::connectors::fault_of(&e);
                 (0, Collected { at: now, error: Some(Arc::new(e)), fault: Some(fault) })
             }
         };
@@ -682,7 +682,7 @@ impl App {
             janus: vec![],
             apps: vec![],
             connector: None,
-            tidy: super::TidyEvery::Off,
+            tidy: crate::steward::TidyEvery::Off,
             created_at: crate::base::util::now_ms(),
         };
         match kind {
@@ -760,7 +760,7 @@ impl App {
         }
         // What the person wants of an account; emptied, what its preset wants at first.
         if let (Some(c), Some(want)) = (source.connector.as_mut(), ask.want) {
-            c.want = super::connectors::checked_want(&want)?;
+            c.want = crate::steward::connectors::checked_want(&want)?;
             if c.want.is_empty() {
                 c.want = c.preset.default_want(self.language());
             }
@@ -830,7 +830,7 @@ impl App {
         self.steward.collecting.lock().unwrap().remove(id);
         // Its sign-in goes with it; the service's own grant the person revokes there.
         self.steward.connectors.drop_source(id);
-        super::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
+        crate::steward::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
         self.steward_changed();
         Ok(true)
     }

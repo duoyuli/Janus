@@ -11,9 +11,9 @@
 //! gone the next minute; what is read is kept in Janus's database as items (`notification_items`).
 // @project-doc docs/domains/20261206-steward_sources.md#notifications
 
-use super::bplist;
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::{Place, Problem, open_label};
+use crate::steward::bplist;
 use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};

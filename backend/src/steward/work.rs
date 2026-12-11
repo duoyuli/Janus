@@ -13,13 +13,13 @@
 //! or reopened, a run dispatched stopped, a folder's plan put back).
 // @project-doc docs/domains/20261202-steward.md#wakes
 
-use super::{Source, SourceKind, prompts, tools};
 use crate::app::App;
 use crate::attachments::Checked;
 use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
 use crate::steward::store::{Message, MessageKind, Picture, Via};
+use crate::steward::{Source, SourceKind, prompts, tools};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -171,9 +171,9 @@ pub(crate) struct Wake {
     /// The plan it proposed: one a wake.
     pub planned: Option<String>,
     /// The conflicts a merge wake settles, and what it picked so far.
-    pub merging: Option<super::wiki::merge::Merging>,
+    pub merging: Option<crate::steward::wiki::merge::Merging>,
     /// The connectors a collection reads, what their tools returned, and what it kept and left.
-    pub collecting: Option<super::connectors::collect::Collecting>,
+    pub collecting: Option<crate::steward::connectors::collect::Collecting>,
 }
 
 impl Wake {
@@ -201,7 +201,7 @@ struct WakeTalk<'a> {
     l: crate::base::lang::Lang,
 }
 
-impl super::sidecar::Talk for WakeTalk<'_> {
+impl crate::steward::sidecar::Talk for WakeTalk<'_> {
     async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
         self.app.steward_tool(self.wake, name, args, self.l).await
     }
@@ -265,9 +265,10 @@ impl App {
         let mut failure = self.steward.failure.lock().unwrap();
         match e {
             None => failure.remove(&job),
-            Some(e) => {
-                failure.insert(job, super::Failure { at: now_ms(), error: Arc::new(crate::base::problem::copied(e)) })
-            }
+            Some(e) => failure.insert(
+                job,
+                crate::steward::Failure { at: now_ms(), error: Arc::new(crate::base::problem::copied(e)) },
+            ),
         };
     }
 
@@ -278,7 +279,7 @@ impl App {
     pub(super) fn steward_system(
         &self,
         job: Job,
-        settings: &super::Settings,
+        settings: &crate::steward::Settings,
         l: crate::base::lang::Lang,
     ) -> Result<(String, Value)> {
         let c = self.clock();
@@ -528,7 +529,7 @@ impl App {
     /// since the last one too, as the folder's turn at its interval does.
     pub fn steward_tidy_now(self: &Arc<Self>, id: &str) -> Result<Value> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        if source.kind != SourceKind::Folder || source.tidy == super::TidyEvery::Off {
+        if source.kind != SourceKind::Folder || source.tidy == crate::steward::TidyEvery::Off {
             bail!("先在这个文件夹上选每天或每周收拾");
         }
         self.organize_now(Some(source.id))
@@ -608,8 +609,12 @@ impl App {
         let one = self.steward.busy.lock().await;
         let mut wake = Wake::new(Job::Revisit, None, None);
         self.fold_kind_copies(&mut wake, l);
-        let prompt =
-            prompts::revisit(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
+        let prompt = prompts::revisit(
+            l,
+            &c.format(since, "%Y-%m-%d %H:%M"),
+            &crate::steward::wiki::me_name(l),
+            &self.wiki_lint(l),
+        );
         let woke = self.wake_held(&one, &mut wake, prompt).await;
         let lines =
             self.append_wiki_lines(&wake, &heading, &woke, Some(tr!(l, "没有要改的", "Nothing needed changing")))?;
@@ -684,7 +689,7 @@ impl App {
             self.note_failure(Job::Organize, None);
             return Ok(());
         }
-        let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l))
+        let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &crate::steward::wiki::me_name(l))
             + &tools::items_text(self, &look.items, look.more, l)?
             + folder.as_ref().map(|f| f.prompt.as_str()).unwrap_or_default();
         let heading = c.format(started, "%Y-%m-%d %H:%M");
@@ -800,7 +805,7 @@ impl App {
 /// A run with no tools: a test of the model settings.
 struct NoTools;
 
-impl super::sidecar::Talk for NoTools {
+impl crate::steward::sidecar::Talk for NoTools {
     async fn tool(&mut self, name: &str, _args: &Value) -> (String, bool) {
         (format!("no tool {name}"), true)
     }

@@ -3,11 +3,11 @@
 //! writes, kept by Janus and shown to the person; a message written while it answers goes into
 //! that run.
 
-use super::tests::{ready, say, started, typed};
-use super::work::Job;
 use crate::base::lang::Lang;
 use crate::base::util::now_ms;
 use crate::steward::store::{Message, MessageKind, Via};
+use crate::steward::tests::{ready, say, started, typed};
+use crate::steward::work::Job;
 use serde_json::{Value, json};
 
 const DAY: i64 = 24 * 3600 * 1000;
@@ -175,7 +175,7 @@ async fn a_message_written_while_it_answers_goes_into_the_same_run() {
         let app = app.clone();
         tokio::spawn(async move { app.steward_message(typed(json!({ "text": slow }))).await.unwrap() })
     };
-    super::tests::until_doing(&app, Job::Reply).await;
+    crate::steward::tests::until_doing(&app, Job::Reply).await;
     let second = {
         let app = app.clone();
         tokio::spawn(async move { app.steward_message(typed(json!({ "text": "再加一句" }))).await.unwrap() })
@@ -196,7 +196,7 @@ async fn a_message_written_while_it_answers_goes_into_the_same_run() {
     std::fs::write(&go, "").unwrap();
     let (a, b) = (first.await.unwrap(), second.await.unwrap());
     assert_eq!(a["id"], b["id"], "one answer for both");
-    super::tests::idle(&app).await;
+    crate::steward::tests::idle(&app).await;
     let msgs = app.db.messages(0).unwrap();
     let kinds: Vec<MessageKind> = msgs.iter().map(|m| m.kind).collect();
     assert_eq!(kinds, [MessageKind::User, MessageKind::User, MessageKind::Reply], "{msgs:?}");
@@ -216,7 +216,7 @@ async fn words_to_a_draft_wait_for_the_run_to_end() {
         let app = app.clone();
         tokio::spawn(async move { app.steward_message(typed(json!({ "text": slow }))).await.unwrap() })
     };
-    super::tests::until_doing(&app, Job::Reply).await;
+    crate::steward::tests::until_doing(&app, Job::Reply).await;
     let second = {
         let app = app.clone();
         tokio::spawn(async move { app.steward_message(typed(json!({ "text": "不派1" }))).await.unwrap() })

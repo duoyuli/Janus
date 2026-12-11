@@ -2,9 +2,9 @@
 //! short; what it may do is enforced by the tools, not by these words.
 // @project-doc docs/domains/20261202-steward.md#wakes
 
-use super::Source;
-use super::SourceKind;
 use crate::base::lang::{Lang, tr};
+use crate::steward::Source;
+use crate::steward::SourceKind;
 
 /// The system prompt of every wake.
 pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
@@ -13,7 +13,7 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
         .filter(|s| s.enabled)
         .map(|s| {
             let kind = match s.kind {
-                SourceKind::Folder if s.tidy != super::TidyEvery::Off => tr!(
+                SourceKind::Folder if s.tidy != crate::steward::TidyEvery::Off => tr!(
                     l,
                     "文件夹，用户允许你提收拾方案（list_folder、propose_tidy）",
                     "folder, the person lets you propose tidying it (list_folder, propose_tidy)"
@@ -28,7 +28,7 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
                 }
                 SourceKind::Notifications => tr!(l, "系统通知", "system notifications"),
                 SourceKind::Connector => match &s.connector {
-                    Some(c) if c.uses == super::connectors::Use::Lookup => {
+                    Some(c) if c.uses == crate::steward::connectors::Use::Lookup => {
                         tr!(
                             l,
                             "连接的账号，不收条目，要查时用 source_tools",

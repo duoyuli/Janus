@@ -3,17 +3,17 @@
 //! and the activity. The app only lays it out.
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
-use super::sidecar::Install;
-use super::wiki::store::Author;
-use super::work::Job;
-use super::{Source, SourceKind};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::Problem;
 use crate::base::text::Clock;
+use crate::steward::sidecar::Install;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{MessageKind, Via};
+use crate::steward::wiki::store::Author;
+use crate::steward::work::Job;
+use crate::steward::{Source, SourceKind};
 use anyhow::Result;
 use serde_json::{Value, json};
 
@@ -31,7 +31,7 @@ fn activity_line(e: &Activity, l: Lang) -> String {
                 Author::Person | Author::Relayed => tr!(l, "你改了", "You changed"),
                 Author::Sync => tr!(l, "同步了", "Synced"),
             };
-            let page = super::wiki::store::title(&w.page);
+            let page = crate::steward::wiki::store::title(&w.page);
             tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", w.line)
         }
         ActivityData::Suggested(g) => {
@@ -95,7 +95,13 @@ fn activity_line(e: &Activity, l: Lang) -> String {
 }
 
 /// A source's line on its card.
-fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collected>, l: Lang, c: &Clock) -> String {
+fn source_line(
+    s: &Source,
+    count: i64,
+    collected: Option<&crate::steward::sources::Collected>,
+    l: Lang,
+    c: &Clock,
+) -> String {
     if !s.enabled {
         return tr!(l, "已暂停", "Paused");
     }
@@ -181,7 +187,7 @@ fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, l: Lang) ->
         .filter_map(|e| {
             let label = kind_label(e.kind(), l)?;
             let text = match &e.data {
-                ActivityData::Wiki(w) => format!("「{}」{}", super::wiki::store::title(&w.page), w.line),
+                ActivityData::Wiki(w) => format!("「{}」{}", crate::steward::wiki::store::title(&w.page), w.line),
                 ActivityData::Suggested(g) => tr!(l, "建议改「{}」：{}", "Suggests in {}: {}", g.page, g.text),
                 ActivityData::FollowUp(f) => f.text.clone(),
                 ActivityData::FollowUpChanged(c) => tr!(l, "改了：{}", "Changed: {}", c.text),
@@ -285,7 +291,7 @@ impl App {
                             l,
                             "写了{}",
                             "Wrote {}",
-                            super::briefs::title(m.at, &c, l).to_lowercase()
+                            crate::steward::briefs::title(m.at, &c, l).to_lowercase()
                         ),
                         _ => m.text.clone(),
                     },
@@ -370,7 +376,7 @@ impl App {
                     // Janus's own conversations, each read (`on`) or not, for a sessions source: not
                     // folders, so marked as Janus's own database (`tag`, `path`), with what of them.
                     "janus": if s.kind == SourceKind::Sessions {
-                        super::JanusRecords::ALL
+                        crate::steward::JanusRecords::ALL
                             .iter()
                             .map(|&r| json!({
                                 "of": r,
@@ -406,7 +412,7 @@ impl App {
             .filter_map(|s| collected.get(&s.id).filter(|c| c.error.is_none()).map(|c| c.at))
             .max();
         let briefs = self.db.briefs()?;
-        let brief_at = s.brief_at.map(super::DayMinute::text);
+        let brief_at = s.brief_at.map(crate::steward::DayMinute::text);
         let no_brief = match &brief_at {
             None => tr!(l, "还没有简报", "No brief yet"),
             Some(at) => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
@@ -431,7 +437,7 @@ impl App {
                 ],
                 "api": s.api,
                 // The formats the settings offer, each with the path it requests and its defaults.
-                "apis": super::ApiKind::ALL.iter().map(|&k| api_choice(k, l)).collect::<Vec<_>>(),
+                "apis": crate::steward::ApiKind::ALL.iter().map(|&k| api_choice(k, l)).collect::<Vec<_>>(),
                 "apisNote": tr!(
                     l,
                     "管家用你自己的模型接口，支持三种格式：OpenAI Chat Completions（OpenAI、OpenRouter、DeepSeek 和本机的模型服务大多用它）、OpenAI Responses 和 Anthropic Messages。",
@@ -444,7 +450,7 @@ impl App {
                 // `HH:MM`, empty for no brief.
                 "briefAt": brief_at.clone().unwrap_or_default(),
                 // The time the daily brief takes when it is turned back on.
-                "briefDefault": super::Settings::default().brief_at.map(super::DayMinute::text),
+                "briefDefault": crate::steward::Settings::default().brief_at.map(crate::steward::DayMinute::text),
                 // The briefs page's button that opens the daily brief's settings.
                 "briefLine": match &brief_at {
                     None => tr!(l, "每日简报已关闭", "Daily brief off"),
@@ -469,10 +475,10 @@ impl App {
                 "organizeMinutes": s.organize_minutes,
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
-                "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
+                "organizeChoices": crate::steward::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
                 // What the add menu connects, and who the person is.
                 "presets": presets,
-                "parts": super::sources::parts(&sources, &presets, l),
+                "parts": crate::steward::sources::parts(&sources, &presets, l),
                 "privacy": self.privacy_view(&s, l)?,
             },
             // The teams page (how passing work on goes, which teams may get it) and the goals
@@ -490,10 +496,10 @@ impl App {
             },
             "brief": self.brief_detail(&briefs, brief, &names, &c, l)?,
             "noBrief": no_brief,
-            "briefs": super::briefs::brief_list(&briefs, &c, l),
+            "briefs": crate::steward::briefs::brief_list(&briefs, &c, l),
             "messages": messages,
             "sources": source_rows,
-            "sessions": super::sources::sessions_words(l),
+            "sessions": crate::steward::sources::sessions_words(l),
             "wiki": wiki,
             "activity": self.activity_page(&entries, &briefs, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
@@ -517,7 +523,7 @@ impl App {
                 let kind = kind_label(e.kind(), l)?;
                 if let ActivityData::Brief(brief) = &e.data {
                     let id = brief.brief.as_str();
-                    let wrote = tr!(l, "写了{}", "Wrote {}", super::briefs::title(e.at, c, l).to_lowercase());
+                    let wrote = tr!(l, "写了{}", "Wrote {}", crate::steward::briefs::title(e.at, c, l).to_lowercase());
                     let kept = briefs.iter().any(|b| b.id == id);
                     let line = if kept { wrote } else { tr!(l, "{wrote}（已删除）", "{wrote} (deleted)") };
                     return Some((
@@ -642,10 +648,10 @@ impl App {
 
 /// One format the model settings offer: its name with the path it requests, what the address
 /// field says, and the placeholders.
-fn api_choice(k: super::ApiKind, l: Lang) -> Value {
+fn api_choice(k: crate::steward::ApiKind, l: Lang) -> Value {
     let (label, path, url) = (k.label(), k.path(), k.default_url());
     let detail = match k {
-        super::ApiKind::Anthropic => {
+        crate::steward::ApiKind::Anthropic => {
             tr!(l, "请求「地址{path}」；留空用 {url}", "Requests <address>{path}; empty uses {url}")
         }
         _ => tr!(
@@ -659,7 +665,7 @@ fn api_choice(k: super::ApiKind, l: Lang) -> Value {
         "label": tr!(l, "{label}（{path}）", "{label} ({path})"),
         "detail": detail,
         "urlHint": url,
-        "modelHint": match k { super::ApiKind::Anthropic => "claude-sonnet-5-5", _ => "gpt-5" },
+        "modelHint": match k { crate::steward::ApiKind::Anthropic => "claude-sonnet-5-5", _ => "gpt-5" },
     })
 }
 

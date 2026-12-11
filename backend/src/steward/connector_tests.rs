@@ -3,9 +3,9 @@
 //! macOS's permission; what the collecting agent (the stand-in model, `testdata/fake_pi.py`)
 //! keeps and leaves aside, the tools the steward may call, and where the browser may come back.
 
-use super::connectors::{ConnectAsk, ConnectChoice};
 use crate::app::{App, test_app_with};
 use crate::base::testkit::until;
+use crate::steward::connectors::{ConnectAsk, ConnectChoice};
 use crate::steward::tests::typed;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -211,7 +211,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     let shown = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap().to_string();
-    let stored = serde_json::to_string(&app.db.get::<super::Source>(&id).unwrap().unwrap()).unwrap();
+    let stored = serde_json::to_string(&app.db.get::<crate::steward::Source>(&id).unwrap().unwrap()).unwrap();
     assert!(!shown.contains(token) && !stored.contains(token));
 
     // Removing the source removes its sign-in.
@@ -256,7 +256,7 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
     // Due again: the minute's tick collects it.
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(super::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::work::CONNECTOR_SOURCES).await.unwrap();
     let c = card(&app, &id);
     assert_eq!(c["status"]["kind"], "login");
     assert_eq!(
@@ -302,7 +302,7 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
     let view = app.connect_view(&flow).unwrap();
     assert_eq!((view["signed"].as_str(), view["problem"].as_str()), (Some("done"), None));
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    let saved = |app: &App| app.db.get::<super::Source>(&id).unwrap().unwrap().connector.unwrap();
+    let saved = |app: &App| app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector.unwrap();
     let c = saved(&app);
     assert!(c.known.contains(&"create_issue".to_string()) && c.tools.contains(&"list_notifications".to_string()));
     assert_eq!(c.account, "@wanglei");
@@ -381,7 +381,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
 
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(super::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::work::CONNECTOR_SOURCES).await.unwrap();
     assert_eq!(card(&app, &id)["status"]["kind"], "login");
 }
 
@@ -403,7 +403,7 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     assert!(app.has_source_tools());
 
     let l = crate::base::lang::Lang::Zh;
-    let mut w = super::work::Wake::new(super::work::Job::Reply, None, None);
+    let mut w = crate::steward::work::Wake::new(crate::steward::work::Job::Reply, None, None);
     let listed = app.connector_tool(&mut w, "source_tools", &json!({}), l).await.unwrap();
     assert!(listed.contains("kb_search") && !listed.contains("kb_delete"), "{listed}");
     let refused = app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_delete" }), l).await;
@@ -500,7 +500,7 @@ fn the_presets_say_what_they_read_and_never_do() {
     let names: Vec<&str> = presets.as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap()).collect();
     assert_eq!(names, ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"]);
     // The add menu puts Apple's apps together, the accounts apart from the person's own servers.
-    let menu = super::sources::parts(&[], &presets, crate::base::lang::Lang::Zh);
+    let menu = crate::steward::sources::parts(&[], &presets, crate::base::lang::Lang::Zh);
     let part = |i: usize| -> Vec<&str> {
         menu[i]["items"].as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap_or("-")).collect()
     };
@@ -615,7 +615,7 @@ async fn calendar_is_read_once_macos_allows_it() {
     off["calendar"]["allowed"] = json!(false);
     std::fs::write(&file, off.to_string()).unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(super::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::work::CONNECTOR_SOURCES).await.unwrap();
     let c = card(&app, &id);
     assert_eq!((c["status"]["kind"].as_str(), c["status"]["label"].as_str()), (Some("login"), Some("需要允许")));
     assert!(c["status"]["line"].as_str().unwrap().contains("macOS 没有允许 Janus 读日历 · 2 条留着"), "{c}");

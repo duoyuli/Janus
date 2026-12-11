@@ -12,15 +12,15 @@
 //! what they wrote in the wiki, and what changed in the wiki.
 // @project-doc docs/domains/20261202-steward.md#briefs
 
-use super::conversation::{Answer, Asked};
-use super::view::joined;
-use super::work::Job;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
+use crate::steward::conversation::{Answer, Asked};
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount};
 use crate::steward::store::{Message, MessageKind, Via};
+use crate::steward::view::joined;
+use crate::steward::work::Job;
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -66,8 +66,8 @@ impl App {
     /// Whether today's brief is due: its time has come, and today none was written (even one
     /// deleted since), none is asked for and waiting, and none failed (the next try is tomorrow,
     /// or by hand).
-    pub(super) fn brief_due(&self, s: &super::Settings) -> Result<bool> {
-        let Some(at) = s.brief_at.map(super::DayMinute::get) else { return Ok(false) };
+    pub(super) fn brief_due(&self, s: &crate::steward::Settings) -> Result<bool> {
+        let Some(at) = s.brief_at.map(crate::steward::DayMinute::get) else { return Ok(false) };
         let (midnight, minute) = self.clock().today();
         if minute < at || self.steward.briefing.load(SeqCst) {
             return Ok(false);
@@ -119,7 +119,7 @@ impl App {
         let ask = Message {
             id: new_id("b"),
             kind: MessageKind::Brief,
-            text: super::prompts::brief(l, &materials),
+            text: crate::steward::prompts::brief(l, &materials),
             at: now_ms(),
             via: Via::App,
             images: vec![],
@@ -173,11 +173,11 @@ impl App {
                 }
             }
         }
-        let pages: Vec<String> = pages.iter().map(|p| format!("- {}", super::wiki::store::title(p))).collect();
+        let pages: Vec<String> = pages.iter().map(|p| format!("- {}", crate::steward::wiki::store::title(p))).collect();
         let journal: Vec<String> = [now - DAY_MS, now]
             .map(|t| c.format(t, "%Y-%m-%d"))
             .into_iter()
-            .filter(|d| store.pages().iter().any(|p| super::wiki::store::title(&p.name) == *d))
+            .filter(|d| store.pages().iter().any(|p| crate::steward::wiki::store::title(&p.name) == *d))
             .collect();
         let list = |v: Vec<String>| if v.is_empty() { none() } else { v.join("\n") };
         let journal = match journal.is_empty() {
@@ -203,8 +203,12 @@ impl App {
         let (midnight, _) = self.clock().today();
         self.db.drop_briefs_since(midnight)?;
         let from = self.db.brief_before(midnight)?.map(|b| b.at).unwrap_or(m.at - DAY_MS);
-        let names: HashMap<String, String> =
-            self.db.list::<super::Source>()?.into_iter().map(|s| (s.id.clone(), s.label(self.language()))).collect();
+        let names: HashMap<String, String> = self
+            .db
+            .list::<crate::steward::Source>()?
+            .into_iter()
+            .map(|s| (s.id.clone(), s.label(self.language())))
+            .collect();
         let collected: Vec<SourceCount> = self
             .db
             .item_counts(from, m.at + 1)?
@@ -290,7 +294,7 @@ impl App {
         }
         let told = since
             .iter()
-            .filter(|e| matches!(&e.data, ActivityData::Wiki(w) if w.author == super::wiki::store::Author::Relayed))
+            .filter(|e| matches!(&e.data, ActivityData::Wiki(w) if w.author == crate::steward::wiki::store::Author::Relayed))
             .count();
         if told > 0 {
             lines.push(tr!(
@@ -312,7 +316,7 @@ impl App {
             "meta": meta,
             "text": b.text,
             // Whether it went to WeChat; none when it was not to go there.
-            "sent": self.db.outbox(&b.id)?.map(|(d, _)| super::view::brief_delivery(d, l)),
+            "sent": self.db.outbox(&b.id)?.map(|(d, _)| crate::steward::view::brief_delivery(d, l)),
             "result": result,
             "after": lines,
             // What changed in the wiki in its time, and, under the latest brief, what waits on
