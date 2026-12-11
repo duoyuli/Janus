@@ -1,6 +1,7 @@
 //! The agent's own records of its sessions, in its configuration directory inside Janus home
 //! (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`, `Layout::agent_config`; never the person's own `~/.claude`
-//! or `~/.codex`): which files belong to a session, and the tokens they say it used so far.
+//! or `~/.codex`): which files belong to a session, and the tokens they say it used so far. How a
+//! kind's records add up is its driver's (`Driver::usage_records`); this file follows the files.
 //!
 //! - Claude Code: `projects/<project>/<session>.jsonl` and its subagents'
 //!   `projects/<project>/<session>/subagents/*.jsonl`. Each `assistant` line carries
@@ -19,22 +20,30 @@
 use crate::agents::kinds::AgentKind;
 use crate::usage::Tokens;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-
-/// Where Claude Code keeps its sessions' transcripts, and their environments.
-const CLAUDE_PROJECTS: &str = "projects";
-const CLAUDE_SESSION_ENV: &str = "session-env";
-/// Where Codex keeps its threads' rollouts.
-const CODEX_SESSIONS: &str = "sessions";
 
 /// How often a running turn's records are read.
 pub const EVERY: std::time::Duration = std::time::Duration::from_secs(20);
 
-/// Remove what the agent kept of `sessions` in its configuration directory `config`: Claude
-/// Code's `projects/<project>/<session>.jsonl` (with `<session>/` beside it) and
-/// `session-env/<session>/`, Codex's `sessions/<date>/rollout-<time>-<session>.jsonl`, Pi's
+/// What the lines of one kind's records add up to, as its driver reads them.
+pub(crate) trait UsageRecords: Send {
+    /// The files of session `sid` in the agent configuration directory `config` that are not yet
+    /// among `known` (the ones followed so far, in the order found).
+    fn discover(&self, config: &Path, sid: &str, known: &[PathBuf]) -> Vec<PathBuf>;
+
+    /// Add one line of the records.
+    fn take(&mut self, line: &Value);
+
+    /// What each model used so far.
+    fn by_model(&self) -> BTreeMap<String, Tokens>;
+}
+
+/// Remove what the agent kept of `sessions` in its configuration directory `config`: what every
+/// kind keeps there (`Driver::session_dirs`), such as Claude Code's
+/// `projects/<project>/<session>.jsonl` (with `<session>/` beside it) and `session-env/<session>/`,
+/// Codex's `sessions/<date>/rollout-<time>-<session>.jsonl`, Pi's
 /// `sessions/<project>/<time>_<session>.jsonl`.
 pub fn forget(config: &Path, sessions: &HashSet<String>) {
     fn walk(dir: &Path, sessions: &HashSet<String>, depth: u8) {
@@ -51,20 +60,23 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
     if sessions.is_empty() {
         return;
     }
-    for top in [CLAUDE_PROJECTS, CLAUDE_SESSION_ENV, CODEX_SESSIONS] {
+    let mut tops: Vec<&str> = AgentKind::ALL.iter().flat_map(|k| k.driver().session_dirs()).copied().collect();
+    tops.sort();
+    tops.dedup();
+    for top in tops {
         walk(&config.join(top), sessions, 4);
     }
 }
 
 /// Whether a file or directory name in the agent's configuration directory is session `sid`'s:
 /// `<sid>`, `<sid>.jsonl`, Codex's `rollout-<time>-<sid>.jsonl` or Pi's `<time>_<sid>.jsonl`.
-fn of_session(name: &str, sid: &str) -> bool {
+pub(crate) fn of_session(name: &str, sid: &str) -> bool {
     let file = name.strip_suffix(".jsonl").unwrap_or(name);
     !sid.is_empty() && (file == sid || file.strip_suffix(sid).is_some_and(|rest| rest.ends_with(['-', '_'])))
 }
 
 /// Counts a record line gives: every part reported, so adding them never leaves one unreported.
-fn counts(input: i64, output: i64, cache_read: i64, cache_write: i64, thought: i64, total: i64) -> Tokens {
+pub(crate) fn counts(input: i64, output: i64, cache_read: i64, cache_write: i64, thought: i64, total: i64) -> Tokens {
     Tokens {
         input: Some(input),
         output: Some(output),
@@ -100,49 +112,27 @@ impl Tail {
     }
 }
 
-/// What the lines of one runtime's records add up to.
-enum Totals {
-    /// Each response's last usage, by `(message id, request id)`, with its model.
-    Claude(HashMap<(String, String), (String, Tokens)>),
-    /// The thread's running total as last read, the model in use, and what each model used.
-    Codex { last: Option<Value>, model: String, by_model: BTreeMap<String, Tokens> },
-}
-
-impl Totals {
-    fn kind(&self) -> AgentKind {
-        match self {
-            Totals::Claude(_) => AgentKind::Claude,
-            Totals::Codex { .. } => AgentKind::Codex,
-        }
-    }
-}
-
 /// A reader of one session's records, kept between its turns so each read takes only what is new.
 pub struct Reader {
+    kind: AgentKind,
     config: PathBuf,
     sid: String,
     files: Vec<Tail>,
-    totals: Totals,
-    /// Lines without a response id, numbered so each counts once.
-    anonymous: usize,
+    totals: Box<dyn UsageRecords>,
     /// The rows of the last reading given out.
     shown: Option<Vec<Value>>,
 }
 
 impl Reader {
     /// A reader of session `sid` in the agent configuration directory `config`; `None` when `sid`
-    /// is not a plain file name.
+    /// is not a plain file name, or when Janus does not read this kind's records (its usage is
+    /// what its runtime reports).
     pub fn new(kind: AgentKind, config: PathBuf, sid: &str) -> Option<Reader> {
         if sid.is_empty() || Path::new(sid).file_name().and_then(|n| n.to_str()) != Some(sid) {
             return None;
         }
-        let totals = match kind {
-            AgentKind::Claude => Totals::Claude(HashMap::new()),
-            AgentKind::Codex => Totals::Codex { last: None, model: String::new(), by_model: BTreeMap::new() },
-            // Janus does not read Pi's session files: its usage is what its runtime reports.
-            AgentKind::Pi => return None,
-        };
-        Some(Reader { config, sid: sid.into(), files: vec![], totals, anonymous: 0, shown: None })
+        let totals = kind.driver().usage_records()?;
+        Some(Reader { kind, config, sid: sid.into(), files: vec![], totals, shown: None })
     }
 
     /// The session read.
@@ -153,7 +143,10 @@ impl Reader {
     /// The session's tokens by model so far, as `session.usage` data: always once records were
     /// found when the turn `ended`, else only when they changed since the last reading given out.
     pub fn reading(&mut self, ended: bool) -> Option<Value> {
-        self.discover();
+        let known: Vec<PathBuf> = self.files.iter().map(|t| t.path.clone()).collect();
+        for path in self.totals.discover(&self.config, &self.sid, &known) {
+            self.files.push(Tail { path, offset: 0 });
+        }
         let mut rewritten = false;
         let mut lines = vec![];
         for t in &mut self.files {
@@ -164,12 +157,13 @@ impl Reader {
         }
         if rewritten {
             // A file shrank: read everything again from the start.
-            let kind = self.totals.kind();
-            *self = Reader { shown: self.shown.take(), ..Reader::new(kind, self.config.clone(), &self.sid)? };
+            *self = Reader { shown: self.shown.take(), ..Reader::new(self.kind, self.config.clone(), &self.sid)? };
             return self.reading(ended);
         }
         for line in &lines {
-            self.take(line);
+            if let Ok(v) = serde_json::from_str::<Value>(line) {
+                self.totals.take(&v);
+            }
         }
         if self.files.is_empty() {
             return None;
@@ -187,140 +181,10 @@ impl Reader {
         }))
     }
 
-    /// Find the session's files not yet followed.
-    fn discover(&mut self) {
-        let follow = |files: &mut Vec<Tail>, path: PathBuf| {
-            if !files.iter().any(|t| t.path == path) {
-                files.push(Tail { path, offset: 0 });
-            }
-        };
-        match self.totals.kind() {
-            AgentKind::Claude => {
-                if self.files.is_empty() {
-                    let name = format!("{}.jsonl", self.sid);
-                    match find(&self.config.join(CLAUDE_PROJECTS), 2, &|n| n == name) {
-                        Some(main) => follow(&mut self.files, main),
-                        None => return,
-                    }
-                }
-                let subagents = self.files[0].path.with_extension("").join("subagents");
-                let mut found: Vec<PathBuf> = std::fs::read_dir(subagents)
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-                    .map(|e| e.path())
-                    .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
-                    .collect();
-                found.sort();
-                for p in found {
-                    follow(&mut self.files, p);
-                }
-            }
-            AgentKind::Codex if self.files.is_empty() => {
-                let sid = self.sid.clone();
-                if let Some(p) =
-                    find(&self.config.join(CODEX_SESSIONS), 4, &|n| n.starts_with("rollout-") && of_session(n, &sid))
-                {
-                    follow(&mut self.files, p);
-                }
-            }
-            AgentKind::Codex | AgentKind::Pi => {}
-        }
-    }
-
-    /// Add one line of the records.
-    fn take(&mut self, line: &str) {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { return };
-        match &mut self.totals {
-            Totals::Claude(responses) => {
-                let usage = &v["message"]["usage"];
-                if v["type"] != "assistant" || !usage.is_object() {
-                    return;
-                }
-                let n = |k: &str| usage[k].as_i64().unwrap_or(0);
-                let (input, output, cache_read, cache_write) = (
-                    n("input_tokens"),
-                    n("output_tokens"),
-                    n("cache_read_input_tokens"),
-                    n("cache_creation_input_tokens"),
-                );
-                let thought = usage["output_tokens_details"]["thinking_tokens"].as_i64().unwrap_or(0);
-                let counts =
-                    counts(input, output, cache_read, cache_write, thought, input + output + cache_read + cache_write);
-                let request = v["requestId"].as_str().or_else(|| v["requestRef"].as_str()).unwrap_or("");
-                let key = match v["message"]["id"].as_str().filter(|id| !id.is_empty()) {
-                    Some(id) => (id.to_owned(), request.to_owned()),
-                    None => {
-                        self.anonymous += 1;
-                        (String::new(), self.anonymous.to_string())
-                    }
-                };
-                let model = v["message"]["model"].as_str().unwrap_or("").to_owned();
-                responses.insert(key, (model, counts));
-            }
-            Totals::Codex { last, model, by_model } => match (v["type"].as_str(), v["payload"]["type"].as_str()) {
-                (Some("turn_context"), _) => {
-                    if let Some(m) = v["payload"]["model"].as_str().filter(|m| !m.is_empty()) {
-                        *model = m.to_owned();
-                    }
-                }
-                (Some("event_msg"), Some("token_count")) => {
-                    let info = &v["payload"]["info"];
-                    let total = &info["total_token_usage"];
-                    if !total.is_object() {
-                        return;
-                    }
-                    let n = |u: &Value, k: &str| u[k].as_i64().unwrap_or(0);
-                    // The increment over the previous total; when the total went back (a rewound
-                    // thread), this request's own usage.
-                    let delta = |k: &str| match last.as_ref() {
-                        Some(prev) if n(total, "total_tokens") >= n(prev, "total_tokens") => {
-                            (n(total, k) - n(prev, k)).max(0)
-                        }
-                        Some(_) => n(&info["last_token_usage"], k),
-                        None => n(total, k),
-                    };
-                    let (input, cached, cache_write, output) = (
-                        delta("input_tokens"),
-                        delta("cached_input_tokens"),
-                        delta("cache_write_input_tokens"),
-                        delta("output_tokens"),
-                    );
-                    let added = counts(
-                        (input - cached - cache_write).max(0),
-                        output,
-                        cached,
-                        cache_write,
-                        delta("reasoning_output_tokens"),
-                        match delta("total_tokens") {
-                            0 => input + output,
-                            t => t,
-                        },
-                    );
-                    *last = Some(total.clone());
-                    if added != counts(0, 0, 0, 0, 0, 0) {
-                        by_model.entry(model.clone()).or_default().add(&added);
-                    }
-                }
-                _ => {}
-            },
-        }
-    }
-
     /// The running totals by model, models without any tokens left out.
     fn rows(&self) -> Vec<Value> {
-        let by_model: BTreeMap<String, Tokens> = match &self.totals {
-            Totals::Claude(responses) => {
-                let mut out: BTreeMap<String, Tokens> = BTreeMap::new();
-                for (model, c) in responses.values() {
-                    out.entry(model.clone()).or_default().add(c);
-                }
-                out
-            }
-            Totals::Codex { by_model, .. } => by_model.clone(),
-        };
-        by_model
+        self.totals
+            .by_model()
             .iter()
             .filter(|(_, c)| c.total.is_some_and(|t| t > 0))
             .map(|(model, c)| {
@@ -334,7 +198,7 @@ impl Reader {
 
 /// The first file under `dir`, at most `depth` levels down, whose name `matches`. Links are not
 /// followed: only what the agent wrote there is read.
-fn find(dir: &Path, depth: u8, matches: &dyn Fn(&str) -> bool) -> Option<PathBuf> {
+pub(crate) fn find(dir: &Path, depth: u8, matches: &dyn Fn(&str) -> bool) -> Option<PathBuf> {
     let mut entries: Vec<_> = std::fs::read_dir(dir).ok()?.flatten().collect();
     // Newest names last in Codex's dated folders: look there first.
     entries.sort_by_key(|e| std::cmp::Reverse(e.file_name()));

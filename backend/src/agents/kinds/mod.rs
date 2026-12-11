@@ -81,6 +81,15 @@ pub struct RecordLayout {
     pub prefix: &'static str,
 }
 
+/// What a line of a session record says (`Driver::record_line`).
+#[derive(Default)]
+pub struct RecordLine<'a> {
+    /// The folder the session ran in.
+    pub cwd: Option<&'a str>,
+    /// What the person said: a string, or a list of parts.
+    pub said: Option<&'a Value>,
+}
+
 /// Everything Janus needs each kind of agent to answer. No answer has a default: a new kind
 /// answers every one of them.
 pub trait Driver: Sync {
@@ -199,6 +208,19 @@ pub trait Driver: Sync {
 
     /// How the agent keeps its sessions' records inside its config directory.
     fn session_records(&self) -> RecordLayout;
+
+    /// The folders in its config directory where it keeps something of each session: what is
+    /// removed with a session (`agent_records::forget`).
+    fn session_dirs(&self) -> &'static [&'static str];
+
+    /// How its records add up to the tokens a session used; `None` when Janus takes the usage its
+    /// runtime reports instead.
+    // @project-doc docs/interfaces/20261031-events.md#usage_records
+    fn usage_records(&self) -> Option<Box<dyn super::agent_records::UsageRecords>>;
+
+    /// What one line of a session record says: where the session ran, or what the person said.
+    // @project-doc docs/domains/20261206-steward_sources.md#sources
+    fn record_line<'a>(&self, line: &'a Value) -> RecordLine<'a>;
 }
 
 /// What follows from a driver's answers, the same for every kind.

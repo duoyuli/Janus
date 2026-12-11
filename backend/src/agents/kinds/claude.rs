@@ -1,14 +1,17 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
-use super::{Driver, InstructionChannel, RecordLayout};
+use super::{Driver, InstructionChannel, RecordLayout, RecordLine};
+use crate::agents::agent_records::{UsageRecords, counts, find};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind};
 use crate::agents::local_config::{keep_json, rewrite};
 use crate::agents::runtimes::RuntimeDef;
 use crate::agents::{Agent, AuthMethod};
 use crate::base::util::expand_home;
+use crate::usage::Tokens;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 
 pub(super) struct Claude;
 
@@ -240,6 +243,22 @@ impl Driver for Claude {
     fn session_records(&self) -> RecordLayout {
         RecordLayout { dir: "projects", depth: 1, by_year: false, prefix: "" }
     }
+
+    /// Its transcripts, and their environments.
+    fn session_dirs(&self) -> &'static [&'static str] {
+        &["projects", "session-env"]
+    }
+
+    fn usage_records(&self) -> Option<Box<dyn UsageRecords>> {
+        Some(Box::new(Usage::default()))
+    }
+
+    /// Every line says where it ran; the person's words are `user` lines that are not Claude
+    /// Code's own (`isMeta`).
+    fn record_line<'a>(&self, v: &'a Value) -> RecordLine<'a> {
+        let said = v["type"] == "user" && v["isMeta"] != true && v["message"]["role"] == "user";
+        RecordLine { cwd: v["cwd"].as_str(), said: said.then_some(&v["message"]["content"]) }
+    }
 }
 
 /// The environment of Claude's custom API, as a gateway in front of another model expects it.
@@ -282,6 +301,74 @@ fn keychain_credentials() -> Option<String> {
         .ok()?;
     let text = String::from_utf8(out.stdout).ok()?.trim().to_string();
     (out.status.success() && serde_json::from_str::<Value>(&text).is_ok()).then_some(text)
+}
+
+/// What Claude Code's records add up to: each response's last usage, by `(message id, request
+/// id)`, with its model. One response is written on several lines, so a response (`message.id`
+/// with `requestId`, or `requestRef` in later versions) counts once, its last line.
+#[derive(Default)]
+struct Usage {
+    responses: HashMap<(String, String), (String, Tokens)>,
+    /// Lines without a response id, numbered so each counts once.
+    anonymous: usize,
+}
+
+impl UsageRecords for Usage {
+    /// `projects/<project>/<session>.jsonl`, then its subagents' `<session>/subagents/*.jsonl`.
+    fn discover(&self, config: &Path, sid: &str, known: &[PathBuf]) -> Vec<PathBuf> {
+        let mut out = vec![];
+        let main = match known.first() {
+            Some(main) => main.clone(),
+            None => {
+                let name = format!("{sid}.jsonl");
+                let Some(main) = find(&config.join("projects"), 2, &|n| n == name) else { return out };
+                out.push(main.clone());
+                main
+            }
+        };
+        let mut subagents: Vec<PathBuf> = std::fs::read_dir(main.with_extension("").join("subagents"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+            .collect();
+        subagents.sort();
+        out.extend(subagents.into_iter().filter(|p| !known.contains(p)));
+        out
+    }
+
+    /// An `assistant` line's `message.usage` and `message.model`.
+    fn take(&mut self, v: &Value) {
+        let usage = &v["message"]["usage"];
+        if v["type"] != "assistant" || !usage.is_object() {
+            return;
+        }
+        let n = |k: &str| usage[k].as_i64().unwrap_or(0);
+        let (input, output, cache_read, cache_write) =
+            (n("input_tokens"), n("output_tokens"), n("cache_read_input_tokens"), n("cache_creation_input_tokens"));
+        let thought = usage["output_tokens_details"]["thinking_tokens"].as_i64().unwrap_or(0);
+        let counts = counts(input, output, cache_read, cache_write, thought, input + output + cache_read + cache_write);
+        let request = v["requestId"].as_str().or_else(|| v["requestRef"].as_str()).unwrap_or("");
+        let key = match v["message"]["id"].as_str().filter(|id| !id.is_empty()) {
+            Some(id) => (id.to_owned(), request.to_owned()),
+            None => {
+                self.anonymous += 1;
+                (String::new(), self.anonymous.to_string())
+            }
+        };
+        let model = v["message"]["model"].as_str().unwrap_or("").to_owned();
+        self.responses.insert(key, (model, counts));
+    }
+
+    fn by_model(&self) -> BTreeMap<String, Tokens> {
+        let mut out: BTreeMap<String, Tokens> = BTreeMap::new();
+        for (model, c) in self.responses.values() {
+            out.entry(model.clone()).or_default().add(c);
+        }
+        out
+    }
 }
 
 #[cfg(test)]

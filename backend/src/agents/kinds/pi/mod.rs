@@ -2,7 +2,8 @@
 //! `pi-acp` takes no MCP server and no `_meta`, so a session's opening goes to Pi when its
 //! process starts, through Janus's launcher and extension.
 
-use super::{Driver, InstructionChannel, RecordLayout};
+use super::{Driver, InstructionChannel, RecordLayout, RecordLine};
+use crate::agents::agent_records::UsageRecords;
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
 use crate::agents::local_config::{keep_json, rewrite};
 use crate::agents::runtimes::{Fixed, RuntimeDef};
@@ -239,6 +240,28 @@ impl Driver for Pi {
     /// One folder per project.
     fn session_records(&self) -> RecordLayout {
         RecordLayout { dir: "sessions", depth: 1, by_year: false, prefix: "" }
+    }
+
+    fn session_dirs(&self) -> &'static [&'static str] {
+        &["sessions"]
+    }
+
+    /// None: Janus does not read Pi's session files for usage; its usage is what its runtime
+    /// reports.
+    fn usage_records(&self) -> Option<Box<dyn UsageRecords>> {
+        None
+    }
+
+    /// The first line says where the session ran; a tool's output is a `toolResult`, not the
+    /// person's.
+    fn record_line<'a>(&self, v: &'a Value) -> RecordLine<'a> {
+        if v["type"] == "session" {
+            RecordLine { cwd: v["cwd"].as_str(), said: None }
+        } else if v["type"] == "message" && v["message"]["role"] == "user" {
+            RecordLine { cwd: None, said: Some(&v["message"]["content"]) }
+        } else {
+            RecordLine::default()
+        }
     }
 }
 

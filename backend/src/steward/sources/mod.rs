@@ -180,30 +180,12 @@ fn said(of: AgentKind, file: &Path) -> (Vec<String>, String) {
     let mut project = String::new();
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        match of {
-            AgentKind::Claude => {
-                if project.is_empty() {
-                    project = v["cwd"].as_str().unwrap_or_default().to_string();
-                }
-                if v["type"] == "user" && v["isMeta"] != true && v["message"]["role"] == "user" {
-                    said.extend(typed_parts(&v["message"]["content"]));
-                }
-            }
-            // The first line says where the session ran; a tool's output is a `toolResult`.
-            AgentKind::Pi => {
-                if v["type"] == "session" {
-                    project = v["cwd"].as_str().unwrap_or_default().to_string();
-                } else if v["type"] == "message" && v["message"]["role"] == "user" {
-                    said.extend(typed_parts(&v["message"]["content"]));
-                }
-            }
-            AgentKind::Codex => {
-                if v["type"] == "session_meta" {
-                    project = v["payload"]["cwd"].as_str().unwrap_or_default().to_string();
-                } else if v["type"] == "event_msg" && v["payload"]["type"] == "user_message" {
-                    said.extend(v["payload"]["message"].as_str().and_then(typed));
-                }
-            }
+        let line = of.driver().record_line(&v);
+        if project.is_empty() {
+            project = line.cwd.unwrap_or_default().to_string();
+        }
+        if let Some(content) = line.said {
+            said.extend(typed_parts(content));
         }
     }
     (said, project)

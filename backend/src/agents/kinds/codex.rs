@@ -1,14 +1,17 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
-use super::{Driver, InstructionChannel, RecordLayout};
+use super::{Driver, InstructionChannel, RecordLayout, RecordLine};
+use crate::agents::agent_records::{UsageRecords, counts, find, of_session};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
 use crate::agents::local_config::rewrite;
 use crate::agents::runtimes::RuntimeDef;
 use crate::agents::{Agent, AuthMethod};
 use crate::base::util::expand_home;
+use crate::usage::Tokens;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 pub(super) struct Codex;
 
@@ -207,6 +210,25 @@ impl Driver for Codex {
     fn session_records(&self) -> RecordLayout {
         RecordLayout { dir: "sessions", depth: 4, by_year: true, prefix: "rollout-" }
     }
+
+    fn session_dirs(&self) -> &'static [&'static str] {
+        &["sessions"]
+    }
+
+    fn usage_records(&self) -> Option<Box<dyn UsageRecords>> {
+        Some(Box::new(Usage::default()))
+    }
+
+    /// `session_meta` says where it ran; the person's words are `user_message` events.
+    fn record_line<'a>(&self, v: &'a Value) -> RecordLine<'a> {
+        if v["type"] == "session_meta" {
+            RecordLine { cwd: v["payload"]["cwd"].as_str(), said: None }
+        } else if v["type"] == "event_msg" && v["payload"]["type"] == "user_message" {
+            RecordLine { cwd: None, said: Some(&v["payload"]["message"]) }
+        } else {
+            RecordLine::default()
+        }
+    }
 }
 
 /// What may be carried over from the person's own Codex: how to reach a model, nothing else.
@@ -242,4 +264,80 @@ fn sanitize_codex(text: &str, home: &Path, person: &Path) -> Result<String> {
         }
     }
     Ok(toml::to_string(&t)?)
+}
+
+/// What Codex's records add up to: `token_count` events carry the thread's running total; its
+/// `input_tokens` include the cache reads and writes, which are taken out as the runtime does.
+/// The model is the latest `turn_context`'s.
+#[derive(Default)]
+struct Usage {
+    /// The thread's running total as last read.
+    last: Option<Value>,
+    /// The model in use.
+    model: String,
+    by_model: BTreeMap<String, Tokens>,
+}
+
+impl UsageRecords for Usage {
+    /// `sessions/<yyyy>/<mm>/<dd>/rollout-<time>-<session>.jsonl` (the ACP session id is the
+    /// Codex thread id): one file.
+    fn discover(&self, config: &Path, sid: &str, known: &[PathBuf]) -> Vec<PathBuf> {
+        if !known.is_empty() {
+            return vec![];
+        }
+        find(&config.join("sessions"), 4, &|n| n.starts_with("rollout-") && of_session(n, sid)).into_iter().collect()
+    }
+
+    fn take(&mut self, v: &Value) {
+        match (v["type"].as_str(), v["payload"]["type"].as_str()) {
+            (Some("turn_context"), _) => {
+                if let Some(m) = v["payload"]["model"].as_str().filter(|m| !m.is_empty()) {
+                    self.model = m.to_owned();
+                }
+            }
+            (Some("event_msg"), Some("token_count")) => {
+                let info = &v["payload"]["info"];
+                let total = &info["total_token_usage"];
+                if !total.is_object() {
+                    return;
+                }
+                let n = |u: &Value, k: &str| u[k].as_i64().unwrap_or(0);
+                // The increment over the previous total; when the total went back (a rewound
+                // thread), this request's own usage.
+                let delta = |k: &str| match self.last.as_ref() {
+                    Some(prev) if n(total, "total_tokens") >= n(prev, "total_tokens") => {
+                        (n(total, k) - n(prev, k)).max(0)
+                    }
+                    Some(_) => n(&info["last_token_usage"], k),
+                    None => n(total, k),
+                };
+                let (input, cached, cache_write, output) = (
+                    delta("input_tokens"),
+                    delta("cached_input_tokens"),
+                    delta("cache_write_input_tokens"),
+                    delta("output_tokens"),
+                );
+                let added = counts(
+                    (input - cached - cache_write).max(0),
+                    output,
+                    cached,
+                    cache_write,
+                    delta("reasoning_output_tokens"),
+                    match delta("total_tokens") {
+                        0 => input + output,
+                        t => t,
+                    },
+                );
+                self.last = Some(total.clone());
+                if added != counts(0, 0, 0, 0, 0, 0) {
+                    self.by_model.entry(self.model.clone()).or_default().add(&added);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn by_model(&self) -> BTreeMap<String, Tokens> {
+        self.by_model.clone()
+    }
 }
