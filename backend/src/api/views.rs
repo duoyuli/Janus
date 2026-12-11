@@ -1,4 +1,4 @@
-//! What a run's log comes to and what waits on the person, as `record_view` works them out: the app
+//! What a run's or a Solo's log comes to and what waits on the person, as `record_view` works them out: the app
 //! and any other client draw these and compute none of it.
 
 use super::Wording;
@@ -35,9 +35,10 @@ fn ids(list: &str) -> Vec<i64> {
     list.split(',').filter_map(|id| id.trim().parse().ok()).collect()
 }
 
-/// Run `id`'s subtasks, members, requests, messages, deliveries, board and review at one position.
+/// Run or Solo `id`'s subtasks, members, requests, messages, deliveries, board and review at one
+/// position.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
-pub(super) async fn run(
+pub(super) async fn view(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Params(q): Params<ViewQuery>,

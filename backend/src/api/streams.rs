@@ -1,8 +1,9 @@
-//! What stays open or comes from the agents: a run's event stream, the app's global stream, and
-//! the MCP endpoints of a run's sessions (the shared board and the library router).
+//! What stays open or comes from the agents: a run's or a Solo's event stream, the app's global
+//! stream, and the MCP endpoints of the sessions Janus holds (the janus tools and the library
+//! router).
 
 use super::Wording;
-use super::runs::After;
+use super::records::After;
 use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::agent::record::LogOwner;
 use crate::agent::session::SessionKey;
@@ -63,7 +64,7 @@ fn lagged() -> Result<SseEvent, Infallible> {
     message(StreamEvent::Lagged, "{}")
 }
 
-/// A run's events from `after` on: the backlog, then each new one as it is stored. Beside them,
+/// A run's or a Solo's events from `after` on: the backlog, then each new one as it is stored. Beside them,
 /// `live` frames preview what its conversations are writing and running before it is on record
 /// (`view::preview`): each frame holds the whole preview of the conversations it changed, or
 /// null for one with nothing left to preview, and the seq of the newest event it goes with: the app
@@ -72,7 +73,7 @@ fn lagged() -> Result<SseEvent, Infallible> {
 /// be read is an error, not an empty one: the stream would go on from the newest event and the
 /// client would never see the ones in between.
 // @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
-pub(super) async fn run(
+pub(super) async fn record(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Params(q): Params<After>,

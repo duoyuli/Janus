@@ -168,31 +168,31 @@ pub(super) struct After {
     pub(super) after: Option<i64>,
 }
 
-/// The stored record of run `id`, or 404.
-pub(super) fn stored_run(app: &App, id: &str) -> Result<db::RecordRow, ApiError> {
+/// The stored record of run or Solo `id`, or 404.
+pub(super) fn stored_record(app: &App, id: &str) -> Result<db::RecordRow, ApiError> {
     app.db.record(id)?.ok_or_else(|| ApiError::from(crate::agent::action::Refused::NotFound))
 }
 
 #[derive(Deserialize)]
-pub(super) struct RunQuery {
+pub(super) struct RecordQuery {
     after: Option<i64>,
     /// `0`: the run without its events (the app's run page reads what it draws with the view).
     events: Option<u8>,
 }
 
-/// One run, the seq of its newest event and its events; with `after`, only the events past that
+/// One run or Solo (under `run`), the seq of its newest event and its events; with `after`, only the events past that
 /// seq, so a client that already holds the rest (the app's inbox) reads just what is new; with
 /// `events=0`, none.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#runs
 pub(super) async fn get(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Params(q): Params<RunQuery>,
+    Params(q): Params<RecordQuery>,
 ) -> ApiResult {
-    let run = stored_run(&app, &id)?;
+    let record = stored_record(&app, &id)?;
     let seq = app.db.max_seq(&id)?;
     let events = if q.events == Some(0) { vec![] } else { app.db.events(&id, q.after.unwrap_or(0).max(0))? };
-    reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
+    reply(json!({ "run": record, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
 }
 
 #[derive(Deserialize)]
@@ -232,7 +232,7 @@ pub(super) async fn proposal(
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    stored_run(&app, &id)?;
+    stored_record(&app, &id)?;
     let Some(open) = app.open_proposal(&id)? else { return reply(Value::Null) };
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
@@ -269,7 +269,7 @@ pub(super) async fn create_proposed(
     UrlPath(id): UrlPath<String>,
     Body(p): Body<Proposed>,
 ) -> ApiResult {
-    stored_run(&app, &id)?;
+    stored_record(&app, &id)?;
     reply(app.create_proposed(&id, p.proposal, &p.picks, &p.edits, &p.agent)?)
 }
 
@@ -279,7 +279,7 @@ pub(super) async fn decline_proposed(
     UrlPath(id): UrlPath<String>,
     Body(p): Body<Proposed>,
 ) -> ApiResult {
-    stored_run(&app, &id)?;
+    stored_record(&app, &id)?;
     app.decline_proposed(&id, p.proposal)?;
     ok()
 }

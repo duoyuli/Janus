@@ -5,7 +5,7 @@
 //! and the way to send the person's comments on the page to the agent (`comments`).
 // @project-doc docs/operations/20261206-security_network.md#artifacts
 
-use super::runs::stored_run;
+use super::records::stored_record;
 use super::{ApiError, ApiResult, Body, ok, same_secret};
 use crate::agent::record::LogOwner;
 use crate::app::App;
@@ -47,7 +47,7 @@ fn opened(
     token: &str,
 ) -> Result<crate::store::db::RecordRow, ApiError> {
     let missing = || ApiError::not_found("没有这个页面");
-    let row = stored_run(app, run).ok().filter(|r| r.kind.owner() == owner).ok_or_else(missing)?;
+    let row = stored_record(app, run).ok().filter(|r| r.kind.owner() == owner).ok_or_else(missing)?;
     if !same_secret(token, &page_token(&app.local_token()?, &row.id, artifact, version)) {
         return Err(missing());
     }
@@ -61,7 +61,7 @@ pub(super) async fn link(
     State(app): State<Arc<App>>,
     UrlPath((id, artifact, version)): UrlPath<(String, String, u32)>,
 ) -> ApiResult {
-    let row = stored_run(&app, &id)?;
+    let row = stored_record(&app, &id)?;
     let root = app.cfg.layout.record(row.kind, &row.id).artifacts();
     store::file(&root, &artifact, version, ENTRY).ok_or_else(|| ApiError::not_found("没有这个版本的 Artifact"))?;
     let token = page_token(&app.local_token()?, &row.id, &artifact, version);

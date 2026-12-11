@@ -1,11 +1,11 @@
-//! The files a client shows for a run, read through the service so that a client without this
+//! The files a client shows for a run or a Solo, read through the service so that a client without this
 //! Mac's disk (the Web app) shows the same: the run's Markdown documents and what they link to,
 //! the images pasted into it, a subtask's diff file by file, and a runtime's install log. Each route
 //! serves only what the run names (`view::docs`) or Janus stored for it; the rest of the disk,
 //! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 
-use super::runs::stored_run;
+use super::records::stored_record;
 use super::setup::PathQuery;
 use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::app::App;
@@ -80,7 +80,7 @@ pub(super) async fn doc(
     UrlPath(id): UrlPath<String>,
     Params(q): Params<PathQuery>,
 ) -> ApiResult {
-    let row = stored_run(&app, &id)?;
+    let row = stored_record(&app, &id)?;
     text_reply(&run_doc(&app, &row, &q.path)?)
 }
 
@@ -179,7 +179,7 @@ pub(super) async fn doc_asset(
     UrlPath(id): UrlPath<String>,
     Params(q): Params<AssetQuery>,
 ) -> ApiResult {
-    let row = stored_run(&app, &id)?;
+    let row = stored_record(&app, &id)?;
     let doc = run_doc(&app, &row, &q.doc)?;
     let real = real_file(Path::new(&q.path))?;
     let source = std::fs::read_to_string(&doc).unwrap_or_default();
@@ -207,7 +207,7 @@ pub(super) async fn image(
     UrlPath(id): UrlPath<String>,
     Params(q): Params<PathQuery>,
 ) -> ApiResult {
-    let row = stored_run(&app, &id)?;
+    let row = stored_record(&app, &id)?;
     let real = real_file(Path::new(&q.path))?;
     if !stored_for(&app, &row, &real, true) {
         return Err(ApiError::forbidden("只能读取这个任务里贴的图片"));
@@ -242,7 +242,7 @@ pub(super) async fn diff(
     UrlPath(id): UrlPath<String>,
     Params(q): Params<DiffQuery>,
 ) -> ApiResult {
-    let row = stored_run(&app, &id)?;
+    let row = stored_record(&app, &id)?;
     let real = real_file(Path::new(&q.path))?;
     if !stored_for(&app, &row, &real, false) {
         return Err(ApiError::forbidden("只能读取这个任务的 diff"));
@@ -303,7 +303,7 @@ pub(super) async fn review_message(
     UrlPath(id): UrlPath<String>,
     Body(b): Body<ReviewBody>,
 ) -> ApiResult {
-    let row = stored_run(&app, &id)?;
+    let row = stored_record(&app, &id)?;
     let real = real_file(Path::new(&b.path))?;
     if !stored_for(&app, &row, &real, false) {
         return Err(ApiError::forbidden("只能审阅这个任务的 diff"));

@@ -17,6 +17,8 @@
 ## 决策
 
 1. **三层**：ACP 客户端（`agent/acp`，协议本身）之上是会话层（`agent/session`），会话层之上是 Run（`agent/run`，团队编排）和 Solo（`agent/solo`，一名 Agent 单独做）。
+   - Run 和 Solo 是平级的，互不引用。两者共有的东西按「记录」命名，放在它们之下：记录是什么、它的状态和整条记录的操作在 `agent/record`，由事件推出的视图在 `agent/view`，用户对一条记录做的事（请求的类型、会话上的操作、撤回）在 `agent/action`。
+   - 两者相遇的地方在它们之上的 `agent/holding`：服务持有的一条记录是 Run 还是 Solo（`Holding`），用户的操作按记录的归属分给 Run 或 Solo，`janus` 工具、删除、按上限关掉最久没用的会话和视图的缓存。
 2. **会话层是一名 Agent 的一个 ACP 会话**：在沙箱里启动、占座位、`session/new` 或 `session/load`、一轮的流式输出、插话和取消、Agent 的权限请求和追问、写事件和实时帧、读用量、挂上资源库的 MCP 路由和 `janus` 工具、空闲时关进程。它不认识 Run 和 Solo：
    - 事件写进持有者给的记录（`Log`：id、序号、删除后不再写）；Run 在写入之后再通知看板，Solo 不做别的。
    - 会话的归属是持有者给的不透明范围（Run 填主会话或某个子任务的某次尝试），会话层只原样带进事件和请求。
@@ -50,4 +52,5 @@
   4. 接口和客户端：`/api/solos/…`、MCP 和 Artifact 路由、全局事件流的 `owner`，Mac 应用和 Web 客户端，端到端场景。
 - 词汇表加「Solo」；「任务」只指目标 Run；「会话」仍是一次 ACP 连接，Run 和 Solo 都有会话。
 - 文档跟着改：模块与启动顺序、数据模型、对话、工作区值班、团队记忆、HTTP API、看板 MCP、macOS 应用。
-- 架构测试加一条：`agent/session` 不经 `crate::` 用 `agent::run`、`agent::solo` 和各领域模块。
+- 架构测试加两条：`agent/session` 不经 `crate::` 用 `agent::run`、`agent::solo` 和各领域模块；`agent/run` 不用 `agent::solo` 和 `chat`，`agent/solo` 和 `chat` 不用 `agent::run`（`a_run_and_a_solo_do_not_name_each_other`）。
+- 四步之后又整理了一轮：两者共有的代码移出 `agent/run`（上面第 1 条的 `record`、`view`、`action`、`holding`），共有的类型和存储按记录改名（`RecordStatus`、`RecordDirs`、`RecordView`，数据版本 98 的 `record_id`），接口的处理函数在 `api/records.rs`。

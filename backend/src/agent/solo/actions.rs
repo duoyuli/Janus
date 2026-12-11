@@ -104,7 +104,7 @@ impl App {
             ops::allowed(&self.solo_facts(solo, &st), RecordOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
-            self.emit(solo, ev(EventKind::RunCancelled, "user", "取消这个目标"));
+            self.emit(solo, ev(EventKind::RunCancelled, "user", "停止"));
             (conns, self.move_solo_status(solo, &mut st, RecordStatus::Cancelled))
         };
         for c in conns {
