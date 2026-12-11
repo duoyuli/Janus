@@ -17,6 +17,7 @@ pub(crate) mod runtime_view;
 pub(crate) mod runtimes;
 pub(crate) mod session;
 pub(crate) mod solo;
+pub(crate) mod tools;
 pub mod view;
 
 use crate::agent::acp::client::AgentSpec;

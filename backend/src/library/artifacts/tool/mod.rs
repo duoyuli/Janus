@@ -12,6 +12,7 @@ use crate::agent::action::Refused;
 use crate::agent::action::SessionTarget;
 use crate::agent::record::events::EventKind;
 use crate::agent::run::orchestrator::*;
+use crate::agent::tools::{act_hints, read_hints};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
@@ -19,7 +20,6 @@ use crate::base::text::one_line;
 use crate::base::wire::wire_enum;
 use crate::library::artifacts::{self as store, NewFile, Publish, Version};
 use crate::store::db::Event;
-use crate::team::goal::board_tools::{board_act, board_read};
 use anyhow::Result;
 use anyhow::anyhow;
 use base64::Engine;
@@ -96,7 +96,7 @@ impl ArtifactTool {
                     }, "required": ["path"] } },
                     "remove": { "type": "array", "items": { "type": "string" }, "description": t("改版时要删掉的上一版的文件，写相对路径。", "For a new version: the files of the version before to drop, by relative path.") }
                 } },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             ArtifactTool::EditArtifact => json!({
                 "description": t(
@@ -113,7 +113,7 @@ impl ArtifactTool {
                     }, "required": ["old_text", "new_text"] } },
                     "description": description
                 }, "required": ["artifact", "base_version", "edits"] },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             ArtifactTool::ListArtifacts => json!({
                 "description": t(
@@ -121,7 +121,7 @@ impl ArtifactTool {
                     "List the artifacts published here: each one's id, newest version, title, description and files."
                 ),
                 "inputSchema": { "type": "object", "properties": {} },
-                "annotations": board_read()
+                "annotations": read_hints()
             }),
             ArtifactTool::ReadArtifact => json!({
                 "description": t(
@@ -135,7 +135,7 @@ impl ArtifactTool {
                     "offset": n("从第几行读起，从 1 数，不写是 1。", "The first line to read, counted from 1; 1 when left out."),
                     "limit": n("最多读几行，不写是读得下的全部。", "The most lines to read; as many as fit when left out.")
                 }, "required": ["artifact"] },
-                "annotations": board_read()
+                "annotations": read_hints()
             }),
         };
         d["name"] = json!(self.as_str());

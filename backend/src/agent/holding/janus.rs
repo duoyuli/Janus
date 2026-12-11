@@ -10,6 +10,7 @@ use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
 use crate::agent::session::SessionKey;
 use crate::agent::session::turn::summarize_input;
+use crate::agent::tools::{MemoryAccess, Tools, Toolset};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
@@ -19,42 +20,10 @@ use crate::library::mcp::code_mode::tool_text;
 use crate::library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
 use crate::team::goal::board_tools::{LeadTool, MemberTool};
 use crate::team::loops::LoopTool;
-use crate::team::memory::{MemoryAccess, MemoryTool};
+use crate::team::memory::MemoryTool;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::sync::Arc;
-
-/// One session's tools on the `janus` server: the set of its own, what it may do with the team's
-/// memories, and whether it publishes artifacts. Its holder gives each session one
-/// (`Holding::tools`); the tool list, the server's `instructions` and every call read the same one,
-/// so a session is never offered a tool it cannot call.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Tools {
-    /// The tools of its own, if any.
-    pub(crate) own: Option<Toolset>,
-    /// What it may do with its team's memories; nothing without a team.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
-    pub(crate) memory: Option<MemoryAccess>,
-    /// Whether it publishes artifacts.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#artifact_tools
-    pub(crate) artifacts: bool,
-}
-
-/// A session's own set of `janus` tools. Each set's tools, their descriptions and the lines the
-/// server's `instructions` give them are in its own module; this names the sets and calls them.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Toolset {
-    /// A goal run's lead: the board.
-    Lead,
-    /// A collaborator in one of a goal run's subtasks.
-    Member,
-    /// A team Loop's session.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
-    Loop,
-    /// A chat whose digital employee proposes digital employees (`Member::propose_employees`).
-    // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
-    Proposer,
-}
 
 impl Toolset {
     /// The set's tools, described in `lang`.
@@ -196,7 +165,10 @@ impl App {
         let missing = || Err(tr!(holding.lang(), "没有这个工具：{name}", "No such tool: {name}"));
         if let Some(tool) = MemoryTool::parse(name) {
             return match tools.memory.filter(|access| tool.allowed(*access)) {
-                Some(access) => self.memory_tool(holding, seat, access, tool, args),
+                Some(access) => {
+                    let suggests = tools.own == Some(Toolset::Lead);
+                    on_holding!(holding, h => self.memory_tool(&**h, seat, access, suggests, tool, args))
+                }
                 None => missing(),
             };
         }

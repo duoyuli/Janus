@@ -18,14 +18,13 @@ use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::Run;
 use crate::agent::run::orchestrator::actions::never_started;
+use crate::agent::session::SessionKey;
 use crate::agent::session::mcp::session_token;
-use crate::agent::session::{Holder, SessionKey};
 use crate::agent::solo::Solo;
 use crate::app::App;
 use crate::app::Change;
 use crate::store::db::RecordRow;
 use anyhow::{Context, Result, bail};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 /// A live holder of sessions.
@@ -48,10 +47,6 @@ macro_rules! on_holding {
 pub(crate) use on_holding;
 
 impl Holding {
-    pub(crate) fn id(&self) -> &str {
-        on_holding!(self, h => &h.hub.id)
-    }
-
     /// Whose log its events are in: a run's or a Solo's.
     pub(crate) fn owner(&self) -> LogOwner {
         match self {
@@ -62,20 +57,6 @@ impl Holding {
 
     pub(crate) fn lang(&self) -> crate::base::lang::Lang {
         on_holding!(self, h => h.hub.lang)
-    }
-
-    pub(crate) fn workdir(&self) -> PathBuf {
-        on_holding!(self, h => h.hub.workdir.clone())
-    }
-
-    /// What the person calls member `id`.
-    pub(crate) fn member_name(&self, id: &str) -> String {
-        on_holding!(self, h => h.hub.member_name(id).to_string())
-    }
-
-    /// The member whose session `seat` is (`Holder::seat_member`).
-    pub(crate) fn seat_member(&self, seat: &SessionKey) -> Option<String> {
-        on_holding!(self, h => h.seat_member(seat))
     }
 }
 

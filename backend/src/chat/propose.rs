@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::agent::record::log::ev;
+use crate::agent::tools::{act_hints, read_hints};
 use crate::base::turn::Turns;
 
 /// The most digital employees one proposal holds.
@@ -437,7 +438,7 @@ impl ChatTool {
                 "inputSchema": { "type": "object", "properties": {
                     "ids": { "type": "array", "items": { "type": "string" }, "description": t("要看指令全文的数字员工的 id。", "The ids of the digital employees whose instructions to read.") }
                 } },
-                "annotations": board_read()
+                "annotations": read_hints()
             }),
             ChatTool::ProposeEmployees => json!({
                 "description": t(
@@ -456,7 +457,7 @@ impl ChatTool {
                         "instructions": s("指令全文：用第二人称写给它，怎样做事、做到什么程度算完、怎样核对、什么时候停下来问人。新的人必填；修改时写改好后的全文。", "Its full instructions, addressed to it: how it works, when it is done, how it checks its work, when it stops to ask. Required for a new one; for a change, the whole text as changed.")
                     } } }
                 }, "required": ["employees"] },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
         };
         d["name"] = json!(self.as_str());

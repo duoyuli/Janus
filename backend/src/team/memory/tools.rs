@@ -4,7 +4,7 @@
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 
 use super::*;
-use crate::agent::holding::Holding;
+use crate::agent::tools::{act_hints, read_hints, remove_hints};
 use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryRef, MemoryWrite};
 
 /// How many memories on the same topic a new memory is pointed at.
@@ -12,26 +12,29 @@ const ALIKE_MAX: usize = 3;
 
 impl App {
     /// One of the memory tools, called by the session `seat` with `access` to the memories.
-    pub(crate) fn memory_tool(
+    /// `suggests` says whether the caller is a goal's lead, the one session that suggests lines
+    /// for the team's shared context (`remember`'s `shared_context`).
+    pub(crate) fn memory_tool<H: Holder + ?Sized>(
         &self,
-        run: &Holding,
+        h: &H,
         seat: &SessionKey,
         access: MemoryAccess,
+        suggests: bool,
         tool: MemoryTool,
         args: &Value,
     ) -> std::result::Result<String, String> {
         match tool {
-            MemoryTool::Recall => self.recall(run, seat, access, args),
-            MemoryTool::Remember => self.remember(run, seat, access, args),
-            MemoryTool::Forget => self.forget(run, args),
+            MemoryTool::Recall => self.recall(h, seat, access, args),
+            MemoryTool::Remember => self.remember(h, seat, access, suggests, args),
+            MemoryTool::Forget => self.forget(h, args),
         }
     }
 
     /// The team of a session's run, or why it has no team memory.
-    fn session_team(&self, run: &Holding) -> std::result::Result<String, String> {
-        self.run_team(run.id()).ok_or_else(|| {
+    fn session_team<H: Holder + ?Sized>(&self, h: &H) -> std::result::Result<String, String> {
+        self.run_team(&h.hub().id).ok_or_else(|| {
             tr!(
-                run.lang(),
+                h.hub().lang,
                 "这个会话不属于任何团队，没有团队记忆",
                 "This session belongs to no team, so it has no team memory"
             )
@@ -46,17 +49,18 @@ impl App {
         }
     }
 
-    /// Where the files a session's memories rest on are: its run's working directory, or for a
-    /// consolidation (which works in a scratch directory of its own) the team's folder.
-    fn refs_root(&self, run: &Holding, team: &str) -> PathBuf {
-        match run {
-            Holding::Solo(solo) if solo.kind == SoloKind::Consolidation => {
+    /// Where the files a session's memories rest on are: its holder's working directory, or for
+    /// the consolidation (the one session with `Consolidate` access, working in a scratch
+    /// directory of its own) the team's folder.
+    fn refs_root<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess, team: &str) -> PathBuf {
+        match access {
+            MemoryAccess::Consolidate => {
                 crate::base::config::logged(self.find_team(team), "reading a consolidation's team")
                     .flatten()
                     .map(|team| PathBuf::from(team.path))
                     .unwrap_or_default()
             }
-            Holding::Run(_) | Holding::Solo(_) => run.workdir(),
+            MemoryAccess::Write => h.hub().workdir.clone(),
         }
     }
 
@@ -64,13 +68,13 @@ impl App {
     /// web, or called a library MCP tool. Commands it ran and files it read are not told apart.
     /// Not knowing counts as having read it: the mark only has the memory checked before it is kept.
     // @project-doc docs/domains/20261123-team_memory.md#memory_external
-    fn read_outside(&self, run: &Holding, seat: &SessionKey) -> bool {
+    fn read_outside<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey) -> bool {
         let mine = |e: &crate::store::db::Event| match seat {
             SessionKey::Lead => e.subtask.is_none(),
             SessionKey::Subtask(id) => e.subtask.as_deref() == Some(id.as_str()),
         };
         let read =
-            |kind| crate::base::config::logged(self.db.events_of(run.id(), kind, 0), "reading what a session read");
+            |kind| crate::base::config::logged(self.db.events_of(&h.hub().id, kind, 0), "reading what a session read");
         let (Some(calls), Some(routed)) = (read(EventKind::ToolCall), read(EventKind::McpRouted)) else {
             return true;
         };
@@ -83,17 +87,17 @@ impl App {
     /// the memories it is handed in full are on record (`memory.recalled`). Each memory in full comes
     /// with who wrote it when, where it first came from, the files it rests on as they are now, and
     /// whether its writer had read outside content.
-    fn recall(
+    fn recall<H: Holder + ?Sized>(
         &self,
-        run: &Holding,
+        h: &H,
         seat: &SessionKey,
         access: MemoryAccess,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let team = self.session_team(run)?;
-        let lang = run.lang();
+        let team = self.session_team(h)?;
+        let lang = h.hub().lang;
         let facts = self.memory_facts(&team).map_err(|e| format!("{e:#}"))?;
-        let (root, now) = (self.refs_root(run, &team), now_ms());
+        let (root, now) = (self.refs_root(h, access, &team), now_ms());
         let full = |m: &Memory| {
             let mut about = facts.written(m, lang, now);
             let origin = facts.origin(m, lang);
@@ -120,7 +124,7 @@ impl App {
         let handed = |ids: Vec<&str>, what: String| {
             if access == MemoryAccess::Write && !ids.is_empty() {
                 let e = ev(EventKind::MemoryRecalled, seat.who(), what).data(json!({ "ids": ids }));
-                self.emit_in(run, e.in_session(seat));
+                self.emit(h, e.in_session(seat));
             }
         };
         if let Some(id) = args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
@@ -172,23 +176,21 @@ impl App {
         Ok(found.iter().map(|(_, m)| full(m)).collect::<Vec<_>>().join("\n\n---\n\n"))
     }
 
-    fn remember(
+    fn remember<H: Holder + ?Sized>(
         &self,
-        run: &Holding,
+        h: &H,
         seat: &SessionKey,
         access: MemoryAccess,
+        suggests: bool,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let team = self.session_team(run)?;
-        let lang = run.lang();
+        let team = self.session_team(h)?;
+        let lang = h.hub().lang;
         let field = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
         let (title, hook, body) = (field("title"), field("hook"), field("body"));
         // A line a goal's lead suggests for the shared context; no other session has the field.
-        let shared_context = if *seat == SessionKey::Lead && matches!(run, Holding::Run(_)) {
-            field("shared_context")
-        } else {
-            String::new()
-        };
+        let shared_context =
+            if suggests && *seat == SessionKey::Lead { field("shared_context") } else { String::new() };
         if shared_context.contains('\n') || shared_context.chars().count() > SHARED_CONTEXT_LINE_MAX {
             return Err(tr!(
                 lang,
@@ -222,19 +224,19 @@ impl App {
             Value::Null => None,
             Value::Array(paths) => {
                 let paths: Vec<String> = paths.iter().filter_map(|p| p.as_str().map(str::to_owned)).collect();
-                Some(refs::take(&self.refs_root(run, &team), &paths, lang)?)
+                Some(refs::take(&self.refs_root(h, access, &team), &paths, lang)?)
             }
             _ => return Err(tr!(lang, "refs 是文件路径的列表", "refs is a list of file paths")),
         };
         // The member who wrote it: the main session's, or the collaborator holding this subtask.
         let member = match seat {
             SessionKey::Lead => "lead".to_string(),
-            SessionKey::Subtask(subtask) => run
+            SessionKey::Subtask(subtask) => h
                 .seat_member(seat)
                 .ok_or_else(|| tr!(lang, "看板上没有子任务 {subtask}", "No subtask {subtask} on the board"))?,
         };
-        let author = run.member_name(&member);
-        let outside = self.read_outside(run, seat);
+        let author = h.hub().member_name(&member).to_string();
+        let outside = self.read_outside(h, seat);
         let failed = |e: anyhow::Error| format!("{e:#}");
         let (id, created, alike) = match args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
             Some(id) => {
@@ -251,12 +253,16 @@ impl App {
                     refs: &refs,
                     // What the old version read from outside stays in what is written over it.
                     external: outside || old.external,
-                    record_id: Some(run.id()),
+                    record_id: Some(h.hub().id.as_str()),
                     who: &member,
                     author: &author,
                 };
-                let by =
-                    ChangeBy { change: MemoryChange::Rewritten, changed_in: Some(run.id()), reason: "", into_id: None };
+                let by = ChangeBy {
+                    change: MemoryChange::Rewritten,
+                    changed_in: Some(h.hub().id.as_str()),
+                    reason: "",
+                    into_id: None,
+                };
                 self.db.update_memory(id, &write, &by, now_ms()).map_err(failed)?;
                 (id.to_string(), false, vec![])
             }
@@ -277,7 +283,7 @@ impl App {
                     body: &body,
                     refs: &refs,
                     external: outside,
-                    record_id: Some(run.id()),
+                    record_id: Some(h.hub().id.as_str()),
                     who: &member,
                     author: &author,
                 };
@@ -296,7 +302,7 @@ impl App {
         if !shared_context.is_empty() {
             data["sharedContext"] = json!(shared_context);
         }
-        self.emit_in(run, ev(EventKind::MemoryRemembered, &member, format!("{verb}团队记忆：{title}")).data(data));
+        self.emit(h, ev(EventKind::MemoryRemembered, &member, format!("{verb}团队记忆：{title}")).data(data));
         let _ = self.changes.send(Change::Memory { team });
         let suggested = if shared_context.is_empty() {
             ""
@@ -323,9 +329,9 @@ impl App {
         Ok(out)
     }
 
-    fn forget(&self, run: &Holding, args: &Value) -> std::result::Result<String, String> {
-        let team = self.session_team(run)?;
-        let lang = run.lang();
+    fn forget<H: Holder + ?Sized>(&self, h: &H, args: &Value) -> std::result::Result<String, String> {
+        let team = self.session_team(h)?;
+        let lang = h.hub().lang;
         let id = args["id"].as_str().unwrap_or("").trim();
         let reason = args["reason"].as_str().unwrap_or("").trim();
         if reason.is_empty() {
@@ -348,14 +354,14 @@ impl App {
         };
         let change = if into.is_some() { MemoryChange::Merged } else { MemoryChange::Removed };
         let into_id = into.as_ref().map(|m| m.id.as_str());
-        let by = ChangeBy { change, changed_in: Some(run.id()), reason, into_id };
+        let by = ChangeBy { change, changed_in: Some(h.hub().id.as_str()), reason, into_id };
         self.db.take_out_memory(id, &by, now_ms()).map_err(|e| format!("{e:#}"))?;
         // What the merged memory read from outside goes with what it adds to the other.
         if let Some(target) = into.as_ref().filter(|_| memory.external) {
             self.db.mark_memory_external(&target.id).map_err(|e| format!("{e:#}"))?;
         }
-        self.emit_in(
-            run,
+        self.emit(
+            h,
             ev(EventKind::MemoryForgotten, "lead", format!("删掉团队记忆：{}", memory.title))
                 .data(json!({ "id": id, "title": memory.title, "reason": reason, "into": into_id })),
         );
@@ -396,7 +402,7 @@ impl MemoryTool {
                         "What you want to know, in a few words; titles count most, then hooks, then bodies."
                     ) }
                 } },
-                "annotations": board_read()
+                "annotations": read_hints()
             }),
             MemoryTool::Remember => json!({
                 "description": t(
@@ -423,7 +429,7 @@ impl MemoryTool {
                         "The files the memory rests on, as paths relative to the working directory. Whoever reads the memory later sees whether they changed since. Left out on an update, the old ones stay; after checking them, remember again with the id and refs to rest on the files as they are now."
                     ) }
                 }, "required": ["kind", "title", "hook", "body"] },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             MemoryTool::Forget => json!({
                 "description": t(
@@ -435,7 +441,7 @@ impl MemoryTool {
                     "reason": { "type": "string", "description": t("为什么删。", "Why it goes.") },
                     "into": { "type": "string", "description": t("并进了哪一条记忆（它的 id）。", "The memory it was merged into (its id).") }
                 }, "required": ["id", "reason"] },
-                "annotations": board_remove()
+                "annotations": remove_hints()
             }),
         };
         if suggests && self == MemoryTool::Remember {

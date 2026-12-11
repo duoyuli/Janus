@@ -15,12 +15,12 @@ pub(crate) mod queue;
 pub(crate) mod report;
 pub(crate) mod resume;
 
-use crate::agent::holding::janus::{Tools, Toolset};
 use crate::agent::run::orchestrator::Run;
 use crate::agent::session::SessionKey;
+use crate::agent::tools::MemoryAccess;
+use crate::agent::tools::{Tools, Toolset};
 use crate::app::App;
 use crate::store::db::Event;
-use crate::team::memory::MemoryAccess;
 use anyhow::Result;
 
 /// How a goal's lead works with Janus: the collaboration part of its system layer, given `events`,

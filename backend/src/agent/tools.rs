@@ -1,0 +1,82 @@
+//! Which `janus` tools a session has (`Tools`): what its holder gives it and the server lists,
+//! explains and lets it call. The tools themselves are in their own modules (the board, a Loop's,
+//! a chat's, the team memory's, the artifacts); this names the sets and what they share.
+// @project-doc docs/interfaces/20261031-board_mcp.md#transport
+
+use crate::base::lang::Lang;
+use serde_json::{Value, json};
+
+/// One session's tools on the `janus` server: the set of its own, what it may do with the team's
+/// memories, and whether it publishes artifacts. Its holder gives each session one
+/// (`Holding::tools`); the tool list, the server's `instructions` and every call read the same one,
+/// so a session is never offered a tool it cannot call.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Tools {
+    /// The tools of its own, if any.
+    pub(crate) own: Option<Toolset>,
+    /// What it may do with its team's memories; nothing without a team.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
+    pub(crate) memory: Option<MemoryAccess>,
+    /// Whether it publishes artifacts.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#artifact_tools
+    pub(crate) artifacts: bool,
+}
+
+/// A session's own set of `janus` tools. Each set's tools, their descriptions and the lines the
+/// server's `instructions` give them are in its own module; this names the sets and calls them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Toolset {
+    /// A goal run's lead: the board.
+    Lead,
+    /// A collaborator in one of a goal run's subtasks.
+    Member,
+    /// A team Loop's session.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
+    Loop,
+    /// A chat whose digital employee proposes digital employees (`Member::propose_employees`).
+    // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
+    Proposer,
+}
+
+/// What a session may do with the team's memories: read and write them (every member of a goal
+/// run, a Loop), or also remove them (the consolidation).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum MemoryAccess {
+    Write,
+    Consolidate,
+}
+
+/// The `janus` tools touch nothing but Janus: no files, nothing outside this machine. Tools that
+/// only read or post are marked read-only so agents do not stop to ask the person about them; the
+/// ones that start or steer work are left to the agent's own permission mode.
+pub(crate) fn read_hints() -> Value {
+    json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
+}
+
+/// A tool that starts or steers work.
+pub(crate) fn act_hints() -> Value {
+    json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
+}
+
+/// A tool that removes something for good.
+pub(crate) fn remove_hints() -> Value {
+    json!({ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false })
+}
+
+/// What `ask_user` takes, from the lead and from a Loop alike.
+pub(crate) fn ask_user_schema(lang: Lang) -> Value {
+    let t = |zh: &str, en: &str| lang.pick(zh, en).to_string();
+    json!({
+        "type": "object",
+        "required": ["question", "why"],
+        "properties": {
+            "question": { "type": "string" },
+            "why": { "type": "string", "description": t(
+                "为什么必须由用户决定，不同答案会怎样影响结果",
+                "Why the user must decide, and how the answers would change the result"
+            ) },
+            "options": { "type": "array", "items": { "type": "string" } },
+            "recommend": { "type": "string", "description": t("你建议的选项", "The option you recommend") }
+        }
+    })
+}

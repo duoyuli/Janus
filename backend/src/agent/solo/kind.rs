@@ -4,16 +4,16 @@
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
 use super::Solo;
-use crate::agent::holding::janus::{Tools, Toolset};
 use crate::agent::record::RecordKind;
 pub(crate) use crate::agent::record::SoloKind;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::session::Member;
 use crate::agent::session::converse::Next;
 use crate::agent::session::status::StatusNote;
+use crate::agent::tools::MemoryAccess;
+use crate::agent::tools::{Tools, Toolset};
 use crate::app::App;
 use crate::store::db::Event;
-use crate::team::memory::MemoryAccess;
 use anyhow::Result;
 
 impl SoloKind {

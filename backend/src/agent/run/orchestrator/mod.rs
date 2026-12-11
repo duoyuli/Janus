@@ -61,11 +61,11 @@ mod tests;
 
 use crate::agent::action::{RecordAction, Refused, SessionAction};
 #[cfg(test)]
-use crate::agent::holding::janus::{Tools, Toolset};
-#[cfg(test)]
 use crate::agent::record::LogOwner;
 #[cfg(test)]
 use crate::agent::session::mcp::session_token;
+#[cfg(test)]
+use crate::agent::tools::{Tools, Toolset};
 use crate::team::goal::board_entries::*;
 use crate::team::goal::lead::*;
 #[cfg(test)]

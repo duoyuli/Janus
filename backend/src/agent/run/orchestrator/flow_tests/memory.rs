@@ -5,8 +5,8 @@
 
 use super::*;
 use crate::agent::record::RecordKind;
+use crate::agent::tools::MemoryAccess;
 use crate::base::lang::Lang;
-use crate::team::memory::MemoryAccess;
 use crate::team::memory::MemoryTool;
 use crate::team::memory::store::{MemoryKind, MemoryWrite};
 

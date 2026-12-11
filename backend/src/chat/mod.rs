@@ -36,7 +36,6 @@ use crate::employee::Employee;
 use crate::employee::employee_files::EmployeeFile;
 use crate::store::db::Event;
 use crate::team::goal::board_entries::*;
-use crate::team::goal::board_tools::*;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;

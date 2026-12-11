@@ -17,7 +17,8 @@ use crate::agent::record::status::RecordStatus;
 #[cfg(test)]
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::orchestrator::*;
-use crate::agent::solo::{Solo, SoloKind};
+use crate::agent::solo::Solo;
+use crate::agent::tools::MemoryAccess;
 use crate::app::App;
 use crate::app::Change;
 use crate::base::lang::{Lang, tr};
@@ -26,7 +27,6 @@ use crate::base::text::clip;
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
 use crate::employee::Employee;
-use crate::team::goal::board_tools::*;
 use crate::team::memory::store::{Memory, MemoryKind, MemoryRevision};
 use anyhow::Result;
 use anyhow::anyhow;
@@ -96,14 +96,6 @@ fn kind_tone(kind: MemoryKind) -> Tone {
 /// Whether a consolidation run is still at work.
 fn working(run: &crate::store::db::RecordRow) -> bool {
     run.status.is_active()
-}
-
-/// What a session may do with the team's memories: read and write them (every member of a goal
-/// run, a Loop), or also remove them (the consolidation).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum MemoryAccess {
-    Write,
-    Consolidate,
 }
 
 /// What Janus knows about a team's memories besides the memories themselves, read once for a

@@ -13,6 +13,7 @@ use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::run::orchestrator::*;
 use crate::agent::solo::{Solo, SoloKind};
+use crate::agent::tools::{act_hints, ask_user_schema};
 use crate::app::App;
 use crate::app::Change;
 use crate::base::lang::{Lang, tr};
@@ -21,7 +22,6 @@ use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::store::db::ConfigKind;
-use crate::team::goal::board_tools::*;
 use crate::team::goal::lead::*;
 use crate::team::goal::queue::Origin;
 use crate::team::loops::model::schedule::Schedule;
@@ -1193,7 +1193,7 @@ impl LoopTool {
                     ) },
                     "source_url": { "type": "string", "description": t("请求来源的链接，如果有。", "Link to where the request came from, if any.") }
                 }, "required": ["goal", "key"] },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             LoopTool::AskUser => json!({
                 "description": t(
@@ -1201,7 +1201,7 @@ impl LoopTool {
                     "Hand a decision only the person can make to their inbox; ask only when nobody else can decide. Do not wait for the answer: it wakes you and comes in that wake's prompt."
                 ),
                 "inputSchema": ask_user_schema(lang),
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             LoopTool::NextWake => json!({
                 "description": t(
@@ -1212,7 +1212,7 @@ impl LoopTool {
                     "after_seconds": { "type": "integer", "description": t("秒数，60 到 86400。", "Seconds, 60 to 86400.") },
                     "reason": { "type": "string", "description": t("一句话说明为什么是那时；用户能看到。", "One short sentence on why then; the person sees it.") }
                 }, "required": ["after_seconds", "reason"] },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
         };
         d["name"] = json!(self.as_str());

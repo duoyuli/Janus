@@ -5,6 +5,7 @@ use crate::agent::run::model::event_data::BoardPostKind;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
+use crate::agent::tools::{act_hints, ask_user_schema, read_hints};
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
 use crate::team::goal::board_entries::*;
@@ -14,40 +15,6 @@ use crate::team::goal::model::subtasks::SubtaskDef;
 use anyhow::Result;
 use serde_json::Value;
 use serde_json::json;
-
-/// The board tools touch nothing but the board: no files, nothing outside this machine. Tools that
-/// only read it or post to it are marked read-only so agents do not stop to ask the person about
-/// them; the ones that start or steer work are left to the agent's own permission mode.
-pub(crate) fn board_read() -> Value {
-    json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
-}
-
-pub(crate) fn board_act() -> Value {
-    json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
-}
-
-/// A tool that removes something for good.
-pub(crate) fn board_remove() -> Value {
-    json!({ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false })
-}
-
-/// What `ask_user` takes, from the lead and from a Loop alike.
-pub(crate) fn ask_user_schema(lang: Lang) -> Value {
-    let t = |zh: &str, en: &str| lang.pick(zh, en).to_string();
-    json!({
-        "type": "object",
-        "required": ["question", "why"],
-        "properties": {
-            "question": { "type": "string" },
-            "why": { "type": "string", "description": t(
-                "为什么必须由用户决定，不同答案会怎样影响结果",
-                "Why the user must decide, and how the answers would change the result"
-            ) },
-            "options": { "type": "array", "items": { "type": "string" } },
-            "recommend": { "type": "string", "description": t("你建议的选项", "The option you recommend") }
-        }
-    })
-}
 
 wire_enum! {
     /// A tool on the lead's board.
@@ -105,7 +72,7 @@ impl LeadTool {
                     "See the shared board. Without subtask: the collaborators (names and duties) and the current status of every subtask. With subtask: everything the board holds on that subtask: its description, acceptance criteria, usage, the full result (each check, the evidence methods, all evidence, risks), independent verification results, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. Completion messages in janus.wait carry only a summary; pass subtask for the details."
                 ),
                 "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
-                "annotations": board_read()
+                "annotations": read_hints()
             }),
             LeadTool::Orchestrate => json!({
                 "description": t(
@@ -158,7 +125,7 @@ impl LeadTool {
                         }
                     }
                 },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             LeadTool::Wait => json!({
                 "description": t(
@@ -166,7 +133,7 @@ impl LeadTool {
                     "Fetch the new board messages for you: subtasks started, finished (summary, evidence, risks, outputs) or failed, progress, notes and split proposals from collaborators, their questions and the user's answers. Returns as soon as a subtask finishes or something needs you, together with the starts, progress and other messages held so far; otherwise waits up to timeout_sec seconds (50 by default, which is also the most) and then returns what it holds plus the live progress of running subtasks. Board messages Janus already pushed into your session count as read and do not come back here."
                 ),
                 "inputSchema": { "type": "object", "properties": { "timeout_sec": { "type": "integer", "minimum": 1, "maximum": WAIT_MAX_SECS } } },
-                "annotations": board_read()
+                "annotations": read_hints()
             }),
             LeadTool::Reply => json!({
                 "description": t(
@@ -178,7 +145,7 @@ impl LeadTool {
                     "required": ["subtask", "text"],
                     "properties": { "subtask": { "type": "string" }, "text": { "type": "string" } }
                 },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             LeadTool::Retry => json!({
                 "description": t(
@@ -212,7 +179,7 @@ impl LeadTool {
                         ) }
                     }
                 },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             LeadTool::Amend => json!({
                 "description": t(
@@ -234,7 +201,7 @@ impl LeadTool {
                         ) }
                     }
                 },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             LeadTool::Cancel => json!({
                 "description": t(
@@ -249,7 +216,7 @@ impl LeadTool {
                         "reason": { "type": "string", "description": t("取消的理由，记在看板上", "Why, recorded on the board") }
                     }
                 },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             LeadTool::AskUser => json!({
                 "description": t(
@@ -257,7 +224,7 @@ impl LeadTool {
                     "Hand the user one decision only they can make. It does not wait: the answer arrives in janus.wait, and meanwhile you carry on with work that does not depend on it. Questions still unanswered at delivery are listed with it, and later answers are sent to you as messages."
                 ),
                 "inputSchema": ask_user_schema(lang),
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
         };
         d["name"] = json!(self.as_str());
@@ -336,7 +303,7 @@ impl MemberTool {
                         ) }
                     }
                 },
-                "annotations": board_read()
+                "annotations": read_hints()
             }),
             MemberTool::Board => json!({
                 "description": t(
@@ -344,7 +311,7 @@ impl MemberTool {
                     "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full description, result and the lead's revisions, for example an upstream subtask's evidence."
                 ),
                 "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
-                "annotations": board_read()
+                "annotations": read_hints()
             }),
             MemberTool::Submit => json!({
                 "description": t(
@@ -387,7 +354,7 @@ impl MemberTool {
                         ) }
                     }
                 },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
             MemberTool::Ask => json!({
                 "description": t(
@@ -432,7 +399,7 @@ impl MemberTool {
                         }
                     }
                 },
-                "annotations": board_act()
+                "annotations": act_hints()
             }),
         };
         d["name"] = json!(self.as_str());

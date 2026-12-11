@@ -546,6 +546,7 @@ const FOUNDATION: &[&str] = &[
     "agent::session::delivery",
     "agent::session::goal_settle",
     "agent::session::status",
+    "agent::tools",
     "base::config",
     "base::front_matter",
     "base::git",
