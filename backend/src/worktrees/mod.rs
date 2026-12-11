@@ -1,4 +1,5 @@
-//! Each run on a git repository works in its own worktree under `<Janus home>/work/goals`, so runs
+//! Worktrees on the person's git repositories, for the goal runs and the team Loops that work in
+//! them. Each run on a git repository works in its own worktree under `<Janus home>/work/goals`, so runs
 //! on one repository do not write over each other. The worktree starts from the person's `HEAD`,
 //! detached, and each delivery brings the run's result back (`accept`, called by
 //! `orchestrator/merge.rs`; accepting does it for a delivery that could not): one commit, after any

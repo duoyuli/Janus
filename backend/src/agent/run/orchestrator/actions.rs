@@ -6,7 +6,7 @@ use crate::agent::record::RecordKind;
 use crate::team::goal::lead;
 
 impl App {
-    /// Accepting stopped on something that takes judgement (`crate::agent::run::model::worktrees::Stop`). Nothing
+    /// Accepting stopped on something that takes judgement (`crate::worktrees::Stop`). Nothing
     /// changed on the person's side, so the run stays delivered and its lead deals with it
     /// (`hand_merge_to_lead`), as often as the person accepts.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
@@ -31,7 +31,7 @@ impl App {
     }
 
     /// What stopped bringing the result back that the lead was handed and no delivery has merged
-    /// since (`crate::agent::run::model::worktrees::Stop::key`). Until a delivery merges, each of the lead's turns
+    /// since (`crate::worktrees::Stop::key`). Until a delivery merges, each of the lead's turns
     /// delivers the run again, and a delivery that stops on the same thing is not handed over once
     /// more: the lead's turn left it as it was, so the person says what to do instead of the lead
     /// going round in circles. Read from the events, so a parked or restarted run keeps it.

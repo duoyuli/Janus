@@ -115,7 +115,7 @@ pub struct App {
     /// Goal runs' turns at the slots (`queue`).
     pub(crate) queue: crate::team::goal::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).
-    pub(crate) worktree_writes: crate::agent::run::model::worktrees::WorktreeWrites,
+    pub(crate) worktree_writes: crate::worktrees::WorktreeWrites,
     /// The places for agent processes (`seats`): every ACP session holds one while it is open.
     pub seats: Arc<crate::agent::acp::seats::Seats>,
     /// The working directories' files the composer's `@` menu searched lately (`acp_view::FileIndex`).

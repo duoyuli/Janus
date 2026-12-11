@@ -1,4 +1,4 @@
-//! Bringing a run's result back (`crate::agent::run::model::worktrees::accept`): each time the run is delivered, so
+//! Bringing a run's result back (`crate::worktrees::accept`): each time the run is delivered, so
 //! what the run did is on the person's branch when they look at it, the way it would be without a
 //! worktree; and when the person accepts a delivery that could not bring it. Each records the
 //! commit it left (`data.result` of `run.merged` or `run.accepted`, with the branch), where the
@@ -12,7 +12,7 @@ struct MergedBack {
     /// Where it started: the run's start, or the result the one before left on this branch.
     since: String,
     branch: String,
-    accepted: crate::agent::run::model::worktrees::Accepted,
+    accepted: crate::worktrees::Accepted,
 }
 
 /// What bringing the result back at a delivery came to.
@@ -21,7 +21,7 @@ pub(crate) enum DeliveryMerge {
     Nothing,
     /// The result is on the branch now: what `run.merged` records.
     Merged { text: String, data: Value },
-    /// Stopped on something that takes judgement (`crate::agent::run::model::worktrees::Stop`): the lead deals with it
+    /// Stopped on something that takes judgement (`crate::worktrees::Stop`): the lead deals with it
     /// in the worktree, asking the person where the choice is theirs; nothing changed on the
     /// person's side.
     HandBack(HandBack),
@@ -45,7 +45,7 @@ impl DeliveryMerge {
 }
 
 use crate::agent::run::model::status::MergeState;
-use crate::agent::run::model::worktrees::own_branch;
+use crate::worktrees::own_branch;
 
 /// A branch of the repository, as the person reads it in a message.
 fn on_branch(w: &WorktreeOf, branch: &str) -> String {
@@ -125,7 +125,7 @@ impl App {
         let _writing = self.worktree_writes.take();
         let mut branch = self.merge_target(run_id, w)?;
         let own = own_branch(run_id);
-        if branch != own && !crate::agent::run::model::worktrees::has_branch(&w.repo, &branch) {
+        if branch != own && !crate::worktrees::has_branch(&w.repo, &branch) {
             let text = format!("分支 {branch} 已经不存在，结果改放到新分支 {own}");
             self.note(
                 run_id,
@@ -136,14 +136,8 @@ impl App {
         // The branch must still be where the run started, or where its last merge-back to it left
         // it, or have moved on from there.
         let since = self.last_merged_to(run_id, &branch)?.unwrap_or_else(|| base_ref.to_string());
-        let accepted = crate::agent::run::model::worktrees::accept(
-            &w.repo,
-            &self.worktree_root(run_id),
-            &branch,
-            &since,
-            message,
-            remove,
-        )?;
+        let accepted =
+            crate::worktrees::accept(&w.repo, &self.worktree_root(run_id), &branch, &since, message, remove)?;
         Ok(MergedBack { since, branch, accepted })
     }
 
@@ -204,7 +198,7 @@ impl App {
 
     /// The person accepts a run: what a delivery could not bring back is committed and brought
     /// back now, and with `remove` (no session works there) the worktree goes (see
-    /// `crate::agent::run::model::worktrees::accept`). The acceptance's text and data.
+    /// `crate::worktrees::accept`). The acceptance's text and data.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     pub(super) fn accept_worktree(
         &self,
@@ -230,12 +224,12 @@ impl App {
     }
 
     /// Whether the worktree of run `run_id` has work its last merge-back (or, before any, the
-    /// run's start `base_ref`) does not (`crate::agent::run::model::worktrees::moved_on`): files changed, or commits
+    /// run's start `base_ref`) does not (`crate::worktrees::moved_on`): files changed, or commits
     /// made after it.
     pub(crate) fn moved_on_since_merge(&self, run_id: &str, base_ref: &str) -> bool {
         let last = crate::base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
             .flatten();
-        crate::agent::run::model::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
+        crate::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
     }
 
     /// The commit holding the run's result as last brought back, by a delivery (`run.merged`) or
@@ -263,7 +257,7 @@ impl App {
 
     /// Where the run's own changes in its worktree start, for the diff of the whole run: past the
     /// last merge-back, and past the commits of the branch the worktree took in
-    /// (`crate::agent::run::model::worktrees::fork_point`). Outside a worktree, the run's start.
+    /// (`crate::worktrees::fork_point`). Outside a worktree, the run's start.
     pub(super) fn run_changes_from(&self, run: &Run) -> String {
         match &run.worktree {
             Some(w) => self.changes_from(&run.hub.id, w, &run.base_ref),
@@ -283,7 +277,7 @@ impl App {
         else {
             return since;
         };
-        crate::agent::run::model::worktrees::fork_point(&self.worktree_root(run_id), &target, &since)
+        crate::worktrees::fork_point(&self.worktree_root(run_id), &target, &since)
     }
 
     /// The files the run in worktree `w` changed that are not back on its source yet, committed or

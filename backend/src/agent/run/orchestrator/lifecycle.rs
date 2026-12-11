@@ -16,7 +16,7 @@ impl App {
         let team = self.team(team)?;
         let (cwd, _) = self.members_for(&team)?;
         if crate::base::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
-            let uncommitted = crate::agent::run::model::worktrees::uncommitted(&cwd);
+            let uncommitted = crate::worktrees::uncommitted(&cwd);
             if uncommitted.is_empty() {
                 return Ok(Preflight::default());
             }
@@ -104,7 +104,7 @@ impl App {
         }
     }
 
-    /// Where a run's worktree lives (see `crate::agent::run::model::worktrees`): its `work` directory.
+    /// Where a run's worktree lives (see `crate::worktrees`): its `work` directory.
     pub(crate) fn worktree_dir(&self, run_id: &str) -> PathBuf {
         self.cfg.layout.record(RecordKind::Goal, run_id).work
     }
@@ -531,7 +531,7 @@ impl App {
             let kept = self.cfg.layout.deleted_runs();
             let removed = {
                 let _writing = self.worktree_writes.take();
-                crate::agent::run::model::worktrees::remove(Path::new(repo), &self.worktree_root(run_id), &kept, run_id)
+                crate::worktrees::remove(Path::new(repo), &self.worktree_root(run_id), &kept, run_id)
             };
             match removed {
                 Ok(Some(patch)) => crate::base::config::log(format!(

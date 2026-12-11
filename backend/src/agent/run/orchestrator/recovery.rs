@@ -69,7 +69,7 @@ impl App {
         if let Some(w) = &worktree {
             let merged = self.last_merged(run_id)?;
             let _writing = self.worktree_writes.take();
-            crate::agent::run::model::worktrees::ensure(
+            crate::worktrees::ensure(
                 &w.repo,
                 &self.worktree_root(run_id),
                 merged.as_deref().unwrap_or(&base_ref),
@@ -301,13 +301,11 @@ impl App {
             }
             let _writing = self.worktree_writes.take();
             if row.status != RecordStatus::Accepted {
-                crate::agent::run::model::worktrees::heal(Path::new(repo), &self.worktree_root(id));
+                crate::worktrees::heal(Path::new(repo), &self.worktree_root(id));
                 continue;
             }
             let kept = self.cfg.layout.deleted_runs();
-            if let Err(err) =
-                crate::agent::run::model::worktrees::remove(Path::new(repo), &self.worktree_root(id), &kept, id)
-            {
+            if let Err(err) = crate::worktrees::remove(Path::new(repo), &self.worktree_root(id), &kept, id) {
                 crate::base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
             }
         }

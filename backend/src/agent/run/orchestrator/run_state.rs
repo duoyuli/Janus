@@ -99,7 +99,7 @@ pub struct NewRun {
     #[serde(default, rename = "tokenReference")]
     pub token_reference: Option<i64>,
     /// Start from the person's uncommitted changes too, not only from their last commit
-    /// (`crate::agent::run::model::worktrees::carry`); the preflight offers it when there are any.
+    /// (`crate::worktrees::carry`); the preflight offers it when there are any.
     #[serde(default)]
     pub carry: bool,
 }
@@ -570,7 +570,7 @@ impl LeadPhase {
     }
 }
 
-/// Where a run on a git repository works: its own worktree of `repo` (see `crate::agent::run::model::worktrees`).
+/// Where a run on a git repository works: its own worktree of `repo` (see `crate::worktrees`).
 /// A run without one works in the team directory itself.
 #[derive(Clone, Debug)]
 pub(crate) struct WorktreeOf {

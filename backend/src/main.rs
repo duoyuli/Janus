@@ -13,6 +13,7 @@ mod steward;
 mod store;
 mod team;
 mod usage;
+mod worktrees;
 
 use crate::app::{App, Config};
 use anyhow::Result;

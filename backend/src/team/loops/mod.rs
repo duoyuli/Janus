@@ -450,7 +450,7 @@ impl App {
             };
             let dirty: Option<HashSet<String>> = base
                 .as_ref()
-                .and_then(|b| crate::agent::run::model::worktrees::changed_since(&seen_at, b))
+                .and_then(|b| crate::worktrees::changed_since(&seen_at, b))
                 .map(|f| f.into_iter().collect());
             let woke = self.db.latest_event(&def.solo, EventKind::LoopWoke)?;
             let n = woke.as_ref().and_then(|e| e.data.as_ref()?["n"].as_i64()).unwrap_or(0) + 1;
@@ -506,9 +506,7 @@ impl App {
     /// in that folder of the worktree. Outside git: the team's directory itself.
     // @project-doc docs/domains/20261121-loops.md#loop_worktree
     async fn loop_place(&self, def: &LoopDef, team: &Path) -> Result<LoopPlace> {
-        let Some(checkout) =
-            crate::agent::run::model::worktrees::Checkout::of(team).await?.filter(|c| !c.head.is_empty())
-        else {
+        let Some(checkout) = crate::worktrees::Checkout::of(team).await?.filter(|c| !c.head.is_empty()) else {
             return Ok(LoopPlace { workdir: team.to_path_buf(), copy: None });
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
@@ -517,23 +515,19 @@ impl App {
         {
             let _writing = self.worktree_writes.take();
             // Its team may be another repository now: its old worktree goes first.
-            if path.exists() && crate::agent::run::model::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top))
-            {
-                let old = crate::agent::run::model::worktrees::repo_of(&path).unwrap_or_default();
-                crate::agent::run::model::worktrees::remove(&old, &path, &self.cfg.layout.deleted_runs(), &def.solo)?;
+            if path.exists() && crate::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top)) {
+                let old = crate::worktrees::repo_of(&path).unwrap_or_default();
+                crate::worktrees::remove(&old, &path, &self.cfg.layout.deleted_runs(), &def.solo)?;
             }
-            if !crate::agent::run::model::worktrees::ensure(&top, &path, &head, &def.solo)? && !talking {
-                crate::agent::run::model::worktrees::move_to(&path, &head)?;
+            if !crate::worktrees::ensure(&top, &path, &head, &def.solo)? && !talking {
+                crate::worktrees::move_to(&path, &head)?;
             }
         }
         let root = path.canonicalize().unwrap_or(path);
         // Where it is now: `head`, or where it stayed while the person talks to it.
-        let at = crate::agent::run::model::worktrees::head_of(&root).unwrap_or(head);
+        let at = crate::worktrees::head_of(&root).unwrap_or(head);
         let workdir = checkout.start_in(root.clone());
-        Ok(LoopPlace {
-            workdir,
-            copy: Some((root, top.clone(), at, crate::agent::run::model::worktrees::current_branch(&top))),
-        })
+        Ok(LoopPlace { workdir, copy: Some((root, top.clone(), at, crate::worktrees::current_branch(&top))) })
     }
 
     /// Remove a Loop's worktree and its entry in the repository (its team's, or the one the
@@ -548,12 +542,12 @@ impl App {
                 .map(|t| PathBuf::from(t.trim())),
             None => None,
         };
-        let Some(repo) = crate::agent::run::model::worktrees::repo_of(&path).or(top) else {
+        let Some(repo) = crate::worktrees::repo_of(&path).or(top) else {
             // Neither names a repository: nothing of git to clean, the directory goes with the run.
             return Ok(());
         };
         let _writing = self.worktree_writes.take();
-        crate::agent::run::model::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.solo)?;
+        crate::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.solo)?;
         Ok(())
     }
 
@@ -730,7 +724,7 @@ impl App {
         run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         // In its own worktree every change is the Loop's: nobody else works there.
         if let (Some(before), Some(base)) = (&wake.dirty_before, &wake.base) {
-            let touched: Vec<String> = crate::agent::run::model::worktrees::changed_since(&wake.workdir, base)
+            let touched: Vec<String> = crate::worktrees::changed_since(&wake.workdir, base)
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|f| !before.contains(f))

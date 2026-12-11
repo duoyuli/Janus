@@ -542,7 +542,7 @@ const FOUNDATION: &[&str] = &[
     "agent::run::model::diff",
     "agent::run::model::event_data",
     "agent::run::model::status",
-    "agent::run::model::worktrees",
+    "worktrees",
     "agent::session::delivery",
     "agent::session::goal_settle",
     "agent::session::status",

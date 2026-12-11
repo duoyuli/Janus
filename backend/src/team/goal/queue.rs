@@ -370,7 +370,7 @@ impl App {
         let queued = &row.snapshot;
         let team = self.team(queued["team"]["id"].as_str().unwrap_or(""))?;
         let (workdir, members) = self.startable_members(&team)?;
-        let checkout = crate::agent::run::model::worktrees::Checkout::of(&workdir).await?;
+        let checkout = crate::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
         // A run on a git repository works in its own worktree, so runs on one repository do not
@@ -380,28 +380,20 @@ impl App {
         let (workdir, worktree) = if let Some(checkout) = checkout.filter(|c| !c.head.is_empty()) {
             let top = checkout.top.clone();
             let path = self.worktree_dir(id);
-            let branch = crate::agent::run::model::worktrees::current_branch(&top);
+            let branch = crate::worktrees::current_branch(&top);
             let (included, carried) = {
                 let _writing = self.worktree_writes.take();
                 // A start the service did not finish (it stopped) left its worktree: begin again
                 // from a clean one.
                 if path.exists() {
-                    crate::agent::run::model::worktrees::remove(
-                        &top,
-                        &self.worktree_root(id),
-                        &self.cfg.layout.deleted_runs(),
-                        id,
-                    )?;
+                    crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)?;
                 }
-                let included = crate::agent::run::model::worktrees::create(&top, &path, &base_ref, id)?;
+                let included = crate::worktrees::create(&top, &path, &base_ref, id)?;
                 let carried = if queued["carry"] == true {
-                    crate::agent::run::model::worktrees::carry(&top, &path).inspect_err(|_| {
-                        if let Err(err) = crate::agent::run::model::worktrees::remove(
-                            &top,
-                            &self.worktree_root(id),
-                            &self.cfg.layout.deleted_runs(),
-                            id,
-                        ) {
+                    crate::worktrees::carry(&top, &path).inspect_err(|_| {
+                        if let Err(err) =
+                            crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)
+                        {
                             crate::base::config::log(format!("could not take back the worktree of {id}: {err:#}"));
                         }
                     })?
@@ -423,8 +415,7 @@ impl App {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();
                 let _writing = self.worktree_writes.take();
-                if let Err(e) = crate::agent::run::model::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id)
-                {
+                if let Err(e) = crate::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id) {
                     crate::base::config::log(format!("could not take back the worktree of {id}: {e:#}"));
                 }
             }
