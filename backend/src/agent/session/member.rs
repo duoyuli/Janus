@@ -1,6 +1,12 @@
-//! Who a session's agent is: the digital employee as its holder was created with it.
+//! Who a session's agent is: the digital employee as its holder was created with it, made from the
+//! employee and its agent (`employee_member`) with its skills copied for it (`bundle_members`); a
+//! goal run's team and a Solo's one member are made the same way.
 
 use crate::agent::agent_kind::AgentKind;
+use crate::app::App;
+use crate::employee::Employee;
+use crate::employee::session_options::{member_session, session_label};
+use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -40,4 +46,61 @@ pub struct Member {
     /// Whether the employee may propose digital employees, as it was when the run started: a chat
     /// with such a member gets `propose_employees`.
     pub propose_employees: bool,
+}
+
+impl App {
+    /// An employee as a run member: its agent, model, controls, standing instructions and the library
+    /// pinned for the run. The id is the lead's fixed `lead` when `lead` is set, otherwise the
+    /// employee's id; a team renames the instances of an employee with several clones.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
+    pub fn employee_member(
+        &self,
+        employee: &Employee,
+        library: &[crate::library::Resource],
+        lead: bool,
+    ) -> Result<Member> {
+        let agent_id = employee.agent.as_str();
+        if agent_id.is_empty() {
+            bail!("数字员工「{}」还没有绑定 Agent", employee.name);
+        }
+        let agent = self.agent(agent_id)?;
+        let session = member_session(&employee.session, &agent);
+        let permission = session_label(&session, agent.controls());
+        Ok(Member {
+            id: if lead { "lead".into() } else { employee.id.clone() },
+            name: employee.name.clone(),
+            duty: employee.duty.clone(),
+            agent: agent_id.into(),
+            lead,
+            color: employee.color.clone(),
+            initials: employee.initials.clone(),
+            model: employee.model.clone(),
+            effort: employee.effort.clone(),
+            session,
+            permission,
+            kind: agent.kind,
+            prompt: agent.prompt.clone(),
+            employee_prompt: employee.prompt.clone(),
+            resources: library.to_vec(),
+            employee: employee.id.clone(),
+            agent_name: agent.name,
+            propose_employees: employee.propose_employees,
+        })
+    }
+
+    /// Copy each member's skills into its bundle, so later edits to the library do not change
+    /// the run and no agent reads the library itself.
+    // @project-doc docs/domains/20261116-resource_library.md#delivery
+    pub(crate) fn bundle_members(
+        &self,
+        dirs: &crate::base::layout::RecordDirs,
+        members: &[Member],
+        lang: crate::base::lang::Lang,
+    ) -> Result<()> {
+        let uses = self.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect();
+        for m in members {
+            crate::library::bundle(&self.store_dir(), m.kind, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
+        }
+        Ok(())
+    }
 }

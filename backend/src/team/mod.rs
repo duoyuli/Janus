@@ -9,8 +9,6 @@ use crate::base::util::expand_home;
 use crate::base::util::new_id;
 use crate::base::util::now_ms;
 use crate::employee::Employee;
-use crate::employee::session_options::member_session;
-use crate::employee::session_options::session_label;
 use crate::setup::*;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
@@ -215,47 +213,6 @@ impl App {
             bail!("团队没有负责人");
         }
         Ok((PathBuf::from(&team.path), members))
-    }
-}
-
-impl App {
-    /// An employee as a run member: its agent, model, controls, standing instructions and the library
-    /// pinned for the run. The id is the lead's fixed `lead` when `lead` is set, otherwise the
-    /// employee's id; a team renames the instances of an employee with several clones.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
-    pub fn employee_member(
-        &self,
-        employee: &Employee,
-        library: &[crate::library::Resource],
-        lead: bool,
-    ) -> Result<Member> {
-        let agent_id = employee.agent.as_str();
-        if agent_id.is_empty() {
-            bail!("数字员工「{}」还没有绑定 Agent", employee.name);
-        }
-        let agent = self.agent(agent_id)?;
-        let session = member_session(&employee.session, &agent);
-        let permission = session_label(&session, agent.controls());
-        Ok(Member {
-            id: if lead { "lead".into() } else { employee.id.clone() },
-            name: employee.name.clone(),
-            duty: employee.duty.clone(),
-            agent: agent_id.into(),
-            lead,
-            color: employee.color.clone(),
-            initials: employee.initials.clone(),
-            model: employee.model.clone(),
-            effort: employee.effort.clone(),
-            session,
-            permission,
-            kind: agent.kind,
-            prompt: agent.prompt.clone(),
-            employee_prompt: employee.prompt.clone(),
-            resources: library.to_vec(),
-            employee: employee.id.clone(),
-            agent_name: agent.name,
-            propose_employees: employee.propose_employees,
-        })
     }
 }
 

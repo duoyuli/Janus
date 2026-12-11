@@ -51,14 +51,6 @@ impl App {
         Ok(Preflight { warnings, uncommitted: vec![] })
     }
 
-    /// The runs at work in folder `cwd` itself, each with what the lists call it: a goal of a
-    /// team outside Git, a chat open in a project. (A goal in a Git repository works
-    /// in its own copy, not in the folder.)
-    pub(crate) fn at_work_in(&self, cwd: &Path, lang: crate::base::lang::Lang) -> Result<Vec<(RecordKind, String)>> {
-        let rows = self.db.active_in(&cwd.to_string_lossy())?;
-        Ok(rows.iter().map(|r| (r.kind, crate::agent::view::row_title(r, lang))).collect())
-    }
-
     pub(crate) fn launch(self: &Arc<Self>, run: Arc<Run>, phase: Phase) {
         run.hub.driving.set(true);
         let app = self.clone();
@@ -114,22 +106,6 @@ impl App {
     pub(crate) fn worktree_root(&self, run_id: &str) -> PathBuf {
         let dir = self.worktree_dir(run_id);
         dir.canonicalize().unwrap_or(dir)
-    }
-
-    /// Copy each member's skills into its bundle, so later edits to the library do not change
-    /// the run and no agent reads the library itself.
-    // @project-doc docs/domains/20261116-resource_library.md#delivery
-    pub(crate) fn bundle_members(
-        &self,
-        dirs: &crate::base::layout::RecordDirs,
-        members: &[Member],
-        lang: crate::base::lang::Lang,
-    ) -> Result<()> {
-        let uses = self.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect();
-        for m in members {
-            crate::library::bundle(&self.store_dir(), m.kind, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
-        }
-        Ok(())
     }
 
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
