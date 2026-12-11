@@ -47,7 +47,7 @@ impl Words {
         let members = listed.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
         let initials = listed
             .iter()
-            .map(|m| (text(&m["id"]), crate::setup::view::initials(&text(&m["initials"]), &text(&m["name"]))))
+            .map(|m| (text(&m["id"]), crate::employee::initials(&text(&m["initials"]), &text(&m["name"]))))
             .collect();
         let setups = listed.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
         Words { lang, names, agent_names, initials, setups, members, title: String::new(), loop_title: None, zone }

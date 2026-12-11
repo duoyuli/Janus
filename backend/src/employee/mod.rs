@@ -537,6 +537,15 @@ impl Listener for EmployeeListener {
 }
 
 /// An employee with every field a saved one has, plus `extra`, for tests that write one directly.
+/// A digital employee's initials as its tile shows them: its own, or the first two letters of its
+/// name without spaces, in capitals.
+pub fn initials(given: &str, name: &str) -> String {
+    if !given.is_empty() {
+        return given.to_string();
+    }
+    name.chars().filter(|c| *c != ' ').take(2).collect::<String>().to_uppercase()
+}
+
 #[cfg(test)]
 pub(crate) fn test_employee(id: &str, extra: Value) -> Value {
     let mut r = json!({

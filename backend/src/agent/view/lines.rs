@@ -1229,7 +1229,7 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
             duty: text(&employee["duty"]),
             group: text(&employee["group"]),
             color: text(&employee["color"]),
-            display_initials: crate::setup::view::initials(&text(&employee["initials"]), &text(&employee["name"])),
+            display_initials: crate::employee::initials(&text(&employee["initials"]), &text(&employee["name"])),
             lead: truthy(&employee["lead"]),
             change: employee["changes"].is_string(),
         })

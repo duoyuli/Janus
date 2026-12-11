@@ -237,7 +237,7 @@ pub(super) async fn proposal(
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
     for (row, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
-        row["displayInitials"] = json!(crate::setup::view::initials(
+        row["displayInitials"] = json!(crate::employee::initials(
             row["initials"].as_str().unwrap_or(""),
             row["name"].as_str().unwrap_or("")
         ));

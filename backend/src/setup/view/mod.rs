@@ -264,21 +264,12 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     }
 }
 
-/// A digital employee's initials as its tile shows them: its own, or the first two letters of its
-/// name without spaces, in capitals.
-pub fn initials(given: &str, name: &str) -> String {
-    if !given.is_empty() {
-        return given.to_string();
-    }
-    name.chars().filter(|c| *c != ' ').take(2).collect::<String>().to_uppercase()
-}
-
 /// Add what the lists show of digital employee `employee`: its initials, its line (what it does, its
 /// permission choices as `readiness::perm_label` words them, whether it has instructions) and the
 /// line of its model.
 pub fn dress_employee(employee: &mut Value, agents: &[Value], lang: Lang) {
     let c = agents.iter().find(|c| c["id"] == employee["agent"] && !s(&employee["agent"]).is_empty());
-    employee["displayInitials"] = json!(initials(s(&employee["initials"]), s(&employee["name"])));
+    employee["displayInitials"] = json!(crate::employee::initials(s(&employee["initials"]), s(&employee["name"])));
     let duty = s(&employee["duty"]);
     let permissions = crate::setup::readiness::perm_label(employee, agents, lang);
     let mut line = vec![if duty.is_empty() {
@@ -355,7 +346,7 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
     let kind = c.and_then(|c| crate::agent::agent_kind::AgentKind::of(s(&c["kind"])).ok());
     json!({
-        "displayInitials": initials(s(&draft["initials"]), s(&draft["name"])),
+        "displayInitials": crate::employee::initials(s(&draft["initials"]), s(&draft["name"])),
         "canLead": kind.is_some_and(crate::agent::agent_kind::AgentKind::can_lead),
         "leadNote": match kind {
             Some(r) if r.can_lead() => {
