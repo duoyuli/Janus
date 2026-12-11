@@ -11,9 +11,9 @@
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
 use crate::agent::action::Refused;
-use crate::agent::record::RecordKind;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
+use crate::agent::record::{RecordKind, SoloKind};
 #[cfg(test)]
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::session::Holder;
@@ -224,6 +224,39 @@ impl App {
             first: self.db.first_memory_versions(team)?,
             merged: self.db.merged_into(team)?,
         })
+    }
+
+    /// A team's consolidation runs, newest first.
+    pub(crate) fn consolidations(&self, team: &str) -> Result<Vec<crate::store::db::RecordRow>> {
+        Ok(self
+            .db
+            .records_page(&crate::store::db::RecordsPage {
+                kind: RecordKind::Solo(SoloKind::Consolidation),
+                team: Some(team.to_string()),
+                statuses: None,
+                loop_id: None,
+                before: None,
+                limit: 20,
+            })?
+            .0)
+    }
+
+    /// The goal runs of a team delivered (or accepted) since consolidation `last` began.
+    pub(crate) fn delivered_runs_since(
+        &self,
+        team: &str,
+        last: Option<&crate::store::db::RecordRow>,
+    ) -> Result<Vec<crate::store::db::RecordRow>> {
+        let since = last.map_or(0, |d| d.created_at);
+        let (runs, _) = self.db.records_page(&crate::store::db::RecordsPage {
+            kind: RecordKind::Goal,
+            team: Some(team.to_string()),
+            statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
+            loop_id: None,
+            before: None,
+            limit: 50,
+        })?;
+        Ok(runs.into_iter().filter(|r| r.created_at > since).collect())
     }
 
     /// A team's memories and its consolidation, as the app shows them: the memories (with the run

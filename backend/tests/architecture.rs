@@ -701,6 +701,7 @@ const PARTS: &[&str] = &[
     "chat::model",
     "chat",
     "team::loops",
+    "team::memory::consolidation",
     "team::memory",
     "worktrees",
     "library::artifacts::tool",

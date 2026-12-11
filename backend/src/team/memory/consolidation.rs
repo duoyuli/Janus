@@ -65,39 +65,6 @@ struct ConsolidationChange {
 pub(crate) struct ConsolidationStarts(Turns);
 
 impl App {
-    /// A team's consolidation runs, newest first.
-    pub(super) fn consolidations(&self, team: &str) -> Result<Vec<crate::store::db::RecordRow>> {
-        Ok(self
-            .db
-            .records_page(&crate::store::db::RecordsPage {
-                kind: RecordKind::Solo(SoloKind::Consolidation),
-                team: Some(team.to_string()),
-                statuses: None,
-                loop_id: None,
-                before: None,
-                limit: 20,
-            })?
-            .0)
-    }
-
-    /// The goal runs of a team delivered (or accepted) since consolidation `last` began.
-    pub(super) fn delivered_runs_since(
-        &self,
-        team: &str,
-        last: Option<&crate::store::db::RecordRow>,
-    ) -> Result<Vec<crate::store::db::RecordRow>> {
-        let since = last.map_or(0, |d| d.created_at);
-        let (runs, _) = self.db.records_page(&crate::store::db::RecordsPage {
-            kind: RecordKind::Goal,
-            team: Some(team.to_string()),
-            statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
-            loop_id: None,
-            before: None,
-            limit: 50,
-        })?;
-        Ok(runs.into_iter().filter(|r| r.created_at > since).collect())
-    }
-
     /// A goal run was delivered: memories taken out long enough ago go for good, and the team's
     /// memories are consolidated once enough runs have come since the last time, and that was long
     /// enough ago.
