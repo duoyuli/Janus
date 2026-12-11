@@ -1,7 +1,8 @@
 //! What tests build an `App` from: a fresh home with the stand-in runtimes installed.
 
 use super::{App, Config};
-use crate::agent::run::orchestrator::{IDLE_AFTER, STALL_AFTER, STEER_TIMEOUT};
+use crate::agent::run::orchestrator::{IDLE_AFTER, STALL_AFTER};
+use crate::agent::session::STEER_TIMEOUT;
 use crate::store::db::Db;
 use serde_json::json;
 use std::path::Path;

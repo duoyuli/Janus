@@ -2,18 +2,19 @@
 //! one entry in the lead's words.
 
 use crate::agent::record::events::EventKind;
+use crate::agent::run::attempts::session::*;
 use crate::agent::run::model::event_data::BoardPostKind;
 use crate::agent::run::model::event_data::FailReason;
+use crate::agent::run::model::evidence::Summary;
+use crate::agent::run::model::evidence::Verdict;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::LOOP_REPEAT;
 use crate::agent::session::watch::StallReason;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::text::span;
 use crate::store::db::Event;
-use crate::team::goal::attempt_session::*;
-use crate::team::goal::model::evidence::Summary;
-use crate::team::goal::model::evidence::Verdict;
 use serde_json::Value;
 
 /// Events that wake an active `janus.wait` call to look at the board again, so the lead never
@@ -61,16 +62,6 @@ pub(crate) fn needs_lead(e: &Event) -> bool {
     }
 }
 
-/// What separates the names in a list (「、」 or ", ").
-pub(crate) fn list_sep(lang: Lang) -> &'static str {
-    lang.pick("、", ", ")
-}
-
-/// What separates the items of a longer list (「；」 or "; ").
-pub(crate) fn item_sep(lang: Lang) -> &'static str {
-    lang.pick("；", "; ")
-}
-
 /// A subtask as the board names it: `T1「标题」` or `T1 "title"`.
 pub(crate) fn titled(lang: Lang, subtask: &str, title: &str) -> String {
     tr!(lang, "{subtask}「{title}」", "{subtask} \"{title}\"")
@@ -78,7 +69,7 @@ pub(crate) fn titled(lang: Lang, subtask: &str, title: &str) -> String {
 
 /// The paths of a board event (`data.paths`), as one list.
 fn paths(d: &Value, lang: Lang) -> String {
-    d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str()).collect::<Vec<_>>().join(list_sep(lang))
+    d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str()).collect::<Vec<_>>().join(lang.list_sep())
 }
 
 /// The first few items of a list, each clipped, and whether anything was left out.
@@ -86,7 +77,7 @@ pub(crate) fn inline_list(items: &[String], lang: Lang) -> (String, bool) {
     let shown: Vec<String> = items.iter().take(INLINE_ITEMS).map(|x| clip(x, INLINE_ITEM)).collect();
     let clipped =
         items.len() > INLINE_ITEMS || items.iter().take(INLINE_ITEMS).any(|x| x.chars().count() > INLINE_ITEM);
-    let mut text = shown.join(item_sep(lang));
+    let mut text = shown.join(lang.item_sep());
     if items.len() > INLINE_ITEMS {
         let n = items.len();
         text.push_str(&tr!(lang, "；等共 {n} 条", "; {n} in all"));
@@ -389,7 +380,7 @@ fn succeeded_entry(
     name: &str,
     verifies: &Option<String>,
 ) -> Option<String> {
-    let (lang, sep) = (run.hub.lang, list_sep(run.hub.lang));
+    let (lang, sep) = (run.hub.lang, run.hub.lang.list_sep());
     let st = run.hub.st.lock().unwrap();
     let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
     let r = t.result.clone().unwrap_or_default();
@@ -460,7 +451,7 @@ fn succeeded_entry(
         msg.push_str(&format!("\n  {line}"));
     }
     if !checks.is_empty() {
-        let checks = checks.join(item_sep(lang));
+        let checks = checks.join(lang.item_sep());
         msg.push_str(&tr!(lang, "\n  逐条验收：{checks}", "\n  Checks: {checks}"));
     }
     if !evidence.is_empty() {
@@ -478,7 +469,7 @@ fn succeeded_entry(
     {
         msg.push_str(&format!(
             "\n  {}",
-            crate::team::goal::model::subtasks::FilesSince::of(earlier, now).for_lead(target, lang)
+            crate::agent::run::model::subtasks::FilesSince::of(earlier, now).for_lead(target, lang)
         ));
     }
     if !risks.is_empty() {
@@ -514,7 +505,7 @@ fn succeeded_entry(
         }
     }
     if !gaps.is_empty() {
-        let gaps = gaps.join(item_sep(lang));
+        let gaps = gaps.join(lang.item_sep());
         msg.push_str(&tr!(
             lang,
             "\n  痕迹核对（结果和工作目录对不上）：{gaps}",
@@ -533,7 +524,7 @@ fn succeeded_entry(
 
 /// A collaborator asking for its subtask to be split, with the subtasks it proposes.
 fn split_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String {
-    let sep = list_sep(lang);
+    let sep = lang.list_sep();
     let items: Vec<String> = d["subtasks"]
         .as_array()
         .into_iter()
@@ -558,7 +549,7 @@ fn split_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String
             tr!(lang, "\n  已完成部分：{s}", "\n  Done so far: {s}")
         })
         .unwrap_or_default();
-    let (reason, items) = (clip(d["reason"].as_str().unwrap_or(&e.text), INLINE_ITEM), items.join(item_sep(lang)));
+    let (reason, items) = (clip(d["reason"].as_str().unwrap_or(&e.text), INLINE_ITEM), items.join(lang.item_sep()));
     tr!(
         lang,
         "- [请求拆分] {it}· {name}：{reason}{completed}\n  建议拆出：{items}",

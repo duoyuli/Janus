@@ -8,6 +8,7 @@
 use super::TeamAccess;
 use super::work::Wake;
 use crate::agent::record::status::RecordStatus;
+use crate::agent::run::queue::Origin;
 use crate::agent::view::{goal_title, row_label};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -17,7 +18,6 @@ use crate::steward::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
 };
 use crate::steward::store::wiki::FollowUp;
-use crate::team::goal::queue::Origin;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 

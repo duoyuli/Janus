@@ -4,6 +4,9 @@
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 
 use super::*;
+use crate::agent::record::log::ev;
+use crate::agent::session::Holder;
+use crate::agent::session::SessionKey;
 use crate::agent::tools::{act_hints, read_hints, remove_hints};
 use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryRef, MemoryWrite};
 

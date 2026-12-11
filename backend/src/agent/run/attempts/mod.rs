@@ -1,17 +1,38 @@
 //! One attempt of a subtask: its prompt, its turns until it hands in a result, and the result check.
-//! The session it works in is opened in `attempt_session`; what it changed is kept in `changes`.
+//! The session it works in is opened in `session`; what it changed is kept in `changes`.
 
-use super::hand_in::{Handed, Question};
+pub(crate) mod session;
+
 use crate::agent::agent_kind::InstructionChannel;
 use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
+use crate::agent::run::attempts::session::*;
+use crate::agent::run::board::member::{Handed, Question};
 use crate::agent::run::model::event_data::FailReason;
 use crate::agent::run::model::event_data::OutputKind;
+use crate::agent::run::model::evidence::Summary;
+use crate::agent::run::model::evidence::Verdict;
 use crate::agent::run::model::status::AttemptStatus;
 use crate::agent::run::model::status::SubtaskStatus;
+use crate::agent::run::model::subtasks::SubtaskDef;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::run_state::NoResult;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::Ask;
+use crate::agent::session::Cancelled;
+use crate::agent::session::Control;
+use crate::agent::session::Ctx;
 use crate::agent::session::Decision;
+use crate::agent::session::Hold;
+use crate::agent::session::Note;
+use crate::agent::session::Owner;
+use crate::agent::session::PromptSession;
+use crate::agent::session::SessionKey;
+use crate::agent::session::Steer;
+use crate::agent::session::converse::SystemPart;
+use crate::agent::session::converse::member_spec;
+use crate::agent::session::converse::standing_instructions;
+use crate::agent::session::converse::system_layer;
 use crate::agent::session::delivery::Delivery;
 use crate::agent::session::delivery::PromptChannel;
 use crate::agent::session::messages::Taken;
@@ -23,10 +44,6 @@ use crate::base::text::clip;
 use crate::base::util::now_ms;
 use crate::store::db::AttemptUpdate;
 use crate::store::db::VerificationRow;
-use crate::team::goal::attempt_session::*;
-use crate::team::goal::model::evidence::Summary;
-use crate::team::goal::model::evidence::Verdict;
-use crate::team::goal::model::subtasks::SubtaskDef;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
@@ -638,7 +655,7 @@ impl App {
                 "You ended this subtask in its session before the agent handed in a result; the lead decides whether to accept it (amend) or send it back (retry)",
             ).to_string()]
         } else {
-            crate::team::goal::model::evidence::gaps_for(
+            crate::agent::run::model::evidence::gaps_for(
                 &def.accept,
                 &result.summary,
                 &result.checks,
@@ -668,7 +685,7 @@ impl App {
         // The result against what the subtask left in the working directory: the lead sees where they differ.
         let gaps = {
             let changed = run.git.then(|| {
-                crate::team::goal::model::traces::changed_files(
+                crate::agent::run::model::traces::changed_files(
                     &crate::base::git::output(&run.hub.workdir, &["diff-index", "--name-only", "HEAD"]),
                     &crate::base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"]),
                 )
@@ -678,7 +695,7 @@ impl App {
                 .iter()
                 .find(|t| t.def.id == id)
                 .map(|t| {
-                    crate::team::goal::model::traces::gaps(&t.def, &st.traces.files(id), changed.as_ref(), run.hub.lang)
+                    crate::agent::run::model::traces::gaps(&t.def, &st.traces.files(id), changed.as_ref(), run.hub.lang)
                 })
                 .unwrap_or_default()
         };
@@ -864,7 +881,7 @@ impl App {
         let target = target.as_str();
         match (earlier, run.git.then(|| crate::base::git::FilesState::of(&run.hub.workdir)).flatten()) {
             (Some(earlier), Some(now)) => {
-                crate::team::goal::model::subtasks::FilesSince::of(&earlier, &now).for_verifier(target, run.hub.lang)
+                crate::agent::run::model::subtasks::FilesSince::of(&earlier, &now).for_verifier(target, run.hub.lang)
             }
             _ => String::new(),
         }
@@ -896,7 +913,7 @@ fn subtask_collaboration(st: &RunState, t: &Subtask, lang: Lang, files_since: &s
             let vr = vt.result.as_ref();
             let weak_checks = vr.map(|r| Summary::of_in(&vt.def.accept, &r.checks, lang).reminders).unwrap_or_default();
             let risks = vr.map(|r| r.risks.as_slice()).unwrap_or(&[]);
-            let vc = crate::team::goal::model::subtasks::VerifiedContext {
+            let vc = crate::agent::run::model::subtasks::VerifiedContext {
                 def: &vt.def,
                 diff_path,
                 edited_files: &edited_files,
@@ -905,9 +922,9 @@ fn subtask_collaboration(st: &RunState, t: &Subtask, lang: Lang, files_since: &s
                 risks,
                 files_since,
             };
-            crate::team::goal::model::subtasks::subtask_section(&t.def, Some(&vc), lang)
+            crate::agent::run::model::subtasks::subtask_section(&t.def, Some(&vc), lang)
         }
-        None => crate::team::goal::model::subtasks::subtask_section(&t.def, None, lang),
+        None => crate::agent::run::model::subtasks::subtask_section(&t.def, None, lang),
     }
 }
 
@@ -956,7 +973,7 @@ fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
         if stale.is_empty() {
             String::new()
         } else {
-            format!("\n  {}", crate::team::goal::model::traces::stale_note(&stale, lang))
+            format!("\n  {}", crate::agent::run::model::traces::stale_note(&stale, lang))
         }
     );
     let verdict = u.last_verdict();

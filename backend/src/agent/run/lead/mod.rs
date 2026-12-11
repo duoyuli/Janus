@@ -1,25 +1,49 @@
 //! The lead: its goal session, its collaboration text, the board pushed into it, how a round after delivery
 //! ends, and recording what goes into a session.
 
+pub(crate) mod report;
+pub(crate) mod resume;
+
 use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
 use crate::agent::record::status::RecordStatus;
+use crate::agent::run::board::entries::*;
+use crate::agent::run::lead::report::*;
+use crate::agent::run::lead::resume::*;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::changes::*;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::Cancelled;
+use crate::agent::session::Ctx;
+use crate::agent::session::Hold;
+use crate::agent::session::Msg;
+use crate::agent::session::OpenSession;
+use crate::agent::session::Owner;
+use crate::agent::session::PromptSession;
+use crate::agent::session::Sender;
+use crate::agent::session::SessionKey;
+use crate::agent::session::Steer;
+use crate::agent::session::converse::Conversation;
+use crate::agent::session::converse::SystemPart;
+use crate::agent::session::converse::has_controls;
+use crate::agent::session::converse::last_lead_session;
+use crate::agent::session::converse::main_session_ready;
+use crate::agent::session::converse::previous_system;
+use crate::agent::session::converse::standing_instructions;
+use crate::agent::session::converse::system_layer;
 use crate::agent::session::delivery::PromptChannel;
 use crate::agent::session::history::Speakers;
 use crate::agent::session::history::recent_exchanges;
+use crate::agent::session::mcp::random_token;
 use crate::agent::session::status::MemberStatus;
 use crate::agent::session::status::StatusNote;
+use crate::agent::session::status_ev;
 use crate::agent::tools::MemoryAccess;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::store::db::Event;
-use crate::team::goal::board_entries::*;
-use crate::team::goal::report::*;
-use crate::team::goal::resume::*;
 use anyhow::Result;
 use serde_json::Value;
 use serde_json::json;

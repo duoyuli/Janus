@@ -19,7 +19,7 @@ impl App {
         let scope = {
             let st = run.hub.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
-            crate::team::goal::model::traces::scope(&t.def, &st.traces.files(id))
+            crate::agent::run::model::traces::scope(&t.def, &st.traces.files(id))
         };
         let whole = working_diff(workdir, "HEAD", &[]);
         let unchanged = std::mem::replace(&mut run.hub.st.lock().unwrap().last_diff, whole.clone()) == whole;
@@ -33,7 +33,7 @@ impl App {
                 .lines()
                 .count();
         let desc = [
-            Some(crate::team::goal::model::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
+            Some(crate::agent::run::model::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
             Some(if scope.is_empty() {
                 "工作目录相对 HEAD 的全部改动（没有它改了哪些文件的记录，可能含其他子任务的改动），未提交".to_string()
             } else {
@@ -93,7 +93,7 @@ impl App {
             .filter(|l| !l.is_empty())
             .count();
         let desc = [
-            crate::team::goal::model::traces::diff_summary(&stat, new_files),
+            crate::agent::run::model::traces::diff_summary(&stat, new_files),
             "这个任务上次合并之后的改动，交付时合并回分支的就是这些".into(),
         ]
         .into_iter()

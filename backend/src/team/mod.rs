@@ -1,10 +1,9 @@
 //! Teams: a folder with its shared context and team, and the run team built from one.
 
-pub(crate) mod goal;
 pub(crate) mod loops;
 pub(crate) mod memory;
 
-use crate::agent::run::orchestrator::Member;
+use crate::agent::session::Member;
 use crate::app::App;
 use crate::base::util::expand_home;
 use crate::base::util::new_id;

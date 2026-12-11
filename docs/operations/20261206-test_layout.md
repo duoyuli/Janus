@@ -59,11 +59,11 @@
 | `backend/src/steward/notification_tests.rs` | 系统通知的收集：只读选了的应用、从不读 Janus 自己，从标记处分页读、同时投递的行不漏，原地改的通知换成新的文字，没有 id 或在不同会话里的同名通知各算一条，macOS 丢掉的行之后照样往下读，数据库被替换时从最近半小时读起，被打断的收集重读不重复，送达满 30 天的删掉，移除的信息源不留状态；信息、通讯录和照片从不读 |
 | `backend/src/steward/wechat/tests.rs`、`wechat/ilink.rs`、`wechat/receive.rs` 的 `tests` | 管家接微信：绑定先给二维码、再保存令牌并开始接收，手机要的数字随下一次轮询发出、错了重问，二维码最多续三次；只回答扫码的人，重新取到的消息只答一次并从游标继续，文件不读，来晚的回答留在 Mac 上，微信收不了的回答重试几次后写明；令牌失效后暂停一小时，再试一次后停止；断开、撤回同意或忘掉时停止并删除令牌；微信里说的话不能批准任何东西；陌生人的消息不唤醒管家；只连腾讯的 HTTPS（只对替身用明文 HTTP），失败信息不带令牌和地址；图片从 CDN 取来、解密后随消息显示；简报只在选了时、24 小时内发到微信，否则等用户下次说话时发最新的一份；长回答按行切成几段 |
 | `backend/tests/architecture.rs` | 能对着源码核对的约定，一条一个测试，列表见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules) |
-| `backend/src/team/goal/model/subtasks.rs` 的 `tests` | `owns` 的路径规则、可能同时执行的子任务不能负责同一批文件、验证者的规则、谁负责某个文件（上下游和已结束的子任务不算）、`amend` 对验证子任务被拒绝、子任务提示中的段落 |
+| `backend/src/agent/run/model/subtasks.rs` 的 `tests` | `owns` 的路径规则、可能同时执行的子任务不能负责同一批文件、验证者的规则、谁负责某个文件（上下游和已结束的子任务不算）、`amend` 对验证子任务被拒绝、子任务提示中的段落 |
 | `backend/src/agent/session/goal_settle.rs` 的 `tests` | 只有第一行以 `GOAL_DONE` 开头的回复算负责人确认目标完成，摘要去掉标记 |
 | `backend/src/agent/acp/updates.rs` 的 `tests` | 会话更新转成事件（计划和命令相同时不重复记录、思考累积、模式切换）、一轮的用量（缺的计数写 `null`，Claude Code 和 Codex 的 `_meta.quota.model_usage` 按 ACP 字段名记为 `models`）、工具调用的 diff、`@路径` 只引用团队内存在的文件 |
-| `backend/src/team/goal/model/traces.rs` 的 `tests` | 结果与痕迹对账（只改负责的文件、用命令改的、负责的文件没有改动、改了范围以外的文件、不是 Git 仓库、验证者改了文件、没有 `owns`）、完成后又被别人改过的文件、diff 的范围 |
-| `backend/src/team/goal/model/evidence.rs` 的 `tests` | 五种证据方法的读取与原样记录、没有方法的结果显示「未说明」且不算缺口、不合法的方法原样保留并让核对失败、缺 check / 缺证据 / 自认未达到仍被核对出来、推理判断和未核实只提醒 |
+| `backend/src/agent/run/model/traces.rs` 的 `tests` | 结果与痕迹对账（只改负责的文件、用命令改的、负责的文件没有改动、改了范围以外的文件、不是 Git 仓库、验证者改了文件、没有 `owns`）、完成后又被别人改过的文件、diff 的范围 |
+| `backend/src/agent/run/model/evidence.rs` 的 `tests` | 五种证据方法的读取与原样记录、没有方法的结果显示「未说明」且不算缺口、不合法的方法原样保留并让核对失败、缺 check / 缺证据 / 自认未达到仍被核对出来、推理判断和未核实只提醒 |
 | `backend/src/usage/tests.rs`、`usage/words.rs` 的 `tests` | 用量账本：用例（`backend/tests/fixtures/usage_cases.json`）、每一轮都相加（单轮数字上涨时也不当成累计）、按模型的上报替换主循环用量、没有 total 时按各部分相加、重复的上下文快照不进 token、缺失与 0 区分、费用取会话最新读数且重置前的保留、出错的 0 读数忽略、不跨币种相加、负责人单列、失败与过期尝试的用量计入、取消 Run 或子任务后尝试的结局和备注、等待时间与墙钟分开、回放前缀与全量一致、提醒只读且不完整时带前缀、数字与时长的写法和应用一致、大日志线性；Run 卡片按上报的顺序列出数字、不写没上报的，空账本写明缺什么并仍有用时 |
 | `backend/src/usage/period_usage.rs` 的 `tests` | 按时间段的用量：只计区间里的轮次、按 Agent 和模型归集、费用取区间结束与开始时累计之差、没有上报 token 的会话计数、缓存命中率、按时区算活跃天数、区间里没有用量的 Run 不读取、有价格时按模型估算并列出没有价格的部分 |
 | `backend/src/usage/prices.rs` 的 `tests` | 按 models.dev 的列表选价：模型系列的厂商优先、主机商的免费列表不算、厂商没有时取多数提供方的价格、无效价格跳过、模型名的查找规则；按百万 token 计价、缓存价格缺失时按输入价、只有总量时不计价、没有价格的轮数和模型。不访问网络 |

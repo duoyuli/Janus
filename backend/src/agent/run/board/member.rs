@@ -5,17 +5,18 @@
 // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
 
 use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
+use crate::agent::run::board::tools::no_subtask;
+use crate::agent::run::board::tools::*;
 use crate::agent::run::model::event_data::BoardPostKind;
+use crate::agent::run::model::evidence::Check;
+use crate::agent::run::model::subtasks::SubtaskDef;
 use crate::agent::run::orchestrator::prompts::result_from_json;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
-use crate::team::goal::board_tools::no_subtask;
-use crate::team::goal::board_tools::*;
-use crate::team::goal::model::evidence::Check;
-use crate::team::goal::model::subtasks::SubtaskDef;
 use serde_json::Value;
 use serde_json::json;
 
@@ -93,7 +94,7 @@ impl App {
         // a verdict from a verification. A criterion reported unmet is not a problem of form.
         let as_formed: Vec<Check> =
             result.checks.iter().map(|c| Check { passed: c.passed || !verifier, ..c.clone() }).collect();
-        let mut malformed = crate::team::goal::model::evidence::gaps_for(
+        let mut malformed = crate::agent::run::model::evidence::gaps_for(
             &def.accept,
             &result.summary,
             &as_formed,
@@ -278,7 +279,7 @@ impl App {
                 continue;
             }
             let label = tr!(lang, "建议子任务 {title}", "Proposed subtask {title}");
-            let owns = crate::team::goal::model::subtasks::read_owns(&item["owns"], &label, &mut errors, lang);
+            let owns = crate::agent::run::model::subtasks::read_owns(&item["owns"], &label, &mut errors, lang);
             let accept: Vec<String> = item["accept"]
                 .as_array()
                 .map(|a| {

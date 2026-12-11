@@ -4,7 +4,10 @@
 // @project-doc docs/domains/20261123-team_memory.md#consolidation
 
 use super::*;
+use crate::agent::record::log::ev;
 use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::session::Sender;
+use crate::agent::session::Steer;
 use crate::base::pill::Tone;
 use crate::base::turn::Turns;
 use crate::team::memory::store::{ChangeBy, MemoryChange};

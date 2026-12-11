@@ -501,8 +501,8 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
                     for p in &paths {
                         st.traces.first_actor_report(
                             kind,
-                            crate::team::goal::model::traces::Actor::Lead,
-                            crate::team::goal::model::traces::Actor::subtask(subtask),
+                            crate::agent::run::model::traces::Actor::Lead,
+                            crate::agent::run::model::traces::Actor::subtask(subtask),
                             p,
                         );
                     }

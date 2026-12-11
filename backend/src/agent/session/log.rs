@@ -6,7 +6,7 @@ use crate::agent::record::LogOwner;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::{Ev, ev};
 use crate::agent::session::status::{MemberStatus, StatusNote};
-use crate::agent::session::{Holder, SessionKey};
+use crate::agent::session::{Ctx, Holder, SessionKey};
 use crate::app::App;
 use crate::base::util::now_ms;
 use crate::store::db::Event;
@@ -129,6 +129,13 @@ impl App {
 }
 
 impl Ev {
+    /// The event happens in the session `ctx` speaks in: its subtask and attempt, if it has them.
+    pub(crate) fn scope(mut self, ctx: &Ctx<'_>) -> Ev {
+        self.subtask = ctx.subtask.filter(|t| !t.is_empty()).map(str::to_owned);
+        self.attempt = ctx.attempt.filter(|n| *n > 0);
+        self
+    }
+
     /// The event happens in the session in `seat`: a collaborator's is its subtask's, the lead's
     /// belongs to no subtask.
     pub(crate) fn in_session(self, seat: &SessionKey) -> Ev {

@@ -24,6 +24,16 @@ impl Lang {
         }
     }
 
+    /// What separates the names in a list (「、」 or ", ").
+    pub fn list_sep(self) -> &'static str {
+        self.pick("、", ", ")
+    }
+
+    /// What separates the items of a longer list (「；」 or "; ").
+    pub fn item_sep(self) -> &'static str {
+        self.pick("；", "; ")
+    }
+
     /// A run's language as its snapshot records it (`language`).
     pub fn of_snapshot(snapshot: &Value) -> Lang {
         snapshot["language"].as_str().and_then(Lang::parse).unwrap_or_default()

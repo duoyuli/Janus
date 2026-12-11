@@ -3,13 +3,15 @@
 use super::*;
 use crate::agent::agent_kind::{AgentKind, InstructionChannel};
 use crate::agent::record::{RecordKind, SoloKind};
+use crate::agent::run::board::lead::wait_limit;
+use crate::agent::run::board::tools::LeadTool;
+use crate::agent::session::Control;
 use crate::agent::session::hub::Driving;
+use crate::agent::session::requests::cancelled_reply;
 use crate::agent::session::requests::is_user_request;
 use crate::agent::session::state::MainSession;
 use crate::agent::session::turn::edited_paths;
 use crate::base::lang::Lang;
-use crate::team::goal::board_tools::LeadTool;
-use crate::team::goal::lead_tools::wait_limit;
 use tokio::sync::mpsc;
 
 fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
@@ -744,7 +746,7 @@ fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     m.propose_employees = proposes;
     match kind.solo() {
         Some(solo) => solo.tools(&m),
-        None => crate::team::goal::tools(seat),
+        None => crate::agent::run::tools(seat),
     }
 }
 
@@ -1025,10 +1027,10 @@ fn a_reloaded_goal_is_followed_as_it_last_stood() {
     let active = e(1, "goal.status", json!({ "status": "active" }));
     let cleared = e(2, "goal.status", json!({ "status": null }));
     let delivered = e(3, "run.delivered", json!({}));
-    assert!(crate::team::goal::lead::goal_was_active(std::slice::from_ref(&active)));
-    assert!(!crate::team::goal::lead::goal_was_active(&[active.clone(), cleared]), "the agent ended it");
-    assert!(!crate::team::goal::lead::goal_was_active(&[active, delivered]), "delivered since");
-    assert!(!crate::team::goal::lead::goal_was_active(&[]), "never said");
+    assert!(crate::agent::run::lead::goal_was_active(std::slice::from_ref(&active)));
+    assert!(!crate::agent::run::lead::goal_was_active(&[active.clone(), cleared]), "the agent ended it");
+    assert!(!crate::agent::run::lead::goal_was_active(&[active, delivered]), "delivered since");
+    assert!(!crate::agent::run::lead::goal_was_active(&[]), "never said");
 }
 
 /// The lead's session is closed, open (in a turn or idle since it was last used) or parking, one

@@ -541,7 +541,10 @@ const FOUNDATION: &[&str] = &[
     "agent::record",
     "agent::run::model::diff",
     "agent::run::model::event_data",
+    "agent::run::model::evidence",
     "agent::run::model::status",
+    "agent::run::model::subtasks",
+    "agent::run::model::traces",
     "worktrees",
     "agent::session::delivery",
     "agent::session::goal_settle",
@@ -559,9 +562,6 @@ const FOUNDATION: &[&str] = &[
     "base::util",
     "base::wire",
     "library::mcp::code_mode",
-    "team::goal::model::evidence",
-    "team::goal::model::subtasks",
-    "team::goal::model::traces",
     "team::loops::model::schedule",
 ];
 

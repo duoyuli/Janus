@@ -192,7 +192,7 @@
 <a id="evidence_methods"></a>
 ## 验收证据
 
-结构化结果里每条 `check` 可以带 `method`，说明这条结论的依据是哪类证据；字段和核对规则见[证据方法](../interfaces/20261031-events.md#evidence_methods)，后端实现见 `backend/src/team/goal/model/evidence.rs`。分组、计数、提醒和交付每个子任务的一行由服务端算好（`backend/src/agent/view/evidence.rs`，视图的 `evidence` 和 `delivery`，见 [HTTP API：Run 的视图](../interfaces/20261206-http_api_run_views.md#run_view)），应用只解码和画（`Core/Acceptance.swift`、`UI/Run/Evidence.swift`）；它们都不判断子任务是否通过：通过与否仍由 `subtask.succeeded`、`verification.*` 和编排器的核对决定。
+结构化结果里每条 `check` 可以带 `method`，说明这条结论的依据是哪类证据；字段和核对规则见[证据方法](../interfaces/20261031-events.md#evidence_methods)，后端实现见 `backend/src/agent/run/model/evidence.rs`。分组、计数、提醒和交付每个子任务的一行由服务端算好（`backend/src/agent/view/evidence.rs`，视图的 `evidence` 和 `delivery`，见 [HTTP API：Run 的视图](../interfaces/20261206-http_api_run_views.md#run_view)），应用只解码和画（`Core/Acceptance.swift`、`UI/Run/Evidence.swift`）；它们都不判断子任务是否通过：通过与否仍由 `subtask.succeeded`、`verification.*` 和编排器的核对决定。
 
 - **方法写成文字**：`test` 显示「测试」、`command` 显示「命令」、`inspection` 显示「检查」、`reasoning` 显示「推理判断」、`unverified` 显示「未核实」；没有 `method` 的旧结果显示「未说明」；不是允许值的原样写成 `证据方法「vibes」不认识（没说明）`。这些文字、颜色、图标（SF Symbols 的名字）和说明由服务端写好（`backend/src/agent/view/checks.rs` 的 `CheckLine`），每行在视图的 `checkLines` 里只写一次，每种方法在 `checkMethods` 里只写一次；`evidence.<子任务>.rows[].line`、`verifications[].lines`、`delivery.subtasks[].lines` 和其中 `verifications[].lines`，以及按事件 `seq` 的 `checks` 都是它的位置。应用解码时按位置取出（`CheckView.table`、`CheckView.list`，子任务页的执行轨迹取 `checks` 在那一行 `seq` 上的），只画（`MethodTag`、`CheckLine`）。颜色和图标只作辅助，深色模式下和 VoiceOver 读到的都是这些文字。
 - **逐条、完整**：每条验收标准一行，显示 ✓ / ○ / ✗、证据方法、标准原文和 evidence，不改写，也不只取第一条；结果里多出来的 check 同样保留（服务端的 `rows`）。evidence 默认显示两行，超过 120 个字或有换行时有「全文」（服务端的 `folds`），点开显示全部，收起后回到两行；只是折叠，文字不截断。evidence 可选中复制，行上的无障碍标签读出服务端写好的 `voice`：通过与否、方法、标准和完整证据。

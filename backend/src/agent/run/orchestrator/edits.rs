@@ -31,7 +31,7 @@ impl App {
             let board: Vec<(&SubtaskDef, SubtaskStatus)> = st.subtasks.iter().map(|t| (&t.def, t.status())).collect();
             let mut owned: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for p in paths {
-                if let Some(o) = crate::team::goal::model::subtasks::owner_of(p, subtask, &board) {
+                if let Some(o) = crate::agent::run::model::subtasks::owner_of(p, subtask, &board) {
                     owned.entry(o.to_string()).or_default().push(p.clone());
                 }
             }
@@ -131,8 +131,8 @@ impl App {
                 // reported to it before as this kind of overlap.
                 let mut fresh = |how: Overlap, overlaps: &dyn Fn(&str) -> bool| -> Vec<String> {
                     let (lead, subtask) = (
-                        crate::team::goal::model::traces::Actor::Lead,
-                        crate::team::goal::model::traces::Actor::subtask(id),
+                        crate::agent::run::model::traces::Actor::Lead,
+                        crate::agent::run::model::traces::Actor::subtask(id),
                     );
                     paths
                         .iter()
@@ -142,7 +142,7 @@ impl App {
                         .collect()
                 };
                 let owned_files = fresh(Overlap::Owned, &|p| {
-                    t.def.owns.iter().any(|o| crate::team::goal::model::subtasks::overlaps(o, p))
+                    t.def.owns.iter().any(|o| crate::agent::run::model::subtasks::overlaps(o, p))
                 });
                 if !owned_files.is_empty() {
                     owned.push((id.clone(), owned_files));

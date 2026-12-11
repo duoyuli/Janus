@@ -5,12 +5,27 @@
 
 use crate::agent::acp::client::AcpConn;
 use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
+use crate::agent::run::attempts::session::*;
+use crate::agent::run::board::entries::*;
+use crate::agent::run::board::tools::no_subtask;
+use crate::agent::run::board::tools::*;
+use crate::agent::run::lead::*;
 use crate::agent::run::model::event_data::FailReason;
 use crate::agent::run::model::event_data::ReopenReason;
+use crate::agent::run::model::evidence::Verdict;
 use crate::agent::run::model::status::SubtaskStatus;
+use crate::agent::run::model::subtasks::SubtaskDef;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
+use crate::agent::session::Ask;
 use crate::agent::session::Decision;
+use crate::agent::session::Holder;
+use crate::agent::session::Note;
+use crate::agent::session::Owner;
+use crate::agent::session::Sender;
+use crate::agent::session::SessionKey;
+use crate::agent::session::Steer;
 use crate::agent::session::delivery::Delivery;
 use crate::agent::session::status::MemberStatus;
 use crate::app::App;
@@ -18,13 +33,6 @@ use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::text::span;
 use crate::base::util::now_ms;
-use crate::team::goal::attempt_session::*;
-use crate::team::goal::board_entries::*;
-use crate::team::goal::board_tools::no_subtask;
-use crate::team::goal::board_tools::*;
-use crate::team::goal::lead::*;
-use crate::team::goal::model::evidence::Verdict;
-use crate::team::goal::model::subtasks::SubtaskDef;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -92,7 +100,7 @@ impl Takers {
     }
 
     fn ids(running: &[(String, String, mpsc::UnboundedSender<Steer>)], lang: Lang) -> String {
-        running.iter().map(|r| r.0.as_str()).collect::<Vec<_>>().join(list_sep(lang))
+        running.iter().map(|r| r.0.as_str()).collect::<Vec<_>>().join(lang.list_sep())
     }
 }
 
@@ -198,7 +206,7 @@ impl App {
         self.ensure_driver(run);
         run.wake.notify_one();
         let started =
-            defs.iter().map(|d| format!("{}→{}", d.id, d.member)).collect::<Vec<_>>().join(list_sep(run.hub.lang));
+            defs.iter().map(|d| format!("{}→{}", d.id, d.member)).collect::<Vec<_>>().join(run.hub.lang.list_sep());
         Ok(tr!(run.hub.lang, "编排已写入看板：{started}。", "The orchestration is on the board: {started}."))
     }
 
@@ -430,7 +438,7 @@ impl App {
                 // `from` checks the reworked result after it, so `subtask` must not wait on `from`.
                 let deps: HashMap<&str, &[String]> =
                     st.subtasks.iter().map(|x| (x.def.id.as_str(), x.def.deps.as_slice())).collect();
-                if crate::team::goal::model::subtasks::upstream_of(subtask, &deps).contains(v) {
+                if crate::agent::run::model::subtasks::upstream_of(subtask, &deps).contains(v) {
                     return Err(tr!(
                         lang,
                         "{subtask} 依赖 {v}，{v} 不能在 {subtask} 返工之后再复审它；去掉 from，或返工 {v} 验证的子任务",
@@ -521,7 +529,7 @@ impl App {
         }
         self.ensure_driver(run);
         run.wake.notify_one();
-        let sep = list_sep(lang);
+        let sep = lang.list_sep();
         let never_opened =
             session == SessionChoice::Continue && self.last_subtask_session(&run.hub.id, subtask).is_none();
         let mut reply = match session {
@@ -703,7 +711,7 @@ impl App {
         if takers.between.is_empty() {
             return String::new();
         }
-        let ids = takers.between.iter().map(|b| b.0.as_str()).collect::<Vec<_>>().join(list_sep(lang));
+        let ids = takers.between.iter().map(|b| b.0.as_str()).collect::<Vec<_>>().join(lang.list_sep());
         tr!(
             lang,
             "{ids} 在两次尝试之间，下次尝试开始时收到。",
@@ -727,7 +735,7 @@ impl App {
         let (status, refused) = {
             let st = run.hub.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == subtask);
-            (t.map(|t| t.status()), t.and_then(|t| crate::team::goal::model::subtasks::amend_refused(&t.def, lang)))
+            (t.map(|t| t.status()), t.and_then(|t| crate::agent::run::model::subtasks::amend_refused(&t.def, lang)))
         };
         if let Some(why) = refused {
             return Err(why);
@@ -791,7 +799,7 @@ impl App {
         }
         out.push_str(&heard);
         if !done.is_empty() {
-            let ids = done.join(list_sep(lang));
+            let ids = done.join(lang.list_sep());
             out.push_str(&tr!(lang, "{ids} 已经基于旧结论完成。", " {ids} already finished on the old conclusion."));
         }
         Ok(out)
@@ -868,7 +876,7 @@ impl App {
                 "These subtasks have all ended; nothing to cancel."
             ));
         }
-        let ids = dropped.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(list_sep(lang));
+        let ids = dropped.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(lang.list_sep());
         Ok(tr!(lang, "已取消：{ids}。", "Cancelled: {ids}."))
     }
 

@@ -285,7 +285,7 @@ impl App {
     pub(super) fn unmerged_files(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> Vec<String> {
         let dir = self.worktree_root(run_id);
         let from = self.changes_from(run_id, w, base_ref);
-        crate::team::goal::model::traces::changed_files(
+        crate::agent::run::model::traces::changed_files(
             &crate::base::git::output(&dir, &["diff-index", "--name-only", &from]),
             &crate::base::git::output(&dir, &["ls-files", "--others", "--exclude-standard"]),
         )

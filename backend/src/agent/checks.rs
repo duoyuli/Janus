@@ -269,7 +269,7 @@ impl App {
                                     reply.push_str(u["content"]["text"].as_str().unwrap_or(""));
                                 }
                             }
-                            Incoming::Request { id, method, .. } => { let _ = conn.respond(id, crate::agent::run::orchestrator::cancelled_reply(&method)).await; }
+                            Incoming::Request { id, method, .. } => { let _ = conn.respond(id, crate::agent::session::requests::cancelled_reply(&method)).await; }
                             Incoming::Closed => break Err(anyhow!("Agent 进程已退出")),
                         },
                         r = &mut prompt => break r.map(|_| ()),

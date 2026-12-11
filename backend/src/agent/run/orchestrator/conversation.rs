@@ -39,7 +39,7 @@ impl Run {
 impl Conversant for Run {
     /// After delivery, in a new session: the lead's collaboration text and where the goal stands.
     fn system(&self, app: &App, events: &[Event]) -> Result<(String, String)> {
-        Ok((crate::team::goal::collaboration(app, self, events)?, String::new()))
+        Ok((crate::agent::run::collaboration(app, self, events)?, String::new()))
     }
 
     fn conversation_log(&self) -> &'static str {
@@ -105,7 +105,7 @@ impl Conversant for Run {
         if let Some(reason) = crate::agent::session::goal_settle::goal_refused(prompt, text) {
             if self.pursuing() {
                 let name = &self.hub.lead()?.agent_name;
-                return Err(crate::team::goal::lead::GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
+                return Err(crate::agent::run::lead::GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
             }
             app.emit(
                 self,
@@ -130,7 +130,7 @@ impl Conversant for Run {
     }
 
     fn resume_words(&self) -> Option<String> {
-        Some(crate::team::goal::resume::resume_after_hold(self, !self.pursuing()))
+        Some(crate::agent::run::lead::resume::resume_after_hold(self, !self.pursuing()))
     }
 
     /// The goal met, or a round after delivery. Nothing is delivered (and so merged) while the

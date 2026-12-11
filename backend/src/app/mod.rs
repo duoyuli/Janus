@@ -113,7 +113,7 @@ pub struct App {
     /// What each run's log comes to for the person, kept at the newest event read (`record_view`).
     pub views: crate::agent::view::Views,
     /// Goal runs' turns at the slots (`queue`).
-    pub(crate) queue: crate::team::goal::queue::DispatchQueue,
+    pub(crate) queue: crate::agent::run::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).
     pub(crate) worktree_writes: crate::worktrees::WorktreeWrites,
     /// The places for agent processes (`seats`): every ACP session holds one while it is open.

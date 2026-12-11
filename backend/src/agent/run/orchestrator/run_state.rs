@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::agent::record::RecordKind;
-use crate::team::goal::hand_in;
+use crate::agent::run::board::member;
 
 /// The watchdog tells the lead about an attempt whose session has shown no sign of work this long.
 pub const STALL_AFTER: Duration = Duration::from_secs(10 * 60);
@@ -474,8 +474,8 @@ pub(crate) struct RunState {
     pub(crate) paused: bool,
     pub(crate) subtasks: Vec<Subtask>,
     /// What each running subtask's session handed in with `janus.submit` or `janus.ask`, until its
-    /// turn ends and the attempt takes it (`hand_in`).
-    pub(crate) handed: HashMap<String, hand_in::Handed>,
+    /// turn ends and the attempt takes it (`board::member`).
+    pub(crate) handed: HashMap<String, member::Handed>,
     /// Working in place: the working-tree diff last saved as an output, so a subtask that changed
     /// nothing does not repeat what an earlier one changed.
     pub(crate) last_diff: String,
@@ -485,7 +485,7 @@ pub(crate) struct RunState {
     pub(crate) lead: LeadState,
     /// What each subtask left in the working directory: the files it edited, who edited each file last,
     /// and the conflicts already reported (see `traces`).
-    pub(crate) traces: crate::team::goal::model::traces::Traces,
+    pub(crate) traces: crate::agent::run::model::traces::Traces,
 }
 
 impl RunState {

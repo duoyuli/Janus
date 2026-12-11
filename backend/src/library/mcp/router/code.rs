@@ -7,6 +7,8 @@
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
 use super::*;
+use crate::agent::session::Holder;
+use crate::agent::session::SessionKey;
 use crate::library::mcp::code_mode::tool_text;
 use crate::library::mcp::code_mode::{Limits, Script, Skill};
 #[cfg(not(test))]

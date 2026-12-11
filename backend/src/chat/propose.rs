@@ -83,7 +83,7 @@ impl EmployeeChange {
                 f => f.label(lang).to_string(),
             })
             .collect();
-        tr!(lang, "改动：{}", "Changes: {}", fields.join(list_sep(lang)))
+        tr!(lang, "改动：{}", "Changes: {}", fields.join(lang.list_sep()))
     }
 }
 
@@ -209,7 +209,7 @@ impl App {
         let (new, changed) = (names(false), names(true));
         let mut parts = vec![];
         if !new.is_empty() {
-            parts.push(tr!(lang, "新建 {} 位（{}）", "{} new ({})", new.len(), new.join(list_sep(lang))));
+            parts.push(tr!(lang, "新建 {} 位（{}）", "{} new ({})", new.len(), new.join(lang.list_sep())));
         }
         if !changed.is_empty() {
             parts.push(tr!(
@@ -217,10 +217,10 @@ impl App {
                 "修改 {} 位（{}）",
                 "changes to {} ({})",
                 changed.len(),
-                changed.join(list_sep(lang))
+                changed.join(lang.list_sep())
             ));
         }
-        let what = parts.join(list_sep(lang));
+        let what = parts.join(lang.list_sep());
         let e = ev(EventKind::EmployeesProposed, "lead", format!("提议了数字员工：{what}"))
             .data(json!({ "employees": employees }));
         self.emit_kept(run, e).ok_or_else(|| tr!(lang, "没能记下这一批", "Could not record them"))?;

@@ -2,16 +2,16 @@
 //! and a collaborator's view of the others (`board`).
 
 use crate::agent::record::events::EventKind;
+use crate::agent::run::board::entries::*;
+use crate::agent::run::board::tools::no_subtask;
 use crate::agent::run::model::event_data::BoardPostKind;
+use crate::agent::run::model::evidence::Summary;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::*;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::store::db::Event;
-use crate::team::goal::board_entries::*;
-use crate::team::goal::board_tools::no_subtask;
-use crate::team::goal::model::evidence::Summary;
 use serde_json::Value;
 use serde_json::json;
 
@@ -22,7 +22,7 @@ impl App {
     // @project-doc docs/interfaces/20261031-board_mcp.md#task_detail
     pub(crate) fn subtask_detail(&self, run: &Run, subtask: &str) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        let sep = list_sep(lang);
+        let sep = lang.list_sep();
         let events = self.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
         // The usage ledger is read-only and never a reason to fail: a subtask without usage still
         // answers, saying 「未上报」.
@@ -85,7 +85,7 @@ impl App {
         }
         out.extend(verifier_lines(&st, &events, subtask, lang));
         if !t.amendments.is_empty() {
-            let amendments = t.amendments.join(item_sep(lang));
+            let amendments = t.amendments.join(lang.item_sep());
             out.push(tr!(
                 lang,
                 "负责人的修订（以此为准）：{amendments}",
@@ -111,7 +111,7 @@ impl App {
             out.push(tr!(lang, "改过的文件：{files}", "Files changed: {files}"));
         }
         if let Some(s) = t.success_seq() {
-            let note = crate::team::goal::model::traces::stale_note(&st.traces.edited_after(subtask, s), lang);
+            let note = crate::agent::run::model::traces::stale_note(&st.traces.edited_after(subtask, s), lang);
             if !note.is_empty() {
                 out.push(note);
             }
@@ -159,7 +159,7 @@ impl App {
             return self.subtask_detail(run, t);
         }
         let lang = run.hub.lang;
-        let sep = list_sep(lang);
+        let sep = lang.list_sep();
         let events = self.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
         let st = run.hub.st.lock().unwrap();
         let deps: Vec<String> =
@@ -255,7 +255,7 @@ fn result_lines(t: &Subtask, r: &SubtaskResult, lang: Lang) -> Vec<String> {
         "逐条验收（{criteria} 条，通过 {passed} 条）：{checks}",
         "Checks ({criteria} criteria, {passed} passed):{checks}"
     ));
-    out.extend(totals.method_lines(&totals.reminders.join(item_sep(lang)), lang));
+    out.extend(totals.method_lines(&totals.reminders.join(lang.item_sep()), lang));
     if !r.evidence.is_empty() {
         let evidence = bullets(&r.evidence, "");
         out.push(tr!(lang, "其他证据：\n{evidence}", "Other evidence:\n{evidence}"));
@@ -311,7 +311,7 @@ fn conflict_found_by_other(e: &Event, subtask: &str) -> bool {
 /// One entry of the board about `subtask`, as its detail lists it; none for an event the board
 /// does not show.
 fn talk_line(e: &Event, subtask: &str, lang: Lang) -> Option<String> {
-    let sep = list_sep(lang);
+    let sep = lang.list_sep();
     let theirs = conflict_found_by_other(e, subtask);
     let mut d = e.data.clone().unwrap_or_default();
     if theirs {
@@ -379,7 +379,7 @@ fn verification_output(events: &[Event], subtask: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::team::goal::model::subtasks::SubtaskDef;
+    use crate::agent::run::model::subtasks::SubtaskDef;
 
     fn event(kind: &str, subtask: &str, data: Value) -> Event {
         Event {
@@ -411,7 +411,7 @@ mod tests {
             handoff: Some("See NOTES.md".into()),
             evidence: vec!["cargo test".into()],
             risks: vec!["slow".into(), "untested on Linux".into()],
-            checks: vec![crate::team::goal::model::evidence::Check::from_json(&json!({
+            checks: vec![crate::agent::run::model::evidence::Check::from_json(&json!({
                 "criterion": "tests pass", "passed": true, "evidence": "cargo test", "method": "test",
             }))],
             ..Default::default()
@@ -472,7 +472,7 @@ mod tests {
         approved.result = Some(SubtaskResult {
             summary: "Reproduced it".into(),
             evidence: vec!["python3 calc.py".into()],
-            verdict: Some(crate::team::goal::model::evidence::Verdict::Approved),
+            verdict: Some(crate::agent::run::model::evidence::Verdict::Approved),
             ..Default::default()
         });
         let mut failed = Subtask::new(def("V2", "T1"), "m3".into(), 1);

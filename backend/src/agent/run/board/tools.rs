@@ -1,17 +1,16 @@
 //! What the board offers: the tool schemas and the orchestration check. What it says to the lead is
-//! in `board_entries`.
+//! in `entries`.
 
+use crate::agent::run::board::lead::WAIT_MAX_SECS;
 use crate::agent::run::model::event_data::BoardPostKind;
 use crate::agent::run::model::status::SubtaskStatus;
+use crate::agent::run::model::subtasks::MAX_ATTEMPTS;
+use crate::agent::run::model::subtasks::SubtaskDef;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
 use crate::agent::tools::{act_hints, ask_user_schema, read_hints};
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
-use crate::team::goal::board_entries::*;
-use crate::team::goal::lead_tools::WAIT_MAX_SECS;
-use crate::team::goal::model::subtasks::MAX_ATTEMPTS;
-use crate::team::goal::model::subtasks::SubtaskDef;
 use anyhow::Result;
 use serde_json::Value;
 use serde_json::json;
@@ -458,7 +457,7 @@ pub(crate) fn validate_orchestration(
             let choices = if members.is_empty() {
                 tr!(lang, "（没有协作者）", "(no collaborators)")
             } else {
-                members.join(list_sep(lang))
+                members.join(lang.list_sep())
             };
             errors.push(tr!(
                 lang,
@@ -470,7 +469,7 @@ pub(crate) fn validate_orchestration(
         if accept.is_empty() {
             errors.push(tr!(lang, "{label}：缺少 accept", "{label}: accept is missing"));
         }
-        let owns = crate::team::goal::model::subtasks::read_owns(&t["owns"], &label, &mut errors, lang);
+        let owns = crate::agent::run::model::subtasks::read_owns(&t["owns"], &label, &mut errors, lang);
         let verifies = t["verifies"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         let continues = t["continues"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         ids.push(id.clone());
@@ -508,7 +507,7 @@ pub(crate) fn validate_orchestration(
         }
     }
     if errors.is_empty() {
-        crate::team::goal::model::subtasks::check(&mut defs, board, &mut errors, lang);
+        crate::agent::run::model::subtasks::check(&mut defs, board, &mut errors, lang);
     }
     if errors.is_empty() { Ok(defs) } else { Err(errors) }
 }

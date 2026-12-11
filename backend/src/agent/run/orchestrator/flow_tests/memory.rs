@@ -242,7 +242,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     let subtask_layer = layer(&h, &run, Some("T1"));
     assert!(subtask_layer.contains("团队记忆：") && !subtask_layer.contains("janus.recall"), "{subtask_layer}");
     for seat in [SessionKey::Lead, SessionKey::Subtask("T1".into())] {
-        let tools = crate::team::goal::tools(&seat);
+        let tools = crate::agent::run::tools(&seat);
         assert!(tools.instructions(crate::base::lang::Lang::Zh).contains(tool_line), "{tools:?}");
     }
     let live = h.app.run(&run).unwrap();

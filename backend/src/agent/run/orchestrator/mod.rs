@@ -9,8 +9,8 @@
 //! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
 //! results, `changes` keeps what the work changed, `merge` brings a worktree's result back,
 //! `actions` applies what the person does to a run, and `recovery` resumes runs and recovers them
-//! after a restart. What a goal does lives in `team::goal`. Chats, Loops and consolidations are
-//! Solos, beside runs and not named here; where the two meet is `agent::holding`.
+//! after a restart. The lead's session, the board and the attempts are `lead`, `board` and
+//! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is `agent::holding`.
 
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
@@ -19,7 +19,10 @@ use crate::agent::record::ops;
 use crate::agent::record::ops::{OpFacts, RecordOp};
 use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::event_data::{OutputKind, ReopenReason};
+use crate::agent::run::model::evidence::{Check, SubtaskAcceptance, Summary, Verdict, Verification};
 use crate::agent::run::model::status::{AttemptStatus, SubtaskStatus};
+use crate::agent::run::model::subtasks::SubtaskDef;
+use crate::agent::run::model::traces::Overlap;
 use crate::agent::session::status::StatusNote;
 use crate::app::App;
 #[cfg(test)]
@@ -30,9 +33,6 @@ use crate::base::wire::wire_enum;
 #[cfg(test)]
 use crate::store::db::ConfigKind;
 use crate::store::db::{AttemptUpdate, Event, OutputRow, RecordRow};
-use crate::team::goal::model::evidence::{Check, SubtaskAcceptance, Summary, Verdict, Verification};
-use crate::team::goal::model::subtasks::SubtaskDef;
-use crate::team::goal::model::traces::Overlap;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -62,39 +62,25 @@ mod tests;
 use crate::agent::action::{RecordAction, Refused, SessionAction};
 #[cfg(test)]
 use crate::agent::record::LogOwner;
+use crate::agent::run::board::entries::*;
+#[cfg(test)]
+pub(crate) use crate::agent::run::lead::report::delivery_text;
+use crate::agent::run::lead::report::*;
+use crate::agent::run::lead::*;
 #[cfg(test)]
 use crate::agent::session::mcp::session_token;
 #[cfg(test)]
 use crate::agent::tools::{Tools, Toolset};
-use crate::team::goal::board_entries::*;
-use crate::team::goal::lead::*;
-#[cfg(test)]
-pub(crate) use crate::team::goal::report::delivery_text;
-use crate::team::goal::report::*;
 #[cfg(test)]
 use changes::*;
 use prompts::*;
 
-pub use crate::agent::session::requests::cancelled_reply;
 pub use run_state::*;
 
-pub(crate) use crate::agent::record::log::{Ev, ev};
-pub(crate) use crate::agent::session::converse::*;
-pub(crate) use crate::agent::session::mcp::random_token;
-pub(crate) use crate::agent::session::{
-    Ask, Control, Ctx, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own, Owner, Parked,
-    PromptSession, status_ev,
-};
-pub use crate::agent::session::{Cancelled, Msg, STEER_TIMEOUT, Sender, SessionKey, Steer};
-
-impl Ev {
-    /// The event happens in the session `ctx` speaks in: its subtask and attempt, if it has them.
-    pub(crate) fn scope(mut self, ctx: &Ctx<'_>) -> Ev {
-        self.subtask = ctx.subtask.filter(|t| !t.is_empty()).map(str::to_owned);
-        self.attempt = ctx.attempt.filter(|n| *n > 0);
-        self
-    }
-}
+use crate::agent::record::log::ev;
+use crate::agent::session::converse::*;
+use crate::agent::session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
+use crate::agent::session::{Cancelled, Msg, Sender, SessionKey, Steer};
 
 /// A file an attempt produced, saved under the run's outputs (`save_output`).
 pub(crate) struct NewOutput<'a> {

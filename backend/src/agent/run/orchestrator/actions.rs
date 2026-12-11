@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::agent::record::RecordKind;
-use crate::team::goal::lead;
+use crate::agent::run::lead;
 
 impl App {
     /// Accepting stopped on something that takes judgement (`crate::worktrees::Stop`). Nothing

@@ -8,8 +8,8 @@
 //! intent and decisions; facts the working directory already holds are read from it.
 // @project-doc docs/domains/20261031-goal_mode.md#traces
 
+use crate::agent::run::model::subtasks::{SubtaskDef, covers};
 use crate::base::lang::{Lang, tr};
-use crate::team::goal::model::subtasks::{SubtaskDef, covers};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// What two subtasks' edits overlap in, as reported to the lead (`subtask.conflict`).

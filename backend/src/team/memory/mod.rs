@@ -16,7 +16,7 @@ use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 #[cfg(test)]
 use crate::agent::run::model::status::RunOrigin;
-use crate::agent::run::orchestrator::*;
+use crate::agent::session::Holder;
 use crate::agent::solo::Solo;
 use crate::agent::tools::MemoryAccess;
 use crate::app::App;
