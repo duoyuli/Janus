@@ -1,7 +1,7 @@
 //! SQLite fact store. Events are the source of truth; `runs`, `solos`, `attempts` and `outputs`
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
-use crate::agent::record::status::{CommandState, RunStatus};
+use crate::agent::record::status::{CommandState, RecordStatus};
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
 use crate::agent::run::model::status::{AttemptStatus, RunOrigin};
 use crate::agent::session::events::EventKind;
@@ -132,7 +132,7 @@ pub struct RecordsPage {
     pub kind: RecordKind,
     pub team: Option<String>,
     /// Only runs in one of these states; `None` for any.
-    pub statuses: Option<Vec<RunStatus>>,
+    pub statuses: Option<Vec<RecordStatus>>,
     /// Only the runs this Loop dispatched.
     pub loop_id: Option<String>,
     /// The creation time and id of the last run already listed; `None` for the first page.
@@ -190,7 +190,7 @@ fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         goal: r.get(1)?,
         workdir: r.get(2)?,
         snapshot: serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or(Value::Null),
-        status: wire(r, 4, RunStatus::parse)?,
+        status: wire(r, 4, RecordStatus::parse)?,
         created_at: r.get(5)?,
         kind: RecordKind::Goal,
         origin: wire(r, 6, RunOrigin::parse)?,
@@ -215,7 +215,7 @@ fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         goal: r.get(1)?,
         workdir: r.get(2)?,
         snapshot: serde_json::from_str::<Value>(&r.get::<_, String>(3)?).unwrap_or(Value::Null),
-        status: wire(r, 4, RunStatus::parse)?,
+        status: wire(r, 4, RecordStatus::parse)?,
         created_at: r.get(5)?,
         kind: RecordKind::Solo(wire(r, 6, SoloKind::parse)?),
         origin: RunOrigin::User,
@@ -247,7 +247,7 @@ pub struct RecordRow {
     pub workdir: String,
     /// The snapshot it started with (`snapshot`): its team, its members, its worktree.
     pub snapshot: Value,
-    pub status: RunStatus,
+    pub status: RecordStatus,
     pub created_at: i64,
     pub kind: RecordKind,
     pub origin: RunOrigin,
@@ -397,7 +397,7 @@ impl Db {
     /// Take run `id` off the dispatch queue into `to`, with `event` (numbered as the next in the
     /// run's log) in the same transaction. `None` when it was no longer queued: someone else
     /// started, cancelled or deleted it first. The event as stored comes back.
-    pub fn leave_queue(&self, id: &str, to: RunStatus, event: Event) -> Result<Option<Event>> {
+    pub fn leave_queue(&self, id: &str, to: RecordStatus, event: Event) -> Result<Option<Event>> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let left =
@@ -425,7 +425,7 @@ impl Db {
     }
 
     /// The goal runs a Loop dispatched (in one status), newest first.
-    pub fn dispatched_runs(&self, loop_id: &str, status: Option<RunStatus>, limit: usize) -> Result<Vec<RecordRow>> {
+    pub fn dispatched_runs(&self, loop_id: &str, status: Option<RecordStatus>, limit: usize) -> Result<Vec<RecordRow>> {
         self.rows(
             select_runs!(
                 "WHERE loop_id = ?1 AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3"
@@ -474,7 +474,7 @@ impl Db {
         Ok(())
     }
 
-    pub fn set_run_status(&self, id: &str, status: RunStatus) -> Result<()> {
+    pub fn set_run_status(&self, id: &str, status: RecordStatus) -> Result<()> {
         self.0.lock().unwrap().execute("UPDATE runs SET status = ?2 WHERE id = ?1", params![id, status.as_str()])?;
         Ok(())
     }
@@ -1063,11 +1063,11 @@ mod tests {
         assert_eq!(w1.len(), 65);
         assert!(w1.iter().all(|id| id[1..].parse::<u32>().unwrap() % 2 == 0), "only the team's runs");
         // However many newer runs there are, one that waits on the person is still listed.
-        db.set_run_status("r000", RunStatus::Interrupted).unwrap();
+        db.set_run_status("r000", RecordStatus::Interrupted).unwrap();
         let waiting = RecordsPage {
             kind: RecordKind::Goal,
             team: None,
-            statuses: Some(vec![RunStatus::Interrupted, RunStatus::Delivered]),
+            statuses: Some(vec![RecordStatus::Interrupted, RecordStatus::Delivered]),
             loop_id: None,
             before: None,
             limit: 50,

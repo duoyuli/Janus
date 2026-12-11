@@ -129,7 +129,7 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
     pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RecordAction) -> Result<()> {
         // Cancelling asks the rule itself, under the lock it changes the status in.
-        if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {
+        if let Some(op) = action.op().filter(|op| *op != RecordOp::Cancel) {
             ops::allowed(&self.live_facts(run), op)?;
         }
         match action {
@@ -262,16 +262,16 @@ impl App {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
             let mut st = run.hub.st.lock().unwrap();
-            ops::allowed(&facts_in(&st, delivered), RunOp::Cancel)?;
+            ops::allowed(&facts_in(&st, delivered), RecordOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
-            (conns, self.move_status(run, &mut st, RunStatus::Cancelled))
+            (conns, self.move_status(run, &mut st, RecordStatus::Cancelled))
         };
         for c in conns {
             tokio::spawn(async move { c.kill().await });
         }
-        self.status_moved(run, RunStatus::Cancelled, moved);
+        self.status_moved(run, RecordStatus::Cancelled, moved);
         run.board_wake.notify_waiters();
         run.lead_nudge.notify_one();
         run.wake.notify_one();
@@ -286,7 +286,7 @@ impl App {
         // start removes it once nothing works there (`recover`).
         let (text, data) = self.accept_worktree(&run.hub.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
         self.emit(run, ev(EventKind::RunAccepted, "user", text).data(data));
-        self.set_status(run, RunStatus::Accepted);
+        self.set_status(run, RecordStatus::Accepted);
         let keys: Vec<String> = run
             .hub
             .st
@@ -309,7 +309,7 @@ impl App {
             return Ok(Some(run));
         }
         let status = self.db.record(run_id)?.map(|r| r.status).context("run not found")?;
-        if status != RunStatus::Delivered {
+        if status != RecordStatus::Delivered {
             bail!("只有已交付的任务 可以验收");
         }
         let row = self.db.record(run_id)?.context("run not found")?;
@@ -317,7 +317,7 @@ impl App {
         let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
         let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
         self.record(run_id, ev(EventKind::RunAccepted, "user", text).data(data))?;
-        self.set_stored_status(run_id, RunStatus::Accepted)?;
+        self.set_stored_status(run_id, RecordStatus::Accepted)?;
         for (key, _) in crate::agent::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
             self.record(
                 run_id,

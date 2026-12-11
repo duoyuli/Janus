@@ -359,8 +359,8 @@ pub(crate) fn enforcement(applied: &Value) -> String {
 }
 
 impl App {
-    /// The places of a run or chat (`Layout::run`).
-    pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> crate::base::layout::RunDirs {
+    /// The places of a run or chat (`Layout::record`).
+    pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> crate::base::layout::RecordDirs {
         h.dirs(&self.cfg.layout)
     }
 

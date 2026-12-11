@@ -62,7 +62,7 @@ pub(super) async fn link(
     UrlPath((id, artifact, version)): UrlPath<(String, String, u32)>,
 ) -> ApiResult {
     let row = stored_run(&app, &id)?;
-    let root = app.cfg.layout.run(row.kind, &row.id).artifacts();
+    let root = app.cfg.layout.record(row.kind, &row.id).artifacts();
     store::file(&root, &artifact, version, ENTRY).ok_or_else(|| ApiError::not_found("没有这个版本的 Artifact"))?;
     let token = page_token(&app.local_token()?, &row.id, &artifact, version);
     let path = format!("/artifact/{}/{}/{artifact}/{version}/{token}/", row.kind.owner(), row.id);
@@ -78,7 +78,7 @@ pub(super) async fn shell(
     UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
 ) -> ApiResult {
     let row = opened(&app, owner, &id, &artifact, version, &token)?;
-    let root = app.cfg.layout.run(row.kind, &row.id).artifacts();
+    let root = app.cfg.layout.record(row.kind, &row.id).artifacts();
     let versions = store::versions(&root, &artifact);
     let v = versions.iter().find(|v| v.version == version).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
     let lang = Lang::of_snapshot(&row.snapshot);
@@ -176,7 +176,7 @@ pub(super) async fn page(
     UrlPath((owner, id, artifact, version, token, path)): UrlPath<(LogOwner, String, String, u32, String, String)>,
 ) -> ApiResult {
     let row = opened(&app, owner, &id, &artifact, version, &token)?;
-    let root = app.cfg.layout.run(row.kind, &row.id).artifacts();
+    let root = app.cfg.layout.record(row.kind, &row.id).artifacts();
     let real = store::file(&root, &artifact, version, &path).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
     let mut bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
     let kind = super::content_type(&real);

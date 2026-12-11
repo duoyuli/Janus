@@ -10,7 +10,7 @@ use super::evidence::{AcceptanceRow, DeliveryEvidence};
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{DeliveryView, OutputView, RunState, SubtaskShown, list, text, texts};
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::events::{EventKind, OutputKind};
 use crate::base::lang::tr;
@@ -21,7 +21,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// The run page's own lines and lists (`RunView::page`).
+/// The run page's own lines and lists (`RecordView::page`).
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Page {
@@ -323,7 +323,7 @@ impl TraceFold {
 }
 
 /// The run page's lines and lists for `view` once it has its documents and title.
-pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: &Words, only: Option<&str>) -> Page {
+pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, w: &Words, only: Option<&str>) -> Page {
     let (review, delivery, docs, title, sessions) =
         (view.review.as_ref(), view.delivery.as_ref(), &view.docs, view.title.as_str(), &view.sessions);
     let result = st.result().filter(|_| !st.run.kind.solo().is_some());
@@ -381,20 +381,20 @@ fn page_title(kind: RecordKind, listed: &str, w: &Words) -> String {
 
 /// What a consolidation's page says when it ended without finishing: why, when the agent's
 /// words make a problem of it the page shows under this line, and that the memories it changed stay.
-fn unfinished(st: &RunState, view: &super::RunView, w: &Words) -> Option<String> {
+fn unfinished(st: &RunState, view: &super::RecordView, w: &Words) -> Option<String> {
     if st.run.kind != RecordKind::Solo(SoloKind::Consolidation) || view.consolidated.is_some() {
         return None;
     }
     let l = w.lang;
     match st.run.status {
-        Some(RunStatus::Failed) if !st.run.error.is_empty() => Some(
+        Some(RecordStatus::Failed) if !st.run.error.is_empty() => Some(
             l.pick(
                 "这次整理没有完成，已经改的记忆保留，可以在团队页重新整理",
                 "This consolidation did not finish. The memories already changed stay; you can consolidate again from the team page",
             )
             .into(),
         ),
-        Some(RunStatus::Failed | RunStatus::Interrupted) => Some(
+        Some(RecordStatus::Failed | RecordStatus::Interrupted) => Some(
             l.pick(
                 "这次整理没有完成：会话中断了。已经改的记忆保留，可以在团队页重新整理。",
                 "This consolidation did not finish: the session broke off. The memories already changed stay; you can consolidate again from the team page.",

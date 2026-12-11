@@ -375,17 +375,17 @@ async fn the_runs_it_dispatched_change_its_view() {
     let mut running = vec![];
     while running.len() < 2 {
         let c = tokio::time::timeout(Duration::from_secs(30), rx.recv()).await.expect("both runs start").unwrap();
-        if let Change::Run { run, status: RunStatus::Running, .. } = c
+        if let Change::Run { run, status: RecordStatus::Running, .. } = c
             && [&passed, &own].contains(&&run)
             && !running.contains(&run)
         {
             running.push(run);
         }
     }
-    // What `run_changed` tells, after what was told before it is let go.
+    // What `record_changed` tells, after what was told before it is let go.
     let told = |rx: &mut tokio::sync::broadcast::Receiver<Change>, run: &str| {
         while rx.try_recv().is_ok() {}
-        h.app.run_changed(run, RunStatus::Running);
+        h.app.record_changed(run, RecordStatus::Running);
         let mut seen = vec![];
         while let Ok(c) = rx.try_recv() {
             seen.push(matches!(c, Change::Steward));
@@ -455,12 +455,12 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     lead_ready(&h.app, run).await;
     h.app.undo_steward(&dispatched.id).await.unwrap();
     for _ in 0..300 {
-        if h.app.db.record(run).unwrap().unwrap().status == RunStatus::Cancelled {
+        if h.app.db.record(run).unwrap().unwrap().status == RecordStatus::Cancelled {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert_eq!(h.app.db.record(run).unwrap().unwrap().status, RunStatus::Cancelled);
+    assert_eq!(h.app.db.record(run).unwrap().unwrap().status, RecordStatus::Cancelled);
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["today"]["followUps"][0]["sendable"], true, "{view}");
     let again = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();

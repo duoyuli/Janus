@@ -45,7 +45,7 @@ impl App {
         let previous = row.status;
         // Delivered and accepted runs reopen as a conversation; interrupted and failed runs
         // rebuild the board and continue the goal.
-        let conversation = matches!(previous, RunStatus::Delivered | RunStatus::Accepted);
+        let conversation = matches!(previous, RecordStatus::Delivered | RecordStatus::Accepted);
         if !RecordKind::Goal.resumable(previous).map_err(|why| anyhow!(why))? {
             bail!("只有中断、失败、已交付或已验收的子任务可以继续");
         }
@@ -88,7 +88,7 @@ impl App {
             goal_images: config["goalImages"].as_array().cloned().unwrap_or_default(),
             lang: crate::base::lang::Lang::of_snapshot(config),
             last_seq: self.db.max_seq(run_id)?,
-            status: if conversation { previous } else { RunStatus::Running },
+            status: if conversation { previous } else { RecordStatus::Running },
             asker,
         }));
 
@@ -139,7 +139,7 @@ impl App {
             self.spawn_conversation(run.clone());
             return Ok(run);
         }
-        self.set_status(&run, RunStatus::Running);
+        self.set_status(&run, RecordStatus::Running);
         // What each subtask came back as, so the app rebuilds the same state.
         let restored: Vec<Value> = run
             .hub
@@ -174,7 +174,7 @@ impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     fn goes_on_after_restart(&self, run_id: &str) -> Result<AfterRestart> {
         // Paused as the run's view replays it: the same rule as the service's memory
-        // (`RunStatus::holds_pause`), so a pause the run moved on from (delivered, then a message)
+        // (`RecordStatus::holds_pause`), so a pause the run moved on from (delivered, then a message)
         // or a continue ended does not hold.
         if self.views.current(run_id, |after| self.db.events(run_id, after), |f| f.state.run.paused)? {
             return Ok(AfterRestart::Paused);
@@ -269,7 +269,7 @@ impl App {
                 AfterRestart::Person => INTERRUPTED_FOR_THE_PERSON,
             };
             self.record(&run_id, ev(EventKind::RunInterrupted, "janus", text).data(json!({ "after": goes_on })))?;
-            self.db.set_run_status(&run_id, RunStatus::Interrupted)?;
+            self.db.set_run_status(&run_id, RecordStatus::Interrupted)?;
             if goes_on == AfterRestart::GoesOn {
                 self.queue.continue_later(run_id);
             }
@@ -281,7 +281,7 @@ impl App {
                 ev(EventKind::RunInterrupted, "janus", INTERRUPTED_FOR_THE_PERSON)
                     .data(json!({ "after": AfterRestart::Person })),
             )?;
-            self.db.set_solo_status(&id, RunStatus::Interrupted)?;
+            self.db.set_solo_status(&id, RecordStatus::Interrupted)?;
         }
         self.withdraw_stale_requests()?;
         // An accepted run kept its worktree while its conversation was open; nothing works there
@@ -293,14 +293,14 @@ impl App {
             let Some(repo) = row.snapshot["worktree"]["repo"].as_str() else { continue };
             let id = row.id.as_str();
             let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
-            if row.status == RunStatus::Accepted && self.moved_on_since_merge(id, base_ref) {
+            if row.status == RecordStatus::Accepted && self.moved_on_since_merge(id, base_ref) {
                 if let Err(err) = self.redeliver_after_restart(id) {
                     crate::base::config::log(format!("could not deliver accepted run {id} again: {err:#}"));
                 }
                 continue;
             }
             let _writing = self.worktree_writes.take();
-            if row.status != RunStatus::Accepted {
+            if row.status != RecordStatus::Accepted {
                 crate::agent::run::model::worktrees::heal(Path::new(repo), &self.worktree_root(id));
                 continue;
             }

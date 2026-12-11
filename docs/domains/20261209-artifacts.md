@@ -28,7 +28,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 <a id="storage"></a>
 ## 存储与版本
 
-规则在 `backend/src/library/artifacts/mod.rs`，存储在 Run 的数据目录（`RunDirs::artifacts`）：
+规则在 `backend/src/library/artifacts/mod.rs`，存储在 Run 的数据目录（`RecordDirs::artifacts`）：
 
 ```text
 data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
@@ -60,7 +60,7 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 <a id="artifact_card"></a>
 ## 对话里的卡片
 
-`artifact.published` 在发布它的会话里是一张卡片（`run_view` 的 `Line::Artifact`）：
+`artifact.published` 在发布它的会话里是一张卡片（`agent/view` 的 `Line::Artifact`）：
 
 | 字段 | 内容 |
 | --- | --- |

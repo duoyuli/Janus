@@ -1,6 +1,6 @@
 import Foundation
 
-/// A run's lifecycle state, as the server records it (`backend/src/agent/run/model/status.rs`, `RunStatus`). What
+/// A run's lifecycle state, as the server records it (`backend/src/agent/record/status.rs`, `RecordStatus`). What
 /// a state allows and whether the run is at work are the server's (`actions`, `active`).
 enum RunStatus: String {
     /// Waiting in the dispatch queue for a free slot; nothing of it has started.

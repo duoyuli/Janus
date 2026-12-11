@@ -245,9 +245,9 @@ impl Layout {
 
     // ---- Runs and chats
 
-    pub fn run(&self, kind: RecordKind, id: &str) -> RunDirs {
+    pub fn record(&self, kind: RecordKind, id: &str) -> RecordDirs {
         let group = kind.dir();
-        RunDirs {
+        RecordDirs {
             data: self.data().join(group).join(id),
             work: self.home.join("work").join(group).join(id),
             logs: self.logs().join(group).join(id),
@@ -401,7 +401,7 @@ pub struct Sandbox {
 /// The three places of one run or chat. A goal run's `work` is its worktree (only on a Git
 /// repository); a chat's is the scratch folder it works in.
 #[derive(Clone, Debug)]
-pub struct RunDirs {
+pub struct RecordDirs {
     /// What Janus recorded for it: bundles, attachments, outputs.
     pub data: PathBuf,
     pub work: PathBuf,
@@ -409,7 +409,7 @@ pub struct RunDirs {
     pub logs: PathBuf,
 }
 
-impl RunDirs {
+impl RecordDirs {
     /// A member's resources, laid out the way its agent reads them.
     pub fn bundle(&self, member: &str) -> PathBuf {
         self.data.join("bundle").join(member)

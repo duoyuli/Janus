@@ -7,7 +7,7 @@
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{Signal, SignalKind};
 use super::{PermissionKind, RunState, text};
-use crate::agent::record::status::RunFailure;
+use crate::agent::record::status::RecordFailure;
 use crate::agent::session::events::EventKind;
 use crate::agent::session::status::MemberStatus;
 use crate::base::lang::{Lang, tr};
@@ -170,7 +170,7 @@ impl Words {
     /// read from the failure's own words (`problem::agent`, then git or the network).
     pub fn problems(&self, st: &mut RunState) {
         let lead = self.lang.pick("负责人", "The lead");
-        if st.run.status == Some(crate::agent::record::status::RunStatus::Failed) && !st.run.error.is_empty() {
+        if st.run.status == Some(crate::agent::record::status::RecordStatus::Failed) && !st.run.error.is_empty() {
             st.run.problem = Some(self.failure(&st.run.error, lead));
         }
         for t in &mut st.subtasks {
@@ -549,7 +549,7 @@ pub fn said(e: &Event, l: Lang) -> String {
             let (subtask, n) = (e.subtask.clone().unwrap_or_default(), e.attempt.unwrap_or(1));
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
-        EventKind::RunFailed => RunFailure::of(d).text(l, &text(&d["error"])),
+        EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
         _ => e.text.clone(),
     }
 }

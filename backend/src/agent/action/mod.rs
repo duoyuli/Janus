@@ -8,7 +8,7 @@
 pub(crate) mod retract;
 pub(crate) mod session;
 
-use crate::agent::record::ops::{self, RunOp};
+use crate::agent::record::ops::{self, RecordOp};
 use crate::agent::session::{ControlVia, InputAction};
 use crate::base::lang::Lang;
 use serde::Deserialize;
@@ -145,14 +145,14 @@ impl SessionTarget {
 
 impl RecordAction {
     /// The action on the whole record it is, which `ops::allowed` answers.
-    pub(crate) fn op(&self) -> Option<RunOp> {
+    pub(crate) fn op(&self) -> Option<RecordOp> {
         match self {
-            RecordAction::Pause => Some(RunOp::Pause),
-            RecordAction::Resume => Some(RunOp::Resume),
-            RecordAction::Start => Some(RunOp::Start),
-            RecordAction::Cancel => Some(RunOp::Cancel),
-            RecordAction::Accept => Some(RunOp::Accept),
-            RecordAction::ResumeRun => Some(RunOp::ResumeRun),
+            RecordAction::Pause => Some(RecordOp::Pause),
+            RecordAction::Resume => Some(RecordOp::Resume),
+            RecordAction::Start => Some(RecordOp::Start),
+            RecordAction::Cancel => Some(RecordOp::Cancel),
+            RecordAction::Accept => Some(RecordOp::Accept),
+            RecordAction::ResumeRun => Some(RecordOp::ResumeRun),
             _ => None,
         }
     }

@@ -3,7 +3,7 @@
 use super::*;
 use crate::agent::view::board::PendingKind;
 
-fn titles(v: &RunView) -> Vec<String> {
+fn titles(v: &RecordView) -> Vec<String> {
     v.board.pending.iter().map(|o| o.title.clone()).collect()
 }
 
@@ -171,7 +171,7 @@ fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
     assert_eq!(v2.state.subtask("T1").unwrap().handoff, "parse() 返回 Result");
     assert_eq!(v2.state.subtask("V1").unwrap().status, SubtaskShown::Succeeded);
     assert_eq!(v2.state.subtask("V1").unwrap().verdict, Some(Verdict::Rejected));
-    assert_eq!(v2.state.run.status, Some(RunStatus::Running));
+    assert_eq!(v2.state.run.status, Some(RecordStatus::Running));
     assert!(!v2.board.pending.iter().any(|o| o.kind == PendingKind::SplitRequest));
 }
 

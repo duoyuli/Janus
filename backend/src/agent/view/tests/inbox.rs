@@ -7,7 +7,7 @@ use crate::agent::run::model::status::RunOrigin;
 use crate::agent::view::inbox::{Candidate, inbox_entries};
 use crate::store::db::{InboxMark, RecordRow};
 
-fn row(id: &str, kind: RecordKind, status: RunStatus) -> RecordRow {
+fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {
     RecordRow {
         id: id.into(),
         goal: "上线支付页".into(),
@@ -29,11 +29,11 @@ fn snapshot() -> Value {
 }
 
 /// A run's entries, its events read as a live run's.
-fn entries(log: &Log, status: RunStatus) -> Vec<InboxEntry> {
+fn entries(log: &Log, status: RecordStatus) -> Vec<InboxEntry> {
     entries_in(log, status, Lang::Zh)
 }
 
-fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
+fn entries_in(log: &Log, status: RecordStatus, lang: Lang) -> Vec<InboxEntry> {
     let r = row("r1", RecordKind::Goal, status);
     let c = Candidate { row: &r, team_name: "商城".into() };
     // What the service reads for the inbox: the person's items only, not the whole view.
@@ -50,7 +50,7 @@ fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
 }
 
 /// What a run's record alone asks.
-fn row_entries(id: &str, kind: RecordKind, status: RunStatus) -> Vec<InboxEntry> {
+fn row_entries(id: &str, kind: RecordKind, status: RecordStatus) -> Vec<InboxEntry> {
     let r = row(id, kind, status);
     let c = Candidate { row: &r, team_name: "W".into() };
     inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()))
@@ -82,7 +82,7 @@ fn the_inbox_takes_the_persons_items_from_a_live_run() {
     );
     // A collaborator's note is the lead's to read, not the person's.
     log.add(ev("board.posted").actor("m1").subtask("T1").data(json!({ "kind": "note", "text": "缺少测试账号" })));
-    let e = entries(&log, RunStatus::Running);
+    let e = entries(&log, RecordStatus::Running);
     assert_eq!(e.len(), 2);
     let approval = e.iter().find(|x| x.kind.as_str() == "approval").unwrap();
     let decision = e.iter().find(|x| x.kind.as_str() == "question").unwrap();
@@ -96,23 +96,23 @@ fn the_inbox_takes_the_persons_items_from_a_live_run() {
 #[test]
 fn a_finished_run_asks_for_a_final_word() {
     // A delivered run is read like a live one: its delivery speaks for it.
-    assert!(row_entries("r2", RecordKind::Goal, RunStatus::Delivered).is_empty());
-    let stopped = row_entries("r3", RecordKind::Goal, RunStatus::Interrupted);
+    assert!(row_entries("r2", RecordKind::Goal, RecordStatus::Delivered).is_empty());
+    let stopped = row_entries("r3", RecordKind::Goal, RecordStatus::Interrupted);
     assert!(stopped.len() == 1 && stopped[0].can_wait && stopped[0].key == "r3/interrupted");
     assert_eq!(stopped[0].title, "已中断，可以从中断处继续");
-    assert_eq!(row_entries("r3", RecordKind::Goal, RunStatus::Failed)[0].kind.as_str(), "failed");
+    assert_eq!(row_entries("r3", RecordKind::Goal, RecordStatus::Failed)[0].kind.as_str(), "failed");
     assert_eq!(stopped[0].tone, Tone::Gray);
-    assert_eq!(row_entries("r3", RecordKind::Goal, RunStatus::Failed)[0].tone, Tone::Red);
-    assert!(row_entries("r4", RecordKind::Goal, RunStatus::Accepted).is_empty());
-    assert!(row_entries("r5", RecordKind::Goal, RunStatus::Cancelled).is_empty());
+    assert_eq!(row_entries("r3", RecordKind::Goal, RecordStatus::Failed)[0].tone, Tone::Red);
+    assert!(row_entries("r4", RecordKind::Goal, RecordStatus::Accepted).is_empty());
+    assert!(row_entries("r5", RecordKind::Goal, RecordStatus::Cancelled).is_empty());
 }
 
 /// A Loop's session closes between wakes, and a chat's between messages: that is how they rest.
 #[test]
 fn resting_loops_and_chats_ask_nothing() {
-    assert!(row_entries("l1", RecordKind::Solo(SoloKind::Loop), RunStatus::Interrupted).is_empty());
-    assert!(row_entries("c1", RecordKind::Solo(SoloKind::Chat), RunStatus::Interrupted).is_empty());
-    assert_eq!(row_entries("r6", RecordKind::Goal, RunStatus::Interrupted).len(), 1);
+    assert!(row_entries("l1", RecordKind::Solo(SoloKind::Loop), RecordStatus::Interrupted).is_empty());
+    assert!(row_entries("c1", RecordKind::Solo(SoloKind::Chat), RecordStatus::Interrupted).is_empty());
+    assert_eq!(row_entries("r6", RecordKind::Goal, RecordStatus::Interrupted).len(), 1);
 }
 
 /// A delivery is the lead's turn ending: the run asks for acceptance once, not also for a reply,
@@ -122,7 +122,7 @@ fn a_delivered_run_asks_once_not_also_for_a_reply() {
     let idle = json!({ "status": "waiting_for_input" });
     let mut asking = start();
     asking.add(ev("member.status").actor("lead").data(idle.clone()));
-    assert_eq!(kinds(&entries(&asking, RunStatus::Running)), ["session"]);
+    assert_eq!(kinds(&entries(&asking, RecordStatus::Running)), ["session"]);
     for idle_first in [true, false] {
         let mut log = start();
         if idle_first {
@@ -132,7 +132,7 @@ fn a_delivered_run_asks_once_not_also_for_a_reply() {
         if !idle_first {
             log.add(ev("member.status").actor("lead").data(idle.clone()));
         }
-        assert_eq!(kinds(&entries(&log, RunStatus::Delivered)), ["delivered"]);
+        assert_eq!(kinds(&entries(&log, RecordStatus::Delivered)), ["delivered"]);
     }
 }
 
@@ -142,14 +142,14 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     let done = json!({ "headline": "做完了", "summary": "改了 a.rs" });
     let mut first = start();
     delivered(&mut first, done.clone());
-    let e = entries(&first, RunStatus::Delivered);
+    let e = entries(&first, RecordStatus::Delivered);
     assert_eq!(e.iter().map(|x| x.key.as_str()).collect::<Vec<_>>(), ["r1/delivered-1"]);
     assert!(e[0].text == "做完了" && e[0].title == "已交付，等你验收" && e[0].sub == "没有需要你看的，核对后验收");
     let mut working = first.clone();
     ask(&mut working, "再改");
-    assert!(entries(&working, RunStatus::Delivered).is_empty(), "the lead works on it");
+    assert!(entries(&working, RecordStatus::Delivered).is_empty(), "the lead works on it");
     delivered(&mut working, done.clone());
-    let second = entries(&working, RunStatus::Delivered);
+    let second = entries(&working, RecordStatus::Delivered);
     assert_eq!(
         second.iter().map(|x| x.key.as_str()).collect::<Vec<_>>(),
         ["r1/delivered-2"],
@@ -157,21 +157,21 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     );
     assert_eq!(second[0].title, "第 2 次交付，等你验收");
     assert_eq!(
-        entries_in(&working, RunStatus::Delivered, Lang::En)[0].title,
+        entries_in(&working, RecordStatus::Delivered, Lang::En)[0].title,
         "Delivery 2, waiting for your acceptance"
     );
     let mut held = first.clone();
     ask(&mut held, "再查");
     held.add(ev("session.interrupted").actor("user").to("lead"));
     held.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
-    assert_eq!(kinds(&entries(&held, RunStatus::Delivered)), ["held"]);
+    assert_eq!(kinds(&entries(&held, RecordStatus::Delivered)), ["held"]);
     let mut conflict = start();
     delivered(&mut conflict, json!({ "merge": { "state": "conflict", "note": "仍然冲突" } }));
-    let e = entries(&conflict, RunStatus::Delivered);
+    let e = entries(&conflict, RecordStatus::Delivered);
     assert!(kinds(&e) == ["merge_blocked"] && e[0].text == "仍然冲突");
     let mut accepted = first.clone();
     accepted.add(ev("run.accepted").actor("user"));
-    assert!(entries(&accepted, RunStatus::Accepted).is_empty());
+    assert!(entries(&accepted, RecordStatus::Accepted).is_empty());
 }
 
 /// A plain choice is answered in the inbox: an approval's options in the app's words, and a
@@ -199,7 +199,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
             .subtask("T1")
             .data(json!({ "key": "i-1", "message": "账号", "schema": { "type": "object" } })),
     );
-    let e = entries(&log, RunStatus::Running);
+    let e = entries(&log, RecordStatus::Running);
     let approval = e.iter().find(|x| x.kind.as_str() == "approval").unwrap();
     assert_eq!(approval.title, "「实现者」等你拍板", "named like the request card");
     assert_eq!(approval.sub, "T1 · 清理旧构建");
@@ -231,7 +231,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
     let form = e.iter().find(|x| x.key.ends_with("input")).unwrap();
     assert!(form.actions.is_empty(), "a form opens the run");
     assert_eq!(form.title, "「实现者」需要你填一张表");
-    let en = entries_in(&log, RunStatus::Running, Lang::En);
+    let en = entries_in(&log, RecordStatus::Running, Lang::En);
     let approval = en.iter().find(|x| x.kind.as_str() == "approval").unwrap();
     assert_eq!(approval.title, "实现者 needs your call");
     assert_eq!(
@@ -255,12 +255,12 @@ fn permission_options_without_options_allow_or_reject_once() {
 /// nothing.
 #[test]
 fn a_consolidation_asks_to_be_looked_at() {
-    let done = row_entries("d1", RecordKind::Solo(SoloKind::Consolidation), RunStatus::Delivered);
+    let done = row_entries("d1", RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Delivered);
     assert!(done.len() == 1 && done[0].kind.as_str() == "consolidated" && done[0].can_wait);
     assert_eq!(done[0].title, "团队记忆整理好了");
-    let broke = row_entries("d2", RecordKind::Solo(SoloKind::Consolidation), RunStatus::Failed);
+    let broke = row_entries("d2", RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Failed);
     assert!(broke.len() == 1 && broke[0].kind.as_str() == "consolidation_failed" && broke[0].can_wait);
-    assert!(row_entries("d3", RecordKind::Solo(SoloKind::Consolidation), RunStatus::Running).is_empty());
+    assert!(row_entries("d3", RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Running).is_empty());
 }
 
 /// The service keeps what the person did with each entry: a snooze moves an entry that can wait to
@@ -272,9 +272,9 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     let app = crate::app::test_app(&dir);
     let db = &app.db;
     db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
-    db.set_run_status("r1", RunStatus::Running).unwrap();
+    db.set_run_status("r1", RecordStatus::Running).unwrap();
     db.insert_record("r2", RecordKind::Goal, "修复", "/tmp/x", &snapshot(), 2_000_000).unwrap();
-    db.set_run_status("r2", RunStatus::Interrupted).unwrap();
+    db.set_run_status("r2", RecordStatus::Interrupted).unwrap();
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "实现", "member": "m1", "deps": [], "accept": ["能付款"] },
@@ -344,10 +344,10 @@ fn the_inbox_says_what_to_notify_of() {
     let app = crate::app::test_app(&dir);
     let db = &app.db;
     db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
-    db.set_run_status("r1", RunStatus::Running).unwrap();
+    db.set_run_status("r1", RecordStatus::Running).unwrap();
     let chat = json!({ "members": [{ "id": "lead", "name": "小林" }] });
     db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "看看日志", "/tmp/y", &chat, 2_000_000).unwrap();
-    db.set_run_status("c1", RunStatus::Running).unwrap();
+    db.set_run_status("c1", RecordStatus::Running).unwrap();
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "实现", "member": "m1", "deps": [], "accept": ["能付款"] },

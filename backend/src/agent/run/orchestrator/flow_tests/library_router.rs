@@ -614,7 +614,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
     for server in ["fetch", "docs", "local"] {
         assert!(via.contains(&(server.into(), "mcpRouter".into())), "{server}: {via:?}");
     }
-    let bundle = h.app.cfg.layout.run(RecordKind::Goal, &run).bundle("lead");
+    let bundle = h.app.cfg.layout.record(RecordKind::Goal, &run).bundle("lead");
     assert!(bundle.join("skills/janus-skills/.skills/notes/SKILL.md").is_file());
     assert!(!bundle.join("skills/notes").exists(), "the skill is not loaded on its own");
     let record = serde_json::to_string(&serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap())
@@ -624,7 +624,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         assert!(!record.contains(secret), "the run record and its events hold no values: {secret}");
     }
     assert!(record.contains(&local.id), "the items the member uses are pinned in the run");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

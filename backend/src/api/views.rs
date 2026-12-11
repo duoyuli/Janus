@@ -1,4 +1,4 @@
-//! What a run's log comes to and what waits on the person, as `run_view` works them out: the app
+//! What a run's log comes to and what waits on the person, as `record_view` works them out: the app
 //! and any other client draw these and compute none of it.
 
 use super::Wording;
@@ -45,7 +45,7 @@ pub(super) async fn run(
 ) -> ApiResult {
     let layout =
         Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open: ids(&q.open) };
-    let view = super::blocking(move || Ok(app.run_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
+    let view = super::blocking(move || Ok(app.record_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
     match view {
         Some(view) => reply(view),
         None => Err(ApiError::from(crate::agent::action::Refused::NotFound)),

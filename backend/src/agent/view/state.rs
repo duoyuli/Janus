@@ -1,6 +1,6 @@
 //! The run's state as its events leave it (`RunState::apply`): its subtasks and their attempts,
 //! what each agent is doing, the requests that wait on someone, the messages on their way and the
-//! deliveries. The rest of `run_view` reads it to lay out the views.
+//! deliveries. The rest of `record_view` reads it to lay out the views.
 
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
@@ -142,7 +142,7 @@ impl SessionTurn {
 #[serde(rename_all = "camelCase")]
 pub struct RunInfo {
     /// `None` before the run's first event.
-    pub status: Option<RunStatus>,
+    pub status: Option<RecordStatus>,
     pub goal: String,
     /// The goal the lead works toward now, when the person has given it a new one since
     /// (the `goal` action, a `/goal` message to the lead): the newest, without the command.
@@ -197,27 +197,27 @@ impl RunInfo {
     /// The status an event moves the run to. Nothing leaves `Cancelled`: an event a driver wrote
     /// after the person cancelled (it had decided before the cancel) leaves it cancelled, as
     /// `App::set_status` does. Leaving starting and running ends a pause, as in the service's
-    /// memory (`RunStatus::holds_pause`).
-    fn move_to(&mut self, status: RunStatus) {
-        if self.status != Some(RunStatus::Cancelled) {
+    /// memory (`RecordStatus::holds_pause`).
+    fn move_to(&mut self, status: RecordStatus) {
+        if self.status != Some(RecordStatus::Cancelled) {
             self.status = Some(status);
             self.paused &= status.holds_pause();
         }
     }
 
     pub(super) fn is_done(&self) -> bool {
-        matches!(self.status, Some(RunStatus::Delivered | RunStatus::Accepted))
+        matches!(self.status, Some(RecordStatus::Delivered | RecordStatus::Accepted))
     }
 
     pub(super) fn is_finished(&self) -> bool {
         matches!(
             self.status,
             Some(
-                RunStatus::Delivered
-                    | RunStatus::Accepted
-                    | RunStatus::Cancelled
-                    | RunStatus::Failed
-                    | RunStatus::Interrupted
+                RecordStatus::Delivered
+                    | RecordStatus::Accepted
+                    | RecordStatus::Cancelled
+                    | RecordStatus::Failed
+                    | RecordStatus::Interrupted
             )
         )
     }
@@ -652,13 +652,13 @@ impl RunState {
         }
         match e.kind() {
             EventKind::RunQueued => {
-                self.run.move_to(RunStatus::Queued);
+                self.run.move_to(RecordStatus::Queued);
                 self.run.goal = text(&d["goal"]);
                 self.run.images = image_paths(d);
                 self.run.start = e.ts;
             }
-            EventKind::RunStarting => self.run.move_to(RunStatus::Starting),
-            EventKind::RunRequeued => self.run.move_to(RunStatus::Queued),
+            EventKind::RunStarting => self.run.move_to(RecordStatus::Starting),
+            EventKind::RunRequeued => self.run.move_to(RecordStatus::Queued),
             EventKind::RunCreated => self.on_created(e, d),
             EventKind::OrchestrationAccepted => {
                 for x in list(&d["subtasks"]) {
@@ -672,7 +672,7 @@ impl RunState {
                 // New work after a delivery: the run is running again until it is delivered anew,
                 // so the earlier delivery is not offered for acceptance meanwhile (FL-10).
                 if self.run.is_done() {
-                    self.run.move_to(RunStatus::Running);
+                    self.run.move_to(RecordStatus::Running);
                 }
             }
             EventKind::GoalStatus => self.member("lead").say(e.text.clone()),
@@ -685,7 +685,7 @@ impl RunState {
                 }
             }
             EventKind::RunCancelled => {
-                self.run.move_to(RunStatus::Cancelled);
+                self.run.move_to(RecordStatus::Cancelled);
                 self.inbox.clear();
                 for x in &mut self.subtasks {
                     x.session = None;
@@ -866,7 +866,7 @@ impl RunState {
                 }
             }
             EventKind::RunFailed => {
-                self.run.move_to(RunStatus::Failed);
+                self.run.move_to(RecordStatus::Failed);
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
             EventKind::RunInterrupted => self.on_interrupted(e),
@@ -874,14 +874,14 @@ impl RunState {
             // reads as closed, as after a restart; a goal keeps its status.
             EventKind::SessionParked => {
                 if matches!(self.run.kind, RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Loop)) {
-                    self.run.move_to(RunStatus::Interrupted);
+                    self.run.move_to(RecordStatus::Interrupted);
                 }
                 let a = self.member("lead");
                 a.phase = MemberStatus::Idle;
                 a.say(e.text.clone());
             }
             EventKind::RunRecovered => {
-                self.run.status = RunStatus::parse(&text(&d["status"]));
+                self.run.status = RecordStatus::parse(&text(&d["status"]));
                 // A resumed run schedules again: whatever pause came before the restart is over
                 // (FL-12).
                 self.run.paused = false;
@@ -932,7 +932,7 @@ impl RunState {
             EventKind::SubtaskSucceeded => self.on_succeeded(d, t.as_deref()),
             EventKind::RunDelivered => self.on_delivered(e, d),
             EventKind::RunAccepted => {
-                self.run.move_to(RunStatus::Accepted);
+                self.run.move_to(RecordStatus::Accepted);
                 if let Some(r) = self.deliveries.last_mut() {
                     r.accepted = Some(e.ts);
                 }
@@ -955,7 +955,7 @@ impl RunState {
 
     /// The run as it was created: its goal, kind, team and settings.
     fn on_created(&mut self, e: &Event, d: &Value) {
-        self.run.move_to(RunStatus::Running);
+        self.run.move_to(RecordStatus::Running);
         self.run.goal = text(&d["goal"]);
         self.run.images = image_paths(d);
         self.run.start = e.ts;
@@ -1022,7 +1022,7 @@ impl RunState {
         // A chat's session opened (again): the conversation is going, whatever ended the
         // last one.
         if single && !d["session"].is_null() {
-            self.run.move_to(RunStatus::Running);
+            self.run.move_to(RecordStatus::Running);
             self.run.error.clear();
         }
         // A chat (or a Loop) waiting for the next message is its normal state, not
@@ -1155,7 +1155,7 @@ impl RunState {
 
     /// The run stopping with Janus, and what it waits for.
     fn on_interrupted(&mut self, e: &Event) {
-        self.run.move_to(RunStatus::Interrupted);
+        self.run.move_to(RecordStatus::Interrupted);
         // A Loop's questions outlive its session: the answer wakes it whenever it comes.
         if self.run.kind == RecordKind::Solo(SoloKind::Loop) {
             self.inbox.retain(|r| r.kind == RequestKind::Question);
@@ -1212,7 +1212,7 @@ impl RunState {
                 x.accept = texts(&d["accept"]);
             }
             if self.run.is_done() {
-                self.run.move_to(RunStatus::Running);
+                self.run.move_to(RecordStatus::Running);
             }
         }
     }
@@ -1259,7 +1259,7 @@ impl RunState {
             n: self.deliveries.len() + 1,
             since,
         });
-        self.run.move_to(RunStatus::Delivered);
+        self.run.move_to(RecordStatus::Delivered);
         let a = self.member("lead");
         a.phase = MemberStatus::Idle;
         a.say(String::new());

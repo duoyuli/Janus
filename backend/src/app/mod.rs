@@ -9,7 +9,7 @@ pub(crate) mod testkit;
 pub(crate) use testkit::{test_app, test_app_with};
 
 use crate::agent::record::LogOwner;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::run::orchestrator::Run;
 use crate::store::db::{Db, Event};
 use std::path::PathBuf;
@@ -110,7 +110,7 @@ pub struct App {
     pub(crate) runs: crate::agent::session::registry::Registry<Run>,
     /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
     pub(crate) solos: crate::agent::session::registry::Registry<crate::agent::solo::Solo>,
-    /// What each run's log comes to for the person, kept at the newest event read (`run_view`).
+    /// What each run's log comes to for the person, kept at the newest event read (`record_view`).
     pub views: crate::agent::view::Views,
     /// Goal runs' turns at the slots (`queue`).
     pub(crate) queue: crate::team::goal::queue::DispatchQueue,
@@ -151,7 +151,7 @@ pub struct App {
 pub enum Change {
     /// A run's or a Solo's new status (`owner` says which); `loop_id` names the Loop that
     /// dispatched a goal run, whose page counts and lists it.
-    Run { run: String, owner: LogOwner, status: RunStatus, loop_id: Option<String> },
+    Run { run: String, owner: LogOwner, status: RecordStatus, loop_id: Option<String> },
     /// A Loop: its settings, its clock, what it dispatched.
     Loop(String),
     /// A team memory: one of its memories, its consolidation.

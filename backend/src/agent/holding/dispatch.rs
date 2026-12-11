@@ -23,18 +23,22 @@ impl App {
     /// `expectedSequence`, when given, must still be the record's last event. The rest is the run's
     /// (`act_on_run`) or the Solo's (`act_on_solo`).
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
-    pub async fn request_action(self: &Arc<Self>, run_id: &str, req: &ActionRequest) -> Result<ActionReply, Refused> {
-        let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
+    pub async fn request_action(
+        self: &Arc<Self>,
+        record_id: &str,
+        req: &ActionRequest,
+    ) -> Result<ActionReply, Refused> {
+        let Some(row) = self.db.record(record_id)? else { return Err(Refused::NotFound) };
         // Answered twice, from two places: the second one is told what became of it, not refused.
         if let Some(key) = req.action.request_key()
-            && let Some(kind) = self.db.request_settled(run_id, key)?
+            && let Some(kind) = self.db.request_settled(record_id, key)?
         {
             let how = if kind == EventKind::DecisionWithdrawn { Settled::Withdrawn } else { Settled::Answered };
             return Ok(ActionReply::Settled(how));
         }
         let command = req.command_id.as_deref().filter(|s| !s.trim().is_empty());
         if let Some(id) = command {
-            match self.db.claim_command(run_id, id, &json!({ "type": req.action.name() }), now_ms())? {
+            match self.db.claim_command(record_id, id, &json!({ "type": req.action.name() }), now_ms())? {
                 None => {}
                 Some(CommandState::Done) => return Ok(ActionReply::Duplicate),
                 Some(CommandState::Running) => {
@@ -49,10 +53,13 @@ impl App {
         }
         let done = self.act(&row, req).await;
         if let Some(id) = command {
-            let recorded =
-                if done.is_ok() { self.db.finish_command(run_id, id) } else { self.db.release_command(run_id, id) };
+            let recorded = if done.is_ok() {
+                self.db.finish_command(record_id, id)
+            } else {
+                self.db.release_command(record_id, id)
+            };
             if let Err(err) = recorded {
-                crate::base::config::log(format!("could not record command {id} of {run_id}: {err:#}"));
+                crate::base::config::log(format!("could not record command {id} of {record_id}: {err:#}"));
             }
         }
         done.map(|()| ActionReply::Done)

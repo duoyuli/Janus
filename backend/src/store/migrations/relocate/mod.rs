@@ -8,7 +8,7 @@
 //! only knows `Layout`.
 
 // @project-doc docs/architecture/20261031-data_model.md#migrations
-use crate::base::layout::{Layout, RunDirs};
+use crate::base::layout::{Layout, RecordDirs};
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
 use serde_json::Value;
@@ -154,7 +154,7 @@ pub(crate) fn move_to_categories(tx: &Transaction, home: Option<&Path>) -> Resul
             "consolidation" => "consolidations",
             _ => "runs",
         };
-        let dirs = RunDirs {
+        let dirs = RecordDirs {
             data: new.home().join("data").join(group).join(id),
             work: new.home().join("work").join(group).join(id),
             logs: new.home().join("logs").join(group).join(id),

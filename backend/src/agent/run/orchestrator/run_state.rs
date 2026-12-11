@@ -468,9 +468,9 @@ impl DepGate {
 
 #[derive(Default)]
 pub(crate) struct RunState {
-    pub(crate) status: RunStatus,
+    pub(crate) status: RecordStatus,
     /// Only through `set_paused` and `paused`: a pause holds only while the status does
-    /// (`RunStatus::holds_pause`), and `App::move_status` ends it when the run moves on.
+    /// (`RecordStatus::holds_pause`), and `App::move_status` ends it when the run moves on.
     pub(crate) paused: bool,
     pub(crate) subtasks: Vec<Subtask>,
     /// What each running subtask's session handed in with `janus.submit` or `janus.ask`, until its
@@ -499,10 +499,10 @@ impl RunState {
 
     /// Cancelling is the run's status, not a flag of its own: nothing leaves `Cancelled`.
     pub(crate) fn cancelled(&self) -> bool {
-        self.status == RunStatus::Cancelled
+        self.status == RecordStatus::Cancelled
     }
 
-    /// Paused by the person, in a status that holds a pause (`RunStatus::holds_pause`).
+    /// Paused by the person, in a status that holds a pause (`RecordStatus::holds_pause`).
     pub(crate) fn paused(&self) -> bool {
         self.paused && self.status.holds_pause()
     }
@@ -614,7 +614,7 @@ pub(crate) struct RunRecord {
     pub(crate) lang: crate::base::lang::Lang,
     /// The last event already in the log (see `Log::last_seq`).
     pub(crate) last_seq: i64,
-    pub(crate) status: RunStatus,
+    pub(crate) status: RecordStatus,
     pub(crate) asker: Asker,
 }
 
@@ -705,8 +705,8 @@ impl Holder for Run {
         }
     }
 
-    fn dirs(&self, layout: &crate::base::layout::Layout) -> crate::base::layout::RunDirs {
-        layout.run(RecordKind::Goal, &self.hub.id)
+    fn dirs(&self, layout: &crate::base::layout::Layout) -> crate::base::layout::RecordDirs {
+        layout.record(RecordKind::Goal, &self.hub.id)
     }
 
     fn takes_over(&self) -> bool {

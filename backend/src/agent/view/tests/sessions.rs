@@ -81,7 +81,7 @@ fn a_new_chat_takes_the_first_message_while_it_opens() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "workdir": "/c", "git": false })));
     let mut st = log.state();
-    st.run.status = Some(RunStatus::Starting);
+    st.run.status = Some(RecordStatus::Starting);
     let s = &sessions(&st, true, false)["member:lead"];
     assert!(s.open && s.idle);
     assert_eq!(s.composer, Composer::Converse);
@@ -114,8 +114,10 @@ fn a_chats_controls_stay_and_grey_while_its_session_opens() {
     log.add(ev("run.cancelled").actor("user").text("停止对话"));
     assert_eq!(session(&log, "member:lead", false, false).controls_state, ControlsState::Hidden, "stopped");
 
-    let goal =
-        RunState { run: RunInfo { status: Some(RunStatus::Interrupted), ..RunInfo::default() }, ..RunState::default() };
+    let goal = RunState {
+        run: RunInfo { status: Some(RecordStatus::Interrupted), ..RunInfo::default() },
+        ..RunState::default()
+    };
     assert_eq!(sessions(&goal, false, false)["member:lead"].controls_state, ControlsState::Hidden, "not a chat");
 }
 
@@ -123,7 +125,7 @@ fn a_chats_controls_stay_and_grey_while_its_session_opens() {
 #[test]
 fn a_goal_lead_is_not_a_chat() {
     let st =
-        RunState { run: RunInfo { status: Some(RunStatus::Running), ..RunInfo::default() }, ..RunState::default() };
+        RunState { run: RunInfo { status: Some(RecordStatus::Running), ..RunInfo::default() }, ..RunState::default() };
     let lead = &sessions(&st, true, false)["member:lead"];
     assert!(!lead.chat);
     assert_eq!(lead.composer, Composer::Managed);
@@ -165,12 +167,12 @@ fn a_delivered_lead_stays_in_conversation() {
     st.run.goal = "目标".into();
     st.members.insert("m1".into(), MemberView::default());
     let at = |st: &RunState, member: &str| sessions(st, false, false)[&format!("member:{member}")].converse;
-    st.run.status = Some(RunStatus::Delivered);
+    st.run.status = Some(RecordStatus::Delivered);
     assert!(at(&st, "lead"));
     assert!(!at(&st, "m1"));
-    st.run.status = Some(RunStatus::Accepted);
+    st.run.status = Some(RecordStatus::Accepted);
     assert!(at(&st, "lead"));
-    st.run.status = Some(RunStatus::Cancelled);
+    st.run.status = Some(RecordStatus::Cancelled);
     assert!(!at(&st, "lead"));
 }
 
@@ -180,14 +182,14 @@ fn a_delivered_lead_stays_in_conversation() {
 fn replayed_sessions_take_no_messages() {
     let mut st = RunState::default();
     st.run.goal = "目标".into();
-    st.run.status = Some(RunStatus::Delivered);
+    st.run.status = Some(RecordStatus::Delivered);
     assert_eq!(
         sessions(&st, false, false)["member:lead"].composer,
         Composer::Converse,
         "a historical run reopens on send"
     );
     assert_eq!(sessions(&st, false, true)["member:lead"].composer, Composer::Replay);
-    st.run.status = Some(RunStatus::Interrupted);
+    st.run.status = Some(RecordStatus::Interrupted);
     assert_eq!(sessions(&st, false, false)["member:lead"].composer, Composer::Interrupted);
     assert_eq!(sessions(&st, false, true)["member:lead"].composer, Composer::Replay);
 }

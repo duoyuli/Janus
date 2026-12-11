@@ -85,7 +85,7 @@ impl App {
         let (runs, _) = self.db.records_page(&crate::store::db::RecordsPage {
             kind: RecordKind::Goal,
             team: Some(team.to_string()),
-            statuses: Some(vec![RunStatus::Delivered, RunStatus::Accepted]),
+            statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
             loop_id: None,
             before: None,
             limit: 50,
@@ -97,8 +97,8 @@ impl App {
     /// memories are consolidated once enough runs have come since the last time, and that was long
     /// enough ago.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
-    pub(crate) fn run_delivered(&self, run_id: &str, status: RunStatus) {
-        if status != RunStatus::Delivered {
+    pub(crate) fn run_delivered(&self, run_id: &str, status: RecordStatus) {
+        if status != RecordStatus::Delivered {
             return;
         }
         let Some(app) = self.me.upgrade() else { return };
@@ -291,7 +291,7 @@ When you finish: send a message whose first line says what you changed (how many
             ev(EventKind::MemoryConsolidated, "lead", format!("整理完了：改了 {saved} 条，删了 {forgotten} 条"))
                 .data(json!({ "summary": clip(first, 200), "saved": saved, "forgotten": forgotten })),
         );
-        self.set_solo_status(run, RunStatus::Delivered);
+        self.set_solo_status(run, RecordStatus::Delivered);
         if let Some(team) = self.run_team(&run.hub.id) {
             let _ = self.changes.send(Change::Memory { team });
         }
@@ -552,7 +552,7 @@ mod tests {
             goal: goal.into(),
             workdir: String::new(),
             snapshot: json!({}),
-            status: RunStatus::Delivered,
+            status: RecordStatus::Delivered,
             created_at: 0,
             kind: RecordKind::Goal,
             origin: RunOrigin::User,

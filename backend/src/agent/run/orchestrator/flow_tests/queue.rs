@@ -11,7 +11,7 @@ async fn new_run(app: &Arc<App>, goal: &str) -> String {
 
 async fn wait_live(app: &App, run: &str) {
     for _ in 0..300 {
-        if app.run(run).is_some_and(|r| r.hub.st.lock().unwrap().status == RunStatus::Running) {
+        if app.run(run).is_some_and(|r| r.hub.st.lock().unwrap().status == RecordStatus::Running) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -47,12 +47,12 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // A queued run can only start now or be cancelled, and the clients read the same rule from
     // its view; the run at work is paused or stopped, not deleted.
     let ok = |run: &str| -> Vec<&'static str> {
-        let view = app.run_view(run, None, Lang::En, Layout::default()).unwrap().unwrap();
+        let view = app.record_view(run, None, Lang::En, Layout::default()).unwrap().unwrap();
         view.actions.iter().filter(|(_, a)| a.ok).map(|(op, _)| *op).collect()
     };
     assert_eq!(ok(&second), ["cancel", "delete", "start"]);
     assert_eq!(ok(&first), ["cancel", "pause"], "it is not paused, so it does not resume");
-    let view = app.run_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
+    let view = app.record_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.listed(vec![app.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
@@ -75,7 +75,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(app.listed(vec![app.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text, "干活中");
     // At work is the running one, not the one still waiting for a slot: lists and views agree.
     assert!(listed[0].at_work && !queued[0].at_work);
-    assert!(view.at_work && !app.run_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work);
+    assert!(view.at_work && !app.record_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work);
     let talk = app.request_action(&second, &req(json!({ "type": "message", "text": "你好" }))).await;
     assert!(matches!(talk, Err(Refused::Conflict(_))), "a queued run has no one to talk to");
     app.request_action(&third, &req(json!({ "type": "cancel" }))).await.map_err(|e| format!("{e:?}")).unwrap();
@@ -148,7 +148,7 @@ async fn a_run_that_never_got_set_up_queues_again() {
     let first = new_run(&app, "占着位置").await;
     let second = new_run(&app, "被领走但没准备好").await;
     // As if a pump took it off the queue and the service stopped before its setup.
-    app.db.set_run_status(&second, RunStatus::Starting).unwrap();
+    app.db.set_run_status(&second, RecordStatus::Starting).unwrap();
     stop(&app).await;
     // Two slots after the restart: the first run goes on in one, the second may take the other.
     let restarted = served_app(&h.dir, |c| c.max_running_runs = 2);

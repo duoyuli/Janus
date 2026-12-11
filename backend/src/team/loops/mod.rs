@@ -9,7 +9,7 @@
 use crate::agent::acp::seats::Asker;
 use crate::agent::action::Refused;
 use crate::agent::record::RecordKind;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
 use crate::agent::solo::{Solo, SoloKind};
@@ -512,7 +512,7 @@ impl App {
             return Ok(LoopPlace { workdir: team.to_path_buf(), copy: None });
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
-        let path = self.cfg.layout.run(RecordKind::Solo(SoloKind::Loop), &def.solo).work;
+        let path = self.cfg.layout.record(RecordKind::Solo(SoloKind::Loop), &def.solo).work;
         let talking = self.solo(&def.solo).is_some_and(|r| r.hub.st.lock().unwrap().main.in_turn());
         {
             let _writing = self.worktree_writes.take();
@@ -539,7 +539,7 @@ impl App {
     /// Remove a Loop's worktree and its entry in the repository (its team's, or the one the
     /// worktree still names), keeping what it left there as a patch like a deleted run's.
     async fn drop_loop_worktree(&self, def: &LoopDef) -> Result<()> {
-        let path = self.cfg.layout.run(RecordKind::Solo(SoloKind::Loop), &def.solo).work;
+        let path = self.cfg.layout.record(RecordKind::Solo(SoloKind::Loop), &def.solo).work;
         let team_dir = self.find_team(&def.team)?.map(|team| PathBuf::from(team.path));
         let top = match &team_dir {
             Some(dir) => crate::base::git::query(dir, &["rev-parse", "--show-toplevel"])
@@ -635,7 +635,7 @@ impl App {
             .filter_map(|e| {
                 let d = e.data.as_ref()?;
                 let run = d["run"].as_str()?.to_string();
-                let status = RunStatus::parse(d["status"].as_str()?)?;
+                let status = RecordStatus::parse(d["status"].as_str()?)?;
                 let outcome = self.dispatch_outcome(&run, status);
                 Some(Dispatched { run, key: d["key"].as_str().unwrap_or("").to_string(), status, outcome })
             })
@@ -646,8 +646,8 @@ impl App {
     /// dispatched, the Loop's session notes it (`loop.dispatch_ended`) and the Loop wakes to judge
     /// it. A run owns its goal until it ends, so this is when the Loop looks at its work.
     // @project-doc docs/domains/20261121-loops.md#dispatch_ended
-    pub(crate) fn dispatch_ended(&self, run_id: &str, status: RunStatus) {
-        if !matches!(status, RunStatus::Delivered | RunStatus::Failed | RunStatus::Cancelled) {
+    pub(crate) fn dispatch_ended(&self, run_id: &str, status: RecordStatus) {
+        if !matches!(status, RecordStatus::Delivered | RecordStatus::Failed | RecordStatus::Cancelled) {
             return;
         }
         // Out of the caller's way: it may hold the locks noting needs.
@@ -992,7 +992,7 @@ Decisions:
         let status = row.status;
         let mine = row.loop_id.as_deref() == Some(def.id.as_str());
         let live = match status {
-            RunStatus::Starting | RunStatus::Running if mine => self.run(id),
+            RecordStatus::Starting | RecordStatus::Running if mine => self.run(id),
             _ => None,
         };
         if let Some(run) = live {
@@ -1019,7 +1019,7 @@ Decisions:
             out.push_str(
                 lang.pick(" 它不是你派出的，转告不了。", " You did not dispatch it, so nothing was passed on."),
             );
-        } else if matches!(status, RunStatus::Queued | RunStatus::Starting | RunStatus::Interrupted) {
+        } else if matches!(status, RecordStatus::Queued | RecordStatus::Starting | RecordStatus::Interrupted) {
             out.push_str(lang.pick(
                 " 它现在没有在工作，转告不了；等它开始工作后再转告。",
                 " It is not at work now, so nothing was passed on; pass it on once it is.",
@@ -1033,10 +1033,10 @@ Decisions:
     }
 
     /// What a dispatched run that ended came to: its delivery's summary, or why it failed.
-    fn dispatch_outcome(&self, run: &str, status: RunStatus) -> Option<String> {
+    fn dispatch_outcome(&self, run: &str, status: RecordStatus) -> Option<String> {
         match status {
-            RunStatus::Delivered | RunStatus::Accepted => self.last_delivery_text(run),
-            RunStatus::Failed => {
+            RecordStatus::Delivered | RecordStatus::Accepted => self.last_delivery_text(run),
+            RecordStatus::Failed => {
                 crate::base::config::logged(self.db.latest_event(run, EventKind::RunFailed), "reading why a run failed")
                     .flatten()
                     .map(|e| e.text)
@@ -1049,7 +1049,10 @@ Decisions:
     fn dispatches_at_work(&self, def: &LoopDef) -> Result<Vec<Dispatched>> {
         let mut runs = self.db.dispatched_runs(&def.id, None, 50)?;
         runs.retain(|r| {
-            matches!(r.status, RunStatus::Queued | RunStatus::Starting | RunStatus::Running | RunStatus::Interrupted)
+            matches!(
+                r.status,
+                RecordStatus::Queued | RecordStatus::Starting | RecordStatus::Running | RecordStatus::Interrupted
+            )
         });
         runs.reverse();
         Ok(runs
@@ -1083,7 +1086,7 @@ fn loop_fields(body: &Value, zone: &TimeZone) -> Result<(String, String, Option<
 struct Dispatched {
     run: String,
     key: String,
-    status: RunStatus,
+    status: RecordStatus,
     /// For one that ended: the delivery's summary, or why it failed.
     outcome: Option<String>,
 }
@@ -1105,9 +1108,9 @@ fn wake_prompt(
         for d in at_work {
             let (run, key) = (&d.run, &d.key);
             let what = match d.status {
-                RunStatus::Queued => lang.pick("排队中", "queued"),
-                RunStatus::Starting => lang.pick("正在开始", "starting"),
-                RunStatus::Interrupted => lang.pick("中断了，等待恢复", "interrupted, waiting to resume"),
+                RecordStatus::Queued => lang.pick("排队中", "queued"),
+                RecordStatus::Starting => lang.pick("正在开始", "starting"),
+                RecordStatus::Interrupted => lang.pick("中断了，等待恢复", "interrupted, waiting to resume"),
                 _ => lang.pick("进行中", "at work"),
             };
             out.push_str(&tr!(lang, "\n- {run}（key {key}）：{what}", "\n- {run} (key {key}): {what}"));
@@ -1120,10 +1123,10 @@ fn wake_prompt(
         ));
         for e in ended {
             let what = match e.status {
-                RunStatus::Delivered => {
+                RecordStatus::Delivered => {
                     lang.pick("已交付，用户在收件箱里验收", "delivered; the person accepts it from their inbox")
                 }
-                RunStatus::Failed => lang.pick("失败", "failed"),
+                RecordStatus::Failed => lang.pick("失败", "failed"),
                 _ => lang.pick(
                     "被用户取消：这是用户的决定，除非用户要求，不要再派",
                     "cancelled by the person: their decision, so do not dispatch it again unless they ask",
@@ -1278,8 +1281,8 @@ mod tests {
             solo: "r".into(),
         };
         let answers = [("Which first?".to_string(), "Export".to_string(), "today".to_string())];
-        let ended = [Dispatched { run: "r2".into(), key: "k".into(), status: RunStatus::Cancelled, outcome: None }];
-        let at_work = [Dispatched { run: "r3".into(), key: "q".into(), status: RunStatus::Queued, outcome: None }];
+        let ended = [Dispatched { run: "r2".into(), key: "k".into(), status: RecordStatus::Cancelled, outcome: None }];
+        let at_work = [Dispatched { run: "r3".into(), key: "q".into(), status: RecordStatus::Queued, outcome: None }];
         let en = wake_prompt(&def, &answers, &at_work, &ended, Lang::En);
         assert!(
             en.starts_with("Watch the queue\n\nRuns you dispatched that are still at work:\n- r3 (key q): queued\n\nRuns you dispatched that ended since your last wake"),

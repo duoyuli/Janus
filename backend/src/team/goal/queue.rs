@@ -8,7 +8,7 @@ use crate::agent::acp::seats::Asker;
 use crate::agent::action::Refused;
 use crate::agent::record::LogOwner;
 use crate::agent::record::RecordKind;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::events::EventKind;
@@ -193,7 +193,7 @@ impl App {
         let (workdir, _) = self.startable_members(&team)?;
         // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
         let id = crate::base::util::new_id("r");
-        let dirs = self.cfg.layout.run(RecordKind::Goal, &id);
+        let dirs = self.cfg.layout.record(RecordKind::Goal, &id);
         let goal_images = crate::attachments::save(&dirs, images).inspect_err(|_| {
             crate::base::layout::remove(&dirs.data);
         })?;
@@ -221,7 +221,7 @@ impl App {
             return Err(err);
         }
         let _ = self.tx.send(first);
-        self.run_changed(&id, RunStatus::Queued);
+        self.record_changed(&id, RecordStatus::Queued);
         Ok(id)
     }
 
@@ -283,7 +283,7 @@ impl App {
             if fresh.contains(&id) && own != Some(id.as_str()) {
                 continue;
             }
-            match self.claim(&id, RunStatus::Starting, ev(EventKind::RunStarting, "janus", "有了名额，开始准备"))
+            match self.claim(&id, RecordStatus::Starting, ev(EventKind::RunStarting, "janus", "有了名额，开始准备"))
             {
                 Ok(true) => {
                     free -= 1;
@@ -298,10 +298,10 @@ impl App {
 
     /// Take queued run `id` off the queue into `to`, recording `e` with it: `false` when it was no
     /// longer queued. The event and the new status reach the app.
-    fn claim(&self, id: &str, to: RunStatus, e: Ev) -> Result<bool> {
+    fn claim(&self, id: &str, to: RecordStatus, e: Ev) -> Result<bool> {
         let Some(event) = self.db.leave_queue(id, to, e.into_event(id, LogOwner::Run))? else { return Ok(false) };
         let _ = self.tx.send(event);
-        self.run_changed(id, to);
+        self.record_changed(id, to);
         // A queued run cancelled before it started also ends a Loop's dispatch.
         self.dispatch_ended(id, to);
         Ok(true)
@@ -316,7 +316,7 @@ impl App {
     /// Start queued run `id` now, past the slots: the person decided it should not wait.
     pub(crate) fn start_now(&self, id: &str) -> Result<(), Refused> {
         let _turn = self.queue.turns.take();
-        if !self.claim(id, RunStatus::Starting, ev(EventKind::RunStarting, "user", "立即开始，不等名额"))? {
+        if !self.claim(id, RecordStatus::Starting, ev(EventKind::RunStarting, "user", "立即开始，不等名额"))? {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
         self.spawn_start(id.to_string());
@@ -326,7 +326,7 @@ impl App {
     /// Cancel queued run `id`: it never starts.
     pub(crate) fn cancel_queued(&self, id: &str) -> Result<(), Refused> {
         let _turn = self.queue.turns.take();
-        if !self.claim(id, RunStatus::Cancelled, ev(EventKind::RunCancelled, "user", "取消这个排队中的任务"))?
+        if !self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, "user", "取消这个排队中的任务"))?
         {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
@@ -337,7 +337,7 @@ impl App {
     /// `false` when it just started.
     pub(crate) fn leave_queue_for_delete(&self, id: &str) -> Result<bool> {
         let _turn = self.queue.turns.take();
-        self.claim(id, RunStatus::Cancelled, ev(EventKind::RunCancelled, "user", "删除这个排队中的任务"))
+        self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, "user", "删除这个排队中的任务"))
     }
 
     /// Put a goal run that never got its snapshot back on the queue, in its old place: the service
@@ -345,8 +345,8 @@ impl App {
     /// are handed out by whoever asked, when it is ready to (not during recovery).
     pub(crate) fn requeue(&self, id: &str, why: &str) -> Result<()> {
         self.record(id, ev(EventKind::RunRequeued, "janus", why))?;
-        self.db.set_run_status(id, RunStatus::Queued)?;
-        self.run_changed(id, RunStatus::Queued);
+        self.db.set_run_status(id, RecordStatus::Queued)?;
+        self.record_changed(id, RecordStatus::Queued);
         Ok(())
     }
 
@@ -356,11 +356,11 @@ impl App {
             crate::base::config::logged(
                 self.record(
                     id,
-                    failed_event(crate::agent::record::status::RunFailure::NotStarted, &format!("{err:#}")),
+                    failed_event(crate::agent::record::status::RecordFailure::NotStarted, &format!("{err:#}")),
                 ),
                 "recording that a run could not start",
             );
-            if let Err(err) = self.set_stored_status(id, RunStatus::Failed) {
+            if let Err(err) = self.set_stored_status(id, RecordStatus::Failed) {
                 crate::base::config::log(format!("run {id} could not start nor be marked failed: {err:#}"));
             }
         }
@@ -422,7 +422,7 @@ impl App {
             (workdir, None)
         };
         // A run that cannot start leaves no worktree behind.
-        let dirs = self.cfg.layout.run(RecordKind::Goal, id);
+        let dirs = self.cfg.layout.record(RecordKind::Goal, id);
         if let Err(err) = self.bundle_members(&dirs, &members, crate::base::lang::Lang::of_snapshot(queued)) {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();
@@ -458,7 +458,7 @@ impl App {
             goal_images,
             lang,
             last_seq: self.db.max_seq(id)?,
-            status: RunStatus::Starting,
+            status: RecordStatus::Starting,
             asker: Asker::Schedule,
         }));
         self.runs.insert(run.clone());

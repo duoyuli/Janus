@@ -2,7 +2,7 @@
 //! the steward's, for the pictures of its conversation.
 //!
 //! The app sends them base64 with the goal or the message. They are stored in the run's or the
-//! chat's `attachments/` (`RunDirs::attachments`), and the text the agent receives names each one on a line of
+//! chat's `attachments/` (`RecordDirs::attachments`), and the text the agent receives names each one on a line of
 //! its own (`[Image N] <path>`). That text is what every delivery path already carries (steering,
 //! queued turns, notes for the next session, restored messages after a restart), so the images
 //! travel with it. When a prompt goes out, each named attachment is added as an ACP image block if
@@ -10,7 +10,7 @@
 //! agent without image input can still open the file.
 
 // @project-doc docs/domains/20261031-run_lifecycle.md#attachments
-use crate::base::layout::{Layout, RunDirs};
+use crate::base::layout::{Layout, RecordDirs};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -77,7 +77,7 @@ pub fn decode(images: &[Value]) -> Result<Vec<(Checked, String)>> {
 
 /// Decode and store the images of one goal or message. Returns, for each, `{path, mimeType,
 /// name, size}`; nothing is stored when any of them is refused.
-pub fn save(run: &RunDirs, images: &[Value]) -> Result<Vec<Value>> {
+pub fn save(run: &RecordDirs, images: &[Value]) -> Result<Vec<Value>> {
     let decoded = decode(images)?;
     if decoded.is_empty() {
         return Ok(vec![]);

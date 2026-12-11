@@ -56,7 +56,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
     └── <subtask>-a<n>.log                # 子任务的第 n 次尝试
 ```
 
-路径都来自 `backend/src/base/layout/mod.rs` 的 `Layout`，目标 Run 落在 `goals/` 下，Solo 按种类落在 `chats/`、`loops/` 或 `consolidations/` 下（`Layout::run`、`RecordKind::dir`）。
+路径都来自 `backend/src/base/layout/mod.rs` 的 `Layout`，目标 Run 落在 `goals/` 下，Solo 按种类落在 `chats/`、`loops/` 或 `consolidations/` 下（`Layout::record`、`RecordKind::dir`）。
 
 运行组件的目录结构见 [运行组件管理](20261031-runtimes.md#layout)。
 
@@ -89,7 +89,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - `runs` 另有索引 `runs_listed (created_at, id)` 和 `runs_queue (status, created_at, id)`，`solos` 另有索引 `solos_listed (kind, created_at, id)`：列表按创建时间（Solo 先按种类）翻页，排队名次按状态和创建时间数，不扫整张表（2000 个排队的 Run 时一页列表从约 600 毫秒降到 10 毫秒以内）。
 - `events` 另有索引 `events_type_ts (type, ts)`，按时间段的用量用它找出区间里有 `session.usage` 的 Run，不必读全部事件（[时间段用量](../interfaces/20261206-http_api_run_views.md#period_usage)）。
 - 一个 Janus home 同一时间只有一个服务（[`janus.pid` 的独占锁](../operations/20261031-deployment.md#single_instance)），所以数据库里不记录 Run 归哪个进程驱动。同一个服务里，恢复、验收历史交付和删除一个不在运行的 Run 依次进行（`Runs::revival`），见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
-- 删除一个 Run 或 Solo 会删掉 `runs` 或 `solos` 和其余各表中属于它的行、它在 `data/`、`work/`、`logs/` 下的目录（`RunDirs`），以及它的会话在 Agent 配置目录里留下的会话记录；团队的目录不受影响。正在进行的 Run 不能删除，规则见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)。
+- 删除一个 Run 或 Solo 会删掉 `runs` 或 `solos` 和其余各表中属于它的行、它在 `data/`、`work/`、`logs/` 下的目录（`RecordDirs`），以及它的会话在 Agent 配置目录里留下的会话记录；团队的目录不受影响。正在进行的 Run 不能删除，规则见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)。
 
 <a id="migrations"></a>
 ## 数据升级

@@ -48,7 +48,7 @@ fn leaving_running_ends_the_pause() {
         { "id": "T9", "title": "追加", "member": "implementer", "deps": [], "accept": ["做完"] },
     ]})));
     let st = log.state();
-    assert_eq!((st.run.status, st.run.paused), (Some(RunStatus::Running), false), "new work after it is not paused");
+    assert_eq!((st.run.status, st.run.paused), (Some(RecordStatus::Running), false), "new work after it is not paused");
     assert_ne!(log.view().capsule.text, "已暂停");
     for end in ["run.failed", "run.interrupted", "run.cancelled"] {
         let mut log = goal_run();

@@ -51,27 +51,27 @@ impl App {
     /// `retract` for a run the service does not hold (a chat whose session closed, a run
     /// delivered before a restart): on record only. A note it left waits in the log, and the run
     /// leaves it out when it comes back; the agent had it otherwise.
-    pub(crate) async fn retract_stored(&self, run_id: &str, id: &str, to: &SessionTarget) -> Result<()> {
+    pub(crate) async fn retract_stored(&self, record_id: &str, id: &str, to: &SessionTarget) -> Result<()> {
         let _runs = self.runs.revival().await;
         let _solos = self.solos.revival().await;
         // Brought back meanwhile: taken back as a live one.
-        if let Some(h) = self.holding(run_id) {
+        if let Some(h) = self.holding(record_id) {
             return on_holding!(h, h => self.retract(&*h, id, to));
         }
-        let (m, first) = self.check_retract(run_id, id, to)?;
+        let (m, first) = self.check_retract(record_id, id, to)?;
         let read = m.delivered_seq.is_some() || m.delivery.reached_turn();
-        self.record(run_id, retracted_event(&m.to, &m.to, &to.subtask, 0, Taken { id, read, stopped: false }))?;
+        self.record(record_id, retracted_event(&m.to, &m.to, &to.subtask, 0, Taken { id, read, stopped: false }))?;
         if first {
-            self.db.set_solo_title(run_id, "")?;
+            self.db.set_solo_title(record_id, "")?;
         }
         Ok(())
     }
 
     /// The message `id` the person takes back from a session, when the rule lets them
     /// (`aside::retractable`), and whether it is the first thing they said in a run titled by it.
-    fn check_retract(&self, run_id: &str, id: &str, to: &SessionTarget) -> Result<(MsgView, bool)> {
+    fn check_retract(&self, record_id: &str, id: &str, to: &SessionTarget) -> Result<(MsgView, bool)> {
         let (subtask, member) = to.conversation();
-        let found = self.with_fold(run_id, None, |f| {
+        let found = self.with_fold(record_id, None, |f| {
             let m = crate::agent::view::retractable(&f.state, subtask, member).filter(|m| m.id == id).cloned();
             // What titles a chat is the first message the person did not take back.
             let first = m.as_ref().is_some_and(|m| {
@@ -80,16 +80,16 @@ impl App {
             m.map(|m| (m, first))
         })?;
         let Some(Some((m, first))) = found else { bail!("只能撤回你在这个会话里最近发的一条消息") };
-        let titled = self.db.record(run_id)?.is_some_and(|r| r.kind.titled_by_first_message());
+        let titled = self.db.record(record_id)?.is_some_and(|r| r.kind.titled_by_first_message());
         Ok((m, first && titled))
     }
 
     /// The message the person took back from session `to` after its agent read it, while it is
     /// still the newest they wrote there: its id and text, for their next message
     /// (`post_retold`).
-    pub(crate) fn read_and_taken_back(&self, run_id: &str, to: &SessionTarget) -> Result<Option<(String, String)>> {
+    pub(crate) fn read_and_taken_back(&self, record_id: &str, to: &SessionTarget) -> Result<Option<(String, String)>> {
         let (subtask, member) = to.conversation();
-        let taken = self.with_fold(run_id, None, |f| {
+        let taken = self.with_fold(record_id, None, |f| {
             crate::agent::view::last_from_person(&f.state, subtask, member)
                 .filter(|m| m.retracted == Some(Retraction::Read))
                 .map(|m| (m.id.clone(), m.text.clone()))

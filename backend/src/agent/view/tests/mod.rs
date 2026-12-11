@@ -84,7 +84,7 @@ impl Log {
     }
 
     /// The view as the person reads it in Chinese, members named by their ids.
-    pub(super) fn view(&self) -> RunView {
+    pub(super) fn view(&self) -> RecordView {
         fold(&self.events).view(
             true,
             false,
@@ -93,7 +93,7 @@ impl Log {
         )
     }
 
-    pub(super) fn view_in(&self, lang: Lang, live: bool, config: &Value) -> RunView {
+    pub(super) fn view_in(&self, lang: Lang, live: bool, config: &Value) -> RecordView {
         fold(&self.events).view(live, false, &Words::of(lang, config, jiff::tz::TimeZone::system()), Layout::default())
     }
 
@@ -141,7 +141,7 @@ fn phase(s: &RunState, member: &str) -> MemberStatus {
 fn a_goal_run_tracks_its_subtasks_and_agents() {
     let mut log = goal_run();
     let s1 = log.state();
-    assert_eq!(s1.run.status, Some(RunStatus::Running));
+    assert_eq!(s1.run.status, Some(RecordStatus::Running));
     assert_eq!(s1.subtasks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["T1", "T2"]);
     assert_eq!(status(&s1, "T1"), SubtaskShown::Running);
     assert!(s1.subtask("T1").unwrap().session.is_some());
@@ -236,11 +236,11 @@ fn a_delivery_is_accepted() {
         "summary": "完成", "sharedContextSuggestions": ["定价页在 docs/pricing.md"], "risks": [], "evidence": [], "deliverables": [],
     })));
     let s = log.state();
-    assert_eq!(s.run.status, Some(RunStatus::Delivered));
+    assert_eq!(s.run.status, Some(RecordStatus::Delivered));
     assert_eq!(s.result().unwrap().d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md"]));
     log.add(ev("run.accepted").actor("user"));
     let s = log.state();
-    assert_eq!(s.run.status, Some(RunStatus::Accepted));
+    assert_eq!(s.run.status, Some(RecordStatus::Accepted));
     assert!(s.result().unwrap().accepted.is_some());
 }
 
@@ -252,7 +252,7 @@ fn an_end_written_after_a_cancel_leaves_the_run_cancelled() {
         let mut log = goal_run();
         log.add(ev("run.cancelled").actor("user"));
         log.add(ev(late).data(json!({ "error": "晚到" })));
-        assert_eq!(log.state().run.status, Some(RunStatus::Cancelled), "{late}");
+        assert_eq!(log.state().run.status, Some(RecordStatus::Cancelled), "{late}");
     }
 }
 
@@ -389,7 +389,7 @@ fn a_worktree_run_says_where_its_result_is() {
     delivered
         .add(ev("run.merged").data(json!({ "branch": "main", "commit": "def", "result": "def", "repo": "/code/app" })));
     let merged = delivered.view();
-    assert!(merged.state.run.merged && merged.state.run.status != Some(RunStatus::Accepted));
+    assert!(merged.state.run.merged && merged.state.run.status != Some(RecordStatus::Accepted));
     // Started on a detached HEAD; an acceptance with nothing new merges nothing.
     let mut detached = Log::default();
     detached.add(ev("run.created").actor("user").data(json!({
@@ -428,17 +428,17 @@ fn a_queued_run_shows_its_goal_until_it_starts() {
             .data(json!({ "goal": "修复导出乱码", "team": { "id": "w1", "name": "W" }, "images": [] })),
     );
     let q = log.state();
-    assert_eq!(q.run.status, Some(RunStatus::Queued));
+    assert_eq!(q.run.status, Some(RecordStatus::Queued));
     assert_eq!(q.run.goal, "修复导出乱码");
     log.add(ev("run.starting").text("有了名额，开始准备"));
-    assert_eq!(log.state().run.status, Some(RunStatus::Starting));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Starting));
     log.add(ev("run.created").actor("user").data(json!({ "goal": "修复导出乱码", "workdir": "/tmp/x", "git": true })));
-    assert_eq!(log.state().run.status, Some(RunStatus::Running));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Running));
     let mut again = Log::default();
     again.add(ev("run.queued").actor("user").data(json!({ "goal": "g", "images": [] })));
     again.add(ev("run.starting"));
     again.add(ev("run.requeued"));
-    assert_eq!(again.state().run.status, Some(RunStatus::Queued));
+    assert_eq!(again.state().run.status, Some(RecordStatus::Queued));
 }
 
 /// A subtask may be called `lead`: its turn ending and the lead's are two inbox entries, and the lead
@@ -495,7 +495,7 @@ pub(super) fn chat_opened() -> Log {
 fn a_chat_waiting_for_the_next_message_asks_nothing() {
     let v = chat_opened().view();
     assert_eq!(v.state.run.kind, RecordKind::Solo(SoloKind::Chat));
-    assert_eq!(v.state.run.status, Some(RunStatus::Running));
+    assert_eq!(v.state.run.status, Some(RecordStatus::Running));
     assert!(v.state.inbox.is_empty());
     assert!(v.board.pending.is_empty());
 }
@@ -506,21 +506,21 @@ fn a_chat_waiting_for_the_next_message_asks_nothing() {
 fn a_chat_reopens_and_keeps_its_failure() {
     let mut log = chat_opened();
     log.add(ev("run.interrupted").text("编排器重启"));
-    assert_eq!(log.state().run.status, Some(RunStatus::Interrupted));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Interrupted));
     log.add(
         ev("member.status")
             .actor("lead")
             .text("恢复了之前的会话")
             .data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })),
     );
-    assert_eq!(log.state().run.status, Some(RunStatus::Running));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Running));
     log.add(ev("run.failed").text("对话的会话结束了").data(json!({ "error": "Agent 进程已退出" })));
     let s = log.state();
-    assert_eq!(s.run.status, Some(RunStatus::Failed));
+    assert_eq!(s.run.status, Some(RecordStatus::Failed));
     assert_eq!(s.run.error, "Agent 进程已退出");
     let mut new = Log::default();
     new.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "workdir": "/c", "git": false })));
-    assert_eq!(new.state().run.status, Some(RunStatus::Running), "run.created starts it, like any run");
+    assert_eq!(new.state().run.status, Some(RecordStatus::Running), "run.created starts it, like any run");
 }
 
 /// Work written to the board after a delivery makes the run running again; the next delivery makes
@@ -530,13 +530,13 @@ fn new_work_after_a_delivery_runs_again() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "workdir": "/tmp/x" })));
     log.add(ev("run.delivered").data(json!({ "summary": "第一次" })));
-    assert_eq!(log.state().run.status, Some(RunStatus::Delivered));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Delivered));
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T9", "title": "追加", "member": "m1", "deps": [], "accept": ["做完"] },
     ]})));
-    assert_eq!(log.state().run.status, Some(RunStatus::Running));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Running));
     log.add(ev("run.delivered").data(json!({ "summary": "第二次" })));
-    assert_eq!(log.state().run.status, Some(RunStatus::Delivered));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Delivered));
 }
 
 /// Each piece of a delivery's evidence comes with its subtask apart from its text; a piece that names
@@ -598,7 +598,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
     assert_eq!(s.inbox.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["q1"], "only its question waits");
     log.add(ev("run.interrupted").text("编排器重启"));
     let s = log.state();
-    assert_eq!(s.run.status, Some(RunStatus::Interrupted));
+    assert_eq!(s.run.status, Some(RecordStatus::Interrupted));
     assert_eq!(
         s.inbox.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),
         ["q1"],
@@ -610,7 +610,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
             .text("恢复了之前的会话")
             .data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })),
     );
-    assert_eq!(log.state().run.status, Some(RunStatus::Running));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Running));
 }
 
 #[test]
@@ -915,7 +915,7 @@ fn opening_rows_brings_only_what_they_draw() {
         f.view(false, false, &words, Layout { detail: false, session: Some("member:lead".into()), events: true, open })
     };
     let seqs =
-        |v: &RunView| v.events.as_ref().unwrap().iter().map(|e| e.seq).collect::<std::collections::BTreeSet<_>>();
+        |v: &RecordView| v.events.as_ref().unwrap().iter().map(|e| e.seq).collect::<std::collections::BTreeSet<_>>();
     let first = view(vec![]);
     let rows = &first.sessions["member:lead"].rows;
     let head = rows

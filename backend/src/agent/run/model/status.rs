@@ -28,7 +28,7 @@ wire_enum! {
 wire_enum! {
     /// A subtask on the shared board. These are the states the scheduler writes; the run view derives
     /// display states (`ready`, `assigned`, `verifying`, `verification_failed`, `waiting_for_input`,
-    /// `waiting_for_approval`) from events (`run_view::state::SubtaskShown`), see
+    /// `waiting_for_approval`) from events (`view::state::SubtaskShown`), see
     /// `docs/domains/20261031-run_lifecycle.md`.
     #[derive(Default)]
     pub enum SubtaskStatus {

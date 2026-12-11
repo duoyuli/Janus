@@ -12,7 +12,7 @@
 
 use crate::agent::action::Refused;
 use crate::agent::record::RecordKind;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 #[cfg(test)]
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::orchestrator::*;
@@ -220,7 +220,7 @@ impl App {
         let (delivered, _) = self.db.records_page(&crate::store::db::RecordsPage {
             kind: RecordKind::Goal,
             team: Some(team.to_string()),
-            statuses: Some(vec![RunStatus::Delivered, RunStatus::Accepted]),
+            statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
             loop_id: None,
             before: None,
             limit: 500,

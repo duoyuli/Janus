@@ -7,12 +7,13 @@ use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
 
 wire_enum! {
-    /// The lifecycle of one Run, as `runs.status` and the app's run list see it.
+    /// The lifecycle of one record, a goal run or a Solo, as `runs.status`, `solos.status` and
+    /// the app's lists see it.
     ///
     /// `paused` and `cancelled` are not separate values: a paused Run keeps `Running` (running
     /// attempts finish), and cancelling sets `Cancelled`.
     #[derive(Default)]
-    pub enum RunStatus {
+    pub enum RecordStatus {
         /// Waiting in the dispatch queue for a free slot (`orchestrator/queue.rs`): nothing of it
         /// has started, no worktree, no members snapshot, no session.
         Queued = "queued",
@@ -30,11 +31,11 @@ wire_enum! {
     }
 }
 
-impl RunStatus {
+impl RecordStatus {
     /// Work can still start or is in progress: the states in which a run's sessions may still
     /// write, so its data cannot be deleted out from under them.
     pub fn is_active(self) -> bool {
-        matches!(self, RunStatus::Starting | RunStatus::Running)
+        matches!(self, RecordStatus::Starting | RecordStatus::Running)
     }
 
     /// Whether a pause the person set still holds once the run is in this status. A pause only
@@ -49,8 +50,8 @@ impl RunStatus {
 
     /// Whether the Run may move from `self` to `to`. Repeating a state is always allowed: the
     /// scheduling loop recomputes the status on every pass.
-    pub fn can_transition_to(self, to: RunStatus) -> bool {
-        use RunStatus::*;
+    pub fn can_transition_to(self, to: RecordStatus) -> bool {
+        use RecordStatus::*;
         if self == to {
             return true;
         }
@@ -86,8 +87,9 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// Why a run failed (`run.failed`'s `reason`), so each reader words it in their language.
-    pub enum RunFailure {
+    /// Why a run or a Solo failed (`run.failed`'s `reason`), so each reader words it in their
+    /// language.
+    pub enum RecordFailure {
         /// It left the queue and could not start.
         NotStarted = "not_started",
         /// The lead's goal stopped on an error.
@@ -97,21 +99,21 @@ wire_enum! {
     }
 }
 
-impl RunFailure {
+impl RecordFailure {
     /// The reason of a `run.failed` event's data; a failure that names none is the plain one.
-    pub fn of(d: &serde_json::Value) -> RunFailure {
-        d["reason"].as_str().and_then(RunFailure::parse).unwrap_or(RunFailure::Failed)
+    pub fn of(d: &serde_json::Value) -> RecordFailure {
+        d["reason"].as_str().and_then(RecordFailure::parse).unwrap_or(RecordFailure::Failed)
     }
 
     /// The failure in `lang`, with the error that caused it.
     pub fn text(self, lang: Lang, error: &str) -> String {
         match (self, lang) {
-            (RunFailure::NotStarted, Lang::Zh) => format!("任务没能开始：{error}"),
-            (RunFailure::NotStarted, Lang::En) => format!("The run could not start: {error}"),
-            (RunFailure::Failed, Lang::Zh) => format!("任务失败：{error}"),
-            (RunFailure::Failed, Lang::En) => format!("The run failed: {error}"),
-            (RunFailure::SessionEnded, Lang::Zh) => format!("对话的会话结束了：{error}。再发一条消息会重新打开会话"),
-            (RunFailure::SessionEnded, Lang::En) => {
+            (RecordFailure::NotStarted, Lang::Zh) => format!("任务没能开始：{error}"),
+            (RecordFailure::NotStarted, Lang::En) => format!("The run could not start: {error}"),
+            (RecordFailure::Failed, Lang::Zh) => format!("任务失败：{error}"),
+            (RecordFailure::Failed, Lang::En) => format!("The run failed: {error}"),
+            (RecordFailure::SessionEnded, Lang::Zh) => format!("对话的会话结束了：{error}。再发一条消息会重新打开会话"),
+            (RecordFailure::SessionEnded, Lang::En) => {
                 format!("The conversation's session ended: {error}. Sending another message opens it again")
             }
         }
@@ -125,65 +127,65 @@ mod tests {
     #[test]
     fn a_failed_run_is_worded_from_its_reason() {
         let d = serde_json::json!({ "reason": "session_ended", "error": "进程退出" });
-        assert_eq!(RunFailure::of(&d), RunFailure::SessionEnded);
+        assert_eq!(RecordFailure::of(&d), RecordFailure::SessionEnded);
         assert_eq!(
-            RunFailure::of(&d).text(Lang::Zh, "进程退出"),
+            RecordFailure::of(&d).text(Lang::Zh, "进程退出"),
             "对话的会话结束了：进程退出。再发一条消息会重新打开会话"
         );
-        assert_eq!(RunFailure::NotStarted.text(Lang::En, "no team"), "The run could not start: no team");
+        assert_eq!(RecordFailure::NotStarted.text(Lang::En, "no team"), "The run could not start: no team");
         // One that names no reason, or one Janus does not know, is the plain failure.
-        assert_eq!(RunFailure::of(&serde_json::json!({ "error": "x" })), RunFailure::Failed);
-        assert_eq!(RunFailure::of(&serde_json::json!({ "reason": "odd" })), RunFailure::Failed);
+        assert_eq!(RecordFailure::of(&serde_json::json!({ "error": "x" })), RecordFailure::Failed);
+        assert_eq!(RecordFailure::of(&serde_json::json!({ "reason": "odd" })), RecordFailure::Failed);
     }
 
     #[test]
     fn every_state_keeps_its_wire_name() {
         for (s, name) in [
-            (RunStatus::Queued, "queued"),
-            (RunStatus::Starting, "starting"),
-            (RunStatus::Running, "running"),
-            (RunStatus::Delivered, "delivered"),
-            (RunStatus::Accepted, "accepted"),
-            (RunStatus::Cancelled, "cancelled"),
-            (RunStatus::Failed, "failed"),
-            (RunStatus::Interrupted, "interrupted"),
+            (RecordStatus::Queued, "queued"),
+            (RecordStatus::Starting, "starting"),
+            (RecordStatus::Running, "running"),
+            (RecordStatus::Delivered, "delivered"),
+            (RecordStatus::Accepted, "accepted"),
+            (RecordStatus::Cancelled, "cancelled"),
+            (RecordStatus::Failed, "failed"),
+            (RecordStatus::Interrupted, "interrupted"),
         ] {
             assert_eq!(s.as_str(), name);
             assert_eq!(serde_json::to_string(&s).unwrap(), format!("\"{name}\""));
-            assert_eq!(serde_json::from_str::<RunStatus>(&format!("\"{name}\"")).unwrap(), s);
+            assert_eq!(serde_json::from_str::<RecordStatus>(&format!("\"{name}\"")).unwrap(), s);
         }
     }
 
     #[test]
     fn run_states_only_move_where_the_lifecycle_allows() {
-        assert!(RunStatus::Starting.can_transition_to(RunStatus::Running));
-        assert!(RunStatus::Queued.can_transition_to(RunStatus::Starting));
-        assert!(!RunStatus::Queued.can_transition_to(RunStatus::Running), "a queued run goes through starting");
-        assert!(!RunStatus::Queued.is_active(), "nothing of a queued run is working yet");
-        assert!(RunStatus::Running.can_transition_to(RunStatus::Delivered));
-        assert!(RunStatus::Delivered.can_transition_to(RunStatus::Accepted));
-        assert!(RunStatus::Delivered.can_transition_to(RunStatus::Running), "a retry reopens delivery");
-        assert!(!RunStatus::Cancelled.can_transition_to(RunStatus::Running));
-        assert!(RunStatus::Accepted.can_transition_to(RunStatus::Delivered), "a new goal delivers again");
-        assert!(RunStatus::Accepted.can_transition_to(RunStatus::Running), "new work reopens it");
-        assert!(!RunStatus::Starting.can_transition_to(RunStatus::Accepted));
+        assert!(RecordStatus::Starting.can_transition_to(RecordStatus::Running));
+        assert!(RecordStatus::Queued.can_transition_to(RecordStatus::Starting));
+        assert!(!RecordStatus::Queued.can_transition_to(RecordStatus::Running), "a queued run goes through starting");
+        assert!(!RecordStatus::Queued.is_active(), "nothing of a queued run is working yet");
+        assert!(RecordStatus::Running.can_transition_to(RecordStatus::Delivered));
+        assert!(RecordStatus::Delivered.can_transition_to(RecordStatus::Accepted));
+        assert!(RecordStatus::Delivered.can_transition_to(RecordStatus::Running), "a retry reopens delivery");
+        assert!(!RecordStatus::Cancelled.can_transition_to(RecordStatus::Running));
+        assert!(RecordStatus::Accepted.can_transition_to(RecordStatus::Delivered), "a new goal delivers again");
+        assert!(RecordStatus::Accepted.can_transition_to(RecordStatus::Running), "new work reopens it");
+        assert!(!RecordStatus::Starting.can_transition_to(RecordStatus::Accepted));
         // Only a delivered run is accepted.
-        assert!(!RunStatus::Running.can_transition_to(RunStatus::Accepted));
+        assert!(!RecordStatus::Running.can_transition_to(RecordStatus::Accepted));
         assert!(
-            [RunStatus::Cancelled, RunStatus::Interrupted, RunStatus::Failed]
+            [RecordStatus::Cancelled, RecordStatus::Interrupted, RecordStatus::Failed]
                 .iter()
-                .all(|to| !RunStatus::Accepted.can_transition_to(*to))
+                .all(|to| !RecordStatus::Accepted.can_transition_to(*to))
         );
-        assert!(RunStatus::Running.can_transition_to(RunStatus::Running));
+        assert!(RecordStatus::Running.can_transition_to(RecordStatus::Running));
         // Only these states still have work that could write to the run.
-        assert!(RunStatus::Starting.is_active() && RunStatus::Running.is_active());
+        assert!(RecordStatus::Starting.is_active() && RecordStatus::Running.is_active());
         assert!(
             ![
-                RunStatus::Delivered,
-                RunStatus::Accepted,
-                RunStatus::Cancelled,
-                RunStatus::Failed,
-                RunStatus::Interrupted,
+                RecordStatus::Delivered,
+                RecordStatus::Accepted,
+                RecordStatus::Cancelled,
+                RecordStatus::Failed,
+                RecordStatus::Interrupted,
             ]
             .iter()
             .any(|s| s.is_active())

@@ -21,7 +21,7 @@ fn an_image_is_known_by_its_first_bytes() {
 fn images_are_stored_named_and_sent_only_from_attachments() {
     let home = crate::base::scratch::dir("attachments");
     let layout = Layout::new(&home);
-    let (r1, r2) = (layout.run(RecordKind::Goal, "r1"), layout.run(RecordKind::Solo(SoloKind::Chat), "r2"));
+    let (r1, r2) = (layout.record(RecordKind::Goal, "r1"), layout.record(RecordKind::Solo(SoloKind::Chat), "r2"));
     let data = STANDARD.encode(PNG);
     let saved = save(
         &r1,

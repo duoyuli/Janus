@@ -3,7 +3,7 @@
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::base::wire::wire_enum;
 use crate::store::db::Db;
 use anyhow::{Result, bail};
@@ -79,7 +79,7 @@ pub struct Memory {
 impl Memory {
     /// Whether later runs get it: not when the run that wrote it was cancelled.
     pub fn in_use(&self) -> bool {
-        self.record_status.as_deref().and_then(RunStatus::parse) != Some(RunStatus::Cancelled)
+        self.record_status.as_deref().and_then(RecordStatus::parse) != Some(RecordStatus::Cancelled)
     }
 
     /// Whether this version is the person's own.

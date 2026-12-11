@@ -3,7 +3,7 @@
 // @project-doc docs/architecture/20261206-macos_run_page.md#review
 
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::status::MergeState;
 use crate::base::pill::Tone;
 use serde::Serialize;
@@ -152,10 +152,10 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
         })
     };
     match s.run.status {
-        Some(RunStatus::Running | RunStatus::Starting) => {
+        Some(RecordStatus::Running | RecordStatus::Starting) => {
             return (if asking(true) { ReviewStage::Asking } else { ReviewStage::TeamWorking }, false);
         }
-        Some(RunStatus::Delivered | RunStatus::Accepted) => {}
+        Some(RecordStatus::Delivered | RecordStatus::Accepted) => {}
         _ => return (ReviewStage::Stopped, false),
     }
     if asking(false) {
@@ -173,7 +173,7 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     if !turn.idle {
         return (ReviewStage::LeadWorking, false);
     }
-    if s.run.status == Some(RunStatus::Accepted) {
+    if s.run.status == Some(RecordStatus::Accepted) {
         return (ReviewStage::Accepted, false);
     }
     if let Some(m @ (MergeState::Conflict | MergeState::Blocked)) = merge {

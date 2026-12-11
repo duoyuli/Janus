@@ -1121,7 +1121,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("waitingApproval", "waitingForApproval", false),
     ("waiting_input", "waiting_for_input", false),
     ("WaitingInput", "WaitingForInput", false),
-    ("RunStatus::Planning", "RunStatus::Starting", false),
+    ("RecordStatus::Planning", "RecordStatus::Starting", false),
     ("\"planning\"", "\"starting\"", false),
     ("'planning'", "'starting'", false),
     ("\"inPlace\"", "\"in_place\"", false),

@@ -60,7 +60,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert_eq!(row["goal"], "你好\n第二行", "the first message titles the chat");
     assert_eq!(row["kind"], "chat");
     assert_eq!(row["status"], "running", "the session is open");
-    let dir = h.app.cfg.layout.run(RecordKind::Solo(SoloKind::Chat), &id).work.canonicalize().unwrap();
+    let dir = h.app.cfg.layout.record(RecordKind::Solo(SoloKind::Chat), &id).work.canonicalize().unwrap();
     assert_eq!(row["workdir"], json!(dir), "the chat works in its own directory under Janus home");
     assert!(dir.starts_with(h.app.cfg.layout.home().join("work/chats").canonicalize().unwrap()), "apart from the runs");
     let members = row["snapshot"]["members"].as_array().unwrap();
@@ -227,7 +227,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
     let layout = crate::agent::view::Layout { session: Some("member:lead".into()), ..Default::default() };
-    let view = json!(h.app.run_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
+    let view = json!(h.app.record_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
         .unwrap()
@@ -393,7 +393,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
 
     // The cards say what was proposed and what became of it.
     let layout = crate::agent::view::Layout { session: Some("member:lead".into()), ..Default::default() };
-    let view = json!(h.app.run_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
+    let view = json!(h.app.record_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "proposal").collect();
     let said: Vec<(&str, &str)> =
         cards.iter().map(|c| (c["title"].as_str().unwrap(), c["status"].as_str().unwrap_or(""))).collect();
@@ -422,7 +422,7 @@ pub(super) async fn restart(h: &Harness, id: &str) {
     for c in conns {
         c.kill().await;
     }
-    h.app.db.set_run_status(id, RunStatus::Interrupted).unwrap();
+    h.app.db.set_run_status(id, RecordStatus::Interrupted).unwrap();
 }
 
 /// The system layers the stand-in agent saw, in order: (`new` or `load`, session, layer).
@@ -524,7 +524,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     let h = harness("chat-delete", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "写个文件").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "写个文件")).await;
-    let dirs = h.app.cfg.layout.run(RecordKind::Solo(SoloKind::Chat), &id);
+    let dirs = h.app.cfg.layout.record(RecordKind::Solo(SoloKind::Chat), &id);
     std::fs::write(dirs.work.join("notes.md"), "scratch").unwrap();
     // What the agent itself kept of the chat's session, beside another session's.
     let sid = events(&h.app, &id)
@@ -578,7 +578,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     let id = chat(&h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     let run = h.app.solo(&id).unwrap();
-    let dirs = h.app.cfg.layout.run(RecordKind::Solo(SoloKind::Chat), &id);
+    let dirs = h.app.cfg.layout.record(RecordKind::Solo(SoloKind::Chat), &id);
 
     // Something of the run making its log, on a thread of its own as the real ones are brief and
     // never wait on the runtime while they hold the lock.

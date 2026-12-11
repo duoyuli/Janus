@@ -17,7 +17,7 @@
 ## 决策
 
 1. **顶层按丢失的代价分类**：`data/`（无法再有，备份只需它）、`work/`（Agent 读写的目录）、`cache/`（停止 Janus 后可以整个删掉，用到时重新生成）、`tmp/`（每次启动清空）、`logs/`、`backups/`，加上 `bin/`、`config.toml`、`janus.pid`。顶层只能出现这些名字（`layout::TOP`）。
-2. **对象的东西放在对象的 id 下**：Agent、Run、对话、资源各有自己的目录；跨分类的部分（凭据、临时目录、日志）也按 id 命名。每类对象有一个列出它全部路径的方法（`agent_paths`、`item_paths`、`RunDirs`），删除对象就是删除这些路径。
+2. **对象的东西放在对象的 id 下**：Agent、Run、对话、资源各有自己的目录；跨分类的部分（凭据、临时目录、日志）也按 id 命名。每类对象有一个列出它全部路径的方法（`agent_paths`、`item_paths`、`RecordDirs`），删除对象就是删除这些路径。
 3. **任务和对话在目录上分开**：`data/runs/`、`work/runs/`、`logs/runs/` 和 `data/chats/`、`work/chats/`、`logs/chats/`，由 `runs.kind` 决定；数据模型、接口和其余代码不变。
 4. **凭据集中在 `data/secrets/`**：Agent 的和资源库 MCP 服务器的都在这里，目录 `0700`、文件 `0600`。Agent 原生的登录状态（如 `auth.json`）只能留在它自己的配置目录。
 5. **路径只从一处取**：后端是 `backend/src/base/layout/mod.rs` 的 `Layout`，由 `App.cfg` 持有；应用是 `JanusHome`。其他代码不在 home 上拼名字，迁移里写死的旧路径除外。

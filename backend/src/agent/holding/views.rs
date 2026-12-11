@@ -5,13 +5,13 @@
 
 use crate::agent::record::chat::{ChatDir, ChatPlace};
 use crate::agent::record::ops;
-use crate::agent::record::ops::RunOp;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::ops::RecordOp;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
 use crate::agent::session::events::EventKind;
 use crate::agent::view::{
-    Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, RunView, Words, fold, inbox_entries, pending, row_label,
-    row_title,
+    Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, RecordView, Words, fold, inbox_entries, pending,
+    row_label, row_title,
 };
 use crate::agent::view::{resources, suggest};
 use crate::app::App;
@@ -88,7 +88,7 @@ pub struct ListedRun {
     /// Its state in a word or two.
     pub label: Pill,
     pub delete: ops::OpAnswer,
-    /// At work now (`RunStatus::is_active`: its lead starting, or running): the lists mark it live
+    /// At work now (`RecordStatus::is_active`: its lead starting, or running): the lists mark it live
     /// and the inbox counts it among those at work.
     pub at_work: bool,
     /// The team it is one of (`team_of`), by id; `None` for a chat, a deleted
@@ -165,7 +165,7 @@ impl App {
             .into_iter()
             .map(|row| {
                 let facts = self.facts(&row);
-                let delete = ops::answer(&facts, RunOp::Delete, lang);
+                let delete = ops::answer(&facts, RecordOp::Delete, lang);
                 let team = team_of(&row, &teams);
                 let team_name = team.as_ref().map(|id| {
                     let now = teams.iter().find(|team| &team.id == id).map(|team| team.name.clone());
@@ -185,7 +185,7 @@ impl App {
     /// starting or running, or one of their Loops awake. The sidebar marks them.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens
     pub fn working_teams(&self) -> Result<Vec<String>> {
-        use RunStatus::*;
+        use RecordStatus::*;
         let page = RecordsPage {
             kind: RecordKind::Goal,
             team: None,
@@ -208,7 +208,7 @@ impl App {
 
     /// Run `id`'s view written in `lang`, up to and including seq `until` (all of it without),
     /// laid out as `layout` asks. `None` when there is no such run.
-    pub fn run_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RunView>> {
+    pub fn record_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RecordView>> {
         let Some(row) = self.db.record(id)? else { return Ok(None) };
         let mut words = Words::of(lang, &row.snapshot, self.time_zone());
         words.title = row_title(&row, lang);
@@ -218,7 +218,7 @@ impl App {
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.holding(id).is_some();
         let facts = self.facts(&row);
-        let work = self.cfg.layout.run(row.kind, id).work;
+        let work = self.cfg.layout.record(row.kind, id).work;
         let show = |f: &Fold, replaying: bool| {
             let mut view = f.view(live, replaying, &words, layout.clone());
             view.state.report_problems_with_logs(id);
@@ -237,7 +237,7 @@ impl App {
     }
 
     /// What opening the rows `layout.open` of the shown session brings besides the rows `had`
-    /// open before: their events and lines (`run_view::Drawn`); `None` when there is no such run.
+    /// open before: their events and lines (`view::Drawn`); `None` when there is no such run.
     pub fn drawn(
         &self,
         id: &str,
@@ -247,7 +247,7 @@ impl App {
         had: &[i64],
     ) -> Result<Option<Drawn>> {
         let key = layout.session.clone().unwrap_or_default();
-        Ok(self.run_view(id, until, lang, layout)?.map(|view| Drawn::of(view, &key, had)))
+        Ok(self.record_view(id, until, lang, layout)?.map(|view| Drawn::of(view, &key, had)))
     }
 
     /// Run `id`'s usage ledger, up to and including seq `until` (all of it without); `None` when
@@ -362,7 +362,7 @@ impl App {
     /// time a snooze is compared with. Marks of entries that are gone are forgotten.
     // @project-doc docs/architecture/20261206-macos_screens.md#inbox
     pub fn inbox(&self, lang: Lang, now: i64) -> Result<Inbox> {
-        use RunStatus::*;
+        use RecordStatus::*;
         let rows = |kind: RecordKind| -> Result<Vec<RecordRow>> {
             let page = RecordsPage {
                 kind,

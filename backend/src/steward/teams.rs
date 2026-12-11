@@ -13,7 +13,7 @@ use super::work::Wake;
 use super::{Settings, TeamAccess};
 use crate::agent::action::{ActionRequest, RecordAction, Refused, SessionAction, SessionTarget};
 use crate::agent::record::RecordKind;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::session::InputAction;
 use crate::agent::session::events::EventKind;
 use crate::agent::view::{goal_title, row_label, row_title};
@@ -900,7 +900,7 @@ impl App {
     /// Why run `row` the steward dispatched cannot be stopped: it delivered or ended. None while
     /// it can.
     pub(super) fn stop_blocked(&self, row: &RecordRow) -> Option<String> {
-        use RunStatus::*;
+        use RecordStatus::*;
         (!matches!(row.status, Queued | Starting | Running | Interrupted)).then(|| {
             let l = self.language();
             tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", state_line(row, l))
@@ -968,7 +968,7 @@ impl App {
         if self.steward_teams(s)?.is_empty() {
             return Ok(String::new());
         }
-        use RunStatus::*;
+        use RecordStatus::*;
         let mut lines: Vec<String> = vec![];
         for (d, row) in self.dispatched_lately()? {
             // A team turned off is not the steward's to see.

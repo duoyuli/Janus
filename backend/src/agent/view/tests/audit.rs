@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn kept(v: &RunView) -> Vec<bool> {
+fn kept(v: &RecordView) -> Vec<bool> {
     v.audit.iter().map(|r| r.ok).collect()
 }
 

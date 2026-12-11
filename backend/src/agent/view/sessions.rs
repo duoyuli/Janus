@@ -7,7 +7,7 @@
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text, turn_over};
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::events::{EventKind, PromptChannel};
 use crate::base::lang::{Lang, tr};
@@ -289,7 +289,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     let mut put = |key: String, events: Vec<i64>, f: Facts, subtask: Option<&str>, member: Option<&str>| {
         let composer = f.composer(live, replaying);
         // A stopped chat has no session to come back to.
-        let chat = f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat) && status != Some(RunStatus::Cancelled);
+        let chat = f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat) && status != Some(RecordStatus::Cancelled);
         let controls_state = f.controls(live, replaying, chat);
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
@@ -366,7 +366,7 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
         open: turn.is_some(),
         human: turn.is_some_and(|s| s.person),
         idle: turn.is_some_and(|s| s.idle),
-        resume: matches!(st.run.status, Some(RunStatus::Interrupted | RunStatus::Failed)),
+        resume: matches!(st.run.status, Some(RecordStatus::Interrupted | RecordStatus::Failed)),
         leave: false,
         converse: false,
         chat: false,
@@ -377,13 +377,13 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
 /// goal, open while one of its subtasks runs (the lead's while the run works).
 fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
-    let working = matches!(status, Some(RunStatus::Starting | RunStatus::Running));
+    let working = matches!(status, Some(RecordStatus::Starting | RecordStatus::Running));
     let turn = st.sessions.turn(a);
     if a == "lead" && st.run.kind.solo().is_some() {
         Facts {
             open: live && working,
             // While its session is still starting a message waits for it, sent the plain way.
-            idle: turn.idle || status == Some(RunStatus::Starting),
+            idle: turn.idle || status == Some(RecordStatus::Starting),
             // A chat has no takeover: stopping a turn leaves it waiting for the next message.
             human: false,
             resume: false,
@@ -397,8 +397,8 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             open: st.subtasks.iter().any(|t| t.member == a && t.session.is_some()) || (a == "lead" && working),
             human: turn.person,
             idle: turn.idle,
-            resume: matches!(status, Some(RunStatus::Interrupted | RunStatus::Failed)),
-            leave: !(done || status == Some(RunStatus::Cancelled)),
+            resume: matches!(status, Some(RecordStatus::Interrupted | RecordStatus::Failed)),
+            leave: !(done || status == Some(RecordStatus::Cancelled)),
             converse: a == "lead" && done,
             chat: false,
         }

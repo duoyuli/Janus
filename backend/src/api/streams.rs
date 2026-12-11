@@ -65,7 +65,7 @@ fn lagged() -> Result<SseEvent, Infallible> {
 
 /// A run's events from `after` on: the backlog, then each new one as it is stored. Beside them,
 /// `live` frames preview what its conversations are writing and running before it is on record
-/// (`run_view::preview`): each frame holds the whole preview of the conversations it changed, or
+/// (`view::preview`): each frame holds the whole preview of the conversations it changed, or
 /// null for one with nothing left to preview, and the seq of the newest event it goes with: the app
 /// puts it in place once its view covers that event, so a preview gives way to its record in one
 /// redraw. A frame missed is not worth a reload, so they never ask for one. A backlog that cannot

@@ -39,7 +39,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     wait_until(&h.app, &run, "T1's diff", |e| e.iter().any(|e| e.kind == "output.created")).await;
 
-    let view = h.app.run_view(&run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = h.app.record_view(&run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     let s = &view.sessions["subtask:T1"];
     assert_eq!(s.plan.len(), 2);
     assert!(s.commands.iter().any(|c| c.name == "review" && c.hint == "要审查什么"), "{:?}", s.commands);
@@ -105,7 +105,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     let notes = work.join("notes.md").to_string_lossy().into_owned();
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": format!("看看 {notes}") }));
     wait_until(&h.app, &run, "the message", |e| has(e, "user.message")).await;
-    let view = h.app.run_view(&run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = h.app.record_view(&run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     assert!(view.docs.iter().any(|d| d.path == notes), "{:?}", view.docs);
     let (code, body) = get(&h.app, &format!("/api/runs/{run}/doc?path={}", q(&notes))).await;
     assert!(code == 200 && body.starts_with("# 笔记"), "{code} {body}");

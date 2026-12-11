@@ -1,7 +1,7 @@
 //! The files a client shows for a run, read through the service so that a client without this
 //! Mac's disk (the Web app) shows the same: the run's Markdown documents and what they link to,
 //! the images pasted into it, a subtask's diff file by file, and a runtime's install log. Each route
-//! serves only what the run names (`run_view::docs`) or Janus stored for it; the rest of the disk,
+//! serves only what the run names (`view::docs`) or Janus stored for it; the rest of the disk,
 //! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 
@@ -36,17 +36,17 @@ fn inside(real: &Path, dir: &Path) -> bool {
 fn stored_for(app: &App, row: &RecordRow, real: &Path, attachment: bool) -> bool {
     let layout = &app.cfg.layout;
     let ok = if attachment { layout.is_attachment(real) } else { layout.is_output(real) };
-    ok && inside(real, &layout.run(row.kind, &row.id).data)
+    ok && inside(real, &layout.record(row.kind, &row.id).data)
 }
 
 /// The document `path` of run `row`, when the client may read it: one of the run's Markdown
-/// documents (`RunView::docs`), or one of its outputs.
+/// documents (`RecordView::docs`), or one of its outputs.
 fn run_doc(app: &App, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> {
     let real = real_file(Path::new(path))?;
     if stored_for(app, row, &real, false) {
         return Ok(real);
     }
-    let work = app.cfg.layout.run(row.kind, &row.id).work;
+    let work = app.cfg.layout.record(row.kind, &row.id).work;
     let docs = app.with_fold(&row.id, None, |f| f.docs(&work, &app.cfg.host_home))?.unwrap_or_default();
     let listed = docs.iter().any(|d| Path::new(&d.path).canonicalize().is_ok_and(|p| p == real));
     if !listed {
@@ -59,7 +59,7 @@ fn run_doc(app: &App, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> 
 /// In Janus home only what is the run's own: its working copy and what Janus stored for it.
 fn own_in_home(app: &App, row: &RecordRow, real: &Path) -> Result<(), ApiError> {
     let layout = &app.cfg.layout;
-    let own = inside(real, &layout.run(row.kind, &row.id).work)
+    let own = inside(real, &layout.record(row.kind, &row.id).work)
         || stored_for(app, row, real, false)
         || stored_for(app, row, real, true);
     if inside(real, layout.home()) && !own {

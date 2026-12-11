@@ -229,7 +229,7 @@ async fn a_freed_subtask_stays_freed_across_a_restart() {
     let d1 = recovered.data.unwrap()["subtasks"].as_array().unwrap().iter().find(|t| t["id"] == "D1").unwrap().clone();
     assert_ne!(d1["status"], "blocked", "{d1}");
     assert!(d1["blockedBy"].is_null(), "{d1}");
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

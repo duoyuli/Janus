@@ -1,12 +1,12 @@
 //! What the person may do to a whole record (a goal run or a Solo) right now, and why not: pause
 //! or go on, stop, start a queued run now, accept, continue where it stopped, delete. One rule, `allowed`, both for
 //! carrying the action out (`App::request_action`, `App::delete_record`) and for the clients, which
-//! show each action's answer from the run's view (`RunView::actions`) instead of judging the run's
+//! show each action's answer from the run's view (`RecordView::actions`) instead of judging the run's
 //! state themselves.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
 
 use super::RecordKind;
-use super::status::RunStatus;
+use super::status::RecordStatus;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
 use serde::Serialize;
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 wire_enum! {
     /// An action on the whole run, by the `type` its request names (`delete` is
     /// `DELETE /api/runs/{id}`).
-    pub enum RunOp {
+    pub enum RecordOp {
         Pause = "pause",
         Resume = "resume",
         Cancel = "cancel",
@@ -30,7 +30,7 @@ wire_enum! {
 /// otherwise.
 #[derive(Clone, Copy, Debug)]
 pub struct OpFacts {
-    pub status: RunStatus,
+    pub status: RecordStatus,
     pub kind: RecordKind,
     /// In the service's memory.
     pub live: bool,
@@ -43,7 +43,7 @@ pub struct OpFacts {
     /// A request waits for the person's answer; the questions the lead left with its delivery do
     /// not count, since accepting settles them.
     pub asking: bool,
-    /// The person paused it (`RunStatus::holds_pause`): it resumes, it is not paused again.
+    /// The person paused it (`RecordStatus::holds_pause`): it resumes, it is not paused again.
     pub paused: bool,
 }
 
@@ -62,16 +62,16 @@ pub enum Why {
     OnLoopPage,
     /// Pausing, going on and accepting are a goal's: a chat or a consolidation has no subtasks
     /// to hold and no result to accept.
-    OnlyGoals(RunOp),
+    OnlyGoals(RecordOp),
     /// Stopping cannot take a delivered result back.
     AlreadyDelivered,
     /// Pausing, going on or stopping needs a run at work.
-    NotActive(RunOp, RunStatus),
+    NotActive(RecordOp, RecordStatus),
     /// Pausing a run that is paused already.
     Paused,
     /// Resuming a run that is not paused.
     NotPaused,
-    NotDelivered(RunStatus),
+    NotDelivered(RecordStatus),
     LeadBusy,
     Asking,
     /// Continuing a live run: it is at work.
@@ -127,7 +127,7 @@ impl Why {
                 )
                 .into(),
             Why::OnlyGoals(op) => match op {
-                RunOp::Accept => l.pick("只有目标任务有结果可验收", "Only a goal run has a result to accept").into(),
+                RecordOp::Accept => l.pick("只有目标任务有结果可验收", "Only a goal run has a result to accept").into(),
                 _ => l.pick("只有目标任务能暂停或继续", "Only a goal run pauses and goes on").into(),
             },
             Why::OnLoopPage => l
@@ -144,8 +144,8 @@ impl Why {
                 .into(),
             Why::NotActive(op, status) => {
                 let (zh, en) = match op {
-                    RunOp::Pause => ("暂停", "paused"),
-                    RunOp::Resume => ("继续", "resumed"),
+                    RecordOp::Pause => ("暂停", "paused"),
+                    RecordOp::Resume => ("继续", "resumed"),
                     _ => ("停止", "stopped"),
                 };
                 tr!(l, "任务现在是「{status}」，不能{zh}", "This run is {status} and cannot be {en}")
@@ -211,39 +211,39 @@ pub fn gate(f: &OpFacts) -> Result<(), Why> {
         return Ok(());
     }
     match f.status {
-        RunStatus::Queued => Err(Why::Queued),
-        RunStatus::Failed if f.never_started => Err(Why::NeverStarted),
-        RunStatus::Starting if f.kind == RecordKind::Goal => Err(Why::Starting),
+        RecordStatus::Queued => Err(Why::Queued),
+        RecordStatus::Failed if f.never_started => Err(Why::NeverStarted),
+        RecordStatus::Starting if f.kind == RecordKind::Goal => Err(Why::Starting),
         _ => Ok(()),
     }
 }
 
 /// Nothing is in the service to take the action, and nobody waits for it.
 pub fn not_going(f: &OpFacts) -> Why {
-    if matches!(f.status, RunStatus::Interrupted | RunStatus::Failed) { Why::Stopped } else { Why::NotGoing }
+    if matches!(f.status, RecordStatus::Interrupted | RecordStatus::Failed) { Why::Stopped } else { Why::NotGoing }
 }
 
 /// Whether `op` can be done to the run `f` describes now, or why not.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
-pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
-    if op == RunOp::Delete {
+pub fn allowed(f: &OpFacts, op: RecordOp) -> Result<(), Why> {
+    if op == RecordOp::Delete {
         // A goal's sessions and attempts would keep writing; a chat or a Loop goes while it talks.
         return if f.kind == RecordKind::Goal && f.status.is_active() { Err(Why::StillWorking) } else { Ok(()) };
     }
     if !f.live {
         match (op, f.status) {
-            (RunOp::Start | RunOp::Cancel, RunStatus::Queued) => return Ok(()),
-            (RunOp::ResumeRun, RunStatus::Failed) if f.never_started => return Ok(()),
+            (RecordOp::Start | RecordOp::Cancel, RecordStatus::Queued) => return Ok(()),
+            (RecordOp::ResumeRun, RecordStatus::Failed) if f.never_started => return Ok(()),
             _ => {}
         }
         gate(f)?;
         return match op {
             // Acceptance needs no live agents: a run delivered before a restart is accepted from
             // its record.
-            RunOp::Accept if f.kind != RecordKind::Goal => Err(Why::OnlyGoals(op)),
-            RunOp::Accept if f.status == RunStatus::Delivered => Ok(()),
-            RunOp::Accept => Err(Why::NotDelivered(f.status)),
-            RunOp::ResumeRun => match f.kind.resumable(f.status) {
+            RecordOp::Accept if f.kind != RecordKind::Goal => Err(Why::OnlyGoals(op)),
+            RecordOp::Accept if f.status == RecordStatus::Delivered => Ok(()),
+            RecordOp::Accept => Err(Why::NotDelivered(f.status)),
+            RecordOp::ResumeRun => match f.kind.resumable(f.status) {
                 Ok(true) => Ok(()),
                 Ok(false) => Err(Why::NotResumable(None)),
                 Err(why) => Err(Why::NotResumable(Some(why))),
@@ -252,26 +252,28 @@ pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
         };
     }
     match op {
-        RunOp::Pause | RunOp::Resume | RunOp::Cancel if !f.kind.stopped_on_its_page() => Err(Why::OnLoopPage),
-        RunOp::Pause | RunOp::Resume | RunOp::Accept if f.kind != RecordKind::Goal => Err(Why::OnlyGoals(op)),
+        RecordOp::Pause | RecordOp::Resume | RecordOp::Cancel if !f.kind.stopped_on_its_page() => Err(Why::OnLoopPage),
+        RecordOp::Pause | RecordOp::Resume | RecordOp::Accept if f.kind != RecordKind::Goal => Err(Why::OnlyGoals(op)),
         // A delivery already put its result on the person's branch: stopping would only end the
         // lead's conversation and call the run cancelled.
         // @project-doc docs/domains/20261031-run_lifecycle.md#user_actions
-        RunOp::Cancel if f.delivered => Err(Why::AlreadyDelivered),
-        RunOp::Pause | RunOp::Resume | RunOp::Cancel if !f.status.is_active() => Err(Why::NotActive(op, f.status)),
-        RunOp::Pause if f.paused => Err(Why::Paused),
-        RunOp::Resume if !f.paused => Err(Why::NotPaused),
-        RunOp::Pause | RunOp::Resume | RunOp::Cancel => Ok(()),
+        RecordOp::Cancel if f.delivered => Err(Why::AlreadyDelivered),
+        RecordOp::Pause | RecordOp::Resume | RecordOp::Cancel if !f.status.is_active() => {
+            Err(Why::NotActive(op, f.status))
+        }
+        RecordOp::Pause if f.paused => Err(Why::Paused),
+        RecordOp::Resume if !f.paused => Err(Why::NotPaused),
+        RecordOp::Pause | RecordOp::Resume | RecordOp::Cancel => Ok(()),
         // Only a delivered run has results to accept; a delivery the lead still works on, or one
         // that waits on the person's answer, is not the result to accept yet.
         // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
-        RunOp::Accept if f.status != RunStatus::Delivered => Err(Why::NotDelivered(f.status)),
-        RunOp::Accept if f.lead_busy => Err(Why::LeadBusy),
-        RunOp::Accept if f.asking => Err(Why::Asking),
-        RunOp::Accept => Ok(()),
-        RunOp::Start => Err(Why::NotQueued),
-        RunOp::ResumeRun => Err(Why::Live),
-        RunOp::Delete => unreachable!("answered above"),
+        RecordOp::Accept if f.status != RecordStatus::Delivered => Err(Why::NotDelivered(f.status)),
+        RecordOp::Accept if f.lead_busy => Err(Why::LeadBusy),
+        RecordOp::Accept if f.asking => Err(Why::Asking),
+        RecordOp::Accept => Ok(()),
+        RecordOp::Start => Err(Why::NotQueued),
+        RecordOp::ResumeRun => Err(Why::Live),
+        RecordOp::Delete => unreachable!("answered above"),
     }
 }
 
@@ -291,13 +293,13 @@ impl OpAnswer {
 }
 
 /// One action's answer, why not in `lang`.
-pub fn answer(f: &OpFacts, op: RunOp, lang: Lang) -> OpAnswer {
+pub fn answer(f: &OpFacts, op: RecordOp, lang: Lang) -> OpAnswer {
     OpAnswer::of(allowed(f, op), lang)
 }
 
-/// Every action's answer, by `RunOp`; at a replayed position none can be done.
+/// Every action's answer, by `RecordOp`; at a replayed position none can be done.
 pub fn answers(f: &OpFacts, replaying: bool, lang: Lang) -> BTreeMap<&'static str, OpAnswer> {
-    RunOp::ALL
+    RecordOp::ALL
         .iter()
         .map(|&op| (op.as_str(), if replaying { OpAnswer::of(Err(Why::Replaying), lang) } else { answer(f, op, lang) }))
         .collect()
@@ -319,15 +321,15 @@ mod tests {
             Why::Stopped,
             Why::NotGoing,
             Why::OnLoopPage,
-            Why::OnlyGoals(RunOp::Pause),
-            Why::OnlyGoals(RunOp::Accept),
+            Why::OnlyGoals(RecordOp::Pause),
+            Why::OnlyGoals(RecordOp::Accept),
             Why::AlreadyDelivered,
-            Why::NotActive(RunOp::Pause, RunStatus::Failed),
-            Why::NotActive(RunOp::Resume, RunStatus::Failed),
-            Why::NotActive(RunOp::Cancel, RunStatus::Failed),
+            Why::NotActive(RecordOp::Pause, RecordStatus::Failed),
+            Why::NotActive(RecordOp::Resume, RecordStatus::Failed),
+            Why::NotActive(RecordOp::Cancel, RecordStatus::Failed),
             Why::Paused,
             Why::NotPaused,
-            Why::NotDelivered(RunStatus::Running),
+            Why::NotDelivered(RecordStatus::Running),
             Why::LeadBusy,
             Why::Asking,
             Why::Live,
@@ -341,15 +343,15 @@ mod tests {
             let said: std::collections::HashSet<String> = all.iter().map(|w| w.text(lang)).collect();
             assert_eq!(said.len(), all.len(), "{said:?}");
         }
-        let paused = Why::NotActive(RunOp::Pause, RunStatus::Failed);
+        let paused = Why::NotActive(RecordOp::Pause, RecordStatus::Failed);
         assert!(paused.text(Lang::En).ends_with("and cannot be paused"), "{}", paused.text(Lang::En));
-        assert!(Why::NotActive(RunOp::Cancel, RunStatus::Failed).text(Lang::Zh).ends_with("不能停止"));
+        assert!(Why::NotActive(RecordOp::Cancel, RecordStatus::Failed).text(Lang::Zh).ends_with("不能停止"));
         assert_eq!(Why::NotResumable(Some("整理是一轮，不能继续")).text(Lang::Zh), "整理是一轮，不能继续");
         assert!(Why::NotResumable(Some("…")).text(Lang::En).starts_with("A team memory consolidation"));
         assert_eq!(Why::Replaying.to_string(), Why::Replaying.text(Lang::Zh));
     }
 
-    fn facts(status: RunStatus, live: bool) -> OpFacts {
+    fn facts(status: RecordStatus, live: bool) -> OpFacts {
         OpFacts {
             status,
             kind: RecordKind::Goal,
@@ -364,76 +366,76 @@ mod tests {
 
     #[test]
     fn a_queued_run_only_starts_now_is_cancelled_or_deleted() {
-        let f = facts(RunStatus::Queued, false);
-        for op in RunOp::ALL {
-            let ok = matches!(op, RunOp::Start | RunOp::Cancel | RunOp::Delete);
+        let f = facts(RecordStatus::Queued, false);
+        for op in RecordOp::ALL {
+            let ok = matches!(op, RecordOp::Start | RecordOp::Cancel | RecordOp::Delete);
             assert_eq!(allowed(&f, *op).is_ok(), ok, "{op}");
         }
-        assert_eq!(allowed(&f, RunOp::Pause), Err(Why::Queued));
+        assert_eq!(allowed(&f, RecordOp::Pause), Err(Why::Queued));
     }
 
     #[test]
     fn a_finished_goal_that_is_not_live_resumes_as_the_service_allows() {
         // Delivered and accepted runs reopen as a conversation; a stopped one does not.
         for (status, ok) in [
-            (RunStatus::Interrupted, true),
-            (RunStatus::Failed, true),
-            (RunStatus::Delivered, true),
-            (RunStatus::Accepted, true),
-            (RunStatus::Cancelled, false),
+            (RecordStatus::Interrupted, true),
+            (RecordStatus::Failed, true),
+            (RecordStatus::Delivered, true),
+            (RecordStatus::Accepted, true),
+            (RecordStatus::Cancelled, false),
         ] {
-            assert_eq!(allowed(&facts(status, false), RunOp::ResumeRun).is_ok(), ok, "{status}");
+            assert_eq!(allowed(&facts(status, false), RecordOp::ResumeRun).is_ok(), ok, "{status}");
         }
-        assert_eq!(allowed(&facts(RunStatus::Running, true), RunOp::ResumeRun), Err(Why::Live));
+        assert_eq!(allowed(&facts(RecordStatus::Running, true), RecordOp::ResumeRun), Err(Why::Live));
         let consolidation =
-            OpFacts { kind: RecordKind::Solo(SoloKind::Consolidation), ..facts(RunStatus::Interrupted, false) };
-        assert!(matches!(allowed(&consolidation, RunOp::ResumeRun), Err(Why::NotResumable(Some(_)))));
-        let never = OpFacts { never_started: true, ..facts(RunStatus::Failed, false) };
-        assert!(allowed(&never, RunOp::ResumeRun).is_ok());
-        assert_eq!(allowed(&never, RunOp::Accept), Err(Why::NeverStarted));
+            OpFacts { kind: RecordKind::Solo(SoloKind::Consolidation), ..facts(RecordStatus::Interrupted, false) };
+        assert!(matches!(allowed(&consolidation, RecordOp::ResumeRun), Err(Why::NotResumable(Some(_)))));
+        let never = OpFacts { never_started: true, ..facts(RecordStatus::Failed, false) };
+        assert!(allowed(&never, RecordOp::ResumeRun).is_ok());
+        assert_eq!(allowed(&never, RecordOp::Accept), Err(Why::NeverStarted));
     }
 
     #[test]
     fn a_live_run_is_stopped_only_before_its_first_delivery_and_accepted_only_when_it_rests() {
-        let running = facts(RunStatus::Running, true);
-        assert!(allowed(&running, RunOp::Cancel).is_ok());
-        assert!(allowed(&running, RunOp::Pause).is_ok());
-        assert_eq!(allowed(&OpFacts { delivered: true, ..running }, RunOp::Cancel), Err(Why::AlreadyDelivered));
-        let delivered = facts(RunStatus::Delivered, true);
-        assert!(allowed(&delivered, RunOp::Accept).is_ok());
-        assert_eq!(allowed(&OpFacts { lead_busy: true, ..delivered }, RunOp::Accept), Err(Why::LeadBusy));
-        assert_eq!(allowed(&OpFacts { asking: true, ..delivered }, RunOp::Accept), Err(Why::Asking));
-        assert_eq!(allowed(&delivered, RunOp::Pause), Err(Why::NotActive(RunOp::Pause, RunStatus::Delivered)));
-        assert_eq!(allowed(&running, RunOp::Accept), Err(Why::NotDelivered(RunStatus::Running)));
+        let running = facts(RecordStatus::Running, true);
+        assert!(allowed(&running, RecordOp::Cancel).is_ok());
+        assert!(allowed(&running, RecordOp::Pause).is_ok());
+        assert_eq!(allowed(&OpFacts { delivered: true, ..running }, RecordOp::Cancel), Err(Why::AlreadyDelivered));
+        let delivered = facts(RecordStatus::Delivered, true);
+        assert!(allowed(&delivered, RecordOp::Accept).is_ok());
+        assert_eq!(allowed(&OpFacts { lead_busy: true, ..delivered }, RecordOp::Accept), Err(Why::LeadBusy));
+        assert_eq!(allowed(&OpFacts { asking: true, ..delivered }, RecordOp::Accept), Err(Why::Asking));
+        assert_eq!(allowed(&delivered, RecordOp::Pause), Err(Why::NotActive(RecordOp::Pause, RecordStatus::Delivered)));
+        assert_eq!(allowed(&running, RecordOp::Accept), Err(Why::NotDelivered(RecordStatus::Running)));
         let lp = OpFacts { kind: RecordKind::Solo(SoloKind::Loop), ..running };
-        assert_eq!(allowed(&lp, RunOp::Cancel), Err(Why::OnLoopPage));
+        assert_eq!(allowed(&lp, RecordOp::Cancel), Err(Why::OnLoopPage));
     }
 
     /// A chat or a consolidation is stopped, never paused, and has no result to accept, live or
     /// not; only a goal does.
     #[test]
     fn only_a_goal_pauses_and_is_accepted() {
-        let chat = OpFacts { kind: RecordKind::Solo(SoloKind::Chat), ..facts(RunStatus::Running, true) };
-        assert!(allowed(&chat, RunOp::Cancel).is_ok());
-        assert_eq!(allowed(&chat, RunOp::Pause), Err(Why::OnlyGoals(RunOp::Pause)));
-        assert_eq!(allowed(&chat, RunOp::Resume), Err(Why::OnlyGoals(RunOp::Resume)));
+        let chat = OpFacts { kind: RecordKind::Solo(SoloKind::Chat), ..facts(RecordStatus::Running, true) };
+        assert!(allowed(&chat, RecordOp::Cancel).is_ok());
+        assert_eq!(allowed(&chat, RecordOp::Pause), Err(Why::OnlyGoals(RecordOp::Pause)));
+        assert_eq!(allowed(&chat, RecordOp::Resume), Err(Why::OnlyGoals(RecordOp::Resume)));
         let consolidated =
-            OpFacts { kind: RecordKind::Solo(SoloKind::Consolidation), ..facts(RunStatus::Delivered, true) };
-        assert_eq!(allowed(&consolidated, RunOp::Accept), Err(Why::OnlyGoals(RunOp::Accept)));
+            OpFacts { kind: RecordKind::Solo(SoloKind::Consolidation), ..facts(RecordStatus::Delivered, true) };
+        assert_eq!(allowed(&consolidated, RecordOp::Accept), Err(Why::OnlyGoals(RecordOp::Accept)));
         let stored = OpFacts { live: false, ..consolidated };
-        assert_eq!(allowed(&stored, RunOp::Accept), Err(Why::OnlyGoals(RunOp::Accept)));
-        assert!(allowed(&facts(RunStatus::Delivered, false), RunOp::Accept).is_ok());
+        assert_eq!(allowed(&stored, RecordOp::Accept), Err(Why::OnlyGoals(RecordOp::Accept)));
+        assert!(allowed(&facts(RecordStatus::Delivered, false), RecordOp::Accept).is_ok());
     }
 
     #[test]
     fn a_paused_run_only_resumes_and_one_at_work_only_pauses() {
-        let running = facts(RunStatus::Running, true);
-        assert!(allowed(&running, RunOp::Pause).is_ok());
-        assert_eq!(allowed(&running, RunOp::Resume), Err(Why::NotPaused));
+        let running = facts(RecordStatus::Running, true);
+        assert!(allowed(&running, RecordOp::Pause).is_ok());
+        assert_eq!(allowed(&running, RecordOp::Resume), Err(Why::NotPaused));
         let paused = OpFacts { paused: true, ..running };
-        assert!(allowed(&paused, RunOp::Resume).is_ok());
-        assert_eq!(allowed(&paused, RunOp::Pause), Err(Why::Paused));
-        assert!(allowed(&paused, RunOp::Cancel).is_ok(), "a paused run can still be stopped");
+        assert!(allowed(&paused, RecordOp::Resume).is_ok());
+        assert_eq!(allowed(&paused, RecordOp::Pause), Err(Why::Paused));
+        assert!(allowed(&paused, RecordOp::Cancel).is_ok(), "a paused run can still be stopped");
         let a = answers(&paused, false, Lang::En);
         assert!(a["resume"].ok && !a["pause"].ok);
         assert_eq!(a["pause"].why.as_deref(), Some("This run is paused already"));
@@ -441,18 +443,18 @@ mod tests {
 
     #[test]
     fn a_goal_at_work_is_stopped_before_it_is_deleted_and_a_chat_goes_while_it_talks() {
-        assert_eq!(allowed(&facts(RunStatus::Running, true), RunOp::Delete), Err(Why::StillWorking));
-        let chat = OpFacts { kind: RecordKind::Solo(SoloKind::Chat), ..facts(RunStatus::Running, true) };
-        assert!(allowed(&chat, RunOp::Delete).is_ok());
-        assert!(allowed(&facts(RunStatus::Cancelled, false), RunOp::Delete).is_ok());
+        assert_eq!(allowed(&facts(RecordStatus::Running, true), RecordOp::Delete), Err(Why::StillWorking));
+        let chat = OpFacts { kind: RecordKind::Solo(SoloKind::Chat), ..facts(RecordStatus::Running, true) };
+        assert!(allowed(&chat, RecordOp::Delete).is_ok());
+        assert!(allowed(&facts(RecordStatus::Cancelled, false), RecordOp::Delete).is_ok());
     }
 
     #[test]
     fn a_replayed_position_allows_nothing_and_says_why_in_the_clients_language() {
-        let a = answers(&facts(RunStatus::Running, true), true, Lang::En);
+        let a = answers(&facts(RecordStatus::Running, true), true, Lang::En);
         assert!(a.values().all(|x| !x.ok));
         assert!(a["pause"].why.as_deref().unwrap().contains("replayed"));
-        let a = answers(&facts(RunStatus::Interrupted, false), false, Lang::Zh);
+        let a = answers(&facts(RecordStatus::Interrupted, false), false, Lang::Zh);
         assert!(a["resumeRun"].ok);
         assert_eq!(a["pause"].why.as_deref(), Some(Why::Stopped.text(Lang::Zh).as_str()));
     }

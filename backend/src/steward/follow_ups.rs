@@ -7,7 +7,7 @@
 
 use super::TeamAccess;
 use super::work::Wake;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::view::{goal_title, row_label};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -389,7 +389,7 @@ impl App {
     /// whose run stopped, failed or was deleted can go again.
     pub(super) fn follow_up_out(&self, f: &FollowUp) -> Result<bool> {
         let Some(run) = &f.run else { return Ok(false) };
-        Ok(self.db.record(run)?.is_some_and(|r| !matches!(r.status, RunStatus::Cancelled | RunStatus::Failed)))
+        Ok(self.db.record(run)?.is_some_and(|r| !matches!(r.status, RecordStatus::Cancelled | RecordStatus::Failed)))
     }
 
     /// The goal a follow-up would go with, for the person to read before it goes: what to do, by

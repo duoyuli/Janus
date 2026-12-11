@@ -12,7 +12,7 @@ pub(crate) mod views;
 
 use crate::agent::record::LogOwner;
 use crate::agent::record::ops::OpFacts;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::Run;
@@ -81,21 +81,23 @@ impl Holding {
 impl App {
     /// Write an event to a run or Solo that is not live (queued, interrupted, delivered before a
     /// restart, a chat whose session closed).
-    pub(crate) fn record(&self, run_id: &str, e: Ev) -> Result<i64> {
-        let owner = self.db.record(run_id)?.with_context(|| format!("没有任务 {run_id}"))?.kind.owner();
-        self.store(e.into_event(run_id, owner)).map(|e| e.seq).with_context(|| format!("任务 {run_id} 的事件没有写入"))
+    pub(crate) fn record(&self, record_id: &str, e: Ev) -> Result<i64> {
+        let owner = self.db.record(record_id)?.with_context(|| format!("没有记录 {record_id}"))?.kind.owner();
+        self.store(e.into_event(record_id, owner))
+            .map(|e| e.seq)
+            .with_context(|| format!("记录 {record_id} 的事件没有写入"))
     }
 
     /// Tell the global stream a record's status changed, with the Loop that dispatched it; a run
     /// the steward dispatched changes the steward's view too (its teams page lists how it stands).
-    pub(crate) fn run_changed(&self, run_id: &str, status: RunStatus) {
-        if let Some(row) = self.db.record(run_id).ok().flatten() {
+    pub(crate) fn record_changed(&self, record_id: &str, status: RecordStatus) {
+        if let Some(row) = self.db.record(record_id).ok().flatten() {
             self.status_told(&row, status);
         }
     }
 
     /// Tell the global stream record `row` is now `status` (or gone, after its deletion).
-    pub(crate) fn status_told(&self, row: &RecordRow, status: RunStatus) {
+    pub(crate) fn status_told(&self, row: &RecordRow, status: RecordStatus) {
         let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.loop_id.clone());
         let _ = self.changes.send(Change::Run { run, owner, status, loop_id });
         if row.origin == RunOrigin::Steward {
@@ -116,7 +118,7 @@ impl App {
                 let st = r.hub.st.lock().unwrap();
                 st.main.in_turn()
                     || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
-                    || matches!(st.status, RunStatus::Starting | RunStatus::Running)
+                    || matches!(st.status, RecordStatus::Starting | RecordStatus::Running)
             })
             .map(|r| r.hub.id.clone())
             .collect();
@@ -127,11 +129,11 @@ impl App {
         ids
     }
 
-    /// Write an event to run `run_id`, live or not.
-    pub(crate) fn note(&self, run_id: &str, e: Ev) -> Result<i64> {
-        match self.holding(run_id) {
+    /// Write an event to run or Solo `record_id`, live or not.
+    pub(crate) fn note(&self, record_id: &str, e: Ev) -> Result<i64> {
+        match self.holding(record_id) {
             Some(h) => on_holding!(h, h => self.emit_kept(&*h, e).context("事件没有写入")),
-            None => self.record(run_id, e),
+            None => self.record(record_id, e),
         }
     }
 

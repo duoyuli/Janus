@@ -4,7 +4,7 @@
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 use super::{Request, RequestKind, RunState, SubtaskShown, data, text, texts, truthy};
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::session::events::EventKind;
 use crate::store::db::Event;
 use serde::Serialize;
@@ -417,7 +417,7 @@ impl BoardFold {
             open.push(o.about(&[&subtask], &[&member(&subtask), "lead"]).says(says));
         }
         // Until the lead redoes or corrects the subtask, or the run is handed over.
-        if !(st.run.is_done() || st.run.status == Some(RunStatus::Cancelled)) {
+        if !(st.run.is_done() || st.run.status == Some(RecordStatus::Cancelled)) {
             let mut gaps: Vec<_> = self.gaps.iter().collect();
             gaps.sort_by_key(|(_, (seq, _))| *seq);
             for (subtask, (seq, lines)) in gaps {

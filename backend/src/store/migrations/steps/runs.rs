@@ -39,7 +39,7 @@ pub(crate) const RUN_INDEXES: &str = "CREATE INDEX IF NOT EXISTS runs_listed ON 
 /// lead for is a question. Blockers from before read as notes.
 pub(crate) const BOARD_POSTS_HAVE_NO_BLOCKER: &str = "UPDATE events SET data = json_set(data, '$.kind', 'note')
              WHERE type = 'board.posted' AND json_extract(data, '$.kind') = 'blocker';";
-/// Data version 76: `run.failed` keeps its reason apart (`data.reason`, see `status::RunFailure`)
+/// Data version 76: `run.failed` keeps its reason apart (`data.reason`, see `status::RecordFailure`)
 /// so each reader words it in their language. Events from before take the reason their text was
 /// written with, and an error taken from that text when they kept none.
 pub(crate) const RUN_FAILURES_HAVE_A_REASON: &str = "UPDATE events SET data = json_set(

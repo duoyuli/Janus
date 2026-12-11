@@ -8,8 +8,8 @@ use crate::agent::acp::client::AcpConn;
 use crate::agent::action::{RecordAction, Refused, SessionAction};
 use crate::agent::record::RecordKind;
 use crate::agent::record::ops;
-use crate::agent::record::ops::{OpFacts, RunOp};
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::ops::{OpFacts, RecordOp};
+use crate::agent::record::status::RecordStatus;
 use crate::agent::session::ev;
 use crate::agent::session::events::EventKind;
 use crate::app::App;
@@ -22,7 +22,7 @@ impl App {
     /// An action on a live Solo.
     pub(crate) fn solo_action(self: &Arc<Self>, solo: &Arc<Solo>, action: &RecordAction) -> Result<()> {
         // Stopping asks the rule itself, under the lock it changes the status in.
-        if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {
+        if let Some(op) = action.op().filter(|op| *op != RecordOp::Cancel) {
             ops::allowed(&self.solo_facts(solo, &solo.hub.st.lock().unwrap()), op)?;
         }
         match action {
@@ -101,16 +101,16 @@ impl App {
             // Asked and changed under one lock: a move of its own (failed, interrupted) comes
             // wholly before, and the rule sees it, or after, and is dropped.
             let mut st = solo.hub.st.lock().unwrap();
-            ops::allowed(&self.solo_facts(solo, &st), RunOp::Cancel)?;
+            ops::allowed(&self.solo_facts(solo, &st), RecordOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(solo, ev(EventKind::RunCancelled, "user", "取消这个目标"));
-            (conns, self.move_solo_status(solo, &mut st, RunStatus::Cancelled))
+            (conns, self.move_solo_status(solo, &mut st, RecordStatus::Cancelled))
         };
         for c in conns {
             tokio::spawn(async move { c.kill().await });
         }
-        self.solo_status_moved(solo, RunStatus::Cancelled, moved);
+        self.solo_status_moved(solo, RecordStatus::Cancelled, moved);
         Ok(())
     }
 
@@ -146,7 +146,7 @@ impl App {
                 return Ok(());
             }
         }
-        if row.status == RunStatus::Cancelled {
+        if row.status == RecordStatus::Cancelled {
             return Ok(());
         }
         self.resume_solo(id).await?;

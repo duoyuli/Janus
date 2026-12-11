@@ -1,6 +1,6 @@
 //! Artifacts: pages an agent publishes for the person (`publish_artifact`), an HTML page and the
 //! files it uses, opened in the person's browser. Each publish is a new version that is never changed
-//! afterwards, stored with the run (`RunDirs::artifacts`): `<artifact>/v<n>/`, with what Janus
+//! afterwards, stored with the run (`RecordDirs::artifacts`): `<artifact>/v<n>/`, with what Janus
 //! records of it in `v<n>/.version.json`. A version is written in a hidden folder beside it and
 //! renamed into place whole, so a reader sees all of it or none of it.
 //!

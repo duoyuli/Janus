@@ -5,7 +5,7 @@
 
 use super::{Solo, SoloKind, SoloRecord, SoloState};
 use crate::agent::acp::seats::Asker;
-use crate::agent::record::status::{RunFailure, RunStatus};
+use crate::agent::record::status::{RecordFailure, RecordStatus};
 use crate::agent::session::converse::{Conversant, Next};
 use crate::agent::session::events::{Delivery, EventKind};
 use crate::agent::session::failed_event;
@@ -28,15 +28,17 @@ impl App {
         let app = self.clone();
         tokio::spawn(async move {
             let Err(err) = app.hold_conversation(&solo).await else { return };
-            if err.downcast_ref::<Cancelled>().is_some() || solo.hub.st.lock().unwrap().status == RunStatus::Cancelled {
+            if err.downcast_ref::<Cancelled>().is_some()
+                || solo.hub.st.lock().unwrap().status == RecordStatus::Cancelled
+            {
                 return;
             }
             // Nobody else would tell the person why it stopped.
             let error = format!("{err:#}");
             solo.kind.broke_off(&app, &solo, &error);
             app.solos.remove(&solo.hub.id);
-            app.emit(&*solo, failed_event(RunFailure::SessionEnded, &error));
-            app.set_solo_status(&solo, RunStatus::Failed);
+            app.emit(&*solo, failed_event(RecordFailure::SessionEnded, &error));
+            app.set_solo_status(&solo, RecordStatus::Failed);
             crate::base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
         });
     }
@@ -98,7 +100,7 @@ impl App {
     }
 
     /// The only place a Solo's status changes; stored, and told to the global stream.
-    pub(crate) fn set_solo_status(&self, solo: &Solo, status: RunStatus) {
+    pub(crate) fn set_solo_status(&self, solo: &Solo, status: RecordStatus) {
         let moved = self.move_solo_status(solo, &mut solo.hub.st.lock().unwrap(), status);
         self.solo_status_moved(solo, status, moved);
     }
@@ -109,9 +111,9 @@ impl App {
         &self,
         solo: &Solo,
         st: &mut HubState<SoloState>,
-        status: RunStatus,
+        status: RecordStatus,
     ) -> Option<bool> {
-        if st.status == RunStatus::Cancelled {
+        if st.status == RecordStatus::Cancelled {
             return None;
         }
         let changed = st.status != status;
@@ -126,15 +128,15 @@ impl App {
     }
 
     /// What follows a status change (`move_solo_status`) once the Solo's state is let go.
-    pub(crate) fn solo_status_moved(&self, solo: &Solo, status: RunStatus, moved: Option<bool>) {
+    pub(crate) fn solo_status_moved(&self, solo: &Solo, status: RecordStatus, moved: Option<bool>) {
         let Some(changed) = moved else { return };
         // A stopped Solo's library servers stop with it, mid-call too.
         // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-        if matches!(status, RunStatus::Cancelled | RunStatus::Failed | RunStatus::Interrupted) {
+        if matches!(status, RecordStatus::Cancelled | RecordStatus::Failed | RecordStatus::Interrupted) {
             solo.hub.router.close();
         }
         if changed {
-            self.run_changed(&solo.hub.id, status);
+            self.record_changed(&solo.hub.id, status);
         }
     }
 
@@ -174,7 +176,7 @@ impl Conversant for Solo {
     }
 
     fn session_opened(self: &Arc<Self>, app: &Arc<App>) {
-        app.set_solo_status(self, RunStatus::Running);
+        app.set_solo_status(self, RecordStatus::Running);
     }
 
     /// The messages that opened its session each go in as this new turn.
@@ -252,7 +254,7 @@ impl Conversant for Solo {
     /// Between turns, and not stopped.
     fn parkable(&self, _app: &App) -> bool {
         let st = self.hub.st.lock().unwrap();
-        st.main.idle_since().is_some() && st.status != RunStatus::Cancelled
+        st.main.idle_since().is_some() && st.status != RecordStatus::Cancelled
     }
 
     /// It is interrupted, as after a restart; until it leaves memory it is marked parked, so the
@@ -263,6 +265,6 @@ impl Conversant for Solo {
             self,
             ev(EventKind::SessionParked, "janus", app.parked_text(why)).to("lead").data(json!({ "reason": why })),
         );
-        app.set_solo_status(self, RunStatus::Interrupted);
+        app.set_solo_status(self, RecordStatus::Interrupted);
     }
 }

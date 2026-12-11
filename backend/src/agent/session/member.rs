@@ -32,7 +32,7 @@ pub struct Member {
     /// The employee's instructions.
     pub employee_prompt: String,
     /// The library items the employee uses, as they were when the run started. Skills are copied into
-    /// the member's bundle (`RunDirs::bundle`); MCP values are read when a session opens and never
+    /// the member's bundle (`RecordDirs::bundle`); MCP values are read when a session opens and never
     /// appear here.
     pub resources: Vec<crate::library::Resource>,
     /// The digital employee it was made from (`configs` kind `employee`).

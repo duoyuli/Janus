@@ -1,7 +1,7 @@
 //! The lead: its goal session, its collaboration text, the board pushed into it, how a round after delivery
 //! ends, and recording what goes into a session.
 
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::changes::*;
 use crate::agent::run::orchestrator::prompts::*;
@@ -49,7 +49,7 @@ impl App {
                 st.mcp_token = token;
             }
         }
-        self.set_status(run, RunStatus::Running);
+        self.set_status(run, RecordStatus::Running);
         // Where the board stood when Janus stopped, taken before the scheduler starts subtasks again.
         let board = match resumed {
             true => Some(LeadResume {
@@ -148,7 +148,7 @@ impl App {
     /// leave the delivery as it was.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn changed_since_delivery(&self, run: &Run) -> bool {
-        if !matches!(run.hub.st.lock().unwrap().status, RunStatus::Delivered | RunStatus::Accepted) {
+        if !matches!(run.hub.st.lock().unwrap().status, RecordStatus::Delivered | RecordStatus::Accepted) {
             return false;
         }
         match &run.worktree {

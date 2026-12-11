@@ -3,12 +3,12 @@
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 
 use super::Db;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use anyhow::Result;
 use rusqlite::params;
 
 impl Db {
-    pub fn set_solo_status(&self, id: &str, status: RunStatus) -> Result<()> {
+    pub fn set_solo_status(&self, id: &str, status: RecordStatus) -> Result<()> {
         self.0.lock().unwrap().execute("UPDATE solos SET status = ?2 WHERE id = ?1", params![id, status.as_str()])?;
         Ok(())
     }

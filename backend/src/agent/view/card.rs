@@ -5,7 +5,7 @@
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{RunState, SubtaskShown, goal_title};
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::status::MemberStatus;
 use crate::base::lang::Lang;
@@ -22,9 +22,9 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
     let l = w.lang;
     let pill = |text: &str, tone| Pill { text: text.into(), tone };
     match st.run.status {
-        Some(RunStatus::Cancelled) => return pill(l.pick("已停止", "Stopped"), Tone::Gray),
-        Some(RunStatus::Failed) => return pill(l.pick("任务失败", "Run Failed"), Tone::Red),
-        Some(RunStatus::Interrupted) => return pill(l.pick("已中断", "Interrupted"), Tone::Gray),
+        Some(RecordStatus::Cancelled) => return pill(l.pick("已停止", "Stopped"), Tone::Gray),
+        Some(RecordStatus::Failed) => return pill(l.pick("任务失败", "Run Failed"), Tone::Red),
+        Some(RecordStatus::Interrupted) => return pill(l.pick("已中断", "Interrupted"), Tone::Gray),
         _ => {}
     }
     if st.run.paused {
@@ -47,7 +47,7 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
         Some(ReviewStage::Accepted) => return pill(l.pick("已验收", "Accepted"), Tone::Green),
         _ => {}
     }
-    if st.run.status == Some(RunStatus::Starting) {
+    if st.run.status == Some(RecordStatus::Starting) {
         return pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue);
     }
     if !st.inbox.is_empty() {
@@ -114,7 +114,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                     format!("{} {}", c.id, c.title)
                 } else if !note.is_empty() {
                     note.to_string()
-                } else if st.run.status == Some(RunStatus::Delivered) {
+                } else if st.run.status == Some(RecordStatus::Delivered) {
                     l.pick("已完成最终验收", "Final acceptance complete").into()
                 } else {
                     l.pick("按依赖调度子任务", "Scheduling subtasks by dependency").into()
@@ -219,16 +219,16 @@ pub fn row_label(row: &RecordRow, lang: Lang) -> Pill {
         };
     }
     match row.status {
-        RunStatus::Queued => match row.queue_position {
+        RecordStatus::Queued => match row.queue_position {
             Some(n) => Pill { text: tr!(l, "排队中 · 第 {n} 位", "Queued · #{n}"), tone: Tone::Gray },
             None => pill(l.pick("排队中", "Queued"), Tone::Gray),
         },
-        RunStatus::Starting => pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue),
-        RunStatus::Running => pill(l.pick("干活中", "Working"), Tone::Blue),
-        RunStatus::Delivered => pill(l.pick("已交付", "Delivered"), Tone::Green),
-        RunStatus::Accepted => pill(l.pick("已验收", "Accepted"), Tone::Green),
-        RunStatus::Failed => pill(l.pick("失败", "Failed"), Tone::Red),
-        RunStatus::Cancelled => pill(l.pick("已停止", "Stopped"), Tone::Gray),
-        RunStatus::Interrupted => pill(l.pick("已中断", "Interrupted"), Tone::Gray),
+        RecordStatus::Starting => pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue),
+        RecordStatus::Running => pill(l.pick("干活中", "Working"), Tone::Blue),
+        RecordStatus::Delivered => pill(l.pick("已交付", "Delivered"), Tone::Green),
+        RecordStatus::Accepted => pill(l.pick("已验收", "Accepted"), Tone::Green),
+        RecordStatus::Failed => pill(l.pick("失败", "Failed"), Tone::Red),
+        RecordStatus::Cancelled => pill(l.pick("已停止", "Stopped"), Tone::Gray),
+        RecordStatus::Interrupted => pill(l.pick("已中断", "Interrupted"), Tone::Gray),
     }
 }

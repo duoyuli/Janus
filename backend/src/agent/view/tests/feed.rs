@@ -7,7 +7,7 @@ use crate::agent::view::sessions::member_key;
 use crate::agent::view::turns::{Row, post_id};
 
 /// The lead's conversation as the group shows it: each row by kind, posts by theirs.
-fn group(v: &RunView) -> Vec<String> {
+fn group(v: &RecordView) -> Vec<String> {
     v.sessions[&member_key("lead")]
         .rows
         .iter()
@@ -22,7 +22,7 @@ fn group(v: &RunView) -> Vec<String> {
         .collect()
 }
 
-fn posts(v: &RunView) -> Vec<&Post> {
+fn posts(v: &RecordView) -> Vec<&Post> {
     v.sessions[&member_key("lead")]
         .rows
         .iter()
@@ -34,11 +34,11 @@ fn posts(v: &RunView) -> Vec<&Post> {
 }
 
 /// The view as a client drawing the group asks for it.
-fn view(log: &Log) -> RunView {
+fn view(log: &Log) -> RecordView {
     view_in(log, Lang::Zh)
 }
 
-fn view_in(log: &Log, lang: Lang) -> RunView {
+fn view_in(log: &Log, lang: Lang) -> RecordView {
     fold(&log.events).view(
         true,
         false,
@@ -47,7 +47,7 @@ fn view_in(log: &Log, lang: Lang) -> RunView {
     )
 }
 
-fn topic(v: &RunView, subtask: &str) -> Vec<String> {
+fn topic(v: &RecordView, subtask: &str) -> Vec<String> {
     v.feed.topics.get(subtask).into_iter().flatten().map(|p| p.kind.as_str().to_string()).collect()
 }
 
@@ -139,7 +139,7 @@ fn a_collaborators_approval_waits_in_the_group_and_says_how_it_ended() {
             .text("请求批准：pip install x")
             .data(json!({ "key": "a1", "title": "pip install x" })),
     );
-    let ask = |v: &RunView| posts(v).into_iter().find(|p| p.kind == PostKind::Ask).cloned().unwrap();
+    let ask = |v: &RecordView| posts(v).into_iter().find(|p| p.kind == PostKind::Ask).cloned().unwrap();
     let v = view(&log);
     assert_eq!((ask(&v).title.as_str(), ask(&v).text.as_str(), ask(&v).you), ("等你审批", "pip install x", true));
     log.add(ev("approval.granted").actor("user").to("researcher").subtask("T1").data(json!({ "key": "a1" })));
@@ -295,7 +295,7 @@ fn a_result_in_the_group_shows_its_opening_in_the_summary() {
         "checks": [{ "criterion": "列出调用方", "passed": true, "method": "inspection" }],
     })));
     log.add(ev("subtask.succeeded").subtask("T2").attempt(1).data(json!({ "summary": "没过", "verdict": "rejected" })));
-    let folds = |v: &RunView| -> Vec<(Option<String>, Option<bool>)> {
+    let folds = |v: &RecordView| -> Vec<(Option<String>, Option<bool>)> {
         v.sessions[&member_key("lead")]
             .rows
             .iter()

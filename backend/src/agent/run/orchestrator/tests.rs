@@ -484,7 +484,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
         .collect();
     assert_eq!(retracted, [(json!("c"), json!(false)), (json!("read-before"), json!(true))]);
 
-    run.hub.st.lock().unwrap().status = RunStatus::Cancelled;
+    run.hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let stopped = app.check_aborted(&run, "T1", &mut ctl).unwrap_err();
     assert!(stopped.downcast_ref::<Cancelled>().is_some(), "{stopped:#}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -524,7 +524,7 @@ fn test_run(team_size: usize) -> Run {
         goal_images: vec![],
         lang: crate::base::lang::Lang::Zh,
         last_seq: 0,
-        status: RunStatus::Starting,
+        status: RecordStatus::Starting,
         asker: Asker::Person,
     })
 }
@@ -629,7 +629,7 @@ fn cancelling_is_the_status() {
     let run = test_run(1);
     let owner = Owner { session: SessionKey::Lead, attempt: 0 };
     assert!(app.add_pending(&run, "k1", owner.clone(), Ask::Question).is_ok());
-    run.hub.st.lock().unwrap().status = RunStatus::Cancelled;
+    run.hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     assert!(run.hub.st.lock().unwrap().cancelled());
     assert!(app.add_pending(&run, "k2", owner, Ask::Question).is_err());
     let _ = std::fs::remove_dir_all(&dir);

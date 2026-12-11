@@ -13,12 +13,12 @@ pub(crate) mod kind;
 pub(crate) use kind::SoloKind;
 
 use crate::agent::acp::seats::Asker;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{LogOwner, RecordKind};
 use crate::agent::session::{Ctx, Holder, Hub, Log, Member, Own, SessionKey};
 use crate::app::App;
 use crate::base::lang::Lang;
-use crate::base::layout::{Layout, RunDirs};
+use crate::base::layout::{Layout, RecordDirs};
 use crate::store::db::Event;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -36,7 +36,7 @@ pub(crate) struct SoloState {
     /// Where it stands, as `runs.status` stores it: starting until its session first opens,
     /// running while it is open, interrupted once it closed to free its seat, failed when it broke
     /// off, cancelled when the person stopped it.
-    pub(crate) status: RunStatus,
+    pub(crate) status: RecordStatus,
 }
 
 /// What a Solo is made of, from its creation or its record.
@@ -48,7 +48,7 @@ pub(crate) struct SoloRecord {
     pub(crate) lang: Lang,
     /// The last event already in its log (see `Log::last_seq`).
     pub(crate) last_seq: i64,
-    pub(crate) status: RunStatus,
+    pub(crate) status: RecordStatus,
     pub(crate) asker: Asker,
 }
 
@@ -85,8 +85,8 @@ impl Holder for Solo {
     /// Nothing waits on a Solo's log besides its readers.
     fn written(&self, _e: &Event) {}
 
-    fn dirs(&self, layout: &Layout) -> RunDirs {
-        layout.run(RecordKind::Solo(self.kind), &self.hub.id)
+    fn dirs(&self, layout: &Layout) -> RecordDirs {
+        layout.record(RecordKind::Solo(self.kind), &self.hub.id)
     }
 
     /// Stopping a Solo's turn only stops it: the session waits for the next message.
@@ -113,6 +113,6 @@ impl Holder for Solo {
 
 impl Own for SoloState {
     fn stopped(&self) -> bool {
-        self.status == RunStatus::Cancelled
+        self.status == RecordStatus::Cancelled
     }
 }

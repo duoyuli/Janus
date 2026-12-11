@@ -35,7 +35,7 @@ mod tests;
 mod turns;
 mod words;
 
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::events::{Delivery, EventKind, OutputKind, PromptChannel};
 use crate::agent::session::status::{MemberStatus, StatusNote};
@@ -185,7 +185,7 @@ impl Fold {
     /// What the run page shows, written in `words` and laid out as `layout` asks. `live`: the run
     /// is in the service's memory; without it no lead session is there to work or to be held,
     /// whatever the last events said. `replaying`: a past position, where nothing can be sent.
-    pub fn view(&self, live: bool, replaying: bool, words: &Words, layout: Layout) -> RunView {
+    pub fn view(&self, live: bool, replaying: bool, words: &Words, layout: Layout) -> RecordView {
         let detail = layout.detail;
         let mut board = self.board.facts(&self.state);
         words.board(&mut board, &self.state);
@@ -235,11 +235,11 @@ impl Fold {
         });
         let capsule = card::capsule(&self.state, review.as_ref(), words);
         let status = self.state.run.status;
-        let read_only = !live && status == Some(RunStatus::Cancelled);
+        let read_only = !live && status == Some(RecordStatus::Cancelled);
         let resume_note = match status {
             _ if replaying => None,
-            Some(RunStatus::Interrupted) => Some(words.resume_note(true)),
-            Some(RunStatus::Failed) => Some(words.resume_note(false)),
+            Some(RecordStatus::Interrupted) => Some(words.resume_note(true)),
+            Some(RecordStatus::Failed) => Some(words.resume_note(false)),
             _ => None,
         };
         let clock = crate::base::text::Clock { now: jiff::Timestamp::now().as_millisecond(), zone: words.zone.clone() };
@@ -275,7 +275,7 @@ impl Fold {
         let evidence = evidence::subtasks(&self.state, words, &mut check_table);
         let delivery = evidence::delivery(&self.state, words, &mut check_table);
         let audit = self.audit.rules(words);
-        RunView {
+        RecordView {
             state,
             lines,
             cards,
@@ -293,7 +293,7 @@ impl Fold {
             delivery,
             check_table,
             live,
-            at_work: status.is_some_and(RunStatus::is_active),
+            at_work: status.is_some_and(RecordStatus::is_active),
             actions: BTreeMap::new(),
             title: String::new(),
             read_only,
@@ -310,7 +310,7 @@ impl Fold {
     /// documents and title.
     /// `only`: the session the client shows (`Layout::session`); a subtask's trace is worked out only
     /// for its own session, every one's without.
-    pub fn page(&self, view: &RunView, words: &Words, only: Option<&str>) -> page::Page {
+    pub fn page(&self, view: &RecordView, words: &Words, only: Option<&str>) -> page::Page {
         page::page(&self.state, &self.traces, view, words, only)
     }
 
@@ -338,7 +338,7 @@ pub struct Layout {
     /// with its events' lines, diffs and (a subtask's) trace; the others keep their state without
     /// rows. `None`: everything.
     pub session: Option<String>,
-    /// With the events the shown session's rows are made of (`RunView::events`), so a client
+    /// With the events the shown session's rows are made of (`RecordView::events`), so a client
     /// draws the conversation without reading the run's whole log.
     pub events: bool,
     /// The rows of the shown session the person opened (by id): what they show comes with the
@@ -379,7 +379,7 @@ pub struct Drawn {
 impl Drawn {
     /// What `view` (worked out with the rows open now, `Layout::events`) draws of session `key`
     /// beyond what it drew with the rows `had` open.
-    pub fn of(view: RunView, key: &str, had: &[i64]) -> Drawn {
+    pub fn of(view: RecordView, key: &str, had: &[i64]) -> Drawn {
         let before = view.sessions.get(key).map(|s| turns::in_view(&s.rows, had)).unwrap_or_default();
         let new = |seq: &i64| !before.contains(seq);
         Drawn {
@@ -430,7 +430,7 @@ impl Proposals {
 /// What `GET /api/runs/{id}/view` serves: the state, the board and the review at one position.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RunView {
+pub struct RecordView {
     #[serde(flatten)]
     pub state: RunState,
     /// Each event of the conversations in one line, by seq (`lines`).
@@ -465,10 +465,10 @@ pub struct RunView {
     pub delivery: Option<evidence::DeliveryEvidence>,
     /// The run is in the service's memory.
     pub live: bool,
-    /// At work at this position (`RunStatus::is_active`: its lead starting, or running): its
+    /// At work at this position (`RecordStatus::is_active`: its lead starting, or running): its
     /// elapsed time ticks and the lists mark it live.
     pub at_work: bool,
-    /// What can be done to the whole run now, by `RunOp` (`ops::answers`); filled in by the
+    /// What can be done to the whole run now, by `RecordOp` (`ops::answers`); filled in by the
     /// service, which knows its memory of the run.
     pub actions: BTreeMap<&'static str, crate::agent::record::ops::OpAnswer>,
     /// What the run is called, as the lists call it (`card::row_title`); filled in by the service,

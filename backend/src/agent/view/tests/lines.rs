@@ -6,7 +6,7 @@ use super::super::lines::{self, Line};
 use super::super::sessions::Act;
 use super::*;
 
-fn note_of(v: &RunView, seq: i64) -> String {
+fn note_of(v: &RecordView, seq: i64) -> String {
     match &v.lines[&seq] {
         Line::Note { text, .. } => text.clone(),
         other => panic!("seq {seq} is no note: {other:?}"),
@@ -278,7 +278,7 @@ fn a_turn_stopped_short_says_what_to_do() {
     log.add(ev("turn.stopped").actor("researcher").subtask("T1").data(json!({ "reason": "max_turn_requests" })));
     let zh = log.view();
     let en = log.view_in(Lang::En, true, &json!({}));
-    let said = |v: &RunView, seq: i64| match &v.lines[&seq] {
+    let said = |v: &RecordView, seq: i64| match &v.lines[&seq] {
         Line::Note { text, tone } => (text.clone(), *tone),
         other => panic!("{other:?}"),
     };

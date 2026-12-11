@@ -23,7 +23,7 @@ use crate::agent::record::RecordKind;
 use crate::agent::record::chat::ChatDir;
 use crate::agent::record::chat::ChatPlace;
 use crate::agent::record::chat::ChatWith;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::session::Member;
 use crate::agent::session::ev;
 use crate::agent::session::events::EventKind;
@@ -165,7 +165,7 @@ impl App {
     /// The working directory of a Solo that has its own (a chat, a consolidation), made now: the
     /// path the agent's own tools report, so the files it names resolve against it.
     pub(crate) fn own_workdir(&self, kind: SoloKind, id: &str) -> Result<PathBuf> {
-        let dir = self.cfg.layout.run(RecordKind::Solo(kind), id).work;
+        let dir = self.cfg.layout.record(RecordKind::Solo(kind), id).work;
         std::fs::create_dir_all(&dir).with_context(|| format!("创建目录 {} 失败", dir.display()))?;
         Ok(dir.canonicalize().unwrap_or(dir))
     }
@@ -193,7 +193,7 @@ impl App {
         extra: Value,
     ) -> Result<Arc<Solo>> {
         let lang = self.language();
-        self.bundle_members(&self.cfg.layout.run(RecordKind::Solo(kind), id), std::slice::from_ref(&member), lang)?;
+        self.bundle_members(&self.cfg.layout.record(RecordKind::Solo(kind), id), std::slice::from_ref(&member), lang)?;
         let mut config = json!({ "members": [member], "git": false, "baseRef": "", "language": lang });
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
@@ -206,7 +206,7 @@ impl App {
             member,
             lang,
             last_seq: 0,
-            status: RunStatus::Starting,
+            status: RecordStatus::Starting,
             asker: Asker::Person,
         })))
     }

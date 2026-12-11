@@ -340,7 +340,7 @@ impl App {
             run_id,
             ev(EventKind::RunDelivered, "janus", "验收之后负责人又做了改动，重启后再次交付").data(data),
         )?;
-        self.set_stored_status(run_id, RunStatus::Delivered)
+        self.set_stored_status(run_id, RecordStatus::Delivered)
     }
 }
 

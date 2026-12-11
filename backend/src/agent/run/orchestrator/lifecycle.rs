@@ -86,8 +86,8 @@ impl App {
             && err.downcast_ref::<Cancelled>().is_none()
             && !run.hub.st.lock().unwrap().cancelled()
         {
-            self.emit(run, failed_event(crate::agent::record::status::RunFailure::Failed, &format!("{err:#}")));
-            self.set_status(run, RunStatus::Failed);
+            self.emit(run, failed_event(crate::agent::record::status::RecordFailure::Failed, &format!("{err:#}")));
+            self.set_status(run, RecordStatus::Failed);
             // A failed run is rebuilt from its event log when the person continues it.
             self.runs.remove(&run.hub.id);
         }
@@ -107,7 +107,7 @@ impl App {
 
     /// Where a run's worktree lives (see `crate::agent::run::model::worktrees`): its `work` directory.
     pub(crate) fn worktree_dir(&self, run_id: &str) -> PathBuf {
-        self.cfg.layout.run(RecordKind::Goal, run_id).work
+        self.cfg.layout.record(RecordKind::Goal, run_id).work
     }
 
     /// The top of a run's worktree as the agents' tools report it. The run's `workdir` is a folder in
@@ -122,7 +122,7 @@ impl App {
     // @project-doc docs/domains/20261116-resource_library.md#delivery
     pub(crate) fn bundle_members(
         &self,
-        dirs: &crate::base::layout::RunDirs,
+        dirs: &crate::base::layout::RecordDirs,
         members: &[Member],
         lang: crate::base::lang::Lang,
     ) -> Result<()> {
@@ -292,7 +292,7 @@ impl App {
                 }
                 Outcome::Settled => {
                     let status = run.hub.st.lock().unwrap().status;
-                    if !matches!(status, RunStatus::Delivered | RunStatus::Accepted) {
+                    if !matches!(status, RecordStatus::Delivered | RecordStatus::Accepted) {
                         self.deliver(run);
                     }
                     return Ok(());
@@ -303,8 +303,8 @@ impl App {
                 }
                 Outcome::Running | Outcome::Paused => {
                     let status = run.hub.st.lock().unwrap().status;
-                    if status != RunStatus::Running {
-                        self.set_status(run, RunStatus::Running);
+                    if status != RecordStatus::Running {
+                        self.set_status(run, RecordStatus::Running);
                     }
                 }
             }
@@ -514,7 +514,7 @@ impl App {
             st.traces.new_round();
         }
         self.emit(run, ev(EventKind::RunDelivered, "janus", "负责人完成了目标，交付结果已准备好").data(result));
-        self.set_status(run, RunStatus::Delivered);
+        self.set_status(run, RecordStatus::Delivered);
         if let Some((_, Some(hand))) = merge
             && let Err(err) = self.hand_merge_to_lead(run, &hand)
         {

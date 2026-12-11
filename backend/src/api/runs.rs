@@ -4,7 +4,7 @@
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::agent::action::{ActionReply, ActionRequest};
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::orchestrator::NewRun;
 use crate::app::App;
@@ -88,7 +88,7 @@ fn listed(
                 .ok_or_else(|| ApiError::bad_request(format!("cursor 不对：{c}")))?,
         ),
     };
-    use RunStatus::*;
+    use RecordStatus::*;
     let statuses = (q.attention == Some(1)).then(|| vec![Starting, Running, Delivered, Interrupted, Failed]);
     let page = db::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
     let (runs, more) = app.db.records_page(&page)?;

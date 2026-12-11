@@ -15,8 +15,8 @@
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
 use crate::agent::record::ops;
-use crate::agent::record::ops::{OpFacts, RunOp};
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::ops::{OpFacts, RecordOp};
+use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::status::{AttemptStatus, SubtaskStatus};
 use crate::agent::session::events::{EventKind, OutputKind, ReopenReason};
 use crate::agent::session::status::StatusNote;
@@ -109,18 +109,18 @@ pub(crate) struct NewOutput<'a> {
 
 impl App {
     /// The status of a run that is not live changes: stored, and told to the global stream.
-    pub(crate) fn set_stored_status(&self, run_id: &str, status: RunStatus) -> Result<()> {
+    pub(crate) fn set_stored_status(&self, run_id: &str, status: RecordStatus) -> Result<()> {
         self.db.set_run_status(run_id, status)?;
-        self.run_changed(run_id, status);
+        self.record_changed(run_id, status);
         self.dispatch_ended(run_id, status);
         self.run_delivered(run_id, status);
         self.pump();
         Ok(())
     }
 
-    /// The only place a run's lifecycle state changes. `RunStatus` states the legal moves;
+    /// The only place a run's lifecycle state changes. `RecordStatus` states the legal moves;
     /// cancelling also records the flag the schedulers check.
-    pub(crate) fn set_status(&self, run: &Run, status: RunStatus) {
+    pub(crate) fn set_status(&self, run: &Run, status: RecordStatus) {
         let moved = self.move_status(run, &mut run.hub.st.lock().unwrap(), status);
         self.status_moved(run, status, moved);
     }
@@ -128,7 +128,7 @@ impl App {
     /// Change the status in `st`, the run's state its caller holds, and store it: whether it
     /// changed, or `None` when the move was dropped (the run was cancelled). `status_moved` does
     /// the rest once the state is let go.
-    fn move_status(&self, run: &Run, st: &mut RunState, status: RunStatus) -> Option<bool> {
+    fn move_status(&self, run: &Run, st: &mut RunState, status: RecordStatus) -> Option<bool> {
         {
             // Nothing leaves `Cancelled`. A driver decides its next status (running again, delivered,
             // failed) from the state it read before letting go of the lock; when the person cancelled
@@ -151,16 +151,16 @@ impl App {
     }
 
     /// What follows a status change (`move_status`) once the run's state is let go.
-    fn status_moved(&self, run: &Run, status: RunStatus, moved: Option<bool>) {
+    fn status_moved(&self, run: &Run, status: RecordStatus, moved: Option<bool>) {
         let Some(changed) = moved else { return };
         // A stopped run's library servers stop with it, mid-call too: nothing it started keeps
         // acting after the person stopped it. A delivered run keeps them for the conversation.
         // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-        if matches!(status, RunStatus::Cancelled | RunStatus::Failed | RunStatus::Interrupted) {
+        if matches!(status, RecordStatus::Cancelled | RecordStatus::Failed | RecordStatus::Interrupted) {
             run.hub.router.close();
         }
         if changed {
-            self.run_changed(&run.hub.id, status);
+            self.record_changed(&run.hub.id, status);
             // A run a Loop dispatched that ended wakes the Loop.
             self.dispatch_ended(&run.hub.id, status);
             // Enough delivered runs consolidate their team memory.

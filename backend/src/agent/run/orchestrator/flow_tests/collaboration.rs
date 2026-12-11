@@ -279,7 +279,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     );
     // The page says the reference in the reader's words; a run without one says nothing.
     let note =
-        |lang| h.app.run_view(&run, None, lang, crate::agent::view::Layout::default()).unwrap().unwrap().token_note;
+        |lang| h.app.record_view(&run, None, lang, crate::agent::view::Layout::default()).unwrap().unwrap().token_note;
     assert_eq!(note(crate::base::lang::Lang::Zh).as_deref(), Some("Token 用量参考值：1,000"));
     assert_eq!(note(crate::base::lang::Lang::En).as_deref(), Some("Token usage reference: 1,000"));
     finish_lead(&h);
@@ -463,7 +463,7 @@ async fn the_lead_only_manages_once_it_delegates() {
     edit(&["small.rs"]);
     let last = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "lead.edited").unwrap();
     assert_eq!((edited(), last.data.unwrap()), (2, json!({ "paths": ["small.rs"] })), "reported again this round");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RunStatus::Cancelled;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

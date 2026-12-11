@@ -1,5 +1,5 @@
 //! The inbox: what every run in every team waits on the person for, from the same facts the
-//! run page shows (`RunView`), so the two never disagree; and what a run's own record asks of them
+//! run page shows (`RecordView`), so the two never disagree; and what a run's own record asks of them
 //! (a run that stopped, a consolidation to look at).
 // @project-doc docs/architecture/20261206-macos_screens.md#inbox
 
@@ -7,7 +7,7 @@ use super::Asks;
 use super::board::{PendingKind, QuickAction};
 use super::review::ReviewStage;
 use super::words::Words;
-use crate::agent::record::status::RunStatus;
+use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
@@ -154,7 +154,7 @@ impl Candidate<'_> {
     pub fn reads_events(&self) -> bool {
         let r = self.row;
         r.status.is_active()
-            || (r.status == RunStatus::Delivered && r.kind != RecordKind::Solo(SoloKind::Consolidation))
+            || (r.status == RecordStatus::Delivered && r.kind != RecordKind::Solo(SoloKind::Consolidation))
             || r.kind == RecordKind::Solo(SoloKind::Loop)
     }
 }
@@ -279,7 +279,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
         (RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Loop), _) => {}
         // A consolidation of the team memory asks only to be looked at, and is ignored once seen.
         // @project-doc docs/domains/20261123-team_memory.md#memory_review
-        (RecordKind::Solo(SoloKind::Consolidation), RunStatus::Delivered) => out.push(entry(
+        (RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Delivered) => out.push(entry(
             InboxKind::Consolidated,
             "consolidated",
             l.pick("整理好了", "Consolidated").into(),
@@ -288,17 +288,22 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             l.pick("看看改了什么，看过就忽略", "See what changed, then ignore it").into(),
             at,
         )),
-        (RecordKind::Solo(SoloKind::Consolidation), RunStatus::Interrupted | RunStatus::Failed) => out.push(entry(
-            InboxKind::ConsolidationFailed,
-            "consolidation_failed",
-            l.pick("没整理完", "Not finished").into(),
-            l.pick("团队记忆没整理完", "Team memory not fully consolidated").into(),
-            String::new(),
-            l.pick("已经改的保留；可以在团队页重新整理", "Changes so far stay; consolidate again from the team page")
+        (RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Interrupted | RecordStatus::Failed) => {
+            out.push(entry(
+                InboxKind::ConsolidationFailed,
+                "consolidation_failed",
+                l.pick("没整理完", "Not finished").into(),
+                l.pick("团队记忆没整理完", "Team memory not fully consolidated").into(),
+                String::new(),
+                l.pick(
+                    "已经改的保留；可以在团队页重新整理",
+                    "Changes so far stay; consolidate again from the team page",
+                )
                 .into(),
-            at,
-        )),
-        (RecordKind::Goal, RunStatus::Interrupted) => out.push(entry(
+                at,
+            ))
+        }
+        (RecordKind::Goal, RecordStatus::Interrupted) => out.push(entry(
             InboxKind::Interrupted,
             "interrupted",
             l.pick("已中断", "Interrupted").into(),
@@ -307,7 +312,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             l.pick("继续，或者忽略", "Resume the run or ignore it").into(),
             at,
         )),
-        (RecordKind::Goal, RunStatus::Failed) => out.push(entry(
+        (RecordKind::Goal, RecordStatus::Failed) => out.push(entry(
             InboxKind::Failed,
             "failed",
             l.pick("失败了", "Failed").into(),

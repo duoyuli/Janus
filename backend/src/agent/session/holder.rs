@@ -5,7 +5,7 @@
 use super::ctx::Ctx;
 use super::{Hub, SessionKey};
 use crate::app::App;
-use crate::base::layout::{Layout, RunDirs};
+use crate::base::layout::{Layout, RecordDirs};
 use crate::store::db::Event;
 use serde_json::Value;
 use std::sync::Arc;
@@ -20,7 +20,7 @@ pub(crate) trait Holder {
     fn written(&self, e: &Event);
 
     /// Where the holder keeps its files under Janus home.
-    fn dirs(&self, layout: &Layout) -> RunDirs;
+    fn dirs(&self, layout: &Layout) -> RecordDirs;
 
     /// The person can take over its sessions, which then wait for their messages after a turn
     /// (a goal run's); otherwise stopping a turn only stops it.
@@ -56,7 +56,7 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).written(e)
     }
 
-    fn dirs(&self, layout: &Layout) -> RunDirs {
+    fn dirs(&self, layout: &Layout) -> RecordDirs {
         (**self).dirs(layout)
     }
 
@@ -88,7 +88,7 @@ impl<H: Holder + ?Sized> Holder for &H {
         (**self).written(e)
     }
 
-    fn dirs(&self, layout: &Layout) -> RunDirs {
+    fn dirs(&self, layout: &Layout) -> RecordDirs {
         (**self).dirs(layout)
     }
 

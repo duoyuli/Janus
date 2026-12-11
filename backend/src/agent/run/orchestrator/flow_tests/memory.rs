@@ -414,14 +414,14 @@ async fn enough_delivered_runs_start_a_consolidation() {
         let id = format!("r-done-{i}");
         let config = json!({ "team": { "id": "ws", "name": "ws" } });
         h.app.db.insert_record(&id, RecordKind::Goal, "目标", "/tmp", &config, now_ms() - 1000).unwrap();
-        h.app.db.set_run_status(&id, RunStatus::Delivered).unwrap();
+        h.app.db.set_run_status(&id, RecordStatus::Delivered).unwrap();
         id
     };
     let state = |h: &Harness| h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     for i in 0..4 {
         delivered(i);
     }
-    h.app.run_delivered("r-done-3", RunStatus::Delivered);
+    h.app.run_delivered("r-done-3", RecordStatus::Delivered);
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(state(&h)["running"].is_null(), "four runs are not enough");
     let fifth = delivered(4);
@@ -436,7 +436,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
     ] {
         h.app.record(&fifth, e).unwrap();
     }
-    h.app.run_delivered(&fifth, RunStatus::Delivered);
+    h.app.run_delivered(&fifth, RecordStatus::Delivered);
     for _ in 0..100 {
         if !state(&h)["running"].is_null() {
             break;
@@ -462,7 +462,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
     wait_until(&h.app, &consolidation, "it ends", |_| status(&h.app, &consolidation) == "delivered").await;
     // Another delivered run soon after does not start another: the last one is less than a day old.
     let sixth = delivered(5);
-    h.app.run_delivered(&sixth, RunStatus::Delivered);
+    h.app.run_delivered(&sixth, RecordStatus::Delivered);
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(state(&h)["running"].is_null());
     let _ = std::fs::remove_dir_all(&h.dir);
