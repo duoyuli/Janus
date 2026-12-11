@@ -1,7 +1,7 @@
 //! What a part tells the parts above it, without naming them. A goal run, a Solo and a session
 //! say here what happened to them; `App`, which holds every part, passes it on to the parts that
-//! act on it: the lists and the inbox, the Loop that dispatched a run, its team's memory, and the
-//! sessions that can close to free a seat.
+//! act on it: the lists and the inbox, the Loop that dispatched a run, its team's memory, the
+//! sessions that can close to free a seat, and the MCP servers of a library item that changed.
 // @project-doc docs/architecture/20261116-modules.md#agent_parts
 
 use crate::agent::record::status::RecordStatus;
@@ -20,6 +20,12 @@ impl App {
     /// Solo `id`'s status is now `status`, stored: the global stream hears of it.
     pub(crate) fn solo_status_told(&self, id: &str, status: RecordStatus) {
         self.record_changed(id, status);
+    }
+
+    /// Library item `id` changed or was deleted: the runs and Solos using its server stop it, so
+    /// the next use starts it as it is now (or not at all).
+    pub(crate) fn item_changed(&self, id: &str) {
+        self.stop_item_servers(id);
     }
 
     /// A session waits for a seat: the idlest main session a run or a Solo can close is asked to.
