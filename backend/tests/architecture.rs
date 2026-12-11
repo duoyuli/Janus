@@ -682,11 +682,10 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
     assert!(up.is_empty(), "take what it needs from the caller instead:\n{}", up.join("\n"));
 }
 
-/// The parts Run, Solo and what they stand on are cut into. Each source file belongs to the longest
-/// one its path starts with; the ones under `agent::run::model` and the session layer's foundation
-/// files stand apart from their parents, since the record views read them while the run and the
-/// session layer read the views. `App`, the store and the rest of the service are not parts here:
-/// `App` holds every part's state, so every part names it.
+/// The parts the service is cut into: every top-level module but the root that puts them together
+/// (`app`, `api`, `cli`, `main.rs`; `COMPOSITION`), and some modules inside one that stand apart
+/// from their parents. Each source file belongs to the longest part its path starts with. `App`
+/// holds every part's state, so every part names it; that is not counted.
 const PARTS: &[&str] = &[
     "base",
     "store",
@@ -715,6 +714,12 @@ const PARTS: &[&str] = &[
     "worktrees",
     "library::artifacts::tool",
     "library",
+    "attachments",
+    "devices",
+    "employee",
+    "setup",
+    "steward",
+    "usage",
 ];
 
 /// The part a module path (`agent::run::lead`, without `crate::`) is in, if any.
@@ -877,7 +882,7 @@ fn a_call_of_an_app_method_is_told_from_its_receiver() {
 /// (`part_uses`): each can be read with what is below it alone, and a change to one never reaches
 /// back into what it stands on (ADR 20261210-solos_and_session_layer).
 #[test]
-fn the_parts_of_runs_and_solos_name_each_other_in_one_direction() {
+fn the_parts_name_each_other_in_one_direction() {
     let uses = part_uses();
     // A depth-first walk: a part met again while it is still on the path closes a cycle.
     fn walk<'a>(
@@ -910,28 +915,44 @@ fn the_parts_of_runs_and_solos_name_each_other_in_one_direction() {
     assert!(cycles.is_empty(), "parts that name each other round a cycle:\n  {}", cycles.join("\n\n  "));
 }
 
-/// The parts from the bottom up, as the module document's table lists them
+/// The parts from the bottom up, one level a row of the module document's table
 /// (docs/architecture/20261116-modules.md#agent_parts): a part names only parts on a level below
-/// its own.
+/// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
     &["base"],
-    &["agent::record", "employee::file"],
-    &["employee::seeds"],
+    &["agent::record", "agent::tools", "chat::model", "employee::file", "worktrees"],
+    &["agent::run::model", "attachments", "employee::seeds"],
     &["store"],
-    &["prefs", "agent::tools", "chat::model", "worktrees"],
+    &["devices", "prefs", "usage"],
     &["agent"],
-    &["agent::run::model", "agent::acp"],
-    &["agent::launch", "library"],
+    &["agent::acp", "employee", "library"],
+    &["agent::launch"],
     &["agent::session"],
-    &["agent::checks"],
-    &["agent::view", "team"],
-    &["agent::action", "team::memory"],
-    &["library::artifacts::tool"],
-    &["agent::run"],
-    &["agent::solo"],
+    &["agent::checks", "agent::view", "team"],
+    &["agent::action", "setup", "team::memory"],
+    &["agent::run", "agent::solo", "library::artifacts::tool"],
     &["chat", "team::loops", "team::memory::consolidation"],
     &["agent::holding"],
+    &["steward"],
 ];
+
+/// The top-level modules that put the parts together and serve them: above every part, in no level.
+const COMPOSITION: &[&str] = &["app", "api", "cli"];
+
+/// Every top-level module of the service is a part or the root, so a new one is placed on a level.
+#[test]
+fn every_top_level_module_is_a_part() {
+    let mut missing = Vec::new();
+    for entry in fs::read_dir(root().join("backend/src")).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let module = name.strip_suffix(".rs").unwrap_or(&name);
+        let code = entry.path().is_dir() || name.ends_with(".rs");
+        if code && name != "assets" && module != "main" && !COMPOSITION.contains(&module) && !PARTS.contains(&module) {
+            missing.push(module.to_string());
+        }
+    }
+    assert!(missing.is_empty(), "put each in PARTS and on a level of LEVELS: {missing:?}");
+}
 
 #[test]
 fn each_part_names_only_parts_below_it() {
