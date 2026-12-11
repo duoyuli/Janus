@@ -5,7 +5,6 @@
 //! prompt names (`call <tool> <args>`).
 
 use super::*;
-use crate::app::Change;
 use crate::engine::record::RecordKind;
 use crate::steward::store::MessageKind;
 use crate::steward::store::teams::TeamMessageKind;
@@ -354,51 +353,6 @@ async fn it_reaches_only_the_teams_and_runs_it_may() {
         h.app.save_steward_settings(typed(json!({ "teams": { "nope": "ask" } }))).is_err(),
         "a team that is not there"
     );
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// The steward's page lists how the runs it dispatched stand, so their status changes tell the
-/// stream the steward changed; a run the person started does not.
-#[tokio::test(flavor = "multi_thread")]
-async fn the_runs_it_dispatched_change_its_view() {
-    let h = harness("steward-sent", &[("lead", false)], json!({}));
-    steward(&h, "ask");
-    let mut rx = h.app.changes.subscribe();
-    let passed = sent(&h.app, "", "修 A").await;
-    let own = h
-        .app
-        .create_run(NewRun { goal: "我自己的目标".into(), team: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
-    // Both settled, their leads at work: each run's move to running told on the stream (a lead
-    // has its token before that), and the steward's answers over (`say`). Nothing else moves.
-    let mut running = vec![];
-    while running.len() < 2 {
-        let c = tokio::time::timeout(Duration::from_secs(30), rx.recv()).await.expect("both runs start").unwrap();
-        if let Change::Run { run, status: RecordStatus::Running, .. } = c
-            && [&passed, &own].contains(&&run)
-            && !running.contains(&run)
-        {
-            running.push(run);
-        }
-    }
-    // What a run's status, told to the listeners (`App::tell`), brings on the stream, after what
-    // was there before it is let go.
-    let told = |rx: &mut tokio::sync::broadcast::Receiver<Change>, run: &str| {
-        while rx.try_recv().is_ok() {}
-        h.app.tell(crate::app::told::Happened::Status {
-            id: run,
-            owner: crate::engine::record::LogOwner::Run,
-            status: RecordStatus::Running,
-        });
-        let mut seen = vec![];
-        while let Ok(c) = rx.try_recv() {
-            seen.push(matches!(c, Change::Steward));
-        }
-        seen
-    };
-    assert_eq!(told(&mut rx, &passed), [false, true], "the run's change, then the steward's");
-    assert_eq!(told(&mut rx, &own), [false], "only the run's change");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

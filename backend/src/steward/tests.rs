@@ -1314,3 +1314,33 @@ async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversati
     assert!(!app.cfg.layout.steward_images().exists(), "cleared with the conversation");
     assert_eq!(app.steward_image(&said.id, 1).unwrap(), None);
 }
+
+/// The steward's page lists how the runs it dispatched stand, so their status changes tell the
+/// stream the steward changed (`StewardListener`); a run the person started does not. No run is
+/// at work here, so nothing else moves on the stream.
+#[tokio::test]
+async fn the_runs_it_dispatched_change_its_view() {
+    use crate::app::told::Happened;
+    use crate::engine::record::LogOwner;
+    use crate::engine::record::status::{RecordStatus, RunOrigin};
+    let dir = crate::base::scratch::dir("steward-sent");
+    let app = test_app(&dir);
+    for (id, origin) in [("sent", RunOrigin::Steward), ("own", RunOrigin::User)] {
+        let mut first = crate::engine::view::testkit::ev("run.queued").0;
+        (first.record_id, first.seq) = (id.into(), 1);
+        let origin = crate::store::db::OriginRow { origin, loop_id: None, key: None, source: None };
+        app.db.insert_queued_run("修 A", "/tmp/x", &serde_json::json!({}), &origin, &first).unwrap();
+    }
+    let mut rx = app.changes.subscribe();
+    let mut told = |id: &str| {
+        app.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Running });
+        let mut seen = vec![];
+        while let Ok(c) = rx.try_recv() {
+            seen.push(matches!(c, crate::app::Change::Steward));
+        }
+        seen
+    };
+    assert_eq!(told("sent"), [false, true], "the run's change, then the steward's");
+    assert_eq!(told("own"), [false], "only the run's change");
+    let _ = std::fs::remove_dir_all(&dir);
+}
