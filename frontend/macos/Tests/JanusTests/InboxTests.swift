@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Janus
 
-// What waits on the person is the server's (`GET /api/inbox`, `backend/src/agent/run/view/inbox.rs`),
+// What waits on the person is the server's (`GET /api/inbox`, `backend/src/agent/view/inbox.rs`),
 // in the app's language, with what they put off or ignored; it is tested there. These tests read
 // the served entries and the app's own grouping.
 

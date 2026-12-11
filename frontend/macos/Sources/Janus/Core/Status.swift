@@ -33,7 +33,7 @@ enum AttemptStatus: String {
     case running, succeeded, failed
 }
 
-/// What a record is (`backend/src/agent/record.rs`, `RecordKind`): a goal run the lead pursues with
+/// What a record is (`backend/src/agent/record/mod.rs`, `RecordKind`): a goal run the lead pursues with
 /// its collaborators (`runs`), or a Solo (`solos.kind`): a chat with one digital employee, a team
 /// Loop's session, or a team memory consolidation. A value this app does not know reads as a goal.
 enum RecordKind: String, CaseIterable {
@@ -42,7 +42,7 @@ enum RecordKind: String, CaseIterable {
     init(_ raw: String) { self = RecordKind(rawValue: raw) ?? .goal }
 }
 
-/// Whose a record is (`backend/src/agent/record.rs`, `LogOwner`, `events.owner`): a goal run's or
+/// Whose a record is (`backend/src/agent/record/mod.rs`, `LogOwner`, `events.owner`): a goal run's or
 /// a Solo's. It says where the record is read and acted on: `/api/runs/{id}` or `/api/solos/{id}`.
 /// A value this app does not know reads as a run.
 enum Owner: String, CaseIterable {

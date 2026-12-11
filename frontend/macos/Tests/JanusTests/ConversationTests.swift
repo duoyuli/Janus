@@ -4,7 +4,7 @@ import Testing
 @testable import Janus
 
 // A conversation's rows, what sits beside it, the composer's suggestions and the live previews
-// are the server's (`backend/src/agent/run/view/turns.rs`, `aside.rs`, `suggest.rs`, `preview.rs`); they
+// are the server's (`backend/src/agent/view/turns.rs`, `aside.rs`, `suggest.rs`, `preview.rs`); they
 // are tested there. These tests read what it serves and apply the person's own clicks.
 
 private func event(_ seq: Int, _ type: String, data: JSON = [:]) -> Event {

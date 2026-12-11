@@ -1,7 +1,7 @@
 import Foundation
 
 /// A person's action on a run (`POST /api/runs/{id}/actions`), one case per action the server
-/// takes (`backend/src/agent/run/orchestrator/actions.rs`, `RunAction`). The request body is built here
+/// takes (`backend/src/agent/action/mod.rs`, `RecordAction`). The request body is built here
 /// only, so every button that steers a session sends the same fields; answers to a request waiting
 /// on the person go as the bodies the server laid out (`served`).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions

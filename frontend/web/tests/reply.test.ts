@@ -1,5 +1,5 @@
 // A card's answer is filled where the service's reply says, and is ready only when every need is
-// filled: the page knows no card's rules (backend/src/agent/run/view/cards.rs, `Reply`).
+// filled: the page knows no card's rules (backend/src/agent/view/cards.rs, `Reply`).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

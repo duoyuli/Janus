@@ -2,7 +2,7 @@
 
 本文说明资源库的规则：资源有哪些、从哪里来、怎样更新，Run 怎样固定资源，会话怎样经两个路由拿到它们。资源库里的每项资源都给所有数字员工，数字员工不选资源。设计取舍见 [ADR：资源库统一管理 Skill 和 MCP，在会话启动时注入](../decisions/20261116-launch_time_resources.md) 和 [ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](../decisions/20261120-library_routed_only.md)，接口见 [HTTP API](../interfaces/20261031-http_api.md#library)，凭据和第三方内容的边界见[安全边界](../operations/20261031-security.md#library)。
 
-实现在 `backend/src/library/mod.rs` 和 `backend/src/library/`。`offers` 扫描可导入的资源，`store` 和 `skill` 管理 Skill 内容及 `SKILL.md`，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`deliver` 生成资源包和会话参数。MCP 路由在 `backend/src/library/mcp/router/mod.rs`（自我介绍、找工具和代码模式分别在 `mcp_router/say.rs`、`find.rs`、`code.rs`），它和服务器之间的连接在 `mcp_client.rs`，代码模式的脚本运行器在 `backend/src/coderun.rs`。
+实现在 `backend/src/library/mod.rs` 和 `backend/src/library/`。`offers` 扫描可导入的资源，`store` 和 `skill` 管理 Skill 内容及 `SKILL.md`，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`deliver` 生成资源包和会话参数。MCP 路由在 `backend/src/library/mcp/router/mod.rs`（自我介绍、找工具和代码模式分别在 `mcp_router/say.rs`、`find.rs`、`code.rs`），它和服务器之间的连接在 `mcp_client.rs`，代码模式的脚本运行器在 `backend/src/library/mcp/code_mode/mod.rs`。
 
 ## 导航
 
