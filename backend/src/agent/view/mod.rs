@@ -20,6 +20,7 @@ pub mod checks;
 pub mod docs;
 mod evidence;
 pub mod feed;
+mod folds;
 mod inbox;
 pub mod lines;
 mod page;
