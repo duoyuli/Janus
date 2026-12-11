@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.11.4
+
+- 新增：**Grok**（xAI 的 Grok Build）经 ACP 接入，可以当负责人、协作者或用来对话。可以复制本机配置（`~/.grok` 里的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录），也可以填 xAI API Key。Janus 从 npm 下载它，解出程序后核对 xAI 的签名，对不上就不装；官方安装脚本不运行。数字员工的 Skill 和指令在会话启动时交给它。Grok 没有权限模式，工具调用不询问。
+- 修复：OpenCode 这类按模型给推理强度的 Agent，数字员工编辑页和新对话页只认默认模型的强度，换了模型就选不了或选错。现在配置检查会逐个读出每个模型的推理强度，选哪个模型就给哪组；换到没有原来那一档的模型时，原来选的强度清空。
+- 变化：负责人的目标状态写成「目标已完成」「目标已暂停（…）」，不再显示 `complete` 这类原文。
+- 内部：运行组件可以是 npm 包里压缩的程序，由 Janus 解压并核对发布方的签名；决策见 ADR `docs/decisions/20261211-grok.md`。
+
+- New: **Grok** (xAI's Grok Build) connects over ACP and can lead, collaborate or chat. It signs in from a copied local config (the model settings in `~/.grok`, custom models' addresses and keys included, and the `grok login` sign-in) or with an xAI API key. Janus downloads it from npm, unpacks its program and keeps it only if xAI's signature checks out; the official install script never runs. A digital employee's skills and instructions reach it when its session starts. Grok has no permission modes: its tool calls run without asking.
+- Fixed: for agents whose effort levels differ by model, such as OpenCode, the employee editor and the new-chat page only knew the default model's levels, so another model offered none or the wrong ones. The check now reads each model's levels, the picked model's are offered, and an effort the new model lacks is cleared.
+- Changed: the lead's goal status says in words that the goal is done or paused, instead of showing raw values such as `complete`.
+- Internal: a runtime can be a program packed in an npm package, which Janus unpacks and checks against its publisher's signature; see the ADR `docs/decisions/20261211-grok.md`.
+
 ## 2026.12.11.3
 
 - 新增：两种新的 Agent，经 ACP 接入。**OpenCode** 可以当负责人、协作者或用来对话，可以复制本机配置，也可以填自定义 API；数字员工的 Skill 和指令在会话启动时交给它，不写进它的配置文件。**Antigravity**（agy）可以当协作者或用来对话，由 Janus 从 Google 下载并校验，可以共用这台 Mac 上的 Google 登录，也可以填 Gemini API Key。
