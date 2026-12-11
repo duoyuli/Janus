@@ -3,7 +3,6 @@
 //! every record, with what the person did with its entries.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
-use crate::agent::record::chat::{ChatDir, ChatPlace};
 use crate::agent::record::events::EventKind;
 use crate::agent::record::ops;
 use crate::agent::record::ops::RecordOp;
@@ -17,6 +16,7 @@ use crate::agent::view::{resources, suggest};
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::pill::Pill;
+use crate::chat::model::{ChatDir, ChatPlace};
 use crate::store::db::{Event, InboxMark, RecordRow, RecordsPage};
 use anyhow::Result;
 use serde::Serialize;

@@ -562,6 +562,7 @@ const FOUNDATION: &[&str] = &[
     "base::turn",
     "base::util",
     "base::wire",
+    "chat::model",
     "library::mcp::code_mode",
     "team::loops::model::schedule",
 ];
@@ -697,6 +698,7 @@ const PARTS: &[&str] = &[
     "agent::run",
     "agent::solo",
     "agent::holding",
+    "chat::model",
     "chat",
     "team::loops",
     "team::memory",

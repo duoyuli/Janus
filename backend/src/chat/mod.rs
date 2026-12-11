@@ -6,6 +6,7 @@
 //! leaves it waiting for the next message.
 // @project-doc docs/domains/20261120-chats.md#chat_model
 
+pub(crate) mod model;
 mod projects;
 mod propose;
 
@@ -16,9 +17,6 @@ use crate::agent::action::ActionRequest;
 use crate::agent::action::RecordAction;
 use crate::agent::action::Refused;
 use crate::agent::action::SessionTarget;
-use crate::agent::record::chat::ChatDir;
-use crate::agent::record::chat::ChatPlace;
-use crate::agent::record::chat::ChatWith;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
 use crate::agent::solo::create::created_data;
@@ -31,6 +29,7 @@ use crate::employee::employee_files::EmployeeFile;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use model::{ChatDir, ChatPlace, ChatWith};
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;

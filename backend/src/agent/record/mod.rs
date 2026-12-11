@@ -2,10 +2,10 @@
 //! events in the one `events` table, whose `owner` says which (`LogOwner`); the ids are unique
 //! across both. What a Solo's kind does lives with the Solo (`agent::solo::kind`); here is only
 //! what storage, the layout and the views read about a record: its kind, where it stands
-//! (`status`), what the person may do to it now (`ops`) and what a chat's record keeps (`chat`).
+//! (`status`) and what the person may do to it now (`ops`). What a chat's record keeps is the
+//! chat's (`chat::model`).
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 
-pub(crate) mod chat;
 pub(crate) mod events;
 pub(crate) mod log;
 pub(crate) mod ops;

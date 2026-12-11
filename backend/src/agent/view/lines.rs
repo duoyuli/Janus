@@ -8,7 +8,6 @@
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use crate::agent::acp::updates::StopReason;
-use crate::agent::record::chat::{ChatDir, ChatPlace, ChatWith};
 use crate::agent::record::events::EventKind;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::delivery::{Delivery, PromptChannel};
@@ -16,6 +15,7 @@ use crate::agent::session::status::StatusNote;
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};
 use crate::base::text::{Clock, clip, duration};
+use crate::chat::model::{ChatDir, ChatPlace, ChatWith};
 use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::Value;
