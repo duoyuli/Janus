@@ -6,7 +6,6 @@ use crate::agents::AgentCheck;
 use crate::agents::AuthMethod;
 use crate::agents::CheckStep;
 use crate::agents::LoginState;
-use crate::agents::kinds::AgentKind;
 use crate::agents::session_options::session_options;
 use crate::app::App;
 use crate::base::util::now_ms;
@@ -96,26 +95,11 @@ impl App {
             Err(_) => return (false, "无法读取 Agent 凭据文件".into()),
         };
         let has = |k: &str| secrets[k].as_str().is_some_and(|v| !v.is_empty());
-        match (c.kind, c.auth) {
-            (_, AuthMethod::Import) => {
-                let files: Vec<String> = std::fs::read_dir(&home)
-                    .map(|d| {
-                        d.flatten()
-                            .map(|e| e.file_name().to_string_lossy().to_string())
-                            .filter(|n| {
-                                matches!(
-                                    n.as_str(),
-                                    "config.toml"
-                                        | "auth.json"
-                                        | "settings.json"
-                                        | "models.json"
-                                        | ".credentials.json"
-                                        | ".claude.json"
-                                )
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
+        match c.auth {
+            AuthMethod::Import => {
+                // What the kind copies, as it is now in the agent's home.
+                let files: Vec<String> =
+                    c.kind.driver().import_plan(&home, &self.cfg.host_home).into_iter().map(|(f, _)| f).collect();
                 let env: Vec<String> =
                     secrets["importedEnv"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
                 if files.is_empty() && env.is_empty() {
@@ -131,38 +115,19 @@ impl App {
                     )
                 }
             }
-            (_, AuthMethod::Chatgpt) => {
-                if home.join("auth.json").exists() {
+            AuthMethod::Chatgpt => {
+                if self.logged_in(c) == Some(true) {
                     (true, "已登录".into())
                 } else {
                     (false, "还没有登录".into())
                 }
             }
-            // Claude's custom API is its environment; a gateway may name its credential anything,
-            // so only the trial run can tell whether it works.
-            (AgentKind::Claude, AuthMethod::Apikey) => (true, "由 Claude Code 在试运行时验证环境变量".into()),
-            (AgentKind::Codex, AuthMethod::Apikey) => {
-                if has("apiKey") {
-                    (true, "已保存 API Key".into())
-                } else {
-                    (false, "没有填写 API Key".into())
-                }
-            }
-            (_, AuthMethod::Oauth) => {
+            AuthMethod::Apikey => c.kind.driver().api_check(c, &has),
+            AuthMethod::Oauth => {
                 if has("token") {
                     (true, "已保存 OAuth Token".into())
                 } else {
                     (false, "没有填写 OAuth Token".into())
-                }
-            }
-            // Whether the endpoint answers with models shows when the session opens.
-            (AgentKind::Pi, AuthMethod::Apikey) => {
-                if c.base_url.as_deref().unwrap_or_default().is_empty() {
-                    (false, "没有填写 Base URL".into())
-                } else if !has("apiKey") {
-                    (false, "没有填写 API Key".into())
-                } else {
-                    (true, "已保存 Base URL 和 API Key".into())
                 }
             }
         }
@@ -323,13 +288,13 @@ impl App {
         Ok(())
     }
 
-    /// Codex ChatGPT login through the runtime's bundled CLI, into the agent's own
-    /// CODEX_HOME. `codex login` opens the browser itself.
+    /// An account login through the runtime's bundled CLI (`Driver::account_login`, Codex's
+    /// ChatGPT login), into the agent's own config directory. The CLI opens the browser itself.
     pub fn start_login(self: &Arc<Self>, id: &str) -> Result<()> {
         let mut c = self.agent(id)?;
-        if !c.account_login() {
+        let Some(login) = c.account_login() else {
             bail!("这个 Provider 的认证方式不需要登录");
-        }
+        };
         if c.login_state() == Some(LoginState::Running) {
             return Ok(());
         }
@@ -343,8 +308,8 @@ impl App {
         let mut child = cmd
             .envs(spec.env.iter().cloned())
             .arg(entry)
-            .args(["cli", "login"])
-            .env("CODEX_HOME", self.agent_config(id))
+            .args(login.args)
+            .env(c.kind.driver().config_dir_var(), self.agent_config(id))
             .stdin(std::process::Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log)

@@ -287,13 +287,10 @@ impl Agent {
         self.login = Some(Login { state: to, at: now_ms() });
     }
 
-    /// Whether Janus drives this agent's account login itself: Codex with a ChatGPT account, which
-    /// keeps its credentials in `<home>/auth.json`.
-    pub(crate) fn account_login(&self) -> bool {
-        match self.kind {
-            AgentKind::Codex => self.auth == AuthMethod::Chatgpt,
-            AgentKind::Claude | AgentKind::Pi => false,
-        }
+    /// How Janus drives this agent's account login itself, if it does (`Driver::account_login`):
+    /// Codex with a ChatGPT account.
+    pub(crate) fn account_login(&self) -> Option<kinds::AccountLogin> {
+        self.kind.driver().account_login(self.auth)
     }
 
     /// One value for the UI to switch on, instead of combining `status` with `login` and
@@ -302,7 +299,7 @@ impl Agent {
     pub(crate) fn phase(&self, logged_in: bool) -> AgentPhase {
         if self.login_state() == Some(LoginState::Running) {
             AgentPhase::LoggingIn
-        } else if self.account_login() && !logged_in {
+        } else if self.account_login().is_some() && !logged_in {
             AgentPhase::LoggedOut
         } else {
             match self.status {
@@ -435,7 +432,7 @@ impl App {
     /// For an account login, whether the account's credentials are in its home; `None` for an
     /// agent that does not log in through Janus.
     pub(crate) fn logged_in(&self, c: &Agent) -> Option<bool> {
-        c.account_login().then(|| self.agent_config(&c.id).join("auth.json").exists())
+        c.account_login().map(|login| self.agent_config(&c.id).join(login.credentials).exists())
     }
 
     pub(crate) fn redact(&self, id: &str, text: &str) -> String {
@@ -552,13 +549,10 @@ impl App {
         let mut env = parse_env(&input.env_text, |name| {
             if kind.driver().env_holds_secrets() { private_env_value(&secrets, name) } else { None }
         })?;
-        // The custom API's key and an `ANTHROPIC_API_KEY` line would share one private slot
-        // (`private_env_value`).
-        let custom_api = match kind {
-            AgentKind::Pi => auth == AuthMethod::Apikey,
-            AgentKind::Codex | AgentKind::Claude => false,
-        };
-        if custom_api && env.contains_key("ANTHROPIC_API_KEY") {
+        // A sign-in method's API key and an `ANTHROPIC_API_KEY` line would share one private slot
+        // (`private_env_value`) where the environment may hold secrets.
+        let api_key_field = auth_desc.fields.iter().any(|f| f.key == FieldKey::ApiKey);
+        if kind.driver().env_holds_secrets() && api_key_field && env.contains_key("ANTHROPIC_API_KEY") {
             bail!("自定义 API 已经有 API Key，环境变量里不要再写 ANTHROPIC_API_KEY");
         }
         // A saved agent is checked again before it runs (`start_check`).

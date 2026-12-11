@@ -1,6 +1,6 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
-use super::{Driver, InstructionChannel, RecordLayout, RecordLine};
+use super::{AccountLogin, Driver, InstructionChannel, RecordLayout, RecordLine};
 use crate::agents::agent_records::{UsageRecords, counts, find};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind};
 use crate::agents::local_config::{keep_json, rewrite};
@@ -96,6 +96,17 @@ impl Driver for Claude {
     /// Its custom API is set as environment lines.
     fn env_holds_secrets(&self) -> bool {
         true
+    }
+
+    /// None: a subscription signs in with a token the person pastes.
+    fn account_login(&self, _auth: AuthMethod) -> Option<AccountLogin> {
+        None
+    }
+
+    /// Its custom API is its environment; a gateway may name its credential anything, so only
+    /// the trial run can tell whether it works.
+    fn api_check(&self, _agent: &Agent, _has: &dyn Fn(&str) -> bool) -> (bool, String) {
+        (true, "由 Claude Code 在试运行时验证环境变量".into())
     }
 
     /// Bypass permissions.

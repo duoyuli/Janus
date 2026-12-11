@@ -81,6 +81,14 @@ pub struct RecordLayout {
     pub prefix: &'static str,
 }
 
+/// An account login Janus drives (`Driver::account_login`).
+pub struct AccountLogin {
+    /// The arguments of the runtime's entry that start it; the CLI opens the browser itself.
+    pub args: &'static [&'static str],
+    /// The file in the agent's config directory that holds the account's credentials once done.
+    pub credentials: &'static str,
+}
+
 /// What a line of a session record says (`Driver::record_line`).
 #[derive(Default)]
 pub struct RecordLine<'a> {
@@ -130,6 +138,16 @@ pub trait Driver: Sync {
     /// API is set as environment lines), so the ones that are not plainly settings are kept with
     /// the secrets instead of in the stored agent.
     fn env_holds_secrets(&self) -> bool;
+
+    // ---- How it signs in
+
+    /// How Janus signs the agent in to its account for sign-in method `auth`, in the browser,
+    /// through the runtime's bundled CLI; `None` when the method needs no login by Janus.
+    fn account_login(&self, auth: super::AuthMethod) -> Option<AccountLogin>;
+
+    /// Whether what the custom API needs (`AuthMethod::Apikey`) is filled in, checked without
+    /// launching the agent: whether it is, and what to say. `has` tells whether a secret is saved.
+    fn api_check(&self, agent: &super::Agent, has: &dyn Fn(&str) -> bool) -> (bool, String);
 
     // ---- Its sessions
 

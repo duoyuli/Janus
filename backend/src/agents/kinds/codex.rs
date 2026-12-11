@@ -1,6 +1,6 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
-use super::{Driver, InstructionChannel, RecordLayout, RecordLine};
+use super::{AccountLogin, Driver, InstructionChannel, RecordLayout, RecordLine};
 use crate::agents::agent_records::{UsageRecords, counts, find, of_session};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
 use crate::agents::local_config::rewrite;
@@ -87,6 +87,15 @@ impl Driver for Codex {
 
     fn env_holds_secrets(&self) -> bool {
         false
+    }
+
+    /// A ChatGPT account: `codex login`, into the agent's own `CODEX_HOME`.
+    fn account_login(&self, auth: AuthMethod) -> Option<AccountLogin> {
+        (auth == AuthMethod::Chatgpt).then_some(AccountLogin { args: &["cli", "login"], credentials: "auth.json" })
+    }
+
+    fn api_check(&self, _agent: &Agent, has: &dyn Fn(&str) -> bool) -> (bool, String) {
+        if has("apiKey") { (true, "已保存 API Key".into()) } else { (false, "没有填写 API Key".into()) }
     }
 
     /// Full access.

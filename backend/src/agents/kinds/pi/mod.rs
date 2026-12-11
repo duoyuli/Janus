@@ -2,7 +2,7 @@
 //! `pi-acp` takes no MCP server and no `_meta`, so a session's opening goes to Pi when its
 //! process starts, through Janus's launcher and extension.
 
-use super::{Driver, InstructionChannel, RecordLayout, RecordLine};
+use super::{AccountLogin, Driver, InstructionChannel, RecordLayout, RecordLine};
 use crate::agents::agent_records::UsageRecords;
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
 use crate::agents::local_config::{keep_json, rewrite};
@@ -126,6 +126,22 @@ impl Driver for Pi {
     /// Its built-in providers read their keys from the environment.
     fn env_holds_secrets(&self) -> bool {
         true
+    }
+
+    fn account_login(&self, _auth: AuthMethod) -> Option<AccountLogin> {
+        None
+    }
+
+    /// An endpoint and a key; whether the endpoint answers with models shows when the session
+    /// opens.
+    fn api_check(&self, agent: &Agent, has: &dyn Fn(&str) -> bool) -> (bool, String) {
+        if agent.base_url.as_deref().unwrap_or_default().is_empty() {
+            (false, "没有填写 Base URL".into())
+        } else if !has("apiKey") {
+            (false, "没有填写 API Key".into())
+        } else {
+            (true, "已保存 Base URL 和 API Key".into())
+        }
     }
 
     /// None: Pi has no permission modes, it never asks.
