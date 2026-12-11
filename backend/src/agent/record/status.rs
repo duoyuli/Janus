@@ -3,6 +3,8 @@
 //! `wire_enum!`. The allowed moves are stated once, in `can_transition_to`; a call that does not
 //! fit is a bug in the caller.
 
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::{Ev, ev};
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
 
@@ -100,6 +102,13 @@ wire_enum! {
 }
 
 impl RecordFailure {
+    /// The record failing for this reason with `error` (`run.failed`): the reason is kept apart,
+    /// so each reader words it in their own language (`text`); the event's text is the log's.
+    pub(crate) fn event(self, error: &str) -> Ev {
+        ev(EventKind::RunFailed, "janus", self.text(Lang::Zh, error))
+            .data(serde_json::json!({ "error": error, "reason": self }))
+    }
+
     /// The reason of a `run.failed` event's data; a failure that names none is the plain one.
     pub fn of(d: &serde_json::Value) -> RecordFailure {
         d["reason"].as_str().and_then(RecordFailure::parse).unwrap_or(RecordFailure::Failed)

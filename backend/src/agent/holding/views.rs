@@ -4,11 +4,11 @@
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
 use crate::agent::record::chat::{ChatDir, ChatPlace};
+use crate::agent::record::events::EventKind;
 use crate::agent::record::ops;
 use crate::agent::record::ops::RecordOp;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
-use crate::agent::session::events::EventKind;
 use crate::agent::view::{
     Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, RecordView, Words, fold, inbox_entries, pending,
     row_label, row_title,

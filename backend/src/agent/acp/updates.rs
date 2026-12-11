@@ -5,7 +5,8 @@
 //! `orchestrator::on_update` only calls in here.
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 
-use crate::agent::session::events::EventKind;
+use crate::agent::record::events::EventKind;
+use crate::base::wire::wire_enum;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -227,15 +228,28 @@ fn token_counts(c: &Value) -> Value {
     .write()
 }
 
+wire_enum! {
+    /// Why an agent ended a turn before it was done, when the person should hear of it
+    /// (`turn.stopped`, `data.reason`): the ACP `stopReason`s besides `end_turn` and `cancelled`.
+    pub enum StopReason {
+        /// The reply ran into the model's output limit.
+        MaxTokens = "max_tokens",
+        /// The turn ran into the agent's limit of model requests.
+        MaxTurnRequests = "max_turn_requests",
+        /// The agent refused to go on.
+        Refusal = "refusal",
+    }
+}
+
 /// A turn the agent ended short of done (`StopReason`), from the `session/prompt` response: the
 /// conversation says so and what the person can do next.
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 pub fn stopped_short(res: &Value) -> Option<Shown> {
-    let why = crate::agent::session::status::StopReason::parse(res["stopReason"].as_str()?)?;
+    let why = StopReason::parse(res["stopReason"].as_str()?)?;
     let text = match why {
-        crate::agent::session::status::StopReason::MaxTokens => "回复到了长度上限，停在半截",
-        crate::agent::session::status::StopReason::MaxTurnRequests => "这一轮的步数到了上限",
-        crate::agent::session::status::StopReason::Refusal => "Agent 拒绝了这个请求",
+        StopReason::MaxTokens => "回复到了长度上限，停在半截",
+        StopReason::MaxTurnRequests => "这一轮的步数到了上限",
+        StopReason::Refusal => "Agent 拒绝了这个请求",
     };
     Some((EventKind::TurnStopped, text.into(), json!({ "reason": why })))
 }

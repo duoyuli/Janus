@@ -2,8 +2,9 @@
 //! an agent's request (an approval or a form).
 
 use super::holder::Cancelled;
-use super::{Holder, Own, ev};
-use crate::agent::session::events::EventKind;
+use super::{Holder, Own};
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
 use crate::app::App;
 use crate::base::wire::wire_enum;
 use anyhow::{Result, anyhow, bail};

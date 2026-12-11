@@ -3,8 +3,10 @@
 //! handing back its turn. Each goes to the open session as a `Steer`, or waits for its next one.
 
 use super::{SessionAction, SessionTarget};
-use crate::agent::session::events::{Delivery, EventKind};
-use crate::agent::session::{ControlVia, Decision, Ev, Holder, InputAction, Note, Sender, SessionControl, Steer, ev};
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::{Ev, ev};
+use crate::agent::session::delivery::Delivery;
+use crate::agent::session::{ControlVia, Decision, Holder, InputAction, Note, Sender, SessionControl, Steer};
 use crate::app::App;
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};

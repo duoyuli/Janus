@@ -6,9 +6,10 @@
 
 use super::{Holding, on_holding};
 use crate::agent::record::LogOwner;
-use crate::agent::session::events::EventKind;
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
+use crate::agent::session::SessionKey;
 use crate::agent::session::turn::summarize_input;
-use crate::agent::session::{SessionKey, ev};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;

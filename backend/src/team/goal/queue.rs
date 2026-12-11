@@ -8,11 +8,10 @@ use crate::agent::acp::seats::Asker;
 use crate::agent::action::Refused;
 use crate::agent::record::LogOwner;
 use crate::agent::record::RecordKind;
+use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::orchestrator::*;
-use crate::agent::session::events::EventKind;
-use crate::agent::session::failed_event;
 use crate::app::App;
 use crate::base::turn::Turns;
 use crate::team::Team;
@@ -354,10 +353,7 @@ impl App {
     async fn start_queued(self: &Arc<Self>, id: &str) {
         if let Err(err) = self.start_run(id).await {
             crate::base::config::logged(
-                self.record(
-                    id,
-                    failed_event(crate::agent::record::status::RecordFailure::NotStarted, &format!("{err:#}")),
-                ),
+                self.record(id, crate::agent::record::status::RecordFailure::NotStarted.event(&format!("{err:#}"))),
                 "recording that a run could not start",
             );
             if let Err(err) = self.set_stored_status(id, RecordStatus::Failed) {

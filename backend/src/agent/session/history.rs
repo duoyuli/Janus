@@ -4,8 +4,9 @@
 //! (`open_lead_questions`), and whether the person held a session when Janus stopped
 //! (`held_when_stopped`). The same for a goal run and a Solo.
 
-use super::events::{Delivery, EventKind};
 use super::{HubState, Msg, Note, Sender};
+use crate::agent::record::events::EventKind;
+use crate::agent::session::delivery::Delivery;
 use crate::base::lang::Lang;
 use crate::base::text::clip;
 use crate::store::db::Event;

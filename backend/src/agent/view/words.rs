@@ -7,8 +7,8 @@
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{Signal, SignalKind};
 use super::{PermissionKind, RunState, text};
+use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordFailure;
-use crate::agent::session::events::EventKind;
 use crate::agent::session::status::MemberStatus;
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};

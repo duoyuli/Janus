@@ -6,6 +6,8 @@
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 
 pub(crate) mod chat;
+pub(crate) mod events;
+pub(crate) mod log;
 pub(crate) mod ops;
 pub(crate) mod status;
 

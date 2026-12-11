@@ -23,7 +23,8 @@
 //!   historic run give the same numbers. It never changes scheduling, budgets, states or delivery,
 //!   and its reminders change nothing.
 
-use crate::agent::session::events::{EventKind, ReopenReason};
+use crate::agent::record::events::EventKind;
+use crate::agent::run::model::event_data::ReopenReason;
 use crate::base::lang::Lang;
 use crate::store::db::Event;
 use serde::Serialize;
@@ -832,7 +833,8 @@ impl Scan {
                     if let Some(a) = self.attempts.get_mut(&(subtask.clone(), n)) {
                         a.sent_back = data["reopen"]["reason"].as_str().and_then(ReopenReason::parse)
                             == Some(ReopenReason::LeadRetry);
-                        a.restarted = data["brokeOff"] == crate::agent::session::events::BrokeOffKind::Restart.as_str();
+                        a.restarted =
+                            data["brokeOff"] == crate::agent::run::model::event_data::BrokeOffKind::Restart.as_str();
                     }
                 }
             }
@@ -865,12 +867,14 @@ impl Scan {
             }
             EventKind::SubtaskSucceeded => self.attempt_ended(e, AttemptState::Succeeded, None),
             EventKind::SubtaskFailed => {
-                let note =
-                    data["reason"].as_str().and_then(crate::agent::session::events::FailReason::parse).map(|r| {
+                let note = data["reason"]
+                    .as_str()
+                    .and_then(crate::agent::run::model::event_data::FailReason::parse)
+                    .map(|r| {
                         match r {
-                            crate::agent::session::events::FailReason::Verification => "验收没通过",
-                            crate::agent::session::events::FailReason::NoResult => "没交结果",
-                            crate::agent::session::events::FailReason::Attempts => "用完尝试次数",
+                            crate::agent::run::model::event_data::FailReason::Verification => "验收没通过",
+                            crate::agent::run::model::event_data::FailReason::NoResult => "没交结果",
+                            crate::agent::run::model::event_data::FailReason::Attempts => "用完尝试次数",
                         }
                         .to_string()
                     });

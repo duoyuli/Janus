@@ -2,7 +2,7 @@
 //! instructions.
 
 use crate::agent::record::RecordKind;
-use crate::agent::session::events::EventKind;
+use crate::agent::record::events::EventKind;
 use crate::app::App;
 use crate::store::db::Event;
 use anyhow::Result;

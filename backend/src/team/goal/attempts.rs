@@ -3,17 +3,17 @@
 
 use super::hand_in::{Handed, Question};
 use crate::agent::agent_kind::InstructionChannel;
+use crate::agent::record::events::EventKind;
+use crate::agent::run::model::event_data::FailReason;
+use crate::agent::run::model::event_data::OutputKind;
 use crate::agent::run::model::status::AttemptStatus;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::run_state::NoResult;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::Decision;
-use crate::agent::session::events::Delivery;
-use crate::agent::session::events::EventKind;
-use crate::agent::session::events::FailReason;
-use crate::agent::session::events::OutputKind;
-use crate::agent::session::events::PromptChannel;
+use crate::agent::session::delivery::Delivery;
+use crate::agent::session::delivery::PromptChannel;
 use crate::agent::session::messages::Taken;
 use crate::agent::session::open::*;
 use crate::app::App;
@@ -165,7 +165,7 @@ impl App {
                 .attempt(n)
                 .data(json!({
                     "error": msg,
-                    "next": if matches!(next, AfterFailure::Retry) { crate::agent::session::events::AfterAttempt::Retry } else { crate::agent::session::events::AfterAttempt::Failed },
+                    "next": if matches!(next, AfterFailure::Retry) { crate::agent::run::model::event_data::AfterAttempt::Retry } else { crate::agent::run::model::event_data::AfterAttempt::Failed },
                 })),
         );
         if matches!(next, AfterFailure::Retry) {

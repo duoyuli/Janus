@@ -14,11 +14,12 @@
 
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
+use crate::agent::record::events::EventKind;
 use crate::agent::record::ops;
 use crate::agent::record::ops::{OpFacts, RecordOp};
 use crate::agent::record::status::RecordStatus;
+use crate::agent::run::model::event_data::{OutputKind, ReopenReason};
 use crate::agent::run::model::status::{AttemptStatus, SubtaskStatus};
-use crate::agent::session::events::{EventKind, OutputKind, ReopenReason};
 use crate::agent::session::status::StatusNote;
 use crate::app::App;
 #[cfg(test)]
@@ -77,11 +78,12 @@ use prompts::*;
 pub use crate::agent::session::requests::cancelled_reply;
 pub use run_state::*;
 
+pub(crate) use crate::agent::record::log::{Ev, ev};
 pub(crate) use crate::agent::session::converse::*;
 pub(crate) use crate::agent::session::mcp::random_token;
 pub(crate) use crate::agent::session::{
-    Ask, Control, Ctx, Ev, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own, Owner, Parked,
-    PromptSession, ev, status_ev,
+    Ask, Control, Ctx, Hold, Holder, Hub, HubState, LOOP_REPEAT, Member, Note, OpenSession, Own, Owner, Parked,
+    PromptSession, status_ev,
 };
 pub use crate::agent::session::{Cancelled, Msg, STEER_TIMEOUT, Sender, SessionKey, Steer};
 

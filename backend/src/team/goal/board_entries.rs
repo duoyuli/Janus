@@ -1,11 +1,11 @@
 //! The board messages the lead reads: which board events wake or end its `wait`, and each event as
 //! one entry in the lead's words.
 
+use crate::agent::record::events::EventKind;
+use crate::agent::run::model::event_data::BoardPostKind;
+use crate::agent::run::model::event_data::FailReason;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::*;
-use crate::agent::session::events::BoardPostKind;
-use crate::agent::session::events::EventKind;
-use crate::agent::session::events::FailReason;
 use crate::agent::session::watch::StallReason;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;

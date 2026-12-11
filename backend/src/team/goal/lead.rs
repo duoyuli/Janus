@@ -1,13 +1,13 @@
 //! The lead: its goal session, its collaboration text, the board pushed into it, how a round after delivery
 //! ends, and recording what goes into a session.
 
+use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::changes::*;
 use crate::agent::run::orchestrator::prompts::*;
 use crate::agent::run::orchestrator::*;
-use crate::agent::session::events::EventKind;
-use crate::agent::session::events::PromptChannel;
+use crate::agent::session::delivery::PromptChannel;
 use crate::agent::session::history::Speakers;
 use crate::agent::session::history::recent_exchanges;
 use crate::agent::session::status::MemberStatus;

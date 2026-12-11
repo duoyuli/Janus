@@ -1,0 +1,95 @@
+//! What a goal run's events carry beyond their kind: what an output is, why a subtask runs again
+//! or failed, what follows a failed attempt, and what a collaborator posted on the board.
+// @project-doc docs/interfaces/20261031-events.md#event_types
+
+use crate::base::wire::wire_enum;
+
+wire_enum! {
+    /// What an output is (`outputs.kind`, `output.created` `data.kind`).
+    pub enum OutputKind {
+        /// A subtask's final reply in a turn.
+        Report = "report",
+        /// What a subtask changed in its attempt.
+        SubtaskChanges = "subtask_changes",
+        /// What the whole run changed that is not back on its source yet.
+        RunChanges = "run_changes",
+    }
+}
+
+impl OutputKind {
+    /// A diff, of a subtask's attempt or of the whole run, as opposed to a report.
+    pub fn is_diff(self) -> bool {
+        matches!(self, OutputKind::SubtaskChanges | OutputKind::RunChanges)
+    }
+}
+
+wire_enum! {
+    /// Why an ended subtask runs again, as `subtask.reopened` records it (`data.reason`).
+    pub enum ReopenReason {
+        /// The lead's `retry`.
+        LeadRetry = "lead.retry",
+        /// Dropped only because an upstream subtask was cancelled; it comes back with that subtask's retry.
+        UpstreamRetry = "upstream.retry",
+        /// A verification whose target the lead retried: its verdict was about the old result.
+        TargetReworked = "target.reworked",
+    }
+}
+
+wire_enum! {
+    /// What ended the session a subtask's new attempt goes back into, as `attempt.started` records
+    /// it (`data.brokeOff`).
+    pub enum BrokeOffKind {
+        /// The orchestrator restarted while the attempt was working.
+        Restart = "restart",
+        /// The attempt failed.
+        Failure = "failure",
+    }
+}
+
+wire_enum! {
+    /// Why a subtask failed (`subtask.failed` `data.reason`): which way it went to the lead.
+    pub enum FailReason {
+        /// Its result did not pass the acceptance check: another attempt would hand in the same.
+        Verification = "verification",
+        /// The agent ended without handing in a result, or kept asking: trying again in the
+        /// same session would end the same way.
+        NoResult = "no_result",
+        /// Its attempts broke off (the process, the connection, the provider) until none were left.
+        Attempts = "attempts",
+    }
+}
+
+wire_enum! {
+    /// What the scheduler does after a failed attempt (`attempt.failed` `data.next`), decided with
+    /// the subtask's state so that readers of the log need not guess.
+    pub enum AfterAttempt {
+        /// Another attempt follows.
+        Retry = "retry",
+        /// The subtask failed: no attempts are left, or its result did not pass; the lead decides.
+        Failed = "failed",
+    }
+}
+
+wire_enum! {
+    /// What a collaborator's `board_post` is (`board.posted` `data.kind`).
+    #[derive(Default)]
+    pub enum BoardPostKind {
+        #[default]
+        Progress = "progress",
+        Note = "note",
+    }
+}
+
+impl BoardPostKind {
+    /// What a post's `data.kind` says, progress when it says nothing Janus knows.
+    pub fn of(data: &serde_json::Value) -> BoardPostKind {
+        data["kind"].as_str().and_then(BoardPostKind::parse).unwrap_or_default()
+    }
+
+    pub fn label(self, lang: crate::base::lang::Lang) -> &'static str {
+        match self {
+            BoardPostKind::Note => lang.pick("备注", "Note"),
+            BoardPostKind::Progress => lang.pick("进展", "Progress"),
+        }
+    }
+}

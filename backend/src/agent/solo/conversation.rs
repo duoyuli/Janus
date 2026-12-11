@@ -5,13 +5,14 @@
 
 use super::{Solo, SoloKind, SoloRecord, SoloState};
 use crate::agent::acp::seats::Asker;
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
 use crate::agent::record::status::{RecordFailure, RecordStatus};
 use crate::agent::session::converse::{Conversant, Next};
-use crate::agent::session::events::{Delivery, EventKind};
-use crate::agent::session::failed_event;
+use crate::agent::session::delivery::Delivery;
 use crate::agent::session::history::{open_lead_questions, restore_notes};
 use crate::agent::session::status::{MemberStatus, StatusNote};
-use crate::agent::session::{Ask, Cancelled, HubState, Member, Msg, Owner, Parked, SessionKey, Steer, ev, status_ev};
+use crate::agent::session::{Ask, Cancelled, HubState, Member, Msg, Owner, Parked, SessionKey, Steer, status_ev};
 use crate::app::App;
 use crate::store::db::Event;
 use anyhow::{Context, Result, anyhow, bail};
@@ -37,7 +38,7 @@ impl App {
             let error = format!("{err:#}");
             solo.kind.broke_off(&app, &solo, &error);
             app.solos.remove(&solo.hub.id);
-            app.emit(&*solo, failed_event(RecordFailure::SessionEnded, &error));
+            app.emit(&*solo, RecordFailure::SessionEnded.event(&error));
             app.set_solo_status(&solo, RecordStatus::Failed);
             crate::base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
         });

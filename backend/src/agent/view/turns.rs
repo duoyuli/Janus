@@ -10,7 +10,8 @@
 
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
-use crate::agent::session::events::{Delivery, EventKind, PromptChannel};
+use crate::agent::record::events::EventKind;
+use crate::agent::session::delivery::{Delivery, PromptChannel};
 use crate::base::lang::{Lang, tr};
 use crate::store::db::Event;
 use serde::Serialize;

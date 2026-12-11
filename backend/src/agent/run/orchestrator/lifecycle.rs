@@ -3,7 +3,6 @@
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::run::model::status::MergeState;
-use crate::agent::session::failed_event;
 use crate::base::lang::tr;
 
 impl App {
@@ -86,7 +85,7 @@ impl App {
             && err.downcast_ref::<Cancelled>().is_none()
             && !run.hub.st.lock().unwrap().cancelled()
         {
-            self.emit(run, failed_event(crate::agent::record::status::RecordFailure::Failed, &format!("{err:#}")));
+            self.emit(run, crate::agent::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
             self.set_status(run, RecordStatus::Failed);
             // A failed run is rebuilt from its event log when the person continues it.
             self.runs.remove(&run.hub.id);

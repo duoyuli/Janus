@@ -47,19 +47,6 @@ impl MemberStatus {
 }
 
 wire_enum! {
-    /// Why an agent ended a turn before it was done, when the person should hear of it
-    /// (`turn.stopped`, `data.reason`): the ACP `stopReason`s besides `end_turn` and `cancelled`.
-    pub enum StopReason {
-        /// The reply ran into the model's output limit.
-        MaxTokens = "max_tokens",
-        /// The turn ran into the agent's limit of model requests.
-        MaxTurnRequests = "max_turn_requests",
-        /// The agent refused to go on.
-        Refusal = "refusal",
-    }
-}
-
-wire_enum! {
     /// What Janus itself says in a `member.status` event (`data.note`), so the conversation shows
     /// it in the reader's language; an agent's own status has none and keeps its words.
     pub enum StatusNote {

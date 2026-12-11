@@ -12,11 +12,11 @@
 
 use crate::agent::action::Refused;
 use crate::agent::record::RecordKind;
+use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 #[cfg(test)]
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::orchestrator::*;
-use crate::agent::session::events::EventKind;
 use crate::agent::solo::{Solo, SoloKind};
 use crate::app::App;
 use crate::app::Change;

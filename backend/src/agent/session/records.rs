@@ -1,7 +1,7 @@
 //! The tokens of a turn from the agent's own records (`agent_records`): read while the turn runs
 //! and once more when it ends, however it ends, and recorded as `session.usage` readings.
 
-use crate::agent::session::events::*;
+use crate::agent::record::events::EventKind;
 use crate::agent::session::*;
 use crate::app::App;
 

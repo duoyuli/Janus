@@ -191,7 +191,7 @@ pub struct PersonWords {
 impl Db {
     /// What the person said in the newest `limit` runs of `kind`, newest run first.
     pub fn person_words(&self, kind: RecordKind, limit: usize) -> Result<Vec<PersonWords>> {
-        use crate::agent::session::events::EventKind;
+        use crate::agent::record::events::EventKind;
         let conn = self.0.lock().unwrap();
         let newest = match kind {
             RecordKind::Goal => {

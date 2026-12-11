@@ -5,8 +5,8 @@
 
 use crate::agent::action::{ActionReply, ActionRequest, Refused, Settled};
 use crate::agent::record::LogOwner;
+use crate::agent::record::events::EventKind;
 use crate::agent::record::status::CommandState;
-use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::base::util::now_ms;
 use crate::store::db::RecordRow;

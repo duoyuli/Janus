@@ -13,8 +13,8 @@
 
 use crate::agent::holding::Holding;
 use crate::agent::record::LogOwner;
+use crate::agent::record::events::EventKind;
 use crate::agent::run::orchestrator::*;
-use crate::agent::session::events::EventKind;
 use crate::app::App;
 use crate::app::Change;
 use crate::base::lang::{Lang, tr};

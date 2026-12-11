@@ -5,7 +5,9 @@
 
 use crate::agent::acp::client::{AcpConn, Incoming};
 use crate::agent::agent_kind::InstructionChannel;
-use crate::agent::session::events::{Delivery, EventKind, PromptChannel};
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
+use crate::agent::session::delivery::{Delivery, PromptChannel};
 use crate::agent::session::mcp::random_token;
 use crate::agent::session::messages::Batch;
 use crate::agent::session::open::*;

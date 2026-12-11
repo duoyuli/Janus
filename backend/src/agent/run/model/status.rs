@@ -8,7 +8,7 @@
 //! allowed moves are stated once, in `can_transition_to`; a call that does not fit is a bug in the
 //! caller.
 
-use crate::agent::session::events::EventKind;
+use crate::agent::record::events::EventKind;
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
 

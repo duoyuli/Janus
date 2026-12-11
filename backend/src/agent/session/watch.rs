@@ -2,10 +2,10 @@
 //! doing, whether it waits on a person or the person holds it, and its recent tool calls, which
 //! give away a session going in circles. The session layer keeps it; a goal run's watchdog reads it.
 
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
 use crate::agent::session::Holder;
 use crate::agent::session::SessionKey;
-use crate::agent::session::ev;
-use crate::agent::session::events::EventKind;
 use crate::agent::session::status::MemberStatus;
 use crate::app::App;
 use crate::base::text::clip;

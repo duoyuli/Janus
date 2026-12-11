@@ -2,7 +2,9 @@
 //! the turn is in `steer`, the agent's requests in `agent_requests`, the files it edited in `edits`.
 
 use crate::agent::acp::client::{AcpConn, Incoming};
-use crate::agent::session::events::*;
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
+use crate::agent::session::delivery::PromptChannel;
 use crate::agent::session::status::*;
 use crate::agent::session::*;
 use crate::agent::session::{open::*, requests::*};

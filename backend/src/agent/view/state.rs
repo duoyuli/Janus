@@ -904,8 +904,8 @@ impl RunState {
                     }
                     // The scheduler says what follows: another attempt, or the subtask failed (its
                     // `subtask.failed` comes next, and until then it is not shown as waiting to start).
-                    if d["next"].as_str().and_then(crate::agent::session::events::AfterAttempt::parse)
-                        != Some(crate::agent::session::events::AfterAttempt::Failed)
+                    if d["next"].as_str().and_then(crate::agent::run::model::event_data::AfterAttempt::parse)
+                        != Some(crate::agent::run::model::event_data::AfterAttempt::Failed)
                     {
                         x.status = SubtaskShown::Ready;
                     }

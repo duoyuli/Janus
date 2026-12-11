@@ -35,9 +35,11 @@ mod tests;
 mod turns;
 mod words;
 
+use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::session::events::{Delivery, EventKind, OutputKind, PromptChannel};
+use crate::agent::run::model::event_data::OutputKind;
+use crate::agent::session::delivery::{Delivery, PromptChannel};
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;

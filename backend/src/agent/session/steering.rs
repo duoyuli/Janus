@@ -2,7 +2,9 @@
 //! taking the session over or handing it back, and switching its controls.
 
 use crate::agent::acp::client::AcpConn;
-use crate::agent::session::events::*;
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::ev;
+use crate::agent::session::delivery::Delivery;
 use crate::agent::session::messages::Taken;
 use crate::agent::session::*;
 use crate::app::App;

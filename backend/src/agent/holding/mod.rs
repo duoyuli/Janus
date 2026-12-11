@@ -11,6 +11,7 @@ pub(crate) mod parking;
 pub(crate) mod views;
 
 use crate::agent::record::LogOwner;
+use crate::agent::record::log::Ev;
 use crate::agent::record::ops::OpFacts;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::status::RunOrigin;
@@ -18,7 +19,7 @@ use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::Run;
 use crate::agent::run::orchestrator::actions::never_started;
 use crate::agent::session::mcp::session_token;
-use crate::agent::session::{Ev, Holder, SessionKey};
+use crate::agent::session::{Holder, SessionKey};
 use crate::agent::solo::Solo;
 use crate::app::App;
 use crate::app::Change;

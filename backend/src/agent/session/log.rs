@@ -3,13 +3,14 @@
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 
 use crate::agent::record::LogOwner;
-use crate::agent::session::events::EventKind;
+use crate::agent::record::events::EventKind;
+use crate::agent::record::log::{Ev, ev};
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::agent::session::{Holder, SessionKey};
 use crate::app::App;
 use crate::base::util::now_ms;
 use crate::store::db::Event;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -84,46 +85,7 @@ impl App {
     }
 }
 
-/// Builder for an event before it is stamped with its seq and time.
-pub struct Ev {
-    kind: EventKind,
-    actor: String,
-    pub(crate) text: String,
-    to: Option<String>,
-    pub(crate) subtask: Option<String>,
-    pub(crate) attempt: Option<i64>,
-    pub(crate) data: Option<Value>,
-}
-
-pub fn ev(kind: EventKind, actor: &str, text: impl Into<String>) -> Ev {
-    Ev { kind, actor: actor.into(), text: text.into(), to: None, subtask: None, attempt: None, data: None }
-}
-
 impl Ev {
-    pub(crate) fn to(mut self, to: &str) -> Ev {
-        self.to = Some(to.into());
-        self
-    }
-    pub(crate) fn subtask(mut self, subtask: &str) -> Ev {
-        self.subtask = (!subtask.is_empty()).then(|| subtask.into());
-        self
-    }
-    pub(crate) fn attempt(mut self, n: i64) -> Ev {
-        self.attempt = (n > 0).then_some(n);
-        self
-    }
-    pub(crate) fn data(mut self, data: Value) -> Ev {
-        self.data = Some(data);
-        self
-    }
-    /// Add the fields of `more` (an object) to the event's data.
-    pub(crate) fn also(mut self, more: Value) -> Ev {
-        let data = self.data.get_or_insert_with(|| json!({}));
-        if let (Some(data), Value::Object(more)) = (data.as_object_mut(), more) {
-            data.extend(more);
-        }
-        self
-    }
     /// The event for the log of `id`, whose `owner` it is, stamped now; the database gives it its
     /// seq when it is stored.
     pub(crate) fn into_event(self, id: &str, owner: LogOwner) -> Event {
@@ -175,11 +137,4 @@ impl Ev {
             SessionKey::Subtask(id) => self.subtask(id),
         }
     }
-}
-
-/// A record failing for `reason` with `error`: the reason is kept apart, so each reader words it in
-/// their own language (`RecordFailure::text`); the event's text is the log's.
-pub(crate) fn failed_event(reason: crate::agent::record::status::RecordFailure, error: &str) -> Ev {
-    ev(EventKind::RunFailed, "janus", reason.text(crate::base::lang::Lang::Zh, error))
-        .data(json!({ "error": error, "reason": reason }))
 }
