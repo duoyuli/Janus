@@ -77,7 +77,7 @@ Agent 子进程的环境由 `spec_for` 完整构造，按以下顺序叠加，�
    - 指向 Agent 自己目录的：`HOME`、`XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_STATE_HOME`、`XDG_CACHE_HOME`、`TMPDIR`。
    - `JANUS_AGENT_ID`。
    - 隔离的 `HOME` 是用户目录的镜像，只挡「挡住的路径」，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
-2. **这种 Agent 的默认值**（`AgentKind::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#request_timeout)），Codex 没有。
+2. **这种 Agent 的默认值**（`Driver::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#request_timeout)），Codex 没有。
 3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值；`HOME`、`XDG_*`、`TMPDIR`、`PATH`、各种 Agent 的配置目录变量和 `JANUS_` 开头的变量在这里设置无效（`is_sandbox_var`）。
 4. **这种 Agent 的变量**：
 

@@ -2,7 +2,7 @@
 //! keeps for them, and the rule that a plan mode never runs.
 
 use crate::agents::Agent;
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::base::util::str_of;
 use serde_json::Value;
 use serde_json::json;
@@ -149,7 +149,7 @@ pub fn employee_session(chosen: &Value, controls: &[Value]) -> Value {
 /// mode control when the agent offers it, otherwise the agent's own current value.
 // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
 pub fn control_default(c: &Value, kind: AgentKind) -> Value {
-    let preferred = (c["category"] == "mode").then_some(kind.default_mode());
+    let preferred = (c["category"] == "mode").then_some(kind.driver().default_mode());
     match preferred {
         Some(v) if c["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == v)) => json!(v),
         _ => c["current"].clone(),

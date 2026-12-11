@@ -2,7 +2,7 @@
 //! HOME, XDG folders and temp dir, the person's home folder but what is hidden, and from the host
 //! only a few variables.
 
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::app::App;
 use anyhow::Result;
 
@@ -53,6 +53,6 @@ pub(crate) const HOST_ENV: &[&str] =
 /// be pointed back at the person's own.
 pub(crate) fn is_sandbox_var(k: &str) -> bool {
     matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
-        || AgentKind::ALL.iter().any(|r| r.config_dir_var() == k)
+        || AgentKind::ALL.iter().any(|r| r.driver().config_dir_var() == k)
         || k.starts_with("JANUS_")
 }

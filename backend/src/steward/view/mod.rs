@@ -259,7 +259,7 @@ impl App {
                     "name": s.label(l),
                     "enabled": s.enabled,
                     "path": s.path,
-                    "records": s.records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.product_name() })).collect::<Vec<_>>(),
+                    "records": s.records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.driver().product_name() })).collect::<Vec<_>>(),
                     // Janus's own conversations, each read (`on`) or not, for a sessions source: not
                     // folders, so marked as Janus's own database (`tag`, `path`), with what of them.
                     "janus": if s.kind == SourceKind::Sessions {

@@ -344,12 +344,12 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
         .collect();
     let permissions: Vec<Value> = all.iter().filter(|x| is_permission(x)).map(with_value).collect();
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
-    let kind = c.and_then(|c| crate::agents::agent_kind::AgentKind::of(s(&c["kind"])).ok());
+    let kind = c.and_then(|c| crate::agents::kinds::AgentKind::of(s(&c["kind"])).ok());
     json!({
         "displayInitials": crate::employee::initials(s(&draft["initials"]), s(&draft["name"])),
-        "canLead": kind.is_some_and(crate::agents::agent_kind::AgentKind::can_lead),
+        "canLead": kind.is_some_and(|k| k.driver().can_lead()),
         "leadNote": match kind {
-            Some(r) if r.can_lead() => {
+            Some(r) if r.driver().can_lead() => {
                 lang.pick("用 /goal 推进目标，需要时编排协作者", "Use /goal to pursue the goal and coordinate collaborators as needed")
             }
             Some(_) => lang.pick(

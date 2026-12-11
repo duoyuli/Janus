@@ -2,7 +2,7 @@
 //! employee and its agent (`employee_member`) with its skills copied for it (`bundle_members`); a
 //! goal run's team and a Solo's one member are made the same way.
 
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::agents::session_options::{member_session, session_label};
 use crate::app::App;
 use crate::employee::Employee;

@@ -16,7 +16,7 @@
 //! `source: "records"`; the usage ledger turns them into increments.
 // @project-doc docs/interfaces/20261031-events.md#usage_records
 
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::usage::Tokens;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};

@@ -293,7 +293,7 @@ impl App {
             return Ok(());
         }
         let kind = self.agent(agent)?.kind;
-        if !kind.can_lead() {
+        if !kind.driver().can_lead() {
             bail!("数字员工「{name}」的 Agent 不支持 /goal，不能担任负责人：先关掉「可以担任负责人」");
         }
         Ok(())

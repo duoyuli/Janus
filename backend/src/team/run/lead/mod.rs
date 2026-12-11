@@ -380,7 +380,7 @@ impl App {
         let resumed = resume.is_some();
         let lead = run.hub.lead()?.clone();
         let standing = standing_instructions(&lead, run.hub.lang);
-        let channel = lead.kind.instruction_channel();
+        let channel = lead.kind.driver().instruction_channel();
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
         // with everything it did and was told; otherwise a new one is told where things stand.
         // @project-doc docs/domains/20261031-run_lifecycle.md#recovery

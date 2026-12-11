@@ -1,21 +1,21 @@
 //! Agents: the stored record, saving and deleting them, their isolated homes and
 //! secrets, and the sandboxed command and environment a session of one runs with.
 
-pub(crate) mod agent_kind;
 pub(crate) mod agent_records;
 pub(crate) mod catalog;
 pub(crate) mod environment;
 pub(crate) mod host_env;
+pub(crate) mod kinds;
 pub(crate) mod local_config;
 pub(crate) mod runtimes;
 pub(crate) mod sandbox;
 pub(crate) mod session_options;
 
-use crate::agents::agent_kind::AgentKind;
 use crate::agents::catalog::parse_env;
 use crate::agents::catalog::{FieldKey, FieldType, kind_of};
 use crate::agents::environment::write_secrets;
 use crate::agents::environment::{private_env_value, protect_claude_env, read_secrets};
+use crate::agents::kinds::AgentKind;
 use crate::agents::local_config::import_local;
 use crate::agents::local_config::local_source;
 use crate::agents::session_options::mark_defaults;
@@ -550,7 +550,7 @@ impl App {
         let secrets_file = self.cfg.layout.agent_secrets(&id);
         let mut secrets = read_secrets(&secrets_file)?;
         let mut env = parse_env(&input.env_text, |name| {
-            if kind.env_holds_secrets() { private_env_value(&secrets, name) } else { None }
+            if kind.driver().env_holds_secrets() { private_env_value(&secrets, name) } else { None }
         })?;
         // The custom API's key and an `ANTHROPIC_API_KEY` line would share one private slot
         // (`private_env_value`).
@@ -589,7 +589,7 @@ impl App {
             map.retain(|k, _| auth_desc.fields.iter().any(|f| f.key.as_str() == k && f.ty == FieldType::Secret));
         }
 
-        if kind.env_holds_secrets() {
+        if kind.driver().env_holds_secrets() {
             protect_claude_env(&mut env, &mut secrets);
         }
         config.env = env;

@@ -6,7 +6,7 @@ use crate::agents::AgentCheck;
 use crate::agents::AuthMethod;
 use crate::agents::CheckStep;
 use crate::agents::LoginState;
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::agents::session_options::session_options;
 use crate::app::App;
 use crate::base::util::now_ms;

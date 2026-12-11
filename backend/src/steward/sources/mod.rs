@@ -18,7 +18,7 @@ pub(in crate::steward) mod notification_items;
 mod notification_tests;
 pub(in crate::steward) mod notifications;
 
-use crate::agents::agent_kind::{AgentKind, Fit};
+use crate::agents::kinds::{AgentKind, Fit};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::steward::connectors::{Preset, Use};
@@ -139,13 +139,13 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
                 if depth > 0 && name != "subagents" {
                     walk(&e.path(), depth - 1, of, out);
                 }
-            } else if of.is_session_record(&name) {
+            } else if of.driver().is_session_record(&name) {
                 out.push((e.path(), crate::base::util::modified_ms(&meta)));
             }
         }
     }
     let mut out = vec![];
-    let (_, depth) = records.of.session_records();
+    let depth = records.of.driver().session_records().depth;
     walk(Path::new(&records.path), depth, records.of, &mut out);
     out.sort_by_key(|f| std::cmp::Reverse(f.1));
     out.truncate(SESSIONS_MAX);
@@ -211,7 +211,7 @@ fn said(of: AgentKind, file: &Path) -> (Vec<String>, String) {
 
 /// The agents a sessions source reads, by name: every one, so a new agent shows up by itself.
 fn agent_names(l: Lang) -> String {
-    AgentKind::ALL.iter().map(|r| r.product_name()).collect::<Vec<_>>().join(l.pick("、", ", "))
+    AgentKind::ALL.iter().map(|r| r.driver().product_name()).collect::<Vec<_>>().join(l.pick("、", ", "))
 }
 
 /// Where a source sits on the sources page, and its entry in the add menu.
@@ -351,8 +351,11 @@ pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 pub(super) fn sessions_words(l: Lang) -> Value {
     let all = agent_names(l);
-    let homes =
-        AgentKind::ALL.iter().map(|r| format!("~/{}", r.home_folder())).collect::<Vec<_>>().join(l.pick("、", ", "));
+    let homes = AgentKind::ALL
+        .iter()
+        .map(|r| format!("~/{}", r.driver().home_folder()))
+        .collect::<Vec<_>>()
+        .join(l.pick("、", ", "));
     json!({
         "pick": tr!(
             l,
@@ -416,7 +419,7 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
     let agents = r.of.map_or_else(|| AgentKind::ALL.to_vec(), |of| vec![of]);
     let found: Vec<(AgentKind, PathBuf, Fit)> = agents
         .into_iter()
-        .flat_map(|of| of.records_from(&p).into_iter().map(move |d| (of, d.clone(), of.fits(&d))))
+        .flat_map(|of| of.driver().records_from(&p).into_iter().map(move |d| (of, d.clone(), of.driver().fits(&d))))
         .collect();
     // Records laid out as an agent's win over an empty folder that could be anyone's.
     let best = found.iter().map(|f| f.2).max().unwrap_or(Fit::No);
@@ -424,7 +427,7 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
         found.into_iter().filter(|f| best > Fit::No && f.2 == best).map(|(of, d, _)| (of, d)).collect();
     let pick = match found.as_slice() {
         [one] => Some(one.clone()),
-        many => many.iter().find(|(of, d)| d.components().any(|c| c.as_os_str() == of.home_folder())).cloned(),
+        many => many.iter().find(|(of, d)| d.components().any(|c| c.as_os_str() == of.driver().home_folder())).cloned(),
     };
     let (of, dir) = match (pick, r.of) {
         (Some(found), _) => found,
@@ -442,7 +445,7 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
 fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
     let mut items = vec![];
     for records in &source.records {
-        let agent = records.of.product_name();
+        let agent = records.of.driver().product_name();
         for (file, at) in record_files(records) {
             let key = file.to_string_lossy().into_owned();
             if known.get(&key) == Some(&at) {
@@ -699,7 +702,8 @@ impl App {
                 source.records = AgentKind::ALL
                     .iter()
                     .flat_map(|&of| {
-                        of.records_from(&home.join(of.user_config_dir().trim_start_matches("~/")))
+                        of.driver()
+                            .records_from(&home.join(of.driver().user_config_dir().trim_start_matches("~/")))
                             .into_iter()
                             .map(move |p| Records { of, path: p.to_string_lossy().into_owned() })
                     })

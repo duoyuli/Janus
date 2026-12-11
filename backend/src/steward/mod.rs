@@ -294,7 +294,7 @@ impl Setting for Settings {
 /// they are; each agent's files are read differently.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Records {
-    pub of: crate::agents::agent_kind::AgentKind,
+    pub of: crate::agents::kinds::AgentKind,
     pub path: String,
 }
 

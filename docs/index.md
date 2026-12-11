@@ -19,6 +19,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | --- | --- | --- | --- |
 | Agent | Agent | `agent`、`Agent`（`configs.kind` 为 `agent`），增改删经 `/api/setup/agent`，其余接口在 `/api/agents/…`，命令行 `janus agent`，Janus home 的 `data/agents/<id>/`；数字员工和成员的 `agent` 字段指向它 | 一个可启动的编码 Agent，带独立配置目录和凭据 |
 | Agent 类型 | Agent Type | Agent 的 `kind`、`AgentKind`，Run 快照成员的 `kind`，`/api/meta` 的 `kinds` | Agent 的底层类型：`codex`、`claude` 或 `pi`（Pi 只做协作者和对话） |
+| — | — | `Driver`（驱动）、`AgentKind::driver()`，`backend/src/agents/kinds/` | 一种 Agent 类型在 Janus 里的全部做法：启动、会话、Skill 包、复制本机配置、会话记录、凭据检查；只在代码里，界面不出现 |
 | 命令路径 | Command Path | Agent 的 `commandPath` | Agent 自己的命令行程序（`codex`、`claude`）的路径，空着时用运行组件自带的 |
 | 检查 | Check | `/api/agents/{id}/check`，Agent 的 `status`（`unchecked`、`checking`、`ok`、`error`）、`checkStartedAt`，Janus home 的 `logs/agents/<id>/check.log` | 保存 Agent 后自动做的配置检查 |
 | 运行组件 | Runtime | `runtime`：`agents/runtimes/`、接口 `/api/runtimes`，Janus home 的 `cache/runtimes/`、`logs/runtimes/`，仓库的 `backend/src/agents/runtimes/pi/` | 启动 Agent 用的组件（ACP 适配器）及其版本；界面和代码都不说「适配器」 |

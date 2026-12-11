@@ -2,7 +2,7 @@
 //! agent's `kind`.
 
 use crate::agents::AuthMethod;
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::base::util::which;
 use anyhow::Context;
 use anyhow::Result;
@@ -121,7 +121,7 @@ impl Kind {
     fn to_json(&self) -> Value {
         let mut out = json!({
             "id": self.kind, "name": self.name, "desc": self.desc, "color": self.color,
-            "init": self.init, "isolation": self.kind.config_dir_var(), "auths": self.auths,
+            "init": self.init, "isolation": self.kind.driver().config_dir_var(), "auths": self.auths,
         });
         if let Some(cmd) = self.cmd {
             out["commandPath"] =

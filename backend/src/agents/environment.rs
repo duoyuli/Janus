@@ -84,7 +84,7 @@ pub(crate) fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, sec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agents::agent_kind::AgentKind;
+    use crate::agents::kinds::AgentKind;
     use crate::base::testkit::input;
     use std::collections::HashMap;
     use std::os::unix::fs::PermissionsExt;
@@ -155,7 +155,8 @@ mod tests {
         let dir = crate::base::scratch::dir("no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing");
         let app = crate::app::test_app(&dir);
         // Every agent's config folder variable, set on every kind of agent: none gets through.
-        let text: Vec<String> = AgentKind::ALL.iter().map(|r| format!("{}=/outside", r.config_dir_var())).collect();
+        let text: Vec<String> =
+            AgentKind::ALL.iter().map(|r| format!("{}=/outside", r.driver().config_dir_var())).collect();
         for kind in AgentKind::ALL {
             let id = format!("own-{}", kind.as_str());
             // Each with the credential it asks for, as the e2e tests' agents have.
@@ -187,7 +188,7 @@ mod tests {
         assert_eq!(app.credential_check(&saved), (true, "已保存 Base URL 和 API Key".to_string()));
         assert!(!json!(app.agents().unwrap()).to_string().contains("pi-test-key"));
         let env: HashMap<_, _> = app.spec_for("pi-gw").unwrap().env.into_iter().collect();
-        let provider: Value = serde_json::from_str(&env[AgentKind::PI_PROVIDER_VAR]).unwrap();
+        let provider: Value = serde_json::from_str(&env[crate::agents::kinds::PI_PROVIDER_VAR]).unwrap();
         assert_eq!(
             provider,
             json!({ "api": "anthropic-messages", "baseUrl": "http://127.0.0.1:3425", "apiKey": "pi-test-key", "model": "claude-opus-5-5" })
@@ -207,7 +208,7 @@ mod tests {
         std::fs::write(source.join("models.json"), "{}").unwrap();
         let copied = json!({ "id": "pi-copy", "kind": "pi", "auth": "import", "source": source.to_string_lossy() });
         app.save_agent(&input(copied)).unwrap();
-        assert!(app.spec_for("pi-copy").unwrap().env.iter().all(|(k, _)| k != AgentKind::PI_PROVIDER_VAR));
+        assert!(app.spec_for("pi-copy").unwrap().env.iter().all(|(k, _)| k != crate::agents::kinds::PI_PROVIDER_VAR));
     }
 
     #[test]

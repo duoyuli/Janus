@@ -1,7 +1,7 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
-use crate::agents::agent_kind::{AgentKind, InstructionChannel};
+use crate::agents::kinds::{AgentKind, InstructionChannel};
 use crate::base::lang::Lang;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Control;
@@ -137,13 +137,13 @@ fn a_delivery_reads_as_its_conclusion_report_and_merge() {
 
 #[test]
 fn standing_instructions_go_in_the_system_layer() {
-    assert_eq!(AgentKind::Claude.instruction_channel(), InstructionChannel::System);
-    assert_eq!(AgentKind::Codex.instruction_channel(), InstructionChannel::Developer);
-    assert_eq!(AgentKind::Pi.instruction_channel(), InstructionChannel::System);
+    assert_eq!(AgentKind::Claude.driver().instruction_channel(), InstructionChannel::System);
+    assert_eq!(AgentKind::Codex.driver().instruction_channel(), InstructionChannel::Developer);
+    assert_eq!(AgentKind::Pi.driver().instruction_channel(), InstructionChannel::System);
     assert!(
-        AgentKind::Pi.system_at_launch()
-            && AgentKind::Codex.system_at_launch()
-            && !AgentKind::Claude.system_at_launch()
+        AgentKind::Pi.driver().system_at_launch()
+            && AgentKind::Codex.driver().system_at_launch()
+            && !AgentKind::Claude.driver().system_at_launch()
     );
     let m = member_with(AgentKind::Codex, "用中文回答", "只报有依据的问题");
     assert_eq!(

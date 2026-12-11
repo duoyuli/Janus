@@ -6,7 +6,7 @@
 // @project-doc docs/interfaces/20261205-cli.md#status
 
 use super::{catalog_label, dress_agent};
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::s;
 use crate::setup::readiness;
@@ -41,7 +41,7 @@ fn agent(c: &Value) -> Value {
         "envText": c["envText"],
         "secretsSet": c["secretsSet"],
         "login": login,
-        "canLead": AgentKind::parse(s(&c["kind"])).is_some_and(AgentKind::can_lead),
+        "canLead": AgentKind::parse(s(&c["kind"])).is_some_and(|k| k.driver().can_lead()),
         "models": choices(&c["options"]["model"]),
         "defaultModel": c["options"]["model"]["current"],
         "efforts": choices(&c["options"]["effort"]),
@@ -74,7 +74,7 @@ fn kinds(lang: Lang) -> Value {
                     .collect();
                 json!({
                     "id": k["id"], "name": k["name"], "note": k["note"],
-                    "canLead": AgentKind::parse(s(&k["id"])).is_some_and(AgentKind::can_lead),
+                    "canLead": AgentKind::parse(s(&k["id"])).is_some_and(|k| k.driver().can_lead()),
                     "auths": auths,
                 })
             })

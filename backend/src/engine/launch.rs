@@ -24,7 +24,7 @@ impl App {
         // @project-doc docs/domains/20261031-agents_and_employees.md#agent_env
         let kind = c.kind;
         let mut env = self.sandbox_env(id)?;
-        env.extend(kind.default_env().into_iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        env.extend(kind.driver().default_env().into_iter().map(|(k, v)| (k.to_string(), v.to_string())));
         for (k, v) in c.env.iter().filter(|(k, _)| !is_sandbox_var(k)) {
             let value = v
                 .as_deref()
@@ -35,12 +35,12 @@ impl App {
         for (k, v) in s["importedEnv"].as_object().into_iter().flatten().filter(|(k, _)| !is_sandbox_var(k)) {
             override_env(&mut env, k, v.as_str().unwrap_or(""));
         }
-        env.push((kind.config_dir_var().to_string(), home));
+        env.push((kind.driver().config_dir_var().to_string(), home));
         // The runtime bundles the agent's CLI. A path chosen on the agent overrides it.
-        if let (Some(b), Some(var)) = (c.configured_command(&self.cfg.host_home), kind.command_var()) {
+        if let (Some(b), Some(var)) = (c.configured_command(&self.cfg.host_home), kind.driver().command_var()) {
             env.push((var.to_string(), b));
         }
-        env.extend(kind.launch_env(&c, secret).into_iter().map(|(k, v)| (k.to_string(), v)));
+        env.extend(kind.driver().launch_env(&c, &secret).into_iter().map(|(k, v)| (k.to_string(), v)));
         let (entry, version) = self.runtime_entry(kind.as_str())?;
         env.extend(self.runtime_env(kind.as_str(), &entry));
         Ok(AgentSpec {

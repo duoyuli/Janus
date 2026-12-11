@@ -3,7 +3,7 @@
 //! what each turn's end means for it (`Conversant`); the session layer runs the rest.
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
-use crate::agents::agent_kind::InstructionChannel;
+use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::engine::acp::client::{AcpConn, Incoming};
@@ -240,11 +240,11 @@ pub(crate) fn member_spec(
     system: &str,
 ) -> crate::engine::acp::client::AgentSpec {
     let mut settings: Vec<(&str, Value)> = vec![];
-    if member.kind.instruction_channel() == InstructionChannel::Developer && !system.is_empty() {
+    if member.kind.driver().instruction_channel() == InstructionChannel::Developer && !system.is_empty() {
         settings.push(("developer_instructions", json!(system)));
     }
     let mode = member.session["mode"].as_str().unwrap_or_default();
-    settings.extend(member.kind.mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
+    settings.extend(member.kind.driver().mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
     with_codex_config(spec, &settings)
 }
 
@@ -347,7 +347,7 @@ impl App {
         if let Some((sid, kept)) = old {
             let (conn, mut rx, ctl) = self.start_conversation_agent(h, lead, kept, log).await?;
             if conn.capabilities["loadSession"] == true {
-                let http = lead.kind.takes_http_mcp(&conn.capabilities);
+                let http = lead.kind.driver().takes_http_mcp(&conn.capabilities);
                 let opening = self.conversation_opening(h, lead, http, channel, kept);
                 let params = opening.load_params(sid, &h.hub().workdir);
                 if let Ok(Ok(session)) =
@@ -357,7 +357,7 @@ impl App {
                     return Ok(Conversation { conn, rx, ctl, session, loaded: true, resources });
                 }
             }
-            if lead.kind.system_at_launch() && kept != fresh {
+            if lead.kind.driver().system_at_launch() && kept != fresh {
                 self.close_session(h, &owner, Some(&conn), "重新打开会话，撤回这个请求").await;
                 self.keep_unread(h, ctl);
             } else {
@@ -368,7 +368,7 @@ impl App {
             Some(started) => started,
             None => self.start_conversation_agent(h, lead, fresh, log).await?,
         };
-        let http = lead.kind.takes_http_mcp(&conn.capabilities);
+        let http = lead.kind.driver().takes_http_mcp(&conn.capabilities);
         let opening = self.conversation_opening(h, lead, http, channel, fresh);
         let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &mut rx, &h.hub().workdir, &opening))
             .await
@@ -393,7 +393,7 @@ impl App {
         log: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
         let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system);
-        if lead.kind.trusts_workspaces() {
+        if lead.kind.driver().trusts_workspaces() {
             // Claude Code only runs /goal in a workspace it trusts, in a chat too.
             self.trust_claude_workspace(&lead.agent, &h.hub().workdir)?;
         }
@@ -405,8 +405,8 @@ impl App {
                 st.mcp_token = token;
             }
         }
-        if lead.kind.opens_at_launch() {
-            let channel = lead.kind.instruction_channel();
+        if lead.kind.driver().opens_at_launch() {
+            let channel = lead.kind.driver().instruction_channel();
             spec = self.conversation_opening(h, lead, true, &channel, system).at_launch(lead.kind, spec);
         }
         let log = self.dirs(h).log(log);
@@ -540,7 +540,7 @@ impl App {
     pub(crate) async fn hold_conversation<H: Conversant>(self: &Arc<Self>, h: &Arc<H>) -> Result<()> {
         let lead = h.hub().lead()?.clone();
         let standing = standing_instructions(&lead, h.hub().lang);
-        let channel = lead.kind.instruction_channel();
+        let channel = lead.kind.driver().instruction_channel();
         let events = self.db.events(&h.hub().id, 0)?;
         let old_session = last_lead_session(&events);
         let (guide, history) = h.system(self, &events)?;

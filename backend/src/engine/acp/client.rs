@@ -29,7 +29,7 @@ pub type RequestId = RawJsonRpcId;
 pub struct AgentSpec {
     pub id: String,
     /// Decides runtime-specific session settings.
-    pub kind: crate::agents::agent_kind::AgentKind,
+    pub kind: crate::agents::kinds::AgentKind,
     pub name: String,
     pub program: String,
     pub args: Vec<String>,

@@ -6,7 +6,7 @@
 // @project-doc docs/domains/20261116-resource_library.md#delivery
 
 use super::{Body, Resource, ResourceKind, place_skill};
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::base::lang::Lang;
 use anyhow::Result;
 use serde::Serialize;
@@ -40,12 +40,12 @@ pub fn bundle(
     if routed.is_empty() {
         return Ok(());
     }
-    let router = dir.join(kind.skills_dir()).join(SKILL_ROUTER);
+    let router = dir.join(kind.driver().skills_dir()).join(SKILL_ROUTER);
     for item in &routed {
         place_skill(store, item, &router.join(".skills").join(&item.name))?;
     }
     crate::library::skill::router::write(&router, &routed, uses, lang)?;
-    if kind.bundle_is_plugin() {
+    if kind.driver().bundle_is_plugin() {
         let manifest = dir.join(".claude-plugin").join("plugin.json");
         std::fs::create_dir_all(manifest.parent().unwrap())?;
         let plugin =
@@ -95,7 +95,7 @@ pub fn launch(kind: AgentKind, items: &[Resource], http: bool, bundle: &Path, ro
     let mut out = Launch { mcp_servers: vec![], meta: json!({}), delivered: vec![] };
     if skills(items).next().is_some() {
         let path = bundle.to_string_lossy();
-        out.meta = kind.bundle_meta(&path);
+        out.meta = kind.driver().bundle_meta(&path);
     }
     let mut router_used = false;
     for item in items {

@@ -1,7 +1,7 @@
 //! Opening an ACP session for a member: MCP servers, the system prompt, and the controls the employee
 //! asks for.
 
-use crate::agents::agent_kind::AgentKind;
+use crate::agents::kinds::AgentKind;
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::base::util::now_ms;
@@ -51,7 +51,7 @@ impl Opening {
         kind: AgentKind,
         mut spec: crate::engine::acp::client::AgentSpec,
     ) -> crate::engine::acp::client::AgentSpec {
-        if let Some((k, v)) = kind.launch_opening(&self.meta, &self.mcp_servers) {
+        if let Some((k, v)) = kind.driver().launch_opening(&self.meta, &self.mcp_servers) {
             spec.env.retain(|(n, _)| n != k);
             spec.env.push((k.to_string(), v));
         }
@@ -239,7 +239,7 @@ impl App {
         let bundle = self.dirs(h).bundle(&m.id);
         let launch = crate::library::launch(m.kind, &m.resources, http, &bundle, self.tools_server(h, seat));
         let mut meta = launch.meta;
-        m.kind.open_meta(&mut meta, system);
+        m.kind.driver().open_meta(&mut meta, system);
         let mut mcp_servers = launch.mcp_servers;
         mcp_servers.extend(extra);
         Opening { mcp_servers, meta, resources: launch.delivered }

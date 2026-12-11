@@ -364,7 +364,7 @@ pub(super) struct EnvText {
 /// The environment text with its auth's template brought in: the template's lines for variables
 /// the text does not set yet, after what is there.
 pub(super) async fn env_template(Body(e): Body<EnvText>) -> ApiResult {
-    let template = crate::agents::agent_kind::AgentKind::parse(&e.kind)
+    let template = crate::agents::kinds::AgentKind::parse(&e.kind)
         .map(crate::agents::catalog::kind_of)
         .and_then(|k| k.auths.into_iter().find(|a| a.id.as_str() == e.auth))
         .and_then(|a| a.template)
