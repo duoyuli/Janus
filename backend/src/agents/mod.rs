@@ -413,8 +413,10 @@ struct AgentView {
     #[serde(skip_serializing_if = "Option::is_none")]
     login_log: Option<String>,
     phase: AgentPhase,
-    /// Its session options with each control's `default` (`mark_defaults`). Always there: before
-    /// the first passing check its `controls` is null, which the summary reads as not loaded.
+    /// Its session options with each control's `default` (`mark_defaults`) and the effort each
+    /// model offers (`effortFor`, by model, the default model's under ""; once checked). Always
+    /// there: before the first passing check its `controls` is null, which the summary reads as
+    /// not loaded.
     options: Value,
 }
 
@@ -497,6 +499,9 @@ impl App {
             });
             let mut options = agent.options.take().unwrap_or_default();
             mark_defaults(&mut options, agent.kind);
+            if !options["controls"].is_null() {
+                options["effortFor"] = crate::agents::session_options::efforts_for(&options);
+            }
             out.push(json!(AgentView {
                 secrets_set: secrets.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
                 home,

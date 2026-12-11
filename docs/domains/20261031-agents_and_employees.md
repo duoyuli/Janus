@@ -10,6 +10,7 @@
 - [能担任负责人的 Agent](#lead_capable)：判断哪些 Agent 能带队，或接入新 Agent 时阅读。
 - [配置检查](#agent_check)：排查 Agent 检查不通过时阅读。
 - [会话控制项与权限模式](#permission_modes)：修改模型、权限模式等会话选项时阅读。
+- [各模型的推理强度](#effort_by_model)：修改推理强度的读取或选择时阅读。
 - [数字员工](#employees)：修改数字员工的字段和默认数字员工时阅读。
 - [分组](#employee_groups)：修改数字员工的分组、整组操作或按组选人时阅读。
 - [数字员工文件](#employee_files)：修改导出或默认数字员工的文件格式时阅读。招聘顾问在对话里交出数字员工见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。
@@ -74,7 +75,7 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 3. **凭据**：检查所选认证方式需要的凭据是否齐全。Claude 的「自定义 API」由 Claude Code 在后续的试运行中验证，网关可以使用自己的变量名。Pi 的「自定义 API」要有 Base URL 和 API Key；地址能不能拉到模型，看下一步打开会话报的模型数。
 4. **启动 Agent**：启动子进程并完成 ACP `initialize`，60 秒超时。
 5. **打开会话**：`session/new`，读取 Agent 声明的模型、推理强度和会话控制项，保存到 Agent 的 `options`。
-6. **试运行**：发送一句测试消息，确认有回复。
+6. **试运行**：发送一句测试消息，确认有回复。之后在同一个会话里逐个切换模型，记下每个模型的推理强度（见[各模型的推理强度](#effort_by_model)）。
 
 第 5 步读到的控制项是数字员工编辑器的选项来源。Agent 升级后控制项变化时，重新检查即可刷新。
 
@@ -103,6 +104,13 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 数字员工没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），OpenCode 用 `build`，Antigravity 用 Auto（`auto`：工作区内的编辑和沙箱里的命令不询问，其他的先由它自己审查，需要时再请求批准），由 `Driver::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进数字员工：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的 Agent 给每个控制项带上 `default`，数字员工编辑器按它选中并标注「默认」，选回默认值时去掉数字员工中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)。
 
 模式还要在 Agent 启动时给一次（`Driver::mode_settings`，`member_spec` 合并进运行组件进程的 `CODEX_CONFIG`）：Codex 的运行组件只把会话模式带进它自己发出的每一轮提示，`/goal` 和 Codex 接着推进目标的各轮用的是线程自己的审批和沙箱设置，这些设置在线程创建时取自配置，没有时是「需要时询问」加「只能写工作目录」的沙箱。所以负责人显示 Full access，`/goal` 里却会弹审批、访问钥匙串和工作目录外的文件失败。Janus 按成员的模式把线程的设置一起给上：Read-only 是 `on-request` 加 `read-only`，Workspace access 是 `on-request` 加 `workspace-write`，Auto review 再加 `approvals_reviewer = auto_review`，Full access 是 `never` 加 `danger-full-access`；Janus 不认识的模式（例如 Codex 的权限配置文件）不给，由 Agent 自己的配置决定。会话中途切换模式时，之后的普通提示照新模式，已经在跑的目标仍按启动时的设置，要整个目标换模式就在下一个会话生效。Claude Code 的运行组件把模式设在整个会话上（`setPermissionMode`），`/goal` 也照它执行，不需要这一步。
+
+<a id="effort_by_model"></a>
+### 各模型的推理强度
+
+推理强度可以随模型不同：OpenCode 有的模型没有推理强度，有的只有其中几档。打开会话读到的 `effort` 只是默认模型的，所以检查在试运行之后把同一个会话逐个切换到每个模型（`session/set_config_option`），把切换后报出的推理强度存进 `options.effortByModel`，键是模型，值为 null 表示这个模型没有推理强度。切换失败或没有返回控制项的模型不记，按默认模型的算（`effort_on`）。
+
+设置接口返回的 Agent 带 `options.effortFor`：每个模型的推理强度，默认模型在 `""` 下（`efforts_for`）。数字员工编辑器按选中的模型取，换模型时，新模型没有原来选的那一档就清空。新对话页（`chat_options`）和对话的选择（`with_picks`）先定模型，再按这个模型的推理强度核对。`janus status` 的 Agent 另给 `effortsByModel`。会话打开时先切模型，再按切换后的选项设推理强度（`configure_session`），模型没有这一档时沿用它的当前值。
 
 <a id="no_plan_mode"></a>
 ### 不使用 Plan 模式

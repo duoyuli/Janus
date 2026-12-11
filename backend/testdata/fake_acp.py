@@ -322,12 +322,26 @@ def log(line):
 
 
 # A `plan-on` file in FAKE_DIR starts sessions in Plan mode, as an agent whose own default is Plan would.
-CONFIG = {"mode": "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on")), "collaboration_mode": "default"}
+CONFIG = {"mode": "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on")), "collaboration_mode": "default",
+          "model": "plain"}
 SUBTASKS = {}  # session id -> subtask id, for follow-up prompts that do not repeat the subtask
 
 
+def model_options():
+    """With a `models` file, two models as OpenCode offers them: `plain` (the default) has no reasoning
+    effort, `deep` has its own levels."""
+    if not os.path.exists(os.path.join(DIR, "models")):
+        return []
+    out = [{"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": CONFIG["model"],
+            "options": [{"value": "plain", "name": "Plain"}, {"value": "deep", "name": "Deep"}]}]
+    if CONFIG["model"] == "deep":
+        out.append({"id": "effort", "name": "Effort", "category": "thought_level", "type": "select", "currentValue": "default",
+                    "options": [{"value": v, "name": v.title()} for v in ("low", "max", "default")]})
+    return out
+
+
 def config_options():
-    return [
+    return model_options() + [
         {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": CONFIG["mode"],
          "options": [{"value": v, "name": v.title()} for v in ("read-only", "ask", "agent", "full")]},
         {"id": "plan_mode", "name": "Plan", "type": "boolean", "currentValue": CONFIG["plan_mode"]},

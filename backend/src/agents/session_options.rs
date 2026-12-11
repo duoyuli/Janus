@@ -66,6 +66,28 @@ pub fn session_options(session: &Value) -> Value {
     out
 }
 
+/// The reasoning effort an agent's `options` offer on `model` (empty: the agent's default model).
+/// Agents such as OpenCode offer other levels on each model, and none on some: the check reads them
+/// model by model into `effortByModel`; a model it has not read takes the default model's.
+// @project-doc docs/domains/20261031-agents_and_employees.md#effort_by_model
+pub fn effort_on(options: &Value, model: &str) -> Value {
+    match options["effortByModel"].get(model) {
+        Some(effort) if !model.is_empty() => effort.clone(),
+        _ => options["effort"].clone(),
+    }
+}
+
+/// The effort offered on each of the agent's models (`effort_on`), the default model's under "":
+/// what an employee's editor offers once a model is picked.
+pub fn efforts_for(options: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    out.insert(String::new(), options["effort"].clone());
+    for model in options["model"]["options"].as_array().into_iter().flatten().filter_map(|m| m["value"].as_str()) {
+        out.insert(model.into(), effort_on(options, model));
+    }
+    Value::Object(out)
+}
+
 /// A control that switches the agent into a plan mode: Codex's `plan-mode` (an on/off select), or
 /// a boolean toggle such as `plan_mode`.
 // @project-doc docs/domains/20261031-agents_and_employees.md#no_plan_mode
@@ -287,6 +309,22 @@ mod session_option_tests {
 
         // An agent that declares nothing.
         assert_eq!(session_options(&json!({ "configOptions": [] }))["controls"], json!([]));
+    }
+
+    #[test]
+    fn each_model_offers_its_own_effort() {
+        let deep = json!({ "id": "effort", "current": "default", "options": [{ "value": "high" }] });
+        let options = json!({ "effort": null, "effortByModel": { "plain": null, "deep": deep } });
+        assert_eq!(effort_on(&options, "deep"), deep);
+        assert_eq!(effort_on(&options, "plain"), Value::Null, "a model without levels offers none");
+        assert_eq!(effort_on(&options, ""), Value::Null, "the default model's, as the check opened it");
+        let before = json!({ "effort": deep });
+        assert_eq!(effort_on(&before, "other"), deep, "a model not read yet takes the default model's");
+        let models = json!([{ "value": "plain" }, { "value": "deep" }]);
+        let editor = efforts_for(
+            &json!({ "model": { "options": models }, "effort": null, "effortByModel": options["effortByModel"] }),
+        );
+        assert_eq!(editor, json!({ "": null, "plain": null, "deep": deep }), "the editor's choices, by model");
     }
 
     #[test]

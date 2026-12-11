@@ -122,6 +122,7 @@ impl App {
         let (_, employee) = self.chat_with(req)?;
         let Ok(agent) = self.agent(&employee.agent) else { return Ok(Value::Null) };
         let Some(mut options) = agent.options.clone() else { return Ok(Value::Null) };
+        options["effort"] = crate::agents::session_options::effort_on(&options, &employee.model);
         for (cat, chosen) in [("model", &employee.model), ("effort", &employee.effort)] {
             if !chosen.is_empty() && options[cat].is_object() {
                 options[cat]["current"] = json!(chosen);
@@ -145,27 +146,26 @@ impl App {
 }
 
 /// `employee` with the controls picked for one chat over its own choices: the model and the effort
-/// when the Agent offers the picked value, everything else into its session controls (where
-/// `employee_session` keeps only what the Agent offers).
+/// when the Agent offers the picked value (the effort on the model the chat takes), everything else
+/// into its session controls (where `employee_session` keeps only what the Agent offers).
 fn with_picks(mut employee: Employee, picks: &serde_json::Map<String, Value>, options: &Value) -> Employee {
-    for (id, v) in picks {
-        let is = |cat: &str| options[cat]["id"].as_str() == Some(id.as_str());
-        let offers = |cat: &str| options[cat]["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == *v));
-        let value = v.as_str().unwrap_or_default().to_string();
-        if is("model") {
-            if offers("model") {
-                employee.model = value;
-            }
-        } else if is("effort") {
-            if offers("effort") {
-                employee.effort = value;
-            }
-        } else {
-            if !employee.session.is_object() {
-                employee.session = json!({});
-            }
-            employee.session[id] = v.clone();
+    let offers =
+        |offer: &Value, v: &Value| offer["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == *v));
+    let picked =
+        |cat: &str| options[cat]["id"].as_str().and_then(|id| picks.get(id)).filter(|v| offers(&options[cat], v));
+    if let Some(v) = picked("model") {
+        employee.model = v.as_str().unwrap_or_default().to_string();
+    }
+    let effort = crate::agents::session_options::effort_on(options, &employee.model);
+    if let Some(v) = effort["id"].as_str().and_then(|id| picks.get(id)).filter(|v| offers(&effort, v)) {
+        employee.effort = v.as_str().unwrap_or_default().to_string();
+    }
+    let ids = [&options["model"]["id"], &options["effort"]["id"], &effort["id"]];
+    for (id, v) in picks.iter().filter(|(id, _)| !ids.iter().any(|x| x.as_str() == Some(id.as_str()))) {
+        if !employee.session.is_object() {
+            employee.session = json!({});
         }
+        employee.session[id] = v.clone();
     }
     employee
 }

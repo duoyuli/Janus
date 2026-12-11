@@ -4,13 +4,15 @@ the scripted agent as its own program; with `goal-command` its `/goal` returns a
 does (`as_kind` and `goal-command` in backend/testdata/fake_acp.py). Antigravity downloads from Google's
 release server, which no test reaches, so it is only checked as far as the catalog and the lead rule."""
 
+import re
+
 from lib import subtask, wait
 from scenarios import scenario
 
 
 @scenario("own_programs")
 def own_programs(ctx, c):
-    """OpenCode 和 Antigravity：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复"""
+    """OpenCode 和 Antigravity：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -41,7 +43,7 @@ def own_programs(ctx, c):
     run.wait_event("subtask.succeeded", subtask="T1")
     calls = t.fake.calls()
     c("goal command " in calls and "carry on" in calls, "OpenCode 负责人的 /goal 立刻返回后，Janus 发了继续推进的提示")
-    c("opencode launch 1 system ok" in calls, "OpenCode 启动时就拿到了资源包和系统层（内联配置）")
+    c(re.search(r"^opencode launch \d+ system ok$", calls, re.M), "OpenCode 启动时就拿到了系统层（内联配置）")
     c("submit T1 taken" in calls, "OpenCode 协作者用看板的 submit 交回结果")
     run.finish("OpenCode 负责人交付了")
     c("goal check" not in t.fake.calls(), "目标推进的那一轮等到目标完成才返回，Janus 没有问负责人是否完成")
@@ -52,9 +54,33 @@ def own_programs(ctx, c):
     said = wait(lambda: chat.has("member.message"), "OpenCode 对话的回复", 60)
     c(said[0]["text"].startswith("回复：你好"), f"OpenCode 对话照常回复（{said[0]['text'][:40]}）")
 
+    # Effort by model: the default `plain` has none, `deep` has its own (`models` in fake_acp.py).
+    t.fake.touch("models")
+    agent_id = t.member_agent["id"]
+    ctx.api("POST", f"/api/agents/{agent_id}/check")
+    def checked():
+        a = next(x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == agent_id)
+        return a if a["phase"] == "ok" and "effortByModel" in a["options"] else None
+    options = wait(checked, "OpenCode 检查通过并读完各模型的推理强度", 90)["options"]
+    deep = options["effortByModel"].get("deep") or {}
+    c(options.get("effort") is None and options["effortByModel"].get("plain", "x") is None
+      and [o["value"] for o in deep.get("options", [])] == ["low", "max", "default"],
+      f"检查逐个切换模型：默认模型没有推理强度，deep 有自己的一组（{options['effortByModel']}）")
+    c(options["effortFor"][""] is None and options["effortFor"]["deep"] == deep, "设置接口按模型给出编辑器的推理强度选项")
+    def effort(picks):
+        controls = ctx.api("POST", "/api/chats/draft", {"agent": agent_id, "controls": picks})["controls"]
+        return next((x for x in controls if x["id"] == "effort"), None)
+    picked = effort({"model": "deep", "effort": "max"})
+    c(effort({}) is None and picked and picked["current"] == "max",
+      f"新对话页按所选模型给推理强度：默认模型没有，选 deep 后可以选 max（{picked}）")
+    ctx.api("POST", "/api/setup/employees", {"id": "own-deep", "name": "深思", "duty": "x", "agent": agent_id, "model": "deep", "effort": "max"})
+
     if not ctx.app:
         return
     # The editor of a new Antigravity: its note says it can't lead.
     st = ctx.app.do("reload", "agent-edit new antigravity apikey", "shot antigravity-agent-editor")
     c(st.get("agentEditorEnv", "") == "", "应用：新建 Antigravity 的 API Key 登录不带环境变量模板")
+    ctx.app.do("close-sheet")
+    # The editor of an employee on `deep` offers that model's levels.
+    ctx.app.do("employee own-deep", "shot employee-effort-by-model")
     ctx.app.do("close-sheet")

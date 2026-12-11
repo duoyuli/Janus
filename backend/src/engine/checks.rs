@@ -210,7 +210,7 @@ impl App {
                 };
                 let sid = session["sessionId"].as_str().context("session/new 没有返回 sessionId")?.to_string();
                 conn.skip_startup_banner(&mut rx, &session).await;
-                let options = session_options(&session);
+                let mut options = session_options(&session);
                 let models = options["model"]["options"].as_array().map(|a| a.len()).unwrap_or(0);
                 let perms: Vec<String> = options["controls"].as_array().cloned().unwrap_or_default().iter().filter(|c| c["permission"] == true).map(|c| match c["options"].as_array() {
                     Some(o) if !o.is_empty() => format!("{}：{}", str_of(c, "name"), o.iter().map(|x| str_of(x, "name").to_string()).collect::<Vec<_>>().join(" / ")),
@@ -253,6 +253,7 @@ impl App {
                     bail!("Agent 没有返回任何内容");
                 }
                 self.check_step(id, &mut check, "试运行", Some(true), format!("回复：{}", crate::base::text::clip(reply.trim(), 40)));
+                options["effortByModel"] = efforts_by_model(&conn, &sid, &options).await;
                 Ok(Found { agent_info: conn.agent_info.clone(), options, reply: reply.trim().to_string() })
             }
             .await;
@@ -397,6 +398,35 @@ impl Drop for CheckEnded {
         }
     }
 }
+
+/// The reasoning effort each model offers, read by switching the check's session to every model
+/// in turn (after its trial run, which used the default model): OpenCode, for one, offers other
+/// levels on each model and none on some. A model whose switch fails or says nothing is left out,
+/// and takes the default model's (`effort_on`).
+// @project-doc docs/domains/20261031-agents_and_employees.md#effort_by_model
+async fn efforts_by_model(conn: &AcpConn, sid: &str, options: &Value) -> Value {
+    let mut out = serde_json::Map::new();
+    let Some(model) = options["model"]["id"].as_str() else { return json!(out) };
+    let current = options["model"]["current"].as_str().unwrap_or_default();
+    for choice in options["model"]["options"].as_array().into_iter().flatten() {
+        let Some(value) = choice["value"].as_str() else { continue };
+        if value == current {
+            out.insert(value.into(), options["effort"].clone());
+            continue;
+        }
+        let params = json!({ "sessionId": sid, "configId": model, "value": value });
+        match conn.send_request("session/set_config_option", params, Some(MODEL_SWITCH_WAIT)).await {
+            Ok(r) if r["configOptions"].is_array() => {
+                out.insert(value.into(), session_options(&r)["effort"].clone());
+            }
+            _ => {}
+        }
+    }
+    json!(out)
+}
+
+/// How long the check waits for one model switch while it reads each model's effort.
+const MODEL_SWITCH_WAIT: Duration = Duration::from_secs(10);
 
 #[cfg(test)]
 mod tests {

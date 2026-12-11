@@ -143,3 +143,31 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
     assert_eq!(employee["session"], json!({ "mode": "read-only" }), "the employee keeps its own");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The effort the new-chat page offers is the picked model's (`effortByModel`, read by the check):
+/// a level only another model has is not taken, and a model with none offers none.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_offers_the_effort_of_the_model_it_takes() {
+    let h = harness("chat-effort", &[("lead", false), ("m1", false)], json!({}));
+    let mut agent = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    let models: Vec<Value> = ["plain", "deep"].iter().map(|v| json!({ "value": v, "name": v })).collect();
+    let deep = json!({ "id": "effort", "current": "default", "options": [{ "value": "low" }, { "value": "max" }] });
+    agent["options"]["model"] = json!({ "id": "model", "current": "plain", "options": models });
+    agent["options"]["effortByModel"] = json!({ "plain": null, "deep": deep });
+    h.app.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
+    let chat = |picks: Value| NewChat {
+        agent: "fake".into(),
+        controls: serde_json::from_value(picks).unwrap(),
+        ..NewChat::default()
+    };
+    let effort = |picks: Value| h.app.chat_options(&chat(picks)).unwrap()["effort"].clone();
+    assert_eq!(effort(json!({})), Value::Null, "the default model has no levels");
+    assert_eq!(effort(json!({ "model": "deep" }))["options"], deep["options"], "the picked model's levels");
+    assert_eq!(effort(json!({ "model": "deep", "effort": "max" }))["current"], "max");
+    assert_eq!(
+        effort(json!({ "model": "deep", "effort": "high" }))["current"],
+        "default",
+        "a level it lacks is not taken"
+    );
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

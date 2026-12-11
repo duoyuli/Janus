@@ -148,6 +148,8 @@ struct EmployeeEditor: View {
     var body: some View {
         let agent = store.agent(draft["agent"].str)
         let opt = agent?["options"] ?? .null
+        // The levels the picked model offers, as the server reads them per model.
+        let effort = opt["effortFor"][draft["model"].str]
         SheetLayout(title: draft["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
                     subtitle: store.employeeStats["employees"][draft["id"].str]["line"].str) {
             // The picture and the color in one place: a click opens both, an image dropped on it is taken.
@@ -245,7 +247,11 @@ struct EmployeeEditor: View {
                         FormField(L.text("模型")) {
                             if agent == nil { Picker(L.text("模型"), selection: .constant("")) { Text(L.text("先选择 Agent")).tag("") }.labelsHidden().disabled(true) }
                             else if !opt["model"]["options"].array.isEmpty {
-                                Picker(L.text("模型"), selection: bind("model")) {
+                                Picker(L.text("模型"), selection: Binding(get: { draft["model"].str }, set: { model in
+                                    draft["model"] = JSON(model)
+                                    // A level the new model does not offer goes.
+                                    if !opt["effortFor"][model]["options"].array.contains(where: { $0["value"] == draft["effort"] }) { draft["effort"] = "" }
+                                })) {
                                     Text(verbatim: L.text("默认（\(opt["model"]["current"].str)）")).tag("")
                                     ForEach(opt["model"]["options"].array, id: \.self) { o in Text(o["name"].truthy ? o["name"].str : o["value"].str).tag(o["value"].str) }
                                 }
@@ -254,10 +260,10 @@ struct EmployeeEditor: View {
                             else { Button(agent.flatMap(CheckStatus.of) == .error ? L.text("检查没通过，再查一次") : L.text("检查 Agent 以读取模型")) { Task { await store.checkAgent(agent!["id"].str) } }.buttonStyle(.link) }
                         }
                         FormField(L.text("推理强度")) {
-                            if !opt["effort"]["options"].array.isEmpty {
+                            if !effort["options"].array.isEmpty {
                                 Picker(L.text("推理强度"), selection: bind("effort")) {
-                                    Text(verbatim: L.text("默认（\(opt["effort"]["current"].str)）")).tag("")
-                                    ForEach(opt["effort"]["options"].array, id: \.self) { o in Text(o["name"].truthy ? o["name"].str : o["value"].str).tag(o["value"].str) }
+                                    Text(verbatim: effort["current"].truthy ? L.text("默认（\(effort["current"].str)）") : L.text("默认")).tag("")
+                                    ForEach(effort["options"].array, id: \.self) { o in Text(o["name"].truthy ? o["name"].str : o["value"].str).tag(o["value"].str) }
                                 }
                                 .labelsHidden()
                             } else { Picker(L.text("推理强度"), selection: .constant("")) { Text(L.text("默认")).tag("") }.labelsHidden().disabled(true) }

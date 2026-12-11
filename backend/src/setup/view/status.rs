@@ -45,6 +45,10 @@ fn agent(c: &Value) -> Value {
         "models": choices(&c["options"]["model"]),
         "defaultModel": c["options"]["model"]["current"],
         "efforts": choices(&c["options"]["effort"]),
+        // Each model's own levels, where the check read them: `efforts` is the default model's.
+        "effortsByModel": c["options"]["effortByModel"].as_object().map(|by| {
+            by.iter().map(|(model, effort)| (model.clone(), choices(effort))).collect::<serde_json::Map<_, _>>()
+        }),
         "permissions": controls.iter().filter(|x| x["permission"] == true).map(control).collect::<Vec<_>>(),
         "otherControls": controls.iter().filter(|x| x["permission"] != true).map(control).collect::<Vec<_>>(),
         // The path of its command chosen for it and its standing instructions.
