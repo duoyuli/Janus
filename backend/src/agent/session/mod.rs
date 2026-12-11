@@ -7,6 +7,7 @@ pub(crate) mod ask;
 pub(crate) mod calls;
 pub(crate) mod converse;
 pub(crate) mod ctx;
+pub(crate) mod delete;
 pub(crate) mod delivery;
 pub(crate) mod goal_settle;
 pub(crate) mod history;

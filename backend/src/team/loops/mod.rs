@@ -347,7 +347,7 @@ impl App {
         let def = self.loop_def(id)?;
         self.loops.timers.lock().unwrap().remove(id);
         self.drop_loop_worktree(&def).await?;
-        match self.delete_record(&def.solo).await {
+        match self.delete_solo(&def.solo).await {
             Ok(()) | Err(Refused::NotFound) => {}
             Err(Refused::Conflict(m)) => bail!(m),
             Err(Refused::Invalid(e)) => return Err(e),
@@ -356,16 +356,6 @@ impl App {
         self.db.delete_config(ConfigKind::Loop, id)?;
         let _ = self.changes.send(Change::Loop(id.to_string()));
         Ok(())
-    }
-
-    /// Delete a run the person asked to delete. A Loop's session goes only with its Loop, so
-    /// deleting it deletes the Loop.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
-    pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
-        match self.loop_of(run_id) {
-            Some(def) => Ok(self.delete_loop(&def.id).await?),
-            None => self.delete_record(run_id).await,
-        }
     }
 
     /// Delete every Loop of `team`.

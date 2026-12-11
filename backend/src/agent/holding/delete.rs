@@ -1,93 +1,43 @@
-//! Deleting a record, a goal run or a Solo: its rows, its folders, its sessions' transcripts and,
-//! for a goal, its worktree (`App::remove_worktree_for_delete`).
+//! Deleting a record, a goal run or a Solo, by its kind (`App::delete_goal`, `App::delete_solo`;
+//! what both share is `agent::session::delete`), or a Loop's session with its Loop.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
 
-use super::{Holding, on_holding};
-use crate::agent::acp::client::AcpConn;
 use crate::agent::action::Refused;
-use crate::agent::record::ops::RecordOp;
-use crate::agent::record::status::RecordStatus;
-use crate::agent::session::Holder;
+use crate::agent::record::RecordKind;
 use crate::app::App;
-use anyhow::anyhow;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 impl App {
-    /// Delete a record, a goal run or a Solo, and everything Janus kept for it: its rows in SQLite, its places in Janus home
-    /// (`RecordDirs`: what it recorded, the folder it worked in, its logs), a goal's worktree, and the
-    /// transcripts its sessions left in the agents' own configuration directories. One that is
-    /// still working is refused, because its sessions and attempts would keep writing; stop it
-    /// first. A chat has only its own session, which is stopped here. The team's own
-    /// files are not touched.
+    /// Delete a record, a goal run or a Solo, and everything Janus kept for it: its rows in SQLite,
+    /// its places in Janus home (`RecordDirs`: what it recorded, the folder it worked in, its logs),
+    /// a goal's worktree, and the transcripts its sessions left in the agents' own configuration
+    /// directories. A goal that is still working is refused, because its sessions and attempts
+    /// would keep writing; stop it first. A chat has only its own session, which is stopped here.
+    /// The team's own files are not touched.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_record(self: &Arc<Self>, record_id: &str) -> Result<(), Refused> {
-        let _runs = self.runs.revival().await;
-        let _solos = self.solos.revival().await;
-        let row = self.db.record(record_id)?;
-        let Some(row) = row else { return Err(Refused::NotFound) };
-        self.stored_facts(&row).allowed(RecordOp::Delete)?;
-        // A queued run is taken off the queue first, so it cannot start while it is deleted.
-        if row.status == RecordStatus::Queued && !self.leave_queue_for_delete(record_id)? {
-            return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
+        let Some(row) = self.db.record(record_id)? else { return Err(Refused::NotFound) };
+        match row.kind {
+            RecordKind::Goal => self.delete_goal(record_id).await,
+            RecordKind::Solo(_) => self.delete_solo(record_id).await,
         }
-        // A delivered run keeps its lead conversation open for more work, and a chat or a Loop
-        // its session; take it out of the live map first, then stop those sessions before the
-        // rows they could still write to are gone.
-        let live = match self.runs.remove(record_id) {
-            Some(run) => Some(Holding::Run(run)),
-            None => self.solos.remove(record_id).map(Holding::Solo),
-        };
-        self.views.forget(record_id);
-        if let Some(h) = live {
-            on_holding!(h, h => self.close_for_delete(&*h).await);
-        }
-        self.remove_worktree_for_delete(&row)?;
-        // The files go before the rows: the row is what lets a second request find the run, so a
-        // file that could not be removed is removed by trying again.
-        let agents: HashSet<&str> =
-            row.snapshot["members"].as_array().into_iter().flatten().filter_map(|m| m["agent"].as_str()).collect();
-        let sessions = self.db.record_sessions(record_id)?;
-        for agent in agents {
-            self.forget_sessions(agent, &sessions)?;
-        }
-        let dirs = self.cfg.layout.record(row.kind, record_id);
-        for path in [&dirs.data, &dirs.work, &dirs.logs] {
-            if let Err(err) = std::fs::remove_dir_all(path)
-                && err.kind() != std::io::ErrorKind::NotFound
-            {
-                return Err(Refused::Invalid(anyhow!("删除 {} 失败：{err}", path.display())));
-            }
-        }
-        self.db.delete_record(record_id, row.kind.owner())?;
-        // Other clients drop it from their lists (and the runs queued behind it move up).
-        self.status_told(&row, row.status);
-        Ok(())
     }
 
-    /// Stop everything a live holder being deleted still runs: its log takes nothing more, its
-    /// sessions' agents stop, no library server starts for it any more, and a session or server
-    /// making its log right now finishes first (`Hub::files`): one still opening stops itself on
-    /// seeing the mark, so nothing is written into the folders removed after.
-    async fn close_for_delete<H: Holder + ?Sized>(&self, h: &H) {
-        let hub = h.hub();
-        hub.log.close();
-        let conns: Vec<Arc<AcpConn>> = {
-            let mut st = hub.st.lock().unwrap();
-            st.pending.clear();
-            st.sessions.drain().map(|(_, s)| s.conn).collect()
-        };
-        for c in conns {
-            c.kill().await;
+    /// Delete a run the person asked to delete. A Loop's session goes only with its Loop, so
+    /// deleting it deletes the Loop.
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
+    pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
+        match self.loop_of(run_id) {
+            Some(def) => Ok(self.delete_loop(&def.id).await?),
+            None => self.delete_record(run_id).await,
         }
-        hub.router.close();
-        drop(hub.files.write().unwrap_or_else(|p| p.into_inner()));
     }
 }
 
 #[cfg(test)]
 mod delete_tests {
     use super::*;
+    use crate::agent::record::status::RecordStatus;
     use crate::agent::record::{LogOwner, RecordKind};
     use crate::app::testkit::test_app;
     use crate::store::db::Event;

@@ -499,6 +499,23 @@ impl App {
 }
 
 impl App {
+    /// Delete goal run `id` (`App::delete_record`). One still working is refused: its sessions
+    /// and attempts would keep writing. A queued one leaves the queue first, so it cannot start
+    /// while it is deleted. A delivered run keeps its lead conversation open for more work: it is
+    /// taken out of memory and that session stopped before its worktree and files go.
+    pub(crate) async fn delete_goal(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
+        let _runs = self.runs.revival().await;
+        let Some(row) = self.db.record(id)? else { return Err(Refused::NotFound) };
+        self.stored_goal_facts(&row).allowed(RecordOp::Delete)?;
+        if row.status == RecordStatus::Queued && !self.leave_queue_for_delete(id)? {
+            return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
+        }
+        self.views.forget(id);
+        self.stop_for_delete(&self.runs, id).await;
+        self.remove_worktree_for_delete(&row)?;
+        Ok(self.remove_record(&row)?)
+    }
+
     /// A goal run being deleted takes its worktree with it; changes never committed are kept as
     /// a patch first. Nothing for a run without one.
     pub(crate) fn remove_worktree_for_delete(&self, row: &RecordRow) -> Result<(), Refused> {

@@ -22,6 +22,12 @@ impl App {
         self.record_changed(id, status);
     }
 
+    /// Record `row` was deleted: the global stream hears of it, so other clients drop it from
+    /// their lists (and the runs queued behind it move up).
+    pub(crate) fn record_gone(&self, row: &crate::store::db::RecordRow) {
+        self.status_told(row, row.status);
+    }
+
     /// Library item `id` changed or was deleted: the runs and Solos using its server stop it, so
     /// the next use starts it as it is now (or not at all).
     pub(crate) fn item_changed(&self, id: &str) {

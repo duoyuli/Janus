@@ -82,6 +82,16 @@ impl App {
         Ok(self.solo_action(&solo, action)?)
     }
 
+    /// Delete Solo `id` (`App::delete_record`, or a Loop's session with its Loop): a chat goes
+    /// while it talks, its session stopped first.
+    pub(crate) async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
+        let _solos = self.solos.revival().await;
+        let Some(row) = self.db.record(id)? else { return Err(Refused::NotFound) };
+        self.views.forget(id);
+        self.stop_for_delete(&self.solos, id).await;
+        Ok(self.remove_record(&row)?)
+    }
+
     /// The person stops a live Solo the rule lets stop: its session ends and nothing opens it
     /// again.
     fn cancel_solo(&self, solo: &Solo) -> Result<()> {
