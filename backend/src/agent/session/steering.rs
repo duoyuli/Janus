@@ -306,7 +306,7 @@ impl App {
                     (
                         EventKind::SessionControls,
                         "会话选项已更新".into(),
-                        crate::employee::session_options::session_options(&r),
+                        crate::agent::session_options::session_options(&r),
                     ),
                     ctx,
                 );

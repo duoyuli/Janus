@@ -13,7 +13,7 @@
 | 位置 | 内容 |
 | --- | --- |
 | `backend/src/store/db/mod.rs` 的 `tests` | Run 列表分页时每个 Run 只出现一次、最新 50 个以外的 Run 仍找得到、团队删掉后它的 Run 仍记着团队；事件日志读到某个位置或按种类读；`commandId` 在释放前只能领一次；删除 Run 的行，其他 Run 不受影响 |
-| `backend/src/employee/session_options.rs` 的 `session_option_tests` | 各 Agent 声明的会话控制项如何解析为权限模式 |
+| `backend/src/agent/session_options.rs` 的 `session_option_tests` | 各 Agent 声明的会话控制项如何解析为权限模式 |
 | `backend/src/main.rs` 的 `lock_tests` | 同一个 Janus home 的第二个实例被拒绝且不改写 `janus.pid`，锁随持有者释放 |
 | `backend/src/devices/tests.rs`、`backend/src/api/devices.rs` 的 `tests` | 经 HTTP、按真实客户端的方式拿凭据：没有 cookie、伪造或取消配对的 cookie 被拒（401），配对码只能用一次、过期和连续配错后作废，令牌只存哈希（`0600` 文件、不进数据库），别的网站的修改被拒（403），取消配对后打开的事件流断开；局域网监听上自称本机的请求也要 cookie、没有 MCP 端点，关掉后拒绝并断流；配对的设备读到编辑器的凭据、读不到本机环境；macOS 上开关真的在所有接口上开始和停止监听，链接列出 tailnet（在前）和局域网的地址，最后是本机；地址按网络分开（Tailscale、私有网络、本机、公网）；同源判断和 cookie 解析 |
 | `backend/src/api/mod.rs` 的 `tests` | 本机应用和网页、重新绑定到回环地址的域名分得开；Run 操作和删除的拒绝保持各自的状态码和信息；每条路由用同一种方式读语言；不是可选值的词按名字拒绝，读不了的请求体或查询参数用文字说明拒绝原因 |

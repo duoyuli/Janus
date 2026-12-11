@@ -3,9 +3,9 @@
 //! goal run's team and a Solo's one member are made the same way.
 
 use crate::agent::agent_kind::AgentKind;
+use crate::agent::session_options::{member_session, session_label};
 use crate::app::App;
 use crate::employee::Employee;
-use crate::employee::session_options::{member_session, session_label};
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

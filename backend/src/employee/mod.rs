@@ -4,9 +4,9 @@
 pub(crate) mod employee_files;
 pub(crate) mod file;
 pub(crate) mod seeds;
-pub(crate) mod session_options;
 pub(crate) mod stats;
 
+use crate::agent::session_options::employee_session;
 use crate::app::App;
 use crate::app::told::{Happened, Listener};
 use crate::base::util::check_id;
@@ -14,7 +14,6 @@ use crate::base::util::new_id;
 use crate::base::util::now_ms;
 use crate::employee::file::EmployeeFile;
 use crate::employee::seeds::{EmployeeSeed, SEEDS};
-use crate::employee::session_options::employee_session;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
 use anyhow::Context;

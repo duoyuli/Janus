@@ -169,7 +169,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 | `session/prompt` 返回的 `stopReason` 是 `max_tokens`、`max_turn_requests` 或 `refusal` | `turn.stopped` | 这一轮没做完就停了，`data.reason` 是原因（`StopReason`）；会话里由 Run 视图按读者的语言写一行旁注，带下一步建议：回复停在半截可以让它接着写，步数到了上限可以让它接着做，拒绝了可以换个说法或新开会话。`end_turn` 和 `cancelled` 不记 |
 | 不经 ACP：Agent 自己的会话记录 | `session.usage`（`data.source: "records"`） | 会话到目前为止按模型的累计 token，这一轮进行中每 20 秒读一次、有变化才记，这一轮结束时（包括出错、超时和被打断）再记一次，见[用量口径](20261031-events.md#usage_accounting) |
 
-会话打开时，Janus 还把它提供的选项（模型、推理强度、其他下拉控制项，按 `agents::session_options` 整理，当前值是应用数字员工设置之后的值）记为一条 `session.controls`。
+会话打开时，Janus 还把它提供的选项（模型、推理强度、其他下拉控制项，按 `agent::session_options` 整理，当前值是应用数字员工设置之后的值）记为一条 `session.controls`。
 
 ### 用量字段的口径
 
