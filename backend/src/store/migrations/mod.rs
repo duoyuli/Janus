@@ -614,6 +614,14 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "对话、值班的会话和整理团队记忆不再是 Run，而是 Solo（一名 Agent 单独做的事）：它们从 runs 表移到新的 solos 表（goal 列在那里叫 title），runs 表只留目标、去掉 kind 列；两者共用的事件表 events 加 owner 列（run 或 solo），写明每条事件属于谁，不再指向 runs 表，commands 表也不再指向它；值班设置里指向它的会话的 run 改名 solo",
         steps: &[Step::Custom(steps::runs::solos_leave_runs)],
     },
+    Migration {
+        version: 98,
+        name: "Run 和 Solo 共用的记录按记录命名：事件表 events 和命令表 commands 指向所属 Run 或 Solo 的 run_id 列改名 record_id；团队记忆 memories 和它的历史版本 memory_revisions 记下写它的 Run 或整理（Solo）的 run_id 列也改名 record_id",
+        steps: &[
+            Step::Custom(steps::runs::logs_name_their_record),
+            Step::Custom(steps::memories::memories_name_their_record),
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

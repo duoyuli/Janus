@@ -350,7 +350,7 @@ When you finish: send a message whose first line says what you changed (how many
                     (None, current.is_none() && out_here)
                 }
                 Did::Wrote | Did::Rewrote => match current {
-                    Some(m) if m.run_id.as_deref() == Some(run) => (Some(m), true),
+                    Some(m) if m.record_id.as_deref() == Some(run) => (Some(m), true),
                     _ => (written.iter().rev().find(|r| r.memory.id == id).map(|r| r.memory.clone()), false),
                 },
             };

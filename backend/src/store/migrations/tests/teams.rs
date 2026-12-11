@@ -135,7 +135,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
         "a workspace kept by name has no shared context to rename"
     );
     let data: Vec<Value> = conn
-        .prepare("SELECT data FROM events WHERE run_id = 'old' ORDER BY seq")
+        .prepare("SELECT data FROM events WHERE record_id = 'old' ORDER BY seq")
         .unwrap()
         .query_map([], |r| r.get::<_, String>(0))
         .unwrap()
@@ -243,7 +243,7 @@ fn workspaces_become_teams() {
     );
     assert!(dispatched.is_err(), "a Loop's key is still unique in its team");
     let events: Vec<Value> = conn
-        .prepare("SELECT data FROM events WHERE run_id = 'old' ORDER BY seq")
+        .prepare("SELECT data FROM events WHERE record_id = 'old' ORDER BY seq")
         .unwrap()
         .query_map([], |r| r.get::<_, String>(0))
         .unwrap()

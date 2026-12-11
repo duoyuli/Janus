@@ -158,12 +158,12 @@ impl App {
     /// on, is still set up and may still see its team; an ask only while it waits on the person.
     pub(crate) fn note_team_event(&self, e: &Event) -> Result<()> {
         let Some(kind) = message_kind(e.kind()) else { return Ok(()) };
-        let Some(d) = self.db.dispatch_of_run(&e.run_id)? else { return Ok(()) };
+        let Some(d) = self.db.dispatch_of_run(&e.record_id)? else { return Ok(()) };
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) || s.team(&d.team) == super::TeamAccess::Off {
             return Ok(());
         }
-        let Some(row) = self.db.record(&e.run_id)? else { return Ok(()) };
+        let Some(row) = self.db.record(&e.record_id)? else { return Ok(()) };
         let l = self.language();
         let data = e.data.clone().unwrap_or(Value::Null);
         let key = data["key"].as_str().map(str::to_string);

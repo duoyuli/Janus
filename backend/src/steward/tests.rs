@@ -1109,7 +1109,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     let said = |run: &str, seq: i64, actor: &str, kind: &str, data: Value| {
         let e = Event {
             owner: crate::agent::record::LogOwner::Run,
-            run_id: run.into(),
+            record_id: run.into(),
             seq,
             ts: 1_000 + seq,
             kind: kind.into(),
@@ -1184,7 +1184,7 @@ async fn janus_chats_left_out_during_a_collection_stay_out() {
     app.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
     let e = crate::store::db::Event {
         owner: crate::agent::record::LogOwner::Run,
-        run_id: "c1".into(),
+        record_id: "c1".into(),
         seq: 1,
         ts: 1_001,
         kind: "user.message".into(),

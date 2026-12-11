@@ -115,7 +115,7 @@ fn run_events(
             let sent = tokio::select! {
                 _ = out.closed() => return,
                 msg = events.recv() => match msg {
-                    Ok(e) if e.run_id == id && e.seq > last => {
+                    Ok(e) if e.record_id == id && e.seq > last => {
                         let keys = previews.recorded(&e);
                         let ok = out.send(to_sse(&e)).await.is_ok();
                         newest = newest.max(e.seq);
@@ -151,7 +151,7 @@ fn run_events(
 /// The global stream's notice of a run's new event: which run, which event, what kind; a
 /// published artifact names itself and its version too, for the app to open it.
 fn event_notice(e: &db::Event) -> Value {
-    let mut notice = json!({ "run": e.run_id, "owner": e.owner, "seq": e.seq, "type": e.kind });
+    let mut notice = json!({ "run": e.record_id, "owner": e.owner, "seq": e.seq, "type": e.kind });
     if e.kind() == crate::agent::session::events::EventKind::ArtifactPublished
         && let Some(d) = &e.data
     {

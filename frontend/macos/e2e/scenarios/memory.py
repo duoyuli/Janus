@@ -44,8 +44,8 @@ def memory(ctx, c):
     saved = memories()
     by_title = {m["title"]: m for m in saved}
     howto, pitfall = by_title.get("怎么跑测试"), by_title.get("端口被占用")
-    c(len(saved) == 2 and howto and pitfall and howto["who"] == "lead" and howto["runId"] == r.id and pitfall["who"] == t.member("m1")
-      and pitfall["author"] == "memory m1" and pitfall["runGoal"] == "整理测试命令",
+    c(len(saved) == 2 and howto and pitfall and howto["who"] == "lead" and howto["recordId"] == r.id and pitfall["who"] == t.member("m1")
+      and pitfall["author"] == "memory m1" and pitfall["recordTitle"] == "整理测试命令",
       "每条记忆记着是谁在哪个任务里写的")
     c(len(r.has("memory.remembered")) == 2, "写记忆记在任务的事件里")
 

@@ -10,7 +10,7 @@
 | 存在哪里 | SQLite 的 `memories` 表（数据版本 22 新增，34 加了 `refs` 和 `external`），一个团队一组；删除团队时连同历史版本一并删掉 |
 | 一条记忆 | `id`、`team`、`kind`、`title`（最多 80 个字符）、`hook`（检索结果和目录里标题后面的那一行，最多 150 个字符）、`body`（最多 4000 个字符）、`refs`（依据的文件，见[依据的文件](#memory_refs)）、`external`（写的时候读过外部内容，见[外部内容的标记](#memory_external)）、`created_at`、`updated_at` |
 | 类型（`MemoryKind`） | `fact`（事情是怎样的）、`decision`（选了什么、为什么）、`pitfall`（踩过的坑和怎么避开）、`howto`（怎么做一件事）、`preference`（用户的要求、纠正和授权边界）；界面上叫事实、决定、坑、做法、偏好 |
-| 来源 | 这一版是谁写的：`run_id`（哪个 Run）、`who`（成员 id，用户改的是 `user`、没有 Run）、`author`（成员的名字，用户是「你」）。读出时带上那个 Run 的目标和状态（`runGoal`、`runStatus`）。最初是谁写的、并进来几条，从[历史版本](#memory_history)推出，不另存 |
+| 来源 | 这一版是谁写的：`record_id`（哪个 Run，或哪次整理）、`who`（成员 id，用户改的是 `user`、没有记录）、`author`（成员的名字，用户是「你」）。读出时带上那条记录的标题和状态（`recordTitle`、`recordStatus`）。最初是谁写的、并进来几条，从[历史版本](#memory_history)推出，不另存 |
 | 历史版本 | `memory_revisions` 表：每次改写之前的版本，以及整理删掉、还能恢复的记忆，见[历史版本与恢复](#memory_history) |
 | 上限 | 一个团队最多 300 条（`MEMORIES_MAX`），满了只能更新已有的，或等整理 |
 
@@ -54,7 +54,7 @@
 - **怎么检索**：`janus.recall` 带 `query` 时，查询拆成词（按空格和标点；中文这类不用空格、超过两个字的词再拆成相邻两字，`search_terms`），每个词在标题里出现记 3 分、在摘要里记 2 分、在正文里记 1 分（`relevance`），有一个词命中就算，按分数从高到低、同分按最近修改，返回前 5 条全文（`FOUND_MAX`）；带 `id` 读那一条；两个都不带时列出记忆目录（最近修改的在前，最多 50 条，`LIST_MAX`）。
 - **每条全文带什么**：`id · 类型 · 标题`、摘要、正文，然后一行来源：这一版是谁在哪个任务里、哪天写的（几天前）、之后交付了几个目标 Run（`MemoryFacts::written`），最初是别人写的时加上「最初由……写下」，有记忆并进来时加上「整理时并入了 N 条」（`MemoryFacts::origin`）；带 `refs` 的加一行依据，带标记的加一行外部内容的提示。
 - **记下交给了谁**：工作会话带 `query` 或 `id` 检索、拿到了记忆全文时，在 Run 里记一条 `memory.recalled`（`data.ids`：交给会话的记忆，按会话记 `subtask`），列目录、没有命中、整理会话的检索都不记。每条记忆被交出去的次数和最近一次从这些事件算出（`Db::memory_recalls`），不另存；应用里写「被检索 7 次，最近 2026-12-03」，整理的索引每行也带上。被检索不等于被用上，这个数只用来看哪些记忆找得到、哪些从没被找到，不参与检索排序，免得常被检索的越排越前。
-- **被取消的 Run 写的记忆不给之后的 Run**：`runStatus` 为 `cancelled` 的记忆不计数，工作会话检索和列目录都找不到；整理时它们标着「来自被取消的任务」，没有之后的 Run 证实就删掉。
+- **被取消的 Run 写的记忆不给之后的 Run**：`recordStatus` 为 `cancelled` 的记忆不计数，工作会话检索和列目录都找不到；整理时它们标着「来自被取消的任务」，没有之后的 Run 证实就删掉。
 - **随时检索到最新的**：说明里只有打开会话那一刻的条数；会话进行中别人新写的记忆，`recall` 立即检索得到。
 
 <a id="consolidation"></a>
@@ -73,7 +73,7 @@
 
 记忆被改写时，旧的那一版连同它的来源存进 `memory_revisions`（`MemoryRevision`）：这一版的全部字段，以及结束它的是什么（`change`：`rewritten` 被改写、`merged` 被整理并进另一条、`removed` 被整理删掉、`restored` 被恢复的更早版本替换、`user_deleted` 用户删除）、什么时候、在哪个 Run（`changed_in`，用户的为空）、原因和并进了哪一条（`into_id`）。当前版本只在 `memories`，历史里只有更早的版本，不重复存。
 
-- **来源的两层**：最后写它的是 `memories` 里的 `who`、`run_id`；最初写它的是最早的那一版（`Db::first_memory_versions`）；并进来几条是还没恢复的、`into_id` 指向它的 `merged` 版本数（`Db::merged_into`）。整理合并、改正之后，最初的作者和 Run 仍然看得到。
+- **来源的两层**：最后写它的是 `memories` 里的 `who`、`record_id`；最初写它的是最早的那一版（`Db::first_memory_versions`）；并进来几条是还没恢复的、`into_id` 指向它的 `merged` 版本数（`Db::merged_into`）。整理合并、改正之后，最初的作者和 Run 仍然看得到。
 - **整理删掉的**：整理 `forget` 时，记忆的最后一版存为 `merged` 或 `removed`，从 `memories` 删掉；工作会话读不到、不计数。应用的团队记忆里列为「整理删掉的」，30 天内可以恢复（`POST /api/memories/{id}/restore` 不带 `seq`）；过了 30 天，下一个目标 Run 交付时连同历史清掉（`Db::purge_taken_out_memories`）。
 - **恢复更早的版本**：任何一条记忆都可以把某个更早的版本恢复回来（`POST /api/memories/{id}/restore` 带 `seq`）。恢复的版本保留它原来的作者和 Run，修改时间是现在；被它替换的版本存为 `restored`。
 - **撤销一次整理**：整理页列出它改过的每条记忆（`consolidation_changes`，从整理的 `memory.remembered` 和 `memory.forgotten` 按首次出现的顺序找出）：做了什么（新写、改写、并进「…」、删掉）、原因、改之前的版本（这次整理第一次改它之前的那一版）和改之后的记忆，以及它现在是不是还和整理留下的一样。「撤销这次整理」（`POST /api/memories/consolidations/{run}/undo`，`undo_consolidation`）把还和整理留下的一样的记忆恢复到改之前：改写的回到原版本，删掉的恢复，新写的移到「整理删掉的」；之后又被人改过的不动，在结果里列出来。撤销记一条 `memory.undone`（`restored`、`left`），只能撤销一次，整理还在进行时不能撤销（409）。

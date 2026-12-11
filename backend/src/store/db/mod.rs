@@ -22,7 +22,7 @@ pub use inbox_marks::InboxMark;
 #[serde(rename_all = "camelCase")]
 pub struct Event {
     /// The id of the run or Solo whose log it is in; `owner` says which.
-    pub run_id: String,
+    pub record_id: String,
     pub owner: LogOwner,
     pub seq: i64,
     pub ts: i64,
@@ -146,11 +146,11 @@ pub struct RecordsPage {
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
     Ok(conn.query_row(
-        "INSERT INTO events (run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner)
-         VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+        "INSERT INTO events (record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner)
+         VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE record_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          RETURNING seq",
         params![
-            e.run_id,
+            e.record_id,
             e.ts,
             e.kind,
             e.actor,
@@ -275,7 +275,7 @@ fn event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
 /// (`Db::read_events`).
 fn raw_event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Event, Option<String>)> {
     let e = Event {
-        run_id: r.get(0)?,
+        record_id: r.get(0)?,
         seq: r.get(1)?,
         ts: r.get(2)?,
         kind: r.get(3)?,
@@ -378,7 +378,7 @@ impl Db {
             "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
              VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?6, ?7, ?8, ?9)",
             params![
-                first.run_id,
+                first.record_id,
                 goal,
                 workdir,
                 snapshot.to_string(),
@@ -492,26 +492,26 @@ impl Db {
         insert_event_in(&self.0.lock().unwrap(), e)
     }
 
-    pub fn events(&self, run_id: &str, after: i64) -> Result<Vec<Event>> {
-        self.read_events("seq > ?2", params![run_id, after])
+    pub fn events(&self, record_id: &str, after: i64) -> Result<Vec<Event>> {
+        self.read_events("seq > ?2", params![record_id, after])
     }
 
     /// A run's events up to and including `until`, oldest first: a replayed position reads no
     /// further than it.
-    pub fn events_until(&self, run_id: &str, until: i64) -> Result<Vec<Event>> {
-        self.read_events("seq <= ?2", params![run_id, until])
+    pub fn events_until(&self, record_id: &str, until: i64) -> Result<Vec<Event>> {
+        self.read_events("seq <= ?2", params![record_id, until])
     }
 
     /// The events of type `kind` in a run after `after` (a sequence number), oldest first.
-    pub fn events_of(&self, run_id: &str, kind: EventKind, after: i64) -> Result<Vec<Event>> {
-        self.read_events("type = ?2 AND seq > ?3", params![run_id, kind.as_str(), after])
+    pub fn events_of(&self, record_id: &str, kind: EventKind, after: i64) -> Result<Vec<Event>> {
+        self.read_events("type = ?2 AND seq > ?3", params![record_id, kind.as_str(), after])
     }
 
     /// A run's events of the types `kinds`, oldest first: what a summary over many runs reads
     /// (`employee_stats`), without their conversations.
-    pub fn events_of_kinds(&self, run_id: &str, kinds: &[EventKind]) -> Result<Vec<Event>> {
+    pub fn events_of_kinds(&self, record_id: &str, kinds: &[EventKind]) -> Result<Vec<Event>> {
         let kinds = serde_json::to_string(&kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>())?;
-        self.read_events("type IN (SELECT value FROM json_each(?2))", params![run_id, kinds])
+        self.read_events("type IN (SELECT value FROM json_each(?2))", params![record_id, kinds])
     }
 
     /// Run `?1`'s events that also match `filter`, oldest first. The rows are read under the
@@ -521,8 +521,8 @@ impl Db {
         let raw: Vec<(Event, Option<String>)> = {
             let conn = self.0.lock().unwrap();
             let mut stmt = conn.prepare_cached(&format!(
-                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
-                 FROM events WHERE run_id = ?1 AND {filter} ORDER BY seq"
+                "SELECT record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
+                 FROM events WHERE record_id = ?1 AND {filter} ORDER BY seq"
             ))?;
             let rows = stmt.query_map(params, raw_event_row)?;
             rows.collect::<rusqlite::Result<_>>()?
@@ -538,11 +538,11 @@ impl Db {
         let settled = sql_kinds(&K::SETTLES_REQUEST);
         self.rows(
             &format!(
-                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
+                "SELECT record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
              FROM events e WHERE type IN ({asked}) AND NOT EXISTS (
-                 SELECT 1 FROM events s WHERE s.run_id = e.run_id AND s.seq > e.seq AND s.type IN ({settled})
+                 SELECT 1 FROM events s WHERE s.record_id = e.record_id AND s.seq > e.seq AND s.type IN ({settled})
                    AND json_extract(s.data, '$.key') = json_extract(e.data, '$.key'))
-             ORDER BY run_id, seq"
+             ORDER BY record_id, seq"
             ),
             [],
             event_row,
@@ -551,7 +551,7 @@ impl Db {
 
     /// How request `key` of a run was settled: the kind of the event that answered or withdrew it;
     /// none while nobody has.
-    pub fn request_settled(&self, run_id: &str, key: &str) -> Result<Option<EventKind>> {
+    pub fn request_settled(&self, record_id: &str, key: &str) -> Result<Option<EventKind>> {
         let settled = sql_kinds(&EventKind::SETTLES_REQUEST);
         let kind: Option<String> = self
             .0
@@ -559,10 +559,10 @@ impl Db {
             .unwrap()
             .query_row(
                 &format!(
-                    "SELECT type FROM events WHERE run_id = ?1 AND type IN ({settled})
+                    "SELECT type FROM events WHERE record_id = ?1 AND type IN ({settled})
                        AND json_extract(data, '$.key') = ?2 ORDER BY seq LIMIT 1"
                 ),
-                params![run_id, key],
+                params![record_id, key],
                 |r| r.get(0),
             )
             .optional()?;
@@ -570,15 +570,15 @@ impl Db {
     }
 
     /// The latest event of type `kind` in a run, without reading the rest of its log.
-    pub fn latest_event(&self, run_id: &str, kind: EventKind) -> Result<Option<Event>> {
+    pub fn latest_event(&self, record_id: &str, kind: EventKind) -> Result<Option<Event>> {
         Ok(self
             .0
             .lock()
             .unwrap()
             .query_row(
-                "SELECT run_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
-                 FROM events WHERE run_id = ?1 AND type = ?2 ORDER BY seq DESC LIMIT 1",
-                params![run_id, kind.as_str()],
+                "SELECT record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
+                 FROM events WHERE record_id = ?1 AND type = ?2 ORDER BY seq DESC LIMIT 1",
+                params![record_id, kind.as_str()],
                 event_row,
             )
             .optional()?)
@@ -597,7 +597,7 @@ impl Db {
             .query_row(
                 &format!(
                     "SELECT e.data FROM events e
-                     JOIN (SELECT id, snapshot FROM runs UNION ALL SELECT id, snapshot FROM solos) r ON r.id = e.run_id
+                     JOIN (SELECT id, snapshot FROM runs UNION ALL SELECT id, snapshot FROM solos) r ON r.id = e.record_id
                      WHERE e.type IN ({said}) AND EXISTS (
                          SELECT 1 FROM json_each(r.snapshot, '$.members') m
                           WHERE json_extract(m.value, '$.id') = e.actor
@@ -621,7 +621,7 @@ impl Db {
             &format!(
                 "SELECT id, snapshot FROM (
                    SELECT id, snapshot, created_at FROM runs UNION ALL SELECT id, snapshot, created_at FROM solos)
-                 WHERE id IN (SELECT DISTINCT run_id FROM events WHERE type IN ({at_work}) AND ts >= ?1 AND ts < ?2)
+                 WHERE id IN (SELECT DISTINCT record_id FROM events WHERE type IN ({at_work}) AND ts >= ?1 AND ts < ?2)
                  ORDER BY created_at"
             ),
             params![from, to],
@@ -643,17 +643,17 @@ impl Db {
         let mut stmt = conn.prepare(&format!(
             "SELECT item, COUNT(*), MAX(ts) FROM (
                SELECT json_extract(data, '$.item') AS item, MAX(ts) AS ts FROM events WHERE type IN ({used})
-               GROUP BY item, run_id, actor, subtask, attempt
+               GROUP BY item, record_id, actor, subtask, attempt
              ) WHERE item IS NOT NULL GROUP BY item"
         ))?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as u64, r.get(2)?))))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn max_seq(&self, run_id: &str) -> Result<i64> {
+    pub fn max_seq(&self, record_id: &str) -> Result<i64> {
         Ok(self.0.lock().unwrap().query_row(
-            "SELECT COALESCE(MAX(seq), 0) FROM events WHERE run_id = ?1",
-            params![run_id],
+            "SELECT COALESCE(MAX(seq), 0) FROM events WHERE record_id = ?1",
+            params![record_id],
             |r| r.get(0),
         )?)
     }
@@ -769,17 +769,18 @@ impl Db {
         }
     }
 
-    /// The agent sessions a run opened: each attempt's, and the lead's or the chat's (recorded
-    /// when it starts thinking). Their transcripts in the agents' own folders go with the run.
-    pub fn run_sessions(&self, run_id: &str) -> Result<std::collections::HashSet<String>> {
+    /// The agent sessions a run or a Solo opened: each attempt's, and the lead's or the Solo's
+    /// (recorded when it starts thinking). Their transcripts in the agents' own folders go with
+    /// the record.
+    pub fn record_sessions(&self, record_id: &str) -> Result<std::collections::HashSet<String>> {
         let conn = self.0.lock().unwrap();
         let opened = sql_kinds(&[EventKind::AttemptStarted, EventKind::MemberStatus, EventKind::SessionPrompt]);
         let mut stmt = conn.prepare(&format!(
-            "SELECT json_extract(data, '$.session') FROM events WHERE run_id = ?1
+            "SELECT json_extract(data, '$.session') FROM events WHERE record_id = ?1
                AND type IN ({opened})
                AND json_extract(data, '$.session') IS NOT NULL"
         ))?;
-        let found = stmt.query_map(params![run_id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
+        let found = stmt.query_map(params![record_id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(found)
     }
 
@@ -788,11 +789,16 @@ impl Db {
     pub fn delete_record(&self, id: &str, owner: LogOwner) -> Result<()> {
         let conn = self.0.lock().unwrap();
         let tx = conn.unchecked_transaction()?;
-        for table in ["events", "attempts", "outputs", "verifications", "commands"] {
-            tx.execute(&format!("DELETE FROM {table} WHERE run_id = ?1"), params![id])?;
+        for table in ["events", "commands"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE record_id = ?1"), params![id])?;
         }
         match owner {
-            LogOwner::Run => tx.execute("DELETE FROM runs WHERE id = ?1", params![id])?,
+            LogOwner::Run => {
+                for table in ["attempts", "outputs", "verifications"] {
+                    tx.execute(&format!("DELETE FROM {table} WHERE run_id = ?1"), params![id])?;
+                }
+                tx.execute("DELETE FROM runs WHERE id = ?1", params![id])?
+            }
             LogOwner::Solo => tx.execute("DELETE FROM solos WHERE id = ?1", params![id])?,
         };
         tx.commit()?;
@@ -866,42 +872,42 @@ impl Db {
     /// first one is in.
     pub fn claim_command(
         &self,
-        run_id: &str,
+        record_id: &str,
         command_id: &str,
         request: &Value,
         now: i64,
     ) -> Result<Option<CommandState>> {
         let conn = self.0.lock().unwrap();
         let changed = conn.execute(
-            "INSERT OR IGNORE INTO commands (run_id, command_id, result, created_at, state) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![run_id, command_id, request.to_string(), now, CommandState::Running.as_str()],
+            "INSERT OR IGNORE INTO commands (record_id, command_id, result, created_at, state) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![record_id, command_id, request.to_string(), now, CommandState::Running.as_str()],
         )?;
         if changed == 1 {
             return Ok(None);
         }
         let state: String = conn.query_row(
-            "SELECT state FROM commands WHERE run_id = ?1 AND command_id = ?2",
-            params![run_id, command_id],
+            "SELECT state FROM commands WHERE record_id = ?1 AND command_id = ?2",
+            params![record_id, command_id],
             |r| r.get(0),
         )?;
         CommandState::parse(&state).map(Some).ok_or_else(|| anyhow::anyhow!("命令状态 {state} 无法识别"))
     }
 
     /// Record that a claimed command's action took effect.
-    pub fn finish_command(&self, run_id: &str, command_id: &str) -> Result<()> {
+    pub fn finish_command(&self, record_id: &str, command_id: &str) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE commands SET state = ?3 WHERE run_id = ?1 AND command_id = ?2",
-            params![run_id, command_id, CommandState::Done.as_str()],
+            "UPDATE commands SET state = ?3 WHERE record_id = ?1 AND command_id = ?2",
+            params![record_id, command_id, CommandState::Done.as_str()],
         )?;
         Ok(())
     }
 
     /// Give a claimed command id back after its action failed, so a retry can act.
-    pub fn release_command(&self, run_id: &str, command_id: &str) -> Result<()> {
+    pub fn release_command(&self, record_id: &str, command_id: &str) -> Result<()> {
         self.0
             .lock()
             .unwrap()
-            .execute("DELETE FROM commands WHERE run_id = ?1 AND command_id = ?2", params![run_id, command_id])?;
+            .execute("DELETE FROM commands WHERE record_id = ?1 AND command_id = ?2", params![record_id, command_id])?;
         Ok(())
     }
 
@@ -1116,7 +1122,7 @@ mod tests {
             for run in ["r1", "r2"] {
                 let e = Event {
                     owner: crate::agent::record::LogOwner::Run,
-                    run_id: run.into(),
+                    record_id: run.into(),
                     seq: 0,
                     ts: i as i64,
                     kind: (*kind).into(),
@@ -1166,7 +1172,7 @@ mod tests {
             db.insert_record(id, RecordKind::Goal, "g", "/tmp", &json!({}), created).unwrap();
             db.insert_event(&Event {
                 owner: crate::agent::record::LogOwner::Run,
-                run_id: id.into(),
+                record_id: id.into(),
                 seq: 1,
                 ts: created,
                 kind: "run.created".into(),

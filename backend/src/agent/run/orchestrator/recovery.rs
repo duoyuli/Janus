@@ -237,7 +237,7 @@ impl App {
             if let Some(subtask) = asked.subtask.as_deref().filter(|t| !t.is_empty()) {
                 e = e.subtask(subtask).attempt(asked.attempt.unwrap_or_default());
             }
-            self.record(&asked.run_id, e)?;
+            self.record(&asked.record_id, e)?;
         }
         Ok(())
     }

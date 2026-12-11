@@ -203,7 +203,7 @@ impl Db {
         };
         let taken: std::collections::HashSet<String> = conn
             .prepare(&format!(
-                "SELECT json_extract(data, '$.id') FROM events WHERE type = ?3 AND run_id IN (SELECT id FROM ({newest}))"
+                "SELECT json_extract(data, '$.id') FROM events WHERE type = ?3 AND record_id IN (SELECT id FROM ({newest}))"
             ))?
             .query_map(params![kind.as_str(), limit as i64, EventKind::MessageRetracted.as_str()], |r| r.get::<_, Option<String>>(0))?
             .filter_map(|r| r.ok().flatten())
@@ -212,7 +212,7 @@ impl Db {
             "SELECT r.id, r.goal, COALESCE(json_extract(r.snapshot, '$.team.name'), r.workdir), r.created_at,
                     json_extract(e.data, '$.id'), json_extract(e.data, '$.text'), e.ts
              FROM ({newest}) r
-             LEFT JOIN events e ON e.run_id = r.id AND e.type = ?3 AND e.actor = 'user'
+             LEFT JOIN events e ON e.record_id = r.id AND e.type = ?3 AND e.actor = 'user'
              ORDER BY r.created_at DESC, r.id DESC, e.seq"
         ))?;
         let rows = stmt.query_map(params![kind.as_str(), limit as i64, EventKind::UserMessage.as_str()], |r| {

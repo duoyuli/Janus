@@ -1,5 +1,5 @@
-//! The team memory's data versions: where a memory came from and what it rests on (34), and the
-//! event its writes are announced by (96).
+//! The team memory's data versions: where a memory came from and what it rests on (34), the
+//! event its writes are announced by (96), and the record that wrote it named as one (98).
 
 use anyhow::Result;
 use rusqlite::Transaction;
@@ -65,4 +65,12 @@ pub(crate) fn add_note_history(tx: &Transaction) -> Result<usize> {
 /// `memory.saved` events already in each run's log are renamed. Their data is unchanged.
 pub(crate) fn saved_memories_are_remembered(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute("UPDATE events SET type = 'memory.remembered' WHERE type = 'memory.saved'", [])?)
+}
+
+/// Data version 98: a memory, and each of its earlier versions, is written in a run or in a Solo
+/// (a consolidation), so the column naming it is `record_id`, where it was `run_id`. How many
+/// columns were renamed; none when they already were.
+pub(crate) fn memories_name_their_record(tx: &Transaction) -> Result<usize> {
+    Ok(super::rename_column(tx, "memories", "run_id", "record_id")?
+        + super::rename_column(tx, "memory_revisions", "run_id", "record_id")?)
 }

@@ -437,7 +437,7 @@ fn the_assistant_becomes_the_steward() {
         .unwrap();
     assert_eq!(runs, [("steward".into(), "steward:u1".into()), ("steward".into(), "follow-up:t1".into())]);
     let (actor, kind): (String, String) = conn
-        .query_row("SELECT actor, json_extract(data, '$.origin.kind') FROM events WHERE run_id = 'r1'", [], |r| {
+        .query_row("SELECT actor, json_extract(data, '$.origin.kind') FROM events WHERE record_id = 'r1'", [], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })
         .unwrap();

@@ -280,7 +280,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
 fn the_lead_summary_joins_the_last_reply_back_together() {
     let e = |seq: i64, kind: &str, text: &str| Event {
         owner: crate::agent::record::LogOwner::Run,
-        run_id: "r".into(),
+        record_id: "r".into(),
         seq,
         ts: 0,
         kind: kind.into(),
@@ -578,7 +578,7 @@ fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast(
     let mut rx = app.tx.subscribe();
     let event = |text: &str| Event {
         owner: crate::agent::record::LogOwner::Run,
-        run_id: "r1".into(),
+        record_id: "r1".into(),
         seq: 0,
         ts: 1,
         kind: "run.created".into(),
@@ -913,7 +913,7 @@ fn the_board_speaks_the_runs_language() {
     run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
     let asked = crate::store::db::Event {
         owner: crate::agent::record::LogOwner::Run,
-        run_id: run.hub.id.clone(),
+        record_id: run.hub.id.clone(),
         seq: 5,
         ts: 0,
         kind: EventKind::QuestionAsked.as_str().into(),
@@ -1011,7 +1011,7 @@ fn settings_shorten_only_the_waits_they_name() {
 fn a_reloaded_goal_is_followed_as_it_last_stood() {
     let e = |seq: i64, kind: &str, data: Value| Event {
         owner: crate::agent::record::LogOwner::Run,
-        run_id: "r".into(),
+        record_id: "r".into(),
         seq,
         ts: 0,
         kind: kind.into(),

@@ -408,7 +408,7 @@ fn roles_become_employees() {
     assert_eq!(run("rc"), json!({ "chat": { "with": "employee", "dir": "own" }, "members": snapshot }));
     assert_eq!(run("ra")["chat"]["with"], "agent", "a chat with an Agent itself stays one");
     let logged: Vec<(String, Value)> = conn
-        .prepare("SELECT type, data FROM events WHERE run_id = 'rc' ORDER BY seq")
+        .prepare("SELECT type, data FROM events WHERE record_id = 'rc' ORDER BY seq")
         .unwrap()
         .query_map([], |r| Ok((r.get(0)?, serde_json::from_str(&r.get::<_, String>(1)?).unwrap())))
         .unwrap()
@@ -439,6 +439,20 @@ fn roles_become_employees() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(86, 0), (87, 0), (88, 0), (89, 0), (90, 0), (91, 0), (92, 0), (93, 0), (94, 0), (95, 2), (96, 0), (97, 2)]
+        [
+            (86, 0),
+            (87, 0),
+            (88, 0),
+            (89, 0),
+            (90, 0),
+            (91, 0),
+            (92, 0),
+            (93, 0),
+            (94, 0),
+            (95, 2),
+            (96, 0),
+            (97, 2),
+            (98, 4)
+        ]
     );
 }

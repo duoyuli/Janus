@@ -27,7 +27,7 @@ pub(super) struct E(Event);
 pub(super) fn ev(kind: &str) -> E {
     E(Event {
         owner: crate::agent::record::LogOwner::Run,
-        run_id: "r1".into(),
+        record_id: "r1".into(),
         seq: 0,
         ts: 0,
         kind: kind.into(),

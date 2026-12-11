@@ -49,12 +49,13 @@ pub struct MemoryRef {
     pub hash: String,
 }
 
-/// One memory, as stored and as the app and the agents read it. `run` and `who` say who wrote this
-/// version: a member of that run (`who` is its member id, `author` its name), or the person
-/// (`who` is `user`, no run); who wrote it first is in its revisions. `external`: a session that
-/// wrote it, or a memory merged into it, had read outside content first. `run_goal` and `run_status`
-/// are read from the run beside it: a memory from a cancelled run is not handed to later runs, and
-/// the next consolidation removes it.
+/// One memory, as stored and as the app and the agents read it. `record_id` and `who` say who
+/// wrote this version: a member of that run, or the agent of that consolidation (`who` is its member
+/// id, `author` its name), or the person (`who` is `user`, no record); who wrote it first is in its
+/// revisions. `external`: a session that wrote it, or a memory merged into it, had read outside
+/// content first. `record_title` (a run's goal, a Solo's title) and `record_status` are read from
+/// the record beside it: a memory from a cancelled run is not handed to later runs, and the next
+/// consolidation removes it.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Memory {
@@ -66,19 +67,19 @@ pub struct Memory {
     pub body: String,
     pub refs: Vec<MemoryRef>,
     pub external: bool,
-    pub run_id: Option<String>,
+    pub record_id: Option<String>,
     pub who: String,
     pub author: String,
     pub created_at: i64,
     pub updated_at: i64,
-    pub run_goal: Option<String>,
-    pub run_status: Option<String>,
+    pub record_title: Option<String>,
+    pub record_status: Option<String>,
 }
 
 impl Memory {
     /// Whether later runs get it: not when the run that wrote it was cancelled.
     pub fn in_use(&self) -> bool {
-        self.run_status.as_deref().and_then(RunStatus::parse) != Some(RunStatus::Cancelled)
+        self.record_status.as_deref().and_then(RunStatus::parse) != Some(RunStatus::Cancelled)
     }
 
     /// Whether this version is the person's own.
@@ -95,13 +96,13 @@ pub struct MemoryWrite<'a> {
     pub body: &'a str,
     pub refs: &'a [MemoryRef],
     pub external: bool,
-    pub run_id: Option<&'a str>,
+    pub record_id: Option<&'a str>,
     pub who: &'a str,
     pub author: &'a str,
 }
 
 /// An earlier version of a memory (`memory`: as it was then, with who wrote that version), and what
-/// ended it: a change (`change`) at `changed_at`, in run `changed_in` (none: the person), for
+/// ended it: a change (`change`) at `changed_at`, in record `changed_in` (none: the person), for
 /// `reason`, into memory `into` for a merge. `seq` orders them.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -123,14 +124,14 @@ pub struct ChangeBy<'a> {
     pub into_id: Option<&'a str>,
 }
 
-const SELECT: &str = "SELECT m.id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.run_id, m.who,
+const SELECT: &str = "SELECT m.id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.record_id, m.who,
         m.author, m.created_at, m.updated_at, r.goal, r.status
-   FROM memories m LEFT JOIN (SELECT id, goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.run_id";
+   FROM memories m LEFT JOIN (SELECT id, goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.record_id";
 
 const SELECT_REVISION: &str = "SELECT m.memory_id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external,
-        m.run_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status,
+        m.record_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status,
         m.seq, m.change, m.changed_at, m.changed_in, m.reason, m.into_id
-   FROM memory_revisions m LEFT JOIN (SELECT id, goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.run_id";
+   FROM memory_revisions m LEFT JOIN (SELECT id, goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.record_id";
 
 fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
     Ok(Memory {
@@ -142,13 +143,13 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
         body: r.get(5)?,
         refs: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
         external: r.get(7)?,
-        run_id: r.get(8)?,
+        record_id: r.get(8)?,
         who: r.get(9)?,
         author: r.get(10)?,
         created_at: r.get(11)?,
         updated_at: r.get(12)?,
-        run_goal: r.get(13)?,
-        run_status: r.get(14)?,
+        record_title: r.get(13)?,
+        record_status: r.get(14)?,
     })
 }
 
@@ -171,9 +172,9 @@ fn refs_json(refs: &[MemoryRef]) -> String {
 /// Keep memory `id` as it is now as a revision ended by `by`; false when there is no such memory.
 fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<bool> {
     let n = tx.execute(
-        "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, run_id, who, author,
+        "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, record_id, who, author,
                                        created_at, written_at, change, changed_at, changed_in, reason, into_id)
-         SELECT id, team, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at,
+         SELECT id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at, updated_at,
                 ?2, ?3, ?4, ?5, ?6
            FROM memories WHERE id = ?1",
         params![id, by.change.as_str(), now, by.changed_in, by.reason, by.into_id],
@@ -194,7 +195,7 @@ impl Db {
 
     pub fn insert_memory(&self, id: &str, team: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at)
+            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
             params![
                 id,
@@ -205,7 +206,7 @@ impl Db {
                 w.body,
                 refs_json(w.refs),
                 w.external,
-                w.run_id,
+                w.record_id,
                 w.who,
                 w.author,
                 now
@@ -219,7 +220,7 @@ impl Db {
     pub fn update_memory(&self, id: &str, w: &MemoryWrite<'_>, by: &ChangeBy<'_>, now: i64) -> Result<()> {
         self.after_keeping_version(id, by, now, |tx| {
             tx.execute(
-            "UPDATE memories SET kind = ?2, title = ?3, hook = ?4, body = ?5, refs = ?6, external = ?7, run_id = ?8,
+            "UPDATE memories SET kind = ?2, title = ?3, hook = ?4, body = ?5, refs = ?6, external = ?7, record_id = ?8,
                     who = ?9, author = ?10, updated_at = ?11
              WHERE id = ?1",
             params![
@@ -230,7 +231,7 @@ impl Db {
                 w.body,
                 refs_json(w.refs),
                 w.external,
-                w.run_id,
+                w.record_id,
                 w.who,
                 w.author,
                 now
@@ -283,10 +284,10 @@ impl Db {
         let tx = conn.transaction()?;
         keep_version(&tx, &m.id, by, now)?;
         tx.execute(
-            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, run_id, who, author, created_at, updated_at)
+            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
              ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, title = excluded.title, hook = excluded.hook,
-                body = excluded.body, refs = excluded.refs, external = excluded.external, run_id = excluded.run_id,
+                body = excluded.body, refs = excluded.refs, external = excluded.external, record_id = excluded.record_id,
                 who = excluded.who, author = excluded.author, updated_at = excluded.updated_at",
             params![
                 m.id,
@@ -297,7 +298,7 @@ impl Db {
                 m.body,
                 refs_json(&m.refs),
                 m.external,
-                m.run_id,
+                m.record_id,
                 m.who,
                 m.author,
                 m.created_at,
@@ -315,7 +316,7 @@ impl Db {
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM memory_revisions WHERE memory_id = ?1", params![id])?;
         tx.execute(
-            "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, run_id, who, author,
+            "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, record_id, who, author,
                                            created_at, written_at, change, changed_at, changed_in, reason, into_id)
              SELECT id, team, kind, title, '', '', '[]', 0, NULL, 'user', '', created_at, updated_at, ?2, ?3, NULL, '', NULL
                FROM memories WHERE id = ?1",
@@ -350,7 +351,7 @@ impl Db {
 
     /// The versions run `run` wrote that a later change ended, oldest first.
     pub fn memory_revisions_written_in(&self, run: &str) -> Result<Vec<MemoryRevision>> {
-        self.rows(&format!("{SELECT_REVISION} WHERE m.run_id = ?1 ORDER BY m.seq"), params![run], revision_row)
+        self.rows(&format!("{SELECT_REVISION} WHERE m.record_id = ?1 ORDER BY m.seq"), params![run], revision_row)
     }
 
     /// The memories of a team a consolidation took out and nobody brought back, each as its
@@ -452,7 +453,7 @@ mod tests {
             body: "body",
             refs: &[],
             external: false,
-            run_id: None,
+            record_id: None,
             who: "lead",
             author: "Ada",
         };

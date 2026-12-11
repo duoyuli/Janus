@@ -29,7 +29,7 @@
    - 一轮结束后：对话起标题、按上限关掉最久没用的；值班 `loop_turn_ended`；整理交付并关会话。
    - 会话出错后：都记失败；值班还结束这次唤醒。
    - 服务重启后：对话和值班等下一条消息或下次唤醒再打开；整理不能继续。
-5. **存储拆开**（数据版本 97）：新建 `solos` 表（`id`、`kind`、`title`、`workdir`、`snapshot`、`status`、`created_at`），把 `kind` 为 `chat`、`loop`、`consolidation` 的行从 `runs` 移过去；`runs` 只剩目标，删掉 `kind` 列。事件表共用，`run_id` 列改成记录的 id，加 `owner` 列（`run` 或 `solo`），不再从 id 的形状判断属于谁。值班的设置里指向会话的 `run` 改成 `solo`。Janus home 的目录（`chats/`、`loops/`、`consolidations/`）不动，由 `SoloKind::dir` 给出。
+5. **存储拆开**（数据版本 97）：新建 `solos` 表（`id`、`kind`、`title`、`workdir`、`snapshot`、`status`、`created_at`），把 `kind` 为 `chat`、`loop`、`consolidation` 的行从 `runs` 移过去；`runs` 只剩目标，删掉 `kind` 列。事件表共用，`run_id` 列改成记录的 id，加 `owner` 列（`run` 或 `solo`），不再从 id 的形状判断属于谁。数据版本 98 把 `events`、`commands`、`memories`、`memory_revisions` 里这一列改名 `record_id`，事件里的 `runId` 跟着改为 `recordId`。值班的设置里指向会话的 `run` 改成 `solo`。Janus home 的目录（`chats/`、`loops/`、`consolidations/`）不动，由 `SoloKind::dir` 给出。
 6. **接口拆开**：会话页共用的那组接口（视图、事件流、动作、资源、建议、用量、图片、文档、改动、导出、删除）在 `/api/solos/{id}/…` 下各有一份，和 `/api/runs/{id}/…` 共用同一份实现。Solo 的列表是 `GET /api/solos?kind=`，`/api/runs` 只列目标。对话自己的接口在 `/api/chats/…`（新建、草稿、项目、提议）。值班和整理的接口（`/api/loops/…`、`/api/memories/consolidations/…`）不变，返回里指向会话的字段改成 `solo`。MCP 和 Artifact 页面的路由带上 `owner`。全局事件流的通知带上 `owner`。
 7. **客户端跟着改**：Mac 应用的对话、值班、整理页按 `solo` 取数据，`SessionCard` 不变；Web 客户端的收件箱按 `owner` 链接，不再把对话和值班链到目标的页面。
 

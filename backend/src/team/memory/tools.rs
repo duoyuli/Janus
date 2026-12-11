@@ -251,7 +251,7 @@ impl App {
                     refs: &refs,
                     // What the old version read from outside stays in what is written over it.
                     external: outside || old.external,
-                    run_id: Some(run.id()),
+                    record_id: Some(run.id()),
                     who: &member,
                     author: &author,
                 };
@@ -277,7 +277,7 @@ impl App {
                     body: &body,
                     refs: &refs,
                     external: outside,
-                    run_id: Some(run.id()),
+                    record_id: Some(run.id()),
                     who: &member,
                     author: &author,
                 };

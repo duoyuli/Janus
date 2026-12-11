@@ -19,7 +19,7 @@ pub(super) fn write_memory(h: &Harness, team: &str, id: &str, title: &str) {
         body: "正文",
         refs: &[],
         external: false,
-        run_id: None,
+        record_id: None,
         who: "lead",
         author: "负责人",
     };
@@ -66,7 +66,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     let memories = h.app.db.memories("ws").unwrap();
     assert_eq!(memories.len(), 2);
     let lead_memory = memories.iter().find(|m| m.title == "怎么跑测试").unwrap();
-    assert_eq!((lead_memory.who.as_str(), lead_memory.run_id.as_deref()), ("lead", Some(run.as_str())));
+    assert_eq!((lead_memory.who.as_str(), lead_memory.record_id.as_deref()), ("lead", Some(run.as_str())));
     let member_memory = memories.iter().find(|m| m.title == "端口被占用").unwrap();
     assert_eq!((member_memory.who.as_str(), member_memory.kind), ("m1", MemoryKind::Pitfall));
     assert_eq!(member_memory.author, h.app.run(&run).unwrap().hub.member("m1").unwrap().name);

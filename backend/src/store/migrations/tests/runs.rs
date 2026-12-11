@@ -107,7 +107,7 @@ fn runs_lose_their_budget_ceilings() {
     assert_eq!(status, "interrupted");
     // Its log says so too, so the run's own page shows it interrupted, with 「从中断处继续」.
     let (seq, kind): (i64, String) = conn
-        .query_row("SELECT seq, type FROM events WHERE run_id = 'waiting' ORDER BY seq DESC LIMIT 1", [], |r| {
+        .query_row("SELECT seq, type FROM events WHERE record_id = 'waiting' ORDER BY seq DESC LIMIT 1", [], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })
         .unwrap();
@@ -281,7 +281,7 @@ fn run_failures_take_the_reason_their_text_says() {
     let conn = Connection::open(&path).unwrap();
     let data = |seq: i64| -> Value {
         let d: String = conn
-            .query_row("SELECT data FROM events WHERE run_id = 'r' AND seq = ?1", params![seq], |r| r.get(0))
+            .query_row("SELECT data FROM events WHERE record_id = 'r' AND seq = ?1", params![seq], |r| r.get(0))
             .unwrap();
         serde_json::from_str(&d).unwrap()
     };
@@ -383,7 +383,8 @@ fn artifacts_of_attempts_become_outputs() {
             (94, 0),
             (95, 2),
             (96, 0),
-            (97, 1)
+            (97, 1),
+            (98, 4)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -579,7 +580,7 @@ fn dreams_become_consolidations() {
     assert_eq!(one("SELECT workdir FROM solos WHERE id = 'rd'"), new_work);
     assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), "/w/dreams/rd", "another run's paths stay");
     let data = |run: &str| -> Value {
-        serde_json::from_str(&one(&format!("SELECT data FROM events WHERE run_id = '{run}'"))).unwrap()
+        serde_json::from_str(&one(&format!("SELECT data FROM events WHERE record_id = '{run}'"))).unwrap()
     };
     // Version 95 names the working directory `workdir`.
     assert_eq!(data("rd"), json!({ "kind": "consolidation", "workdir": new_work, "git": false }));
@@ -622,7 +623,8 @@ fn dreams_become_consolidations() {
             (94, 0),
             (95, 2),
             (96, 0),
-            (97, 1)
+            (97, 1),
+            (98, 4)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -667,7 +669,7 @@ fn working_directories_become_workdirs() {
     assert_eq!(workdir, "/w");
     let data = |seq: i64| -> serde_json::Value {
         let d: String =
-            conn.query_row("SELECT data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| r.get(0)).unwrap();
+            conn.query_row("SELECT data FROM events WHERE record_id = 'r' AND seq = ?1", [seq], |r| r.get(0)).unwrap();
         serde_json::from_str(&d).unwrap()
     };
     assert_eq!(
@@ -723,7 +725,7 @@ fn agents_of_a_run_become_members() {
     assert_eq!(member, "m1");
     let event = |seq: i64| -> (String, Option<String>, serde_json::Value) {
         let (kind, to, d): (String, Option<String>, String) = conn
-            .query_row("SELECT type, to_member, data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| {
+            .query_row("SELECT type, to_member, data FROM events WHERE record_id = 'r' AND seq = ?1", [seq], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
             })
             .unwrap();
@@ -804,7 +806,7 @@ fn tasks_become_subtasks() {
     }
     let event = |seq: i64| -> (String, Option<String>, serde_json::Value) {
         let (kind, subtask, d): (String, Option<String>, String) = conn
-            .query_row("SELECT type, subtask, data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| {
+            .query_row("SELECT type, subtask, data FROM events WHERE record_id = 'r' AND seq = ?1", [seq], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
             })
             .unwrap();
@@ -919,7 +921,7 @@ fn run_events_follow_the_screens() {
     assert_eq!(command("c3"), json!({ "type": "accept" }), "another action");
     let event = |seq: i64| -> (String, serde_json::Value) {
         let (kind, d): (String, String) = conn
-            .query_row("SELECT type, data FROM events WHERE run_id = 'r' AND seq = ?1", [seq], |r| {
+            .query_row("SELECT type, data FROM events WHERE record_id = 'r' AND seq = ?1", [seq], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })
             .unwrap();
@@ -989,7 +991,11 @@ fn solos_leave_runs() {
         .unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(97, 3)], "a Loop and two rows");
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(97, 3), (98, 4)],
+        "a Loop and two rows, then four columns"
+    );
     let conn = Connection::open(&path).unwrap();
 
     let ids = |sql: &str| -> Vec<String> {
@@ -1001,8 +1007,11 @@ fn solos_leave_runs() {
         ["c1 chat 看看日志 running", "l1 loop 早报 running"]
     );
     assert_eq!(ids("SELECT snapshot FROM solos WHERE id = 'c1'"), ["{\"x\":1}"]);
-    assert_eq!(ids("SELECT run_id || ' ' || owner FROM events ORDER BY run_id"), ["c1 solo", "g1 run", "l1 solo"]);
-    assert_eq!(ids("SELECT run_id FROM commands ORDER BY run_id"), ["c1", "g1", "l1"]);
+    assert_eq!(
+        ids("SELECT record_id || ' ' || owner FROM events ORDER BY record_id"),
+        ["c1 solo", "g1 run", "l1 solo"]
+    );
+    assert_eq!(ids("SELECT record_id FROM commands ORDER BY record_id"), ["c1", "g1", "l1"]);
     let kind: i64 =
         conn.query_row("SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'kind'", [], |r| r.get(0)).unwrap();
     assert_eq!(kind, 0, "runs keeps no kind");
@@ -1013,5 +1022,44 @@ fn solos_leave_runs() {
     conn.pragma_update(None, "user_version", 96).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(97, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(97, 0), (98, 0)]);
+}
+
+/// Version 98: what a run's or a Solo's log, commands and memories hold stays, under `record_id`;
+/// the columns that only ever name a goal run keep `run_id`.
+#[test]
+fn records_name_their_record() {
+    let path = temp_path("record-ids");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 97);
+    conn.execute_batch(
+        "INSERT INTO events (run_id, seq, ts, type, actor, text, owner) VALUES ('c1', 1, 0, 'run.created', 'user', '', 'solo');
+         INSERT INTO commands (run_id, command_id, result, created_at) VALUES ('c1', 'k', '{}', 0);
+         INSERT INTO memories (id, team, kind, title, hook, body, run_id, who, author, created_at, updated_at)
+           VALUES ('m1', 'w', 'fact', 't', 'h', 'b', 'k1', 'm', 'a', 0, 0);
+         INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, run_id, who, author,
+                                       created_at, written_at, change, changed_at, reason)
+           VALUES ('m1', 'w', 'fact', 't', 'h', 'b', '[]', 0, 'k1', 'm', 'a', 0, 0, 'rewritten', 0, '');",
+    )
+    .unwrap();
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(98, 4)]);
+    let conn = Connection::open(&path).unwrap();
+    let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+    assert_eq!(one("SELECT record_id || ' ' || owner FROM events"), "c1 solo");
+    assert_eq!(one("SELECT record_id FROM commands"), "c1");
+    assert_eq!(one("SELECT record_id FROM memories"), "k1");
+    assert_eq!(one("SELECT record_id FROM memory_revisions"), "k1");
+    let run_ids: i64 = conn
+        .query_row("SELECT COUNT(*) FROM pragma_table_info('attempts') WHERE name = 'run_id'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(run_ids, 1, "attempts name their goal run as before");
+
+    // Again: nothing left to rename.
+    conn.pragma_update(None, "user_version", 97).unwrap();
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(98, 0)]);
 }

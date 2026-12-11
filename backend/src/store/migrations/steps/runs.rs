@@ -7,7 +7,8 @@
 //! `subtask` where they were `task` (91), the Agent its members and attempts ran on named as
 //! the screens name it (92), its events, states and the values they hold named as the
 //! screens name them (94), its record, outputs and folders named as the screens name them
-//! (95), and chats, Loops' sessions and consolidations moved out to `solos` (97).
+//! (95), chats, Loops' sessions and consolidations moved out to `solos` (97), and the logs and
+//! commands that are a run's or a Solo's naming the record they belong to (98).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -943,4 +944,12 @@ pub(crate) fn solos_leave_runs(tx: &Transaction) -> Result<usize> {
     )?;
     let moved: i64 = tx.query_row("SELECT COUNT(*) FROM solos", [], |r| r.get(0))?;
     Ok(loops + moved as usize)
+}
+
+/// Data version 98: `events` and `commands` belong to a run or a Solo, so the column naming it is
+/// `record_id`, where it was `run_id`; the keys and indexes follow the column. How many columns
+/// were renamed; none when they already were.
+pub(crate) fn logs_name_their_record(tx: &Transaction) -> Result<usize> {
+    Ok(super::rename_column(tx, "events", "run_id", "record_id")?
+        + super::rename_column(tx, "commands", "run_id", "record_id")?)
 }

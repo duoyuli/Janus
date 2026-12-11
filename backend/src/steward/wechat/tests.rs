@@ -1273,7 +1273,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     };
     let delivered = |run: &str, seq: i64| Event {
         owner: crate::agent::record::LogOwner::Run,
-        run_id: run.into(),
+        record_id: run.into(),
         seq,
         ts: 1,
         kind: "run.delivered".into(),
@@ -1387,7 +1387,7 @@ async fn a_note_waits_out_a_paused_token() {
     app.db.put_dispatch(&d).unwrap();
     let e = Event {
         owner: crate::agent::record::LogOwner::Run,
-        run_id: "r-p".into(),
+        record_id: "r-p".into(),
         seq: 5,
         ts: 1,
         kind: "run.delivered".into(),

@@ -110,7 +110,7 @@ mod tests {
     fn ev(seq: i64, ts: i64, kind: &str, actor: &str, to: Option<&str>, subtask: Option<&str>, data: Value) -> Event {
         Event {
             owner: crate::agent::record::LogOwner::Run,
-            run_id: "r1".into(),
+            record_id: "r1".into(),
             seq,
             ts,
             kind: kind.into(),
@@ -201,7 +201,7 @@ mod tests {
         // A run without usage in the period is not read.
         db.insert_record("r2", RecordKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
         db.insert_event(&Event {
-            run_id: "r2".into(),
+            record_id: "r2".into(),
             ..ev(1, 0, "session.usage", "lead", None, None, json!({ "totalTokens": 77 }))
         })
         .unwrap();

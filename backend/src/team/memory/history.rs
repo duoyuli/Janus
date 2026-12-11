@@ -8,12 +8,12 @@ use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 
-/// A memory's version as the clients show it: the memory's words (`memory_words`), with the run it came
-/// from as the run lists call it.
+/// A memory's version as the clients show it: the memory's words (`memory_words`), with the record
+/// it was written in titled as the lists title it.
 pub(super) fn memory_view(m: &Memory, lang: Lang) -> Value {
-    let title = m.run_goal.as_deref().map(crate::agent::view::goal_title);
+    let title = m.record_title.as_deref().map(crate::agent::view::goal_title);
     let mut v = json!(m);
-    v["runTitle"] = json!(title);
+    v["recordTitle"] = json!(title);
     memory_words(&mut v, lang);
     v
 }
@@ -95,7 +95,7 @@ impl App {
             body: &text,
             refs: &memory.refs,
             external: false,
-            run_id: None,
+            record_id: None,
             who: "user",
             author: "你",
         };

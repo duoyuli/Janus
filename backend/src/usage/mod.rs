@@ -1255,7 +1255,7 @@ fn reminders(ledger: &Ledger, declared_collaborators: usize) -> Vec<Reminder> {
 #[cfg(test)]
 pub fn event_from_json(run: &str, v: &Value) -> Event {
     Event {
-        run_id: run.into(),
+        record_id: run.into(),
         seq: v["seq"].as_i64().unwrap_or_default(),
         ts: v["ts"].as_i64().unwrap_or_default(),
         kind: v["type"].as_str().unwrap_or_default().into(),

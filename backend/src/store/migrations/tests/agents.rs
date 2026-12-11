@@ -329,7 +329,7 @@ fn agents_and_runtimes_take_the_screens_words() {
     );
     let agent: String = conn.query_row("SELECT agent FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
     assert_eq!(agent, "cx");
-    let data: String = conn.query_row("SELECT data FROM events WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
+    let data: String = conn.query_row("SELECT data FROM events WHERE record_id = 'r'", [], |r| r.get(0)).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&data).unwrap(),
         json!({ "session": "s", "agentName": "Codex", "workdir": "/w", "kind": "codex" })

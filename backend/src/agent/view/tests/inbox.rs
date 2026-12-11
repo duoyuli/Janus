@@ -369,7 +369,7 @@ fn the_inbox_says_what_to_notify_of() {
     talk.add(ev("member.message").actor("lead").data(json!({ "text": "**日志里**有两处报错\n细节在下面" })));
     talk.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
     let insert = |e: &Event| {
-        db.insert_event(&Event { run_id: "c1".into(), ..e.clone() }).unwrap();
+        db.insert_event(&Event { record_id: "c1".into(), ..e.clone() }).unwrap();
     };
     talk.events.iter().for_each(insert);
 

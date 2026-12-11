@@ -64,7 +64,7 @@ async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {
     let undone = h.app.undo_consolidation(&consolidation).unwrap();
     assert_eq!((undone["restored"].as_u64(), undone["left"].clone()), (Some(3), json!(["2026-11-16 换成了 Postgres"])));
     let a = h.app.db.memory("m-a").unwrap().unwrap();
-    assert_eq!((a.title.as_str(), a.body.as_str(), a.who.as_str(), a.run_id), ("测试命令", "正文", "lead", None));
+    assert_eq!((a.title.as_str(), a.body.as_str(), a.who.as_str(), a.record_id), ("测试命令", "正文", "lead", None));
     assert_eq!(h.app.db.memory("m-b").unwrap().unwrap().title, "测试命令（重复）");
     assert!(h.app.db.memory(&added).unwrap().is_none(), "what it wrote is taken out");
     assert_eq!(h.app.db.memory("m-c").unwrap().unwrap().body, "用的是 Postgres 16", "the person's change stays");

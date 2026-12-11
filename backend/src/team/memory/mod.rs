@@ -125,7 +125,7 @@ fn writer(m: &Memory, lang: Lang) -> String {
         return lang.pick("用户", "the person").to_string();
     }
     let author = &m.author;
-    match m.run_goal.as_deref().map(|g| clip(g, 60)) {
+    match m.record_title.as_deref().map(|g| clip(g, 60)) {
         Some(goal) => tr!(lang, "{author} 在任务「{goal}」中", "{author} in run \"{goal}\""),
         None => author.clone(),
     }
@@ -180,7 +180,7 @@ impl MemoryFacts {
     fn origin(&self, m: &Memory, lang: Lang) -> String {
         let mut parts: Vec<String> = vec![];
         if let Some(first) = self.first.get(&m.id).map(|r| &r.memory)
-            && (first.who != m.who || first.run_id != m.run_id)
+            && (first.who != m.who || first.record_id != m.record_id)
         {
             let (who, day) = (writer(first, lang), self.date(first.updated_at));
             parts.push(tr!(lang, "最初由 {who}写下（{day}）", "first written by {who} ({day})"));
@@ -364,11 +364,13 @@ fn memory_words(m: &mut Value, lang: Lang) {
     let author = s("author");
     let source = if s("who") == "user" {
         l.pick("你", "You").to_string()
-    } else if s("runStatus") == "cancelled" {
+    } else if s("recordStatus") == "cancelled" {
         tr!(l, "{author} · 来自已取消的任务", "{author} · from a cancelled run")
     } else {
-        let run =
-            m["runTitle"].as_str().map(str::to_owned).unwrap_or_else(|| l.pick("已删除的任务", "Deleted run").into());
+        let run = m["recordTitle"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| l.pick("已删除的任务", "Deleted run").into());
         format!("{author} · {run}")
     };
     let body: Vec<&str> =
@@ -504,13 +506,13 @@ mod tests {
             body: String::new(),
             refs: vec![],
             external: false,
-            run_id: None,
+            record_id: None,
             who: "lead".into(),
             author: "lead".into(),
             created_at: 0,
             updated_at: 0,
-            run_goal: None,
-            run_status: None,
+            record_title: None,
+            record_status: None,
         }
     }
 
@@ -533,12 +535,12 @@ mod tests {
         let mut m = sample("怎么跑测试", "先装依赖");
         m.updated_at = now - 40 * DAY_MS;
         m.author = "张一鸣".into();
-        m.run_id = Some("r1".into());
-        m.run_goal = Some("加一个命令".into());
+        m.record_id = Some("r1".into());
+        m.record_title = Some("加一个命令".into());
         let mut first = m.clone();
         first.author = "李彦宏".into();
-        first.run_id = Some("r0".into());
-        first.run_goal = Some("第一个任务".into());
+        first.record_id = Some("r0".into());
+        first.record_title = Some("第一个任务".into());
         first.updated_at = now - 50 * DAY_MS;
         let rev = MemoryRevision {
             seq: 1,

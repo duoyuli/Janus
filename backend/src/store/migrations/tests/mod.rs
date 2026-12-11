@@ -86,6 +86,9 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 98 {
+        before_record_ids(conn);
+    }
     if version < 97 {
         before_solos(conn);
     }
@@ -136,6 +139,24 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
     conn.pragma_update(None, "user_version", version).unwrap();
 }
 
+/// Undo version 98 on a database at the latest version: the columns naming the run or Solo of an
+/// event, a command, a memory and a memory's version are `run_id` again. A database undone already
+/// is left as it is.
+fn before_record_ids(conn: &Connection) {
+    for table in ["events", "commands", "memories", "memory_revisions"] {
+        let renamed: bool = conn
+            .query_row(
+                &format!("SELECT COUNT(*) > 0 FROM pragma_table_info('{table}') WHERE name = 'record_id'"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        if renamed {
+            conn.execute_batch(&format!("ALTER TABLE {table} RENAME COLUMN record_id TO run_id;")).unwrap();
+        }
+    }
+}
+
 /// Undo version 97 on a database at the latest version, for a test of an earlier migration: a chat,
 /// a Loop's session and a consolidation are runs again (`runs.kind`, `goal` for their title), the
 /// events say no owner, and a Loop names its session `run`. A test that puts in runs of a kind
@@ -147,6 +168,7 @@ pub(super) fn before_solos(conn: &Connection) {
     if undone {
         return;
     }
+    before_record_ids(conn);
     conn.execute_batch(
         "ALTER TABLE runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'goal';
          INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, kind)

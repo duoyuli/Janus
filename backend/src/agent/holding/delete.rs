@@ -47,7 +47,7 @@ impl App {
         // file that could not be removed is removed by trying again.
         let agents: HashSet<&str> =
             row.snapshot["members"].as_array().into_iter().flatten().filter_map(|m| m["agent"].as_str()).collect();
-        let sessions = self.db.run_sessions(run_id)?;
+        let sessions = self.db.record_sessions(run_id)?;
         for agent in agents {
             self.forget_sessions(agent, &sessions)?;
         }
@@ -101,7 +101,7 @@ mod delete_tests {
         app.db.set_run_status("r1", RunStatus::Cancelled).unwrap();
         let event = |seq, kind: &str| Event {
             owner: LogOwner::Run,
-            run_id: "r1".into(),
+            record_id: "r1".into(),
             seq,
             ts: 1,
             kind: kind.into(),

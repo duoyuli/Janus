@@ -964,7 +964,7 @@ impl RunState {
         self.run.branch = text(&d["worktree"]["branch"]);
         self.run.carried = list(&d["worktree"]["carried"]).len();
         if !self.run.repo.is_empty() {
-            self.run.own_branch = crate::agent::run::model::worktrees::own_branch(&e.run_id);
+            self.run.own_branch = crate::agent::run::model::worktrees::own_branch(&e.record_id);
         }
         self.run.git = truthy(&d["git"]);
         self.run.base_ref = text(&d["baseRef"]);

@@ -76,7 +76,7 @@ impl App {
             Err(err) => {
                 crate::base::config::log(format!(
                     "failed to persist {} event of {}: {err:#}",
-                    event.kind, event.run_id
+                    event.kind, event.record_id
                 ));
                 None
             }
@@ -128,7 +128,7 @@ impl Ev {
     /// seq when it is stored.
     pub(crate) fn into_event(self, id: &str, owner: LogOwner) -> Event {
         Event {
-            run_id: id.into(),
+            record_id: id.into(),
             owner,
             seq: 0,
             ts: now_ms(),
