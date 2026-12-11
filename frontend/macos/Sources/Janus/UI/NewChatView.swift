@@ -153,7 +153,7 @@ struct NewChatView: View {
     /// Side by side; in a narrow window, one under another.
     @ViewBuilder private func guide(wide: Bool) -> some View {
         let tips = [
-            ("person.2", L.text("和谁聊"), L.text("点上面的名字，选 Codex、Claude Code、Pi 本身，或者一名数字员工。")),
+            ("person.2", L.text("和谁聊"), L.text("点上面的名字，选一种 Agent 本身，或者一名数字员工。")),
             ("slider.horizontal.3", L.text("开始前定好"), L.text("模型、推理强度和权限在输入框里选，对话从第一句起就用它们，中途换会让缓存失效。")),
             ("folder", L.text("在项目里做"), L.text("选了项目，对话就在这个项目里工作，能看到也能改里面的文件；不选就在一个临时新建的文件夹里。")),
         ]

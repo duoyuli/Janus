@@ -9,7 +9,8 @@ unmet), "methods" (reports every criterion with the next evidence method in test
 reasoning, unverified, and three pieces of subtask-level evidence), "badmethod" (reports the first criterion as met with
 `method: "vibes"`, which the result check must refuse), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
-"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
+"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-janus" (the same about a call to the board's
+`submit`, named as Antigravity names an MCP call), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
 words and hands nothing in), "hold:<file>"
@@ -33,6 +34,9 @@ As a goal-mode lead it logs whether its collaboration text arrived in the system
 as Janus gives Claude Code: "collaboration ok", "collaboration ok resumed"), then works on "/goal …" until FAKE_DIR/lead-go
 exists and ends with the text of that file. A lead whose session was loaded after a restart gets Janus's resume
 prompt instead: it logs "lead resumed <sid> <prompt as JSON>", works until lead-go, then reports its goal cleared.
+With a `goal-command` file the lead's "/goal" is a command, as OpenCode's is: the turn returns at once and its goal
+is reported active (`_meta["opencode/goal"]`) only after that; it works on Janus's prompt to carry on until lead-go,
+reports the goal complete and ends with that file's text.
 With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the file is removed), as an agent that dies mid-goal;
 with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
@@ -102,6 +106,8 @@ PI = json.loads(os.environ["JANUS_PI_LAUNCH"]) if os.environ.get("JANUS_PI_LAUNC
 # Pi's custom API, as Janus's launcher would take it out of the environment.
 PI_PROVIDER = json.loads(os.environ["JANUS_PI_PROVIDER"]) if os.environ.get("JANUS_PI_PROVIDER") else None
 PI_BANNER = "pi v0.0.0-fake\n---\n\n## Context\n- AGENTS.md\n"
+# What Janus's launch handed OpenCode: its inline config (docs/interfaces/20261031-acp_integration.md#opencode_launch).
+OPENCODE = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if os.environ.get("OPENCODE_CONFIG_CONTENT") else None
 
 
 def content():
@@ -625,6 +631,28 @@ def prompt(msg):
             "sessionUpdate": "session_info_update", "_meta": {"jetbrains": {"air": {"goal": None}}}}}})
         say(sid, open(go).read())
         return {"stopReason": "end_turn"}
+    if text.startswith(("[Janus] 按目标继续推进", "[Janus] Carry on with the goal")):
+        # OpenCode's goal, worked on in the turn of the prompt that carries it on.
+        log("carry on")
+        go = os.path.join(DIR, "lead-go")
+        while not os.path.exists(go):
+            if wait_cancel(0.2):
+                return {"stopReason": "cancelled"}
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "session_info_update", "_meta": {"opencode/goal": {"objective": "x", "status": "complete"}}}}})
+        say(sid, open(go).read())
+        return {"stopReason": "end_turn"}
+    if text.startswith("/goal ") and os.path.exists(os.path.join(DIR, "goal-command")):
+        # OpenCode: the command's turn returns at once, and the goal is reported active after it.
+        log("goal command " + text[len("/goal "):])
+        import time
+
+        def active():
+            time.sleep(0.3)
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+                "sessionUpdate": "session_info_update", "_meta": {"opencode/goal": {"objective": text[6:], "status": "active"}}}}})
+        threading.Thread(target=active, daemon=True).start()
+        return {"stopReason": "end_turn"}
     if text.startswith("/goal "):
         log("goal " + text[len("/goal "):])
         broken = os.path.join(DIR, "lead-exit")
@@ -778,7 +806,7 @@ def prompt(msg):
         for i in range(int(outcome.split(":", 1)[1])):
             with open(f"gen/f{i:05}.txt", "w") as f:
                 f.write("".join(f"{i}-{k}\n" for k in range(10)))
-    if outcome in ("permission", "permission-allow-only", "permission-edit"):
+    if outcome in ("permission", "permission-allow-only", "permission-edit", "permission-janus"):
         options = [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
                    {"optionId": "a2", "name": "Always allow", "kind": "allow_always"}]
         if outcome != "permission-allow-only":
@@ -793,6 +821,9 @@ def prompt(msg):
             call = {"toolCallId": "t1", "title": "Edit NOTES.md", "kind": "edit", "locations": [{"path": path}],
                     "rawInput": {"file_path": path},
                     "content": [{"type": "diff", "path": path, "oldText": "# 笔记\n", "newText": "# 笔记\n\n新加的一行\n"}]}
+        if outcome == "permission-janus":
+            call = {"toolCallId": "t1", "title": "MCP Tool submit", "kind": "execute",
+                    "rawInput": {"ServerName": "janus", "ToolName": "submit", "Arguments": {}}}
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
             "sessionUpdate": "tool_call", "status": "pending", **call}}})
         r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": call, "options": options,
@@ -1001,6 +1032,25 @@ def as_pi(params):
                 _meta={"systemPrompt": {"append": PI.get("system") or ""}, "additionalRoots": roots})
 
 
+def as_kind(params):
+    """The session as its kind has it, in Claude Code's shape for the rest of the script: Pi's opening (`as_pi`) and
+    OpenCode's came with the launch, Antigravity's system layer is under `_meta.antigravity`. OpenCode logs
+    "opencode launch <skill folders> <system ok|none>", Antigravity "antigravity dir <ok|missing>" for its
+    `--gemini-dir`."""
+    params = as_pi(params)
+    if OPENCODE is not None:
+        system = "".join(open(f).read() for f in OPENCODE.get("instructions") or [])
+        roots = [os.path.dirname(s.rstrip("/")) for s in OPENCODE.get("skills") or []]
+        log(f"opencode launch {len(roots)} {'system ok' if system else 'system none'}")
+        return dict(params, _meta={"systemPrompt": {"append": system}, "additionalRoots": roots})
+    meta = params.get("_meta") or {}
+    if "antigravity" in meta:
+        at = sys.argv.index("--gemini-dir") + 1 if "--gemini-dir" in sys.argv else None
+        log("antigravity dir " + ("ok" if at and os.path.isdir(sys.argv[at]) else "missing"))
+        return dict(params, _meta=dict(meta, systemPrompt=meta["antigravity"].get("systemPrompt") or {}))
+    return params
+
+
 def log_layer(method, sid, params):
     """The system layer a session was opened or loaded with, on one line ("layer <new|load> <sid> <json>")."""
     log(f"layer {method} {sid} {json.dumps(system_layer(params))}")
@@ -1043,7 +1093,7 @@ for line in STDIN:
             if os.path.exists(os.path.join(DIR, "steer")):
                 res["_meta"] = {"steering": {"supported": True}}
         elif method == "session/new":
-            msg["params"] = as_pi(msg["params"])
+            msg["params"] = as_kind(msg["params"])
             if not lead_session(msg["params"]):
                 # A collaborator's session still opening, while a test acts on it.
                 import time
@@ -1062,7 +1112,7 @@ for line in STDIN:
             if os.path.exists(os.path.join(DIR, "fail-load")):
                 raise RuntimeError("session load failed")
             sid = msg["params"]["sessionId"]
-            msg["params"] = as_pi(msg["params"])
+            msg["params"] = as_kind(msg["params"])
             log(f"load {sid}")
             SYSTEM[sid] = system_layer(msg["params"])
             BUNDLE[sid] = bundles(msg["params"])

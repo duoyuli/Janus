@@ -4,7 +4,7 @@
 
 ## 项目
 
-Janus 是本地优先的多 Agent 协作工作空间。它通过 ACP（Agent Client Protocol）连接 Codex、Claude Code 和 Pi，让一个负责人 Agent 带着一组协作者完成用户给出的目标，并把每一次会话、编排、审批、输出和交付都记录成可回放的事件。
+Janus 是本地优先的多 Agent 协作工作空间。它通过 ACP（Agent Client Protocol）连接 Codex、Claude Code、Pi、OpenCode 和 Antigravity，让一个负责人 Agent 带着一组协作者完成用户给出的目标，并把每一次会话、编排、审批、输出和交付都记录成可回放的事件。
 
 Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库上的每个任务在自己的 worktree 中修改文件，每次交付时由 Janus 提交并合并回任务开始时的分支；非 Git 目录中任务直接修改用户选择的目录。
 
@@ -18,11 +18,11 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 中文界面 | 英文界面 | 代码、存储、路由 | 含义 |
 | --- | --- | --- | --- |
 | Agent | Agent | `agent`、`Agent`（`configs.kind` 为 `agent`），增改删经 `/api/setup/agent`，其余接口在 `/api/agents/…`，命令行 `janus agent`，Janus home 的 `data/agents/<id>/`；数字员工和成员的 `agent` 字段指向它 | 一个可启动的编码 Agent，带独立配置目录和凭据 |
-| Agent 类型 | Agent Type | Agent 的 `kind`、`AgentKind`，Run 快照成员的 `kind`，`/api/meta` 的 `kinds` | Agent 的底层类型：`codex`、`claude` 或 `pi`（Pi 只做协作者和对话） |
+| Agent 类型 | Agent Type | Agent 的 `kind`、`AgentKind`，Run 快照成员的 `kind`，`/api/meta` 的 `kinds` | Agent 的底层类型：`codex`、`claude`、`pi`、`opencode` 或 `antigravity`（Pi 和 Antigravity 只做协作者和对话） |
 | — | — | `Driver`（驱动）、`AgentKind::driver()`，`backend/src/agents/kinds/` | 一种 Agent 类型在 Janus 里的全部做法：启动、会话、Skill 包、复制本机配置、会话记录、凭据检查；只在代码里，界面不出现 |
 | 命令路径 | Command Path | Agent 的 `commandPath` | Agent 自己的命令行程序（`codex`、`claude`）的路径，空着时用运行组件自带的 |
 | 检查 | Check | `/api/agents/{id}/check`，Agent 的 `status`（`unchecked`、`checking`、`ok`、`error`）、`checkStartedAt`，Janus home 的 `logs/agents/<id>/check.log` | 保存 Agent 后自动做的配置检查 |
-| 运行组件 | Runtime | `runtime`：`agents/runtimes/`、接口 `/api/runtimes`，Janus home 的 `cache/runtimes/`、`logs/runtimes/`，仓库的 `backend/src/agents/kinds/pi/` | 启动 Agent 用的组件（ACP 适配器）及其版本；界面和代码都不说「适配器」 |
+| 运行组件 | Runtime | `runtime`：`agents/runtimes/`、接口 `/api/runtimes`，Janus home 的 `cache/runtimes/`、`logs/runtimes/`，仓库的 `backend/src/agents/kinds/pi/` | 启动 Agent 用的组件（ACP 适配器，或 Agent 自己带 ACP 模式的程序）及其版本；界面和代码都不说「适配器」 |
 | 数字员工 | Digital Employee | `employee`、`Employee`（`configs.kind` 为 `employee`），增改删经 `/api/setup/employee`，其余接口在 `/api/employees/…`、`/api/employee-groups/…`，命令行 `janus employee`，Janus home 的 `data/employees/` | 绑定一个 Agent，指定名字、职责、模型、推理强度、会话控制项和指令；资源库的 Skill 和 MCP 给所有数字员工，不按数字员工选择 |
 | 职责 | Duty | 数字员工和成员的 `duty`，默认数字员工文件的 `duty:` | 数字员工负责什么，负责人按它派子任务 |
 | 头像 | Avatar | 数字员工的 `color`、`initials` 和图片 `avatar`，`EmployeeField::Avatar` | 数字员工的头像 |

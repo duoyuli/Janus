@@ -3,11 +3,13 @@
 //!
 //! Each kind is a module here implementing `Driver`; `AgentKind::driver` is the one place
 //! that names every kind. The rest of Janus asks `kind.driver()` instead of matching on the kind,
-//! so what Codex, Claude Code or Pi do differently is written down once, in that kind's module,
+//! so what each kind does differently is written down once, in that kind's module,
 //! and a new kind is a new module whose every answer the compiler asks for.
 
+mod antigravity;
 mod claude;
 mod codex;
+mod opencode;
 mod pi;
 
 use crate::base::wire::wire_enum;
@@ -19,12 +21,16 @@ use std::path::{Path, PathBuf};
 pub(crate) use pi::PI_PROVIDER_VAR;
 
 wire_enum! {
-    /// What an agent runs on (its kind): Codex or Claude Code, each started through its official runtime,
-    /// or Pi, started through `pi-acp` and Janus's launcher (docs/decisions/20261202-pi_runtime.md).
+    /// What an agent runs on (its kind): Codex or Claude Code, each started through its official runtime;
+    /// Pi, started through `pi-acp` and Janus's launcher (docs/decisions/20261202-pi_runtime.md);
+    /// or OpenCode and Antigravity, whose own programs serve ACP
+    /// (docs/decisions/20261211-opencode_and_antigravity.md).
     pub enum AgentKind {
         Codex = "codex",
         Claude = "claude",
         Pi = "pi",
+        Opencode = "opencode",
+        Antigravity = "antigravity",
     }
 }
 
@@ -40,6 +46,8 @@ impl AgentKind {
             AgentKind::Codex => &codex::Codex,
             AgentKind::Claude => &claude::Claude,
             AgentKind::Pi => &pi::Pi,
+            AgentKind::Opencode => &opencode::Opencode,
+            AgentKind::Antigravity => &antigravity::Antigravity,
         }
     }
 }
@@ -81,6 +89,25 @@ pub struct RecordLayout {
     pub prefix: &'static str,
 }
 
+/// How an agent is pointed at its isolated config directory (`Driver::config_dir`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigDir {
+    /// An environment variable naming it (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`).
+    Var(&'static str),
+    /// A command-line option followed by it, after the runtime's arguments (Antigravity's
+    /// `--gemini-dir`), for an agent that reads no variable for it.
+    Flag(&'static str),
+}
+
+/// How Janus ends a lead's goal (`Driver::goal_clear`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoalClear {
+    /// The goal extension's `_session/goal` with `action: "clear"`.
+    Method,
+    /// A prompt of its own: the agent's `/goal` command that clears the goal.
+    Command(&'static str),
+}
+
 /// An account login Janus drives (`Driver::account_login`).
 pub struct AccountLogin {
     /// The arguments of the runtime's entry that start it; the CLI opens the browser itself.
@@ -116,10 +143,10 @@ pub trait Driver: Sync {
 
     // ---- How its process starts
 
-    /// The variable that points the agent at its isolated config directory instead of the
-    /// person's own `~/.codex` or `~/.claude`.
+    /// How the agent is pointed at its isolated config directory instead of the person's own
+    /// `~/.codex` or `~/.claude`.
     // @project-doc docs/operations/20261031-security.md#agent_isolation
-    fn config_dir_var(&self) -> &'static str;
+    fn config_dir(&self) -> ConfigDir;
 
     /// The variable that runs a CLI chosen on the agent instead of the one its runtime bundles;
     /// none for a kind that always runs the version installed with its runtime.
@@ -133,6 +160,11 @@ pub trait Driver: Sync {
     /// agent's sign-in method (`secret` reads one of its saved secrets) and the settings Janus
     /// relies on.
     fn launch_env(&self, agent: &super::Agent, secret: &dyn Fn(&str) -> String) -> Vec<(&'static str, String)>;
+
+    /// Bring the agent's isolated config directory `config` in line with how it signs in, before
+    /// its process starts: settings Janus owns there, never resources or instructions.
+    // @project-doc docs/operations/20261031-security.md#agent_isolation
+    fn prepare_config(&self, agent: &super::Agent, config: &Path) -> Result<()>;
 
     /// Whether the agent's own environment variables may carry credentials (Claude Code's custom
     /// API is set as environment lines), so the ones that are not plainly settings are kept with
@@ -166,6 +198,21 @@ pub trait Driver: Sync {
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     fn can_lead(&self) -> bool;
 
+    /// The state of its `/goal` in a `session_info_update` (`update`): `{ objective, status }`, or
+    /// null once cleared; `None` when the update reports none, or the kind reports no goal.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
+    fn goal_report<'a>(&self, update: &'a Value) -> Option<&'a Value>;
+
+    /// Whether its `/goal` is a command whose turn returns at once, the goal worked on after it
+    /// and none of that work reaching the client. Janus follows it with a prompt to carry on: that
+    /// turn joins the work and returns only once the goal settles.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
+    fn goal_after_turn(&self) -> bool;
+
+    /// How Janus ends its goal once the lead confirms it is done.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
+    fn goal_clear(&self) -> GoalClear;
+
     /// How Janus's instructions reach this runtime's system layer.
     fn instruction_channel(&self) -> InstructionChannel;
 
@@ -185,7 +232,13 @@ pub trait Driver: Sync {
 
     /// A session's opening for an agent that takes it at launch (`opens_at_launch`): the variable
     /// it goes in, and its value, from the session's `_meta` and MCP servers in ACP's shape.
-    fn launch_opening(&self, meta: &Value, mcp_servers: &[Value]) -> Option<(&'static str, String)>;
+    /// `scratch` is the agent's temp folder, for an opening that has to point at a file.
+    fn launch_opening(
+        &self,
+        meta: &Value,
+        mcp_servers: &[Value],
+        scratch: &Path,
+    ) -> Result<Option<(&'static str, String)>>;
 
     /// Whether a session of this runtime reaches HTTP MCP servers, the board's and the library
     /// router's, given what the agent declared in `initialize` (`caps`).
@@ -224,8 +277,10 @@ pub trait Driver: Sync {
     /// through its own store, read from the person's shell on import (`src` is the folder copied).
     fn credential_vars(&self, src: &Path) -> Vec<String>;
 
-    /// How the agent keeps its sessions' records inside its config directory.
-    fn session_records(&self) -> RecordLayout;
+    /// How the agent keeps its sessions' records inside its config directory, as files of one
+    /// JSON object per line; `None` for one that keeps them otherwise (a database), which the
+    /// steward does not read.
+    fn session_records(&self) -> Option<RecordLayout>;
 
     /// The folders in its config directory where it keeps something of each session: what is
     /// removed with a session (`agent_records::forget`).
@@ -243,6 +298,14 @@ pub trait Driver: Sync {
 
 /// What follows from a driver's answers, the same for every kind.
 impl dyn Driver {
+    /// The variable that points it at its isolated config directory, for an agent that reads one.
+    pub fn config_dir_var(&self) -> Option<&'static str> {
+        match self.config_dir() {
+            ConfigDir::Var(var) => Some(var),
+            ConfigDir::Flag(_) => None,
+        }
+    }
+
     /// Whether the system layer goes into the agent's process when it starts (Codex's developer
     /// instructions, Pi's launcher), so a session reopened with other instructions needs a new
     /// process.
@@ -262,7 +325,8 @@ impl dyn Driver {
     /// when the config folder is below it (Pi's `~/.pi/agent`). Only those that exist.
     // @project-doc docs/domains/20261206-steward_sources.md#sources
     pub fn records_from(&self, picked: &Path) -> Vec<PathBuf> {
-        let name = self.session_records().dir;
+        let Some(records) = self.session_records() else { return vec![] };
+        let name = records.dir;
         let mut places = vec![picked.join(name)];
         let below_home = self.user_config_dir().trim_start_matches("~/").split_once('/').map(|(_, sub)| sub);
         if let Some(sub) = below_home {
@@ -278,6 +342,7 @@ impl dyn Driver {
     /// empty folder could be any agent's; one with only files (Claude Code's own `sessions`) is
     /// none's.
     pub fn fits(&self, records: &Path) -> Fit {
+        let Some(yearly) = self.session_records().map(|r| r.by_year) else { return Fit::No };
         let Ok(entries) = std::fs::read_dir(records) else { return Fit::No };
         let names: Vec<(String, bool)> = entries
             .flatten()
@@ -288,14 +353,18 @@ impl dyn Driver {
             return Fit::Empty;
         }
         let by_year = |n: &str| n.len() == 4 && n.chars().all(|c| c.is_ascii_digit());
-        let yearly = self.session_records().by_year;
         let laid_out = names.iter().any(|(n, dir)| *dir && yearly == by_year(n));
         if laid_out { Fit::Records } else { Fit::No }
     }
 
+    /// Whether the steward can read this agent's session records (`session_records`).
+    pub fn keeps_records(&self) -> bool {
+        self.session_records().is_some()
+    }
+
     /// Whether file `name` in this agent's records folder is a session's record.
     pub fn is_session_record(&self, name: &str) -> bool {
-        name.ends_with(".jsonl") && name.starts_with(self.session_records().prefix)
+        name.ends_with(".jsonl") && self.session_records().is_some_and(|r| name.starts_with(r.prefix))
     }
 }
 

@@ -1,6 +1,6 @@
 //! ACP client built on the official `agent-client-protocol` SDK: JSON-RPC 2.0 over the agent's
-//! stdio, one JSON object per line. Janus is the ACP client; the Codex, Claude Code and Pi
-//! (`pi-acp`) ACP runtimes are the agents.
+//! stdio, one JSON object per line. Janus is the ACP client; the agents' ACP runtimes (a
+//! package such as `pi-acp`, or the agent's own program) are the agents.
 //!
 //! The SDK owns framing, request ids, response routing and cancellation. Janus still starts the
 //! subprocess itself, because an agent must see only `AgentSpec.env` (nothing inherited), run in
@@ -59,6 +59,8 @@ pub struct AcpConn {
     pub capabilities: Value,
     /// The agent accepts `_session/steering` mid-turn (top-level `_meta.steering`).
     pub steering: bool,
+    /// The kind of agent it is, for what its driver says of its sessions.
+    pub kind: crate::agents::kinds::AgentKind,
     /// Keeps the runtime version this session was started from (`AgentSpec::pin`).
     _pin: Option<Arc<crate::agents::runtimes::VersionPin>>,
     /// The place this process takes among the open agent processes (`seats`), given back when it is
@@ -201,6 +203,7 @@ impl AcpConn {
             agent_info: init["agentInfo"].clone(),
             capabilities: init["agentCapabilities"].clone(),
             steering: init["_meta"]["steering"]["supported"] == true,
+            kind: spec.kind,
             _pin: spec.pin.clone(),
             seat: StdMutex::new(None),
             incoming,

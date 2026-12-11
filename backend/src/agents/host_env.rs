@@ -55,6 +55,8 @@ pub const DEFAULT_HIDDEN: &[(&str, Why)] = &[
     (".cursor", Why::Agent),
     (".gemini", Why::Agent),
     (".kiro", Why::Agent),
+    (".local/share/opencode", Why::Agent),
+    (".local/state/opencode", Why::Agent),
     (".opencode", Why::Agent),
     (".pi", Why::Agent),
     (".qwen", Why::Agent),

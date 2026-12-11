@@ -3,6 +3,7 @@
 
 use crate::agents::catalog::override_env;
 use crate::agents::environment::{private_env_value, read_secrets};
+use crate::agents::kinds::ConfigDir;
 use crate::agents::sandbox::is_sandbox_var;
 use crate::app::App;
 use crate::engine::acp::client::AgentSpec;
@@ -35,7 +36,10 @@ impl App {
         for (k, v) in s["importedEnv"].as_object().into_iter().flatten().filter(|(k, _)| !is_sandbox_var(k)) {
             override_env(&mut env, k, v.as_str().unwrap_or(""));
         }
-        env.push((kind.driver().config_dir_var().to_string(), home));
+        kind.driver().prepare_config(&c, &self.agent_config(id))?;
+        if let Some(var) = kind.driver().config_dir_var() {
+            env.push((var.to_string(), home.clone()));
+        }
         // The runtime bundles the agent's CLI. A path chosen on the agent overrides it.
         if let (Some(b), Some(var)) = (c.configured_command(&self.cfg.host_home), kind.driver().command_var()) {
             env.push((var.to_string(), b));
@@ -43,14 +47,11 @@ impl App {
         env.extend(kind.driver().launch_env(&c, &secret).into_iter().map(|(k, v)| (k.to_string(), v)));
         let (entry, version) = self.runtime_entry(kind.as_str())?;
         env.extend(self.runtime_env(kind.as_str(), &entry));
-        Ok(AgentSpec {
-            id: id.to_string(),
-            kind,
-            name: c.name.clone(),
-            program: self.cfg.node.clone(),
-            args: vec![entry.to_string_lossy().to_string()],
-            env,
-            pin: Some(version),
-        })
+        let runtime = kind.driver().runtime();
+        let (program, mut args) = runtime.command(&entry, &self.cfg.node, runtime.acp_args());
+        if let ConfigDir::Flag(flag) = kind.driver().config_dir() {
+            args.extend([flag.to_string(), home]);
+        }
+        Ok(AgentSpec { id: id.to_string(), kind, name: c.name.clone(), program, args, env, pin: Some(version) })
     }
 }

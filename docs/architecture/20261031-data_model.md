@@ -28,7 +28,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   │   └── library/<item-id>.json        # 资源库 MCP 服务器的环境变量和 HTTP header 值，权限 0600
 │   ├── employees/<employee-id>/avatar.png        # 数字员工的头像，256×256 PNG
 │   ├── agents/<agent-id>/
-│   │   ├── config/                       # 交给 Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR、PI_CODING_AGENT_DIR）
+│   │   ├── config/                       # 交给 Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR、PI_CODING_AGENT_DIR、OPENCODE_CONFIG_DIR、--gemini-dir）
 │   │   └── home/                         # Agent 进程的 HOME 和 XDG 目录
 │   ├── library/
 │   │   ├── skills/<sha256>/              # Skill 的内容，按内容寻址，存下后不再修改

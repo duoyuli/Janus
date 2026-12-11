@@ -9,27 +9,36 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Codex, Claude Code and Pi runtimes that run the scripted agent (`testdata/fake_acp.py`, driven by
-/// the `FAKE_DIR` its agent sets) instead of the real one. Janus starts a runtime as
+/// Every kind's runtime, running the scripted agent (`testdata/fake_acp.py`, driven by the
+/// `FAKE_DIR` its agent sets) instead of the real one. Janus starts an npm runtime as
 /// `<node> <bin of the runtime package>` from `cache/runtimes/<id>/current`; tests run Python in
-/// place of Node, so the bin is the script itself and the launch path is the real one.
+/// place of Node, so the bin is the script itself and the launch path is the real one. A runtime
+/// that is the agent's own program (`program_in`) gets a program that runs the script.
 // @project-doc docs/operations/20261031-testing.md#fake_agent
 fn stand_in_runtimes(layout: &crate::base::layout::Layout) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_acp.py");
     for a in crate::agents::runtimes::defs() {
         // A fixed runtime (Pi) starts only from the version this Janus installs.
-        let v = a.fixed.as_ref().map_or("9.9.9", |f| f.version);
+        let v = a.fixed().map_or("9.9.9", |f| f.version);
         let dir = layout.runtimes().join(a.id);
-        let pkg = dir.join(v).join("node_modules").join(a.package);
-        std::fs::create_dir_all(&pkg).unwrap();
-        std::fs::write(pkg.join("package.json"), json!({ "name": a.package, "bin": "fake_acp.py" }).to_string())
-            .unwrap();
+        if let Some(program) = crate::agents::runtimes::program_in(a, &dir.join(v)) {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+            std::fs::write(&program, format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", script.display())).unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        } else {
+            let package = a.package().unwrap();
+            let pkg = dir.join(v).join("node_modules").join(package);
+            std::fs::create_dir_all(&pkg).unwrap();
+            std::fs::write(pkg.join("package.json"), json!({ "name": package, "bin": "fake_acp.py" }).to_string())
+                .unwrap();
+            let _ = std::os::unix::fs::symlink(&script, pkg.join("fake_acp.py"));
+        }
         std::fs::write(
             dir.join(v).join(".janus-runtime.json"),
-            json!({ "id": a.id, "version": v, "ref": v, "package": a.package, "installedAt": 1 }).to_string(),
+            json!({ "id": a.id, "version": v, "ref": v, "package": a.package(), "installedAt": 1 }).to_string(),
         )
         .unwrap();
-        let _ = std::os::unix::fs::symlink(&script, pkg.join("fake_acp.py"));
         let _ = std::os::unix::fs::symlink(v, dir.join("current"));
     }
 }

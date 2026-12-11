@@ -145,7 +145,7 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
         }
     }
     let mut out = vec![];
-    let depth = records.of.driver().session_records().depth;
+    let Some(depth) = records.of.driver().session_records().map(|r| r.depth) else { return vec![] };
     walk(Path::new(&records.path), depth, records.of, &mut out);
     out.sort_by_key(|f| std::cmp::Reverse(f.1));
     out.truncate(SESSIONS_MAX);
@@ -191,9 +191,15 @@ fn said(of: AgentKind, file: &Path) -> (Vec<String>, String) {
     (said, project)
 }
 
-/// The agents a sessions source reads, by name: every one, so a new agent shows up by itself.
+/// The agents a sessions source reads, by name: every one whose records it can read
+/// (`Driver::session_records`), so a new agent shows up by itself.
 fn agent_names(l: Lang) -> String {
-    AgentKind::ALL.iter().map(|r| r.driver().product_name()).collect::<Vec<_>>().join(l.pick("、", ", "))
+    AgentKind::ALL
+        .iter()
+        .filter(|r| r.driver().keeps_records())
+        .map(|r| r.driver().product_name())
+        .collect::<Vec<_>>()
+        .join(l.pick("、", ", "))
 }
 
 /// Where a source sits on the sources page, and its entry in the add menu.
@@ -335,6 +341,7 @@ pub(super) fn sessions_words(l: Lang) -> Value {
     let all = agent_names(l);
     let homes = AgentKind::ALL
         .iter()
+        .filter(|r| r.driver().keeps_records())
         .map(|r| format!("~/{}", r.driver().home_folder()))
         .collect::<Vec<_>>()
         .join(l.pick("、", ", "));

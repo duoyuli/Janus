@@ -28,6 +28,7 @@ const CHECK_STEPS: [(&str, &str); 6] = [
 fn catalog_label(lang: Lang, label: &str) -> String {
     let en = match label {
         "复制本机配置" => "Copy Local Settings",
+        "共用本机 Google 登录" => "This Mac's Google Sign-in",
         "自定义 API" => "Custom API",
         "Claude 订阅" => "Claude Subscription",
         other => other,

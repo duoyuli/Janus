@@ -1,10 +1,10 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
-use super::{AccountLogin, Driver, InstructionChannel, RecordLayout, RecordLine};
+use super::{AccountLogin, ConfigDir, Driver, GoalClear, InstructionChannel, RecordLayout, RecordLine};
 use crate::agents::agent_records::{UsageRecords, counts, find, of_session};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
 use crate::agents::local_config::rewrite;
-use crate::agents::runtimes::RuntimeDef;
+use crate::agents::runtimes::{RuntimeDef, Source};
 use crate::agents::{Agent, AuthMethod};
 use crate::base::util::expand_home;
 use crate::usage::Tokens;
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 pub(super) struct Codex;
 
 pub(super) const RUNTIME: RuntimeDef =
-    RuntimeDef { id: "codex", name: "Codex", package: "@agentclientprotocol/codex-acp", fixed: None };
+    RuntimeDef { id: "codex", name: "Codex", source: Source::Npm("@agentclientprotocol/codex-acp") };
 
 impl Driver for Codex {
     fn product_name(&self) -> &'static str {
@@ -54,8 +54,8 @@ impl Driver for Codex {
         &RUNTIME
     }
 
-    fn config_dir_var(&self) -> &'static str {
-        "CODEX_HOME"
+    fn config_dir(&self) -> ConfigDir {
+        ConfigDir::Var("CODEX_HOME")
     }
 
     fn command_var(&self) -> Option<&'static str> {
@@ -83,6 +83,10 @@ impl Driver for Codex {
             }
         }
         env
+    }
+
+    fn prepare_config(&self, _agent: &Agent, _config: &Path) -> Result<()> {
+        Ok(())
     }
 
     fn env_holds_secrets(&self) -> bool {
@@ -126,6 +130,19 @@ impl Driver for Codex {
         true
     }
 
+    /// Under the AIR metadata of the official runtimes, sent to a client that declares AIR.
+    fn goal_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
+        update["_meta"]["jetbrains"]["air"].get("goal")
+    }
+
+    fn goal_after_turn(&self) -> bool {
+        false
+    }
+
+    fn goal_clear(&self) -> GoalClear {
+        GoalClear::Method
+    }
+
     fn instruction_channel(&self) -> InstructionChannel {
         InstructionChannel::Developer
     }
@@ -142,8 +159,13 @@ impl Driver for Codex {
         false
     }
 
-    fn launch_opening(&self, _meta: &Value, _mcp_servers: &[Value]) -> Option<(&'static str, String)> {
-        None
+    fn launch_opening(
+        &self,
+        _meta: &Value,
+        _mcp_servers: &[Value],
+        _scratch: &Path,
+    ) -> Result<Option<(&'static str, String)>> {
+        Ok(None)
     }
 
     fn takes_http_mcp(&self, caps: &Value) -> bool {
@@ -216,8 +238,8 @@ impl Driver for Codex {
     }
 
     /// By year, month and day, as `rollout-…` files.
-    fn session_records(&self) -> RecordLayout {
-        RecordLayout { dir: "sessions", depth: 4, by_year: true, prefix: "rollout-" }
+    fn session_records(&self) -> Option<RecordLayout> {
+        Some(RecordLayout { dir: "sessions", depth: 4, by_year: true, prefix: "rollout-" })
     }
 
     fn session_dirs(&self) -> &'static [&'static str] {

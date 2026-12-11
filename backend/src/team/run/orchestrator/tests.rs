@@ -67,7 +67,7 @@ async fn sessions_open_with_the_members_resources() {
         env: vec![("JANUS_PI_LAUNCH".into(), "stale".into())],
         pin: None,
     };
-    let spec = o.at_launch(AgentKind::Pi, spec);
+    let spec = o.at_launch(AgentKind::Pi, spec).unwrap();
     let launch: Vec<&String> = spec.env.iter().filter(|(k, _)| k == "JANUS_PI_LAUNCH").map(|(_, v)| v).collect();
     assert_eq!(launch.len(), 1, "one opening, the session's own");
     let launch: Value = serde_json::from_str(launch[0]).unwrap();
@@ -75,7 +75,7 @@ async fn sessions_open_with_the_members_resources() {
     assert_eq!(launch["skills"], json!([format!("{}/skills", bundle.display())]));
     assert_eq!(launch["mcpServers"], json!([app.tools_server(&run, &SessionKey::Lead), board]));
     assert!(!launch.to_string().contains("Bearer t"), "values stay behind the router");
-    let codex = o.at_launch(AgentKind::Codex, crate::engine::acp::client::AgentSpec { env: vec![], ..spec });
+    let codex = o.at_launch(AgentKind::Codex, crate::engine::acp::client::AgentSpec { env: vec![], ..spec }).unwrap();
     assert!(codex.env.is_empty(), "other agents take their opening in session/new");
     let _ = std::fs::remove_dir_all(&dir);
 }

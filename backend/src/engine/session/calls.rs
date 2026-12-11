@@ -173,7 +173,8 @@ fn located(call: &Value, cwd: &Path) -> Vec<Value> {
 }
 
 /// The server and tool of an MCP call: Claude Code names them in `_meta.jetbrains.air.mcp` (and
-/// its tool name, `mcp__<server>__<tool>`), Codex in its input (`{server, tool, arguments}`). A call
+/// its tool name, `mcp__<server>__<tool>`), Codex in its input (`{server, tool, arguments}`),
+/// Antigravity in its input too (`{ServerName, ToolName, Arguments}`). A call
 /// through Janus's MCP router (`janus-tools`) is named by the tool it routed to (`via: router`): its
 /// `call_tool` argument `name` is `<server>__<tool>`.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
@@ -191,6 +192,8 @@ fn mcp(call: &Value) -> Option<Value> {
         (s.to_string(), t.to_string(), input)
     } else if codex {
         (input["server"].as_str()?.to_string(), input["tool"].as_str()?.to_string(), &input["arguments"])
+    } else if let (Some(s), Some(t)) = (input["ServerName"].as_str(), input["ToolName"].as_str()) {
+        (s.to_string(), t.to_string(), &input["Arguments"])
     } else {
         return None;
     };
@@ -200,6 +203,19 @@ fn mcp(call: &Value) -> Option<Value> {
         return Some(json!({ "server": s, "tool": t, "via": "router" }));
     }
     Some(json!({ "server": server, "tool": tool }))
+}
+
+/// A call to one of Janus's own tools: the board's (`janus`), or the router's `find_tools`, which
+/// only lists the library. They are how a session reports back, so an agent that asks before
+/// calling one is answered at once, as Claude Code is told up front (`mcp__janus`). A library tool,
+/// reached by `call_tool` or `run_code`, still asks as the agent's mode says.
+// @project-doc docs/interfaces/20261031-acp_integration.md#user_request_replies
+pub(crate) fn janus_own(call: &Value) -> bool {
+    mcp(call).is_some_and(|m| match (m["server"].as_str(), m["tool"].as_str()) {
+        (Some("janus"), _) => m.get("via").is_none(),
+        (Some(s), Some(t)) => s == crate::library::MCP_ROUTER && super::router::only_reads(t),
+        _ => false,
+    })
 }
 
 #[cfg(test)]
@@ -269,5 +285,21 @@ mod tests {
         let plain = json!({ "_meta": { "claudeCode": { "toolName": "mcp__notion__search" } } });
         assert_eq!(mcp(&plain), Some(json!({ "server": "notion", "tool": "search" })));
         assert_eq!(mcp(&json!({ "rawInput": { "command": "ls" } })), None);
+        let agy = json!({ "rawInput": { "ServerName": "janus", "ToolName": "submit", "Arguments": {} } });
+        assert_eq!(mcp(&agy), Some(json!({ "server": "janus", "tool": "submit" })));
+    }
+
+    /// Only Janus's own tools go without asking: a library tool reached through the router, or
+    /// any other server's, still asks.
+    #[test]
+    fn janus_own_tools_are_the_board_and_the_router() {
+        let agy =
+            |s: &str, t: &str, a: Value| json!({ "rawInput": { "ServerName": s, "ToolName": t, "Arguments": a } });
+        assert!(janus_own(&agy("janus", "submit", json!({}))));
+        assert!(janus_own(&agy("janus-tools", "find_tools", json!({}))));
+        assert!(!janus_own(&agy("janus-tools", "call_tool", json!({ "name": "github__create_issue" }))));
+        assert!(!janus_own(&agy("janus-tools", "run_code", json!({ "code": "x" }))));
+        assert!(!janus_own(&agy("github", "create_issue", json!({}))));
+        assert!(!janus_own(&json!({ "rawInput": { "command": "rm -rf /" } })));
     }
 }

@@ -170,7 +170,11 @@ impl App {
                     return Err(err);
                 }
             };
-            let program = spec.args.first().cloned().unwrap_or_else(|| spec.program.clone());
+            let program = if spec.kind.driver().runtime().acp_args().is_empty() {
+                spec.args.first().cloned().unwrap_or_else(|| spec.program.clone())
+            } else {
+                spec.program.clone()
+            };
             self.check_step(id, &mut check, "启动命令", Some(true), program);
 
             let (cred_ok, cred) = self.credential_check(&c0);
@@ -299,17 +303,16 @@ impl App {
             return Ok(());
         }
         let spec = self.spec_for(id)?;
-        let entry = spec.args.first().context("运行组件没有入口文件")?;
+        let (entry, _pin) = self.runtime_entry(c.kind.as_str())?;
+        let (program, args) = c.kind.driver().runtime().command(&entry, &self.cfg.node, login.args);
         let logs = self.cfg.layout.agent_logs(id);
         std::fs::create_dir_all(&logs)?;
         let log = std::fs::File::create(logs.join("login.log"))?;
-        let mut cmd = tokio::process::Command::new(&spec.program);
+        let mut cmd = tokio::process::Command::new(&program);
         cmd.env_clear();
         let mut child = cmd
             .envs(spec.env.iter().cloned())
-            .arg(entry)
-            .args(login.args)
-            .env(c.kind.driver().config_dir_var(), self.agent_config(id))
+            .args(args)
             .stdin(std::process::Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log)

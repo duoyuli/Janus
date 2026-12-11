@@ -19,7 +19,8 @@ def setup(ctx, c):
     meta = ctx.api("GET", "/api/meta")
     c(meta["home"] == ctx.home, f"服务使用临时 Janus home（{meta['home']}）")
     c(meta.get("version") and isinstance(meta.get("dataVersion"), int), f"meta 带版本 {meta.get('version')} 和数据版本 {meta.get('dataVersion')}")
-    c({k["id"] for k in meta["kinds"]} == {"codex", "claude", "pi"}, "Agent 类型是 Codex、Claude Code 和 Pi")
+    c({k["id"] for k in meta["kinds"]} == {"codex", "claude", "pi", "opencode", "antigravity"},
+      "Agent 类型是 Codex、Claude Code、Pi、OpenCode 和 Antigravity")
     code, _ = ctx.api_error("POST", "/api/setup/agents", {"kind": "custom", "name": "x", "command": "true"})
     c(code == 400, f"不能再添加自定义命令的 Agent（{code}）")
     runtimes = {a["id"]: a for a in ctx.api("GET", "/api/runtimes")["runtimes"]}
@@ -268,7 +269,7 @@ def setup_editors(ctx, c):
     meta = ctx.api("GET", "/api/meta")
     template = next(k["auths"] for k in meta["kinds"] if k["id"] == "claude")[-1].get("template", "")
     cs = {x["id"]: x for x in ctx.api("GET", "/api/setup")["agents"]}
-    # Adding an Agent offers Codex, Claude Code and Pi; Pi's own editor is in the `pi` scenario.
+    # Adding an Agent offers every kind; Pi's own editor is in the `pi` scenario.
     state = ctx.app.do("agent-edit new claude apikey template", "shot agent-editor")
     c(_drawn(ctx, "agent-editor") and state["agentEditorEnv"] == template,
       "应用：新建 Claude 的自定义 API 时，「填入模板」带入的环境变量就是服务给的模板")

@@ -1,0 +1,60 @@
+"""OpenCode and Antigravity (docs/decisions/20261211-opencode_and_antigravity.md): their kinds and sign-ins
+in the catalog, why Antigravity can't lead, and a team led by OpenCode. The stand-in OpenCode runtime runs
+the scripted agent as its own program; with `goal-command` its `/goal` returns at once, as OpenCode's
+does (`as_kind` and `goal-command` in backend/testdata/fake_acp.py). Antigravity downloads from Google's
+release server, which no test reaches, so it is only checked as far as the catalog and the lead rule."""
+
+from lib import subtask, wait
+from scenarios import scenario
+
+
+@scenario("own_programs")
+def own_programs(ctx, c):
+    """OpenCode 和 Antigravity：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复"""
+    meta = ctx.api("GET", "/api/meta")
+    kinds = {k["id"]: k for k in meta["kinds"]}
+    oc, ag = kinds["opencode"], kinds["antigravity"]
+    c([a["id"] for a in oc["auths"]] == ["import", "apikey"] and oc["isolation"] == "OPENCODE_CONFIG_DIR",
+      f"OpenCode 的登录是复制本机配置和自定义 API，隔离目录变量是 OPENCODE_CONFIG_DIR（{oc['isolation']}）")
+    c([a["id"] for a in ag["auths"]] == ["import", "apikey"] and "负责人" in ag.get("note", "")
+      and ag["isolation"] == "--gemini-dir",
+      f"Antigravity 共用本机 Google 登录或用 API Key，写明不能担任负责人，配置目录经 --gemini-dir 给出（{ag.get('note')}）")
+    runtime = next(a for a in ctx.api("GET", "/api/runtimes")["runtimes"] if a["id"] == "antigravity")
+    c(runtime["source"]["kind"] == "release" and runtime["package"] is None and not runtime["current"],
+      f"Antigravity 的运行组件来自发布服务器，没有 npm 包，用到时才下载（{runtime['source']}）")
+
+    # Antigravity may not lead.
+    ctx.api("POST", "/api/setup/agents", {"id": "own-ag", "kind": "antigravity", "name": "AG", "auth": "apikey", "apiKey": "e2e-key"})
+    draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"agent": "own-ag", "session": {}})
+    c(draft["canLead"] is False and draft["leadNote"], f"Antigravity 的数字员工不能担任负责人，并写明原因（{draft['leadNote']}）")
+    code, text = ctx.api_error("POST", "/api/setup/employees", {"id": "own-ag-lead", "name": "AG 负责人", "duty": "x", "agent": "own-ag", "lead": True})
+    c(code == 400, f"把 Antigravity 的数字员工存为负责人被拒绝（{code} {text.strip()[:60]}）")
+    # Never checked, so its runtime is never downloaded.
+    ctx.api("DELETE", "/api/setup/agents/own-ag")
+
+    # A team led by OpenCode, with an OpenCode collaborator.
+    t = ctx.team("own", lead="opencode", members=("m1",), member_kind="opencode", fake_files=("goal-command",))
+    member = t.member("m1")
+    run = t.run("OpenCode 负责人派一个子任务")
+    run.wait_event("session.prompt", data__channel="followup")
+    run.orchestrate(subtask("T1", member))
+    run.wait_event("subtask.succeeded", subtask="T1")
+    calls = t.fake.calls()
+    c("goal command " in calls and "carry on" in calls, "OpenCode 负责人的 /goal 立刻返回后，Janus 发了继续推进的提示")
+    c("opencode launch 1 system ok" in calls, "OpenCode 启动时就拿到了资源包和系统层（内联配置）")
+    c("submit T1 taken" in calls, "OpenCode 协作者用看板的 submit 交回结果")
+    run.finish("OpenCode 负责人交付了")
+    c("goal check" not in t.fake.calls(), "目标推进的那一轮等到目标完成才返回，Janus 没有问负责人是否完成")
+
+    # A chat on OpenCode answers.
+    chat = ctx.open_chat(member, opened=False)
+    chat.act("message", member="lead", text="你好")
+    said = wait(lambda: chat.has("member.message"), "OpenCode 对话的回复", 60)
+    c(said[0]["text"].startswith("回复：你好"), f"OpenCode 对话照常回复（{said[0]['text'][:40]}）")
+
+    if not ctx.app:
+        return
+    # The editor of a new Antigravity: its note says it can't lead.
+    st = ctx.app.do("reload", "agent-edit new antigravity apikey", "shot antigravity-agent-editor")
+    c(st.get("agentEditorEnv", "") == "", "应用：新建 Antigravity 的 API Key 登录不带环境变量模板")
+    ctx.app.do("close-sheet")

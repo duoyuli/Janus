@@ -125,7 +125,9 @@ impl Kind {
     fn to_json(&self, kind: AgentKind) -> Value {
         let mut out = json!({
             "id": kind, "name": self.name, "desc": self.desc, "color": self.color,
-            "init": self.init, "isolation": kind.driver().config_dir_var(), "auths": self.auths,
+            "init": self.init, "isolation": match kind.driver().config_dir() {
+                super::kinds::ConfigDir::Var(name) | super::kinds::ConfigDir::Flag(name) => name,
+            }, "auths": self.auths,
         });
         if let Some(cmd) = self.cmd {
             out["commandPath"] =
@@ -143,7 +145,7 @@ impl Kind {
     }
 }
 
-/// Agent types for the "Add Agent" dialog: Codex, Claude Code and Pi.
+/// Agent types for the "Add Agent" dialog: one per kind.
 // @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub fn kinds() -> Value {
     Value::Array(AgentKind::ALL.iter().map(|kind| kind.driver().catalog().to_json(*kind)).collect())

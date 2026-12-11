@@ -1,10 +1,10 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
-use super::{AccountLogin, Driver, InstructionChannel, RecordLayout, RecordLine};
+use super::{AccountLogin, ConfigDir, Driver, GoalClear, InstructionChannel, RecordLayout, RecordLine};
 use crate::agents::agent_records::{UsageRecords, counts, find};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind};
 use crate::agents::local_config::{keep_json, rewrite};
-use crate::agents::runtimes::RuntimeDef;
+use crate::agents::runtimes::{RuntimeDef, Source};
 use crate::agents::{Agent, AuthMethod};
 use crate::base::util::expand_home;
 use crate::usage::Tokens;
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 pub(super) struct Claude;
 
 pub(super) const RUNTIME: RuntimeDef =
-    RuntimeDef { id: "claude", name: "Claude Code", package: "@agentclientprotocol/claude-agent-acp", fixed: None };
+    RuntimeDef { id: "claude", name: "Claude Code", source: Source::Npm("@agentclientprotocol/claude-agent-acp") };
 
 impl Driver for Claude {
     fn product_name(&self) -> &'static str {
@@ -64,8 +64,8 @@ impl Driver for Claude {
         &RUNTIME
     }
 
-    fn config_dir_var(&self) -> &'static str {
-        "CLAUDE_CONFIG_DIR"
+    fn config_dir(&self) -> ConfigDir {
+        ConfigDir::Var("CLAUDE_CONFIG_DIR")
     }
 
     fn command_var(&self) -> Option<&'static str> {
@@ -94,6 +94,10 @@ impl Driver for Claude {
     }
 
     /// Its custom API is set as environment lines.
+    fn prepare_config(&self, _agent: &Agent, _config: &Path) -> Result<()> {
+        Ok(())
+    }
+
     fn env_holds_secrets(&self) -> bool {
         true
     }
@@ -123,6 +127,19 @@ impl Driver for Claude {
         true
     }
 
+    /// Under the AIR metadata of the official runtimes, sent to a client that declares AIR.
+    fn goal_report<'a>(&self, update: &'a Value) -> Option<&'a Value> {
+        update["_meta"]["jetbrains"]["air"].get("goal")
+    }
+
+    fn goal_after_turn(&self) -> bool {
+        false
+    }
+
+    fn goal_clear(&self) -> GoalClear {
+        GoalClear::Method
+    }
+
     fn instruction_channel(&self) -> InstructionChannel {
         InstructionChannel::System
     }
@@ -149,8 +166,13 @@ impl Driver for Claude {
         false
     }
 
-    fn launch_opening(&self, _meta: &Value, _mcp_servers: &[Value]) -> Option<(&'static str, String)> {
-        None
+    fn launch_opening(
+        &self,
+        _meta: &Value,
+        _mcp_servers: &[Value],
+        _scratch: &Path,
+    ) -> Result<Option<(&'static str, String)>> {
+        Ok(None)
     }
 
     fn takes_http_mcp(&self, caps: &Value) -> bool {
@@ -251,8 +273,8 @@ impl Driver for Claude {
     }
 
     /// One folder per project.
-    fn session_records(&self) -> RecordLayout {
-        RecordLayout { dir: "projects", depth: 1, by_year: false, prefix: "" }
+    fn session_records(&self) -> Option<RecordLayout> {
+        Some(RecordLayout { dir: "projects", depth: 1, by_year: false, prefix: "" })
     }
 
     /// Its transcripts, and their environments.

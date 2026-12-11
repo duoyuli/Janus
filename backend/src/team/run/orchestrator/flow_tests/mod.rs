@@ -24,6 +24,7 @@ mod loops;
 mod memory;
 mod memory_history;
 mod messages;
+mod own_programs;
 mod owners;
 mod pi;
 mod project_chats;
@@ -100,6 +101,24 @@ async fn agent_requests_reach_the_person() {
     let calls = h.calls();
     assert!(calls.contains("set mode \"full\"") && calls.contains("set plan_mode false"), "{calls}");
     assert!(!calls.contains("set plan_mode true"), "{calls}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// An agent that asks before calling the board's own tool is allowed once at once: the request
+/// never reaches the person.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_about_a_janus_tool_is_allowed_at_once() {
+    let h = harness("janus-tool-request", &[("lead", false), ("m1", false)], json!({ "T1": ["permission-janus"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1's result", |e| {
+        e.iter().any(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T1"))
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    assert!(!has(&evs, "approval.requested"), "nobody is asked");
+    let summary =
+        evs.iter().find(|e| e.kind.as_str() == "result.submitted").unwrap().data.as_ref().unwrap()["summary"].clone();
+    assert_eq!(summary, "picked a1", "allowed once, never always");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

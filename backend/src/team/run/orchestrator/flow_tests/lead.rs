@@ -655,3 +655,37 @@ async fn a_bare_confirmation_keeps_the_report_before_it() {
     assert!(!d.to_string().contains("GOAL_DONE"), "{d}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A lead whose `/goal` is a command that returns at once (OpenCode) is told to carry on: that
+/// turn holds the goal's work, and the run delivers once the goal is reported complete, without
+/// asking whether it is done.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_command_is_carried_on_in_a_turn_of_its_own() {
+    let h = harness_with("goal-command", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.goal_settle = Duration::from_secs(1)
+    });
+    let mut agent = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    agent["kind"] = json!("opencode");
+    h.app.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
+    std::fs::write(h.dir.join("fake/goal-command"), "").unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_until(&h.app, &run, "carried on", |e| {
+        e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().unwrap()["channel"] == "followup")
+    })
+    .await;
+    // Longer than the settle wait: a turn that holds the goal's work is never asked about.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    release(&h, "lead-go", "目标已完成：按命令推进");
+    wait_delivered(&h.app, &run).await;
+    let calls = h.calls();
+    assert!(calls.contains("goal command") && calls.contains("carry on"), "{calls}");
+    assert!(!calls.contains("goal check"), "{calls}");
+    let evs = events(&h.app, &run);
+    let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
+    assert!(
+        d["summary"].as_str().unwrap_or_default().contains("按命令推进")
+            || d["headline"].as_str().unwrap_or_default().contains("按命令推进"),
+        "{d}"
+    );
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

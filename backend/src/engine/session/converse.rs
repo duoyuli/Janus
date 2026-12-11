@@ -407,7 +407,7 @@ impl App {
         }
         if lead.kind.driver().opens_at_launch() {
             let channel = lead.kind.driver().instruction_channel();
-            spec = self.conversation_opening(h, lead, true, &channel, system).at_launch(lead.kind, spec);
+            spec = self.conversation_opening(h, lead, true, &channel, system).at_launch(lead.kind, spec)?;
         }
         let log = self.dirs(h).log(log);
         let who = h.speaker(lead);

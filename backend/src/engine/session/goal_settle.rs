@@ -33,6 +33,15 @@ pub fn ask(lang: crate::base::lang::Lang) -> String {
     )
 }
 
+/// The prompt after a `/goal` whose turn returns before the work (`Driver::goal_after_turn`).
+pub fn carry_on(lang: crate::base::lang::Lang) -> String {
+    crate::base::lang::tr!(
+        lang,
+        "[Janus] 按目标继续推进，直到完成。",
+        "[Janus] Carry on with the goal until it is done."
+    )
+}
+
 /// The lead's reply to `ask`, when it confirms: the summary without the marker.
 pub fn confirmed(reply: &str) -> Option<String> {
     let t = reply.trim_start();

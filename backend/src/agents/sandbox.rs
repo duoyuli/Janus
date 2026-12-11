@@ -49,10 +49,10 @@ pub(crate) const HOST_ENV: &[&str] =
     &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "USER", "LOGNAME", "SHELL", "TZ", "SSH_AUTH_SOCK"];
 
 /// Variables that only Janus may set; an agent's own environment settings cannot override them:
-/// the sandbox's folders, and every agent's config folder (`AgentKind::config_dir_var`), so none can
+/// the sandbox's folders, and every agent's config folder (`Driver::config_dir`), so none can
 /// be pointed back at the person's own.
 pub(crate) fn is_sandbox_var(k: &str) -> bool {
     matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
-        || AgentKind::ALL.iter().any(|r| r.driver().config_dir_var() == k)
+        || AgentKind::ALL.iter().any(|r| r.driver().config_dir_var() == Some(k))
         || k.starts_with("JANUS_")
 }

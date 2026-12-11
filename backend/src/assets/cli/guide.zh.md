@@ -1,12 +1,12 @@
 # 用命令行配置 Janus
 
-你在帮用户配置 Janus。Janus 是用户本机上的多 Agent 工作空间：几名「数字员工」组成团队，一名当负责人，在用户的目录里一起完成目标。每名数字员工都跑在一个 Agent（Codex、Claude Code 或 Pi）上。
+你在帮用户配置 Janus。Janus 是用户本机上的多 Agent 工作空间：几名「数字员工」组成团队，一名当负责人，在用户的目录里一起完成目标。每名数字员工都跑在一个 Agent（Codex、Claude Code、Pi、OpenCode 或 Antigravity）上。
 
 这条命令就是 `guide` 前面的那个程序，下文写作 `janus`。它连的是正在运行的 Janus，输出一律是 JSON；出错时原因写在标准错误，退出码 1，命令写错退出码 2。
 
 ## 只配这三样
 
-1. **Agent**：接入 Codex、Claude Code、Pi，选登录方式、填凭据，通过检查。
+1. **Agent**：接入 Codex、Claude Code、Pi、OpenCode 或 Antigravity，选登录方式、填凭据，通过检查。
 2. **数字员工用哪个 Agent**：给每名数字员工（包括「招聘顾问」）绑定 Agent、模型、推理强度和权限，指定谁能当负责人。数字员工本身不在这里增删：用户在应用里找招聘顾问设计团队。
 3. **管家的模型**：接口格式、地址、模型和 API Key。
 
@@ -49,7 +49,7 @@ janus steward test
 - `agent add` 和 `agent set` 保存后自动检查并等结果，检查没通过时退出码是 1。`agent set` 没写的项保持原样，已保存的凭据不写就沿用。
 - `--env-stdin`：从标准输入读环境变量，一行一个 `KEY=value`。`agent set` 时只替换写到的变量，其余的保留。Claude Code 的「自定义 API」（`--auth apikey`）就用它填地址、令牌和模型，模板在 `kinds` 里。
 - `employee bind`：换 Agent 时原来选的模型、强度和权限清空。模型、强度、权限的可选值在 `status` 里那个 Agent 的 `models`、`efforts`、`permissions`，Agent 检查通过之后才有。`--permission` 用于只有一个权限选项的 Agent，多个时用 `--control ID=值`。
-- 负责人：只有 Codex 和 Claude Code 能当（`canLead`），Pi 只做协作者和对话。至少要有一名绑好 Agent、打开 `--lead` 的数字员工。
+- 负责人：只有 Codex、Claude Code 和 OpenCode 能当（`canLead`），Pi 和 Antigravity 只做协作者和对话。至少要有一名绑好 Agent、打开 `--lead` 的数字员工。
 - 管家：`steward set` 之后用 `steward test` 试连。隐私同意只能用户在应用的管家页自己点。
 
 ## 规矩

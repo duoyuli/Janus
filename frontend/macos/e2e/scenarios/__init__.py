@@ -132,4 +132,4 @@ def same_actions(ctx, c, st, run_id, what):
 
 
 # The scenario modules register themselves on import, in this order.
-from scenarios import setup, cli, journeys, review, decisions, failures, controls, sessions, chats, project_chats, retract, artifacts, employees, skills, runtimes, worktrees, queue, seats, chat_pool, pi, loops, memory, host_env, devices, restart, app_server, language, time_zone, navigation, feedback, problems, guide, steward, steward_teams, steward_tidy, steward_wiki_sync, wechat, connectors, apple_apps, real, real_pi, real_steward  # noqa: E402,F401
+from scenarios import setup, cli, journeys, review, decisions, failures, controls, sessions, chats, project_chats, retract, artifacts, employees, skills, runtimes, worktrees, queue, seats, chat_pool, pi, own_programs, loops, memory, host_env, devices, restart, app_server, language, time_zone, navigation, feedback, problems, guide, steward, steward_teams, steward_tidy, steward_wiki_sync, wechat, connectors, apple_apps, real, real_pi, real_steward  # noqa: E402,F401

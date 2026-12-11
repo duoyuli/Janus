@@ -86,6 +86,8 @@ Agent 子进程的环境由 `spec_for` 完整构造，按以下顺序叠加，�
 | Codex | `CODEX_HOME`；在 Agent 上填了命令路径（`commandPath`）时 `CODEX_PATH`；自定义 API 时 `OPENAI_API_KEY`，填写 Base URL 时还有 `CODEX_CONFIG`、`MODEL_PROVIDER` |
 | Pi | `PI_CODING_AGENT_DIR`；`PI_ACP_PI_COMMAND`（Janus 的启动器）、`JANUS_NODE` 和这个会话的 `JANUS_PI_LAUNCH`，见 [Pi 的启动](20261031-acp_integration.md#pi_launch)。「自定义 API」的接口格式、地址、Key 和默认模型在 `JANUS_PI_PROVIDER` 里交给启动器，见 [Pi 的自定义 API](20261031-acp_integration.md#pi_gateway)；写在环境变量里的厂商 Key（如 `DEEPSEEK_API_KEY`）取自第 3 步 |
 | Claude Code | `CLAUDE_CONFIG_DIR`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。在 Agent 上填了命令路径（`commandPath`）时设置 `CLAUDE_CODE_EXECUTABLE`，订阅登录时设置 `CLAUDE_CODE_OAUTH_TOKEN`。选择「自定义 API」时，服务地址、模型和凭据均取自第 3 步，可使用 `ANTHROPIC_AUTH_TOKEN` 或 `ANTHROPIC_API_KEY` |
+| OpenCode | `OPENCODE_CONFIG_DIR`、`OPENCODE_DISABLE_AUTOUPDATE=1`，以及这个会话的 `OPENCODE_CONFIG_CONTENT`（Skill 目录和系统层文件），见 [OpenCode 的启动](20261031-acp_integration.md#opencode_launch)。「自定义 API」的厂商 Key（如 `DEEPSEEK_API_KEY`）取自第 3 步 |
+| Antigravity | `AGY_CLI_DISABLE_AUTO_UPDATE=1`；选 Gemini API Key 时 `GEMINI_API_KEY`。配置目录不是变量，是启动参数 `--gemini-dir` |
 
 <a id="adapter_paths"></a>
 ## 运行组件路径

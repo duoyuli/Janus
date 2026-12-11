@@ -157,8 +157,8 @@ fn employees_left(employees: &[Value], agents: &[Value], lang: Lang) -> Vec<Stri
     if !employees.iter().any(|employee| employee["lead"] == true && readiness::lead_choice(employee, agents)) {
         out.push(tr!(
             lang,
-            "还没有能当负责人的数字员工：给一名数字员工绑定 Codex 或 Claude Code，并让它可以担任负责人",
-            "No digital employee can lead yet: bind one to Codex or Claude Code and let it lead"
+            "还没有能当负责人的数字员工：给一名数字员工绑定 Codex、Claude Code 或 OpenCode，并让它可以担任负责人",
+            "No digital employee can lead yet: bind one to Codex, Claude Code or OpenCode and let it lead"
         ));
     }
     out
@@ -262,7 +262,7 @@ mod tests {
             none,
             [
                 "No agent has passed its check yet: add one first",
-                "No digital employee can lead yet: bind one to Codex or Claude Code and let it lead",
+                "No digital employee can lead yet: bind one to Codex, Claude Code or OpenCode and let it lead",
                 "The Steward has no model yet: its API format, address, model and API key",
                 "No team yet: the person creates one in the Janus app, choosing a folder on this Mac",
             ]

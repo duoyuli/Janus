@@ -188,6 +188,12 @@ impl McpRouter {
     }
 }
 
+/// Whether the router's own tool `tool` only reads: `find_tools` lists what the library holds;
+/// `call_tool` and `run_code` reach its servers.
+pub(crate) fn only_reads(tool: &str) -> bool {
+    tool == find::FIND
+}
+
 /// A tool's name as the router lists it: `<server>__<tool>` when that fits `NAME_MAX` in the
 /// characters MCP clients take and reads back as one pair; otherwise cut short and ended with a
 /// hash of the full pair, so two tools never share a name and a name never changes between runs.

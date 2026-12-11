@@ -57,6 +57,12 @@ impl App {
         };
         let command = summarize_input(&tool["rawInput"], &title);
         let selected = |id: &str| json!({ "outcome": { "outcome": "selected", "optionId": id } });
+        if !elicit
+            && super::calls::janus_own(tool)
+            && let Some(once) = pick(|k| k == PermissionKind::AllowOnce)
+        {
+            return Ok(selected(&once));
+        }
 
         let key = format!("req-{}-{}-{}", if subtask.is_empty() { ctx.member } else { subtask }, n, now_ms());
         let mode = params["mode"].as_str().unwrap_or("form");

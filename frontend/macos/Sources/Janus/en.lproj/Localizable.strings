@@ -270,6 +270,7 @@
 "复制内容" = "Copy Contents";
 "复制本机 %@ 的配置和凭据" = "Copy local %@ settings and credentials";
 "复制本机配置" = "Copy Local Settings";
+"共用本机 Google 登录" = "This Mac's Google Sign-in";
 "复制自 %@" = "Copied from %@";
 "复制用量" = "Copy Usage";
 "复制路径" = "Copy Path";
@@ -1049,7 +1050,7 @@
 "和 %@ 对话" = "Chat with %@";
 "一对一聊，不用建团队和看板。" = "Talk one-on-one, without a team or board.";
 "和谁聊" = "Who to Talk With";
-"点上面的名字，选 Codex、Claude Code、Pi 本身，或者一名数字员工。" = "Click the name above to pick Codex, Claude Code or Pi itself, or a digital employee.";
+"点上面的名字，选一种 Agent 本身，或者一名数字员工。" = "Click the name above to pick an agent itself, or a digital employee.";
 "开始前定好" = "Set Up Before You Start";
 "模型、推理强度和权限在输入框里选，对话从第一句起就用它们，中途换会让缓存失效。" = "Pick the model, reasoning effort and permissions in the box. The chat uses them from its first message; switching later spoils the cache.";
 "在项目里做" = "Work in a Project";

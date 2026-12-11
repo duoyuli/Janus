@@ -248,7 +248,7 @@ impl App {
         let opening = || self.opening(run, &seat, &member, true, vec![self.mcp_server(run, &seat)], system);
         let mut spec = member_spec(self.spec_for(&member.agent)?, &member, &system_text);
         if member.kind.driver().opens_at_launch() {
-            spec = opening().at_launch(member.kind, spec);
+            spec = opening().at_launch(member.kind, spec)?;
         }
         let started_ms = now_ms();
         self.db.start_attempt(&run.hub.id, id, n, member_id, &spec.id, started_ms)?;

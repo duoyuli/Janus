@@ -1,6 +1,7 @@
 //! One prompt turn in an ACP session: streaming its updates into events. What the person does to
 //! the turn is in `steer`, the agent's requests in `agent_requests`, the files it edited in `edits`.
 
+use crate::agents::kinds::{AgentKind, GoalClear};
 use crate::app::App;
 use crate::base::text::clip;
 use crate::base::util::now_ms;
@@ -38,6 +39,8 @@ struct Streaming<'t> {
     heard: tokio::time::Instant,
     asks: u8,
     asked_at: Option<usize>,
+    /// The prompt out is a `/goal`.
+    sets_goal: bool,
 }
 
 /// What one wake-up of a streaming turn leads to.
@@ -97,6 +100,7 @@ impl App {
             heard: tokio::time::Instant::now(),
             asks: 0,
             asked_at: None,
+            sets_goal: crate::engine::session::goal_settle::starts_goal(text),
         };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { app: self, h, ctx };
@@ -142,6 +146,7 @@ impl App {
                 Next::Send(text) => {
                     prompt = send(&text);
                     s.following = false;
+                    s.sets_goal = crate::engine::session::goal_settle::starts_goal(&text);
                 }
                 Next::Follow => s.following = true,
                 Next::Done(out) => return Ok(out),
@@ -191,13 +196,31 @@ impl App {
         }
         let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
         s.heard = tokio::time::Instant::now();
+        // An agent whose `/goal` works on it after the command's turn returned, out of the
+        // client's sight: a prompt to carry on joins that work, and its turn shows it.
+        if ctx.goal && std::mem::take(&mut s.sets_goal) && conn.kind.driver().goal_after_turn() && !interrupted {
+            let text = crate::engine::session::goal_settle::carry_on(h.hub().lang);
+            self.record_session_prompt(h, ctx, sid, PromptChannel::Followup, &text);
+            return Ok(Next::Send(text));
+        }
         // The lead answered Janus's ask: a confirmation ends the goal here.
         if let Some(from) = s.asked_at.take()
             && let Some(summary) = crate::engine::session::goal_settle::confirmed(&s.out[from..])
         {
-            let _ = conn
-                .send_request("_session/goal", json!({ "sessionId": sid, "action": "clear" }), Some(STEER_TIMEOUT))
-                .await;
+            let _ = match conn.kind.driver().goal_clear() {
+                GoalClear::Method => {
+                    conn.send_request(
+                        "_session/goal",
+                        json!({ "sessionId": sid, "action": "clear" }),
+                        Some(STEER_TIMEOUT),
+                    )
+                    .await
+                }
+                GoalClear::Command(text) => {
+                    let prompt = json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] });
+                    conn.send_request("session/prompt", prompt, Some(STEER_TIMEOUT)).await
+                }
+            };
             h.hub().st.lock().unwrap().goal_active = false;
             self.emit(
                 h,
@@ -363,9 +386,9 @@ impl App {
                 ),
             };
         }
-        // The /goal state comes as session info, { goal: { objective, status } } or null once
-        // cleared, under the AIR metadata both official runtimes use.
-        let goal_meta = u["_meta"]["jetbrains"]["air"].get("goal");
+        // The /goal state comes as session info, { objective, status } or null once cleared,
+        // where the agent's kind reports it.
+        let goal_meta = AgentKind::ALL.iter().find_map(|k| k.driver().goal_report(u));
         if matches!(u["sessionUpdate"].as_str(), Some("agent_message_chunk" | "agent_thought_chunk")) {
             turn.live_said = true;
         }

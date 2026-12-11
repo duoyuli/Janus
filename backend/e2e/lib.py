@@ -9,6 +9,7 @@ snapshot command channel. Only the standard library: the scripts run with `pytho
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -38,6 +39,9 @@ STAND_IN_VERSION = "9.9.9"
 # Runtimes whose version Janus fixes (`Fixed` in backend/src/agents/runtimes/mod.rs): the stand-in sits in the
 # directory of that very version, since Janus starts nothing else.
 FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j2")}
+# Runtimes that are the agent's own program, from npm (`Source::NpmProgram`): the package, and where in the version
+# directory the program sits (`program_in`: the package for this platform; e2e runs on Apple silicon only).
+PROGRAM_RUNTIMES = {"opencode": ("@opencode/cli", "node_modules/@opencode/cli-darwin-arm64/bin/opencode")}
 # The names that may stand at the top of Janus home: `layout::TOP` in backend/src/base/layout/mod.rs
 # (docs/operations/20261031-deployment.md#layout).
 HOME_TOP = {"config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
@@ -437,20 +441,30 @@ def git_repo(path, files=None):
 
 
 def stand_in_runtimes(home, python):
-    """Codex, Claude Code and Pi runtimes that run the scripted agent instead of the real one.
+    """Codex, Claude Code, Pi and OpenCode runtimes that run the scripted agent instead of the real one.
 
     Janus starts a built-in runtime as `node <bin of the npm package>` from
     `<home>/cache/runtimes/<id>/current`; here that script hands stdio to fake_acp.py, so the release
-    build's own launch path (runtime lookup, Node, isolation, lead rules) runs unchanged."""
+    build's own launch path (runtime lookup, Node, isolation, lead rules) runs unchanged. OpenCode's is
+    its own program, which here is a shell script handing over the same way. Antigravity's comes from
+    Google's release server, which no test reaches: it has no stand-in."""
     stand_ins = {id_: (package, STAND_IN_VERSION) for id_, package in RUNTIME_PACKAGES.items()}
-    for id_, (package, version) in {**stand_ins, **FIXED_RUNTIMES}.items():
+    programs = {id_: (package, STAND_IN_VERSION) for id_, (package, _) in PROGRAM_RUNTIMES.items()}
+    for id_, (package, version) in {**stand_ins, **FIXED_RUNTIMES, **programs}.items():
         d = os.path.join(home, "cache", "runtimes", id_)
-        pkg = os.path.join(d, version, "node_modules", package)
-        os.makedirs(pkg, exist_ok=True)
-        with open(os.path.join(pkg, "package.json"), "w") as f:
-            json.dump({"name": package, "version": version, "bin": {package.split("/")[-1]: "shim.js"}}, f)
-        with open(os.path.join(pkg, "shim.js"), "w") as f:
-            f.write(stand_in_shim(python))
+        if id_ in PROGRAM_RUNTIMES:
+            program = os.path.join(d, version, PROGRAM_RUNTIMES[id_][1])
+            os.makedirs(os.path.dirname(program), exist_ok=True)
+            with open(program, "w") as f:
+                f.write(f"#!/bin/sh\nexec {shlex.quote(python)} {shlex.quote(FAKE_AGENT)} \"$@\"\n")
+            os.chmod(program, 0o755)
+        else:
+            pkg = os.path.join(d, version, "node_modules", package)
+            os.makedirs(pkg, exist_ok=True)
+            with open(os.path.join(pkg, "package.json"), "w") as f:
+                json.dump({"name": package, "version": version, "bin": {package.split("/")[-1]: "shim.js"}}, f)
+            with open(os.path.join(pkg, "shim.js"), "w") as f:
+                f.write(stand_in_shim(python))
         # What Janus writes after a real install: a version without it is not listed and cannot be
         # switched to.
         with open(os.path.join(d, version, ".janus-runtime.json"), "w") as f:
@@ -533,7 +547,7 @@ class Ctx:
         wait(lambda: self.run(run_id).has("member.status", data__status="waiting_for_input"), what, 60)
 
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude"):
-        """A team with a lead on a stand-in `lead` runtime (codex or claude) and collaborators
+        """A team with a lead on a stand-in `lead` runtime (codex, claude or opencode) and collaborators
         on the stand-in `member_kind` runtime (Claude Code unless told), all the scripted agent
         sharing one FAKE_DIR. Employee ids are `<name>-<member>`."""
         fake = Fake(self.path(name, "fake"), script)
@@ -545,6 +559,7 @@ class Ctx:
             auth = ({"auth": "apikey", "envText": env + "\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"} if kind == "claude"
                     else {"auth": "apikey", "api": "openai-completions", "baseUrl": "http://127.0.0.1:9/v1",
                           "apiKey": "e2e-token", "model": "stand-in", "envText": env} if kind == "pi"
+                    else {"auth": "apikey", "envText": env + "\nDEEPSEEK_API_KEY=e2e-token"} if kind == "opencode"
                     else {"auth": "apikey", "apiKey": "sk-e2e-not-a-key", "envText": env})
             return self.api("POST", "/api/setup/agents", {"id": f"{name}-{suffix}", "kind": kind,
                                                                "name": f"{name} {suffix}", **auth})

@@ -2,11 +2,11 @@
 //! `pi-acp` takes no MCP server and no `_meta`, so a session's opening goes to Pi when its
 //! process starts, through Janus's launcher and extension.
 
-use super::{AccountLogin, Driver, InstructionChannel, RecordLayout, RecordLine};
+use super::{AccountLogin, ConfigDir, Driver, GoalClear, InstructionChannel, RecordLayout, RecordLine};
 use crate::agents::agent_records::UsageRecords;
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind, api_key};
 use crate::agents::local_config::{keep_json, rewrite};
-use crate::agents::runtimes::{Fixed, RuntimeDef};
+use crate::agents::runtimes::{Fixed, RuntimeDef, Source};
 use crate::agents::{Agent, AuthMethod, ModelApi};
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -18,6 +18,7 @@ pub(super) struct Pi;
 /// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
 // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
 const PI: Fixed = Fixed {
+    package: "pi-acp",
     version: "0.0.35-pi1.7.0-j2",
     packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
     files: &[
@@ -34,7 +35,7 @@ const PI: Fixed = Fixed {
     },
 };
 
-const RUNTIME: RuntimeDef = RuntimeDef { id: "pi", name: "Pi", package: "pi-acp", fixed: Some(PI) };
+const RUNTIME: RuntimeDef = RuntimeDef { id: "pi", name: "Pi", source: Source::Fixed(PI) };
 
 /// The variable Janus's launcher reads a session's opening from (`launch_opening`).
 const PI_LAUNCH_VAR: &str = "JANUS_PI_LAUNCH";
@@ -94,8 +95,8 @@ impl Driver for Pi {
         &RUNTIME
     }
 
-    fn config_dir_var(&self) -> &'static str {
-        "PI_CODING_AGENT_DIR"
+    fn config_dir(&self) -> ConfigDir {
+        ConfigDir::Var("PI_CODING_AGENT_DIR")
     }
 
     /// None: Pi always runs the version installed with its runtime, the one Janus tested.
@@ -121,6 +122,10 @@ impl Driver for Pi {
             "model": agent.model.as_deref().unwrap_or_default(),
         });
         vec![(PI_PROVIDER_VAR, provider.to_string())]
+    }
+
+    fn prepare_config(&self, _agent: &Agent, _config: &Path) -> Result<()> {
+        Ok(())
     }
 
     /// Its built-in providers read their keys from the environment.
@@ -158,6 +163,19 @@ impl Driver for Pi {
         false
     }
 
+    /// None: Pi has no `/goal`.
+    fn goal_report<'a>(&self, _update: &'a Value) -> Option<&'a Value> {
+        None
+    }
+
+    fn goal_after_turn(&self) -> bool {
+        false
+    }
+
+    fn goal_clear(&self) -> GoalClear {
+        GoalClear::Method
+    }
+
     /// Its `--append-system-prompt`, which Janus's launcher adds.
     fn instruction_channel(&self) -> InstructionChannel {
         InstructionChannel::System
@@ -180,10 +198,15 @@ impl Driver for Pi {
     }
 
     /// The system layer, the skill folders and the MCP servers, as Janus's launcher reads them.
-    fn launch_opening(&self, meta: &Value, mcp_servers: &[Value]) -> Option<(&'static str, String)> {
+    fn launch_opening(
+        &self,
+        meta: &Value,
+        mcp_servers: &[Value],
+        _scratch: &Path,
+    ) -> Result<Option<(&'static str, String)>> {
         let pi = &meta["pi"];
         let launch = json!({ "system": pi["system"], "skills": pi["skills"], "mcpServers": mcp_servers });
-        Some((PI_LAUNCH_VAR, launch.to_string()))
+        Ok(Some((PI_LAUNCH_VAR, launch.to_string())))
     }
 
     /// Always: Janus's extension registers them with Pi's own MCP support, whatever `pi-acp`
@@ -254,8 +277,8 @@ impl Driver for Pi {
     }
 
     /// One folder per project.
-    fn session_records(&self) -> RecordLayout {
-        RecordLayout { dir: "sessions", depth: 1, by_year: false, prefix: "" }
+    fn session_records(&self) -> Option<RecordLayout> {
+        Some(RecordLayout { dir: "sessions", depth: 1, by_year: false, prefix: "" })
     }
 
     fn session_dirs(&self) -> &'static [&'static str] {

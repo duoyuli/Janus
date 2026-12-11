@@ -44,7 +44,8 @@ pub(crate) trait UsageRecords: Send {
 /// kind keeps there (`Driver::session_dirs`), such as Claude Code's
 /// `projects/<project>/<session>.jsonl` (with `<session>/` beside it) and `session-env/<session>/`,
 /// Codex's `sessions/<date>/rollout-<time>-<session>.jsonl`, Pi's
-/// `sessions/<project>/<time>_<session>.jsonl`.
+/// `sessions/<project>/<time>_<session>.jsonl`, Antigravity's
+/// `antigravity-cli/{conversations,implicit,annotations,brain}/<session>…`.
 pub fn forget(config: &Path, sessions: &HashSet<String>) {
     fn walk(dir: &Path, sessions: &HashSet<String>, depth: u8) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -69,9 +70,10 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
 }
 
 /// Whether a file or directory name in the agent's configuration directory is session `sid`'s:
-/// `<sid>`, `<sid>.jsonl`, Codex's `rollout-<time>-<sid>.jsonl` or Pi's `<time>_<sid>.jsonl`.
+/// `<sid>`, `<sid>.jsonl`, Codex's `rollout-<time>-<sid>.jsonl`, Pi's `<time>_<sid>.jsonl`, or
+/// Antigravity's `<sid>.pb` and `<sid>.pbtxt`.
 pub(crate) fn of_session(name: &str, sid: &str) -> bool {
-    let file = name.strip_suffix(".jsonl").unwrap_or(name);
+    let file = [".jsonl", ".pbtxt", ".pb"].iter().find_map(|ext| name.strip_suffix(ext)).unwrap_or(name);
     !sid.is_empty() && (file == sid || file.strip_suffix(sid).is_some_and(|rest| rest.ends_with(['-', '_'])))
 }
 

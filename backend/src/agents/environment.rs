@@ -155,21 +155,26 @@ mod tests {
         let dir = crate::base::scratch::dir("no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing");
         let app = crate::app::test_app(&dir);
         // Every agent's config folder variable, set on every kind of agent: none gets through.
-        let text: Vec<String> =
-            AgentKind::ALL.iter().map(|r| format!("{}=/outside", r.driver().config_dir_var())).collect();
+        let text: Vec<String> = AgentKind::ALL
+            .iter()
+            .filter_map(|r| r.driver().config_dir_var())
+            .map(|v| format!("{v}=/outside"))
+            .collect();
         for kind in AgentKind::ALL {
             let id = format!("own-{}", kind.as_str());
             // Each with the credential it asks for, as the e2e tests' agents have.
             let key = match kind {
                 AgentKind::Codex => "",
                 AgentKind::Claude => "\nANTHROPIC_AUTH_TOKEN=test-token",
-                AgentKind::Pi => "",
+                AgentKind::Pi | AgentKind::Opencode | AgentKind::Antigravity => "",
             };
             let env_text = text.join("\n") + "\nOWN=mine" + key;
             let body = json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text,
                                "api": "openai-completions", "baseUrl": "https://gateway.example.com/v1" });
             app.save_agent(&input(body.clone())).unwrap();
-            let env = app.spec_for(&id).unwrap().env;
+            let spec = app.spec_for(&id).unwrap();
+            assert!(!spec.args.iter().any(|a| a == "/outside"), "{kind:?}: its config folder is its own");
+            let env = spec.env;
             assert!(env.iter().any(|(k, v)| k == "OWN" && v == "mine"), "{kind:?}: its own variables still go");
             let outside: Vec<&String> = env.iter().filter(|(_, v)| v == "/outside").map(|(k, _)| k).collect();
             assert!(outside.is_empty(), "{kind:?} launched with {outside:?} pointing outside");
