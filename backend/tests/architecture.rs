@@ -688,6 +688,9 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
 /// session layer read the views. `App`, the store and the rest of the service are not parts here:
 /// `App` holds every part's state, so every part names it.
 const PARTS: &[&str] = &[
+    "agent",
+    "agent::launch",
+    "agent::checks",
     "team",
     "agent::acp",
     "agent::record",
@@ -907,9 +910,11 @@ fn the_parts_of_runs_and_solos_name_each_other_in_one_direction() {
 /// its own.
 const LEVELS: &[&[&str]] = &[
     &["agent::record", "agent::tools", "chat::model", "worktrees"],
+    &["agent"],
     &["agent::run::model", "agent::acp"],
-    &["library"],
+    &["agent::launch", "library"],
     &["agent::session"],
+    &["agent::checks"],
     &["agent::view", "team"],
     &["agent::action", "team::memory"],
     &["library::artifacts::tool"],
