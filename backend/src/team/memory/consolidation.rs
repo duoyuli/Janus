@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::agent::action::Refused;
+use crate::agent::record::LogOwner;
 use crate::agent::record::log::ev;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::Sender;
@@ -12,6 +13,7 @@ use crate::agent::session::Steer;
 use crate::agent::session::converse::Next;
 use crate::agent::solo::Solo;
 use crate::agent::solo::kind::KindHooks;
+use crate::app::told::{Happened, Listener};
 use crate::base::pill::Tone;
 use crate::base::turn::Turns;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
@@ -515,6 +517,18 @@ fn consolidation_prompt(
         }
     }
     p
+}
+
+/// What consolidation does on what happened (`Happened`): a delivered goal run may start one
+/// (`run_delivered`).
+pub(crate) struct ConsolidationListener;
+
+impl Listener for ConsolidationListener {
+    fn heard(&self, app: &App, what: Happened<'_>) {
+        if let Happened::Status { id, owner: LogOwner::Run, status } = what {
+            app.run_delivered(id, status);
+        }
+    }
 }
 
 /// A consolidation as a kind of Solo (`App::solo_kinds`): it is told how to consolidate, and its

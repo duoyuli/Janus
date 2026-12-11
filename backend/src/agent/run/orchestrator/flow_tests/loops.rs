@@ -532,3 +532,40 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     assert!(err && text == "This is not a wake: only a wake's turn can set when to wake next", "{text}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Deleting a team is told (`Happened::TeamGone`): its Loop goes with its session, and its team
+/// memory with it, each by the part it belongs to.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_teams_loop_and_memories_go_with_it() {
+    let h = harness("loops-team-gone", &[("lead", false), ("m1", false)], json!({}));
+    let (id, solo) = new_loop(&h, "看看有什么新 issue", Value::Null, false).await;
+    super::memory::write_memory(&h, "ws", "n1", "先装依赖");
+    h.app.delete_team("ws").unwrap();
+    assert!(h.app.db.memories("ws").unwrap().is_empty(), "the memories go at once");
+    let gone = settle(&h.app, Duration::from_secs(10), || {
+        h.app.loop_def(&id).is_err() && h.app.db.record(&solo).unwrap().is_none()
+    })
+    .await;
+    assert!(gone, "the Loop and its session go");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A team deleted while its Loop stayed (the deletion stopped halfway): the next start deletes
+/// the Loop.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_whose_team_is_gone_goes_at_the_next_start() {
+    let h = harness("loops-orphan", &[("lead", false), ("m1", false)], json!({}));
+    let (id, solo) = new_loop(&h, "看看有什么新 issue", Value::Null, false).await;
+    stop(&h.app).await;
+    let restarted = served_app(&h.dir, |_| {});
+    restarted.db.delete_config(crate::store::db::ConfigKind::Team, "ws").unwrap();
+    restarted.recover().unwrap();
+    assert!(restarted.loop_def(&id).is_ok(), "it outlived its team");
+    restarted.start_loops().unwrap();
+    let gone = settle(&restarted, Duration::from_secs(10), || {
+        restarted.loop_def(&id).is_err() && restarted.db.record(&solo).unwrap().is_none()
+    })
+    .await;
+    assert!(gone, "the Loop and its session go");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

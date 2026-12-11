@@ -26,6 +26,7 @@ use crate::agent::solo::Solo;
 use crate::agent::solo::ops::SoloFacts;
 use crate::app::App;
 use crate::app::Change;
+use crate::app::told::{Happened, Listener};
 use crate::store::db::RecordRow;
 use anyhow::{Context, Result, bail};
 use std::sync::Arc;
@@ -76,6 +77,23 @@ impl Holding {
 
     pub(crate) fn lang(&self) -> crate::base::lang::Lang {
         on_holding!(self, h => h.hub.lang)
+    }
+}
+
+/// What holding does on what happened (`Happened`): the global stream and the steward hear of a
+/// record's status and of its deletion, a library item's servers stop in every router, and a
+/// session waiting for a seat gets one from the idlest.
+pub(crate) struct HoldingListener;
+
+impl Listener for HoldingListener {
+    fn heard(&self, app: &App, what: Happened<'_>) {
+        match what {
+            Happened::Status { id, status, .. } => app.record_changed(id, status),
+            Happened::Gone(row) => app.status_told(row, row.status),
+            Happened::ItemChanged(id) => app.stop_item_servers(id),
+            Happened::SeatWanted => app.park_idlest(),
+            Happened::TeamGone(_) => {}
+        }
     }
 }
 

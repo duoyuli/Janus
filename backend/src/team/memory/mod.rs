@@ -19,6 +19,7 @@ use crate::agent::session::Holder;
 use crate::agent::tools::MemoryAccess;
 use crate::app::App;
 use crate::app::Change;
+use crate::app::told::{Happened, Listener};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
 use crate::base::text::clip;
@@ -195,6 +196,18 @@ fn external_line(lang: Lang) -> &'static str {
         "写这条记忆的会话之前读过外部内容（网页、资源库的 MCP 工具），或有这样的记忆并进来：核实后再用。",
         "The session that wrote this memory had read outside content (web pages, library MCP tools), or such a memory was merged into it: verify it before you use it.",
     )
+}
+
+/// What team memory does on what happened (`Happened`): a deleted team takes its memories and
+/// their versions with it.
+pub(crate) struct MemoryListener;
+
+impl Listener for MemoryListener {
+    fn heard(&self, app: &App, what: Happened<'_>) {
+        if let Happened::TeamGone(team) = what {
+            crate::base::config::logged(app.db.delete_team_memories(team), "deleting a deleted team's memories");
+        }
+    }
 }
 
 impl App {

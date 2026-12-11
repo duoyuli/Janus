@@ -5,6 +5,7 @@ pub(crate) mod memory;
 
 use crate::agent::session::Member;
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::base::util::expand_home;
 use crate::base::util::new_id;
 use crate::base::util::now_ms;
@@ -17,7 +18,6 @@ use anyhow::anyhow;
 use anyhow::bail;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::Arc;
 
 /// A team, as stored (`configs` kind `team`): a folder, the shared context every
 /// session of it reads, its lead and its members.
@@ -152,15 +152,14 @@ impl App {
         Ok(team)
     }
 
-    /// Delete a team with its Loops and its team memory. Its runs stay, with the name and
-    /// folder they recorded, and so do its consolidations; the runs its Loops dispatched are the
-    /// person's work. A Loop made meanwhile is caught by the second pass, or deletes itself when it
-    /// finds its team gone (`create_loop`).
-    pub async fn delete_team(self: &Arc<Self>, id: &str) -> Result<()> {
-        self.team_going(id).await?;
+    /// Delete a team; what belongs to it hears so (`Happened::TeamGone`): its Loops and its team
+    /// memory go too. Its runs stay, with the name and folder they recorded, and so do its
+    /// consolidations; the runs its Loops dispatched are the person's work. A Loop made meanwhile
+    /// deletes itself when it finds its team gone (`create_loop`).
+    pub fn delete_team(&self, id: &str) -> Result<()> {
         self.db.delete_config(ConfigKind::Team, id)?;
-        self.db.delete_team_memories(id)?;
-        self.team_going(id).await
+        self.tell(Happened::TeamGone(id));
+        Ok(())
     }
 
     /// Snapshot the environment into the run's members. The lead keeps the fixed member id "lead";

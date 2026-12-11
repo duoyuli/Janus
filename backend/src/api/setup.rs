@@ -156,7 +156,7 @@ pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath((kind, id)): Url
     match SetupKind::of(&kind)? {
         SetupKind::Agents => app.delete_agent(&id),
         SetupKind::Employees => app.delete_employee(&id),
-        SetupKind::Teams => app.delete_team(&id).await,
+        SetupKind::Teams => app.delete_team(&id),
     }?;
     ok()
 }

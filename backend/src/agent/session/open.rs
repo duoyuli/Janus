@@ -11,6 +11,7 @@ use crate::agent::session::delivery::PromptChannel;
 use crate::agent::session::status::*;
 use crate::agent::session::*;
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::base::util::now_ms;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
@@ -390,7 +391,7 @@ impl App {
             .also(json!({ "seats": seats }));
         e.attempt = (owner.attempt > 0).then_some(owner.attempt);
         self.emit(h, e);
-        self.seat_wanted();
+        self.tell(Happened::SeatWanted);
         loop {
             tokio::select! {
                 seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
@@ -400,7 +401,7 @@ impl App {
                         return Err(Cancelled.into());
                     }
                     // A session may have gone idle since.
-                    self.seat_wanted();
+                    self.tell(Happened::SeatWanted);
                 }
             }
         }

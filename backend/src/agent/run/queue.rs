@@ -16,6 +16,7 @@ use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::orchestrator::*;
 use crate::agent::session::Member;
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::base::turn::Turns;
 use crate::team::Team;
 use anyhow::Context;
@@ -223,7 +224,7 @@ impl App {
             return Err(err);
         }
         let _ = self.tx.send(first);
-        self.run_status_told(&id, RecordStatus::Queued);
+        self.tell(Happened::Status { id: &id, owner: LogOwner::Run, status: RecordStatus::Queued });
         Ok(id)
     }
 
@@ -304,7 +305,7 @@ impl App {
         let Some(event) = self.db.leave_queue(id, to, e.into_event(id, LogOwner::Run))? else { return Ok(false) };
         let _ = self.tx.send(event);
         // A queued run cancelled before it started also ends a Loop's dispatch.
-        self.run_status_told(id, to);
+        self.tell(Happened::Status { id, owner: LogOwner::Run, status: to });
         Ok(true)
     }
 
@@ -347,7 +348,7 @@ impl App {
     pub(crate) fn requeue(&self, id: &str, why: &str) -> Result<()> {
         self.record(id, ev(EventKind::RunRequeued, "janus", why))?;
         self.db.set_run_status(id, RecordStatus::Queued)?;
-        self.run_status_told(id, RecordStatus::Queued);
+        self.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Queued });
         Ok(())
     }
 

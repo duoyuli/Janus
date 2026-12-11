@@ -14,6 +14,7 @@
 
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
+use crate::agent::record::LogOwner;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::ops::{Common, RecordOp, Why};
 use crate::agent::record::status::RecordStatus;
@@ -25,6 +26,7 @@ use crate::agent::run::model::subtasks::SubtaskDef;
 use crate::agent::run::model::traces::Overlap;
 use crate::agent::session::status::StatusNote;
 use crate::app::App;
+use crate::app::told::Happened;
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
 use crate::base::text::{clip, short_sha};
@@ -60,8 +62,6 @@ pub(crate) mod prompts;
 mod tests;
 
 use crate::agent::action::{RecordAction, Refused, SessionAction};
-#[cfg(test)]
-use crate::agent::record::LogOwner;
 use crate::agent::run::board::entries::*;
 #[cfg(test)]
 pub(crate) use crate::agent::run::lead::report::delivery_text;
@@ -99,7 +99,7 @@ impl App {
     /// The status of a run that is not live changes: stored, and told to the global stream.
     pub(crate) fn set_stored_status(&self, run_id: &str, status: RecordStatus) -> Result<()> {
         self.db.set_run_status(run_id, status)?;
-        self.run_status_told(run_id, status);
+        self.tell(Happened::Status { id: run_id, owner: LogOwner::Run, status });
         self.pump();
         Ok(())
     }
@@ -146,7 +146,7 @@ impl App {
             run.hub.router.close();
         }
         if changed {
-            self.run_status_told(&run.hub.id, status);
+            self.tell(Happened::Status { id: &run.hub.id, owner: LogOwner::Run, status });
             // A run that stops working frees its slot for the next queued one.
             self.pump();
         }

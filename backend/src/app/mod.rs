@@ -5,7 +5,7 @@
 
 #[cfg(test)]
 pub(crate) mod testkit;
-mod told;
+pub(crate) mod told;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 

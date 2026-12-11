@@ -20,6 +20,7 @@ pub use mcp::{McpServer, McpValues};
 pub use sources::{CHECK_EVERY, Source};
 
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::base::util::new_id;
 use crate::base::util::{expand_home, now_ms};
 use crate::setup::str_of;
@@ -541,7 +542,7 @@ impl App {
         item.body = Body::Mcp { server };
         self.put_item(&item)?;
         // A server running in a run picks up its new values or command on its next start.
-        self.item_changed(&item.id);
+        self.tell(Happened::ItemChanged(&item.id));
         Ok(item)
     }
 
@@ -579,7 +580,7 @@ impl App {
         self.db.delete_config(ConfigKind::Resource, id)?;
         crate::setup::check_id(id)?;
         // Its servers stop before the sandbox they run in goes; then everything it owns goes.
-        self.item_changed(id);
+        self.tell(Happened::ItemChanged(id));
         for path in self.cfg.layout.item_paths(id) {
             crate::base::layout::remove(&path);
         }

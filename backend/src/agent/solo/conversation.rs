@@ -5,6 +5,7 @@
 
 use super::{Solo, SoloKind, SoloRecord, SoloState};
 use crate::agent::acp::seats::Asker;
+use crate::agent::record::LogOwner;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
 use crate::agent::record::status::{RecordFailure, RecordStatus};
@@ -14,6 +15,7 @@ use crate::agent::session::history::{Speakers, open_lead_questions, recent_excha
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::agent::session::{Ask, Cancelled, HubState, Member, Msg, Owner, Parked, SessionKey, Steer, status_ev};
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::base::lang::{Lang, tr};
 use crate::store::db::Event;
 use anyhow::{Context, Result};
@@ -136,7 +138,7 @@ impl App {
             solo.hub.router.close();
         }
         if changed {
-            self.solo_status_told(&solo.hub.id, status);
+            self.tell(Happened::Status { id: &solo.hub.id, owner: LogOwner::Solo, status });
         }
     }
 

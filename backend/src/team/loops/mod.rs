@@ -8,10 +8,10 @@
 
 use crate::agent::acp::seats::Asker;
 use crate::agent::action::Refused;
-use crate::agent::record::RecordKind;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
 use crate::agent::record::status::RecordStatus;
+use crate::agent::record::{LogOwner, RecordKind};
 use crate::agent::run::lead::*;
 use crate::agent::run::queue::Origin;
 use crate::agent::session::Sender;
@@ -24,6 +24,7 @@ use crate::agent::tools::MemoryAccess;
 use crate::agent::tools::{act_hints, ask_user_schema};
 use crate::app::App;
 use crate::app::Change;
+use crate::app::told::{Happened, Listener};
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::util::now_ms;
@@ -784,9 +785,17 @@ impl App {
 
     /// Start the clock of every Loop: each wakes when its last `loop.scheduled` said. One that
     /// should have woken while the service was down wakes once now, however many times it missed.
+    /// A Loop whose team is gone (its deletion stopped halfway) is deleted now, in the background.
     // @project-doc docs/domains/20261121-loops.md#waking
     pub fn start_loops(self: &Arc<Self>) -> Result<()> {
         for def in self.db.list::<LoopDef>()? {
+            if self.team(&def.team).is_err() {
+                let app = self.clone();
+                tokio::spawn(async move {
+                    crate::base::config::logged(app.delete_loop(&def.id).await, "deleting a Loop whose team is gone");
+                });
+                continue;
+            }
             if def.state == LoopState::Paused {
                 continue;
             }
@@ -1233,6 +1242,26 @@ fn by_attention(loops: &mut [Value]) {
         };
         (rank, l["status"]["nextWakeAt"].as_i64().unwrap_or(i64::MAX))
     });
+}
+
+/// What the Loops do on what happened (`Happened`): a goal run a Loop dispatched that ended wakes
+/// it, and a deleted team's Loops go with it.
+pub(crate) struct LoopListener;
+
+impl Listener for LoopListener {
+    fn heard(&self, app: &App, what: Happened<'_>) {
+        match what {
+            Happened::Status { id, owner: LogOwner::Run, status } => app.dispatch_ended(id, status),
+            Happened::TeamGone(team) => {
+                let Some(app) = app.me.upgrade() else { return };
+                let team = team.to_string();
+                tokio::spawn(async move {
+                    crate::base::config::logged(app.delete_loops_of(&team).await, "deleting a deleted team's Loops");
+                });
+            }
+            _ => {}
+        }
+    }
 }
 
 /// A Loop's session as a kind of Solo (`App::solo_kinds`): it is told how the Loop works and

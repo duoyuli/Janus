@@ -27,8 +27,8 @@ impl App {
         }
     }
 
-    /// A library item changed or was deleted (`App::item_changed`): every run and Solo stops its server, so the next use starts
-    /// it as it is now (or not at all).
+    /// A library item changed or was deleted (`Happened::ItemChanged`): every run and Solo stops
+    /// its server, so the next use starts it as it is now (or not at all).
     pub(crate) fn stop_item_servers(&self, id: &str) {
         for run in self.runs.all() {
             run.hub.router.stop_item(id);

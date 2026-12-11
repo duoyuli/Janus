@@ -8,6 +8,7 @@ use super::Holder;
 use super::registry::Registry;
 use crate::agent::acp::client::AcpConn;
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::store::db::RecordRow;
 use anyhow::{Result, anyhow};
 use std::collections::HashSet;
@@ -55,7 +56,7 @@ impl App {
             }
         }
         self.db.delete_record(&row.id, row.kind.owner())?;
-        self.record_gone(row);
+        self.tell(Happened::Gone(row));
         Ok(())
     }
 }
