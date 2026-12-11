@@ -47,7 +47,7 @@ fn counts(log: &Log) -> impl Fn(i64, usize) -> (usize, usize) + '_ {
     move |seq, i| {
         let e = log.events.iter().find(|e| e.seq == seq).unwrap();
         let x = &e.data.as_ref().unwrap()["diffs"][i];
-        crate::agent::run::model::diff::line_counts(&text(&x["old"]), &text(&x["new"]))
+        crate::team::run::model::diff::line_counts(&text(&x["old"]), &text(&x["new"]))
     }
 }
 

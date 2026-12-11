@@ -39,13 +39,13 @@ mod words;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::event_data::OutputKind;
-use crate::agent::run::model::evidence::Verdict;
 use crate::agent::session::delivery::{Delivery, PromptChannel};
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
 use crate::store::db::Event;
+use crate::team::run::model::event_data::OutputKind;
+use crate::team::run::model::evidence::Verdict;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -91,7 +91,7 @@ pub struct DiffView {
     pub added: usize,
     pub removed: usize,
     /// The changed lines with three lines of context.
-    pub lines: Vec<crate::agent::run::model::diff::Mark>,
+    pub lines: Vec<crate::team::run::model::diff::Mark>,
 }
 
 impl Fold {
@@ -129,7 +129,7 @@ impl Fold {
                 .into_iter()
                 .map(|x| {
                     let (a, b) = (text(&x[old]), text(&x[new]));
-                    let (mut lines, (added, removed)) = crate::agent::run::model::diff::edit(&a, &b);
+                    let (mut lines, (added, removed)) = crate::team::run::model::diff::edit(&a, &b);
                     let mut path = text(&x["path"]);
                     // What the person approves reads as what it is: characters that do not show
                     // are spelled out (`cards`, `text::show_hidden`).

@@ -283,10 +283,10 @@ pub(super) async fn diff(
 /// The run's diff at `real`, read file by file (`diff::read`).
 fn read_diff(
     real: &Path,
-    take: impl FnMut(&crate::agent::run::model::diff::File) -> bool,
-) -> Result<Vec<crate::agent::run::model::diff::File>, ApiError> {
+    take: impl FnMut(&crate::team::run::model::diff::File) -> bool,
+) -> Result<Vec<crate::team::run::model::diff::File>, ApiError> {
     let file = std::fs::File::open(real).map_err(anyhow::Error::from)?;
-    Ok(crate::agent::run::model::diff::read(std::io::BufReader::new(file), take).map_err(anyhow::Error::from)?)
+    Ok(crate::team::run::model::diff::read(std::io::BufReader::new(file), take).map_err(anyhow::Error::from)?)
 }
 
 #[derive(Deserialize)]
@@ -295,7 +295,7 @@ pub(super) struct ReviewBody {
     #[serde(default)]
     summary: String,
     #[serde(default)]
-    comments: Vec<crate::agent::run::model::diff::Comment>,
+    comments: Vec<crate::team::run::model::diff::Comment>,
 }
 
 /// The comments of a review of one of the run's diffs, written as one message to an agent in the
@@ -321,7 +321,7 @@ pub(super) async fn review_message(
         let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
         let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
         let subject = (!output.subtask.is_empty()).then_some(output.subtask.as_str());
-        Ok(crate::agent::run::model::diff::message(lang, subject, &output.name, &files, &b.comments, &b.summary))
+        Ok(crate::team::run::model::diff::message(lang, subject, &output.name, &files, &b.comments, &b.summary))
     })
     .await?;
     reply(json!({ "text": text }))

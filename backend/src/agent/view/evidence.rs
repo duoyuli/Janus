@@ -2,15 +2,15 @@
 //! method counts and reminders, who verified it independently; and for the delivery under review,
 //! each subtask's one-line row (numbers, how strong the evidence is, what needs attention) and the
 //! round's line of numbers. Whether a subtask passed stays with the scheduler's records; this only
-//! groups what was recorded (`crate::agent::run::model::evidence` holds the rules).
+//! groups what was recorded (`crate::team::run::model::evidence` holds the rules).
 // @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 
 use super::checks::CheckTable;
 use super::words::Words;
 use super::{RunState, SubtaskShown, SubtaskView, list, text, texts, truthy};
-use crate::agent::run::model::evidence::{Check, Method, MethodCount, Summary, Verdict};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};
+use crate::team::run::model::evidence::{Check, Method, MethodCount, Summary, Verdict};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;

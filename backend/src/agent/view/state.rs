@@ -4,9 +4,9 @@
 
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::status::SubtaskStatus;
 use crate::base::pill::Pill;
 use crate::base::problem::Problem;
+use crate::team::run::model::status::SubtaskStatus;
 
 wire_enum! {
     /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps
@@ -904,8 +904,8 @@ impl RunState {
                     }
                     // The scheduler says what follows: another attempt, or the subtask failed (its
                     // `subtask.failed` comes next, and until then it is not shown as waiting to start).
-                    if d["next"].as_str().and_then(crate::agent::run::model::event_data::AfterAttempt::parse)
-                        != Some(crate::agent::run::model::event_data::AfterAttempt::Failed)
+                    if d["next"].as_str().and_then(crate::team::run::model::event_data::AfterAttempt::parse)
+                        != Some(crate::team::run::model::event_data::AfterAttempt::Failed)
                     {
                         x.status = SubtaskShown::Ready;
                     }

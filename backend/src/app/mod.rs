@@ -12,8 +12,8 @@ pub(crate) use testkit::{test_app, test_app_with};
 
 use crate::agent::record::LogOwner;
 use crate::agent::record::status::RecordStatus;
-use crate::agent::run::orchestrator::Run;
 use crate::store::db::{Db, Event};
+use crate::team::run::orchestrator::Run;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -117,7 +117,7 @@ pub struct App {
     /// What each run's log comes to for the person, kept at the newest event read (`record_view`).
     pub views: crate::agent::view::Views,
     /// Goal runs' turns at the slots (`queue`).
-    pub(crate) queue: crate::agent::run::queue::DispatchQueue,
+    pub(crate) queue: crate::team::run::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).
     pub(crate) worktree_writes: crate::worktrees::WorktreeWrites,
     /// The places for agent processes (`seats`): every ACP session holds one while it is open.

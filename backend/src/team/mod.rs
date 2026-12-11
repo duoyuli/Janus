@@ -1,7 +1,9 @@
-//! Teams: a folder with its shared context and team, and the run team built from one.
+//! Teams: a folder with its shared context and team, and the run team built from one. What a team
+//! does lives under it: its goal runs (`run`), its Loops (`loops`) and what it remembers (`memory`).
 
 pub(crate) mod loops;
 pub(crate) mod memory;
+pub(crate) mod run;
 
 use crate::agent::session::Member;
 use crate::app::App;

@@ -570,9 +570,9 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             )
         }
         EventKind::BoardPosted => {
-            let m = match crate::agent::run::model::event_data::BoardPostKind::of(d) {
-                crate::agent::run::model::event_data::BoardPostKind::Note => "·",
-                crate::agent::run::model::event_data::BoardPostKind::Progress => "↗",
+            let m = match crate::team::run::model::event_data::BoardPostKind::of(d) {
+                crate::team::run::model::event_data::BoardPostKind::Note => "·",
+                crate::team::run::model::event_data::BoardPostKind::Progress => "↗",
             };
             let t = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
             note(tr!(l, "{m} 协作者写回看板：{t}", "{m} Collaborator posted to the board: {t}"), None)

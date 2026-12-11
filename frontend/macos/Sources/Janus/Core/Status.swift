@@ -13,7 +13,7 @@ enum RunStatus: String {
     init(_ raw: String) { self = RunStatus(rawValue: raw) ?? .unknown }
 }
 
-/// A subtask as the app shows it: the scheduler's states (`backend/src/agent/run/model/status.rs`, `SubtaskStatus`)
+/// A subtask as the app shows it: the scheduler's states (`backend/src/team/run/model/status.rs`, `SubtaskStatus`)
 /// and the steps the app reads from events on the way (ready, assigned, verifying, waiting on
 /// the person).
 enum SubtaskStatus: String {
@@ -54,7 +54,7 @@ enum Owner: String, CaseIterable {
     func path(_ id: String) -> String { "/api/\(self == .solo ? "solos" : "runs")/\(API.q(id))" }
 }
 
-/// Who asked for a goal run (`backend/src/agent/run/model/status.rs`, `RunOrigin`, `runs.origin`): the person,
+/// Who asked for a goal run (`backend/src/team/run/model/status.rs`, `RunOrigin`, `runs.origin`): the person,
 /// a Loop that dispatched it, or the steward passing on what the person asked of it.
 enum RunOrigin: String, CaseIterable {
     case user, loop, steward

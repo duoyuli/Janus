@@ -1,5 +1,5 @@
 //! Where a chat works and who it is with, as its record keeps them (`solos.snapshot.chat`). Only
-//! words and their shape, as `agent::run::model` is for goal runs: the views below chats read it.
+//! words and their shape, as `team::run::model` is for goal runs: the views below chats read it.
 
 use crate::base::wire::wire_enum;
 

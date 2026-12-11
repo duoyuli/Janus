@@ -1,6 +1,6 @@
 //! The `janus` MCP server of every held session, a goal run's or a Solo's: which tools each session
 //! has (`Tools`), what the server tells it, and how a call is recorded and handed to the tool's
-//! own module (`agent::run::board`, `team::loops`, `team::memory`, `chat`,
+//! own module (`team::run::board`, `team::loops`, `team::memory`, `chat`,
 //! `library::artifacts`).
 // @project-doc docs/interfaces/20261031-board_mcp.md#transport
 
@@ -8,7 +8,6 @@ use super::{Holding, on_holding};
 use crate::agent::record::LogOwner;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
-use crate::agent::run::board::tools::{LeadTool, MemberTool};
 use crate::agent::session::SessionKey;
 use crate::agent::session::turn::summarize_input;
 use crate::agent::tools::{MemoryAccess, Tools, Toolset};
@@ -21,6 +20,7 @@ use crate::library::mcp::code_mode::tool_text;
 use crate::library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
 use crate::team::loops::LoopTool;
 use crate::team::memory::MemoryTool;
+use crate::team::run::board::tools::{LeadTool, MemberTool};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -226,7 +226,7 @@ impl Holding {
     /// or what a Solo's kind gives its one session.
     pub(crate) fn tools(&self, seat: &SessionKey) -> Tools {
         match self {
-            Holding::Run(_) => crate::agent::run::tools(seat),
+            Holding::Run(_) => crate::team::run::tools(seat),
             Holding::Solo(solo) => solo.kind.tools(&solo.hub.members[0]),
         }
     }

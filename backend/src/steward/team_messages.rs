@@ -209,7 +209,7 @@ impl App {
                 lines.join("\n")
             }
             TeamMessageKind::Delivered => {
-                let mut lines = vec![clip(&crate::agent::run::lead::report::delivery_text(&data), 1500)];
+                let mut lines = vec![clip(&crate::team::run::lead::report::delivery_text(&data), 1500)];
                 let changed = data["changed"].as_array().map(Vec::len).unwrap_or(0);
                 if changed > 0 {
                     lines.push(tr!(l, "改了 {changed} 个文件。", "{changed} files changed."));

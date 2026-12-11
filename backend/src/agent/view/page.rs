@@ -13,11 +13,11 @@ use super::{DeliveryView, OutputView, RunState, SubtaskShown, list, text, texts}
 use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::run::model::event_data::OutputKind;
 use crate::base::lang::tr;
 use crate::base::pill::Tone;
 use crate::base::text::{clip, short_sha};
 use crate::store::db::Event;
+use crate::team::run::model::event_data::OutputKind;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

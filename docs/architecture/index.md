@@ -21,7 +21,7 @@
 <a id="principles"></a>
 ## 设计原则
 
-`backend/src/agent/run/orchestrator/mod.rs` 的模块注释定下了分工（它的子模块各管 `App` 的一部分，见[模块划分](20261116-modules.md#modules)）：
+`backend/src/team/run/orchestrator/mod.rs` 的模块注释定下了分工（它的子模块各管 `App` 的一部分，见[模块划分](20261116-modules.md#modules)）：
 
 - **负责人 Agent 决定做什么**：目标模式下，负责人决定是否协作、怎么拆成子任务。
 - **编排器决定何时做、由谁做**：只有编排器改变子任务状态，并按依赖调度。

@@ -16,9 +16,6 @@ use crate::agent::record::RecordKind;
 use crate::agent::record::log::Ev;
 use crate::agent::record::ops::{RecordOp, Why};
 use crate::agent::record::status::RecordStatus;
-use crate::agent::run::model::ops::GoalFacts;
-use crate::agent::run::model::status::SubtaskStatus;
-use crate::agent::run::orchestrator::Run;
 use crate::agent::session::SessionKey;
 use crate::agent::session::mcp::session_token;
 use crate::agent::solo::Solo;
@@ -27,6 +24,9 @@ use crate::app::App;
 use crate::app::Change;
 use crate::app::told::{Happened, Listener};
 use crate::store::db::RecordRow;
+use crate::team::run::model::ops::GoalFacts;
+use crate::team::run::model::status::SubtaskStatus;
+use crate::team::run::orchestrator::Run;
 use anyhow::{Context, Result, bail};
 use std::sync::Arc;
 
@@ -183,9 +183,9 @@ impl App {
 mod tests {
     use crate::agent::record::ops::{Common, Reason, RecordOp};
     use crate::agent::record::status::RecordStatus;
-    use crate::agent::run::model::ops::GoalWhy;
     use crate::agent::solo::ops::SoloWhy;
     use crate::base::lang::Lang;
+    use crate::team::run::model::ops::GoalWhy;
 
     /// Each refusal, of either kind's rule, says its own reason in both languages.
     #[test]

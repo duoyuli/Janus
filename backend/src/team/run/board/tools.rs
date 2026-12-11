@@ -1,0 +1,513 @@
+//! What the board offers: the tool schemas and the orchestration check. What it says to the lead is
+//! in `entries`.
+
+use crate::agent::tools::{act_hints, ask_user_schema, read_hints};
+use crate::base::lang::{Lang, tr};
+use crate::base::wire::wire_enum;
+use crate::team::run::board::lead::WAIT_MAX_SECS;
+use crate::team::run::model::event_data::BoardPostKind;
+use crate::team::run::model::status::SubtaskStatus;
+use crate::team::run::model::subtasks::MAX_ATTEMPTS;
+use crate::team::run::model::subtasks::SubtaskDef;
+use crate::team::run::orchestrator::prompts::*;
+use crate::team::run::orchestrator::*;
+use anyhow::Result;
+use serde_json::Value;
+use serde_json::json;
+
+wire_enum! {
+    /// A tool on the lead's board.
+    pub(crate) enum LeadTool {
+        Board = "board",
+        Orchestrate = "orchestrate",
+        Wait = "wait",
+        Reply = "reply",
+        Retry = "retry",
+        Amend = "amend",
+        Cancel = "cancel",
+        AskUser = "ask_user",
+    }
+}
+
+impl LeadTool {
+    /// What the `janus` server's `instructions` say of the lead's tools, one line each.
+    pub(crate) const LINES: &[(&str, &str)] = &[
+        (
+            "orchestrate：把一组子任务派给协作者，写明执行者、依赖、验收标准，可选负责的文件、独立验证和续接会话。",
+            "orchestrate: hand a set of subtasks to collaborators, with assignee, dependencies, and acceptance criteria, and optionally owned files, independent verification, and a continued session.",
+        ),
+        (
+            "wait：读看板，等子任务完成或有需要你处理的消息。",
+            "wait: read the board, waiting for a subtask to finish or for a message that needs you.",
+        ),
+        (
+            "board：看团队和所有子任务的状态；传 subtask 看一个子任务的全部信息。",
+            "board: see the team and every subtask's status; with subtask, everything about one subtask.",
+        ),
+        (
+            "reply：回答协作者的提问，或给正在执行的子任务补充指示。",
+            "reply: answer a collaborator's question, or add instructions to a running subtask.",
+        ),
+        (
+            "retry、cancel：让结束的子任务返工；取消不再需要的子任务。",
+            "retry, cancel: send an ended subtask back for rework; cancel a subtask no longer needed.",
+        ),
+        (
+            "amend：修订已完成子任务的结论，让下游用修订后的；或接受没完全达标但可以接受的结果。",
+            "amend: correct a finished subtask's findings so downstream work uses the correction, or accept a result that falls short but is acceptable.",
+        ),
+        ("ask_user：把只有用户能做的决定交给用户。", "ask_user: hand a decision only the user can make to the user."),
+    ];
+
+    /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
+    /// description carries how the tool is used and its limits: no collaboration text explains the tools.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
+    pub(crate) fn definition(self, lang: Lang) -> Value {
+        let t = |zh, en| lang.pick(zh, en);
+        let mut d = match self {
+            LeadTool::Board => json!({
+                "description": t(
+                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：描述、验收标准、用量、完整结果（逐条验收、证据方法、全部证据、风险）、独立验证的结果、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。janus.wait 里的完成消息只有摘要，需要细节时传 subtask。",
+                    "See the shared board. Without subtask: the collaborators (names and duties) and the current status of every subtask. With subtask: everything the board holds on that subtask: its description, acceptance criteria, usage, the full result (each check, the evidence methods, all evidence, risks), independent verification results, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. Completion messages in janus.wait carry only a summary; pass subtask for the details."
+                ),
+                "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
+                "annotations": read_hints()
+            }),
+            LeadTool::Orchestrate => json!({
+                "description": t(
+                    "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠、验证者不是被验证子任务的执行者），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务，其余排队。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或描述长时分几次提交。",
+                    "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files, a verifier is not the assignee of the subtask it verifies); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time while the rest queue. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["subtasks"],
+                    "properties": {
+                        "subtasks": {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                                "type": "object",
+                                "required": ["id", "title", "description", "member", "accept"],
+                                "properties": {
+                                    "id": { "type": "string", "description": t(
+                                        "子任务 id：字母、数字、- 和 _，最长 32 个字符，在整个看板里唯一，例如 T1",
+                                        "Subtask id: letters, digits, - and _, at most 32 characters, unique across the board, e.g. T1"
+                                    ) },
+                                    "title": { "type": "string" },
+                                    "description": { "type": "string", "description": t(
+                                        "给执行者的完整描述：背景、要做什么、注意什么。执行者看不到你的对话。工作目录里已有的资料写路径，不要整段抄进来。",
+                                        "A complete description for the assignee: context, what to do, what to watch for. The assignee cannot see your conversation. Point to material already in the working directory by its path instead of copying it in."
+                                    ) },
+                                    "member": { "type": "string", "description": t("协作者 id", "Collaborator id") },
+                                    "deps": { "type": "array", "items": { "type": "string" }, "description": t(
+                                        "必须先成功完成的子任务 id",
+                                        "Ids of subtasks that must succeed first"
+                                    ) },
+                                    "accept": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": t(
+                                        "可核对的验收标准：做到什么、怎样算做到。执行者自己决定怎么验证，逐条回报是否达到和证据",
+                                        "Checkable acceptance criteria: the outcome and how to tell it is reached. The assignee chooses how to verify and reports, per criterion, whether it is met and the evidence"
+                                    ) },
+                                    "owns": { "type": "array", "items": { "type": "string" }, "description": t(
+                                        "这个子任务负责修改的文件或目录（相对工作目录，目录包含其下所有文件）。可能同时执行的子任务不能重叠",
+                                        "Files or directories this subtask is responsible for changing (relative to the working directory; a directory covers every file below it). Subtasks that may run at the same time must not overlap"
+                                    ) },
+                                    "verifies": { "type": "string", "description": t(
+                                        "独立验证：被验证子任务的 id。交给另一个协作者，在被验证的子任务完成后自动开始，只检查不改文件，给出判定 approved、rejected 或 inconclusive；判定保留到它重新验证为止",
+                                        "Independent verification: the id of the subtask to verify. Give it to another collaborator; it starts automatically once that subtask finishes, checks it without changing files and returns a verdict, approved, rejected or inconclusive, which stands until it verifies again"
+                                    ) },
+                                    "continues": { "type": "string", "description": t(
+                                        "续接原会话：同一个协作者之前某个子任务的 id，新工作要用到那个子任务的上下文时用（自动加入依赖；上下文超过 75% 或 Agent 不支持加载时改为新会话）。不填则新开会话",
+                                        "Continue a session: the id of an earlier subtask of the same collaborator, for new work that needs that subtask's context (added to deps automatically; a new session instead when that context is over 75% or the agent cannot load sessions). Leave it out for a fresh session"
+                                    ) }
+                                }
+                            }
+                        }
+                    }
+                },
+                "annotations": act_hints()
+            }),
+            LeadTool::Wait => json!({
+                "description": t(
+                    "从共享看板取回发给你的新消息：子任务开始、完成（摘要、证据、风险、输出）、失败，协作者写回的进展、阻塞和拆分提议，协作者的提问和用户的回答。有子任务完成或需要你处理的消息时立即返回，连同之前攒下的开始、进展等消息；否则最多等 timeout_sec 秒（默认也是最大值 50），超时返回攒下的消息和运行中子任务的实时进展。Janus 已经推送进你会话的看板消息算作读过，不会再出现在这里。",
+                    "Fetch the new board messages for you: subtasks started, finished (summary, evidence, risks, outputs) or failed, progress, notes and split proposals from collaborators, their questions and the user's answers. Returns as soon as a subtask finishes or something needs you, together with the starts, progress and other messages held so far; otherwise waits up to timeout_sec seconds (50 by default, which is also the most) and then returns what it holds plus the live progress of running subtasks. Board messages Janus already pushed into your session count as read and do not come back here."
+                ),
+                "inputSchema": { "type": "object", "properties": { "timeout_sec": { "type": "integer", "minimum": 1, "maximum": WAIT_MAX_SECS } } },
+                "annotations": read_hints()
+            }),
+            LeadTool::Reply => json!({
+                "description": t(
+                    "回答协作者在某个子任务里的提问，或给它补充指示。执行中的子任务立即收到：能插话时插入当前这一轮，否则打断这一轮后发送；还没开始的，在它开始工作时带给它；已经结束的返回错误。",
+                    "Answer a collaborator's question in a subtask, or give it more instructions. A running subtask gets it at once: steered into the current turn where the agent allows, otherwise the turn is interrupted and the message sent; a subtask that has not started gets it when it starts; one that has ended returns an error."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["subtask", "text"],
+                    "properties": { "subtask": { "type": "string" }, "text": { "type": "string" } }
+                },
+                "annotations": act_hints()
+            }),
+            LeadTool::Retry => json!({
+                "description": t(
+                    "让一个已经结束的子任务再做一次，重新给满尝试次数：失败或已取消的，或者已完成但需要返工的（例如独立验证判定没通过）。每次都要选会话：continue 回到这个子任务原来的会话，上下文都在；new 新开一个会话。完成后，这个子任务的独立验证和 from 指向的验证重新验证新的结果。被它阻塞的子任务在它成功后自动继续，因它被取消的子任务一并恢复。",
+                    "Run an ended subtask again with a full set of attempts: one that failed or was cancelled, or a finished one that needs rework (for example after a verification rejected it). Choose the session each time: continue goes back into the subtask's own session with all its context; new opens a fresh one. Once it is done, its verifications and the one named in from check the new result again. Subtasks blocked on it continue once it succeeds, and those cancelled because of it come back."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["subtask", "session"],
+                    "properties": {
+                        "subtask": { "type": "string" },
+                        "session": { "type": "string", "enum": ["continue", "new"], "description": t(
+                            "continue：接着原来的会话做（按意见修改、补漏、接着没做完的）；new：新开一个会话（方向要换、上下文已经乱了、原来的进程出错）。原会话上下文超过 75% 时 continue 会被拒绝，改用 new 并在 note 里写清这一轮要知道的上下文；Agent 不支持加载或加载失败时 continue 改为新开会话，看板上这次「开始」会说明",
+                            "continue: carry on in the original session (revise per the findings, fill gaps, finish what was left); new: a fresh session (a different direction, a muddled context, a broken process). continue is refused when the original session's context is over 75%: use new and put what this round needs to know in note. When the agent cannot load the session, or loading fails, continue opens a new session and the board's \"Started\" entry says so"
+                        ) },
+                        "from": { "type": "string", "description": t(
+                            "依据哪个独立验证子任务的意见返工；它的判定、没通过的标准和证据、建议原样交给执行者，不需要你转述，它在返工完成后重新验证",
+                            "The independent verification whose findings to rework from; its verdict, failed criteria with evidence and suggestions go to the assignee verbatim, so you need not relay them, and it checks again once the rework is done"
+                        ) },
+                        "note": { "type": "string", "description": t(
+                            "你对这一轮的补充：判断、取舍、范围上的决定",
+                            "Your additions for this round: judgments, trade-offs, decisions on scope"
+                        ) },
+                        "description": { "type": "string", "description": t(
+                            "新的完整描述；不填则沿用原来的",
+                            "A new complete description; left out, the current one stays"
+                        ) },
+                        "accept": { "type": "array", "items": { "type": "string" }, "description": t(
+                            "新的验收标准；不填则沿用",
+                            "New acceptance criteria; left out, the current ones stay"
+                        ) }
+                    }
+                },
+                "annotations": act_hints()
+            }),
+            LeadTool::Amend => json!({
+                "description": t(
+                    "修订一个子任务的结论，之后以修订为准。已完成的子任务：修订它的结论（例如推翻它的判断）；正在执行的下游子任务立即收到修订，还没开始的在交接时拿到，已经基于旧结论完成的下游子任务会列出来，由你决定是否重做。没通过验收核对的子任务（执行者自认没达到某条标准）：你核对后认为结果可以接受时，带 accept: true 接受这个结果；子任务算作完成，没达到的部分记为风险，依赖它的子任务继续执行。独立验证子任务的判定和结论不能用它改。",
+                    "Revise a subtask's conclusion; the revision then stands. For a finished subtask, revise its conclusion (for example, overturn its judgment): running downstream subtasks get it at once, those not started get it at handoff, and downstream subtasks already finished on the old conclusion are listed for you to decide whether to redo them. For a subtask that failed its acceptance check (the assignee reported falling short of a criterion), pass accept: true to accept the result once you have checked it and find it acceptable: the subtask counts as done, the shortfall is recorded as a risk, and subtasks that depend on it go on. It cannot change an independent verification's verdict or conclusion."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["subtask", "text"],
+                    "properties": {
+                        "subtask": { "type": "string" },
+                        "text": { "type": "string", "description": t(
+                            "修订后的结论，以及和原结论的区别；接受没达到标准的结果时，写你核对了什么、为什么没达到的部分不影响目标",
+                            "The revised conclusion, and how it differs from the original; when accepting a result that fell short, what you checked and why the shortfall does not affect the goal"
+                        ) },
+                        "accept": { "type": "boolean", "description": t(
+                            "接受没通过验收核对的子任务的结果；修订已完成子任务的结论时不带",
+                            "Accept the result of a subtask that failed its acceptance check; leave out to revise a finished subtask's conclusion"
+                        ) }
+                    }
+                },
+                "annotations": act_hints()
+            }),
+            LeadTool::Cancel => json!({
+                "description": t(
+                    "取消不再需要的子任务：还没开始的不再开始，执行中的被停止，依赖它们的子任务一并取消。已完成的子任务不受影响。",
+                    "Cancel subtasks no longer needed: those not started will not start, running ones are stopped, and subtasks that depend on them are cancelled too. Finished subtasks are not affected."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["subtasks"],
+                    "properties": {
+                        "subtasks": { "type": "array", "items": { "type": "string" } },
+                        "reason": { "type": "string", "description": t("取消的理由，记在看板上", "Why, recorded on the board") }
+                    }
+                },
+                "annotations": act_hints()
+            }),
+            LeadTool::AskUser => json!({
+                "description": t(
+                    "把一个只有用户能做的决定交给用户。不会等待：用户的回答出现在 janus.wait 里，在那之前继续做不依赖这个决定的工作。交付时还没回答的问题随交付列给用户，之后的回答作为消息发给你。",
+                    "Hand the user one decision only they can make. It does not wait: the answer arrives in janus.wait, and meanwhile you carry on with work that does not depend on it. Questions still unanswered at delivery are listed with it, and later answers are sent to you as messages."
+                ),
+                "inputSchema": ask_user_schema(lang),
+                "annotations": act_hints()
+            }),
+        };
+        d["name"] = json!(self.as_str());
+        d
+    }
+}
+
+/// The strings of a tool's array argument, trimmed, without the empty ones; none when it is not
+/// an array.
+pub(crate) fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter().filter_map(|x| x.as_str().map(str::trim)).filter(|s| !s.is_empty()).map(str::to_owned).collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A tool named a subtask the board does not have.
+pub(crate) fn no_subtask(lang: Lang, subtask: &str) -> String {
+    tr!(lang, "看板上没有子任务 {subtask}", "There is no subtask {subtask} on the board")
+}
+
+/// What one collaborator call may put on the board: enough for any real report, not enough to
+/// flood the database or the lead's context (AT-17). The tools' schemas state them too.
+pub(crate) const POST_MAX_CHARS: usize = 8000;
+pub(crate) const SPLIT_MAX_SUBTASKS: usize = 8;
+
+wire_enum! {
+    /// A tool a collaborator has on the board.
+    pub(crate) enum MemberTool {
+        BoardPost = "board_post",
+        Board = "board",
+        Submit = "submit",
+        Ask = "ask",
+    }
+}
+
+impl MemberTool {
+    /// What the `janus` server's `instructions` say of a collaborator's tools, one line each.
+    pub(crate) const LINES: &[(&str, &str)] = &[
+        ("submit：交子任务的结果。", "submit: hand in your subtask's result."),
+        (
+            "ask：向负责人提问；子任务远超预期时，附上拆分提议。",
+            "ask: ask the lead a question; when the subtask is far bigger than expected, add a split proposal.",
+        ),
+        (
+            "board_post：在看板上写进展、阻塞或备注；阻塞会立即推给负责人。",
+            "board_post: post progress or a note on the board; it does not stop you.",
+        ),
+        (
+            "board：看其他子任务的状态、负责和改过的文件，以及某个子任务的完整结果。",
+            "board: see the other subtasks' status, owned and changed files, and any subtask's full result.",
+        ),
+    ];
+
+    /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
+    /// description carries how the tool is used and its limits: the collaborator's rules do not
+    /// explain the tools.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#member_tools
+    pub(crate) fn definition(self, lang: Lang) -> Value {
+        let t = |zh, en| lang.pick(zh, en);
+        let mut d = match self {
+            MemberTool::BoardPost => json!({
+                "description": t(
+                    "执行子任务期间，把进展或需要负责人注意的事写到共享看板，随负责人下一次查看看板送达，不单独叫它。需要负责人做决定才能继续时，用 janus.ask 提问，不要写在这里等。",
+                    "While working on your subtask, write progress or anything the lead should notice to the shared board; it reaches the lead the next time it reads the board, without calling it. When you need the lead's decision to go on, ask with janus.ask instead of waiting here."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["text"],
+                    "properties": {
+                        "kind": { "type": "string", "enum": BoardPostKind::ALL.iter().map(|k| k.as_str()).collect::<Vec<_>>(), "description": t("默认 progress", "Defaults to progress") },
+                        "text": { "type": "string", "maxLength": POST_MAX_CHARS, "description": t(
+                            "写结论和负责人要知道的事；长内容写进文件，在这里给出路径",
+                            "Conclusions and what the lead needs to know; put long content in a file and give its path here"
+                        ) }
+                    }
+                },
+                "annotations": read_hints()
+            }),
+            MemberTool::Board => json!({
+                "description": t(
+                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整描述、结果和负责人的修订，例如上游子任务的证据。",
+                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full description, result and the lead's revisions, for example an upstream subtask's evidence."
+                ),
+                "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
+                "annotations": read_hints()
+            }),
+            MemberTool::Submit => json!({
+                "description": t(
+                    "交子任务的结果。Janus 当场核对：漏了标准、没有证据、方法不合法、验证子任务没给 verdict 时不收下，返回全部问题，改好再交。同一轮里再交会替换上一份。",
+                    "Hand in your subtask's result. Janus checks it at once: a result that leaves out a criterion, gives no evidence, names a method that does not exist, or (for a verification subtask) has no verdict is not taken, and every problem comes back for you to fix and hand in again. Handing in again in the same turn replaces the earlier result."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["summary", "checks"],
+                    "properties": {
+                        "summary": { "type": "string", "description": t("一句话结果", "The result in one sentence") },
+                        "checks": {
+                            "type": "array",
+                            "description": t("每条验收标准一项，按顺序", "One item per acceptance criterion, in order"),
+                            "items": {
+                                "type": "object",
+                                "required": ["passed", "evidence"],
+                                "properties": {
+                                    "passed": { "type": "boolean", "description": t("是否达到", "Whether it is met") },
+                                    "evidence": { "type": "string", "description": t(
+                                        "你怎样核实的、看到了什么；没达到时写原因",
+                                        "How you verified it and what you observed; for an unmet one, why"
+                                    ) },
+                                    "method": { "type": "string", "enum": ["test", "command", "inspection", "reasoning", "unverified"], "description": t(
+                                        "证据方法：test（你运行的自动化测试）、command（命令或脚本）、inspection（检查代码、文件、界面或实际状态）、reasoning（推理或判断）、unverified（证据缺失、无法复现或现在无法核实）",
+                                        "Evidence method: test (an automated test you ran), command (a command or script), inspection (code, files, UI, or actual state), reasoning (inference or judgment), unverified (evidence missing, irreproducible, or not checkable now)"
+                                    ) }
+                                }
+                            }
+                        },
+                        "handoff": { "type": "string", "maxLength": HANDOFF_LIMIT, "description": t(
+                            "给下游子任务的接口、关键决定和注意事项",
+                            "Interfaces, key decisions, and caveats for downstream subtasks"
+                        ) },
+                        "evidence": { "type": "array", "items": { "type": "string" }, "description": t("不属于某条验收标准的其他可核实证据", "Other verifiable evidence that belongs to no single criterion") },
+                        "risks": { "type": "array", "items": { "type": "string" }, "description": t("已知风险", "Known risks") },
+                        "verdict": { "type": "string", "enum": ["approved", "rejected", "inconclusive"], "description": t(
+                            "独立验证子任务必填，其他子任务不填：approved（达标）、rejected（有阻断问题，要原执行者修改）或 inconclusive（这里的证据不足以判定）",
+                            "Required of a verification subtask, left out by any other: approved (it meets the criteria), rejected (a blocking problem the assignee must fix) or inconclusive (the evidence here cannot settle it)"
+                        ) }
+                    }
+                },
+                "annotations": act_hints()
+            }),
+            MemberTool::Ask => json!({
+                "description": t(
+                    "向负责人提问：需要超出你权限的决定才能继续时用。问题在这一轮结束时转给负责人。子任务规模远超预期、需要拆成多个子任务或调整负责边界时，附上 split 拆分提议：负责人立即收到，由它决定是否调整编排。验证子任务不能提拆分。",
+                    "Ask the lead a question when you need a decision beyond your authority to go on. The question goes to the lead when your turn ends. When your subtask turns out far larger than expected and should be split into several or have its ownership boundaries changed, add a split proposal: the lead gets it at once and decides whether to change the orchestration. Verification subtasks cannot propose a split."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["text"],
+                    "properties": {
+                        "text": { "type": "string", "description": t("问题", "The question") },
+                        "options": { "type": "array", "items": { "type": "string" }, "description": t("可选的答案", "Possible answers") },
+                        "recommend": { "type": "string", "description": t("你建议的选项", "The option you recommend") },
+                        "split": {
+                            "type": "object",
+                            "description": t("拆分提议（可选）", "A split proposal (optional)"),
+                            "required": ["reason", "subtasks"],
+                            "properties": {
+                                "reason": { "type": "string", "description": t(
+                                    "为什么需要拆分或调整边界",
+                                    "Why a split or a boundary change is needed"
+                                ) },
+                                "completed": { "type": "string", "description": t(
+                                    "当前已经完成、可保留的前置部分（可选）",
+                                    "The part already done that can be kept (optional)"
+                                ) },
+                                "subtasks": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": SPLIT_MAX_SUBTASKS,
+                                    "items": {
+                                        "type": "object",
+                                        "required": ["title"],
+                                        "properties": {
+                                            "title": { "type": "string" },
+                                            "owns": { "type": "array", "items": { "type": "string" } },
+                                            "accept": { "type": "array", "items": { "type": "string" } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "annotations": act_hints()
+            }),
+        };
+        d["name"] = json!(self.as_str());
+        d
+    }
+}
+
+/// Check an orchestration the lead submitted, against the run's members and the subtasks already on the
+/// board. Every problem is reported at once, so one round of fixes is enough.
+// @project-doc docs/interfaces/20261031-board_mcp.md#orchestration_validation
+pub(crate) fn validate_orchestration(
+    run: &Run,
+    board: &[(SubtaskDef, SubtaskStatus)],
+    args: &Value,
+) -> std::result::Result<Vec<SubtaskDef>, Vec<String>> {
+    let lang = run.hub.lang;
+    let mut errors = vec![];
+    let existing: Vec<String> = board.iter().map(|(d, _)| d.id.clone()).collect();
+    let Some(items) = args["subtasks"].as_array().filter(|a| !a.is_empty()) else {
+        return Err(vec![tr!(lang, "subtasks 必须是非空数组", "subtasks must be a non-empty array")]);
+    };
+    let members: Vec<&str> = run.hub.members.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
+    let mut ids: Vec<String> = vec![];
+    let mut defs = vec![];
+    for (i, t) in items.iter().enumerate() {
+        let id = t["id"].as_str().unwrap_or("").trim().to_string();
+        let n = i + 1;
+        let label = if id.is_empty() {
+            tr!(lang, "第 {n} 个子任务", "Subtask #{n}")
+        } else {
+            tr!(lang, "子任务 {id}", "Subtask {id}")
+        };
+        if id.is_empty() || id.len() > 32 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            errors.push(tr!(
+                lang,
+                "{label}：id 只能用字母、数字、- 和 _，最长 32 个字符",
+                "{label}: id may use only letters, digits, - and _, at most 32 characters"
+            ));
+        } else if existing.contains(&id) || ids.contains(&id) {
+            errors.push(tr!(
+                lang,
+                "{label}：id 和看板上已有的子任务重复",
+                "{label}: id repeats a subtask already on the board"
+            ));
+        }
+        let title = t["title"].as_str().unwrap_or("").trim().to_string();
+        let description = t["description"].as_str().unwrap_or("").trim().to_string();
+        if title.is_empty() {
+            errors.push(tr!(lang, "{label}：缺少 title", "{label}: title is missing"));
+        }
+        if description.is_empty() {
+            errors.push(tr!(lang, "{label}：缺少 description", "{label}: description is missing"));
+        }
+        let member = t["member"].as_str().unwrap_or("").trim().to_string();
+        if !members.contains(&member.as_str()) {
+            let choices = if members.is_empty() {
+                tr!(lang, "（没有协作者）", "(no collaborators)")
+            } else {
+                members.join(lang.list_sep())
+            };
+            errors.push(tr!(
+                lang,
+                "{label}：执行者 `{member}` 不是协作者，可选：{choices}",
+                "{label}: member `{member}` is not a collaborator; choose from: {choices}"
+            ));
+        }
+        let accept = strings(&t["accept"]);
+        if accept.is_empty() {
+            errors.push(tr!(lang, "{label}：缺少 accept", "{label}: accept is missing"));
+        }
+        let owns = crate::team::run::model::subtasks::read_owns(&t["owns"], &label, &mut errors, lang);
+        let verifies = t["verifies"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        let continues = t["continues"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        ids.push(id.clone());
+        defs.push(SubtaskDef {
+            id,
+            title,
+            description,
+            // A dependency named twice is one dependency, not a cycle (AT-06).
+            deps: strings(&t["deps"]).into_iter().fold(vec![], |mut deps, d| {
+                if !deps.contains(&d) {
+                    deps.push(d);
+                }
+                deps
+            }),
+            accept,
+            member,
+            max_attempts: MAX_ATTEMPTS,
+            owns,
+            verifies,
+            continues,
+        });
+    }
+    for d in &defs {
+        let id = &d.id;
+        for dep in &d.deps {
+            if dep == id {
+                errors.push(tr!(lang, "子任务 {id}：不能依赖自己", "Subtask {id}: cannot depend on itself"));
+            } else if !ids.contains(dep) && !existing.contains(dep) {
+                errors.push(tr!(
+                    lang,
+                    "子任务 {id}：依赖 {dep} 不存在",
+                    "Subtask {id}: dependency {dep} does not exist"
+                ));
+            }
+        }
+    }
+    if errors.is_empty() {
+        crate::team::run::model::subtasks::check(&mut defs, board, &mut errors, lang);
+    }
+    if errors.is_empty() { Ok(defs) } else { Err(errors) }
+}

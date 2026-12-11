@@ -24,9 +24,9 @@
 //!   and its reminders change nothing.
 
 use crate::agent::record::events::EventKind;
-use crate::agent::run::model::event_data::ReopenReason;
 use crate::base::lang::Lang;
 use crate::store::db::Event;
+use crate::team::run::model::event_data::ReopenReason;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -834,7 +834,7 @@ impl Scan {
                         a.sent_back = data["reopen"]["reason"].as_str().and_then(ReopenReason::parse)
                             == Some(ReopenReason::LeadRetry);
                         a.restarted =
-                            data["brokeOff"] == crate::agent::run::model::event_data::BrokeOffKind::Restart.as_str();
+                            data["brokeOff"] == crate::team::run::model::event_data::BrokeOffKind::Restart.as_str();
                     }
                 }
             }
@@ -867,14 +867,12 @@ impl Scan {
             }
             EventKind::SubtaskSucceeded => self.attempt_ended(e, AttemptState::Succeeded, None),
             EventKind::SubtaskFailed => {
-                let note = data["reason"]
-                    .as_str()
-                    .and_then(crate::agent::run::model::event_data::FailReason::parse)
-                    .map(|r| {
+                let note =
+                    data["reason"].as_str().and_then(crate::team::run::model::event_data::FailReason::parse).map(|r| {
                         match r {
-                            crate::agent::run::model::event_data::FailReason::Verification => "验收没通过",
-                            crate::agent::run::model::event_data::FailReason::NoResult => "没交结果",
-                            crate::agent::run::model::event_data::FailReason::Attempts => "用完尝试次数",
+                            crate::team::run::model::event_data::FailReason::Verification => "验收没通过",
+                            crate::team::run::model::event_data::FailReason::NoResult => "没交结果",
+                            crate::team::run::model::event_data::FailReason::Attempts => "用完尝试次数",
                         }
                         .to_string()
                     });

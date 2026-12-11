@@ -1,0 +1,410 @@
+//! What the person does to a goal run: its own actions and accepting an archived delivery. Resuming a run and
+//! recovering after a restart are in `recovery`.
+
+use super::*;
+use crate::agent::record::RecordKind;
+use crate::team::run::lead;
+
+impl App {
+    /// Accepting stopped on something that takes judgement (`crate::worktrees::Stop`). Nothing
+    /// changed on the person's side, so the run stays delivered and its lead deals with it
+    /// (`hand_merge_to_lead`), as often as the person accepts.
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+    async fn hand_back_to_lead(self: &Arc<Self>, run_id: &str, hand: &HandBack) -> Result<(), Refused> {
+        let run = self.resume_run(run_id).await?;
+        self.hand_merge_to_lead(&run, hand)?;
+        Ok(())
+    }
+
+    /// Bringing the result back stopped on something that takes judgement: the lead deals with it
+    /// (`hand.prompt` says how), asking the person where the choice is theirs, and each of its
+    /// turns delivers the run again until one merges (`merge_stop`).
+    pub(super) fn hand_merge_to_lead(&self, run: &Run, hand: &HandBack) -> Result<()> {
+        self.emit(
+            run,
+            ev(EventKind::RunMergeHandedBack, "janus", format!("把结果带回时停下，交给负责人处理：{}", hand.why))
+                .to("lead")
+                .data(json!({ "stop": hand.key })),
+        );
+        let m = self.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
+        self.send_steer(run, "lead", "", Steer::Message(m))
+    }
+
+    /// What stopped bringing the result back that the lead was handed and no delivery has merged
+    /// since (`crate::worktrees::Stop::key`). Until a delivery merges, each of the lead's turns
+    /// delivers the run again, and a delivery that stops on the same thing is not handed over once
+    /// more: the lead's turn left it as it was, so the person says what to do instead of the lead
+    /// going round in circles. Read from the events, so a parked or restarted run keeps it.
+    pub(crate) fn merge_stop(&self, run_id: &str) -> Option<String> {
+        let kinds = [EventKind::RunMergeHandedBack, EventKind::RunDelivered];
+        let events =
+            crate::base::config::logged(self.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")?;
+        let last = events.iter().rev().find(|e| {
+            e.kind() == EventKind::RunMergeHandedBack
+                || e.data
+                    .as_ref()
+                    .and_then(|d| crate::team::run::model::status::MergeState::parse(d["merge"]["state"].as_str()?))
+                    .is_some_and(|s| {
+                        matches!(
+                            s,
+                            crate::team::run::model::status::MergeState::Merged
+                                | crate::team::run::model::status::MergeState::Nothing
+                        )
+                    })
+        })?;
+        (last.kind() == EventKind::RunMergeHandedBack)
+            .then(|| last.data.as_ref()?["stop"].as_str().map(str::to_owned))?
+    }
+
+    /// A person's action on goal run `run_id` (`App::request_action` has checked the request).
+    /// One that is not live can be accepted, resumed, or talked to (which resumes it). Accepting
+    /// that stops on something in the run's worktree (the branch's new commits conflict, an
+    /// operation left unfinished there) goes to the lead: it resolves that, not the person.
+    pub(crate) async fn act_on_run(self: &Arc<Self>, run_id: &str, action: &RecordAction) -> Result<(), Refused> {
+        match self.run_action(run_id, action).await {
+            Err(Refused::Invalid(err)) => match merge_handback(&err, MergeAt::Acceptance, self.run_lang(run_id)) {
+                Some(hand) => self.hand_back_to_lead(run_id, &hand).await,
+                None => Err(Refused::Invalid(err)),
+            },
+            done => done,
+        }
+    }
+
+    async fn run_action(self: &Arc<Self>, run_id: &str, action: &RecordAction) -> Result<(), Refused> {
+        // Only a record of where the result goes: the run needs no session for it.
+        if let RecordAction::MergeTarget { branch } = action {
+            return Ok(self.set_merge_target(run_id, branch)?);
+        }
+        if let RecordAction::Open = action {
+            return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
+        }
+        let run = match self.run(run_id) {
+            // The service holds it: `action` asks the rule with what the service knows.
+            Some(run) => run,
+            None => {
+                let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
+                let facts = self.stored_goal_facts(&row);
+                if let Some(op) = action.op() {
+                    facts.allowed(op)?;
+                }
+                match action {
+                    RecordAction::Start => return self.start_now(run_id),
+                    RecordAction::Cancel => return self.cancel_queued(run_id),
+                    // One that could not start has no snapshot to continue from: it queues again.
+                    RecordAction::ResumeRun if facts.never_started => {
+                        self.requeue(run_id, "重新排队：上次没能开始")?;
+                        self.pump();
+                        return Ok(());
+                    }
+                    RecordAction::ResumeRun => return Ok(self.resume_run(run_id).await.map(|_| ())?),
+                    // Acceptance needs no live agents, so it also works for runs delivered before a restart.
+                    RecordAction::Accept => match self.accept_archived(run_id).await? {
+                        None => return Ok(()),
+                        // A message brought it back meanwhile: it is accepted as a live run.
+                        Some(run) => run,
+                    },
+                    _ => {
+                        facts.gate()?;
+                        match action {
+                            // Nothing has to run to take a message back: on record, it never
+                            // reaches the agent, or its next message says to go by the new one.
+                            RecordAction::Session(SessionAction::Retract { id, to }) => {
+                                return Ok(self.retract_stored(&self.runs, run_id, id, to).await?);
+                            }
+                            // Talking to an agent brings an interrupted run back first, and so does
+                            // answering the lead's question, the one kind of card that outlives the
+                            // session that asked (`Pending::outlives_session`).
+                            RecordAction::Message { .. } | RecordAction::Goal { .. } | RecordAction::Answer { .. } => {
+                                self.resume_run(run_id).await?
+                            }
+                            _ => return Err(Why::from(Common::not_going(facts.status)).into()),
+                        }
+                    }
+                }
+            }
+        };
+        Ok(self.action(&run, action)?)
+    }
+
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+    pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RecordAction) -> Result<()> {
+        // Cancelling asks the rule itself, under the lock it changes the status in.
+        if let Some(op) = action.op().filter(|op| *op != RecordOp::Cancel) {
+            self.live_facts(run).allowed(op)?;
+        }
+        match action {
+            RecordAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
+            RecordAction::Pause | RecordAction::Resume => self.pause(run, matches!(action, RecordAction::Pause)),
+            RecordAction::Cancel => self.cancel(run),
+            RecordAction::Message { text, images, to } => {
+                let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
+                // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
+                // stops the running turn instead of waiting for it.
+                let lead = recipient == "lead" && to.subtask.is_empty();
+                self.message(run, text, images, to, &recipient, |text| {
+                    Ok(lead && crate::agent::session::goal_settle::starts_goal(text))
+                })
+            }
+            // The lead's own command for a goal, in a message to it: it stops the lead's running
+            // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
+            // (`RunInfo::goal_now`).
+            RecordAction::Goal { text } => {
+                let text = text.trim();
+                if text.is_empty() {
+                    bail!("目标不能为空");
+                }
+                let m = self.post_message(
+                    run,
+                    Sender::User,
+                    "lead",
+                    "",
+                    &format!("/goal {}", lead::goal_condition(text)),
+                    &[],
+                );
+                self.send_steer(&**run, "lead", "", Steer::Goal(m))
+            }
+            RecordAction::Accept => self.accept_live(run),
+            // The rule above refuses both for a live run.
+            RecordAction::Start | RecordAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
+            // Answered from the chat's record before a run is chosen (`open_chat`).
+            RecordAction::Open => unreachable!("opening a chat does not go through a live run"),
+            RecordAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
+            RecordAction::Session(a) => self.session_action(&**run, a, &self.assignee(run, a.subtask())),
+        }
+    }
+
+    /// The agent that works on `subtask`; empty when the board has no such subtask.
+    fn assignee(&self, run: &Run, subtask: &str) -> String {
+        run.hub
+            .st
+            .lock()
+            .unwrap()
+            .subtasks
+            .iter()
+            .find(|t| t.def.id == subtask)
+            .map(|t| t.member.clone())
+            .unwrap_or_default()
+    }
+
+    /// The person answers a question: a subtask's agent's, or the lead's (`ask_user`, no subtask). A
+    /// goal's lead reads the answer on the board while it works on its goal or a message; off
+    /// duty, nobody reads the board, so the answer goes to it as a message, which opens a turn of
+    /// its conversation, and the board leaves it out (`asMessage`).
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
+    fn answer(&self, run: &Run, key: &str, subtask: &str, answer: &str, note: &str) -> Result<()> {
+        let owner = self.pending_owner(run, key)?;
+        let member = match &owner.session {
+            SessionKey::Lead => "lead".to_string(),
+            SessionKey::Subtask(t) => self.assignee(run, t),
+        };
+        let as_message = owner.session == SessionKey::Lead && !run.hub.st.lock().unwrap().lead_on_duty();
+        let data = self.answered(run, key, (subtask, &member), answer, note, as_message)?;
+        if subtask.is_empty() {
+            if as_message {
+                let question = self.asked_question(&run.hub.id, key);
+                let m = self.post_message(
+                    run,
+                    Sender::Janus,
+                    "lead",
+                    "",
+                    &answer_for_lead(run.hub.lang, &question, &data),
+                    &[],
+                );
+                self.send_steer(run, "lead", "", Steer::Message(m))?;
+            }
+            return Ok(());
+        }
+        self.emit(
+            run,
+            ev(EventKind::AnswerDelivered, "janus", format!("通过 ACP 将回答发回 {subtask} 的会话"))
+                .subtask(subtask)
+                .to(&member)
+                .data(json!({ "key": key })),
+        );
+        Ok(())
+    }
+
+    /// What the lead's question `key` asked the person (`question.escalated`).
+    fn asked_question(&self, run_id: &str, key: &str) -> String {
+        let asked = crate::base::config::logged(
+            self.db.events_of(run_id, EventKind::QuestionEscalated, 0),
+            "reading a question",
+        );
+        asked
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|e| e.data.as_ref())
+            .find(|d| d["key"] == key)
+            .and_then(|d| d["question"].as_str())
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    fn pause(self: &Arc<Self>, run: &Arc<Run>, pause: bool) -> Result<()> {
+        run.hub.st.lock().unwrap().set_paused(pause)?;
+        let (kind, text) = if pause {
+            (EventKind::RunPaused, "暂停任务：进行中的尝试会继续完成，不再启动新子任务")
+        } else {
+            (EventKind::RunResumed, "继续任务")
+        };
+        self.emit(run, ev(kind, "user", text));
+        self.ensure_driver(run);
+        run.wake.notify_one();
+        // A paused run gives its slot to the queue; resuming takes one again.
+        self.pump();
+        Ok(())
+    }
+
+    /// Stop a live run the rule lets stop (`GoalFacts::allowed`).
+    fn cancel(&self, run: &Run) -> Result<()> {
+        let delivered = self.last_delivery_seq(&run.hub.id) > 0;
+        let (conns, moved) = {
+            // Asked and changed under one lock: a driver's own move (failed, interrupted,
+            // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
+            let mut st = run.hub.st.lock().unwrap();
+            facts_in(&st, delivered).allowed(RecordOp::Cancel)?;
+            st.pending.clear();
+            let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
+            self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
+            (conns, self.move_status(run, &mut st, RecordStatus::Cancelled))
+        };
+        for c in conns {
+            tokio::spawn(async move { c.kill().await });
+        }
+        self.status_moved(run, RecordStatus::Cancelled, moved);
+        run.board_wake.notify_waiters();
+        run.lead_nudge.notify_one();
+        run.wake.notify_one();
+        Ok(())
+    }
+
+    /// The person accepts a run that is live (its lead's conversation open).
+    /// Accept a live run the rule lets accept (`GoalFacts::allowed`): delivered, its lead resting
+    /// and nothing waiting on the person.
+    fn accept_live(&self, run: &Run) -> Result<()> {
+        // The lead's conversation stays open and works in the worktree, so it stays; the next
+        // start removes it once nothing works there (`recover`).
+        let (text, data) = self.accept_worktree(&run.hub.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
+        self.emit(run, ev(EventKind::RunAccepted, "user", text).data(data));
+        self.set_status(run, RecordStatus::Accepted);
+        let keys: Vec<String> = run
+            .hub
+            .st
+            .lock()
+            .unwrap()
+            .pending
+            .iter()
+            .filter(|(_, p)| p.outlives_session())
+            .map(|(k, _)| k.clone())
+            .collect();
+        for key in keys {
+            self.withdraw(run, &key, "", 0, Self::ACCEPTED_LEFT_QUESTION);
+        }
+        Ok(())
+    }
+
+    pub async fn accept_archived(&self, run_id: &str) -> Result<Option<Arc<Run>>> {
+        let _turn = self.runs.revival().await;
+        if let Some(run) = self.run(run_id) {
+            return Ok(Some(run));
+        }
+        let status = self.db.record(run_id)?.map(|r| r.status).context("run not found")?;
+        if status != RecordStatus::Delivered {
+            bail!("只有已交付的任务 可以验收");
+        }
+        let row = self.db.record(run_id)?.context("run not found")?;
+        let worktree = WorktreeOf::of_snapshot(&row.snapshot);
+        let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
+        let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
+        self.record(run_id, ev(EventKind::RunAccepted, "user", text).data(data))?;
+        self.set_stored_status(run_id, RecordStatus::Accepted)?;
+        for (key, _) in crate::agent::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
+            self.record(
+                run_id,
+                ev(EventKind::DecisionWithdrawn, "janus", Self::ACCEPTED_LEFT_QUESTION).data(json!({ "key": key })),
+            )?;
+        }
+        Ok(None)
+    }
+
+    /// Accepting a delivery settles the questions the lead left with it (`Pending::outlives_session`):
+    /// the person took the result as it is, so they are withdrawn.
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
+    const ACCEPTED_LEFT_QUESTION: &str = "你验收了这次交付，负责人的这个问题不再等回答";
+
+    /// What the run-action rule reads about a run the service holds: its memory of it.
+    pub(crate) fn live_facts(&self, run: &Run) -> GoalFacts {
+        let delivered = self.last_delivery_seq(&run.hub.id) > 0;
+        facts_in(&run.hub.st.lock().unwrap(), delivered)
+    }
+
+    /// What the run-action rule reads about a goal run the service does not hold: its record.
+    pub(crate) fn stored_goal_facts(&self, row: &RecordRow) -> GoalFacts {
+        GoalFacts {
+            status: row.status,
+            live: false,
+            delivered: self.last_delivery_seq(&row.id) > 0,
+            never_started: never_started(row),
+            lead_busy: false,
+            asking: false,
+            // A pause lives in the service's memory; a run it does not hold is not at work.
+            paused: false,
+        }
+    }
+}
+/// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
+/// (members included) in one update once the worktree and the members' bundle are ready
+/// (`Db::start_run`), so a goal run's snapshot without members is one whose setup did not finish.
+pub(crate) fn never_started(row: &RecordRow) -> bool {
+    row.kind == RecordKind::Goal && row.snapshot["members"].is_null()
+}
+
+/// What the run-action rule reads about a run the service holds, from its state `st`, held by
+/// the caller.
+fn facts_in(st: &RunSt, delivered: bool) -> GoalFacts {
+    GoalFacts {
+        status: st.status,
+        live: true,
+        delivered,
+        never_started: false,
+        lead_busy: st.main.in_turn(),
+        asking: st.pending.values().any(|p| !p.outlives_session()),
+        paused: st.paused(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An action is recorded by the name its request spelled as `type`.
+    #[test]
+    fn an_action_is_named_as_its_request_spells_it() {
+        let names = [
+            "answer",
+            "approve",
+            "input",
+            "message",
+            "goal",
+            "control",
+            "retract",
+            "interrupt",
+            "takeOver",
+            "handBack",
+            "finish",
+            "pause",
+            "resume",
+            "start",
+            "cancel",
+            "accept",
+            "resumeRun",
+            "open",
+            "mergeTarget",
+        ];
+        for name in names {
+            let request = json!({ "type": name, "key": "k", "action": "accept", "id": "m", "branch": "main" });
+            let action: RecordAction = serde_json::from_value(request).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(action.name(), name);
+        }
+    }
+}

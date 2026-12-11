@@ -15,7 +15,6 @@ use crate::agent::action::{ActionRequest, RecordAction, Refused, SessionAction, 
 use crate::agent::record::RecordKind;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
-use crate::agent::run::queue::Origin;
 use crate::agent::session::InputAction;
 use crate::agent::view::{goal_title, row_label, row_title};
 use crate::app::App;
@@ -30,6 +29,7 @@ use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::store::db::{RecordRow, RecordsPage};
 use crate::team::Team;
+use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -464,7 +464,7 @@ impl App {
                 l,
                 "交付：{}",
                 "Delivered: {}",
-                clip(&crate::agent::run::lead::report::delivery_text(&r.d), 1500)
+                clip(&crate::team::run::lead::report::delivery_text(&r.d), 1500)
             ));
         }
         Ok(out.join("\n"))

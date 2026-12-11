@@ -8,12 +8,12 @@
 use super::turns::Row;
 use super::{MsgView, RunState, data, list, text, truthy};
 use crate::agent::record::events::EventKind;
-use crate::agent::run::model::event_data::ReopenReason;
 use crate::agent::session::delivery::Delivery;
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
 use crate::base::text::{compact, num};
 use crate::store::db::Event;
+use crate::team::run::model::event_data::ReopenReason;
 use serde::Serialize;
 use serde_json::Value;
 

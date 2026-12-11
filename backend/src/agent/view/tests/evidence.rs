@@ -54,7 +54,7 @@ fn a_subtasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     let ver = &e.verifications[0];
     assert_eq!(
         (ver.subtask.as_str(), ver.verdict, ver.passed),
-        ("V2", Some(crate::agent::run::model::evidence::Verdict::Approved), true)
+        ("V2", Some(crate::team::run::model::evidence::Verdict::Approved), true)
     );
     let pill = ver.verdict_pill.as_ref().map(|p| (p.text.as_str(), p.tone));
     assert_eq!(pill, Some(("判定：通过", Tone::Green)), "the verdict comes worded, in its colour");

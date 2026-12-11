@@ -148,7 +148,7 @@
 <a id="diff_review"></a>
 ## diff 审阅
 
-子任务的 diff 输出和整个任务的 diff（`run_changes`）在应用内审阅（`UI/DiffReview.swift`；解析和合成消息在服务端的 `backend/src/agent/run/model/diff/mod.rs`），从子任务页的输出、右栏「文件」页的「改动」和交付物中的 diff（按钮是「审阅」）打开，每个 diff 一个窗口。整个任务的 diff 不属于哪一个协作者，窗口标题是「审阅整个任务的改动」，意见只能交给负责人：
+子任务的 diff 输出和整个任务的 diff（`run_changes`）在应用内审阅（`UI/DiffReview.swift`；解析和合成消息在服务端的 `backend/src/team/run/model/diff/mod.rs`），从子任务页的输出、右栏「文件」页的「改动」和交付物中的 diff（按钮是「审阅」）打开，每个 diff 一个窗口。整个任务的 diff 不属于哪一个协作者，窗口标题是「审阅整个任务的改动」，意见只能交给负责人：
 
 - 左边是文件列表（改动行数；未跟踪的新文件单独标出），右边按文件和代码块显示改动，带改动前后两边的行号；文件、代码块和行由服务端解析好（`GET /api/runs/{id}/diff`）。未跟踪的新文件也带着相对 `/dev/null` 的 diff 记录内容，可以直接审阅和写意见；只有文件名的（旧 diff、二进制、空文件或读不到的文件）提示到工作目录查看。
 - 很大的 diff（例如生成出来的整个目录）也能打开：服务端逐行读，列表只列前 500 个文件，前面的文件带着改动、合计不超过 4000 行，其余文件只给行数，点开或选中时再单独读；文件多于列表时顶部有「按路径搜索文件」。一个文件最多显示前 2000 行，其余写明行数、到工作目录查看；超长的一行截到 1000 个字符。行号在整个 diff 里统一编号，没显示的行也计数，所以意见落在哪一行与列表怎么截无关。窗口显示的内容放在 `DiffReview` 里，端到端测试从这里读。
@@ -192,7 +192,7 @@
 <a id="evidence_methods"></a>
 ## 验收证据
 
-结构化结果里每条 `check` 可以带 `method`，说明这条结论的依据是哪类证据；字段和核对规则见[证据方法](../interfaces/20261031-events.md#evidence_methods)，后端实现见 `backend/src/agent/run/model/evidence.rs`。分组、计数、提醒和交付每个子任务的一行由服务端算好（`backend/src/agent/view/evidence.rs`，视图的 `evidence` 和 `delivery`，见 [HTTP API：Run 的视图](../interfaces/20261206-http_api_run_views.md#run_view)），应用只解码和画（`Core/Acceptance.swift`、`UI/Run/Evidence.swift`）；它们都不判断子任务是否通过：通过与否仍由 `subtask.succeeded`、`verification.*` 和编排器的核对决定。
+结构化结果里每条 `check` 可以带 `method`，说明这条结论的依据是哪类证据；字段和核对规则见[证据方法](../interfaces/20261031-events.md#evidence_methods)，后端实现见 `backend/src/team/run/model/evidence.rs`。分组、计数、提醒和交付每个子任务的一行由服务端算好（`backend/src/agent/view/evidence.rs`，视图的 `evidence` 和 `delivery`，见 [HTTP API：Run 的视图](../interfaces/20261206-http_api_run_views.md#run_view)），应用只解码和画（`Core/Acceptance.swift`、`UI/Run/Evidence.swift`）；它们都不判断子任务是否通过：通过与否仍由 `subtask.succeeded`、`verification.*` 和编排器的核对决定。
 
 - **方法写成文字**：`test` 显示「测试」、`command` 显示「命令」、`inspection` 显示「检查」、`reasoning` 显示「推理判断」、`unverified` 显示「未核实」；没有 `method` 的旧结果显示「未说明」；不是允许值的原样写成 `证据方法「vibes」不认识（没说明）`。这些文字、颜色、图标（SF Symbols 的名字）和说明由服务端写好（`backend/src/agent/view/checks.rs` 的 `CheckLine`），每行在视图的 `checkLines` 里只写一次，每种方法在 `checkMethods` 里只写一次；`evidence.<子任务>.rows[].line`、`verifications[].lines`、`delivery.subtasks[].lines` 和其中 `verifications[].lines`，以及按事件 `seq` 的 `checks` 都是它的位置。应用解码时按位置取出（`CheckView.table`、`CheckView.list`，子任务页的执行轨迹取 `checks` 在那一行 `seq` 上的），只画（`MethodTag`、`CheckLine`）。颜色和图标只作辅助，深色模式下和 VoiceOver 读到的都是这些文字。
 - **逐条、完整**：每条验收标准一行，显示 ✓ / ○ / ✗、证据方法、标准原文和 evidence，不改写，也不只取第一条；结果里多出来的 check 同样保留（服务端的 `rows`）。evidence 默认显示两行，超过 120 个字或有换行时有「全文」（服务端的 `folds`），点开显示全部，收起后回到两行；只是折叠，文字不截断。evidence 可选中复制，行上的无障碍标签读出服务端写好的 `voice`：通过与否、方法、标准和完整证据。

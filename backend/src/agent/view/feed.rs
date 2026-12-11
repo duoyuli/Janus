@@ -12,12 +12,12 @@ use super::turns::{Gap, Row};
 use super::words::Words;
 use super::{RunState, list, text, texts, truthy, visible_text};
 use crate::agent::record::events::EventKind;
-use crate::agent::run::model::event_data::ReopenReason;
-use crate::agent::run::model::evidence::Verdict;
 use crate::base::lang::tr;
 use crate::base::pill::Tone;
 use crate::base::text::clip;
 use crate::store::db::Event;
+use crate::team::run::model::event_data::ReopenReason;
+use crate::team::run::model::evidence::Verdict;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -311,7 +311,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.by = "janus".into();
             p.group = true;
             p.tone = Some(Tone::Red);
-            p.text = if d["reason"] == crate::agent::run::model::event_data::FailReason::Verification.as_str() {
+            p.text = if d["reason"] == crate::team::run::model::event_data::FailReason::Verification.as_str() {
                 tr!(l, "{id} 没通过验收，不会自动重试", "{id} failed its acceptance and will not be retried")
             } else {
                 tr!(l, "{id} 失败了：{}", "{id} failed: {}", clip(&text(&d["error"]), 200))
@@ -429,7 +429,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             subtask.as_ref()?;
             p.kind = PostKind::Note;
             p.text = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
-            p.title = crate::agent::run::model::event_data::BoardPostKind::of(d).label(l).into();
+            p.title = crate::team::run::model::event_data::BoardPostKind::of(d).label(l).into();
         }
         EventKind::QuestionAsked => {
             subtask.as_ref()?;

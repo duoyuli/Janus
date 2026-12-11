@@ -540,12 +540,12 @@ fn every_place_names_one_node_floor() {
 const FOUNDATION: &[&str] = &[
     "agent::acp::seats",
     "agent::record",
-    "agent::run::model::diff",
-    "agent::run::model::event_data",
-    "agent::run::model::evidence",
-    "agent::run::model::status",
-    "agent::run::model::subtasks",
-    "agent::run::model::traces",
+    "team::run::model::diff",
+    "team::run::model::event_data",
+    "team::run::model::evidence",
+    "team::run::model::status",
+    "team::run::model::subtasks",
+    "team::run::model::traces",
     "worktrees",
     "agent::session::delivery",
     "agent::session::goal_settle",
@@ -596,7 +596,7 @@ fn the_foundation_does_not_reach_above_itself() {
 /// What the session layer must not name: its holders (goal runs and Solos) and the domains that
 /// build them. It is asked upward only through `Holder`; the resources and controls a session
 /// applies (`library`, `employee`) it does use (ADR 20261210-solos_and_session_layer).
-const ABOVE_THE_SESSION_LAYER: &[&str] = &["agent::run", "agent::solo", "team", "chat", "steward", "api"];
+const ABOVE_THE_SESSION_LAYER: &[&str] = &["team::run", "agent::solo", "team", "chat", "steward", "api"];
 
 #[test]
 fn the_session_layer_knows_no_holder() {
@@ -620,9 +620,9 @@ fn the_session_layer_knows_no_holder() {
 /// lists and the inbox, deleting, closing idle sessions) is `agent::holding`, above both
 /// (ADR 20261210-solos_and_session_layer).
 const APART: &[(&str, &[&str])] = &[
-    ("backend/src/agent/run", &["agent::solo", "chat"]),
-    ("backend/src/agent/solo", &["agent::run", "chat", "team"]),
-    ("backend/src/chat", &["agent::run"]),
+    ("backend/src/team/run", &["agent::solo", "chat"]),
+    ("backend/src/agent/solo", &["team::run", "chat", "team"]),
+    ("backend/src/chat", &["team::run"]),
 ];
 
 #[test]
@@ -702,8 +702,8 @@ const PARTS: &[&str] = &[
     "agent::session",
     "agent::view",
     "agent::action",
-    "agent::run::model",
-    "agent::run",
+    "team::run::model",
+    "team::run",
     "agent::solo",
     "agent::holding",
     "chat::model",
@@ -722,12 +722,12 @@ const PARTS: &[&str] = &[
     "usage",
 ];
 
-/// The part a module path (`agent::run::lead`, without `crate::`) is in, if any.
+/// The part a module path (`team::run::lead`, without `crate::`) is in, if any.
 fn part_of(path: &str) -> Option<&'static str> {
     PARTS.iter().copied().filter(|p| path == *p || path.starts_with(&format!("{p}::"))).max_by_key(|p| p.len())
 }
 
-/// The module a source file under `backend/src` is (`agent::run::queue`; a `mod.rs` is its
+/// The module a source file under `backend/src` is (`team::run::queue`; a `mod.rs` is its
 /// folder's, `main.rs` the crate's).
 fn module_of(path: &Path) -> String {
     let module = rel(path).trim_start_matches("backend/src/").trim_end_matches(".rs").replace('/', "::");
@@ -874,8 +874,8 @@ fn a_call_of_an_app_method_is_told_from_its_receiver() {
     assert_eq!(fn_names("fn a() {}\npub(crate) fn b_c() {}\nlet fnx = 1;"), ["a", "b_c"]);
     let defined: Vec<String> = app_impls(code).into_iter().flat_map(|b| fn_names(&code[b])).collect();
     assert_eq!(defined, ["a"]);
-    let paths = relative_paths("agent::run::queue", "use super::{lead, model::ops};\nuse self::x;");
-    assert_eq!(paths, ["agent::run::lead", "agent::run::model::ops", "agent::run::queue::x"]);
+    let paths = relative_paths("team::run::queue", "use super::{lead, model::ops};\nuse self::x;");
+    assert_eq!(paths, ["team::run::lead", "team::run::model::ops", "team::run::queue::x"]);
 }
 
 /// No part names another that names it back, however far round, by a path or through `App`
@@ -921,7 +921,7 @@ fn the_parts_name_each_other_in_one_direction() {
 const LEVELS: &[&[&str]] = &[
     &["base"],
     &["agent::record", "agent::tools", "chat::model", "employee::file", "worktrees"],
-    &["agent::run::model", "attachments", "employee::seeds"],
+    &["team::run::model", "attachments", "employee::seeds"],
     &["store"],
     &["devices", "prefs", "usage"],
     &["agent"],
@@ -930,7 +930,7 @@ const LEVELS: &[&[&str]] = &[
     &["agent::session"],
     &["agent::checks", "agent::view", "team"],
     &["agent::action", "setup", "team::memory"],
-    &["agent::run", "agent::solo", "library::artifacts::tool"],
+    &["team::run", "agent::solo", "library::artifacts::tool"],
     &["chat", "team::loops", "team::memory::consolidation"],
     &["agent::holding"],
     &["steward"],
@@ -1036,8 +1036,8 @@ fn use_tree(prefix: &str, text: &str, found: &mut Vec<String>) -> usize {
 
 #[test]
 fn a_grouped_use_names_each_of_its_paths() {
-    let paths = crate_paths("use crate::agent::{run::{a, b::C}, solo::d};\nlet x = crate::base::lang::Lang::Zh;");
-    assert_eq!(paths, ["agent::run::a", "agent::run::b::C", "agent::solo::d", "base::lang::Lang::Zh"]);
+    let paths = crate_paths("use crate::one::{two::{a, b::C}, three::d};\nlet x = crate::four::five::Six;");
+    assert_eq!(paths, ["one::two::a", "one::two::b::C", "one::three::d", "four::five::Six"]);
 }
 
 #[test]

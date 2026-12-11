@@ -658,7 +658,7 @@ mod tests {
         assert_eq!(answer(Refused::NotFound, Lang::En), (StatusCode::NOT_FOUND, "The run does not exist".into()));
         let busy = Refused::Conflict(anyhow::anyhow!("还在进行"));
         assert_eq!(answer(busy, Lang::Zh), (StatusCode::CONFLICT, "还在进行".into()));
-        let queued = crate::agent::run::model::ops::GoalWhy::Queued;
+        let queued = crate::team::run::model::ops::GoalWhy::Queued;
         let why = Refused::from(crate::agent::record::ops::Why::from(queued));
         let (status, title) = answer(why, Lang::En);
         assert_eq!(status, StatusCode::CONFLICT);

@@ -1,6 +1,6 @@
 //! What the person may do to a whole record (a goal run or a Solo): pause or go on, stop, start a
 //! queued run now, accept, continue where it stopped, delete; and how a refusal reads. Each kind
-//! states which it allows now, and why not: a goal run in `agent::run::model::ops`, a Solo in
+//! states which it allows now, and why not: a goal run in `team::run::model::ops`, a Solo in
 //! `agent::solo::ops`; `agent::holding` asks the rule of the kind a record is. The same answer
 //! carries the action out (`App::request_action`, `App::delete_record`) and goes to the clients,
 //! which show each action's answer from the record's view (`RecordView::actions`) instead of

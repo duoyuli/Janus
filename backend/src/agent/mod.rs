@@ -13,7 +13,6 @@ pub(crate) mod host_env;
 pub(crate) mod launch;
 pub(crate) mod local_config;
 pub(crate) mod record;
-pub(crate) mod run;
 pub(crate) mod runtimes;
 pub(crate) mod sandbox;
 pub(crate) mod session;
