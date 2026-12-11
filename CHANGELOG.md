@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.11-rc.3
+
+- 内部：每种 Agent（Codex、Claude Code、Pi）的全部做法集中到它自己的「驱动」里（`backend/src/agents/kinds/`）：「添加 Agent」里的条目和运行组件、启动时的变量和凭据、登录、会话里的做法、Skill 包、复制本机配置、读会话记录。其他代码只问驱动，不再按 Agent 类型分支，由测试检查。以后接入新的 Agent 只需加一个驱动。用起来和以前一样，数据版本仍是 98。
+- 内部：配置检查里，「复制本机配置」列出的文件只看这种 Agent 自己会复制的文件。
+
+- Internal: everything Janus does differently for each kind of agent (Codex, Claude Code, Pi) now sits in that kind's own driver (`backend/src/agents/kinds/`): its entry in "Add Agent" and its runtime, the variables and credentials it starts with, signing in, how its sessions are opened, its bundle of skills, copying the local config, and reading its session records. The rest of the service asks the driver instead of branching on the kind, checked by a test, so a new agent is one new driver. Nothing changes in how you use Janus, and the data stays at version 98.
+- Internal: the agent check lists, for a copied local config, only the files that kind of agent copies.
+
 ## 2026.12.11-rc.2
 
 - 内部：服务端的模块按功能重新分组，每一部分只用它下面的部分，由测试检查且覆盖全部代码：Agent 本身（`agents/`）、运行 Agent 的引擎（`engine/`：协议、会话、记录、视图、对话和值班的运行）、团队（目标、值班、团队记忆）、收件箱、管家各在一处；管家的文件按来源、自己的 Agent、团队、页面分进文件夹。功能和数据都没变，数据版本仍是 98。
