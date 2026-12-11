@@ -9,7 +9,7 @@
 
 对着源码量了模块之间的引用（`crate::` 路径和 `App` 方法的调用，测试代码不算，`app/`、`api/`、`cli/` 和 `main.rs` 不算）：
 
-- 目录大体按技术分，不按功能分。`agent/` 里有两样东西：Agent 本身（类型、登录、检查、运行组件、沙箱），和跑 Agent 的引擎（`session`、`record`、`view`、`action`、`solo`、`holding`）；团队的目标任务（`team/run`）也在这下面。
+- 目录大体按技术分，不按功能分。`agent/` 里有两样东西：Agent 本身（类型、登录、检查、运行组件、沙箱），和跑 Agent 的引擎（`session`、`record`、`view`、`action`、`solo`、`holding`）；团队的目标任务（`agent/run`）也在这下面。
 - `setup/` 是杂物箱：替 `agent` 转出的名字、`check_id` 这类工具函数、测试用的辅助、语言和时区、能否开工和设置页的文字都在里面。语言和时区几乎每个模块都读（管家一处就调用 84 次），于是 `setup` 和 `agent`、`employee`、`library`、`team` 互相引用。
 - `store/` 认识领域的类型：`data_shape.rs` 引用 Agent、管家、资源库和值班的类型，一条迁移用了当前的数字员工种子。迁移用当前的结构体，结构体以后变了，旧迁移的含义也跟着变。
 - 还有几处互相引用：会话层和资源库（MCP 路由在会话层，Artifact 的工具又用会话层）、目标任务和团队记忆、目标任务和用量、数字员工和团队、`base/layout` 和记录的种类。
@@ -23,7 +23,7 @@
    | --- | --- | --- |
    | 底层 | `base/`、`prefs/`、`store/` | 通用机制；用户的语言和时区；SQLite 和数据升级，只认表和 JSON，不认领域类型 |
    | 支撑 | `agents/`、`employee/`、`library/`、`worktrees/`、`usage/`、`devices/`、`attachments/` | Agent 本身；数字员工；资源库；worktree；用量；配对的设备；图片附件 |
-   | 引擎 | `engine/` | `acp/`、`record/`、`session/`、`view/`、`action/`、`solo/`、`holding/`、`tools`：让 Agent 跑起来、记下来、给人看 |
+   | 引擎 | `engine/` | `acp/`、`launch`、`session/`、`tools`、`record/`、`view/`、`action/`、`solo/`、`holding/`、`checks`：让 Agent 跑起来、记下来、给人看。启动 ACP 进程（`launch`）和配置检查（`checks`，开一个会话问一句）用到 ACP 和会话层，所以在引擎里，不在 `agents/` |
    | 功能 | `chat/`、`team/`、`steward/`、`inbox/`、`setup/` | 对话；团队（配置、`run/` 目标任务、`loops/` 值班、`memory/` 团队记忆）；管家（按功能分子目录）；收件箱；设置页的读法（能否开工、开始使用、各页的文字） |
    | 组合根和入口 | `app/`、`api/`、`cli/`、`main.rs` | `App` 和事件总线；HTTP 接口；`janus` 命令；启动顺序 |
 
@@ -43,6 +43,6 @@
   1. 拆 `setup/`：语言和时区移到 `prefs/`，工具函数移到 `base/`，删掉替别的模块转出的名字；剩下能否开工和各页的文字，名字仍叫 `setup/`，和它的接口 `/api/setup` 一致。
   2. `store/` 不认领域：数据结构的登记表上移到 `app/`，存进列里的状态移到 `engine::record`，默认数字员工的数据和文件格式从 `employee/mod.rs` 分出；`base/layout` 不再认记录的种类（种类到目录组的对应和「是不是输出、附件」移到 `engine::record`），worktree 搬家后的修复移到 `base::git`。
   3. 拆剩下的互相引用，架构测试改为覆盖整个编排器（每个源文件都属于 `LEVELS` 某一层的某一部分）。按测试划的部分来量，资源库的 Artifact 工具、目标任务和团队记忆、目标任务和用量本来就只朝一个方向：`library::artifacts::tool`、`team::memory::consolidation`、`team::run::model` 各是单独的部分。真正成环的五处：会话控制项移到 Agent 本身的目录（现在的 `agents/`）；删数字员工时问团队，改由 `team/` 问；视图读设置页的头像文字，移到 `employee/`；交汇处直接通知管家，改为管家监听；资源库借 ACP 客户端结束进程组，移到 `base/process.rs`。
-  4. 搬目录：`team/run` 到 `team/run`，引擎到 `engine/`，Agent 本身到 `agents/`，收件箱到 `inbox/`。
+  4. 搬目录：`agent/run` 到 `team/run`，引擎到 `engine/`，Agent 本身到 `agents/`，收件箱到 `inbox/`。收件箱的条目由视图的事实写出（`inbox/entries.rs`），跨记录的汇总从交汇处移出（`inbox/mod.rs`）；交汇处只留一条 Run 现在等你处理什么（`run_asks`），管家也读它。
   5. 管家按功能分子目录，拆开 `teams.rs` 和 `view.rs`。
 - 每步之后更新[模块与启动顺序](../architecture/20261116-modules.md#modules)和其他写了路径的文档。存储和接口不变，数据版本不变。
