@@ -87,7 +87,7 @@ impl App {
         } else {
             format!("结果改合并回分支 {branch}")
         };
-        self.note(run_id, ev(EventKind::RunMergeTarget, "user", text).data(json!({ "branch": branch })))?;
+        self.note(&self.runs, run_id, ev(EventKind::RunMergeTarget, "user", text).data(json!({ "branch": branch })))?;
         // The lead's collaboration text says where the result goes and where to push: an open session hears
         // of the change now, a new one has it in its collaboration text.
         if let Some(run) = self.run(run_id) {
@@ -128,6 +128,7 @@ impl App {
         if branch != own && !crate::worktrees::has_branch(&w.repo, &branch) {
             let text = format!("分支 {branch} 已经不存在，结果改放到新分支 {own}");
             self.note(
+                &self.runs,
                 run_id,
                 ev(EventKind::RunMergeTarget, "janus", text).data(json!({ "branch": own, "gone": branch })),
             )?;

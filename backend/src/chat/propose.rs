@@ -379,7 +379,7 @@ impl App {
         };
         let e = ev(EventKind::EmployeesCreated, "user", what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
-        self.note(run_id, e)?;
+        self.note(&self.solos, run_id, e)?;
         Ok(made.into_iter().chain(updated).collect())
     }
 
@@ -388,6 +388,7 @@ impl App {
         let _one = self.settling.0.take();
         self.still_open(run_id, proposal)?;
         self.note(
+            &self.solos,
             run_id,
             ev(EventKind::EmployeesDeclined, "user", "不要这一批数字员工").data(json!({ "proposal": proposal })),
         )?;

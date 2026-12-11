@@ -427,6 +427,7 @@ When you finish: send a message whose first line says what you changed (how many
             format!("撤销了这次整理：恢复了 {restored} 条；{} 条之后又改过，没有动：{}", left.len(), left.join("、"))
         };
         self.note(
+            &self.solos,
             run,
             ev(EventKind::MemoryUndone, "user", text.clone()).data(json!({ "restored": restored, "left": left })),
         )?;

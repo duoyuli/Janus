@@ -326,6 +326,7 @@ impl App {
         self.save_loop(&def)?;
         crate::base::config::logged(
             self.note(
+                &self.solos,
                 &def.solo,
                 ev(
                     if pause { EventKind::LoopPaused } else { EventKind::LoopResumed },
@@ -381,6 +382,7 @@ impl App {
         self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
         crate::base::config::logged(
             self.note(
+                &self.solos,
                 &def.solo,
                 ev(EventKind::LoopScheduled, "janus", "排好下次开工")
                     .data(json!({ "until": next.map(|n| n.0), "reason": next.map(|n| n.1) })),
@@ -660,6 +662,7 @@ impl App {
             let key = row.dispatch_key.as_deref().unwrap_or("");
             crate::base::config::logged(
                 app.note(
+                    &app.solos,
                     &def.solo,
                     ev(EventKind::LoopDispatchEnded, "janus", format!("派出的任务 {run_id}（{key}）{status}"))
                         .data(json!({ "run": run_id, "key": key, "status": status })),
@@ -685,6 +688,7 @@ impl App {
         }
         crate::base::config::logged(
             self.note(
+                &self.solos,
                 &def.solo,
                 ev(EventKind::LoopFailed, "janus", format!("值班没能开工：{error}")).data(json!({ "error": error })),
             ),

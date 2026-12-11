@@ -5,11 +5,13 @@
 use crate::agent::record::LogOwner;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::{Ev, ev};
+use crate::agent::session::registry::Registry;
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::agent::session::{Ctx, Holder, SessionKey};
 use crate::app::App;
 use crate::base::util::now_ms;
 use crate::store::db::Event;
+use anyhow::{Context, Result};
 use serde_json::json;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -125,6 +127,23 @@ impl App {
         let event = self.write(&hub.id, &hub.log, e)?;
         h.written(&event);
         Some(event.seq)
+    }
+
+    /// Write an event to a run or Solo that is not live (queued, interrupted, delivered before a
+    /// restart, a chat whose session closed).
+    pub(crate) fn record(&self, record_id: &str, e: Ev) -> Result<i64> {
+        let owner = self.db.record(record_id)?.with_context(|| format!("没有记录 {record_id}"))?.kind.owner();
+        self.store(e.into_event(record_id, owner))
+            .map(|e| e.seq)
+            .with_context(|| format!("记录 {record_id} 的事件没有写入"))
+    }
+
+    /// Write an event to `id`, a holder of `held` (the goal runs or the Solos), live or not.
+    pub(crate) fn note<H: Holder>(&self, held: &Registry<H>, id: &str, e: Ev) -> Result<i64> {
+        match held.get(id) {
+            Some(h) => self.emit_kept(&*h, e).context("事件没有写入"),
+            None => self.record(id, e),
+        }
     }
 }
 

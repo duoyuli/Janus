@@ -80,15 +80,6 @@ impl Holding {
 }
 
 impl App {
-    /// Write an event to a run or Solo that is not live (queued, interrupted, delivered before a
-    /// restart, a chat whose session closed).
-    pub(crate) fn record(&self, record_id: &str, e: Ev) -> Result<i64> {
-        let owner = self.db.record(record_id)?.with_context(|| format!("没有记录 {record_id}"))?.kind.owner();
-        self.store(e.into_event(record_id, owner))
-            .map(|e| e.seq)
-            .with_context(|| format!("记录 {record_id} 的事件没有写入"))
-    }
-
     /// Tell the global stream a record's status changed, with the Loop that dispatched it; a run
     /// the steward dispatched changes the steward's view too (its teams page lists how it stands).
     pub(crate) fn record_changed(&self, record_id: &str, status: RecordStatus) {
@@ -130,14 +121,6 @@ impl App {
         ids
     }
 
-    /// Write an event to run or Solo `record_id`, live or not.
-    pub(crate) fn note(&self, record_id: &str, e: Ev) -> Result<i64> {
-        match self.holding(record_id) {
-            Some(h) => on_holding!(h, h => self.emit_kept(&*h, e).context("事件没有写入")),
-            None => self.record(record_id, e),
-        }
-    }
-
     /// What the action rule of its kind reads about the run or Solo `row` records: the service's
     /// memory of it when it is live, its record otherwise.
     pub(crate) fn facts(&self, row: &RecordRow) -> OpFacts {
@@ -167,10 +150,6 @@ impl App {
             bail!("token 不对");
         }
         Ok(holding)
-    }
-
-    pub(crate) fn solo(&self, id: &str) -> Option<Arc<Solo>> {
-        self.solos.get(id)
     }
 
     /// Write `e` to the log of whichever holds the session.

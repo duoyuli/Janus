@@ -22,6 +22,7 @@ use crate::base::layout::{Layout, RecordDirs};
 use crate::store::db::Event;
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// One agent working on its own: a chat, a Loop's session or a consolidation.
 pub struct Solo {
@@ -77,6 +78,13 @@ impl Solo {
     /// What the action rule reads about it live, from its state `st`, held by the caller.
     pub(crate) fn facts(&self, st: &HubState<SoloState>) -> ops::SoloFacts {
         ops::SoloFacts { kind: self.kind, status: st.status, live: true }
+    }
+}
+
+impl App {
+    /// The live Solo `id` names.
+    pub(crate) fn solo(&self, id: &str) -> Option<Arc<Solo>> {
+        self.solos.get(id)
     }
 }
 
