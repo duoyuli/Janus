@@ -713,28 +713,165 @@ fn part_of(path: &str) -> Option<&'static str> {
     PARTS.iter().copied().filter(|p| path == *p || path.starts_with(&format!("{p}::"))).max_by_key(|p| p.len())
 }
 
-/// No part names another that names it back, however far round: each can be read with what is
-/// below it alone, and a change to one never reaches back into what it stands on
-/// (ADR 20261210-solos_and_session_layer).
-#[test]
-fn the_parts_of_runs_and_solos_name_each_other_in_one_direction() {
-    let mut uses: BTreeMap<&str, BTreeMap<&str, String>> = BTreeMap::new();
-    for path in sources("backend/src", &["rs"]) {
-        let module = rel(&path).trim_start_matches("backend/src/").trim_end_matches(".rs").replace('/', "::");
-        let module = module.trim_end_matches("::mod");
-        let Some(from) = part_of(module) else { continue };
-        let text = fs::read_to_string(&path).unwrap();
-        let code: String = production(&path, &text)
-            .lines()
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        for used in crate_paths(&code) {
-            if let Some(to) = part_of(&used).filter(|to| *to != from) {
-                uses.entry(from).or_default().entry(to).or_insert_with(|| format!("{} uses crate::{used}", rel(&path)));
+/// The module a source file under `backend/src` is (`agent::run::queue`; a `mod.rs` is its
+/// folder's, `main.rs` the crate's).
+fn module_of(path: &Path) -> String {
+    let module = rel(path).trim_start_matches("backend/src/").trim_end_matches(".rs").replace('/', "::");
+    if module == "main" { String::new() } else { module.trim_end_matches("::mod").to_string() }
+}
+
+/// Where each `fn` is defined in `code`: the name after each `fn ` that starts a word.
+fn fn_names(code: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for (at, _) in code.match_indices("fn ") {
+        if code[..at].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+            continue;
+        }
+        let name: String = code[at + 3..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if !name.is_empty() {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// The bodies of the `impl App { … }` blocks in `code`.
+fn app_impls(code: &str) -> Vec<&str> {
+    let mut bodies = Vec::new();
+    for head in ["\nimpl App {", "\nimpl crate::app::App {"] {
+        for (at, _) in code.match_indices(head) {
+            let start = at + head.len();
+            let mut depth = 1usize;
+            for (i, c) in code[start..].char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    bodies.push(&code[start..start + i]);
+                    break;
+                }
             }
         }
     }
+    bodies
+}
+
+/// The `App` methods `code` calls, on `self`, on `app` or as `App::…`.
+fn app_calls(code: &str) -> Vec<String> {
+    let mut calls = Vec::new();
+    for receiver in ["self.", "app.", "App::"] {
+        for (at, _) in code.match_indices(receiver) {
+            if code[..at].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') {
+                continue;
+            }
+            let after = &code[at + receiver.len()..];
+            let name: String = after.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+            let call = &after[name.len()..];
+            if !name.is_empty() && (call.starts_with('(') || call.starts_with("::<")) {
+                calls.push(name);
+            }
+        }
+    }
+    calls
+}
+
+/// The paths `code`, in `module`, names relative to itself (`super::…`, `self::…`), as paths from
+/// the crate's root.
+fn relative_paths(module: &str, code: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for word in ["super::", "self::"] {
+        for (at, _) in code.match_indices(word) {
+            if code[..at].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':') {
+                continue;
+            }
+            let mut base: Vec<&str> = module.split("::").filter(|s| !s.is_empty()).collect();
+            let mut rest = &code[at..];
+            while let Some(r) = rest.strip_prefix("super::") {
+                base.pop();
+                rest = r;
+            }
+            if word == "self::" {
+                rest = &rest["self::".len()..];
+            }
+            let prefix = if base.is_empty() { String::new() } else { format!("{}::", base.join("::")) };
+            use_tree(&prefix, rest, &mut found);
+        }
+    }
+    found
+}
+
+/// Which part names which, and the first place it does, for every part's service code: by a path
+/// (through `crate::`, `super::` or `self::`) or by calling a method of `App` another part
+/// defines. A part calls another through `App` as much as through a path: `App` holds every
+/// part's state, so its methods are spread over the parts that own them. A method name also
+/// defined anywhere else (another type's method, a function) is left out, since a call of it
+/// cannot be told apart from the text.
+fn part_uses() -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
+    let files: Vec<(PathBuf, String, String)> = sources("backend/src", &["rs"])
+        .into_iter()
+        .map(|path| {
+            let text = fs::read_to_string(&path).unwrap();
+            let code: String = production(&path, &text)
+                .lines()
+                .map(|l| if l.trim_start().starts_with("//") { "" } else { l })
+                .collect::<Vec<_>>()
+                .join("\n");
+            (module_of(&path), code, rel(&path))
+        })
+        .map(|(module, code, rel)| (PathBuf::from(rel), module, code))
+        .collect();
+    let mut defined: BTreeMap<String, usize> = BTreeMap::new();
+    let mut methods: BTreeMap<String, (String, String)> = BTreeMap::new();
+    for (path, module, code) in &files {
+        for name in fn_names(code) {
+            *defined.entry(name).or_default() += 1;
+        }
+        for body in app_impls(code) {
+            for name in fn_names(body) {
+                methods.insert(name, (module.clone(), path.display().to_string()));
+            }
+        }
+    }
+    methods.retain(|name, _| defined[name] == 1);
+    let mut uses: BTreeMap<&str, BTreeMap<&str, String>> = BTreeMap::new();
+    for (path, module, code) in &files {
+        let Some(from) = part_of(module) else { continue };
+        let mut note = |to: Option<&'static str>, how: String| {
+            if let Some(to) = to.filter(|to| *to != from) {
+                uses.entry(from).or_default().entry(to).or_insert(how);
+            }
+        };
+        for used in crate_paths(code).into_iter().chain(relative_paths(module, code)) {
+            note(part_of(&used), format!("{} uses {used}", path.display()));
+        }
+        for name in app_calls(code) {
+            if let Some((module, file)) = methods.get(&name) {
+                note(part_of(module), format!("{} calls App::{name} ({file})", path.display()));
+            }
+        }
+    }
+    uses
+}
+
+#[test]
+fn a_call_of_an_app_method_is_told_from_its_receiver() {
+    let code = "fn a(&self) { self.go(1); app.went::<u8>(); App::new(); conn.execute(x); myself.go(); self.field }";
+    assert_eq!(app_calls(code), ["go", "went", "new"]);
+    assert_eq!(fn_names("fn a() {}\npub(crate) fn b_c() {}\nlet fnx = 1;"), ["a", "b_c"]);
+    let code = "\nimpl App {\n    fn a(&self) { if x { y } }\n}\nimpl Other {\n    fn b() {}\n}";
+    assert_eq!(app_impls(code).iter().flat_map(|b| fn_names(b)).collect::<Vec<_>>(), ["a"]);
+    let paths = relative_paths("agent::run::queue", "use super::{lead, model::ops};\nuse self::x;");
+    assert_eq!(paths, ["agent::run::lead", "agent::run::model::ops", "agent::run::queue::x"]);
+}
+
+/// No part names another that names it back, however far round, by a path or through `App`
+/// (`part_uses`): each can be read with what is below it alone, and a change to one never reaches
+/// back into what it stands on (ADR 20261210-solos_and_session_layer).
+#[test]
+fn the_parts_of_runs_and_solos_name_each_other_in_one_direction() {
+    let uses = part_uses();
     // A depth-first walk: a part met again while it is still on the path closes a cycle.
     fn walk<'a>(
         at: &'a str,
@@ -766,6 +903,40 @@ fn the_parts_of_runs_and_solos_name_each_other_in_one_direction() {
     assert!(cycles.is_empty(), "parts that name each other round a cycle:\n  {}", cycles.join("\n\n  "));
 }
 
+/// The parts from the bottom up, as the module document's table lists them
+/// (docs/architecture/20261116-modules.md#agent_parts): a part names only parts on a level below
+/// its own.
+const LEVELS: &[&[&str]] = &[
+    &["agent::record", "agent::tools", "chat::model", "worktrees"],
+    &["agent::run::model", "agent::acp"],
+    &["library"],
+    &["agent::session"],
+    &["agent::view"],
+    &["agent::action", "team::memory"],
+    &["library::artifacts::tool"],
+    &["agent::run"],
+    &["agent::solo"],
+    &["chat", "team::loops", "team::memory::consolidation"],
+    &["agent::holding"],
+];
+
+#[test]
+fn each_part_names_only_parts_below_it() {
+    let level = |part: &str| LEVELS.iter().position(|l| l.contains(&part));
+    for part in PARTS {
+        assert!(level(part).is_some(), "{part} is on no level of LEVELS");
+    }
+    let mut up = Vec::new();
+    for (from, uses) in part_uses() {
+        for (to, how) in uses {
+            if level(to) >= level(from) {
+                up.push(format!("{from} -> {to}: {how}"));
+            }
+        }
+    }
+    assert!(up.is_empty(), "a part names one on its own level or above:\n{}", up.join("\n"));
+}
+
 /// What a migration step may name through `crate::`, and why. Steps hold their own copy of the
 /// formats and rules they need (where a page was, how a commit was written, what a config kind
 /// was called): a step that called business code would do something else once that code
@@ -784,29 +955,55 @@ const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[
 ];
 
 /// The paths a piece of Rust names through `crate::`, without the `crate::`, each item of a
-/// grouped `use crate::a::{b, c}` on its own (`a::b`, `a::c`).
+/// grouped `use crate::a::{b, c::{d, e}}` on its own (`a::b`, `a::c::d`, `a::c::e`).
 fn crate_paths(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut rest = text;
     while let Some(at) = rest.find("crate::") {
         rest = &rest[at + "crate::".len()..];
-        let path: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ':').collect();
-        match rest[path.len()..].strip_prefix('{') {
-            Some(group) => {
-                let end = group.find('}').unwrap_or(group.len());
-                for part in group[..end].split(',') {
-                    let name: String =
-                        part.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-                    if !name.is_empty() {
-                        found.push(format!("{path}{name}"));
-                    }
-                }
-            }
-            None if !path.is_empty() => found.push(path),
-            None => {}
-        }
+        rest = &rest[use_tree("", rest, &mut found)..];
     }
     found
+}
+
+fn is_path_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == ':'
+}
+
+/// Read one use tree at the start of `text` (a path, then maybe a `{…}` group of trees), pushing
+/// each full path after `prefix`; how many bytes it took.
+fn use_tree(prefix: &str, text: &str, found: &mut Vec<String>) -> usize {
+    let path: String = text.chars().take_while(|c| is_path_char(*c)).collect();
+    let Some(group) = text[path.len()..].strip_prefix('{') else {
+        if !path.is_empty() {
+            found.push(format!("{prefix}{path}"));
+        }
+        return path.len();
+    };
+    let prefix = format!("{prefix}{path}");
+    let (mut depth, mut start) = (0usize, 0usize);
+    for (i, c) in group.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' if depth == 0 => {
+                use_tree(&prefix, group[start..i].trim_start(), found);
+                return path.len() + 1 + i + 1;
+            }
+            '}' => depth -= 1,
+            ',' if depth == 0 => {
+                use_tree(&prefix, group[start..i].trim_start(), found);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    path.len() + 1 + group.len()
+}
+
+#[test]
+fn a_grouped_use_names_each_of_its_paths() {
+    let paths = crate_paths("use crate::agent::{run::{a, b::C}, solo::d};\nlet x = crate::base::lang::Lang::Zh;");
+    assert_eq!(paths, ["agent::run::a", "agent::run::b::C", "agent::solo::d", "base::lang::Lang::Zh"]);
 }
 
 #[test]

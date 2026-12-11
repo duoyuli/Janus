@@ -10,14 +10,12 @@
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
-use crate::agent::action::Refused;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{RecordKind, SoloKind};
 #[cfg(test)]
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::session::Holder;
-use crate::agent::solo::Solo;
 use crate::agent::tools::MemoryAccess;
 use crate::app::App;
 use crate::app::Change;
