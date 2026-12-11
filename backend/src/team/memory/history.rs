@@ -5,13 +5,13 @@
 // @project-doc docs/domains/20261123-team_memory.md#memory_history
 
 use super::*;
-use crate::agent::record::{RecordKind, SoloKind};
+use crate::engine::record::{RecordKind, SoloKind};
 use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 
 /// A memory's version as the clients show it: the memory's words (`memory_words`), with the record
 /// it was written in titled as the lists title it.
 pub(super) fn memory_view(m: &Memory, lang: Lang) -> Value {
-    let title = m.record_title.as_deref().map(crate::agent::view::goal_title);
+    let title = m.record_title.as_deref().map(crate::engine::view::goal_title);
     let mut v = json!(m);
     v["recordTitle"] = json!(title);
     memory_words(&mut v, lang);
@@ -30,7 +30,7 @@ impl App {
         match row.kind {
             RecordKind::Solo(SoloKind::Consolidation) => lang.pick("整理", "A consolidation").to_string(),
             _ => {
-                let title = crate::agent::view::goal_title(&row.goal);
+                let title = crate::engine::view::goal_title(&row.goal);
                 tr!(lang, "任务「{title}」", "Run \"{title}\"")
             }
         }

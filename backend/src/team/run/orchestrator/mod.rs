@@ -3,23 +3,15 @@
 //! and every change is written to SQLite as an event before anything else happens.
 //!
 //! This file holds the goal run's side of `App` (events, waiters, status; `App` itself is
-//! `crate::app`, sessions are `crate::agent::session`); `run_state` holds what it keeps of each
+//! `crate::app`, sessions are `crate::engine::session`); `run_state` holds what it keeps of each
 //! run. Each other child module adds one part of `App`: `lifecycle` drives runs, `conversation`
 //! is the lead's conversation after delivery, `parking` says when a lead's session may close,
 //! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
 //! results, `changes` keeps what the work changed, `merge` brings a worktree's result back,
 //! `actions` applies what the person does to a run, and `recovery` resumes runs and recovers them
 //! after a restart. The lead's session, the board and the attempts are `lead`, `board` and
-//! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is `agent::holding`.
+//! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is `engine::holding`.
 
-use crate::agent::acp::client::AcpConn;
-use crate::agent::acp::seats::Asker;
-use crate::agent::record::LogOwner;
-use crate::agent::record::events::EventKind;
-use crate::agent::record::ops::{Common, RecordOp, Why};
-use crate::agent::record::status::AttemptStatus;
-use crate::agent::record::status::RecordStatus;
-use crate::agent::session::status::StatusNote;
 use crate::app::App;
 use crate::app::told::Happened;
 #[cfg(test)]
@@ -27,6 +19,14 @@ use crate::app::{test_app, test_app_with};
 use crate::base::text::{clip, short_sha};
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
+use crate::engine::acp::client::AcpConn;
+use crate::engine::acp::seats::Asker;
+use crate::engine::record::LogOwner;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::ops::{Common, RecordOp, Why};
+use crate::engine::record::status::AttemptStatus;
+use crate::engine::record::status::RecordStatus;
+use crate::engine::session::status::StatusNote;
 #[cfg(test)]
 use crate::store::db::ConfigKind;
 use crate::store::db::{AttemptUpdate, Event, OutputRow, RecordRow};
@@ -62,11 +62,11 @@ pub(crate) mod prompts;
 #[cfg(test)]
 mod tests;
 
-use crate::agent::action::{RecordAction, Refused, SessionAction};
+use crate::engine::action::{RecordAction, Refused, SessionAction};
 #[cfg(test)]
-use crate::agent::session::mcp::session_token;
+use crate::engine::session::mcp::session_token;
 #[cfg(test)]
-use crate::agent::tools::{Tools, Toolset};
+use crate::engine::tools::{Tools, Toolset};
 use crate::team::run::board::entries::*;
 #[cfg(test)]
 pub(crate) use crate::team::run::lead::report::delivery_text;
@@ -78,10 +78,10 @@ use prompts::*;
 
 pub use run_state::*;
 
-use crate::agent::record::log::ev;
-use crate::agent::session::converse::*;
-use crate::agent::session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
-use crate::agent::session::{Cancelled, Msg, Sender, SessionKey, Steer};
+use crate::engine::record::log::ev;
+use crate::engine::session::converse::*;
+use crate::engine::session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
+use crate::engine::session::{Cancelled, Msg, Sender, SessionKey, Steer};
 
 /// A file an attempt produced, saved under the run's outputs (`save_output`).
 pub(crate) struct NewOutput<'a> {

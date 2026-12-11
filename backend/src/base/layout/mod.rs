@@ -360,7 +360,7 @@ impl Layout {
 
     /// Whether `path` is a file at `data/<group>/<id>/<part>/…` for one of `groups`, `depth` names
     /// below the id; both sides resolved, so a link cannot lead out. Which records' files a client
-    /// may read is `agent::record`'s (`is_output`, `is_attachment`).
+    /// may read is `engine::record`'s (`is_output`, `is_attachment`).
     pub fn stored(&self, path: &Path, groups: &[&str], part: &str, depth: usize) -> bool {
         let Ok(path) = path.canonicalize() else { return false };
         groups.iter().any(|g| {

@@ -10,13 +10,6 @@
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
-use crate::agent::record::events::EventKind;
-use crate::agent::record::status::RecordStatus;
-#[cfg(test)]
-use crate::agent::record::status::RunOrigin;
-use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::session::Holder;
-use crate::agent::tools::MemoryAccess;
 use crate::app::App;
 use crate::app::Change;
 use crate::app::told::{Happened, Listener};
@@ -26,6 +19,13 @@ use crate::base::text::clip;
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
 use crate::employee::Employee;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::status::RecordStatus;
+#[cfg(test)]
+use crate::engine::record::status::RunOrigin;
+use crate::engine::record::{RecordKind, SoloKind};
+use crate::engine::session::Holder;
+use crate::engine::tools::MemoryAccess;
 use crate::team::memory::store::{Memory, MemoryKind, MemoryRevision};
 use anyhow::Result;
 use anyhow::anyhow;

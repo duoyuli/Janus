@@ -3,8 +3,8 @@
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
-use crate::agent::record::status::RecordStatus;
 use crate::base::wire::wire_enum;
+use crate::engine::record::status::RecordStatus;
 use crate::store::db::Db;
 use anyhow::{Result, bail};
 use rusqlite::{OptionalExtension, Transaction, params};

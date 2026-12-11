@@ -60,7 +60,7 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 <a id="artifact_card"></a>
 ## 对话里的卡片
 
-`artifact.published` 在发布它的会话里是一张卡片（`agent/view` 的 `Line::Artifact`）：
+`artifact.published` 在发布它的会话里是一张卡片（`engine/view` 的 `Line::Artifact`）：
 
 | 字段 | 内容 |
 | --- | --- |

@@ -3,8 +3,8 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
-use crate::agent::view::Layout;
 use crate::app::App;
+use crate::engine::view::Layout;
 use crate::store::db::InboxMark;
 use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
@@ -49,7 +49,7 @@ pub(super) async fn view(
     let view = super::blocking(move || Ok(app.record_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
     match view {
         Some(view) => reply(view),
-        None => Err(ApiError::from(crate::agent::action::Refused::NotFound)),
+        None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
     }
 }
 
@@ -68,7 +68,7 @@ pub(super) async fn drawn(
     let drawn = super::blocking(move || Ok(app.drawn(&id, q.until, lang, layout, &had)?.map(|d| json!(d)))).await?;
     match drawn {
         Some(d) => reply(d),
-        None => Err(ApiError::from(crate::agent::action::Refused::NotFound)),
+        None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
     }
 }
 
@@ -94,7 +94,7 @@ pub(super) async fn suggest(
     let s = super::blocking(move || Ok(app.suggest(&id, &q.key, &q.draft, lang)?.map(|s| json!(s)))).await?;
     match s {
         Some(s) => reply(s),
-        None => Err(ApiError::from(crate::agent::action::Refused::NotFound)),
+        None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
     }
 }
 
@@ -117,7 +117,7 @@ pub(super) async fn resources(
     let r = super::blocking(move || Ok(app.session_resources(&id, &q.key, lang)?.map(|r| json!(r)))).await?;
     match r {
         Some(r) => reply(r),
-        None => Err(ApiError::from(crate::agent::action::Refused::NotFound)),
+        None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
     }
 }
 

@@ -1,9 +1,9 @@
 //! How each employee's subtasks went in recent runs, for choosing its agent and model or rewriting its
 //! instructions.
 
-use crate::agent::record::RecordKind;
-use crate::agent::record::events::EventKind;
 use crate::app::App;
+use crate::engine::record::RecordKind;
+use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use anyhow::Result;
 use serde_json::Value;

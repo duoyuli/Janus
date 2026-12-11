@@ -102,7 +102,7 @@ impl Conversant for Run {
     }
 
     fn turn_ended(&self, app: &App, prompt: &str, text: &str) -> Result<Next> {
-        if let Some(reason) = crate::agent::session::goal_settle::goal_refused(prompt, text) {
+        if let Some(reason) = crate::engine::session::goal_settle::goal_refused(prompt, text) {
             if self.pursuing() {
                 let name = &self.hub.lead()?.agent_name;
                 return Err(crate::team::run::lead::GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());

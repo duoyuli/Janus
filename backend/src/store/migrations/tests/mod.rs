@@ -539,7 +539,7 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
         assert!(m.get("role").is_none() && m.get("model_label").is_none() && m["employee"].is_string(), "{m}");
         assert_eq!(m["kind"], "claude", "a member that ran on a custom command reads as Claude Code: {m}");
     }
-    let members: Vec<crate::agent::session::Member> = serde_json::from_value(snapshot["members"].clone())
+    let members: Vec<crate::engine::session::Member> = serde_json::from_value(snapshot["members"].clone())
         .unwrap_or_else(|e| panic!("the past run's team reads: {e}"));
     assert!(!members.is_empty());
     for id in ["zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"] {

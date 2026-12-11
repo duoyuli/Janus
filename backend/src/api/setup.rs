@@ -47,11 +47,11 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
         "dataVersion": app.db.data_version().unwrap_or_default(),
         "home": app.cfg.layout.home(),
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
-        "agentsDir": crate::agent::view::docs::tilde(&app.cfg.layout.agents().to_string_lossy()),
+        "agentsDir": crate::engine::view::docs::tilde(&app.cfg.layout.agents().to_string_lossy()),
         // An app update waits until this is empty: restarting the server would cut these runs off.
         "atWork": app.at_work(),
         // The audit log's filter each event kind shows under (`EventKind::audit_category`).
-        "auditCategories": crate::agent::record::events::EventKind::ALL
+        "auditCategories": crate::engine::record::events::EventKind::ALL
             .iter()
             .map(|k| (k.as_str(), k.audit_category()))
             .collect::<std::collections::BTreeMap<_, _>>(),

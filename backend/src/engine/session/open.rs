@@ -1,0 +1,429 @@
+//! Opening an ACP session for a member: MCP servers, the system prompt, and the controls the employee
+//! asks for.
+
+use crate::agent::agent_kind::AgentKind;
+use crate::app::App;
+use crate::app::told::Happened;
+use crate::base::util::now_ms;
+use crate::engine::acp::client::{AcpConn, Incoming};
+use crate::engine::acp::seats::Asker;
+use crate::engine::acp::seats::Seat;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::ev;
+use crate::engine::session::delivery::PromptChannel;
+use crate::engine::session::status::*;
+use crate::engine::session::*;
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+
+/// Spawning the runtime and opening the session; separate from the turn clock so a hung start fails fast.
+pub(crate) const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
+/// What a session opens with besides its working directory: the member's resources the way its
+/// agent takes them, Janus's own servers (the board), and the system layer. A reloaded session
+/// gets the same, so it keeps its skills, servers and instructions.
+// @project-doc docs/interfaces/20261031-acp_integration.md#session_meta
+pub(crate) struct Opening {
+    pub mcp_servers: Vec<Value>,
+    pub meta: Value,
+    /// Each of the member's resources and how it reached the session, for the record.
+    pub resources: Vec<crate::library::Delivery>,
+}
+
+impl Opening {
+    pub(crate) fn new_params(&self, cwd: &Path) -> Value {
+        json!({ "cwd": cwd, "mcpServers": self.mcp_servers, "_meta": self.meta })
+    }
+
+    pub(crate) fn load_params(&self, session: &str, cwd: &Path) -> Value {
+        json!({ "sessionId": session, "cwd": cwd, "mcpServers": self.mcp_servers, "_meta": self.meta })
+    }
+
+    /// The runtime of a session whose agent takes its opening when it starts (Pi,
+    /// `AgentKind::opens_at_launch`) starts with it in its environment; any other runtime as it is.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
+    pub(crate) fn at_launch(
+        &self,
+        kind: AgentKind,
+        mut spec: crate::engine::acp::client::AgentSpec,
+    ) -> crate::engine::acp::client::AgentSpec {
+        if let Some((k, v)) = kind.launch_opening(&self.meta, &self.mcp_servers) {
+            spec.env.retain(|(n, _)| n != k);
+            spec.env.push((k.to_string(), v));
+        }
+        spec
+    }
+}
+
+impl App {
+    /// Start the agent of a session and make it live: its connection is registered (cancelling the
+    /// run kills it), the person's commands reach it, its agent can be found by name, and Janus
+    /// pushes into it when it takes steering. `who` names it in the timeout message. Everything
+    /// here is taken back by `close_session`.
+    /// Its process takes a seat first (`take_seat`): a collaborator's waits in line as the collaborators',
+    /// the lead's as its run's (`Hub::asker`).
+    pub(crate) async fn open_session<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        owner: &Owner,
+        member: &str,
+        spec: &crate::engine::acp::client::AgentSpec,
+        log: &Path,
+        who: &str,
+    ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
+        let asker = match owner.session {
+            SessionKey::Subtask(_) => Asker::Collaborator,
+            SessionKey::Lead => h.hub().asker,
+        };
+        let seat = self.take_seat(h, owner, member, asker).await?;
+        // The log goes in the run's folders: never once `delete_record` has marked the run (`Hub::files`).
+        let open = || {
+            let _files = h.hub().files.read().unwrap_or_else(|p| p.into_inner());
+            if h.hub().log.closed() {
+                return Err(Cancelled.into());
+            }
+            crate::base::util::open_log(log)
+        };
+        let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &h.hub().workdir, open))
+            .await
+            .map_err(|_| anyhow!("{who}启动超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
+        conn.hold(seat);
+        let key = &owner.session;
+        let (tx, steer_rx) = mpsc::unbounded_channel();
+        let cancelled = {
+            let mut st = h.hub().st.lock().unwrap();
+            // A run being deleted (`delete_record` marks it, then stops what is registered) takes no
+            // new agent either: checked while registering, so none slips in between the two.
+            let deleted = h.hub().log.closed();
+            if !st.stopped() && !deleted {
+                let open = OpenSession {
+                    conn: conn.clone(),
+                    steer: tx,
+                    member: member.to_string(),
+                    opened: now_ms(),
+                    commands: None,
+                };
+                st.sessions.insert(key.clone(), open);
+            }
+            st.stopped() || deleted
+        };
+        // Cancelling (or deleting) stops every registered agent; one that started meanwhile stops here.
+        if cancelled {
+            conn.kill().await;
+            return Err(Cancelled.into());
+        }
+        let ctl = Control::new(steer_rx, conn.steering, owner.clone());
+        Ok((conn, rx, ctl))
+    }
+
+    /// The session is open and working: the watchdog follows it from now on.
+    pub(crate) fn watch_session<H: Holder + ?Sized>(&self, h: &H, key: &SessionKey, attempt: i64) {
+        let now = now_ms();
+        h.hub().watch.lock().unwrap().insert(
+            key.clone(),
+            Watch { attempt, started_ms: now, last_ms: now, phase: MemberStatus::Thinking, ..Default::default() },
+        );
+    }
+
+    /// Take back what `open_session` and `watch_session` set up, withdraw the decisions the
+    /// session still waited on, and stop its agent. Entries a newer session of the same key put
+    /// in place stay.
+    pub(crate) async fn close_session<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        owner: &Owner,
+        conn: Option<&Arc<AcpConn>>,
+        why: &str,
+    ) {
+        let key = &owner.session;
+        {
+            let mut watch = h.hub().watch.lock().unwrap();
+            if watch.get(key).is_some_and(|w| w.attempt == owner.attempt) {
+                watch.remove(key);
+            }
+        }
+        let stopped = {
+            let mut st = h.hub().st.lock().unwrap();
+            let mine = match (st.sessions.get(key), conn) {
+                (Some(registered), Some(conn)) => Arc::ptr_eq(&registered.conn, conn),
+                _ => true,
+            };
+            if mine { st.sessions.remove(key).map(|s| s.conn) } else { None }
+        };
+        self.withdraw_owned(h, owner, why);
+        if let Some(conn) = stopped.or_else(|| conn.cloned()) {
+            conn.kill().await;
+        }
+    }
+}
+
+/// Whether the agent declared image input (`promptCapabilities.image`) when it started.
+pub(crate) fn takes_images(conn: &AcpConn) -> bool {
+    conn.capabilities["promptCapabilities"]["image"] == true
+}
+
+/// Swallow the history a `session/load` replays. Updates may trail the response, so wait until
+/// the agent has been quiet for a moment; anything it asks meanwhile is declined. The last command
+/// list among them is not history but what the session offers now: it is put back for whoever
+/// reads the session next to record (`App::record_commands`).
+async fn drain_replay(conn: &AcpConn, rx: &mut mpsc::UnboundedReceiver<Incoming>) {
+    let quiet = Duration::from_millis(500);
+    let until = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut commands = None;
+    while tokio::time::Instant::now() < until {
+        match tokio::time::timeout(quiet, rx.recv()).await {
+            Ok(Some(n @ Incoming::Notification { .. })) => {
+                if let Incoming::Notification { params, .. } = &n
+                    && params["update"]["sessionUpdate"] == "available_commands_update"
+                {
+                    commands = Some(n);
+                }
+            }
+            Ok(Some(Incoming::Request { id, .. })) => {
+                let _ = conn.respond_error(id, "session is still loading").await;
+            }
+            Ok(Some(Incoming::Closed)) | Ok(None) | Err(_) => break,
+        }
+    }
+    if let Some(commands) = commands {
+        conn.put_back(commands);
+    }
+}
+
+/// Go back into session `sid` (`session/load` with `params`): its replayed history swallowed, and
+/// the reply naming the session, which `session/load` does not.
+pub(crate) async fn load_session(
+    conn: &AcpConn,
+    rx: &mut mpsc::UnboundedReceiver<Incoming>,
+    params: Value,
+    sid: &str,
+) -> Result<Value> {
+    let r = conn.request("session/load", params).await?;
+    drain_replay(conn, rx).await;
+    let mut session = if r.is_object() { r } else { json!({}) };
+    session["sessionId"] = json!(sid);
+    Ok(session)
+}
+
+pub(crate) async fn new_session(
+    conn: &AcpConn,
+    rx: &mut mpsc::UnboundedReceiver<Incoming>,
+    cwd: &Path,
+    opening: &Opening,
+) -> Result<Value> {
+    let r = conn.request("session/new", opening.new_params(cwd)).await?;
+    r["sessionId"].as_str().context("session/new 没有返回 sessionId")?;
+    conn.skip_startup_banner(rx, &r).await;
+    Ok(r)
+}
+
+impl App {
+    /// The opening of a member's session. `http` says whether its agent reaches HTTP MCP servers
+    /// (`AgentKind::takes_http_mcp`); `system` is the system layer: Janus's instructions for this
+    /// session, then the person's standing rules. Claude Code takes it in
+    /// `_meta.systemPrompt.append`, Pi from Janus's launcher (`Opening::at_launch`); Codex has it
+    /// in its process environment already (`member_spec`).
+    pub(crate) fn opening<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        seat: &SessionKey,
+        m: &Member,
+        http: bool,
+        extra: Vec<Value>,
+        system: Option<&str>,
+    ) -> Opening {
+        let bundle = self.dirs(h).bundle(&m.id);
+        let launch = crate::library::launch(m.kind, &m.resources, http, &bundle, self.tools_server(h, seat));
+        let mut meta = launch.meta;
+        m.kind.open_meta(&mut meta, system);
+        let mut mcp_servers = launch.mcp_servers;
+        mcp_servers.extend(extra);
+        Opening { mcp_servers, meta, resources: launch.delivered }
+    }
+}
+
+/// The control values a session of this member opens with: exactly what its employee chose. Read
+/// subtasks get no override; they run in a disposable snapshot whatever the mode.
+pub(crate) fn session_values(m: &Member) -> Value {
+    match &m.session {
+        Value::Object(o) => Value::Object(o.clone()),
+        _ => json!({}),
+    }
+}
+
+/// Apply the employee's model, effort and session controls (permission mode and whatever else its
+/// agent declares). Returns what was applied, so the attempt records the exact settings it ran with.
+// @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
+pub(crate) async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> Result<Value> {
+    let sid = session["sessionId"].as_str().unwrap_or_default();
+    let mut opts = crate::agent::session_options::session_options(session);
+    let mut applied = json!({ "controls": {} });
+    for (cat, want, required) in [("model", m.model.as_str(), true), ("effort", m.effort.as_str(), false)] {
+        let opt = opts[cat].clone();
+        if opt.is_null() {
+            continue;
+        }
+        let current = opt["current"].as_str().unwrap_or_default();
+        if want.is_empty() || want == current {
+            applied[cat] = json!(current);
+            continue;
+        }
+        if !opt["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == want)) {
+            if required {
+                bail!("{} 不提供模型 {want}，请在数字员工设置中重新选择", m.agent_name);
+            }
+            applied[cat] = json!(current);
+            continue;
+        }
+        match conn
+            .request("session/set_config_option", json!({ "sessionId": sid, "configId": opt["id"], "value": want }))
+            .await
+        {
+            Ok(r) => {
+                applied[cat] = json!(want);
+                // A model switch can change what else is on offer (Claude Code drops Auto on some models).
+                if r["configOptions"].is_array() {
+                    opts = crate::agent::session_options::session_options(&r);
+                }
+            }
+            Err(err) if required => return Err(err.context(format!("设置模型 {want} 失败"))),
+            Err(_) => applied[cat] = json!(current),
+        }
+    }
+    let wants = session_values(m);
+    for c in opts["controls"].as_array().cloned().unwrap_or_default() {
+        let id = c["id"].as_str().unwrap_or_default();
+        let current = c["current"].clone();
+        let mut want = wants.get(id).cloned().unwrap_or(Value::Null);
+        // A session that starts in a plan mode (the agent's own default) moves to the first other option.
+        if want.is_null() && crate::agent::session_options::is_plan_value(&current) {
+            want = c["options"][0]["value"].clone();
+        }
+        let offered = match &want {
+            Value::Bool(_) => c["type"] == "boolean",
+            Value::String(_) => c["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == want)),
+            _ => false,
+        };
+        if want.is_null() || want == current || !offered {
+            if c["permission"] == true || !want.is_null() {
+                applied["controls"][id] = current;
+            }
+            continue;
+        }
+        let res = if c["via"] == "mode" {
+            conn.request("session/set_mode", json!({ "sessionId": sid, "modeId": want })).await
+        } else {
+            conn.request("session/set_config_option", json!({ "sessionId": sid, "configId": id, "value": want })).await
+        };
+        applied["controls"][id] = if res.is_ok() { want } else { current };
+    }
+    // Plan toggles are switched off; a plan mode never runs (Codex will not pursue /goal in one).
+    for t in opts["planToggles"].as_array().cloned().unwrap_or_default() {
+        if let Some(off) = crate::agent::session_options::plan_off_value(&t) {
+            let id = t["id"].as_str().unwrap_or_default();
+            if let Err(err) = conn
+                .request("session/set_config_option", json!({ "sessionId": sid, "configId": id, "value": off }))
+                .await
+            {
+                bail!("关闭 {} 的 {} 失败：{err}", m.agent_name, str_of_value(&t["name"], id));
+            }
+        }
+    }
+    if let Some(mode) = opts["controls"].as_array().and_then(|a| a.iter().find(|c| c["category"] == "mode")) {
+        applied["mode"] = applied["controls"][mode["id"].as_str().unwrap_or_default()].clone();
+    }
+    applied["label"] = json!(applied_label(&opts, &applied["controls"]));
+    Ok(applied)
+}
+
+pub(crate) fn str_of_value<'a>(v: &'a Value, fallback: &'a str) -> &'a str {
+    v.as_str().filter(|s| !s.is_empty()).unwrap_or(fallback)
+}
+
+/// "Agent · Plan 关闭": the permission controls a session actually runs with, by display name.
+pub(crate) fn applied_label(opts: &Value, values: &Value) -> String {
+    crate::agent::session_options::session_label(
+        values,
+        opts["controls"].as_array().map(Vec::as_slice).unwrap_or_default(),
+    )
+}
+
+/// What limits this session, as shown with the attempt: only the agent's own permission mode.
+pub(crate) fn enforcement(applied: &Value) -> String {
+    let mode = match applied["label"].as_str() {
+        Some(l) if !l.is_empty() => format!("权限 {l}"),
+        _ => "Agent 没有权限模式".into(),
+    };
+    format!("{mode}：直接在工作目录中执行，能做什么由 Agent 的权限模式决定")
+}
+
+impl App {
+    /// The places of a run or chat (`Layout::record`).
+    pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> crate::base::layout::RecordDirs {
+        h.dirs(&self.cfg.layout)
+    }
+
+    /// A seat for an agent of `run` (`owner`'s session), waiting in line as `asker` when every
+    /// seat is taken: the idlest session is asked to close, and the agent's status says it waits.
+    /// A run cancelled or deleted meanwhile stops waiting.
+    pub(crate) async fn take_seat<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        owner: &Owner,
+        member: &str,
+        asker: Asker,
+    ) -> Result<Seat> {
+        let mut line = match self.seats.take(asker) {
+            Ok(seat) => return Ok(seat),
+            Err(line) => line,
+        };
+        let subtask = match &owner.session {
+            SessionKey::Subtask(t) => t.as_str(),
+            SessionKey::Lead => "",
+        };
+        let seats = self.seats.cap() as u64;
+        let mut e = status_ev(member, MemberStatus::WaitingForSeat, StatusNote::SeatsFull, seats)
+            .subtask(subtask)
+            .also(json!({ "seats": seats }));
+        e.attempt = (owner.attempt > 0).then_some(owner.attempt);
+        self.emit(h, e);
+        self.tell(Happened::SeatWanted);
+        loop {
+            tokio::select! {
+                seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
+                () = tokio::time::sleep(SEAT_RETRY) => {
+                    let gone = h.hub().st.lock().unwrap().stopped() || h.hub().log.closed();
+                    if gone {
+                        return Err(Cancelled.into());
+                    }
+                    // A session may have gone idle since.
+                    self.tell(Happened::SeatWanted);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn record_session_prompt<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        ctx: &Ctx<'_>,
+        sid: &str,
+        channel: PromptChannel,
+        prompt: &str,
+    ) {
+        self.emit(
+            h,
+            ev(EventKind::SessionPrompt, "janus", channel.label())
+                .to(ctx.member)
+                .scope(ctx)
+                .data(json!({ "channel": channel, "session": sid, "prompt": prompt })),
+        );
+    }
+}
+
+/// How often one waiting for a seat looks again for an idle session to close.
+const SEAT_RETRY: Duration = Duration::from_secs(10);

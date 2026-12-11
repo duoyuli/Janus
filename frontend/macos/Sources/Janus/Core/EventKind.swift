@@ -1,7 +1,7 @@
 import Foundation
 
 /// What happened, as the event log names it: the same kinds as the server's `EventKind`
-/// (`backend/src/agent/record/events.rs`, docs/interfaces/20261031-events.md#event_types). A run recorded by an
+/// (`backend/src/engine/record/events.rs`, docs/interfaces/20261031-events.md#event_types). A run recorded by an
 /// earlier Janus may hold kinds this one no longer knows; they read as `.unknown`.
 enum EventKind: String {
     // Run

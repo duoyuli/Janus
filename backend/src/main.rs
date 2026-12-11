@@ -7,6 +7,7 @@ mod chat;
 mod cli;
 mod devices;
 mod employee;
+mod engine;
 mod library;
 mod prefs;
 mod setup;
@@ -156,8 +157,8 @@ async fn main() -> Result<()> {
         addr: settings.addr.clone(),
         node: settings.node.clone(),
         stall_after: crate::team::run::orchestrator::STALL_AFTER,
-        goal_settle: crate::agent::session::goal_settle::SETTLE,
-        steer_timeout: crate::agent::session::STEER_TIMEOUT,
+        goal_settle: crate::engine::session::goal_settle::SETTLE,
+        steer_timeout: crate::engine::session::STEER_TIMEOUT,
         retry_after: crate::team::run::orchestrator::RETRY_AFTER,
         runtime_check_after: crate::agent::runtimes::FIRST_CHECK_AFTER,
         steward_tick: steward::work::TICK,

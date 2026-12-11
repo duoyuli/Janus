@@ -5,20 +5,20 @@
 //! how, is `crate::library::artifacts`; the page's frame is `crate::api::artifacts`.
 // @project-doc docs/domains/20261209-artifacts.md#artifact_tools
 
-use crate::agent::action::ActionRequest;
-use crate::agent::action::RecordAction;
-use crate::agent::action::Refused;
-use crate::agent::action::SessionTarget;
-use crate::agent::record::events::EventKind;
-use crate::agent::record::log::ev;
-use crate::agent::session::Holder;
-use crate::agent::session::SessionKey;
-use crate::agent::tools::{act_hints, read_hints};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::text::one_line;
 use crate::base::wire::wire_enum;
+use crate::engine::action::ActionRequest;
+use crate::engine::action::RecordAction;
+use crate::engine::action::Refused;
+use crate::engine::action::SessionTarget;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::ev;
+use crate::engine::session::Holder;
+use crate::engine::session::SessionKey;
+use crate::engine::tools::{act_hints, read_hints};
 use crate::library::artifacts::{self as store, NewFile, Publish, Version};
 use crate::store::db::Event;
 use anyhow::Result;

@@ -4,33 +4,33 @@
 pub(crate) mod session;
 
 use crate::agent::agent_kind::InstructionChannel;
-use crate::agent::record::events::EventKind;
-use crate::agent::record::log::ev;
-use crate::agent::record::status::AttemptStatus;
-use crate::agent::session::Ask;
-use crate::agent::session::Cancelled;
-use crate::agent::session::Control;
-use crate::agent::session::Ctx;
-use crate::agent::session::Decision;
-use crate::agent::session::Hold;
-use crate::agent::session::Note;
-use crate::agent::session::Owner;
-use crate::agent::session::PromptSession;
-use crate::agent::session::SessionKey;
-use crate::agent::session::Steer;
-use crate::agent::session::converse::SystemPart;
-use crate::agent::session::converse::member_spec;
-use crate::agent::session::converse::standing_instructions;
-use crate::agent::session::converse::system_layer;
-use crate::agent::session::delivery::Delivery;
-use crate::agent::session::delivery::PromptChannel;
-use crate::agent::session::messages::Taken;
-use crate::agent::session::open::*;
-use crate::agent::tools::MemoryAccess;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::util::now_ms;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::ev;
+use crate::engine::record::status::AttemptStatus;
+use crate::engine::session::Ask;
+use crate::engine::session::Cancelled;
+use crate::engine::session::Control;
+use crate::engine::session::Ctx;
+use crate::engine::session::Decision;
+use crate::engine::session::Hold;
+use crate::engine::session::Note;
+use crate::engine::session::Owner;
+use crate::engine::session::PromptSession;
+use crate::engine::session::SessionKey;
+use crate::engine::session::Steer;
+use crate::engine::session::converse::SystemPart;
+use crate::engine::session::converse::member_spec;
+use crate::engine::session::converse::standing_instructions;
+use crate::engine::session::converse::system_layer;
+use crate::engine::session::delivery::Delivery;
+use crate::engine::session::delivery::PromptChannel;
+use crate::engine::session::messages::Taken;
+use crate::engine::session::open::*;
+use crate::engine::tools::MemoryAccess;
 use crate::store::db::AttemptUpdate;
 use crate::store::db::VerificationRow;
 use crate::team::run::attempts::session::*;
@@ -328,7 +328,7 @@ impl App {
             if resumed.is_none() {
                 self.record_handoffs(run, &ctx, &start.handoffs);
             }
-            self.show(run, (EventKind::SessionControls, "会话选项".into(), crate::agent::acp::updates::controls(&session, &applied)), &ctx);
+            self.show(run, (EventKind::SessionControls, "会话选项".into(), crate::engine::acp::updates::controls(&session, &applied)), &ctx);
             // A loaded session is the same member's, so its system layer is the same as when it opened:
             // nothing new went in, so nothing new is recorded.
             if resumed.is_none() && followup_from.is_none() {

@@ -2,7 +2,7 @@
 //! recovering after a restart are in `recovery`.
 
 use super::*;
-use crate::agent::record::RecordKind;
+use crate::engine::record::RecordKind;
 use crate::team::run::lead;
 
 impl App {
@@ -142,7 +142,7 @@ impl App {
                 // stops the running turn instead of waiting for it.
                 let lead = recipient == "lead" && to.subtask.is_empty();
                 self.message(run, text, images, to, &recipient, |text| {
-                    Ok(lead && crate::agent::session::goal_settle::starts_goal(text))
+                    Ok(lead && crate::engine::session::goal_settle::starts_goal(text))
                 })
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
@@ -318,7 +318,7 @@ impl App {
         let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
         self.record(run_id, ev(EventKind::RunAccepted, "user", text).data(data))?;
         self.set_stored_status(run_id, RecordStatus::Accepted)?;
-        for (key, _) in crate::agent::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
+        for (key, _) in crate::engine::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
             self.record(
                 run_id,
                 ev(EventKind::DecisionWithdrawn, "janus", Self::ACCEPTED_LEFT_QUESTION).data(json!({ "key": key })),

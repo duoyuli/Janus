@@ -1,25 +1,15 @@
 //! Agents: the stored record, saving and deleting them, their isolated homes and
 //! secrets, and the sandboxed command and environment a session of one runs with.
 
-pub(crate) mod acp;
-pub(crate) mod action;
 pub(crate) mod agent_kind;
 pub(crate) mod agent_records;
 pub(crate) mod catalog;
-pub(crate) mod checks;
 pub(crate) mod environment;
-pub(crate) mod holding;
 pub(crate) mod host_env;
-pub(crate) mod launch;
 pub(crate) mod local_config;
-pub(crate) mod record;
 pub(crate) mod runtimes;
 pub(crate) mod sandbox;
-pub(crate) mod session;
 pub(crate) mod session_options;
-pub(crate) mod solo;
-pub(crate) mod tools;
-pub mod view;
 
 use crate::agent::agent_kind::AgentKind;
 use crate::agent::catalog::parse_env;

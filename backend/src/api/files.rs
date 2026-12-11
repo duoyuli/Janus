@@ -36,9 +36,9 @@ fn inside(real: &Path, dir: &Path) -> bool {
 fn stored_for(app: &App, row: &RecordRow, real: &Path, attachment: bool) -> bool {
     let layout = &app.cfg.layout;
     let ok = if attachment {
-        crate::agent::record::is_attachment(layout, real)
+        crate::engine::record::is_attachment(layout, real)
     } else {
-        crate::agent::record::is_output(layout, real)
+        crate::engine::record::is_output(layout, real)
     };
     ok && inside(real, &row.kind.dirs(layout, &row.id).data)
 }
@@ -198,7 +198,7 @@ pub(super) async fn doc_asset(
         let bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
         return Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response());
     }
-    if crate::agent::view::docs::is_markdown(&real.to_string_lossy()) {
+    if crate::engine::view::docs::is_markdown(&real.to_string_lossy()) {
         return text_reply(&real);
     }
     Err(ApiError::forbidden("文档里只能打开图片和 Markdown 文件"))

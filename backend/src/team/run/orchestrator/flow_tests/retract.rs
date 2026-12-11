@@ -3,11 +3,11 @@
 
 use super::chats::{chat, replied, restart};
 use super::*;
-use crate::agent::action::ActionReply;
-use crate::agent::session::history::Speakers;
-use crate::agent::session::history::recent_exchanges;
-use crate::agent::view::Layout;
 use crate::base::lang::Lang;
+use crate::engine::action::ActionReply;
+use crate::engine::session::history::Speakers;
+use crate::engine::session::history::recent_exchanges;
+use crate::engine::view::Layout;
 
 /// What the conversation `key` offers to take back, as the app reads it.
 fn offered(h: &Harness, run: &str, key: &str) -> Value {

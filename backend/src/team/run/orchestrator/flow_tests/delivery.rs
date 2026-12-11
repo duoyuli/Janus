@@ -3,8 +3,8 @@
 //! that ended is reopened by the next message.
 
 use super::*;
-use crate::agent::action::ActionReply;
 use crate::base::lang::Lang;
+use crate::engine::action::ActionReply;
 
 async fn delivered(h: &Harness) -> String {
     let run = start(h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -162,7 +162,7 @@ async fn a_run_delivered_before_a_restart_is_accepted() {
 #[test]
 fn history_leaves_out_the_message_still_waiting() {
     let e = |seq: i64, kind: &str, text: &str, data: Value| Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: "r".into(),
         seq,
         ts: seq,
@@ -181,7 +181,7 @@ fn history_leaves_out_the_message_still_waiting() {
         e(4, "user.message", "还在吗？", json!({ "id": "b" })),
         e(5, "message.routed", "", json!({ "id": "b", "delivery": "next" })),
     ];
-    use crate::agent::session::history::{Speakers, recent_exchanges};
+    use crate::engine::session::history::{Speakers, recent_exchanges};
     assert_eq!(recent_exchanges(&events, Speakers::Lead, Lang::En), "User: 先做这个\nLead: 做好了");
     assert_eq!(recent_exchanges(&events, Speakers::Lead, Lang::Zh), "用户：先做这个\n负责人：做好了");
 }
@@ -325,7 +325,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     // The person is told it was withdrawn, and nothing is answered.
     assert!(matches!(
         restarted.request_action(&run, &req(body)).await,
-        Ok(ActionReply::Settled(crate::agent::action::Settled::Withdrawn))
+        Ok(ActionReply::Settled(crate::engine::action::Settled::Withdrawn))
     ));
     let body = json!({ "type": "answer", "key": left, "subtask": "", "answer": "发" });
     assert!(matches!(restarted.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));

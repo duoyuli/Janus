@@ -1,0 +1,182 @@
+//! Reviewing a delivery: where the run stands after one, and what the review shows first.
+
+use super::*;
+use crate::engine::view::review::{ReviewStage, SignalKind};
+
+const IDLE: &str = r#"{ "status": "waiting_for_input" }"#;
+
+fn idle() -> Value {
+    serde_json::from_str(IDLE).unwrap()
+}
+
+fn start() -> Log {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "上线支付页" })));
+    log
+}
+
+/// The person writes to the lead after a delivery: the message, then its routing as a prompt.
+pub(super) fn ask(log: &mut Log, text: &str) {
+    let id = format!("m{}", log.events.len() + 1);
+    log.add(ev("user.message").actor("user").to("lead").data(json!({ "id": id, "text": text })));
+    log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "prompt" })));
+}
+
+pub(super) fn delivered(log: &mut Log, d: Value) {
+    log.add(ev("run.delivered").data(d));
+}
+
+fn done() -> Value {
+    json!({ "headline": "做完了", "summary": "改了 a.rs" })
+}
+
+fn stage(log: &Log, live: bool) -> Option<ReviewStage> {
+    log.view_in(Lang::Zh, live, &json!({})).review.map(|r| r.stage)
+}
+
+#[test]
+fn a_delivery_is_reviewed_only_while_it_waits_for_the_person() {
+    let mut log = start();
+    assert_eq!(stage(&log, true), None, "nothing to review before a delivery");
+    delivered(&mut log, done());
+    assert_eq!(stage(&log, true), Some(ReviewStage::Awaiting));
+    // The person asks for more: the lead works on it, and the delivery waits.
+    ask(&mut log, "顺便改一下文案");
+    assert_eq!(stage(&log, true), Some(ReviewStage::LeadWorking));
+    assert_eq!(stage(&log, false), Some(ReviewStage::Awaiting), "no lead session is there after a restart");
+    // It answered without changing anything: the same delivery waits again.
+    let mut answered = log.clone();
+    answered.add(ev("member.status").actor("lead").data(idle()));
+    assert_eq!(stage(&answered, true), Some(ReviewStage::Awaiting));
+    // It changed something: a second delivery, of this round.
+    delivered(&mut log, done());
+    let v = log.view();
+    let r = v.state.result().unwrap();
+    assert!(r.n == 2 && r.since == 2 && v.state.deliveries.len() == 2);
+    let review = v.review.unwrap();
+    assert_eq!(review.stage, ReviewStage::Awaiting);
+    assert!(review.full && review.tone == Tone::Green && !review.merge_waits, "reviewed in full, in green");
+    assert_eq!(review.requests.iter().map(|a| a.text.as_str()).collect::<Vec<_>>(), ["顺便改一下文案"]);
+    assert!(v.state.round_requests(&v.state.deliveries[0]).is_empty(), "the first delivery answers the goal");
+    log.add(ev("run.accepted").actor("user"));
+    assert_eq!(stage(&log, true), Some(ReviewStage::Accepted));
+}
+
+#[test]
+fn after_a_delivery_the_page_says_who_it_waits_on() {
+    let mut first = start();
+    delivered(&mut first, done());
+    ask(&mut first, "再查一遍");
+    // The person interrupts the lead and holds it, until they hand it back.
+    let mut held = first.clone();
+    held.add(ev("session.interrupted").actor("user").to("lead"));
+    held.add(ev("member.status").actor("lead").data(idle()));
+    assert_eq!(stage(&held, true), Some(ReviewStage::Held));
+    let review = held.view().review.unwrap();
+    assert!(!review.full && review.tone == Tone::Amber, "held folds to an amber line");
+    held.add(ev("session.handed_back").actor("user").to("lead"));
+    assert_eq!(stage(&held, true), Some(ReviewStage::LeadWorking));
+    // The lead hands out subtasks: the collaborators work, the run is running again.
+    let mut team = first.clone();
+    team.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+        { "id": "T2", "title": "改", "member": "m1", "deps": [], "accept": ["好"] },
+    ]})));
+    assert_eq!(stage(&team, true), Some(ReviewStage::TeamWorking));
+    team.add(ev("attempt.started").subtask("T2"));
+    team.add(ev("approval.requested").actor("m1").subtask("T2").data(json!({ "key": "a-1", "command": "rm" })));
+    assert_eq!(stage(&team, true), Some(ReviewStage::Asking));
+    // The merge: the lead resolves a conflict; then it is the person's call.
+    let merge = |state: &str| {
+        let mut log = start();
+        delivered(&mut log, json!({ "merge": { "state": state, "note": "冲突" } }));
+        log.view().review.map(|r| (r.stage, r.conflict, r.full, r.merge_waits))
+    };
+    assert_eq!(merge("resolving"), Some((ReviewStage::Resolving, false, false, false)));
+    assert_eq!(merge("conflict"), Some((ReviewStage::Blocked, true, true, true)));
+    assert_eq!(merge("blocked"), Some((ReviewStage::Blocked, false, true, true)));
+    // A question the lead left with its delivery is one of its decisions: the delivery still
+    // waits to be accepted. A collaborator's question handed to the person holds it up.
+    let mut left = start();
+    left.add(
+        ev("question.escalated")
+            .actor("lead")
+            .to("user")
+            .data(json!({ "key": "q-lead-1", "question": "发布吗？", "from": "lead" })),
+    );
+    delivered(&mut left, json!({ "headline": "做完了", "decisions": ["发布吗？"] }));
+    assert_eq!(stage(&left, true), Some(ReviewStage::Awaiting));
+    left.add(ev("question.escalated").to("user").subtask("T1").data(json!({ "key": "q-1", "question": "用哪个？" })));
+    assert_eq!(stage(&left, true), Some(ReviewStage::Asking));
+    // Stopped after its delivery.
+    let mut stopped = start();
+    delivered(&mut stopped, done());
+    stopped.add(ev("run.interrupted"));
+    assert_eq!(stage(&stopped, true), Some(ReviewStage::Stopped));
+}
+
+/// A chat has no review.
+#[test]
+fn a_chat_has_no_review() {
+    let mut log = super::chat_opened();
+    delivered(&mut log, done());
+    assert!(log.view().review.is_none());
+}
+
+/// The lead's questions come first, then what Janus found; the executors' own risks stay with
+/// their subtasks.
+#[test]
+fn what_needs_looking_at_is_the_leads_questions_then_januss_findings() {
+    let mut log = start();
+    delivered(
+        &mut log,
+        json!({
+            "decisions": ["被忽略的文件要带回吗？"],
+            "risks": [{ "subtask": "T3", "text": "T3：失败，没有交付结果" }],
+            "leadEdits": ["a.rs", "b.rs"],
+            "acceptance": [
+                { "subtask": "T1", "title": "改", "status": "succeeded", "criteria": 2, "passed": 1,
+                  "checks": [{ "criterion": "一", "passed": true }, { "criterion": "二", "passed": false }], "risks": ["没跑全量"] },
+                { "subtask": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true,
+                  "traceGaps": ["改了 c.rs"], "risks": ["推断"] },
+                { "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true },
+            ],
+        }),
+    );
+    let s = log.view().review.unwrap().signals;
+    assert!(s[0].source == "lead" && s[0].kind == SignalKind::Decision && s[0].text == "被忽略的文件要带回吗？");
+    assert!(
+        s.iter()
+            .any(|x| x.source == "janus" && x.text == "T3：失败，没有交付结果" && x.subtask.as_deref() == Some("T3"))
+    );
+    assert!(
+        s.iter().any(|x| x.text == "T1 有 1 条验收标准没通过" && x.subtask.as_deref() == Some("T1")),
+        "a criterion that did not pass"
+    );
+    assert!(s.iter().any(|x| x.text.contains("T2") && x.detail == "改了 c.rs"), "the trace gap");
+    assert!(
+        s.iter().any(|x| x.text.starts_with("T2、T4")),
+        "subtasks without an independent verification, in one line"
+    );
+    assert!(s.iter().any(|x| x.detail == "a.rs、b.rs"), "the lead's own edits");
+    assert!(
+        !s.iter().any(|x| x.text.contains("没跑全量") || x.text.contains("推断")),
+        "the executors' own risks are not here"
+    );
+    let en = log.view_in(Lang::En, true, &json!({})).review.unwrap().signals;
+    assert!(en.iter().any(|x| x.text.starts_with("T2, T4")));
+    assert!(en.iter().any(|x| x.detail == "a.rs, b.rs"));
+    assert!(en.iter().any(|x| x.text == "T1: 1 criteria not met"));
+}
+
+#[test]
+fn the_goal_now_is_the_newest_one_the_person_gave_the_lead() {
+    let mut log = start();
+    assert_eq!(log.view().state.run.goal_now, None, "the first goal stands");
+    ask(&mut log, "顺便看看日志");
+    assert_eq!(log.view().state.run.goal_now, None, "a message that is not a goal changes nothing");
+    ask(&mut log, "/goal 上线支付页，只支持银行卡");
+    ask(&mut log, "/goal 上线支付页和退款页");
+    let v = log.view();
+    assert_eq!(v.state.run.goal_now.as_deref(), Some("上线支付页和退款页"));
+    assert_eq!(v.state.run.goal, "上线支付页");
+}

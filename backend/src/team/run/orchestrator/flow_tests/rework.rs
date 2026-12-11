@@ -3,7 +3,7 @@
 //! boundary on recovery, a rework across a restart and what it names downstream.
 
 use super::*;
-use crate::agent::record::RecordKind;
+use crate::engine::record::RecordKind;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn verifier_receives_targeted_evidence_and_drives_warm_fix_and_reverify() {

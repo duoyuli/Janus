@@ -6,20 +6,6 @@
 //! as `loop.scheduled` events, and held in memory only as a clock.
 // @project-doc docs/domains/20261121-loops.md#loop_model
 
-use crate::agent::acp::seats::Asker;
-use crate::agent::action::Refused;
-use crate::agent::record::events::EventKind;
-use crate::agent::record::log::ev;
-use crate::agent::record::status::RecordStatus;
-use crate::agent::record::{LogOwner, RecordKind};
-use crate::agent::session::Sender;
-use crate::agent::session::SessionKey;
-use crate::agent::session::Steer;
-use crate::agent::session::converse::Next;
-use crate::agent::solo::kind::KindHooks;
-use crate::agent::solo::{Solo, SoloKind};
-use crate::agent::tools::MemoryAccess;
-use crate::agent::tools::{act_hints, ask_user_schema};
 use crate::app::App;
 use crate::app::Change;
 use crate::app::told::{Happened, Listener};
@@ -28,6 +14,20 @@ use crate::base::text::clip;
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
 use crate::employee::Employee;
+use crate::engine::acp::seats::Asker;
+use crate::engine::action::Refused;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::ev;
+use crate::engine::record::status::RecordStatus;
+use crate::engine::record::{LogOwner, RecordKind};
+use crate::engine::session::Sender;
+use crate::engine::session::SessionKey;
+use crate::engine::session::Steer;
+use crate::engine::session::converse::Next;
+use crate::engine::solo::kind::KindHooks;
+use crate::engine::solo::{Solo, SoloKind};
+use crate::engine::tools::MemoryAccess;
+use crate::engine::tools::{act_hints, ask_user_schema};
 use crate::store::db::ConfigKind;
 use crate::team::loops::model::schedule::Schedule;
 use crate::team::run::lead::*;
@@ -718,7 +718,7 @@ impl App {
                 self.db.events(&run.hub.id, wake.woke),
                 "reading whether a wake reached the agent",
             )
-            .is_some_and(|later| crate::agent::session::history::reached_agent(&wake.msg, &later));
+            .is_some_and(|later| crate::engine::session::history::reached_agent(&wake.msg, &later));
         if !reached {
             return;
         }

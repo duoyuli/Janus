@@ -8,7 +8,7 @@ use serde_json::json;
 
 fn ev(seq: i64, ts: i64, kind: &str, actor: &str, subtask: Option<&str>, attempt: Option<i64>, data: Value) -> Event {
     Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: "r1".into(),
         seq,
         ts,

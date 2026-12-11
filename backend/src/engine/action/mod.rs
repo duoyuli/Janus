@@ -1,0 +1,298 @@
+//! What the person does to a record, a goal run or a Solo (`POST /api/{runs,solos}/{id}/actions`):
+//! the request and its action, what it came to and why one is refused. An action on one of the
+//! record's sessions (`SessionAction`, in `session`) is done the same way for both; the rest is
+//! each holder's own (`App::action` for a run, `App::solo_action` for a Solo). Taking a message
+//! back is in `retract`.
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+
+pub(crate) mod retract;
+pub(crate) mod session;
+
+use crate::base::lang::Lang;
+use crate::engine::record::ops::{self, RecordOp};
+use crate::engine::session::{ControlVia, InputAction};
+use serde::Deserialize;
+use serde_json::Value;
+
+/// A person's request to act on a record: the action, and the optional `commandId` and
+/// `expectedSequence` that make it safe to send twice.
+#[derive(Deserialize, Debug, Clone)]
+pub struct ActionRequest {
+    #[serde(rename = "commandId", default)]
+    pub command_id: Option<String>,
+    #[serde(rename = "expectedSequence", default)]
+    pub expected_sequence: Option<i64>,
+    #[serde(flatten)]
+    pub action: RecordAction,
+}
+
+/// What a person can do to a record, by `type`.
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+#[derive(Deserialize, Debug, Clone)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum RecordAction {
+    /// Answer a question a subtask's agent, or the lead (`ask_user`, no subtask), is waiting on.
+    Answer {
+        key: String,
+        #[serde(default)]
+        subtask: String,
+        #[serde(default)]
+        answer: String,
+        #[serde(default)]
+        note: String,
+    },
+    /// A message for a session: a member's (`member`) or a subtask's (`subtask`).
+    Message {
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        images: Vec<Value>,
+        #[serde(flatten)]
+        to: SessionTarget,
+    },
+    /// A new goal for a goal run's lead, which it works toward from its next turn (`/goal`).
+    Goal {
+        #[serde(default)]
+        text: String,
+    },
+    Pause,
+    Resume,
+    /// Start a queued run now, without waiting for a slot.
+    Start,
+    Cancel,
+    Accept,
+    /// Continue an interrupted, failed or finished record where it was.
+    ResumeRun,
+    /// The person opened a chat in the app: its session opens if it is closed (`App::open_chat`).
+    Open,
+    /// Where the result goes from the next merge-back on (`App::set_merge_target`).
+    MergeTarget {
+        branch: String,
+    },
+    /// One of the record's sessions, done the same way for a run and a Solo.
+    #[serde(untagged)]
+    Session(SessionAction),
+}
+
+/// What a person does to one session of a record, the same way for a goal run and a Solo
+/// (`App::session_action`).
+#[derive(Deserialize, Debug, Clone)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SessionAction {
+    /// Decide an agent's approval request; `option` is the agent's own `optionId`.
+    Approve {
+        key: String,
+        #[serde(default)]
+        subtask: String,
+        #[serde(default)]
+        member: String,
+        #[serde(default)]
+        allow: bool,
+        #[serde(default)]
+        option: Option<String>,
+        #[serde(default)]
+        label: Option<String>,
+    },
+    /// Answer an agent's form.
+    Input {
+        key: String,
+        #[serde(default)]
+        subtask: String,
+        #[serde(default)]
+        member: String,
+        action: InputAction,
+        #[serde(default)]
+        content: Value,
+    },
+    /// Switch one of an open session's controls.
+    Control {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        value: Value,
+        #[serde(default)]
+        via: Option<ControlVia>,
+        #[serde(flatten)]
+        to: SessionTarget,
+    },
+    /// Take back the person's newest message to a session (`id`), to edit and send again.
+    Retract {
+        id: String,
+        #[serde(flatten)]
+        to: SessionTarget,
+    },
+    Interrupt(SessionTarget),
+    TakeOver(SessionTarget),
+    HandBack(SessionTarget),
+    Finish(SessionTarget),
+}
+
+/// The session an action is for: an agent's open session, or a subtask's.
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct SessionTarget {
+    #[serde(default)]
+    pub member: String,
+    #[serde(default)]
+    pub subtask: String,
+}
+
+impl SessionTarget {
+    /// The conversation it names in the record's view: a subtask's, or else an agent's.
+    pub fn conversation(&self) -> (Option<&str>, Option<&str>) {
+        if self.subtask.is_empty() { (None, Some(self.member.as_str())) } else { (Some(self.subtask.as_str()), None) }
+    }
+}
+
+impl RecordAction {
+    /// The action on the whole record it is, which the rule of the record's kind answers (`engine::record::ops`).
+    pub(crate) fn op(&self) -> Option<RecordOp> {
+        match self {
+            RecordAction::Pause => Some(RecordOp::Pause),
+            RecordAction::Resume => Some(RecordOp::Resume),
+            RecordAction::Start => Some(RecordOp::Start),
+            RecordAction::Cancel => Some(RecordOp::Cancel),
+            RecordAction::Accept => Some(RecordOp::Accept),
+            RecordAction::ResumeRun => Some(RecordOp::ResumeRun),
+            _ => None,
+        }
+    }
+
+    /// The request an answer, an approval or a form's reply settles.
+    pub(crate) fn request_key(&self) -> Option<&str> {
+        match self {
+            RecordAction::Answer { key, .. }
+            | RecordAction::Session(SessionAction::Approve { key, .. } | SessionAction::Input { key, .. }) => Some(key),
+            _ => None,
+        }
+    }
+
+    /// The action's name, as `type` spells it, for messages and the command record.
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            RecordAction::Answer { .. } => "answer",
+            RecordAction::Message { .. } => "message",
+            RecordAction::Goal { .. } => "goal",
+            RecordAction::Pause => "pause",
+            RecordAction::Resume => "resume",
+            RecordAction::Start => "start",
+            RecordAction::Cancel => "cancel",
+            RecordAction::Accept => "accept",
+            RecordAction::ResumeRun => "resumeRun",
+            RecordAction::Open => "open",
+            RecordAction::MergeTarget { .. } => "mergeTarget",
+            RecordAction::Session(a) => a.name(),
+        }
+    }
+}
+
+impl SessionAction {
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            SessionAction::Approve { .. } => "approve",
+            SessionAction::Input { .. } => "input",
+            SessionAction::Control { .. } => "control",
+            SessionAction::Retract { .. } => "retract",
+            SessionAction::Interrupt(_) => "interrupt",
+            SessionAction::TakeOver(_) => "takeOver",
+            SessionAction::HandBack(_) => "handBack",
+            SessionAction::Finish(_) => "finish",
+        }
+    }
+
+    /// The subtask whose session it is for; empty outside a subtask.
+    pub(crate) fn subtask(&self) -> &str {
+        match self {
+            SessionAction::Approve { subtask, .. } | SessionAction::Input { subtask, .. } => subtask,
+            SessionAction::Control { to, .. }
+            | SessionAction::Retract { to, .. }
+            | SessionAction::Interrupt(to)
+            | SessionAction::TakeOver(to)
+            | SessionAction::HandBack(to)
+            | SessionAction::Finish(to) => &to.subtask,
+        }
+    }
+}
+
+/// What a request to act on a record came to.
+pub enum ActionReply {
+    Done,
+    /// A request with a `commandId` whose action already took effect: nothing was done again.
+    Duplicate,
+    /// An answer to a request somebody already answered or withdrew (on the Mac, on a phone, by
+    /// the steward): nothing was done, and there is nothing left to do.
+    Settled(Settled),
+}
+
+crate::base::wire::wire_enum! {
+    /// How a request the person answers again was settled before.
+    pub enum Settled {
+        Answered = "answered",
+        Withdrawn = "withdrawn",
+    }
+}
+
+impl Settled {
+    /// What the person reads instead of an error.
+    pub fn text(self, l: Lang) -> &'static str {
+        match self {
+            Settled::Answered => l.pick("这个请求已经在别处回答了", "This request was already answered elsewhere"),
+            Settled::Withdrawn => {
+                l.pick("这个请求已经撤回了，不用再回答", "This request was withdrawn; there is nothing to answer")
+            }
+        }
+    }
+}
+
+/// Why a request to act on a record, or to delete it, was turned down.
+#[derive(Debug)]
+pub enum Refused {
+    NotFound,
+    /// The record's state does not allow it now (a delete: it is still working; stop it first).
+    Conflict(anyhow::Error),
+    Invalid(anyhow::Error),
+}
+
+impl From<anyhow::Error> for Refused {
+    /// A refusal of the action rule keeps its kind: the record's state refuses (409), or the
+    /// request does (400).
+    fn from(err: anyhow::Error) -> Refused {
+        match err.downcast_ref::<ops::Why>() {
+            Some(why) if why.conflict() => Refused::Conflict(err),
+            _ => Refused::Invalid(err),
+        }
+    }
+}
+
+impl From<ops::Why> for Refused {
+    fn from(why: ops::Why) -> Refused {
+        anyhow::Error::new(why).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every action reads from the one `type` field: one on a whole record or a session's, with
+    /// `commandId` beside it.
+    #[test]
+    fn each_action_is_read_by_its_type() {
+        let read = |s: &str| serde_json::from_str::<ActionRequest>(s).unwrap();
+        assert!(matches!(read(r#"{"type":"pause"}"#).action, RecordAction::Pause));
+        let r = read(r#"{"type":"message","text":"hi","member":"lead","commandId":"c1"}"#);
+        assert_eq!(r.command_id.as_deref(), Some("c1"));
+        assert!(matches!(r.action, RecordAction::Message { ref to, .. } if to.member == "lead"));
+        let r = read(r#"{"type":"approve","key":"k","allow":true,"subtask":"T1"}"#);
+        assert_eq!(r.action.request_key(), Some("k"));
+        assert!(matches!(r.action, RecordAction::Session(SessionAction::Approve { allow: true, .. })));
+        let r = read(r#"{"type":"retract","id":"m1","subtask":"T1"}"#);
+        assert!(matches!(&r.action, RecordAction::Session(a) if a.subtask() == "T1" && a.name() == "retract"));
+        assert!(matches!(
+            read(r#"{"type":"takeOver","member":"lead"}"#).action,
+            RecordAction::Session(SessionAction::TakeOver(_))
+        ));
+        // An unknown type, or a session's action without what it needs, is refused.
+        assert!(serde_json::from_str::<ActionRequest>(r#"{"type":"nope"}"#).is_err());
+        assert!(serde_json::from_str::<ActionRequest>(r#"{"type":"approve"}"#).is_err());
+    }
+}

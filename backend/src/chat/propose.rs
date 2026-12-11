@@ -2,9 +2,9 @@
 //! saving or declining them, and the tools it does it with.
 
 use super::*;
-use crate::agent::record::log::ev;
-use crate::agent::tools::{act_hints, read_hints};
 use crate::base::turn::Turns;
+use crate::engine::record::log::ev;
+use crate::engine::tools::{act_hints, read_hints};
 
 /// The most digital employees one proposal holds.
 const MAX_PROPOSED: usize = 20;

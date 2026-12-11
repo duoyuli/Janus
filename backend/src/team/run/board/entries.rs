@@ -1,12 +1,12 @@
 //! The board messages the lead reads: which board events wake or end its `wait`, and each event as
 //! one entry in the lead's words.
 
-use crate::agent::record::events::EventKind;
-use crate::agent::session::LOOP_REPEAT;
-use crate::agent::session::watch::StallReason;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::text::span;
+use crate::engine::record::events::EventKind;
+use crate::engine::session::LOOP_REPEAT;
+use crate::engine::session::watch::StallReason;
 use crate::store::db::Event;
 use crate::team::run::attempts::session::*;
 use crate::team::run::model::event_data::BoardPostKind;
@@ -282,7 +282,7 @@ pub(crate) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         EventKind::SubtaskSplitRequested => split_entry(lang, e, &d, &it, &name),
         EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name),
         EventKind::ApprovalRequested | EventKind::InputRequested => {
-            let text = crate::agent::view::said(e, lang);
+            let text = crate::engine::view::said(e, lang);
             tr!(
                 lang,
                 "- [等用户] {it}· {name} 在等用户处理：{text}",

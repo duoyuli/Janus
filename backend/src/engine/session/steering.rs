@@ -1,0 +1,329 @@
+//! What the person does to a running turn: steering a message into it, interrupting it,
+//! taking the session over or handing it back, and switching its controls.
+
+use crate::app::App;
+use crate::base::text::clip;
+use crate::engine::acp::client::AcpConn;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::ev;
+use crate::engine::session::delivery::Delivery;
+use crate::engine::session::messages::Taken;
+use crate::engine::session::*;
+use anyhow::Result;
+use serde_json::json;
+
+impl App {
+    /// Put a message into the turn that is already running, through the agreed
+    /// `_session/steering` extension. `promptRequired` keeps an idle session's input here, so the
+    /// normal prompt flow still owns the next turn.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#steering
+    async fn steer_into_turn<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, sid: &str, text: &str) -> Steered {
+        let asked = conn.exchange(
+            "_session/steering",
+            json!({
+                "sessionId": sid,
+                "prompt": self.prompt_blocks(h, conn, text),
+                "_meta": { "steering": { "idleBehavior": "promptRequired" } }
+            }),
+            Some(self.cfg.steer_timeout),
+        );
+        match asked.await {
+            crate::engine::acp::client::Exchange::Answered(r) if r["outcome"] == "injected" => Steered::Injected,
+            crate::engine::acp::client::Exchange::Answered(_) | crate::engine::acp::client::Exchange::Failed(_) => {
+                Steered::Refused
+            }
+            crate::engine::acp::client::Exchange::Unknown(_) => Steered::Unsure,
+        }
+    }
+
+    /// A message steered into the turn that the agent did not confirm: it may have it, so it is
+    /// not sent again; the person sees that it may not have gone in.
+    fn steered_unsure<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, id: &str) {
+        let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let mut e = crate::engine::session::messages::routed_event(ctx.member, subtask, n, id, Delivery::Steer);
+        e.text = format!("没等到 {} 确认插话", ctx.member);
+        if let Some(d) = e.data.as_mut() {
+            d["unconfirmed"] = json!(true);
+        }
+        self.emit(h, e);
+    }
+
+    /// The agent took a steered message into the running turn.
+    fn delivered_steer<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, id: &str) {
+        self.emit(
+            h,
+            ev(EventKind::MessageDelivered, "janus", format!("{} 已经读到插入的消息", ctx.member))
+                .to(ctx.member)
+                .scope(ctx)
+                .data(json!({ "ids": [id], "applied": true })),
+        );
+    }
+
+    /// Offer message `m` to the running turn when `offered`: whether the agent has it (taken in, or
+    /// maybe taken, unconfirmed); if not, it is the caller's to place.
+    async fn steer_in<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        sid: &str,
+        offered: bool,
+        m: &Msg,
+        ctx: &Ctx<'_>,
+    ) -> bool {
+        let steered = if offered { self.steer_into_turn(h, conn, sid, &m.text).await } else { Steered::Refused };
+        match steered {
+            Steered::Injected => {
+                let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+                self.route_message(h, ctx.member, subtask, n, &m.id, Delivery::Steer);
+                self.delivered_steer(h, ctx, &m.id);
+                true
+            }
+            Steered::Unsure => {
+                self.steered_unsure(h, ctx, &m.id);
+                true
+            }
+            Steered::Refused => false,
+        }
+    }
+
+    /// Stop the running turn so message `id` goes in as the next prompt, as soon as the turn
+    /// returns. Under takeover the person decides when the agent goes on, so it waits there.
+    async fn cut_turn_for<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        sid: &str,
+        c: &mut Control,
+        id: &str,
+        ctx: &Ctx<'_>,
+    ) -> Result<()> {
+        let held = c.held_by_person();
+        if !held {
+            conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+            c.interrupted = true;
+        }
+        let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let delivery = if held { Delivery::Queued } else { Delivery::Interrupt };
+        self.route_message(h, ctx.member, subtask, n, id, delivery);
+        Ok(())
+    }
+
+    /// Stop the running turn for the person: they hold the session after it (a chat has no
+    /// takeover and just waits for the next message), or, with `finish`, the subtask ends with the
+    /// result so far.
+    async fn stop_turn<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        sid: &str,
+        c: &mut Control,
+        ctx: &Ctx<'_>,
+        finish: bool,
+    ) -> Result<()> {
+        let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+        c.interrupted = true;
+        // Without takeover (a Solo), stopping its turn leaves it waiting for the next message.
+        if finish {
+            c.set_hold(h, Hold::Finish);
+        } else if h.takes_over() && !c.held_by_person() {
+            c.set_hold(h, Hold::Person);
+        }
+        let name = h.hub().member_name(member);
+        let text = if finish {
+            format!("停止 {name} 这一轮，并以当前结果完成子任务")
+        } else if !h.takes_over() {
+            format!("停止 {name} 这一轮")
+        } else {
+            format!("打断 {name} 这一轮，转为人工接管")
+        };
+        self.emit(
+            h,
+            ev(EventKind::SessionInterrupted, "user", text)
+                .subtask(subtask)
+                .attempt(n)
+                .to(member)
+                .data(json!({ "finish": finish })),
+        );
+        Ok(())
+    }
+
+    /// Apply one session command while a turn is running.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#steering
+    pub(crate) async fn steer_turn<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        sid: &str,
+        c: &mut Control,
+        cmd: Steer,
+        ctx: &Ctx<'_>,
+    ) -> Result<()> {
+        let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        match cmd {
+            Steer::Message(m) => {
+                // Mid-turn steering joins the running turn; without it, or when the agent turns
+                // it down, the message waits for the turn to end. A short timeout: while this
+                // waits, the session loop answers nothing else, and the agent may itself be
+                // waiting for us (for example on a permission request). Past it the agent may
+                // have the message all the same, so it is not sent again.
+                // A slash command runs only as a prompt of its own: cut into a turn, the agent
+                // would read it as words. It waits for the turn to end like any queued message.
+                let offered = c.steering && !crate::base::text::is_command(&m.text);
+                if !self.steer_in(h, conn, sid, offered, &m, ctx).await {
+                    self.route_message(h, member, subtask, n, &m.id, Delivery::Queued);
+                    c.queued.push(m);
+                }
+            }
+            // Not taken into the turn, a redirect stops it and is the next prompt.
+            Steer::Redirect(m) => {
+                if !self.steer_in(h, conn, sid, c.steering, &m, ctx).await {
+                    self.cut_turn_for(h, conn, sid, c, &m.id, ctx).await?;
+                    c.queued.push(m);
+                }
+            }
+            // A new goal: the turn on the old one stops, and the goal is the next prompt.
+            Steer::Goal(m) => {
+                self.cut_turn_for(h, conn, sid, c, &m.id, ctx).await?;
+                c.goal = Some(m);
+            }
+            Steer::Interrupt => self.stop_turn(h, conn, sid, c, ctx, false).await?,
+            Steer::Finish => self.stop_turn(h, conn, sid, c, ctx, true).await?,
+            // Still waiting for the turn to end, the message just leaves the queue. The agent
+            // already has it (it started this turn or was cut into it, or an earlier turn read it):
+            // the turn stops, as with Interrupt, and the person's next message says to go by it.
+            Steer::Retract(id) => {
+                if self.unqueue(h, c, ctx, &id) {
+                    return Ok(());
+                }
+                self.stop_turn(h, conn, sid, c, ctx, false).await?;
+                self.retracted(h, ctx.member, subtask, n, Taken { id: &id, read: true, stopped: true });
+            }
+            // In a turn the session is not idle.
+            Steer::Park(_) => {}
+            Steer::TakeOver => {
+                if !c.held_by_person() {
+                    c.set_hold(h, Hold::Person);
+                    self.emit(
+                        h,
+                        ev(
+                            EventKind::SessionTakenOver,
+                            "user",
+                            format!("接管 {} 的会话：这一轮结束后等你的消息", h.hub().member_name(member)),
+                        )
+                        .subtask(subtask)
+                        .attempt(n)
+                        .to(member),
+                    );
+                }
+            }
+            Steer::Control(control) => self.apply_control(h, conn, sid, control, ctx).await,
+            Steer::HandBack => {
+                if c.held_by_person() {
+                    c.set_hold(h, Hold::Agent);
+                    self.emit(
+                        h,
+                        ev(
+                            EventKind::SessionHandedBack,
+                            "user",
+                            format!("交还托管：{} 继续自主完成子任务", h.hub().member_name(member)),
+                        )
+                        .subtask(subtask)
+                        .attempt(n)
+                        .to(member),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Switch one of the session's controls while it is open: an ACP session mode, or a config
+    /// option (the model, the effort, a permission mode). The agent's answer is the new state.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_controls
+    pub(crate) async fn apply_control<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        sid: &str,
+        control: SessionControl,
+        ctx: &Ctx<'_>,
+    ) {
+        if let Err(err) = self.set_control(h, conn, sid, &control, ctx).await {
+            let id = &control.id;
+            let why = clip(&format!("{err:#}"), 120);
+            self.show(
+                h,
+                (
+                    EventKind::SessionControl,
+                    format!("切换 {id} 没有成功：{why}"),
+                    json!({ "id": id, "failed": true, "error": why }),
+                ),
+                ctx,
+            );
+        }
+    }
+
+    async fn set_control<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        sid: &str,
+        control: &SessionControl,
+        ctx: &Ctx<'_>,
+    ) -> Result<()> {
+        let SessionControl { id, value, via } = control;
+        if *via == ControlVia::Mode {
+            conn.request("session/set_mode", json!({ "sessionId": sid, "modeId": value })).await?;
+            self.show(
+                h,
+                (
+                    EventKind::SessionControl,
+                    format!("你把模式切换为 {}", value.as_str().unwrap_or_default()),
+                    json!({ "id": id, "value": value, "via": via.as_str(), "by": "user" }),
+                ),
+                ctx,
+            );
+        } else {
+            let r = conn
+                .request("session/set_config_option", json!({ "sessionId": sid, "configId": id, "value": value }))
+                .await?;
+            self.show(
+                h,
+                (
+                    EventKind::SessionControl,
+                    format!(
+                        "你把 {id} 切换为 {}",
+                        value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string())
+                    ),
+                    json!({ "id": id, "value": value, "via": via.as_str(), "by": "user" }),
+                ),
+                ctx,
+            );
+            if r["configOptions"].is_array() {
+                self.show(
+                    h,
+                    (
+                        EventKind::SessionControls,
+                        "会话选项已更新".into(),
+                        crate::agent::session_options::session_options(&r),
+                    ),
+                    ctx,
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What became of a message steered into the running turn (`steer_into_turn`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Steered {
+    /// The agent took it into the turn.
+    Injected,
+    /// The agent turned it down, or it was not offered (no steering, a slash command): it waits
+    /// for the turn to end.
+    Refused,
+    /// No answer in time, or the connection went: the agent may have it.
+    Unsure,
+}

@@ -5,9 +5,9 @@
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 
-use crate::agent::record::events::EventKind;
 use crate::app::App;
 use crate::base::lang::Lang;
+use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::orchestrator::*;
 use serde_json::Value;
@@ -23,7 +23,7 @@ impl App {
         let events = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the lead's last reply");
         let mut replies = events.as_deref().map(replies_from_last).unwrap_or_default().into_iter();
         let Some(last) = replies.next() else { return text.to_string() };
-        match crate::agent::session::goal_settle::confirmed(&last) {
+        match crate::engine::session::goal_settle::confirmed(&last) {
             Some(rest) if !rest.is_empty() => rest,
             Some(_) => replies.next().unwrap_or(last),
             None => last,

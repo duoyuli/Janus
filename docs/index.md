@@ -38,8 +38,8 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 中文界面 | 英文界面 | 代码、存储、路由 | 含义 |
 | --- | --- | --- | --- |
 | 任务 | Run | `run`、`Run`、`runs` 表，接口 `/api/runs`，Web 地址 `/runs`（新建是 `/runs/new`） | `runs` 表中的一条记录：在团队中提交的一个目标，从创建到验收的全过程，界面上的「任务」就是它。目标 Run 在 Janus home 的 `data/`、`work/`、`logs/` 下各有一个 `goals/` 目录 |
-| — | Solo | `Solo`、`SoloKind`、`solos` 表（`agent/solo`），接口 `/api/solos`，Web 地址 `/solos` | 一名 Agent 单独做的事，没有看板和交付，分三种：[对话](domains/20261120-chats.md)（`chat`）、[团队值班](domains/20261121-loops.md)的会话（`loop`）、[团队记忆](domains/20261123-team_memory.md)的整理（`consolidation`）。界面上不出现这个词，分别叫对话、值班、整理。一条记录是目标 Run 还是哪种 Solo 由 `RecordKind` 表示，见 [ADR](decisions/20261210-solos_and_session_layer.md) |
-| — | Record | `agent/record`：`RecordKind`、`LogOwner`、状态 `RecordStatus`、失败原因 `RecordFailure`、整条记录的操作 `RecordOp`、目录 `RecordDirs`（`RecordKind::dirs`）、视图 `RecordView`（`App::record_view`）；`events`、`commands`、`memories`、`memory_revisions` 的 `record_id` 列，事件的 `recordId` | 一个目标 Run 或一个 Solo，两者共用的部分都按「记录」命名；界面上不出现这个词，只属于目标 Run 的仍叫 `run` |
+| — | Solo | `Solo`、`SoloKind`、`solos` 表（`engine/solo`），接口 `/api/solos`，Web 地址 `/solos` | 一名 Agent 单独做的事，没有看板和交付，分三种：[对话](domains/20261120-chats.md)（`chat`）、[团队值班](domains/20261121-loops.md)的会话（`loop`）、[团队记忆](domains/20261123-team_memory.md)的整理（`consolidation`）。界面上不出现这个词，分别叫对话、值班、整理。一条记录是目标 Run 还是哪种 Solo 由 `RecordKind` 表示，见 [ADR](decisions/20261210-solos_and_session_layer.md) |
+| — | Record | `engine/record`：`RecordKind`、`LogOwner`、状态 `RecordStatus`、失败原因 `RecordFailure`、整条记录的操作 `RecordOp`、目录 `RecordDirs`（`RecordKind::dirs`）、视图 `RecordView`（`App::record_view`）；`events`、`commands`、`memories`、`memory_revisions` 的 `record_id` 列，事件的 `recordId` | 一个目标 Run 或一个 Solo，两者共用的部分都按「记录」命名；界面上不出现这个词，只属于目标 Run 的仍叫 `run` |
 | 快照 | — | `runs.snapshot`（接口里 Run 的 `snapshot`） | 创建 Run 时冻结的团队、成员、语言（`language`）、Token 用量参考值等，之后改设置不影响它 |
 | 对话 | Chat | `SoloKind::Chat`，接口 `/api/chats`，快照的 `chat`（`{with, dir}`），Mac 的新对话页 `NewChatView` | 和一个 Agent 或一名数字员工的一对一对话，没有团队和验收 |
 | 项目 | Project | `project`（`NewChat.project`、`/api/chats/projects`、快照的 `chat.dir` 为 `project`，即 `ChatDir::Project`） | 对话选的用户自己的文件夹：对话直接在里面改，不建副本，删除对话不影响它；不选时对话在自己的目录里 |

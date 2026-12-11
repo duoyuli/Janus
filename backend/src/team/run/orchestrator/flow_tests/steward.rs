@@ -5,8 +5,8 @@
 //! prompt names (`call <tool> <args>`).
 
 use super::*;
-use crate::agent::record::RecordKind;
 use crate::app::Change;
+use crate::engine::record::RecordKind;
 use crate::steward::store::MessageKind;
 use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::tests::typed;
@@ -88,7 +88,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     steward(&h, "ask");
     let run = sent(&h.app, "把白屏修了", "修好 Safari 白屏").await;
     let row = h.app.db.record(&run).unwrap().unwrap();
-    assert_eq!(row.origin, crate::agent::record::status::RunOrigin::Steward);
+    assert_eq!(row.origin, crate::engine::record::status::RunOrigin::Steward);
     assert!(row.dispatch_key.as_deref().is_some_and(|k| k.starts_with("steward:u")));
     // The goal: what the steward wrote, then the person's words as Janus copied them, then the
     // steward's background, each said for what it is.
@@ -388,7 +388,7 @@ async fn the_runs_it_dispatched_change_its_view() {
         while rx.try_recv().is_ok() {}
         h.app.tell(crate::app::told::Happened::Status {
             id: run,
-            owner: crate::agent::record::LogOwner::Run,
+            owner: crate::engine::record::LogOwner::Run,
             status: RecordStatus::Running,
         });
         let mut seen = vec![];
@@ -432,7 +432,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     let run = sent["run"].as_str().unwrap();
     let row = h.app.db.record(run).unwrap().unwrap();
     assert_eq!(row.goal, "把报价单发给王总");
-    assert_eq!(row.origin, crate::agent::record::status::RunOrigin::Steward);
+    assert_eq!(row.origin, crate::engine::record::status::RunOrigin::Steward);
     assert_eq!(row.dispatch_key.as_deref(), Some(format!("follow-up:{id}").as_str()));
     assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "再来" }))).is_err(), "once");
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();

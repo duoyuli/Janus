@@ -1,8 +1,8 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
-use crate::agent::record::{RecordKind, SoloKind};
 use crate::base::lang::tr;
+use crate::engine::record::{RecordKind, SoloKind};
 use crate::team::run::model::status::MergeState;
 
 impl App {
@@ -77,7 +77,7 @@ impl App {
             && err.downcast_ref::<Cancelled>().is_none()
             && !run.hub.st.lock().unwrap().cancelled()
         {
-            self.emit(run, crate::agent::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
+            self.emit(run, crate::engine::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
             self.set_status(run, RecordStatus::Failed);
             // A failed run is rebuilt from its event log when the person continues it.
             self.runs.remove(&run.hub.id);
@@ -466,7 +466,7 @@ impl App {
             // The questions the lead handed the person and nobody answered yet: they stay open,
             // and the delivery lists them for the person to decide.
             let decisions: Vec<String> =
-                crate::agent::session::history::open_lead_questions(&events).into_iter().map(|(_, q)| q).collect();
+                crate::engine::session::history::open_lead_questions(&events).into_iter().map(|(_, q)| q).collect();
             json!({
                 "headline": report.headline,
                 "summary": report.summary,

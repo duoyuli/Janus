@@ -4,19 +4,19 @@
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
 // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
 
-use crate::agent::acp::seats::Asker;
-use crate::agent::action::Refused;
-use crate::agent::record::LogOwner;
-use crate::agent::record::RecordKind;
-use crate::agent::record::events::EventKind;
-use crate::agent::record::log::Ev;
-use crate::agent::record::log::ev;
-use crate::agent::record::status::RecordStatus;
-use crate::agent::record::status::RunOrigin;
-use crate::agent::session::Member;
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::base::turn::Turns;
+use crate::engine::acp::seats::Asker;
+use crate::engine::action::Refused;
+use crate::engine::record::LogOwner;
+use crate::engine::record::RecordKind;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::Ev;
+use crate::engine::record::log::ev;
+use crate::engine::record::status::RecordStatus;
+use crate::engine::record::status::RunOrigin;
+use crate::engine::session::Member;
 use crate::team::Team;
 use crate::team::run::orchestrator::*;
 use anyhow::Context;
@@ -356,7 +356,7 @@ impl App {
     async fn start_queued(self: &Arc<Self>, id: &str) {
         if let Err(err) = self.start_run(id).await {
             crate::base::config::logged(
-                self.record(id, crate::agent::record::status::RecordFailure::NotStarted.event(&format!("{err:#}"))),
+                self.record(id, crate::engine::record::status::RecordFailure::NotStarted.event(&format!("{err:#}"))),
                 "recording that a run could not start",
             );
             if let Err(err) = self.set_stored_status(id, RecordStatus::Failed) {

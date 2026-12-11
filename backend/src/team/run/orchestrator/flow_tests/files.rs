@@ -4,9 +4,9 @@
 //! reads the same, and nothing outside what the run names.
 
 use super::*;
-use crate::agent::view::Layout;
 use crate::base::lang::Lang;
 use crate::chat::NewChat;
+use crate::engine::view::Layout;
 
 /// A client that asks as the app on this Mac asks.
 fn mac(app: &App) -> reqwest::Client {
@@ -146,7 +146,7 @@ async fn the_stream_sends_each_conversations_preview() {
     // The stream is open once its first keep-alive or event could come; give it a moment.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let frame = json!({ "kind": "say", "actor": "m1", "subtask": "T1", "attempt": 1, "seq": last, "text": "正在写", "thought": "" });
-    h.app.live.send(crate::agent::session::live::Live { run: run.clone(), data: frame }).unwrap();
+    h.app.live.send(crate::engine::session::live::Live { run: run.clone(), data: frame }).unwrap();
     let mut seen = String::new();
     while !seen.contains("正在写") {
         let chunk = tokio::time::timeout(Duration::from_secs(5), stream.chunk()).await.unwrap().unwrap().unwrap();

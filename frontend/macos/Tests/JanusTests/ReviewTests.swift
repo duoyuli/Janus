@@ -3,7 +3,7 @@ import Testing
 @testable import Janus
 
 // Reviewing a delivery (docs/architecture/20261206-macos_run_page.md#review): where the run stands after
-// one and what to look at are the server's (`backend/src/agent/view/review.rs`), tested there. These
+// one and what to look at are the server's (`backend/src/engine/view/review.rs`), tested there. These
 // tests read the served review and the app's own numbers for a delivery.
 
 /// The served review reads back: each stage, and what to look at with who says so and where.

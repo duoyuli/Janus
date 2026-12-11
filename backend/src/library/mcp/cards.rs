@@ -1,7 +1,7 @@
 //! What the library knows of an MCP server without a run: what it said of itself and the tools
 //! it listed (its card), kept on disk for its revision, and preparing it ahead of its runs
 //! (`App::warm_mcp`), which writes the first card. The router of each run reads and renews the
-//! same cards (`agent::session::router`).
+//! same cards (`engine::session::router`).
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
 use super::client::{Backend, Said};

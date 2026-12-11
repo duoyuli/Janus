@@ -1,7 +1,7 @@
 //! The projects a new chat can work in: the ones offered, and what the page says of the one picked.
 
 use super::*;
-use crate::agent::record::{RecordKind, SoloKind};
+use crate::engine::record::{RecordKind, SoloKind};
 
 /// A project as the new-chat page offers it: where it is and what it is called (the
 /// team's name when a team works in it).

@@ -11,16 +11,16 @@
 use super::tools::{log, log_by, tool};
 use super::work::Wake;
 use super::{Settings, TeamAccess};
-use crate::agent::action::{ActionRequest, RecordAction, Refused, SessionAction, SessionTarget};
-use crate::agent::record::RecordKind;
-use crate::agent::record::events::EventKind;
-use crate::agent::record::status::RecordStatus;
-use crate::agent::session::InputAction;
-use crate::agent::view::{goal_title, row_label, row_title};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{Clock, clip};
 use crate::base::util::{new_id, now_ms};
+use crate::engine::action::{ActionRequest, RecordAction, Refused, SessionAction, SessionTarget};
+use crate::engine::record::RecordKind;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::status::RecordStatus;
+use crate::engine::session::InputAction;
+use crate::engine::view::{goal_title, row_label, row_title};
 use crate::steward::store::activity::{
     ActivityData, AnsweredLog, DispatchedFrom, DispatchedLog, DraftedLog, RelayedLog, StoppedLog,
 };
@@ -273,7 +273,7 @@ fn form_content(schema: &Value, content: &Value, n: i64, l: Lang) -> Result<Valu
     let Some(given) = content.as_object() else {
         bail!("#{n} 是一张表：content 按字段名写要填的值，用户不想填时 decline 为 true。字段：\n{}", fields())
     };
-    let missing: Vec<String> = crate::agent::view::texts(&schema["required"])
+    let missing: Vec<String> = crate::engine::view::texts(&schema["required"])
         .into_iter()
         .filter(|k| given.get(k).is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty())))
         .collect();
@@ -851,11 +851,11 @@ impl App {
                 (action, more, done)
             }
             _ => {
-                if o.mode == Some(crate::agent::view::InputMode::Url) {
+                if o.mode == Some(crate::engine::view::InputMode::Url) {
                     bail!("#{n} 要打开链接填写，只能由用户在 Mac 或手机网页上处理");
                 }
                 let member =
-                    e.as_ref().map(|e| crate::agent::view::text(&e.data.clone().unwrap_or_default()["member"]));
+                    e.as_ref().map(|e| crate::engine::view::text(&e.data.clone().unwrap_or_default()["member"]));
                 let member = member.unwrap_or_default();
                 let (action, content) = if r.decline {
                     (InputAction::Decline, Value::Null)

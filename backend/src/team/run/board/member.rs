@@ -4,11 +4,11 @@
 //! handed in is taken by the attempt when the turn ends.
 // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
 
-use crate::agent::record::events::EventKind;
-use crate::agent::record::log::ev;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::ev;
 use crate::team::run::board::tools::no_subtask;
 use crate::team::run::board::tools::*;
 use crate::team::run::model::event_data::BoardPostKind;

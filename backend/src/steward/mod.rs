@@ -21,13 +21,13 @@
 //! the sources hold is sent to that model (`consented_at`).
 // @project-doc docs/domains/20261202-steward.md#model
 
-use crate::agent::record::LogOwner;
-use crate::agent::record::status::RunOrigin;
-use crate::agent::record::{RecordKind, SoloKind};
 use crate::app::told::{Happened, Listener};
 use crate::app::{App, Change};
 use crate::base::util::{new_id, now_ms};
 use crate::base::wire::wire_enum;
+use crate::engine::record::LogOwner;
+use crate::engine::record::status::RunOrigin;
+use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db::{ConfigKind, Setting};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};

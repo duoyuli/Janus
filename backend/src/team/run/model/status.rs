@@ -1,6 +1,6 @@
 //! The states a goal run's parts move through (its subtasks and how its result reached the
 //! branch), as types instead of strings. Where a whole record stands, who asked for a run and
-//! where one attempt stands are the stored columns' types, in `agent::record::status`.
+//! where one attempt stands are the stored columns' types, in `engine::record::status`.
 //!
 //! Every value here is stored and sent as the same snake_case string the database, the events
 //! and the app already use (`SubtaskStatus::Running.as_str() == "running"`), written once in its
@@ -8,9 +8,9 @@
 //! allowed moves are stated once, in `can_transition_to`; a call that does not fit is a bug in the
 //! caller.
 
-use crate::agent::record::events::EventKind;
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
+use crate::engine::record::events::EventKind;
 
 wire_enum! {
     /// A subtask on the shared board. These are the states the scheduler writes; the run view derives
@@ -132,7 +132,7 @@ wire_enum! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::session::status::MemberStatus;
+    use crate::engine::session::status::MemberStatus;
 
     /// An agent can tell every phase and every subtask status apart by its words, in either
     /// language.

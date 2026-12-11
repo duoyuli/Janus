@@ -1,11 +1,11 @@
 //! SQLite fact store. Events are the source of truth; `runs`, `solos`, `attempts` and `outputs`
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
-use crate::agent::record::events::EventKind;
-use crate::agent::record::status::{AttemptStatus, RunOrigin};
-use crate::agent::record::status::{CommandState, RecordStatus};
-use crate::agent::record::{LogOwner, RecordKind, SoloKind};
 use crate::base::wire::wire_enum;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::status::{AttemptStatus, RunOrigin};
+use crate::engine::record::status::{CommandState, RecordStatus};
+use crate::engine::record::{LogOwner, RecordKind, SoloKind};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -297,7 +297,7 @@ fn with_data(mut e: Event, data: Option<String>) -> Event {
 
 /// Who a goal run is for, as `runs` records it: the person's own, or a Loop's dispatch.
 pub struct OriginRow<'a> {
-    pub origin: crate::agent::record::status::RunOrigin,
+    pub origin: crate::engine::record::status::RunOrigin,
     pub loop_id: Option<&'a str>,
     pub key: Option<&'a str>,
     pub source: Option<&'a str>,
@@ -1121,7 +1121,7 @@ mod tests {
         for (i, kind) in kinds.iter().enumerate() {
             for run in ["r1", "r2"] {
                 let e = Event {
-                    owner: crate::agent::record::LogOwner::Run,
+                    owner: crate::engine::record::LogOwner::Run,
                     record_id: run.into(),
                     seq: 0,
                     ts: i as i64,
@@ -1171,7 +1171,7 @@ mod tests {
         for (id, created) in [("r1", 1), ("r2", 2)] {
             db.insert_record(id, RecordKind::Goal, "g", "/tmp", &json!({}), created).unwrap();
             db.insert_event(&Event {
-                owner: crate::agent::record::LogOwner::Run,
+                owner: crate::engine::record::LogOwner::Run,
                 record_id: id.into(),
                 seq: 1,
                 ts: created,

@@ -7,12 +7,12 @@
 
 use super::TeamAccess;
 use super::work::Wake;
-use crate::agent::record::status::RecordStatus;
-use crate::agent::view::{goal_title, row_label};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
+use crate::engine::record::status::RecordStatus;
+use crate::engine::view::{goal_title, row_label};
 use crate::steward::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
 };

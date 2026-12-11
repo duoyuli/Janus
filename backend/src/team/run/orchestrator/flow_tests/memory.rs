@@ -4,9 +4,9 @@
 //! the versions of a memory and bringing them back are in `memory_history`.
 
 use super::*;
-use crate::agent::record::RecordKind;
-use crate::agent::tools::MemoryAccess;
 use crate::base::lang::Lang;
+use crate::engine::record::RecordKind;
+use crate::engine::tools::MemoryAccess;
 use crate::team::memory::MemoryTool;
 use crate::team::memory::store::{MemoryKind, MemoryWrite};
 

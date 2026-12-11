@@ -2,10 +2,10 @@
 //! docs/domains/20261120-chats.md).
 
 use super::*;
-use crate::agent::action::ActionReply;
-use crate::agent::record::{RecordKind, SoloKind};
 use crate::chat::NewChat;
 use crate::employee::file::EmployeeFile;
+use crate::engine::action::ActionReply;
+use crate::engine::record::{RecordKind, SoloKind};
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
@@ -102,7 +102,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert!(!goals.iter().any(|r| r.id == id), "a chat is not on a team's list");
     assert!(chats.iter().any(|r| r.id == id));
     assert!(
-        events(&h.app, &id).iter().all(|e| e.owner == crate::agent::record::LogOwner::Solo),
+        events(&h.app, &id).iter().all(|e| e.owner == crate::engine::record::LogOwner::Solo),
         "a chat's events are in a Solo's log"
     );
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -226,7 +226,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(!h.app.employees().unwrap().iter().any(|r| r["name"] == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
-    let layout = crate::agent::view::Layout { session: Some("member:lead".into()), ..Default::default() };
+    let layout = crate::engine::view::Layout { session: Some("member:lead".into()), ..Default::default() };
     let view = json!(h.app.record_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
@@ -392,7 +392,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     h.app.decline_proposed(&id, only.proposal).unwrap();
 
     // The cards say what was proposed and what became of it.
-    let layout = crate::agent::view::Layout { session: Some("member:lead".into()), ..Default::default() };
+    let layout = crate::engine::view::Layout { session: Some("member:lead".into()), ..Default::default() };
     let view = json!(h.app.record_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "proposal").collect();
     let said: Vec<(&str, &str)> =
@@ -507,7 +507,7 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
         let channels = recorded_layer(&events(&h.app, &id));
         assert_eq!(channels, vec!["instructions", "history", "instructions"], "{kind}");
         // A chat in English gets its history in English.
-        let english = crate::agent::solo::conversation::said_so_far(&events(&h.app, &id), crate::base::lang::Lang::En);
+        let english = crate::engine::solo::conversation::said_so_far(&events(&h.app, &id), crate::base::lang::Lang::En);
         assert!(
             english.starts_with("This conversation with the user continues")
                 && english.contains("Recent conversation:\n"),
@@ -847,7 +847,7 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     let other = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let borrowed = menu(&other);
     let newest = command_lists(&h, &id).pop().unwrap();
-    let agents = borrowed.rows.iter().filter(|r| r.source != Some(crate::agent::view::suggest::Source::Janus));
+    let agents = borrowed.rows.iter().filter(|r| r.source != Some(crate::engine::view::suggest::Source::Janus));
     let labels: Vec<String> = agents.map(|r| r.label.trim_start_matches('/').to_string()).collect();
     assert_eq!(labels, newest);
     assert_eq!(borrowed.note.as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));

@@ -4,38 +4,38 @@
 pub(crate) mod report;
 pub(crate) mod resume;
 
-use crate::agent::record::events::EventKind;
-use crate::agent::record::log::ev;
-use crate::agent::record::status::RecordStatus;
-use crate::agent::session::Cancelled;
-use crate::agent::session::Ctx;
-use crate::agent::session::Hold;
-use crate::agent::session::Msg;
-use crate::agent::session::OpenSession;
-use crate::agent::session::Owner;
-use crate::agent::session::PromptSession;
-use crate::agent::session::Sender;
-use crate::agent::session::SessionKey;
-use crate::agent::session::Steer;
-use crate::agent::session::converse::Conversation;
-use crate::agent::session::converse::SystemPart;
-use crate::agent::session::converse::has_controls;
-use crate::agent::session::converse::last_lead_session;
-use crate::agent::session::converse::main_session_ready;
-use crate::agent::session::converse::previous_system;
-use crate::agent::session::converse::standing_instructions;
-use crate::agent::session::converse::system_layer;
-use crate::agent::session::delivery::PromptChannel;
-use crate::agent::session::history::Speakers;
-use crate::agent::session::history::recent_exchanges;
-use crate::agent::session::mcp::random_token;
-use crate::agent::session::status::MemberStatus;
-use crate::agent::session::status::StatusNote;
-use crate::agent::session::status_ev;
-use crate::agent::tools::MemoryAccess;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::ev;
+use crate::engine::record::status::RecordStatus;
+use crate::engine::session::Cancelled;
+use crate::engine::session::Ctx;
+use crate::engine::session::Hold;
+use crate::engine::session::Msg;
+use crate::engine::session::OpenSession;
+use crate::engine::session::Owner;
+use crate::engine::session::PromptSession;
+use crate::engine::session::Sender;
+use crate::engine::session::SessionKey;
+use crate::engine::session::Steer;
+use crate::engine::session::converse::Conversation;
+use crate::engine::session::converse::SystemPart;
+use crate::engine::session::converse::has_controls;
+use crate::engine::session::converse::last_lead_session;
+use crate::engine::session::converse::main_session_ready;
+use crate::engine::session::converse::previous_system;
+use crate::engine::session::converse::standing_instructions;
+use crate::engine::session::converse::system_layer;
+use crate::engine::session::delivery::PromptChannel;
+use crate::engine::session::history::Speakers;
+use crate::engine::session::history::recent_exchanges;
+use crate::engine::session::mcp::random_token;
+use crate::engine::session::status::MemberStatus;
+use crate::engine::session::status::StatusNote;
+use crate::engine::session::status_ev;
+use crate::engine::tools::MemoryAccess;
 use crate::store::db::Event;
 use crate::team::run::board::entries::*;
 use crate::team::run::lead::report::*;
@@ -453,7 +453,7 @@ impl App {
             // them, and handing it back tells the lead what happened meanwhile.
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
             if loaded
-                && crate::agent::session::history::held_when_stopped(&events[since..], |e| {
+                && crate::engine::session::history::held_when_stopped(&events[since..], |e| {
                     e.subtask.is_none() && e.to.as_deref() == Some("lead")
                 })
             {

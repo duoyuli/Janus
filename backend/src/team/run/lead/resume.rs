@@ -3,12 +3,12 @@
 //! session loaded again).
 // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
 
-use crate::agent::record::events::EventKind;
-use crate::agent::session::history::Speakers;
-use crate::agent::session::history::recent_exchanges;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
+use crate::engine::record::events::EventKind;
+use crate::engine::session::history::Speakers;
+use crate::engine::session::history::recent_exchanges;
 use crate::store::db::Event;
 use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::*;

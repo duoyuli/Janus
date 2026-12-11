@@ -3,24 +3,24 @@
 //! person. Each tool's usage is in its description (`LeadTool::definition`).
 // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
 
-use crate::agent::acp::client::AcpConn;
-use crate::agent::record::events::EventKind;
-use crate::agent::record::log::ev;
-use crate::agent::session::Ask;
-use crate::agent::session::Decision;
-use crate::agent::session::Holder;
-use crate::agent::session::Note;
-use crate::agent::session::Owner;
-use crate::agent::session::Sender;
-use crate::agent::session::SessionKey;
-use crate::agent::session::Steer;
-use crate::agent::session::delivery::Delivery;
-use crate::agent::session::status::MemberStatus;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::text::span;
 use crate::base::util::now_ms;
+use crate::engine::acp::client::AcpConn;
+use crate::engine::record::events::EventKind;
+use crate::engine::record::log::ev;
+use crate::engine::session::Ask;
+use crate::engine::session::Decision;
+use crate::engine::session::Holder;
+use crate::engine::session::Note;
+use crate::engine::session::Owner;
+use crate::engine::session::Sender;
+use crate::engine::session::SessionKey;
+use crate::engine::session::Steer;
+use crate::engine::session::delivery::Delivery;
+use crate::engine::session::status::MemberStatus;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;

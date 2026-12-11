@@ -3,11 +3,11 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
-use crate::agent::action::{ActionReply, ActionRequest};
-use crate::agent::record::status::RecordStatus;
-use crate::agent::record::{RecordKind, SoloKind};
 use crate::app::App;
 use crate::chat::NewChat;
+use crate::engine::action::{ActionReply, ActionRequest};
+use crate::engine::record::status::RecordStatus;
+use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db;
 use crate::team::run::orchestrator::NewRun;
 use crate::usage;
@@ -120,7 +120,7 @@ pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<New
 // @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     let options = app.chat_options(&req)?;
-    reply(json!({ "controls": crate::agent::view::session_controls(&options, app.language()) }))
+    reply(json!({ "controls": crate::engine::view::session_controls(&options, app.language()) }))
 }
 
 /// The projects the new-chat page offers.
@@ -170,7 +170,7 @@ pub(super) struct After {
 
 /// The stored record of run or Solo `id`, or 404.
 pub(super) fn stored_record(app: &App, id: &str) -> Result<db::RecordRow, ApiError> {
-    app.db.record(id)?.ok_or_else(|| ApiError::from(crate::agent::action::Refused::NotFound))
+    app.db.record(id)?.ok_or_else(|| ApiError::from(crate::engine::action::Refused::NotFound))
 }
 
 #[derive(Deserialize)]
@@ -212,7 +212,7 @@ pub(super) async fn usage(
 ) -> ApiResult {
     let j = super::blocking(move || {
         let Some(ledger) = app.usage_ledger(&id, q.until)? else {
-            return Err(ApiError::from(crate::agent::action::Refused::NotFound));
+            return Err(ApiError::from(crate::engine::action::Refused::NotFound));
         };
         let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;
         j["words"] = serde_json::to_value(usage::words::words(&ledger, lang)).map_err(anyhow::Error::from)?;

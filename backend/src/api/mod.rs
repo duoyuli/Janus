@@ -6,11 +6,11 @@
 //! `library`, `runs` (runs and Solos, their usage; chats), `usage` (usage across runs) and `streams`
 //! (event streams and MCP).
 
-use crate::agent::action::Refused;
-use crate::agent::record::LogOwner;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::problem::Problem;
+use crate::engine::action::Refused;
+use crate::engine::record::LogOwner;
 use axum::extract::{Extension, RawPathParams, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -85,7 +85,7 @@ impl ApiError {
     /// the error was made as kept, anything else read by `Problem::of_error`.
     fn of(status: StatusCode, err: anyhow::Error) -> ApiError {
         let err = Arc::new(err);
-        ApiError::worded(status, move |l| match err.downcast_ref::<crate::agent::record::ops::Why>() {
+        ApiError::worded(status, move |l| match err.downcast_ref::<crate::engine::record::ops::Why>() {
             Some(why) => Problem::refusal(why.text(l)),
             None => Problem::of_error(&err, l),
         })
@@ -659,10 +659,10 @@ mod tests {
         let busy = Refused::Conflict(anyhow::anyhow!("还在进行"));
         assert_eq!(answer(busy, Lang::Zh), (StatusCode::CONFLICT, "还在进行".into()));
         let queued = crate::team::run::model::ops::GoalWhy::Queued;
-        let why = Refused::from(crate::agent::record::ops::Why::from(queued));
+        let why = Refused::from(crate::engine::record::ops::Why::from(queued));
         let (status, title) = answer(why, Lang::En);
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(title, crate::agent::record::ops::Reason::text(&queued, Lang::En));
+        assert_eq!(title, crate::engine::record::ops::Reason::text(&queued, Lang::En));
         let invalid = Refused::Invalid(anyhow::anyhow!("没有这个子任务").context("重试失败"));
         let e = ApiError::from(invalid);
         let p = e.problem(Lang::Zh);

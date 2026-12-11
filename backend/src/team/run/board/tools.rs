@@ -1,9 +1,9 @@
 //! What the board offers: the tool schemas and the orchestration check. What it says to the lead is
 //! in `entries`.
 
-use crate::agent::tools::{act_hints, ask_user_schema, read_hints};
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
+use crate::engine::tools::{act_hints, ask_user_schema, read_hints};
 use crate::team::run::board::lead::WAIT_MAX_SECS;
 use crate::team::run::model::event_data::BoardPostKind;
 use crate::team::run::model::status::SubtaskStatus;

@@ -1,10 +1,10 @@
 //! What the board shows a session about its subtasks: one subtask in full (`board` with `subtask`),
 //! and a collaborator's view of the others (`board`).
 
-use crate::agent::record::events::EventKind;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
+use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
@@ -383,7 +383,7 @@ mod tests {
 
     fn event(kind: &str, subtask: &str, data: Value) -> Event {
         Event {
-            owner: crate::agent::record::LogOwner::Run,
+            owner: crate::engine::record::LogOwner::Run,
             record_id: "r".into(),
             seq: 1,
             ts: 1,

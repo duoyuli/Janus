@@ -2,14 +2,14 @@
 
 use super::*;
 use crate::agent::agent_kind::{AgentKind, InstructionChannel};
-use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::session::Control;
-use crate::agent::session::hub::Driving;
-use crate::agent::session::requests::cancelled_reply;
-use crate::agent::session::requests::is_user_request;
-use crate::agent::session::state::MainSession;
-use crate::agent::session::turn::edited_paths;
 use crate::base::lang::Lang;
+use crate::engine::record::{RecordKind, SoloKind};
+use crate::engine::session::Control;
+use crate::engine::session::hub::Driving;
+use crate::engine::session::requests::cancelled_reply;
+use crate::engine::session::requests::is_user_request;
+use crate::engine::session::state::MainSession;
+use crate::engine::session::turn::edited_paths;
 use crate::team::run::board::lead::wait_limit;
 use crate::team::run::board::tools::LeadTool;
 use tokio::sync::mpsc;
@@ -58,7 +58,7 @@ async fn sessions_open_with_the_members_resources() {
     // Pi takes all of it when its process starts: Janus's launcher reads it from the environment.
     m.kind = AgentKind::Pi;
     let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
-    let spec = crate::agent::acp::client::AgentSpec {
+    let spec = crate::engine::acp::client::AgentSpec {
         id: "pi".into(),
         kind: AgentKind::Pi,
         name: "Pi".into(),
@@ -75,7 +75,7 @@ async fn sessions_open_with_the_members_resources() {
     assert_eq!(launch["skills"], json!([format!("{}/skills", bundle.display())]));
     assert_eq!(launch["mcpServers"], json!([app.tools_server(&run, &SessionKey::Lead), board]));
     assert!(!launch.to_string().contains("Bearer t"), "values stay behind the router");
-    let codex = o.at_launch(AgentKind::Codex, crate::agent::acp::client::AgentSpec { env: vec![], ..spec });
+    let codex = o.at_launch(AgentKind::Codex, crate::engine::acp::client::AgentSpec { env: vec![], ..spec });
     assert!(codex.env.is_empty(), "other agents take their opening in session/new");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -163,7 +163,7 @@ fn standing_instructions_go_in_the_system_layer() {
 /// thread's settings, so Full access starts as never asking and no sandbox.
 #[test]
 fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
-    let spec = |kind: AgentKind, env: Vec<(String, String)>| crate::agent::acp::client::AgentSpec {
+    let spec = |kind: AgentKind, env: Vec<(String, String)>| crate::engine::acp::client::AgentSpec {
         id: "c".into(),
         kind,
         name: "Codex".into(),
@@ -240,7 +240,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
     assert!(text.starts_with("You are a collaborator on the Janus team:"));
     assert!(text.ends_with("Employee instructions (Reviewer):\n先运行现有测试"));
     assert_eq!(system_layer(&[" ", ""]), "");
-    let spec = || crate::agent::acp::client::AgentSpec {
+    let spec = || crate::engine::acp::client::AgentSpec {
         id: "c".into(),
         kind: AgentKind::Codex,
         name: "Codex".into(),
@@ -281,7 +281,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
 #[test]
 fn the_lead_summary_joins_the_last_reply_back_together() {
     let e = |seq: i64, kind: &str, text: &str| Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: "r".into(),
         seq,
         ts: 0,
@@ -324,7 +324,7 @@ fn goal_status_comes_from_the_air_metadata() {
     let app = test_app(&dir);
     let run = test_run(1);
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: true };
-    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::agent::acp::updates::Turn::default());
+    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
     for status in ["active", "complete"] {
         let u = json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": { "objective": "x", "status": status } } } } });
         app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
@@ -343,8 +343,8 @@ fn a_commands_terminal_output_is_its_output() {
     app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
-    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::agent::acp::updates::Turn::default());
-    let mut update = |u: Value, turn: &mut crate::agent::acp::updates::Turn| {
+    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
+    let mut update = |u: Value, turn: &mut crate::engine::acp::updates::Turn| {
         app.on_update(&run, &u, &mut out, &mut flushed, turn, &ctx)
     };
     update(
@@ -359,7 +359,7 @@ fn a_commands_terminal_output_is_its_output() {
         );
     }
     assert!(
-        crate::agent::session::live::tool_tail(&turn.tools["c1"]).ends_with("test result: FAILED"),
+        crate::engine::session::live::tool_tail(&turn.tools["c1"]).ends_with("test result: FAILED"),
         "the preview shows it"
     );
     update(
@@ -384,7 +384,7 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
     app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
-    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::agent::acp::updates::Turn::default());
+    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
     for id in ["c1", "c2"] {
         let u = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "make", "kind": "execute", "status": "in_progress" });
         app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
@@ -579,7 +579,7 @@ fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast(
     app.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let event = |text: &str| Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: "r1".into(),
         seq: 0,
         ts: 1,
@@ -914,7 +914,7 @@ fn the_board_speaks_the_runs_language() {
     };
     run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
     let asked = crate::store::db::Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: run.hub.id.clone(),
         seq: 5,
         ts: 0,
@@ -1012,7 +1012,7 @@ fn settings_shorten_only_the_waits_they_name() {
 #[test]
 fn a_reloaded_goal_is_followed_as_it_last_stood() {
     let e = |seq: i64, kind: &str, data: Value| Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: "r".into(),
         seq,
         ts: 0,
@@ -1062,7 +1062,7 @@ fn the_leads_session_is_in_one_state() {
 #[test]
 fn only_a_goal_prompt_can_be_refused() {
     let refusal = "/goal is only available in trusted workspaces";
-    assert!(crate::agent::session::goal_settle::goal_refused("/goal 加上 divide", refusal).is_some());
-    assert!(crate::agent::session::goal_settle::goal_refused("帮我看看这句报错", refusal).is_none());
-    assert!(crate::agent::session::goal_settle::goal_refused("/goal 加上 divide", "好的，开始做").is_none());
+    assert!(crate::engine::session::goal_settle::goal_refused("/goal 加上 divide", refusal).is_some());
+    assert!(crate::engine::session::goal_settle::goal_refused("帮我看看这句报错", refusal).is_none());
+    assert!(crate::engine::session::goal_settle::goal_refused("/goal 加上 divide", "好的，开始做").is_none());
 }

@@ -55,10 +55,10 @@ private func backendEnum(_ name: String) throws -> Set<String> {
 }
 
 /// Every action the app sends is one the server takes (`RecordAction::name` and `SessionAction::name`
-/// in `agent/action/mod.rs`), and a session's actions carry the session the way `SessionTarget` reads it.
+/// in `engine/action/mod.rs`), and a session's actions carry the session the way `SessionTarget` reads it.
 @Test func runActionsMatchTheBackend() throws {
     let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/agent/action/mod.rs").standardizedFileURL
+        .appendingPathComponent("../../../../backend/src/engine/action/mod.rs").standardizedFileURL
     let text = try String(contentsOf: src, encoding: .utf8)
     let names = Set(text.matches(of: try Regex(#"(?:RecordAction|SessionAction)::\w+(?:\s*\{ \.\. \}|\(_\))? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     let lead = SessionTarget.member("lead")
@@ -78,7 +78,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
 }
 
 /// A card's answer is filled where the server's reply says and is ready only when every need is
-/// filled: the app knows no card's rules (`backend/src/agent/view/cards.rs`, `Reply`; the web client
+/// filled: the app knows no card's rules (`backend/src/engine/view/cards.rs`, `Reply`; the web client
 /// fills it the same way, `frontend/web/src/lib/reply.ts`).
 @Test func cardRepliesAreFilledWhereTheServerSays() {
     let question = ServedCard.Reply(["body": ["type": "answer", "key": "q1", "subtask": "T1", "answer": "", "note": ""],

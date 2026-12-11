@@ -5,7 +5,6 @@ pub(crate) mod loops;
 pub(crate) mod memory;
 pub(crate) mod run;
 
-use crate::agent::session::Member;
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::base::util::check_id;
@@ -13,6 +12,7 @@ use crate::base::util::expand_home;
 use crate::base::util::new_id;
 use crate::base::util::now_ms;
 use crate::employee::Employee;
+use crate::engine::session::Member;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
 use anyhow::Result;

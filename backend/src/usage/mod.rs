@@ -23,8 +23,8 @@
 //!   historic run give the same numbers. It never changes scheduling, budgets, states or delivery,
 //!   and its reminders change nothing.
 
-use crate::agent::record::events::EventKind;
 use crate::base::lang::Lang;
+use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::model::event_data::ReopenReason;
 use serde::Serialize;
@@ -1267,7 +1267,7 @@ pub fn event_from_json(run: &str, v: &Value) -> Event {
         attempt: v["attempt"].as_i64(),
         text: String::new(),
         data: v.get("data").cloned(),
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
     }
 }
 

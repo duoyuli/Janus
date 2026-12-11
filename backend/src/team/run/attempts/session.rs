@@ -1,13 +1,13 @@
 //! The session an attempt works in: back in the one a restart or a failure broke off, in the one
 //! a follow-up continues, or a new one, with how a continuation that was asked for went.
 
-use crate::agent::acp::client::AcpConn;
-use crate::agent::acp::client::Incoming;
-use crate::agent::record::events::EventKind;
-use crate::agent::session::open::*;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
+use crate::engine::acp::client::AcpConn;
+use crate::engine::acp::client::Incoming;
+use crate::engine::record::events::EventKind;
+use crate::engine::session::open::*;
 use crate::team::run::orchestrator::*;
 use anyhow::Result;
 use serde::Serialize;

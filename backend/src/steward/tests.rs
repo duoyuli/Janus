@@ -2,9 +2,9 @@
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use super::*;
-use crate::agent::record::{RecordKind, SoloKind};
 use crate::app::{App, test_app};
 use crate::base::lang::Lang;
+use crate::engine::record::{RecordKind, SoloKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -1108,7 +1108,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     let (app, _d) = ready("janus-records");
     let said = |run: &str, seq: i64, actor: &str, kind: &str, data: Value| {
         let e = Event {
-            owner: crate::agent::record::LogOwner::Run,
+            owner: crate::engine::record::LogOwner::Run,
             record_id: run.into(),
             seq,
             ts: 1_000 + seq,
@@ -1183,7 +1183,7 @@ async fn janus_chats_left_out_during_a_collection_stay_out() {
     let (app, _d) = ready("janus-left-out");
     app.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
     let e = crate::store::db::Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: "c1".into(),
         seq: 1,
         ts: 1_001,

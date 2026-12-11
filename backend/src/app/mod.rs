@@ -10,8 +10,8 @@ pub(crate) mod told;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
-use crate::agent::record::LogOwner;
-use crate::agent::record::status::RecordStatus;
+use crate::engine::record::LogOwner;
+use crate::engine::record::status::RecordStatus;
 use crate::store::db::{Db, Event};
 use crate::team::run::orchestrator::Run;
 use std::path::PathBuf;
@@ -102,33 +102,33 @@ pub struct App {
     /// team memory), so its lists follow without polling.
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record (`live`).
-    pub live: broadcast::Sender<crate::agent::session::live::Live>,
+    pub live: broadcast::Sender<crate::engine::session::live::Live>,
     /// The `Arc` this `App` lives in, for work a status change starts in the background (the next
     /// queued run, a Loop's wake).
     pub(crate) me: std::sync::Weak<App>,
 
     // Runs.
     /// The goal runs in memory, and the turns of bringing one back (`registry`).
-    pub(crate) runs: crate::agent::session::registry::Registry<Run>,
+    pub(crate) runs: crate::engine::session::registry::Registry<Run>,
     /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
-    pub(crate) solos: crate::agent::session::registry::Registry<crate::agent::solo::Solo>,
+    pub(crate) solos: crate::engine::session::registry::Registry<crate::engine::solo::Solo>,
     /// What each kind of Solo does that only its own module knows (`KindHooks`).
-    pub(crate) solo_kinds: crate::agent::solo::kind::SoloKinds,
+    pub(crate) solo_kinds: crate::engine::solo::kind::SoloKinds,
     /// What each run's log comes to for the person, kept at the newest event read (`record_view`).
-    pub views: crate::agent::view::Views,
+    pub views: crate::engine::view::Views,
     /// Goal runs' turns at the slots (`queue`).
     pub(crate) queue: crate::team::run::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).
     pub(crate) worktree_writes: crate::worktrees::WorktreeWrites,
     /// The places for agent processes (`seats`): every ACP session holds one while it is open.
-    pub seats: Arc<crate::agent::acp::seats::Seats>,
+    pub seats: Arc<crate::engine::acp::seats::Seats>,
     /// The working directories' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
-    pub files: crate::agent::acp::updates::FileIndex,
+    pub files: crate::engine::acp::updates::FileIndex,
 
     // Agents.
     pub runtime_state: crate::agent::runtimes::RuntimeState,
     /// Configuration checks running now, see `start_check`.
-    pub checks: crate::agent::checks::CheckState,
+    pub checks: crate::engine::checks::CheckState,
     /// One mirror of the person's home into a sandbox at a time (`host_env`).
     pub(crate) host_mirror: crate::agent::host_env::HostMirror,
 
@@ -188,7 +188,7 @@ impl App {
         let (changes, _) = broadcast::channel(1024);
         let (live, _) = broadcast::channel(1024);
         // Working leads hold their seats while their collaborators need some: never all of them.
-        let seats = crate::agent::acp::seats::Seats::new(cfg.max_agent_sessions.max(cfg.max_running_runs + 1));
+        let seats = crate::engine::acp::seats::Seats::new(cfg.max_agent_sessions.max(cfg.max_running_runs + 1));
         Arc::new_cyclic(|me| App {
             db,
             cfg,
@@ -198,7 +198,7 @@ impl App {
             me: me.clone(),
             runs: Default::default(),
             solos: Default::default(),
-            solo_kinds: crate::agent::solo::kind::SoloKinds {
+            solo_kinds: crate::engine::solo::kind::SoloKinds {
                 loops: &crate::team::loops::LoopHooks,
                 consolidation: &crate::team::memory::consolidation::ConsolidationHooks,
             },

@@ -3,7 +3,7 @@
 //! `App` and its core stay in `orchestrator.rs`; this is what it holds per run.
 
 use super::*;
-use crate::agent::record::RecordKind;
+use crate::engine::record::RecordKind;
 use crate::team::run::board::member;
 
 /// The watchdog tells the lead about an attempt whose session has shown no sign of work this long.
@@ -661,7 +661,7 @@ impl Run {
                 r.workdir,
                 r.members,
                 r.asker,
-                crate::agent::session::Log::new(crate::agent::record::LogOwner::Run, r.last_seq),
+                crate::engine::session::Log::new(crate::engine::record::LogOwner::Run, r.last_seq),
                 RunState { status: r.status, ..Default::default() },
             ),
             goal: r.goal,

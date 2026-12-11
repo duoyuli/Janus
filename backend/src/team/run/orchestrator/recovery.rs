@@ -7,8 +7,8 @@
 
 use super::actions::never_started;
 use super::*;
-use crate::agent::record::RecordKind;
-use crate::agent::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
+use crate::engine::record::RecordKind;
+use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 
 /// What a restart left for the person to pick up says on record.
 const INTERRUPTED_FOR_THE_PERSON: &str =

@@ -3,9 +3,9 @@
 
 use super::chats::{chat, replied, with_library_server};
 use super::*;
-use crate::agent::record::{RecordKind, SoloKind};
 use crate::base::lang::Lang;
 use crate::chat::NewChat;
+use crate::engine::record::{RecordKind, SoloKind};
 
 /// A project of the person's with a file in it, outside Git. The scripted agent answers
 /// as in a chat in a folder under a `chats` one.
@@ -121,7 +121,7 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
     h.app.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     let labels = |req: &NewChat| -> Vec<String> {
         let options = h.app.chat_options(req).unwrap();
-        crate::agent::view::session_controls(&options, Lang::Zh).into_iter().map(|c| c.label).collect()
+        crate::engine::view::session_controls(&options, Lang::Zh).into_iter().map(|c| c.label).collect()
     };
     let employee = NewChat { employee: "m1".into(), ..NewChat::default() };
     assert_eq!(labels(&employee), ["模型：M-A", "模式：read-only"], "the employee's own choices");

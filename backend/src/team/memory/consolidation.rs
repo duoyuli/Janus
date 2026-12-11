@@ -4,18 +4,18 @@
 // @project-doc docs/domains/20261123-team_memory.md#consolidation
 
 use super::*;
-use crate::agent::action::Refused;
-use crate::agent::record::LogOwner;
-use crate::agent::record::log::ev;
-use crate::agent::record::{RecordKind, SoloKind};
-use crate::agent::session::Sender;
-use crate::agent::session::Steer;
-use crate::agent::session::converse::Next;
-use crate::agent::solo::Solo;
-use crate::agent::solo::kind::KindHooks;
 use crate::app::told::{Happened, Listener};
 use crate::base::pill::Tone;
 use crate::base::turn::Turns;
+use crate::engine::action::Refused;
+use crate::engine::record::LogOwner;
+use crate::engine::record::log::ev;
+use crate::engine::record::{RecordKind, SoloKind};
+use crate::engine::session::Sender;
+use crate::engine::session::Steer;
+use crate::engine::session::converse::Next;
+use crate::engine::solo::Solo;
+use crate::engine::solo::kind::KindHooks;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 
 /// A consolidation starts on its own once this many goal runs were delivered since the last one,
@@ -138,7 +138,7 @@ impl App {
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "team": { "id": team.id, "name": team.name } });
         let run = self.new_solo(SoloKind::Consolidation, &id, member, workdir, "整理团队记忆", config)?;
-        let mut data = crate::agent::solo::create::created_data(&run, &employee.id);
+        let mut data = crate::engine::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
         self.emit(&run, ev(EventKind::RunCreated, "janus", "开始整理团队记忆").data(data));
         self.open_solo(run.clone());

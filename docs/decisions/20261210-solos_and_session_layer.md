@@ -16,16 +16,16 @@
 
 ## 决策
 
-1. **三层**：ACP 客户端（`agent/acp`，协议本身）之上是会话层（`agent/session`），会话层之上是 Run（`team/run`，团队编排）和 Solo（`agent/solo`，一名 Agent 单独做）。
-   - Run 和 Solo 是平级的，互不引用。两者共有的东西按「记录」命名，放在它们之下：记录是什么、它的状态和整条记录的操作在 `agent/record`，由事件推出的视图在 `agent/view`，用户对一条记录做的事（请求的类型、会话上的操作、撤回）在 `agent/action`。
-   - 两者相遇的地方在它们之上的 `agent/holding`：服务持有的一条记录是 Run 还是 Solo（`Holding`），用户的操作按记录的归属分给 Run 或 Solo，`janus` 工具、删除、按上限关掉最久没用的会话和视图的缓存。
+1. **三层**：ACP 客户端（`engine/acp`，协议本身）之上是会话层（`engine/session`），会话层之上是 Run（`team/run`，团队编排）和 Solo（`engine/solo`，一名 Agent 单独做）。
+   - Run 和 Solo 是平级的，互不引用。两者共有的东西按「记录」命名，放在它们之下：记录是什么、它的状态和整条记录的操作在 `engine/record`，由事件推出的视图在 `engine/view`，用户对一条记录做的事（请求的类型、会话上的操作、撤回）在 `engine/action`。
+   - 两者相遇的地方在它们之上的 `engine/holding`：服务持有的一条记录是 Run 还是 Solo（`Holding`），用户的操作按记录的归属分给 Run 或 Solo，`janus` 工具、删除、按上限关掉最久没用的会话和视图的缓存。
 2. **会话层是一名 Agent 的一个 ACP 会话**：在沙箱里启动、占座位、`session/new` 或 `session/load`、一轮的流式输出、插话和取消、Agent 的权限请求和追问、写事件和实时帧、读用量、挂上资源库的 MCP 路由和 `janus` 工具、空闲时关进程。它不认识 Run 和 Solo：
    - 事件写进持有者给的记录（`Log`：id、序号、删除后不再写）；Run 在写入之后再通知看板，Solo 不做别的。
    - 会话的归属是持有者给的不透明范围（Run 填主会话或某个子任务的某次尝试），会话层只原样带进事件和请求。
    - 会话层要往上问的几件事（是否已取消、一次工具调用和改动的观察、卡住检测要的「在等人」）由持有者经一个小接口提供。只有 Run 和 Solo 两个实现，这是为了让下层不依赖上层，不是为了扩展。
    - 「贴近原生」在这一层落实：能 `session/load` 就加载，加载不了才补历史；Agent 自己的斜杠命令、模式和配置项原样露出；权限按 Agent 自己的模式。会话层只提供能力，不加 Janus 的规则。
 3. **Run 只有目标**：`RunKind` 删除。`Run` 持有负责人和协作者的会话，以及排队名额、worktree、看板、子任务和尝试、交付和合并、卡住检测、推送、服务重启后自动继续。交付后负责人接着对话，用会话层提供的对话驱动（见第 4 条）。
-4. **Solo 是一名 Agent 单独做的事**：`SoloKind` 是 `chat`、`loop`、`consolidation` 三种，界面上仍然分别叫对话、值班、整理。Solo 持有一个会话和自己的事件记录，可以跨多次 ACP 会话（重开、`session/load`）。驱动在会话层：打开会话（加载或新开并补历史）→ 等消息 → 一轮 → 收尾 → 空闲时关进程。按种类做的事集中在 `agent/solo/kind.rs` 一处：只看种类的规则是列出三种的 `match`；只有种类自己的模块知道的事（系统层里的协作说明、一轮结束后、会话出错后、用户回答了提问之后）是接口 `KindHooks`，值班的实现在 `team::loops`，整理的在 `team::memory::consolidation`，对话是不加任何东西的 Solo。服务启动时 `App::solo_kinds` 把实现交给各种类，Solo 不引用这些模块。建 Solo（工作目录、成员、记录）在 `agent/solo/create.rs`，三种共用：
+4. **Solo 是一名 Agent 单独做的事**：`SoloKind` 是 `chat`、`loop`、`consolidation` 三种，界面上仍然分别叫对话、值班、整理。Solo 持有一个会话和自己的事件记录，可以跨多次 ACP 会话（重开、`session/load`）。驱动在会话层：打开会话（加载或新开并补历史）→ 等消息 → 一轮 → 收尾 → 空闲时关进程。按种类做的事集中在 `engine/solo/kind.rs` 一处：只看种类的规则是列出三种的 `match`；只有种类自己的模块知道的事（系统层里的协作说明、一轮结束后、会话出错后、用户回答了提问之后）是接口 `KindHooks`，值班的实现在 `team::loops`，整理的在 `team::memory::consolidation`，对话是不加任何东西的 Solo。服务启动时 `App::solo_kinds` 把实现交给各种类，Solo 不引用这些模块。建 Solo（工作目录、成员、记录）在 `engine/solo/create.rs`，三种共用：
    - 系统层：对话只带历史和员工指令；值班带值班说明和团队记忆；整理带整理说明和记忆索引。
    - `janus` 工具：沿用 `Tools`（对话：Artifacts，打开了的才有提议数字员工；值班：值班的工具、团队记忆、Artifacts；整理：只有整理用的记忆工具）。
    - 一轮结束后：对话起标题、按上限关掉最久没用的；值班 `loop_turn_ended`；整理交付并关会话。
@@ -52,6 +52,6 @@
   4. 接口和客户端：`/api/solos/…`、MCP 和 Artifact 路由、全局事件流的 `owner`，Mac 应用和 Web 客户端，端到端场景。
 - 词汇表加「Solo」；「任务」只指目标 Run；「会话」仍是一次 ACP 连接，Run 和 Solo 都有会话。
 - 文档跟着改：模块与启动顺序、数据模型、对话、工作区值班、团队记忆、HTTP API、看板 MCP、macOS 应用。
-- 架构测试加四条：`agent/session` 不经 `crate::` 用 `team::run`、`agent::solo` 和各领域模块；`team/run` 不用 `agent::solo` 和 `chat`，`agent/solo` 和 `chat` 不用 `team::run`（`a_run_and_a_solo_do_not_name_each_other`）。Run 和 Solo 共同依赖的 `agent/acp`、`agent/session`、`agent/record`、`agent/view`、`agent/action` 不用 `agent::holding`，需要区分 Run 和 Solo 时由调用它的持有者把所需的东西传进来（`what_runs_and_solos_stand_on_does_not_name_holding`）。Run、Solo 和它们依赖的各部分之间不成环（`the_parts_of_runs_and_solos_name_each_other_in_one_direction`）。
+- 架构测试加四条：`engine/session` 不经 `crate::` 用 `team::run`、`engine::solo` 和各领域模块；`team/run` 不用 `engine::solo` 和 `chat`，`engine/solo` 和 `chat` 不用 `team::run`（`a_run_and_a_solo_do_not_name_each_other`）。Run 和 Solo 共同依赖的 `engine/acp`、`engine/session`、`engine/record`、`engine/view`、`engine/action` 不用 `engine::holding`，需要区分 Run 和 Solo 时由调用它的持有者把所需的东西传进来（`what_runs_and_solos_stand_on_does_not_name_holding`）。Run、Solo 和它们依赖的各部分之间不成环（`the_parts_of_runs_and_solos_name_each_other_in_one_direction`）。
 - 四步之后又整理了一轮：两者共有的代码移出 `team/run`（上面第 1 条的 `record`、`view`、`action`、`holding`），共有的类型和存储按记录改名（`RecordStatus`、`RecordDirs`、`RecordView`，数据版本 98 的 `record_id`），接口的处理函数在 `api/records.rs`。
-- 再之后按高内聚、低耦合整理了一轮，各部分只朝一个方向引用（见[模块与启动顺序](../architecture/20261116-modules.md#agent_parts)）：事件日志（`EventKind`、`Ev`、失败的事件）归到 `agent/record`；会话的 `janus` 工具（`Tools`、`Toolset`、`MemoryAccess`）放到 `agent/tools.rs`；worktree 单独成 `worktrees/`，目标 Run 和值班共用；`team/goal` 并进 `team/run`，按负责人、看板、尝试分目录；Solo 按种类不同的事改由各种类实现 `KindHooks`，建 Solo 的代码移到 `agent/solo/create.rs`；资源库的 MCP 路由移到会话层（`agent/session/router/`），连接 MCP 服务器的客户端留在 `library/mcp/client.rs`。
+- 再之后按高内聚、低耦合整理了一轮，各部分只朝一个方向引用（见[模块与启动顺序](../architecture/20261116-modules.md#agent_parts)）：事件日志（`EventKind`、`Ev`、失败的事件）归到 `engine/record`；会话的 `janus` 工具（`Tools`、`Toolset`、`MemoryAccess`）放到 `engine/tools.rs`；worktree 单独成 `worktrees/`，目标 Run 和值班共用；`team/goal` 并进 `team/run`，按负责人、看板、尝试分目录；Solo 按种类不同的事改由各种类实现 `KindHooks`，建 Solo 的代码移到 `engine/solo/create.rs`；资源库的 MCP 路由移到会话层（`engine/session/router/`），连接 MCP 服务器的客户端留在 `library/mcp/client.rs`。

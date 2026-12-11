@@ -3,9 +3,9 @@
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
 use super::*;
-use crate::agent::record::RecordKind;
-use crate::agent::record::status::RunOrigin;
-use crate::agent::solo::SoloKind;
+use crate::engine::record::RecordKind;
+use crate::engine::record::status::RunOrigin;
+use crate::engine::solo::SoloKind;
 use crate::team::loops::LoopTool;
 use crate::team::loops::WakeReason;
 

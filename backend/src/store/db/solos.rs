@@ -3,7 +3,7 @@
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 
 use super::Db;
-use crate::agent::record::status::RecordStatus;
+use crate::engine::record::status::RecordStatus;
 use anyhow::Result;
 use rusqlite::params;
 

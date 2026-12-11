@@ -146,7 +146,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
 
 /// What is wrong with one member of a run's snapshot.
 pub fn check_member(data: &Value) -> Vec<String> {
-    round_trip::<crate::agent::session::Member>(data)
+    round_trip::<crate::engine::session::Member>(data)
 }
 
 fn fields(data: &Value, required: &[&str], optional: &[&str]) -> Vec<String> {

@@ -5,11 +5,11 @@
 use super::Wording;
 use super::records::After;
 use super::{ApiError, ApiResult, Body, Params, reply};
-use crate::agent::record::LogOwner;
-use crate::agent::session::SessionKey;
-use crate::agent::view::preview::Previews;
 use crate::app::{App, Change};
 use crate::base::lang::Lang;
+use crate::engine::record::LogOwner;
+use crate::engine::session::SessionKey;
+use crate::engine::view::preview::Previews;
 use crate::store::db;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
@@ -153,7 +153,7 @@ fn run_events(
 /// published artifact names itself and its version too, for the app to open it.
 fn event_notice(e: &db::Event) -> Value {
     let mut notice = json!({ "run": e.record_id, "owner": e.owner, "seq": e.seq, "type": e.kind });
-    if e.kind() == crate::agent::record::events::EventKind::ArtifactPublished
+    if e.kind() == crate::engine::record::events::EventKind::ArtifactPublished
         && let Some(d) = &e.data
     {
         notice["artifact"] = d["artifact"].clone();

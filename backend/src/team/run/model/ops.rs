@@ -1,10 +1,10 @@
 //! What the person may do to a goal run now, and why not (`GoalFacts::allowed`): the run's part of
-//! the action rule (`agent::record::ops`).
+//! the action rule (`engine::record::ops`).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
 
-use crate::agent::record::ops::{Common, Reason, RecordOp, Why};
-use crate::agent::record::status::RecordStatus;
 use crate::base::lang::{Lang, tr};
+use crate::engine::record::ops::{Common, Reason, RecordOp, Why};
+use crate::engine::record::status::RecordStatus;
 
 /// What the rule reads about a goal run: the service's memory of it when it is live, its record
 /// otherwise.
@@ -203,7 +203,7 @@ impl GoalFacts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::record::ops::answers;
+    use crate::engine::record::ops::answers;
 
     fn facts(status: RecordStatus, live: bool) -> GoalFacts {
         GoalFacts {

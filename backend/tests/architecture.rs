@@ -138,13 +138,13 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
     assert!(kept.is_empty(), "delete what is not used (AGENTS.md rule 7):\n{}", kept.join("\n"));
 }
 
-/// A conversation's key (`subtask:<id>`, `member:<id>`) is written in `agent/view/sessions.rs` alone, and
+/// A conversation's key (`subtask:<id>`, `member:<id>`) is written in `engine/view/sessions.rs` alone, and
 /// never taken apart again: code that knows the subtask or the member keeps it as such (rule 10).
 #[test]
 fn conversation_keys_are_made_in_one_place() {
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/agent/view/sessions.rs" {
+        if rel(&path) == "backend/src/engine/view/sessions.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -384,7 +384,7 @@ fn only_text_rs_writes_numbers_for_people() {
 /// history and name the kinds of their time.
 #[test]
 fn event_kinds_are_matched_as_eventkind() {
-    let declared = fs::read_to_string(root().join("backend/src/agent/record/events.rs")).unwrap();
+    let declared = fs::read_to_string(root().join("backend/src/engine/record/events.rs")).unwrap();
     let kinds: Vec<String> = declared
         .lines()
         .filter_map(|l| l.split_once(" = \"").and_then(|(_, r)| r.split_once('"')).map(|(k, _)| format!("\"{k}\"")))
@@ -393,7 +393,7 @@ fn event_kinds_are_matched_as_eventkind() {
     assert!(kinds.len() > 50, "read the kinds from events.rs: {kinds:?}");
     let mut strings = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/agent/record/events.rs" || rel(&path).starts_with("backend/src/store/migrations")
+        if rel(&path) == "backend/src/engine/record/events.rs" || rel(&path).starts_with("backend/src/store/migrations")
         {
             continue;
         }
@@ -406,7 +406,7 @@ fn event_kinds_are_matched_as_eventkind() {
     }
     assert!(
         strings.is_empty(),
-        "match crate::agent::record::events::EventKind, not its string:\n{}",
+        "match crate::engine::record::events::EventKind, not its string:\n{}",
         strings.join("\n")
     );
 }
@@ -538,8 +538,8 @@ fn every_place_names_one_node_floor() {
 /// uses only other foundation modules; something that needs `App` (a setting the person keeps, a
 /// route) lives in a module above, as the language setting does in `prefs.rs`.
 const FOUNDATION: &[&str] = &[
-    "agent::acp::seats",
-    "agent::record",
+    "engine::acp::seats",
+    "engine::record",
     "team::run::model::diff",
     "team::run::model::event_data",
     "team::run::model::evidence",
@@ -547,10 +547,10 @@ const FOUNDATION: &[&str] = &[
     "team::run::model::subtasks",
     "team::run::model::traces",
     "worktrees",
-    "agent::session::delivery",
-    "agent::session::goal_settle",
-    "agent::session::status",
-    "agent::tools",
+    "engine::session::delivery",
+    "engine::session::goal_settle",
+    "engine::session::status",
+    "engine::tools",
     "base::config",
     "base::front_matter",
     "base::git",
@@ -596,12 +596,12 @@ fn the_foundation_does_not_reach_above_itself() {
 /// What the session layer must not name: its holders (goal runs and Solos) and the domains that
 /// build them. It is asked upward only through `Holder`; the resources and controls a session
 /// applies (`library`, `employee`) it does use (ADR 20261210-solos_and_session_layer).
-const ABOVE_THE_SESSION_LAYER: &[&str] = &["team::run", "agent::solo", "team", "chat", "steward", "api"];
+const ABOVE_THE_SESSION_LAYER: &[&str] = &["team::run", "engine::solo", "team", "chat", "steward", "api"];
 
 #[test]
 fn the_session_layer_knows_no_holder() {
     let mut up = Vec::new();
-    for path in sources("backend/src/agent/session", &["rs"]) {
+    for path in sources("backend/src/engine/session", &["rs"]) {
         let text = fs::read_to_string(&path).unwrap();
         for used in crate_paths(&production(&path, &text)) {
             if ABOVE_THE_SESSION_LAYER.iter().any(|m| used == *m || used.starts_with(&format!("{m}::"))) {
@@ -615,13 +615,13 @@ fn the_session_layer_knows_no_holder() {
 }
 
 /// A goal run and a Solo stand side by side on the session layer, and neither names the other:
-/// what both use is below them (`agent::session`, `agent::record`, `agent::action`,
-/// `agent::view`), and where the two meet (an action's dispatch, the `janus` MCP server, the
-/// lists and the inbox, deleting, closing idle sessions) is `agent::holding`, above both
+/// what both use is below them (`engine::session`, `engine::record`, `engine::action`,
+/// `engine::view`), and where the two meet (an action's dispatch, the `janus` MCP server, the
+/// lists and the inbox, deleting, closing idle sessions) is `engine::holding`, above both
 /// (ADR 20261210-solos_and_session_layer).
 const APART: &[(&str, &[&str])] = &[
-    ("backend/src/team/run", &["agent::solo", "chat"]),
-    ("backend/src/agent/solo", &["team::run", "chat", "team"]),
+    ("backend/src/team/run", &["engine::solo", "chat"]),
+    ("backend/src/engine/solo", &["team::run", "chat", "team"]),
     ("backend/src/chat", &["team::run"]),
 ];
 
@@ -648,20 +648,20 @@ fn a_run_and_a_solo_do_not_name_each_other() {
     crossed.dedup();
     assert!(
         crossed.is_empty(),
-        "move what both use below them, or where they meet to agent::holding:\n{}",
+        "move what both use below them, or where they meet to engine::holding:\n{}",
         crossed.join("\n")
     );
 }
 
-/// What a goal run and a Solo both stand on, below `agent::holding`: none of it names where the
-/// two meet. Something that has to tell a run from a Solo is `agent::holding`'s, or is handed what
+/// What a goal run and a Solo both stand on, below `engine::holding`: none of it names where the
+/// two meet. Something that has to tell a run from a Solo is `engine::holding`'s, or is handed what
 /// it needs by the holder that calls it (ADR 20261210-solos_and_session_layer).
 const BELOW_HOLDING: &[&str] = &[
-    "backend/src/agent/acp",
-    "backend/src/agent/session",
-    "backend/src/agent/record",
-    "backend/src/agent/view",
-    "backend/src/agent/action",
+    "backend/src/engine/acp",
+    "backend/src/engine/session",
+    "backend/src/engine/record",
+    "backend/src/engine/view",
+    "backend/src/engine/action",
 ];
 
 #[test]
@@ -671,7 +671,7 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
         for path in sources(dir, &["rs"]) {
             let text = fs::read_to_string(&path).unwrap();
             for used in crate_paths(&production(&path, &text)) {
-                if used == "agent::holding" || used.starts_with("agent::holding::") {
+                if used == "engine::holding" || used.starts_with("engine::holding::") {
                     up.push(format!("{} uses crate::{used}", rel(&path)));
                 }
             }
@@ -693,19 +693,19 @@ const PARTS: &[&str] = &[
     "employee::file",
     "employee::seeds",
     "agent",
-    "agent::launch",
-    "agent::checks",
+    "engine::launch",
+    "engine::checks",
     "team",
-    "agent::acp",
-    "agent::record",
-    "agent::tools",
-    "agent::session",
-    "agent::view",
-    "agent::action",
+    "engine::acp",
+    "engine::record",
+    "engine::tools",
+    "engine::session",
+    "engine::view",
+    "engine::action",
     "team::run::model",
     "team::run",
-    "agent::solo",
-    "agent::holding",
+    "engine::solo",
+    "engine::holding",
     "chat::model",
     "chat",
     "team::loops",
@@ -920,38 +920,49 @@ fn the_parts_name_each_other_in_one_direction() {
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
     &["base"],
-    &["agent::record", "agent::tools", "chat::model", "employee::file", "worktrees"],
+    &["engine::record", "engine::tools", "chat::model", "employee::file", "worktrees"],
     &["team::run::model", "attachments", "employee::seeds"],
     &["store"],
     &["devices", "prefs", "usage"],
     &["agent"],
-    &["agent::acp", "employee", "library"],
-    &["agent::launch"],
-    &["agent::session"],
-    &["agent::checks", "agent::view", "team"],
-    &["agent::action", "setup", "team::memory"],
-    &["team::run", "agent::solo", "library::artifacts::tool"],
+    &["engine::acp", "employee", "library"],
+    &["engine::launch"],
+    &["engine::session"],
+    &["engine::checks", "engine::view", "team"],
+    &["engine::action", "setup", "team::memory"],
+    &["team::run", "engine::solo", "library::artifacts::tool"],
     &["chat", "team::loops", "team::memory::consolidation"],
-    &["agent::holding"],
+    &["engine::holding"],
     &["steward"],
 ];
 
 /// The top-level modules that put the parts together and serve them: above every part, in no level.
 const COMPOSITION: &[&str] = &["app", "api", "cli"];
 
-/// Every top-level module of the service is a part or the root, so a new one is placed on a level.
+/// Every source file of the service is in a part or in the root, so a new module is placed on a
+/// level. A folder's `mod.rs` that only declares its modules (`engine/mod.rs`) needs no part.
 #[test]
-fn every_top_level_module_is_a_part() {
+fn every_module_is_in_a_part() {
     let mut missing = Vec::new();
-    for entry in fs::read_dir(root().join("backend/src")).unwrap().flatten() {
-        let name = entry.file_name().to_string_lossy().to_string();
-        let module = name.strip_suffix(".rs").unwrap_or(&name);
-        let code = entry.path().is_dir() || name.ends_with(".rs");
-        if code && name != "assets" && module != "main" && !COMPOSITION.contains(&module) && !PARTS.contains(&module) {
-            missing.push(module.to_string());
+    for path in sources("backend/src", &["rs"]) {
+        let module = module_of(&path);
+        let top = module.split("::").next().unwrap_or_default();
+        if module.is_empty() || top == "assets" || COMPOSITION.contains(&top) || part_of(&module).is_some() {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        let declares_only = path.ends_with("mod.rs")
+            && text.lines().map(str::trim).all(|l| {
+                l.is_empty()
+                    || l.starts_with("//")
+                    || (l.ends_with(';')
+                        && l.trim_start_matches("pub ").trim_start_matches("pub(crate) ").starts_with("mod "))
+            });
+        if !declares_only {
+            missing.push(rel(&path));
         }
     }
-    assert!(missing.is_empty(), "put each in PARTS and on a level of LEVELS: {missing:?}");
+    assert!(missing.is_empty(), "put each in a part of PARTS, on a level of LEVELS: {missing:?}");
 }
 
 #[test]

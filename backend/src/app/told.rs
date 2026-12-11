@@ -5,9 +5,9 @@
 //! goes in the background (`App::me`), out of the teller's way, since the teller may hold locks.
 // @project-doc docs/architecture/20261116-modules.md#agent_parts
 
-use crate::agent::record::LogOwner;
-use crate::agent::record::status::RecordStatus;
 use crate::app::App;
+use crate::engine::record::LogOwner;
+use crate::engine::record::status::RecordStatus;
 use crate::store::db::RecordRow;
 
 /// Something that happened, as a part tells it.
@@ -35,10 +35,10 @@ pub(crate) trait Listener: Send + Sync {
 }
 
 /// Every listener, in the order each hears: the lists, the inbox and the sessions first
-/// (`agent::holding`), then the employees, the Loops, team memory and its consolidation, and the
+/// (`engine::holding`), then the employees, the Loops, team memory and its consolidation, and the
 /// steward.
 static LISTENERS: &[&dyn Listener] = &[
-    &crate::agent::holding::HoldingListener,
+    &crate::engine::holding::HoldingListener,
     &crate::employee::EmployeeListener,
     &crate::team::loops::LoopListener,
     &crate::team::memory::MemoryListener,

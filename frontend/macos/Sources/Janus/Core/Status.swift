@@ -1,6 +1,6 @@
 import Foundation
 
-/// A run's lifecycle state, as the server records it (`backend/src/agent/record/status.rs`, `RecordStatus`). What
+/// A run's lifecycle state, as the server records it (`backend/src/engine/record/status.rs`, `RecordStatus`). What
 /// a state allows and whether the run is at work are the server's (`actions`, `active`).
 enum RunStatus: String {
     /// Waiting in the dispatch queue for a free slot; nothing of it has started.
@@ -33,7 +33,7 @@ enum AttemptStatus: String {
     case running, succeeded, failed
 }
 
-/// What a record is (`backend/src/agent/record/mod.rs`, `RecordKind`): a goal run the lead pursues with
+/// What a record is (`backend/src/engine/record/mod.rs`, `RecordKind`): a goal run the lead pursues with
 /// its collaborators (`runs`), or a Solo (`solos.kind`): a chat with one digital employee, a team
 /// Loop's session, or a team memory consolidation. A value this app does not know reads as a goal.
 enum RecordKind: String, CaseIterable {
@@ -42,7 +42,7 @@ enum RecordKind: String, CaseIterable {
     init(_ raw: String) { self = RecordKind(rawValue: raw) ?? .goal }
 }
 
-/// Whose a record is (`backend/src/agent/record/mod.rs`, `LogOwner`, `events.owner`): a goal run's or
+/// Whose a record is (`backend/src/engine/record/mod.rs`, `LogOwner`, `events.owner`): a goal run's or
 /// a Solo's. It says where the record is read and acted on: `/api/runs/{id}` or `/api/solos/{id}`.
 /// A value this app does not know reads as a run.
 enum Owner: String, CaseIterable {
@@ -62,7 +62,7 @@ enum RunOrigin: String, CaseIterable {
     init(_ raw: String) { self = RunOrigin(rawValue: raw) ?? .user }
 }
 
-/// What an agent's session is doing (`backend/src/agent/session/status.rs`, `MemberStatus`): what its
+/// What an agent's session is doing (`backend/src/engine/session/status.rs`, `MemberStatus`): what its
 /// `member.status` events say, and what the app reads from its tool calls on the way. A value this
 /// app does not know reads as idle.
 enum MemberStatus: String, CaseIterable {
@@ -81,7 +81,7 @@ enum MemberStatus: String, CaseIterable {
 }
 
 /// How a sent message went into a session (`message.routed` / `user.message`, `data.delivery`;
-/// `backend/src/agent/session/delivery.rs`, `Delivery`), and `pending` before the server said.
+/// `backend/src/engine/session/delivery.rs`, `Delivery`), and `pending` before the server said.
 enum MessageDelivery: String, CaseIterable {
     case pending, steer, queued, interrupt, prompt, next
 

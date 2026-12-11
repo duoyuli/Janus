@@ -1,0 +1,396 @@
+//! The Markdown files of a run: what the lead delivered, the outputs Janus saved, files the
+//! agents' tool calls wrote, and files the agents only mentioned or read (absolute paths, paths
+//! relative to the run's directory, or to where a command `cd`s first). Lists of the run's files
+//! (the Mac app's 文件 page, the web client's 文档 menu) leave out what was only mentioned; those
+//! stay openable from the conversation that names them. The fold only collects candidates as events go by; the view lists those
+//! that exist. These are also the only files of the working directory a client may read through the run
+//! (`GET /api/runs/{id}/doc`).
+// @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
+
+use super::text;
+use crate::engine::record::events::EventKind;
+use crate::store::db::Event;
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path, PathBuf};
+
+crate::base::wire::wire_enum! {
+    /// Where a document comes from, strongest first.
+    #[derive(PartialOrd, Ord)]
+    pub enum Source {
+        /// A delivery handed it over, or the round changed it.
+        Deliverable = "deliverable",
+        /// An output Janus saved for a subtask.
+        Output = "output",
+        /// An agent's tool call edited or created it.
+        Written = "written",
+        /// An agent mentioned it, or only read it.
+        Mentioned = "mentioned",
+    }
+}
+
+/// A candidate as the events name it: its strongest source and its latest mention. A name read
+/// off the end of a longer path (「南山铝业/FINAL_REPORT.md」 → `FINAL_REPORT.md`) is only a guess
+/// for when that path is not there: `of` holds the paths it was read off, `alone` that it was also
+/// written on its own.
+#[derive(Clone, Debug)]
+struct Found {
+    source: Source,
+    seq: i64,
+    alone: bool,
+    of: BTreeSet<String>,
+}
+
+/// The candidates collected so far, by the path as written.
+#[derive(Clone, Debug, Default)]
+pub(super) struct DocsFold {
+    found: BTreeMap<String, Found>,
+}
+
+impl DocsFold {
+    fn add(&mut self, path: &str, source: Source, seq: i64, of: Option<&str>) {
+        if !is_markdown(path) {
+            return;
+        }
+        let f = self.found.entry(path.to_string()).or_insert(Found { source, seq, alone: false, of: BTreeSet::new() });
+        f.source = f.source.min(source);
+        f.seq = f.seq.max(seq);
+        match of {
+            Some(full) => {
+                f.of.insert(full.to_string());
+            }
+            None => f.alone = true,
+        }
+    }
+
+    pub(super) fn apply(&mut self, e: &Event, d: &Value) {
+        match e.kind() {
+            EventKind::RunDelivered => {
+                for a in super::list(&d["deliverables"]) {
+                    self.add(&text(&a["path"]), Source::Deliverable, e.seq, None);
+                }
+                // The files the round changed are what it delivers too, Git or not: without Git
+                // they are the only record of what the members wrote (a report in the work folder).
+                for p in super::texts(&d["changed"]) {
+                    self.add(&p, Source::Deliverable, e.seq, None);
+                }
+            }
+            EventKind::OutputCreated => {
+                self.add(&text(&d["path"]), Source::Output, e.seq, None);
+                return;
+            }
+            // The files a tool call edited (`paths`); a read names its file only in its text.
+            EventKind::ToolCall => {
+                for p in super::texts(&d["paths"]) {
+                    self.add(&p, Source::Written, e.seq, None);
+                }
+            }
+            // Janus's own prompts quote instructions, not files the members produced; status lines
+            // repeat tool calls.
+            EventKind::SessionPrompt | EventKind::MemberStatus => return,
+            _ => {}
+        }
+        let mut all = vec![];
+        strings(d, &mut all);
+        all.push(e.text.as_str());
+        for s in all {
+            for m in mentions(s) {
+                self.add(&m.path, Source::Mentioned, e.seq, m.of.as_deref());
+            }
+        }
+    }
+
+    /// The documents that exist now, deliverables first, then outputs, then mentions; newest
+    /// first in each. Relative paths are read from `workdir`; `moved` maps a worktree that is gone (a
+    /// run accepted before a restart) to the repository its result was brought back to, so files
+    /// in it are found where they are now (FL-19).
+    pub(super) fn existing(
+        &self,
+        workdir: &str,
+        home: &Path,
+        moved: Option<&Moved>,
+        exists: impl Fn(&str) -> bool,
+    ) -> Vec<Doc> {
+        let at = |raw: &str| {
+            let p = normalize(raw, workdir, home);
+            moved.map_or(p.clone(), |m| m.apply(&p))
+        };
+        let mut docs: BTreeMap<String, (Source, i64)> = BTreeMap::new();
+        for (raw, f) in &self.found {
+            // Only ever the end of a longer path that is there: that path is the document, and a
+            // file of the same name elsewhere (an older one in the work folder) is not.
+            if !f.alone && f.of.iter().any(|full| exists(&at(full))) {
+                continue;
+            }
+            let d = docs.entry(at(raw)).or_insert((f.source, f.seq));
+            d.0 = d.0.min(f.source);
+            d.1 = d.1.max(f.seq);
+        }
+        let mut out: Vec<Doc> = docs
+            .into_iter()
+            .filter(|(p, _)| exists(p))
+            .map(|(path, (source, seq))| Doc::new(path, source, seq, workdir))
+            .collect();
+        out.sort_by(|a, b| (a.source, -a.seq, &a.path).cmp(&(b.source, -b.seq, &b.path)));
+        out
+    }
+}
+
+/// A document of the run, and how the menu names it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Doc {
+    pub path: String,
+    pub source: Source,
+    /// The latest event that delivered, saved or mentioned it.
+    pub seq: i64,
+    /// Inside the run's directory, the path from there; elsewhere, the path with `~`.
+    pub label: String,
+    /// Its file name, and the folder it is in (with `~`).
+    pub name: String,
+    pub dir: String,
+}
+
+impl Doc {
+    fn new(path: String, source: Source, seq: i64, workdir: &str) -> Doc {
+        let dir_of = |p: &str| Path::new(p).parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+        let root = if workdir.ends_with('/') { workdir.to_string() } else { format!("{workdir}/") };
+        let label = match path.strip_prefix(&root) {
+            Some(rel) if !workdir.is_empty() => rel.to_string(),
+            _ => tilde(&path),
+        };
+        let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let dir = tilde(&dir_of(&path));
+        Doc { path, source, seq, label, name, dir }
+    }
+}
+
+/// A home-relative path for display: `/Users/me/x` reads `~/x`.
+pub fn tilde(p: &str) -> String {
+    for root in ["/Users/", "/home/"] {
+        if let Some(rest) = p.strip_prefix(root)
+            && let Some((user, tail)) = rest.split_once('/')
+            && !user.is_empty()
+        {
+            return format!("~/{tail}");
+        }
+    }
+    p.to_string()
+}
+
+/// Paths under `from` (a run's worktree) read under `to` (its repository) instead.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moved {
+    pub from: String,
+    pub to: String,
+}
+
+impl Moved {
+    fn apply(&self, path: &str) -> String {
+        match path.strip_prefix(&self.from) {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{}{rest}", self.to),
+            _ => path.to_string(),
+        }
+    }
+
+    /// Where a run's worktree went when it is gone: `workdir` is in `work` (the run's worktree, or a
+    /// folder of it), `repo` is where accepting brought the result. None while it is there.
+    pub fn of(workdir: &str, repo: &str, work: &Path, exists: impl Fn(&str) -> bool) -> Option<Moved> {
+        let from = work.to_string_lossy().into_owned();
+        let inside = workdir == from || workdir.strip_prefix(&from).is_some_and(|r| r.starts_with('/'));
+        (!repo.is_empty() && !workdir.is_empty() && inside && !exists(workdir))
+            .then(|| Moved { from, to: repo.to_string() })
+    }
+}
+
+pub fn is_markdown(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
+}
+
+/// `~/x` from the person's `home`, a relative path from `workdir`, with `.` and `..` worked out.
+pub fn normalize(path: &str, workdir: &str, home: &Path) -> String {
+    let mut p = PathBuf::from(path);
+    if path.starts_with("~/") {
+        p = crate::base::util::expand_home(path, home);
+    } else if !path.starts_with('/') && !workdir.is_empty() {
+        p = Path::new(workdir).join(path);
+    }
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push("..");
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out.to_string_lossy().into_owned()
+}
+
+/// Every string in a JSON value.
+fn strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
+    match v {
+        Value::String(s) => out.push(s),
+        Value::Array(a) => a.iter().for_each(|x| strings(x, out)),
+        Value::Object(o) => o.values().for_each(|x| strings(x, out)),
+        _ => {}
+    }
+}
+
+/// A character that ends an absolute path written in prose.
+fn stops(c: char) -> bool {
+    c.is_whitespace() || "\"'`<>()[]{}|,;，。；：、（）「」！？*".contains(c)
+}
+
+/// A character before which no path starts: it would be the middle of a word or a path, in any
+/// script (「南山铝业/FINAL_REPORT.md」 is one relative path, not `/FINAL_REPORT.md`).
+fn joins(c: char) -> bool {
+    c.is_alphanumeric() || "_.-/~".contains(c)
+}
+
+/// A character a name in a path is made of.
+fn name_char(c: char) -> bool {
+    c.is_alphabetic() || c.is_numeric() || "_.-".contains(c)
+}
+
+/// Whether the text after a match continues a word, so the match is not a whole name.
+fn continues(c: Option<&char>) -> bool {
+    c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
+}
+
+/// `.md` or `.markdown` ends `s[..end]`.
+fn markdown_end(s: &[char], end: usize) -> bool {
+    let ends = |suffix: &str| {
+        let n = suffix.chars().count();
+        end >= n && s[end - n..end].iter().copied().eq(suffix.chars())
+    };
+    ends(".md") || ends(".markdown")
+}
+
+/// Absolute paths (`/…` or `~…`) ending in a Markdown name, the shortest from each start.
+fn absolute(s: &[char]) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    let mut i = 0;
+    'start: while i < s.len() {
+        if (s[i] == '/' || s[i] == '~') && (i == 0 || !joins(s[i - 1])) {
+            let mut end = i + 1;
+            loop {
+                if markdown_end(s, end) && end >= i + 4 && !continues(s.get(end)) {
+                    out.push((i, end));
+                    i = end;
+                    continue 'start;
+                }
+                if end >= s.len() || stops(s[end]) {
+                    break;
+                }
+                end += 1;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Relative paths (names joined by `/`) ending in a Markdown name, the longest from each start.
+fn relative(s: &[char]) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    let mut i = 0;
+    while i < s.len() {
+        if !name_char(s[i]) || (i > 0 && joins(s[i - 1])) {
+            i += 1;
+            continue;
+        }
+        // The names from here: a `/` only between two of them.
+        let mut end = i;
+        while end < s.len() && (name_char(s[end]) || (s[end] == '/' && s.get(end + 1).is_some_and(|c| name_char(*c)))) {
+            end += 1;
+        }
+        let found = (i + 1..=end).rev().find(|&e| {
+            let n = if markdown_end(s, e) { if s[e - 1] == 'n' { 9 } else { 3 } } else { return false };
+            // The name before the suffix is not empty and does not end in `/`.
+            e > i + n && s[e - n - 1] != '/' && !continues(s.get(e))
+        });
+        match found {
+            Some(e) => {
+                out.push((i, e));
+                i = e;
+            }
+            None => i += 1,
+        }
+    }
+    out
+}
+
+/// A Markdown path written in text; `of`: it is the end of a longer path also written there, and
+/// stands for a document only when that one is not there.
+pub struct Mention {
+    pub path: String,
+    pub of: Option<String>,
+}
+
+/// Markdown paths written in a piece of text. A relative name glued to Chinese text
+/// ("生成README.md") also yields the name without the Chinese prefix, and "a.md/b.md" yields each
+/// name, each `of` the whole; the existence check later keeps the real one.
+pub fn mentions(text: &str) -> Vec<Mention> {
+    if !text.contains(".md") && !text.contains(".markdown") {
+        return vec![];
+    }
+    // A command that moves first (`cd 南山铝业 && head FINAL_REPORT.md`) names its files from there.
+    let from = moved_to(text);
+    let mut out = found_in(text);
+    if let Some(dir) = from {
+        for m in &mut out {
+            if !m.path.starts_with('/') && !m.path.starts_with('~') {
+                m.path = format!("{}/{}", dir.trim_end_matches('/'), m.path);
+                m.of = m.of.take().map(|o| format!("{}/{}", dir.trim_end_matches('/'), o));
+            }
+        }
+    }
+    out
+}
+
+/// The folder a shell command goes to before anything else (`cd <dir> &&` or `cd <dir>;`).
+fn moved_to(text: &str) -> Option<&str> {
+    let rest = text.trim_start().strip_prefix("cd ")?.trim_start();
+    let end = rest.find(|c: char| c.is_whitespace() || c == ';' || c == '&')?;
+    let dir = rest[..end].trim_matches(|c| c == '"' || c == '\'');
+    let after = rest[end..].trim_start();
+    (!dir.is_empty() && (after.starts_with("&&") || after.starts_with(';'))).then_some(dir)
+}
+
+fn found_in(text: &str) -> Vec<Mention> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out: Vec<Mention> = vec![];
+    let mut rest = text.to_string();
+    for (a, b) in absolute(&chars) {
+        let m: String = chars[a..b].iter().collect();
+        rest = rest.replace(&m, " ");
+        out.push(Mention { path: m, of: None });
+    }
+    let rest: Vec<char> = rest.chars().collect();
+    for (a, b) in relative(&rest) {
+        let m: String = rest[a..b].iter().collect();
+        out.push(Mention { path: m.clone(), of: None });
+        // The Latin end of a name glued to Chinese text: 「生成README.md」 → `README.md`.
+        let latin = |c: char| c.is_ascii_alphanumeric() || "_.-/".contains(c);
+        let tail = m.char_indices().rev().take_while(|(_, c)| latin(*c)).last().map(|(k, _)| k);
+        if let Some(k) = tail {
+            let t = m[k..].trim_start_matches('/');
+            let start = m.len() - t.len();
+            if start != 0 && !t.is_empty() {
+                out.push(Mention { path: t.to_string(), of: Some(m.clone()) });
+            }
+        }
+        let parts: Vec<&str> = m.split('/').filter(|p| is_markdown(p)).collect();
+        if parts.len() > 1 {
+            out.extend(parts.into_iter().map(|p| Mention { path: p.to_string(), of: Some(m.clone()) }));
+        }
+    }
+    out
+}

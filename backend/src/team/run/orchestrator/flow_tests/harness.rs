@@ -2,10 +2,10 @@
 //! (testdata/fake_acp.py) in a scratch repository, and the waits and calls every flow uses.
 
 use super::*;
-use crate::agent::action::ActionRequest;
-use crate::agent::holding::Holding;
-use crate::agent::holding::on_holding;
 use crate::app::Config;
+use crate::engine::action::ActionRequest;
+use crate::engine::holding::Holding;
+use crate::engine::holding::on_holding;
 
 pub(super) struct Harness {
     pub(super) app: Arc<App>,
@@ -26,7 +26,7 @@ pub(super) fn req(body: Value) -> ActionRequest {
 }
 
 /// An action on a live run, as `req` reads it.
-pub(super) fn action_of(body: Value) -> crate::agent::action::RecordAction {
+pub(super) fn action_of(body: Value) -> crate::engine::action::RecordAction {
     serde_json::from_value(body).expect("a valid action")
 }
 

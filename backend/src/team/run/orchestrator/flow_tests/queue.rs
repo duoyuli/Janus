@@ -2,8 +2,8 @@
 //! only starts or is cancelled; a paused run gives its slot away; the queue survives a restart.
 
 use super::*;
-use crate::agent::view::Layout;
 use crate::base::lang::Lang;
+use crate::engine::view::Layout;
 
 async fn new_run(app: &Arc<App>, goal: &str) -> String {
     app.create_run(NewRun { goal: goal.into(), team: "ws".into(), ..Default::default() }).await.unwrap()

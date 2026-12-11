@@ -3,10 +3,10 @@
 //! scanned heard, each message answered once and back in its context, the 24 hours, a lapsed
 //! token, and disconnecting from every way it ends.
 
-use crate::agent::record::RecordKind;
 use crate::app::{App, test_app_with};
 use crate::base::lang::Lang;
 use crate::base::testkit::until;
+use crate::engine::record::RecordKind;
 use crate::steward::store::wechat::Lapse;
 use crate::steward::tests::typed;
 use axum::extract::{RawQuery, State};
@@ -1272,7 +1272,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         app.db.put_dispatch(&d).unwrap();
     };
     let delivered = |run: &str, seq: i64| Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: run.into(),
         seq,
         ts: 1,
@@ -1386,7 +1386,7 @@ async fn a_note_waits_out_a_paused_token() {
     };
     app.db.put_dispatch(&d).unwrap();
     let e = Event {
-        owner: crate::agent::record::LogOwner::Run,
+        owner: crate::engine::record::LogOwner::Run,
         record_id: "r-p".into(),
         seq: 5,
         ts: 1,

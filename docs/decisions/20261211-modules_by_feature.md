@@ -28,7 +28,7 @@
    | 组合根和入口 | `app/`、`api/`、`cli/`、`main.rs` | `App` 和事件总线；HTTP 接口；`janus` 命令；启动顺序 |
 
 2. **只朝下引用**：每一层只用比它低的层，同一层的目录之间按架构测试里的 `LEVELS` 排先后，不成环。下层要让上层知道的事用事件总线说出来（`App::tell` 和 `Happened`），上层各自监听；下层要问上层的事由上层把答案传下来，或经 Kind 钩子这类小接口。`App` 持有各部分的状态，各部分都用它，不算在依赖里。
-3. **`store` 不认领域**：数据结构的登记表放在组合根（`app/data_shape.rs`），`janus migrate --dry-run` 的检查由 `main.rs` 传给 `store`。`store` 只引用排在它下面的几样：`base`、记录的种类和存进列里的状态（`agent::record`，目标 Run 的 `RunOrigin`、`AttemptStatus` 也移到这里），以及只用 `base` 的数字员工文件和默认数字员工（`employee/file.rs`、`employee/seeds.rs`）。迁移不调用业务代码，唯一有意的例外是旧版本的默认数字员工取今天的文字，它引用的正是这份只读的数据。
+3. **`store` 不认领域**：数据结构的登记表放在组合根（`app/data_shape.rs`），`janus migrate --dry-run` 的检查由 `main.rs` 传给 `store`。`store` 只引用排在它下面的几样：`base`、记录的种类和存进列里的状态（`engine::record`，目标 Run 的 `RunOrigin`、`AttemptStatus` 也移到这里），以及只用 `base` 的数字员工文件和默认数字员工（`employee/file.rs`、`employee/seeds.rs`）。迁移不调用业务代码，唯一有意的例外是旧版本的默认数字员工取今天的文字，它引用的正是这份只读的数据。
 4. **架构测试覆盖整个编排器**：`backend/tests/architecture.rs` 的分层从 `agent`、`team`、`chat` 内部扩大到所有顶层目录，每个目录都要在某一层，新的环让测试失败并列出位置。
 
 ## 取舍
@@ -41,8 +41,8 @@
 
 - 分五步，每步单独提交，编译和测试都通过：
   1. 拆 `setup/`：语言和时区移到 `prefs/`，工具函数移到 `base/`，删掉替别的模块转出的名字；剩下能否开工和各页的文字，名字仍叫 `setup/`，和它的接口 `/api/setup` 一致。
-  2. `store/` 不认领域：数据结构的登记表上移到 `app/`，存进列里的状态移到 `agent::record`，默认数字员工的数据和文件格式从 `employee/mod.rs` 分出；`base/layout` 不再认记录的种类（种类到目录组的对应和「是不是输出、附件」移到 `agent::record`），worktree 搬家后的修复移到 `base::git`。
-  3. 拆剩下的互相引用，架构测试改为覆盖整个编排器（每个顶层目录都在 `LEVELS` 的某一层）。按测试划的部分来量，资源库的 Artifact 工具、目标任务和团队记忆、目标任务和用量本来就只朝一个方向：`library::artifacts::tool`、`team::memory::consolidation`、`team::run::model` 各是单独的部分。真正成环的五处：会话控制项移到 `agent/`；删数字员工时问团队，改由 `team/` 问；视图读设置页的头像文字，移到 `employee/`；交汇处直接通知管家，改为管家监听；资源库借 ACP 客户端结束进程组，移到 `base/process.rs`。
+  2. `store/` 不认领域：数据结构的登记表上移到 `app/`，存进列里的状态移到 `engine::record`，默认数字员工的数据和文件格式从 `employee/mod.rs` 分出；`base/layout` 不再认记录的种类（种类到目录组的对应和「是不是输出、附件」移到 `engine::record`），worktree 搬家后的修复移到 `base::git`。
+  3. 拆剩下的互相引用，架构测试改为覆盖整个编排器（每个源文件都属于 `LEVELS` 某一层的某一部分）。按测试划的部分来量，资源库的 Artifact 工具、目标任务和团队记忆、目标任务和用量本来就只朝一个方向：`library::artifacts::tool`、`team::memory::consolidation`、`team::run::model` 各是单独的部分。真正成环的五处：会话控制项移到 `agent/`；删数字员工时问团队，改由 `team/` 问；视图读设置页的头像文字，移到 `employee/`；交汇处直接通知管家，改为管家监听；资源库借 ACP 客户端结束进程组，移到 `base/process.rs`。
   4. 搬目录：`team/run` 到 `team/run`，引擎到 `engine/`，Agent 本身到 `agents/`，收件箱到 `inbox/`。
   5. 管家按功能分子目录，拆开 `teams.rs` 和 `view.rs`。
 - 每步之后更新[模块与启动顺序](../architecture/20261116-modules.md#modules)和其他写了路径的文档。存储和接口不变，数据版本不变。

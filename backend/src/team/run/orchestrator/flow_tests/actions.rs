@@ -2,12 +2,12 @@
 //! docs/interfaces/20261206-http_api_runs.md#run_actions).
 
 use super::*;
-use crate::agent::action::ActionReply;
-use crate::agent::action::ActionRequest;
-use crate::agent::action::Settled;
 use crate::app::Change;
 use crate::base::lang::Lang;
 use crate::chat::NewChat;
+use crate::engine::action::ActionReply;
+use crate::engine::action::ActionRequest;
+use crate::engine::action::Settled;
 
 /// One `commandId` acts once even when two requests carry it at the same time, a repeat after it
 /// took effect is a duplicate, one whose first request a restart cut off is refused instead of
@@ -339,7 +339,7 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     assert!(evs.iter().any(|e| e.kind.as_str() == "message.delivered" && e.text.contains("新目标")));
     let view = h
         .app
-        .record_view(&run, None, crate::base::lang::Lang::Zh, crate::agent::view::Layout::default())
+        .record_view(&run, None, crate::base::lang::Lang::Zh, crate::engine::view::Layout::default())
         .unwrap()
         .unwrap();
     assert_eq!(view.state.run.goal_now.as_deref(), Some("只加除法， 先不做乘方"));

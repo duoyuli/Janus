@@ -6,7 +6,7 @@
 //! is reached by Janus with the values saved on it.
 
 use super::*;
-use crate::agent::record::RecordKind;
+use crate::engine::record::RecordKind;
 
 /// Where a session reaches the router, as its URL says: owner, id, token, seat.
 type Credential = (LogOwner, String, String, SessionKey);
@@ -463,7 +463,7 @@ where
 /// is cut and ends with a hash of the original, so two tools never share one.
 #[test]
 fn routed_names_fit_and_stay_apart() {
-    use crate::agent::session::router::routed_name;
+    use crate::engine::session::router::routed_name;
     assert_eq!(routed_name("github", "create_issue"), "github__create_issue");
     let long = "a".repeat(40);
     let one = routed_name(&long, "list_open_pull_requests_for_repository");
