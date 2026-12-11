@@ -34,6 +34,12 @@ impl App {
         self.stop_item_servers(id);
     }
 
+    /// Team `id` is being deleted: its Loops go with it. Told before its row goes and again
+    /// after, so a Loop made meanwhile goes too (`App::delete_team`).
+    pub(crate) async fn team_going(self: &std::sync::Arc<Self>, id: &str) -> anyhow::Result<()> {
+        self.delete_loops_of(id).await
+    }
+
     /// A session waits for a seat: the idlest main session a run or a Solo can close is asked to.
     pub(crate) fn seat_wanted(&self) {
         self.park_idlest();

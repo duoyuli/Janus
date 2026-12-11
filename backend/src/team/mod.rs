@@ -157,10 +157,10 @@ impl App {
     /// person's work. A Loop made meanwhile is caught by the second pass, or deletes itself when it
     /// finds its team gone (`create_loop`).
     pub async fn delete_team(self: &Arc<Self>, id: &str) -> Result<()> {
-        self.delete_loops_of(id).await?;
+        self.team_going(id).await?;
         self.db.delete_config(ConfigKind::Team, id)?;
         self.db.delete_team_memories(id)?;
-        self.delete_loops_of(id).await
+        self.team_going(id).await
     }
 
     /// Snapshot the environment into the run's members. The lead keeps the fixed member id "lead";
