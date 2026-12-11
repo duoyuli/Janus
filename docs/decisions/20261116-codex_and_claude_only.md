@@ -1,6 +1,6 @@
 # ADR：内置运行时只保留 Codex 和 Claude Code
 
-- 状态：部分被取代（superseded），记录于 2026-11-16。第 1 条中删除 Pi 的部分已被 [ADR：加入 Pi](20261202-pi_runtime.md) 取代（superseded）；第 3 条「保留自定义命令」已被 [ADR：去掉「自定义命令」，Agent 只有 Codex 和 Claude Code](20261120-codex_and_claude_code_only.md) 取代（superseded）。取代 [使用官方 ACP 适配器](20261115-official_acp_adapters.md) 中关于 Grok 和 Pi 的条目。
+- 状态：部分被取代（superseded），记录于 2026-11-16。第 1 条中删除 Pi 的部分已被 [ADR：加入 Pi](20261202-pi_runtime.md) 取代（superseded）；第 3 条「保留自定义命令」已被 [ADR：去掉「自定义命令」，Agent 只有 Codex 和 Claude Code](20261120-codex_and_claude_code_only.md) 取代（superseded）。第 1 条中删除 Grok 的部分已被 [ADR：重新加入 Grok](20261211-grok.md) 取代（superseded）。取代 [使用官方 ACP 适配器](20261115-official_acp_adapters.md) 中关于 Grok 和 Pi 的条目。
 - 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_employees.md#providers)、[ACP 适配器管理](../architecture/20261031-runtimes.md#catalog)、[配置](../interfaces/20261031-configuration.md#agent_env)。
 
 ## 背景

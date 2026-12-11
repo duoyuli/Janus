@@ -119,6 +119,22 @@ Antigravity：
 - `additionalRoots`：资源库里有 Skill 时才有。`agy` 从资源包的 `.agents/skills` 读到 `janus-skills`。
 - Antigravity 在 `auto` 模式下调用 MCP 工具前仍会请求批准，没有放行某个服务器的 `_meta`；Janus 自己工具的请求由 Janus 直接放行，见[用户请求的回复](#user_request_replies)。
 
+Grok：
+
+```json
+{
+  "rules": "<Janus 的说明和用户的长期要求>",
+  "pluginDirs": ["<成员的资源包>"],
+  "yoloMode": true,
+  "askUserQuestion": false
+}
+```
+
+- `rules`：追加到 Grok 自己的系统提示之后（包在 `<human_rules>` 里）。只在建会话时读，`session/load` 恢复的会话保留建会话时的系统提示。
+- `pluginDirs`：资源库里有 Skill 时才有。资源包按 Claude Code 插件的布局（`.claude-plugin/plugin.json` 和 `skills/`）作为插件只为这个会话加载。
+- `yoloMode`：Grok 在 ACP 里没有权限模式，Janus 让每个会话不询问就调用工具，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)。
+- `askUserQuestion: false`：关掉它问用户问题的工具，这个工具等不到回答要等 30 分钟。
+
 <a id="standing_instructions"></a>
 ## 系统层：Janus 的说明和用户的长期要求
 
@@ -139,6 +155,7 @@ Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语
 | Pi | 系统提示 | Janus 的启动器给 Pi 加上 `--append-system-prompt`，见 [Pi 的启动](#pi_launch) |
 | OpenCode | 系统提示 | 写成一个指令文件，经启动时的 `OPENCODE_CONFIG_CONTENT` 的 `instructions` 引用，见 [OpenCode 的启动](#opencode_launch) |
 | Antigravity | 系统提示 | `session/new`、`session/load` 的 `_meta.antigravity.systemPrompt.append` |
+| Grok | 系统提示 | `session/new` 的 `_meta.rules` |
 | Codex | 开发者指令 | 运行组件启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个运行组件进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)） |
 
 Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作说明（`channel` 为 `collaboration`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作说明」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。
@@ -227,11 +244,11 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 <a id="goal_status"></a>
 ## 目标状态
 
-Agent 在 `session_info_update` 中报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），位置由驱动的 `goal_report` 给出：官方 Codex 和 Claude Code 运行组件写在 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送；OpenCode 写在 `_meta["opencode/goal"]`。Pi 和 Antigravity 不报告，不能担任负责人。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null`；`data.objective`）；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。
+Agent 报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），位置由驱动的 `goal_report` 给出：官方 Codex 和 Claude Code 运行组件写在 `session_info_update` 的 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送；OpenCode 写在 `session_info_update` 的 `_meta["opencode/goal"]`；Grok 用自己的扩展通知 `_x.ai/session_notification`，其中 `update.sessionUpdate` 为 `goal_updated`，带 `objective` 和 `status`（清除后是 `cleared`）。驱动的 `session_update` 说明一条通知里哪部分算会话更新：ACP 的 `session/update`，Grok 还有它自己的这条通知。Pi 和 Antigravity 不报告，不能担任负责人。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null` 或 `cleared`；`data.objective`），事件文字由服务端按状态写：进行中、已完成、已暂停（Codex 的 `paused`，Grok 的各种 `*_paused` 和 `budget_limited`）、已清除，其他状态原样写出；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。
 
 OpenCode 的 `/goal` 是一条命令：这一轮立刻返回，目标在后台推进，这部分工作不经过 ACP 发给客户端，状态 `active` 也在返回之后才到。驱动的 `goal_after_turn` 标出这种 Agent；`/goal` 这一轮返回后，Janus 紧接着发一条继续推进的提示（`goal_settle::carry_on`，记为 `channel` 为 `followup` 的 `session.prompt`）。这条提示加入正在进行的工作，它这一轮要到会话空闲、也就是目标结束推进时才返回，期间的思考和工具调用照常流式到达。
 
-负责人确认完成后，Janus 按驱动的 `goal_clear` 清除目标，不读 Agent 声明的 `controlMethod`：Codex、Claude Code 调用 `_session/goal`（`action: "clear"`，15 秒超时）；OpenCode 没有这个方法，发一轮 `/goal clear`。
+负责人确认完成后，Janus 按驱动的 `goal_clear` 清除目标，不读 Agent 声明的 `controlMethod`：Codex、Claude Code 调用 `_session/goal`（`action: "clear"`，15 秒超时）；OpenCode 和 Grok 没有这个方法，发一轮 `/goal clear`。Grok 的 `/goal` 和 Codex、Claude Code 一样在发出它的这一轮里推进。
 
 <a id="steering"></a>
 ## 插话
