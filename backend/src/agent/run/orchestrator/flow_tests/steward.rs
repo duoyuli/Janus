@@ -382,10 +382,15 @@ async fn the_runs_it_dispatched_change_its_view() {
             running.push(run);
         }
     }
-    // What `record_changed` tells, after what was told before it is let go.
+    // What a run's status, told to the listeners (`App::tell`), brings on the stream, after what
+    // was there before it is let go.
     let told = |rx: &mut tokio::sync::broadcast::Receiver<Change>, run: &str| {
         while rx.try_recv().is_ok() {}
-        h.app.record_changed(run, RecordStatus::Running);
+        h.app.tell(crate::app::told::Happened::Status {
+            id: run,
+            owner: crate::agent::record::LogOwner::Run,
+            status: RecordStatus::Running,
+        });
         let mut seen = vec![];
         while let Ok(c) = rx.try_recv() {
             seen.push(matches!(c, Change::Steward));

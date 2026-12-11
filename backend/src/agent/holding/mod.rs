@@ -16,7 +16,6 @@ use crate::agent::record::RecordKind;
 use crate::agent::record::log::Ev;
 use crate::agent::record::ops::{RecordOp, Why};
 use crate::agent::record::status::RecordStatus;
-use crate::agent::record::status::RunOrigin;
 use crate::agent::run::model::ops::GoalFacts;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::Run;
@@ -98,8 +97,7 @@ impl Listener for HoldingListener {
 }
 
 impl App {
-    /// Tell the global stream a record's status changed, with the Loop that dispatched it; a run
-    /// the steward dispatched changes the steward's view too (its teams page lists how it stands).
+    /// Tell the global stream a record's status changed, with the Loop that dispatched it.
     pub(crate) fn record_changed(&self, record_id: &str, status: RecordStatus) {
         if let Some(row) = self.db.record(record_id).ok().flatten() {
             self.status_told(&row, status);
@@ -110,9 +108,6 @@ impl App {
     pub(crate) fn status_told(&self, row: &RecordRow, status: RecordStatus) {
         let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.loop_id.clone());
         let _ = self.changes.send(Change::Run { run, owner, status, loop_id });
-        if row.origin == RunOrigin::Steward {
-            self.steward_changed();
-        }
     }
 
     /// The runs whose agents are at work now, which restarting the server (an app update) would

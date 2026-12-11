@@ -21,7 +21,10 @@
 //! the sources hold is sent to that model (`consented_at`).
 // @project-doc docs/domains/20261202-steward.md#model
 
+use crate::agent::record::LogOwner;
+use crate::agent::record::status::RunOrigin;
 use crate::agent::record::{RecordKind, SoloKind};
+use crate::app::told::{Happened, Listener};
 use crate::app::{App, Change};
 use crate::base::util::{new_id, now_ms};
 use crate::base::wire::wire_enum;
@@ -510,6 +513,25 @@ pub struct SettingsAsk {
 #[derive(Deserialize)]
 pub struct ConsentAsk {
     pub agree: bool,
+}
+
+/// Hears when a goal run the steward dispatched changes or goes: its teams page lists how each
+/// stands, so the steward's view changes too.
+pub(crate) struct StewardListener;
+
+impl Listener for StewardListener {
+    fn heard(&self, app: &App, what: Happened<'_>) {
+        let dispatched = match what {
+            Happened::Status { id, owner: LogOwner::Run, .. } => {
+                app.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
+            }
+            Happened::Gone(row) => row.origin == RunOrigin::Steward,
+            _ => false,
+        };
+        if dispatched {
+            app.steward_changed();
+        }
+    }
 }
 
 impl App {

@@ -35,13 +35,15 @@ pub(crate) trait Listener: Send + Sync {
 }
 
 /// Every listener, in the order each hears: the lists, the inbox and the sessions first
-/// (`agent::holding`), then the employees, the Loops, team memory and its consolidation.
+/// (`agent::holding`), then the employees, the Loops, team memory and its consolidation, and the
+/// steward.
 static LISTENERS: &[&dyn Listener] = &[
     &crate::agent::holding::HoldingListener,
     &crate::employee::EmployeeListener,
     &crate::team::loops::LoopListener,
     &crate::team::memory::MemoryListener,
     &crate::team::memory::consolidation::ConsolidationListener,
+    &crate::steward::StewardListener,
 ];
 
 impl App {
