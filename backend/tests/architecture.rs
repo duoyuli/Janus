@@ -3,6 +3,7 @@
 //! test, with the reason. The doc below lists every rule, one line per test.
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -678,6 +679,88 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
     up.sort();
     up.dedup();
     assert!(up.is_empty(), "take what it needs from the caller instead:\n{}", up.join("\n"));
+}
+
+/// The parts Run, Solo and what they stand on are cut into. Each source file belongs to the longest
+/// one its path starts with; the ones under `agent::run::model` and the session layer's foundation
+/// files stand apart from their parents, since the record views read them while the run and the
+/// session layer read the views. `App`, the store and the rest of the service are not parts here:
+/// `App` holds every part's state, so every part names it.
+const PARTS: &[&str] = &[
+    "agent::acp",
+    "agent::record",
+    "agent::tools",
+    "agent::session",
+    "agent::view",
+    "agent::action",
+    "agent::run::model",
+    "agent::run",
+    "agent::solo",
+    "agent::holding",
+    "chat",
+    "team::loops",
+    "team::memory",
+    "worktrees",
+    "library::artifacts::tool",
+    "library",
+];
+
+/// The part a module path (`agent::run::lead`, without `crate::`) is in, if any.
+fn part_of(path: &str) -> Option<&'static str> {
+    PARTS.iter().copied().filter(|p| path == *p || path.starts_with(&format!("{p}::"))).max_by_key(|p| p.len())
+}
+
+/// No part names another that names it back, however far round: each can be read with what is
+/// below it alone, and a change to one never reaches back into what it stands on
+/// (ADR 20261210-solos_and_session_layer).
+#[test]
+fn the_parts_of_runs_and_solos_name_each_other_in_one_direction() {
+    let mut uses: BTreeMap<&str, BTreeMap<&str, String>> = BTreeMap::new();
+    for path in sources("backend/src", &["rs"]) {
+        let module = rel(&path).trim_start_matches("backend/src/").trim_end_matches(".rs").replace('/', "::");
+        let module = module.trim_end_matches("::mod");
+        let Some(from) = part_of(module) else { continue };
+        let text = fs::read_to_string(&path).unwrap();
+        let code: String = production(&path, &text)
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for used in crate_paths(&code) {
+            if let Some(to) = part_of(&used).filter(|to| *to != from) {
+                uses.entry(from).or_default().entry(to).or_insert_with(|| format!("{} uses crate::{used}", rel(&path)));
+            }
+        }
+    }
+    // A depth-first walk: a part met again while it is still on the path closes a cycle.
+    fn walk<'a>(
+        at: &'a str,
+        uses: &BTreeMap<&'a str, BTreeMap<&'a str, String>>,
+        path: &mut Vec<&'a str>,
+        done: &mut Vec<&'a str>,
+        cycles: &mut Vec<String>,
+    ) {
+        if done.contains(&at) {
+            return;
+        }
+        if let Some(i) = path.iter().position(|p| *p == at) {
+            let ring: Vec<String> =
+                path[i..].iter().zip(path[i + 1..].iter().chain([&at])).map(|(a, b)| uses[a][b].clone()).collect();
+            cycles.push(ring.join("\n  "));
+            return;
+        }
+        path.push(at);
+        for next in uses.get(at).map(|m| m.keys().copied().collect::<Vec<_>>()).unwrap_or_default() {
+            walk(next, uses, path, done, cycles);
+        }
+        path.pop();
+        done.push(at);
+    }
+    let (mut done, mut cycles) = (Vec::new(), Vec::new());
+    for part in PARTS {
+        walk(part, &uses, &mut Vec::new(), &mut done, &mut cycles);
+    }
+    assert!(cycles.is_empty(), "parts that name each other round a cycle:\n  {}", cycles.join("\n\n  "));
 }
 
 /// What a migration step may name through `crate::`, and why. Steps hold their own copy of the
