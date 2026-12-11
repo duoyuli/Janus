@@ -132,7 +132,7 @@ Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system`
 
 `session/load` 恢复的会话已经有自己的系统层，Janus 原样交回它打开时的那一份，不重新拼：`recorded_system` 从事件日志中取这个会话最近一次记下的各段（带 `via` 的 `session.prompt`），按原顺序拼回。系统层一变，运行组件就会把它当作新的指令再交给模型（codex-acp 在 `thread/resume` 时把不同的 `developer_instructions` 当作修改系统提示词），所以恢复时只要有一个字不同，Agent 就会收到第二份指令。恢复成功时 Janus 不记新的 `session.prompt`，会话页不会出现第二份注入。
 
-负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`chat_history`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex 和 Pi 的系统层在运行组件启动时就定了（`AgentKind::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动运行组件去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个运行组件，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个运行组件新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
+负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`said_so_far`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex 和 Pi 的系统层在运行组件启动时就定了（`AgentKind::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动运行组件去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个运行组件，用新的系统层重新启动。Claude Code 的系统层随 `session/new` 传入，用同一个运行组件新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
 
 Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己的机制生效，系统层不提它们，见[资源库](../domains/20261116-resource_library.md#delivery)。
 

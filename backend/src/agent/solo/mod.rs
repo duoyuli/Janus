@@ -1,12 +1,12 @@
 //! Solos: one agent working on its own in one main session, with no board, no subtasks and no
 //! delivery. A chat, a Loop's session and a consolidation are Solos (`SoloKind`); a goal is a run
 //! (`agent::run`). A Solo holds its session through the session layer, which also drives its
-//! conversation (`session::converse`); what differs by kind is in `kind`, each a `match` over the
-//! three. It is kept in the `solos` table and served under `/api/solos`.
+//! conversation (`session::converse`); `create` makes one, and what differs by kind is in `kind`. It is kept in the `solos` table and served under `/api/solos`.
 // @project-doc docs/architecture/20261116-modules.md#modules
 
 pub(crate) mod actions;
 pub(crate) mod conversation;
+pub(crate) mod create;
 pub(crate) mod kind;
 
 pub(crate) use kind::SoloKind;

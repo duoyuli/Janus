@@ -1,6 +1,9 @@
-//! What differs between the kinds of Solo, each a `match` over the three. What a kind tells its
-//! session and does after a turn comes from its own module (`chat`, `team::loops`,
-//! `team::memory::consolidation`); everything else about a Solo is the same for all three.
+//! What differs between the kinds of Solo: the rules each kind follows, each a `match` over the
+//! three, and what only a kind's own module knows (`KindHooks`): what its session is told of
+//! working with Janus, and what follows a turn's end, a broken session or an answer. A Loop's
+//! hooks are in `team::loops`, a consolidation's in `team::memory::consolidation`, and a chat is a
+//! plain Solo with none; `App::solo_kinds` hands each kind its hooks, so a Solo names none of those
+//! modules.
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
 use super::Solo;
@@ -13,7 +16,6 @@ use crate::agent::session::status::StatusNote;
 use crate::agent::tools::MemoryAccess;
 use crate::agent::tools::{Tools, Toolset};
 use crate::app::App;
-use crate::store::db::Event;
 use anyhow::Result;
 
 impl SoloKind {
@@ -62,21 +64,6 @@ impl SoloKind {
         }
     }
 
-    /// What its session is told when it opens anew: how it works with Janus (nothing for a chat,
-    /// which works by its digital employee's instructions alone), and what was said so far.
-    // @project-doc docs/domains/20261121-loops.md#loop_session
-    pub(crate) fn system(self, app: &App, solo: &Solo, events: &[Event]) -> (String, String) {
-        let lang = solo.hub.lang;
-        match self {
-            SoloKind::Chat => (String::new(), crate::chat::chat_history(events, lang)),
-            SoloKind::Loop => (
-                format!("{}{}", app.loop_collaboration(solo), app.memory_section(solo, MemoryAccess::Write)),
-                crate::chat::chat_history(events, lang),
-            ),
-            SoloKind::Consolidation => (app.consolidation_collaboration(solo), crate::chat::chat_history(events, lang)),
-        }
-    }
-
     /// Its session's `janus` tools, given its `member`.
     pub(crate) fn tools(self, member: &Member) -> Tools {
         match self {
@@ -91,35 +78,54 @@ impl SoloKind {
         }
     }
 
-    /// A turn of its session ended with `text`: a Loop's wake settles, a consolidation is on
-    /// record and its session closes.
-    pub(crate) fn turn_ended(self, app: &App, solo: &Solo, text: &str) -> Result<Next> {
-        match self {
-            SoloKind::Chat => Ok(Next::GoOn),
-            SoloKind::Loop => {
-                app.loop_turn_ended(solo);
-                Ok(Next::GoOn)
-            }
-            SoloKind::Consolidation => {
-                app.consolidation_turn_ended(solo, text)?;
-                Ok(Next::Stop)
-            }
-        }
-    }
-
-    /// Its session broke off on `error`: a Loop's wake in progress fails with it.
-    pub(crate) fn broke_off(self, app: &App, solo: &Solo, error: &str) {
-        match self {
-            SoloKind::Loop => app.loop_session_ended(solo, error),
-            SoloKind::Chat | SoloKind::Consolidation => {}
-        }
-    }
-
     /// Whether the first message the person sends names it in the lists.
     pub(crate) fn titled_by_first_message(self) -> bool {
         match self {
             SoloKind::Chat => true,
             SoloKind::Loop | SoloKind::Consolidation => false,
+        }
+    }
+}
+
+/// What a kind of Solo does that only its own module knows. Each hook has the plain Solo's
+/// behaviour, a chat's, by default.
+pub(crate) trait KindHooks: Send + Sync {
+    /// How its session works with Janus: the collaboration part of the system layer of a session
+    /// that opens anew. A chat works by its digital employee's instructions alone.
+    fn collaboration(&self, _app: &App, _solo: &Solo) -> String {
+        String::new()
+    }
+
+    /// A turn of its session ended with `text`: whether the session goes on.
+    fn turn_ended(&self, _app: &App, _solo: &Solo, _text: &str) -> Result<Next> {
+        Ok(Next::GoOn)
+    }
+
+    /// Its session broke off on `error`.
+    fn broke_off(&self, _app: &App, _solo: &Solo, _error: &str) {}
+
+    /// The person answered a question its session asked.
+    fn answered(&self, _app: &App, _solo: &Solo) {}
+}
+
+/// A Solo with nothing of its own beyond its session: a chat.
+struct Plain;
+
+impl KindHooks for Plain {}
+
+/// Each kind's hooks, given once when the service starts (`App::new`), by the modules that know
+/// them.
+pub(crate) struct SoloKinds {
+    pub(crate) loops: &'static dyn KindHooks,
+    pub(crate) consolidation: &'static dyn KindHooks,
+}
+
+impl SoloKinds {
+    pub(crate) fn of(&self, kind: SoloKind) -> &'static dyn KindHooks {
+        match kind {
+            SoloKind::Chat => &Plain,
+            SoloKind::Loop => self.loops,
+            SoloKind::Consolidation => self.consolidation,
         }
     }
 }

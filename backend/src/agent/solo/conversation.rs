@@ -10,10 +10,11 @@ use crate::agent::record::log::ev;
 use crate::agent::record::status::{RecordFailure, RecordStatus};
 use crate::agent::session::converse::{Conversant, Next};
 use crate::agent::session::delivery::Delivery;
-use crate::agent::session::history::{open_lead_questions, restore_notes};
+use crate::agent::session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
 use crate::agent::session::status::{MemberStatus, StatusNote};
 use crate::agent::session::{Ask, Cancelled, HubState, Member, Msg, Owner, Parked, SessionKey, Steer, status_ev};
 use crate::app::App;
+use crate::base::lang::{Lang, tr};
 use crate::store::db::Event;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::json;
@@ -36,7 +37,7 @@ impl App {
             }
             // Nobody else would tell the person why it stopped.
             let error = format!("{err:#}");
-            solo.kind.broke_off(&app, &solo, &error);
+            app.solo_kinds.of(solo.kind).broke_off(&app, &solo, &error);
             app.solos.remove(&solo.hub.id);
             app.emit(&*solo, RecordFailure::SessionEnded.event(&error));
             app.set_solo_status(&solo, RecordStatus::Failed);
@@ -165,7 +166,7 @@ impl App {
 /// A Solo's one session: what a turn's end means for it is its kind's.
 impl Conversant for Solo {
     fn system(&self, app: &App, events: &[Event]) -> Result<(String, String)> {
-        Ok(self.kind.system(app, self, events))
+        Ok((app.solo_kinds.of(self.kind).collaboration(app, self), said_so_far(events, self.hub.lang)))
     }
 
     fn conversation_log(&self) -> &'static str {
@@ -210,7 +211,7 @@ impl Conversant for Solo {
 
     /// A `/goal` its agent refused is said on record; a Solo has no goal to fail.
     fn turn_ended(&self, app: &App, prompt: &str, text: &str) -> Result<Next> {
-        if self.kind.turn_ended(app, self, text)? == Next::Stop {
+        if app.solo_kinds.of(self.kind).turn_ended(app, self, text)? == Next::Stop {
             return Ok(Next::Stop);
         }
         if let Some(reason) = crate::agent::session::goal_settle::goal_refused(prompt, text) {
@@ -268,4 +269,19 @@ impl Conversant for Solo {
         );
         app.set_solo_status(self, RecordStatus::Interrupted);
     }
+}
+
+/// What was said so far, for a Solo that goes on in a new session (its old one could not be
+/// loaded), so it knows where it left off; nothing for one that starts.
+// @project-doc docs/domains/20261120-chats.md#chat_session
+pub(crate) fn said_so_far(events: &[Event], lang: Lang) -> String {
+    let recent = recent_exchanges(events, Speakers::You, lang);
+    if recent.is_empty() {
+        return String::new();
+    }
+    tr!(
+        lang,
+        "和用户的这段对话在新会话中继续。照下面的记录，从上次停下的地方接着说。\n\n最近的对话：\n{recent}",
+        "This conversation with the user continues in a new session. Use the history below to pick up where you left off.\n\nRecent conversation:\n{recent}"
+    )
 }

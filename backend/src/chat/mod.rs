@@ -8,34 +8,26 @@
 
 mod projects;
 mod propose;
-mod session;
 
 pub(crate) use projects::project_name;
 pub use propose::*;
-pub(crate) use session::chat_history;
 
-use crate::agent::acp::seats::Asker;
 use crate::agent::action::ActionRequest;
 use crate::agent::action::RecordAction;
 use crate::agent::action::Refused;
 use crate::agent::action::SessionTarget;
-use crate::agent::record::RecordKind;
 use crate::agent::record::chat::ChatDir;
 use crate::agent::record::chat::ChatPlace;
 use crate::agent::record::chat::ChatWith;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
-use crate::agent::record::status::RecordStatus;
-use crate::agent::session::Member;
-use crate::agent::solo::{Solo, SoloKind, SoloRecord};
+use crate::agent::solo::create::created_data;
+use crate::agent::solo::{Solo, SoloKind};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
-use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::employee::employee_files::EmployeeFile;
-use crate::store::db::Event;
-use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
@@ -46,7 +38,6 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 /// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`employee`)
@@ -96,7 +87,7 @@ impl App {
         // Titled by its first message, once there is one (`title_chat`).
         let solo = self.new_solo(SoloKind::Chat, &id, member, workdir, "", json!({ "chat": place }))?;
         let name = solo.hub.members[0].name.clone();
-        let mut data = created(&solo, &employee.id);
+        let mut data = created_data(&solo, &employee.id);
         data["chat"] = json!(place);
         if with == ChatWith::Agent {
             data["agent"] = json!({ "id": employee.agent, "name": name });
@@ -159,67 +150,6 @@ impl App {
         let agent = self.agent(agent)?;
         Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
     }
-
-    /// The working directory of a Solo that has its own (a chat, a consolidation), made now: the
-    /// path the agent's own tools report, so the files it names resolve against it.
-    pub(crate) fn own_workdir(&self, kind: SoloKind, id: &str) -> Result<PathBuf> {
-        let dir = self.cfg.layout.record(RecordKind::Solo(kind), id).work;
-        std::fs::create_dir_all(&dir).with_context(|| format!("创建目录 {} 失败", dir.display()))?;
-        Ok(dir.canonicalize().unwrap_or(dir))
-    }
-
-    /// A digital employee as the one member of a run's main session (a chat, a Loop's session, a
-    /// consolidation),
-    /// with the library as it is now, pinned like for a run's members; its agent must be able to run.
-    // @project-doc docs/domains/20261116-resource_library.md#delivery
-    pub(crate) fn single_member(&self, employee: &Employee) -> Result<Member> {
-        let member = self.employee_member(employee, &self.items()?, true)?;
-        self.spec_for(&member.agent)?;
-        Ok(member)
-    }
-
-    /// Record a Solo whose member is `member` (a chat, a Loop's session, a consolidation), working
-    /// in `workdir`: its skills bundled, its snapshot (`extra` adds to it) and the Solo, not yet
-    /// live.
-    pub(crate) fn new_solo(
-        &self,
-        kind: SoloKind,
-        id: &str,
-        member: Member,
-        workdir: PathBuf,
-        goal: &str,
-        extra: Value,
-    ) -> Result<Arc<Solo>> {
-        let lang = self.language();
-        self.bundle_members(&self.cfg.layout.record(RecordKind::Solo(kind), id), std::slice::from_ref(&member), lang)?;
-        let mut config = json!({ "members": [member], "git": false, "baseRef": "", "language": lang });
-        if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
-            c.extend(more.clone());
-        }
-        self.db.insert_record(id, RecordKind::Solo(kind), goal, &workdir.to_string_lossy(), &config, now_ms())?;
-        Ok(Arc::new(Solo::new(SoloRecord {
-            id: id.to_string(),
-            kind,
-            workdir,
-            member,
-            lang,
-            last_seq: 0,
-            status: RecordStatus::Starting,
-            asker: Asker::Person,
-        })))
-    }
-
-    /// A chat is listed by its first message: the first one the person sends titles it.
-    pub(crate) fn title_chat(&self, solo: &Solo, text: &str) -> Result<()> {
-        if !solo.kind.titled_by_first_message() || self.db.record(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
-            return Ok(());
-        }
-        let title = match text.trim() {
-            "" => "看看这些图片",
-            t => t,
-        };
-        self.db.set_solo_title(&solo.hub.id, title)
-    }
 }
 
 /// `employee` with the controls picked for one chat over its own choices: the model and the effort
@@ -246,11 +176,4 @@ fn with_picks(mut employee: Employee, picks: &serde_json::Map<String, Value>, op
         }
     }
     employee
-}
-
-/// What `run.created` says of a Solo: its kind, directory and the employee it is.
-pub(crate) fn created(solo: &Solo, employee: &str) -> Value {
-    json!({
-        "kind": solo.kind, "workdir": solo.hub.workdir, "git": false, "employee": { "id": employee, "name": solo.hub.members[0].name },
-    })
 }

@@ -507,7 +507,7 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
         let channels = recorded_layer(&events(&h.app, &id));
         assert_eq!(channels, vec!["instructions", "history", "instructions"], "{kind}");
         // A chat in English gets its history in English.
-        let english = crate::chat::chat_history(&events(&h.app, &id), crate::base::lang::Lang::En);
+        let english = crate::agent::solo::conversation::said_so_far(&events(&h.app, &id), crate::base::lang::Lang::En);
         assert!(
             english.starts_with("This conversation with the user continues")
                 && english.contains("Recent conversation:\n"),

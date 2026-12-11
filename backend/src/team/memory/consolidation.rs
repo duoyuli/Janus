@@ -8,6 +8,8 @@ use crate::agent::record::log::ev;
 use crate::agent::record::{RecordKind, SoloKind};
 use crate::agent::session::Sender;
 use crate::agent::session::Steer;
+use crate::agent::session::converse::Next;
+use crate::agent::solo::kind::KindHooks;
 use crate::base::pill::Tone;
 use crate::base::turn::Turns;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
@@ -165,7 +167,7 @@ impl App {
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "team": { "id": team.id, "name": team.name } });
         let run = self.new_solo(SoloKind::Consolidation, &id, member, workdir, "整理团队记忆", config)?;
-        let mut data = crate::chat::created(&run, &employee.id);
+        let mut data = crate::agent::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
         self.emit(&run, ev(EventKind::RunCreated, "janus", "开始整理团队记忆").data(data));
         self.open_solo(run.clone());
@@ -543,6 +545,21 @@ fn consolidation_prompt(
         }
     }
     p
+}
+
+/// A consolidation as a kind of Solo (`App::solo_kinds`): it is told how to consolidate, and its
+/// one turn's end puts it on record and closes its session.
+pub(crate) struct ConsolidationHooks;
+
+impl KindHooks for ConsolidationHooks {
+    fn collaboration(&self, app: &App, solo: &Solo) -> String {
+        app.consolidation_collaboration(solo)
+    }
+
+    fn turn_ended(&self, app: &App, solo: &Solo, text: &str) -> Result<Next> {
+        app.consolidation_turn_ended(solo, text)?;
+        Ok(Next::Stop)
+    }
 }
 
 #[cfg(test)]

@@ -17,7 +17,10 @@ use crate::agent::run::queue::Origin;
 use crate::agent::session::Sender;
 use crate::agent::session::SessionKey;
 use crate::agent::session::Steer;
+use crate::agent::session::converse::Next;
+use crate::agent::solo::kind::KindHooks;
 use crate::agent::solo::{Solo, SoloKind};
+use crate::agent::tools::MemoryAccess;
 use crate::agent::tools::{act_hints, ask_user_schema};
 use crate::app::App;
 use crate::app::Change;
@@ -1236,6 +1239,32 @@ fn by_attention(loops: &mut [Value]) {
         };
         (rank, l["status"]["nextWakeAt"].as_i64().unwrap_or(i64::MAX))
     });
+}
+
+/// A Loop's session as a kind of Solo (`App::solo_kinds`): it is told how the Loop works and
+/// what the team remembers, its turns settle its wakes, and an answer to its question wakes it.
+pub(crate) struct LoopHooks;
+
+impl KindHooks for LoopHooks {
+    fn collaboration(&self, app: &App, solo: &Solo) -> String {
+        format!("{}{}", app.loop_collaboration(solo), app.memory_section(solo, MemoryAccess::Write))
+    }
+
+    fn turn_ended(&self, app: &App, solo: &Solo, _text: &str) -> Result<Next> {
+        app.loop_turn_ended(solo);
+        Ok(Next::GoOn)
+    }
+
+    fn broke_off(&self, app: &App, solo: &Solo, error: &str) {
+        app.loop_session_ended(solo, error);
+    }
+
+    /// A Loop does not wait for the answer to its question: the answer wakes it.
+    fn answered(&self, app: &App, solo: &Solo) {
+        if let Some(def) = app.loop_of(&solo.hub.id) {
+            app.wake_loop_later(&def.id, WakeReason::Answer);
+        }
+    }
 }
 
 #[cfg(test)]

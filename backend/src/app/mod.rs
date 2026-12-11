@@ -110,6 +110,8 @@ pub struct App {
     pub(crate) runs: crate::agent::session::registry::Registry<Run>,
     /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
     pub(crate) solos: crate::agent::session::registry::Registry<crate::agent::solo::Solo>,
+    /// What each kind of Solo does that only its own module knows (`KindHooks`).
+    pub(crate) solo_kinds: crate::agent::solo::kind::SoloKinds,
     /// What each run's log comes to for the person, kept at the newest event read (`record_view`).
     pub views: crate::agent::view::Views,
     /// Goal runs' turns at the slots (`queue`).
@@ -194,6 +196,10 @@ impl App {
             me: me.clone(),
             runs: Default::default(),
             solos: Default::default(),
+            solo_kinds: crate::agent::solo::kind::SoloKinds {
+                loops: &crate::team::loops::LoopHooks,
+                consolidation: &crate::team::memory::consolidation::ConsolidationHooks,
+            },
             views: Default::default(),
             queue: Default::default(),
             worktree_writes: Default::default(),

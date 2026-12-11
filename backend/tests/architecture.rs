@@ -619,7 +619,7 @@ fn the_session_layer_knows_no_holder() {
 /// (ADR 20261210-solos_and_session_layer).
 const APART: &[(&str, &[&str])] = &[
     ("backend/src/agent/run", &["agent::solo", "chat"]),
-    ("backend/src/agent/solo", &["agent::run"]),
+    ("backend/src/agent/solo", &["agent::run", "chat", "team"]),
     ("backend/src/chat", &["agent::run"]),
 ];
 

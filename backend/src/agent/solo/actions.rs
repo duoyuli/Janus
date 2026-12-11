@@ -14,7 +14,6 @@ use crate::agent::record::ops::{OpFacts, RecordOp};
 use crate::agent::record::status::RecordStatus;
 use crate::app::App;
 use crate::store::db::RecordRow;
-use crate::team::loops::WakeReason;
 use anyhow::{Result, anyhow, bail};
 use std::sync::Arc;
 
@@ -29,14 +28,11 @@ impl App {
             RecordAction::Answer { key, subtask, answer, note } => {
                 self.pending_owner(&**solo, key)?;
                 self.answered(&**solo, key, (subtask, "lead"), answer, note, false)?;
-                // A Loop does not wait for the answer to its question: the answer wakes it.
-                if let Some(def) = self.loop_of(&solo.hub.id) {
-                    self.wake_loop_later(&def.id, WakeReason::Answer);
-                }
+                self.solo_kinds.of(solo.kind).answered(self, solo);
                 Ok(())
             }
             RecordAction::Message { text, images, to } => self.message(&**solo, text, images, to, &to.member, |text| {
-                self.title_chat(solo, text)?;
+                self.title_by_first_message(solo, text)?;
                 Ok(false)
             }),
             RecordAction::Cancel => self.cancel_solo(solo),
@@ -151,5 +147,18 @@ impl App {
         }
         self.resume_solo(id).await?;
         Ok(())
+    }
+
+    /// A Solo its kind lists by its first message (a chat): the first one the person sends titles
+    /// it.
+    pub(crate) fn title_by_first_message(&self, solo: &Solo, text: &str) -> Result<()> {
+        if !solo.kind.titled_by_first_message() || self.db.record(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
+            return Ok(());
+        }
+        let title = match text.trim() {
+            "" => "看看这些图片",
+            t => t,
+        };
+        self.db.set_solo_title(&solo.hub.id, title)
     }
 }
