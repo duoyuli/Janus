@@ -470,7 +470,7 @@ pub struct RecordView {
     /// At work at this position (`RecordStatus::is_active`: its lead starting, or running): its
     /// elapsed time ticks and the lists mark it live.
     pub at_work: bool,
-    /// What can be done to the whole run now, by `RecordOp` (`ops::answers`); filled in by the
+    /// What can be done to the whole run now, by `RecordOp` (`agent::record::ops::answers`); filled in by the
     /// service, which knows its memory of the run.
     pub actions: BTreeMap<&'static str, crate::agent::record::ops::OpAnswer>,
     /// What the run is called, as the lists call it (`card::row_title`); filled in by the service,

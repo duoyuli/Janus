@@ -83,9 +83,9 @@ impl App {
             Some(run) => run,
             None => {
                 let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
-                let facts = self.stored_facts(&row);
+                let facts = self.stored_goal_facts(&row);
                 if let Some(op) = action.op() {
-                    ops::allowed(&facts, op)?;
+                    facts.allowed(op)?;
                 }
                 match action {
                     RecordAction::Start => return self.start_now(run_id),
@@ -104,7 +104,7 @@ impl App {
                         Some(run) => run,
                     },
                     _ => {
-                        ops::gate(&facts)?;
+                        facts.gate()?;
                         match action {
                             // Nothing has to run to take a message back: on record, it never
                             // reaches the agent, or its next message says to go by the new one.
@@ -117,7 +117,7 @@ impl App {
                             RecordAction::Message { .. } | RecordAction::Goal { .. } | RecordAction::Answer { .. } => {
                                 self.resume_run(run_id).await?
                             }
-                            _ => return Err(ops::not_going(&facts).into()),
+                            _ => return Err(Why::from(Common::not_going(facts.status)).into()),
                         }
                     }
                 }
@@ -130,7 +130,7 @@ impl App {
     pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RecordAction) -> Result<()> {
         // Cancelling asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RecordOp::Cancel) {
-            ops::allowed(&self.live_facts(run), op)?;
+            self.live_facts(run).allowed(op)?;
         }
         match action {
             RecordAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
@@ -255,14 +255,14 @@ impl App {
         Ok(())
     }
 
-    /// Stop a live run the rule lets stop (`ops::allowed`).
+    /// Stop a live run the rule lets stop (`GoalFacts::allowed`).
     fn cancel(&self, run: &Run) -> Result<()> {
         let delivered = self.last_delivery_seq(&run.hub.id) > 0;
         let (conns, moved) = {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
             let mut st = run.hub.st.lock().unwrap();
-            ops::allowed(&facts_in(&st, delivered), RecordOp::Cancel)?;
+            facts_in(&st, delivered).allowed(RecordOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
@@ -279,7 +279,7 @@ impl App {
     }
 
     /// The person accepts a run that is live (its lead's conversation open).
-    /// Accept a live run the rule lets accept (`ops::allowed`): delivered, its lead resting
+    /// Accept a live run the rule lets accept (`GoalFacts::allowed`): delivered, its lead resting
     /// and nothing waiting on the person.
     fn accept_live(&self, run: &Run) -> Result<()> {
         // The lead's conversation stays open and works in the worktree, so it stays; the next
@@ -333,9 +333,23 @@ impl App {
     const ACCEPTED_LEFT_QUESTION: &str = "你验收了这次交付，负责人的这个问题不再等回答";
 
     /// What the run-action rule reads about a run the service holds: its memory of it.
-    pub(crate) fn live_facts(&self, run: &Run) -> OpFacts {
+    pub(crate) fn live_facts(&self, run: &Run) -> GoalFacts {
         let delivered = self.last_delivery_seq(&run.hub.id) > 0;
         facts_in(&run.hub.st.lock().unwrap(), delivered)
+    }
+
+    /// What the run-action rule reads about a goal run the service does not hold: its record.
+    pub(crate) fn stored_goal_facts(&self, row: &RecordRow) -> GoalFacts {
+        GoalFacts {
+            status: row.status,
+            live: false,
+            delivered: self.last_delivery_seq(&row.id) > 0,
+            never_started: never_started(row),
+            lead_busy: false,
+            asking: false,
+            // A pause lives in the service's memory; a run it does not hold is not at work.
+            paused: false,
+        }
     }
 }
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
@@ -347,10 +361,9 @@ pub(crate) fn never_started(row: &RecordRow) -> bool {
 
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
 /// the caller.
-fn facts_in(st: &RunSt, delivered: bool) -> OpFacts {
-    OpFacts {
+fn facts_in(st: &RunSt, delivered: bool) -> GoalFacts {
+    GoalFacts {
         status: st.status,
-        kind: RecordKind::Goal,
         live: true,
         delivered,
         never_started: false,

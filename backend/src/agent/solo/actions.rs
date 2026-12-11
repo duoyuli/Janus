@@ -1,16 +1,15 @@
 //! What the person does to a Solo: talk to it, answer it, decide what its agent asks, switch its
-//! controls, stop its turn or stop it. The rule each action asks is the runs' (`run_ops`), with
-//! what the service knows of the Solo.
+//! controls, stop its turn or stop it. The rule each action asks is the Solo's (`super::ops`),
+//! with what the service knows of it.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
 
+use super::ops::SoloFacts;
 use super::{Solo, SoloKind};
 use crate::agent::acp::client::AcpConn;
 use crate::agent::action::{RecordAction, Refused, SessionAction};
-use crate::agent::record::RecordKind;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
-use crate::agent::record::ops;
-use crate::agent::record::ops::{OpFacts, RecordOp};
+use crate::agent::record::ops::{Common, RecordOp, Why};
 use crate::agent::record::status::RecordStatus;
 use crate::app::App;
 use crate::store::db::RecordRow;
@@ -22,7 +21,7 @@ impl App {
     pub(crate) fn solo_action(self: &Arc<Self>, solo: &Arc<Solo>, action: &RecordAction) -> Result<()> {
         // Stopping asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RecordOp::Cancel) {
-            ops::allowed(&self.solo_facts(solo, &solo.hub.st.lock().unwrap()), op)?;
+            solo.facts(&solo.hub.st.lock().unwrap()).allowed(op)?;
         }
         match action {
             RecordAction::Answer { key, subtask, answer, note } => {
@@ -68,24 +67,17 @@ impl App {
     /// An action on a Solo that is not live: continuing it, or a message or an answer, which
     /// bring it back first; taking a message back needs nothing running.
     async fn dispatch_stored_solo(self: &Arc<Self>, row: &RecordRow, action: &RecordAction) -> Result<(), Refused> {
-        let facts = self.stored_facts(row);
+        let kind = row.kind.solo().ok_or_else(|| anyhow!("这不是对话、值班或整理"))?;
         if let Some(op) = action.op() {
-            ops::allowed(&facts, op)?;
+            SoloFacts { kind, status: row.status, live: false }.allowed(op)?;
         }
         let solo = match action {
             RecordAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),
             RecordAction::Session(SessionAction::Retract { id, to }) => {
-                ops::gate(&facts)?;
                 return Ok(self.retract_stored(&self.solos, &row.id, id, to).await?);
             }
-            RecordAction::Message { .. } | RecordAction::Answer { .. } => {
-                ops::gate(&facts)?;
-                self.resume_solo(&row.id).await?
-            }
-            _ => {
-                ops::gate(&facts)?;
-                return Err(ops::not_going(&facts).into());
-            }
+            RecordAction::Message { .. } | RecordAction::Answer { .. } => self.resume_solo(&row.id).await?,
+            _ => return Err(Why::from(Common::not_going(row.status)).into()),
         };
         Ok(self.solo_action(&solo, action)?)
     }
@@ -97,7 +89,7 @@ impl App {
             // Asked and changed under one lock: a move of its own (failed, interrupted) comes
             // wholly before, and the rule sees it, or after, and is dropped.
             let mut st = solo.hub.st.lock().unwrap();
-            ops::allowed(&self.solo_facts(solo, &st), RecordOp::Cancel)?;
+            solo.facts(&st).allowed(RecordOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(solo, ev(EventKind::RunCancelled, "user", "停止"));
@@ -108,20 +100,6 @@ impl App {
         }
         self.solo_status_moved(solo, RecordStatus::Cancelled, moved);
         Ok(())
-    }
-
-    /// What the run-action rule reads about a live Solo, from its state `st`, held by the caller.
-    pub(crate) fn solo_facts(&self, solo: &Solo, st: &crate::agent::session::HubState<super::SoloState>) -> OpFacts {
-        OpFacts {
-            status: st.status,
-            kind: RecordKind::Solo(solo.kind),
-            live: true,
-            delivered: false,
-            never_started: false,
-            lead_busy: st.main.in_turn(),
-            asking: st.pending.values().any(|p| !p.outlives_session()),
-            paused: false,
-        }
     }
 
     /// The person opened chat `id` in the app. A closed session opens again (`resume_solo`), as a

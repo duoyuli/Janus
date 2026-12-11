@@ -8,13 +8,14 @@ pub(crate) mod actions;
 pub(crate) mod conversation;
 pub(crate) mod create;
 pub(crate) mod kind;
+pub(crate) mod ops;
 
 pub(crate) use kind::SoloKind;
 
 use crate::agent::acp::seats::Asker;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{LogOwner, RecordKind};
-use crate::agent::session::{Ctx, Holder, Hub, Log, Member, Own, SessionKey};
+use crate::agent::session::{Ctx, Holder, Hub, HubState, Log, Member, Own, SessionKey};
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::layout::{Layout, RecordDirs};
@@ -71,6 +72,11 @@ impl Solo {
     pub(crate) fn holds_agents(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
         st.status.is_active() || !st.sessions.is_empty()
+    }
+
+    /// What the action rule reads about it live, from its state `st`, held by the caller.
+    pub(crate) fn facts(&self, st: &HubState<SoloState>) -> ops::SoloFacts {
+        ops::SoloFacts { kind: self.kind, status: st.status, live: true }
     }
 }
 

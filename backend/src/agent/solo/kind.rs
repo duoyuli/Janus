@@ -7,9 +7,7 @@
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
 use super::Solo;
-use crate::agent::record::RecordKind;
 pub(crate) use crate::agent::record::SoloKind;
-use crate::agent::record::status::RecordStatus;
 use crate::agent::session::Member;
 use crate::agent::session::converse::Next;
 use crate::agent::session::status::StatusNote;
@@ -46,12 +44,6 @@ impl SoloKind {
             SoloKind::Chat => false,
             SoloKind::Loop | SoloKind::Consolidation => true,
         }
-    }
-
-    /// Whether one that is not live can be brought back after it ended `previous`, or why not
-    /// (the rule its record's kind states, which the run-action rule reads too).
-    pub(crate) fn resumable(self, previous: RecordStatus) -> Result<bool, &'static str> {
-        RecordKind::Solo(self).resumable(previous)
     }
 
     /// How its session's opening reads: the old session `loaded`, or a new one after `before`, an

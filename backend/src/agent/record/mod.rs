@@ -12,7 +12,6 @@ pub(crate) mod ops;
 pub(crate) mod status;
 
 use crate::base::wire::wire_enum;
-use status::RecordStatus;
 
 wire_enum! {
     /// Whose log an event is in (`events.owner`): a goal run's or a Solo's.
@@ -98,31 +97,9 @@ impl RecordKind {
         }
     }
 
-    /// Whether the person stops and pauses it on its page. A Loop's session is paused on its
-    /// Loop and goes when the Loop is deleted.
-    pub fn stopped_on_its_page(self) -> bool {
-        self != RecordKind::Solo(SoloKind::Loop)
-    }
-
     /// Whether images can be pasted into it (a consolidation takes no messages).
     pub fn takes_images(self) -> bool {
         self != RecordKind::Solo(SoloKind::Consolidation)
-    }
-
-    /// Whether one that is not in memory can be brought back after it ended `previous`, or why
-    /// not.
-    pub fn resumable(self, previous: RecordStatus) -> Result<bool, &'static str> {
-        match self {
-            RecordKind::Solo(SoloKind::Chat | SoloKind::Loop) => Ok(previous != RecordStatus::Cancelled),
-            // A consolidation is one turn; a new one starts from the team's page.
-            RecordKind::Solo(SoloKind::Consolidation) => {
-                Err("整理团队记忆只有一轮，结束后不能继续；可以在团队页重新整理")
-            }
-            RecordKind::Goal => Ok(matches!(
-                previous,
-                RecordStatus::Interrupted | RecordStatus::Failed | RecordStatus::Delivered | RecordStatus::Accepted
-            )),
-        }
     }
 }
 

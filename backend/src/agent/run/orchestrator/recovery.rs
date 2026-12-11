@@ -46,9 +46,7 @@ impl App {
         // Delivered and accepted runs reopen as a conversation; interrupted and failed runs
         // rebuild the board and continue the goal.
         let conversation = matches!(previous, RecordStatus::Delivered | RecordStatus::Accepted);
-        if !RecordKind::Goal.resumable(previous).map_err(|why| anyhow!(why))? {
-            bail!("只有中断、失败、已交付或已验收的子任务可以继续");
-        }
+        crate::agent::run::model::ops::resumes_after(previous)?;
         let events = self.db.events(run_id, 0)?;
         let config = &row.snapshot;
         let mut members: Vec<Member> =

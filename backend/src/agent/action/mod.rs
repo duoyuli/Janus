@@ -144,7 +144,7 @@ impl SessionTarget {
 }
 
 impl RecordAction {
-    /// The action on the whole record it is, which `ops::allowed` answers.
+    /// The action on the whole record it is, which the rule of the record's kind answers (`agent::record::ops`).
     pub(crate) fn op(&self) -> Option<RecordOp> {
         match self {
             RecordAction::Pause => Some(RecordOp::Pause),

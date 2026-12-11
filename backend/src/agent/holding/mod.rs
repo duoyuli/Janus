@@ -12,16 +12,18 @@ pub(crate) mod router;
 pub(crate) mod views;
 
 use crate::agent::record::LogOwner;
+use crate::agent::record::RecordKind;
 use crate::agent::record::log::Ev;
-use crate::agent::record::ops::OpFacts;
+use crate::agent::record::ops::{RecordOp, Why};
 use crate::agent::record::status::RecordStatus;
+use crate::agent::run::model::ops::GoalFacts;
 use crate::agent::run::model::status::RunOrigin;
 use crate::agent::run::model::status::SubtaskStatus;
 use crate::agent::run::orchestrator::Run;
-use crate::agent::run::orchestrator::actions::never_started;
 use crate::agent::session::SessionKey;
 use crate::agent::session::mcp::session_token;
 use crate::agent::solo::Solo;
+use crate::agent::solo::ops::SoloFacts;
 use crate::app::App;
 use crate::app::Change;
 use crate::store::db::RecordRow;
@@ -46,6 +48,22 @@ macro_rules! on_holding {
     };
 }
 pub(crate) use on_holding;
+
+/// What the action rule reads about a record, for the rule of its kind.
+pub(crate) enum OpFacts {
+    Goal(GoalFacts),
+    Solo(SoloFacts),
+}
+
+impl OpFacts {
+    /// Whether `op` can be done to it now, or why not, as its kind's rule says.
+    pub(crate) fn allowed(&self, op: RecordOp) -> Result<(), Why> {
+        match self {
+            OpFacts::Goal(f) => f.allowed(op),
+            OpFacts::Solo(f) => f.allowed(op),
+        }
+    }
+}
 
 impl Holding {
     /// Whose log its events are in: a run's or a Solo's.
@@ -120,29 +138,21 @@ impl App {
         }
     }
 
-    /// What the run-action rule reads about the run or Solo `row` records: the service's memory of
-    /// it when it is live, its record otherwise.
+    /// What the action rule of its kind reads about the run or Solo `row` records: the service's
+    /// memory of it when it is live, its record otherwise.
     pub(crate) fn facts(&self, row: &RecordRow) -> OpFacts {
         match self.holding(&row.id) {
-            Some(Holding::Run(run)) => self.live_facts(&run),
-            Some(Holding::Solo(solo)) => self.solo_facts(&solo, &solo.hub.st.lock().unwrap()),
+            Some(Holding::Run(run)) => OpFacts::Goal(self.live_facts(&run)),
+            Some(Holding::Solo(solo)) => OpFacts::Solo(solo.facts(&solo.hub.st.lock().unwrap())),
             None => self.stored_facts(row),
         }
     }
 
-    /// What the run-action rule reads about a run the service does not hold: its record.
+    /// What the action rule of its kind reads about the run or Solo `row` records, from the record.
     pub(crate) fn stored_facts(&self, row: &RecordRow) -> OpFacts {
-        OpFacts {
-            status: row.status,
-            kind: row.kind,
-            live: false,
-            delivered: self.last_delivery_seq(&row.id) > 0,
-            // A goal run that left the queue but never got its snapshot (`snapshot.members`).
-            never_started: never_started(row),
-            lead_busy: false,
-            asking: false,
-            // A pause lives in the service's memory; a run it does not hold is not at work.
-            paused: false,
+        match row.kind {
+            RecordKind::Goal => OpFacts::Goal(self.stored_goal_facts(row)),
+            RecordKind::Solo(kind) => OpFacts::Solo(SoloFacts { kind, status: row.status, live: false }),
         }
     }
 
@@ -173,6 +183,61 @@ impl App {
         match self.run(id) {
             Some(run) => Some(Holding::Run(run)),
             None => self.solo(id).map(Holding::Solo),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::agent::record::ops::{Common, Reason, RecordOp};
+    use crate::agent::record::status::RecordStatus;
+    use crate::agent::run::model::ops::GoalWhy;
+    use crate::agent::solo::ops::SoloWhy;
+    use crate::base::lang::Lang;
+
+    /// Each refusal, of either kind's rule, says its own reason in both languages.
+    #[test]
+    fn each_refusal_says_why_in_its_own_words() {
+        let common = [
+            Common::Stopped,
+            Common::NotGoing,
+            Common::NotActive(RecordOp::Pause, RecordStatus::Failed),
+            Common::NotActive(RecordOp::Resume, RecordStatus::Failed),
+            Common::NotActive(RecordOp::Cancel, RecordStatus::Failed),
+            Common::Live,
+            Common::Replaying,
+        ];
+        let goal = [
+            GoalWhy::Queued,
+            GoalWhy::NeverStarted,
+            GoalWhy::Starting,
+            GoalWhy::AlreadyDelivered,
+            GoalWhy::Paused,
+            GoalWhy::NotPaused,
+            GoalWhy::NotDelivered(RecordStatus::Running),
+            GoalWhy::LeadBusy,
+            GoalWhy::Asking,
+            GoalWhy::NotQueued,
+            GoalWhy::NotResumable,
+            GoalWhy::StillWorking,
+        ];
+        let solo = [
+            SoloWhy::OnLoopPage,
+            SoloWhy::OnlyGoals(RecordOp::Pause),
+            SoloWhy::OnlyGoals(RecordOp::Start),
+            SoloWhy::OnlyGoals(RecordOp::Accept),
+            SoloWhy::OneTurn,
+            SoloWhy::Cancelled,
+        ];
+        let all: Vec<&dyn Reason> = common
+            .iter()
+            .map(|r| r as &dyn Reason)
+            .chain(goal.iter().map(|r| r as &dyn Reason))
+            .chain(solo.iter().map(|r| r as &dyn Reason))
+            .collect();
+        for lang in [Lang::Zh, Lang::En] {
+            let said: std::collections::HashSet<String> = all.iter().map(|w| w.text(lang)).collect();
+            assert_eq!(said.len(), all.len(), "{said:?}");
         }
     }
 }

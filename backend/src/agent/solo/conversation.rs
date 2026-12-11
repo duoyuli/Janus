@@ -16,7 +16,7 @@ use crate::agent::session::{Ask, Cancelled, HubState, Member, Msg, Owner, Parked
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::store::db::Event;
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -72,9 +72,7 @@ impl App {
         }
         let row = self.db.record(id)?.context("run not found")?;
         let kind = row.kind.solo().context("这不是对话、值班或整理")?;
-        if !kind.resumable(row.status).map_err(|why| anyhow!(why))? {
-            bail!("只有中断、失败、已交付或已验收的子任务可以继续");
-        }
+        super::ops::resumes_after(kind, row.status)?;
         let config = &row.snapshot;
         let members: Vec<Member> =
             serde_json::from_value(config["members"].clone()).context("这个子任务的团队记录无法读取")?;

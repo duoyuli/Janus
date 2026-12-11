@@ -4,8 +4,7 @@
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
 use crate::agent::record::events::EventKind;
-use crate::agent::record::ops;
-use crate::agent::record::ops::RecordOp;
+use crate::agent::record::ops::{self, OpAnswer, RecordOp};
 use crate::agent::record::status::RecordStatus;
 use crate::agent::record::{LogOwner, RecordKind, SoloKind};
 use crate::agent::view::{
@@ -165,7 +164,7 @@ impl App {
             .into_iter()
             .map(|row| {
                 let facts = self.facts(&row);
-                let delete = ops::answer(&facts, RecordOp::Delete, lang);
+                let delete = OpAnswer::of(facts.allowed(RecordOp::Delete), lang);
                 let team = team_of(&row, &teams);
                 let team_name = team.as_ref().map(|id| {
                     let now = teams.iter().find(|team| &team.id == id).map(|team| team.name.clone());
@@ -232,7 +231,7 @@ impl App {
             Some(until) => show(&self.fold_until(id, until)?, true),
             None => self.views.current(id, |after| self.db.events(id, after), |f| show(f, false))?,
         };
-        view.actions = ops::answers(&facts, until.is_some(), lang);
+        view.actions = ops::answers(|op| facts.allowed(op), until.is_some(), lang);
         Ok(Some(view))
     }
 

@@ -472,7 +472,7 @@ struct MemberLine {
     }
 }
 
-/// What can be done to the whole run now, as the server answers it (`backend/src/agent/record/ops.rs`):
+/// What can be done to the whole run now, as the server answers it (the rule of the record's kind, `backend/src/agent/record/ops.rs`):
 /// each action by its `type` (`pause`, `resume`, `cancel`, `start`, `accept`, `resumeRun`,
 /// `delete`), and why not. At a replayed position nothing can be done.
 struct RunActions {

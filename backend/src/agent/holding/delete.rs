@@ -5,7 +5,7 @@
 use super::{Holding, on_holding};
 use crate::agent::acp::client::AcpConn;
 use crate::agent::action::Refused;
-use crate::agent::record::ops::{self, RecordOp};
+use crate::agent::record::ops::RecordOp;
 use crate::agent::record::status::RecordStatus;
 use crate::agent::session::Holder;
 use crate::app::App;
@@ -26,7 +26,7 @@ impl App {
         let _solos = self.solos.revival().await;
         let row = self.db.record(record_id)?;
         let Some(row) = row else { return Err(Refused::NotFound) };
-        ops::allowed(&self.stored_facts(&row), RecordOp::Delete)?;
+        self.stored_facts(&row).allowed(RecordOp::Delete)?;
         // A queued run is taken off the queue first, so it cannot start while it is deleted.
         if row.status == RecordStatus::Queued && !self.leave_queue_for_delete(record_id)? {
             return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));

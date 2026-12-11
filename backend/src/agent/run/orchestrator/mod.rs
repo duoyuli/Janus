@@ -15,11 +15,11 @@
 use crate::agent::acp::client::AcpConn;
 use crate::agent::acp::seats::Asker;
 use crate::agent::record::events::EventKind;
-use crate::agent::record::ops;
-use crate::agent::record::ops::{OpFacts, RecordOp};
+use crate::agent::record::ops::{Common, RecordOp, Why};
 use crate::agent::record::status::RecordStatus;
 use crate::agent::run::model::event_data::{OutputKind, ReopenReason};
 use crate::agent::run::model::evidence::{Check, SubtaskAcceptance, Summary, Verdict, Verification};
+use crate::agent::run::model::ops::GoalFacts;
 use crate::agent::run::model::status::{AttemptStatus, SubtaskStatus};
 use crate::agent::run::model::subtasks::SubtaskDef;
 use crate::agent::run::model::traces::Overlap;
