@@ -212,7 +212,7 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     wait_until(&h.app, &c.id, "the comments as the person's message", heard).await;
     let opening = said.lines().next().unwrap().to_string();
     wait_until(&h.app, &c.id, "the reply to the comments", |e| replied(e, &opening)).await;
-    let refused = h.app.artifact_comments(&c.id, &artifact, 3, &[]).await;
+    let refused = h.app.artifact_comments(&c.id, &artifact, 3, &[]);
     assert!(matches!(refused, Err(Refused::Invalid(_))));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

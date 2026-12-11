@@ -5,7 +5,6 @@
 //! how, is `crate::library::artifacts`; the page's frame is `crate::api::artifacts`.
 // @project-doc docs/domains/20261209-artifacts.md#artifact_tools
 
-use crate::agent::action::ActionReply;
 use crate::agent::action::ActionRequest;
 use crate::agent::action::RecordAction;
 use crate::agent::action::Refused;
@@ -29,7 +28,6 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
-use std::sync::Arc;
 
 wire_enum! {
     /// A tool every caller but a consolidation has: publishing pages for the person.
@@ -482,15 +480,15 @@ impl App {
 
     /// What the person left on version `version` of `artifact`'s page (`POST /artifact/…`): their
     /// comments and the forms they filled in, as one message to the session that published it,
-    /// the same as a message typed in its conversation.
+    /// the same as a message typed in its conversation; the caller sends it (`App::request_action`).
     // @project-doc docs/domains/20261209-artifacts.md#comments
-    pub async fn artifact_comments(
-        self: &Arc<Self>,
+    pub fn artifact_comments(
+        &self,
         run_id: &str,
         artifact: &str,
         version: u32,
         comments: &[PageComment],
-    ) -> Result<ActionReply, Refused> {
+    ) -> Result<ActionRequest, Refused> {
         let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
         if let Some(why) = comments_refused(comments) {
             return Err(Refused::Invalid(anyhow!(why)));
@@ -511,7 +509,7 @@ impl App {
             None => SessionTarget { member: e.actor.clone(), subtask: String::new() },
         };
         let message = RecordAction::Message { text, images: vec![], to };
-        self.request_action(run_id, &ActionRequest { command_id: None, expected_sequence: None, action: message }).await
+        Ok(ActionRequest { command_id: None, expected_sequence: None, action: message })
     }
 }
 

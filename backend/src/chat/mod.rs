@@ -13,9 +13,7 @@ mod propose;
 pub(crate) use projects::project_name;
 pub use propose::*;
 
-use crate::agent::action::ActionRequest;
 use crate::agent::action::RecordAction;
-use crate::agent::action::Refused;
 use crate::agent::action::SessionTarget;
 use crate::agent::record::events::EventKind;
 use crate::agent::record::log::ev;
@@ -83,7 +81,7 @@ impl App {
             None => (ChatDir::Own, self.own_workdir(SoloKind::Chat, &id)?),
         };
         let place = ChatPlace { with, dir };
-        // Titled by its first message, once there is one (`title_chat`).
+        // Titled by its first message, once there is one (`title_by_first_message`).
         let solo = self.new_solo(SoloKind::Chat, &id, member, workdir, "", json!({ "chat": place }))?;
         let name = solo.hub.members[0].name.clone();
         let mut data = created_data(&solo, &employee.id);
@@ -93,17 +91,12 @@ impl App {
             data.as_object_mut().map(|d| d.remove("employee"));
         }
         self.emit(&*solo, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(data));
-        self.open_solo(solo);
+        self.open_solo(solo.clone());
         if !req.text.trim().is_empty() || !req.images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-            let action = RecordAction::Message { text: req.text, images: req.images, to };
-            let first = ActionRequest { command_id: None, expected_sequence: None, action };
-            if let Err(refused) = self.request_action(&id, &first).await {
-                let why = match refused {
-                    Refused::NotFound => "对话不在了".to_string(),
-                    Refused::Conflict(err) | Refused::Invalid(err) => err.to_string(),
-                };
-                bail!("对话已开始，第一条消息没有发出：{why}");
+            let first = RecordAction::Message { text: req.text, images: req.images, to };
+            if let Err(err) = self.solo_action(&solo, &first) {
+                bail!("对话已开始，第一条消息没有发出：{err}");
             }
         }
         Ok(id)
