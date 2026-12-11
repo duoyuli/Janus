@@ -10,17 +10,17 @@ pub(crate) mod checks;
 pub(crate) mod environment;
 pub(crate) mod holding;
 pub(crate) mod host_env;
+pub(crate) mod launch;
 pub(crate) mod local_config;
 pub(crate) mod record;
 pub(crate) mod run;
 pub(crate) mod runtimes;
+pub(crate) mod sandbox;
 pub(crate) mod session;
 pub(crate) mod solo;
 pub(crate) mod tools;
 pub mod view;
 
-use crate::agent::acp::client::AgentSpec;
-use crate::agent::catalog::override_env;
 use crate::agent::catalog::parse_env;
 use crate::agent::environment::{private_env_value, protect_claude_env, read_secrets};
 use crate::agent::local_config::import_local;
@@ -657,99 +657,6 @@ impl App {
         }
         Ok(())
     }
-
-    /// How to start this agent's ACP process, with its isolated home and credentials.
-    // @project-doc docs/operations/20261031-security.md#agent_isolation
-    // @project-doc docs/interfaces/20261031-configuration.md#agent_env
-    pub fn spec_for(&self, id: &str) -> Result<AgentSpec> {
-        let c = self.agent(id)?;
-        let s = read_secrets(&self.cfg.layout.agent_secrets(id))?;
-        let secret = |k: &str| s[k].as_str().unwrap_or("").to_string();
-        let home = self.agent_config(id).to_string_lossy().to_string();
-        // Sandbox first, then the runtime's defaults and the variables configured on this agent
-        // (an empty value unsets one), then its isolation and credentials, so nothing the user
-        // typed can point the agent back at the host's own directories.
-        // @project-doc docs/domains/20261031-agents_and_employees.md#agent_env
-        let kind = c.kind;
-        let mut env = self.sandbox_env(id)?;
-        env.extend(kind.default_env().into_iter().map(|(k, v)| (k.to_string(), v.to_string())));
-        for (k, v) in c.env.iter().filter(|(k, _)| !is_sandbox_var(k)) {
-            let value = v
-                .as_deref()
-                .or_else(|| private_env_value(&s, k))
-                .with_context(|| format!("请在环境变量中重新填写 {k}"))?;
-            override_env(&mut env, k, value);
-        }
-        for (k, v) in s["importedEnv"].as_object().into_iter().flatten().filter(|(k, _)| !is_sandbox_var(k)) {
-            override_env(&mut env, k, v.as_str().unwrap_or(""));
-        }
-        env.push((kind.config_dir_var().to_string(), home));
-        // The runtime bundles the agent's CLI. A path chosen on the agent overrides it.
-        if let (Some(b), Some(var)) = (c.configured_command(&self.cfg.host_home), kind.command_var()) {
-            env.push((var.to_string(), b));
-        }
-        env.extend(kind.launch_env(&c, secret).into_iter().map(|(k, v)| (k.to_string(), v)));
-        let (entry, version) = self.runtime_entry(kind.as_str())?;
-        env.extend(self.runtime_env(kind.as_str(), &entry));
-        Ok(AgentSpec {
-            id: id.to_string(),
-            kind,
-            name: c.name.clone(),
-            program: self.cfg.node.clone(),
-            args: vec![entry.to_string_lossy().to_string()],
-            env,
-            pin: Some(version),
-        })
-    }
-
-    /// A fresh user environment for one agent: its own HOME, XDG directories and temp dir
-    /// (`Layout::agent_sandbox`), so any lookup of `~/...` lands in the sandbox instead of the host.
-    pub fn sandbox_env(&self, id: &str) -> Result<Vec<(String, String)>> {
-        let sandbox = self.cfg.layout.agent_sandbox(id);
-        let mut env = sandbox_vars(&sandbox)?;
-        // The person's home folder, but what is hidden (sign-ins, tool settings).
-        self.link_host(&sandbox)?;
-        env.push(("JANUS_AGENT_ID".into(), id.to_string()));
-        Ok(env)
-    }
-}
-
-/// A fresh user environment in `sandbox`: HOME and the XDG directories under its home, its temp
-/// dir, and from the host only the few variables in `HOST_ENV`. Each agent gets one; so does each
-/// MCP server the router runs.
-// @project-doc docs/operations/20261031-security.md#agent_isolation
-pub(crate) fn sandbox_vars(sandbox: &crate::base::layout::Sandbox) -> Result<Vec<(String, String)>> {
-    let root = sandbox.home.clone();
-    let paths = [
-        ("HOME", root.clone()),
-        ("XDG_CONFIG_HOME", root.join(".config")),
-        ("XDG_DATA_HOME", root.join(".local/share")),
-        ("XDG_STATE_HOME", root.join(".local/state")),
-        ("XDG_CACHE_HOME", root.join(".cache")),
-        ("TMPDIR", sandbox.tmp.clone()),
-    ];
-    let mut env: Vec<(String, String)> =
-        HOST_ENV.iter().filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v))).collect();
-    for (k, p) in paths {
-        std::fs::create_dir_all(&p)?;
-        env.push((k.to_string(), p.to_string_lossy().to_string()));
-    }
-    Ok(env)
-}
-
-/// The only variables an agent inherits from the host: enough to find executables, render text and
-/// reach the person's ssh-agent. Everything else (HOME, XDG_*, credentials, proxies, Git and agent
-/// settings) is set by Janus or absent; the person's sign-ins reach it through its HOME (`host_env`).
-pub(crate) const HOST_ENV: &[&str] =
-    &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "USER", "LOGNAME", "SHELL", "TZ", "SSH_AUTH_SOCK"];
-
-/// Variables that only Janus may set; an agent's own environment settings cannot override them:
-/// the sandbox's folders, and every agent's config folder (`AgentKind::config_dir_var`), so none can
-/// be pointed back at the person's own.
-pub(crate) fn is_sandbox_var(k: &str) -> bool {
-    matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
-        || AgentKind::ALL.iter().any(|r| r.config_dir_var() == k)
-        || k.starts_with("JANUS_")
 }
 
 #[cfg(test)]

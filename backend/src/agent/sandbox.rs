@@ -1,0 +1,58 @@
+//! The fresh user environment each agent, and each MCP server the router runs, gets: its own
+//! HOME, XDG folders and temp dir, the person's home folder but what is hidden, and from the host
+//! only a few variables.
+
+use crate::agent::agent_kind::AgentKind;
+use crate::app::App;
+use anyhow::Result;
+
+impl App {
+    /// A fresh user environment for one agent: its own HOME, XDG directories and temp dir
+    /// (`Layout::agent_sandbox`), so any lookup of `~/...` lands in the sandbox instead of the host.
+    pub fn sandbox_env(&self, id: &str) -> Result<Vec<(String, String)>> {
+        let sandbox = self.cfg.layout.agent_sandbox(id);
+        let mut env = sandbox_vars(&sandbox)?;
+        // The person's home folder, but what is hidden (sign-ins, tool settings).
+        self.link_host(&sandbox)?;
+        env.push(("JANUS_AGENT_ID".into(), id.to_string()));
+        Ok(env)
+    }
+}
+
+/// A fresh user environment in `sandbox`: HOME and the XDG directories under its home, its temp
+/// dir, and from the host only the few variables in `HOST_ENV`. Each agent gets one; so does each
+/// MCP server the router runs.
+// @project-doc docs/operations/20261031-security.md#agent_isolation
+pub(crate) fn sandbox_vars(sandbox: &crate::base::layout::Sandbox) -> Result<Vec<(String, String)>> {
+    let root = sandbox.home.clone();
+    let paths = [
+        ("HOME", root.clone()),
+        ("XDG_CONFIG_HOME", root.join(".config")),
+        ("XDG_DATA_HOME", root.join(".local/share")),
+        ("XDG_STATE_HOME", root.join(".local/state")),
+        ("XDG_CACHE_HOME", root.join(".cache")),
+        ("TMPDIR", sandbox.tmp.clone()),
+    ];
+    let mut env: Vec<(String, String)> =
+        HOST_ENV.iter().filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v))).collect();
+    for (k, p) in paths {
+        std::fs::create_dir_all(&p)?;
+        env.push((k.to_string(), p.to_string_lossy().to_string()));
+    }
+    Ok(env)
+}
+
+/// The only variables an agent inherits from the host: enough to find executables, render text and
+/// reach the person's ssh-agent. Everything else (HOME, XDG_*, credentials, proxies, Git and agent
+/// settings) is set by Janus or absent; the person's sign-ins reach it through its HOME (`host_env`).
+pub(crate) const HOST_ENV: &[&str] =
+    &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "USER", "LOGNAME", "SHELL", "TZ", "SSH_AUTH_SOCK"];
+
+/// Variables that only Janus may set; an agent's own environment settings cannot override them:
+/// the sandbox's folders, and every agent's config folder (`AgentKind::config_dir_var`), so none can
+/// be pointed back at the person's own.
+pub(crate) fn is_sandbox_var(k: &str) -> bool {
+    matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
+        || AgentKind::ALL.iter().any(|r| r.config_dir_var() == k)
+        || k.starts_with("JANUS_")
+}

@@ -223,14 +223,14 @@ impl Backend {
         let link = match server {
             McpServer::Stdio { command, args, .. } => {
                 let err = log()?;
-                let own = set.into_iter().filter(|(k, _)| !crate::agent::is_sandbox_var(k));
+                let own = set.into_iter().filter(|(k, _)| !crate::agent::sandbox::is_sandbox_var(k));
                 let mut cmd = tokio::process::Command::new(command);
                 #[cfg(unix)]
                 cmd.process_group(0);
                 let mut child = cmd
                     .args(args)
                     .env_clear()
-                    .envs(crate::agent::sandbox_vars(sandbox)?)
+                    .envs(crate::agent::sandbox::sandbox_vars(sandbox)?)
                     .envs(own)
                     .current_dir(cwd)
                     .stdin(std::process::Stdio::piped())
