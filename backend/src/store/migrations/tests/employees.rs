@@ -267,7 +267,7 @@ fn the_general_worker_leaves_the_defaults() {
         let path = temp_path(name);
         let mut conn = Connection::open(&path).unwrap();
         conn.execute_batch(BASELINE).unwrap();
-        conn.execute_batch(include_str!("../../../../tests/fixtures/upgrade/v0.sql")).unwrap();
+        conn.execute_batch(include_str!("../../../../testdata/upgrade/v0.sql")).unwrap();
         drop(conn);
         open(&path).unwrap();
         conn = Connection::open(&path).unwrap();

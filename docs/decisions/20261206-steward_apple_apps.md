@@ -31,7 +31,7 @@
    - 它是 Swift 写的命令行程序，放在 `Janus.app/Contents/MacOS/`，和应用用同一个签名。服务按需运行它，它在标准输出回一个 JSON 对象。
    - 它的主 bundle 就是 Janus.app，所以弹框写的是 Janus 和 `Info.plist` 里的说明（`NSCalendarsFullAccessUsageDescription`、`NSRemindersFullAccessUsageDescription`、`NSAppleEventsUsageDescription`）。
    - 它只读：不建、不改、不删日程、提醒和备忘录，也不回复邀请。
-   - 测试用 `JANUS_APPLE_HELPER` 指向替身 `backend/tests/fixtures/fake_apple.py`。
+   - 测试用 `JANUS_APPLE_HELPER` 指向替身 `backend/testdata/fake_apple.py`。
 5. **不存登录。** 授权留在 macOS 里，信息源没有登录文件，卡片上没有「退出登录」。用户在系统设置里收回授权后，下一次收集报「需要允许」，收进的条目留着。
 6. **读得窄。**
    - 日历：过去一天到之后两周的日程，重复的日程每次发生各算一条。默认跳过拒绝了的邀请、订阅的日历、生日和节假日。参加的人只记人数和组织者的名字（取自日程本身）。

@@ -1,5 +1,5 @@
 //! The flow tests' harness: an app served as a real Janus runs one, a team of scripted agents
-//! (tests/fixtures/fake_acp.py) in a scratch repository, and the waits and calls every flow uses.
+//! (testdata/fake_acp.py) in a scratch repository, and the waits and calls every flow uses.
 
 use super::*;
 use crate::agent::action::ActionRequest;

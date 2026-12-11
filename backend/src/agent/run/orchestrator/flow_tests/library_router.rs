@@ -94,7 +94,7 @@ fn process_alive(pid: &str) -> bool {
 #[tokio::test(flavor = "multi_thread")]
 async fn command_servers_are_served_by_the_runs_router() {
     let h = harness("library-router", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"], "T2": ["slow"] }));
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_mcp.py");
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let starts = h.dir.join("mcp-starts.log");
     let cancelled = h.dir.join("mcp-cancelled.log");
     let config = json!({ "mcpServers": { "probe": {
@@ -281,7 +281,7 @@ async fn command_servers_are_served_by_the_runs_router() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The scripted HTTP MCP server (`tests/fixtures/fake_mcp_http.py`) on a free port, stopped when this
+/// The scripted HTTP MCP server (`testdata/fake_mcp_http.py`) on a free port, stopped when this
 /// is dropped.
 struct HttpServer {
     child: std::process::Child,
@@ -291,7 +291,7 @@ struct HttpServer {
 impl HttpServer {
     fn start(log: &Path) -> HttpServer {
         use std::io::BufRead;
-        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_mcp_http.py");
+        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp_http.py");
         let mut child = std::process::Command::new("python3")
             .arg(script)
             .arg(log)
@@ -373,7 +373,7 @@ async fn url_servers_are_reached_by_the_router_with_their_values() {
 #[tokio::test(flavor = "multi_thread")]
 async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     let h = harness("library-router-code", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"], "T2": ["slow"] }));
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_mcp.py");
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -486,7 +486,7 @@ fn routed_names_fit_and_stay_apart() {
 async fn servers_are_prepared_when_added() {
     let dir = crate::base::scratch::dir("warm");
     let app = crate::app::test_app(&dir);
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_mcp.py");
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let starts = dir.join("starts.log");
     let probe = app
         .save_mcp(None, &json!({ "name": "probe", "command": "python3", "args": [script], "vars": [{ "name": "FAKE_MCP_LOG", "value": starts }] }))
@@ -546,7 +546,7 @@ async fn servers_are_prepared_when_added() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_deleted_from_the_library_is_gone_from_running_runs() {
     let h = harness("library-router-deleted", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_mcp.py");
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
     let probe = h.app.items().unwrap().into_iter().find(|i| i.name == "probe").unwrap();
@@ -635,7 +635,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_shows_the_resources_it_was_given() {
     let h = harness("session-resources", &[("lead", false), ("m1", true)], json!({ "T1": ["skill:notes"] }));
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_mcp.py");
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script], "env": { "OWN": "own-secret-value" } } } });
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
     let notes = h

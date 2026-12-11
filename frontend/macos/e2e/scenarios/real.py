@@ -69,7 +69,7 @@ def real(ctx, c):
 
         # The library as a person would fill it: a command server and eleven skills.
         probe = api("POST", "/api/library/mcp", {"name": "probe", "description": "端到端测试用", "transport": "stdio",
-                                                 "command": f"{shutil.which('python3') or 'python3'} {os.path.join(ROOT, 'backend', 'tests', 'fixtures', 'fake_mcp.py')}"})
+                                                 "command": f"{shutil.which('python3') or 'python3'} {os.path.join(ROOT, 'backend', 'testdata', 'fake_mcp.py')}"})
         for name in ROUTED_SKILLS:
             api("POST", "/api/library/skills", {"name": name, "description": f"端到端测试用的 Skill {name}", "content": "只在被要求时使用。"})
         conventions = api("POST", "/api/library/skills", CONVENTIONS)

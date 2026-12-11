@@ -20,7 +20,7 @@ servers listen on a free port of 127.0.0.1 (never the person's own 7878).
 
 Usage: backend/e2e/upgrade.py [--from TAG ...] [--keep] [--dump-fixture PATH]
 `--dump-fixture` writes the oldest tag's data (configs and runs, before the upgrade) as SQL for
-`backend/tests/fixtures/upgrade/`.
+`backend/testdata/upgrade/`.
 """
 
 import argparse

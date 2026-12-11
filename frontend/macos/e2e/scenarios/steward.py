@@ -1,6 +1,6 @@
 """The steward (docs/domains/20261202-steward.md): set up, sources, what its agent does
 through its tools, briefs and the wiki, with a stand-in sidecar in place of the pi SDK
-(backend/tests/fixtures/fake_pi.py), run by the release build's own launch path."""
+(backend/testdata/fake_pi.py), run by the release build's own launch path."""
 
 import hashlib
 import json
@@ -22,7 +22,7 @@ PNG = bytes.fromhex(
     "1f15c4890000000d49444154789c6360f8cf00000301010018dd8db4000000"
     "0049454e44ae426082")
 
-FAKE_PI = os.path.join(ROOT, "backend", "tests", "fixtures", "fake_pi.py")
+FAKE_PI = os.path.join(ROOT, "backend", "testdata", "fake_pi.py")
 SIDECAR = os.path.join(ROOT, "backend", "src", "steward", "sidecar")
 
 

@@ -102,14 +102,14 @@ def setup(ctx, c):
     # A command server: served by each run's MCP router, not handed to sessions.
     starts = os.path.join(ctx.path("setup"), "route-starts.log")
     routed = ctx.api("POST", "/api/library/mcp", {"name": "e2e-route", "description": "路由测试", "transport": "stdio",
-                                                  "command": f"{ctx.python} {os.path.join(ROOT, 'backend', 'tests', 'fixtures', 'fake_mcp.py')}",
+                                                  "command": f"{ctx.python} {os.path.join(ROOT, 'backend', 'testdata', 'fake_mcp.py')}",
                                                   "vars": [{"name": "FAKE_MCP_LOG", "value": starts}]})
     for path, body in (("reach", {"reach": "picked"}), ("employees", {"employees": ["qiu-bojun"]})):
         code, _ = ctx.api_error("POST", f"/api/library/resources/{routed['id']}/{path}", body)
         c(code in (404, 405), f"不能再把资源收口或勾给个别数字员工（{path}：{code}）")
     # A Streamable HTTP server with a credential header: Janus reaches it, the agent never sees it.
     http_log = os.path.join(ctx.path("setup"), "http-mcp.log")
-    http_server = subprocess.Popen([ctx.python, os.path.join(ROOT, "backend", "tests", "fixtures", "fake_mcp_http.py"), http_log],
+    http_server = subprocess.Popen([ctx.python, os.path.join(ROOT, "backend", "testdata", "fake_mcp_http.py"), http_log],
                                    stdout=subprocess.PIPE, text=True)
     atexit.register(http_server.kill)
     http_base = f"http://127.0.0.1:{http_server.stdout.readline().strip()}"

@@ -1,5 +1,5 @@
 //! Usage ledger tests: what the ledger counts, how it reads each event, and the cases in
-//! `tests/fixtures/usage_cases.json`.
+//! `testdata/usage_cases.json`.
 
 use super::words::agent::{breakdown_text, context_text, cost_text, tokens_text};
 use super::*;
@@ -37,7 +37,7 @@ fn started(e: &mut Vec<Event>, seq: i64, ts: i64, actor: &str, subtask: &str, n:
 /// The ledger's numbers for whole runs, as the app shows them (it reads `GET /api/runs/{id}/usage`).
 #[test]
 fn shared_cases_give_the_expected_numbers() {
-    let cases: Value = serde_json::from_str(include_str!("../../tests/fixtures/usage_cases.json")).unwrap();
+    let cases: Value = serde_json::from_str(include_str!("../../testdata/usage_cases.json")).unwrap();
     for case in cases.as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let events: Vec<Event> =
@@ -650,7 +650,7 @@ fn a_crashed_turn_is_counted_from_its_records() {
 /// ledger stale (those responses must not count), and the one made again from the log agrees.
 #[test]
 fn the_running_ledger_is_the_ledger_of_the_whole_log() {
-    let cases: Value = serde_json::from_str(include_str!("../../tests/fixtures/usage_cases.json")).unwrap();
+    let cases: Value = serde_json::from_str(include_str!("../../testdata/usage_cases.json")).unwrap();
     let mut stale_seen = false;
     for case in cases.as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
@@ -746,7 +746,7 @@ fn sessions_are_made_of_their_kinds_alone() {
     );
     push(&mut e, 3_100, "subtask.skipped_by_decision", "lead", Some("T1"), json!({}));
     push(&mut e, 3_200, "run.cancelled", "user", None, json!({}));
-    let cases: Value = serde_json::from_str(include_str!("../../tests/fixtures/usage_cases.json")).unwrap();
+    let cases: Value = serde_json::from_str(include_str!("../../testdata/usage_cases.json")).unwrap();
     let mut logs: Vec<(String, Vec<Event>)> = cases
         .as_array()
         .unwrap()

@@ -1,5 +1,5 @@
 //! The steward: setting it up, collecting, its wakes (with a stand-in sidecar,
-//! `tests/fixtures/fake_pi.py`), and what it may and may not do to a folder.
+//! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use super::*;
 use crate::agent::record::{RecordKind, SoloKind};

@@ -4,7 +4,7 @@ and Claude Code (docs/operations/20261206-e2e_tests.md#product_e2e).
 
 Builds the server and the app from this checkout (or uses dist/Janus.app with `--packaged`),
 starts the server on a scratch Janus home at a free port of 127.0.0.1, installs stand-in runtimes that run
-backend/tests/fixtures/fake_acp.py, and plays every user journey through the HTTP API the app uses and
+backend/testdata/fake_acp.py, and plays every user journey through the HTTP API the app uses and
 the board MCP endpoint the agents use. The app runs against the same server; after each journey
 its derived state is compared with what the server recorded, and its pages are pictured for review.
 

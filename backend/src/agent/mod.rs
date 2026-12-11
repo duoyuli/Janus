@@ -757,11 +757,11 @@ pub(crate) fn is_sandbox_var(k: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Agents as Janus wrote them while it kept them as JSON (`tests/fixtures/agents.json`):
+    /// Agents as Janus wrote them while it kept them as JSON (`testdata/agents.json`):
     /// every sign-in method of every kind, private variables by name, a check running, failed
     /// (with a step an older Janus took) and passed, and a login running and done.
     fn written_as_json() -> Vec<Value> {
-        serde_json::from_str(include_str!("../../tests/fixtures/agents.json")).unwrap()
+        serde_json::from_str(include_str!("../../testdata/agents.json")).unwrap()
     }
 
     /// The record reads into `Agent` and writes back as the same JSON, so the app and the web
