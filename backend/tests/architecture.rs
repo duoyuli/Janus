@@ -1195,34 +1195,37 @@ fn app_holds_each_parts_state_in_its_own_type() {
     assert!(found.is_empty(), "give this state a type in the part that keeps it:\n{}", found.join("\n"));
 }
 
-/// Which agents Janus runs is a closed set, so each decision about one is a `match` that names
-/// every `AgentKind`: a new agent then fails to compile at each place that has to decide for it,
-/// instead of falling silently to the side of a `==`, a `matches!` or an `if let`.
+/// What Janus does differently for each kind of agent is written in that kind's driver
+/// (`agents/kinds/`, docs/decisions/20261211-agent_drivers.md): the service elsewhere asks
+/// `kind.driver()` and names no kind (`AgentKind::Codex`). `AgentKind::driver` is then the one
+/// match over the kinds, and a new kind fails to compile until its driver answers everything.
 #[test]
-fn agent_kinds_are_decided_by_exhaustive_match() {
+fn only_the_drivers_name_a_kind_of_agent() {
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
+        let r = rel(&path);
+        if r.starts_with("backend/src/agents/kinds/") {
+            continue;
+        }
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             let code = line.split("//").next().unwrap_or_default();
-            let variants = code.match_indices("AgentKind::").filter_map(|(at, w)| {
+            let named = code.match_indices("AgentKind::").any(|(at, w)| {
                 let name: String =
                     code[at + w.len()..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-                // A variant (`Codex`), not a constant (`ALL`, `PI_LAUNCH_VAR`).
-                name.chars().any(|c| c.is_ascii_lowercase()).then(|| format!("AgentKind::{name}"))
+                // A kind (`Codex`), not a constant (`ALL`) or a function (`of`).
+                name.starts_with(|c: char| c.is_ascii_uppercase()) && name.chars().any(|c| c.is_ascii_lowercase())
             });
-            for v in variants.collect::<Vec<_>>() {
-                let compared = ["== ", "!= ", "let "].iter().any(|op| code.contains(&format!("{op}{v}")))
-                    || [" ==", " !="].iter().any(|op| code.contains(&format!("{v}{op}")))
-                    || code.contains("matches!(");
-                if compared {
-                    found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
-                    break;
-                }
+            if named {
+                found.push(format!("{r}:{}: {}", i + 1, line.trim()));
             }
         }
     }
-    assert!(found.is_empty(), "decide for each agent with a match naming every AgentKind:\n{}", found.join("\n"));
+    assert!(
+        found.is_empty(),
+        "ask the kind's driver (kind.driver()) instead of naming the kind:\n{}",
+        found.join("\n")
+    );
 }
 
 /// The convention 「开发和生产分开」: what the installed app says names only what its own screens
