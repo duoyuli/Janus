@@ -30,7 +30,7 @@ Steward: understands what you are working on, remembers what you promised and pa
 </p>
 <p align="center"><sub>A team's delivery: three subtasks by one employee, an independent verification by another, 8 of 8 criteria met, and two things left for you to look at.</sub></p>
 
-Janus is a native macOS app that drives the coding agents you already use: Codex, Claude Code, OpenCode, Grok, Antigravity and Pi. Everything runs on your machine, with no account. The three sections of the sidebar are the three ways to work below.
+Janus is a native macOS app that drives six coding agents you already use: Codex, Claude Code, OpenCode, Grok, Antigravity and Pi, and they can mix in one team. Everything runs on your machine, with no account. The three sections of the sidebar are the three ways to work below.
 
 ## Three ways to work
 
@@ -60,10 +60,10 @@ flowchart LR
 
 ## Get started
 
-Janus needs an Apple silicon Mac on macOS 15 or later. The app bundles the Janus service and Node.js, and the agents' runtimes bundle their CLIs, so it works out of the box with nothing else to install.
+Janus needs an Apple silicon Mac on macOS 15 or later. The app bundles the Janus service and Node.js. The first time you use an agent, Janus downloads its program and checks it before installing, so there is no CLI to install and no official install script runs.
 
 1. **Download and install** `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. The package is not signed with an Apple certificate, so on first launch macOS may say the developer cannot be verified: open System Settings › Privacy & Security and choose Open Anyway. The guide is one page: send the line it gives to Claude Code or Codex on your Mac, and it sets Janus up for you. You can switch between Chinese and English right in the guide, and see it again under Settings › About › Guide. You can also follow the steps below yourself.
-2. **Connect an agent** under Settings › Agents and run the configuration check. Choose **Copy Local Settings** to reuse the model settings and sign-in already on this Mac, or sign in again, or use a custom API.
+2. **Connect an agent** under Settings › Agents and run the configuration check. Choose **Copy Local Settings** to reuse the model settings and sign-in already on this Mac, or sign in again, enter an API key, or use a custom API.
 
 That is all a **chat** needs: click + beside Chat in the sidebar (⌥⌘N), pick an agent and a project folder, and start talking.
 
@@ -87,7 +87,7 @@ Permissions, updates, the example and building from source are covered in [Insta
 
 **You and one agent, hands on.**
 
-Work one-on-one with an agent (Codex, Claude Code, OpenCode, Grok, Antigravity, Pi) or a digital employee. Pick a project folder and it reads code, edits files and runs commands there under its own permission mode, exactly as it would in your terminal. Janus only changes the window: the plan, the thinking, each tool call (how long it took, its exit code, the files it touched) and how much of the context is used are all laid out for you, and screenshots paste straight in; switch the model, reasoning effort and permission mode right under the composer.
+Work one-on-one with an agent (Codex, Claude Code, OpenCode, Grok, Antigravity, Pi) or a digital employee. Pick a project folder and it reads code, edits files and runs commands there under its own permission mode, exactly as it would in your terminal. Janus only changes the window: the plan, the thinking, each tool call (how long it took, its exit code, the files it touched) and how much of the context is used are all laid out for you, and screenshots paste straight in; switch the model, reasoning effort and permission mode right under the composer, and the efforts offered are the ones the chosen model supports.
 
 No project needed: without one it works in a fresh directory that is cleared away with the chat. With one it edits that folder directly, and deleting the chat leaves the folder alone. A chat stands apart from teams, with no lead agent and no acceptance. A report, chart or prototype for you to look over, it can publish as an [artifact](#artifacts) that opens in your browser.
 
@@ -95,7 +95,7 @@ No project needed: without one it works in a fresh directory that is cleared awa
 
 **You set the goal, a team of agents delivers.**
 
-A team is made of digital employees. Each is bound to an agent and carries preset instructions (its duty and how it works), a model and a permission mode, and different agents can mix in one team. A team moves into one folder: each item under Team in the sidebar is a folder plus a group of digital employees.
+A team is made of digital employees. Each is bound to an agent and carries preset instructions (its duty and how it works), a model and a permission mode, and different agents can mix in one team: Claude Code leading, say, Codex writing the code and Grok verifying it. A team moves into one folder: each item under Team in the sidebar is a folder plus a group of digital employees.
 
 You hand the goal to the lead agent. It does the work itself or splits it among the other employees, checks what comes back, and delivers to you. No more watching four terminals at once:
 
@@ -251,7 +251,7 @@ Reports, charts, clickable prototypes, comparison tables: instead of a long repl
 ## Underneath it all
 
 - **Local-first, replayable end to end.** One Mac, no account. Data lives in `~/.janus`, and every step is recorded as an event: a run replays to any event, and work continues after a restart.
-- **Your setup stays yours.** Janus never writes `~/.codex`, `~/.claude` or `~/.pi`; each agent gets its own configuration directory under `~/.janus`.
+- **Your setup stays yours.** Janus never writes the agents' own settings (`~/.codex`, `~/.claude`, `~/.grok` and the like); each agent gets its own configuration directory under `~/.janus`. The agents' programs live there too: each download is checked against what its publisher gives and not installed if it fails, and no install script that edits your shell profile runs.
 - **Native permissions.** Each agent keeps its own permission modes, and Janus adds no second switchboard.
 - **One library for skills and MCP servers.** Kept once and shared by every employee, through a single skill and a single MCP server per session. No agent configuration file is written. Type `/janus:skills` or `/janus:mcp` in a session to see what it got.
 - **Errors that say what to do.** Every error says what happened and what to do next, with a button that takes you there (Go to Settings › Agents, Retry); common ones, such as an agent signed out or out of quota, a network or proxy in the way, or a rejected Git push, come with the fix. When it isn't your doing, Report This Problem opens a GitHub issue filled in with the problem, the version and the logs that go with it, keys and your home folder taken out, for you to read and submit.
@@ -266,7 +266,7 @@ The name is the Roman god of gates, with one face turned toward what is being cr
 
 ## Supported agents
 
-Janus talks to agents over ACP (Agent Client Protocol). Each agent gets its own configuration directory under `~/.janus`, so your own setup is never touched.
+Janus talks to agents over ACP (Agent Client Protocol). Each agent gets its own configuration directory under `~/.janus`, so your own setup is never touched. A digital employee's skills, MCP servers and instructions reach the agent when its session starts, never through its configuration files.
 
 | Agent | In a team | Sign-in | With no permission mode set |
 | --- | --- | --- | --- |
@@ -293,7 +293,7 @@ The full list is in [security boundaries](docs/operations/20261031-security.md).
 
 ## Built the same way
 
-Janus is developed by agents. Its own changes are written, reviewed and merged by coding agents working under [AGENTS.md](AGENTS.md). Each rule in its pre-merge checklist comes from something that went wrong: a run once deleted files inside the repository, and a collaborator agent once impersonated the lead agent on the board. More than 60 such lessons are recorded in [LESSONS.md](LESSONS.md), and more than 100 decisions in [docs/decisions](docs/decisions/index.md). Every change ends with `just e2e`, which runs every user journey on a real build of the service and the app and checks what each page shows against the service's own records.
+Janus is developed by agents. Its own changes are written, reviewed and merged by coding agents working under [AGENTS.md](AGENTS.md). Each rule in its pre-merge checklist comes from something that went wrong: a run once deleted files inside the repository, and a collaborator agent once impersonated the lead agent on the board. More than 60 such lessons are recorded in [LESSONS.md](LESSONS.md), and more than 110 decisions in [docs/decisions](docs/decisions/index.md). Six weeks from the first line of code: nearly 1,500 commits and more than 200 stable releases. Every change ends with `just e2e`, which runs every user journey on a real build of the service and the app and checks what each page shows against the service's own records.
 
 ## Installation notes
 
