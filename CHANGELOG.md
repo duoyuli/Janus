@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.12
+
+- 修复：2026.12.11.4 之前检查过的 Agent（比如 OpenCode），新对话页只认默认模型的推理强度，选了别的模型也不出现推理强度，进了对话才有。现在升级后启动时，这些 Agent 会在后台自动重新检查一次，读出每个模型的推理强度；没网导致检查失败时，在「设置」里再检查一次即可。
+
+- Fixed: agents checked before 2026.12.11.4, such as OpenCode, kept only their default model's reasoning effort, so the new-chat page offered none on another model until the chat opened. After the update, each such agent is checked again once in the background at start, reading every model's effort; if that check fails while offline, check the agent again in Settings.
+
 ## 2026.12.11.5
 
 - 修复：`janus` 命令行的用法说明列出全部六种 Agent，以前只写了 `codex|claude|pi`。数据检查发现 Agent 的 env 写法不对时，提示里补上了漏掉的 OpenCode。
