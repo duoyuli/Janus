@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.11.5
+
+- 修复：`janus` 命令行的用法说明列出全部六种 Agent，以前只写了 `codex|claude|pi`。数据检查发现 Agent 的 env 写法不对时，提示里补上了漏掉的 OpenCode。
+- 内部：每种 Agent 的事实（目录、运行组件、登录、检查、模式、目标的上报方式、记录等）写成一份 Profile，驱动只留需要执行代码的部分；新增架构测试，服务代码里不再手写 Agent 名单。决策见 ADR `docs/decisions/20261211-agent_profiles.md`。
+
+- Fixed: the `janus` CLI usage lists all six agents instead of only `codex|claude|pi`. When the data check finds an agent's env written wrong, its message now also names OpenCode, which it missed.
+- Internal: each agent's facts (catalog entry, runtime, sign-in, checks, modes, how it reports goals, records and so on) are written as one Profile, and its driver keeps only the parts that run code; a new architecture test keeps service code from listing agents by hand. See the ADR `docs/decisions/20261211-agent_profiles.md`.
+
 ## 2026.12.11.4
 
 - 新增：**Grok**（xAI 的 Grok Build）经 ACP 接入，可以当负责人、协作者或用来对话。可以复制本机配置（`~/.grok` 里的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录），也可以填 xAI API Key。Janus 从 npm 下载它，解出程序后核对 xAI 的签名，对不上就不装；官方安装脚本不运行。数字员工的 Skill 和指令在会话启动时交给它。Grok 没有权限模式，工具调用不询问。
