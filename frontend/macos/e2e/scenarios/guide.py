@@ -19,7 +19,8 @@ def guide(ctx, c):
         c(line.startswith("帮我配置 Janus。先运行 `") and line.endswith(" guide` 看说明，照说明做。") and served["byAgent"]["command"] in line,
           f"服务端写好交给 Agent 的那句话，带这个 Janus 的完整路径：{line}")
 
-        st = ctx.app.until(lambda s: s["guide"]["shown"], "引导自己弹出来")
+        # The guide can show before its line arrives from the server: wait for both.
+        st = ctx.app.until(lambda s: s["guide"]["shown"] and s["sheets"] >= 1 and s["guide"]["prompt"] == line, "引导自己弹出来，写着服务端那句话")
         ctx.app.do("shot guide")
         c(not st["guide"]["seen"] and st["sheets"] >= 1 and st["guide"]["prompt"] == line and drawn(ctx.app.picture("guide")),
           "第一次打开就弹出引导，只有一页，写的就是服务端那句话，截在 guide.png")
