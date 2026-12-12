@@ -517,6 +517,8 @@ pub(crate) fn goal_collaboration(run: &Run, target: &str) -> String {
 - 协作者看不到你的对话。子任务描述里写全背景、要做的事、负责什么、不能碰什么。
 - 验收标准写预期的结果和怎样认出它，不写做法的步骤；需要特定的核对方式时写进标准。
 - 紧密耦合的步骤放进一个子任务，其余按文件、模块或问题切开。互不依赖的子任务同时做，需要上一步的结果时才用依赖排先后；并行的子任务共用的定义（接口、格式、提纲、术语）先定下来。
+- 总用时取决于最长的那条依赖链。下游只用到上游的一部分结果时，把这部分拆成单独的子任务，下游只依赖它；一个子任务里不需要上游结果的部分也拆出来，马上开始。
+- 要核对一个子任务的结果，用 `verifies` 挂在它后面：它一完成就开始核对，和下游同时进行。不要把各处的核对攒到最后一起做。
 - 会改同一批文件的子任务用依赖排开。
 
 派出之后：
@@ -548,6 +550,8 @@ Handing out work:
 - Collaborators cannot see your conversation. Give each subtask's description the full context, the work to do, and what it owns and must leave alone.
 - Acceptance criteria state the expected outcome and how to recognize it, not the steps to get there; if a particular way of checking is required, put it in the criteria.
 - Keep tightly coupled steps in one subtask and divide the rest by file, module, or question. Subtasks that do not depend on each other run at the same time; chain them with dependencies only when one needs the other's result. Settle the definitions parallel subtasks share (an interface, a format, an outline, terms) first.
+- The total time is set by the longest chain of dependencies. When downstream work needs only part of an upstream result, make that part its own subtask and have the downstream work depend on it alone; split out the parts of a subtask that need no upstream result, so they start at once.
+- To check a subtask's result, attach the check to it with `verifies`: it starts as soon as that subtask finishes and runs alongside the downstream work. Do not save the checks for one pass at the end.
 - Use dependencies to keep subtasks that change the same files apart.
 
 Once work is handed out:
