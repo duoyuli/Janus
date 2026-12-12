@@ -183,6 +183,7 @@ async fn main() -> Result<()> {
     app.recover()?;
     app.sync_seeds()?;
     app.reset_stale_checks()?;
+    app.check_again_for_efforts()?;
     // Library sources: ask their remotes for news shortly after start, then every few hours.
     periodic(&app, "library sources not checked", Duration::from_secs(30), library::CHECK_EVERY, |app| async move {
         app.check_sources().await.map(drop)

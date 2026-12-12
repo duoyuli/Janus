@@ -109,7 +109,7 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 <a id="effort_by_model"></a>
 ### 各模型的推理强度
 
-推理强度可以随模型不同：OpenCode 有的模型没有推理强度，有的只有其中几档。打开会话读到的 `effort` 只是默认模型的，所以检查在试运行之后把同一个会话逐个切换到每个模型（`session/set_config_option`），把切换后报出的推理强度存进 `options.effortByModel`，键是模型，值为 null 表示这个模型没有推理强度。切换失败或没有返回控制项的模型不记，按默认模型的算（`effort_on`）。
+推理强度可以随模型不同：OpenCode 有的模型没有推理强度，有的只有其中几档。打开会话读到的 `effort` 只是默认模型的，所以检查在试运行之后把同一个会话逐个切换到每个模型（`session/set_config_option`），把切换后报出的推理强度存进 `options.effortByModel`，键是模型，值为 null 表示这个模型没有推理强度。切换失败或没有返回控制项的模型不记，按默认模型的算（`effort_on`）。启动时，检查通过但选项里还没有 `effortByModel` 的 Agent（在检查会读它之前检查的）在后台重新检查一次（`check_again_for_efforts`），否则新对话页只有默认模型的推理强度。
 
 设置接口返回的 Agent 带 `options.effortFor`：每个模型的推理强度，默认模型在 `""` 下（`efforts_for`）。数字员工编辑器按选中的模型取，换模型时，新模型没有原来选的那一档就清空。新对话页（`chat_options`）和对话的选择（`with_picks`）先定模型，再按这个模型的推理强度核对。`janus status` 的 Agent 另给 `effortsByModel`。会话打开时先切模型，再按切换后的选项设推理强度（`configure_session`），模型没有这一档时沿用它的当前值。
 

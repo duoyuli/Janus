@@ -75,6 +75,20 @@ impl App {
         Ok(())
     }
 
+    /// Agents whose passing check came before checks read each model's effort: their options
+    /// hold the default model's only, so the new-chat page offers no effort on a model that
+    /// has one. Each is checked again, once, in the background.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#effort_by_model
+    pub fn check_again_for_efforts(self: &Arc<Self>) -> Result<()> {
+        for c in self.db.list::<Agent>()? {
+            let unread = c.options.as_ref().is_some_and(|o| o.get("effortByModel").is_none());
+            if c.check_state() == AgentCheck::Ok && unread {
+                self.start_check(&c.id)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Record one step of the check so the app can show progress while it runs.
     fn check_step(&self, id: &str, check: &mut Check, name: &str, ok: Option<bool>, detail: String) {
         check.steps.retain(|s| s.step != name);
@@ -523,6 +537,29 @@ mod tests {
         assert_eq!(get("checking")["status"], "unchecked");
         let settled = get("settled");
         assert_eq!((settled["status"].as_str(), settled["login"]["at"].as_i64()), (Some("ok"), Some(1)), "left alone");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An agent that passed a check before checks read each model's effort is checked again;
+    /// one that has them, and one never checked, are left alone.
+    #[tokio::test]
+    async fn an_agent_checked_before_efforts_by_model_is_checked_again() {
+        let dir = crate::base::scratch::dir("check-for-efforts");
+        let app = test_app(&dir);
+        let effort = json!({ "id": "effort", "current": "high", "options": [{ "value": "high" }] });
+        let agents = [
+            ("before", json!({ "status": "ok", "options": { "effort": null } })),
+            ("after", json!({ "status": "ok", "options": { "effort": null, "effortByModel": { "deep": effort } } })),
+            ("never", json!({ "status": "unchecked" })),
+        ];
+        for (id, extra) in agents {
+            app.db.put_config(ConfigKind::Agent, id, &crate::agents::test_agent(id, "opencode", extra), 1).unwrap();
+        }
+        // The checks it starts run once this test yields; their states are read before.
+        app.check_again_for_efforts().unwrap();
+        let state = |id: &str| app.agent(id).unwrap().check_state();
+        assert!(matches!(state("before"), AgentCheck::Checking { .. }));
+        assert_eq!((state("after"), state("never")), (AgentCheck::Ok, AgentCheck::Unchecked));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
