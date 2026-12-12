@@ -137,13 +137,13 @@ fn a_delivery_reads_as_its_conclusion_report_and_merge() {
 
 #[test]
 fn standing_instructions_go_in_the_system_layer() {
-    assert_eq!(AgentKind::Claude.driver().instruction_channel(), InstructionChannel::System);
-    assert_eq!(AgentKind::Codex.driver().instruction_channel(), InstructionChannel::Developer);
-    assert_eq!(AgentKind::Pi.driver().instruction_channel(), InstructionChannel::System);
+    assert_eq!(AgentKind::Claude.profile().instructions, InstructionChannel::System);
+    assert_eq!(AgentKind::Codex.profile().instructions, InstructionChannel::Developer);
+    assert_eq!(AgentKind::Pi.profile().instructions, InstructionChannel::System);
     assert!(
-        AgentKind::Pi.driver().system_at_launch()
-            && AgentKind::Codex.driver().system_at_launch()
-            && !AgentKind::Claude.driver().system_at_launch()
+        AgentKind::Pi.profile().system_at_launch()
+            && AgentKind::Codex.profile().system_at_launch()
+            && !AgentKind::Claude.profile().system_at_launch()
     );
     let m = member_with(AgentKind::Codex, "用中文回答", "只报有依据的问题");
     assert_eq!(
@@ -323,7 +323,7 @@ fn goal_status_comes_from_the_air_metadata() {
     let dir = crate::base::scratch::dir("goal-meta");
     let app = test_app(&dir);
     let run = test_run(1);
-    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: true };
+    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: AgentKind::Codex.profile().goal.as_ref() };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
     for status in ["active", "complete"] {
         let u = json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": { "objective": "x", "status": status } } } } });
@@ -342,7 +342,7 @@ fn a_commands_terminal_output_is_its_output() {
     let run = test_run(1);
     app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
-    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
+    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: None };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
     let mut update = |u: Value, turn: &mut crate::engine::acp::updates::Turn| {
         app.on_update(&run, &u, &mut out, &mut flushed, turn, &ctx)
@@ -383,7 +383,7 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
     let run = test_run(1);
     app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
-    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: false };
+    let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: None };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
     for id in ["c1", "c2"] {
         let u = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "make", "kind": "execute", "status": "in_progress" });

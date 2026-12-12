@@ -44,7 +44,7 @@ impl Opening {
     }
 
     /// The runtime of a session whose agent takes its opening when it starts (Pi, OpenCode,
-    /// `Driver::opens_at_launch`) starts with it in its environment; any other runtime as it is.
+    /// `Profile::opens_at_launch`) starts with it in its environment; any other runtime as it is.
     /// What the opening points at is written in the agent's temp folder (its `TMPDIR`).
     // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
     pub(crate) fn at_launch(
@@ -53,7 +53,8 @@ impl Opening {
         mut spec: crate::engine::acp::client::AgentSpec,
     ) -> Result<crate::engine::acp::client::AgentSpec> {
         let scratch = spec.env.iter().find(|(k, _)| k == "TMPDIR").map(|(_, v)| v.clone()).unwrap_or_default();
-        if let Some((k, v)) = kind.driver().launch_opening(&self.meta, &self.mcp_servers, Path::new(&scratch))? {
+        if let Some(opening) = kind.profile().launch_opening {
+            let (k, v) = opening(&self.meta, &self.mcp_servers, Path::new(&scratch))?;
             spec.env.retain(|(n, _)| n != k);
             spec.env.push((k.to_string(), v));
         }

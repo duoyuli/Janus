@@ -157,7 +157,7 @@ mod tests {
         // Every agent's config folder variable, set on every kind of agent: none gets through.
         let text: Vec<String> = AgentKind::ALL
             .iter()
-            .filter_map(|r| r.driver().config_dir_var())
+            .filter_map(|r| r.profile().config_dir_var())
             .map(|v| format!("{v}=/outside"))
             .collect();
         for kind in AgentKind::ALL {

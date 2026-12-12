@@ -318,7 +318,7 @@ impl App {
         }
         self.record_session_prompt(
             run,
-            &Ctx { member: "lead", subtask: None, attempt: None, goal: false },
+            &Ctx { member: "lead", subtask: None, attempt: None, goal: None },
             &sid,
             PromptChannel::Board,
             &text,
@@ -380,7 +380,7 @@ impl App {
         let resumed = resume.is_some();
         let lead = run.hub.lead()?.clone();
         let standing = standing_instructions(&lead, run.hub.lang);
-        let channel = lead.kind.driver().instruction_channel();
+        let channel = lead.kind.profile().instructions;
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
         // with everything it did and was told; otherwise a new one is told where things stand.
         // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -435,7 +435,7 @@ impl App {
                 }
             }
             self.watch_session(run, &owner.session, 0);
-            let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: true };
+            let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: lead.kind.profile().goal.as_ref() };
             // A loaded session may not return its options: keep the ones on record then.
             if !loaded || has_controls(&controls) {
                 self.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);

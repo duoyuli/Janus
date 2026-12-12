@@ -122,7 +122,7 @@ impl App {
                     (false, "还没有登录".into())
                 }
             }
-            AuthMethod::Apikey => c.kind.driver().api_check(c, &has),
+            AuthMethod::Apikey => c.kind.profile().api_check(c, &has),
             AuthMethod::Oauth => {
                 if has("token") {
                     (true, "已保存 OAuth Token".into())
@@ -148,7 +148,7 @@ impl App {
 
         let outcome: Result<Found> = async {
             // An agent's runtime is installed the first time it is needed: here, before the check uses it.
-            let runtime = c0.kind.driver().runtime();
+            let runtime = c0.kind.profile().runtime;
             self.check_step(id, &mut check, "运行组件", None, "检查运行组件…".into());
             let app = self.clone();
             let installed = tokio::task::spawn_blocking(move || app.ensure_runtime(runtime.id)).await?;
@@ -170,7 +170,7 @@ impl App {
                     return Err(err);
                 }
             };
-            let program = if spec.kind.driver().runtime().acp_args().is_empty() {
+            let program = if spec.kind.profile().runtime.acp_args().is_empty() {
                 spec.args.first().cloned().unwrap_or_else(|| spec.program.clone())
             } else {
                 spec.program.clone()
@@ -293,7 +293,7 @@ impl App {
         Ok(())
     }
 
-    /// An account login through the runtime's bundled CLI (`Driver::account_login`, Codex's
+    /// An account login through the runtime's bundled CLI (`Profile::account_login`, Codex's
     /// ChatGPT login), into the agent's own config directory. The CLI opens the browser itself.
     pub fn start_login(self: &Arc<Self>, id: &str) -> Result<()> {
         let mut c = self.agent(id)?;
@@ -305,7 +305,7 @@ impl App {
         }
         let spec = self.spec_for(id)?;
         let (entry, _pin) = self.runtime_entry(c.kind.as_str())?;
-        let (program, args) = c.kind.driver().runtime().command(&entry, &self.cfg.node, login.args);
+        let (program, args) = c.kind.profile().runtime.command(&entry, &self.cfg.node, login.args);
         let logs = self.cfg.layout.agent_logs(id);
         std::fs::create_dir_all(&logs)?;
         let log = std::fs::File::create(logs.join("login.log"))?;

@@ -41,7 +41,7 @@ fn agent(c: &Value) -> Value {
         "envText": c["envText"],
         "secretsSet": c["secretsSet"],
         "login": login,
-        "canLead": AgentKind::parse(s(&c["kind"])).is_some_and(|k| k.driver().can_lead()),
+        "canLead": AgentKind::parse(s(&c["kind"])).is_some_and(|k| k.profile().can_lead()),
         "models": choices(&c["options"]["model"]),
         "defaultModel": c["options"]["model"]["current"],
         "efforts": choices(&c["options"]["effort"]),
@@ -78,7 +78,7 @@ fn kinds(lang: Lang) -> Value {
                     .collect();
                 json!({
                     "id": k["id"], "name": k["name"], "note": k["note"],
-                    "canLead": AgentKind::parse(s(&k["id"])).is_some_and(|k| k.driver().can_lead()),
+                    "canLead": AgentKind::parse(s(&k["id"])).is_some_and(|k| k.profile().can_lead()),
                     "auths": auths,
                 })
             })
@@ -159,10 +159,11 @@ fn employees_left(employees: &[Value], agents: &[Value], lang: Lang) -> Vec<Stri
         }
     }
     if !employees.iter().any(|employee| employee["lead"] == true && readiness::lead_choice(employee, agents)) {
+        let kinds = AgentKind::lead_names(lang);
         out.push(tr!(
             lang,
-            "还没有能当负责人的数字员工：给一名数字员工绑定 Codex、Claude Code、OpenCode 或 Grok，并让它可以担任负责人",
-            "No digital employee can lead yet: bind one to Codex, Claude Code, OpenCode or Grok and let it lead"
+            "还没有能当负责人的数字员工：给一名数字员工绑定 {kinds}，并让它可以担任负责人",
+            "No digital employee can lead yet: bind one to {kinds} and let it lead"
         ));
     }
     out

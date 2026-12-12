@@ -171,7 +171,7 @@ pub fn employee_session(chosen: &Value, controls: &[Value]) -> Value {
 /// mode control when the agent offers it, otherwise the agent's own current value.
 // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
 pub fn control_default(c: &Value, kind: AgentKind) -> Value {
-    let preferred = (c["category"] == "mode").then_some(kind.driver().default_mode());
+    let preferred = (c["category"] == "mode").then_some(kind.profile().default_mode);
     match preferred {
         Some(v) if c["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == v)) => json!(v),
         _ => c["current"].clone(),

@@ -136,10 +136,10 @@ pub struct Fixed {
     pub env: fn(&Path, &str) -> Vec<(String, String)>,
 }
 
-/// Every runtime: each kind of agent's (`Driver::runtime`).
+/// Every runtime: each kind of agent's (`Profile::runtime`).
 // @project-doc docs/architecture/20261031-runtimes.md#catalog
 pub fn defs() -> impl Iterator<Item = &'static RuntimeDef> {
-    AgentKind::ALL.iter().map(|kind| kind.driver().runtime())
+    AgentKind::ALL.iter().map(|kind| kind.profile().runtime)
 }
 
 fn def(id: &str) -> Result<&'static RuntimeDef> {

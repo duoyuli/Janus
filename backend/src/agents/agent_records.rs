@@ -1,7 +1,7 @@
 //! The agent's own records of its sessions, in its configuration directory inside Janus home
 //! (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`, `Layout::agent_config`; never the person's own `~/.claude`
 //! or `~/.codex`): which files belong to a session, and the tokens they say it used so far. How a
-//! kind's records add up is its driver's (`Driver::usage_records`); this file follows the files.
+//! kind's records add up is its driver's (`Records::usage`); this file follows the files.
 //!
 //! - Claude Code: `projects/<project>/<session>.jsonl` and its subagents'
 //!   `projects/<project>/<session>/subagents/*.jsonl`. Each `assistant` line carries
@@ -41,7 +41,7 @@ pub(crate) trait UsageRecords: Send {
 }
 
 /// Remove what the agent kept of `sessions` in its configuration directory `config`: what every
-/// kind keeps there (`Driver::session_dirs`), such as Claude Code's
+/// kind keeps there (`Profile::session_dirs`), such as Claude Code's
 /// `projects/<project>/<session>.jsonl` (with `<session>/` beside it) and `session-env/<session>/`,
 /// Codex's `sessions/<date>/rollout-<time>-<session>.jsonl`, Pi's
 /// `sessions/<project>/<time>_<session>.jsonl`, Antigravity's
@@ -61,7 +61,7 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
     if sessions.is_empty() {
         return;
     }
-    let mut tops: Vec<&str> = AgentKind::ALL.iter().flat_map(|k| k.driver().session_dirs()).copied().collect();
+    let mut tops: Vec<&str> = AgentKind::ALL.iter().flat_map(|k| k.profile().session_dirs).copied().collect();
     tops.sort();
     tops.dedup();
     for top in tops {
@@ -133,7 +133,7 @@ impl Reader {
         if sid.is_empty() || Path::new(sid).file_name().and_then(|n| n.to_str()) != Some(sid) {
             return None;
         }
-        let totals = kind.driver().usage_records()?;
+        let totals = kind.profile().records.as_ref()?.usage?();
         Some(Reader { kind, config, sid: sid.into(), files: vec![], totals, shown: None })
     }
 

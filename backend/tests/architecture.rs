@@ -1195,10 +1195,11 @@ fn app_holds_each_parts_state_in_its_own_type() {
     assert!(found.is_empty(), "give this state a type in the part that keeps it:\n{}", found.join("\n"));
 }
 
-/// What Janus does differently for each kind of agent is written in that kind's driver
-/// (`agents/kinds/`, docs/decisions/20261211-agent_drivers.md): the service elsewhere asks
-/// `kind.driver()` and names no kind (`AgentKind::Codex`). `AgentKind::driver` is then the one
-/// match over the kinds, and a new kind fails to compile until its driver answers everything.
+/// What Janus does differently for each kind of agent is written in that kind's profile and
+/// driver (`agents/kinds/`, docs/decisions/20261211-agent_profiles.md): the service elsewhere asks
+/// `kind.profile()` or `kind.driver()` and names no kind (`AgentKind::Codex`). `AgentKind::profile`
+/// is then the one match over the kinds, and a new kind fails to compile until its profile gives
+/// every fact and its driver writes every hook.
 #[test]
 fn only_the_drivers_name_a_kind_of_agent() {
     let mut found = Vec::new();
@@ -1223,9 +1224,38 @@ fn only_the_drivers_name_a_kind_of_agent() {
     }
     assert!(
         found.is_empty(),
-        "ask the kind's driver (kind.driver()) instead of naming the kind:\n{}",
+        "ask the kind's profile (kind.profile()) instead of naming the kind:\n{}",
         found.join("\n")
     );
+}
+
+/// Which kinds there are, which can lead and which cannot, is said from their profiles
+/// (`kinds::names`, `AgentKind::leads`), not written out in what the service says: a new kind, or
+/// one that learns to lead, is then named everywhere at once. Migrations are history and keep
+/// their words.
+#[test]
+fn the_service_does_not_list_the_kinds_by_hand() {
+    const NAMES: &[&str] = &["Codex", "Claude Code", "Pi", "OpenCode", "Antigravity", "Grok"];
+    const JOINS: &[&str] = &["、", ", ", " 和 ", " 或 ", " and ", " or "];
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs", "md"]) {
+        let r = rel(&path);
+        if r.starts_with("backend/src/agents/kinds/") || r.starts_with("backend/src/store/migrations/") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        let text = if r.ends_with(".rs") { production(&path, &text) } else { text };
+        for (i, line) in text.lines().enumerate() {
+            let said = if r.ends_with(".rs") { line.split("//").next().unwrap_or_default() } else { line };
+            let listed = NAMES
+                .iter()
+                .any(|a| JOINS.iter().any(|j| NAMES.iter().any(|b| a != b && said.contains(&format!("{a}{j}{b}")))));
+            if listed {
+                found.push(format!("{r}:{}: {}", i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "name the kinds from their profiles (kinds::names):\n{}", found.join("\n"));
 }
 
 /// The convention 「开发和生产分开」: what the installed app says names only what its own screens

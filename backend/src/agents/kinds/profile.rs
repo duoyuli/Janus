@@ -1,0 +1,395 @@
+//! What a kind of agent is, as facts (`Profile`): every field must be given, so a new kind answers
+//! each of them, and what follows from them is derived here once instead of answered again by
+//! each kind (docs/decisions/20261211-agent_drivers.md).
+
+use super::Driver;
+use crate::agents::AuthMethod;
+use crate::agents::agent_records::UsageRecords;
+use crate::agents::catalog::Kind;
+use crate::agents::runtimes::RuntimeDef;
+use anyhow::Result;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+/// Everything Janus knows about a kind of agent that is not code of its own; the code is its
+/// `driver`. Optional behaviors are fields too: whether a kind has one is itself a fact Janus reads
+/// (a kind that takes its opening at launch, one whose records the steward reads).
+pub struct Profile {
+    // ---- Who it is
+    /// Its entry in the "Add Agent" dialog: name, look, and ways to sign in.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#providers
+    pub catalog: Kind,
+    /// The runtime that starts it: its npm package, or the versions Janus fixed. Its `name` is the
+    /// agent's name where the person reads it.
+    // @project-doc docs/architecture/20261031-runtimes.md#catalog
+    pub runtime: &'static RuntimeDef,
+    /// Where the person's own agent keeps its setup on this machine: what 「复制本机配置」 copies
+    /// from unless another folder is chosen.
+    pub home: &'static str,
+    /// The code Janus runs for it.
+    pub driver: &'static dyn Driver,
+
+    // ---- How its process starts
+    /// How the agent is pointed at its isolated config directory instead of the person's own.
+    // @project-doc docs/operations/20261031-security.md#agent_isolation
+    pub config_dir: ConfigDir,
+    /// The variable that runs a CLI chosen on the agent instead of the one its runtime bundles;
+    /// none for a kind that always runs the version installed with its runtime.
+    pub command_var: Option<&'static str>,
+    /// Defaults the agent's own variables can replace or unset (`KEY=`).
+    // @project-doc docs/interfaces/20261031-acp_integration.md#request_timeout
+    pub default_env: &'static [(&'static str, &'static str)],
+    /// Variables every session of it gets, whatever its sign-in: settings Janus relies on (its own
+    /// updater off, background work kept in the turn).
+    pub fixed_env: &'static [(&'static str, &'static str)],
+    /// The variable its custom API's key (`apiKey`) goes in, for a kind that reads one.
+    pub api_key_var: Option<&'static str>,
+    /// Whether the agent's own environment variables may carry credentials (Claude Code's custom
+    /// API is set as environment lines), so the ones that are not plainly settings are kept with
+    /// the secrets instead of in the stored agent.
+    pub env_holds_secrets: bool,
+
+    // ---- How it signs in
+    /// The account login Janus drives in the browser through the runtime's bundled CLI.
+    pub account_login: Option<AccountLogin>,
+    /// What its custom API (`AuthMethod::Apikey`) needs filled in before it is checked.
+    pub api_check: ApiCheck,
+
+    // ---- Its sessions
+    /// The permission mode a session starts in when its employee leaves the mode open, so goals
+    /// run without stopping for approvals; empty for a kind without permission modes.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
+    pub default_mode: &'static str,
+    /// The settings a session starts with for a permission mode, on top of the mode the runtime
+    /// is told (`session/set_config_option`): each mode and its settings.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
+    pub mode_settings: &'static [(&'static str, &'static [(&'static str, &'static str)])],
+    /// Its `/goal`, which a lead drives a goal with; a kind without one only collaborates and
+    /// chats.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
+    pub goal: Option<Goal>,
+    /// How Janus's instructions reach its system layer.
+    pub instructions: InstructionChannel,
+    /// For a kind that takes a session's opening (its MCP servers, skills and system layer) when
+    /// its process starts rather than in `session/new`: the variable it goes in and its value,
+    /// from the session's `_meta` and MCP servers in ACP's shape. The path is the agent's temp
+    /// folder, for an opening that has to point at a file.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
+    pub launch_opening: Option<LaunchOpening>,
+    /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config, so
+    /// Janus records the trust in the agent's isolated config first.
+    pub trusts_workspaces: bool,
+    /// When a session reaches HTTP MCP servers, the board's and the library router's.
+    pub http_mcp: HttpMcp,
+
+    // ---- Its bundle of skills
+    /// Where it reads a bundle's skills, relative to the bundle.
+    pub skills_dir: &'static str,
+    /// Whether the bundle is a Claude Code plugin, which needs its manifest
+    /// (`.claude-plugin/plugin.json`).
+    pub bundle_is_plugin: bool,
+
+    // ---- Its records
+    /// The records of its sessions the steward and the usage ledger read; `None` for one that
+    /// keeps them otherwise (a database).
+    pub records: Option<Records>,
+    /// The folders in its config directory where it keeps something of each session: what is
+    /// removed with a session (`agent_records::forget`).
+    pub session_dirs: &'static [&'static str],
+}
+
+crate::base::wire::wire_enum! {
+    /// Where Janus puts a session's standing instructions: the employee's instructions, team
+    /// context and the person's standing rules. They hold for the whole session and outrank the
+    /// task text, so they go in the system layer wherever the agent offers one (`session.prompt`,
+    /// `data.via`).
+    // @project-doc docs/interfaces/20261031-acp_integration.md#standing_instructions
+    pub enum InstructionChannel {
+        /// The system prompt, through the session's `_meta` (Claude Code's
+        /// `systemPrompt.append`) or the opening at launch (Pi's launcher).
+        System = "system",
+        /// Codex: `developer_instructions` in the runtime's `CODEX_CONFIG`.
+        Developer = "developer",
+    }
+}
+
+/// A session's opening given at launch: from its `_meta`, its MCP servers in ACP's shape and the
+/// agent's temp folder, the variable it goes in and its value.
+pub type LaunchOpening = fn(&Value, &[Value], &Path) -> Result<(&'static str, String)>;
+
+/// How an agent is pointed at its isolated config directory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigDir {
+    /// An environment variable naming it (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`).
+    Var(&'static str),
+    /// A command-line option followed by it, after the runtime's arguments (Antigravity's
+    /// `--gemini-dir`), for an agent that reads no variable for it.
+    Flag(&'static str),
+}
+
+/// An account login Janus drives.
+pub struct AccountLogin {
+    /// The sign-in method it is for.
+    pub auth: AuthMethod,
+    /// The arguments of the runtime's entry that start it; the CLI opens the browser itself.
+    pub args: &'static [&'static str],
+    /// The file in the agent's config directory that holds the account's credentials once done.
+    pub credentials: &'static str,
+}
+
+/// What a custom API needs filled in, checked without launching the agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApiCheck {
+    /// An API key.
+    Key,
+    /// A Base URL and an API key.
+    BaseUrlAndKey,
+    /// Nothing Janus can check: it is set as environment lines, which the trial run checks.
+    Env,
+}
+
+/// How a kind's `/goal` behaves in ACP.
+// @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
+pub struct Goal {
+    /// Where its state is reported.
+    pub report: GoalReport,
+    /// Its `/goal` is a command whose turn returns at once, the goal worked on after it and none
+    /// of that work reaching the client. Janus follows it with a prompt to carry on: that turn
+    /// joins the work and returns only once the goal settles.
+    pub after_turn: bool,
+    /// How Janus ends it once the lead confirms it is done.
+    pub clear: GoalClear,
+}
+
+/// Where a kind reports the state of its `/goal`, `{ objective, status }` or null once cleared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoalReport {
+    /// In a `session_info_update`, at this path under its `_meta`.
+    SessionInfo(&'static [&'static str]),
+    /// As a session update of its own kind (`update`), in an extension notification (`method`).
+    Notification { method: &'static str, update: &'static str },
+}
+
+/// How Janus ends a lead's goal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoalClear {
+    /// The goal extension's `_session/goal` with `action: "clear"`.
+    Method,
+    /// A prompt of its own: the agent's `/goal` command that clears the goal.
+    Command(&'static str),
+}
+
+/// When a session reaches HTTP MCP servers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HttpMcp {
+    /// When the agent declares it in `initialize`.
+    Declared,
+    /// Always: they reach it at launch, through Janus's own launcher (Pi).
+    Always,
+}
+
+/// How an agent keeps the records of its sessions in its config directory, as files of one JSON
+/// object per line.
+pub struct Records {
+    pub layout: RecordLayout,
+    /// What one line of a record says: where the session ran, or what the person said.
+    // @project-doc docs/domains/20261206-steward_sources.md#sources
+    pub line: for<'a> fn(&'a Value) -> RecordLine<'a>,
+    /// How its records add up to the tokens a session used; `None` when Janus takes the usage its
+    /// runtime reports instead.
+    // @project-doc docs/interfaces/20261031-events.md#usage_records
+    pub usage: Option<fn() -> Box<dyn UsageRecords>>,
+}
+
+/// Where an agent's session records are inside its config directory.
+// @project-doc docs/domains/20261206-steward_sources.md#sources
+pub struct RecordLayout {
+    /// The folder the records are in (`projects`, `sessions`).
+    pub dir: &'static str,
+    /// How many folders deep the record files are below it.
+    pub depth: u8,
+    /// Laid out by year, month and day (`2026/12/11/…`) rather than one folder per project.
+    pub by_year: bool,
+    /// What a record's file name starts with, when not every `.jsonl` there is one.
+    pub prefix: &'static str,
+}
+
+/// What a line of a session record says.
+#[derive(Default)]
+pub struct RecordLine<'a> {
+    /// The folder the session ran in.
+    pub cwd: Option<&'a str>,
+    /// What the person said: a string, or a list of parts.
+    pub said: Option<&'a Value>,
+}
+
+/// How a folder fits an agent's session records (`fits`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Fit {
+    No,
+    /// Empty: it could be this agent's, before any session.
+    Empty,
+    /// Laid out as this agent keeps its records.
+    Records,
+}
+
+impl Goal {
+    /// The state of the goal in session update `u`; `None` when it reports none.
+    pub fn report<'a>(&self, u: &'a Value) -> Option<&'a Value> {
+        match self.report {
+            GoalReport::SessionInfo(path) => {
+                if u["sessionUpdate"] != "session_info_update" {
+                    return None;
+                }
+                path.iter().try_fold(&u["_meta"], |v, k| v.get(k))
+            }
+            GoalReport::Notification { update, .. } => (u["sessionUpdate"] == update).then_some(u),
+        }
+    }
+}
+
+/// What follows from a profile, the same for every kind.
+impl Profile {
+    /// The agent's name where the person reads it: the steward's session items and folders.
+    pub fn name(&self) -> &'static str {
+        self.runtime.name
+    }
+
+    /// Whether a member of this kind can lead a goal: the lead drives it with the agent's `/goal`.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
+    pub fn can_lead(&self) -> bool {
+        self.goal.is_some()
+    }
+
+    /// The variable that points it at its isolated config directory, for an agent that reads one.
+    pub fn config_dir_var(&self) -> Option<&'static str> {
+        match self.config_dir {
+            ConfigDir::Var(var) => Some(var),
+            ConfigDir::Flag(_) => None,
+        }
+    }
+
+    /// The account login Janus drives for sign-in method `auth`.
+    pub fn account_login(&self, auth: AuthMethod) -> Option<&AccountLogin> {
+        self.account_login.as_ref().filter(|l| l.auth == auth)
+    }
+
+    /// Whether what its custom API needs is filled in: whether it is, and what to say. `has` tells
+    /// whether a secret is saved.
+    pub fn api_check(&self, agent: &crate::agents::Agent, has: &dyn Fn(&str) -> bool) -> (bool, String) {
+        let base_url = agent.base_url.as_deref().unwrap_or_default();
+        match self.api_check {
+            ApiCheck::Env => (true, format!("由 {} 在试运行时验证环境变量", self.name())),
+            ApiCheck::BaseUrlAndKey if base_url.is_empty() => (false, "没有填写 Base URL".into()),
+            _ if !has("apiKey") => (false, "没有填写 API Key".into()),
+            ApiCheck::BaseUrlAndKey => (true, "已保存 Base URL 和 API Key".into()),
+            ApiCheck::Key => (true, "已保存 API Key".into()),
+        }
+    }
+
+    /// The settings a session starts with for permission mode `mode`.
+    pub fn mode_settings(&self, mode: &str) -> &'static [(&'static str, &'static str)] {
+        self.mode_settings.iter().find(|(m, _)| *m == mode).map_or(&[], |(_, s)| s)
+    }
+
+    /// Whether a session's opening goes to the agent when its process starts.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
+    pub fn opens_at_launch(&self) -> bool {
+        self.launch_opening.is_some()
+    }
+
+    /// Whether the system layer goes into the agent's process when it starts (Codex's developer
+    /// instructions, an opening at launch), so a session reopened with other instructions needs a
+    /// new process.
+    pub fn system_at_launch(&self) -> bool {
+        self.instructions == InstructionChannel::Developer || self.opens_at_launch()
+    }
+
+    /// Whether a session reaches HTTP MCP servers, given what the agent declared in `initialize`.
+    pub fn takes_http_mcp(&self, caps: &Value) -> bool {
+        match self.http_mcp {
+            HttpMcp::Declared => caps["mcpCapabilities"]["http"] == true,
+            HttpMcp::Always => true,
+        }
+    }
+
+    /// The session update a notification from the agent carries: ACP's `session/update`, or the
+    /// extension its goal is reported in.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
+    pub fn session_update<'a>(&self, method: &str, params: &'a Value) -> Option<&'a Value> {
+        let own = self
+            .goal
+            .as_ref()
+            .is_some_and(|g| matches!(g.report, GoalReport::Notification { method: m, .. } if m == method));
+        (method == "session/update" || own).then(|| &params["update"])
+    }
+
+    /// The folder in the home folder that is all this agent's (`.codex`, `.claude`, `.pi`): its
+    /// config folder, or the one above it.
+    pub fn home_folder(&self) -> &'static str {
+        let dir = self.home.trim_start_matches("~/");
+        dir.split('/').next().unwrap_or(dir)
+    }
+
+    /// Whether the steward can read this agent's session records.
+    pub fn keeps_records(&self) -> bool {
+        self.records.is_some()
+    }
+
+    /// Whether file `name` in this agent's records folder is a session's record.
+    pub fn is_session_record(&self, name: &str) -> bool {
+        name.ends_with(".jsonl") && self.records.as_ref().is_some_and(|r| name.starts_with(r.layout.prefix))
+    }
+
+    /// Where this agent's session records could be, from a folder the person picked: the records
+    /// folder itself, inside the agent's config folder or a profile's, and inside its home folder
+    /// when the config folder is below it (Pi's `~/.pi/agent`). Only those that exist.
+    // @project-doc docs/domains/20261206-steward_sources.md#sources
+    pub fn records_from(&self, picked: &Path) -> Vec<PathBuf> {
+        let Some(records) = &self.records else { return vec![] };
+        let name = records.layout.dir;
+        let mut places = vec![picked.join(name)];
+        let below_home = self.home.trim_start_matches("~/").split_once('/').map(|(_, sub)| sub);
+        if let Some(sub) = below_home {
+            places.push(picked.join(sub).join(name));
+        }
+        if picked.file_name().is_some_and(|n| n == name) {
+            places.push(picked.to_path_buf());
+        }
+        places.into_iter().filter(|p| p.is_dir()).collect()
+    }
+
+    /// How a folder fits this agent's records: by year (`2026/…`) or one folder per project. An
+    /// empty folder could be any agent's; one with only files (Claude Code's own `sessions`) is
+    /// none's.
+    pub fn fits(&self, records: &Path) -> Fit {
+        let Some(yearly) = self.records.as_ref().map(|r| r.layout.by_year) else { return Fit::No };
+        let Ok(entries) = std::fs::read_dir(records) else { return Fit::No };
+        let names: Vec<(String, bool)> = entries
+            .flatten()
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path().is_dir()))
+            .filter(|(n, _)| !n.starts_with('.'))
+            .collect();
+        if names.is_empty() {
+            return Fit::Empty;
+        }
+        let by_year = |n: &str| n.len() == 4 && n.chars().all(|c| c.is_ascii_digit());
+        let laid_out = names.iter().any(|(n, dir)| *dir && yearly == by_year(n));
+        if laid_out { Fit::Records } else { Fit::No }
+    }
+
+    /// The variables a session gets on top of the isolation: the fixed ones, its custom API's key
+    /// and what its driver adds for the sign-in (`secret` reads one of its saved secrets).
+    pub fn launch_env(
+        &self,
+        agent: &crate::agents::Agent,
+        secret: &dyn Fn(&str) -> String,
+    ) -> Vec<(&'static str, String)> {
+        let mut env: Vec<(&'static str, String)> = self.fixed_env.iter().map(|(k, v)| (*k, v.to_string())).collect();
+        if let (AuthMethod::Apikey, Some(var)) = (agent.auth, self.api_key_var) {
+            env.push((var, secret("apiKey")));
+        }
+        env.extend(self.driver.sign_in_env(agent, secret));
+        env
+    }
+}

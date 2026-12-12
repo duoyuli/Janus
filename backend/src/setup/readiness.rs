@@ -201,7 +201,7 @@ pub fn setup_line(employee: &Value, agents: &[Value], lang: Lang) -> String {
 }
 
 /// Whether `employee` can be chosen to lead a team: marked to lead and bound to an Agent Janus
-/// knows. Saving refuses the mark on an Agent without /goal (`AgentKind::can_lead`), so the mark
+/// knows. Saving refuses the mark on an Agent without /goal (`Profile::can_lead`), so the mark
 /// says the Agent can lead.
 pub fn lead_choice(employee: &Value, agents: &[Value]) -> bool {
     employee["lead"].as_bool().unwrap_or(false) && agent(agents, s(&employee["agent"])).is_some()

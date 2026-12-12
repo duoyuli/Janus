@@ -40,12 +40,12 @@ pub fn bundle(
     if routed.is_empty() {
         return Ok(());
     }
-    let router = dir.join(kind.driver().skills_dir()).join(SKILL_ROUTER);
+    let router = dir.join(kind.profile().skills_dir).join(SKILL_ROUTER);
     for item in &routed {
         place_skill(store, item, &router.join(".skills").join(&item.name))?;
     }
     crate::library::skill::router::write(&router, &routed, uses, lang)?;
-    if kind.driver().bundle_is_plugin() {
+    if kind.profile().bundle_is_plugin {
         let manifest = dir.join(".claude-plugin").join("plugin.json");
         std::fs::create_dir_all(manifest.parent().unwrap())?;
         let plugin =

@@ -285,7 +285,7 @@ impl App {
         Ok(employee)
     }
 
-    /// A digital employee may lead only on an Agent that runs `/goal` (`AgentKind::can_lead`); one
+    /// A digital employee may lead only on an Agent that runs `/goal` (`Profile::can_lead`); one
     /// bound to nothing yet is checked once it is bound.
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub(crate) fn check_lead_runtime(&self, name: &str, agent: &str) -> Result<()> {
@@ -293,7 +293,7 @@ impl App {
             return Ok(());
         }
         let kind = self.agent(agent)?.kind;
-        if !kind.driver().can_lead() {
+        if !kind.profile().can_lead() {
             bail!("数字员工「{name}」的 Agent 不支持 /goal，不能担任负责人：先关掉「可以担任负责人」");
         }
         Ok(())

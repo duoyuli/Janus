@@ -86,7 +86,7 @@ const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
 fn agent_fields() -> Vec<String> {
     let mut out: Vec<String> = crate::agents::kinds::AgentKind::ALL
         .iter()
-        .flat_map(|kind| kind.driver().catalog().auths)
+        .flat_map(|kind| kind.profile().catalog.auths)
         .flat_map(|a| a.fields)
         .filter(|f| f.ty != crate::agents::catalog::FieldType::Secret)
         .map(|f| f.key.to_string())
@@ -120,18 +120,21 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
             let extra = if kind == ConfigKind::Agent { agent_fields() } else { vec![] };
             let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
             let mut problems = fields(data, shape.required, &[shape.optional, &extra].concat());
-            // A private variable is kept as its name with a null value, by the runtimes whose
-            // environment holds secrets (`AgentKind::env_holds_secrets`: Claude Code and Pi).
+            // A private variable is kept as its name with a null value, by the kinds whose
+            // environment holds secrets (`Profile::env_holds_secrets`).
             let private_ok = data["kind"]
                 .as_str()
                 .and_then(|b| crate::agents::kinds::AgentKind::of(b).ok())
-                .is_some_and(|k| k.driver().env_holds_secrets());
+                .is_some_and(|k| k.profile().env_holds_secrets);
             if kind == ConfigKind::Agent
                 && !data["env"]
                     .as_object()
                     .is_some_and(|env| env.values().all(|v| v.is_string() || (private_ok && v.is_null())))
             {
-                problems.push("env 的值必须是字符串，Claude Code 和 Pi 的私有变量用 null 记录变量名".into());
+                use crate::agents::kinds::{AgentKind, Joined, names};
+                let holding = AgentKind::ALL.iter().copied().filter(|k| k.profile().env_holds_secrets);
+                let holding = names(holding, crate::base::lang::Lang::Zh, Joined::And);
+                problems.push(format!("env 的值必须是字符串，{holding} 的私有变量用 null 记录变量名"));
             }
             if kind == ConfigKind::Team {
                 for m in data["members"].as_array().into_iter().flatten() {

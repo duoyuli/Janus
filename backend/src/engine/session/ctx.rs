@@ -9,9 +9,10 @@ pub(crate) struct Ctx<'a> {
     pub(crate) member: &'a str,
     pub(crate) subtask: Option<&'a str>,
     pub(crate) attempt: Option<i64>,
-    /// The lead's goal session: a prompt that returns while the agent's goal is still active
-    /// does not end the turn; the session is followed until the goal settles.
-    pub(crate) goal: bool,
+    /// The lead's goal session, with how its kind's `/goal` behaves: a prompt that returns while
+    /// the agent's goal is still active does not end the turn; the session is followed until the
+    /// goal settles.
+    pub(crate) goal: Option<&'static crate::agents::kinds::Goal>,
 }
 
 impl Ctx<'_> {

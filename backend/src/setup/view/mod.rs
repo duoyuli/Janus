@@ -325,7 +325,7 @@ pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
 
 /// What the digital employee editor shows of the draft being edited (`POST /api/employees/draft`):
 /// what its tile shows without a picture, whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
-/// Code, not Pi, `AgentKind::can_lead`) and the line under that switch, and its Agent's session controls split into permission
+/// Code, not Pi, `Profile::can_lead`) and the line under that switch, and its Agent's session controls split into permission
 /// modes and other options, each with the value the draft gives it (the control's default when the
 /// draft leaves it open). A select left with one option (Codex's Collaboration mode once Plan is
 /// taken out) offers no choice and is not shown, as in a session's controls.
@@ -348,9 +348,9 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
     let kind = c.and_then(|c| crate::agents::kinds::AgentKind::of(s(&c["kind"])).ok());
     json!({
         "displayInitials": crate::employee::initials(s(&draft["initials"]), s(&draft["name"])),
-        "canLead": kind.is_some_and(|k| k.driver().can_lead()),
+        "canLead": kind.is_some_and(|k| k.profile().can_lead()),
         "leadNote": match kind {
-            Some(r) if r.driver().can_lead() => {
+            Some(r) if r.profile().can_lead() => {
                 lang.pick("用 /goal 推进目标，需要时编排协作者", "Use /goal to pursue the goal and coordinate collaborators as needed")
             }
             Some(_) => lang.pick(

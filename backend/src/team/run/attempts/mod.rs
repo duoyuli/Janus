@@ -235,7 +235,7 @@ impl App {
         let member_id = start.member.as_str();
         let member = run.hub.member(member_id).context("member missing")?.clone();
         let standing = standing_instructions(&member, run.hub.lang);
-        let channel = member.kind.driver().instruction_channel();
+        let channel = member.kind.profile().instructions;
         // The collaborator rules, then the person's standing rules, in the system layer. Codex and
         // Claude Code both take HTTP MCP servers, so their sessions always have the board.
         // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
@@ -247,7 +247,7 @@ impl App {
         // server: an agent that cannot reach one could never hand anything in.
         let opening = || self.opening(run, &seat, &member, true, vec![self.mcp_server(run, &seat)], system);
         let mut spec = member_spec(self.spec_for(&member.agent)?, &member, &system_text);
-        if member.kind.driver().opens_at_launch() {
+        if member.kind.profile().opens_at_launch() {
             spec = opening().at_launch(member.kind, spec)?;
         }
         let started_ms = now_ms();
@@ -257,12 +257,12 @@ impl App {
         let log = self.dirs(run).log(&format!("{id}-a{n}.log"));
         let owner = Owner { session: SessionKey::subtask(id), attempt: n };
         let (conn, mut rx, mut ctl) = self.open_session(run, &owner, member_id, &spec, &log, "Agent ").await?;
-        let ctx = Ctx { member: member_id, subtask: Some(id), attempt: Some(n), goal: false };
+        let ctx = Ctx { member: member_id, subtask: Some(id), attempt: Some(n), goal: None };
         let outcome = async {
             let resume = self.session_resume(run, id, n, start.reopen.as_ref(), start.def.continues.as_deref());
             let held = matches!(&resume, Some(SessionResume::BrokeOff(Reload { held: true, .. })));
             let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
-                if !member.kind.driver().takes_http_mcp(&conn.capabilities) {
+                if !member.kind.profile().takes_http_mcp(&conn.capabilities) {
                     bail!("{member_id} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
                 }
                 let opening = opening();

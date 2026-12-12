@@ -287,10 +287,10 @@ impl Agent {
         self.login = Some(Login { state: to, at: now_ms() });
     }
 
-    /// How Janus drives this agent's account login itself, if it does (`Driver::account_login`):
+    /// How Janus drives this agent's account login itself, if it does (`Profile::account_login`):
     /// Codex with a ChatGPT account.
-    pub(crate) fn account_login(&self) -> Option<kinds::AccountLogin> {
-        self.kind.driver().account_login(self.auth)
+    pub(crate) fn account_login(&self) -> Option<&'static kinds::AccountLogin> {
+        self.kind.profile().account_login(self.auth)
     }
 
     /// One value for the UI to switch on, instead of combining `status` with `login` and
@@ -518,7 +518,7 @@ impl App {
     pub fn save_agent(&self, input: &AgentInput) -> Result<Agent> {
         let kind =
             AgentKind::parse(input.kind.trim()).ok_or_else(|| anyhow!("不支持的 Agent 类型：{}", input.kind.trim()))?;
-        let desc = kind.driver().catalog();
+        let desc = &kind.profile().catalog;
         let auth_desc = desc.auth(input.auth.trim());
         let auth = auth_desc.id;
         // Editing keeps its id; a new agent gets a readable one that also names its folder.
@@ -552,12 +552,12 @@ impl App {
         let secrets_file = self.cfg.layout.agent_secrets(&id);
         let mut secrets = read_secrets(&secrets_file)?;
         let mut env = parse_env(&input.env_text, |name| {
-            if kind.driver().env_holds_secrets() { private_env_value(&secrets, name) } else { None }
+            if kind.profile().env_holds_secrets { private_env_value(&secrets, name) } else { None }
         })?;
         // A sign-in method's API key and an `ANTHROPIC_API_KEY` line would share one private slot
         // (`private_env_value`) where the environment may hold secrets.
         let api_key_field = auth_desc.fields.iter().any(|f| f.key == FieldKey::ApiKey);
-        if kind.driver().env_holds_secrets() && api_key_field && env.contains_key("ANTHROPIC_API_KEY") {
+        if kind.profile().env_holds_secrets && api_key_field && env.contains_key("ANTHROPIC_API_KEY") {
             bail!("自定义 API 已经有 API Key，环境变量里不要再写 ANTHROPIC_API_KEY");
         }
         // A saved agent is checked again before it runs (`start_check`).
@@ -567,7 +567,7 @@ impl App {
         config.prompt = input.prompt.trim().to_string();
 
         // Plain fields are stored as config; secret fields go to the agent's own directory.
-        for f in &auth_desc.fields {
+        for f in auth_desc.fields {
             let (key, value) = (f.key.as_str(), input.field(f.key));
             if f.ty == FieldType::Secret {
                 if !value.is_empty() {
@@ -588,7 +588,7 @@ impl App {
             map.retain(|k, _| auth_desc.fields.iter().any(|f| f.key.as_str() == k && f.ty == FieldType::Secret));
         }
 
-        if kind.driver().env_holds_secrets() {
+        if kind.profile().env_holds_secrets {
             protect_claude_env(&mut env, &mut secrets);
         }
         config.env = env;
@@ -766,7 +766,7 @@ mod tests {
     fn every_sign_in_field_has_a_place() {
         let mut agent: Agent = input(crate::agents::test_agent("x", "codex", json!({})));
         for base in AgentKind::ALL {
-            for auth in base.driver().catalog().auths {
+            for auth in base.profile().catalog.auths {
                 for f in auth.fields {
                     let key = f.key;
                     if f.ty == FieldType::Secret {

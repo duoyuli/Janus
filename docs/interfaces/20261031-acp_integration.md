@@ -50,7 +50,7 @@ Janus 读取的 Agent 能力：
 | 字段 | 用途 |
 | --- | --- |
 | `agentInfo.name`、`agentInfo.version` | 配置检查中显示；整个 `agentInfo` 记在 `attempt.started` 的 `data.agentInfo` |
-| `mcpCapabilities.http` | 会话能不能连 HTTP MCP 服务器（`Driver::takes_http_mcp`，Pi 由 Janus 的扩展注册，总是算能）。协作者靠看板的 `submit` 交结果，不能时这次尝试直接失败；负责人、值班、整理和对话的会话不能时不给看板和 `janus-tools` |
+| `mcpCapabilities.http` | 会话能不能连 HTTP MCP 服务器（`Profile::takes_http_mcp`，Pi 由 Janus 的扩展注册，总是算能）。协作者靠看板的 `submit` 交结果，不能时这次尝试直接失败；负责人、值班、整理和对话的会话不能时不给看板和 `janus-tools` |
 | `loadSession` | 为 `true` 时，回到原会话都用 `session/load`：重启或失败后接着尝试、`continues` 续接、`retry` 的 `continue`、负责人和对话回到原会话；为 `false` 时新开会话 |
 | `promptCapabilities.image` | 为 `true` 时，提示里附上图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
 | 顶层 `_meta.steering.supported` | 为 `true` 时，用户的消息、负责人的回复、看板推送和冲突提醒通过 `_session/steering` 插入正在进行的一轮，见[插话](#steering) |
@@ -147,7 +147,7 @@ Grok：
 
 Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语言（中文或英文）给出，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)。数字员工指令、Provider 自定义提示词、共享资料、用户留言和历史对话保留原文。
 
-`Driver::instruction_channel` 按 Agent 的类型选择注入方式（`InstructionChannel`，`backend/src/agents/kinds/`，每种 Agent 的驱动各自回答）：
+`Profile::instructions` 按 Agent 的类型选择注入方式（`InstructionChannel`，`backend/src/agents/kinds/`，写在每种 Agent 的 Profile 里）：
 
 | Agent | 通道 | 做法 |
 | --- | --- | --- |
@@ -165,7 +165,7 @@ Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system`
 
 `session/load` 恢复的会话已经有自己的系统层，Janus 原样交回它打开时的那一份，不重新拼：`recorded_system` 从事件日志中取这个会话最近一次记下的各段（带 `via` 的 `session.prompt`），按原顺序拼回。系统层一变，运行组件就会把它当作新的指令再交给模型（codex-acp 在 `thread/resume` 时把不同的 `developer_instructions` 当作修改系统提示词），所以恢复时只要有一个字不同，Agent 就会收到第二份指令。恢复成功时 Janus 不记新的 `session.prompt`，会话页不会出现第二份注入。
 
-负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`said_so_far`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex、Pi 和 OpenCode 的系统层在运行组件启动时就定了（`Driver::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动运行组件去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个运行组件，用新的系统层重新启动。Claude Code 和 Antigravity 的系统层随 `session/new` 传入，用同一个运行组件新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
+负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`said_so_far`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex、Pi 和 OpenCode 的系统层在运行组件启动时就定了（`Profile::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动运行组件去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个运行组件，用新的系统层重新启动。Claude Code 和 Antigravity 的系统层随 `session/new` 传入，用同一个运行组件新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
 
 Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己的机制生效，系统层不提它们，见[资源库](../domains/20261116-resource_library.md#delivery)。
 
@@ -244,11 +244,11 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 <a id="goal_status"></a>
 ## 目标状态
 
-Agent 报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），位置由驱动的 `goal_report` 给出：官方 Codex 和 Claude Code 运行组件写在 `session_info_update` 的 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送；OpenCode 写在 `session_info_update` 的 `_meta["opencode/goal"]`；Grok 用自己的扩展通知 `_x.ai/session_notification`，其中 `update.sessionUpdate` 为 `goal_updated`，带 `objective` 和 `status`（清除后是 `cleared`）。驱动的 `session_update` 说明一条通知里哪部分算会话更新：ACP 的 `session/update`，Grok 还有它自己的这条通知。Pi 和 Antigravity 不报告，不能担任负责人。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null` 或 `cleared`；`data.objective`），事件文字由服务端按状态写：进行中、已完成、已暂停（Codex 的 `paused`，Grok 的各种 `*_paused` 和 `budget_limited`）、已清除，其他状态原样写出；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。
+Agent 报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），位置写在 Profile 的 `goal`（`GoalReport`）里，Janus 只按这个会话的 Agent 读：官方 Codex 和 Claude Code 运行组件写在 `session_info_update` 的 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送；OpenCode 写在 `session_info_update` 的 `_meta["opencode/goal"]`；Grok 用自己的扩展通知 `_x.ai/session_notification`，其中 `update.sessionUpdate` 为 `goal_updated`，带 `objective` 和 `status`（清除后是 `cleared`）。`Profile::session_update` 由此推出一条通知里哪部分算会话更新：ACP 的 `session/update`，以及目标报告所在的扩展通知（Grok 的这一条）。Pi 和 Antigravity 不报告，不能担任负责人。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null` 或 `cleared`；`data.objective`），事件文字由服务端按状态写：进行中、已完成、已暂停（Codex 的 `paused`，Grok 的各种 `*_paused` 和 `budget_limited`）、已清除，其他状态原样写出；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。
 
-OpenCode 的 `/goal` 是一条命令：这一轮立刻返回，目标在后台推进，这部分工作不经过 ACP 发给客户端，状态 `active` 也在返回之后才到。驱动的 `goal_after_turn` 标出这种 Agent；`/goal` 这一轮返回后，Janus 紧接着发一条继续推进的提示（`goal_settle::carry_on`，记为 `channel` 为 `followup` 的 `session.prompt`）。这条提示加入正在进行的工作，它这一轮要到会话空闲、也就是目标结束推进时才返回，期间的思考和工具调用照常流式到达。
+OpenCode 的 `/goal` 是一条命令：这一轮立刻返回，目标在后台推进，这部分工作不经过 ACP 发给客户端，状态 `active` 也在返回之后才到。`Goal::after_turn` 标出这种 Agent；`/goal` 这一轮返回后，Janus 紧接着发一条继续推进的提示（`goal_settle::carry_on`，记为 `channel` 为 `followup` 的 `session.prompt`）。这条提示加入正在进行的工作，它这一轮要到会话空闲、也就是目标结束推进时才返回，期间的思考和工具调用照常流式到达。
 
-负责人确认完成后，Janus 按驱动的 `goal_clear` 清除目标，不读 Agent 声明的 `controlMethod`：Codex、Claude Code 调用 `_session/goal`（`action: "clear"`，15 秒超时）；OpenCode 和 Grok 没有这个方法，发一轮 `/goal clear`。Grok 的 `/goal` 和 Codex、Claude Code 一样在发出它的这一轮里推进。
+负责人确认完成后，Janus 按 `Goal::clear` 清除目标，不读 Agent 声明的 `controlMethod`：Codex、Claude Code 调用 `_session/goal`（`action: "clear"`，15 秒超时）；OpenCode 和 Grok 没有这个方法，发一轮 `/goal clear`。Grok 的 `/goal` 和 Codex、Claude Code 一样在发出它的这一轮里推进。
 
 <a id="steering"></a>
 ## 插话
@@ -274,9 +274,9 @@ Agent 声明了 `_meta.steering.supported` 时，会话正在进行的一轮可�
 <a id="pi_launch"></a>
 ## Pi 的启动
 
-Pi 的运行组件 `pi-acp` 忽略 `session/new` 的 `mcpServers` 和 `_meta`，`initialize` 也不声明 HTTP MCP。所以 Pi 会话的开场在启动进程时交给它（`Driver::opens_at_launch`），而不是在 `session/new` 里：
+Pi 的运行组件 `pi-acp` 忽略 `session/new` 的 `mcpServers` 和 `_meta`，`initialize` 也不声明 HTTP MCP。所以 Pi 会话的开场在启动进程时交给它（`Profile::opens_at_launch`），而不是在 `session/new` 里：
 
-1. 启动运行组件前，Janus 把这个会话的 MCP 服务器（看板、`janus-tools`，ACP 的 `mcpServers` 格式）、资源包里的 Skill 目录（`<资源包>/skills`）和系统层写成 JSON，放进运行组件进程的环境变量 `JANUS_PI_LAUNCH`（`Driver::launch_opening`、`Opening::at_launch`）。同时设 `PI_ACP_PI_COMMAND` 指向版本目录里的启动器 `janus-pi`，`JANUS_NODE` 是 Janus 用的 Node（`Fixed::env`）。
+1. 启动运行组件前，Janus 把这个会话的 MCP 服务器（看板、`janus-tools`，ACP 的 `mcpServers` 格式）、资源包里的 Skill 目录（`<资源包>/skills`）和系统层写成 JSON，放进运行组件进程的环境变量 `JANUS_PI_LAUNCH`（`Profile::launch_opening`、`Opening::at_launch`）。同时设 `PI_ACP_PI_COMMAND` 指向版本目录里的启动器 `janus-pi`，`JANUS_NODE` 是 Janus 用的 Node（`Fixed::env`）。
 2. `pi-acp` 用 `--mode rpc` 启动 `janus-pi`。启动器读出并删除 `JANUS_PI_LAUNCH` 和 `JANUS_PI_PROVIDER`（自定义 API，见[下一节](#pi_gateway)），把 MCP 服务器放进进程内的全局变量，加上 `--no-approve -e janus-pi-ext.mjs --skill <目录> --append-system-prompt <系统层>`，在同一个进程里运行版本目录中的 Pi。
 3. Janus 的扩展 `janus-pi-ext.mjs` 把服务器逐个注册进 Pi 自带的 MCP（`registerMcpServer`，`exposure: "direct"`），工具名是 `mcp__<服务器>__<工具>`；有自定义 API 时再注册它的模型。
 
@@ -289,7 +289,7 @@ Pi 的运行组件 `pi-acp` 忽略 `session/new` 的 `mcpServers` 和 `_meta`，
 
 Pi 自己只认各厂商的 Key 变量，不读 `ANTHROPIC_BASE_URL` 这类地址，也不会去自定义地址拉模型。所以「自定义 API」由 Janus 的扩展接上：
 
-1. 启动 Pi 的会话时，`Driver::launch_env` 把接口格式、Base URL、API Key 和默认模型写成 JSON，放进 `JANUS_PI_PROVIDER`。启动器读出并删除它，Pi 和它运行的命令看不到。
+1. 启动 Pi 的会话时，`Driver::sign_in_env` 把接口格式、Base URL、API Key 和默认模型写成 JSON，放进 `JANUS_PI_PROVIDER`。启动器读出并删除它，Pi 和它运行的命令看不到。
 2. 扩展（`janus-pi-gateway.mjs`）请求模型列表：OpenAI 的两种格式是 `<Base URL>/models`，带 `Authorization: Bearer`；Anthropic Messages 去掉地址末尾的 `/v1` 后请求 `/v1/models`，带 `x-api-key`。超时 20 秒。
 3. 列表里的对话模型注册成 Pi 的模型来源 `janus`（`registerProvider`，Key 按原文传入，`$` 和开头的 `!` 转义）。每个模型的上下文窗口、最大输出、图片输入、推理和价格先取接口返回的字段（`context_window`、`context_length`、`max_output_tokens`、`modalities`、`reasoning`、`pricing` 等），再取 Pi 自带目录里同名模型的，最后用 Pi 的默认值；推理强度的映射取自 Pi 的目录。名字或类型是 embedding、rerank、语音、审核、图像生成的去掉，接口写明了服务端点（`native_endpoints`）的只留所选格式能用的。
 4. 默认模型排在第一个；列表里没有它也照样加上。新会话（`session_start` 的 `startup`、`new`）的模型不是 `janus` 的时，扩展把它换成第一个。之后 Janus 的模型选项（[会话控制项](../domains/20261031-agents_and_employees.md#permission_modes)）照常切换。
@@ -299,7 +299,7 @@ Pi 自己只认各厂商的 Key 变量，不读 `ANTHROPIC_BASE_URL` 这类地�
 <a id="opencode_launch"></a>
 ## OpenCode 的启动
 
-OpenCode 的运行组件不读 `session/new` 的 `_meta`，Skill 和系统层在启动 `opencode acp` 时给出（`Driver::opens_at_launch`），MCP 服务器照常放在 `mcpServers` 里：
+OpenCode 的运行组件不读 `session/new` 的 `_meta`，Skill 和系统层在启动 `opencode acp` 时给出（`Profile::opens_at_launch`），MCP 服务器照常放在 `mcpServers` 里：
 
 - **内联配置**：`launch_opening` 把一份配置写进进程的环境变量 `OPENCODE_CONFIG_CONTENT`。它的 `skills` 是成员资源包的 `skills` 目录，`instructions` 是系统层文件。OpenCode 的 `instructions` 只接受路径或链接，所以系统层写进 Agent 临时目录（`TMPDIR`）下的 `janus-opencode/<内容哈希>.md`，同样的内容落在同一个文件。这份配置只在这个进程里有效，不写进 Agent 的配置目录。
 - **配置目录**：`OPENCODE_CONFIG_DIR` 指向 Agent 的隔离配置目录，那里只有导入的模型和提供商设置，见[导入本机配置](../operations/20261031-security.md#local_config_import)。

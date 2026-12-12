@@ -1,6 +1,6 @@
 # ADR：每种 Agent 是一个驱动，差异只写在它自己的目录里
 
-- 状态：已采纳（accepted），记录于 2026-12-11。补充 [ADR：编排器的模块按功能分，各层只朝下引用](20261211-modules_by_feature.md) 和 [ADR：加入 Pi 作为第三种内置 Agent](20261202-pi_runtime.md)。
+- 状态：部分被取代（partially superseded），记录于 2026-12-11。第 1、3 条和「一个 trait」的取舍被 [ADR：每种 Agent 的事实写成 Profile](20261211-agent_profiles.md) 取代，唯一的 `match` 改为 `AgentKind::profile()`。补充 [ADR：编排器的模块按功能分，各层只朝下引用](20261211-modules_by_feature.md) 和 [ADR：加入 Pi 作为第三种内置 Agent](20261202-pi_runtime.md)。
 - 相关文档：[模块与启动顺序](../architecture/20261116-modules.md#modules)、[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules)、[运行组件管理](../architecture/20261031-runtimes.md#catalog)、[ACP 集成](../interfaces/20261031-acp_integration.md)。
 
 ## 背景

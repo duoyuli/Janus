@@ -45,7 +45,7 @@ fn sanitize_home(kind: AgentKind, home: &Path, person: &Path) -> Result<()> {
 /// The folder to copy an agent's setup from: `source`, or the agent's own folder in the `person`'s home.
 pub(crate) fn local_source(kind: AgentKind, source: &str, person: &Path) -> PathBuf {
     let source = source.trim();
-    expand_home(if source.is_empty() { kind.driver().user_config_dir() } else { source }, person)
+    expand_home(if source.is_empty() { kind.profile().home } else { source }, person)
 }
 
 /// The user's login-shell environment. Janus may have been started from anywhere, so API keys

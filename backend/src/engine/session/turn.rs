@@ -1,7 +1,7 @@
 //! One prompt turn in an ACP session: streaming its updates into events. What the person does to
 //! the turn is in `steer`, the agent's requests in `agent_requests`, the files it edited in `edits`.
 
-use crate::agents::kinds::{AgentKind, GoalClear};
+use crate::agents::kinds::GoalClear;
 use crate::app::App;
 use crate::base::text::clip;
 use crate::base::util::now_ms;
@@ -170,7 +170,7 @@ impl App {
         while let Ok(msg) = session.rx.try_recv() {
             match msg {
                 Incoming::Notification { method, params } => {
-                    if let Some(u) = conn.kind.driver().session_update(&method, &params) {
+                    if let Some(u) = conn.kind.profile().session_update(&method, &params) {
                         self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
                     }
                 }
@@ -198,7 +198,11 @@ impl App {
         s.heard = tokio::time::Instant::now();
         // An agent whose `/goal` works on it after the command's turn returned, out of the
         // client's sight: a prompt to carry on joins that work, and its turn shows it.
-        if ctx.goal && std::mem::take(&mut s.sets_goal) && conn.kind.driver().goal_after_turn() && !interrupted {
+        if let Some(goal) = ctx.goal
+            && std::mem::take(&mut s.sets_goal)
+            && goal.after_turn
+            && !interrupted
+        {
             let text = crate::engine::session::goal_settle::carry_on(h.hub().lang);
             self.record_session_prompt(h, ctx, sid, PromptChannel::Followup, &text);
             return Ok(Next::Send(text));
@@ -206,8 +210,9 @@ impl App {
         // The lead answered Janus's ask: a confirmation ends the goal here.
         if let Some(from) = s.asked_at.take()
             && let Some(summary) = crate::engine::session::goal_settle::confirmed(&s.out[from..])
+            && let Some(goal) = ctx.goal
         {
-            let _ = match conn.kind.driver().goal_clear() {
+            let _ = match goal.clear {
                 GoalClear::Method => {
                     conn.send_request(
                         "_session/goal",
@@ -309,7 +314,7 @@ impl App {
             None | Some(Incoming::Closed) => bail!("Agent 进程意外退出"),
             Some(Incoming::Notification { method, params }) => {
                 s.heard = tokio::time::Instant::now();
-                if let Some(u) = conn.kind.driver().session_update(&method, &params) {
+                if let Some(u) = conn.kind.profile().session_update(&method, &params) {
                     self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
                 }
                 if s.following && !goal_active(h, ctx) {
@@ -386,14 +391,14 @@ impl App {
                 ),
             };
         }
-        // The /goal state, { objective, status } or null once cleared, where the agent's kind
+        // The /goal state, { objective, status } or null once cleared, where the lead's kind
         // reports it: session info, or an update of its own (Grok's `goal_updated`).
-        let goal_meta = AgentKind::ALL.iter().find_map(|k| k.driver().goal_report(u));
+        let goal_meta = ctx.goal.and_then(|g| g.report(u));
         if matches!(u["sessionUpdate"].as_str(), Some("agent_message_chunk" | "agent_thought_chunk")) {
             turn.live_said = true;
         }
         match u["sessionUpdate"].as_str().unwrap_or("") {
-            "session_info_update" | "goal_updated" if ctx.goal && goal_meta.is_some() => {
+            _ if goal_meta.is_some() => {
                 let goal = goal_meta.unwrap();
                 let status = goal["status"].as_str().map(str::to_owned);
                 h.hub().st.lock().unwrap().goal_active = status.as_deref() == Some("active");
@@ -722,5 +727,5 @@ pub(crate) async fn next_steer(ctl: &mut Option<&mut Control>) -> Option<Steer> 
 
 /// The lead's goal session with its `/goal` still active.
 fn goal_active<H: Holder + ?Sized>(h: &H, ctx: &Ctx<'_>) -> bool {
-    ctx.goal && h.hub().st.lock().unwrap().goal_active
+    ctx.goal.is_some() && h.hub().st.lock().unwrap().goal_active
 }

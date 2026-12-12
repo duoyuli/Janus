@@ -365,8 +365,7 @@ pub(super) struct EnvText {
 /// the text does not set yet, after what is there.
 pub(super) async fn env_template(Body(e): Body<EnvText>) -> ApiResult {
     let template = crate::agents::kinds::AgentKind::parse(&e.kind)
-        .map(|kind| kind.driver().catalog())
-        .and_then(|k| k.auths.into_iter().find(|a| a.id.as_str() == e.auth))
+        .and_then(|kind| kind.profile().catalog.auths.iter().find(|a| a.id.as_str() == e.auth))
         .and_then(|a| a.template)
         .ok_or_else(|| ApiError::bad_request("这种认证方式没有模板"))?;
     reply(json!({ "text": crate::setup::view::with_template(&e.text, template) }))

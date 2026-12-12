@@ -33,7 +33,7 @@ pub fn ask(lang: crate::base::lang::Lang) -> String {
     )
 }
 
-/// The prompt after a `/goal` whose turn returns before the work (`Driver::goal_after_turn`).
+/// The prompt after a `/goal` whose turn returns before the work (`Goal::after_turn`).
 pub fn carry_on(lang: crate::base::lang::Lang) -> String {
     crate::base::lang::tr!(
         lang,

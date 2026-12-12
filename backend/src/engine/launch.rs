@@ -25,7 +25,7 @@ impl App {
         // @project-doc docs/domains/20261031-agents_and_employees.md#agent_env
         let kind = c.kind;
         let mut env = self.sandbox_env(id)?;
-        env.extend(kind.driver().default_env().into_iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        env.extend(kind.profile().default_env.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         for (k, v) in c.env.iter().filter(|(k, _)| !is_sandbox_var(k)) {
             let value = v
                 .as_deref()
@@ -37,19 +37,19 @@ impl App {
             override_env(&mut env, k, v.as_str().unwrap_or(""));
         }
         kind.driver().prepare_config(&c, &self.agent_config(id))?;
-        if let Some(var) = kind.driver().config_dir_var() {
+        if let Some(var) = kind.profile().config_dir_var() {
             env.push((var.to_string(), home.clone()));
         }
         // The runtime bundles the agent's CLI. A path chosen on the agent overrides it.
-        if let (Some(b), Some(var)) = (c.configured_command(&self.cfg.host_home), kind.driver().command_var()) {
+        if let (Some(b), Some(var)) = (c.configured_command(&self.cfg.host_home), kind.profile().command_var) {
             env.push((var.to_string(), b));
         }
-        env.extend(kind.driver().launch_env(&c, &secret).into_iter().map(|(k, v)| (k.to_string(), v)));
+        env.extend(kind.profile().launch_env(&c, &secret).into_iter().map(|(k, v)| (k.to_string(), v)));
         let (entry, version) = self.runtime_entry(kind.as_str())?;
         env.extend(self.runtime_env(kind.as_str(), &entry));
-        let runtime = kind.driver().runtime();
+        let runtime = kind.profile().runtime;
         let (program, mut args) = runtime.command(&entry, &self.cfg.node, runtime.acp_args());
-        if let ConfigDir::Flag(flag) = kind.driver().config_dir() {
+        if let ConfigDir::Flag(flag) = kind.profile().config_dir {
             args.extend([flag.to_string(), home]);
         }
         Ok(AgentSpec { id: id.to_string(), kind, name: c.name.clone(), program, args, env, pin: Some(version) })

@@ -8,7 +8,9 @@
 use crate::agents::AgentInput;
 use crate::agents::AgentPhase;
 use crate::agents::catalog::FieldKey;
+use crate::agents::kinds::{AgentKind, Joined, names};
 use crate::api::{AgentNotice, StreamEvent};
+use crate::base::lang::Lang;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -24,13 +26,35 @@ pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "employee", "stewar
 /// How long a check or a sign-in link is waited for.
 const WAIT: Duration = Duration::from_secs(300);
 
+/// The guide, with `{kinds}`, `{leads}` and `{others}` naming the kinds of agent from their
+/// profiles (`guide`).
 const GUIDE_ZH: &str = include_str!("../assets/cli/guide.zh.md");
 const GUIDE_EN: &str = include_str!("../assets/cli/guide.en.md");
+
+/// The guide in `lang`, naming every kind, those that can lead and the others.
+fn guide(lang: Lang) -> String {
+    let all = || AgentKind::ALL.iter().copied();
+    let text = match lang {
+        Lang::Zh => GUIDE_ZH,
+        Lang::En => GUIDE_EN,
+    };
+    text.replace("{kinds}", &names(all(), lang, Joined::Or))
+        .replace("{leads}", &names(AgentKind::leads(), lang, Joined::And))
+        .replace("{others}", &names(all().filter(|k| !k.profile().can_lead()), lang, Joined::And))
+        .trim_end()
+        .to_string()
+}
+
+/// The command lines, with the kinds an agent can be added as.
+fn usage_lines() -> String {
+    let kinds: Vec<&str> = AgentKind::ALL.iter().map(|k| k.as_str()).collect();
+    USAGE.replace("{kinds}", &kinds.join("|"))
+}
 
 const USAGE: &str = "用法（说明见 janus guide）：
   janus guide
   janus status
-  janus agent add <codex|claude|pi> --auth <方式> [--id ID] [--name 名字] [字段…] [凭据…] [--no-check]
+  janus agent add <{kinds}> --auth <方式> [--id ID] [--name 名字] [字段…] [凭据…] [--no-check]
   janus agent set <agent> [--name 名字] [--auth 方式] [字段…] [凭据…] [--no-check]
   janus agent check <agent>
   janus agent login <agent>
@@ -66,7 +90,7 @@ pub async fn main(args: Vec<String>) -> i32 {
             code
         }
         Err(err) if err.is::<Usage>() => {
-            eprintln!("{err}\n\n{USAGE}");
+            eprintln!("{err}\n\n{}", usage_lines());
             2
         }
         Err(err) => {
@@ -226,7 +250,7 @@ async fn run(
                 Ok(j) => j.get("/api/language").await.is_ok_and(|v| v["language"] == "en"),
                 Err(_) => false,
             };
-            Ok(((if en { GUIDE_EN } else { GUIDE_ZH }).trim_end().to_string(), 0))
+            Ok((guide(if en { Lang::En } else { Lang::Zh }), 0))
         }
         ["status"] => Ok((pretty(&found?.get("/api/setup-status").await?), 0)),
         ["agent", "add", rest @ ..] => found?.add_agent(&Line::parse(&own(rest), &AGENT_OPTIONS)?, stdin, env).await,

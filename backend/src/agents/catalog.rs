@@ -1,5 +1,5 @@
-//! How the "Add Agent" dialog shows a kind of agent and its ways to sign in: each kind's driver
-//! gives its entry (`Driver::catalog`).
+//! How the "Add Agent" dialog shows a kind of agent and its ways to sign in: each kind's profile
+//! gives its entry (`Profile::catalog`).
 
 use crate::agents::AuthMethod;
 use crate::agents::kinds::AgentKind;
@@ -20,8 +20,9 @@ pub(crate) struct Kind {
     /// The command whose path the person may choose; none for a kind that only runs the version
     /// installed with its runtime (Pi).
     pub cmd: Option<&'static str>,
+    /// What it cannot do in Janus, whole, as the app translates it (`L.catalogText`).
     pub note: Option<&'static str>,
-    pub auths: Vec<Auth>,
+    pub auths: &'static [Auth],
 }
 
 /// A way to sign in, by its method (`AuthMethod`).
@@ -41,7 +42,7 @@ pub(crate) struct Auth {
     pub template: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<&'static str>,
-    pub fields: Vec<Field>,
+    pub fields: &'static [Field],
 }
 
 crate::base::wire::wire_enum! {
@@ -89,33 +90,34 @@ fn is_false(b: &bool) -> bool {
 }
 
 impl Field {
-    pub(crate) fn new(key: FieldKey, label: &'static str, ty: FieldType) -> Field {
+    pub(crate) const fn new(key: FieldKey, label: &'static str, ty: FieldType) -> Field {
         Field { key, label, ty, required: false, placeholder: None, help: None, options: &[] }
     }
 
-    pub(crate) fn required(self) -> Field {
+    pub(crate) const fn required(self) -> Field {
         Field { required: true, ..self }
     }
 
-    pub(crate) fn placeholder(self, placeholder: &'static str) -> Field {
+    pub(crate) const fn placeholder(self, placeholder: &'static str) -> Field {
         Field { placeholder: Some(placeholder), ..self }
     }
 }
 
 /// The API key of a custom API.
-pub(crate) fn api_key() -> Field {
-    Field::new(FieldKey::ApiKey, "API Key", FieldType::Secret).required().placeholder("sk-...")
-}
+pub(crate) const API_KEY: Field =
+    Field::new(FieldKey::ApiKey, "API Key", FieldType::Secret).required().placeholder("sk-...");
+
+/// The folder 「复制本机配置」 copies from; its placeholder is the kind's `Profile::home`.
+const SOURCE: &[Field] = &[Field::new(FieldKey::Source, "来源目录", FieldType::Text)];
 
 impl Auth {
-    pub(crate) fn new(id: AuthMethod, label: &'static str, desc: &'static str, fields: Vec<Field>) -> Auth {
+    pub(crate) const fn new(id: AuthMethod, label: &'static str, desc: &'static str, fields: &'static [Field]) -> Auth {
         Auth { id, label, desc, login: false, env: false, template: None, placeholder: None, fields }
     }
 
-    /// "复制本机配置" from the agent's own folder at `from`.
-    pub(crate) fn import(desc: &'static str, from: &'static str) -> Auth {
-        let source = Field::new(FieldKey::Source, "来源目录", FieldType::Text).placeholder(from);
-        Auth::new(AuthMethod::Import, "复制本机配置", desc, vec![source])
+    /// "复制本机配置" from the agent's own folder (`Profile::home`) unless another is chosen.
+    pub(crate) const fn import(desc: &'static str) -> Auth {
+        Auth::new(AuthMethod::Import, "复制本机配置", desc, SOURCE)
     }
 }
 
@@ -123,12 +125,17 @@ impl Kind {
     /// The kind as the dialog reads it (`kinds`): `id` is its kind, and a command path to choose
     /// (`commandPath`) says whether the command is on the person's `PATH` (`detected`).
     fn to_json(&self, kind: AgentKind) -> Value {
+        let profile = kind.profile();
         let mut out = json!({
             "id": kind, "name": self.name, "desc": self.desc, "color": self.color,
-            "init": self.init, "isolation": match kind.driver().config_dir() {
+            "init": self.init, "isolation": match profile.config_dir {
                 super::kinds::ConfigDir::Var(name) | super::kinds::ConfigDir::Flag(name) => name,
             }, "auths": self.auths,
         });
+        for auth in out["auths"].as_array_mut().into_iter().flatten().filter(|a| a["id"] == AuthMethod::Import.as_str())
+        {
+            auth["fields"][0]["placeholder"] = json!(profile.home);
+        }
         if let Some(cmd) = self.cmd {
             out["commandPath"] =
                 json!({ "cmd": cmd, "placeholder": format!("/path/to/{cmd}"), "detected": which(cmd) });
@@ -148,7 +155,7 @@ impl Kind {
 /// Agent types for the "Add Agent" dialog: one per kind.
 // @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub fn kinds() -> Value {
-    Value::Array(AgentKind::ALL.iter().map(|kind| kind.driver().catalog().to_json(*kind)).collect())
+    Value::Array(AgentKind::ALL.iter().map(|kind| kind.profile().catalog.to_json(*kind)).collect())
 }
 
 /// A configured variable replaces any default of the same name; an empty value removes it.

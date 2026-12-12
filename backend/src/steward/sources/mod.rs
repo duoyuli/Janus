@@ -139,13 +139,13 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
                 if depth > 0 && name != "subagents" {
                     walk(&e.path(), depth - 1, of, out);
                 }
-            } else if of.driver().is_session_record(&name) {
+            } else if of.profile().is_session_record(&name) {
                 out.push((e.path(), crate::base::util::modified_ms(&meta)));
             }
         }
     }
     let mut out = vec![];
-    let Some(depth) = records.of.driver().session_records().map(|r| r.depth) else { return vec![] };
+    let Some(depth) = records.of.profile().records.as_ref().map(|r| r.layout.depth) else { return vec![] };
     walk(Path::new(&records.path), depth, records.of, &mut out);
     out.sort_by_key(|f| std::cmp::Reverse(f.1));
     out.truncate(SESSIONS_MAX);
@@ -175,12 +175,13 @@ fn typed_parts(content: &Value) -> Vec<String> {
 
 /// What the person said in one session record, and the project it was in.
 fn said(of: AgentKind, file: &Path) -> (Vec<String>, String) {
+    let Some(read) = of.profile().records.as_ref().map(|r| r.line) else { return (vec![], String::new()) };
     let text = std::fs::read_to_string(file).unwrap_or_default();
     let mut said = vec![];
     let mut project = String::new();
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        let line = of.driver().record_line(&v);
+        let line = read(&v);
         if project.is_empty() {
             project = line.cwd.unwrap_or_default().to_string();
         }
@@ -192,12 +193,12 @@ fn said(of: AgentKind, file: &Path) -> (Vec<String>, String) {
 }
 
 /// The agents a sessions source reads, by name: every one whose records it can read
-/// (`Driver::session_records`), so a new agent shows up by itself.
+/// (`Profile::records`), so a new agent shows up by itself.
 fn agent_names(l: Lang) -> String {
     AgentKind::ALL
         .iter()
-        .filter(|r| r.driver().keeps_records())
-        .map(|r| r.driver().product_name())
+        .filter(|r| r.profile().keeps_records())
+        .map(|r| r.profile().name())
         .collect::<Vec<_>>()
         .join(l.pick("、", ", "))
 }
@@ -341,8 +342,8 @@ pub(super) fn sessions_words(l: Lang) -> Value {
     let all = agent_names(l);
     let homes = AgentKind::ALL
         .iter()
-        .filter(|r| r.driver().keeps_records())
-        .map(|r| format!("~/{}", r.driver().home_folder()))
+        .filter(|r| r.profile().keeps_records())
+        .map(|r| format!("~/{}", r.profile().home_folder()))
         .collect::<Vec<_>>()
         .join(l.pick("、", ", "));
     json!({
@@ -408,7 +409,7 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
     let agents = r.of.map_or_else(|| AgentKind::ALL.to_vec(), |of| vec![of]);
     let found: Vec<(AgentKind, PathBuf, Fit)> = agents
         .into_iter()
-        .flat_map(|of| of.driver().records_from(&p).into_iter().map(move |d| (of, d.clone(), of.driver().fits(&d))))
+        .flat_map(|of| of.profile().records_from(&p).into_iter().map(move |d| (of, d.clone(), of.profile().fits(&d))))
         .collect();
     // Records laid out as an agent's win over an empty folder that could be anyone's.
     let best = found.iter().map(|f| f.2).max().unwrap_or(Fit::No);
@@ -416,7 +417,9 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
         found.into_iter().filter(|f| best > Fit::No && f.2 == best).map(|(of, d, _)| (of, d)).collect();
     let pick = match found.as_slice() {
         [one] => Some(one.clone()),
-        many => many.iter().find(|(of, d)| d.components().any(|c| c.as_os_str() == of.driver().home_folder())).cloned(),
+        many => {
+            many.iter().find(|(of, d)| d.components().any(|c| c.as_os_str() == of.profile().home_folder())).cloned()
+        }
     };
     let (of, dir) = match (pick, r.of) {
         (Some(found), _) => found,
@@ -434,7 +437,7 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
 fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
     let mut items = vec![];
     for records in &source.records {
-        let agent = records.of.driver().product_name();
+        let agent = records.of.profile().name();
         for (file, at) in record_files(records) {
             let key = file.to_string_lossy().into_owned();
             if known.get(&key) == Some(&at) {
@@ -691,8 +694,8 @@ impl App {
                 source.records = AgentKind::ALL
                     .iter()
                     .flat_map(|&of| {
-                        of.driver()
-                            .records_from(&home.join(of.driver().user_config_dir().trim_start_matches("~/")))
+                        of.profile()
+                            .records_from(&home.join(of.profile().home.trim_start_matches("~/")))
                             .into_iter()
                             .map(move |p| Records { of, path: p.to_string_lossy().into_owned() })
                     })

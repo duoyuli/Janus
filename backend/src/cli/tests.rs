@@ -198,3 +198,21 @@ fn a_stream_message_is_read_by_its_event_and_data() {
     assert!(!names_agent(&about("agents", "not json"), "cx"));
     assert!(!names_agent(": keep-alive\n\n", "cx"));
 }
+
+/// The guide and the usage name the kinds of agent from their profiles: every kind, the ones that
+/// can lead and the others, with nothing left of the placeholders.
+#[test]
+fn the_guide_names_the_kinds_from_their_profiles() {
+    let zh = guide(Lang::Zh);
+    assert!(
+        zh.contains("只有 Codex、Claude Code、OpenCode 和 Grok 能当（`canLead`），Pi 和 Antigravity 只做协作者"),
+        "{zh}"
+    );
+    assert!(zh.contains("Agent（Codex、Claude Code、Pi、OpenCode、Antigravity 或 Grok）"));
+    let en = guide(Lang::En);
+    assert!(en.contains("only Codex, Claude Code, OpenCode and Grok can lead"), "{en}");
+    for text in [&zh, &en] {
+        assert!(!text.contains("{kinds}") && !text.contains("{leads}") && !text.contains("{others}"));
+    }
+    assert!(usage_lines().contains("janus agent add <codex|claude|pi|opencode|antigravity|grok>"));
+}

@@ -31,7 +31,7 @@ pub struct Member {
     /// The permission mode in the agent's own words, e.g. "Full access", shown in the run's audit
     /// view; Janus itself does not check it.
     pub permission: String,
-    /// Codex, Claude Code, Pi, OpenCode, Antigravity or Grok: what its agent runs.
+    /// What its agent runs (`AgentKind`).
     pub kind: AgentKind,
     /// The agent's custom prompt, appended to every prompt this member receives.
     pub prompt: String,
