@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.12.2
+
+- 改进：负责人派活时减少子任务之间的等待：下游只等它真正用到的那部分结果，不需要上游的部分马上开始；核对改为每个子任务一完成就由另一位协作者核对，和下游同时进行，不再攒到最后一起核。以前一次三小时的研究任务，大部分时间花在一层层等整块的上游和最后的集中核对上。
+
+- Improved: the lead cuts the waiting between subtasks when handing out work: it has downstream work wait only for the part of a result it uses and starts the parts that need no upstream result at once; each subtask is checked by another collaborator as soon as it finishes, alongside the downstream work, instead of in one pass at the end. A three-hour research run used to spend most of its time waiting on whole upstream subtasks, level after level, and on that final check.
+
 ## 2026.12.12
 
 - 修复：2026.12.11.4 之前检查过的 Agent（比如 OpenCode），新对话页只认默认模型的推理强度，选了别的模型也不出现推理强度，进了对话才有。现在升级后启动时，这些 Agent 会在后台自动重新检查一次，读出每个模型的推理强度；没网导致检查失败时，在「设置」里再检查一次即可。
