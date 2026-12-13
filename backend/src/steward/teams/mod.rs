@@ -172,6 +172,28 @@ impl App {
         Ok(())
     }
 
+    /// A team was made: it starts at 先问我 (`Ask`), as the person would turn it on, so the steward
+    /// can draft for it from its next turn; they turn it off on the teams page. Kept as every
+    /// setting is, under `acting`, so it never writes back what a save meanwhile replaced.
+    // @project-doc docs/domains/20261206-steward_teams.md#teams
+    pub(crate) fn open_new_team(&self, id: &str) {
+        let opened = (|| -> Result<bool> {
+            let _acting = self.steward.acting.lock().unwrap();
+            let mut s = self.steward_settings()?;
+            if s.teams.contains_key(id) {
+                return Ok(false);
+            }
+            s.teams.insert(id.to_string(), TeamAccess::Ask);
+            self.db.put(&s, now_ms())?;
+            Ok(true)
+        })();
+        match opened {
+            Ok(true) => self.steward_changed(),
+            Ok(false) => {}
+            Err(e) => crate::base::config::log(format!("新团队没能对管家打开：{e:#}")),
+        }
+    }
+
     /// The teams the steward may see, with what it may do there: teams that still exist.
     pub(super) fn steward_teams(&self, s: &Settings) -> Result<Vec<(Team, TeamAccess)>> {
         Ok(self
@@ -478,6 +500,17 @@ mod tests {
             app.save_team(&crate::base::testkit::input(body)).unwrap()
         };
         let (seen, hidden) = (team("Site", "Deploy on Fridays"), team("Secret", ""));
+        // A team made is open to drafts at once, as the person would turn it on.
+        let saved = app.steward_settings().unwrap();
+        assert_eq!((saved.team(&seen.id), saved.team(&hidden.id)), (super::TeamAccess::Ask, super::TeamAccess::Ask));
+        // Turned off, it stays off when the team is saved again; a team saved again is not made.
+        let mut ask = std::collections::BTreeMap::new();
+        ask.insert(hidden.id.clone(), super::TeamAccess::Off);
+        app.save_steward_settings(crate::steward::tests::typed(json!({ "teams": ask }))).unwrap();
+        let again = json!({ "id": hidden.id, "name": "Secret", "path": folder.to_string_lossy(), "lead": "ada",
+            "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": "" });
+        app.save_team(&crate::base::testkit::input(again)).unwrap();
+        assert_eq!(app.steward_settings().unwrap().team(&hidden.id), super::TeamAccess::Off);
         let mut settings = super::Settings::default();
         assert_eq!(app.list_teams(&settings, Lang::En).unwrap(), "The person lets you pass work to no team yet.");
 

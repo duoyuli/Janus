@@ -86,8 +86,8 @@ impl App {
             ],
             "note": tr!(
                 l,
-                "打开的团队，管家会看到它的名字、成员、共享资料的开头和最近的目标，这些会发给管家的模型（{}）；派出的目标（你的原话和它补充的背景）会发给团队 Agent 的模型。没打开的团队，管家看不到，名字也不会出现。",
-                "For a team turned on, the steward sees its name, members, the start of its shared context and latest goals, which go to the steward's model ({}); a goal it dispatches (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name.",
+                "打开的团队，管家会看到它的名字、成员、共享资料的开头和最近的目标，这些会发给管家的模型（{}）；派出的目标（你的原话和它补充的背景）会发给团队 Agent 的模型。没打开的团队，管家看不到，名字也不会出现。新建的团队默认先问我。",
+                "For a team turned on, the steward sees its name, members, the start of its shared context and latest goals, which go to the steward's model ({}); a goal it dispatches (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name. A new team starts at Ask me.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
             "drafts": drafts,

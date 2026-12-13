@@ -150,8 +150,9 @@ impl TidyEvery {
 }
 
 wire_enum! {
-    /// What the steward may do with one of the person's teams. Every team starts
-    /// off; the person turns each one on.
+    /// What the steward may do with one of the person's teams. A team made from now on starts
+    /// at `Ask` (`App::open_new_team`); one the person turned off, or that was there before, is
+    /// `Off` until they turn it on.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub enum TeamAccess {
         /// Not seen: the steward does not know the team is there.
@@ -518,6 +519,11 @@ impl Listener for StewardListener {
                 app.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }
             Happened::Gone(row) => row.origin == RunOrigin::Steward,
+            // A team made since: the steward may draft for it, as for the teams already open.
+            Happened::TeamMade(id) => {
+                app.open_new_team(id);
+                false
+            }
             // A library item changed or went: its server stops, and runs as it is now next time.
             Happened::ItemChanged(id) => {
                 app.steward.router.stop_item(id);

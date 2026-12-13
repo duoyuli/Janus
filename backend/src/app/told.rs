@@ -17,6 +17,8 @@ pub(crate) enum Happened<'a> {
     Status { id: &'a str, owner: LogOwner, status: RecordStatus },
     /// Record `row` was deleted, with everything Janus kept for it.
     Gone(&'a RecordRow),
+    /// Team `id` was made (saved for the first time).
+    TeamMade(&'a str),
     /// Team `id` was deleted.
     TeamGone(&'a str),
     /// Agent `id` was deleted.

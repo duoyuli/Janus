@@ -91,7 +91,7 @@ impl Listener for HoldingListener {
             Happened::Gone(row) => app.status_told(row, row.status),
             Happened::ItemChanged(id) => app.stop_item_servers(id),
             Happened::SeatWanted => app.park_idlest(),
-            Happened::TeamGone(_) | Happened::AgentGone(_) | Happened::TimeZoneChanged => {}
+            Happened::TeamMade(_) | Happened::TeamGone(_) | Happened::AgentGone(_) | Happened::TimeZoneChanged => {}
         }
     }
 }

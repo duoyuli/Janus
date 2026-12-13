@@ -102,6 +102,8 @@ impl App {
         Ok(path.canonicalize()?)
     }
 
+    /// Save a team, new or changed; a new one is told (`Happened::TeamMade`): the steward opens it
+    /// to drafts.
     // @project-doc docs/domains/20261031-agents_and_employees.md#teams
     pub fn save_team(&self, input: &TeamInput) -> Result<Team> {
         let path = self.existing_folder(&input.path)?;
@@ -150,7 +152,11 @@ impl App {
             members,
             shared_context: shared_context.to_string(),
         };
+        let made = self.db.get::<Team>(&team.id)?.is_none();
         self.db.put(&team, now_ms())?;
+        if made {
+            self.tell(Happened::TeamMade(&team.id));
+        }
         Ok(team)
     }
 

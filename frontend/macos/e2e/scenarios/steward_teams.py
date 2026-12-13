@@ -10,7 +10,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_teams", own=True, budget=60)
 def steward_teams(ctx, c):
-    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个团队，只有不能派和先问我两档，默认不能派，不能派时管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你审批 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
+    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个团队，只有不能派和先问我两档，新建的团队默认先问我，用户改成不能派后管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你审批 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -26,8 +26,8 @@ def run(ctx, c):
     ws = t.ws["id"]
     runs = lambda: [r for r in ctx.api("GET", f"/api/runs?team={ws}")["runs"] if r.get("origin") == "steward"]
 
-    # The teams page of the toolbar: how it goes, then every team, none open to the steward
-    # until the person says so, then what it dispatched (nothing yet).
+    # The teams page of the toolbar: how it goes, then every team, a new one open to drafts at
+    # once, then what it dispatched (nothing yet).
     pick = lambda a: {k: a["teams"][k] for k in ("flow", "rows", "choices", "note", "dispatched")}
     st = app.until(lambda s: s.get("steward") is not None and pick(s["steward"]) == pick(server()), "应用的与团队协作页和服务端一致",
                    "open steward", "steward-page teams")
@@ -36,9 +36,12 @@ def run(ctx, c):
     c(st["stewardPage"] == "teams" and st["settings"] is False, "工具栏有「与团队协作」一页，不在设置里")
     c([x["title"] for x in teams["flow"]] == ["你说一句", "管家选团队、写目标", "你确认了才派出", "团队做，消息回到对话"],
       "「怎么协作」按四步写出流程")
-    c(row["access"] == "off" and [x["access"] for x in teams["choices"]] == ["off", "ask"],
-      "「哪些团队可以协作」每个团队一行，默认不能派，两档是不能派、先问我")
-    c("团队 Agent 的模型" in teams["note"] and teams["dispatched"] == [], f"上方写明打开后什么发给谁（{teams['note'][:40]}）；还没有派出的任务")
+    c(row["access"] == "ask" and [x["access"] for x in teams["choices"]] == ["off", "ask"],
+      "「哪些团队可以协作」每个团队一行，新建的团队默认先问我，两档是不能派、先问我")
+    c("团队 Agent 的模型" in teams["note"] and "新建的团队默认先问我" in teams["note"] and teams["dispatched"] == [],
+      f"上方写明打开后什么发给谁、新团队默认先问我（{teams['note'][:40]}）；还没有派出的任务")
+    app.do("steward-team " + ws + " off")
+    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "off", "在与团队协作页设成不能派，服务端存下了")
     said = ask(ctx, call("dispatch", {"team": ws, "goal": "把首页改成深色"}))
     c(runs() == [], f"不能派时管家派不出去（{str(said)[:60]}）")
 
