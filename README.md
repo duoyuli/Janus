@@ -352,7 +352,7 @@ Engineering documentation starts at [docs/index.md](docs/index.md). It is writte
 - **[Research](docs/research/index.md)**: Reports on external multi-agent and agent-team work, with takeaways for this project
 - **[Review](docs/review/index.md)**: Code review and audit reports
 
-Every release and what it changed, fixes included, is in the [changelog](CHANGELOG.md). Agents working in this repository should read [AGENTS.md](AGENTS.md) first (`CLAUDE.md` points to the same file).
+Outreach posts (in Chinese) are in [docs/blog/](docs/blog/). Every release and what it changed, fixes included, is in the [changelog](CHANGELOG.md). Agents working in this repository should read [AGENTS.md](AGENTS.md) first (`CLAUDE.md` points to the same file).
 
 The screenshots on this page show demonstration data in the real app.
 

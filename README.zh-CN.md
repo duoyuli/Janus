@@ -352,7 +352,7 @@ just mac       # 从源码运行应用，连接这个服务
 - **[研究](docs/research/index.md)**：外部多 Agent 协作与 Agent Team 的观察报告，以及给本项目的借鉴建议
 - **[审查](docs/review/index.md)**：代码审查和审计报告
 
-每个版本的变化（包括缺陷修复）都记在[更新记录](CHANGELOG.md)里。在本仓库工作的编码 Agent 先读 [AGENTS.md](AGENTS.md)（`CLAUDE.md` 指向同一文件）。
+对外推广文章放在 [docs/blog/](docs/blog/)。每个版本的变化（包括缺陷修复）都记在[更新记录](CHANGELOG.md)里。在本仓库工作的编码 Agent 先读 [AGENTS.md](AGENTS.md)（`CLAUDE.md` 指向同一文件）。
 
 本页的截图是真实应用里的演示数据。
 
