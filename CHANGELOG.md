@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
-## 2026.12.13.6
+## 2026.12.13.7
 
 - 新功能：管家能运行命令了。回答你和写简报时，它以你的账号在这台 Mac 上运行 shell 命令，环境和你新开的终端一样，本机装的工具和它们的登录态都能用；资源库里要运行命令的 Skill（比如 ego-browser），它现在也能照着做完。命令一调用就执行，包括会改文件、删除或发送的；每条命令都列在那条回答下面，也记进操作记录（只记命令，不记输出），不能撤销。默认打开，不想让它碰，在「设置 › 管家」的「Shell」一栏关掉，正在运行的命令随即停掉。每条命令默认最多运行 2 分钟，最长 10 分钟。归纳、回看和收集这些后台的工作不能运行命令。
 
