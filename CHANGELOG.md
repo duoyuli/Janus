@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.13.2
+
+- 修复：对话里 Agent 一收到消息就报错时（比如 OpenCode 选的模型用不了），对话页会突然变成一片空白，输入框和侧栏都看不见了。现在报错写在会话上方的卡片里，页面照常显示；值班和团队记忆的整理出错时也一样。
+
+- Fixed: when the agent in a chat errored on every message (such as OpenCode with a model that is unavailable), the chat page went blank, with the composer and the sidebar gone. Now the error shows in a card above the conversation and the page stays as it was; the same goes for Loops and team memory consolidations that fail.
+
 ## 2026.12.13
 
 - 修复：管家写简报时模型出错，模型恢复后对话下面那条「写简报没做成」的红色提示还一直留到第二天。现在管家回答你的消息成功之后，这条提示就会消失，当天的简报也会再写一次。
