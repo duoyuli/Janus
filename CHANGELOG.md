@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.13
+
+- 修复：管家写简报时模型出错，模型恢复后对话下面那条「写简报没做成」的红色提示还一直留到第二天。现在管家回答你的消息成功之后，这条提示就会消失，当天的简报也会再写一次。
+- 改进：管家页工具栏的「后台」改名为「上下文」，信息源、操作记录和 Wiki 都在这一页。
+
+- Fixed: when the model failed while the steward wrote the brief, the red "Writing the brief failed" notice under the conversation stayed until the next day, even after the model came back. Now it goes once the steward answers one of your messages, and today's brief is written again.
+- Improved: the steward's Backstage page in the toolbar is now called Context; the sources, activity and wiki are on it.
+
 ## 2026.12.12.2
 
 - 改进：负责人派活时减少子任务之间的等待：下游只等它真正用到的那部分结果，不需要上游的部分马上开始；核对改为每个子任务一完成就由另一位协作者核对，和下游同时进行，不再攒到最后一起核。以前一次三小时的研究任务，大部分时间花在一层层等整块的上游和最后的集中核对上。
