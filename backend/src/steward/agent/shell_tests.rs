@@ -84,17 +84,18 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
     let real = home.canonicalize().unwrap();
     assert!(!error && text.starts_with("退出码 0"), "{text}");
     assert!(text.contains(&home.display().to_string()) && text.contains(&real.display().to_string()), "{text}");
-    assert!(text.contains("[stderr]\n出错了"), "{text}");
+    // bash run interactively without a terminal says so on stderr first (Linux CI).
+    assert!(text.split_once("[stderr]\n").is_some_and(|(_, err)| err.contains("出错了")), "{text}");
     // Janus's own variables stay behind; the person's shell sets up the rest.
     let (text, _) = app.steward_tool(&mut w, "shell", &json!({ "command": "env" }), Lang::Zh).await;
     assert!(text.contains("TERM=dumb") && !text.contains("CARGO_MANIFEST_DIR"), "{text}");
-    let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": "exit 3" }), Lang::Zh).await;
+    let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": "sh -c 'exit 3'" }), Lang::Zh).await;
     assert!(error && text.starts_with("退出码 3") && text.contains("没有输出"), "{text}");
 
     let rows = ran(&app);
     assert_eq!(rows.len(), 3);
     assert!(rows.iter().all(|(by, _)| by.as_deref() == Some("m1")), "under the reply: {rows:?}");
-    assert_eq!(rows[2].1.command, "exit 3");
+    assert_eq!(rows[2].1.command, "sh -c 'exit 3'");
     assert_eq!(rows[2].1.end, RanEnd::Exited { code: 3 });
     // The output is the model's; the activity keeps only the command.
     let view = app.steward_view(Lang::Zh, None).unwrap();
@@ -104,7 +105,7 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
         .iter()
         .flat_map(|d| d["rows"].as_array().unwrap().iter().map(|r| r["line"].as_str().unwrap().to_string()))
         .collect();
-    assert!(lines.iter().any(|l| l.starts_with("运行了 exit 3：退出码 3")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.starts_with("运行了 sh -c 'exit 3'：退出码 3")), "{lines:?}");
     assert!(!lines.iter().any(|l| l.contains(&real.display().to_string())), "no output kept: {lines:?}");
 
     // A long output keeps its start and its end.
