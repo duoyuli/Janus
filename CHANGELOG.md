@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.13.4
+
+- 新功能：管家能用资源库的 Skill 和 MCP 服务器了。回答你和写简报时，它按事情找到合适的 Skill 照着做，也能调用资源库里 MCP 服务器的工具。工具一调用就执行，包括会写入或发送的；每次调用都列在那条回答下面，也记进操作记录，不能撤销。不想让它用，在「设置 › 管家」的「资源库」一栏关掉，关掉后它起的服务器随即停掉。归纳、回看和收集这些后台的工作用不了资源库。
+- 改进：新建的团队默认对管家打开，档位是「先问我」：管家能为它起草目标，你确认了才派出。不想让管家看到的团队，在「与团队协作」页上切到「不能派」；切过的团队不会被重新打开，以前没打开过的团队也保持不变。
+
+- New: the steward can use the library's skills and MCP servers. When it answers you and writes the brief, it finds the skill that fits and follows it, and can call the tools of the library's MCP servers. A tool runs as soon as it is called, including ones that write or send; each call is listed under that reply and in the activity, and cannot be undone. To keep it from them, turn off Library in Settings › Steward; the servers it started stop at once. Its background work (organizing, revisiting, collecting) does not use the library.
+- Improved: a new team starts open to the steward at Ask me: the steward can draft goals for it, and they go once you say so. Set a team you want hidden to Off on the Teams page; a team you turned off is never opened again, and teams that were never opened stay as they are.
+
 ## 2026.12.13.3
 
 - 修复：Antigravity Agent 选「共用本机 Google 登录」时，即使这台 Mac 上的 Antigravity 已经登录，检查和对话也一直提示没有登录（Authentication required）。现在会用上本机登录的 Google 账号；之前检查失败的 Antigravity Agent，在「设置」里再检查一次即可。
