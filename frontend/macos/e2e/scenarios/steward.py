@@ -83,7 +83,7 @@ def same_view(ctx, what, pick):
 
 @scenario("steward", budget=75)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；文件夹默认只读，不提收拾方案；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「后台」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；文件夹默认只读，不提收拾方案；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
@@ -238,7 +238,7 @@ def steward(ctx, c):
     st = app.do("open steward", "steward-page sources", f"steward-source-open {sessions['id']}", "shot steward-sources")
     c(drawn(app.picture("steward-sources")) and st["stewardPage"] == "backstage" and st["stewardBackstage"] == "sources"
       and st["settings"] is False and st["stewardSourcesOpen"] == [sessions["id"]],
-      "应用：信息源在管家页「后台」的「信息源」里，不在全局设置里；Agent 会话的卡片展开了它的设置（steward-sources.png）")
+      "应用：信息源在管家页「上下文」的「信息源」里，不在全局设置里；Agent 会话的卡片展开了它的设置（steward-sources.png）")
     # Trying the model, in Settings › 管家: the answer and how long it took beside the button, not a toast.
     st = app.until(lambda s: (s.get("stewardTest") or {}).get("ok") is True, "试连有结果", "open settings:steward", "steward-test")
     c(re.fullmatch(r"模型回了「.+」· 用时 \d+\.\d 秒", st["stewardTest"]["text"]) is not None, f"应用：试连的结果写在按钮旁边，带用时：{st['stewardTest']['text']}")
@@ -267,11 +267,11 @@ def steward(ctx, c):
       f"回复下面列出这次记下的：{kept}")
     c(view["today"]["tidyPlans"] == [] and all(x["tidy"]["every"] == "off" for x in view["sources"] if x["kind"] == "folder"),
       "文件夹默认只读：没允许收拾时没有收拾方案（收拾在 steward-tidy）")
-    st = same("应用的主页（对话、跟进、Wiki）和后台的三张卡片和服务端一致",
+    st = same("应用的主页（对话、跟进、Wiki）和上下文页的三张卡片和服务端一致",
               lambda a: (a["messages"], a["today"]["followUps"], a["wiki"], a["glance"], a["backstage"]))
     reading = sum(1 for s in st["steward"]["sources"] if s["enabled"])
     c(st["steward"]["backstage"]["wiki"] == "1 页" and st["steward"]["backstage"]["sources"] == f"{reading} 个在读",
-      f"后台的卡片写着在读几个、Wiki 有几页：{st['steward']['backstage']}")
+      f"上下文页的卡片写着在读几个、Wiki 有几页：{st['steward']['backstage']}")
     app.do("open steward", "steward-page conversation", "shot steward-home")
     c(drawn(app.picture("steward-home")), "应用：主页（对话卡片，卡片头下是跟进）画出来了（steward-home.png）")
 
@@ -288,7 +288,7 @@ def steward(ctx, c):
     same("应用的跟进和「操作记录」和服务端一致", lambda a: (a["today"]["followUps"], a["activity"]))
     st = app.do("open steward", "steward-page activity", "shot steward-activity")
     c(drawn(app.picture("steward-activity")) and st["stewardPage"] == "backstage" and st["stewardBackstage"] == "activity",
-      "应用：「后台」的「操作记录」画出来了（steward-activity.png）")
+      "应用：「上下文」的「操作记录」画出来了（steward-activity.png）")
     app.do("open steward", f"steward-undo {shut['target']}")
     wait(lambda: not next(f for f in ctx.api("GET", "/api/steward?lang=zh")["today"]["followUps"] if f["id"] == follow_up["id"])["done"],
          "撤销后跟进重新打开", 30)
@@ -310,10 +310,10 @@ def steward(ctx, c):
     same("应用的简报和服务端一致", lambda a: (a["brief"], a["briefs"]))
     st = app.until(lambda s: s.get("stewardWikiPage") is not None and s["stewardWikiPage"] == wiki_page("我"),
                    "应用打开的 Wiki 页和服务端一致", "open steward", "steward-page wiki", "steward-wiki-open 我")
-    c(st["stewardBackstage"] == "wiki" and st["stewardWikiName"] == "我", "应用：「后台」的「Wiki」打开了「我」这一页")
+    c(st["stewardBackstage"] == "wiki" and st["stewardWikiName"] == "我", "应用：「上下文」的「Wiki」打开了「我」这一页")
     app.do("open steward", "steward-page wiki", "steward-wiki-open 我", "shot steward-wiki", "steward-page briefs", "shot steward-briefs")
     c(drawn(app.picture("steward-wiki")) and drawn(app.picture("steward-briefs")),
-      "应用：「后台」的「Wiki」（「我」这一页）和简报页画出来了（steward-wiki.png、steward-briefs.png）")
+      "应用：「上下文」的「Wiki」（「我」这一页）和简报页画出来了（steward-wiki.png、steward-briefs.png）")
 
     # The person edits the page (as the app's editor saves it): theirs in the history, the new
     # line numbered, and undone from the operations log.

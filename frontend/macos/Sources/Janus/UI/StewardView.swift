@@ -208,7 +208,7 @@ struct StewardConversation: View {
                      placeholder: L.text("发消息给 \(store.stewardName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
                      disabled: !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
-                Text(L.text("你说的它会记进 Wiki，在「后台」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
+                Text(L.text("你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(L.text("清空对话…")) { clear() }
                     .disabled(waiting > 0 || view["messages"].array.isEmpty)

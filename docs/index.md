@@ -96,7 +96,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | --- | --- | --- | --- |
 | 管家 | Steward | `steward`，接口 `/api/steward/*` | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[管家](domains/20261202-steward.md) |
 | 对话（管家） | Conversation | `StewardPage.conversation`、`steward_messages`、`steward_conversation` 表 | 用户和管家之间一直在的那一段对话 |
-| 后台 | Backstage | `StewardPage.backstage`、`StewardBackstage` | 管家的信息源、连接的账号、Wiki 和操作记录所在的页面 |
+| 上下文 | Context | `StewardPage.backstage`、`StewardBackstage` | 管家的信息源、连接的账号、Wiki 和操作记录所在的页面 |
 | 简报 | Briefs | 管家的 `brief`（`steward/briefs.rs`、`/api/steward/brief`、`/api/steward/briefs`） | 管家每天写给用户的简报 |
 | 信息源 | Sources | `steward_source`，接口 `/api/steward/sources` | 管家从哪里收内容：文件夹、应用、账号、Janus 的对话和任务 |
 | 连接 | — | `connector`（`SourceKind::Connector`、`/api/steward/connect`）；界面上按种类分为「账号」「服务」「Apple 应用」 | 管家连上的外部账号和服务，默认只读 |
@@ -134,7 +134,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 - **审阅 / 回看**：审阅是用户在合并前看改动（Review）；回看是管家每天把 Wiki 再看一遍（`revisit`，Revisit）。
 - **输出 / 交付物 / Artifact**：输出是每次尝试留下的回复和改动；交付物是负责人最后交给用户的；Artifact 是 Agent 发布给用户看的 HTML 页面。
 - **项目 / 团队目录 / Wiki 的项目**：项目是对话选的文件夹（`project`）；团队目录是团队的 `path`；管家 Wiki 里「项目」一类页面写的是用户在做的事，和这两个都无关。
-- **上下文 / 共享资料 / 后台**：上下文只指会话的上下文窗口（Token）；共享资料是团队的背景（Shared Context）；管家放信息源、Wiki 和操作记录的页面是后台（Backstage）。
+- **上下文 / 共享资料**：「上下文」有两处：会话的上下文窗口（Token），和管家放信息源、Wiki 和操作记录的那一页（代码里是 `backstage`），写的时候说清是哪个；共享资料是团队的背景（Shared Context）。
 
 ## 仓库结构
 

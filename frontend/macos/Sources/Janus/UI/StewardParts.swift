@@ -15,7 +15,7 @@ struct StewardBackstagePage: View {
     let view: JSON
 
     var body: some View {
-        PageHeader(title: L.text("后台"), subtitle: L.text("它读哪些地方、做了什么、沉淀下什么"))
+        PageHeader(title: L.text("上下文"), subtitle: L.text("它读哪些地方、做了什么、沉淀下什么"))
         HStack(spacing: 8) {
             ForEach(StewardBackstage.allCases) { part in
                 if part != StewardBackstage.allCases.first {

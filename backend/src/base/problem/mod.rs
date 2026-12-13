@@ -47,7 +47,7 @@ crate::base::wire::wire_enum! {
         Library = "library",
         /// Settings › 手机访问.
         PhoneAccess = "phoneAccess",
-        /// The steward's sources (后台 › 信息源).
+        /// The steward's sources (上下文 › 信息源).
         StewardSources = "stewardSources",
         /// The steward's wiki.
         StewardWiki = "stewardWiki",

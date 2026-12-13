@@ -1625,7 +1625,7 @@
 "加回「%@」" = "Add back %@";
 "添加目录…" = "Add Folder…";
 "跟它说说你的事，让它记下；或者让它归纳，比如「这周我答应过谁什么事？」" = "Tell it about yourself for it to keep, or ask it to sort things out, such as \"What did I promise whom this week?\"";
-"你说的它会记进 Wiki，在「后台」的「Wiki」里随时能改" = "What you tell it goes into the wiki; change it any time under Backstage › Wiki";
+"你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改" = "What you tell it goes into the wiki; change it any time under Context › Wiki";
 "简报" = "Briefs";
 "现在写一份" = "Write One Now";
 "先收一遍新内容，再写一份新的简报" = "Collect what is new, then write a new brief";
@@ -1637,7 +1637,6 @@
 "回到对话，带上这份简报接着问" = "Back to the conversation, to ask about this brief";
 "关于%@：" = "About %@: ";
 "操作记录" = "Activity";
-"后台" = "Backstage";
 "对话（管家）" = "Conversation";
 "管家的页面" = "Steward pages";
 "微信 · %@" = "WeChat · %@";

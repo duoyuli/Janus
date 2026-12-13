@@ -27,7 +27,7 @@ enum StewardPage: String, CaseIterable, Identifiable {
         // 「对话」 is a run's chat too, but in English the steward's is a Conversation.
         case .conversation: L.text(key: "对话（管家）", "对话")
         case .briefs: L.text("简报")
-        case .backstage: L.text("后台")
+        case .backstage: L.text("上下文")
         case .teams: L.text("与团队协作")
         }
     }
