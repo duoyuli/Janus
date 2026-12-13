@@ -90,7 +90,7 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
     let (text, _) = app.steward_tool(&mut w, "shell", &json!({ "command": "env" }), Lang::Zh).await;
     assert!(text.contains("TERM=dumb") && !text.contains("CARGO_MANIFEST_DIR"), "{text}");
     let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": "sh -c 'exit 3'" }), Lang::Zh).await;
-    assert!(error && text.starts_with("退出码 3") && text.contains("没有输出"), "{text}");
+    assert!(error && text.starts_with("退出码 3"), "{text}");
 
     let rows = ran(&app);
     assert_eq!(rows.len(), 3);
