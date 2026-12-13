@@ -360,6 +360,16 @@ impl App {
                     },
                 }],
                 "organizeMinutes": s.organize_minutes,
+                // Whether the conversation's agent may use the library's skills and MCP servers.
+                "library": {
+                    "on": s.library,
+                    "label": tr!(l, "使用资源库的 Skill 和 MCP 服务器", "Use the library's skills and MCP servers"),
+                    "note": tr!(
+                        l,
+                        "回答你和写简报时，管家能查资源库的 Skill、调用资源库里 MCP 服务器的工具。工具一调用就执行，包括会写入或发送的；每次调用都记进操作记录，不能撤销。",
+                        "When answering you and writing the brief, the steward can read the library's skills and call the tools of its MCP servers. A tool runs as soon as it is called, including ones that write or send; each call goes in the activity and cannot be undone."
+                    ),
+                },
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": crate::steward::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),

@@ -68,7 +68,7 @@ impl Entry {
         }
     }
 
-    fn line(&self, sep: &str, lang: Lang) -> String {
+    pub(crate) fn line(&self, sep: &str, lang: Lang) -> String {
         let manual = if self.manual { lang.pick("（只在点名时使用）", " (only when named)") } else { "" };
         let code = if self.code {
             let key = self.name.replace('-', "_");
@@ -135,12 +135,11 @@ pub(crate) fn listed<'a>(entries: impl IntoIterator<Item = &'a Entry>, lang: Lan
     entries.into_iter().map(|e| list_line(e, lang).len() + 1).sum::<usize>() <= INLINE_MAX
 }
 
-fn list_line(e: &Entry, lang: Lang) -> String {
+pub(crate) fn list_line(e: &Entry, lang: Lang) -> String {
     format!("- {}", e.line(lang.pick("：", ": "), lang)).replace('\n', " ")
 }
 
-/// The router's description: when to read it first, then every skill with as long a piece of its
-/// description as lets them all fit; when even the names do not fit, as many names as do.
+/// The router's description: when to read it first, then the skills (`named`).
 fn description(entries: &[Entry], lang: Lang) -> String {
     let n = entries.len();
     let head = tr!(
@@ -148,6 +147,13 @@ fn description(entries: &[Entry], lang: Lang) -> String {
         "每项任务开始时，先读这份目录，看 Janus 资源库的 {n} 个 Skill 中有没有适用的；有就读那个 Skill 的 SKILL.md 照着做。包括：",
         "At the start of each task, read this catalog to see whether one of the {n} skills in the Janus library fits; if one does, read its SKILL.md and follow it. Includes: "
     );
+    named(head, entries, lang)
+}
+
+/// `head`, then every skill with as long a piece of its description as lets them all fit within
+/// `DESCRIPTION_MAX` bytes; when even the names do not fit, as many names as do.
+pub(crate) fn named(head: String, entries: &[Entry], lang: Lang) -> String {
+    let n = entries.len();
     let sep = lang.pick("、", ", ");
     for len in SNIPPETS {
         let list = entries

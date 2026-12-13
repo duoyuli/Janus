@@ -621,6 +621,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Custom(steps::memories::memories_name_their_record),
         ],
     },
+    Migration {
+        version: 99,
+        name: "管家能用资源库的 Skill 和 MCP 服务器：设置加上开关（library），已有的都是打开",
+        steps: &[Step::Add { at: Target::Config("steward"), field: "library", default: || serde_json::json!(true) }],
+    },
 ];
 
 /// The data version this build reads and writes.

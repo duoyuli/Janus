@@ -97,6 +97,13 @@ extension AppStore {
         await stewardDo("PUT", "/settings", body, failed: L.text("保存失败")) != nil
     }
 
+    /// Whether the steward's conversation may use the library's skills and MCP servers. Whether
+    /// the server took it.
+    @discardableResult
+    func setStewardLibrary(_ on: Bool) async -> Bool {
+        await saveStewardSettings(["library": JSON(on)])
+    }
+
     /// The steward's name, as the server says it (the person's, or Janus); 管家 until it is read.
     var stewardName: String { steward?["name"].string ?? L.text("管家") }
 

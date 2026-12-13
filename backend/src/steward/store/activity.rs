@@ -28,6 +28,7 @@ wire_enum! {
         Stopped = "stopped",
         TidyLooked = "tidy_looked",
         Tidied = "tidied",
+        Used = "used",
     }
 }
 
@@ -228,6 +229,27 @@ pub struct TidyDone {
     pub trashed: Option<String>,
 }
 
+/// The conversation's agent ran tools of the library's MCP servers (`agent::library`), each as
+/// soon as it called it: done, then reported here; nothing of it can be undone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UsedLog {
+    /// Each tool it ran, in the order first run.
+    pub tools: Vec<UsedTool>,
+    /// They ran from a script (`run_code`).
+    pub code: bool,
+}
+
+/// One tool of a library MCP server, how many times one call of the agent's ran it, and how many
+/// of those failed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UsedTool {
+    pub server: String,
+    /// The tool's own name on its server.
+    pub tool: String,
+    pub count: usize,
+    pub failed: usize,
+}
+
 /// Declare `ActivityData` with one variant for each `ActivityKind`, of the same name, and the way between
 /// a variant and the row's kind and JSON.
 macro_rules! activity_data {
@@ -278,6 +300,7 @@ activity_data! {
     Stopped(StoppedLog),
     TidyLooked(TidyLookedLog),
     Tidied(TidiedLog),
+    Used(UsedLog),
 }
 
 /// One row of the activity.

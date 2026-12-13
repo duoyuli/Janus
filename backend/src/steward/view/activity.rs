@@ -60,6 +60,26 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
             ),
             None => tr!(l, "看了「{}」：没有要收拾的", "Looked at {}: nothing to tidy", t.name),
         },
+        ActivityData::Used(u) => {
+            let tools = u
+                .tools
+                .iter()
+                .map(|t| {
+                    let times = if t.count > 1 { format!(" ×{}", t.count) } else { String::new() };
+                    let failed = match t.failed {
+                        0 => String::new(),
+                        n => tr!(l, "（{n} 次出错）", " ({n} failed)"),
+                    };
+                    format!("{} · {}{times}{failed}", t.server, t.tool)
+                })
+                .collect::<Vec<_>>()
+                .join(l.pick("、", ", "));
+            if u.code {
+                tr!(l, "运行了一段代码，用了 {tools}", "Ran a script that used {tools}")
+            } else {
+                tr!(l, "用了 {tools}", "Used {tools}")
+            }
+        }
         ActivityData::Tidied(t) => match t.skipped.len() {
             0 => {
                 tr!(l, "按你的确认收拾了「{}」：{} 项", "Tidied \"{}\" as you said: {} changes", t.title, t.done.len())
@@ -93,6 +113,7 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
             tr!(l, "团队", "Teams")
         }
         ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
+        ActivityKind::Used => tr!(l, "资源库", "Library"),
         ActivityKind::Organized => return None,
     })
 }

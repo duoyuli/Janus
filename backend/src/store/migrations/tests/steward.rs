@@ -825,3 +825,24 @@ fn notice_cursors_become_notification_cursors() {
     let step = Step::Custom(steps::steward::notification_cursors_are_named_so);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
+
+/// Version 99: the steward's settings saved before it may use the library, as new ones do.
+#[test]
+fn the_steward_may_use_the_library() {
+    let path = temp_path("steward-library");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
+                    "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [], "wikiRemote": null });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'steward', ?1, 0)",
+        params![s.to_string()],
+    )
+    .unwrap();
+    rewind(&conn, 98);
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "steward", "steward")["library"], json!(true));
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

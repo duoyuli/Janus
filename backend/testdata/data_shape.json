@@ -1,5 +1,5 @@
 {
-  "dataVersion": 98,
+  "dataVersion": 99,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_team ON memories (team, updated_at)",
@@ -151,6 +151,7 @@
       "briefWechat",
       "consentedAt",
       "keyVersion",
+      "library",
       "me",
       "model",
       "name",

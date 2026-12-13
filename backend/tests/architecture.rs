@@ -1640,5 +1640,9 @@ fn retired_names_stay_retired() {
             }
         }
     }
-    assert!(found.is_empty(), "use the glossary's names (docs/domains/20261213-glossary.md#glossary):\n{}", found.join("\n"));
+    assert!(
+        found.is_empty(),
+        "use the glossary's names (docs/domains/20261213-glossary.md#glossary):\n{}",
+        found.join("\n")
+    );
 }

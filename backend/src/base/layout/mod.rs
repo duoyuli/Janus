@@ -344,6 +344,17 @@ impl Layout {
         self.logs().join("steward.log")
     }
 
+    /// Where the library's MCP servers the steward runs work, and what they answer `roots/list`
+    /// with; emptied with `tmp/`.
+    pub fn steward_servers_work(&self) -> PathBuf {
+        self.tmp().join("steward-servers")
+    }
+
+    /// The stderr of a library MCP server the steward runs, by its name, appended.
+    pub fn steward_server_log(&self, name: &str) -> PathBuf {
+        self.logs().join("steward").join(format!("mcp-{name}.log"))
+    }
+
     // ---- The macOS app's own (`JanusHome` writes them; the service only moves them)
 
     /// The app's own records, such as whether the macOS permission guidance was dealt with.

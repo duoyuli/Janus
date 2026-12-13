@@ -30,6 +30,8 @@ extension Snapshots {
             let at = p.first ?? ""
             await store.setStewardBrief(at: at == "off" ? "" : at, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
         case "steward-organize-minutes": await store.setStewardOrganize(minutes: Int(arg) ?? 0)
+        // The library switched in Settings › 管家 (`steward-library on|off`).
+        case "steward-library": await store.setStewardLibrary(arg == "on")
         // The briefs page's schedule panel opened or closed as its button and 「取消」 do
         // (`steward-schedule open`, `steward-schedule`).
         case "steward-schedule": store.stewardPanels.scheduleOpen = arg == "open"

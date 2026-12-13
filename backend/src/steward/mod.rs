@@ -233,6 +233,9 @@ pub struct Settings {
     /// The Git repository the wiki is kept in sync with, as the person gave it; none for none
     /// (`wiki::remote`).
     pub wiki_remote: Option<String>,
+    /// Whether the conversation's agent may use the library's skills and MCP servers
+    /// (`agent::library`); on unless the person turns it off.
+    pub library: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -252,6 +255,7 @@ impl Default for Settings {
             teams: Default::default(),
             me: vec![],
             wiki_remote: None,
+            library: true,
         }
     }
 }
@@ -437,6 +441,9 @@ pub struct StewardState {
     pub(crate) connectors: connectors::ConnectorState,
     /// Held while a plan is run or undone: one change of the person's folders at a time.
     pub(crate) tidying: Mutex<()>,
+    /// The library's MCP servers the conversation's agent started (`agent::library`), stopped
+    /// when idle, with the conversation, or when the person turns the library off.
+    pub(crate) router: std::sync::Arc<crate::engine::session::router::McpRouter>,
 }
 
 /// A minute of the day, 0 to 1439: how settings keep a time of day. Asked and shown as `HH:MM`.
@@ -488,6 +495,7 @@ pub struct SettingsAsk {
     pub brief_at: Option<String>,
     pub brief_wechat: Option<bool>,
     pub organize_minutes: Option<u32>,
+    pub library: Option<bool>,
     #[serde(default)]
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
     pub key: Option<String>,
@@ -510,6 +518,11 @@ impl Listener for StewardListener {
                 app.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }
             Happened::Gone(row) => row.origin == RunOrigin::Steward,
+            // A library item changed or went: its server stops, and runs as it is now next time.
+            Happened::ItemChanged(id) => {
+                app.steward.router.stop_item(id);
+                false
+            }
             _ => false,
         };
         if dispatched {
@@ -587,6 +600,13 @@ impl App {
                 self.db.forget_unsent_wechat_briefs()?;
             }
             s.brief_wechat = on;
+        }
+        if let Some(on) = ask.library {
+            if !on {
+                // Its servers stop now; turned on again, the next call starts them.
+                self.steward.router.stop_all();
+            }
+            s.library = on;
         }
         if let Some(every) = ask.organize_minutes {
             if !Settings::ORGANIZE_CHOICES.contains(&every) {

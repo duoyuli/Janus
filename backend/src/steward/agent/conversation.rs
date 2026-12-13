@@ -79,7 +79,7 @@ pub(crate) struct Talking {
     /// not used again.
     era: AtomicU64,
     /// Told then too: a run under way stops at once.
-    stop: Notify,
+    pub(in crate::steward) stop: Notify,
 }
 
 #[derive(Default)]
@@ -467,7 +467,7 @@ impl App {
         };
         // The items it read in runs before stay citable.
         talk.wake.read.extend(std::mem::take(&mut session.read));
-        let (system, tools) = self.steward_system(talk.wake.job, settings, l)?;
+        let (system, tools) = self.steward_system(talk.wake.job, settings, l).await?;
         let given: HashSet<String> = talk.given.iter().map(|a| a.said.id.clone()).collect();
         let newest = talk.given.iter().map(|a| (a.said.at, a.said.id.clone())).max().unwrap_or_default();
         let conversation = self.db.conversation()?;
@@ -528,6 +528,8 @@ impl App {
         self.steward.talking.era.fetch_add(1, Ordering::SeqCst);
         self.steward.talking.stop.notify_waiters();
         drop(self.steward.talking.session.lock().unwrap().take());
+        // The library's servers it started stop with it; a next conversation starts them again.
+        self.steward.router.stop_all();
     }
 }
 

@@ -13,7 +13,7 @@ use crate::engine::acp::seats::Asker;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 pub(crate) struct Hub<X> {
     /// The id of its holder, which names its log.
@@ -33,7 +33,7 @@ pub(crate) struct Hub<X> {
     /// so nothing new appears in them while they go.
     pub(crate) files: RwLock<()>,
     /// The library's command servers, run for its sessions (`mcp_router`).
-    pub(crate) router: crate::engine::session::router::McpRouter,
+    pub(crate) router: Arc<crate::engine::session::router::McpRouter>,
     /// Whether something drives it now (a goal's scheduler), so it stays in memory meanwhile.
     pub(crate) driving: Driving,
     /// The watchdog's view of each open session. Its own lock: session updates touch it often,

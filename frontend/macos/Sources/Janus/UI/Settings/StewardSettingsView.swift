@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings › 管家: what is set about the steward as a whole, apart from any one of its pages: its
-/// name and model, WeChat, and privacy. What belongs to a page is set on it: the daily brief's time
+/// name and model, WeChat, the library, and privacy. What belongs to a page is set on it: the daily brief's time
 /// on the briefs page, how often it organizes on the wiki, proactive reminders on the notifications
 /// source, which teams it may pass work to on the teams page. Every line and choice is the server's
 /// view (`GET /api/steward`); each part saves on its own.
@@ -31,6 +31,8 @@ struct StewardSettingsView: View {
             Card { StewardModelForm(store: store, setup: setup) }
             SectionTitle(title: L.text("微信")).id(SettingsSection.wechat)
             StewardWechat(store: store, w: view["wechat"])
+            SectionTitle(title: L.text("资源库")).id(SettingsSection.stewardLibrary)
+            Card { StewardLibrary(store: store, library: setup["library"]) }
             SectionTitle(title: L.text("隐私")).id(SettingsSection.privacy)
             Card { StewardMe(store: store, privacy: setup["privacy"]) }
             Card { StewardPrivacy(store: store, setup: setup) }
@@ -38,6 +40,23 @@ struct StewardSettingsView: View {
         .frame(maxWidth: 760, alignment: .leading)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Whether the steward's conversation may use the library's skills and MCP servers, saved as it
+/// is switched; the title and what it means are the server's.
+// @project-doc docs/domains/20261202-steward.md#library
+struct StewardLibrary: View {
+    let store: AppStore
+    let library: JSON
+
+    var body: some View {
+        SettingRow(title: library["label"].str, detail: library["note"].str, font: .body) {
+            Toggle(library["label"].str, isOn: Binding(get: { library["on"].truthy }, set: { on in
+                Task { await store.setStewardLibrary(on) }
+            }))
+            .toggleStyle(.switch).labelsHidden().controlSize(.small)
+        }
     }
 }
 

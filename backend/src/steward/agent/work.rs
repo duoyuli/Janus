@@ -79,7 +79,7 @@ impl Job {
         use tools::Purpose::*;
         match self {
             Job::Reply | Job::Brief => !matches!(p, Skip | Merge | Collect),
-            Job::Organize => !matches!(p, Team | Merge | Collect),
+            Job::Organize => !matches!(p, Team | Merge | Collect | Library),
             Job::Revisit => matches!(p, Read | Wiki | Keep),
             Job::Collect => p == Collect,
             Job::Merge => matches!(p, Read | Merge),
@@ -242,7 +242,7 @@ impl App {
         let l = self.language();
         let (system, tools) = match &wake.collecting {
             Some(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
-            None => self.steward_system(wake.job, &settings, l)?,
+            None => self.steward_system(wake.job, &settings, l).await?,
         };
         let start = json!({
             "type": "start",
@@ -283,8 +283,8 @@ impl App {
     /// sources, now, who the person is in their accounts, the teams when it may reach them and
     /// the open follow-ups when it may keep them. Read anew for each run: the conversation's
     /// agent stays, and what it is told of now goes with each of its runs.
-    pub(in crate::steward) fn steward_system(
-        &self,
+    pub(in crate::steward) async fn steward_system(
+        self: &Arc<Self>,
         job: Job,
         settings: &crate::steward::Settings,
         l: crate::base::lang::Lang,
@@ -317,7 +317,14 @@ impl App {
         if job.may_use(tools::Purpose::FollowUp) && teams.is_none() {
             system.push_str(&self.follow_up_teams(l)?);
         }
-        let tools = tools::definitions(l, job, teams.is_some(), self.has_source_tools(), self.tidies_any()?);
+        let mut tools = tools::definitions(l, job, teams.is_some(), self.has_source_tools(), self.tidies_any()?);
+        // The library's, while the person lets it use the library.
+        if job.may_use(tools::Purpose::Library)
+            && settings.library
+            && let Value::Array(all) = &mut tools
+        {
+            all.extend(self.library_definitions(l).await?);
+        }
         Ok((system, tools))
     }
 
@@ -802,7 +809,8 @@ impl App {
                 | ActivityData::Relayed(_)
                 | ActivityData::Answered(_)
                 | ActivityData::Stopped(_)
-                | ActivityData::TidyLooked(_) => Some("这一步没有可以撤销的".into()),
+                | ActivityData::TidyLooked(_)
+                | ActivityData::Used(_) => Some("这一步没有可以撤销的".into()),
             })
         })();
         why.unwrap_or_else(|e| Some(format!("{e:#}")))

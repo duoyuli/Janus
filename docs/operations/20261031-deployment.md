@@ -72,6 +72,7 @@
 │   ├── janus.addr                   # 服务实际监听的地址，开始监听时写下，janus 命令据此找到服务
 │   ├── agents/<agent>/              # Agent 的 TMPDIR，配置检查用的空目录
 │   ├── steward/                   # 管家 sidecar 的工作目录、HOME 和 TMPDIR
+│   ├── steward-servers/             # 管家用的资源库 MCP 服务器的工作目录
 │   ├── wiki-merge/                  # 管家的 Wiki 和 Git 仓库合并时用的工作树，合并完就删
 │   ├── host-probe/                  # 设置里「试一条命令」以 Agent 的方式运行的沙箱（home/ 镜像用户目录，tmp/）
 │   └── servers/<资源>/              # MCP 服务器的 TMPDIR，预先准备时的工作目录
@@ -81,6 +82,7 @@
     ├── update.log                   # 应用内更新替换应用包的记录（应用写）
     ├── runtimes/<id>.log            # 运行组件的安装和升级记录
     ├── steward.log                # 管家 sidecar 的安装输出和每次唤醒的 stderr，追加
+    ├── steward/                     # 管家用的资源库 MCP 服务器的 stderr（mcp-<资源名>.log），追加
     ├── agents/<agent>/              # 配置检查（check.log）和登录（login.log）的输出
     ├── library/<资源>.log           # 预先准备命令服务器时它的 stderr
     ├── goals/<run>/                 # 每个 ACP 子进程的 stderr，MCP 路由启动的服务器的 mcp-<资源名>.log

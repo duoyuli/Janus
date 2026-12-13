@@ -174,6 +174,30 @@ impl McpRouter {
         self.stop_where(|item| item == id);
     }
 
+    /// Starts the idle sweep once; it ends when the router is closed or dropped.
+    fn sweep_idle(self: &Arc<Self>) {
+        if self.sweeping.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let router = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(SWEEP_EVERY).await;
+                let Some(router) = router.upgrade() else { break };
+                if router.closed.load(Ordering::SeqCst) {
+                    break;
+                }
+                router.sweep();
+            }
+        });
+    }
+
+    /// Stop every server now; unlike `close`, later calls start them again (the steward's library
+    /// turned off, or its consent withdrawn).
+    pub(crate) fn stop_all(&self) {
+        self.stop_where(|_| true);
+    }
+
     /// Stop servers left unused for `IDLE`, and any that exited.
     fn sweep(&self) {
         let slots: Vec<Arc<Slot>> = self.backends.lock().unwrap().values().cloned().collect();
@@ -226,25 +250,91 @@ fn session_member<'a, H: Holder + ?Sized>(run: &'a H, seat: &SessionKey) -> Opti
     }
 }
 
+/// Who reaches the router: a session of a run or a Solo (`Seat`), or the steward. It says which
+/// library items it has, where its servers run and log, and how a call through it is recorded;
+/// the router does the rest the same for each.
+pub(crate) trait Reach: Send + Sync + 'static {
+    /// Its servers, started on first use, stopped when idle.
+    fn router(&self) -> &Arc<McpRouter>;
+    fn lang(&self) -> Lang;
+    /// The library items it has: a member's snapshot, or the library as it is now. Each server
+    /// runs as the library has it now (`App::routed_servers`).
+    fn resources(&self, app: &App) -> Vec<Resource>;
+    /// The working directory its servers run in, and answer `roots/list` with.
+    fn workdir(&self) -> PathBuf;
+    /// Open the log a server of its writes its stderr to; refused once it is closed.
+    fn server_log(&self, app: &App, server: &str) -> Result<std::fs::File>;
+    /// A call through the router ended: which tool, how long it took (ms), how it failed.
+    fn routed(&self, app: &App, tool: &Routed, ms: i64, error: Option<String>);
+}
+
+/// A session of a run or a Solo reaching the router: its holder and its seat, served the servers
+/// of its member's snapshot, its calls recorded as `mcp.routed` in the holder's log.
+pub(crate) struct Seat<H> {
+    pub run: Arc<H>,
+    pub seat: SessionKey,
+}
+
+impl<H: Holder + Send + Sync + 'static> Reach for Seat<H> {
+    fn router(&self) -> &Arc<McpRouter> {
+        &self.run.hub().router
+    }
+
+    fn lang(&self) -> Lang {
+        self.run.hub().lang
+    }
+
+    fn resources(&self, _app: &App) -> Vec<Resource> {
+        session_member(&*self.run, &self.seat).map(|m| m.resources.clone()).unwrap_or_default()
+    }
+
+    fn workdir(&self) -> PathBuf {
+        self.run.hub().workdir.clone()
+    }
+
+    /// In the holder's folders, so not once it is closed for deleting (`Hub::files`).
+    fn server_log(&self, app: &App, server: &str) -> Result<std::fs::File> {
+        let log = app.dirs(&*self.run).log(&format!("mcp-{server}.log"));
+        let _files = self.run.hub().files.read().unwrap_or_else(|p| p.into_inner());
+        if self.router().closed.load(Ordering::SeqCst) {
+            return Err(stopped(self.lang()));
+        }
+        crate::base::util::open_log(&log)
+    }
+
+    /// Who called which server's tool, how long it took and how it ended; never the arguments,
+    /// which may carry what the person typed or a credential. A goal run puts its lead's calls
+    /// after handing out subtasks in front of it.
+    fn routed(&self, app: &App, tool: &Routed, ms: i64, error: Option<String>) {
+        let e = ev(EventKind::McpRouted, self.seat.who(), format!("经 MCP 路由调用 {}", tool.name)).data(json!({
+            "server": tool.item.name,
+            "tool": tool.name,
+            "ms": ms,
+            "error": error,
+        }));
+        app.emit(&*self.run, e.in_session(&self.seat));
+        self.run.routed_call_ended(app, &self.seat, &tool.name, &tool.item.name);
+    }
+}
+
 impl App {
-    /// The servers the router serves the session `seat`: the MCP servers in its member's snapshot
-    /// (the lead's, or that of the member the subtask is assigned to), by their name in the snapshot,
-    /// each as the library has it now. The snapshot decides which servers a run has (one added to
+    /// The servers the router serves `who`: the MCP servers among its items, by their name there,
+    /// each as the library has it now. A run's snapshot decides which servers it has (one added to
     /// the library later is not among them); the library decides how each runs (an edited command,
     /// address or value takes effect at its next start); one deleted from the library is gone from
     /// running runs too, neither listed nor started again.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
-    fn routed_servers<H: Holder + ?Sized>(&self, run: &H, seat: &SessionKey) -> BTreeMap<String, Resource> {
+    fn routed_servers<R: Reach + ?Sized>(&self, who: &R) -> BTreeMap<String, Resource> {
         let now: std::collections::HashMap<String, Resource> = match self.items() {
             Ok(items) => items.into_iter().map(|i| (i.id.clone(), i)).collect(),
             Err(err) => {
-                crate::base::config::log(format!("the library could not be read for run {}: {err:#}", run.hub().id));
+                crate::base::config::log(format!("the library could not be read for the MCP router: {err:#}"));
                 return BTreeMap::new();
             }
         };
-        session_member(run, seat)
+        who.resources(self)
             .into_iter()
-            .flat_map(|m| m.resources.iter().filter(|i| i.kind() == ResourceKind::Mcp))
+            .filter(|i| i.kind() == ResourceKind::Mcp)
             .filter_map(|i| {
                 let current = now.get(&i.id).filter(|c| c.kind() == ResourceKind::Mcp)?;
                 Some((i.name.clone(), Resource { name: i.name.clone(), ..current.clone() }))
@@ -252,17 +342,14 @@ impl App {
             .collect()
     }
 
-    /// The running backend of `item` for the run: the one already started, unless it exited or was
+    /// The running backend of `item` for `who`: the one already started, unless it exited or was
     /// stopped, in which case it starts now.
-    async fn backend<H: Holder + Send + Sync + 'static>(
-        self: &Arc<Self>,
-        run: &Arc<H>,
-        item: &Resource,
-    ) -> Result<Arc<Backend>> {
-        if run.hub().router.closed.load(Ordering::SeqCst) {
-            return Err(stopped(run.hub().lang));
+    async fn backend<R: Reach>(self: &Arc<Self>, who: &Arc<R>, item: &Resource) -> Result<Arc<Backend>> {
+        let router = who.router();
+        if router.closed.load(Ordering::SeqCst) {
+            return Err(stopped(who.lang()));
         }
-        let slot = run.hub().router.slot(&item.id);
+        let slot = router.slot(&item.id);
         let mut held = slot.lock().await;
         if let Some(b) = held.as_ref().filter(|b| b.usable()) {
             return Ok(b.clone());
@@ -271,55 +358,24 @@ impl App {
             old.stop();
         }
         let crate::library::Body::Mcp { server } = &item.body else {
-            bail!(tr!(run.hub().lang, "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
+            bail!(tr!(who.lang(), "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
         };
-        let log = self.dirs(&**run).log(&format!("mcp-{}.log", item.name));
         let sandbox = self.cfg.layout.server_sandbox(&item.id);
         self.link_host(&sandbox)?;
-        // Its log goes in the run's folders, so not once the run is closed for deleting (`Hub::files`).
-        let open = || {
-            let _files = run.hub().files.read().unwrap_or_else(|p| p.into_inner());
-            if run.hub().router.closed.load(Ordering::SeqCst) {
-                return Err(stopped(run.hub().lang));
-            }
-            crate::base::util::open_log(&log)
-        };
-        let b =
-            Backend::start(server, &self.mcp_values(&item.id), &sandbox, &run.hub().workdir, open, START_WAIT).await?;
-        if run.hub().router.closed.load(Ordering::SeqCst) {
+        let open = || who.server_log(self, &item.name);
+        let b = Backend::start(server, &self.mcp_values(&item.id), &sandbox, &who.workdir(), open, START_WAIT).await?;
+        if router.closed.load(Ordering::SeqCst) {
             b.stop();
-            return Err(stopped(run.hub().lang));
+            return Err(stopped(who.lang()));
         }
         *held = Some(b.clone());
-        Self::sweep_idle(run);
+        router.sweep_idle();
         Ok(b)
     }
 
-    /// Starts the run's idle sweep once; it ends with the run.
-    fn sweep_idle<H: Holder + Send + Sync + 'static>(run: &Arc<H>) {
-        if run.hub().router.sweeping.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let run = Arc::downgrade(run);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(SWEEP_EVERY).await;
-                let Some(run) = run.upgrade() else { break };
-                if run.hub().router.closed.load(Ordering::SeqCst) {
-                    break;
-                }
-                run.hub().router.sweep();
-            }
-        });
-    }
-
     /// A running process's card (started if need be), written down.
-    async fn live_card<H: Holder + Send + Sync + 'static>(
-        self: &Arc<Self>,
-        run: &Arc<H>,
-        item: &Resource,
-    ) -> Result<Card> {
-        let b = self.backend(run, item).await?;
+    async fn live_card<R: Reach>(self: &Arc<Self>, who: &Arc<R>, item: &Resource) -> Result<Card> {
+        let b = self.backend(who, item).await?;
         let card = Card { tools: b.tools(START_WAIT).await?, said: b.said.lock().unwrap().clone() };
         self.remember_card(item, &card);
         Ok(card)
@@ -329,17 +385,16 @@ impl App {
     /// the card the server last gave; a server that never gave one is started to ask, waiting at
     /// most `until` (it keeps starting after). With `fresh`, each server is asked by a running
     /// process, started if need be: a call looking for a tool the remembered card does not have.
-    async fn cards<H: Holder + Send + Sync + 'static>(
+    async fn cards<R: Reach>(
         self: &Arc<Self>,
-        run: &Arc<H>,
-        seat: &SessionKey,
+        who: &Arc<R>,
         until: tokio::time::Instant,
         fresh: bool,
     ) -> Vec<(Resource, Card)> {
         let mut out = vec![];
         let mut asking = vec![];
-        for item in self.routed_servers(run, seat).into_values() {
-            let running = if fresh { None } else { run.hub().router.running(&item.id) };
+        for item in self.routed_servers(&**who).into_values() {
+            let running = if fresh { None } else { who.router().running(&item.id) };
             let known = if fresh { None } else { self.card(&item) };
             let listed = match (running, known) {
                 (Some(b), _) => {
@@ -352,8 +407,8 @@ impl App {
                 Some(Ok(card)) => out.push((item, card)),
                 Some(Err(err)) => crate::base::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
                 None => {
-                    let (app, r, i) = (self.clone(), run.clone(), item.clone());
-                    asking.push((item, tokio::spawn(async move { app.live_card(&r, &i).await })));
+                    let (app, w, i) = (self.clone(), who.clone(), item.clone());
+                    asking.push((item, tokio::spawn(async move { app.live_card(&w, &i).await })));
                 }
             }
         }
@@ -368,15 +423,14 @@ impl App {
         out
     }
 
-    /// Every tool behind the router for the session `seat`, as `cards` finds them.
-    async fn routed_tools<H: Holder + Send + Sync + 'static>(
+    /// Every tool behind the router for `who`, as `cards` finds them.
+    pub(crate) async fn routed_tools<R: Reach>(
         self: &Arc<Self>,
-        run: &Arc<H>,
-        seat: &SessionKey,
+        who: &Arc<R>,
         until: tokio::time::Instant,
         fresh: bool,
     ) -> Vec<Routed> {
-        self.cards(run, seat, until, fresh)
+        self.cards(who, until, fresh)
             .await
             .into_iter()
             .flat_map(|(item, card)| {
@@ -390,13 +444,8 @@ impl App {
 
     /// The servers behind the router as its words name them: what each is for (the library's
     /// description, else what the server says of itself), its title and its tools.
-    async fn described<H: Holder + Send + Sync + 'static>(
-        self: &Arc<Self>,
-        run: &Arc<H>,
-        seat: &SessionKey,
-        wait: Duration,
-    ) -> Vec<say::Server> {
-        self.cards(run, seat, tokio::time::Instant::now() + wait, false)
+    async fn described<R: Reach>(self: &Arc<Self>, who: &Arc<R>, wait: Duration) -> Vec<say::Server> {
+        self.cards(who, tokio::time::Instant::now() + wait, false)
             .await
             .into_iter()
             .map(|(item, card)| say::Server {
@@ -416,22 +465,17 @@ impl App {
             .collect()
     }
 
-    /// Whether the session is given `run_code`: code mode is on and some server has a tool.
+    /// Whether `who` is given `run_code`: code mode is on and some server has a tool.
     fn code_on(&self, servers: &[say::Server]) -> bool {
         self.code_mode() && servers.iter().any(|s| !s.tools.is_empty())
     }
 
-    /// The tool `name` means for the session: among the tools it can find now, else among what the
+    /// The tool `name` means for `who`: among the tools it can find now, else among what the
     /// servers give when asked again (a tool added since a card was written down).
-    async fn named_tool<H: Holder + Send + Sync + 'static>(
-        self: &Arc<Self>,
-        run: &Arc<H>,
-        seat: &SessionKey,
-        name: &str,
-    ) -> (Option<Routed>, Vec<Routed>) {
+    async fn named_tool<R: Reach>(self: &Arc<Self>, who: &Arc<R>, name: &str) -> (Option<Routed>, Vec<Routed>) {
         let mut tools = vec![];
         for (wait, fresh) in [(LIST_WAIT, false), (START_WAIT, true)] {
-            tools = self.routed_tools(run, seat, tokio::time::Instant::now() + wait, fresh).await;
+            tools = self.routed_tools(who, tokio::time::Instant::now() + wait, fresh).await;
             if let Some(t) = find::named(&tools, name) {
                 return (Some(t.clone()), tools);
             }
@@ -439,22 +483,19 @@ impl App {
         (None, tools)
     }
 
-    /// Run one tool behind the router for the session in `seat`, until it answers, `CALL_WAIT`
-    /// passes or `stop` is cancelled; recorded as `mcp.routed`, and in front of the lead when it
-    /// calls one after handing out subtasks. A failure is the tool's error, which the model can act
-    /// on.
-    async fn call_routed<H: Holder + Send + Sync + 'static>(
+    /// Run one tool behind the router for `who`, until it answers, `CALL_WAIT` passes or `stop`
+    /// is cancelled; recorded as `who` records it (`Reach::routed`). A failure is the tool's
+    /// error, which the model can act on.
+    async fn call_routed<R: Reach>(
         self: &Arc<Self>,
-        run: &Arc<H>,
-        seat: &SessionKey,
+        who: &Arc<R>,
         tool: &Routed,
         args: Value,
         stop: &CancellationToken,
     ) -> Value {
-        let who = seat.who();
         let started = now_ms();
         let outcome = async {
-            self.backend(run, &tool.item)
+            self.backend(who, &tool.item)
                 .await?
                 .request_until(
                     "tools/call",
@@ -465,17 +506,52 @@ impl App {
                 .await
         }
         .await;
-        // Who called which server's tool, how long it took and how it ended; never the arguments,
-        // which may carry what the person typed or a credential.
-        let e = ev(EventKind::McpRouted, who, format!("经 MCP 路由调用 {}", tool.name)).data(json!({
-            "server": tool.item.name,
-            "tool": tool.name,
-            "ms": now_ms() - started,
-            "error": outcome.as_ref().err().map(|e| format!("{e:#}")),
-        }));
-        self.emit(&**run, e.in_session(seat));
-        run.routed_call_ended(self, seat, &tool.name, &tool.item.name);
+        who.routed(self, tool, now_ms() - started, outcome.as_ref().err().map(|e| format!("{e:#}")));
         outcome.unwrap_or_else(|err| tool_text(&format!("{err:#}"), true))
+    }
+
+    /// `find_tools` for `who`: its words, the tools found or why none were.
+    pub(crate) async fn find_routed<R: Reach>(self: &Arc<Self>, who: &Arc<R>, args: &Value) -> Value {
+        let tools = self.routed_tools(who, tokio::time::Instant::now() + LIST_WAIT, false).await;
+        let (text, failed) = find::find(&tools, args, who.lang());
+        tool_text(&text, failed)
+    }
+
+    /// `call_tool` for `who`: the tool its arguments name, run with theirs.
+    pub(crate) async fn call_named<R: Reach>(
+        self: &Arc<Self>,
+        who: &Arc<R>,
+        args: &Value,
+        stop: &CancellationToken,
+    ) -> Value {
+        let lang = who.lang();
+        let (name, inner) = find::call_args(args);
+        if name.is_empty() {
+            return tool_text(
+                &tr!(
+                    lang,
+                    "call_tool 要写明调用哪个工具；find_tools 给出工具的名字。",
+                    "call_tool needs the name of the tool to run; find_tools gives the tools' names."
+                ),
+                true,
+            );
+        }
+        match self.named_tool(who, &name).await {
+            (Some(tool), _) => self.call_routed(who, &tool, inner, stop).await,
+            (None, tools) => tool_text(&find::no_such(&tools, &name, lang), true),
+        }
+    }
+
+    /// The router's own tools as `who` is given them, in MCP's form: `find_tools` and `call_tool`
+    /// naming each server, and `run_code` while code mode is on and some server has a tool.
+    pub(crate) async fn router_tools<R: Reach>(self: &Arc<Self>, who: &Arc<R>) -> Vec<Value> {
+        let lang = who.lang();
+        let servers = self.described(who, LIST_WAIT).await;
+        let mut tools = find::specs(say::find_description(&servers, lang), lang).to_vec();
+        if self.code_on(&servers) {
+            tools.push(code::spec(&self.code_skills(&**who), lang));
+        }
+        tools
     }
 
     /// One MCP request to the router from the session in `seat` of `run`.
@@ -491,54 +567,27 @@ impl App {
             }
             return Ok(None);
         };
-        let lang = run.hub().lang;
+        let who = Arc::new(Seat { run: run.clone(), seat: seat.clone() });
+        let lang = who.lang();
         let result = match req["method"].as_str().unwrap_or("") {
             "initialize" => {
-                let servers = self.described(run, seat, DESCRIBE_WAIT).await;
+                let servers = self.described(&who, DESCRIBE_WAIT).await;
                 let code = self.code_on(&servers);
                 initialize(&req, crate::library::MCP_ROUTER, &say::instructions(&servers, lang, code))
             }
             "ping" => json!({}),
-            "tools/list" => {
-                let servers = self.described(run, seat, LIST_WAIT).await;
-                let mut tools = find::specs(say::find_description(&servers, lang), lang).to_vec();
-                if self.code_on(&servers) {
-                    tools.push(code::spec(&self.code_skills(run, seat), lang));
-                }
-                json!({ "tools": tools })
-            }
+            "tools/list" => json!({ "tools": self.router_tools(&who).await }),
             "tools/call" => {
                 // From now on the agent can cancel it, even while the tool is still looked up.
                 let calling = run.hub().router.calling(seat, &id);
                 let args = &req["params"]["arguments"];
                 match req["params"]["name"].as_str().unwrap_or_default() {
-                    find::FIND => {
-                        let tools = self.routed_tools(run, seat, tokio::time::Instant::now() + LIST_WAIT, false).await;
-                        let (text, failed) = find::find(&tools, args, lang);
-                        tool_text(&text, failed)
-                    }
-                    code::CODE => self.run_code(run, seat, args, &calling.stop).await,
-                    find::CALL => {
-                        let (name, inner) = find::call_args(args);
-                        if name.is_empty() {
-                            tool_text(
-                                &tr!(
-                                    lang,
-                                    "call_tool 要写明调用哪个工具；find_tools 给出工具的名字。",
-                                    "call_tool needs the name of the tool to run; find_tools gives the tools' names."
-                                ),
-                                true,
-                            )
-                        } else {
-                            match self.named_tool(run, seat, &name).await {
-                                (Some(tool), _) => self.call_routed(run, seat, &tool, inner, &calling.stop).await,
-                                (None, tools) => tool_text(&find::no_such(&tools, &name, lang), true),
-                            }
-                        }
-                    }
+                    find::FIND => self.find_routed(&who, args).await,
+                    code::CODE => self.run_code(&who, args, &calling.stop).await,
+                    find::CALL => self.call_named(&who, args, &calling.stop).await,
                     // A tool's own routed name still runs it, whatever was listed.
-                    name => match self.named_tool(run, seat, name).await {
-                        (Some(tool), _) => self.call_routed(run, seat, &tool, args.clone(), &calling.stop).await,
+                    name => match self.named_tool(&who, name).await {
+                        (Some(tool), _) => self.call_routed(&who, &tool, args.clone(), &calling.stop).await,
                         // A name nothing gives is a protocol error (MCP: unknown tool, -32602).
                         (None, tools) => {
                             return Ok(Some(rpc_error(id, INVALID_PARAMS, find::no_such(&tools, name, lang))));

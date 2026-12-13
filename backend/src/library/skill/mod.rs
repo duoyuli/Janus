@@ -36,7 +36,7 @@ pub(super) fn skill_name(raw: &str) -> Option<String> {
 
 /// The `SKILL.md` an agent is given: the library's name in the front matter (the library may have
 /// renamed the skill so that names stay unique), and a description when the file has none.
-pub(super) fn with_identity(text: &str, name: &str, description: &str) -> String {
+pub(crate) fn with_identity(text: &str, name: &str, description: &str) -> String {
     let name_line = format!("name: {name}");
     let desc_line = format!("description: {}", serde_json::to_string(description).unwrap_or_default());
     let Some(front) = front_matter(text) else {

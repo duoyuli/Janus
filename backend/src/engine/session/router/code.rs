@@ -7,8 +7,6 @@
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
 use super::*;
-use crate::engine::session::Holder;
-use crate::engine::session::SessionKey;
 use crate::library::mcp::code_mode::tool_text;
 use crate::library::mcp::code_mode::{Limits, Script, Skill};
 #[cfg(not(test))]
@@ -98,14 +96,14 @@ fn helper() -> Result<PathBuf> {
 }
 
 impl App {
-    /// The skills with code the session `seat` can call: those in its member's snapshot with a
-    /// `code.js`, by name.
-    pub(super) fn code_skills<H: Holder + ?Sized>(&self, run: &H, seat: &SessionKey) -> Vec<CodeSkill> {
-        let mut out: Vec<CodeSkill> = session_member(run, seat)
+    /// The skills with code `who` can call: those among its items with a `code.js`, by name.
+    pub(super) fn code_skills<R: Reach + ?Sized>(&self, who: &R) -> Vec<CodeSkill> {
+        let mut out: Vec<CodeSkill> = who
+            .resources(self)
             .into_iter()
-            .flat_map(|m| m.resources.iter().filter(|i| i.kind() == ResourceKind::Skill))
+            .filter(|i| i.kind() == ResourceKind::Skill)
             .filter_map(|i| {
-                let code = self.skill_code(i)?;
+                let code = self.skill_code(&i)?;
                 Some(CodeSkill { name: i.name.clone(), about: i.description.clone(), code })
             })
             .collect();
@@ -113,17 +111,16 @@ impl App {
         out
     }
 
-    /// Answer `run_code`: the script run against the session's tools, each call as `call_tool`
-    /// makes it, until the script ends or the agent cancels the request (`stop`); then, with
-    /// `save_as`, the script kept as a skill when it ran without an error.
-    pub(super) async fn run_code<H: Holder + Send + Sync + 'static>(
+    /// Answer `run_code`: the script run against `who`'s tools, each call as `call_tool` makes
+    /// it, until the script ends or the agent cancels the request (`stop`); then, with `save_as`,
+    /// the script kept as a skill when it ran without an error.
+    pub(crate) async fn run_code<R: Reach>(
         self: &Arc<Self>,
-        run: &Arc<H>,
-        seat: &SessionKey,
+        who: &Arc<R>,
         args: &Value,
         stop: &CancellationToken,
     ) -> Value {
-        let lang = run.hub().lang;
+        let lang = who.lang();
         let code = args["code"].as_str().unwrap_or_default();
         if code.trim().is_empty() {
             return tool_text(
@@ -139,27 +136,27 @@ impl App {
             Ok(exe) => exe,
             Err(err) => return tool_text(&format!("{err:#}"), true),
         };
-        let tools = self.routed_tools(run, seat, tokio::time::Instant::now() + LIST_WAIT, false).await;
+        let tools = self.routed_tools(who, tokio::time::Instant::now() + LIST_WAIT, false).await;
         let script = Script {
             code: code.to_string(),
             args: args.get("args").filter(|a| !a.is_null()).cloned(),
             tools: tools.iter().map(|t| t.name.clone()).collect(),
-            skills: self.code_skills(run, seat).into_iter().map(|k| Skill { name: k.name, code: k.code }).collect(),
+            skills: self.code_skills(&**who).into_iter().map(|k| Skill { name: k.name, code: k.code }).collect(),
         };
-        let (app, r, s, token) = (self.clone(), run.clone(), seat.clone(), stop.clone());
+        let (app, w, token) = (self.clone(), who.clone(), stop.clone());
         let tools = Arc::new(tools);
         let call = move |name: String, inner: Value| {
-            let (app, run, seat, stop, tools) = (app.clone(), r.clone(), s.clone(), token.clone(), tools.clone());
+            let (app, who, stop, tools) = (app.clone(), w.clone(), token.clone(), tools.clone());
             async move {
                 let tool = match find::named(&tools, &name) {
                     Some(t) => t.clone(),
                     // A tool added since the script was given its names is still found.
-                    None => match app.named_tool(&run, &seat, &name).await {
+                    None => match app.named_tool(&who, &name).await {
                         (Some(t), _) => t,
-                        (None, now) => bail!(find::no_such(&now, &name, run.hub().lang)),
+                        (None, now) => bail!(find::no_such(&now, &name, who.lang())),
                     },
                 };
-                Ok(app.call_routed(&run, &seat, &tool, inner, &stop).await)
+                Ok(app.call_routed(&who, &tool, inner, &stop).await)
             }
         };
         let res = tokio::select! {
