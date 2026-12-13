@@ -345,7 +345,7 @@ just mac       # 从源码运行应用，连接这个服务
 工程文档从 [docs/index.md](docs/index.md) 开始，按用途分为七类：
 
 - **[架构](docs/architecture/index.md)**：组件与数据流、模块与启动顺序、存储布局、运行组件管理、macOS 应用、Web 客户端
-- **[领域](docs/domains/index.md)**：负责人、协作者和编排器的分工，任务（Run）的生命周期、目标模式与共享看板、Agent / 数字员工 / 团队与权限模式、对话、Artifacts、值班、团队记忆、资源库、管家
+- **[领域](docs/domains/index.md)**：词汇表，负责人、协作者和编排器的分工，任务（Run）的生命周期、目标模式与共享看板、Agent / 数字员工 / 团队与权限模式、对话、Artifacts、值班、团队记忆、资源库、管家
 - **[接口](docs/interfaces/index.md)**：HTTP API、事件、看板 MCP 工具、ACP 集成、`janus` 命令行、配置
 - **[运维](docs/operations/index.md)**：部署方案、CI 与发布、运行手册、测试、安全边界
 - **[决策](docs/decisions/index.md)**：架构决策记录（ADR）

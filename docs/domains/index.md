@@ -8,6 +8,7 @@
 
 ## 文档列表
 
+- [词汇表](20261213-glossary.md)：Janus 领域名字的唯一来源：Agent 与团队、任务、收件箱和设置、管家四张表列出每个概念的中英文界面叫法和代码、存储、路由里的名字，另有容易混的名字怎样区分。阅读时机：给新概念起名、改名或删除一个概念，在代码、存储、路由、文档或界面文字里拿不准用哪个词，或检索退役的旧名（`RETIRED_NAMES`）。
 - [协作三方：负责人、协作者和编排器](20261119-collaboration_roles.md)：三方的分工（负责人判断、协作者执行、编排器只做机械的部分），负责人和协作者的全部看板工具，以及编排器在后台自动做的事，每项链接到细节。阅读时机：想知道一个 Run 中谁能做什么、增删看板工具、或想让编排器自动做一件事之前。
 - [Run 生命周期](20261031-run_lifecycle.md)：创建、派发队列、Agent 进程的上限、子任务调度、尝试、结构化结果、验证、重试、交付条件、Run 状态、用户操作和恢复。阅读时机：修改 `create_run`、`execute`、`attempt`、`verify_result`、`deliver`、`action`、`resume_run`，或涉及任何 Run / 子任务状态。
 - [Run 的工作目录](20261206-run_workdir.md)：Git 仓库上的 Run 在自己的 worktree 里工作：worktree 里有什么、合并目标、交付时合并回分支、合并不下去时交给负责人、提交和推送、整个 Run 的 diff、删除，以及非 Git 目录上的 Run。阅读时机：修改 `backend/src/worktrees/mod.rs`、`backend/src/team/run/orchestrator/merge.rs`、`run_changes` 输出，或涉及任务在哪里读写、diff 和 Git。

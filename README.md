@@ -345,7 +345,7 @@ The repository holds code only. Janus data, runtimes, configuration and logs liv
 Engineering documentation starts at [docs/index.md](docs/index.md). It is written in Chinese.
 
 - **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, runtime management, macOS app, web client
-- **[Domains](docs/domains/index.md)**: What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / teams and permission modes, chats, artifacts, Loops, team memory, library, steward
+- **[Domains](docs/domains/index.md)**: Glossary, what the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / teams and permission modes, chats, artifacts, Loops, team memory, library, steward
 - **[Interfaces](docs/interfaces/index.md)**: HTTP API, events, board MCP tools, ACP integration, the `janus` command, configuration
 - **[Operations](docs/operations/index.md)**: Deployment, CI and releases, runbook, testing, security boundaries
 - **[Decisions](docs/decisions/index.md)**: Architecture decision records (ADRs)

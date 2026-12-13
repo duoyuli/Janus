@@ -1322,7 +1322,7 @@ fn localized_keys_are_written_once() {
 }
 
 /// Names the code no longer uses, each with the name that took its place (the glossary,
-/// `docs/index.md#glossary`). Each is written so that it catches the old thing alone: not `slot`
+/// `docs/domains/20261213-glossary.md#glossary`). Each is written so that it catches the old thing alone: not `slot`
 /// (the dispatch queue has slots), `Task` (Swift and tokio have tasks) or `Connection` (rusqlite
 /// and ACP have connections), but the forms only the old names took. `true`: a whole word only.
 const RETIRED_NAMES: &[(&str, &str, bool)] = &[
@@ -1640,5 +1640,5 @@ fn retired_names_stay_retired() {
             }
         }
     }
-    assert!(found.is_empty(), "use the glossary's names (docs/index.md#glossary):\n{}", found.join("\n"));
+    assert!(found.is_empty(), "use the glossary's names (docs/domains/20261213-glossary.md#glossary):\n{}", found.join("\n"));
 }
