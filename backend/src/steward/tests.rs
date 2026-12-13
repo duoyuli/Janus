@@ -599,9 +599,14 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     app.steward.failure.lock().unwrap().insert(crate::steward::agent::work::Job::Brief, earlier);
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("回你的消息没做成") && !failure.contains("404"), "the newest: {failure}");
-    say(&app, "好了吗").await;
+    app.steward.failure.lock().unwrap().remove(&crate::steward::agent::work::Job::Reply);
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("写简报没做成：404"), "the brief's, named as the brief's: {failure}");
+    // An answer that goes well shows the model works again: the brief's goes, and today's brief
+    // is due once more.
+    say(&app, "好了吗").await;
+    assert!(app.steward_view(Lang::Zh, None).unwrap()["failure"].is_null());
+    assert!(!app.steward.failure.lock().unwrap().contains_key(&crate::steward::agent::work::Job::Brief));
     assert!(!app.steward_view(Lang::Zh, None).unwrap().to_string().contains("sk-secret-key-123"));
 }
 

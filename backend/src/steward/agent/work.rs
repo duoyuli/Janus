@@ -262,9 +262,15 @@ impl App {
     }
 
     /// Keep how the last `job` went: what went wrong and when, or nothing once one went well.
+    /// An answer that went well clears the brief's too: both are the conversation's, on the same
+    /// model, so the model works again, and today's brief is due once more.
     pub(in crate::steward) fn note_failure(&self, job: Job, e: Option<&anyhow::Error>) {
         let mut failure = self.steward.failure.lock().unwrap();
         match e {
+            None if job == Job::Reply => {
+                failure.remove(&Job::Brief);
+                failure.remove(&job)
+            }
             None => failure.remove(&job),
             Some(e) => failure.insert(
                 job,

@@ -383,9 +383,10 @@ impl App {
             Ok(()) => {
                 // The ask for the brief taken in and never answered: no brief, said so.
                 let unwritten = anyhow!("管家这一轮没有写出简报");
+                let mut brief_unwritten = false;
                 for a in talk.given.iter_mut().filter(|a| a.is_brief() && a.tx.is_some()) {
                     a.settle(Err(anyhow!("{unwritten}")));
-                    self.note_failure(Job::Brief, Some(&unwritten));
+                    brief_unwritten = true;
                 }
                 // The person's taken in after its last answer and given none: answered with
                 // nothing, as a run that ends without words.
@@ -394,8 +395,13 @@ impl App {
                 {
                     crate::base::config::log(format!("管家的回答没有存下：{e:#}"));
                 }
+                // The answer's noted before the brief's: an answer going well clears an earlier
+                // brief's failure, not the one of this run.
                 if asked_person {
                     self.note_failure(Job::Reply, None);
+                }
+                if brief_unwritten {
+                    self.note_failure(Job::Brief, Some(&unwritten));
                 }
             }
             Err(e) => {
