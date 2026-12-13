@@ -44,6 +44,9 @@ extension Snapshots {
             // Windows with a sheet on them (`close-sheet` waits for none).
             "sheets": JSON(sheets),
             "windows": JSON(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count),
+            // Whether every composer of the main window lies inside it (null without one): a part
+            // that pushes the page past the window takes the composer out of view.
+            "composerInWindow": composerInWindow(),
             // The pages the app opened in the browser, oldest first: published ones and 「打开」.
             "artifactsOpened": JSON.array(store.artifactsOpened.map { JSON($0.absoluteString) }),
             // The newest review window: its list as headed, whether it can be searched, and each
@@ -422,6 +425,16 @@ extension Snapshots {
             ]
         }
         try? j.data(pretty: true).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name.isEmpty ? "state" : name).json"))
+    }
+
+    /// Whether the main window's composers all lie inside its content, as the window shows them;
+    /// null when it has none.
+    private static func composerInWindow() -> JSON {
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }), let content = window.contentView else { return .null }
+        func composers(_ v: NSView) -> [NSView] { (v is ComposerField.TextView ? [v] : []) + v.subviews.flatMap(composers) }
+        let found = composers(content)
+        if found.isEmpty { return .null }
+        return JSON(found.allSatisfy { content.bounds.contains($0.convert($0.bounds, to: content)) })
     }
 
     /// A post as the end-to-end test compares it with the server's.

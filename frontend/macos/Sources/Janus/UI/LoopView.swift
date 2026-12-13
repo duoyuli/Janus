@@ -381,7 +381,7 @@ struct LoopView: View {
                 Note(text: L.text("不是 Git 仓库：值班直接改你的目录，Janus 看不出它改了什么，也就没法提醒你。"), tone: .amber)
             }
             if st.run.status == .failed, let p = st.run.problem {
-                ProblemNote(problem: p.within(L.text("会话已结束，下次开工时再接上")), store: run.store)
+                Yielding { ProblemNote(problem: p.within(L.text("会话已结束，下次开工时再接上")), store: run.store) }
             }
             HStack(alignment: .top, spacing: 14) {
                 SessionCard(run: run, st: st, title: loop["title"].str, info: info, target: .member("lead"))

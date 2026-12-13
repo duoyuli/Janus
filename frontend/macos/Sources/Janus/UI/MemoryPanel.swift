@@ -201,7 +201,7 @@ struct ConsolidationView: View {
                 Note(text: done, tone: .green)
             } else if let unfinished = st.page.unfinished {
                 // The agent's words, when it failed with some, are the problem under the server's line.
-                if let p = st.run.problem { ProblemNote(problem: p.within(unfinished), store: run.store) } else { Note(text: unfinished, tone: .amber) }
+                if let p = st.run.problem { Yielding { ProblemNote(problem: p.within(unfinished), store: run.store) } } else { Note(text: unfinished, tone: .amber) }
             }
             ConsolidationChanges(store: run.store, run: run.id)
             SessionCard(run: run, st: st, title: me.name, info: info, target: .member("lead"))

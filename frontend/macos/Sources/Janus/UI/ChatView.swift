@@ -36,8 +36,9 @@ struct ChatView: View {
                       ? L.text("在 Finder 中显示项目文件夹（对话直接在里面改，删对话不影响它）")
                       : L.text("在 Finder 中显示工作目录（对话专用，随对话删除）"))
             }
+            // Beside the session, so it yields: a long error would otherwise push the page past the window.
             if st.run.status == .failed, let p = st.run.problem {
-                ProblemNote(problem: p.within(L.text("会话已结束")), store: run.store)
+                Yielding { ProblemNote(problem: p.within(L.text("会话已结束")), store: run.store) }
             }
             SessionCard(run: run, st: st, title: me.name, info: info, target: .member("lead"))
                 .frame(maxHeight: .infinity)
