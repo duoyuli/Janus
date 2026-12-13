@@ -1,7 +1,7 @@
 # ADR：招聘顾问在对话里用工具交出数字员工，用户确认后创建
 
 - 状态：部分被取代（superseded），记录于 2026-11-26。取代 [ADR：数字员工按分组管理，用文件导入导出，招聘顾问写文件交付](20261125-role_files.md) 的第 5 条和取舍「文件而不是工具」；分组、数字员工文件、导入和「不开管理 MCP」仍按那份 ADR。 第 4、5 条里「用导入表单确认」「从文件导入仍在设置里」已被 [ADR：不做从文件导入数字员工](20261126-no_role_import.md) 取代：确认用自己的表单，导入已删除。第 4 条里的「对话上方显示」和「不接受应用传来的内容」已被 [ADR：提议的数字员工是对话里的一张卡片，创建前可以修改](20261201-proposal_card_edits.md) 取代：提议是对话里的卡片，创建前可以修改。
-- 相关文档：[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)、[角色](../domains/20261031-agents_and_employees.md#employees)、[对话的工具](../interfaces/20261031-board_mcp.md#chat_tools)、[接口](../interfaces/20261031-http_api.md#proposed_employees)、[安全边界](../operations/20261031-security.md#role_files)、[ADR：协作者用工具交结果和提问](20261125-hand_in_with_tools.md)。
+- 相关文档：[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)、[角色](../domains/20261031-agents_and_employees.md#employees)、[对话的工具](../interfaces/20261031-board_mcp.md#chat_tools)、[接口](../interfaces/20261031-http_api.md#proposed_employees)、[安全边界](../operations/20261031-security.md#employee_files)、[ADR：协作者用工具交结果和提问](20261125-hand_in_with_tools.md)。
 
 ## 背景
 
@@ -26,5 +26,5 @@
 
 - 数据版本 27：数字员工加 `hires`（招聘顾问为 `true`，其余 `false`），Run 快照的成员加 `hires`（已有的为 `false`）。
 - 新事件 `roles.proposed`、`roles.created`、`roles.declined`；新接口 `GET`/`POST /api/runs/{id}/proposal`、`POST /api/runs/{id}/proposal/decline`。
-- 对话第一次可能拿到 `janus` MCP 服务器：信任边界扩大到「打开了 `hires` 的对话可以提议数字员工」，提议本身不改变任何设置，见[安全边界](../operations/20261031-security.md#role_files)。
+- 对话第一次可能拿到 `janus` MCP 服务器：信任边界扩大到「打开了 `hires` 的对话可以提议数字员工」，提议本身不改变任何设置，见[安全边界](../operations/20261031-security.md#employee_files)。
 - 应用的对话页只读服务端给的提议，不再扫描目录；导入表单多一种来源（`RoleImport.chat`）。

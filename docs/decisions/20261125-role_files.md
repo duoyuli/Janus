@@ -1,7 +1,7 @@
 # ADR：数字员工按分组管理，用文件导入导出，招聘顾问写文件交付
 
 - 状态：部分被取代（superseded），记录于 2026-11-25。2026-11-26 起，第 5 条（招聘顾问把文件写进对话目录、对话提示导入）和取舍「文件而不是工具」已被 [ADR：招聘顾问在对话里用工具交出数字员工，用户确认后创建](20261126-propose_employees_in_chat.md) 取代；分组、数字员工文件、导入和不开管理 MCP 仍然有效。 第 3 条（导入）和随之而来的取舍、`/api/roles/import*` 接口已被 [ADR：不做从文件导入数字员工](20261126-no_role_import.md) 取代（2026-11-26）。
-- 相关文档：[角色](../domains/20261031-agents_and_employees.md#employees)、[分组](../domains/20261031-agents_and_employees.md#employee_groups)、[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files)、[对话](../domains/20261120-chats.md#chat_app)、[安全边界](../operations/20261031-security.md#role_files)、[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md)。
+- 相关文档：[角色](../domains/20261031-agents_and_employees.md#employees)、[分组](../domains/20261031-agents_and_employees.md#employee_groups)、[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files)、[对话](../domains/20261120-chats.md#chat_app)、[安全边界](../operations/20261031-security.md#employee_files)、[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md)。
 
 ## 背景
 
@@ -28,4 +28,4 @@ Janus 要成为通用的 Agent Team 工作台，就要容纳各行各业的数�
 - 数据版本 25 给每个数字员工加 `group`（默认数字员工取它所在的组，其余为空），数据版本 26 给已有数据加上招聘顾问。
 - 新增 `agents/role_files.rs`（文件的读写、扫描、导入、整组操作）和共用的 `front_matter.rs`（Skill 的 `SKILL.md` 也用它读元数据）。
 - 新接口：`POST /api/roles/import/scan`、`POST /api/roles/import`、`GET /api/roles/{id}/file`、`POST /api/role-groups/rename`、`POST /api/role-groups/bind`。
-- 服务读取用户选择的本机文件夹，和资源库「从文件夹复制」Skill 相同的信任边界，限制见[安全边界](../operations/20261031-security.md#role_files)。
+- 服务读取用户选择的本机文件夹，和资源库「从文件夹复制」Skill 相同的信任边界，限制见[安全边界](../operations/20261031-security.md#employee_files)。

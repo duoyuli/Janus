@@ -216,7 +216,7 @@
 | RCI 的「组织写成提示」 | **F**：描述性比较里不到一半 token 达到第三档 | 负责人说明、编排 | 负责人把 `owns` / `deps` / `verifies` 写进编排；协作规则注入（[负责人知道什么](../domains/20261031-goal_mode.md#lead_brief)） | **已有**：不改成让 Agent 自组织 |
 | TimeTravelContainer | **F**：84.1 倍克隆、31% 到 72% 内存下降；无 root；支持 macOS Apple Silicon | worktree、会话续接、重试 | fork 粒度是文件和会话，不是进程；不管理 Agent 进程 | **观察，不做**（P2-2） |
 | PIEQ 的「一致不是证据」 | **F**：LLM 在 TCB 外；执行绑定证据；作者自标注基准 | `verifies`、证据方法、`traceGaps`、用户验收 | 已有证据方法排序、`unverified`、`traceGaps`；审批归用户 | **已有**：不引入投票或 quorum |
-| Paradigm 3 的团队规模与质量 | **F**：8 人 6 倍快但质量低 7%；54/70 输；16/32 不更好 | 团队规模、并发、`owns` | 3 到 5 个协作者；`max_concurrent_attempts` 3、`max_agent_sessions` 12（[任务调度](../domains/20261031_run_lifecycle.md#scheduling)） | **已有**：维持 |
+| Paradigm 3 的团队规模与质量 | **F**：8 人 6 倍快但质量低 7%；54/70 输；16/32 不更好 | 团队规模、并发、`owns` | 3 到 5 个协作者；`max_concurrent_attempts` 3、`max_agent_sessions` 12（[任务调度](../domains/20261031-run_lifecycle.md#scheduling)） | **已有**：维持 |
 | Paradigm 3 的「重启单 Agent 胜出」 | **F**：97.0% 对 93.2% / 41.9% 对 32.0%（git-to-zig，事后对照） | 重试的新会话、`continues`、负责人长会话 | 失败重试回原会话（≤75%），超过就新开；`continues` 复用前置会话 | **观察**（P2-3）：不改默认策略 |
 | PyBot 的「PR 必须证明比 main 好」 | **U**：平台自报；8,500+ 合并 PR；比层级 / 投票 / 固定团队有效 | 验收标准、`verifies`、交付 | 验收标准要求可观察结果；验证者给 `verdict`；交付汇总证据 | **已有方向**：可把「与当前状态比较」写进验收标准（角色指令层面，P2-4） |
 | Formalize or Lose It 的「提示规则会漏」 | **F**：39/84 只靠提示；19/23 无可执行检查；压缩笔记接受 71% 缺陷 | 协作规则注入、`teamwork::check`、痕迹核对 | 结构性规则已可执行；方法要求写在数字员工指令里（[ADR](../decisions/20261125-collaboration_only_injection.md)） | **已有**：作为「规则放哪里」的判据，不改代码 |
