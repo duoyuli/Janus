@@ -36,7 +36,7 @@ aes = "=0.9.4"
 # OAuth for the steward's connectors (discovery, dynamic registration, PKCE, refresh): the official
 # Rust MCP SDK's auth alone, on the native-tls reqwest Janus already uses
 # (docs/decisions/20261206-steward_connectors.md).
-rmcp = { version = "=3.12.1", default-features = false, features = ["client", "auth", "reqwest-native-tls"] }
+rmcp = { version = "=3.13.0", default-features = false, features = ["client", "auth", "reqwest-native-tls"] }
 # Reading Gmail over IMAP with an app password (`steward::connectors::mail`): a read-only session
 # (EXAMINE) on tokio, TLS from the native-tls Janus already uses, and Stalwart's MIME parser for
 # the headers and text (docs/decisions/20261206-steward_connectors.md).
