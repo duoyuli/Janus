@@ -507,7 +507,7 @@ final class RunModel {
     /// Put in place each preview whose event the view shown covers. A preview cleared because its
     /// text went on record waits for the view that has the record: cleared at once, the conversation
     /// shrank for the moment the view took to come and grew back, and jumped while an agent worked.
-    // @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
+    // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
     private func showPreviews() {
         for (key, next) in nextPreview where next.seq <= viewSeq {
             if preview[key] != next.preview { preview[key] = next.preview }

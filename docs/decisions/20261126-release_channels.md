@@ -1,7 +1,7 @@
 # ADR：稳定版和测试版（RC）两个发布渠道
 
 - 状态：已采纳（accepted），记录于 2026-11-26。
-- 相关文档：[CI 与发布：发布渠道](../operations/20261101-ci_release.md#channels)、[macOS 应用：更新渠道](../architecture/20261031-frontend.md#update_channels)、[ADR：应用内增量更新](20261102-in_app_updates.md)、[安全边界：本机运行器](../operations/20261031-security.md#local_runner)。
+- 相关文档：[CI 与发布：发布渠道](../operations/20261101-ci_release.md#channels)、[macOS 应用：更新渠道](../architecture/20261031-frontend.md#update_channels)、[ADR：应用内增量更新](20261102-in_app_updates.md)、[安全边界：本机运行器](../operations/20261213-security_sources.md#local_runner)。
 
 ## 背景
 

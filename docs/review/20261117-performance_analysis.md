@@ -259,7 +259,7 @@
 
 预期改善：滚动回调保持 <1ms；滚动期间不再与全量重算争主线程，长会话拖动恢复顺滑；「回到最新」的 8 次上限保留作为兜底。
 
-风险与前置条件：不能为了性能去掉「停在底部时跟随新内容」「往上翻不拉回」的行为，这些是已写进 `docs/architecture/20261206-macos_run_page.md#session_view` 的交互约定；任何滚动策略的改动都要在 macOS 15 上跑窗口测试（`ChatScrollTests`）。
+风险与前置条件：不能为了性能去掉「停在底部时跟随新内容」「往上翻不拉回」的行为，这些是已写进 `docs/architecture/20261213-macos_session_card.md#session_view` 的交互约定；任何滚动策略的改动都要在 macOS 15 上跑窗口测试（`ChatScrollTests`）。
 
 ### P-11 每批派生后重复做文档候选的文件检查
 

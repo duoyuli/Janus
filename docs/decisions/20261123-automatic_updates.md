@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-11-23。
 - 补充：[ADR：应用内增量更新](20261102-in_app_updates.md)：在同一条下载、校验和替换路径上加上「不用点击，空闲时自动装上」。
-- 相关文档：[macOS 应用：自动更新](../architecture/20261031-frontend.md#auto_update)、[安全边界：应用更新的来源](../operations/20261031-security.md#app_updates)。
+- 相关文档：[macOS 应用：自动更新](../architecture/20261031-frontend.md#auto_update)、[安全边界：应用更新的来源](../operations/20261213-security_sources.md#app_updates)。
 
 ## 背景
 
@@ -24,4 +24,4 @@
 ## 后果
 
 - `Updater.State` 多了 `ready`；`Updater` 多了 `automatic`、`isBusy` 和 `installStaged`。
-- 签名证书泄露的影响变大：攻击者签出的版本会被自动装上，而不是等用户点击，写进[安全边界](../operations/20261031-security.md#app_updates)作为明确接受的风险。
+- 签名证书泄露的影响变大：攻击者签出的版本会被自动装上，而不是等用户点击，写进[安全边界](../operations/20261213-security_sources.md#app_updates)作为明确接受的风险。

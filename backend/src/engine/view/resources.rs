@@ -3,7 +3,7 @@
 //! this session called it and the tools it listed; each skill it was given, where it came from and
 //! how often this session read it; and why one was not given. View only: nothing here turns a
 //! resource on or off.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_resources
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_resources
 
 use crate::base::lang::{Lang, tr};
 use crate::engine::record::events::EventKind;

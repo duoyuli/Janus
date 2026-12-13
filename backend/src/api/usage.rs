@@ -37,7 +37,7 @@ pub(super) async fn usage(
 
 /// Download the models.dev list now instead of waiting for the daily sync: where it came from,
 /// when, and how many models it priced.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#prices
+// @project-doc docs/interfaces/20261213-usage.md#prices
 pub(super) async fn sync_prices(State(app): State<Arc<App>>) -> ApiResult {
     let table = app.sync_prices(true).await?;
     reply(json!({ "source": prices::SOURCE, "fetchedAt": table.fetched_at, "count": table.models.len() }))

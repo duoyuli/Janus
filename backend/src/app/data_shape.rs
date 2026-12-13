@@ -2,7 +2,7 @@
 //! shape is a change of data: it comes with a migration (`migrations.rs`) and a new
 //! `testdata/data_shape.json`. In tests every `put_config` is checked against these shapes, and
 //! the upgrade tests check every object a migrated database holds.
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 
 use crate::store::db::ConfigKind;
 use anyhow::Result;

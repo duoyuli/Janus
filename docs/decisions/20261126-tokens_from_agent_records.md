@@ -1,7 +1,7 @@
 # ADR：token 用量以 Agent 自己的会话记录为准
 
 - 状态：已采纳（accepted），记录于 2026-11-26。
-- 相关文档：[事件：会话记录](../interfaces/20261031-events.md#usage_records)、[用量口径](../interfaces/20261031-events.md#usage_accounting)、[ACP 集成：会话中能看到什么](../interfaces/20261031-acp_integration.md#session_view)、[安全边界：Agent 运行环境隔离](../operations/20261031-security.md#agent_isolation)。
+- 相关文档：[事件：会话记录](../interfaces/20261213-usage.md#usage_records)、[用量口径](../interfaces/20261213-usage.md#usage_accounting)、[ACP 集成：会话中能看到什么](../interfaces/20261031-acp_integration.md#session_view)、[安全边界：Agent 运行环境隔离](../operations/20261031-security.md#agent_isolation)。
 
 ## 背景
 

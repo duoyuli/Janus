@@ -7,7 +7,7 @@
 //! `Layout`. The paths of the first layout are written out here as they were; the rest of Janus
 //! only knows `Layout`.
 
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 use crate::base::layout::{Layout, RecordDirs};
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};

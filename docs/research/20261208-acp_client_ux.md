@@ -207,7 +207,7 @@ Janus 会话页的骨架已经和 Lody、JetBrains Air 是同一路数：按轮�
   - 实时帧同样用 `clip(unshown, 8000)`（`orchestrator/live.rs:46`），超过 8000 字后预览不再增长。
 - **工具调用只存摘要**：
   - 输入截到 240 字（`turn.rs:1113`），输出截到 300 字（`summarize_output`，`turn.rs:1149-1170`）。
-  - 文档写的是「每次工具调用一行，点开看完整输入和输出」（[会话中的消息](../architecture/20261206-macos_run_page.md#session_messages)），代码和文档不一致。
+  - 文档写的是「每次工具调用一行，点开看完整输入和输出」（[会话中的消息](../architecture/20261213-macos_session_card.md#session_messages)），代码和文档不一致。
 - **`_meta` 被丢掉**：合并 `tool_call_update` 时只拷 `title`、`kind`、`rawInput`、`rawOutput`、`content`、`status`、`locations` 七个字段（`turn.rs:711`）。`live.rs:101` 读 `_meta.terminal_output` 的代码因此不起作用，AIR 的 `commandTitle` 等字段也读不到。
 - **结束原因只判断 `cancelled`**（`turn.rs:136`）：`max_tokens`、`max_turn_requests`、`refusal` 按正常结束处理，界面上没有任何提示。
 - **非文本块被丢掉**：消息里的图片和资源（`turn.rs:694`）。`session_info_update` 除了目标，其余字段都被丢掉（`turn.rs:671`）。
@@ -367,7 +367,7 @@ Agent 一侧：
   - 视图按需读取；点开工具调用时由服务端给出全文。输出过长时只给尾部，并写明「只显示最后 N KB，共 M KB」。
   - 实时帧改发尾部（`text::tail`），不再用 `clip`。
 - 借鉴：Zed 截断时说明「Agent 实际收到了多少」；Lody 存储层设上限，并显示「Earlier output not shown」。
-- 文档：同步改[会话中的消息](../architecture/20261206-macos_run_page.md#session_messages)和[会话中能看到什么](../interfaces/20261031-acp_integration.md#session_view)，写明上限。
+- 文档：同步改[会话中的消息](../architecture/20261213-macos_session_card.md#session_messages)和[会话中能看到什么](../interfaces/20261031-acp_integration.md#session_view)，写明上限。
 
 **U2 插话分三种结果**
 

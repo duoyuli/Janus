@@ -149,7 +149,7 @@ pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
 /// deleted, and the roles bound to one come out unbound, as deleting an agent leaves them. Members
 /// of past runs that ran on one are recorded as Claude Code: their agent is gone, so such a run can
 /// be read but not continued.
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
     let custom: Vec<String> = {
         let mut stmt = tx.prepare("SELECT id, data FROM configs WHERE kind = ?1")?;
@@ -188,7 +188,7 @@ pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
 /// Version 13. The API key saved apart from the environment becomes its `ANTHROPIC_API_KEY`, and
 /// private values typed into the environment move out of SQLite. The private file is written
 /// first; if the transaction rolls back, running it again finds the values already there.
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn migrate_claude_env(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     super::super::try_edit_configs(tx, "connection", |id, c| {
         if c.get("kind").and_then(Value::as_str) != Some("claude") {
@@ -339,7 +339,7 @@ fn renamed(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
 /// bound to (`employee`'s `connection`) and the Agent and its name each member of a run's snapshot
 /// ran on (`runs.config.members[]`'s `connection` and `connection_name`) take the new name. What
 /// has the new name already is left alone, so it can run again.
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn connections_become_agents(tx: &rusqlite::Transaction) -> Result<usize> {
     let mut changed = tx.execute(
         "UPDATE configs SET kind = 'agent' WHERE kind = 'connection'
@@ -379,7 +379,7 @@ fn moved(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
 /// (检查) starts at `checkStartedAt` and stands `unchecked` or `checking`, it was `testStartedAt`,
 /// `untested` and `testing`; the check's step that works out how the Agent starts is 「启动命令」,
 /// it was 「运行时」. An Agent without the old names is left alone, so it can run again.
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn agents_use_the_screens_words(tx: &rusqlite::Transaction) -> Result<usize> {
     super::super::edit_configs(tx, "agent", |_, a| {
         let mut any = moved(a, "base", "kind");

@@ -1,6 +1,6 @@
 # 安全边界：网络与设备
 
-本文说明 Janus 在网络上暴露了什么、谁能访问：监听地址和看板令牌、配对的浏览器和手机、本机应用用的本机令牌，客户端经 HTTP 读 Run 的文件时的限制，以及 Agent 发布的页面（Artifacts）怎样打开。Agent 的隔离、凭据和外部来源见[安全边界](20261031-security.md)，接口的鉴权见 [HTTP API](../interfaces/20261031-http_api.md)。
+本文说明 Janus 在网络上暴露了什么、谁能访问：监听地址和看板令牌、配对的浏览器和手机、本机应用用的本机令牌，客户端经 HTTP 读 Run 的文件时的限制，以及 Agent 发布的页面（Artifacts）怎样打开。Agent 的隔离和凭据见[安全边界](20261031-security.md)，运行组件等外部来源见[安全边界：运行组件与外部来源](20261213-security_sources.md)，接口的鉴权见 [HTTP API](../interfaces/20261031-http_api.md)。
 
 ## 导航
 

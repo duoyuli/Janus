@@ -325,7 +325,7 @@ extension Snapshots {
                 "draftImages": .object(Dictionary(uniqueKeysWithValues: r.sessionImages.map { ($0.key.label, JSON($0.value.count)) })),
                 // Each subtask's conversation and the lead's, as their cards lay them out: the rows in
                 // turns at the display level chosen, what the composer suggests for its draft and the
-                // live preview (docs/architecture/20261206-macos_run_page.md#session_turns).
+                // live preview (docs/architecture/20261213-macos_session_card.md#session_turns).
                 "conversations": .object(Dictionary(uniqueKeysWithValues: (s.orderedSubtasks.map { (SessionTarget.subtask($0.id), s.session(.subtask($0.id))) } + [(SessionTarget.member("lead"), s.session(.member("lead")))]).map { target, info in
                     let draft = r.sessionDrafts[target] ?? ""
                     let live = r.preview[target.label]
@@ -415,7 +415,7 @@ extension Snapshots {
                 "subtaskMs": ["work": JSON(r.usage.time.workMs), "verify": JSON(r.usage.time.verifyMs), "rework": JSON(r.usage.time.reworkMs)],
                 // The run card's wall-clock time right now, from the same displayed ledger and
                 // live judgement as the view: the end-to-end test checks it advances by the
-                // second without new events (docs/operations/20261206-e2e_tests.md#product_e2e).
+                // second without new events (docs/operations/20261213-e2e_scenarios.md#scenarios_runs).
                 "elapsedMs": r.elapsedMs(at: L.nowMs()).map { JSON($0) } ?? .null,
                 // Where the run works and where its accepted result went, as the delivery shows it.
                 "worktree": JSON(s.run.repo.isEmpty ? nil : s.run.workdir), "branch": JSON(s.run.branch.isEmpty ? nil : s.run.branch), "merged": .bool(s.run.merged),

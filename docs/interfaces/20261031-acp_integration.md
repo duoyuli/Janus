@@ -200,7 +200,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 | `usage_update`；`session/prompt` 返回的 `usage` 和 `_meta.quota.model_usage` | `session.usage` | 上下文快照（`used`、`size`、可选 `cost`）；一轮的 token（`inputTokens`、`outputTokens`、`totalTokens`、`cachedReadTokens`、`cachedWriteTokens`、`thoughtTokens`）和按模型的 `models` |
 | `notice` | `session.notice` | Agent 给用户的提示（例如某个集成用不了、退回了默认配置）：`data.severity`（`info` / `warning` / `error`，未知的值原样保存）、`data.title`、可选的 `data.description`。会话里显示为一行旁注，`warning` 用橙色、`error` 用红色，其余是灰色；不放进发给 Agent 的任何内容。一轮进行中到达的才记；会话空闲、等下一条消息时到达的不记 |
 | `session/prompt` 返回的 `stopReason` 是 `max_tokens`、`max_turn_requests` 或 `refusal` | `turn.stopped` | 这一轮没做完就停了，`data.reason` 是原因（`StopReason`）；会话里由 Run 视图按读者的语言写一行旁注，带下一步建议：回复停在半截可以让它接着写，步数到了上限可以让它接着做，拒绝了可以换个说法或新开会话。`end_turn` 和 `cancelled` 不记 |
-| 不经 ACP：Agent 自己的会话记录 | `session.usage`（`data.source: "records"`） | 会话到目前为止按模型的累计 token，这一轮进行中每 20 秒读一次、有变化才记，这一轮结束时（包括出错、超时和被打断）再记一次，见[用量口径](20261031-events.md#usage_accounting) |
+| 不经 ACP：Agent 自己的会话记录 | `session.usage`（`data.source: "records"`） | 会话到目前为止按模型的累计 token，这一轮进行中每 20 秒读一次、有变化才记，这一轮结束时（包括出错、超时和被打断）再记一次，见[用量口径](20261213-usage.md#usage_accounting) |
 
 会话打开时，Janus 还把它提供的选项（模型、推理强度、其他下拉控制项，按 `agents::session_options` 整理，当前值是应用数字员工设置之后的值）记为一条 `session.controls`。
 
@@ -212,9 +212,9 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 - `session/prompt` 返回的 `usage`：这一轮提示自己的 token。ACP v1 的 `Usage` 注释写「across session」，与 `PromptResponse` 的「Token usage for this turn」矛盾；v2 改为「the completed work」，Claude Code 和 Codex 运行组件也都按每轮实现（Claude Code 在每轮开始清零，Codex 取这一轮前后的会话总量之差）。
 - 返回值的 `_meta.quota.model_usage`：Claude Code 和 Codex 运行组件按模型给出这一轮的计数（`token_count` 里缓存读取叫 `cachedInputTokens`，缓存写入叫 `cachedWriteTokens` 或 `cacheWriteInputTokens`，推理叫 `reasoningOutputTokens`）。Claude Code 的 `usage` 只算主循环，`model_usage` 还算子 Agent 和压缩，所以 Janus 把它按 ACP 的字段名记为 `models`，账本优先用它（`acp_view::prompt_usage`）。
 - 缺的字段写 `null`，不写 0。
-- `session/prompt` 返回的 token 只在这一轮正常返回时才有：进行中的一轮看不到，崩溃、超时或被杀掉的一轮永远没有。所以 Janus 还读 Agent 自己的会话记录（`agent_records`），找到记录的会话只按记录计 token，返回值里的 token 照常记下但不再计入，见[用量口径](20261031-events.md#usage_accounting)。
+- `session/prompt` 返回的 token 只在这一轮正常返回时才有：进行中的一轮看不到，崩溃、超时或被杀掉的一轮永远没有。所以 Janus 还读 Agent 自己的会话记录（`agent_records`），找到记录的会话只按记录计 token，返回值里的 token 照常记下但不再计入，见[用量口径](20261213-usage.md#usage_accounting)。
 
-每轮相加、按模型归集、费用和提醒的规则见[用量口径](20261031-events.md#usage_accounting)。会话卡片的「本会话 上下文」「上一轮 N tokens」读的是这个会话最后一条带上下文或顶层 `totalTokens` 的 `session.usage`（会话记录的读数只有按模型的累计值，不改变它们），和 Run 累计值分开，见 [macOS 应用](../architecture/20261206-macos_run_page.md#usage_ledger)。
+每轮相加、按模型归集、费用和提醒的规则见[用量口径](20261213-usage.md#usage_accounting)。会话卡片的「本会话 上下文」「上一轮 N tokens」读的是这个会话最后一条带上下文或顶层 `totalTokens` 的 `session.usage`（会话记录的读数只有按模型的累计值，不改变它们），和 Run 累计值分开，见 [macOS 应用](../architecture/20261206-macos_run_page.md#usage_ledger)。
 
 Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`terminal` 都是 `false`）：Agent 直接在工作目录里读写、运行命令，输出随工具调用回来（命令的输出在 `_meta.terminal_output_delta` 里，见 [initialize](#initialize)）。
 

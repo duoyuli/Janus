@@ -1,7 +1,7 @@
 # ADR：GitHub 的 macOS 运行器排不到时，改在维护者的本机运行器上跑
 
 - 状态：部分被取代（superseded），记录于 2026-11-24。第 2 条（托管先、本机等 5 分钟再接手）已被 [ADR：macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md) 取代（2026-12-02），「不在本机运行器上装 Rust 工具链」一条已被 `backend/rust-toolchain.toml` 取代（2026-12-06）：两条腿都按它装 Rust，rustup 装在旁边、不改默认工具链，见 [CI 与发布：Rust 版本](../operations/20261101-ci_release.md#rust_toolchain)；其余各条仍有效。
-- 相关文档：[CI 与发布：本机运行器](../operations/20261101-ci_release.md#local_runner)、[安全边界：本机运行器](../operations/20261031-security.md#local_runner)。
+- 相关文档：[CI 与发布：本机运行器](../operations/20261101-ci_release.md#local_runner)、[安全边界：本机运行器](../operations/20261213-security_sources.md#local_runner)。
 
 ## 背景
 
@@ -29,6 +29,6 @@ CI 的应用测试和 Release 的打包都要 macOS arm64 运行器。GitHub 托
 ## 后果
 
 - 托管的 macOS 运行器排不到时，CI 和发布不再卡住；本机关机、没登录或运行器服务没在跑时，退回原来的行为（等托管机器，排不到就失败）。
-- 维护者的机器多了一个常驻进程，它执行这个仓库的工作流：安全边界多了一节，见[安全边界：本机运行器](../operations/20261031-security.md#local_runner)。
+- 维护者的机器多了一个常驻进程，它执行这个仓库的工作流：安全边界多了一节，见[安全边界：本机运行器](../operations/20261213-security_sources.md#local_runner)。
 - Release 的签名步骤在本机会改用户的钥匙串搜索列表，工作流最后一步把它恢复原样并删掉临时钥匙串。
 - 公开的任务日志里会出现本机运行器的工作目录，所以它装在不带用户名的 `/Users/Shared/janus-actions-runner`。

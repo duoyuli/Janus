@@ -223,7 +223,7 @@
 <a id="observe_quota"></a>
 #### 未编号观察 A：订阅型 Agent 对自定义 Agent / 子 Agent 的用量倍率
 
-- **现状（F / I）**：Antigravity 的 issue 报告 1.5.17 相对 1.5.16 把 `.agents/agents/*`、插件 Agent 及其子 Agent 的会话按「custom-agent requests」计费，维护者确认倍率更高；报告与独立复现测得约 4 倍。主 changelog 的 CLI 列表停在 1.5.16，1.5.17 及之后没有条目，也没有在请求前显示倍率（**U** 后半句）。Janus 的用量账本能按尝试、成员和模型记录 token（`backend/src/usage.rs`、`backend/src/bill.rs`、[用量口径](../interfaces/20261031-events.md#usage_accounting)），但看不到厂商的剩余额度，也无法知道厂商是否对子 Agent 用了不同倍率。
+- **现状（F / I）**：Antigravity 的 issue 报告 1.5.17 相对 1.5.16 把 `.agents/agents/*`、插件 Agent 及其子 Agent 的会话按「custom-agent requests」计费，维护者确认倍率更高；报告与独立复现测得约 4 倍。主 changelog 的 CLI 列表停在 1.5.16，1.5.17 及之后没有条目，也没有在请求前显示倍率（**U** 后半句）。Janus 的用量账本能按尝试、成员和模型记录 token（`backend/src/usage.rs`、`backend/src/bill.rs`、[用量口径](../interfaces/20261213-usage.md#usage_accounting)），但看不到厂商的剩余额度，也无法知道厂商是否对子 Agent 用了不同倍率。
 - **触发条件**：用户报告某个连接的配额消耗异常；或某个 Janus 支持的 Agent 对子 Agent / 自定义 harness 单独计价，并要求 Janus 解释。
 - **重评时做什么**：先核对 Janus 的用量账本能拆到什么粒度（按尝试 / 成员 / 模型），再决定是否在交付或设置里加一句「厂商可能按不同倍率计费」。不引入配额估算，不根据 token 反推剩余额度；那会给出看似精确、实际不可核对的数字。
 - **现在不做**：Janus 不接 Antigravity，也没有用户报告；这条只是外部计价口径的信号。
@@ -385,6 +385,6 @@
 - [ADR：Web 客户端只做手机上的跟进和解卡](../decisions/20261129-minimal_web_client.md)、[ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md)、[ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)、[ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)、[ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](../decisions/20261120-library_routed_only.md)、[ADR：工作没有时间和费用上限](../decisions/20261121-no_work_limits.md)、[ADR：手机在局域网里扫码配对后访问 Janus](../decisions/20261126-lan_access_pairing.md)。
 - [安全边界：资源库](../operations/20261031-security.md#library)、[配对的设备](../operations/20261206-security_network.md#paired_devices)。
 - [目标模式：团队结构](../domains/20261031-goal_mode.md#team_structure)、[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)。
-- [证据方法](../interfaces/20261031-events.md#evidence_methods)、[用量口径](../interfaces/20261031-events.md#usage_accounting)、[编排校验](../interfaces/20261031-board_mcp.md#orchestration_validation)。
+- [证据方法](../interfaces/20261031-events.md#evidence_methods)、[用量口径](../interfaces/20261213-usage.md#usage_accounting)、[编排校验](../interfaces/20261031-board_mcp.md#orchestration_validation)。
 - [资源库：MCP 路由](../domains/20261116-resource_library.md#mcp_router)、[Skill 路由](../domains/20261116-resource_library.md#skill_router)。
 - [`LESSONS.md` 的 L-48](../../LESSONS.md#l48)、[L-49](../../LESSONS.md#l49)。

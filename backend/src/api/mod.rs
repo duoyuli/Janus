@@ -341,7 +341,7 @@ async fn app_only(
 
 /// A record's routes answer only under its owner's prefix: a Solo's id under `/api/runs/` (and
 /// a goal run's under `/api/solos/`) is not found there, as an id that does not exist.
-// @project-doc docs/interfaces/20261031-http_api.md#routes
+// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 async fn owned_by(
     State((app, owner)): State<(Arc<App>, LogOwner)>,
     params: RawPathParams,
@@ -407,7 +407,7 @@ fn records(app: &Arc<App>) -> Router<Arc<App>> {
 }
 
 /// Every route Janus serves on listener `via`, each request through `devices::guard`.
-// @project-doc docs/interfaces/20261031-http_api.md#routes
+// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn router(app: Arc<App>, via: Via) -> Router {
     if via == Via::Local {
         // The app and the `janus` command read it from Janus home before their first request.

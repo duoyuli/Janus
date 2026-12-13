@@ -1,6 +1,6 @@
 # HTTP API：Run
 
-本文是 Run 的接口参考：创建、列表、全局事件流、创建前的提醒、图片、详情、删除、对话、值班、团队记忆、事件流和导出，以及发消息、停止、验收等 Run 操作。对话、值班的会话和整理是 [Solo](../decisions/20261210-solos_and_session_layer.md)：它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，路径在 `/api/solos/{id}/…` 下（目标 Run 在 `/api/runs/{id}/…`），id 不属于这个前缀时返回 404；下文写 `/api/runs/{id}` 的地方，Solo 都换成 `/api/solos/{id}`。服务端为客户端算好的 Run 的视图、输入框的建议、收件箱和用量账本见 [HTTP API：Run 的视图与用量](20261206-http_api_run_views.md)，通用约定、鉴权和全部路由见 [HTTP API](20261031-http_api.md)。
+本文是 Run 的接口参考：创建、列表、全局事件流、创建前的提醒、图片、详情、删除、对话、值班、团队记忆、事件流和导出，以及发消息、停止、验收等 Run 操作。对话、值班的会话和整理是 [Solo](../decisions/20261210-solos_and_session_layer.md)：它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，路径在 `/api/solos/{id}/…` 下（目标 Run 在 `/api/runs/{id}/…`），id 不属于这个前缀时返回 404；下文写 `/api/runs/{id}` 的地方，Solo 都换成 `/api/solos/{id}`。服务端为客户端算好的 Run 的视图、输入框的建议和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量账本见[用量](20261213-usage.md)，通用约定和鉴权见 [HTTP API](20261031-http_api.md)，全部路由见 [HTTP API：路由表](20261213-http_api_routes.md)。
 
 ## 导航
 

@@ -1,0 +1,131 @@
+# 源码文件：会话、记录与各功能
+
+本文按文件列出编排器（`backend/`）中 ACP 与会话层、记录与持有者、Solo 与视图、目标 Run，以及对话、收件箱、团队记忆、值班和管家的职责。入口、基础机制、Agent、设置对象、资源库、用量和存储的文件见[源码文件：入口、基础机制与设置对象](20261213-module_files_setup.md)。目录的划分、编排器各部分的分层和基础模块见[模块与启动顺序](20261116-modules.md#modules)，由架构测试守住的规则见[由测试守住的规则](20261116-modules.md#enforced_rules)。
+
+## 导航
+
+- [ACP 与会话层](#files_session)：找 `engine/acp/` 和 `engine/session/` 下某项职责在哪个文件时阅读。
+- [记录、操作与持有者](#files_records)：找 `engine/record/`、`engine/action/`、`engine/holding/` 和 `engine/tools.rs` 下某项职责在哪个文件时阅读。
+- [Solo 与视图](#files_solo_view)：找 `engine/solo/` 和 `engine/view/` 下某项职责在哪个文件时阅读。
+- [目标 Run](#files_goal_run)：找 `team/run/` 下某项职责在哪个文件时阅读。
+- [对话、收件箱、团队记忆、值班与管家](#files_features)：找 `chat/`、`inbox/`、`team/memory/`、`team/loops/` 和 `steward/` 下某项职责在哪个文件时阅读。
+
+<a id="files_session"></a>
+## ACP 与会话层
+
+| 文件 | 职责 |
+| --- | --- |
+| `backend/src/engine/session/delivery.rs` | 说的话怎样进到会话：Janus 记下的提示是系统层的哪一部分或为什么发（`PromptChannel`），用户的消息怎样进的会话（`Delivery`） |
+| `backend/src/engine/acp/seats.rs` | 同时开着的 Agent 进程数（座位）：每个 ACP 会话启动前拿一个座位，进程退出时还回；座位满时按用户在等的、时间表启动的、团队协作者的顺序分配 |
+| `backend/src/engine/acp/client.rs` | 基于官方 `agent-client-protocol` SDK 的 ACP 客户端：启动子进程、`initialize`、请求与通知收发、超时 |
+| `backend/src/engine/session/mod.rs` | 会话层：一名 Agent 的一个 ACP 会话，不认识 Run 和 Solo，见 [ADR](../decisions/20261210-solos_and_session_layer.md)；子模块如下 |
+| `backend/src/engine/session/log.rs` | 持有者的事件记录（`Log`：序号，删除后不再写）和写入（`App::write`、`App::store`：给 `Ev` 加上记录 id、时间和序号），成员状态的事件（`status_ev`） |
+| `backend/src/engine/session/history.rs` | 持有者的日志里会话的过去，给重新打开的会话用：最近说过的话（`recent_exchanges`）、没送到 Agent 的消息（`restore_notes`）、交给用户还没回答的提问（`open_lead_questions`）、Janus 停下时用户是否接管着会话（`held_when_stopped`）；目标 Run 和 Solo 共用 |
+| `backend/src/engine/session/hub.rs` | 一个持有者的会话共用的东西（`Hub`）：id 和记录、语言、工作目录、成员、座位顺序、资源库的 MCP 路由，以及会话状态的锁 |
+| `backend/src/engine/session/state.rs` | 锁里的会话状态（`HubState`）：等人决定的请求、开着的会话（`OpenSession`）、等会话的消息、MCP 令牌和主会话（`MainSession`）；持有者自己的状态在同一把锁里 |
+| `backend/src/engine/session/ask.rs` | 会话属于谁（`SessionKey`、`Owner`）和它在等的决定（`Pending`、`Decision`） |
+| `backend/src/engine/session/steer.rs` | 从外面到达会话的消息（`Msg`、`Note`）和操作（`Steer`、`SessionControl`、`Hold`、`Parked`） |
+| `backend/src/engine/session/status.rs` | 会话报告的自己的状态：Agent 在做什么（`MemberStatus`）、Janus 写的状态说明（`StatusNote`） |
+| `backend/src/engine/session/holder.rs` | 会话层往上问持有者的小接口（`Holder`：它的 `Hub`、是否已停止、写入事件之后、文件目录、能否接管、一次工具调用结束之后、一个席位是哪名成员的、经资源库路由的调用结束之后），只有目标 Run 和 Solo 两个实现；持有者停止时的 `Cancelled` |
+| `backend/src/engine/session/registry.rs` | 内存里的持有者（`Registry`，`App.runs` 和 `App.solos` 各一个）：开始、恢复或打开后登记，删除或会话结束后移走；恢复、验收历史交付和删除一个不在内存里的持有者依次进行（`revival`） |
+| `backend/src/engine/session/member.rs` | 会话的 Agent 是谁（`Member`）：持有者创建时数字员工的快照，由数字员工和它的 Agent 做成（`employee_member`），Skill 复制进它的资源包（`bundle_members`）；目标 Run 的团队和 Solo 的唯一成员都这样做 |
+| `backend/src/engine/session/ctx.rs` | 会话代表谁说话（`Ctx`：成员、子任务和尝试，以及是否跟随 Agent 的 `/goal`）和一轮所在的会话（`PromptSession`） |
+| `backend/src/engine/session/watch.rs` | 看门狗对每个开着的会话知道的事（`Watch`）、等人时的守卫（`Held`），判断工具调用在原地打转的指纹和记录（`call_fingerprint`、`CallLoop`），以及报告会话停滞（`App::watchdog`、`App::watch_call`，原因 `StallReason`） |
+| `backend/src/engine/session/calls.rs` | 一次工具调用的记录（`tool.call` 的 `data`）：完整的输入、输出的结尾、退出码、文件位置和 MCP 工具 |
+| `backend/src/engine/session/mcp.rs` | 会话怎样连到 Janus 的 MCP 服务（`janus` 工具和资源库路由）：会话令牌（`session_token`，由持有者的密钥和会话的席位 `SessionKey` 派生）、持有者的密钥（`random_token`）和会话拿到的服务地址（`session_server`、`tools_server`） |
+| `backend/src/engine/session/converse.rs` | 主会话作为对话：打开时能加载旧会话就加载，否则新开并带上系统层（`open_conversation`），打开后的准备（`main_session_ready`）、系统层各部分的记录（`record_system`），一轮一轮的循环（`converse`：新目标、排队的消息、人接管时等人，再等下一条消息）和收尾（`end_main_session`），整段由 `hold_conversation` 驱动；持有者经 `Conversant` 说系统层带什么、打开和离开时做什么、每一轮结束对它意味着什么。系统层和启动参数（`standing_instructions`、`system_layer`、`member_spec`）也在这里 |
+| `backend/src/engine/session/live.rs` | 实时预览（`Live`）：Agent 正在写、正在想、正在跑的内容，在成为事件之前随 Run 的事件流（`event: live`）送给应用；不存储，事件仍是记录 |
+| `backend/src/engine/session/messages.rs` | 用户和负责人发给会话的消息：记录、插入正在进行的一轮或排队 |
+| `backend/src/engine/session/turn.rs` | ACP 会话中的一轮提示：把更新转成事件，工具调用、斜杠命令和读过的 Skill 的记录 |
+| `backend/src/engine/session/steering.rs` | 用户对进行中的一轮做的事：插话、打断、接管和交还、以当前结果完成，以及切换会话控制项 |
+| `backend/src/engine/session/requests.rs` | Agent 在一轮中向客户端发的请求（权限请求、填写信息）：交给用户，按请求自己的格式回答，没人能处理时撤回 |
+| `backend/src/engine/session/records.rs` | 一轮提示进行时每 20 秒、结束时再一次读这个会话的会话记录（`agent_records`），记为 `session.usage`；读取位置在会话的多轮之间保留在 Run 的内存里 |
+| `backend/src/engine/session/open.rs` | 为成员打开 ACP 会话：启动 Agent 并登记会话（`open_session`），会话结束时撤销登记、撤回它等待的决定并停止 Agent（`close_session`），以及会话打开时的参数（`opening`：成员的资源、看板和系统层）和数字员工要求的控制项。负责人和每个子任务的会话用 `SessionKey` 区分，子任务 id 可以取任何看板允许的值 |
+| `backend/src/engine/session/goal_settle.rs` | 负责人的 `/goal` 一直不自己结束时：会话安静一段时间后问负责人，确认完成后通过 `_session/goal` 清除目标 |
+| `backend/src/engine/session/router/mod.rs` | 资源库的 MCP 路由（`janus-tools`），属于会话层：每个 Run 一个端点，按成员快照提供资源库的 MCP 服务器，只给 Agent `find_tools`、`call_tool`、`run_code`；第一次调用时启动或连接，同一个 Run 共用一个进程。`say.rs` 写 `instructions`，`find.rs` 找工具，`code.rs` 是代码模式 |
+| `backend/src/engine/session/delete.rs` | 删除记录时各种类共用的两步：停掉在内存里的持有者还在跑的一切（`stop_for_delete`），再去掉它的会话记录、目录和行（`remove_record`），说一声 `Happened::Gone`，由各监听者告诉其他客户端 |
+| `backend/src/engine/acp/updates.rs` | ACP 会话中人能看到的部分：一轮为什么提前停下（`StopReason`），把思考、计划、斜杠命令、模式和选项变化、用量、工具调用的 diff 转成事件；会话打开时的选项；消息里 `@路径` 的文件引用；`@` 菜单的文件列表 |
+
+<a id="files_records"></a>
+## 记录、操作与持有者
+
+| 文件 | 职责 |
+| --- | --- |
+| `backend/src/engine/record/events.rs` | 记录的事件日志里的事件类型（`EventKind`）和审计日志的筛选类别（`AuditCategory`）：Janus 写的每种事件都是一个值，代码按种类找事件；日志按文字保存，早先版本写下、这个版本不再写的类型读成 `Unknown`，见[事件](../interfaces/20261031-events.md#event_types) |
+| `backend/src/engine/record/log.rs` | 写进记录日志之前的事件（`Ev`、`ev`）：类型、谁做的、说了什么，以及子任务、尝试和数据；序号、时间和记录 id 由会话层写入时加上 |
+| `backend/src/engine/action/mod.rs` | 用户对一条记录（目标 Run 或 Solo）的操作请求：`RecordAction`（整条记录的操作，加上会话上的 `SessionAction`）、请求的结果 `ActionReply` 和拒绝的原因 `Refused` |
+| `backend/src/engine/action/session.rs` | 用户对一个会话的操作，目标 Run 和 Solo 走同一套：发消息、回答、审批和表单、切换控制项、打断、接管和交还；交给开着的会话（`Steer`），没有开着的会话时留给下一个 |
+| `backend/src/engine/action/retract.rs` | 用户撤回自己发给会话的消息：经开着的会话撤回，或对服务没有持有的记录只记在事件里 |
+| `backend/src/engine/record/mod.rs` | 一条记录是什么（`RecordKind`：目标 Run，或某种 Solo `SoloKind`）和它的事件记在谁名下（`LogOwner`，`events.owner`），以及存储和目录布局只看种类的差异：目录（`RecordKind::dirs`）、能否贴图，哪些文件是 Run 的输出和附件（`is_output`、`is_attachment`，客户端经 Run 的接口读、作为附件发出）；存储、目录布局和视图读这里。能否继续、能否停止这类规则在各种类自己的规则里（`team/run/model/ops.rs`、`engine/solo/ops.rs`） |
+| `backend/src/engine/record/status.rs` | 记录的状态 `RecordStatus`（合法转移集中在 `can_transition_to`）、失败的原因 `RecordFailure`（连同失败的事件 `RecordFailure::event`）和用户操作的去重状态 `CommandState`，目标 Run 和 Solo 共用；以及 `store` 存的两列的类型：谁派的目标 Run（`RunOrigin`，`runs.origin`）和一次尝试的状态（`AttemptStatus`，`attempts.status`） |
+| `backend/src/engine/record/ops.rs` | 用户对整条记录（目标 Run 或 Solo）能做的操作（`RecordOp`：暂停、继续、停止、立即开始、验收、从中断处继续、删除）、拒绝的原因（`Why`，各种类的原因实现 `Reason`，两种都有的是 `Common`）和给客户端的回答（`answers`）。现在能不能做由各种类自己的规则判断：目标 Run 在 `team/run/model/ops.rs`（`GoalFacts::allowed`），Solo 在 `engine/solo/ops.rs`（`SoloFacts::allowed`），`engine/holding` 按记录的种类分派。执行操作时和给客户端的视图（`RecordView::actions`）用同一条规则，见 [Run 操作](../interfaces/20261206-http_api_runs.md#run_actions) |
+| `backend/src/engine/holding/mod.rs` | 一个 id 在内存里对应的持有者（`Holding`：Run 或 Solo），给按 id 进来的请求（动作、MCP、资源库路由、Artifact）用；按 URL 里的令牌找到持有者（`session_holder`）。目标 Run 和 Solo 交汇的代码放在这里，两边彼此不引用 |
+| `backend/src/engine/holding/dispatch.rs` | 用户的操作请求进来后先统一检查一次（已经在别处回答、`commandId` 重复、`expectedSequence` 不符），再按属主交给目标 Run（`act_on_run`）或 Solo（`act_on_solo`） |
+| `backend/src/engine/tools.rs` | 一个会话在 `janus` 服务上有哪些工具（`Tools`）：自己的一组工具 `Toolset`（负责人、协作者、值班、提议数字员工）、对团队记忆的权限 `MemoryAccess`、能否发布 Artifact；由目标的席位（`team::run::tools`）或 Solo 的种类（`SoloKind::tools`）给出。还有各组工具共用的提示（`read_hints`、`act_hints`、`remove_hints`）和负责人与值班共用的 `ask_user` 参数 |
+| `backend/src/engine/holding/janus.rs` | `janus` MCP 服务：按会话的 `Tools` 给出说明和工具列表，记录工具调用并分派给各组工具所在的模块 |
+| `backend/src/engine/holding/views.rs` | 一条记录的视图（`App::record_view`，回放时按事件前缀重算）、列表的行（`App::listed`，所属团队 `team_of`），以及一条 Run 现在等你处理什么（`App::run_asks`，收件箱和管家都读它） |
+| `backend/src/engine/holding/delete.rs` | 删除一条记录（`App::delete_record`）：按种类交给目标 Run（`delete_goal`：先离开队列、做事时拒绝、去掉 worktree）或 Solo（`delete_solo`）；值班的会话随值班一起删（`delete_run_or_loop`）；删除 Agent（`delete_agent`）：有 Run 或 Solo 还占着它时拒绝，否则交给 Agent 自己删（`remove_agent`） |
+| `backend/src/engine/holding/parking.rs` | 闲置的会话关掉 Agent 进程、还回座位（`session.parked`）：有人在等座位时，Run 和 Solo 里最闲的先关（`park_idlest`，会话层说一声 `Happened::SeatWanted`）。关掉时记下的话（`parked_text`）在会话层的 `steer.rs` |
+| `backend/src/engine/holding/router.rs` | 会话带着持有者的令牌请求资源库路由时，按令牌找到目标 Run 或 Solo，交给它的路由（`App::mcp_tools`）；资源库里的条目改了或删了时，各 Run 和 Solo 的路由停掉它的服务器（`stop_item_servers`，资源库说一声 `Happened::ItemChanged`） |
+
+<a id="files_solo_view"></a>
+## Solo 与视图
+
+| 文件 | 职责 |
+| --- | --- |
+| `backend/src/engine/solo/mod.rs` | Solo：一名 Agent 单独做的事（`Solo`、`SoloRecord`），持有一个 `Hub`，是会话层的另一个持有者 |
+| `backend/src/engine/solo/kind.rs` | Solo 的种类（`SoloKind`：对话、值班的会话、整理团队记忆）和按种类不同的地方：只看种类的规则是列出三种的 `match`（`janus` 工具、会话日志、打开时的状态说明、闲置时是否关掉）；只有种类自己的模块知道的事是 `KindHooks`（系统层里的协作说明、一轮结束和会话出错后的收尾、用户回答提问之后），由 `App::solo_kinds` 交给各种类，值班的在 `team::loops`（`LoopHooks`），整理的在 `team::memory::consolidation`（`ConsolidationHooks`），对话没有 |
+| `backend/src/engine/solo/create.rs` | 建一个 Solo：自己的工作目录（`own_workdir`）、唯一的成员（`single_member`）、记录（`new_solo`）和 `run.created` 的数据（`created_data`）；对话、值班和整理都这样建 |
+| `backend/src/engine/solo/conversation.rs` | Solo 的会话：新开的会话带上的最近对话（`said_so_far`），打开（`open_solo`）、服务重启或闲置关掉后重新打开（`resume_solo`）、状态，和 Solo 对每一轮的处理（`Conversant for Solo`：对话的上限、关掉闲置的会话） |
+| `backend/src/engine/solo/actions.rs` | 用户对 Solo 的操作（`solo_action`）和停止（`cancel_solo`）；不在内存里的 Solo 先重新打开再处理（`dispatch_stored_solo`）；新对话页打开对话（`open_chat`） |
+| `backend/src/engine/view/mod.rs` | 客户端看到的一条记录（目标 Run 或 Solo，`engine::view`）：从事件日志逐条折叠出子任务、尝试、Agent、等人处理的请求、消息和交付（`state.rs` 的 `RunState`），`board.rs` 是看板事实，`review.rs` 是交付的审阅阶段和需要看的信号，`sessions.rs` 是每个会话的事件、轮次和输入框模式，`turns.rs` 把会话排成按轮显示的行，`lines.rs` 是每个事件在会话里的一行字，`aside.rs` 是会话旁边的计划、控制项、命令、用量、Git 信息和待发送的消息，`feed.rs` 是任务页上团队的动态，`card.rs` 是 Run 卡片和团队面板的状态，`cards.rs` 是等人处理的请求卡片（含表单的字段和回答的骨架），`checks.rs` 和 `evidence.rs` 是验收标准、检查和证据给人看的样子，`page.rs` 是任务页看板以外的内容（交付、改动、文件、输出），`audit.rs` 是审计页的系统规则检查，`suggest.rs` 是输入框的建议，`preview.rs` 是事件流发出的实时预览，`docs.rs` 是 Run 的 Markdown 文档清单，`words.rs` 按中文或英文写出这些条目的文字，`testkit.rs`（只在测试中）造事件日志并读回视图，视图和收件箱的测试共用；`Views` 为每个被问到的 Run 留一个折叠，只折叠新事件。只读，不改调度，见 [ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md) |
+| `backend/src/engine/view/folds.rs` | 从日志读出一条记录的折叠（`App::with_fold`：现在的，或回放到某个位置的）和它的用量账本（`App::usage_ledger`）；视图、撤回消息和 Run 的用量都从这里读，目标 Run 和 Solo 一样 |
+
+<a id="files_goal_run"></a>
+## 目标 Run
+
+| 文件 | 职责 |
+| --- | --- |
+| `backend/src/team/run/model/event_data.rs` | 目标 Run 的事件里除类型之外带的东西：输出是什么（`OutputKind`）、子任务为什么重做（`ReopenReason`）或失败（`FailReason`）、尝试失败后接着做什么（`AfterAttempt`）、接回的会话因为什么断的（`BrokeOffKind`）、协作者在看板上写的是什么（`BoardPostKind`） |
+| `backend/src/team/run/orchestrator/mod.rs` | 编排器的核心：事件的写入与广播，等待者和状态转移；子模块如下 |
+| `backend/src/team/run/orchestrator/run_state.rs` | Run、子任务和尝试的内存状态（`Run`、`Subtask`、`RunState`、成员快照 `Member`）和它们用到的时间常量 |
+| `backend/src/team/run/orchestrator/merge.rs` | 把 worktree 里的结果带回用户的分支：每次交付时（`run.merged`），以及验收一次没能带回的交付时（`run.accepted`）；记下这次留下的提交，下一次从它开始 |
+| `backend/src/team/run/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），以及记下它关了（`session.parked`） |
+| `backend/src/team/run/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
+| `backend/src/team/run/orchestrator/lifecycle.rs` | 驱动 Run：开始前的提醒、调度循环、交付，删除时去掉它的 worktree |
+| `backend/src/team/run/lead/mod.rs` | 负责人：目标会话（`lead_goal`）、负责人说明（`goal_collaboration`）、推送进会话的看板消息，交付之后的一轮怎样收尾，以及记下系统层和发出的提示（`record_system`、`record_session_prompt`） |
+| `backend/src/team/run/orchestrator/conversation.rs` | 交付后和负责人的对话（`spawn_conversation`），以及目标 Run 对主会话每一轮的处理（`Conversant for Run`：目标是否还在推进、交付、对话结束后离开内存） |
+| `backend/src/team/run/lead/resume.rs` | 负责人在重启或会话中断后回到目标：子任务各在哪里（`board_on_resume`）、什么打断了它，新会话写进说明，加载回原会话时写进下一条提示 |
+| `backend/src/team/run/lead/report.rs` | 负责人一轮的报告：按说明要求的标题从最后一条回复拆出结论（`LeadReport`），这一轮负责人建议写进共享资料的行（`shared_context_suggestions`），以及之后的会话读到的交付文字 |
+| `backend/src/team/run/board/lead.rs` | 负责人的看板工具：编排、`wait`、回答、返工（`retry`）、修订或接受结果（`amend`）、取消、交给用户决定（`ask_user`），以及被验证子任务有新结果后的自动复审 |
+| `backend/src/team/run/board/views.rs` | 看板给会话看的内容：一个子任务的全部信息（`board` 带 `subtask`）和协作者眼里的其他子任务（`board`） |
+| `backend/src/team/run/board/member.rs` | 协作者的看板工具：交结果（`janus.submit`，交来时就核对，不合格的同一轮退回）、给负责人的提问（`janus.ask`，`Question`，可附拆分提议）、写进展（`board_post`）；交的东西在这一轮结束时由尝试取走 |
+| `backend/src/team/run/board/tools.rs` | 看板提供的工具：负责人和协作者的工具（`LeadTool`、`MemberTool`，名字和定义在同一个枚举上）、编排校验 |
+| `backend/src/team/run/board/entries.rs` | 负责人读到的看板消息：哪些事件叫醒或结束 `wait`、推进负责人会话，每个事件写成一条看板消息（`board_entry`） |
+| `backend/src/team/run/attempts/mod.rs` | 子任务的一次尝试：提示、一轮轮做到交结果、结果核对，以及尝试结束后子任务的去向（重试、失败、完成） |
+| `backend/src/team/run/attempts/session.rs` | 尝试在哪个会话里做：回到重启或失败打断的会话、接着上游或自己之前的会话，或新开一个，并记下要求接续却没接上的原因 |
+| `backend/src/team/run/orchestrator/changes.rs` | Run 的改动存成输出：每个子任务的 diff、下次交付要合并回去的整个 Run 的 diff，以及保存输出本身 |
+| `backend/src/team/run/orchestrator/edits.rs` | 会话的工具调用改过的文件：记成痕迹，和其他子任务的冲突报给负责人，并提醒正在进行的一轮 |
+| `backend/src/team/run/orchestrator/prompts.rs` | 发给会话的说明和子任务提示，以及结构化结果的解析 |
+| `backend/src/team/run/orchestrator/actions.rs` | 用户对目标 Run 的操作、验收归档的交付 |
+| `backend/src/team/run/orchestrator/recovery.rs` | 重新打开 Run（`resume_run`）、重启后的恢复（`recover`）与继续：从事件日志重建子任务和痕迹 |
+| `backend/src/team/run/orchestrator/tests.rs`、`flow_tests/`、`backend/src/app/testkit.rs` | 编排器的单元测试和端到端流程测试，`app/testkit.rs` 是各模块测试共用的 `test_app`（新的 Janus home 加上替身运行组件）；共用的夹具在 `flow_tests/harness.rs`，`flow_tests/mod.rs` 是子任务生命周期的流程，其余按主题分在 `flow_tests/` |
+| `backend/src/team/run/model/subtasks.rs` | 编排中的团队结构：看板上的子任务（`SubtaskDef`）和每个子任务的尝试次数上限（`MAX_ATTEMPTS`）、子任务负责的文件（`owns`）和独立验证（`verifies`）的校验、谁负责某个文件、`amend` 不能改验证子任务（`amend_refused`）、协作者提示中的对应段落、负责人说明中「团队怎么组织」一节 |
+| `backend/src/team/run/model/evidence.rs` | 验收证据：check 的证据方法、结果核对（`gaps`）、证据汇总（`Summary`）和交付中每个子任务的验收记录 |
+| `backend/src/team/run/model/diff/mod.rs` | 改动怎样给人看：保存的 diff 输出按文件、代码块和行解析（两边的行号），一次编辑的改动行加前后各 3 行，增删行数（最短编辑），以及把对 diff 的审阅意见写成一条消息 |
+| `backend/src/team/run/model/traces.rs` | 子任务在工作目录里留下的痕迹：每个子任务改过的文件和每个文件最后的修改者、diff 输出的范围、结果与痕迹的对账、完成后又被改过的文件 |
+| `backend/src/team/run/model/status.rs` | 目标 Run 各部分的状态枚举：子任务（合法转移集中在 `SubtaskStatus::can_transition_to`）、结果怎样带回分支（`MergeState`） |
+
+<a id="files_features"></a>
+## 对话、收件箱、团队记忆、值班与管家
+
+| 文件 | 职责 |
+| --- | --- |
+| `backend/src/steward/mod.rs` | 管家（`App` 的一部分）：设置（`Settings`，密钥单独存）、同意、信息源（`Source`）、内存里的状态（`StewardState`），删除全部数据；子模块按功能分：`sources/`（信息源插件和收集；`notifications` 和 `bplist` 读通知中心的数据库，`notification_items` 每分钟收集通知，存成条目）、`connectors/`（连接的账号和本机的 Apple 应用：`flow` 连接和登录，`collect` 收集外部账号的 Agent，`mail` 是 Gmail 的只读 IMAP 工具，`apple` 读日历、提醒事项和备忘录，`lookup` 回答时查，`view` 卡片）、`wiki/`（用户能改的 Wiki：`page` 读写一页，`store` 管文件和 Git，`edit` 是管家改页的规则）、`follow_ups`（跟进和把它派给团队）、`sidecar/`（pi SDK 的 sidecar：安装、起进程和一轮的协议）、`agent/`（管家自己的 Agent：`conversation` 是前台的常驻 Agent，用户的消息和写简报的请求排成一条队列、插进进行中的一轮、存回答和简报；`work` 是前台和后台两条线、每分钟的检查、归纳和夜里的回看、用户对操作记录的操作，随消息发的图片；`tools` 是管家的工具和自主等级；`prompts` 是系统提示和简报的提示；`model_error` 把调用模型的错误说成用户知道去哪改的话）、`teams/`（与团队协作：看得到哪些团队和它的工具；`drafts` 起草、等用户的话再派出目标 Run；`runs` 是派出的 Run 怎样了、转话、回答和停下；`view` 是「与团队协作」页；`messages` 把派出的 Run 的动静写进管家的对话）、`briefs`（每日简报的请求、存下和回顾）、`tidy/`（收拾文件夹的方案；`ops` 检查、执行和撤销改动，`trash` 移到废纸篓）、`wechat/`（接微信 ClawBot：`ilink` 是腾讯 iLink Bot 接口，`receive` 收消息和发回回答，`brief` 把每日简报、团队消息和到期提醒发到微信）、`view/`（给应用的视图；`activity` 是操作记录，`wechat` 是发到微信的那些的说法）；存储在 `backend/src/steward/store/` 的 `mod.rs`、`activity.rs`（操作记录）、`notifications.rs`（读通知的游标）、`teams.rs`（交给团队）、`tidy.rs`（收拾方案）、`wiki.rs`（Wiki 的引用、建议和跟进）和 `wechat.rs`（微信连接），接口在 `backend/src/api/steward.rs`（只回答本机应用），sidecar 的脚本（`sidecar.mjs`，让上下文不超过模型窗口的 `context.mjs` 和它的测试）和 lockfile 在 `backend/src/steward/sidecar/`。见[管家](../domains/20261202-steward.md) |
+| `backend/src/team/loops/model/schedule.rs` | 值班的时间表：五段 cron，按 Janus 的时区的墙上时间算下一次 |
+| `backend/src/team/memory/mod.rs` | 团队记忆：记忆的读写规则和 `recall`、`remember`、`forget` 工具、注入会话系统层的那一节、交付后自动开始和手动开始的整理（`kind` 为 `consolidation` 的 Solo）；子模块 `tools` 是这三个工具（按会话的持有者 `Holder` 和权限 `MemoryAccess` 调用，不区分目标 Run 和 Solo），`refs` 是记忆依据的文件和它们变了没有，`history` 是用户的改动和每条记忆的历史版本，`consolidation` 是整理的开始、说明、收尾和撤销，见[团队记忆](../domains/20261123-team_memory.md) |
+| `backend/src/team/loops/mod.rs` | 团队值班：设置、时钟（开工与摸鱼）、开工的提示、系统层和值班的 MCP 工具；`loops/words.rs` 是客户端读到的值班文字（时间表、状态、下次醒来，按 Janus 的时区），见[团队值班](../domains/20261121-loops.md) |
+| `backend/src/inbox/mod.rs` | 跨记录的收件箱（`App::inbox`：挑出需要关注的记录，读它们的视图，按用户的推迟和忽略分好，再按团队和 Run 归拢，侧栏和团队页的数字由它来），以及推迟、忽略的记录（`App::mark_inbox`） |
+| `backend/src/inbox/entries.rs` | 一条记录在收件箱里的条目（`InboxEntry`）：由它的视图的事实（`Asks`）写出，和 Run 页的「待处理」逐项一致；记录本身要你看的（停了的 Run、待看的整理）；系统通知的内容（`Alert`） |
+| `backend/src/chat/model.rs` | 对话的记录里存的两项选择（`ChatPlace`）：和谁说（`ChatWith`）、在哪个目录（`ChatDir`）。是基础模块，对话之下的视图和列表也读它 |
+| `backend/src/chat/mod.rs` | 和一个 Agent 或一名数字员工的对话：创建对话（`create_chat`，用 `engine/solo/create.rs` 建 Solo）、它的工作目录（自己的目录或用户的项目文件夹）；`projects.rs` 是新对话页的项目文件夹，`propose.rs` 是对话里提议数字员工的工具和提议，见[对话](../domains/20261120-chats.md) |

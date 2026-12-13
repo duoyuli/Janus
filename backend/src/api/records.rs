@@ -203,7 +203,7 @@ pub(super) struct Until {
 /// The run's read-only usage ledger over its event log up to and including seq `until` (all of it
 /// without), from `backend/src/usage/mod.rs`: the app reads it for the live run and for each replayed
 /// position. A run always has its `run.created` event, so no events means no such run.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_usage
+// @project-doc docs/interfaces/20261213-usage.md#run_usage
 pub(super) async fn usage(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -226,7 +226,7 @@ pub(super) async fn usage(
 /// numbered, a new one marked with a saved one of the same name and a change with the employee it
 /// changes and what it changes (`change.summary`), and listed in groups the way the settings list
 /// digital employees (`groups`, each with its employees' numbers).
-// @project-doc docs/interfaces/20261031-http_api.md#proposed_employees
+// @project-doc docs/interfaces/20261213-http_api_routes.md#proposed_employees
 pub(super) async fn proposal(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -263,7 +263,7 @@ pub(super) struct Proposed {
 /// Save the picked employees (`picks`, their numbers) of the chat's open proposal, with the
 /// person's changes (`edits`): the new ones created on one agent, the changes made to the saved
 /// employees they name.
-// @project-doc docs/interfaces/20261031-http_api.md#proposed_employees
+// @project-doc docs/interfaces/20261213-http_api_routes.md#proposed_employees
 pub(super) async fn create_proposed(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,

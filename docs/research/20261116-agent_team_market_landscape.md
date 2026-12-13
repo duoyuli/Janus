@@ -626,7 +626,7 @@ Janus 属于第 6 类：**本地优先、跨厂商、事件溯源的工作空间
 | GitHub Agent HQ 的 Claude / Codex 在 2026-02-04 进入 public preview | F | [GitHub 博客](https://github.blog/2026-02-04-pick-your-agent-use-claude-and-codex-on-agent-hq) |
 | Microsoft Magentic 有 progress ledger、stall detection、plan review | F | [Magentic 文档](https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/magentic) |
 | Janus 当前没有内置 Grok / Pi 运行时 | F | [ADR：内置运行时只保留 Codex 和 Claude Code](../decisions/20261116-codex_and_claude_only.md)、`backend/src/agents.rs` 的 `Runtime` 枚举 |
-| Janus 已有用量账本、证据方法、独立验证 | F | [Run 生命周期](../domains/20261031-run_lifecycle.md#verification)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md#acceptance_criteria)、[事件](../interfaces/20261031-events.md#usage_accounting) |
+| Janus 已有用量账本、证据方法、独立验证 | F | [Run 生命周期](../domains/20261031-run_lifecycle.md#verification)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md#acceptance_criteria)、[事件](../interfaces/20261213-usage.md#usage_accounting) |
 | Janus 没有全局并发上限和 Run 级费用预算 | F | `backend/src/orchestrator/lifecycle.rs`、`docs/interfaces/20261031-configuration.md#compile_time` |
 
 <a id="decisions"></a>

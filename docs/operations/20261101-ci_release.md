@@ -200,7 +200,7 @@ Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，�
 <a id="local_runner"></a>
 ## 本机运行器
 
-GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排约 15 分钟后被 GitHub 取消。维护者的 Mac 上常驻一个自托管运行器，几秒就能接单：macOS 任务先在它上面跑，它离线时才由托管机器接手。下面的两条腿是 CI 的做法；Release 只排本机，10 分钟没接单才另起一次托管打包，见[发布](#release)。一次 CI 因此从约 7 分钟（其中 5 分钟在等托管机器）降到约 2.5 分钟。决策和取舍见 [ADR：本机运行器](../decisions/20261124-local_runner_fallback.md)、[ADR：本机先跑](../decisions/20261202-local_runner_first.md)和 [ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)，风险见[安全边界：本机运行器](20261031-security.md#local_runner)。
+GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排约 15 分钟后被 GitHub 取消。维护者的 Mac 上常驻一个自托管运行器，几秒就能接单：macOS 任务先在它上面跑，它离线时才由托管机器接手。下面的两条腿是 CI 的做法；Release 只排本机，10 分钟没接单才另起一次托管打包，见[发布](#release)。一次 CI 因此从约 7 分钟（其中 5 分钟在等托管机器）降到约 2.5 分钟。决策和取舍见 [ADR：本机运行器](../decisions/20261124-local_runner_fallback.md)、[ADR：本机先跑](../decisions/20261202-local_runner_first.md)和 [ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)，风险见[安全边界：本机运行器](20261213-security_sources.md#local_runner)。
 
 **两条腿**：CI 的 `macos-app` 用矩阵从同一份步骤生成两个任务，`hosted`（`macos-15`）和 `local`（`[self-hosted, macOS, ARM64, janus-local]`）。检出之后的第一步是 `.github/scripts/claim-runner.sh`，它决定这条腿干不干活（输出 `work`），后面每一步都带 `if: steps.claim.outputs.work == 'true'`：
 

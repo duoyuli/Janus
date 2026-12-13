@@ -24,7 +24,7 @@ pub(crate) const MEMORIES_TABLE: &str = "CREATE TABLE IF NOT EXISTS memories (
 /// outside content (`external`); the versions a note had before a rewrite, and the notes a
 /// consolidation took out, are kept in `memory_revisions`. Notes so far rest on no file, are not
 /// marked and have no earlier versions. What is there already is left alone, so it can run again.
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn add_note_history(tx: &Transaction) -> Result<usize> {
     let added = super::add_columns(
         tx,

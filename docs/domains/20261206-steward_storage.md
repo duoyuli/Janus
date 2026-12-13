@@ -1,6 +1,6 @@
 # 管家的存储
 
-本文记录管家存在 SQLite 里的表和操作记录的种类。管家由哪几部分组成、设置和密钥放在哪里见[管家：模型](20261202-steward.md#model)，每张表加在哪个数据版本见[数据模型：数据升级](../architecture/20261031-data_model.md#migrations)。
+本文记录管家存在 SQLite 里的表和操作记录的种类。管家由哪几部分组成、设置和密钥放在哪里见[管家：模型](20261202-steward.md#model)，每张表加在哪个数据版本见[数据模型：数据升级](../architecture/20261213-data_migrations.md#migrations)。
 
 <a id="storage"></a>
 ## 存储

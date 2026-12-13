@@ -197,7 +197,7 @@ pub struct Records {
     pub line: for<'a> fn(&'a Value) -> RecordLine<'a>,
     /// How its records add up to the tokens a session used; `None` when Janus takes the usage its
     /// runtime reports instead.
-    // @project-doc docs/interfaces/20261031-events.md#usage_records
+    // @project-doc docs/interfaces/20261213-usage.md#usage_records
     pub usage: Option<fn() -> Box<dyn UsageRecords>>,
 }
 

@@ -1,7 +1,7 @@
 # ADR：按 models.dev 的价格估算用量
 
 - 状态：部分被取代（superseded），记录于 2026-11-15。第 2 条（用系统的 `curl` 下载）和取舍中「用 `curl` 而不加 HTTP 客户端依赖」已被 [ADR：模型价格改用后端已有的 HTTP 客户端下载](20261202-prices_over_reqwest.md) 取代（2026-12-02），其余各条仍有效。
-- 相关文档：[用量口径](../interfaces/20261031-events.md#usage_accounting)、[时间段用量](../interfaces/20261206-http_api_run_views.md#period_usage)、[模型价格](../interfaces/20261206-http_api_run_views.md#prices)、[安全边界](../operations/20261031-security.md#model_prices)、[目录规范](../operations/20261031-deployment.md#layout)。
+- 相关文档：[用量口径](../interfaces/20261213-usage.md#usage_accounting)、[时间段用量](../interfaces/20261213-usage.md#period_usage)、[模型价格](../interfaces/20261213-usage.md#prices)、[安全边界](../operations/20261213-security_sources.md#model_prices)、[目录规范](../operations/20261031-deployment.md#layout)。
 
 ## 背景
 

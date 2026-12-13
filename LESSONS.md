@@ -48,7 +48,7 @@
 | 客户端只展示；用事件流不轮询；Web 客户端只做跟进和解卡 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47)、[L-51](#l51) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream)、[最小的 Web 客户端](docs/decisions/20261129-minimal_web_client.md) |
 | 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35)、[L-63](#l63) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
 | 指令只有一份 | [L-14](#l14) | |
-| 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261031-security.md#local_runner) |
+| 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261213-security_sources.md#local_runner) |
 | 提交由用户决定 | [L-20](#l20) | |
 | 开发和生产分开 | [L-55](#l55) | [与 Janus 服务的关系](docs/architecture/20261031-frontend.md#server_process) |
 | 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261206-macos_screens.md#screens) |
@@ -341,7 +341,7 @@ Run 的类型从两种加到四种，判断散在 17 个文件 77 处；一个 M
 
 2026-11-24 发布时，GitHub 托管的 macOS 运行器连续两次排队 15 分钟被取消。于是在维护者的 Mac 上常驻一个自托管运行器，见 [ADR](docs/decisions/20261124-local_runner_fallback.md)。
 
-教训：发布路径依赖的外部容量要有自己能兜底的一条路。代价是公开仓库上多了一台会执行工作流的自己的机器：外部贡献者的工作流一律先审批，Agent 不批准、不放松这项设置，见[安全边界：本机运行器](docs/operations/20261031-security.md#local_runner)。
+教训：发布路径依赖的外部容量要有自己能兜底的一条路。代价是公开仓库上多了一台会执行工作流的自己的机器：外部贡献者的工作流一律先审批，Agent 不批准、不放松这项设置，见[安全边界：本机运行器](docs/operations/20261213-security_sources.md#local_runner)。
 
 <a id="l42"></a>
 ### L-42：协作说明里混进了编码的做法

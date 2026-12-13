@@ -214,8 +214,8 @@ fn routes_name_the_body_fields_they_read() {
     assert!(found.is_empty(), "read the fields through a `Body<T>` struct instead:\n{}", found.join("\n"));
 }
 
-/// The route table of `http_api.md` says the paths outside it are not the API, so it lists every
-/// route the service registers, and nothing it does not.
+/// The route tables of `http_api_routes.md` say the paths outside them are not the API, so they list
+/// every route the service registers, and nothing it does not.
 #[test]
 fn the_route_table_lists_every_route() {
     let mut routes = std::collections::BTreeSet::new();
@@ -228,7 +228,7 @@ fn the_route_table_lists_every_route() {
             }
         }
     }
-    let doc = fs::read_to_string(root().join("docs/interfaces/20261031-http_api.md")).unwrap();
+    let doc = fs::read_to_string(root().join("docs/interfaces/20261213-http_api_routes.md")).unwrap();
     let table = doc.split("<a id=\"routes\"></a>").nth(1).unwrap().split("\n## ").nth(1).unwrap();
     let mut listed = std::collections::BTreeSet::new();
     for row in table.lines().filter(|l| l.starts_with("| ")) {
@@ -242,7 +242,7 @@ fn the_route_table_lists_every_route() {
     let stale: Vec<_> = listed.difference(&routes).collect();
     assert!(
         missing.is_empty() && stale.is_empty(),
-        "http_api.md's route table and the routes differ:\nnot listed: {missing:?}\nnot a route: {stale:?}"
+        "http_api_routes.md's route tables and the routes differ:\nnot listed: {missing:?}\nnot a route: {stale:?}"
     );
 }
 
@@ -1074,7 +1074,7 @@ fn migration_steps_do_not_call_business_code() {
     called.dedup();
     assert!(
         called.is_empty(),
-        "copy what a migration step needs into its file (data_model.md, 迁移的写法):\n{}",
+        "copy what a migration step needs into its file (data_migrations.md, 迁移的写法):\n{}",
         called.join("\n")
     );
 }

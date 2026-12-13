@@ -5,7 +5,7 @@
 //! see the latest shape, so no code keeps reading old shapes. The events of a run are history:
 //! a migration only renames in them, where a file now is when it moves Janus home's folders
 //! (`layout::Relocation`, version 77) and a kind, field or value Janus renamed (53, 77).
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 
 use crate::base::layout::Layout;
 use anyhow::{Context, Result, bail};

@@ -605,7 +605,7 @@
 
 **另一处要更正的结论（F，HEAD）。** 正文和更早的报告反复用「Skill 只由用户新建、从本机目录复制或从 Git 来源导入」作为 D1 和「不做」一节的论据。HEAD 上这条已经不完整：代码模式默认开，Agent 可以在 `run_code` 里带 `save_as`，脚本无错跑完就把这段代码存成资源库的一个 Skill（`backend/src/library.rs:429` 的 `save_code_skill`、`backend/src/orchestrator/mcp_router/code.rs:164` 的 `save_as` 处理），来源记为在 Janus 中新建，给所有数字员工，同名拒绝覆盖；用户接受这一点（[ADR](../decisions/20261126-run_code.md) 的取舍一节）。所以正确的说法是：**Skill 来自用户（新建、复制、Git 导入），或来自 Agent 用 `run_code` 存下的脚本；不来自 MCP 服务器**。D1 的推荐（不引入 Skills over MCP）不变：它的两条阻断都还在（路由的 `capabilities` 只有 `tools`、协议最高 `2025-11-25`；Claude 会话跑在 Agent SDK 上而文档列它不支持），而且 `save_as` 存下的 Skill 只能调用路由的工具，能力不超过模型直接调用这些工具。
 
-**token 用量与 P2-3 的统计方法（F）。** token 现在以 Agent 自己的会话记录为准（[ADR](../decisions/20261126-tokens_from_agent_records.md)），但上下文快照仍来自 ACP 的 `usage_update`，不受影响（[用量口径](../interfaces/20261031-events.md#usage_accounting) 写明「上下文快照和费用不受影响」）。所以 P2-3 用上下文快照统计负责人长会话的方法仍然成立，只是 token 数字的来源换了。
+**token 用量与 P2-3 的统计方法（F）。** token 现在以 Agent 自己的会话记录为准（[ADR](../decisions/20261126-tokens_from_agent_records.md)），但上下文快照仍来自 ACP 的 `usage_update`，不受影响（[用量口径](../interfaces/20261213-usage.md#usage_accounting) 写明「上下文快照和费用不受影响」）。所以 P2-3 用上下文快照统计负责人长会话的方法仍然成立，只是 token 数字的来源换了。
 
 <a id="review_unchanged"></a>
 ### 哪些没变（逐条）
@@ -617,7 +617,7 @@
 | P1-2 / D2 编排时陈述「有 `owns`、没有 `verifies`」 | **无变化，仍待用户决定。** `check` 仍只收集错误 | **F**：`backend/src/teamwork.rs:64` |
 | D1 是否引入 Skills over MCP | **无变化，维持「不引入」。** 两条阻断都在；但 D1 的理由要按上面改成「Skill 来自用户或 Agent 的 `run_code` 脚本，不来自服务器」 | **F**：`backend/src/orchestrator/mcp_server.rs:41`、`backend/src/orchestrator/mcp_client.rs:25`；`claude-agent-acp` 0.113.0 仍依赖 SDK 0.3.331（**F** npm）；Claude Code 文档今天的分段读取没有覆盖到「Where MCP skills are supported」一节（**U** 今天未重读，沿昨日 **F**） |
 | D3 是否把「与当前状态比较」写进默认验收标准 | **无变化。** 默认 PMO 指令仍只要求写可观察的结果；窗口内没有新的证据 | **F**：`backend/roles/pmo.md` |
-| P2-3 负责人长会话与分段新会话 | **无变化。** 上下文快照仍记录，统计方法可用；token 来源改成会话记录 | **F**：`docs/interfaces/20261031-events.md#usage_accounting` |
+| P2-3 负责人长会话与分段新会话 | **无变化。** 上下文快照仍记录，统计方法可用；token 来源改成会话记录 | **F**：`docs/interfaces/20261213-usage.md#usage_accounting` |
 | P2-5 ACP `speed` 类目与角色编辑器 | **无变化。** 协议不再有改动；适配器 0.113.0 没有改 Fast mode 的类目 | **F** 版本与依赖，**U** 没有读 0.113.0 的包源码逐行核对 |
 | P2-6 看板结果与「被接受」的区分 | **无变化。** 看板仍给 summary、逐条证据、风险和验证判定 | **F**：`board_views.rs:13`、`:79` |
 | P2-7 检查的并行与顺序（Parallix） | **无变化。** 没有新证据 | **F**：窗口内没有相关发布 |

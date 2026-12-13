@@ -1,7 +1,7 @@
 # ADR：Release 的托管打包只在本机运行器没接单时才排
 
 - 状态：已采纳（accepted），记录于 2026-12-03。取代 [ADR：本机先跑](20261202-local_runner_first.md)中 Release 的部分：Release 的 `dmg` 不再有托管腿，也不再经过 `claim-runner.sh`。CI 的两条腿不变。
-- 相关文档：[CI 与发布：发布](../operations/20261101-ci_release.md#release)、[CI 与发布：本机运行器](../operations/20261101-ci_release.md#local_runner)、[安全边界：本机运行器](../operations/20261031-security.md#local_runner)。
+- 相关文档：[CI 与发布：发布](../operations/20261101-ci_release.md#release)、[CI 与发布：本机运行器](../operations/20261101-ci_release.md#local_runner)、[安全边界：本机运行器](../operations/20261213-security_sources.md#local_runner)。
 
 ## 背景
 
@@ -27,4 +27,4 @@
 
 - 本机在线时，一次发布的运行只有本机打包和 `publish` 两个任务，都结束后运行显示成功。
 - 本机离线时，发布慢约 10 分钟，推标签的运行显示「已取消」，安装包出自备用运行，`publish` 的日志写明是哪一次。
-- `GITHUB_TOKEN` 能在这个仓库里起工作流运行和取消运行；能推标签或手动运行工作流的只有维护者，见[安全边界：本机运行器](../operations/20261031-security.md#local_runner)。
+- `GITHUB_TOKEN` 能在这个仓库里起工作流运行和取消运行；能推标签或手动运行工作流的只有维护者，见[安全边界：本机运行器](../operations/20261213-security_sources.md#local_runner)。

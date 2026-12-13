@@ -1,7 +1,7 @@
 # ADR：Janus 写给 Agent 的文字跟随应用语言
 
 - 状态：已采纳（accepted），记录于 2026-11-25。取代「Janus 编写的系统层说明始终用英文」的做法（原写在 [ACP 集成](../interfaces/20261031-acp_integration.md#standing_instructions)）。
-- 相关文档：[注入的语言](../domains/20261031-goal_mode.md#prompt_language)、[HTTP API](../interfaces/20261031-http_api.md)、[数据模型](../architecture/20261031-data_model.md#migrations)、[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md)。
+- 相关文档：[注入的语言](../domains/20261031-goal_mode.md#prompt_language)、[HTTP API](../interfaces/20261031-http_api.md)、[数据模型](../architecture/20261213-data_migrations.md#migrations)、[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md)。
 
 ## 背景
 

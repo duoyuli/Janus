@@ -5,7 +5,7 @@
 //! each with its models. Read-only, computed from the event log on request; nothing is stored.
 //! It reads of each run only the events sessions are made of (`usage::SESSION_KINDS`), not the
 //! conversations around them.
-//! See `docs/interfaces/20261206-http_api_run_views.md#period_usage`.
+//! See `docs/interfaces/20261213-usage.md#period_usage`.
 
 use crate::store::db::Db;
 use crate::usage::prices::{Estimate, Table};
@@ -44,7 +44,7 @@ pub struct PeriodUsage {
 
 /// The usage of `[from, to)` (milliseconds), priced with `prices` when there are any. Its days are
 /// the days of `zone` (Janus's time zone) that it touches, and so are the active days.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#period_usage
+// @project-doc docs/interfaces/20261213-usage.md#period_usage
 pub fn of(db: &Db, from: i64, to: i64, zone: &TimeZone, prices: Option<&Table>) -> Result<PeriodUsage> {
     let day = |ms: i64| Timestamp::from_millisecond(ms).ok().map(|t| t.to_zoned_datetime(zone.clone()).date());
     let span = day(from).zip(day(to - 1)).and_then(|(a, b)| b.since(a).ok()).map_or(0, |s| s.get_days() + 1);

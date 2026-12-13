@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-07。
 - 扩展：[ADR：管家对用户的了解写成用户能改的 Wiki](20261205-steward_wiki.md)。Wiki 原来只在本机，「不推送、不连远端」写在安全边界里。
-- 相关文档：[管家的 Wiki：同步到 Git 仓库](../domains/20261206-steward_wiki.md#remote)、[安全边界：管家的 Wiki 同步](../operations/20261206-security_steward.md#steward_wiki_remote)、[管家：唤醒](../domains/20261202-steward.md#wakes)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
+- 相关文档：[管家的 Wiki：同步到 Git 仓库](../domains/20261206-steward_wiki.md#remote)、[安全边界：管家的 Wiki 同步](../operations/20261206-security_steward.md#steward_wiki_remote)、[管家：唤醒](../domains/20261202-steward.md#wakes)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[数据模型：迁移](../architecture/20261213-data_migrations.md#migrations)。
 
 ## 背景
 

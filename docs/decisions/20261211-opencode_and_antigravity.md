@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-11。来源：维护者要求经 ACP 接入 OpenCode 和 agy（Google Antigravity CLI），并确认了下载方式和登录方式。
 - 取代：[ADR：加入 Pi](20261202-pi_runtime.md) 第 4 条中「现在是 Codex 和 Claude Code」这一句，能担任负责人的条件不变。
-- 相关文档：[Agent、数字员工与团队](../domains/20261031-agents_and_employees.md#providers)、[运行组件管理](../architecture/20261031-runtimes.md#release_runtimes)、[ACP 集成](../interfaces/20261031-acp_integration.md#opencode_launch)、[目标状态](../interfaces/20261031-acp_integration.md#goal_status)、[安全边界](../operations/20261031-security.md#opencode_antigravity)。
+- 相关文档：[Agent、数字员工与团队](../domains/20261031-agents_and_employees.md#providers)、[运行组件管理](../architecture/20261031-runtimes.md#release_runtimes)、[ACP 集成](../interfaces/20261031-acp_integration.md#opencode_launch)、[目标状态](../interfaces/20261031-acp_integration.md#goal_status)、[安全边界](../operations/20261213-security_sources.md#opencode_antigravity)。
 
 ## 背景
 
@@ -33,4 +33,4 @@
 
 - 「添加 Agent」多出 OpenCode 和 Antigravity；Antigravity 的编辑器顶部写明不能担任负责人。
 - 隔离 HOME 默认挡住 OpenCode 的配置和数据（`~/.config/opencode`、`~/.local/share/opencode`、`~/.local/state/opencode`、`~/.opencode`）和 `~/.gemini`。
-- 新的下载来源、共用的登录和系统层文件写进[安全边界](../operations/20261031-security.md#opencode_antigravity)。
+- 新的下载来源、共用的登录和系统层文件写进[安全边界](../operations/20261213-security_sources.md#opencode_antigravity)。

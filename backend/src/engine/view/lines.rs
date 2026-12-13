@@ -3,7 +3,7 @@
 //! request, a tool call's verb and what it worked on. The rows (`turns`) say where an event goes;
 //! this says what it reads, so no client words an event itself
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
@@ -991,7 +991,7 @@ fn control_names(c: &Ctx<'_>, e: &Event, d: &Value) -> (String, String) {
 }
 
 /// A thought's folded line: how long the agent thought, when Janus timed it.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 fn thought_label(ms: Option<i64>, l: Lang) -> String {
     match ms {
         Some(ms) if ms >= 1000 => tr!(l, "想了 {}", "Thought for {}", duration(ms, l)),
@@ -1117,7 +1117,7 @@ fn awaits_approval(st: &RunState, e: &Event, d: &Value) -> bool {
 
 /// What a call's record (`full`, `session::calls`) left out: the end of a long input, the
 /// start of a long output.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_messages
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
 fn cut(full: &Value, l: Lang) -> Vec<String> {
     let mut out = vec![];
     let kept = |k: &str| full[k].as_str().map_or(0, |t| t.trim_end_matches('…').chars().count());

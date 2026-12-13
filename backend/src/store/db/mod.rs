@@ -306,7 +306,7 @@ pub struct OriginRow<'a> {
 impl Db {
     /// Opens the database and brings it up to this build's data version (see `migrations`), saying
     /// what the upgrade did.
-    // @project-doc docs/architecture/20261031-data_model.md#migrations
+    // @project-doc docs/architecture/20261213-data_migrations.md#migrations
     pub fn open(layout: &crate::base::layout::Layout) -> Result<(Db, crate::store::migrations::Report)> {
         let path = layout.db();
         std::fs::create_dir_all(path.parent().context("data")?)?;
@@ -587,7 +587,7 @@ impl Db {
     /// The newest command list (a `session.commands` event's data) that a session on Agent
     /// `agent` offered, in any run: what a conversation's composer offers before
     /// its own session has said. The member that recorded it is found among its run's members.
-    // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+    // @project-doc docs/architecture/20261213-macos_session_card.md#session_composer
     pub fn last_commands(&self, agent: &str) -> Result<Option<Value>> {
         let said = sql_kinds(&[EventKind::SessionCommands]);
         let data: Option<Option<String>> = self

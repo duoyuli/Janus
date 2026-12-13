@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-08。
 - 取代：[ADR：管家把用户的事交给团队](20261204-steward_teams.md) 第 2 条的「直接派」一档和第 4 条「读过外部的文字就只能起草」；[ADR：管家按用户的回复处理团队的批准和表单](20261208-steward_answers_approvals.md) 第 5 条「读过外部文字的唤醒不处理批准和表单」。
-- 相关文档：[管家：团队](../domains/20261206-steward_teams.md#teams)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
+- 相关文档：[管家：团队](../domains/20261206-steward_teams.md#teams)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[数据模型：迁移](../architecture/20261213-data_migrations.md#migrations)。
 
 ## 背景
 

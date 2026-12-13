@@ -1,7 +1,7 @@
 # ADR：模型价格改用后端已有的 HTTP 客户端下载
 
 - 状态：已采纳（accepted），记录于 2026-12-02。取代 [ADR：按 models.dev 的价格估算用量](20261115-model_prices.md)的第 2 条（用系统的 `curl` 下载）和取舍中「用 `curl` 而不加 HTTP 客户端依赖」一项，其余各条不变。
-- 相关文档：[安全边界：模型价格的来源](../operations/20261031-security.md#model_prices)、[目录规范](../operations/20261031-deployment.md#layout)。
+- 相关文档：[安全边界：模型价格的来源](../operations/20261213-security_sources.md#model_prices)、[目录规范](../operations/20261031-deployment.md#layout)。
 
 ## 背景
 

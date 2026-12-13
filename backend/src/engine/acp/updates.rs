@@ -187,8 +187,8 @@ pub fn commands(u: &Value) -> Option<Shown> {
 /// so the usage ledger adds the turns of a session up. `_meta.quota.model_usage`, which both
 /// runtimes send in the same shape, also counts subagents and compaction that `usage` leaves out;
 /// its rows are kept per model as `models` and the ledger prefers them
-/// (docs/interfaces/20261031-events.md#usage_accounting).
-// @project-doc docs/interfaces/20261031-events.md#usage_accounting
+/// (docs/interfaces/20261213-usage.md#usage_accounting).
+// @project-doc docs/interfaces/20261213-usage.md#usage_accounting
 pub fn prompt_usage(res: &Value) -> Option<Shown> {
     let usage = res.get("usage").filter(|u| u.is_object());
     let models: Vec<Value> = res

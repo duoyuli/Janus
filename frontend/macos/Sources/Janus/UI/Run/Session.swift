@@ -23,7 +23,7 @@ enum SessionTarget: Hashable {
 /// One conversation as the server works it out (`backend/src/engine/view/sessions.rs`): the events it
 /// shows, whether its session is open, whose turn it is, what its composer offers, its rows in
 /// turns and what sits beside it (`Conversation`).
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 /// Whether a session's controls show under its composer and can be switched now
 /// (`backend/src/engine/view/sessions.rs`, `ControlsState`).
 enum ControlsState: String {
@@ -142,7 +142,7 @@ enum SessionComposer: Equatable {
 }
 
 /// One conversation view for every session.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_messages
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
 struct SessionCard: View {
     let run: RunModel
     let st: RunState

@@ -15,7 +15,7 @@
 //! Files are only read, from where the last read stopped; a line still being written waits for the
 //! next read. The readings are cumulative per session and model, recorded as `session.usage` with
 //! `source: "records"`; the usage ledger turns them into increments.
-// @project-doc docs/interfaces/20261031-events.md#usage_records
+// @project-doc docs/interfaces/20261213-usage.md#usage_records
 
 use crate::agents::kinds::AgentKind;
 use crate::usage::Tokens;

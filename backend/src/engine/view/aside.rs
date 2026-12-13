@@ -3,7 +3,7 @@
 //! its slash commands, its context and token usage, the Git facts it works with, the messages on
 //! their way to it and the requests that wait on the person. Read from the same events the
 //! conversation shows.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 
 use super::turns::Row;
 use super::{MsgView, RunState, data, list, text, truthy};

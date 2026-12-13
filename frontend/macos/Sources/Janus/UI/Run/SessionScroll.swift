@@ -26,7 +26,8 @@ struct DensityPicker: View {
 /// arrives; once they scroll up it stays where they are, and a button takes them back to the
 /// newest. Only the newest rows are built, and every row built is measured, never estimated
 /// (`SessionWindow`): older ones come a batch at a time from a button at the top.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_window
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_follow
 struct SessionScroll: View {
     let run: RunModel
     let st: RunState
@@ -333,7 +334,7 @@ struct SessionScroll: View {
 /// out of view held the first frame of a finished run for half a second. The person scrolling up
 /// stops the steps where they are: rows put above what they read moved it, and while the view
 /// still followed the end it was taken back down, so a run seemed stuck for a second or two.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_window
 enum SessionWindow {
     static let batch = 60
     /// How many of the newest rows an opening conversation builds at each step before `batch`.
@@ -365,7 +366,7 @@ enum SessionWindow {
 /// The newest row of a conversation: the reply its session is writing right now, and while its
 /// turn runs, a line that it is at work (`WorkingLine`). Reads the run's live previews itself, so
 /// a frame redraws this row and nothing else.
-// @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
+// @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 struct LiveRow: View {
     let run: RunModel
     let target: SessionTarget
@@ -397,6 +398,7 @@ struct LiveRow: View {
 /// scrolling lets go of the end or takes it up again, and so does a way to the end that never
 /// lands (`landingTries`, `landingTime`); scrolled up, the person keeps their place, and what
 /// arrived meanwhile is noted for the way back.
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_follow
 struct SessionFollow: Equatable {
     /// The newest item is in view, so what moves the end is followed.
     var following = true

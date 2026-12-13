@@ -62,7 +62,7 @@ pub(crate) const CHATS_SAY_WITH_WHOM_AND_WHERE: &str =
 /// the checkout is on now when the run's start is in its history, so replaying the run's commits
 /// there replays only them; otherwise `null`, and accepting such a run leaves merging its commit
 /// to the person unless the checkout is detached where the run can fast-forward it.
-// @project-doc docs/architecture/20261031-data_model.md#migrations
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn record_source_branch(tx: &rusqlite::Transaction) -> Result<usize> {
     let rows: Vec<(String, String)> = tx
         .prepare("SELECT id, config FROM runs WHERE json_extract(config, '$.worktree.repo') IS NOT NULL")?

@@ -40,4 +40,4 @@
 - 唤醒的种类是 `Reply`、`Brief`（前台）和 `Organize`、`Review`、`Collect`、`Merge`（后台），另有不占前台和后台的试连；`Job::Tidy`、判断和巡检的唤醒删掉。日志的 `inspected` 改名 `reviewed`，`POST /api/steward/inspect` 删掉。
 - 连接器去掉配方（`recipes.rs`）和读什么的设置，加 `Connector.want`（最多 1000 字）；`steward_skipped` 换成 `steward_skips`（收集的 Agent 写的标题和原因），条目加 `summary`；新日志 `collected`。
 - 本机的日历、提醒事项和备忘录预览只写收进几条，规则不收的不列成跳过。
-- 数据版本 75 做这些迁移，见[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
+- 数据版本 75 做这些迁移，见[数据模型：迁移](../architecture/20261213-data_migrations.md#migrations)。

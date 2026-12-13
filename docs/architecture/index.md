@@ -8,13 +8,17 @@
 
 ## 文档列表
 
-- [模块与启动顺序](20261116-modules.md)：编排器每个源码模块的职责、`App` 的方法分布和进程的启动顺序。阅读时机：第一次修改编排器，需要确定某项职责在哪个文件，调整模块职责或启动流程。
-- [数据模型与存储](20261031-data_model.md)：Janus home 中的数据、SQLite 表、Run 快照和输出。阅读时机：修改 `backend/src/store/db/mod.rs`、数据目录结构、输出保存或快照内容。
+- [模块与启动顺序](20261116-modules.md)：编排器的目录划分、各部分的分层、`App` 的方法分布、由架构测试守住的规则和进程的启动顺序。阅读时机：第一次修改编排器，调整模块职责、分层或启动流程，新加一条由架构测试检查的约定。
+- [源码文件：入口、基础机制与设置对象](20261213-module_files_setup.md)：`main.rs`、`cli/`、`api/`、`app/`、`base/`、`agents/`、`setup/`、`employee/`、`library/`、`usage/`、`store/` 等目录下每个文件的职责。阅读时机：需要确定入口、基础机制、Agent、设置对象、资源库或存储的某项职责在哪个文件。
+- [源码文件：会话、记录与各功能](20261213-module_files_records.md)：`engine/`（ACP、会话层、记录、持有者、Solo、视图）、`team/run/`、`chat/`、`inbox/`、`team/memory/`、`team/loops/` 和 `steward/` 下每个文件的职责。阅读时机：需要确定会话、记录、视图、目标 Run 或各功能的某项职责在哪个文件。
+- [数据模型与存储](20261031-data_model.md)：Janus home 中的数据、SQLite 表、Run 快照和输出。阅读时机：修改 `backend/src/store/db/mod.rs`、数据目录结构、表结构、输出保存或快照内容。
+- [数据升级](20261213-data_migrations.md)：数据版本的升级时机、备份、迁移的写法、登记的结构和快照，以及每个数据版本的迁移做了什么。阅读时机：改了存储的数据要加迁移，修改 `backend/src/store/migrations/` 或 `backend/src/app/data_shape.rs`，查某个数据版本改了什么。
 - [运行组件管理](20261031-runtimes.md)：运行组件清单、按版本存放、按需安装、安装步骤、自动升级、固定与回滚、对运行中会话的影响。阅读时机：修改 `backend/src/agents/runtimes/mod.rs`、新增一种 Agent，或排查运行组件安装和升级问题。
 - [Web 客户端](20261126-web.md)：`frontend/web/` 中在手机上跟进任务、回答请求的浏览器客户端：嵌进服务的方式、构建、跟进服务端、各页读什么、共用的翻译、布局和配对。阅读时机：修改 `frontend/web/`、`backend/build.rs` 或 `backend/src/api/web.rs`。
 - [macOS 应用](20261031-frontend.md)：应用的形态、与 Janus 服务的关系（连接或启动包内服务、端口被占用）、源码结构、读服务端的状态、同步方式、系统权限、应用内更新、反馈和系统通知。阅读时机：第一次修改 `frontend/macos/`，排查应用连不上服务或界面状态不对，修改同步、权限检查或更新。
 - [macOS 应用的页面](20261206-macos_screens.md)：每个页面上有什么：侧栏、团队、值班、团队记忆、设置的各栏（含本机环境和手机访问）、跨 Run 的收件箱、新手引导、文档查看和数字员工的权限编辑。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
-- [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、会话卡片和消息、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改任务页、`backend/src/engine/view/` 给任务页的结果，或审批、表单和提问卡片。
+- [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改任务页的工作台、右栏、交付卡片或用量显示，`backend/src/engine/view/` 给任务页的结果，或审批、表单和提问卡片。
+- [macOS 应用的会话卡片](20261213-macos_session_card.md)：会话卡片的状态和控制项、输入框的建议和撤回、只建一段行和跟随最新内容、一轮怎样显示、实时预览、会话的资源和会话中的消息。阅读时机：修改 `UI/Run/Session*.swift`、`backend/src/engine/view/` 里会话的行、轮次、建议和预览，或会话的滚动和消息显示。
 - [macOS 应用的管家页](20261206-macos_steward_pages.md)：管家的对话、简报、与团队协作、上下文（信息源、连接的账号、Wiki、操作记录）和「设置 › 管家」。阅读时机：修改 `UI/Steward*.swift` 或管家的视图（`backend/src/steward/view/mod.rs`）。
 - [macOS 应用的界面约定](20261206-macos_ui_conventions.md)：界面文案、标题层级、五种弹出层的分工、跳转与返回、动效、控件和快捷键、发送键和 SwiftUI 的实现约束。阅读时机：写或改界面文字，加页面、表单、弹出层、菜单、控件或快捷键，改 SwiftUI 视图结构或性能相关代码。
 

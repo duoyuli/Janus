@@ -1,7 +1,7 @@
 # ADR：自动接受并安装适配器的新版本
 
 - 状态：已采纳（accepted），记录于 2026-11-24。
-- 相关文档：[ACP 适配器管理](../architecture/20261031-runtimes.md#update_check)、[适配器安装的安全边界](../operations/20261031-security.md#adapter_install)、[HTTP API](../interfaces/20261031-http_api.md#adapters)、[ADR：ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)。
+- 相关文档：[ACP 适配器管理](../architecture/20261031-runtimes.md#update_check)、[适配器安装的安全边界](../operations/20261213-security_sources.md#adapter_install)、[HTTP API](../interfaces/20261031-http_api.md#adapters)、[ADR：ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)。
 
 ## 背景
 
@@ -22,7 +22,7 @@ ACP 适配器是 Agent 的底层运行组件，用户平时只关注 Agent 本�
 
 ## 取舍
 
-- **供应链信任扩大**：无人值守地接受 npm 上的新版本，不再有人工确认这一步。沿用 `--ignore-scripts`，只执行适配器进程本身；代价是适配器包的运行时代码会自动更新，信任边界与手动执行 `npm install <包>@latest` 相同。按合并规则 5，本决策单独提交并写进[安全边界](../operations/20261031-security.md#adapter_install)。
+- **供应链信任扩大**：无人值守地接受 npm 上的新版本，不再有人工确认这一步。沿用 `--ignore-scripts`，只执行适配器进程本身；代价是适配器包的运行时代码会自动更新，信任边界与手动执行 `npm install <包>@latest` 相同。按合并规则 5，本决策单独提交并写进[安全边界](../operations/20261213-security_sources.md#adapter_install)。
 - **坏版本风险**：安装只验证包能装上、入口文件存在，不能保证新版本行为正确。兜底是保留上一个版本、可以从菜单切回并固定；升级后不做启动探测，也不自动回滚，这超出本次范围。
 - **没有开关**：按用户要求直接自动升级，没有「不自动更新」的全局设置；固定的版本本身是逐种 Agent 的暂停方式。
 - **固定存在 `cache/` 里**：这是 `cache/` 中唯一跨重启有意义的状态。好处是不需要数据迁移和数据结构快照；代价是用户清空 `cache/` 会同时失去固定和旧版本，需要重新切回。固定文件很小，随适配器目录一起管理。

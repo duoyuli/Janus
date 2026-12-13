@@ -2,7 +2,7 @@
 //! start, grouped by where they come from and ranked as Lody ranks them, and working-directory files after
 //! `@` as the last word; each with the draft it leaves when picked, the arguments a picked command
 //! still takes, and why a draft naming no command cannot go.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_composer
 
 use super::aside::Command;
 use crate::base::lang::{Lang, tr};
@@ -118,7 +118,7 @@ pub struct Menu {
 
 impl Menu {
     /// Above a list that is not the open session's own: it may change once a session is open.
-    // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+    // @project-doc docs/architecture/20261213-macos_session_card.md#session_composer
     fn note(&self, l: Lang) -> Option<String> {
         match self.said {
             Said::Now => None,
@@ -277,7 +277,7 @@ type Entry<'a> = (&'a Command, Option<JanusCommand>);
 /// The commands matching `q`, one group per source: the group holding the best match first
 /// (nothing typed keeps `Source` order), each group best first and at most `PER_GROUP` long, with
 /// headings once more than one group shows.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_composer
 fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Suggestion> {
     let janus: Vec<(Command, JanusCommand)> = JanusCommand::ALL.iter().map(|&c| (c.command(l), c)).collect();
     // Janus's own beside the Agent's: an Agent's `/mcp` and `/janus:mcp` both list.
@@ -318,7 +318,7 @@ fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Sugg
 
 /// Why `draft` cannot go: it starts with `/` and reads as a command (`text::is_command`, so not
 /// a path like `/Users/…`), but its name is none of `commands`. Without a list nothing is checked.
-// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_composer
 fn blocked(commands: &[Command], draft: &str, l: Lang) -> Option<String> {
     let name = draft.strip_prefix('/')?.split_whitespace().next()?;
     if commands.is_empty() || !crate::base::text::is_command(draft) || commands.iter().any(|c| c.name == name) {
