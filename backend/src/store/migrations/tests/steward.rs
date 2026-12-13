@@ -846,3 +846,26 @@ fn the_steward_may_use_the_library() {
     assert_eq!(config(&conn, "steward", "steward")["library"], json!(true));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 100: the steward may run commands, on for a steward set up before.
+#[test]
+fn the_steward_may_run_commands() {
+    let path = temp_path("steward-shell");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
+                    "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [], "wikiRemote": null,
+                    "library": false });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'steward', ?1, 0)",
+        params![s.to_string()],
+    )
+    .unwrap();
+    rewind(&conn, 99);
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let after = config(&conn, "steward", "steward");
+    assert_eq!((after["shell"].clone(), after["library"].clone()), (json!(true), json!(false)));
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

@@ -370,6 +370,16 @@ impl App {
                         "When answering you and writing the brief, the steward can read the library's skills and call the tools of its MCP servers. A tool runs as soon as it is called, including ones that write or send; each call goes in the activity and cannot be undone."
                     ),
                 },
+                // Whether the conversation's agent may run commands as the person.
+                "shell": {
+                    "on": s.shell,
+                    "label": tr!(l, "让管家运行命令", "Let the steward run commands"),
+                    "note": tr!(
+                        l,
+                        "回答你和写简报时，管家能以你的账号在这台 Mac 上运行 shell 命令，环境和你新开的终端一样：能读写和删除你的文件，能用本机命令的登录态，也能联网和发送。命令一调用就执行；每条命令都记进操作记录，不能撤销。",
+                        "When answering you and writing the brief, the steward can run shell commands on this Mac as you, with the environment of a new terminal of yours: it can read, change and delete your files, use the sign-ins of the commands here, and reach the network and send. A command runs as soon as it is called; each goes in the activity and cannot be undone."
+                    ),
+                },
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": crate::steward::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),

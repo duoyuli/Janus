@@ -29,6 +29,7 @@ wire_enum! {
         TidyLooked = "tidy_looked",
         Tidied = "tidied",
         Used = "used",
+        Ran = "ran",
     }
 }
 
@@ -250,6 +251,32 @@ pub struct UsedTool {
     pub failed: usize,
 }
 
+/// The conversation's agent ran a shell command as the person (`agent::shell`), as soon as it
+/// called it: done, then reported here, without its output; nothing of it can be undone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RanLog {
+    /// The command, clipped (`agent::shell::COMMAND_KEPT`).
+    pub command: String,
+    #[serde(flatten)]
+    pub end: RanEnd,
+    /// How long it ran.
+    pub ms: i64,
+}
+
+/// How a shell command ended.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "end", rename_all = "snake_case")]
+pub enum RanEnd {
+    /// It exited by itself with `code`.
+    Exited { code: i32 },
+    /// A signal from outside Janus ended it.
+    Signaled,
+    /// It ran past its time and Janus ended it.
+    TimedOut,
+    /// The conversation ended or the person turned the shell off, and Janus ended it.
+    Stopped,
+}
+
 /// Declare `ActivityData` with one variant for each `ActivityKind`, of the same name, and the way between
 /// a variant and the row's kind and JSON.
 macro_rules! activity_data {
@@ -301,6 +328,7 @@ activity_data! {
     TidyLooked(TidyLookedLog),
     Tidied(TidiedLog),
     Used(UsedLog),
+    Ran(RanLog),
 }
 
 /// One row of the activity.

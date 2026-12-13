@@ -42,12 +42,14 @@ enum SettingsSection: String, Hashable {
     case privacy
     /// 管家 › 资源库: whether the steward may use the library.
     case stewardLibrary = "steward-library"
+    /// 管家 › Shell: whether the steward may run commands.
+    case stewardShell = "steward-shell"
 
     var tab: AppStore.SettingsTab {
         switch self {
         case .updates, .feedback: .about
         case .hostEnv: .permissions
-        case .wechat, .privacy, .stewardLibrary: .steward
+        case .wechat, .privacy, .stewardLibrary, .stewardShell: .steward
         }
     }
 }

@@ -19,23 +19,25 @@
 //! | collecting | `keep_item`, `skip_item` | logged | a collection keeps what it read in a connected account as an item, or leaves it and says why (`collect`) |
 //! | library | `find_tools`, `find_skills`, `read_skill` | read | find the tools of the library's MCP servers; list, search and read its skills (`library`) |
 //! | library | `call_tool`, `run_code` | done then reported | run a tool of the library's MCP servers, or a script calling them, as soon as called; logged, cannot be undone |
+//! | shell | `shell` | done then reported | run a command as the person, in their login shell and home folder, as soon as called; logged without its output, cannot be undone (`shell`) |
 //!
-//! None of its own tools sends, publishes, deletes for good or pays (what the library's MCP tools
-//! do is up to the servers the person added), nor accepts a team's work or runs a plan; a team's approval or form goes only as the person's own reply says (`answer_run`),
+//! With the library and the shell off, none of its tools sends, publishes, deletes for good or pays
+//! (what the library's MCP tools do is up to the servers the person added; the shell can do what
+//! the person can in a terminal), nor accepts a team's work or runs a plan; a team's approval or form goes only as the person's own reply says (`answer_run`),
 //! never on the steward's judgment. The conversation's agent has one set of tools whatever it
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
 //! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
-//! the accounts' read-only tools and its own, and only the conversation reaches the teams and the
-//! library.
+//! the accounts' read-only tools and its own, and only the conversation reaches the teams, the
+//! library and the shell.
 // @project-doc docs/domains/20261202-steward.md#tools
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
-use crate::steward::agent::library;
 use crate::steward::agent::work::{Job, Wake};
+use crate::steward::agent::{library, shell};
 use crate::steward::store::Item;
 use crate::steward::store::activity::{Activity, ActivityData};
 use crate::steward::{Source, teams};
@@ -75,6 +77,8 @@ pub enum Purpose {
     Collect,
     /// The library's skills and MCP servers: only the conversation reaches them (`library`).
     Library,
+    /// Running a command as the person: only the conversation does (`shell`).
+    Shell,
 }
 
 /// What the tool `name` is for; none for a name that is no tool.
@@ -93,6 +97,7 @@ pub fn purpose(name: &str) -> Option<Purpose> {
         library::FIND_TOOLS | library::CALL_TOOL | library::RUN_CODE | library::FIND_SKILLS | library::READ_SKILL => {
             Purpose::Library
         }
+        shell::SHELL => Purpose::Shell,
         _ => return None,
     })
 }
@@ -384,6 +389,26 @@ impl App {
                 Err(e) => return (format!("{e:#}"), true),
             }
             return match self.library_tool(wake, name, args, l).await {
+                Ok(answer) => answer,
+                Err(e) => (format!("{e:#}"), true),
+            };
+        } else if p == Some(Purpose::Shell) {
+            // A command acts as the person: consent and their leave are checked as it begins; the
+            // activity it logs, as a tool's, only while the consent holds.
+            match self.steward_settings() {
+                Ok(s) if !self.steward_ready(&s) => return withdrawn(),
+                Ok(s) if !s.shell => {
+                    let text = tr!(
+                        l,
+                        "用户在设置里关掉了 shell，不能运行命令。",
+                        "The person turned the shell off in the settings; no command can run."
+                    );
+                    return (text, true);
+                }
+                Ok(_) => {}
+                Err(e) => return (format!("{e:#}"), true),
+            }
+            return match self.shell_tool(wake, args, l).await {
                 Ok(answer) => answer,
                 Err(e) => (format!("{e:#}"), true),
             };

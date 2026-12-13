@@ -80,6 +80,19 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
                 tr!(l, "用了 {tools}", "Used {tools}")
             }
         }
+        ActivityData::Ran(r) => {
+            let secs = (r.ms + 500) / 1000;
+            use crate::steward::store::activity::RanEnd;
+            match r.end {
+                RanEnd::Exited { code: 0 } => tr!(l, "运行了 {}（{secs} 秒）", "Ran {} ({secs}s)", r.command),
+                RanEnd::Exited { code } => {
+                    tr!(l, "运行了 {}：退出码 {code}（{secs} 秒）", "Ran {}: exit code {code} ({secs}s)", r.command)
+                }
+                RanEnd::Signaled => tr!(l, "运行了 {}：被信号结束", "Ran {}: ended by a signal", r.command),
+                RanEnd::TimedOut => tr!(l, "运行了 {}：超时，停掉了", "Ran {}: timed out and stopped", r.command),
+                RanEnd::Stopped => tr!(l, "运行了 {}：中途停掉了", "Ran {}: stopped midway", r.command),
+            }
+        }
         ActivityData::Tidied(t) => match t.skipped.len() {
             0 => {
                 tr!(l, "按你的确认收拾了「{}」：{} 项", "Tidied \"{}\" as you said: {} changes", t.title, t.done.len())
@@ -114,6 +127,7 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
         }
         ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
         ActivityKind::Used => tr!(l, "资源库", "Library"),
+        ActivityKind::Ran => "Shell".to_string(),
         ActivityKind::Organized => return None,
     })
 }

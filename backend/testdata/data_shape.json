@@ -1,5 +1,5 @@
 {
-  "dataVersion": 99,
+  "dataVersion": 100,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_team ON memories (team, updated_at)",
@@ -156,6 +156,7 @@
       "model",
       "name",
       "organizeMinutes",
+      "shell",
       "teams",
       "wikiRemote"
     ],

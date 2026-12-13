@@ -1,12 +1,13 @@
 //! The steward's own agent: the conversation's agent that stays (`conversation`), what it and the
 //! background are at (`work`), what it is told (`prompts`), the only things it can do (`tools`),
-//! the library's skills and MCP servers as tools of the conversation's agent (`library`), and what
-//! went wrong calling its model, said so the person knows what to change (`model_error`).
+//! the library's skills and MCP servers as tools of the conversation's agent (`library`), its shell
+//! (`shell`), and what went wrong calling its model, said so the person knows what to change (`model_error`).
 
 pub(in crate::steward) mod conversation;
 pub(in crate::steward) mod library;
 pub(in crate::steward) mod model_error;
 pub(in crate::steward) mod prompts;
+pub(in crate::steward) mod shell;
 pub(in crate::steward) mod tools;
 pub mod work;
 
@@ -14,3 +15,5 @@ pub mod work;
 mod context_tests;
 #[cfg(test)]
 mod library_tests;
+#[cfg(test)]
+mod shell_tests;

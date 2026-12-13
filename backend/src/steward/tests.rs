@@ -577,7 +577,8 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "edit_page",
             "add_follow_up",
             "update_follow_up",
-            "close_follow_up"
+            "close_follow_up",
+            "shell"
         ]
     );
 

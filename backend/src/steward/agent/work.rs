@@ -79,7 +79,7 @@ impl Job {
         use tools::Purpose::*;
         match self {
             Job::Reply | Job::Brief => !matches!(p, Skip | Merge | Collect),
-            Job::Organize => !matches!(p, Team | Merge | Collect | Library),
+            Job::Organize => !matches!(p, Team | Merge | Collect | Library | Shell),
             Job::Revisit => matches!(p, Read | Wiki | Keep),
             Job::Collect => p == Collect,
             Job::Merge => matches!(p, Read | Merge),
@@ -318,12 +318,16 @@ impl App {
             system.push_str(&self.follow_up_teams(l)?);
         }
         let mut tools = tools::definitions(l, job, teams.is_some(), self.has_source_tools(), self.tidies_any()?);
-        // The library's, while the person lets it use the library.
-        if job.may_use(tools::Purpose::Library)
-            && settings.library
-            && let Value::Array(all) = &mut tools
-        {
-            all.extend(self.library_definitions(l).await?);
+        if let Value::Array(all) = &mut tools {
+            // The library's, while the person lets it use the library; the shell, while they let it
+            // run commands.
+            let shell = job.may_use(tools::Purpose::Shell) && settings.shell;
+            if job.may_use(tools::Purpose::Library) && settings.library {
+                all.extend(self.library_definitions(l, shell).await?);
+            }
+            if shell {
+                all.push(super::shell::shell_definition(l));
+            }
         }
         Ok((system, tools))
     }
@@ -810,7 +814,8 @@ impl App {
                 | ActivityData::Answered(_)
                 | ActivityData::Stopped(_)
                 | ActivityData::TidyLooked(_)
-                | ActivityData::Used(_) => Some("这一步没有可以撤销的".into()),
+                | ActivityData::Used(_)
+                | ActivityData::Ran(_) => Some("这一步没有可以撤销的".into()),
             })
         })();
         why.unwrap_or_else(|e| Some(format!("{e:#}")))

@@ -84,7 +84,7 @@ impl Reach for Steward {
 }
 
 /// The skill tools, as the model reads them: `find_skills` naming the skills the library holds.
-fn skill_definitions(entries: &[Entry], l: Lang) -> Vec<Value> {
+fn skill_definitions(entries: &[Entry], shell: bool, l: Lang) -> Vec<Value> {
     let n = entries.len();
     let head = tr!(
         l,
@@ -100,11 +100,19 @@ fn skill_definitions(entries: &[Entry], l: Lang) -> Vec<Value> {
         ),
         tool(
             READ_SKILL,
-            tr!(
-                l,
-                "读资源库一个 Skill 的 SKILL.md，以及它列出的其他文件（file 写相对 Skill 目录的路径）。你不能运行命令和脚本：要运行的步骤做不了时告诉用户；带代码的 Skill 用 run_code 调用。",
-                "Read a library skill's SKILL.md, or another of its files (`file`, a path within the skill's folder). You cannot run commands or scripts: say so when a step needs one; a skill with code runs in run_code."
-            ),
+            if shell {
+                tr!(
+                    l,
+                    "读资源库一个 Skill 的 SKILL.md，以及它列出的其他文件（file 写相对 Skill 目录的路径）。Skill 里要运行的命令用 shell 运行；带代码的 Skill 用 run_code 调用。",
+                    "Read a library skill's SKILL.md, or another of its files (`file`, a path within the skill's folder). Run the commands it gives with shell; a skill with code runs in run_code."
+                )
+            } else {
+                tr!(
+                    l,
+                    "读资源库一个 Skill 的 SKILL.md，以及它列出的其他文件（file 写相对 Skill 目录的路径）。你不能运行命令和脚本：要运行的步骤做不了时告诉用户；带代码的 Skill 用 run_code 调用。",
+                    "Read a library skill's SKILL.md, or another of its files (`file`, a path within the skill's folder). You cannot run commands or scripts: say so when a step needs one; a skill with code runs in run_code."
+                )
+            },
             json!({
                 "name": { "type": "string" },
                 "file": { "type": "string", "description": tr!(l, "不写就是 SKILL.md", "SKILL.md when left out") },
@@ -161,8 +169,9 @@ impl App {
     }
 
     /// The library's tools for the conversation's agent: the router's, while the library has an
-    /// MCP server; the skills', while it has a skill.
-    pub(in crate::steward) async fn library_definitions(self: &Arc<Self>, l: Lang) -> Result<Vec<Value>> {
+    /// MCP server; the skills', while it has a skill, saying whether the agent can run a skill's
+    /// commands (`shell`).
+    pub(in crate::steward) async fn library_definitions(self: &Arc<Self>, l: Lang, shell: bool) -> Result<Vec<Value>> {
         let items = self.items()?;
         let mut out = vec![];
         if items.iter().any(|i| i.kind() == ResourceKind::Mcp) {
@@ -173,7 +182,7 @@ impl App {
         }
         if items.iter().any(|i| i.kind() == ResourceKind::Skill) {
             let entries: Vec<Entry> = self.steward_skills()?.into_iter().map(|(_, e)| e).collect();
-            out.extend(skill_definitions(&entries, l));
+            out.extend(skill_definitions(&entries, shell, l));
         }
         Ok(out)
     }

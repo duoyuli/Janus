@@ -42,6 +42,7 @@
 | `answered` | `run`、`team`、`n`、`answer` | 不能 |
 | `stopped` | `run`、`team` | 不能 |
 | `used` | `tools`（每个工具一项：`server`、`tool`、`count`、`failed`）、`code`（是不是 `run_code` 的脚本调用的）；前台调用资源库的工具后写，见[管家：资源库](20261202-steward.md#library) | 不能（工具已经执行） |
+| `ran` | `command`（命令的前 500 字）、`end`（`exited` 带 `code`，或 `signaled`、`timed_out`、`stopped`）、`ms`（用时）；前台运行命令后写，不带输出，见[管家：Shell](20261202-steward.md#shell) | 不能（命令已经执行） |
 | `tidy_looked` | `source`、`name`（文件夹的名字）、`plan`（提了方案时它的 id，没提为空）、`count`（几项）；归纳带上这个文件夹并成功后写，文件夹的间隔靠它判断 | 不能（方案在对话上方的条里执行或不用） |
 | `tidied` | `plan`、`source`、`path`、`title`、`done`（做了的每项，移到废纸篓的带 `trashed`：放到了哪里）、`skipped`（跳过的每项和原因） | 能：按相反的顺序还原，只在信息源还在、还是这个文件夹时；还原不了的项写进撤销的结果 |
 | `organized` | `since`、`until`（这次归纳读到的条目收进时间，收集之后取）、`count` | 不能。只在归纳成功后写，下一次归纳从它的 `until` 之后读；「操作记录」不列它，取最新的操作记录时也不取（`Db::activity`） |

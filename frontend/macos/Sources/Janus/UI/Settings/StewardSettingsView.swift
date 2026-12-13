@@ -32,7 +32,9 @@ struct StewardSettingsView: View {
             SectionTitle(title: L.text("微信")).id(SettingsSection.wechat)
             StewardWechat(store: store, w: view["wechat"])
             SectionTitle(title: L.text("资源库")).id(SettingsSection.stewardLibrary)
-            Card { StewardLibrary(store: store, library: setup["library"]) }
+            Card { StewardSwitch(store: store, key: "library", setting: setup["library"]) }
+            SectionTitle(title: L.text("Shell")).id(SettingsSection.stewardShell)
+            Card { StewardSwitch(store: store, key: "shell", setting: setup["shell"]) }
             SectionTitle(title: L.text("隐私")).id(SettingsSection.privacy)
             Card { StewardMe(store: store, privacy: setup["privacy"]) }
             Card { StewardPrivacy(store: store, setup: setup) }
@@ -43,17 +45,20 @@ struct StewardSettingsView: View {
     }
 }
 
-/// Whether the steward's conversation may use the library's skills and MCP servers, saved as it
-/// is switched; the title and what it means are the server's.
+/// One of the steward's switches, saved as it is switched (`key` in its settings): whether its
+/// conversation may use the library's skills and MCP servers, or run commands; the title and
+/// what it means are the server's.
 // @project-doc docs/domains/20261202-steward.md#library
-struct StewardLibrary: View {
+// @project-doc docs/domains/20261202-steward.md#shell
+struct StewardSwitch: View {
     let store: AppStore
-    let library: JSON
+    let key: String
+    let setting: JSON
 
     var body: some View {
-        SettingRow(title: library["label"].str, detail: library["note"].str, font: .body) {
-            Toggle(library["label"].str, isOn: Binding(get: { library["on"].truthy }, set: { on in
-                Task { await store.setStewardLibrary(on) }
+        SettingRow(title: setting["label"].str, detail: setting["note"].str, font: .body) {
+            Toggle(setting["label"].str, isOn: Binding(get: { setting["on"].truthy }, set: { on in
+                Task { await store.setStewardSwitch(key, on) }
             }))
             .toggleStyle(.switch).labelsHidden().controlSize(.small)
         }

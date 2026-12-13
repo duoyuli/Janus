@@ -16,9 +16,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from scenarios import scenario
 from scenarios.steward import PNG
 
-# The conversation's tools with no team, account tool or folder opened to it (`tools::definitions`).
+# The conversation's tools with no team, account tool or folder opened to it (`tools::definitions`),
+# and the shell, on by default (`agent::shell`).
 FRONT = sorted(["search_items", "read_item", "wiki_pages", "read_page", "wiki_search", "edit_page",
-                "add_follow_up", "update_follow_up", "close_follow_up"])
+                "add_follow_up", "update_follow_up", "close_follow_up", "shell"])
 
 
 class Model:

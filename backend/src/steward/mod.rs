@@ -237,6 +237,9 @@ pub struct Settings {
     /// Whether the conversation's agent may use the library's skills and MCP servers
     /// (`agent::library`); on unless the person turns it off.
     pub library: bool,
+    /// Whether the conversation's agent may run commands as the person (`agent::shell`); on
+    /// unless the person turns it off.
+    pub shell: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -257,6 +260,7 @@ impl Default for Settings {
             me: vec![],
             wiki_remote: None,
             library: true,
+            shell: true,
         }
     }
 }
@@ -445,6 +449,8 @@ pub struct StewardState {
     /// The library's MCP servers the conversation's agent started (`agent::library`), stopped
     /// when idle, with the conversation, or when the person turns the library off.
     pub(crate) router: std::sync::Arc<crate::engine::session::router::McpRouter>,
+    /// Told when the person turns the shell off: the commands under way stop (`agent::shell`).
+    pub(crate) shell_off: tokio::sync::Notify,
 }
 
 /// A minute of the day, 0 to 1439: how settings keep a time of day. Asked and shown as `HH:MM`.
@@ -497,6 +503,7 @@ pub struct SettingsAsk {
     pub brief_wechat: Option<bool>,
     pub organize_minutes: Option<u32>,
     pub library: Option<bool>,
+    pub shell: Option<bool>,
     #[serde(default)]
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
     pub key: Option<String>,
@@ -613,6 +620,13 @@ impl App {
                 self.steward.router.stop_all();
             }
             s.library = on;
+        }
+        if let Some(on) = ask.shell {
+            if !on {
+                // The commands under way stop now.
+                self.steward.shell_off.notify_waiters();
+            }
+            s.shell = on;
         }
         if let Some(every) = ask.organize_minutes {
             if !Settings::ORGANIZE_CHOICES.contains(&every) {

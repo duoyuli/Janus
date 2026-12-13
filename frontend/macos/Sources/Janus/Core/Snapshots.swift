@@ -104,7 +104,7 @@ enum Snapshots {
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
                 // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:feedback`, `settings:host-env`,
-                // `settings:wechat`, `settings:privacy`, `settings:steward-library`).
+                // `settings:wechat`, `settings:privacy`, `settings:steward-library`, `settings:steward-shell`).
                 switch kv.last {
                 case "host-env": store.openSettings(.hostEnv)
                 case let section? where SettingsSection(rawValue: section) != nil: store.openSettings(SettingsSection(rawValue: section)!)

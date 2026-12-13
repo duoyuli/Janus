@@ -626,6 +626,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家能用资源库的 Skill 和 MCP 服务器：设置加上开关（library），已有的都是打开",
         steps: &[Step::Add { at: Target::Config("steward"), field: "library", default: || serde_json::json!(true) }],
     },
+    Migration {
+        version: 100,
+        name: "管家能运行命令：设置加上开关（shell），已有的都是打开",
+        steps: &[Step::Add { at: Target::Config("steward"), field: "shell", default: || serde_json::json!(true) }],
+    },
 ];
 
 /// The data version this build reads and writes.
