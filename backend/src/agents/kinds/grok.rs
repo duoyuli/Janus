@@ -95,7 +95,7 @@ impl Driver for Grok {
         vec![]
     }
 
-    fn prepare_config(&self, _agent: &Agent, _config: &Path) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _person: &Path) -> Result<()> {
         Ok(())
     }
     /// `system` is appended to its own system prompt, which a loaded session keeps. Every session

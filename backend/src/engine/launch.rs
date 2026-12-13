@@ -36,7 +36,12 @@ impl App {
         for (k, v) in s["importedEnv"].as_object().into_iter().flatten().filter(|(k, _)| !is_sandbox_var(k)) {
             override_env(&mut env, k, v.as_str().unwrap_or(""));
         }
-        kind.driver().prepare_config(&c, &self.agent_config(id))?;
+        kind.driver().prepare_config(
+            &c,
+            &self.agent_config(id),
+            &self.cfg.layout.agent_sandbox(id).home,
+            &self.cfg.host_home,
+        )?;
         if let Some(var) = kind.profile().config_dir_var() {
             env.push((var.to_string(), home.clone()));
         }

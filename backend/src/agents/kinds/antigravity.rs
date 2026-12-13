@@ -97,27 +97,9 @@ impl Driver for Antigravity {
         vec![]
     }
 
-    /// With a Google account in the keychain, `agy` takes the key only when its settings name
-    /// Gemini's API as the model provider.
-    fn prepare_config(&self, agent: &Agent, config: &Path) -> Result<()> {
-        let file = config.join(CLI_DIR).join("settings.json");
-        let mut settings: Value = std::fs::read_to_string(&file)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .filter(Value::is_object)
-            .unwrap_or_else(|| json!({}));
-        let wanted = (agent.auth == AuthMethod::Apikey).then(|| json!("gemini"));
-        if settings.get("modelProvider") == wanted.as_ref() {
-            return Ok(());
-        }
-        match wanted {
-            Some(provider) => settings["modelProvider"] = provider,
-            None => {
-                settings.as_object_mut().map(|m| m.remove("modelProvider"));
-            }
-        }
-        std::fs::create_dir_all(file.parent().unwrap_or(config))?;
-        crate::base::util::write_whole(&file, serde_json::to_string_pretty(&settings)?.as_bytes())
+    fn prepare_config(&self, agent: &Agent, config: &Path, home: &Path, person: &Path) -> Result<()> {
+        share_sign_in(home, person)?;
+        name_provider(agent, config)
     }
     /// `system` is appended to its own system prompt.
     fn open_meta(&self, meta: &mut Value, system: Option<&str>) {
@@ -147,6 +129,54 @@ impl Driver for Antigravity {
     }
 }
 
+/// The empty file in the home folder that has `agy` sign in with the Google account in the
+/// keychain; without it in HOME, never in `--gemini-dir`, it asks to sign in again.
+const SIGNED_IN: &str = ".gemini/antigravity-unified-session";
+
+/// The sandbox HOME has the marker exactly when the person's home folder has it. `.gemini` is
+/// hidden from the sandbox, so the marker is Janus's own empty file there; when the person
+/// lets their `.gemini` through, it is theirs and left alone.
+// @project-doc docs/operations/20261031-security.md#host_env
+fn share_sign_in(home: &Path, person: &Path) -> Result<()> {
+    let folder = home.join(".gemini");
+    if std::fs::symlink_metadata(&folder).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Ok(());
+    }
+    let marker = home.join(SIGNED_IN);
+    match (person.join(SIGNED_IN).is_file(), marker.is_file()) {
+        (true, false) => {
+            std::fs::create_dir_all(&folder)?;
+            std::fs::write(&marker, b"")?;
+        }
+        (false, true) => std::fs::remove_file(&marker)?,
+        _ => {}
+    }
+    Ok(())
+}
+
+/// With a Google account in the keychain, `agy` takes the key only when its settings name
+/// Gemini's API as the model provider.
+fn name_provider(agent: &Agent, config: &Path) -> Result<()> {
+    let file = config.join(CLI_DIR).join("settings.json");
+    let mut settings: Value = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}));
+    let wanted = (agent.auth == AuthMethod::Apikey).then(|| json!("gemini"));
+    if settings.get("modelProvider") == wanted.as_ref() {
+        return Ok(());
+    }
+    match wanted {
+        Some(provider) => settings["modelProvider"] = provider,
+        None => {
+            settings.as_object_mut().map(|m| m.remove("modelProvider"));
+        }
+    }
+    std::fs::create_dir_all(file.parent().unwrap_or(config))?;
+    crate::base::util::write_whole(&file, serde_json::to_string_pretty(&settings)?.as_bytes())
+}
+
 /// Its `settings.json`: which model it starts with. Permissions, trusted folders, hooks and
 /// plugins stay behind.
 // @project-doc docs/operations/20261031-security.md#local_config_import
@@ -166,14 +196,43 @@ mod tests {
         let settings = || -> Value {
             serde_json::from_str(&std::fs::read_to_string(dir.join(CLI_DIR).join("settings.json")).unwrap()).unwrap()
         };
+        let (home, person) = (dir.join("home"), dir.join("person"));
         agent.auth = AuthMethod::Apikey;
-        Antigravity.prepare_config(&agent, &dir).unwrap();
+        Antigravity.prepare_config(&agent, &dir, &home, &person).unwrap();
         assert_eq!(settings(), json!({ "modelProvider": "gemini" }));
         std::fs::write(dir.join(CLI_DIR).join("settings.json"), r#"{ "model": "m", "modelProvider": "gemini" }"#)
             .unwrap();
         agent.auth = AuthMethod::Import;
-        Antigravity.prepare_config(&agent, &dir).unwrap();
+        Antigravity.prepare_config(&agent, &dir, &home, &person).unwrap();
         assert_eq!(settings(), json!({ "model": "m" }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The sandbox HOME has the sign-in marker exactly when the person's home folder has it, and
+    /// a `.gemini` the person lets through is never written to.
+    #[test]
+    fn the_sandbox_follows_the_persons_google_sign_in() {
+        let dir = crate::base::scratch::dir("agy-sign-in");
+        let (home, person) = (dir.join("home"), dir.join("person"));
+        std::fs::create_dir_all(person.join(".gemini")).unwrap();
+        share_sign_in(&home, &person).unwrap();
+        assert!(!home.join(SIGNED_IN).exists(), "the person has not signed in");
+        std::fs::write(person.join(SIGNED_IN), b"").unwrap();
+        share_sign_in(&home, &person).unwrap();
+        assert!(home.join(SIGNED_IN).is_file());
+        assert!(!std::fs::symlink_metadata(home.join(".gemini")).unwrap().file_type().is_symlink());
+        std::fs::remove_file(person.join(SIGNED_IN)).unwrap();
+        share_sign_in(&home, &person).unwrap();
+        assert!(!home.join(SIGNED_IN).exists(), "signing out reaches the sandbox");
+
+        // The person's own `.gemini`, linked in: their marker stays where it is.
+        std::fs::remove_dir_all(home.join(".gemini")).unwrap();
+        std::os::unix::fs::symlink(person.join(".gemini"), home.join(".gemini")).unwrap();
+        share_sign_in(&home, &person).unwrap();
+        assert!(!person.join(SIGNED_IN).exists());
+        std::fs::write(person.join(SIGNED_IN), b"").unwrap();
+        share_sign_in(&home, &person).unwrap();
+        assert!(person.join(SIGNED_IN).is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

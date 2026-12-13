@@ -109,10 +109,11 @@ pub trait Driver: Sync {
     /// key (`Profile::api_key_var`): `secret` reads one of its saved secrets.
     fn sign_in_env(&self, agent: &super::Agent, secret: &dyn Fn(&str) -> String) -> Vec<(&'static str, String)>;
 
-    /// Bring the agent's isolated config directory `config` in line with how it signs in, before
-    /// its process starts: settings Janus owns there, never resources or instructions.
+    /// Bring the agent's isolated config directory `config` and its sandbox HOME `home` in line
+    /// with how it signs in, before its process starts: settings Janus owns there, never
+    /// resources or instructions. `person` is the person's own home folder, only ever read.
     // @project-doc docs/operations/20261031-security.md#agent_isolation
-    fn prepare_config(&self, agent: &super::Agent, config: &Path) -> Result<()>;
+    fn prepare_config(&self, agent: &super::Agent, config: &Path, home: &Path, person: &Path) -> Result<()>;
 
     /// What a session is opened with on top of its resources (`_meta` of `session/new`), given
     /// `system`: Janus's instructions for the session, when its channel is the system prompt.

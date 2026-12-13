@@ -98,7 +98,7 @@ impl Driver for Claude {
     }
 
     /// Its custom API is set as environment lines.
-    fn prepare_config(&self, _agent: &Agent, _config: &Path) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _person: &Path) -> Result<()> {
         Ok(())
     }
     /// Janus's own board tools need no approval, and `system` is appended to Claude Code's own

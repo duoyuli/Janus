@@ -111,7 +111,7 @@ impl Driver for Codex {
         vec![("CODEX_CONFIG", provider.to_string()), ("MODEL_PROVIDER", "janus".into())]
     }
 
-    fn prepare_config(&self, _agent: &Agent, _config: &Path) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _person: &Path) -> Result<()> {
         Ok(())
     }
 
