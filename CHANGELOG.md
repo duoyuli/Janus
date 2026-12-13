@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.13.3
+
+- 修复：Antigravity Agent 选「共用本机 Google 登录」时，即使这台 Mac 上的 Antigravity 已经登录，检查和对话也一直提示没有登录（Authentication required）。现在会用上本机登录的 Google 账号；之前检查失败的 Antigravity Agent，在「设置」里再检查一次即可。
+
+- Fixed: Antigravity agents set to use the Mac's Google sign-in kept saying they were not signed in (Authentication required) in checks and chats, even with Antigravity signed in on this Mac. They now use the Google account signed in on the Mac; check an Antigravity agent that failed before once more in Settings.
+
 ## 2026.12.13.2
 
 - 修复：对话里 Agent 一收到消息就报错时（比如 OpenCode 选的模型用不了），对话页会突然变成一片空白，输入框和侧栏都看不见了。现在报错写在会话上方的卡片里，页面照常显示；值班和团队记忆的整理出错时也一样。
