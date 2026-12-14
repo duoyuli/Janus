@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.14.4
+
+- 改进：「关于你」只放几条原则。管家把你的要求写进「做事的方式」「偏好」之前，先提炼成一句跨项目、跨任务都成立的话，不写日期、项目名、路径和那一次的细节；已有一条管得住的就不新加，或把那一条改得更概括；只对一个项目成立的写进那个项目页。每节最多 8 条，每条一句话；夜里回看时，把同一原则的几个例子合成一条，把只管一个项目或一段时间的挪出去，已经写下的零碎条目也会这样收拢。
+
+- Improved: About you holds a few principles. Before the steward writes a request of yours under Ways of working or Preferences, it distills it into one sentence that holds across projects and tasks, with no dates, project names, paths or details of the occasion; when a principle there already covers it, it adds nothing or makes that one more general; what holds for one project goes on that project's page. Each section holds at most 8 items, each one sentence; the nightly review merges cases of one principle into one and moves out what holds for one project or one stretch of time, the scattered items already there included.
+
 ## 2026.12.14.3
 
 - 新功能：「关于你」。Wiki「我」页的「做事的方式」和「偏好」两节，会在每次对话、团队任务的负责人和协作者、值班和整理团队记忆的会话开始时交给 Agent，你提过一次的要求不用在每个团队、每次对话里再说。只带这两节，最多约 2000 token，你自己写的条目先放；开头写明这是你的偏好、不是规则，本次目标、共享资料和你这次说的话优先。会话开始时定下来，之后改了 Wiki，从下一个会话起生效。每个会话都记下带了几条和「我」页当时的版本，会话页能展开看全文。默认打开，可以在「设置 › 管家 › 隐私」整体关掉，或在团队页的「关于你」里单独关掉某个团队；「我」页设成私有时不带。「我」页和设置里写着现在会带几条，放不下时提醒你合并。
