@@ -1109,3 +1109,83 @@ async fn asked_the_steward_folds_a_page_in_the_conversation() {
     let line = p.parsed.items[0].line;
     assert_eq!(store.blame("人/张三")[line], Some(Author::Steward), "still the steward's");
 }
+
+/// The two sections of the person's page every session is given (「关于你」) hold only what the
+/// person said: looking over what came in, the steward cites their words in the agent sessions
+/// there, not a file; it moves nothing in; what the person tells it goes in as theirs.
+#[tokio::test]
+async fn about_you_holds_only_what_the_person_said() {
+    let (app, _d) = with_items("wiki-about-you", &[("a.md", "周报先给结论再说原因。")]).await;
+    let file = item_id(&app, "周报");
+    let sessions =
+        app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap()["id"].as_str().unwrap().to_string();
+    let said = crate::steward::store::Item {
+        id: String::new(),
+        source: sessions.clone(),
+        key: "s1".into(),
+        title: "对话".into(),
+        body: "以后回复都用中文，不要客套话。".into(),
+        summary: String::new(),
+        at: crate::base::util::now_ms(),
+        link: String::new(),
+    };
+    app.db.keep_items(&sessions, &[said], &[]).unwrap();
+    let said = item_id(&app, "客套话");
+    let mut w = Wake::new(Job::Organize, None, None);
+    tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": file })).await;
+    tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": said })).await;
+    let add = |section: &str, text: &str, item: &str, quote: &str| json!({ "page": "我", "kind": "me", "add": [{ "section": section, "text": text, "refs": [{ "item": item, "quote": quote }] }] });
+
+    // A file is not the person speaking: refused in 偏好, fine under 习惯.
+    let (text, error) =
+        tool(&app, &mut w, Job::Organize, "edit_page", add("偏好", "先给结论", &file, "先给结论")).await;
+    assert!(error && text.contains("只写用户自己说过的") && text.contains(&file), "{text}");
+    let (text, error) =
+        tool(&app, &mut w, Job::Organize, "edit_page", add("习惯", "先给结论", &file, "先给结论")).await;
+    assert!(!error, "{text}");
+    // What they said in a session: fine.
+    let (text, error) =
+        tool(&app, &mut w, Job::Organize, "edit_page", add("偏好", "回复用中文，不要客套话", &said, "不要客套话"))
+            .await;
+    assert!(!error, "{text}");
+    // Moving the file's item from 习惯 into 做事的方式: refused.
+    let page = app.wiki().read("我").unwrap().unwrap();
+    let habit = page.parsed.items.iter().find(|it| it.section == "习惯").unwrap().id.clone();
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Revisit,
+        "edit_page",
+        json!({ "page": "我", "move": [{ "id": habit, "section": "做事的方式" }] }),
+    )
+    .await;
+    assert!(error && text.contains("不从别处挪进来"), "{text}");
+    // Answering the person, what they tell it goes in as theirs.
+    let mut w = Wake::new(Job::Reply, None, None);
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Reply,
+        "edit_page",
+        json!({ "page": "我", "add": [{ "section": "做事的方式", "text": "改动先写测试" }] }),
+    )
+    .await;
+    assert!(!error, "{text}");
+    let page = app.wiki().read("我").unwrap().unwrap();
+    let sections: Vec<(&str, &str)> =
+        page.parsed.items.iter().map(|it| (it.section.as_str(), it.text.as_str())).collect();
+    assert_eq!(sections, [("做事的方式", "改动先写测试"), ("偏好", "回复用中文，不要客套话"), ("习惯", "先给结论")]);
+}
+
+/// 「关于你」 past its length is one of the revisit's checks, naming how many items Agents miss.
+#[test]
+fn about_you_past_its_length_is_checked() {
+    let (app, _d) = ready("wiki-about-you-long");
+    let items: String =
+        (1..=80).map(|i| format!("- 第 {i} 条偏好：写周报时先列出本周完成的事情和下周的计划 ^i{i}\n")).collect();
+    commit_pages(&app, Author::Steward, &[("我", &format!("# 我\n\n## 偏好\n{items}"))]);
+    let left_out = app.about_you_snapshot(Lang::Zh).unwrap().left_out;
+    assert!(left_out > 0);
+    let lint = app.wiki_lint(Lang::Zh);
+    assert!(lint.contains(&format!("「我」的「做事的方式」「偏好」有 {left_out} 条超出")), "{lint}");
+}

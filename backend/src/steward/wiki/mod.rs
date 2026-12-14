@@ -241,7 +241,8 @@ impl App {
     }
 
     /// What a look over what came in is told to check in the wiki: pages no other page links to,
-    /// and its own items outside their page's sections. Empty when all is well.
+    /// its own items outside their page's sections, pages likely one, and 「关于你」 past its
+    /// length. Empty when all is well.
     pub(super) fn wiki_lint(&self, l: Lang) -> String {
         let store = self.wiki();
         let pages = self.readable_pages();
@@ -311,6 +312,16 @@ impl App {
                 "- 这些页用着同一个名字或别名，可能是重复的：{}。是同一个的就并到一页。",
                 "- These pages answer to the same name or other name and may be one: {}. Bring them into one page where they are.",
                 twins.join("、")
+            ));
+        }
+        // 「关于你」 past its length: Agents miss the last items.
+        if let Some(a) = self.about_you_snapshot(l).filter(|a| a.left_out > 0) {
+            out.push(tr!(
+                l,
+                "- 「{}」的「做事的方式」「偏好」有 {} 条超出了带给 Agent 的长度，Agent 看不到：把你写的说同一件事的合并，过时的撤回。",
+                "- Ways of working and Preferences on \"{}\" hold {} items more than Agents are given, and they miss them: merge yours that say the same thing and retract the stale ones.",
+                me_name(l),
+                a.left_out
             ));
         }
         if out.is_empty() {

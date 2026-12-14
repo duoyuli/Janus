@@ -18,11 +18,15 @@
 //! - the nightly revisit makes no page; it, or the steward when the person asks, may move its items
 //!   to another page and fold a page wholly its own into another (its names become the other's),
 //!   so two pages of one thing become one;
-//! - a name carries no kind (`张三（人）`): one that does finds the page without it, and makes none.
+//! - a name carries no kind (`张三（人）`): one that does finds the page without it, and makes none;
+//! - what it writes in the two sections of the person's page every session is given (「关于你」)
+//!   rests only on what the person said: told it in the conversation, or cited from their agent
+//!   sessions; nothing is moved in there.
 //!
 //! Each call is one commit, logged, and undone by putting the page back.
 // @project-doc docs/domains/20261206-steward_wiki.md#wiki
 
+use super::about_you;
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
 use crate::app::App;
@@ -239,6 +243,29 @@ impl App {
         Ok(out)
     }
 
+    /// What the steward writes into `section`, one of those 「关于你」 holds, rests only on what the
+    /// person said in their agent sessions (`SourceKind::Sessions`, which keeps only their words):
+    /// the section goes to every chat and team.
+    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
+    fn only_said(&self, refs: &[Citation], section: &str, l: Lang) -> Result<()> {
+        let sources = self.db.list::<crate::steward::Source>()?;
+        for c in refs {
+            let kind = self.db.item(&c.item)?.and_then(|it| sources.iter().find(|s| s.id == it.source).map(|s| s.kind));
+            if kind != Some(crate::steward::SourceKind::Sessions) {
+                bail!(
+                    "{}",
+                    tr!(
+                        l,
+                        "「{section}」会带给每个对话和团队，只写用户自己说过的：refs 只能引用「Agent 会话」里用户的原话，条目 {} 不是。别处看到的写进「习惯」或那天的日记",
+                        "\"{section}\" goes to every chat and team and holds only what the person said: refs may cite only their own words in the agent sessions source, and item {} is not that. What you saw elsewhere goes under Habits or in that day's journal",
+                        c.item
+                    )
+                );
+            }
+        }
+        Ok(())
+    }
+
     /// A citation's footnote: the quote, where and when.
     fn footnote(&self, c: &Citation) -> String {
         format!("「{}」——{} · {}", c.quote, c.source, self.clock().format(c.at, "%Y-%m-%d"))
@@ -429,6 +456,20 @@ impl App {
             }
             Ok(())
         };
+        // Moves are the steward's: none goes into a section 「关于你」 holds.
+        let moved_in = |kind: PageKind, section: &str| -> Result<()> {
+            if about_you::holds(kind, section) {
+                bail!(
+                    "{}",
+                    tr!(
+                        l,
+                        "「{section}」会带给每个对话和团队，只写用户自己说过的，不从别处挪进来：用 add 写，refs 引用「Agent 会话」里用户的原话",
+                        "\"{section}\" goes to every chat and team and holds only what the person said; nothing is moved in: write it with `add`, citing their own words in the agent sessions source"
+                    )
+                );
+            }
+            Ok(())
+        };
         let dated = |section: &str, text: &str| -> Result<()> {
             if kind.timeline(section) && !page::dated(text) {
                 bail!("「{section}」的每一条以日期开头：YYYY-MM-DD 发生了什么（合并的写 YYYY-MM 至 YYYY-MM …）");
@@ -486,6 +527,9 @@ impl App {
             linked(&text)?;
             dated(&it.section, &text)?;
             let refs = self.citations(&u["refs"], false, &wake.read)?;
+            if author == Author::Steward && about_you::holds(kind, &it.section) {
+                self.only_said(&refs, &it.section, l)?;
+            }
             let why = u["why"].as_str().unwrap_or_default().trim();
             if protected(it.line) {
                 if why.is_empty() {
@@ -565,6 +609,7 @@ impl App {
             }
             let Some(target) = elsewhere else {
                 section_ok(section)?;
+                moved_in(kind, section)?;
                 dated(section, &it.text)?;
                 lines.move_item(kind, &id, section);
                 done.moved += 1;
@@ -580,6 +625,7 @@ impl App {
             if o.kind.timeline(section) && !page::dated(&it.text) {
                 bail!("「{section}」的每一条以日期开头：先把 ^{id} 改成以日期开头，再挪");
             }
+            moved_in(o.kind, section)?;
             // It keeps its sources: their footnotes go with it.
             let new_id = format!("i{}", o.next);
             o.next += 1;
@@ -604,6 +650,9 @@ impl App {
             linked(&text)?;
             dated(section, &text)?;
             let refs = self.citations(&a["refs"], need_refs(author), &wake.read)?;
+            if author == Author::Steward && about_you::holds(kind, section) {
+                self.only_said(&refs, section, l)?;
+            }
             let id = format!("i{next}");
             let marks: Vec<String> = refs.iter().map(|c| c.id.clone()).collect();
             adds.push((section.to_string(), page::render_item(&id, &text, &marks)));

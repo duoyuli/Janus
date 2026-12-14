@@ -25,6 +25,12 @@ struct Candidate<'a> {
     at: i64,
 }
 
+/// Whether `section` of a page of `kind` is one 「关于你」 holds: what the steward writes there
+/// must be what the person said (`edit_page`).
+pub(super) fn holds(kind: PageKind, section: &str) -> bool {
+    kind == PageKind::Me && kind.rank(section).is_some_and(|r| SECTIONS.contains(&r))
+}
+
 impl App {
     /// 「关于你」 for a session starting now, in `l`: none when the person turned it off
     /// (`Settings::about_you`), when their page is private or missing, or when its two sections
