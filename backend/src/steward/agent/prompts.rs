@@ -118,7 +118,7 @@ pub fn revisit(l: Lang, since: &str, me: &str, lint: &str) -> String {
          - 过时和矛盾：后来的条目推翻了前面的，或者明显已经不成立的，你写的用 update 改写或 retract 撤回，都写明原因。\n\
          - 链接：句子里提到了别的页却没写 [[页名]] 的补上；摘要和条目对不上的改写摘要。\n\
          - 「往来」超过 20 条时，把最早的几条 merge 成一条。\n\
-         - 「{me}」的「做事的方式」「偏好」会带给每个对话和团队，每节只留几条高度概括的原则：几条是同一原则的不同例子的，merge 成一条更概括的；带日期、项目名、路径和细节的，改写成以后都成立的那句话；只对一个项目、一件事或一段时间成立的，move 到那个项目页（写 to）或撤回；前后矛盾的以新的为准，你写的旧的那条撤回。用户写的都写 why 提建议。\n\
+         - 「{me}」的「做事的方式」「偏好」会带给每个对话和团队，每节只留几条高度概括的原则，拿不准时问：手上的任务和它完全无关时，这一行还值得带上吗？不值得的不是原则。几条是同一原则的不同例子的，merge 成一条更概括的；带日期、项目名、路径和细节的，改写成以后都成立的那句话；只对一个项目、一件事或一段时间成立的，move 到那个项目页（写 to）或撤回；前后矛盾的以新的为准，你写的旧的那条撤回。用户写的都写 why 提建议。\n\
          - 用户自己写的内容你改不了：要改就写 why，会作为建议交给用户。\n\
          还开着的跟进也看一遍：重复的留一条、关掉其余的，Wiki 和条目表明已经做完或不再需要的关掉，都写明依据。没有要改的就不改。不新记跟进，不写简报，做完用一句话说改了什么。{lint}",
         "Review the wiki, the way one goes over the day's notes before sleep: tidy only the pages there are; no new items, no new pages. See every page with wiki_pages; read the pages changed since {since} first with read_page, then the pages related to them (\"{me}\" among them).\n\
@@ -126,7 +126,7 @@ pub fn revisit(l: Lang, since: &str, me: &str, lint: &str) -> String {
          - Stale and contradicting: when a later item overturns an earlier one, or one plainly no longer holds, rewrite yours with `update` or take it out with `retract`, saying why either way.\n\
          - Links: where a sentence mentions another page without [[name]], add it; where the summary no longer matches the items, rewrite it.\n\
          - A timeline past 20 items: merge the oldest into one.\n\
-         - Ways of working and Preferences on \"{me}\" go to every chat and team, so each keeps only a few principles, general ones: merge items that are cases of one principle into one more general; rewrite one carrying dates, project names, paths or details into the sentence that always holds; move one that holds for one project, one matter or one stretch of time to that project's page (with `to`), or retract it; where two disagree the newer holds: retract yours that is older. For what the person wrote, give `why` as a suggestion.\n\
+         - Ways of working and Preferences on \"{me}\" go to every chat and team, so each keeps only a few principles, general ones; when unsure, ask whether the line would still be worth sending to a task that has nothing to do with it, and if not, it is no principle. Merge items that are cases of one principle into one more general; rewrite one carrying dates, project names, paths or details into the sentence that always holds; move one that holds for one project, one matter or one stretch of time to that project's page (with `to`), or retract it; where two disagree the newer holds: retract yours that is older. For what the person wrote, give `why` as a suggestion.\n\
          - What the person wrote is not yours to change: give `why` and it goes to them as a suggestion.\n\
          Look over the open follow-ups too: of duplicates keep one and close the rest; close those the wiki and the items show done or no longer needed; say what it rests on. Change nothing that needs no change. No new follow-ups and no brief: when done, say in one sentence what you changed.{lint}"
     )
