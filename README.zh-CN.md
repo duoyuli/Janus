@@ -261,6 +261,11 @@ flowchart LR
 - **增量更新。** 新版本在「设置 › 关于」里安装，只下载变化的部分。界面有简体中文和 English。
 - **[由 Agent 开发。](#janus-也是这样造出来的)** Janus 自己的改动由编码 Agent 编写、审查和合并，每条规则都来自一次真实的问题。
 
+<p align="center">
+  <img src="docs/assets/architecture/architecture-zh.png" width="880" alt="Janus 技术架构图：上半是控制泳道，Mac 应用、手机网页和 janus 命令经 REST 请求和 SSE 事件流连到 Rust 编排器，编排器经 ACP 引擎在独立子进程里启动 Codex、Claude Code、Pi、OpenCode、Antigravity、Grok 六种编码 Agent，Agent 通过看板 MCP 交回结构化回执；下半是三条轨道：团队（负责人、看板、协作者、worktree 交付、值班、团队记忆）、管家（信息源、pi SDK sidecar、个人 Wiki、简报与跟进、共享的「关于你」）和事实账本（事件先写 SQLite，再推出视图和收件箱，103 个数据版本逐版迁移）">
+</p>
+<p align="center"><sub>一张图看整体：一个 Rust 编排器、一套会话层，撑起对话、团队和管家；每一步都先记成事件。</sub></p>
+
 ## 为什么叫 Janus
 
 单个编码 Agent 只是一件工具。同时开上四个，你就成了它们的经理：把一个 Agent 的成果交给另一个审查，决定审出的问题由谁来改，重启卡住的 Agent，还得提防两个 Agent 同时改同一个文件。模型已经足够聪明，缺的是围绕它们的组织，以及一个记得你是谁、想做什么的人。

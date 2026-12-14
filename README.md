@@ -261,6 +261,11 @@ Reports, charts, clickable prototypes, comparison tables: instead of a long repl
 - **Incremental updates.** New releases install from Settings › About, downloading only the changed parts. The interface is in English and 简体中文.
 - **[Built by agents.](#built-the-same-way)** Janus's own changes are written, reviewed and merged by coding agents, under rules that each come from something that went wrong.
 
+<p align="center">
+  <img src="docs/assets/architecture/architecture-en.png" width="880" alt="Janus technical architecture. Top, the control lane: the Mac app, the phone web page and the janus command reach the Rust orchestrator over REST and an SSE event stream; the orchestrator starts six coding agents (Codex, Claude Code, Pi, OpenCode, Antigravity, Grok) through the ACP engine, each in its own process, and they hand structured receipts back through the board MCP. Bottom, three tracks: Teams (lead, board, workers, worktree delivery, Loops, team memory), the Steward (sources, a pi SDK sidecar, a personal wiki, briefs and follow-ups, the shared About you) and the event ledger (events written to SQLite first, then views and the inbox, with 103 data versions migrated step by step)">
+</p>
+<p align="center"><sub>The whole picture: one Rust orchestrator and one session layer behind Chat, Teams and the Steward, with every step recorded as an event first.</sub></p>
+
 ## Why Janus
 
 One coding agent is a tool. Run four at once and you become their manager: you carry one agent's output to another for review, decide who fixes what the reviewer found, restart the one that stalled, and keep two of them from editing the same file. The models are smart enough. What is missing is the organization around them, and someone who remembers who you are and what you want done.
