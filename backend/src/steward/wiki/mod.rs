@@ -324,6 +324,9 @@ impl App {
                 a.left_out
             ));
         }
+        if let Some(me) = pages.iter().find(|p| p.kind == PageKind::Me) {
+            out.extend(about_you::lint(me, l));
+        }
         if out.is_empty() {
             return String::new();
         }

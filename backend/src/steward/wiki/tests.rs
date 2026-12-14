@@ -2,6 +2,7 @@
 //! read, quotes found, the person's words left to them), the person's edits in the app and in
 //! their own editor, history and undo, private pages, and what a judgment is shown.
 
+use super::about_you;
 use super::page::{self, Lines, PageKind};
 use super::store::Author;
 use crate::app::App;
@@ -1188,4 +1189,66 @@ fn about_you_past_its_length_is_checked() {
     assert!(left_out > 0);
     let lint = app.wiki_lint(Lang::Zh);
     assert!(lint.contains(&format!("「我」的「做事的方式」「偏好」有 {left_out} 条超出")), "{lint}");
+}
+
+/// The two sections every session is given hold a few principles: an item there carries no date
+/// and is one sentence, and a section past `PRINCIPLES_MAX` takes a new one only once some are
+/// merged; elsewhere on the page the details are fine.
+#[tokio::test]
+async fn about_you_holds_principles_only() {
+    let (app, _d) = ready("wiki-about-you-principles");
+    let items: String = (1..=about_you::PRINCIPLES_MAX).map(|i| format!("- 原则 {i} ^i{i}\n")).collect();
+    commit_pages(&app, Author::Steward, &[("我", &format!("# 我\n\n## 偏好\n{items}"))]);
+    let mut w = Wake::new(Job::Reply, None, None);
+    let add = |section: &str, text: &str| json!({ "page": "我", "add": [{ "section": section, "text": text }] });
+
+    let (text, error) =
+        tool(&app, &mut w, Job::Reply, "edit_page", add("做事的方式", "2026-12-08 起只要账号 A，先收尾")).await;
+    assert!(error && text.contains("原则不带日期"), "{text}");
+    let (text, error) =
+        tool(&app, &mut w, Job::Reply, "edit_page", add("做事的方式", &"改动先写测试，".repeat(20))).await;
+    assert!(error && text.contains("一条原则一句话"), "{text}");
+    let (text, error) = tool(&app, &mut w, Job::Reply, "edit_page", add("身份与工作", "2026-12-08 起换了新模型")).await;
+    assert!(!error, "details are fine outside the two sections: {text}");
+
+    // 偏好 is full: a new principle waits for a merge.
+    let (text, error) = tool(&app, &mut w, Job::Reply, "edit_page", add("偏好", "不造轮子")).await;
+    assert!(error && text.contains(&format!("最多 {} 条原则", about_you::PRINCIPLES_MAX)), "{text}");
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Reply,
+        "edit_page",
+        json!({ "page": "我", "merge": [{ "ids": ["i1", "i2"], "text": "原则 1 和 2" }] }),
+    )
+    .await;
+    assert!(!error, "{text}");
+    let (text, error) = tool(&app, &mut w, Job::Reply, "edit_page", add("偏好", "不造轮子")).await;
+    assert!(!error, "{text}");
+    // Merging into a dated item is refused like adding one.
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Reply,
+        "edit_page",
+        json!({ "page": "我", "merge": [{ "ids": ["i3", "i4"], "text": "2026-12 起原则 3 和 4" }] }),
+    )
+    .await;
+    assert!(error && text.contains("原则不带日期"), "{text}");
+}
+
+/// Items of the two sections that are not principles, and a section holding too many, are among
+/// the revisit's checks.
+#[test]
+fn about_you_principles_are_checked() {
+    let (app, _d) = ready("wiki-about-you-principles-lint");
+    let items: String = (1..=about_you::PRINCIPLES_MAX).map(|i| format!("- 原则 {i} ^i{i}\n")).collect();
+    let text = format!(
+        "# 我\n\n## 做事的方式\n- 2026-12-08 只要账号 A ^i20\n\n## 偏好\n{items}- 原则九 ^i9\n\n## 习惯\n- 2026-12 起早睡 ^i21\n"
+    );
+    commit_pages(&app, Author::Steward, &[("我", &text)]);
+    let lint = app.wiki_lint(Lang::Zh);
+    assert!(lint.contains("不像原则：^i20。"), "only the dated item of the two sections: {lint}");
+    assert!(lint.contains(&format!("「偏好」有 9 条，最多 {} 条", about_you::PRINCIPLES_MAX)), "{lint}");
+    assert!(!lint.contains("「做事的方式」有"), "{lint}");
 }

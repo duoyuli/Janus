@@ -477,6 +477,17 @@ impl App {
             Ok(())
         };
 
+        // The two sections every session is given hold principles only, whoever wrote what it
+        // stands on.
+        let principle = |section: &str, text: &str| -> Result<()> {
+            if about_you::holds(kind, section)
+                && let Some(why) = about_you::not_principle(text, l)
+            {
+                bail!("「{section}」：{why}");
+            }
+            Ok(())
+        };
+
         let mut done = Done::default();
         let mut cited: Vec<Citation> = vec![];
         let now = now_ms();
@@ -526,6 +537,7 @@ impl App {
             let text = checked_words(u["text"].as_str().unwrap_or_default(), ITEM_MAX, "条目", true)?;
             linked(&text)?;
             dated(&it.section, &text)?;
+            principle(&it.section, &text)?;
             let refs = self.citations(&u["refs"], false, &wake.read)?;
             if author == Author::Steward && about_you::holds(kind, &it.section) {
                 self.only_said(&refs, &it.section, l)?;
@@ -578,6 +590,7 @@ impl App {
             let text = checked_words(m["text"].as_str().unwrap_or_default(), ITEM_MAX, "条目", true)?;
             linked(&text)?;
             dated(&items[0].section, &text)?;
+            principle(&items[0].section, &text)?;
             // The merged item keeps every source of the ones it replaces, in the place of the
             // first of them.
             let mut refs: Vec<String> = vec![];
@@ -649,6 +662,7 @@ impl App {
             let text = checked_words(a["text"].as_str().unwrap_or_default(), ITEM_MAX, "条目", true)?;
             linked(&text)?;
             dated(section, &text)?;
+            principle(section, &text)?;
             let refs = self.citations(&a["refs"], need_refs(author), &wake.read)?;
             if author == Author::Steward && about_you::holds(kind, section) {
                 self.only_said(&refs, section, l)?;
@@ -686,6 +700,23 @@ impl App {
             bail!(
                 "「{title}」的往来里你写的最多 {TIMELINE_MAX} 条：先用 merge 把你写的最早的几条合成一条（以时间段开头，例如 2026-09 至 2026-10），再加"
             );
+        }
+        // Each of the two sections every session is given holds a few principles: a new one comes
+        // in only once those it is a case of are merged.
+        for (section, _) in adds.iter().filter(|(s, _)| about_you::holds(kind, s)) {
+            let rank = kind.rank(section);
+            let n = after.items.iter().filter(|it| kind.rank(&it.section) == rank).count();
+            if n > about_you::PRINCIPLES_MAX {
+                bail!(
+                    "{}",
+                    tr!(
+                        l,
+                        "「{section}」最多 {} 条原则：新的要求是已有一条的一例就不加，或把那一条改得更概括；确是新原则，先把你写的说同一原则的几条 merge 成一条，再加",
+                        "\"{section}\" holds at most {} principles: a request that is a case of one there adds nothing, or makes that one more general; for a new principle, first merge yours that are cases of one principle, then add",
+                        about_you::PRINCIPLES_MAX
+                    )
+                );
+            }
         }
         for o in &others {
             let p = page::parse(&o.lines.text());

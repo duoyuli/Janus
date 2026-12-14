@@ -16,6 +16,13 @@ pub(crate) const ABOUT_YOU_TOKENS: usize = 2000;
 /// (`PageKind::rank`): 「做事的方式」 and 「偏好」.
 const SECTIONS: [usize; 2] = [1, 2];
 
+/// The most items each of the two sections holds: principles, few and general, not each request
+/// the person ever made.
+pub(super) const PRINCIPLES_MAX: usize = 8;
+
+/// The most characters an item of the two sections takes: one sentence.
+pub(super) const PRINCIPLE_CHARS: usize = 100;
+
 /// One item it may hold: its section, its words, whether the person wrote it, and when it last
 /// changed.
 struct Candidate<'a> {
@@ -29,6 +36,59 @@ struct Candidate<'a> {
 /// must be what the person said (`edit_page`).
 pub(super) fn holds(kind: PageKind, section: &str) -> bool {
     kind == PageKind::Me && kind.rank(section).is_some_and(|r| SECTIONS.contains(&r))
+}
+
+/// Why `text` is not a principle the two sections may hold, if it is not: it carries a date (it
+/// is of one occasion), or it is longer than a sentence.
+pub(super) fn not_principle(text: &str, l: Lang) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let dated = chars
+        .windows(7)
+        .any(|w| w.iter().enumerate().all(|(i, c)| if i == 4 { *c == '-' } else { c.is_ascii_digit() }));
+    if dated {
+        return Some(tr!(
+            l,
+            "原则不带日期：哪一天、哪一次的细节写进那天的日记或项目页，这里只写以后都成立的那句话",
+            "A principle carries no date: what happened when goes in the journal or the project's page; here only the sentence that always holds"
+        ));
+    }
+    (chars.len() > PRINCIPLE_CHARS).then(|| {
+        tr!(
+            l,
+            "一条原则一句话，最多 {PRINCIPLE_CHARS} 个字：只留跨项目、跨任务都成立的那句，例子和细节写进项目页或日记",
+            "A principle is one sentence, at most {PRINCIPLE_CHARS} characters: keep only what holds across projects and tasks; examples and details go in the project's page or the journal"
+        )
+    })
+}
+
+/// What the nightly revisit is told about the two sections of the person's `page`: items that are
+/// not principles, and sections holding more than `PRINCIPLES_MAX`.
+pub(super) fn lint(page: &Page, l: Lang) -> Vec<String> {
+    let mut out = vec![];
+    let items = || page.parsed.items.iter().filter(|it| holds(page.kind, &it.section));
+    let loose: Vec<String> =
+        items().filter(|it| not_principle(&it.text, l).is_some()).map(|it| format!("^{}", it.id)).collect();
+    if !loose.is_empty() {
+        out.push(tr!(
+            l,
+            "- 「{}」的「做事的方式」「偏好」里这些条目带日期或太长，不像原则：{}。提炼成一句以后都成立的话，细节挪到项目页或撤回。",
+            "- These items under Ways of working and Preferences on \"{}\" carry a date or run long, unlike principles: {}. Distill each into one sentence that always holds; move the details to the project's page or retract them.",
+            super::me_name(l),
+            loose.join(" ")
+        ));
+    }
+    for r in SECTIONS {
+        let n = items().filter(|it| page.kind.rank(&it.section) == Some(r)).count();
+        if n > PRINCIPLES_MAX {
+            out.push(tr!(
+                l,
+                "- 「{}」有 {n} 条，最多 {PRINCIPLES_MAX} 条：把说的是同一原则的合成一条更概括的。",
+                "- \"{}\" holds {n} items, at most {PRINCIPLES_MAX}: merge those that are cases of one principle into one more general.",
+                section_name(r, l)
+            ));
+        }
+    }
+    out
 }
 
 impl App {
