@@ -188,12 +188,17 @@ impl Problem {
         self
     }
 
-    /// With the tool's own words for the details, cut to `DETAIL_CHARS`.
+    /// With the tool's own words for the details, cut to `DETAIL_CHARS`: its opening (what was
+    /// being done) and its end, where a tool says last what went wrong (git's `fatal:`).
     pub fn detail(mut self, raw: &str) -> Problem {
         let raw = raw.trim();
-        self.detail = match raw.char_indices().nth(DETAIL_CHARS) {
-            Some((at, _)) => format!("{}…", &raw[..at]),
-            None => raw.to_string(),
+        let count = raw.chars().count();
+        self.detail = if count <= DETAIL_CHARS {
+            raw.to_string()
+        } else {
+            let head: String = raw.chars().take(DETAIL_CHARS / 4).collect();
+            let tail: String = raw.chars().skip(count - DETAIL_CHARS * 3 / 4).collect();
+            format!("{}\n…\n{}", head.trim_end(), tail.trim_start())
         };
         self
     }
@@ -349,6 +354,16 @@ mod tests {
             anyhow::anyhow!("error sending request: dns error: failed to lookup address").context("连不上更新服务器");
         let p = Problem::of_error(&net, Lang::Zh);
         assert!(p.title == "连不上更新服务器" && p.fix.contains("网络"), "{p:?}");
+    }
+
+    /// Long words keep their opening and their end, where the reason is.
+    #[test]
+    fn long_details_keep_their_end() {
+        let raw = format!("Preparing worktree\n{}\nfatal: No space left on device", "x".repeat(5000));
+        let d = Problem::unknown("建副本失败", &raw, Lang::Zh).detail;
+        assert!(d.starts_with("Preparing worktree") && d.ends_with("fatal: No space left on device"), "{d}");
+        assert!(d.contains("\n…\n") && d.chars().count() <= DETAIL_CHARS + 3, "{}", d.chars().count());
+        assert_eq!(Problem::unknown("t", " short ", Lang::Zh).detail, "short");
     }
 
     #[test]

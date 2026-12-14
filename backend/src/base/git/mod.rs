@@ -72,7 +72,7 @@ pub fn read_bytes(cwd: &Path, args: &[&str]) -> Option<Vec<u8>> {
 pub async fn query(cwd: &Path, args: &[&str]) -> Result<String> {
     let out = tokio::process::Command::from(read_only(cwd, args)).output().await?;
     if !out.status.success() {
-        bail!("git {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+        bail!("git {}: {}", args.join(" "), said(&out.stderr));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -96,9 +96,19 @@ pub async fn state(path: &Path) -> Option<GitState> {
 pub fn write(dir: &Path, args: &[&str]) -> Result<String> {
     let out = command(dir).args(["-c", "core.hooksPath=/dev/null"]).args(args).output().context("运行 git 失败")?;
     if !out.status.success() {
-        bail!("git {}：{}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+        bail!("git {}：{}", args.join(" "), said(&out.stderr));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// What git wrote to stderr, without its progress meters: git draws them there even when it is
+/// not a terminal (`Updating files: 31% (7311/23581)`, each step after a `\r`), and a large
+/// checkout fills thousands of lines with them, ahead of the `fatal:` that says what went wrong.
+/// Each line keeps what was drawn last; blank lines go.
+fn said(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let lines = text.lines().filter_map(|l| l.split('\r').map(str::trim).rfind(|s| !s.is_empty()));
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// `write`, with the commit's author and committer named here instead of taken from the
@@ -115,7 +125,7 @@ pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<St
         .output()
         .context("运行 git 失败")?;
     if !out.status.success() {
-        bail!("git {}：{}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+        bail!("git {}：{}", args.join(" "), said(&out.stderr));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -126,8 +136,8 @@ pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<St
 pub async fn fetch(cwd: &Path, args: &[&str], limit: Duration) -> Result<String> {
     let out = talk(command(cwd), args, limit).await.context("拉取仓库超时")?;
     if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let line = err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+        let err = said(&out.stderr);
+        let line = err.lines().next_back().unwrap_or("").to_string();
         bail!("git {}：{line}", args.first().unwrap_or(&""));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -180,9 +190,9 @@ pub async fn remote(cwd: &Path, args: &[&str], limit: Duration, reach: Reach, lo
     }
     let out = talk(cmd, args, limit).await.context("连接仓库超时")?;
     if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let said: Vec<&str> = err.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-        bail!("{}", crate::base::text::clip(&said.join(" "), 400));
+        let err = said(&out.stderr);
+        let lines: Vec<&str> = err.lines().collect();
+        bail!("{}", crate::base::text::clip(&lines.join(" "), 400));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
@@ -309,6 +319,15 @@ mod tests {
         }
         assert!(envs.iter().any(|(k, v)| *k == "GIT_TERMINAL_PROMPT" && *v == Some("0".as_ref())));
         assert!(cmd.get_args().any(|a| a == "core.fsmonitor=false"));
+    }
+    /// A failed checkout's progress meters do not bury what went wrong.
+    #[test]
+    fn what_git_said_leaves_out_its_progress() {
+        let raw = "Preparing worktree (detached HEAD 4baa8263)\nUpdating files:   0% (215/23581)\rUpdating files:   1% (236/23581)\rerror: unable to create file a.pdf: No space left on device\n\nUpdating files:  31% (7311/23581)\r\nfatal: cannot create directory at 'b': No space left on device\n";
+        assert_eq!(
+            said(raw.as_bytes()),
+            "Preparing worktree (detached HEAD 4baa8263)\nerror: unable to create file a.pdf: No space left on device\nUpdating files:  31% (7311/23581)\nfatal: cannot create directory at 'b': No space left on device"
+        );
     }
     use std::path::PathBuf;
 

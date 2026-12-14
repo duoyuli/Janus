@@ -136,7 +136,8 @@ fn add(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<Vec<String>
         }
     }
     let p = path.to_string_lossy();
-    write(repo, &["worktree", "add", "--detach", &p, from])?;
+    // Quiet: a large checkout's progress meters would bury the reason it failed.
+    write(repo, &["worktree", "add", "--quiet", "--detach", &p, from])?;
     let rest = write(repo, &["worktree", "lock", "--reason", &format!("Janus 任务 {run_id}"), &p])
         .and_then(|_| copy_included(repo, path));
     if rest.is_err()

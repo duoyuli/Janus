@@ -80,6 +80,14 @@ pub fn failed(raw: &str, l: Lang) -> Option<Problem> {
                 "Try again when it finishes; if nothing is running git, delete .git/index.lock in the repository.",
             ),
         )
+    } else if says(raw, &["no space left on device", "disk quota exceeded"]) {
+        Problem::user(
+            l.pick("磁盘空间不够了", "The disk is full"),
+            l.pick(
+                "腾出这台 Mac 的磁盘空间后重试。Git 仓库上的每个任务都有一份仓库的副本，验收或删除不再需要的任务，就会移除它们的副本。",
+                "Free up space on this Mac, then try again. Each task on a Git repository has its own copy of the repository; accepting or deleting the tasks you no longer need removes theirs.",
+            ),
+        )
     } else if says(raw, &["not a git repository"]) {
         Problem::user(
             l.pick("这个文件夹不是 git 仓库", "This folder is not a git repository"),
@@ -110,6 +118,12 @@ mod tests {
         assert!(failed("CONFLICT (content): Merge conflict in a.txt", Lang::Zh).unwrap().title == "合并时有冲突");
         assert!(failed("fatal: Unable to create '/r/.git/index.lock': File exists.", Lang::Zh).is_some());
         assert!(failed("fatal: not a git repository (or any of the parent directories): .git", Lang::Zh).is_some());
+        let full = "创建任务的独立副本失败: git worktree add --quiet --detach /w 4baa826：error: unable to create file a.pdf: No space left on device\nfatal: cannot create directory at 'b': No space left on device";
+        let p = failed(full, Lang::Zh).unwrap();
+        assert!(
+            p.title == "磁盘空间不够了" && p.fix.contains("删除") && p.detail.ends_with("No space left on device"),
+            "{p:?}"
+        );
         assert!(failed("fatal: bad object HEAD", Lang::Zh).is_none());
     }
 }
