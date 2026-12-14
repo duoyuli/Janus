@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.14.3
+
+- 新功能：「关于你」。Wiki「我」页的「做事的方式」和「偏好」两节，会在每次对话、团队任务的负责人和协作者、值班和整理团队记忆的会话开始时交给 Agent，你提过一次的要求不用在每个团队、每次对话里再说。只带这两节，最多约 2000 token，你自己写的条目先放；开头写明这是你的偏好、不是规则，本次目标、共享资料和你这次说的话优先。会话开始时定下来，之后改了 Wiki，从下一个会话起生效。每个会话都记下带了几条和「我」页当时的版本，会话页能展开看全文。默认打开，可以在「设置 › 管家 › 隐私」整体关掉，或在团队页的「关于你」里单独关掉某个团队；「我」页设成私有时不带。「我」页和设置里写着现在会带几条，放不下时提醒你合并。
+- 改进：管家只把你自己说的写进「做事的方式」「偏好」：你在管家对话里说的，或你在 Agent 会话里的原话；文件、邮件和通知里看出来的写进「习惯」或日记。只针对一次任务的要求记进日记，说过不止一次或说了「以后都这样」的才写进偏好。夜里回看时合并重复的，前后矛盾的以新的为准。
+- 改进：在团队目录里开的对话可以查这个团队的记忆，只能查，不能写。
+- 改进：团队记忆的每一条都写明从哪来：你说的、核对过的，还是推断的。团队记忆的「偏好」只记对这个团队的要求，对所有工作都适用的交给「关于你」；整理时删掉和「关于你」重复的，矛盾的写进总结，由你决定。
+- 改进：团队记忆、Wiki 和管家收进来的内容用同一种方式搜索：中文按相邻两个字也能找到，标题命中的排在前面，少见的词更重要；管家按词找收进来的内容时，按相关程度排序。
+- 内部：数据升级到第 103 版（101：信息源条目的全文索引 `steward_items_terms`；102：管家设置和团队加 `aboutYou`；103：团队记忆加 `basis`）；新增 ADR《对话、团队和管家共用「关于你」》、调研报告和检索的文档。
+
+- New: About you. The Ways of working and Preferences on your own wiki page go to the agent at the start of every chat, of a team run's lead and collaborators, and of Loops and memory consolidations, so what you asked for once need not be said again in each team or chat. Only these two sections go, about 2000 tokens at most, your own items first, headed as your preferences rather than rules: the run's goal, the shared context and what you say now come first. It is fixed when a session starts; a change to the wiki reaches the next session. Each session records how many items it got and the page's version, and the session page shows the text. It is on by default; turn it off for everything in Settings › Steward › Privacy, or for one team under About you on its page. A private page is never sent. Your page and the setting say how many items go now, and ask you to merge some when they do not all fit.
+- Improved: the steward writes into Ways of working and Preferences only what you said: told it in its chat, or your own words in your agent sessions. What it gathers from files, mail and notifications goes under Habits or in the journal. A request for one task goes in that day's journal; one said more than once, or said "from now on", becomes a preference. The nightly review merges duplicates there and lets the newer of two contradicting items stand.
+- Improved: a chat opened in a team's folder can search that team's memory, read only.
+- Improved: every team memory says where it comes from: you said it, it was checked, or it was inferred. A team memory's preference holds only what you asked of that team; what holds for all your work is About you's. A consolidation removes the preferences About you already has, and lists the ones that contradict it in its summary for you to decide.
+- Improved: team memory, the wiki and what the steward collected are searched the same way: Chinese is found by each pair of characters, a match in a title counts most, and rare words count more than common ones. When the steward looks collected items up by words, the best matches come first.
+- Internal: data version 103 (101: a full-text index of source items, `steward_items_terms`; 102: `aboutYou` in the steward's settings and in teams; 103: `basis` on team memories); a new ADR on sharing About you across chats, teams and the steward, a research report, and a document on search.
+
 ## 2026.12.14.2
 
 - 改进：Mac 应用的界面整体收拾了一遍。圆角统一成几档、更小，里外两层的弧线对齐；卡片里的块只用细线或浅底，不再框里套框；状态是一个小圆点加文字，不再是一排胶囊；不能点的主按钮变成浅灰平底，不会再像能按；标题旁的小图标按钮改成灰色，收件箱里只有最上面一条用醒目的黑色按钮；「@你 N 件」改成浅红底红字；时间、来源这类次要文字调深了一级，读得清；数字等宽，列表和跳动的计数不再抖；设置里同级的选项只靠留白分开。
