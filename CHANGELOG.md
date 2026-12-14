@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.14.2
+
+- 改进：Mac 应用的界面整体收拾了一遍。圆角统一成几档、更小，里外两层的弧线对齐；卡片里的块只用细线或浅底，不再框里套框；状态是一个小圆点加文字，不再是一排胶囊；不能点的主按钮变成浅灰平底，不会再像能按；标题旁的小图标按钮改成灰色，收件箱里只有最上面一条用醒目的黑色按钮；「@你 N 件」改成浅红底红字；时间、来源这类次要文字调深了一级，读得清；数字等宽，列表和跳动的计数不再抖；设置里同级的选项只靠留白分开。
+
+- Improved: the Mac app has had a tidy-up throughout. Corners come in a few smaller sizes, and one inside another follows its curve; a block inside a card has a hairline or a light ground, never a box within a box; a status is a small dot and words rather than a row of capsules; a primary button that cannot be pressed turns flat grey instead of looking pressable; the small icon buttons beside titles are grey, and the inbox shows only its top entry's button in bold black; "@you N" is red on light red; times, sources and other secondary text are a step darker and easy to read; digits are all one width, so lists line up and counts no longer jitter; and settings of the same rank are set apart by space alone.
+
 ## 2026.12.14
 
 - 修复：在文件很多的 Git 仓库上开任务，建任务的副本失败时，报错和「详细信息」里只有一屏 git 的进度（`Updating files: 31%…`），看不出原因。现在不再带进度，详细信息太长时保留开头和结尾，git 最后说的原因不会被截掉。磁盘满了的时候直接说「磁盘空间不够了」，并提示 Git 仓库上的每个任务都有一份仓库的副本，验收或删除不再需要的任务就会移除它们的副本。
