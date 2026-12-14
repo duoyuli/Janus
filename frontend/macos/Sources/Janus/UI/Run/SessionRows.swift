@@ -398,8 +398,7 @@ struct EditsCard: View {
                 .buttonStyle(.plain)
             }
         }
-        .background(Color.soft.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line))
         .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
     }
 }

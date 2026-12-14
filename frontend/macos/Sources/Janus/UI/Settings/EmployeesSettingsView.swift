@@ -157,7 +157,7 @@ struct EmployeeEditor: View {
                 Avatar(initials: judged["displayInitials"].str, color: draft["color"].str, size: 40,
                        employee: picture == .remove ? "" : draft["id"].str, picture: chosen)
             }
-            .buttonStyle(.plain).hoverable(12).help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
+            .buttonStyle(.plain).hoverable(Avatar.radius(40)).help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
             .dropDestination(for: URL.self) { urls, _ in choose(urls.first) }
             .popover(isPresented: $colors, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -196,7 +196,7 @@ struct EmployeeEditor: View {
                             Button(L.text("找招聘顾问")) { recruit() }
                         }
                         .padding(10)
-                        .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
                     }
                     FormField(L.text("名称")) { TextField("Reviewer", text: bind("name")).textFieldStyle(.roundedBorder) }
                     FormField(L.text("职责")) {

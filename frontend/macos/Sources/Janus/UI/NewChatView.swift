@@ -139,7 +139,7 @@ struct NewChatView: View {
                 }
                 .foregroundStyle(Color(nsColor: .linkColor))
                 .padding(.horizontal, 6).padding(.vertical, 1)
-                .hoverGround(7)
+                .hoverGround(Radius.control)
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .help(L.text("和谁聊：Agent 本身，或者一名数字员工"))

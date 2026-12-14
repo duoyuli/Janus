@@ -52,7 +52,7 @@ struct UsageSection: View {
                         Text(verbatim: scope.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .contentShape(Rectangle())
-                    .hoverable(6)
+                    .hoverable(Radius.control)
                 }
                 .buttonStyle(.plain)
                 .help(scope.help)
@@ -69,7 +69,7 @@ struct UsageSection: View {
                         Text(verbatim: member.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .contentShape(Rectangle())
-                    .hoverable(6)
+                    .hoverable(Radius.control)
                 }
                 .buttonStyle(.plain)
                 .help(member.help)
@@ -91,8 +91,8 @@ struct UsageSummaryCard: View {
             ForEach(summary.meta) { SummaryRow(line: $0) }
             SummaryRule()
             VStack(spacing: 3) {
-                Text(summary.headlineCaption).font(.caption2.weight(.semibold)).tracking(1.5).foregroundStyle(.secondary)
-                Text(summary.headline).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(summary.headlineCaption).font(.caption2.weight(.semibold)).tracking(0.3).foregroundStyle(.secondary)
+                Text(summary.headline).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit().tracking(-0.6)
                     .help(summary.headlineHelp)
                 Text(summary.headlineDetail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
@@ -108,7 +108,7 @@ struct UsageSummaryCard: View {
                     Spacer()
                     Text(summary.amountTitle)
                 }
-                .font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                .font(.caption2.weight(.semibold)).tracking(0.3).foregroundStyle(.secondary)
                 ForEach(summary.groups) { g in SummaryGroup(group: g) }
             }
             SummaryRule()

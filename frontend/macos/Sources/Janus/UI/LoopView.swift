@@ -85,7 +85,7 @@ struct LoopSection: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .contentShape(Rectangle())
-            .hoverable(6)
+            .hoverable(Radius.control)
         }
         .buttonStyle(.plain)
         .help([l["title"].str, schedule, label, last.isEmpty ? "" : L.text("上次：\(last)")].filter { !$0.isEmpty }.joined(separator: "\n"))
@@ -408,7 +408,7 @@ struct LoopView: View {
                                                 Pill(l, t)
                                             }
                                         }
-                                        .padding(8).contentShape(Rectangle()).hoverable(6)
+                                        .padding(8).contentShape(Rectangle()).hoverable(Radius.control)
                                     }
                                     .buttonStyle(.plain)
                                     .help(r["sourceUrl"].string ?? "")

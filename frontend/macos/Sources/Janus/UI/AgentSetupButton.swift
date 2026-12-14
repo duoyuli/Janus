@@ -56,7 +56,7 @@ struct AgentSetupLine: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 

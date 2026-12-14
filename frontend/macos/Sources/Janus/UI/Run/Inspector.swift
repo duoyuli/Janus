@@ -116,7 +116,7 @@ struct SubtaskList: View {
                 }
                 .padding(.vertical, 8)
                 .contentShape(Rectangle())
-                .hoverable(6)
+                .hoverable(Radius.control)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(t.id) \(t.title) · \(w.name) · \(label)")

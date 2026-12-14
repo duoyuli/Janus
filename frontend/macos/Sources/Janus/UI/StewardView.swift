@@ -354,7 +354,7 @@ struct StewardMessage: View {
                 StewardMessageVia(message: message)
             }
             .padding(10)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.card))
             .help(message["at"].str)
         }
     }
@@ -441,7 +441,7 @@ struct StewardSummaryRow: View {
                 }
                 .padding(12)
                 .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: Radius.control))
             }
         }
     }

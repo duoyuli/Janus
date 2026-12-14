@@ -14,7 +14,8 @@ struct GeneralSettingsView: View {
     }
 
     private var content: some View {
-        // The pane opens on its settings: the sidebar beside it already says which pane this is.
+        // The pane opens on its settings: the sidebar beside it already says which pane this is. The
+        // rows are set apart by space alone.
         VStack(alignment: .leading, spacing: 22) {
             SettingRow(title: L.text("语言"), detail: LanguageSettings.shared.selection == LanguageSettings.shared.atLaunch
                        ? L.text("Janus 的界面语言") : L.text("Janus 的界面语言。打开文件夹等系统对话框在重新打开 Janus 后换成这个语言")) {
@@ -32,16 +33,13 @@ struct GeneralSettingsView: View {
                 // `NSApp.appearance` changes; rebuilding it makes it follow the new appearance.
                 .id(appearance)
             }
-            Divider()
             TimeZoneRow(store: store)
-            Divider()
             SettingRow(title: L.text("外观"), detail: L.text("Janus 的界面外观")) {
                 ChoiceBar(items: Appearance.allCases, selected: appearance, label: L.text("外观"), title: \.title) {
                     appearance = $0
                     $0.apply()
                 }
             }
-            Divider()
             SettingRow(title: L.text("发送消息"), detail: L.text("输入框里发送消息的按键。\(sendKey.note)")) {
                 ChoiceBar(items: SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { SendKeySetting.shared.value = $0 }
             }

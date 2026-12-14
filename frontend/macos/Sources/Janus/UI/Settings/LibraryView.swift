@@ -163,7 +163,7 @@ struct LibraryView: View {
                     offerSelection(preview, imported: importedNames(preview), selection: $folderPicks) { importFolder(preview, $0) }
                 }
                 .padding(10)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
                 .disabled(folder.busy)
             }
             if shown.isEmpty {
@@ -194,8 +194,8 @@ struct LibraryView: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(dropping ? Color.accent.opacity(0.08) : Color.card, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dropping ? Color.accent : Color.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .background(dropping ? Color.accent.opacity(0.08) : Color.card, in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(dropping ? Color.accent : Color.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .dropDestination(for: URL.self) { urls, _ in
             guard let u = urls.first, !adding else { return false }
             link = u.absoluteString
@@ -238,7 +238,7 @@ struct LibraryView: View {
                                 }
                             }
                             .padding(10)
-                            .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                            .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
                         }
                     }
                     .padding(.horizontal, 8).padding(.vertical, 8)
@@ -424,7 +424,7 @@ struct LibraryView: View {
                     }
                     .padding(.horizontal, 8).padding(.vertical, 7)
                     .contentShape(Rectangle())
-                    .hoverable(6)
+                    .hoverable(Radius.control)
                 }
                 .buttonStyle(.plain)
                 .help(open ? L.text("收起") : L.text("展开详情"))

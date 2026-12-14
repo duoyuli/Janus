@@ -88,7 +88,7 @@ struct StewardMe: View {
                     if m["auto"].truthy {
                         Pill(L.text("自动"))
                     } else {
-                        IconButton(symbol: "minus.circle", label: L.text("删掉"), size: 11, color: .secondary, help: L.text("删掉")) {
+                        IconButton(symbol: "minus.circle", label: L.text("删掉"), size: 11, help: L.text("删掉")) {
                             Task { await store.saveStewardPrivacy(["me": .array(mine.filter { $0 != m["text"] })]) }
                         }
                     }

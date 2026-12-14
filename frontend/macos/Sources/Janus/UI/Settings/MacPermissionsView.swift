@@ -60,7 +60,7 @@ struct MacPermissionsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     private func permissionCard(_ permission: MacPermission) -> some View {

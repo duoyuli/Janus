@@ -251,7 +251,7 @@ struct StrengthBar: View {
                 Rectangle().fill(Color.secondary.opacity(0.35)).frame(width: w * CGFloat(strength.said) / CGFloat(strength.total))
             }
             .frame(width: w, height: 6)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .clipShape(Capsule())
             .help(L.text("证据：\(strength.text)"))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L.text("证据：\(strength.text)"))

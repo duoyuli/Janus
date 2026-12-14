@@ -207,7 +207,7 @@ struct TimelineRow: View {
             .font(.callout)
             .padding(.vertical, 4)
             .padding(.horizontal, 8)
-            .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
+            .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.control))
         } else {
             HStack(alignment: .top, spacing: 10) {
                 EventIcon(mark: row.mark)

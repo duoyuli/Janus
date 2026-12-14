@@ -35,8 +35,8 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.page)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.line))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
+        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Color.line))
         .shadow(color: .black.opacity(0.22), radius: 30, y: 12)
     }
 
@@ -46,7 +46,7 @@ struct SettingsView: View {
             HStack(alignment: .center) {
                 Text(L.text("设置")).font(.display(.title2))
                 Spacer(minLength: 0)
-                IconButton(symbol: "xmark", label: L.text("关闭设置"), size: 12, color: .secondary, help: L.text("关闭设置（Esc）")) {
+                IconButton(symbol: "xmark", label: L.text("关闭设置"), size: 12, help: L.text("关闭设置（Esc）")) {
                     store.showingSettings = false
                 }
             }

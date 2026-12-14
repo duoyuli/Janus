@@ -19,7 +19,7 @@ struct PageHeader<Accessory: View, Actions: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).font(.display(.largeTitle)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    Text(title).font(.display(.largeTitle)).tracking(-0.3).lineLimit(1).accessibilityAddTraits(.isHeader)
                     accessory
                 }
                 if !subtitle.isEmpty {
@@ -169,18 +169,18 @@ struct ChoiceBar<T: Identifiable & Equatable>: View {
                         .foregroundStyle(on ? Color.primary : .secondary)
                         .frame(minWidth: 56, minHeight: 28)
                         .padding(.horizontal, 6)
-                        .background(on ? Color.card : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay { if on { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)) } }
+                        .background(on ? Color.card : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                        .overlay { if on { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.primary.opacity(0.15)) } }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .hoverable(6)
+                .hoverable(Radius.control)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(3)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
-        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Color.line) }
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control + 3))
+        .overlay { RoundedRectangle(cornerRadius: Radius.control + 3).strokeBorder(Color.line) }
         .opacity(enabled ? 1 : 0.5)
         .fixedSize()
         .animation(Motion.quick, value: selected)

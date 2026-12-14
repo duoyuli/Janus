@@ -50,7 +50,7 @@ struct StewardWechat: View {
             .font(.callout)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+            .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
             error
             Button(w["button"].str) { Task { await store.connectWechat() } }.buttonStyle(.primary)
         }
@@ -87,7 +87,7 @@ struct StewardWechat: View {
                     }
                 }
                 .padding(8)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.white, in: RoundedRectangle(cornerRadius: Radius.control))
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(b["steps"].array, id: \.self) { s in
                         Text(verbatim: "· \(s.str)").font(.callout).foregroundStyle(.secondary)
@@ -139,7 +139,7 @@ struct StewardMessageVia: View {
         if let via = message["viaLabel"].string {
             Text(via).font(.caption.weight(.semibold)).foregroundStyle(Color.wechat)
                 .padding(.horizontal, 6).padding(.vertical, 1)
-                .background(Color.wechat.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+                .background(Color.wechat.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.control))
         }
         let d = message["delivery"]
         if let text = d["text"].string {

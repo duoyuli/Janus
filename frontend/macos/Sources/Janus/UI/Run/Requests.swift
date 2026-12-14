@@ -101,10 +101,10 @@ struct ChoiceLabel: View {
         }
         .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(on ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Color.accentColor : Color.line))
+        .background(on ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? Color.accentColor : Color.line))
         .contentShape(Rectangle())
-        .hoverable(8)
+        .hoverable(Radius.control)
     }
 }
 

@@ -19,6 +19,9 @@ struct JanusApp: App {
         Window("Janus", id: "main") {
             RootView(model: delegate.model)
                 .environment(\.locale, L.locale)
+                // Every digit the same width: columns of numbers line up, and a count or a timer
+                // that ticks does not make its line shift.
+                .monospacedDigit()
                 .frame(minWidth: 980, minHeight: 640)
         }
         .defaultSize(width: 1320, height: 860)
@@ -410,7 +413,7 @@ struct StartupView: View {
                 .font(.system(size: 34, weight: .bold, design: .serif))
                 .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
-                .background(Color.accent, in: RoundedRectangle(cornerRadius: 16))
+                .background(Color.accent, in: RoundedRectangle(cornerRadius: Radius.panel))
             if case .stale(let text) = model.backend.phase {
                 Text(L.text("Janus 服务不是这个版本")).font(.display(.title2))
                 Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)

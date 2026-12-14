@@ -133,7 +133,7 @@ struct StewardBriefs: View {
                             }
                             .padding(.horizontal, 10).padding(.vertical, 7)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(picked ? Color.card : .clear, in: RoundedRectangle(cornerRadius: 8))
+                            .background(picked ? Color.card : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

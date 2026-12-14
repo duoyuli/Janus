@@ -46,6 +46,24 @@ extension Color {
     static let wechat = Color(light: "#07a35a", dark: "#3ad37f")
 }
 
+/// The corner radii, small and few (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).
+/// Something drawn inside a rounded shape takes the outer radius less the gap between them
+/// (`inside`), so the two curves stay concentric.
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#design_tokens
+enum Radius {
+    /// What floats over a page: the settings panel, a toast, a problem card, the floating inspector.
+    static let panel: CGFloat = 12
+    /// `Card`.
+    static let card: CGFloat = 10
+    /// Fields, buttons, notes, code, a block or a highlighted row inside a card.
+    static let control: CGFloat = 6
+    /// `.chip`, a tag, the smallest marks.
+    static let chip: CGFloat = 4
+
+    /// The radius of a shape `gap` inside one of radius `outer`; never sharper than a chip's.
+    static func inside(_ outer: CGFloat, gap: CGFloat) -> CGFloat { max(outer - gap, chip) }
+}
+
 extension Font {
     /// Page and section titles: the system serif (New York; Songti for Chinese), the one place
     /// the type has a voice. Everything else stays in the system sans.
@@ -53,7 +71,8 @@ extension Font {
 }
 
 /// The primary action: ink-filled, so it is the darkest (or brightest) thing on the screen
-/// without spending the accent color.
+/// without spending the accent color. Disabled, it falls back to a flat grey ground with grey
+/// text, so it no longer looks like something to press.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.controlSize) private var size
@@ -61,11 +80,11 @@ struct PrimaryButtonStyle: ButtonStyle {
         let small = size == .small || size == .mini
         configuration.label
             .font(small ? .callout.weight(.medium) : .body.weight(.medium))
-            .foregroundStyle(Color.onInk)
+            .foregroundStyle(enabled ? Color.onInk : Color(nsColor: .tertiaryLabelColor))
             .padding(.horizontal, small ? 9 : 12).padding(.vertical, small ? 3 : 5)
-            .background(Color.ink.opacity(configuration.isPressed ? 0.78 : 1), in: RoundedRectangle(cornerRadius: 7))
-            .opacity(enabled ? 1 : 0.32)
-            .contentShape(RoundedRectangle(cornerRadius: 7))
+            .background(enabled ? Color.ink.opacity(configuration.isPressed ? 0.78 : 1) : Color.secondary.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: Radius.control))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 
@@ -86,8 +105,9 @@ extension Tone {
     }
 }
 
-/// A status or a short label: a colored dot and quiet text on a neutral capsule, so a screen of
-/// them reads as information, not as a field of colors.
+/// A status or a short label. A status is a small dot in its tone and neutral text, with no
+/// ground, so a screen of them reads as information, not as a field of colors; a plain label
+/// (`.gray`) sits on a quiet neutral capsule.
 struct Pill: View {
     let text: String
     var tone: Tone = .gray
@@ -99,9 +119,9 @@ struct Pill: View {
         }
         .font(.system(size: 11, weight: .medium).monospacedDigit())
         .lineLimit(1)
-        .padding(.horizontal, 7).padding(.vertical, 2.5)
+        .padding(.horizontal, tone == .gray ? 7 : 0).padding(.vertical, 2.5)
         .foregroundStyle(Color.primary.opacity(0.75))
-        .background(Color.secondary.opacity(0.1), in: Capsule())
+        .background(tone == .gray ? Color.secondary.opacity(0.1) : .clear, in: Capsule())
         .fixedSize()
     }
 }
@@ -141,7 +161,7 @@ struct IconTile: View {
             .font(.system(size: size * 0.5, weight: .medium))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background((neutral ? Color.secondary : tint).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.27))
+            .background((neutral ? Color.secondary : tint).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.25))
             .accessibilityHidden(true)
     }
 }
@@ -161,11 +181,14 @@ struct Avatar: View {
     /// The lead's tile when its employee has no color: the one colored member of a run.
     static let lead = "#0b6bcb"
 
+    /// The corner of a tile `size` across; a ring drawn round it uses the same.
+    static func radius(_ size: CGFloat) -> CGFloat { size * 0.3 }
+
     var body: some View {
         if let picture = picture ?? AvatarImages.shared.image(employee) {
             Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.3))
+                .clipShape(RoundedRectangle(cornerRadius: Self.radius(size)))
                 .accessibilityHidden(true)
         } else {
             tile
@@ -181,12 +204,12 @@ struct Avatar: View {
             .font(.system(size: size * (text.count == 1 ? 0.5 : 0.4), weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(base, in: RoundedRectangle(cornerRadius: size * 0.3))
+            .background(base, in: RoundedRectangle(cornerRadius: Self.radius(size)))
             .accessibilityHidden(true)
     }
 }
 
-/// The one card: a neutral surface, one corner radius and one hairline round it
+/// The one card: a neutral surface, `Radius.card` and one hairline round it
 /// (docs/architecture/20261206-macos_ui_conventions.md#design_tokens). Its parts stack `spacing` apart inside
 /// `padding`; a list of rows that bring their own insets and dividers uses `padding: 0, spacing: 0`
 /// (or `padding: 4` for rows that highlight on hover), and what is drawn inside is clipped to it.
@@ -197,7 +220,7 @@ struct Card<Content: View>: View {
     var tint: Color?
     @ViewBuilder var content: Content
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
+        let shape = RoundedRectangle(cornerRadius: Radius.card)
         VStack(alignment: .leading, spacing: spacing) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -263,7 +286,7 @@ struct Note<Detail: View, Actions: View>: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 
@@ -316,7 +339,7 @@ struct CodeBlock: View {
                 content
             }
         }
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     private var content: some View {
@@ -335,7 +358,7 @@ func copyText(_ s: String) {
 
 /// Pointer feedback for custom clickable surfaces (cards, rows, chips): a light tint while hovered.
 struct Hoverable: ViewModifier {
-    var cornerRadius: CGFloat = 8
+    var cornerRadius: CGFloat = Radius.control
     @Local private var on = false
     func body(content: Content) -> some View {
         content
@@ -345,7 +368,7 @@ struct Hoverable: ViewModifier {
 }
 
 extension View {
-    func hoverable(_ cornerRadius: CGFloat = 8) -> some View { modifier(Hoverable(cornerRadius: cornerRadius)) }
+    func hoverable(_ cornerRadius: CGFloat = Radius.control) -> some View { modifier(Hoverable(cornerRadius: cornerRadius)) }
 
     /// A short label inline with text (an event's number, a subtask's id, an evidence method, a file
     /// name): on a ground of its tint, in that tint unless `text` says otherwise. The label keeps
@@ -353,7 +376,7 @@ extension View {
     func chip(_ tint: Color = .secondary, text: Color? = nil) -> some View {
         padding(.horizontal, 5).padding(.vertical, 1)
             .foregroundStyle(text ?? tint)
-            .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+            .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.chip))
     }
 
     /// Text the person can select, once the pointer has come over it. Selectable text lays out
@@ -376,13 +399,14 @@ private struct Selectable: ViewModifier {
     }
 }
 
-/// A small action beside a heading or an item (add, edit, remove): a glyph, not a word. What it
-/// does is its hover help and its VoiceOver label, so the page shows a button and not a link.
+/// A small action beside a heading or an item (add, edit, remove): a glyph, not a word, in grey,
+/// so the accent stays with the one action that matters on the page. What it does is its hover
+/// help and its VoiceOver label, so the page shows a button and not a link.
 struct IconButton: View {
     let symbol: String
     let label: String
     var size: CGFloat = 13
-    var color: Color = .accent
+    var color: Color = .secondary
     var help: String?
     let action: () -> Void
 
@@ -395,7 +419,7 @@ struct IconButton: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(color)
-        .hoverable(5)
+        .hoverable(Radius.control)
         .help(help ?? label)
         .accessibilityLabel(label)
     }
@@ -409,7 +433,7 @@ struct HowItWorks: View {
     @Local private var shown = false
 
     var body: some View {
-        IconButton(symbol: "questionmark.circle", label: L.text("\(title)怎么工作"), size: 12, color: .secondary) { shown.toggle() }
+        IconButton(symbol: "questionmark.circle", label: L.text("\(title)怎么工作"), size: 12) { shown.toggle() }
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L.text("\(title)怎么工作")).font(.headline)
@@ -433,7 +457,7 @@ struct Toast: View {
     let text: String
     let dismiss: () -> Void
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
+        let shape = RoundedRectangle(cornerRadius: Radius.panel)
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "bell.fill").foregroundStyle(Color.accent).accessibilityHidden(true)
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -453,7 +477,7 @@ struct Toast: View {
 
 /// A light rounded ground while the pointer is over it, for a menu drawn as plain text.
 struct HoverGround: ViewModifier {
-    var radius: CGFloat = 6
+    var radius: CGFloat = Radius.control
     @Local private var over = false
 
     func body(content: Content) -> some View {
@@ -465,5 +489,5 @@ struct HoverGround: ViewModifier {
 }
 
 extension View {
-    func hoverGround(_ radius: CGFloat = 6) -> some View { modifier(HoverGround(radius: radius)) }
+    func hoverGround(_ radius: CGFloat = Radius.control) -> some View { modifier(HoverGround(radius: radius)) }
 }

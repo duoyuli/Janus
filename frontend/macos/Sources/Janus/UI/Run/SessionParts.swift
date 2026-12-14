@@ -104,7 +104,7 @@ struct Suggestions: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             if let note = offered?.note {
-                                Text(note).font(.caption).foregroundStyle(.tertiary).padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
+                                Text(note).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
                             }
                             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                                 if let g = r.group {
@@ -113,14 +113,14 @@ struct Suggestions: View {
                                 Button { picker.take(r, draft: $draft) } label: {
                                     HStack(spacing: 10) {
                                         Text(r.label).font(.system(.callout, design: .monospaced)).lineLimit(1)
-                                        if let from = r.from { Text(from).font(.caption2).foregroundStyle(.tertiary).lineLimit(1) }
+                                        if let from = r.from { Text(from).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
                                         Text(r.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                         Spacer()
                                     }
                                     .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(i == picker.index ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                                    .background(i == picker.index ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                                     .contentShape(Rectangle())
-                                    .hoverable(6)
+                                    .hoverable(Radius.control)
                                 }
                                 .buttonStyle(.plain)
                                 .id(i)
@@ -134,8 +134,8 @@ struct Suggestions: View {
                 }
             }
         }
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(open ? Color.line : .clear))
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(open ? Color.line : .clear))
         .onChange(of: rows, initial: true) {
             picker.rows = rows
             picker.index = 0
@@ -210,8 +210,8 @@ struct InlineDiff: View {
                     .background((l.mark == "+" ? Tone.green.color : l.mark == "-" ? Tone.red.color : .clear).opacity(0.1))
             }
         }
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 6))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.control))
         .selectable()
     }
 }

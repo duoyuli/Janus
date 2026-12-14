@@ -14,7 +14,7 @@ struct DisclosureChevron: View {
             .rotationEffect(.degrees(open ? 90 : 0))
             .animation(Motion.quick(reduceMotion), value: open)
             .frame(width: 18, height: 18)
-            .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
+            .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: Radius.control))
             .accessibilityHidden(true)
     }
 }
@@ -32,7 +32,7 @@ struct FoldButton<Label: View>: View {
 
     var body: some View {
         Button(action: action) {
-            if hoverable { row.contentShape(Rectangle()).hoverable(6) } else { row.contentShape(Rectangle()) }
+            if hoverable { row.contentShape(Rectangle()).hoverable(Radius.control) } else { row.contentShape(Rectangle()) }
         }
         .buttonStyle(.plain)
     }
@@ -61,7 +61,7 @@ struct RowDisclosureStyle: DisclosureGroupStyle {
                 }
                 .padding(.vertical, 3).padding(.trailing, 4)
                 .contentShape(Rectangle())
-                .hoverable(6)
+                .hoverable(Radius.control)
             }
             .buttonStyle(.plain)
             .help(open ? L.text("收起") : L.text("展开"))

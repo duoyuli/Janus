@@ -84,7 +84,7 @@ struct ProblemView: View {
                     .controlSize(.small)
                 }
                 .padding(8)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.control))
                 .padding(.leading, 22)
             }
         }
@@ -111,7 +111,7 @@ struct ProblemNote: View {
         let color = (problem.owner == .wait ? Tone.amber : Tone.red).color
         ProblemView(problem: problem, store: store, retry: retry, here: here)
             .padding(10)
-            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 
@@ -151,7 +151,7 @@ struct ProblemCard: View {
     var store: AppStore
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
+        let shape = RoundedRectangle(cornerRadius: Radius.panel)
         HStack(alignment: .top, spacing: 6) {
             ProblemView(problem: problem, store: store)
             Button { store.dismissProblem(problem.id) } label: {
@@ -183,7 +183,7 @@ struct ServiceLost: View {
         TimelineView(.periodic(from: since, by: 1)) { ctx in
             let gone = ctx.date.timeIntervalSince(since)
             if gone >= Self.quiet {
-                let shape = RoundedRectangle(cornerRadius: 12)
+                let shape = RoundedRectangle(cornerRadius: Radius.panel)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)

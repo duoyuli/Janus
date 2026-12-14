@@ -49,8 +49,8 @@ struct WorkbenchView: View {
                     InspectorPanel(run: run, st: st)
                         .frame(width: min(Self.inspector, geo.size.width - 48))
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Color.line))
                         .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
                         .padding(12)
                 }
@@ -65,8 +65,8 @@ struct WorkbenchView: View {
                         GoalPanel(run: run, st: st)
                             .frame(width: min(680, geo.size.width - 48))
                             .fixedSize(horizontal: false, vertical: true)
-                            .background(Color.card, in: RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.line))
+                            .background(Color.card, in: RoundedRectangle(cornerRadius: Radius.panel))
+                            .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Color.line))
                             .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
                     }
                 }
@@ -128,7 +128,7 @@ struct WorkbenchHeader: View {
             ForEach(st.members, id: \.id) { m in
                 let w = run.who(m.id)
                 Avatar(initials: w.initials, color: w.color, size: 26, employee: w.employee)
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.page, lineWidth: 2))
+                    .overlay(RoundedRectangle(cornerRadius: Avatar.radius(26)).strokeBorder(Color.page, lineWidth: 2))
                     .overlay(alignment: .bottomTrailing) {
                         Circle().fill(m.pill.1 == .gray ? Color.secondary : m.pill.1.color)
                             .frame(width: 8, height: 8)
@@ -210,9 +210,9 @@ struct WorkbenchHeader: View {
             Button { run.nextMention(ids) } label: {
                 Text(verbatim: L.text("@你 \(ids.count) 件 ↓"))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Tone.red.color)
                     .padding(.horizontal, 9).padding(.vertical, 3)
-                    .background(Tone.red.color, in: Capsule())
+                    .background(Tone.red.color.opacity(0.12), in: Capsule())
             }
             .buttonStyle(.plain)
             .help(L.text("跳到等你处理的消息"))
@@ -298,13 +298,13 @@ struct SessionTabs: View {
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background {
                     if selected {
-                        RoundedRectangle(cornerRadius: 8).fill(Color.card).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                        RoundedRectangle(cornerRadius: Radius.control).fill(Color.card).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
                     }
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
         .buttonStyle(.plain)
-        .hoverable(8)
+        .hoverable(Radius.control)
         .help(help)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
@@ -387,7 +387,7 @@ struct GoalPanel: View {
             HStack {
                 Text(r.goalNow == nil ? L.text("目标") : L.text("现在的目标")).font(.display(.title3))
                 Spacer()
-                IconButton(symbol: "xmark", label: L.text("关闭（esc）"), color: .secondary) { close() }
+                IconButton(symbol: "xmark", label: L.text("关闭（esc）")) { close() }
                     .keyboardShortcut(.cancelAction)
             }
             if editable {
@@ -399,7 +399,7 @@ struct GoalPanel: View {
                 }
                 .padding(8)
                 .frame(height: 300)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
                 Text(L.text("改完发给负责人：它把这当作新的目标；正在忙的话，先打断这一轮再交给它。"))
                     .font(.caption).foregroundStyle(.secondary)
             } else {

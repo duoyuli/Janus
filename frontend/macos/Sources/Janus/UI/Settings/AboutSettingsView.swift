@@ -13,11 +13,9 @@ struct AboutSettingsView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     SectionTitle(title: L.text("更新")).id(SettingsSection.updates)
                     UpdatesView(store: store)
-                    Divider()
                     SettingRow(title: L.text("新手引导"), detail: L.text("复制一句话交给你电脑上的 Agent，由它配好 Janus")) {
                         Button(L.text("重新看一遍")) { store.replayGuide() }
                     }
-                    Divider()
                     SectionTitle(title: L.text("反馈")).id(SettingsSection.feedback)
                     FeedbackView(store: store)
                 }

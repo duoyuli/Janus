@@ -37,7 +37,7 @@ struct SessionItem: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(verbatim: "→ \(label)").font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                    Text(verbatim: hint).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(verbatim: hint).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .help(hint)
             }
@@ -61,7 +61,7 @@ struct SessionItem: View {
                 }
             }
             .padding(8)
-            .background(Tone.green.color.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+            .background(Tone.green.color.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.control))
         // A request still waiting is answered right here, with the same card as the inbox.
         case .request(_, let open, let text, let tone, let docked)?:
             if open, let card = st.cards.first(where: { $0.seq == e.seq }) {
@@ -99,8 +99,8 @@ struct SessionItem: View {
                 if !b.insert && !b.via.isEmpty { Text(b.via).font(.caption).foregroundStyle(.secondary) }
             }
             .padding(10)
-            .background(b.insert ? Color.accent.opacity(0.06) : Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(b.insert ? Color.accent.opacity(0.4) : .clear, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .background(b.insert ? Color.accent.opacity(0.06) : Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(b.insert ? Color.accent.opacity(0.4) : .clear, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         }
     }
 }
@@ -162,12 +162,12 @@ struct ToolRow: View {
         if t.state.running, case let output = L.inTeam(live?.output ?? d["output"].str, st.run.workdir), !output.isEmpty {
             let (tail, cut) = Self.tail(output)
             VStack(alignment: .leading, spacing: 2) {
-                if cut { Text(L.text("更早的输出没有显示")).font(.caption2).foregroundStyle(.tertiary) }
+                if cut { Text(L.text("更早的输出没有显示")).font(.caption2).foregroundStyle(.secondary) }
                 Text(verbatim: tail).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(16)
             }
             .padding(8)
             .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
-            .background(Color.soft, in: RoundedRectangle(cornerRadius: 6))
+            .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
             .selectable()
         }
     }

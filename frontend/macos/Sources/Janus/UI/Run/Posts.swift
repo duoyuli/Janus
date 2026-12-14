@@ -29,7 +29,7 @@ struct PostRow: View {
             HStack(spacing: 6) {
                 Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.tertiary).accessibilityHidden(true)
                 Text(verbatim: post.text).font(.caption).foregroundStyle(.secondary)
-                Text(verbatim: L.clock(post.ts)).font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+                Text(verbatim: L.clock(post.ts)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
             .padding(.leading, inTopic ? 0 : 38)
@@ -51,11 +51,11 @@ struct PostRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, post.you ? 8 : 0)
-        .padding(.horizontal, post.you ? 8 : 0)
-        .background(post.you ? Tone.amber.color.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+        // What waits on the person is marked by the rule at its side alone: the request card in it
+        // has its own outline, and a tinted ground round that would be a box in a box.
+        .padding(.leading, post.you ? 12 : 0)
         .overlay(alignment: .leading) {
-            if post.you { Rectangle().fill(Tone.amber.color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 1.5)) }
+            if post.you { Rectangle().fill(Tone.amber.color).frame(width: 3).clipShape(Capsule()) }
         }
         .frame(maxWidth: SessionRhythm.reading + 40, alignment: .leading)
     }
@@ -66,7 +66,7 @@ struct PostRow: View {
             Text(w.name).font(.callout.weight(.semibold)).memberHover(w)
             if w.lead { Tag(text: L.text("负责人"), tone: .blue) }
             if post.by == "janus" { Tag(text: L.text("系统"), tone: .violet) }
-            Text(verbatim: L.clock(post.ts)).font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+            Text(verbatim: L.clock(post.ts)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             if !post.title.isEmpty && ![.dispatch, .result, .delivery].contains(post.kind) {
                 Tag(text: post.title, tone: post.tone ?? .gray)
             }
@@ -225,7 +225,7 @@ struct Tag: View {
             .font(.system(size: 10.5, weight: .medium))
             .foregroundStyle(tone == .gray ? Color.secondary : tone.color)
             .padding(.horizontal, 5).padding(.vertical, 1)
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder((tone == .gray ? Color.secondary : tone.color).opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip).strokeBorder((tone == .gray ? Color.secondary : tone.color).opacity(0.35)))
             .fixedSize()
     }
 }

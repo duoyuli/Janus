@@ -172,11 +172,11 @@ private struct MDBlock: View {
                 Text(text).font(style.code).padding(12).fixedSize()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {
-                    if !lang.isEmpty { Text(lang).font(.caption2).foregroundStyle(.tertiary) }
-                    IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: 11, color: .secondary) { copyText(text) }
+                    if !lang.isEmpty { Text(lang).font(.caption2).foregroundStyle(.secondary) }
+                    IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: 11) { copyText(text) }
                 }
                 .padding(6)
             }
@@ -184,7 +184,7 @@ private struct MDBlock: View {
             AnyView(MDBlocks(nodes: nodes, base: base, style: style, spacing: nested + 2))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 14)
-                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(Color.secondary.opacity(0.35)).frame(width: 3) }
+                .overlay(alignment: .leading) { Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 3) }
         case .table(let header, let align, let rows):
             let n = header.count
             MDTableLayout(columns: n) {
@@ -197,8 +197,8 @@ private struct MDBlock: View {
                     }
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.line))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.control))
         case .rule:
             Divider().padding(.vertical, 4)
         case .image(let alt, let src):
@@ -325,7 +325,7 @@ private struct MDImage: View {
         if url.isFileURL, let img = served ?? local {
             Image(nsImage: img).resizable().scaledToFit()
                 .frame(maxWidth: min(img.size.width, 820), alignment: .leading)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.control))
                 .accessibilityLabel(alt)
                 .help(alt)
         } else {

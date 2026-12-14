@@ -82,7 +82,7 @@ struct PhoneAccessView: View {
                 }
             }
             .padding(10)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
+            .background(Color.white, in: RoundedRectangle(cornerRadius: Radius.control))
             VStack(alignment: .leading, spacing: 8) {
                 Text(L.text("用手机的相机扫码")).font(.headline)
                 Text(L.text("手机要和这台 Mac 在同一个局域网里，或者连着同一个 Tailscale。二维码只能用一次，几分钟后自动换一个。"))

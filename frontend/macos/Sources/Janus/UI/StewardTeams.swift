@@ -108,7 +108,7 @@ struct StewardTeamCard: View {
                 }
             }
         }
-        .overlay(alignment: .leading) { Rectangle().fill(Tone.blue.color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 2)) }
+        .overlay(alignment: .leading) { Rectangle().fill(Tone.blue.color).frame(width: 3).clipShape(Capsule()) }
     }
 }
 
@@ -147,7 +147,7 @@ struct StewardDraftSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(L.text("目标")).font(.subheadline.weight(.semibold))
                 TextEditor(text: $goal).font(.body).frame(minHeight: 120)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.line))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line))
                 Text(L.text("你的原话")).font(.subheadline.weight(.semibold))
                 Text(draft["words"].str).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 if !draft["context"].str.isEmpty {

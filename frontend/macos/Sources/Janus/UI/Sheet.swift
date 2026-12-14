@@ -193,8 +193,8 @@ struct TextArea: View {
         }
         .padding(8)
         .frame(minHeight: minHeight, maxHeight: maxHeight)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(invalid ? Tone.red.color : Color.line))
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(invalid ? Tone.red.color : Color.line))
     }
 }
 

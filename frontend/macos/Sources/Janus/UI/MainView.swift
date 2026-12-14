@@ -230,7 +230,7 @@ struct SidebarHeading: View {
             Text(title)
             Spacer(minLength: 6)
             if let plus {
-                IconButton(symbol: "plus", label: plus, size: 11, color: .secondary, action: action)
+                IconButton(symbol: "plus", label: plus, size: 11, action: action)
             }
         }
         .font(.caption)
@@ -264,7 +264,7 @@ struct SidebarItem<Lead: View>: View {
                 Text(title).lineLimit(1)
                 Spacer(minLength: 4)
                 if let trailing {
-                    Text(verbatim: trailing).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(verbatim: trailing).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         .frame(maxWidth: 80, alignment: .trailing)
                 }
                 if waiting > 0 {
@@ -278,14 +278,14 @@ struct SidebarItem<Lead: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.card)
+                    RoundedRectangle(cornerRadius: Radius.control).fill(Color.card)
                         .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
         }
         .buttonStyle(.plain)
-        .hoverable(8)
+        .hoverable(Radius.control)
         .help(help)
         .accessibilityValue(accessibility)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -304,7 +304,7 @@ struct InitialMark: View {
             .font(.system(size: 10, weight: .semibold))
             .frame(width: 17, height: 17)
             .foregroundStyle(selected ? Color.primary : Color.secondary)
-            .overlay(RoundedRectangle(cornerRadius: 4.5).strokeBorder(selected ? Color.primary.opacity(0.7) : Color.secondary.opacity(0.6), lineWidth: 1.1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip).strokeBorder(selected ? Color.primary.opacity(0.7) : Color.secondary.opacity(0.6), lineWidth: 1.1))
             .accessibilityHidden(true)
     }
 }

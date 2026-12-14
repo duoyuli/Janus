@@ -50,7 +50,7 @@ struct StewardFollowUpRow: View {
                 StewardSendButton(store: store, row: row, sendTo: sendTo)
             }
             if manage {
-                IconButton(symbol: "xmark", label: L.text("删掉这条跟进"), size: 9, color: .secondary) {
+                IconButton(symbol: "xmark", label: L.text("删掉这条跟进"), size: 9) {
                     Task { await store.dropFollowUp(row["id"].str) }
                 }
             }

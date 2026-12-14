@@ -31,8 +31,21 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
 
 /// A short inline label on a tinted ground is `.chip`: one shape and one strength of tint.
 @Test func chipsAreDrawnByChip() throws {
-    let found = try lines(containing: "in: RoundedRectangle(cornerRadius: 4)", except: ["Components.swift"])
+    let found = try lines(containing: "in: RoundedRectangle(cornerRadius: Radius.chip)", except: ["Components.swift"])
     #expect(found.isEmpty, "use .chip(): \(found)")
+}
+
+/// A corner is one of `Radius`'s few sizes, or follows from one (`inside`, `Avatar.radius`): the
+/// pages had come to nineteen of them, and a block inside another no longer followed its curve.
+@Test func radiiComeFromRadius() throws {
+    var found: [String] = []
+    for digit in 0...9 {
+        found += try lines(containing: "cornerRadius: \(digit)", except: ["Components.swift"])
+        found += try lines(containing: "hoverGround(\(digit)", except: ["Components.swift"])
+        // `hoverable(0)`: a row flush with the list it is in.
+        if digit > 0 { found += try lines(containing: "hoverable(\(digit)", except: ["Components.swift"]) }
+    }
+    #expect(found.isEmpty, "use Radius: \(found)")
 }
 
 /// A hairline is `Color.line` at full strength: the copies of a card had drifted to 0.6 and 0.7.

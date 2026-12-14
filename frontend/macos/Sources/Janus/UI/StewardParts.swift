@@ -43,7 +43,7 @@ struct StewardBackstageStep: View {
     @Local private var hovered = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
+        let shape = RoundedRectangle(cornerRadius: Radius.card)
         Button(action: pick) {
             HStack(spacing: 10) {
                 Image(systemName: part.symbol).font(.title3).foregroundStyle(chosen ? Color.accent : Color.secondary)
@@ -189,7 +189,7 @@ struct SourceHint: View {
         }
         .font(.callout)
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
     }
 }
 
@@ -322,9 +322,9 @@ struct SessionFolders: View {
                     Text(j["label"].str).font(.caption).foregroundStyle(.secondary)
                     Text(j["tag"].str).font(.caption2).chip(.accentColor)
                         .help(L.tilde(j["path"].str))
-                    Text(j["reads"].str).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(j["reads"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 4)
-                    IconButton(symbol: "minus.circle", label: L.text("不再读这些会话"), size: 10, color: .secondary,
+                    IconButton(symbol: "minus.circle", label: L.text("不再读这些会话"), size: 10,
                                help: L.text("不再读这些会话，从它们收进来的内容一起删掉")) {
                         Task { await saveJanus(janus.filter { $0["on"].truthy && $0 != j }) }
                     }
@@ -336,7 +336,7 @@ struct SessionFolders: View {
                     Text(verbatim: "\(r["agent"].str)：\(L.tilde(r["path"].str))").font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer(minLength: 4)
-                    IconButton(symbol: "minus.circle", label: L.text("不再读这个目录"), size: 10, color: .secondary,
+                    IconButton(symbol: "minus.circle", label: L.text("不再读这个目录"), size: 10,
                                help: L.text("不再读这个目录，从它收进来的内容一起删掉")) {
                         Task { await save(records.filter { $0 != r }) }
                     }

@@ -196,7 +196,7 @@ struct StewardWiki: View {
             }
             .padding(.leading, indent ? 34 : 6).padding(.trailing, 8).padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(picked ? Color.card : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .background(picked ? Color.card : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

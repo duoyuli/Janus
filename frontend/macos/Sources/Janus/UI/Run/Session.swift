@@ -305,10 +305,10 @@ struct ComposerArea: View {
     /// 「‹ 2 / 3 ›」 over the requests waiting above the composer.
     private func pager(_ i: Int, of list: [(card: ServedCard, row: Int?)]) -> some View {
         HStack(spacing: 4) {
-            IconButton(symbol: "chevron.left", label: L.text("上一个请求"), size: 11, color: .secondary) { turned = list[i - 1].card.key }
+            IconButton(symbol: "chevron.left", label: L.text("上一个请求"), size: 11) { turned = list[i - 1].card.key }
                 .disabled(i == 0)
             Text(verbatim: L.text("\(i + 1) / \(list.count) 个请求")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            IconButton(symbol: "chevron.right", label: L.text("下一个请求"), size: 11, color: .secondary) { turned = list[i + 1].card.key }
+            IconButton(symbol: "chevron.right", label: L.text("下一个请求"), size: 11) { turned = list[i + 1].card.key }
                 .disabled(i == list.count - 1)
         }
     }

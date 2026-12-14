@@ -59,7 +59,7 @@ struct MemoryPanel: View {
                                 }
                                 .padding(.vertical, 5)
                                 .contentShape(Rectangle())
-                                .hoverable(5)
+                                .hoverable(Radius.control)
                             }
                             .buttonStyle(.plain)
                             .help(([m["hook"].str, MemoryText.source(m)] + MemoryText.facts(m)).joined(separator: "\n"))
@@ -236,7 +236,7 @@ struct TakenOutMemories: View {
             }
         }
         .padding(8)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 
@@ -272,7 +272,7 @@ struct MemoryHistory: View {
                                 }
                                 Text(v["title"].str).font(.callout.weight(.medium))
                                 Text(v["body"].str).font(.callout).foregroundStyle(.secondary).lineLimit(6)
-                                Text(MemoryText.source(v)).font(.caption2).foregroundStyle(.tertiary)
+                                Text(MemoryText.source(v)).font(.caption2).foregroundStyle(.secondary)
                             }
                             .padding(.vertical, 8)
                             if v != versions.last { Divider() }
@@ -344,7 +344,7 @@ struct ConsolidationChanges: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(name).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             if m.isNull {
-                Text(L.text("（没有）")).font(.callout).foregroundStyle(.tertiary)
+                Text(L.text("（没有）")).font(.callout).foregroundStyle(.secondary)
             } else {
                 Text(m["title"].str).font(.callout.weight(.medium))
                 Text(m["body"].str).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)

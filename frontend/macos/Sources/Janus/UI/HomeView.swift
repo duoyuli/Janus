@@ -188,7 +188,7 @@ struct HomeView: View {
                 ForEach(members.indices, id: \.self) { i in
                     let employee = members[i].1
                     Avatar(initials: employee?.initials ?? "?", color: employee?.color ?? "#64748b", size: 22, employee: employee?.id ?? "")
-                        .overlay(RoundedRectangle(cornerRadius: 22 * 0.28).strokeBorder(Color.page, lineWidth: 1.5))
+                        .overlay(RoundedRectangle(cornerRadius: Avatar.radius(22)).strokeBorder(Color.page, lineWidth: 1.5))
                         .help(employee?.name ?? L.text("已删除的数字员工"))
                 }
             }
@@ -232,9 +232,8 @@ struct KnowledgeTile<Content: View>: View {
                 }
             }
             .padding(.leading, 9).padding(.trailing, 14).padding(.vertical, 8)
-            .background(tint.opacity(hovered || shown ? 0.12 : 0.06), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(hovered || shown ? 0.45 : 0.28)))
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .background(tint.opacity(hovered || shown ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: Radius.card))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card))
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
@@ -370,7 +369,7 @@ struct WaitingRows: View {
                     }
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .contentShape(Rectangle())
-                    .hoverable(6)
+                    .hoverable(Radius.control)
                     .help(w.entries.map(\.title).joined(separator: "\n"))
                 }
                 .buttonStyle(.plain)
@@ -410,7 +409,7 @@ struct RunRows: View {
                     }
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .contentShape(Rectangle())
-                    .hoverable(6)
+                    .hoverable(Radius.control)
                 }
                 .buttonStyle(.plain)
                 .contextMenu {

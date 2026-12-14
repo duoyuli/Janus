@@ -105,7 +105,7 @@ struct AgentRow: View {
                         }
                     }
                     .contentShape(Rectangle())
-                    .hoverable(6)
+                    .hoverable(Radius.control)
                 }
                 .buttonStyle(.plain)
                 .help(L.text("编辑 \(agent["name"].str)"))
@@ -289,9 +289,9 @@ struct AgentEditor: View {
                                 if t["id"].str == draft["kind"].str { Image(systemName: "checkmark").foregroundStyle(Color.accentColor).accessibilityHidden(true) }
                             }
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(t["id"].str == draft["kind"].str ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .background(t["id"].str == draft["kind"].str ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                             .contentShape(Rectangle())
-                            .hoverable(6)
+                            .hoverable(Radius.control)
                         }
                         .buttonStyle(.plain)
                         .disabled(editing)
@@ -315,7 +315,7 @@ struct AgentEditor: View {
                 Label(L.catalogText(k["note"].str), systemImage: "info.circle")
                     .font(.callout).foregroundStyle(.secondary)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
             }
             HStack(alignment: .top, spacing: 12) {
                 FormField(L.text("名称")) { TextField(L.catalogText(k["name"].str), text: str("name")).textFieldStyle(.roundedBorder) }
@@ -355,7 +355,7 @@ struct AgentEditor: View {
                     CheckList(agent: prev)
                 }
                 .padding(12)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
             }
             DisclosureGroup(L.text("高级设置"), isExpanded: Binding(get: { advanced || draft["prompt"].truthy || draft["commandPath"].truthy }, set: { advanced = $0 })) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -455,7 +455,7 @@ struct AgentEditor: View {
                     ForEach(p["env"].array, id: \.self) { e in HStack { Text("$" + e["name"].str).font(.system(.caption, design: .monospaced)); Text(L.text("shell 环境变量")).font(.caption).foregroundStyle(.secondary) } }
                 }
                 .padding(10)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
             }
         } else {
             Text(L.text("正在检查本机配置…")).font(.callout).foregroundStyle(.secondary)

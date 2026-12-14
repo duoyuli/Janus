@@ -108,7 +108,7 @@ struct ProposalSheetView: View {
         }
         .frame(maxHeight: 220)
         .padding(10)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     /// The fields of employee `n` as the person changes them; the server checks them on Create.
@@ -140,10 +140,10 @@ struct ProposalSheetView: View {
                 .font(.callout)
                 .frame(minHeight: 160, maxHeight: 260)
                 .padding(4)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
         }
         .padding(10)
-        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     private var footer: some View {
@@ -222,8 +222,7 @@ struct ProposalCard: View {
         }
         .padding(12)
         .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(open ? Color.accent.opacity(0.35) : Color.line))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(open ? Color.accent.opacity(0.35) : Color.line))
     }
 
     private func employee(_ proposed: ProposalLine.Employee, open: Bool) -> some View {

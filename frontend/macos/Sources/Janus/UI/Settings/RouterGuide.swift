@@ -44,7 +44,7 @@ struct RouterGuide: View {
                             }
                         }
                         .frame(width: 360, height: 150)
-                        .background(Color.soft, in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
                         .overlay(alignment: .bottom) {
                             if names.isEmpty { Text(L.text("示例")).font(.system(size: 9.5)).foregroundStyle(.tertiary).padding(6) }
                         }
@@ -99,7 +99,7 @@ struct RouterGuide: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(on ? Color.accent.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(on ? Color.accent.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -164,8 +164,8 @@ private struct Node: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
         .frame(width: width)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(lit ? tone : Color.line, lineWidth: lit ? 1.5 : 1))
+        .background(Color.card, in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(lit ? tone : Color.line, lineWidth: lit ? 1.5 : 1))
         .shadow(color: lit ? tone.opacity(0.35) : .clear, radius: 6)
     }
 }
