@@ -264,7 +264,7 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     let id = folder(&app, &f);
     let got = app.collect_steward(SourceKind::ALL).await.unwrap();
     assert_eq!((got["new"].as_i64(), got["note"].as_str()), (Some(2), Some("收进 2 条新内容")));
-    let items = app.db.find_items(&[], None, 10).unwrap();
+    let items = app.db.find_items("", None, 10).unwrap();
     let plan = items.iter().find(|i| i.key == "work/plan.md").unwrap();
     assert!(plan.body.contains("季度计划"), "a text file's beginning is kept");
     let photo = items.iter().find(|i| i.key == "photo.jpg").unwrap();
@@ -367,7 +367,7 @@ async fn sessions_keep_only_what_the_person_said() {
         .unwrap();
     assert_eq!(v["records"][2]["path"], json!(d.join("pi/agent/sessions")), "Pi's own directory reads its sessions");
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 3);
-    let items = app.db.find_items(&[], None, 10).unwrap();
+    let items = app.db.find_items("", None, 10).unwrap();
     let c = items.iter().find(|i| i.title.starts_with("Claude Code")).unwrap();
     assert!(c.body.contains("/Users/me/shop") && c.body.contains("结账页") && c.body.contains("顺便把测试补上"));
     for not in ["好的，我来改", "npm test passed", "/clear", "system-reminder", "subagent prompt"] {
@@ -477,7 +477,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
 
     app.update_steward_source(&id, typed(json!({ "records": [{ "of": "codex", "path": d.join("codex-home") }] })))
         .unwrap();
-    let left = app.db.find_items(&[], None, 10).unwrap();
+    let left = app.db.find_items("", None, 10).unwrap();
     assert!(left.len() == 1 && left[0].body.contains("另一个账号"), "the removed folder's items go: {left:?}");
 }
 
@@ -1155,7 +1155,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     );
     assert_eq!(rows[1]["path"], json!(app.cfg.layout.db()));
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 2);
-    let items = app.db.find_items(&[], None, 10).unwrap();
+    let items = app.db.find_items("", None, 10).unwrap();
     let chat = items.iter().find(|i| i.title.starts_with("Janus 对话")).unwrap();
     assert!(chat.body.contains("我习惯用表格") && chat.body.contains("/tmp/chat"), "{}", chat.body);
     assert!(!chat.body.contains("删掉的那句"), "taken back: {}", chat.body);
@@ -1171,7 +1171,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
 
     // Leaving the chats out takes their items; added back, they are listed first again.
     app.update_steward_source(&id, typed(json!({ "janus": ["runs"] }))).unwrap();
-    let left = app.db.find_items(&[], None, 10).unwrap();
+    let left = app.db.find_items("", None, 10).unwrap();
     assert_eq!(
         left.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
         ["Janus 任务 · 把结账页改成两步，周五前上线"]
@@ -1205,7 +1205,7 @@ async fn janus_chats_left_out_during_a_collection_stay_out() {
     let v = app.add_steward_source(typed(json!({ "kind": "sessions", "records": [] }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
     app.collect_steward(SourceKind::ALL).await.unwrap();
-    let read = app.db.find_items(&[], None, 10).unwrap();
+    let read = app.db.find_items("", None, 10).unwrap();
     assert_eq!(read.len(), 1);
 
     // A collection under way: it read the chat while it was in, and keeps it once it is done.
@@ -1220,7 +1220,7 @@ async fn janus_chats_left_out_during_a_collection_stay_out() {
     app.db.keep_items(&id, &read, &[]).unwrap();
     drop(collecting);
     assert!(leaving.join().unwrap());
-    assert!(app.db.find_items(&[], None, 10).unwrap().is_empty(), "what it kept goes with the chats");
+    assert!(app.db.find_items("", None, 10).unwrap().is_empty(), "what it kept goes with the chats");
 }
 
 /// Saving the settings while the consent is withdrawn: the save reads and writes under `acting`
@@ -1349,4 +1349,43 @@ async fn the_runs_it_dispatched_change_its_view() {
     assert_eq!(told("sent"), [false, true], "the run's change, then the steward's");
     assert_eq!(told("own"), [false], "only the run's change");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Items are searched by the terms of a phrase (a Chinese one without spaces too), best first: a
+/// term in the title before one in the text; an item changed since is found by its new words, and
+/// one gone is not found.
+#[tokio::test]
+async fn items_are_searched_by_terms_best_first_and_follow_changes() {
+    use crate::steward::store::Item;
+    let (app, _d) = ready("item-search");
+    let v = app.add_steward_source(typed(json!({ "kind": "sessions", "records": [] }))).unwrap();
+    let source = v["id"].as_str().unwrap().to_string();
+    let item = |key: &str, title: &str, body: &str, at: i64| Item {
+        id: format!("it-{key}"),
+        source: source.clone(),
+        key: key.into(),
+        title: title.into(),
+        body: body.into(),
+        summary: String::new(),
+        at,
+        link: String::new(),
+    };
+    let items = [
+        item("a", "周会纪要", "下周三发布新版本，测试端口改成 9000", 3),
+        item("b", "测试端口被占用", "7878 一直被开发服务占着", 2),
+        item("c", "Lunch", "Order the oat latte", 1),
+    ];
+    app.db.keep_items(&source, &items, &[]).unwrap();
+    let ids = |q: &str| app.db.find_items(q, None, 10).unwrap().into_iter().map(|i| i.key).collect::<Vec<_>>();
+    assert_eq!(ids("端口被占用"), ["b", "a"], "the title first, then the text");
+    assert_eq!(ids("LATTE"), ["c"]);
+    assert!(ids("数据库").is_empty());
+    assert_eq!(ids(""), ["a", "b", "c"], "no words: the newest first");
+    assert_eq!(app.db.find_items("端口", Some(3), 10).unwrap().len(), 1, "since keeps the later ones");
+
+    app.db.keep_items(&source, &[item("c", "Lunch", "Order the matcha", 1)], &[]).unwrap();
+    assert!(ids("latte").is_empty(), "found by its words now");
+    assert_eq!(ids("matcha"), ["c"]);
+    app.db.drop_items(&source, &["b".into()]).unwrap();
+    assert_eq!(ids("端口被占用"), ["a"]);
 }

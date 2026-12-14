@@ -418,39 +418,16 @@ fn memory_words(m: &mut Value, lang: Lang) {
     m["sharedContextLine"] = json!(line);
 }
 
-/// The terms a query is searched by: its words, split at spaces and punctuation and lowercased;
-/// a word in Chinese or Japanese, written without spaces, also by each pair of characters in it,
-/// so 「运行测试」 finds a memory about 「测试怎么跑」.
-fn search_terms(query: &str) -> Vec<String> {
-    let mut terms: Vec<String> = vec![];
-    for word in query.to_lowercase().split(|c: char| {
-        c.is_whitespace() || (c.is_ascii_punctuation() && c != '_' && c != '-') || "，。、；：！？（）「」".contains(c)
-    }) {
-        if word.is_empty() {
-            continue;
-        }
-        let chars: Vec<char> = word.chars().collect();
-        if chars.len() > 2 && chars.iter().any(|c| !c.is_ascii()) {
-            terms.extend(chars.windows(2).map(|w| w.iter().collect::<String>()));
-        }
-        terms.push(word.to_string());
-    }
-    terms.sort();
-    terms.dedup();
-    terms
-}
-
-/// How well a memory matches: each term found in its title counts 3, in its hook 2, in its body 1.
-fn relevance(m: &Memory, terms: &[String]) -> usize {
-    let (title, hook, body) = (m.title.to_lowercase(), m.hook.to_lowercase(), m.body.to_lowercase());
-    terms
+/// The memories that match `query`, best first (`base::search`): a term in a memory's title
+/// counts most, then in its hook, then in its body; among equals, the order they came in.
+// @project-doc docs/architecture/20261214-search.md#rank
+fn search<'a>(memories: &'a [Memory], query: &str) -> Vec<&'a Memory> {
+    use crate::base::search::{BODY, HOOK, TITLE, rank};
+    let docs: Vec<Vec<(f64, &str)>> = memories
         .iter()
-        .map(|t| {
-            3 * usize::from(title.contains(t.as_str()))
-                + 2 * usize::from(hook.contains(t.as_str()))
-                + usize::from(body.contains(t.as_str()))
-        })
-        .sum()
+        .map(|m| vec![(TITLE, m.title.as_str()), (HOOK, m.hook.as_str()), (BODY, m.body.as_str())])
+        .collect();
+    rank(query, &docs).into_iter().map(|(i, _)| &memories[i]).collect()
 }
 
 /// Words too common in memories to tell two topics apart.
@@ -461,17 +438,22 @@ const COMMON: &[&str] = &[
 ];
 
 /// Whether a new memory's title and hook are on the topic of memory `m`: at least two of their terms
-/// (common words aside), and at least a third of them (pairs of Chinese characters that span two
-/// words count as terms too), are in `m`'s title or hook.
+/// (a pair of Chinese characters is a term, `base::search`), and at least a third of them, are in
+/// `m`'s title or hook. Common words are taken out first, Chinese ones from the text itself so
+/// the pairs of characters across them (「务需」 in 「任务需要」) are not terms either.
 fn on_same_topic(title: &str, hook: &str, m: &Memory) -> bool {
-    let terms: Vec<String> =
-        search_terms(&format!("{title} {hook}")).into_iter().filter(|t| !COMMON.contains(&t.as_str())).collect();
-    if terms.is_empty() {
+    use crate::base::search::{query_terms, terms};
+    let mut text = format!("{title} {hook}");
+    for w in COMMON.iter().filter(|w| !w.is_ascii()) {
+        text = text.replace(w, " ");
+    }
+    let new: Vec<String> = query_terms(&text).into_iter().filter(|t| !COMMON.contains(&t.as_str())).collect();
+    if new.is_empty() {
         return false;
     }
-    let there = format!("{} {}", m.title, m.hook).to_lowercase();
-    let hits = terms.iter().filter(|t| there.contains(t.as_str())).count();
-    hits >= 2 && hits * 3 >= terms.len()
+    let there: std::collections::HashSet<String> = terms(&format!("{} {}", m.title, m.hook)).into_iter().collect();
+    let hits = new.iter().filter(|t| there.contains(*t)).count();
+    hits >= 2 && hits * 3 >= new.len()
 }
 
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
@@ -513,13 +495,20 @@ impl MemoryTool {
 mod tests {
     use super::*;
 
-    /// A query is searched by its words, and a Chinese word without spaces also by its pairs of
-    /// characters, so a memory can be found in other words than its own.
+    /// A query finds memories in other words than their own (a Chinese phrase by its pairs of
+    /// characters), and a memory with the words in its title comes before one with them in its body.
     #[test]
-    fn a_query_is_searched_by_its_words_and_by_pairs_of_chinese_characters() {
-        assert_eq!(search_terms("运行测试, Port"), ["port", "测试", "行测", "运行", "运行测试"]);
-        assert_eq!(search_terms("  空闲 端口 "), ["空闲", "端口"], "two characters are a word already");
-        assert!(search_terms("。，").is_empty());
+    fn a_query_finds_memories_by_their_terms_title_first() {
+        let mut body = sample("怎么发布", "先打标签");
+        body.id = "body".into();
+        body.body = "发布前确认端口".into();
+        let mut title = sample("测试端口", "测试别用 7878");
+        title.id = "title".into();
+        let memories = vec![body, title];
+        let ids = |q: &str| search(&memories, q).iter().map(|m| m.id.as_str()).collect::<Vec<_>>();
+        assert_eq!(ids("端口被占用"), ["title", "body"]);
+        assert_eq!(ids("打标签"), ["body"]);
+        assert!(ids("数据库").is_empty());
     }
 
     /// A memory's kind is drawn in its colour: a trap stands out, the person's request reads as theirs.

@@ -631,6 +631,16 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家能运行命令：设置加上开关（shell），已有的都是打开",
         steps: &[Step::Add { at: Target::Config("steward"), field: "shell", default: || serde_json::json!(true) }],
     },
+    Migration {
+        version: 101,
+        name: "管家按词找信息源条目时按相关程度排：新建全文索引 steward_items_terms（SQLite FTS5），存每个条目切好的词，空着建好，第一次搜索时补齐",
+        steps: &[Step::Sql(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS steward_items_terms USING fts5(
+               id UNINDEXED, seen UNINDEXED, title, summary, body,
+               tokenize = \"unicode61 remove_diacritics 0 categories 'L* N* Co M*'\"
+             )",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

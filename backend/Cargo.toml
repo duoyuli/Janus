@@ -16,6 +16,9 @@ serde_json = "1"
 # tree through native-tls.
 tempfile = "3"
 sha2 = "0.11"
+# NFKC, so a full-width letter or digit finds its usual form (`base::search`); already in the
+# tree through rmcp.
+unicode-normalization = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
 toml = "1.2"
 tokio-stream = { version = "0.1", features = ["sync"] }

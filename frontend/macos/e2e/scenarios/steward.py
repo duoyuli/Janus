@@ -125,7 +125,7 @@ def steward(ctx, c):
     os.makedirs(projects, exist_ok=True)
     with open(os.path.join(projects, "s1.jsonl"), "w") as f:
         for line in ({"type": "user", "cwd": "/work/site", "message": {"role": "user", "content": "把首页的配色改成深色，我周四要给客户演示"}},
-                     {"type": "assistant", "cwd": "/work/site", "message": {"role": "assistant", "content": [{"type": "text", "text": "AGENT-REPLY-NOT-COLLECTED"}]}}):
+                     {"type": "assistant", "cwd": "/work/site", "message": {"role": "assistant", "content": [{"type": "text", "text": "AgentReplyNotCollected"}]}}):
             f.write(json.dumps(line, ensure_ascii=False) + "\n")
     # Pi keeps a session per file, the first line saying where it ran.
     pi = os.path.join(ctx.host_home, ".pi", "agent", "sessions", "--work-notes--")
@@ -133,7 +133,7 @@ def steward(ctx, c):
     with open(os.path.join(pi, "2026-12-02T08-00-00-000Z_p1.jsonl"), "w") as f:
         for line in ({"type": "session", "version": 3, "id": "p1", "cwd": "/work/notes"},
                      {"type": "message", "message": {"role": "user", "content": [{"type": "text", "text": "把这周的周报整理成表格"}]}},
-                     {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "PI-REPLY-NOT-COLLECTED"}]}}):
+                     {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "PiReplyNotCollected"}]}}):
             f.write(json.dumps(line, ensure_ascii=False) + "\n")
     ctx.api("POST", "/api/steward/sources", {"kind": "folder", "path": folder})
     ctx.api("POST", "/api/steward/sources", {"kind": "sessions"})
@@ -160,8 +160,8 @@ def steward(ctx, c):
     ctx.api("POST", "/api/steward/collect", timeout=60)
     counts = {s["kind"]: s["count"] for s in ctx.api("GET", "/api/steward?lang=zh")["sources"]}
     c(counts["sessions"] == 2, f"关掉 Janus 的对话和团队后，收进的只剩两个 Agent 目录里的会话，再收一遍也没回来（{counts}）")
-    ask(ctx, call("search_items", {"words": "演示"}), call("search_items", {"words": "AGENT-REPLY-NOT-COLLECTED"}),
-        call("search_items", {"words": "周报"}), call("search_items", {"words": "PI-REPLY-NOT-COLLECTED"}))
+    ask(ctx, call("search_items", {"words": "演示"}), call("search_items", {"words": "AgentReplyNotCollected"}),
+        call("search_items", {"words": "周报"}), call("search_items", {"words": "PiReplyNotCollected"}))
     reply = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]["text"]
     c("深色" in reply and "周报整理成表格" in reply and "/work/notes" in reply and reply.count("没有找到") == 2,
       f"Claude Code 和 Pi 的会话只收用户说的话，两个 Agent 的回复都搜不到：{reply[:120]}")

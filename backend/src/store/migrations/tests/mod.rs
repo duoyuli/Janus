@@ -415,6 +415,8 @@ fn before_employees(conn: &Connection) {
 /// Undo version 53 on a database at the latest version, for a test of an earlier migration: the
 /// steward's tables, settings and sources take the assistant's names they had then.
 fn before_steward(conn: &Connection) {
+    // The full-text index of the items came at version 101 (its own tables are renamed with it).
+    conn.execute_batch("DROP TABLE IF EXISTS steward_items_terms;").unwrap();
     before_steward_names(conn);
     let named = |kind: &str| -> Vec<(String, Option<String>)> {
         conn.prepare("SELECT name, sql FROM sqlite_master WHERE type = ?1 AND name LIKE 'steward\\_%' ESCAPE '\\'")

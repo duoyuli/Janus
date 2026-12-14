@@ -151,3 +151,6 @@
 | 96 | 设置里的功能在存储里和界面上的名字一致：设置种类 `lan_access` 改为 `phone_access`（手机访问），`library_item` 改为 `resource`（资源库的资源），`mcp_router` 改为 `code_mode`（代码模式）并把它的 `code` 改名 `enabled`；数字员工的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`（`seed.desc` 改名 `seed.duty`），Run 快照成员的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`，`employees.proposed` 和 `propose_employees` 调用参数里每位的 `desc`、`init` 改名 `duty`、`initials`；团队记忆的写入事件 `memory.saved` 改为 `memory.remembered`。新名字已经存在的不动 |
 | 97 | 对话、值班的会话和整理团队记忆不再是 Run，而是 Solo（一名 Agent 单独做的事，见 [ADR](../decisions/20261210-solos_and_session_layer.md)）：它们从 `runs` 移到新表 `solos`（`goal` 在那里叫 `title`，索引 `solos_listed`），`runs` 只留目标、去掉 `kind` 列，`runs_listed` 改为 `(created_at, id)`；`events` 加 `owner` 列（`run` 或 `solo`），和 `commands` 一起不再引用 `runs`；值班设置里的 `run` 改名 `solo` |
 | 98 | Run 和 Solo 共用的记录按记录命名：`events`、`commands` 指向所属 Run 或 Solo 的 `run_id` 列改名 `record_id`（主键跟着改），`memories`、`memory_revisions` 记下写它的 Run 或整理的 `run_id` 列也改名 `record_id`；只指向目标 Run 的 `attempts`、`outputs`、`verifications` 和管家表里的 `run_id` 不变 |
+| 99 | 管家的设置加上 `library`（能用资源库的 Skill 和 MCP 服务器），已有的为打开 |
+| 100 | 管家的设置加上 `shell`（能运行命令），已有的为打开 |
+| 101 | 新建信息源条目的全文索引 `steward_items_terms`（FTS5），建好时是空的，第一次按词搜索时补齐，见[检索](20261214-search.md#item_index) |

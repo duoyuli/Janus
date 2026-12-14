@@ -387,7 +387,8 @@ fn artifacts_of_attempts_become_outputs() {
             (97, 1),
             (98, 4),
             (99, 0),
-            (100, 0)
+            (100, 0),
+            (101, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -629,7 +630,8 @@ fn dreams_become_consolidations() {
             (97, 1),
             (98, 4),
             (99, 0),
-            (100, 0)
+            (100, 0),
+            (101, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -998,7 +1000,7 @@ fn solos_leave_runs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(97, 3), (98, 4), (99, 0), (100, 0)],
+        [(97, 3), (98, 4), (99, 0), (100, 0), (101, 0)],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();
@@ -1027,7 +1029,10 @@ fn solos_leave_runs() {
     conn.pragma_update(None, "user_version", 96).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(97, 0), (98, 0), (99, 0), (100, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(97, 0), (98, 0), (99, 0), (100, 0), (101, 0)]
+    );
 }
 
 /// Version 98: what a run's or a Solo's log, commands and memories hold stays, under `record_id`;
@@ -1050,7 +1055,7 @@ fn records_name_their_record() {
     .unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(98, 4), (99, 0), (100, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(98, 4), (99, 0), (100, 0), (101, 0)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT record_id || ' ' || owner FROM events"), "c1 solo");
@@ -1066,5 +1071,5 @@ fn records_name_their_record() {
     conn.pragma_update(None, "user_version", 97).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(98, 0), (99, 0), (100, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(98, 0), (99, 0), (100, 0), (101, 0)]);
 }

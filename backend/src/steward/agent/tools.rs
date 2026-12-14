@@ -136,11 +136,11 @@ fn all_definitions(l: Lang) -> Value {
             "search_items",
             tr!(
                 l,
-                "在信息源收集的条目里找：words 里的每个词都要出现（不分大小写），按时间从新到旧；不给 words 就列最新的。since_days 只看最近几天。",
-                "Search the items the sources collected: every word in `words` must appear (any case), newest first; without words, the newest. `since_days` keeps the last days only."
+                "在信息源收集的条目里找：有一个词对得上就算，最相关的在前（标题里有的最靠前）；中文不用空格分词。不给 words 就列最新的。since_days 只看最近几天。",
+                "Search the items the sources collected: any word that matches counts, the most relevant first (a match in the title first). Without words, the newest. `since_days` keeps the last days only."
             ),
             json!({
-                "words": { "type": "string", "description": tr!(l, "空格分开的词", "Words separated by spaces") },
+                "words": { "type": "string", "description": tr!(l, "要找的词或一句话", "Words or a phrase to look for") },
                 "since_days": { "type": "integer", "minimum": 1 },
             }),
             &[],
@@ -436,9 +436,8 @@ impl App {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         match name {
             "search_items" => {
-                let words: Vec<String> = s("words").split_whitespace().map(str::to_string).collect();
                 let since = args["since_days"].as_i64().map(|d| now_ms() - d * 24 * 3600 * 1000);
-                let found = self.db.find_items(&words, since, FOUND_MAX)?;
+                let found = self.db.find_items(&s("words"), since, FOUND_MAX)?;
                 if found.is_empty() {
                     return Ok(tr!(l, "没有找到。", "Nothing found."));
                 }

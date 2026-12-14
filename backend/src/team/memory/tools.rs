@@ -162,11 +162,8 @@ impl App {
             }
             return Ok(out);
         }
-        let terms = search_terms(query);
-        let mut found: Vec<(usize, &Memory)> =
-            memories.iter().map(|m| (relevance(m, &terms), m)).filter(|(score, _)| *score > 0).collect();
         // Best match first; among equals, the most recently changed (the order memories come in).
-        found.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+        let mut found = search(&memories, query);
         found.truncate(FOUND_MAX);
         if found.is_empty() {
             return Ok(tr!(
@@ -175,8 +172,8 @@ impl App {
                 "No memories match \"{query}\". Search again in other words, or list all memories with no arguments."
             ));
         }
-        handed(found.iter().map(|(_, m)| m.id.as_str()).collect(), format!("检索团队记忆：{}", clip(query, 60)));
-        Ok(found.iter().map(|(_, m)| full(m)).collect::<Vec<_>>().join("\n\n---\n\n"))
+        handed(found.iter().map(|m| m.id.as_str()).collect(), format!("检索团队记忆：{}", clip(query, 60)));
+        Ok(found.iter().map(|m| full(m)).collect::<Vec<_>>().join("\n\n---\n\n"))
     }
 
     fn remember<H: Holder + ?Sized>(

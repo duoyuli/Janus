@@ -175,38 +175,34 @@ impl App {
         Ok(out)
     }
 
-    /// `wiki_search`: the items and pages that hold the most of `words`, best first.
+    /// `wiki_search`: the pages and items that match `words`, best first (`base::search`): a page
+    /// by its name and aliases (counting most) and its summary, an item by its text and its
+    /// page's name.
+    // @project-doc docs/architecture/20261214-search.md#rank
     pub(crate) fn wiki_search_text(&self, words: &str, l: Lang) -> String {
-        let words: Vec<String> = words.split_whitespace().map(str::to_lowercase).collect();
-        if words.is_empty() {
+        use crate::base::search::{BODY, HOOK, TITLE, rank};
+        if words.trim().is_empty() {
             return self.wiki_pages_text(l);
         }
-        let score = |text: &str| {
-            let t = text.to_lowercase();
-            words.iter().filter(|w| t.contains(w.as_str())).count()
-        };
-        let mut found: Vec<(usize, String)> = vec![];
         let pages = self.readable_pages();
-        for p in &pages {
-            let name = model_name(p, &pages);
-            let head = format!("{name} {} {}", p.parsed.aliases.join(" "), p.parsed.summary_text);
-            let n = score(&head);
-            if n > 0 {
-                let kind = tr!(l, " · 种类：{}", " · kind: {}", p.kind.label(l));
-                found.push((n + 1, format!("{}{kind}", page_line(p, &pages, l))));
-            }
+        let names: Vec<(&str, String)> =
+            pages.iter().map(|p| (model_name(p, &pages), p.parsed.aliases.join(" "))).collect();
+        // Each page, then each of its items, with the line found for it.
+        let mut docs: Vec<Vec<(f64, &str)>> = vec![];
+        let mut lines: Vec<String> = vec![];
+        for (p, (name, aliases)) in pages.iter().zip(&names) {
+            docs.push(vec![(TITLE, name), (TITLE, aliases), (HOOK, &p.parsed.summary_text)]);
+            lines.push(format!("{}{}", page_line(p, &pages, l), tr!(l, " · 种类：{}", " · kind: {}", p.kind.label(l))));
             for it in &p.parsed.items {
-                let n = score(&format!("{name} {}", it.text));
-                if n > 0 {
-                    found.push((n, format!("「{name}」^{} · {}", it.id, it.text)));
-                }
+                docs.push(vec![(BODY, name), (BODY, &it.text)]);
+                lines.push(format!("「{name}」^{} · {}", it.id, it.text));
             }
         }
-        found.sort_by_key(|f| std::cmp::Reverse(f.0));
+        let found = rank(words, &docs);
         if found.is_empty() {
             return tr!(l, "Wiki 里没有找到。", "Nothing in the wiki.");
         }
-        found.into_iter().take(FOUND_MAX).map(|(_, s)| s).collect::<Vec<_>>().join("\n")
+        found.into_iter().take(FOUND_MAX).map(|(i, _)| lines[i].clone()).collect::<Vec<_>>().join("\n")
     }
 
     /// Fold each page named after another with its kind after the name (`张三（人）` beside

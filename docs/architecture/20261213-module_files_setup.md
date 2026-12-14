@@ -37,6 +37,7 @@
 | `backend/src/base/util.rs` | 当前时间（`now_ms`）、由时间生成的唯一 id（`new_id`，同一毫秒内也不重复）、展开 `~`、整个写入一个文件（`write_whole`：先写旁边的临时文件再改名，文件只有自己能读写）、凭据文件（`write_private`：同样整个写入，所在目录也设成只有自己能进）、字节写成十六进制（`hex`，所有哈希和令牌的文字形式）、系统随机数（`random_bytes`，读不到时报错，由调用方说明做不成什么）、日志文件的最后几行（`file_tail`，给出错时看原因） |
 | `backend/src/base/pill.rs` | 各端共用的状态写法：一两个字加颜色的 `Pill` 和颜色 `Tone`，任务、设置、资源库和管家的视图都用它 |
 | `backend/src/base/lang.rs` | 给 Agent 的文字用的语言：`Lang`（中文或英文）和两版文字里选一版的 `tr!`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)；用哪种语言是 `prefs.rs` 里的设置 |
+| `backend/src/base/search.rs` | 团队记忆、Wiki 和信息源条目共用的检索：切词 `terms`、BM25 排序 `rank`（标题、摘要、正文的权重）、给 FTS5 的 `indexed` 和 `fts_query`，见[检索](20261214-search.md) |
 | `backend/src/base/scratch.rs` | 只在测试里编译：测试的文件夹（`dir`），都在 `<系统临时目录>/janus-tests-<进程号>/` 下，下一次运行删掉已结束的进程留下的；同一个名字在一个进程里只能取一次 |
 | `backend/src/base/testkit.rs` | 只在测试里编译：各模块测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、连同文件夹写文件（`write`）、以测试身份运行 `git`、装好替身 sidecar 并设好模型和同意的管家（`stand_in_steward`、`set_up_steward`）、等条件成立（`until`）；建 `App` 的 `test_app` 在 `app/testkit.rs` |
 | `backend/src/base/process.rs` | 结束 Janus 启动的进程组（`stop_group`：先 TERM，`STOP_GRACE` 后 KILL，组长先退出也不放过它启动的进程）：ACP 运行组件和它启动的 Agent、命令方式的 MCP 服务器都用 |

@@ -152,7 +152,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     app.update_steward_source(&id, typed(json!({ "apps": [SLACK, JANUS_APP] }))).unwrap();
     assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().apps, [SLACK, JANUS_APP]);
     assert_eq!(collect(&app).await, 1);
-    let items = app.db.find_items(&[], None, 10).unwrap();
+    let items = app.db.find_items("", None, 10).unwrap();
     assert_eq!(items.len(), 1, "Janus's own notification is not read: {items:?}");
     assert!(items[0].body.contains("明天上午十点开会"), "{items:?}");
     assert_eq!(collect(&app).await, 0, "read from where it stopped");
@@ -293,7 +293,7 @@ async fn words_go_after_30_days_and_with_their_source() {
 
     assert!(app.remove_steward_source(&id).unwrap());
     assert!(app.db.notification_cursor(&id).unwrap().is_none());
-    assert!(app.db.find_items(&[], None, 10).unwrap().is_empty());
+    assert!(app.db.find_items("", None, 10).unwrap().is_empty());
 }
 
 /// A collection of the notifications sources waits for `id` (another one holds it, on a thread of
@@ -339,7 +339,7 @@ async fn removed_while_a_collection_waits(forget: bool) {
     })
     .await;
     assert!(app.db.notification_cursor(&id).unwrap().is_none());
-    assert!(app.db.find_items(&["不该回来".into()], None, 10).unwrap().is_empty());
+    assert!(app.db.find_items("不该回来", None, 10).unwrap().is_empty());
     // One already reading when the source went keeps nothing either: the writes check it.
     let late = crate::steward::store::Item {
         id: "i-late".into(),
@@ -355,7 +355,7 @@ async fn removed_while_a_collection_waits(forget: bool) {
     assert_eq!(app.db.keep_notifications(&id, std::slice::from_ref(&late), Some(&cursor)).unwrap(), 0);
     assert_eq!(app.db.keep_items(&id, std::slice::from_ref(&late), &[]).unwrap(), 0);
     assert!(app.db.notification_cursor(&id).unwrap().is_none());
-    assert!(app.db.find_items(&["不该回来".into()], None, 10).unwrap().is_empty());
+    assert!(app.db.find_items("不该回来", None, 10).unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -481,7 +481,7 @@ async fn the_first_reading_takes_the_last_half_hour_even_when_the_newest_row_is_
     // The newest item is of a row macOS has since dropped.
     kept_before(&app, &id, "uuid:99", SLACK, "已经清掉", (at * 1000.0) as i64);
     assert_eq!(collect(&app).await, 1);
-    assert_eq!(app.db.find_items(&["还在".into()], None, 10).unwrap().len(), 1);
+    assert_eq!(app.db.find_items("还在", None, 10).unwrap().len(), 1);
     assert!(app.db.notification_cursor(&id).unwrap().is_some());
 }
 

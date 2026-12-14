@@ -371,20 +371,29 @@ impl Db {
             .optional()?)
     }
 
-    /// Items whose title or text holds every one of `words` (any case), newest first; with none,
-    /// the newest items. `since` keeps only those that happened after it.
-    pub fn find_items(&self, words: &[String], since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
-        let conn = self.0.lock().unwrap();
-        let mut sql = format!("{ITEM} WHERE at >= ?1");
-        let mut args: Vec<rusqlite::types::Value> = vec![since.unwrap_or(0).into()];
-        for w in words {
-            args.push(format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")).into());
-            let n = args.len();
-            sql.push_str(&format!(" AND (title LIKE ?{n} ESCAPE '\\' OR body LIKE ?{n} ESCAPE '\\')"));
-        }
-        sql.push_str(&format!(" ORDER BY at DESC LIMIT {limit}"));
-        let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(rusqlite::params_from_iter(args), item_of)?;
+    /// Items that match `words` (`base::search`), best first: a term in an item's title counts
+    /// most, then in its summary, then in its text; among equals, the newest. With no words, the
+    /// newest items. `since` keeps only those that happened after it.
+    // @project-doc docs/architecture/20261214-search.md#item_index
+    pub fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
+        let mut conn = self.0.lock().unwrap();
+        let since = since.unwrap_or(0);
+        let Some(query) = crate::base::search::fts_query(words) else {
+            let sql = format!("{ITEM} WHERE at >= ?1 ORDER BY at DESC LIMIT {limit}");
+            let mut stmt = conn.prepare(&sql)?;
+            return Ok(stmt.query_map(params![since], item_of)?.collect::<rusqlite::Result<_>>()?);
+        };
+        index_items(&mut conn)?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT i.id, i.source, i.key, i.title, i.body, i.summary, i.at, i.link
+             FROM steward_items_terms t JOIN steward_items i ON i.id = t.id
+             WHERE steward_items_terms MATCH ?1 AND i.at >= ?2
+             ORDER BY bm25(steward_items_terms, 0, 0, {TITLE}, {HOOK}, {BODY}), i.at DESC LIMIT {limit}",
+            TITLE = crate::base::search::TITLE,
+            HOOK = crate::base::search::HOOK,
+            BODY = crate::base::search::BODY,
+        ))?;
+        let rows = stmt.query_map(params![query, since], item_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -725,8 +734,36 @@ pub(crate) fn source_kept(conn: &rusqlite::Connection, source: &str) -> Result<b
         .is_some())
 }
 
+/// Bring the full-text index of the items up to date before a search: an item is indexed by
+/// its id and when it last came in or changed (`seen_at`), so an index row whose item is gone or
+/// has changed since is dropped, and each item without a row is indexed by its terms. Keeping the
+/// index here, not where items are written, leaves the many ways items come and go (sources
+/// collecting, removed, cleared) alone.
+// @project-doc docs/architecture/20261214-search.md#item_index
+fn index_items(conn: &mut rusqlite::Connection) -> Result<()> {
+    use crate::base::search::indexed;
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM steward_items_terms WHERE (id, seen) NOT IN (SELECT id, seen_at FROM steward_items)", [])?;
+    let missing: Vec<(String, i64, String, String, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, seen_at, title, summary, body FROM steward_items WHERE id NOT IN (SELECT id FROM steward_items_terms)",
+        )?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+            .collect::<rusqlite::Result<_>>()?
+    };
+    for (id, seen, title, summary, body) in &missing {
+        tx.execute(
+            "INSERT INTO steward_items_terms (id, seen, title, summary, body) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, seen, indexed(title), indexed(summary), indexed(body)],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 /// One item kept on a connection or transaction already held: notifications keep their items in
-/// the same transaction as their cursor.
+/// the same transaction as their cursor. A change always moves `seen_at` on, even within the same
+/// millisecond, so the full-text index (`index_items`) sees it.
 pub(crate) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool> {
     let had: Option<(String, i64, String, String)> = conn
         .query_row(
@@ -743,7 +780,8 @@ pub(crate) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool
     conn.execute(
         "INSERT INTO steward_items (id, source, key, title, body, summary, at, seen_at, link)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-         ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, summary = ?6, at = ?7, seen_at = ?8, link = ?9",
+         ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, summary = ?6, at = ?7,
+           seen_at = MAX(?8, steward_items.seen_at + 1), link = ?9",
         params![it.id, it.source, it.key, it.title, it.body, it.summary, it.at, crate::base::util::now_ms(), it.link],
     )?;
     Ok(true)

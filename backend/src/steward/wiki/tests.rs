@@ -165,7 +165,7 @@ async fn with_items(name: &str, files: &[(&str, &str)]) -> (Arc<App>, std::path:
 }
 
 fn item_id(app: &App, word: &str) -> String {
-    app.db.find_items(&[word.to_string()], None, 1).unwrap()[0].id.clone()
+    app.db.find_items(word, None, 1).unwrap()[0].id.clone()
 }
 
 /// Call tool `name` in `w`, as a wake doing `job`.
@@ -465,6 +465,28 @@ async fn edits_in_another_editor_become_the_person_s() {
     assert!(store.names().is_empty());
     let row = &app.steward_view(Lang::Zh, None).unwrap()["activity"][0]["rows"][0];
     assert!(row["line"].as_str().unwrap().contains("你删了这一页"), "{row}");
+}
+
+/// A phrase finds the wiki in other words than its own: a Chinese phrase by its pairs of
+/// characters, without spaces between words; a page whose name holds the words comes before an
+/// item that only mentions them.
+#[tokio::test]
+async fn the_wiki_is_searched_by_the_terms_of_a_phrase() {
+    let (app, _d) = ready("wiki-search");
+    let mut w = Wake::new(Job::Reply, None, None);
+    app.save_wiki_page(typed(
+        json!({ "name": "李四", "kind": "person", "text": "# 李四\n\n## 备注\n- 喜欢燕麦拿铁，不加糖\n" }),
+    ))
+    .unwrap();
+    app.save_wiki_page(typed(json!({ "name": "设计评审", "kind": "topic", "text": "# 设计评审\n\n每周四下午。\n\n## 备注\n- 李四主持设计评审\n" })))
+        .unwrap();
+    let (text, _) = tool(&app, &mut w, Job::Reply, "wiki_search", json!({ "words": "拿铁咖啡" })).await;
+    assert!(text.contains("燕麦拿铁") && !text.contains("设计评审"), "{text}");
+    let (text, _) = tool(&app, &mut w, Job::Reply, "wiki_search", json!({ "words": "设计评审在什么时候" })).await;
+    let page = text.find("[[设计评审]]").or_else(|| text.find("设计评审")).unwrap();
+    assert!(page < text.find("李四主持").unwrap(), "{text}");
+    let (text, _) = tool(&app, &mut w, Job::Reply, "wiki_search", json!({ "words": "血压" })).await;
+    assert!(text.contains("没有找到"), "{text}");
 }
 
 /// A page the person marks private is never read, searched or changed.
