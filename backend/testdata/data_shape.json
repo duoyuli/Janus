@@ -1,5 +1,5 @@
 {
-  "dataVersion": 102,
+  "dataVersion": 103,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_team ON memories (team, updated_at)",
@@ -24,8 +24,8 @@
     "CREATE TABLE configs ( kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (kind, id) )",
     "CREATE TABLE \"events\" ( record_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, actor TEXT NOT NULL, to_member TEXT, subtask TEXT, attempt INTEGER, text TEXT NOT NULL, data TEXT, owner TEXT NOT NULL, PRIMARY KEY (record_id, seq) )",
     "CREATE TABLE inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0)",
-    "CREATE TABLE memories ( id TEXT PRIMARY KEY, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0)",
-    "CREATE TABLE memory_revisions ( seq INTEGER PRIMARY KEY, memory_id TEXT NOT NULL, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, refs TEXT NOT NULL, external INTEGER NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, written_at INTEGER NOT NULL, change TEXT NOT NULL, changed_at INTEGER NOT NULL, changed_in TEXT, reason TEXT NOT NULL, into_id TEXT )",
+    "CREATE TABLE memories ( id TEXT PRIMARY KEY, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0, basis TEXT NOT NULL DEFAULT 'inferred')",
+    "CREATE TABLE memory_revisions ( seq INTEGER PRIMARY KEY, memory_id TEXT NOT NULL, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, refs TEXT NOT NULL, external INTEGER NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, written_at INTEGER NOT NULL, change TEXT NOT NULL, changed_at INTEGER NOT NULL, changed_in TEXT, reason TEXT NOT NULL, into_id TEXT , basis TEXT NOT NULL DEFAULT 'inferred')",
     "CREATE TABLE \"outputs\" ( run_id TEXT NOT NULL REFERENCES runs(id), subtask TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
     "CREATE TABLE runs ( id TEXT PRIMARY KEY, goal TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT)",
     "CREATE TABLE solos ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL )",

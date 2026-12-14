@@ -8,7 +8,7 @@ use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
 use crate::engine::tools::MemoryAccess;
 use crate::team::memory::MemoryTool;
-use crate::team::memory::store::{MemoryKind, MemoryWrite};
+use crate::team::memory::store::{MemoryBasis, MemoryKind, MemoryWrite};
 
 /// A memory the lead of no run in particular wrote.
 pub(super) fn write_memory(h: &Harness, team: &str, id: &str, title: &str) {
@@ -19,6 +19,7 @@ pub(super) fn write_memory(h: &Harness, team: &str, id: &str, title: &str) {
         body: "正文",
         refs: &[],
         external: false,
+        basis: Default::default(),
         record_id: None,
         who: "lead",
         author: "负责人",
@@ -85,11 +86,30 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
         &run,
         "lead",
         "remember",
-        json!({ "kind": "preference", "title": "先给用户看计划", "hook": "用户 11-30 说：动手前先给我看计划", "body": "用户在这次任务开始时说「先给我看计划」，适用于改代码之前。" }),
+        json!({ "kind": "preference", "basis": "said", "title": "先给用户看计划", "hook": "用户 11-30 说：动手前先给我看计划", "body": "用户在这次任务开始时说「先给我看计划」，适用于改代码之前。" }),
     )
     .await;
     assert!(!err, "{said}");
     let pref = h.app.db.memories("ws").unwrap().into_iter().find(|m| m.kind == MemoryKind::Preference).unwrap();
+
+    // Each memory says what it rests on: what the person said, what was checked, or (unsaid)
+    // inferred; an update that does not say keeps it, and there is no fourth kind.
+    assert_eq!(pref.basis, MemoryBasis::Said);
+    assert_eq!(h.app.db.memory(&lead_memory.id).unwrap().unwrap().basis, MemoryBasis::Inferred);
+    let (said, err) = tool(&h.app, &run, "lead", "remember", json!({ "id": pref.id, "kind": "preference", "title": "先给用户看计划", "hook": "动手前先给用户看计划", "body": "改代码之前先给用户看计划。" })).await;
+    assert!(!err, "{said}");
+    assert_eq!(h.app.db.memory(&pref.id).unwrap().unwrap().basis, MemoryBasis::Said);
+    let (said, err) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "remember",
+        json!({ "kind": "fact", "basis": "heard", "title": "x", "hook": "x", "body": "x" }),
+    )
+    .await;
+    assert!(err && said.contains("basis"), "{said}");
+    let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "id": pref.id })).await;
+    assert!(text.contains("（用户说的；"), "{text}");
 
     // A memory rests on files of the working directory; reading it says whether they changed since.
     let cwd = h.app.run(&run).unwrap().hub.workdir.clone();
@@ -475,6 +495,7 @@ async fn the_person_edits_and_deletes_memories() {
     write_memory(&h, "ws", "m-a", "测试命令");
     let edited = h.app.edit_memory("m-a", &json!({ "body": "用 just test", "kind": "howto" })).unwrap().unwrap();
     assert_eq!((edited.body.as_str(), edited.kind, edited.who.as_str()), ("用 just test", MemoryKind::HowTo, "user"));
+    assert_eq!(edited.basis, MemoryBasis::Said, "the person vouches for what they wrote");
     assert_eq!(edited.title, "测试命令", "what is not sent stays");
     assert!(h.app.edit_memory("m-a", &json!({ "title": "" })).is_err());
     assert!(h.app.edit_memory("m-a", &json!({ "kind": "rumor" })).is_err());

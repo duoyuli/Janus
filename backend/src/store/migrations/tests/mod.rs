@@ -87,6 +87,10 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 103 {
+        conn.execute_batch("ALTER TABLE memories DROP COLUMN basis; ALTER TABLE memory_revisions DROP COLUMN basis;")
+            .unwrap();
+    }
     if version < 98 {
         before_record_ids(conn);
     }

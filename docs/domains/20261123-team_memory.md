@@ -7,8 +7,8 @@
 
 | 方面 | 说明 |
 | --- | --- |
-| 存在哪里 | SQLite 的 `memories` 表（数据版本 22 新增，34 加了 `refs` 和 `external`），一个团队一组；删除团队时连同历史版本一并删掉 |
-| 一条记忆 | `id`、`team`、`kind`、`title`（最多 80 个字符）、`hook`（检索结果和目录里标题后面的那一行，最多 150 个字符）、`body`（最多 4000 个字符）、`refs`（依据的文件，见[依据的文件](#memory_refs)）、`external`（写的时候读过外部内容，见[外部内容的标记](#memory_external)）、`created_at`、`updated_at` |
+| 存在哪里 | SQLite 的 `memories` 表（数据版本 22 新增，34 加了 `refs` 和 `external`，103 加了 `basis`），一个团队一组；删除团队时连同历史版本一并删掉 |
+| 一条记忆 | `id`、`team`、`kind`、`title`（最多 80 个字符）、`hook`（检索结果和目录里标题后面的那一行，最多 150 个字符）、`body`（最多 4000 个字符）、`refs`（依据的文件，见[依据的文件](#memory_refs)）、`external`（写的时候读过外部内容，见[外部内容的标记](#memory_external)）、`basis`（从哪来：`said` 用户说的，`checked` 写的人核对过，`inferred` 推断的、没核对过；`remember` 不写时新记忆算 `inferred`，更新时保持原样；用户改的算 `said`；数据版本 103 之前的都算 `inferred`，`MemoryBasis`）、`created_at`、`updated_at` |
 | 类型（`MemoryKind`） | `fact`（事情是怎样的）、`decision`（选了什么、为什么）、`pitfall`（踩过的坑和怎么避开）、`howto`（怎么做一件事）、`preference`（用户对这个团队的工作的要求、纠正和授权边界；对所有工作都适用的偏好在[关于你](20261206-steward_wiki.md#about_you)）；界面上叫事实、决定、坑、做法、偏好 |
 | 来源 | 这一版是谁写的：`record_id`（哪个 Run，或哪次整理）、`who`（成员 id，用户改的是 `user`、没有记录）、`author`（成员的名字，用户是「你」）。读出时带上那条记录的标题和状态（`recordTitle`、`recordStatus`）。最初是谁写的、并进来几条，从[历史版本](#memory_history)推出，不另存 |
 | 历史版本 | `memory_revisions` 表：每次改写之前的版本，以及整理删掉、还能恢复的记忆，见[历史版本与恢复](#memory_history) |

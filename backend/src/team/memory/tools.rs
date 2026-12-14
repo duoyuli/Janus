@@ -8,7 +8,7 @@ use crate::engine::record::log::ev;
 use crate::engine::session::Holder;
 use crate::engine::session::SessionKey;
 use crate::engine::tools::{act_hints, read_hints, remove_hints};
-use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryRef, MemoryWrite};
+use crate::team::memory::store::{ChangeBy, MemoryBasis, MemoryChange, MemoryRef, MemoryWrite};
 
 /// How many memories on the same topic a new memory is pointed at.
 const ALIKE_MAX: usize = 3;
@@ -107,7 +107,8 @@ impl App {
         let facts = self.memory_facts(&team).map_err(|e| format!("{e:#}"))?;
         let (root, now) = (self.refs_root(h, access, &team), now_ms());
         let full = |m: &Memory| {
-            let mut about = facts.written(m, lang, now);
+            let mut about =
+                format!("{}{}{}", basis_label(m.basis, lang), lang.pick("；", "; "), facts.written(m, lang, now));
             let origin = facts.origin(m, lang);
             if !origin.is_empty() {
                 about.push_str(lang.pick("；", "; "));
@@ -225,6 +226,12 @@ impl App {
                 "The memory looks like it holds a credential (a key or token). Team memory keeps no credentials: take it out and try again"
             ));
         }
+        let basis = match args["basis"].as_str().map(str::trim).filter(|b| !b.is_empty()) {
+            None => None,
+            Some(b) => Some(MemoryBasis::parse(b).ok_or_else(|| {
+                tr!(lang, "basis 只能是 said、checked 或 inferred", "basis is one of said, checked or inferred")
+            })?),
+        };
         let named: Option<Vec<MemoryRef>> = match &args["refs"] {
             Value::Null => None,
             Value::Array(paths) => {
@@ -258,6 +265,7 @@ impl App {
                     refs: &refs,
                     // What the old version read from outside stays in what is written over it.
                     external: outside || old.external,
+                    basis: basis.unwrap_or(old.basis),
                     record_id: Some(h.hub().id.as_str()),
                     who: &member,
                     author: &author,
@@ -288,6 +296,7 @@ impl App {
                     body: &body,
                     refs: &refs,
                     external: outside,
+                    basis: basis.unwrap_or_default(),
                     record_id: Some(h.hub().id.as_str()),
                     who: &member,
                     author: &author,
@@ -419,6 +428,10 @@ impl MemoryTool {
                     "kind": { "type": "string", "enum": ["fact", "decision", "pitfall", "howto", "preference"], "description": t(
                         "fact：某件事是怎样的；decision：选了什么、为什么；pitfall：一个坑和怎样避开；howto：怎样做某件事；preference：用户对这个团队的工作的要求、纠正或授权边界，写用户的原话、在什么场合说的、适用到哪里。用户只说过一次的，写成「用户这次要求……」，不写成长期偏好。",
                         "fact: how something is; decision: what was chosen and why; pitfall: a trap and how to avoid it; howto: how to do something; preference: what the person asked for, corrected or allowed in this team's work, in their words, when they said it and how far it reaches. Said once is \"the person asked this time…\", not a lasting preference."
+                    ) },
+                    "basis": { "type": "string", "enum": ["said", "checked", "inferred"], "description": t(
+                        "这条记忆从哪来：said 用户亲口说的；checked 你核对过（运行过、读过文件、测试通过）；inferred 你推断的、还没核对。不填时新记忆算 inferred，更新时保持原样。",
+                        "What it rests on: said, the person told you; checked, you checked it (ran it, read the files, a test passed); inferred, you inferred it and have not checked. Left out, a new memory is inferred and an update keeps what it was."
                     ) },
                     "title": { "type": "string", "maxLength": TITLE_MAX },
                     "hook": { "type": "string", "maxLength": HOOK_MAX, "description": t(

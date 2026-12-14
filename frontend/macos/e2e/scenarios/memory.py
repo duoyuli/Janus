@@ -13,7 +13,7 @@ def by_id(rows, id_):
 
 @scenario("memory")
 def memory(ctx, c):
-    """团队记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在团队目录里的对话只能检索这个团队的记忆，别处的对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的团队的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；应用的团队页（记忆、来源、检索次数、整理删掉的、整理）、记忆的表单和整理页都与服务端一致"""
+    """团队记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、从哪来（用户说的、核对过、推断的）、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在团队目录里的对话只能检索这个团队的记忆，别处的对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的团队的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；应用的团队页（记忆、来源、检索次数、整理删掉的、整理）、记忆的表单和整理页都与服务端一致"""
     t = ctx.team("memory", members=("m1",), script={"T1": ["hold:t1-go"]})
     other = ctx.team("memory-b", members=("m1",))
     ws = t.ws["id"]
@@ -35,7 +35,7 @@ def memory(ctx, c):
     lead = r.lead()
     names = lead.tools()
     c("recall" in names and "remember" in names and "forget" not in names, f"负责人能读写团队记忆，不能删（{names}）")
-    text, err = lead.call("remember", {"kind": "howto", "title": "怎么跑测试", "hook": "先装依赖再跑测试", "body": "运行 just setup，再运行 just test。"})
+    text, err = lead.call("remember", {"kind": "howto", "basis": "checked", "title": "怎么跑测试", "hook": "先装依赖再跑测试", "body": "运行 just setup，再运行 just test。"})
     c(not err, f"负责人记下一条记忆（{text[:30]}）")
     r.orchestrate(subtask("T1", t.member("m1")))
     t1 = t.fake.board(r.id, "T1")
@@ -47,6 +47,8 @@ def memory(ctx, c):
     c(len(saved) == 2 and howto and pitfall and howto["who"] == "lead" and howto["recordId"] == r.id and pitfall["who"] == t.member("m1")
       and pitfall["author"] == "memory m1" and pitfall["recordTitle"] == "整理测试命令",
       "每条记忆记着是谁在哪个任务里写的")
+    c(howto["basis"] == "checked" and howto["basisLabel"] == "核对过" and pitfall["basis"] == "inferred" and pitfall["basisLabel"] == "推断的，没核对过",
+      "每条记忆写明从哪来：说了核对过的是核对过，没说的算推断的")
     c(len(r.has("memory.remembered")) == 2, "写记忆记在任务的事件里")
 
     # A memory rests on files of the working directory: reading it says whether they changed since.
@@ -137,7 +139,8 @@ def memory(ctx, c):
 
     # The person's change makes the memory theirs.
     edited = ctx.api("PUT", f"/api/memories/{pitfall['id']}", {"hook": "测试别用 7878"})
-    c(edited["who"] == "user" and edited["author"] == "你" and edited["hook"] == "测试别用 7878", "你改过的记忆算你写的")
+    c(edited["who"] == "user" and edited["author"] == "你" and edited["hook"] == "测试别用 7878" and edited["basis"] == "said",
+      "你改过的记忆算你写的，从哪来写成用户说的")
     history = ctx.api("GET", f"/api/memories/{pitfall['id']}/history?lang=zh")
     c(history["current"]["hook"] == "测试别用 7878" and history["versions"][0]["hook"] == "别用 7878"
       and history["versions"][0]["ended"].endswith("你改写"), "改之前的版本留在历史里")
@@ -156,7 +159,7 @@ def memory(ctx, c):
         server = memories()
         st = ctx.app.until(lambda s: [n["id"] for n in shown(s)] == [m["id"] for m in server], "团队页列出团队记忆", "reload", f"open home:{ws}")
         rows = {n["id"]: n for n in shown(st)}
-        c(all(rows[m["id"]]["facts"] == [m[k] for k in ("origin", "usage", "refsLine", "externalLabel") if m[k]] for m in server),
+        c(all(rows[m["id"]]["facts"] == [m[k] for k in ("basisLabel", "origin", "usage", "refsLine", "externalLabel") if m[k]] for m in server),
           "应用：每条记忆旁的来源、检索次数、依据和外部内容标记与服务端一致")
         c(all(rows[m["id"]]["title"] == m["title"] and rows[m["id"]]["hook"] == m["hook"] for m in server)
           and rows[pitfall["id"]]["kind"] in ("坑", "Pitfall") and rows[pitfall["id"]]["source"].startswith(("你 · ", "You · "))

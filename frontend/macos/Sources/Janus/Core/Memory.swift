@@ -100,11 +100,11 @@ enum MemoryText {
     /// Who wrote a memory last and where (`source`), and when.
     static func source(_ m: JSON) -> String { "\(m["source"].str) · \(L.dateTime(m["updatedAt"].double ?? 0))" }
 
-    /// What the server says beside a memory, one line each: where it first came from, how often it
-    /// was found, the files it rests on and how they are now, and whether its writer had read
-    /// outside content. Empty lines are left out.
+    /// What the server says beside a memory, one line each: what it rests on (said, checked or
+    /// inferred), where it first came from, how often it was found, the files it rests on and how
+    /// they are now, and whether its writer had read outside content. Empty lines are left out.
     static func facts(_ m: JSON) -> [String] {
-        ["origin", "usage", "refsLine", "externalLabel"].map { m[$0].str }.filter { !$0.isEmpty }
+        ["basisLabel", "origin", "usage", "refsLine", "externalLabel"].map { m[$0].str }.filter { !$0.isEmpty }
     }
 
     /// The colour of a memory's kind, as the server picks it (`kindTone`).

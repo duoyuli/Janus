@@ -67,8 +67,8 @@ impl App {
         v
     }
 
-    /// The person rewrites a memory; it is theirs from now on, and no longer marked as written after
-    /// reading outside content: they vouch for it. The version it had is kept.
+    /// The person rewrites a memory; it is theirs from now on, what they said, and no longer marked
+    /// as written after reading outside content: they vouch for it. The version it had is kept.
     // @project-doc docs/domains/20261123-team_memory.md#memory_review
     pub fn edit_memory(&self, id: &str, body: &Value) -> Result<Option<Memory>> {
         let Some(memory) = self.db.memory(id)? else { return Ok(None) };
@@ -95,6 +95,7 @@ impl App {
             body: &text,
             refs: &memory.refs,
             external: false,
+            basis: MemoryBasis::Said,
             record_id: None,
             who: "user",
             author: "你",

@@ -26,7 +26,7 @@ use crate::engine::record::status::RunOrigin;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Holder;
 use crate::engine::tools::MemoryAccess;
-use crate::team::memory::store::{Memory, MemoryKind, MemoryRevision};
+use crate::team::memory::store::{Memory, MemoryBasis, MemoryKind, MemoryRevision};
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
@@ -392,6 +392,15 @@ impl App {
 /// word (`kindLabel`), who wrote it last and in which run (`source`; the client adds when), and the
 /// line it adds to the shared context (`sharedContextLine`).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
+/// What a memory rests on, in a few words: for the app and for an agent reading it.
+fn basis_label(basis: MemoryBasis, l: Lang) -> &'static str {
+    match basis {
+        MemoryBasis::Said => l.pick("用户说的", "The person said it"),
+        MemoryBasis::Checked => l.pick("核对过", "Checked"),
+        MemoryBasis::Inferred => l.pick("推断的，没核对过", "Inferred, not checked"),
+    }
+}
+
 fn memory_words(m: &mut Value, lang: Lang) {
     let l = lang;
     let s = |k: &str| m[k].as_str().unwrap_or_default().to_string();
@@ -412,8 +421,10 @@ fn memory_words(m: &mut Value, lang: Lang) {
     let body: Vec<&str> =
         m["body"].as_str().unwrap_or_default().lines().map(str::trim).filter(|x| !x.is_empty()).collect();
     let line = format!("{}：{}", s("title"), body.join(" "));
+    let basis = basis_label(MemoryBasis::parse(&s("basis")).unwrap_or_default(), l);
     m["kindLabel"] = json!(kind);
     m["kindTone"] = json!(tone);
+    m["basisLabel"] = json!(basis);
     m["source"] = json!(source);
     m["sharedContextLine"] = json!(line);
 }
@@ -550,6 +561,7 @@ mod tests {
             body: String::new(),
             refs: vec![],
             external: false,
+            basis: MemoryBasis::Inferred,
             record_id: None,
             who: "lead".into(),
             author: "lead".into(),

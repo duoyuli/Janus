@@ -26,6 +26,20 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// What a memory rests on: the person said it, its writer checked it (ran it, read the files,
+    /// a test passed), or its writer inferred it and has not checked. Memories written before
+    /// there was a basis are taken as inferred.
+    // @project-doc docs/domains/20261123-team_memory.md#memory_model
+    #[derive(Default)]
+    pub enum MemoryBasis {
+        Said = "said",
+        Checked = "checked",
+        #[default]
+        Inferred = "inferred",
+    }
+}
+
+wire_enum! {
     /// What ended a version of a memory (`memory_revisions.change`).
     pub enum MemoryChange {
         /// A later write replaced it.
@@ -67,6 +81,7 @@ pub struct Memory {
     pub body: String,
     pub refs: Vec<MemoryRef>,
     pub external: bool,
+    pub basis: MemoryBasis,
     pub record_id: Option<String>,
     pub who: String,
     pub author: String,
@@ -96,6 +111,7 @@ pub struct MemoryWrite<'a> {
     pub body: &'a str,
     pub refs: &'a [MemoryRef],
     pub external: bool,
+    pub basis: MemoryBasis,
     pub record_id: Option<&'a str>,
     pub who: &'a str,
     pub author: &'a str,
@@ -125,11 +141,11 @@ pub struct ChangeBy<'a> {
 }
 
 const SELECT: &str = "SELECT m.id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.record_id, m.who,
-        m.author, m.created_at, m.updated_at, r.goal, r.status
+        m.author, m.created_at, m.updated_at, r.goal, r.status, m.basis
    FROM memories m LEFT JOIN (SELECT id, goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.record_id";
 
 const SELECT_REVISION: &str = "SELECT m.memory_id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external,
-        m.record_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status,
+        m.record_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status, m.basis,
         m.seq, m.change, m.changed_at, m.changed_in, m.reason, m.into_id
    FROM memory_revisions m LEFT JOIN (SELECT id, goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.record_id";
 
@@ -143,6 +159,7 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
         body: r.get(5)?,
         refs: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
         external: r.get(7)?,
+        basis: MemoryBasis::parse(&r.get::<_, String>(15)?).unwrap_or_default(),
         record_id: r.get(8)?,
         who: r.get(9)?,
         author: r.get(10)?,
@@ -156,12 +173,12 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
 fn revision_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryRevision> {
     Ok(MemoryRevision {
         memory: memory_row(r)?,
-        seq: r.get(15)?,
-        change: MemoryChange::parse(&r.get::<_, String>(16)?).unwrap_or(MemoryChange::Rewritten),
-        changed_at: r.get(17)?,
-        changed_in: r.get(18)?,
-        reason: r.get(19)?,
-        into_id: r.get(20)?,
+        seq: r.get(16)?,
+        change: MemoryChange::parse(&r.get::<_, String>(17)?).unwrap_or(MemoryChange::Rewritten),
+        changed_at: r.get(18)?,
+        changed_in: r.get(19)?,
+        reason: r.get(20)?,
+        into_id: r.get(21)?,
     })
 }
 
@@ -172,9 +189,9 @@ fn refs_json(refs: &[MemoryRef]) -> String {
 /// Keep memory `id` as it is now as a revision ended by `by`; false when there is no such memory.
 fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<bool> {
     let n = tx.execute(
-        "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, record_id, who, author,
-                                       created_at, written_at, change, changed_at, changed_in, reason, into_id)
-         SELECT id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at, updated_at,
+        "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, basis, record_id, who,
+                                       author, created_at, written_at, change, changed_at, changed_in, reason, into_id)
+         SELECT id, team, kind, title, hook, body, refs, external, basis, record_id, who, author, created_at, updated_at,
                 ?2, ?3, ?4, ?5, ?6
            FROM memories WHERE id = ?1",
         params![id, by.change.as_str(), now, by.changed_in, by.reason, by.into_id],
@@ -195,8 +212,9 @@ impl Db {
 
     pub fn insert_memory(&self, id: &str, team: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
+            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at,
+                                   updated_at, basis)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13)",
             params![
                 id,
                 team,
@@ -209,7 +227,8 @@ impl Db {
                 w.record_id,
                 w.who,
                 w.author,
-                now
+                now,
+                w.basis.as_str()
             ],
         )?;
         Ok(())
@@ -221,7 +240,7 @@ impl Db {
         self.after_keeping_version(id, by, now, |tx| {
             tx.execute(
             "UPDATE memories SET kind = ?2, title = ?3, hook = ?4, body = ?5, refs = ?6, external = ?7, record_id = ?8,
-                    who = ?9, author = ?10, updated_at = ?11
+                    who = ?9, author = ?10, updated_at = ?11, basis = ?12
              WHERE id = ?1",
             params![
                 id,
@@ -234,7 +253,8 @@ impl Db {
                 w.record_id,
                 w.who,
                 w.author,
-                now
+                now,
+                w.basis.as_str()
             ],
         )?;
             Ok(())
@@ -284,11 +304,12 @@ impl Db {
         let tx = conn.transaction()?;
         keep_version(&tx, &m.id, by, now)?;
         tx.execute(
-            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at,
+                                   updated_at, basis)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, title = excluded.title, hook = excluded.hook,
                 body = excluded.body, refs = excluded.refs, external = excluded.external, record_id = excluded.record_id,
-                who = excluded.who, author = excluded.author, updated_at = excluded.updated_at",
+                who = excluded.who, author = excluded.author, updated_at = excluded.updated_at, basis = excluded.basis",
             params![
                 m.id,
                 m.team,
@@ -302,7 +323,8 @@ impl Db {
                 m.who,
                 m.author,
                 m.created_at,
-                now
+                now,
+                m.basis.as_str()
             ],
         )?;
         tx.commit()?;
@@ -453,6 +475,7 @@ mod tests {
             body: "body",
             refs: &[],
             external: false,
+            basis: MemoryBasis::Inferred,
             record_id: None,
             who: "lead",
             author: "Ada",

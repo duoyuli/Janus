@@ -74,3 +74,12 @@ pub(crate) fn memories_name_their_record(tx: &Transaction) -> Result<usize> {
     Ok(super::rename_column(tx, "memories", "run_id", "record_id")?
         + super::rename_column(tx, "memory_revisions", "run_id", "record_id")?)
 }
+
+/// Data version 103: each memory, and each version it had, says what it rests on (`basis`: the
+/// person said it, its writer checked it, or inferred it). What is there was never asked, so it
+/// is inferred. Columns already there are left alone, so it can run again.
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
+pub(crate) fn add_memory_basis(tx: &Transaction) -> Result<usize> {
+    let column = [("basis", "TEXT NOT NULL DEFAULT 'inferred'")];
+    Ok(super::add_columns(tx, "memories", &column)? + super::add_columns(tx, "memory_revisions", &column)?)
+}

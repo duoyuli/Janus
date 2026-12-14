@@ -649,6 +649,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config("team"), field: "aboutYou", default: || serde_json::json!(true) },
         ],
     },
+    Migration {
+        version: 103,
+        name: "团队记忆写明从哪来（basis）：用户说的、核对过的、推断的；已有的记忆和它们的历史版本都算推断的",
+        steps: &[Step::Custom(steps::memories::add_memory_basis)],
+    },
 ];
 
 /// The data version this build reads and writes.
