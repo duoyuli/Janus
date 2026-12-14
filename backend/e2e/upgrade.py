@@ -379,10 +379,10 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             check(agents[conn["id"]]["name"] == "Claude" and custom["id"] not in agents, "Claude Code Agent 不变，「自定义命令」的 Agent 已删除")
         else:
             check(t["agent"] == conn["id"] and agents[conn["id"]]["name"] == "Claude", "数字员工和绑定的 Claude Code Agent 不变")
-        # `problems`, `teamLine` and `sharedContextStatus` are not stored: the service works them
-        # out when asked, so they are left out on both sides (a version from 2026.11.27 on serves
-        # them too, the last as `briefStatus`).
-        served = ("problems", "teamLine", "sharedContextStatus", "briefStatus")
+        # `problems`, `teamLine`, `sharedContextStatus` and `aboutYouStatus` are not stored: the
+        # service works them out when asked, so they are left out on both sides (a version from
+        # 2026.11.27 on serves the first three too, the third as `briefStatus`).
+        served = ("problems", "teamLine", "sharedContextStatus", "briefStatus", "aboutYouStatus")
         # A server before 2026.12.09.13 serves its teams as `workspaces`, a member's employee as
         # `role` (data version 86), their clones as `slots` (82) and the shared context as `brief` (85).
         renamed = [{k: v for k, v in w.items() if k not in served} for w in json.loads(json.dumps(before[was["teams"]]))]
@@ -394,8 +394,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
                     m["clones"] = m.pop(was["clones"])
             if was["sharedContext"] in w:
                 w["sharedContext"] = w.pop(was["sharedContext"])
+            w.setdefault("aboutYou", True)  # Data version 102: every team takes About you.
         stored = [{k: v for k, v in w.items() if k not in served} for w in setup["teams"]]  # Data version 88: `teams`.
-        check(stored == renamed, "团队除了默认数字员工的新 id、分身数和共享资料的名字外不变")
+        check(stored == renamed, "团队除了默认数字员工的新 id、分身数、共享资料的名字和带上「关于你」外不变")
         db = sqlite3.connect(home_db(home))
         members = json.loads(db.execute("SELECT snapshot FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
         worktree = json.loads(db.execute("SELECT snapshot FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]
