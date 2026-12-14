@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.14
+
+- 修复：在文件很多的 Git 仓库上开任务，建任务的副本失败时，报错和「详细信息」里只有一屏 git 的进度（`Updating files: 31%…`），看不出原因。现在不再带进度，详细信息太长时保留开头和结尾，git 最后说的原因不会被截掉。磁盘满了的时候直接说「磁盘空间不够了」，并提示 Git 仓库上的每个任务都有一份仓库的副本，验收或删除不再需要的任务就会移除它们的副本。
+
+- Fixed: when a task on a Git repository with many files could not make its copy, the error and its details held only a screen of git's progress (`Updating files: 31%…`) and not the reason. The progress is left out now, and details too long to keep whole keep their opening and their end, so git's last words are not cut off. A full disk says so, and that each task on a Git repository has its own copy of it, which accepting or deleting the tasks you no longer need removes.
+
 ## 2026.12.13.8
 
 - 修复：管家运行的命令在对话里整段显示，多行的脚本把回答下面撑成一串大气泡，很乱。现在一条命令只显示第一行，太长的截断，整段命令鼠标停上去能看到；一轮运行了多条命令时，回答下面合成一行「运行了 N 条命令」，写明几条没正常结束，鼠标停上去列出每条。操作记录里仍是一条命令一行，也只显示第一行。
