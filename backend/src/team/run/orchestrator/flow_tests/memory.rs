@@ -425,11 +425,11 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Five delivered runs since the last consolidation, and that a day ago or more, start one.
+/// Five delivered runs since the last consolidation, and that a day ago or more, start one, even
+/// when no agent kept a memory: the first memories then come from what the runs settled.
 #[tokio::test(flavor = "multi_thread")]
 async fn enough_delivered_runs_start_a_consolidation() {
     let h = harness("memory-due", &[("lead", false), ("m1", true)], json!({}));
-    write_memory(&h, "ws", "m-a", "测试命令");
     let delivered = |i: usize| {
         let id = format!("r-done-{i}");
         let config = json!({ "team": { "id": "ws", "name": "ws" } });
@@ -438,9 +438,11 @@ async fn enough_delivered_runs_start_a_consolidation() {
         id
     };
     let state = |h: &Harness| h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
+    assert_eq!(state(&h)["canStart"], false, "no memories and no runs: nothing to consolidate");
     for i in 0..4 {
         delivered(i);
     }
+    assert_eq!(state(&h)["canStart"], true, "delivered runs are enough to start one by hand");
     h.app.run_delivered("r-done-3", RecordStatus::Delivered);
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(state(&h)["running"].is_null(), "four runs are not enough");
@@ -464,6 +466,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let consolidation = state(&h)["running"].as_str().expect("the fifth starts one").to_string();
+    assert_eq!(state(&h)["canStart"], false, "not while one is running");
     let sent = loop {
         if let Some(e) = events(&h.app, &consolidation).into_iter().find(|e| e.kind.as_str() == "user.message") {
             break e;
@@ -530,7 +533,8 @@ async fn a_run_in_english_hears_about_its_memories_in_english() {
             .await;
     assert!(err && text == "kind is one of fact, decision, pitfall, howto or preference", "{text}");
     let recall = MemoryTool::Recall.definition(live.hub.lang, false);
-    assert!(recall["description"].as_str().unwrap().contains("before you start"), "{recall}");
+    let says = recall["description"].as_str().unwrap();
+    assert!(says.contains("before you start") && says.contains("correct it there with its id"), "{recall}");
 
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     finish_lead(&h);

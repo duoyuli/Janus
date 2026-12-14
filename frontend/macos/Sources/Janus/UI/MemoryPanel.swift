@@ -30,19 +30,19 @@ struct MemoryPanel: View {
                 HowItWorks(title: L.text("团队记忆"), lines: [
                     L.text("Agent 写的：负责人、协作者和值班在任务里记下之后还用得上的事（怎么跑测试、踩过的坑、为什么这样做、你提过的要求），每条记着谁在哪个任务里写的、依据哪些文件；写之前读过网页等外部内容的会标出来。"),
                     L.text("不会塞进每个任务的说明里：Agent 只知道这里有多少条，需要时按关键词检索，拿到最相关的几条，并看到依据的文件之后改没改过。每条记着被检索过几次。它是记忆不是规则：用之前先核对，和共享资料冲突时以共享资料为准。"),
-                    L.text("攒够 5 个交付的任务、且距上次超过一天，负责人自动整理一次：合并重复的、改正过时的、删掉没用的；也可以点右上角现在整理。整理改了什么可以逐条看、整次撤销，删掉的 30 天内可以恢复。"),
+                    L.text("攒够 5 个交付的任务、且距上次超过一天，负责人自动整理一次：从这些任务里补上漏记的，合并重复的、改正过时的、删掉没用的；还没有记忆时也会整理，第一批记忆由此而来。也可以点右上角现在整理。整理改了什么可以逐条看、整次撤销，删掉的 30 天内可以恢复。"),
                     L.text("你可以改、删、恢复更早的版本，或把一条加进共享资料，让它变成团队必须遵守的规则。"),
                 ])
                 Spacer()
                 if let running = c["running"].string {
                     Button { leave(); store.open(.solo(running)) } label: { Pill(L.text("整理中"), .blue) }.buttonStyle(.plain).help(L.text("打开这次整理"))
-                } else if !memories.isEmpty {
+                } else if c["canStart"].bool == true {
                     IconButton(symbol: "arrow.triangle.2.circlepath", label: L.text("现在整理"),
-                               help: L.text("现在整理：由负责人合并重复的、改正过时的、删掉没用的记忆")) { Task { await store.consolidate(id) } }
+                               help: L.text("现在整理：由负责人从交付的任务里补上漏记的，合并重复的、改正过时的、删掉没用的记忆")) { Task { await store.consolidate(id) } }
                 }
             }
             if memories.isEmpty {
-                EmptyNote(L.text("还没有记忆。Agent 在任务里记下的会出现在这里。"))
+                EmptyNote(L.text("还没有记忆。Agent 在任务里记下的、整理时从交付的任务里补上的会出现在这里。"))
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {

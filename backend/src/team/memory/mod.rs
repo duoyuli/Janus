@@ -273,7 +273,7 @@ impl App {
     /// A team's memories and its consolidation, as the app shows them: the memories (with the run
     /// each came from, where it first came from, how often it was found, the files it rests on),
     /// the memories a consolidation took out that can still be brought back, the consolidation
-    /// running now, the last one, and how many delivered runs came since.
+    /// running now, the last one, how many delivered runs came since, and whether one can start now.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
     pub fn memories(&self, team: &str, lang: Lang) -> Result<Value> {
         let path = self.team(team)?.path;
@@ -299,6 +299,7 @@ impl App {
         let taken_out: Vec<Value> =
             self.db.taken_out_memories(team)?.iter().map(|r| self.taken_out_view(r, lang)).collect();
         let n = memories.len();
+        let delivered_since = self.delivered_runs_since(team, consolidations.first())?.len();
         let status = if running.is_some() {
             lang.pick("整理中", "Consolidating").to_string()
         } else if n == 0 {
@@ -314,7 +315,8 @@ impl App {
             "consolidation": {
                 "running": running.map(|d| d.id.clone()),
                 "last": last.map(|d| json!({ "solo": d.id, "at": d.created_at, "status": d.status })),
-                "deliveredSince": self.delivered_runs_since(team, consolidations.first())?.len(),
+                "deliveredSince": delivered_since,
+                "canStart": running.is_none() && (n > 0 || delivered_since > 0),
             },
         }))
     }

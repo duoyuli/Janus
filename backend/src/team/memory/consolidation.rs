@@ -100,9 +100,7 @@ impl App {
                 }
                 let last = consolidations.first();
                 let old_enough = last.is_none_or(|d| now_ms() - d.created_at >= CONSOLIDATE_EVERY_MS);
-                Ok(old_enough
-                    && app.delivered_runs_since(&team, last)?.len() >= CONSOLIDATE_AFTER_RUNS
-                    && !app.db.memories(&team)?.is_empty())
+                Ok(old_enough && app.delivered_runs_since(&team, last)?.len() >= CONSOLIDATE_AFTER_RUNS)
             })();
             if due.unwrap_or(false)
                 && let Err(e) = app.consolidate(&team).await
@@ -113,10 +111,11 @@ impl App {
     }
 
     /// Start consolidating a team's memories: a session of the team lead (a run of kind
-    /// `consolidation`, in a scratch directory of its own) that merges, corrects and prunes them, told
-    /// which runs were delivered since the last time, what was said in them, and which memories the
-    /// person deleted since (those titles are then let go). Refused while one is running or with no
-    /// memories.
+    /// `consolidation`, in a scratch directory of its own) that merges, corrects and prunes them and
+    /// adds what the runs settled that no one kept, told which runs were delivered since the last
+    /// time, what was said in them, and which memories the person deleted since (those titles are
+    /// then let go). Refused while one is running, or with neither memories nor runs delivered since:
+    /// a team whose agents never kept a memory still gets its first ones from its runs.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub async fn consolidate(self: &Arc<Self>, team_id: &str) -> std::result::Result<String, Refused> {
         // Checking that none is running and starting one happen under one lock, so two delivered
@@ -127,12 +126,12 @@ impl App {
         if let Some(d) = consolidations.iter().find(|d| working(d)) {
             return Err(Refused::Conflict(anyhow::anyhow!("团队记忆正在整理（{}）", d.id)));
         }
-        if self.db.memories(team_id)?.is_empty() {
-            return Err(anyhow!("还没有团队记忆，没有可整理的").into());
+        let runs = self.delivered_runs_since(team_id, consolidations.first())?;
+        if runs.is_empty() && self.db.memories(team_id)?.is_empty() {
+            return Err(anyhow!("还没有团队记忆，上次整理以来也没有交付的任务，没有可整理的").into());
         }
         let employee = self.db.get::<Employee>(&team.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
         let member = self.single_member(&employee)?;
-        let runs = self.delivered_runs_since(team_id, consolidations.first())?;
         let deleted = self.db.user_deleted_memories(team_id)?;
         let id = crate::base::util::new_id("r");
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
@@ -230,7 +229,7 @@ impl App {
 整理：
 - 先看下面的索引，要判断的记忆读全文。
 - 对照提示里上次整理以来交付的任务（目标、交付和过程中用户说的话、返工、没通过的核对），找出它们定下来、而记忆漏掉或说错的事，补上或改正；用户的要求和纠正记成 preference，只说过一次的不写成长期偏好。
-- 同一主题的记忆合成一条：先用 remember 写好留下的那条，再用 forget 带 into 删掉并进去的。被后来的任务推翻的，在原记忆上改正；过时的、只和某个已结束任务有关的（进度、PR 号）、和目录里的文件重复的，删掉并写明原因；相对日期（昨天、上周）改成具体日期，某一天的数据要写明日期。来自被取消任务的记忆，只有后来的任务证实了才留下。放错类型的改过来。
+- 同一主题的记忆合成一条：先用 remember 写好留下的那条，再用 forget 带 into 删掉并进去的。被后来的任务推翻的，在原记忆上改正，改的是决定（decision）时正文留一句之前是什么、哪天因为什么改的，免得之后的任务又改回去；过时的、只和某个已结束任务有关的（进度、PR 号）、和目录里的文件重复的，删掉并写明原因；相对日期（昨天、上周）改成具体日期，某一天的数据要写明日期。来自被取消任务的记忆，只有后来的任务证实了才留下。放错类型的改过来。
 - 标着「用户改过」的记忆不改写也不删，有疑问写进总结；提示里列出的用户删掉的记忆，不要再写回来。
 - 说明里有「关于你」（用户对所有工作的偏好）时：和它说的一样的 preference 删掉，原因写「已在关于你里」；和它矛盾的不改，写进总结，让用户决定。
 - 标着「读过外部内容」的记忆先核实再留。标着「一直没被用到」的（写了 30 天以上、之后交付了 5 个以上任务、从没被检索到），判断还有没有用；很少用到但关键的（发布流程、少见事故的处理）留下。
@@ -243,7 +242,7 @@ impl App {
 Consolidating:
 - Read the index below first, and read in full the memories you will judge.
 - Against the runs the prompt lists as delivered since the last consolidation (goal, delivery, and what the person said, the rework and the failed checks along the way), find what they settled that the memories miss or get wrong, and add or correct it; keep what the person asked for or corrected as a preference, and do not turn something said once into a lasting preference.
-- Merge memories on the same topic into one: write the one that stays with remember first, then remove the ones merged into it with forget and into. Correct memories later runs proved wrong, at the memory itself; remove memories that are out of date, only matter to one finished run (progress, PR numbers), or repeat what the team's files say, giving the reason; turn relative dates (yesterday, last week) into absolute ones, and give the date of one day's figures. A memory from a cancelled run stays only if a later run confirms it. Put memories of the wrong kind right.
+- Merge memories on the same topic into one: write the one that stays with remember first, then remove the ones merged into it with forget and into. Correct memories later runs proved wrong, at the memory itself; when it is a decision, keep a line in its body saying what it was before and when and why it changed, so a later run does not change it back; remove memories that are out of date, only matter to one finished run (progress, PR numbers), or repeat what the team's files say, giving the reason; turn relative dates (yesterday, last week) into absolute ones, and give the date of one day's figures. A memory from a cancelled run stays only if a later run confirms it. Put memories of the wrong kind right.
 - Do not rewrite or remove memories marked as the person's; put any doubt in your summary. Do not write back the memories the prompt lists as deleted by the person.
 - When you were given About you (the person's preferences for all their work): remove a preference that says the same, giving the reason \"already in About you\"; leave one that contradicts it and say so in your summary, for the person to decide.
 - Verify memories marked as written after outside content before keeping them. For memories marked as never of use (30 days or older, 5 or more runs delivered since, never found), judge whether they still matter; keep the rare but vital ones (a release procedure, how a rare incident was handled).
