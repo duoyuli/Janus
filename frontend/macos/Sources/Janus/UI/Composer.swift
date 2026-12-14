@@ -124,23 +124,38 @@ extension Composer where Footer == EmptyView {
 /// The keys a composer hands to the suggestions open above it.
 enum ComposerNav { case up, down, accept, dismiss }
 
-/// Thumbnails of the images about to be sent, each with a way to take it out.
+/// Thumbnails of the images about to be sent, each shown large on a click and with a way to
+/// take it out.
 struct AttachmentStrip: View {
     @Binding var images: [PastedImage]
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(images) { img in
-                    ZStack(alignment: .topTrailing) {
-                        Thumb(image: NSImage(data: img.data), size: 56).help(img.name)
-                        Button { images.removeAll { $0.id == img.id } } label: {
-                            Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
-                        }
-                        .buttonStyle(.plain).offset(x: 5, y: -5).help(L.text("移除这张图片")).accessibilityLabel(L.text("移除 \(img.name)"))
-                    }
+                    AttachmentThumb(image: img) { images.removeAll { $0.id == img.id } }
                 }
             }
             .padding(.top, 5).padding(.trailing, 5)
+        }
+    }
+}
+
+private struct AttachmentThumb: View {
+    let image: PastedImage
+    let remove: () -> Void
+    @Local private var open = false
+
+    var body: some View {
+        let picture = NSImage(data: image.data)
+        ZStack(alignment: .topTrailing) {
+            Button { open = true } label: { Thumb(image: picture, size: 56) }
+                .buttonStyle(.plain).disabled(picture == nil)
+                .help(L.text("看大图")).accessibilityLabel(L.text("图片 \(image.name)"))
+                .popover(isPresented: $open) { if let picture { LargeImage(image: picture) } }
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
+            }
+            .buttonStyle(.plain).offset(x: 5, y: -5).help(L.text("移除这张图片")).accessibilityLabel(L.text("移除 \(image.name)"))
         }
     }
 }

@@ -69,7 +69,7 @@ struct ServedImage: View {
             .help(enlarges ? L.text("看大图") : L.text("在预览中打开"))
             .disabled(enlarges && large == nil)
             .popover(isPresented: $open) {
-                if let large { Image(nsImage: large).resizable().scaledToFit().frame(maxWidth: 720, maxHeight: 560).padding(8) }
+                if let large { LargeImage(image: large) }
             }
             .task(id: url) {
                 guard let data = try? await api.data(url) else { return }
@@ -80,6 +80,14 @@ struct ServedImage: View {
     }
 
     private var enlarges: Bool { if case .enlarge = click { true } else { false } }
+}
+
+/// A picture shown large in a popover, after a click on its thumbnail.
+struct LargeImage: View {
+    let image: NSImage
+    var body: some View {
+        Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 720, maxHeight: 560).padding(8)
+    }
 }
 
 enum Thumbnails {
