@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.14.6
+
+- 改进：团队记忆不再只靠 Agent 想起来写。以前 Agent 在任务里一条都没记下时，整理永远不会开始，记忆一直是空的；现在攒够 5 个交付的任务就整理，第一批记忆由负责人从这些任务里补出来（你说过的话、返工的要求、没通过的核对）。团队记忆里的「现在整理」在还没有记忆、但有交付的任务时也能点。
+- 改进：Agent 核实后发现一条团队记忆错了或过时了，会带着这条记忆改正它，写明现在是什么、依据什么，不再只是不用它；只能查记忆的对话会告诉你。改一条「决定」时，正文留一句之前是什么、哪天因为什么改的，免得之后的任务又改回去。
+- 改进：管家夜里回看「关于你」时，拿不准一条该不该留就问：手上的任务和它完全无关时，这一行还值得带上吗？不值得的挪到项目页或撤回。
+- 修复：在别处新建或删除的团队（另一个客户端、接口），Mac 应用以前要等重新连上服务才看得到，现在马上出现在列表里。
+
+- Improved: team memory no longer waits on agents remembering to write. A team whose agents kept nothing in their runs used to never be consolidated, so its memory stayed empty; now 5 delivered runs start a consolidation, and the lead adds the first memories from those runs (what you said, the rework asked for, the checks that failed). "Consolidate now" in team memory works with no memories yet too, once runs have been delivered.
+- Improved: when an agent checks a team memory and finds it wrong or out of date, it corrects that memory, saying what holds now and how it knows, instead of just leaving it be; a chat that can only search tells you. Changing a decision keeps a line on what it was before and when and why it changed, so a later run does not change it back.
+- Improved: in its nightly review of About you, the steward asks of a line it is unsure about whether it would still be worth sending to a task that has nothing to do with it; if not, the line moves to a project page or goes.
+- Fixed: a team made or deleted elsewhere (another client, the API) used to reach the Mac app only once it reconnected to the service; it now shows in the list at once.
+
 ## 2026.12.14.5
 
 - 改进：输入框上方待发送的图片，点缩略图看大图。
