@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.13.8
+
+- 修复：管家运行的命令在对话里整段显示，多行的脚本把回答下面撑成一串大气泡，很乱。现在一条命令只显示第一行，太长的截断，整段命令鼠标停上去能看到；一轮运行了多条命令时，回答下面合成一行「运行了 N 条命令」，写明几条没正常结束，鼠标停上去列出每条。操作记录里仍是一条命令一行，也只显示第一行。
+
+- Fixed: the commands the steward ran showed whole in the conversation, and a script of many lines turned the space under a reply into a heap of large bubbles. A command now shows its first line, clipped when long, with the whole of it on hover; when one turn runs several, they are one line under the reply, "Ran N commands" with how many did not end well, each listed on hover. The activity keeps one row a command, showing its first line too.
+
 ## 2026.12.13.7
 
 - 新功能：管家能运行命令了。回答你和写简报时，它以你的账号在这台 Mac 上运行 shell 命令，环境和你新开的终端一样，本机装的工具和它们的登录态都能用；资源库里要运行命令的 Skill（比如 ego-browser），它现在也能照着做完。命令一调用就执行，包括会改文件、删除或发送的；每条命令都列在那条回答下面，也记进操作记录（只记命令，不记输出），不能撤销。默认打开，不想让它碰，在「设置 › 管家」的「Shell」一栏关掉，正在运行的命令随即停掉。每条命令默认最多运行 2 分钟，最长 10 分钟。归纳、回看和收集这些后台的工作不能运行命令。
