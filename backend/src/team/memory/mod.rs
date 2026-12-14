@@ -471,6 +471,10 @@ impl MemoryAccess {
     /// How the `janus` server's instructions name the memory tools a session with this access has.
     pub(crate) fn lines(self) -> &'static [(&'static str, &'static str)] {
         match self {
+            MemoryAccess::Read => &[(
+                "recall：这个文件夹是一个团队的，它的任务给后来的任务留下了记忆；要了解这里的做法、坑和原因时查一下。",
+                "recall: this folder is a team's, whose runs kept memories for the runs after them; search them for how things are done here, traps and reasons.",
+            )],
             MemoryAccess::Write => &[(
                 "recall、remember：开工前和卡住时（反复失败、行为奇怪）查团队记忆；记下之后的任务还用得上的事。",
                 "recall, remember: search the team memory before you start and when stuck (repeated failures, odd behaviour); keep what later runs will need.",
@@ -485,15 +489,30 @@ impl MemoryAccess {
 }
 
 impl MemoryTool {
-    /// Whether a session with `access` has the tool: only a consolidation removes memories.
+    /// Whether a session with `access` has the tool: a chat only searches, and only a
+    /// consolidation removes memories.
     pub(crate) fn allowed(self, access: MemoryAccess) -> bool {
-        self != MemoryTool::Forget || access == MemoryAccess::Consolidate
+        match access {
+            MemoryAccess::Read => self == MemoryTool::Recall,
+            MemoryAccess::Write => self != MemoryTool::Forget,
+            MemoryAccess::Consolidate => true,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A chat in a team's folder only searches; a working session reads and writes; only the
+    /// consolidation removes.
+    #[test]
+    fn each_access_has_its_tools() {
+        let has = |access| MemoryTool::ALL.iter().filter(|t| t.allowed(access)).map(|t| t.as_str()).collect::<Vec<_>>();
+        assert_eq!(has(MemoryAccess::Read), ["recall"]);
+        assert_eq!(has(MemoryAccess::Write), ["recall", "remember"]);
+        assert_eq!(has(MemoryAccess::Consolidate), ["recall", "remember", "forget"]);
+    }
 
     /// A query finds memories in other words than their own (a Chinese phrase by its pairs of
     /// characters), and a memory with the words in its title comes before one with them in its body.

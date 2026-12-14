@@ -38,10 +38,12 @@ pub(crate) enum Toolset {
     Proposer,
 }
 
-/// What a session may do with the team's memories: read and write them (every member of a goal
-/// run, a Loop), or also remove them (the consolidation).
+/// What a session may do with the team's memories: only search and read them (a chat working in
+/// the team's folder), read and write them (every member of a goal run, a Loop), or also remove
+/// them (the consolidation).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum MemoryAccess {
+    Read,
     Write,
     Consolidate,
 }

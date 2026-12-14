@@ -90,6 +90,14 @@ impl App {
         self.db.get::<Team>(id)
     }
 
+    /// The team whose folder is `dir`, a real path: a chat working there may search its memory.
+    // @project-doc docs/domains/20261123-team_memory.md#memory_read
+    pub(crate) fn team_at(&self, dir: &std::path::Path) -> Option<Team> {
+        crate::base::config::logged(self.teams(), "reading the teams")?
+            .into_iter()
+            .find(|t| std::path::Path::new(&t.path) == dir)
+    }
+
     /// Team `id`'s shared context with `lines` added at the end, one bullet each: what the
     /// editor opens with, unsaved, when the person takes up a lead's suggestions or a note.
     // @project-doc docs/interfaces/20261031-http_api.md#setup

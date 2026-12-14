@@ -99,7 +99,7 @@ impl App {
         // A chat's token reaches only the tools of its caller: never a board, which a chat does
         // not have, nor a tool its digital employee lacks.
         // @project-doc docs/domains/20261120-chats.md#chat_model
-        let tools = holding.tools(seat);
+        let tools = self.session_tools(&holding, seat);
         let lang = holding.lang();
         let Some(id) = req.get("id").cloned() else {
             return Ok(None);
@@ -218,6 +218,22 @@ impl App {
             | (Some(Toolset::Proposer | Toolset::Loop), Holding::Run(_))
             | (Some(Toolset::Lead | Toolset::Member), Holding::Solo(_)) => missing(),
         }
+    }
+}
+
+impl App {
+    /// The `janus` tools of the session in `seat`: its holder's, and for a chat working in a
+    /// team's folder, searching that team's memory (`MemoryAccess::Read`).
+    // @project-doc docs/domains/20261123-team_memory.md#memory_read
+    fn session_tools(&self, holding: &Holding, seat: &SessionKey) -> Tools {
+        let mut tools = holding.tools(seat);
+        if let Holding::Solo(solo) = holding
+            && solo.kind == crate::engine::solo::SoloKind::Chat
+            && self.team_at(&solo.hub.workdir).is_some()
+        {
+            tools.memory = Some(MemoryAccess::Read);
+        }
+        tools
     }
 }
 

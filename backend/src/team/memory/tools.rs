@@ -33,9 +33,14 @@ impl App {
         }
     }
 
-    /// The team of a session's run, or why it has no team memory.
-    fn session_team<H: Holder + ?Sized>(&self, h: &H) -> std::result::Result<String, String> {
-        self.run_team(&h.hub().id).ok_or_else(|| {
+    /// The team of a session's run, or for a chat (`Read`) the team whose folder it works in; or
+    /// why it has no team memory.
+    fn session_team<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> std::result::Result<String, String> {
+        let team = match access {
+            MemoryAccess::Read => self.team_at(&h.hub().workdir).map(|t| t.id),
+            MemoryAccess::Write | MemoryAccess::Consolidate => self.run_team(&h.hub().id),
+        };
+        team.ok_or_else(|| {
             tr!(
                 h.hub().lang,
                 "这个会话不属于任何团队，没有团队记忆",
@@ -63,7 +68,7 @@ impl App {
                     .map(|team| PathBuf::from(team.path))
                     .unwrap_or_default()
             }
-            MemoryAccess::Write => h.hub().workdir.clone(),
+            MemoryAccess::Read | MemoryAccess::Write => h.hub().workdir.clone(),
         }
     }
 
@@ -97,7 +102,7 @@ impl App {
         access: MemoryAccess,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let team = self.session_team(h)?;
+        let team = self.session_team(h, access)?;
         let lang = h.hub().lang;
         let facts = self.memory_facts(&team).map_err(|e| format!("{e:#}"))?;
         let (root, now) = (self.refs_root(h, access, &team), now_ms());
@@ -184,7 +189,7 @@ impl App {
         suggests: bool,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let team = self.session_team(h)?;
+        let team = self.session_team(h, access)?;
         let lang = h.hub().lang;
         let field = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
         let (title, hook, body) = (field("title"), field("hook"), field("body"));
@@ -330,7 +335,7 @@ impl App {
     }
 
     fn forget<H: Holder + ?Sized>(&self, h: &H, args: &Value) -> std::result::Result<String, String> {
-        let team = self.session_team(h)?;
+        let team = self.session_team(h, MemoryAccess::Consolidate)?;
         let lang = h.hub().lang;
         let id = args["id"].as_str().unwrap_or("").trim();
         let reason = args["reason"].as_str().unwrap_or("").trim();

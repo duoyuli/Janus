@@ -13,7 +13,7 @@ def by_id(rows, id_):
 
 @scenario("memory")
 def memory(ctx, c):
-    """团队记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的团队的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；应用的团队页（记忆、来源、检索次数、整理删掉的、整理）、记忆的表单和整理页都与服务端一致"""
+    """团队记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在团队目录里的对话只能检索这个团队的记忆，别处的对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的团队的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；应用的团队页（记忆、来源、检索次数、整理删掉的、整理）、记忆的表单和整理页都与服务端一致"""
     t = ctx.team("memory", members=("m1",), script={"T1": ["hold:t1-go"]})
     other = ctx.team("memory-b", members=("m1",))
     ws = t.ws["id"]
@@ -120,6 +120,20 @@ def memory(ctx, c):
     text, _ = lead2.call("recall", {"query": "测试的端口被占用"})
     c("端口被占用" in text and foreign not in text, "之后任务的负责人按需检索到这个团队的记忆，别的团队的检索不到")
     r2.finish()
+
+    # A chat working in the team's folder searches the team's memory, and only searches; a chat
+    # elsewhere has none.
+    here = ctx.run(ctx.api("POST", "/api/chats", {"employee": t.member("m1"), "project": t.ws["path"]})["id"])
+    ctx.wait_open(here.id)
+    board = t.fake.board(here.id, "lead")
+    names = board.tools()
+    c("recall" in names and "remember" not in names and "forget" not in names, f"团队目录里的对话只能检索团队记忆（{names}）")
+    text, err = board.call("recall", {"query": "测试的端口被占用"})
+    c(not err and "端口被占用" in text and foreign not in text, "团队目录里的对话检索到这个团队的记忆，别的团队的检索不到")
+    text, err = board.call("remember", {"kind": "fact", "title": "对话里写的", "hook": "x", "body": "x"})
+    c(err and len(memories()) == 2, f"对话不写团队记忆（{text[:30]}）")
+    away = ctx.open_chat(t.member("m1"))
+    c("recall" not in t.fake.board(away.id, "lead").tools(), "不在团队目录里的对话没有团队记忆")
 
     # The person's change makes the memory theirs.
     edited = ctx.api("PUT", f"/api/memories/{pitfall['id']}", {"hook": "测试别用 7878"})
