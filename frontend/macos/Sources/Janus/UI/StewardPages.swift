@@ -259,6 +259,7 @@ struct StewardActivity: View {
                         Text(r["kind"].str).font(.caption).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                         Text(r["line"].str).strikethrough(r["undone"].truthy).foregroundStyle(r["undone"].truthy ? .secondary : .primary)
                             .fixedSize(horizontal: false, vertical: true)
+                            .help(r["detail"].str)
                         Spacer(minLength: 8)
                         action(r)
                     }

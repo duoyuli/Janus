@@ -2,6 +2,7 @@
 //! keeps, and a page of rows with whether each can still be undone.
 
 use super::*;
+use crate::steward::store::activity::{RanEnd, RanLog};
 
 /// What activity row `e` says it did. Whether it can be undone now is `App::undo_blocked`.
 pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
@@ -80,19 +81,7 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
                 tr!(l, "用了 {tools}", "Used {tools}")
             }
         }
-        ActivityData::Ran(r) => {
-            let secs = (r.ms + 500) / 1000;
-            use crate::steward::store::activity::RanEnd;
-            match r.end {
-                RanEnd::Exited { code: 0 } => tr!(l, "运行了 {}（{secs} 秒）", "Ran {} ({secs}s)", r.command),
-                RanEnd::Exited { code } => {
-                    tr!(l, "运行了 {}：退出码 {code}（{secs} 秒）", "Ran {}: exit code {code} ({secs}s)", r.command)
-                }
-                RanEnd::Signaled => tr!(l, "运行了 {}：被信号结束", "Ran {}: ended by a signal", r.command),
-                RanEnd::TimedOut => tr!(l, "运行了 {}：超时，停掉了", "Ran {}: timed out and stopped", r.command),
-                RanEnd::Stopped => tr!(l, "运行了 {}：中途停掉了", "Ran {}: stopped midway", r.command),
-            }
-        }
+        ActivityData::Ran(r) => ran_line(r, l),
         ActivityData::Tidied(t) => match t.skipped.len() {
             0 => {
                 tr!(l, "按你的确认收拾了「{}」：{} 项", "Tidied \"{}\" as you said: {} changes", t.title, t.done.len())
@@ -106,6 +95,58 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
             ),
         },
     }
+}
+
+/// What one command did, as a line shows it: the command's first line and how it ended.
+fn ran_line(r: &RanLog, l: Lang) -> String {
+    let command = command_line(&r.command);
+    let secs = (r.ms + 500) / 1000;
+    match r.end {
+        RanEnd::Exited { code: 0 } => tr!(l, "运行了 {command}（{secs} 秒）", "Ran {command} ({secs}s)"),
+        RanEnd::Exited { code } => {
+            tr!(l, "运行了 {command}：退出码 {code}（{secs} 秒）", "Ran {command}: exit code {code} ({secs}s)")
+        }
+        RanEnd::Signaled => tr!(l, "运行了 {command}：被信号结束", "Ran {command}: ended by a signal"),
+        RanEnd::TimedOut => tr!(l, "运行了 {command}：超时，停掉了", "Ran {command}: timed out and stopped"),
+        RanEnd::Stopped => tr!(l, "运行了 {command}：中途停掉了", "Ran {command}: stopped midway"),
+    }
+}
+
+/// A command as one line shows it: its first line, clipped to `COMMAND_SHOWN` characters, and
+/// 「…」 when there is more. The whole command is the row's `detail`.
+fn command_line(command: &str) -> String {
+    let mut lines = command.trim().lines();
+    let first = lines.next().unwrap_or_default().trim_end();
+    let shown: String = first.chars().take(COMMAND_SHOWN).collect();
+    if shown.len() < first.len() || lines.next().is_some() { format!("{shown} …") } else { shown }
+}
+
+/// How many characters of a command's first line a line shows.
+const COMMAND_SHOWN: usize = 60;
+
+/// The whole command where the line shows only part of it: the row's `detail`, shown on hover.
+fn ran_detail(r: &RanLog) -> Option<&str> {
+    let command = r.command.trim();
+    (command_line(command) != command).then_some(command)
+}
+
+/// What a wake's commands did, as one chip under the reply says it: one command as its own line,
+/// more as how many ran and how many did not end well, each listed in `detail`.
+fn ran_chip(rows: &[&RanLog], l: Lang) -> (String, Option<String>) {
+    if let [r] = rows {
+        return (ran_line(r, l), ran_detail(r).map(str::to_string));
+    }
+    let n = rows.len();
+    let secs = (rows.iter().map(|r| r.ms).sum::<i64>() + 500) / 1000;
+    let text = match rows.iter().filter(|r| r.end != (RanEnd::Exited { code: 0 })).count() {
+        0 => tr!(l, "运行了 {n} 条命令（共 {secs} 秒）", "Ran {n} commands ({secs}s in all)"),
+        bad => tr!(
+            l,
+            "运行了 {n} 条命令，{bad} 条没正常结束（共 {secs} 秒）",
+            "Ran {n} commands, {bad} not ending well ({secs}s in all)"
+        ),
+    };
+    (text, Some(rows.iter().map(|r| ran_line(r, l)).collect::<Vec<_>>().join("\n")))
 }
 
 /// What an activity row is about, as the activity page's column names it; none for a collection.
@@ -135,22 +176,37 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
 /// What one wake kept, as a reply shows it under its text: each change of the wiki, each
 /// follow-up, to undo where it can be (`can_undo`).
 pub(super) fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, l: Lang) -> Vec<Value> {
+    // Commands are many and cannot be undone: one chip says what they all did, where the first was.
+    let ran: Vec<&RanLog> = entries
+        .iter()
+        .filter_map(|e| match &e.data {
+            ActivityData::Ran(r) => Some(r),
+            _ => None,
+        })
+        .collect();
+    let first_ran = entries.iter().position(|e| matches!(e.data, ActivityData::Ran(_)));
     entries
         .iter()
-        .filter_map(|e| {
+        .enumerate()
+        .filter_map(|(i, e)| {
             let label = kind_label(e.kind(), l)?;
-            let text = match &e.data {
-                ActivityData::Wiki(w) => format!("「{}」{}", crate::steward::wiki::store::title(&w.page), w.line),
-                ActivityData::Suggested(g) => tr!(l, "建议改「{}」：{}", "Suggests in {}: {}", g.page, g.text),
-                ActivityData::FollowUp(f) => f.text.clone(),
-                ActivityData::FollowUpChanged(c) => tr!(l, "改了：{}", "Changed: {}", c.text),
-                ActivityData::FollowUpClosed(c) => tr!(l, "关掉：{}", "Closed: {}", c.text),
-                _ => activity_line(e, l),
+            let (text, detail) = match &e.data {
+                ActivityData::Ran(_) if Some(i) != first_ran => return None,
+                ActivityData::Ran(_) => ran_chip(&ran, l),
+                ActivityData::Wiki(w) => {
+                    (format!("「{}」{}", crate::steward::wiki::store::title(&w.page), w.line), None)
+                }
+                ActivityData::Suggested(g) => (tr!(l, "建议改「{}」：{}", "Suggests in {}: {}", g.page, g.text), None),
+                ActivityData::FollowUp(f) => (f.text.clone(), None),
+                ActivityData::FollowUpChanged(c) => (tr!(l, "改了：{}", "Changed: {}", c.text), None),
+                ActivityData::FollowUpClosed(c) => (tr!(l, "关掉：{}", "Closed: {}", c.text), None),
+                _ => (activity_line(e, l), None),
             };
             Some(json!({
                 "id": e.id,
                 "label": label,
                 "text": text,
+                "detail": detail,
                 "canUndo": can_undo(e),
                 "undone": e.undone_at.is_some(),
             }))
@@ -185,13 +241,17 @@ impl App {
                     ));
                 }
                 let line = activity_line(e, l);
+                let detail = match &e.data {
+                    ActivityData::Ran(r) => ran_detail(r),
+                    _ => None,
+                };
                 let (action, target) = match self.undo_blocked(e, &look) {
                     None => (Some("undo"), Some(e.id.clone())),
                     Some(_) => (None, None),
                 };
                 Some((
                     e.at,
-                    json!({ "id": e.id, "at": c.time(e.at), "kind": kind, "line": line,
+                    json!({ "id": e.id, "at": c.time(e.at), "kind": kind, "line": line, "detail": detail,
                             "action": action, "target": target, "undone": e.undone_at.is_some() }),
                 ))
             })

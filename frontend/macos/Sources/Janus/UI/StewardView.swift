@@ -384,6 +384,8 @@ struct StewardMessage: View {
                         .strikethrough(k["undone"].truthy)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .overlay(Capsule().strokeBorder(Color.line))
+                        // The whole command where the chip shows part of it; else when it was said.
+                        .help(k["detail"].str.isEmpty ? message["at"].str : k["detail"].str)
                     }
                 }
             }

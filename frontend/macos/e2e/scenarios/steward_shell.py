@@ -15,7 +15,7 @@ PROBE = "janus-shell-probe"
 
 @scenario("steward_shell", own=True, budget=45)
 def steward_shell(ctx, c):
-    """管家的 Shell：「设置 › 管家」的 Shell 一栏默认打开，写明以你的账号运行、一调用就执行、不能撤销；对话里管家运行一条命令，回答带着退出码和输出，下面列出「Shell · 运行了 echo …」，不能撤销，操作记录里也有这一行、不带输出；在设置里关掉后，下一轮不再给 shell，管家照样调用时被拒绝，命令没有运行；应用显示的每一块都和服务端的视图一致"""
+    """管家的 Shell：「设置 › 管家」的 Shell 一栏默认打开，写明以你的账号运行、一调用就执行、不能撤销；对话里管家运行两条命令（一条是多行脚本），回答带着退出码和输出，下面合成一行「Shell · 运行了 2 条命令」，鼠标停上去列出每条怎么结束，不能撤销；操作记录里一条命令一行，只有命令的第一行、不带输出，鼠标停上去是整段命令；在设置里关掉后，下一轮不再给 shell，管家照样调用时被拒绝，命令没有运行；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-shell") as ctx:
         run(ctx, c)
 
@@ -39,20 +39,28 @@ def run(ctx, c):
     app.do("open settings:steward-shell", "shot steward-shell-settings")
     c(drawn(app.picture("steward-shell-settings")), "应用：设置 › 管家的 Shell 一栏画出来了（steward-shell-settings.png）")
 
-    # The conversation runs a command; the reply has its output, the activity only the command.
+    # The conversation runs two commands, one of them a script; the reply has their output, the
+    # activity only the commands, each on one line, and the reply one chip for both.
     command = f"echo {PROBE}; echo 去了标准错误 >&2"
-    ask(ctx, call("shell", {"command": command}))
+    script = "cat <<'EOF'\n脚本的第二行\nEOF"
+    ask(ctx, call("shell", {"command": command}), call("shell", {"command": script}))
     c("shell" in tools_given(), "回答时管家拿到了 shell")
     view = server()
     reply = view["messages"][-1]
     c(reply["kind"] == "reply" and "退出码 0" in reply["text"] and PROBE in reply["text"] and "去了标准错误" in reply["text"],
       "管家运行了命令，回答带着退出码、标准输出和标准错误")
     kept = [(k["label"], k["text"], k["canUndo"]) for k in reply["kept"]]
-    c(len(kept) == 1 and kept[0][0] == "Shell" and kept[0][1].startswith(f"运行了 {command}（") and not kept[0][2],
-      f"回答下面列出运行了哪条命令，不能撤销：{kept}")
+    c(len(kept) == 1 and kept[0][0] == "Shell" and kept[0][1].startswith("运行了 2 条命令（") and not kept[0][2],
+      f"两条命令在回答下面合成一行，不能撤销：{kept}")
     lines = [r["line"] for d in view["activity"] for r in d["rows"]]
     ran = [l for l in lines if l.startswith("运行了")]
-    c(len(ran) == 1 and ran[0] == kept[0][1], f"操作记录里有这一行，只有命令、没有输出：{ran}")
+    c(len(ran) == 2 and ran[1].startswith(f"运行了 {command}（") and ran[0].startswith("运行了 cat <<'EOF' …（")
+      and all("\n" not in l and "脚本的第二行" not in l for l in ran),
+      f"操作记录里一条命令一行，只有命令的第一行、没有输出：{ran}")
+    detail = reply["kept"][0]["detail"].split("\n")
+    c(detail == ran[::-1], f"鼠标停在那一行上，列出这两条命令各自怎么结束：{detail}")
+    whole = [r["detail"] for d in view["activity"] for r in d["rows"] if r["line"] == ran[0]]
+    c(whole == [script], f"操作记录里那条脚本，鼠标停上去是整段命令：{whole}")
     st = same_view(ctx, "应用的对话和操作记录和服务端一致", lambda a: (a["messages"], a["activity"]))
     c(st["steward"]["messages"][-1]["kept"][0]["label"] == "Shell", "应用的回答下面也是这一行")
     app.do("open steward", "steward-page conversation", "shot steward-shell-reply")

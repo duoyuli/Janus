@@ -489,7 +489,7 @@ pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::activity::activity_line;
+    use super::activity::{activity_line, kept};
     use super::wechat::why_unsent;
     use super::*;
     use crate::steward::store::wechat::WechatDelivery as D;
@@ -658,5 +658,53 @@ mod tests {
         for (data, said) in rows {
             assert_eq!(row(data), said);
         }
+    }
+
+    /// A command shows as one line however long it is, the whole of it on hover (`detail`); the
+    /// commands of one reply are one chip under it, saying how many ran and how many went wrong,
+    /// and the other rows of the reply stay as they are.
+    #[test]
+    fn commands_show_as_one_line_and_a_replys_as_one_chip() {
+        use crate::steward::store::activity::{FollowUpLog, RanEnd, RanLog};
+        let ran = |id: &str, command: &str, end, ms| Activity {
+            id: id.into(),
+            by: Some("m".into()),
+            data: ActivityData::Ran(RanLog { command: command.into(), end, ms }),
+            at: 0,
+            undone_at: None,
+        };
+        let script = "ego-browser nodejs <<'EOF'\nconst task = await taskSpace(3);\nEOF";
+        let long = format!("echo {}", "x".repeat(100));
+        let ok = RanEnd::Exited { code: 0 };
+        let rows = [
+            ran("a", script, ok.clone(), 1200),
+            Activity {
+                id: "f".into(),
+                by: Some("m".into()),
+                data: ActivityData::FollowUp(FollowUpLog { follow_up: "f".into(), text: "call Bob".into() }),
+                at: 0,
+                undone_at: None,
+            },
+            ran("b", &long, RanEnd::Exited { code: 1 }, 300),
+            ran("c", "ls", ok.clone(), 0),
+        ];
+        assert_eq!(activity_line(&rows[0], Lang::Zh), "运行了 ego-browser nodejs <<'EOF' …（1 秒）");
+        let clipped = activity_line(&rows[2], Lang::En);
+        assert_eq!(clipped, format!("Ran echo {} …: exit code 1 (0s)", "x".repeat(55)));
+        assert_eq!(activity_line(&rows[3], Lang::En), "Ran ls (0s)");
+
+        let chips = kept(&rows.iter().collect::<Vec<_>>(), |_| false, Lang::Zh);
+        let said: Vec<(&str, &str)> =
+            chips.iter().map(|c| (c["label"].as_str().unwrap(), c["text"].as_str().unwrap())).collect();
+        assert_eq!(said, [("Shell", "运行了 3 条命令，1 条没正常结束（共 2 秒）"), ("跟进", "call Bob")]);
+        let detail = chips[0]["detail"].as_str().unwrap();
+        assert_eq!(detail.lines().count(), 3, "{detail}");
+        assert!(detail.lines().nth(1).unwrap().contains("退出码 1"), "{detail}");
+
+        // One command is its own line, the whole of it in detail when the line shows part of it.
+        let one = |r: &Activity| kept(&[r], |_| false, Lang::Zh).remove(0);
+        assert_eq!(one(&rows[0])["text"], "运行了 ego-browser nodejs <<'EOF' …（1 秒）");
+        assert_eq!(one(&rows[0])["detail"], script);
+        assert_eq!(one(&rows[3])["detail"], serde_json::Value::Null);
     }
 }
