@@ -14,6 +14,15 @@ pub fn clip(s: &str, n: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
+/// About how many tokens a model reads `s` as, on the high side: a character of Chinese,
+/// Japanese or Korean (or a full-width form) is one, other text one per 3.5 characters, as the
+/// steward's sidecar counts (`tokensOf`).
+pub fn tokens(s: &str) -> usize {
+    let wide = |c: char| matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF);
+    let (w, rest) = s.chars().fold((0usize, 0usize), |(w, r), c| if wide(c) { (w + 1, r) } else { (w, r + 1) });
+    w + (rest * 2).div_ceil(7)
+}
+
 /// The opening of Markdown prose, for the summary of a long reply or result: its first paragraph
 /// or list (no heading, table, code block or rule; one too short to say anything, such as a lone
 /// marker, is passed over), clipped to `n` characters. `None` when that is nearly all of it, so
@@ -348,6 +357,14 @@ pub fn show_hidden(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tokens_count_wide_characters_one_each() {
+        assert_eq!(tokens("回复先给结论"), 6);
+        assert_eq!(tokens("abcdefg"), 2, "3.5 characters a token");
+        assert_eq!(tokens("用 just e2e"), 1 + 3);
+        assert_eq!(tokens(""), 0);
+    }
 
     #[test]
     fn hidden_characters_are_spelled_out() {

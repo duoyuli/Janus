@@ -134,7 +134,7 @@ pub(super) fn harness_with(
             ConfigKind::Team,
             "ws",
             &json!({
-                "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "sharedContext": ""
+                "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "sharedContext": "", "aboutYou": true
             }),
             now_ms(),
         )

@@ -10,7 +10,7 @@ use super::Solo;
 use crate::app::App;
 pub(crate) use crate::engine::record::SoloKind;
 use crate::engine::session::Member;
-use crate::engine::session::converse::Next;
+use crate::engine::session::converse::{AboutYou, Next};
 use crate::engine::session::status::StatusNote;
 use crate::engine::tools::MemoryAccess;
 use crate::engine::tools::{Tools, Toolset};
@@ -86,6 +86,12 @@ pub(crate) trait KindHooks: Send + Sync {
     /// that opens anew. A chat works by its digital employee's instructions alone.
     fn collaboration(&self, _app: &App, _solo: &Solo) -> String {
         String::new()
+    }
+
+    /// 「关于你」 for its session that opens anew. A chat belongs to no team: it gets it unless the
+    /// person turned it off for every session.
+    fn about_you(&self, app: &App, solo: &Solo) -> Option<AboutYou> {
+        app.about_you(None, solo.hub.lang)
     }
 
     /// A turn of its session ended with `text`: whether the session goes on.

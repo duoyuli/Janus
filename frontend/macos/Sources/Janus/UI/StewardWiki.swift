@@ -283,6 +283,10 @@ struct StewardWikiPage: View {
             if let tidy = page["tidy"].string {
                 Note(text: tidy, tone: .amber)
             }
+            // On the person's own page: what chats and teams get of it (「关于你」), as the server says.
+            if let about = page["aboutYou"].string {
+                Label(about, systemImage: "person.crop.circle").font(.caption).foregroundStyle(.secondary)
+            }
             if deleting {
                 Note(text: L.text("删除「\(page["title"].str)」？管家之后不再用它；历史里还留着。"), tone: .red) {
                     Button(L.text("取消")) { deleting = false }

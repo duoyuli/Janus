@@ -641,6 +641,14 @@ pub const MIGRATIONS: &[Migration] = &[
              )",
         )],
     },
+    Migration {
+        version: 102,
+        name: "对话和团队的会话带上「关于你」（Wiki「我」页的偏好和做事的方式）：管家的设置和每个团队各加一个开关（aboutYou），已有的都是打开",
+        steps: &[
+            Step::Add { at: Target::Config("steward"), field: "aboutYou", default: || serde_json::json!(true) },
+            Step::Add { at: Target::Config("team"), field: "aboutYou", default: || serde_json::json!(true) },
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

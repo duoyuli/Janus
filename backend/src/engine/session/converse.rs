@@ -30,6 +30,10 @@ pub(crate) trait Conversant: Holder + Send + Sync + 'static {
     /// possibly empty.
     fn system(&self, app: &App, events: &[Event]) -> Result<(String, String)>;
 
+    /// 「关于你」 for its new session, when the person shares it with this holder's work
+    /// (`App::about_you`).
+    fn about_you(&self, app: &App) -> Option<AboutYou>;
+
     /// The log file of the main session's agent process.
     fn conversation_log(&self) -> &'static str;
 
@@ -124,6 +128,21 @@ pub(crate) enum SystemPart {
     History,
     /// The digital employee's own standing instructions.
     Instructions,
+}
+
+/// 「关于你」 as one session starts with it: the section of its system layer (after Janus's
+/// collaboration text and the shared context, before what was said and the standing
+/// instructions), and what it was made of, for the record.
+// @project-doc docs/domains/20261206-steward_wiki.md#about_you
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AboutYou {
+    /// The section, its heading saying whose it is and what comes first.
+    pub(crate) text: String,
+    /// The commit of the person's page it was read at; empty when the page was never committed.
+    pub(crate) commit: String,
+    /// How many items it holds, and how many did not fit.
+    pub(crate) items: usize,
+    pub(crate) left_out: usize,
 }
 
 impl SystemPart {
@@ -524,6 +543,26 @@ impl App {
         );
     }
 
+    /// 「关于你」 went into the system layer: recorded as the other parts are, with the commit of
+    /// the person's page it was read at and how many items it holds.
+    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
+    pub(crate) fn record_about_you<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        ctx: &Ctx<'_>,
+        sid: &str,
+        channel: &InstructionChannel,
+        about: &AboutYou,
+    ) {
+        self.emit(
+            h,
+            ev(EventKind::SessionPrompt, "janus", "向 Agent 注入「关于你」").to(ctx.member).scope(ctx).data(json!({
+                "channel": PromptChannel::AboutYou, "via": channel.as_str(), "session": sid, "prompt": about.text,
+                "commit": about.commit, "items": about.items, "leftOut": about.left_out,
+            })),
+        );
+    }
+
     /// The Janus MCP server one session reaches, with the tools it has (`Tools`).
     pub(crate) fn mcp_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey) -> Value {
         self.session_server(h, seat, "janus", "")
@@ -544,7 +583,9 @@ impl App {
         let events = self.db.events(&h.hub().id, 0)?;
         let old_session = last_lead_session(&events);
         let (guide, history) = h.system(self, &events)?;
-        let fresh = system_layer(&[&guide, &history, &standing]);
+        let about = h.about_you(self);
+        let about_text = about.as_ref().map(|a| a.text.as_str()).unwrap_or_default();
+        let fresh = system_layer(&[&guide, about_text, &history, &standing]);
         let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let opened = self
@@ -585,6 +626,9 @@ impl App {
             if !loaded {
                 if !guide.is_empty() {
                     self.record_system(&**h, &ctx, &sid, &channel, SystemPart::Collaboration, &guide);
+                }
+                if let Some(about) = &about {
+                    self.record_about_you(&**h, &ctx, &sid, &channel, about);
                 }
                 if !history.is_empty() {
                     self.record_system(&**h, &ctx, &sid, &channel, SystemPart::History, &history);

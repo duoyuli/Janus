@@ -192,10 +192,11 @@ extension Snapshots {
                 let loops: [JSON] = store.loops(of: id).map { $0["id"] }
                 let focused = NSApp.windows.contains { $0.firstResponder is ComposerField.TextView && $0.isVisible && $0.canBecomeMain }
                 var home: [String: JSON] = ["waiting": JSON.array(rows), "records": JSON.array(records)]
-                // What the two tiles beside the name say, the Loops in the order of their
+                // What the three tiles beside the name say, the Loops in the order of their
                 // column, and whether the goal box has the keyboard.
                 home["sharedContext"] = JSON(knowledge.sharedContext)
                 home["memory"] = JSON(knowledge.memory)
+                home["aboutYou"] = JSON(knowledge.aboutYou)
                 home["loops"] = JSON.array(loops)
                 home["goalFocused"] = JSON(focused)
                 return .object(home)

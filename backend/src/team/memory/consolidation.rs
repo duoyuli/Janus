@@ -13,7 +13,7 @@ use crate::engine::record::log::ev;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Sender;
 use crate::engine::session::Steer;
-use crate::engine::session::converse::Next;
+use crate::engine::session::converse::{AboutYou, Next};
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
@@ -538,6 +538,11 @@ pub(crate) struct ConsolidationHooks;
 impl KindHooks for ConsolidationHooks {
     fn collaboration(&self, app: &App, solo: &Solo) -> String {
         app.consolidation_collaboration(solo)
+    }
+
+    /// The team's own preferences that 「关于你」 already holds are taken out (`consolidation_rules`).
+    fn about_you(&self, app: &App, solo: &Solo) -> Option<AboutYou> {
+        app.about_you(app.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
     }
 
     fn turn_ended(&self, app: &App, solo: &Solo, text: &str) -> Result<Next> {

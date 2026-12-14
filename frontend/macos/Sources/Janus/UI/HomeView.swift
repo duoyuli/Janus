@@ -111,10 +111,10 @@ struct HomeView: View {
         }
     }
 
-    /// The shared context and the team memory, a tile each: what the team's runs know. The
-    /// person writes the one, which every run is given; the agents write the other and search it
-    /// when they need it. Each says whether there is anything and how it reaches the agents; a
-    /// click shows it.
+    /// The shared context, the team memory and 「关于你」, a tile each: what the team's runs know.
+    /// The person writes the first, which every run is given; the agents write the second and
+    /// search it when they need it; the third is the person's wiki page, given to every run. Each
+    /// says whether there is anything and how it reaches the agents; a click shows it.
     private var knowledge: some View {
         let id = team.id
         let status = Self.knowledge(team, store: store)
@@ -125,15 +125,44 @@ struct HomeView: View {
             KnowledgeTile(symbol: "brain", tint: .memory, title: L.text("团队记忆"), status: status.memory, way: L.text("需要时检索")) { leave in
                 MemoryPanel(store: store, team: team, leave: leave)
             }
+            KnowledgeTile(symbol: "person.crop.circle", tint: .secondary, title: L.text("关于你"), status: status.aboutYou, way: L.text("每个任务都带上")) { _ in
+                aboutYou
+            }
         }
         .fixedSize()
         .task(id: id) { await store.loadMemories(id) }
     }
 
-    /// What the two tiles say there is: how long the shared context is, how many memories the
-    /// team memory holds (or that it is being consolidated).
-    static func knowledge(_ team: Team, store: AppStore) -> (sharedContext: String, memory: String) {
-        (team.json["sharedContextStatus"].str, store.memories[team.id]?["status"].str ?? "")
+    /// 「关于你」 in the popover of its tile: how it reaches the team's runs, and the team's own
+    /// switch; what goes is the person's wiki page, the switch for every session in the settings.
+    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
+    private var aboutYou: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L.text("关于你")).font(.headline)
+                HowItWorks(title: L.text("关于你"), lines: [
+                    L.text("Wiki「我」页的「做事的方式」「偏好」两节，每个任务和值班开始时交给负责人和每个协作者；本次目标、共享资料和你这次说的话优先。"),
+                    L.text("管家只把你自己说过的话写进这两节；你在 Wiki 里能改能删。"),
+                    L.text("任务开始时就固定下来，之后的修改从下一个任务起生效。"),
+                    L.text("所有对话和团队的总开关在「设置 › 管家 › 隐私」。"),
+                ])
+                Spacer()
+            }
+            Toggle(L.text("这个团队的任务带上「关于你」"), isOn: Binding(get: { team.json["aboutYou"].truthy }, set: { on in
+                var body = SharedContextEditor.body(team.json, sharedContext: team.sharedContext)
+                body["aboutYou"] = JSON(on)
+                Task {
+                    do { _ = try await store.save(.teams, body) } catch { store.fail(error) }
+                }
+            }))
+            .toggleStyle(.switch).controlSize(.small)
+        }
+    }
+
+    /// What the three tiles say there is: how long the shared context is, how many memories the
+    /// team memory holds (or that it is being consolidated), whether the team's runs get 「关于你」.
+    static func knowledge(_ team: Team, store: AppStore) -> (sharedContext: String, memory: String, aboutYou: String) {
+        (team.json["sharedContextStatus"].str, store.memories[team.id]?["status"].str ?? "", team.json["aboutYouStatus"].str)
     }
 
     /// The team's shared context, in the popover of its tile. It is edited in its own sheet

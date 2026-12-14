@@ -140,8 +140,10 @@ Grok：
 
 一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于各轮提示：
 
-1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理团队记忆的会话是整理说明（`consolidation_collaboration`）。团队里能写记忆的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段；对话、值班和整理新开会话时另有最近的对话（`said_so_far`）。这两段由持有者给出（目标 Run 的 `team::run::collaboration`，Solo 的 `Conversant::system`，按种类的协作说明由 `KindHooks::collaboration` 给出），会话层本身不按种类拼。
-2. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。
+1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理团队记忆的会话是整理说明（`consolidation_collaboration`）。团队里能写记忆的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段。这一段和之前的对话由持有者给出（目标 Run 的 `team::run::collaboration`，Solo 的 `Conversant::system`，按种类的协作说明由 `KindHooks::collaboration` 给出），会话层本身不按种类拼。
+2. **关于你**：Wiki「我」页的「做事的方式」「偏好」两节的快照，对话和团队的会话都带，用户关掉时不带，见[管家的 Wiki：关于你](../domains/20261206-steward_wiki.md#about_you)。它由持有者给出（`Conversant::about_you`，负责人和协作者的会话在 `lead_goal`、`attempt` 里取）。
+3. **之前的对话**：对话、值班和整理新开会话时的最近对话（`said_so_far`）。
+4. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。
 
 系统层不写 MCP 工具和 Skill 的用法：看板、值班、团队记忆和资源库的工具由 Agent 从 `mcpServers` 自己加载，用法和限制只在各工具的说明里；每个服务器在 `initialize` 的 `instructions` 里介绍自己：看板一个工具一行、只说做什么，`janus-tools` 列出背后的服务器、用途和工具，让 Agent 知道有这些工具、用到时去看说明或用 `find_tools` 找（见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)）；资源库的 Skill 经 `janus-skills` 由 Agent 按自己的 Skill 机制加载，见 [ADR：Janus 只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。
 
@@ -158,7 +160,7 @@ Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语
 | Grok | 系统提示 | `session/new` 的 `_meta.rules` |
 | Codex | 开发者指令 | 运行组件启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个运行组件进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)） |
 
-Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作说明（`channel` 为 `collaboration`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作说明」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。
+Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作说明（`channel` 为 `collaboration`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作说明」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。带了「关于你」的会话另记一条（`channel` 为 `about_you`，标为「关于你」，带「我」页的提交和条数）。
 
 <a id="reload_system_layer"></a>
 ### 恢复会话时的系统层

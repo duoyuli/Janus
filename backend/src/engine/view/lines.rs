@@ -735,6 +735,25 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     } else {
         l.pick("系统提示", "System Prompt")
     };
+    // 「关于你」: what it was made of, from the record.
+    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
+    if PromptChannel::of(d) == Some(PromptChannel::AboutYou) {
+        let (n, left) = (d["items"].as_u64().unwrap_or(0), d["leftOut"].as_u64().unwrap_or(0));
+        let mut hint = tr!(
+            l,
+            "Wiki「我」页的做事的方式和偏好，{n} 条",
+            "Ways of working and preferences from your wiki page, {n} items"
+        );
+        if left > 0 {
+            hint.push_str(&tr!(l, "，放不下的 {left} 条没带", "; {left} more did not fit"));
+        }
+        let commit = crate::base::text::short_sha(d["commit"].as_str().unwrap_or_default());
+        if !commit.is_empty() {
+            hint.push_str(&tr!(l, "（提交 {commit}）", " (commit {commit})"));
+        }
+        hint.push_str(l.pick("。本次目标和你说的话优先。", ". The goal and what you say come first."));
+        return Some(Line::Prompt { label: tr!(l, "关于你 · {via}", "About you · {via}"), hint });
+    }
     let run_kind = st.run.kind;
     let (label, hint) = match PromptChannel::of(d) {
         Some(PromptChannel::Instructions) => (

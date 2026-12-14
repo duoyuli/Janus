@@ -349,6 +349,11 @@ pub fn shared_context_status(team: &Value, lang: Lang) -> String {
     if n == 0 { lang.pick("还没写", "Empty").into() } else { tr!(lang, "{n} 字", "{n} characters") }
 }
 
+/// What the team page's 「关于你」 tile says: whether the team's runs get it.
+pub fn about_you_status(team: &Value, lang: Lang) -> String {
+    if team["aboutYou"].as_bool().unwrap_or(true) { lang.pick("带上", "On") } else { lang.pick("已关闭", "Off") }.into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

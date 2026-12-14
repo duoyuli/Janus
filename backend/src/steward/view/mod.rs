@@ -380,6 +380,17 @@ impl App {
                         "When answering you and writing the brief, the steward can run shell commands on this Mac as you, with the environment of a new terminal of yours: it can read, change and delete your files, use the sign-ins of the commands here, and reach the network and send. A command runs as soon as it is called; each goes in the activity and cannot be undone."
                     ),
                 },
+                // Whether chats and teams get 「关于你」, and what they get now.
+                "aboutYou": {
+                    "on": s.about_you,
+                    "label": tr!(l, "把「关于你」带给对话和团队", "Give chats and teams 「About you」"),
+                    "note": tr!(
+                        l,
+                        "Wiki「我」页的「做事的方式」「偏好」两节，在每个对话、任务和值班的会话开始时带给 Agent，也就会发给这些 Agent 的服务商。管家只把你自己说过的话写进这两节；会话开始后的修改从下一个会话起生效。每个团队还能在团队页单独关掉。",
+                        "The Ways of working and Preferences sections of your wiki page go to the agent when each chat, run and Loop session starts, and so to those agents' providers. The steward writes only what you said yourself into these sections; a change made after a session starts applies from the next one. Each team can turn it off on its page too."
+                    ),
+                    "line": self.about_you_line(l),
+                },
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": crate::steward::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),

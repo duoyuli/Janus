@@ -240,6 +240,9 @@ pub struct Settings {
     /// Whether the conversation's agent may run commands as the person (`agent::shell`); on
     /// unless the person turns it off.
     pub shell: bool,
+    /// Whether chats and teams' sessions get 「关于你」 from the person's wiki page
+    /// (`App::about_you_now`); on unless the person turns it off. Each team can turn it off too.
+    pub about_you: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -261,6 +264,7 @@ impl Default for Settings {
             wiki_remote: None,
             library: true,
             shell: true,
+            about_you: true,
         }
     }
 }
@@ -504,6 +508,7 @@ pub struct SettingsAsk {
     pub organize_minutes: Option<u32>,
     pub library: Option<bool>,
     pub shell: Option<bool>,
+    pub about_you: Option<bool>,
     #[serde(default)]
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
     pub key: Option<String>,
@@ -627,6 +632,10 @@ impl App {
                 self.steward.shell_off.notify_waiters();
             }
             s.shell = on;
+        }
+        if let Some(on) = ask.about_you {
+            // From the next session on: the ones open keep what they started with.
+            s.about_you = on;
         }
         if let Some(every) = ask.organize_minutes {
             if !Settings::ORGANIZE_CHOICES.contains(&every) {

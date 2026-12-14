@@ -380,6 +380,7 @@ pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<V
         team["problems"] = json!(readiness::problems(team, &employees, &agents, lang));
         team["teamLine"] = json!(readiness::team_line(team, &employees, lang));
         team["sharedContextStatus"] = json!(readiness::shared_context_status(team, lang));
+        team["aboutYouStatus"] = json!(readiness::about_you_status(team, lang));
     }
     let new_team = readiness::new_team(&employees, &agents);
     let get_started = readiness::get_started(&agents, &employees, teams.len(), lang);

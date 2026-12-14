@@ -51,7 +51,10 @@ fn workspace_members_slots_become_clones() {
         ws
     };
     for id in ["old", "new"] {
-        assert_eq!(config(&conn, "team", id), upgraded(id), "workspace {id}");
+        // Since 102 a team says whether its sessions get 「关于你」.
+        let mut team = upgraded(id);
+        team["aboutYou"] = json!(true);
+        assert_eq!(config(&conn, "team", id), team, "workspace {id}");
         assert_eq!(run(&conn, id)["team"], upgraded(id), "run {id}");
     }
     assert_eq!(
@@ -126,7 +129,9 @@ fn a_workspaces_brief_becomes_its_shared_context() {
         serde_json::from_str(&c).unwrap()
     };
     for id in ["old", "new"] {
-        assert_eq!(config(&conn, "team", id), workspace(id, "sharedContext", "employee"), "workspace {id}");
+        let mut team = workspace(id, "sharedContext", "employee");
+        team["aboutYou"] = json!(true);
+        assert_eq!(config(&conn, "team", id), team, "workspace {id}");
         assert_eq!(run(&conn, id)["team"], workspace(id, "sharedContext", "employee"), "run {id}");
     }
     assert_eq!(
@@ -211,7 +216,9 @@ fn workspaces_become_teams() {
     open(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
 
-    assert_eq!(config(&conn, "team", "w"), ws);
+    let mut team = ws.clone();
+    team["aboutYou"] = json!(true);
+    assert_eq!(config(&conn, "team", "w"), team);
     assert_eq!(config(&conn, "loop", "l")["team"], "w");
     assert!(config(&conn, "loop", "l").get("workspace").is_none());
     let run = |conn: &Connection, id: &str| -> Value {

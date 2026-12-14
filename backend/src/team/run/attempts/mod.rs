@@ -240,7 +240,8 @@ impl App {
         // Claude Code both take HTTP MCP servers, so their sessions always have the board.
         // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
         let rules = format!("{}{}", collaborator_rules(run.hub.lang), self.memory_section(run, MemoryAccess::Write));
-        let system_text = system_layer(&[&rules, &standing]);
+        let about = self.about_you(self.run_team(&run.hub.id).as_deref(), run.hub.lang);
+        let system_text = system_layer(&[&rules, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let system = (channel == InstructionChannel::System).then_some(system_text.as_str());
         let seat = SessionKey::Subtask(id.to_string());
         // Collaborators hand in their result and questions with the board's tools, an HTTP MCP
@@ -333,6 +334,9 @@ impl App {
             // nothing new went in, so nothing new is recorded.
             if resumed.is_none() && followup_from.is_none() {
                 self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &rules);
+                if let Some(about) = &about {
+                    self.record_about_you(&**run, &ctx, &sid, &channel, about);
+                }
                 self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
             }
             self.watch_session(run, &owner.session, n);

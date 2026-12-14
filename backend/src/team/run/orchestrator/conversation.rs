@@ -42,6 +42,10 @@ impl Conversant for Run {
         Ok((crate::team::run::collaboration(app, self, events)?, String::new()))
     }
 
+    fn about_you(&self, app: &App) -> Option<crate::engine::session::converse::AboutYou> {
+        app.about_you(app.run_team(&self.hub.id).as_deref(), self.hub.lang)
+    }
+
     fn conversation_log(&self) -> &'static str {
         "lead-conversation.log"
     }

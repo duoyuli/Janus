@@ -249,6 +249,7 @@ lead: false
 | `lead` | 负责人的数字员工 id，必须在成员中 |
 | `name` | 默认取目录名 |
 | `sharedContext` | 共享资料，见[团队共享资料](#team_shared_context)；最多 8000 个字符（`SHARED_CONTEXT_LIMIT`），保存时去掉首尾空白 |
+| `aboutYou` | 这个团队的任务、值班和整理带不带「关于你」，默认打开；保存时不带这个字段就保持原值，见[关于你](20261206-steward_wiki.md#about_you) |
 
 规则：
 
@@ -264,7 +265,7 @@ lead: false
 
 - **查看与编辑**：团队首页头部右边的「共享资料」按钮写着有没有内容（「还没写」或「N 字」），点开显示当前的共享资料，标题旁的「?」说明共享资料怎么工作，右边的按钮（「+」或铅笔）打开只编辑共享资料的表单（`SharedContextEditor`），和管理成员的团队设置分开。只有用户能改。Agent 不能直接写入，避免错误的结论一直影响之后的 Run。
 - **快照**：Run 创建时随团队写入 Run 快照（`snapshot.team.sharedContext`），之后的修改不影响这个 Run，从中断处继续时也用快照中的版本。
-- **注入**：`shared_context_section` 把它附在负责人说明（`goal_collaboration`）和每个子任务提示（`subtask_prompt`）中，写明与本次目标或子任务描述冲突时以后者为准；值班的系统层（`loop_collaboration`）在会话打开时附上团队当时的共享资料，冲突时以值班的提示为准。没有共享资料时什么都不加。
+- **注入**：`shared_context_section` 把它附在负责人说明（`goal_collaboration`）和每个子任务提示（`subtask_prompt`）中，写明与本次目标或子任务描述冲突时以后者为准；值班的系统层（`loop_collaboration`）在会话打开时附上团队当时的共享资料，冲突时以值班的提示为准。没有共享资料时什么都不加。共享资料只属于一个团队；用户对所有工作都适用的偏好写在 Wiki 的「我」页，作为[关于你](20261206-steward_wiki.md#about_you)带给每个团队的会话，放在说明（含共享资料）之后，冲突时以共享资料为准。
 - **积累**：目标 Run 的负责人用团队记忆的 `remember` 写一条记忆时，可以再带一行 `shared_context`，建议把它写进共享资料（每个任务开工时都该知道的事实，一行完整的陈述，最多 200 个字符）；只有负责人的 `remember` 有这个参数，共享资料和团队记忆的区别只写在这个参数的说明里。交付时 Janus 把这一轮（上次交付之后）负责人带了 `shared_context` 的记忆逐条收进 `run.delivered` 的 `sharedContextSuggestions`，相同的一行只列一次（`shared_context_suggestions`），不从回复正文里读。
 - **采纳**：应用在交付结果中显示这些条目和「加入共享资料…」按钮，按钮打开共享资料的表单，把条目以 `- ` 开头追加到共享资料末尾；用户可以修改，保存后才生效。
 

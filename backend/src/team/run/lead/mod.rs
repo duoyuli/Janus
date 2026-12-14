@@ -399,7 +399,10 @@ impl App {
             goal_collaboration(run, &self.run_merge_target(run)?),
             self.memory_section(run, MemoryAccess::Write)
         );
-        let system = system_layer(&[&collaboration, &standing]);
+        // 「关于你」 after the collaboration text and the shared context in it.
+        // @project-doc docs/domains/20261206-steward_wiki.md#about_you
+        let about = self.about_you(self.run_team(&run.hub.id).as_deref(), run.hub.lang);
+        let system = system_layer(&[&collaboration, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let old_session = if resumed { last_lead_session(&events) } else { None };
         let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
@@ -446,6 +449,9 @@ impl App {
                 (resume_prompt(&r.board, &r.broke, &notes, run.hub.lang), Some(PromptChannel::Resume))
             } else {
                 self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &collaboration);
+                if let Some(about) = &about {
+                    self.record_about_you(&**run, &ctx, &sid, &channel, about);
+                }
                 self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
                 (format!("/goal {}", goal_condition(&run.goal)), None)
             };

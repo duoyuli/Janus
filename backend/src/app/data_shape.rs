@@ -43,7 +43,7 @@ pub const SHAPES: &[Shape] = &[
     },
     Shape {
         kind: ConfigKind::Team,
-        required: &["id", "name", "path", "lead", "members", "sharedContext"],
+        required: &["id", "name", "path", "lead", "members", "sharedContext", "aboutYou"],
         optional: &[],
     },
     // The paths of the person's home hidden from agents (`host_env`), one row; none means the defaults.
@@ -213,7 +213,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
                 "briefWechat": false, "organizeMinutes": 30, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
-                "library": true, "shell": true,
+                "library": true, "shell": true, "aboutYou": true,
             })],
         ),
         (

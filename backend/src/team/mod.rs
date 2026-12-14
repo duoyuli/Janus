@@ -35,6 +35,9 @@ pub struct Team {
     pub members: Vec<TeamMember>,
     /// The shared context (`shared_context_section`).
     pub shared_context: String,
+    /// Whether its sessions get 「关于你」 (`App::about_you`), unless the person turned it off for
+    /// every session.
+    pub about_you: bool,
 }
 
 impl Setting for Team {
@@ -68,6 +71,8 @@ pub struct TeamInput {
     pub lead: String,
     pub members: Vec<TeamMember>,
     pub shared_context: String,
+    /// Whether its sessions get 「关于你」; none keeps what the team had (on for a new one).
+    pub about_you: Option<bool>,
 }
 
 impl App {
@@ -144,15 +149,18 @@ impl App {
         if shared_context.chars().count() > SHARED_CONTEXT_LIMIT {
             bail!("共享资料最多 {SHARED_CONTEXT_LIMIT} 个字符，现在有 {} 个，请精简", shared_context.chars().count());
         }
-        let team = Team {
+        let mut team = Team {
             id,
             name,
             path: path.to_string_lossy().into(),
             lead: lead.to_string(),
             members,
             shared_context: shared_context.to_string(),
+            about_you: true,
         };
-        let made = self.db.get::<Team>(&team.id)?.is_none();
+        let before = self.db.get::<Team>(&team.id)?;
+        let made = before.is_none();
+        team.about_you = input.about_you.unwrap_or(before.is_none_or(|t| t.about_you));
         self.db.put(&team, now_ms())?;
         if made {
             self.tell(Happened::TeamMade(&team.id));

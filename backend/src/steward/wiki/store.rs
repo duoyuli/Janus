@@ -261,13 +261,18 @@ impl Store {
 
     /// Who wrote each line of a page, in order; none for a line not committed.
     pub fn blame(&self, name: &str) -> Vec<Option<Author>> {
+        self.blame_at(name).into_iter().map(|l| l.map(|(a, _)| a)).collect()
+    }
+
+    /// Who wrote each line of a page and when (ms), in order; none for a line not committed.
+    pub fn blame_at(&self, name: &str) -> Vec<Option<(Author, i64)>> {
         let rel = format!("{name}.md");
         let Some(out) = crate::base::git::read(&self.dir, &["blame", "--porcelain", "--", &rel]) else {
             // Not committed at all: every line is being written now.
             let lines = self.read(name).ok().flatten().map(|p| p.text.lines().count()).unwrap_or(0);
             return vec![None; lines];
         };
-        let mut by_sha: std::collections::HashMap<String, Option<Author>> = Default::default();
+        let mut by_sha: std::collections::HashMap<String, (Option<Author>, i64)> = Default::default();
         let mut lines: Vec<(usize, String)> = vec![];
         let mut current = String::new();
         let mut final_line = 0;
@@ -283,7 +288,9 @@ impl Store {
                 final_line = parts.nth(1).and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
             } else if let Some(mail) = l.strip_prefix("author-mail ") {
                 let mail = mail.trim_matches(['<', '>']);
-                by_sha.entry(current.clone()).or_insert_with(|| Author::parse(mail));
+                by_sha.entry(current.clone()).or_default().0 = Author::parse(mail);
+            } else if let Some(secs) = l.strip_prefix("author-time ") {
+                by_sha.entry(current.clone()).or_default().1 = secs.trim().parse::<i64>().unwrap_or(0) * 1000;
             }
         }
         let n = lines.iter().map(|(n, _)| *n).max().unwrap_or(0);
@@ -292,8 +299,9 @@ impl Store {
             if sha.chars().all(|c| c == '0') {
                 continue;
             }
+            let (author, at) = by_sha.get(&sha).copied().unwrap_or_default();
             // A commit from outside Janus is the person's own.
-            out[line - 1] = Some(by_sha.get(&sha).copied().flatten().unwrap_or(Author::Person));
+            out[line - 1] = Some((author.unwrap_or(Author::Person), at));
         }
         out
     }

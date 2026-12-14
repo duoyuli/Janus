@@ -23,7 +23,7 @@ use crate::engine::record::{LogOwner, RecordKind};
 use crate::engine::session::Sender;
 use crate::engine::session::SessionKey;
 use crate::engine::session::Steer;
-use crate::engine::session::converse::Next;
+use crate::engine::session::converse::{AboutYou, Next};
 use crate::engine::solo::kind::KindHooks;
 use crate::engine::solo::{Solo, SoloKind};
 use crate::engine::tools::MemoryAccess;
@@ -1272,6 +1272,10 @@ pub(crate) struct LoopHooks;
 impl KindHooks for LoopHooks {
     fn collaboration(&self, app: &App, solo: &Solo) -> String {
         format!("{}{}", app.loop_collaboration(solo), app.memory_section(solo, MemoryAccess::Write))
+    }
+
+    fn about_you(&self, app: &App, solo: &Solo) -> Option<AboutYou> {
+        app.about_you(app.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
     }
 
     fn turn_ended(&self, app: &App, solo: &Solo, _text: &str) -> Result<Next> {

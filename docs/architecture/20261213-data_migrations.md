@@ -154,3 +154,4 @@
 | 99 | 管家的设置加上 `library`（能用资源库的 Skill 和 MCP 服务器），已有的为打开 |
 | 100 | 管家的设置加上 `shell`（能运行命令），已有的为打开 |
 | 101 | 新建信息源条目的全文索引 `steward_items_terms`（FTS5），建好时是空的，第一次按词搜索时补齐，见[检索](20261214-search.md#item_index) |
+| 102 | 管家的设置和团队加上 `aboutYou`（会话带上「关于你」），已有的为打开，见[关于你](../domains/20261206-steward_wiki.md#about_you) |

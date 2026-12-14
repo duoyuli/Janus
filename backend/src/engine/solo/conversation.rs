@@ -12,7 +12,7 @@ use crate::engine::record::LogOwner;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::{RecordFailure, RecordStatus};
-use crate::engine::session::converse::{Conversant, Next};
+use crate::engine::session::converse::{AboutYou, Conversant, Next};
 use crate::engine::session::delivery::Delivery;
 use crate::engine::session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
 use crate::engine::session::status::{MemberStatus, StatusNote};
@@ -167,6 +167,10 @@ impl App {
 impl Conversant for Solo {
     fn system(&self, app: &App, events: &[Event]) -> Result<(String, String)> {
         Ok((app.solo_kinds.of(self.kind).collaboration(app, self), said_so_far(events, self.hub.lang)))
+    }
+
+    fn about_you(&self, app: &App) -> Option<AboutYou> {
+        app.solo_kinds.of(self.kind).about_you(app, self)
     }
 
     fn conversation_log(&self) -> &'static str {

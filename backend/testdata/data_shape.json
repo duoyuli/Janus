@@ -1,5 +1,5 @@
 {
-  "dataVersion": 101,
+  "dataVersion": 102,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_team ON memories (team, updated_at)",
@@ -82,7 +82,8 @@
         "path",
         "lead",
         "members",
-        "sharedContext"
+        "sharedContext",
+        "aboutYou"
       ],
       "optional": []
     },
@@ -151,6 +152,7 @@
   },
   "typedKinds": {
     "steward": [
+      "aboutYou",
       "api",
       "baseUrl",
       "briefAt",

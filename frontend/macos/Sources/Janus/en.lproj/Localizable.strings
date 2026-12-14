@@ -1931,3 +1931,8 @@
 "对话与团队" = "Chats & Teams";
 "用量" = "Usage";
 "关于" = "About";
+"关于你" = "About You";
+"Wiki「我」页的「做事的方式」「偏好」两节，每个任务和值班开始时交给负责人和每个协作者；本次目标、共享资料和你这次说的话优先。" = "The Ways of working and Preferences sections of your wiki page go to the lead and every collaborator when each run and Loop starts; the goal, the shared context and what you say now come first.";
+"管家只把你自己说过的话写进这两节；你在 Wiki 里能改能删。" = "The steward writes only what you said yourself into these sections; you can change or remove anything in the wiki.";
+"所有对话和团队的总开关在「设置 › 管家 › 隐私」。" = "The switch for every chat and team is in Settings › Steward › Privacy.";
+"这个团队的任务带上「关于你」" = "Give this team's runs About You";

@@ -513,7 +513,8 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
         conn.query_row("SELECT data FROM configs WHERE kind = 'team'", [], |r| r.get(0)).unwrap();
     // Version 17 renames the default roles it names, version 82 a collaborator's `slots` to
     // `clones`, version 85 its `brief` to `sharedContext`, version 86 each member's `role` to
-    // `employee` and version 88 its kind to `team`; nothing else in it changes.
+    // `employee`, version 88 its kind to `team` and version 102 adds `aboutYou`; nothing else in it
+    // changes.
     let mut expected: Value = serde_json::from_str(&workspace_before).unwrap();
     expected["lead"] = json!("zhang-yiming");
     for (i, m) in expected["members"].as_array_mut().unwrap().iter_mut().enumerate() {
@@ -528,6 +529,7 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     let shared_context =
         expected.as_object_mut().unwrap().remove("brief").expect("the old data has its shared context");
     expected["sharedContext"] = shared_context;
+    expected["aboutYou"] = json!(true);
     assert_eq!(
         serde_json::from_str::<Value>(&workspace_after).unwrap(),
         expected,

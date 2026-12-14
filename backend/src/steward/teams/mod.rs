@@ -496,7 +496,7 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let team = |name: &str, context: &str| {
             let body = json!({ "name": name, "path": folder.to_string_lossy(), "lead": "ada",
-                "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": context });
+                "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": context, "aboutYou": true });
             app.save_team(&crate::base::testkit::input(body)).unwrap()
         };
         let (seen, hidden) = (team("Site", "Deploy on Fridays"), team("Secret", ""));
@@ -508,7 +508,7 @@ mod tests {
         ask.insert(hidden.id.clone(), super::TeamAccess::Off);
         app.save_steward_settings(crate::steward::tests::typed(json!({ "teams": ask }))).unwrap();
         let again = json!({ "id": hidden.id, "name": "Secret", "path": folder.to_string_lossy(), "lead": "ada",
-            "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": "" });
+            "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": "", "aboutYou": true });
         app.save_team(&crate::base::testkit::input(again)).unwrap();
         assert_eq!(app.steward_settings().unwrap().team(&hidden.id), super::TeamAccess::Off);
         let mut settings = super::Settings::default();

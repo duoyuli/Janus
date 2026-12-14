@@ -6,6 +6,7 @@
 //! (`edit`), and judges what comes in with the pages it concerns in view.
 // @project-doc docs/domains/20261206-steward_wiki.md#wiki
 
+pub(crate) mod about_you;
 mod edit;
 pub(super) use edit::skip_page;
 pub mod merge;
@@ -856,6 +857,8 @@ impl App {
             "meta": meta,
             "aliases": p.parsed.aliases,
             "private": p.parsed.private,
+            // On the person's own page: what chats and teams get of it (「关于你」).
+            "aboutYou": (p.kind == PageKind::Me && !p.parsed.private).then(|| self.about_you_line(l)),
             "path": store.file(&path)?.to_string_lossy(),
             "text": p.text,
             "summary": p.parsed.summary_text,

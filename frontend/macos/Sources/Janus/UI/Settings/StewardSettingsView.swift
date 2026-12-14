@@ -36,6 +36,13 @@ struct StewardSettingsView: View {
             SectionTitle(title: L.text("Shell")).id(SettingsSection.stewardShell)
             Card { StewardSwitch(store: store, key: "shell", setting: setup["shell"]) }
             SectionTitle(title: L.text("隐私")).id(SettingsSection.privacy)
+            Card {
+                VStack(alignment: .leading, spacing: 6) {
+                    StewardSwitch(store: store, key: "aboutYou", setting: setup["aboutYou"])
+                    Text(setup["aboutYou"]["line"].str).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Card { StewardMe(store: store, privacy: setup["privacy"]) }
             Card { StewardPrivacy(store: store, setup: setup) }
         }

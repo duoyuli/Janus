@@ -15,6 +15,9 @@ wire_enum! {
         History = "history",
         /// System layer: the digital employee's own standing instructions.
         Instructions = "instructions",
+        /// System layer: 「关于你」, the person's preferences and ways of working from their wiki
+        /// (`AboutYou`).
+        AboutYou = "about_you",
         /// `/goal <goal>`.
         Goal = "goal",
         /// What comes next in the lead's session: the person's message, or messages that waited.
@@ -33,7 +36,13 @@ wire_enum! {
 impl PromptChannel {
     /// A part of the system layer, not a prompt sent into a turn.
     pub fn in_system_layer(self) -> bool {
-        matches!(self, PromptChannel::Collaboration | PromptChannel::History | PromptChannel::Instructions)
+        matches!(
+            self,
+            PromptChannel::Collaboration
+                | PromptChannel::History
+                | PromptChannel::Instructions
+                | PromptChannel::AboutYou
+        )
     }
 
     /// The channel `session.prompt` data names, if it names one Janus knows.
@@ -61,9 +70,10 @@ impl PromptChannel {
             PromptChannel::Resume => "告诉负责人编排器重启过，接着推进目标",
             PromptChannel::Fix => "提醒 Agent 交结果",
             // Recorded by `record_system`, which names them by what it put in.
-            PromptChannel::Collaboration | PromptChannel::History | PromptChannel::Instructions => {
-                "向 Agent 注入系统层"
-            }
+            PromptChannel::Collaboration
+            | PromptChannel::History
+            | PromptChannel::Instructions
+            | PromptChannel::AboutYou => "向 Agent 注入系统层",
         }
     }
 }
