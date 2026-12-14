@@ -44,6 +44,8 @@ extension AppStore {
                         case .named("agents", let c): await self.agentChanged(c["agent"].str)
                         // A digital employee changed elsewhere (another client, the `janus` command).
                         case .named("employees", _): await self.loadSetup()
+                        // A team was saved or deleted elsewhere (another client, the API).
+                        case .named("teams", _): await self.loadSetup()
                         case .named("runtimes", _): if self.runtimes != .null { await self.loadRuntimes(quiet: true) }
                         // Another client put an inbox entry off, brought it back or ignored it.
                         case .named("inbox", _): await self.inbox.refresh(self)

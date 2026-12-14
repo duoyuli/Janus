@@ -170,6 +170,8 @@ pub enum Change {
     /// A digital employee was saved, renamed into a group, bound or deleted, by any client or the
     /// `janus` command.
     Employees,
+    /// A team was saved or deleted, by any client: the app reads the teams again with the setup.
+    Teams,
     /// A runtime's install or update started or ended, or a newer version became known.
     Runtimes,
     /// The person put an inbox entry off, brought it back or ignored it, from some client.

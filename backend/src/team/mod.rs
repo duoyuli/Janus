@@ -115,8 +115,9 @@ impl App {
         Ok(path.canonicalize()?)
     }
 
-    /// Save a team, new or changed; a new one is told (`Happened::TeamMade`): the steward opens it
-    /// to drafts.
+    /// Save a team, new or changed, and tell the app (`Change::Teams`): one made by another client
+    /// is otherwise not in its list until it reconnects. A new one is told (`Happened::TeamMade`):
+    /// the steward opens it to drafts.
     // @project-doc docs/domains/20261031-agents_and_employees.md#teams
     pub fn save_team(&self, input: &TeamInput) -> Result<Team> {
         let path = self.existing_folder(&input.path)?;
@@ -170,6 +171,7 @@ impl App {
         let made = before.is_none();
         team.about_you = input.about_you.unwrap_or(before.is_none_or(|t| t.about_you));
         self.db.put(&team, now_ms())?;
+        let _ = self.changes.send(crate::app::Change::Teams);
         if made {
             self.tell(Happened::TeamMade(&team.id));
         }
@@ -191,6 +193,7 @@ impl App {
 
     pub fn delete_team(&self, id: &str) -> Result<()> {
         self.db.delete_config(ConfigKind::Team, id)?;
+        let _ = self.changes.send(crate::app::Change::Teams);
         self.tell(Happened::TeamGone(id));
         Ok(())
     }
@@ -296,7 +299,8 @@ mod team_tests {
         );
     }
 
-    /// A team's member stays until the person takes it out of the team; then it can go.
+    /// A team's member stays until the person takes it out of the team; then it can go. Saving and
+    /// deleting the team tell the app.
     #[tokio::test]
     async fn an_employee_a_team_has_is_not_deleted() {
         let dir = crate::base::scratch::dir("team-keeps-employee");
@@ -310,15 +314,22 @@ mod team_tests {
             .unwrap();
         }
         let members = json!([{ "employee": "lead" }, { "employee": "dev" }]);
+        // The app hears of a team saved or deleted by any client.
+        let mut heard = app.changes.subscribe();
+        let teams_heard = |heard: &mut tokio::sync::broadcast::Receiver<crate::app::Change>| {
+            std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::app::Change::Teams))
+        };
         let team = app
             .save_team(&crate::base::testkit::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "members": members, "lead": "lead"
             })))
             .unwrap();
+        assert!(teams_heard(&mut heard), "a saved team reaches the app");
         let err = app.delete_employee("dev").unwrap_err().to_string();
         assert!(err.contains("团队「W」正在使用这名数字员工"), "{err}");
         assert!(app.employee("dev").is_ok(), "the employee is still there");
         app.delete_team(&team.id).unwrap();
+        assert!(teams_heard(&mut heard), "a deleted team reaches the app");
         app.delete_employee("dev").unwrap();
         assert!(app.employee("dev").is_err());
     }
