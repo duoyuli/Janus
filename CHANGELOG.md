@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.14.5
+
+- 改进：输入框上方待发送的图片，点缩略图看大图。
+
+- Improved: click the thumbnail of an image waiting above the message box to see it large.
+
 ## 2026.12.14.4
 
 - 改进：「关于你」只放几条原则。管家把你的要求写进「做事的方式」「偏好」之前，先提炼成一句跨项目、跨任务都成立的话，不写日期、项目名、路径和那一次的细节；已有一条管得住的就不新加，或把那一条改得更概括；只对一个项目成立的写进那个项目页。每节最多 8 条，每条一句话；夜里回看时，把同一原则的几个例子合成一条，把只管一个项目或一段时间的挪出去，已经写下的零碎条目也会这样收拢。
