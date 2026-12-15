@@ -642,7 +642,10 @@ struct ServedPage {
 struct TraceRow: Identifiable {
     struct Attempt { let title, agentName, session, place: String }
     /// Under the row: `checks` shows the view's `checks` at the row's seq, with the risks as `text`.
-    struct Detail { let kind, text: String; let tone: Tone }
+    struct Detail { let kind: DetailKind?; let text: String; let tone: Tone }
+    /// What a row shows under its text (`Detail.kind` of `page.rs`): a call and its answer, a note,
+    /// a command, or a result's checks.
+    enum DetailKind: String, CaseIterable { case call, note, code, checks }
 
     let seq: Int
     let ts: Double
@@ -662,7 +665,7 @@ struct TraceRow: Identifiable {
         who = j["who"].str
         text = j["text"].str
         let d = j["detail"]
-        detail = d.isNull ? nil : Detail(kind: d["kind"].str, text: d["text"].str, tone: d.tone())
+        detail = d.isNull ? nil : Detail(kind: DetailKind(rawValue: d["kind"].str), text: d["text"].str, tone: d.tone())
     }
 }
 

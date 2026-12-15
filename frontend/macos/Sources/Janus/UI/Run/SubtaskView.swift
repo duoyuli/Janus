@@ -224,12 +224,12 @@ struct TimelineRow: View {
 
     @ViewBuilder private func detail(_ d: TraceRow.Detail) -> some View {
         switch d.kind {
-        case "call": Text(verbatim: d.text).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-        case "code": CodeBlock(text: d.text)
-        case "checks":
+        case .call: Text(verbatim: d.text).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+        case .code: CodeBlock(text: d.text)
+        case .checks:
             CheckLines(lines: checks, dense: true)
             if !d.text.isEmpty { Note(text: d.text, tone: .amber) }
-        default: Note(text: d.text, tone: d.tone)
+        case .note, nil: Note(text: d.text, tone: d.tone)
         }
     }
 }

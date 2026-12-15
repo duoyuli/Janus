@@ -166,6 +166,14 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(Library.Catalog.allCases.map(\.rawValue)) == Set([catalog.output[1].substring, catalog.output[2].substring].compactMap { $0.map(String.init) }))
 }
 
+/// What a trace row shows under its text: the kinds `page.rs` writes.
+@Test func traceDetailsMatchTheBackend() throws {
+    let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src/engine/view/page.rs").standardizedFileURL, encoding: .utf8)
+    let kinds = Set(page.matches(of: try Regex(#"(?:plain\(|Detail \{ kind: )"(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
+    #expect(Set(TraceRow.DetailKind.allCases.map(\.rawValue)) == kinds)
+}
+
 /// What an output of a run is.
 @Test func outputKindsMatchTheBackend() throws {
     #expect(Set(OutputKind.allCases.map(\.rawValue)) == (try backendEnum("OutputKind")))
