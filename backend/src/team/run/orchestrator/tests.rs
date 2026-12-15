@@ -325,10 +325,11 @@ fn goal_status_comes_from_the_air_metadata() {
     let run = test_run(1);
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: AgentKind::Codex.profile().goal.as_ref() };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
+    run.hub.st.lock().unwrap().main.opened("s1");
     for status in ["active", "complete"] {
         let u = json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": { "objective": "x", "status": status } } } } });
         app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
-        assert_eq!(run.hub.st.lock().unwrap().goal_active, status == "active");
+        assert_eq!(run.hub.st.lock().unwrap().main.goal_active(), status == "active");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -23,9 +23,6 @@ pub(crate) struct HubState<X> {
     pub(crate) mcp_token: String,
     /// The main session: the lead's, a chat's, a Loop's or a consolidation's.
     pub(crate) main: MainSession,
-    /// The main session's agent reports its `/goal` active: it keeps working between prompts
-    /// until the goal settles (Codex), so the session is followed after a prompt returns.
-    pub(crate) goal_active: bool,
     holder: X,
 }
 
@@ -37,7 +34,6 @@ impl<X> HubState<X> {
             notes: HashMap::new(),
             mcp_token: String::new(),
             main: MainSession::default(),
-            goal_active: false,
             holder,
         }
     }
@@ -83,8 +79,10 @@ enum Main {
     Closed,
     /// Open: `in_turn` while it works on a prompt (a follow-up goal included), else it waits for
     /// the next message; `used` is when it was last used (ms), and the longest unused closes first
-    /// when every seat is taken or too many chats are open.
-    Open { sid: String, in_turn: bool, used: i64 },
+    /// when every seat is taken or too many chats are open. `goal` while its agent reports its
+    /// `/goal` active: it keeps working between prompts until the goal settles (Codex), so the
+    /// session is followed after a prompt returns; it goes with the session.
+    Open { sid: String, in_turn: bool, used: i64, goal: bool },
     /// Closing to free its seat (`park`), and closed: the holder leaves memory soon, and the
     /// next message opens it anew.
     Parking,
@@ -93,7 +91,19 @@ enum Main {
 impl MainSession {
     /// Session `sid` opened, waiting for its first prompt.
     pub(crate) fn opened(&mut self, sid: &str) {
-        self.0 = Main::Open { sid: sid.to_string(), in_turn: false, used: now_ms() };
+        self.0 = Main::Open { sid: sid.to_string(), in_turn: false, used: now_ms(), goal: false };
+    }
+
+    /// Its agent reports its `/goal` active (`true`), or no longer (settled, cleared, paused).
+    pub(crate) fn set_goal_active(&mut self, active: bool) {
+        if let Main::Open { goal, .. } = &mut self.0 {
+            *goal = active;
+        }
+    }
+
+    /// Whether it is open with its `/goal` active.
+    pub(crate) fn goal_active(&self) -> bool {
+        matches!(self.0, Main::Open { goal: true, .. })
     }
 
     /// A prompt went in (`true`), or the turn it started ended (`false`).
@@ -164,5 +174,27 @@ impl OpenSession {
     /// conflict notices: queued until the turn ends, a notice would arrive after the fact.
     pub(crate) fn steerable(&self) -> bool {
         self.conn.steering
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A goal goes with the session that reported it: closing it, or opening another, leaves none.
+    #[test]
+    fn a_goal_goes_with_its_session() {
+        let mut main = MainSession::default();
+        main.set_goal_active(true);
+        assert!(!main.goal_active(), "no session, no goal");
+        main.opened("s1");
+        main.set_goal_active(true);
+        assert!(main.goal_active());
+        main.closed();
+        assert!(!main.goal_active());
+        main.opened("s1");
+        main.set_goal_active(true);
+        main.opened("s2");
+        assert!(!main.goal_active(), "a new session starts without one");
     }
 }

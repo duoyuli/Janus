@@ -14,6 +14,43 @@
 use crate::base::text::clip;
 use std::time::Duration;
 
+/// Where a session's `/goal` stands as its agent words it (`goal.status`'s `data.status`, kept as
+/// the agent said it): only `active` keeps the session followed between prompts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoalState<'a> {
+    Active,
+    Complete,
+    /// Cleared, or no goal (`null`).
+    Cleared,
+    /// Codex's `paused`; Grok's `user_paused`, `infra_paused`, … and `budget_limited`.
+    Paused(&'a str),
+    /// A word this build does not know.
+    Other(&'a str),
+}
+
+impl<'a> GoalState<'a> {
+    pub fn of(status: Option<&'a str>) -> GoalState<'a> {
+        match status {
+            Some("active") => GoalState::Active,
+            Some("complete") => GoalState::Complete,
+            None | Some("cleared") => GoalState::Cleared,
+            Some(s) if s.contains("paused") || s == "budget_limited" => GoalState::Paused(s),
+            Some(other) => GoalState::Other(other),
+        }
+    }
+
+    /// The `goal.status` event's text.
+    pub fn text(self) -> String {
+        match self {
+            GoalState::Active => "目标进行中".into(),
+            GoalState::Cleared => "目标已清除".into(),
+            GoalState::Complete => "目标已完成".into(),
+            GoalState::Paused(s) => format!("目标已暂停（{s}）"),
+            GoalState::Other(s) => format!("目标状态：{s}"),
+        }
+    }
+}
+
 /// How long a lead's session must be quiet, after its turn returned, before Janus asks.
 pub const SETTLE: Duration = Duration::from_secs(90);
 /// How many times Janus asks in one stretch of following.

@@ -30,6 +30,7 @@ use crate::engine::session::converse::previous_system;
 use crate::engine::session::converse::standing_instructions;
 use crate::engine::session::converse::system_layer;
 use crate::engine::session::delivery::PromptChannel;
+use crate::engine::session::goal_settle::GoalState;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
 use crate::engine::session::mcp::random_token;
@@ -435,7 +436,7 @@ impl App {
                 // The agent keeps its goal with the session (Claude Code restores it from the
                 // transcript): follow it as before when it was active when Janus stopped.
                 if loaded {
-                    st.goal_active = goal_was_active(&events);
+                    st.main.set_goal_active(goal_was_active(&events));
                 }
             }
             self.watch_session(run, &owner.session, 0);
@@ -491,7 +492,7 @@ impl App {
         {
             let mut st = run.hub.st.lock().unwrap();
             // A goal that was ended by hand must not make the next chat turn follow it.
-            st.goal_active = false;
+            st.main.set_goal_active(false);
             st.lead_ready(report);
         }
         run.lead_nudge.notify_one();
@@ -697,11 +698,10 @@ pub(crate) enum Wins {
 /// Whether the lead's goal was active when Janus stopped: the agent last said so
 /// (`goal.status`), and no delivery ended it since.
 pub(crate) fn goal_was_active(events: &[Event]) -> bool {
-    events
-        .iter()
-        .rev()
-        .find(|e| matches!(e.kind(), EventKind::GoalStatus | EventKind::RunDelivered))
-        .is_some_and(|e| e.kind() == EventKind::GoalStatus && e.data.as_ref().is_some_and(|d| d["status"] == "active"))
+    events.iter().rev().find(|e| matches!(e.kind(), EventKind::GoalStatus | EventKind::RunDelivered)).is_some_and(|e| {
+        e.kind() == EventKind::GoalStatus
+            && e.data.as_ref().is_some_and(|d| GoalState::of(d["status"].as_str()) == GoalState::Active)
+    })
 }
 
 /// Where a delivered goal stands, for a lead whose conversation goes on in a new session: after its

@@ -10,6 +10,7 @@ use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::delivery::PromptChannel;
+use crate::engine::session::goal_settle::GoalState;
 use crate::engine::session::status::*;
 use crate::engine::session::*;
 use crate::engine::session::{open::*, requests::*};
@@ -227,7 +228,7 @@ impl App {
                     conn.send_request("session/prompt", prompt, Some(STEER_TIMEOUT)).await
                 }
             };
-            h.hub().st.lock().unwrap().goal_active = false;
+            h.hub().st.lock().unwrap().main.set_goal_active(false);
             self.emit(
                 h,
                 ev(EventKind::GoalStatus, Actor::Janus, "负责人确认目标已完成，Janus 结束了目标")
@@ -403,23 +404,13 @@ impl App {
         match u["sessionUpdate"].as_str().unwrap_or("") {
             _ if goal_meta.is_some() => {
                 let goal = goal_meta.unwrap();
-                let status = goal["status"].as_str().map(str::to_owned);
-                h.hub().st.lock().unwrap().goal_active = status.as_deref() == Some("active");
+                let status = goal["status"].as_str();
+                let state = GoalState::of(status);
+                h.hub().st.lock().unwrap().main.set_goal_active(state == GoalState::Active);
                 self.emit(
                     h,
-                    ev(
-                        EventKind::GoalStatus,
-                        Actor::of(ctx.member),
-                        match status.as_deref() {
-                            Some("active") => "目标进行中".to_string(),
-                            None | Some("cleared") => "目标已清除".to_string(),
-                            Some("complete") => "目标已完成".to_string(),
-                            // Codex's `paused`; Grok's `user_paused`, `infra_paused`, … and `budget_limited`.
-                            Some(s) if s.contains("paused") || s == "budget_limited" => format!("目标已暂停（{s}）"),
-                            Some(other) => format!("目标状态：{other}"),
-                        },
-                    )
-                    .data(json!({ "status": status, "objective": goal["objective"] })),
+                    ev(EventKind::GoalStatus, Actor::of(ctx.member), state.text())
+                        .data(json!({ "status": status, "objective": goal["objective"] })),
                 );
             }
             "agent_message_chunk" => {
@@ -730,5 +721,5 @@ pub(crate) async fn next_steer(ctl: &mut Option<&mut Control>) -> Option<Steer> 
 
 /// The lead's goal session with its `/goal` still active.
 fn goal_active<H: Holder + ?Sized>(h: &H, ctx: &Ctx<'_>) -> bool {
-    ctx.goal.is_some() && h.hub().st.lock().unwrap().goal_active
+    ctx.goal.is_some() && h.hub().st.lock().unwrap().main.goal_active()
 }

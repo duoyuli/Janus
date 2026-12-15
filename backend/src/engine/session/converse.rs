@@ -308,7 +308,7 @@ impl App {
         let goal_turn = {
             let mut st = h.hub().st.lock().unwrap();
             st.main.set_in_turn(true);
-            crate::engine::session::goal_settle::starts_goal(prompt) || st.goal_active
+            crate::engine::session::goal_settle::starts_goal(prompt) || st.main.goal_active()
         };
         // A goal's lead is watched for stalls through each turn.
         h.turn_starting(self);
