@@ -115,8 +115,16 @@ final class RunModel {
             let drawnAs = (session: self.shownSession, open: Self.opened(self.sessionOpen[self.shownSession]))
             let asked = until == nil && early?.path == path ? early?.view : nil
             var answer = await asked?.value
-            if answer == nil { answer = try? await self.api.get(path) }
+            if answer == nil {
+                do { answer = try await self.api.get(path) } catch {
+                    // Not read (the service restarting, a refusal for the moment): the page keeps
+                    // what it shows, and the view is asked for again a while later.
+                    if !Task.isCancelled, self.replayedSeq == until { self.retryLater(.served) }
+                    return
+                }
+            }
             guard let j = answer, !Task.isCancelled, self.replayedSeq == until else { return }
+            self.failures = 0
             if until != nil {
                 self.replayState = RunState(j)
                 return
@@ -144,9 +152,13 @@ final class RunModel {
         usageTask?.cancel()
         usageTask = Task { [weak self] in
             guard let self, last > 0 else { return }
-            guard let j = try? await self.api.get("\(self.base)/usage?until=\(last)"),
-                  !Task.isCancelled, self.replayedSeq == until else { return }
-            self.usage = UsageLedger.server(j)
+            do {
+                let j = try await self.api.get("\(self.base)/usage?until=\(last)")
+                guard !Task.isCancelled, self.replayedSeq == until else { return }
+                self.usage = UsageLedger.server(j)
+            } catch {
+                if !Task.isCancelled, self.replayedSeq == until { self.retryLater(.served) }
+            }
         }
     }
 
@@ -390,6 +402,10 @@ final class RunModel {
             batchTask?.cancel()
             batchTask = nil
             load = .loaded(live: data["live"].bool ?? false)
+            failures = 0
+            retryTask?.cancel()
+            retryTask = nil
+            retrying = nil
             if let r = replay, r > lastSeq { early?.view.cancel(); replay = nil } else { loadServed(early: early) }
             if !teamId.isEmpty, store.team(teamId) != nil { store.rememberTeam(teamId) }
             subscribe()
@@ -400,6 +416,54 @@ final class RunModel {
                 p.context = L.text("打不开这个任务")
                 load = .failed(p)
             }
+            // The service may be restarting: try again a while later, for as long as the run is open.
+            retryLater(.whole)
+        }
+    }
+
+    /// What a retry reads again: the view and the usage at the position shown, or the whole run
+    /// (its record, the view and the stream from there).
+    enum Retry { case served, whole }
+    /// The retry waiting its turn, and what it reads.
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var retrying: Retry?
+    /// Reads in a row that did not come back: the next retry waits longer (`backoff`).
+    @ObservationIgnored private(set) var failures = 0
+    @ObservationIgnored var backoff = Backoff()
+
+    /// Read again a while later what did not come back, while the run is open: each failure in a
+    /// row waits longer, up to `Backoff.cap`, until the service answers. A whole read waiting
+    /// covers a view's.
+    // @project-doc docs/architecture/20261031-frontend.md#server_sync
+    private func retryLater(_ kind: Retry) {
+        guard store.run === self else { return }
+        let kind: Retry = retrying == .whole ? .whole : kind
+        retryTask?.cancel()
+        failures += 1
+        retrying = kind
+        let wait = backoff.delay(after: failures)
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard let self, !Task.isCancelled, self.store.run === self else { return }
+            self.retryTask = nil
+            self.retrying = nil
+            switch kind {
+            case .whole: await self.read()
+            case .served: self.loadServed()
+            }
+        }
+    }
+
+    /// The service answers again (the global stream opened): a retry waiting its turn goes now.
+    func serviceBack() {
+        guard let kind = retrying else { return }
+        retryTask?.cancel()
+        retryTask = nil
+        retrying = nil
+        failures = 0
+        switch kind {
+        case .whole: Task { await read() }
+        case .served: loadServed()
         }
     }
 
@@ -414,6 +478,7 @@ final class RunModel {
         batchTask?.cancel()
         viewTask?.cancel()
         usageTask?.cancel()
+        retryTask?.cancel()
     }
 
     /// Read the run's whole log for a page that lists or steps through every event, once.
@@ -466,10 +531,10 @@ final class RunModel {
                     }
                 }
             } catch {}
-            // The stream ended (server restarted, network): try again shortly while the run is open.
+            // The stream ended (server restarted, network): read the run again and follow it from
+            // there a moment later, and on until the service answers.
             guard let self, !Task.isCancelled else { return }
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            if !Task.isCancelled, self.store.run === self { self.reload() }
+            self.retryLater(.whole)
         }
     }
 
@@ -606,6 +671,19 @@ final class RunModel {
         let color = Avatar.neutral.contains(own.lowercased()) ? (lead ? Avatar.lead : Avatar.slate) : own
         return Who(id: id, name: name, initials: line?.initials ?? "", color: color, agentName: m["agentName"].str, model: m["model"].str, lead: lead, m: m,
                    employee: m["employee"].str, setup: line?.setup ?? "")
+    }
+}
+
+/// How long a read that did not come back waits before it goes again: `base` after the first
+/// failure, twice as long after each next one, never longer than `cap`.
+struct Backoff: Equatable {
+    var base: Duration = .seconds(2)
+    var cap: Duration = .seconds(30)
+
+    func delay(after failures: Int) -> Duration {
+        var wait = base
+        for _ in 1..<max(1, failures) where wait < cap { wait *= 2 }
+        return min(wait, cap)
     }
 }
 

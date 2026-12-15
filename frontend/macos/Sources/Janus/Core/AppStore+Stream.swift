@@ -25,6 +25,8 @@ extension AppStore {
                             self.problems.filter { $0.title == Problem.unreachable("").title }.forEach { self.dismissProblem($0.id) }
                             await self.sendLanguage()
                             await self.loadTimeZone()
+                            // The open run's page waiting to read again goes now.
+                            self.run?.serviceBack()
                             await self.readAll()
                         case .lagged: await self.readAll()
                         case .named("run", let c):
