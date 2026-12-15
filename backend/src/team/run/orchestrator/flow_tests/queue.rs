@@ -133,6 +133,43 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// After a restart, a run whose recovery fails (its log takes no new event) does not keep the
+/// service from starting: the other run is interrupted and goes on by itself, and the failed one
+/// stays as it was, recovered at the next start.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
+    let h = harness("queue-recover-one", &[("lead", false), ("m1", false)], json!({}));
+    let app = served_app(&h.dir, |c| c.max_running_runs = 2);
+    let first = new_run(&app, "记不下来").await;
+    let second = new_run(&app, "照常继续").await;
+    wait_live(&app, &first).await;
+    wait_live(&app, &second).await;
+    stop(&app).await;
+    let restarted = served_app(&h.dir, |c| c.max_running_runs = 2);
+    restarted
+        .db
+        .exec_for_test(&format!(
+            "CREATE TRIGGER no_events BEFORE INSERT ON events WHEN NEW.record_id = '{first}'
+             BEGIN SELECT RAISE(ABORT, 'disk full'); END;"
+        ))
+        .unwrap();
+    restarted.recover().unwrap();
+    assert_eq!(status(&restarted, &first), "running", "left as it was");
+    assert_eq!(status(&restarted, &second), "interrupted");
+    restarted.continue_after_restart();
+    restarted.pump();
+    wait_live(&restarted, &second).await;
+    assert!(restarted.run(&first).is_none(), "not continued without its record");
+
+    // The next start recovers it.
+    stop(&restarted).await;
+    let again = served_app(&h.dir, |c| c.max_running_runs = 2);
+    again.db.exec_for_test("DROP TRIGGER no_events;").unwrap();
+    again.recover().unwrap();
+    assert_eq!(status(&again, &first), "interrupted");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A person's action on a live run of `app`.
 fn act_on(app: &Arc<App>, run: &str, a: Value) {
     app.action(&app.run(run).unwrap(), &action_of(a)).unwrap();

@@ -235,51 +235,46 @@ impl App {
             if let Some(subtask) = asked.subtask.as_deref().filter(|t| !t.is_empty()) {
                 e = e.subtask(subtask).attempt(asked.attempt.unwrap_or_default());
             }
-            self.record(&asked.record_id, e)?;
+            crate::base::config::logged(
+                self.record(&asked.record_id, e),
+                &format!("withdrawing request {key} of {} after the restart", asked.record_id),
+            );
         }
         Ok(())
     }
 
+    /// After a restart: what was left unfinished is put on record as interrupted, one record at a
+    /// time. One that fails is logged and left as it was (the next start tries it again); the
+    /// others are recovered all the same, and the service starts. Only the database failing to
+    /// list them stops it.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub fn recover(&self) -> Result<()> {
         self.db.interrupt_commands()?;
         for (run_id, subtask, n) in self.db.orphaned_attempts()? {
-            self.db.update_attempt(
-                &run_id,
-                &subtask,
-                n,
-                AttemptStatus::Interrupted,
-                AttemptUpdate { error: Some("编排器重启"), ended: Some(now_ms()), ..Default::default() },
-            )?;
+            crate::base::config::logged(
+                self.db.update_attempt(
+                    &run_id,
+                    &subtask,
+                    n,
+                    AttemptStatus::Interrupted,
+                    AttemptUpdate { error: Some("编排器重启"), ended: Some(now_ms()), ..Default::default() },
+                ),
+                &format!("run {run_id}: closing attempt {n} of {subtask} after the restart"),
+            );
         }
         for run_id in self.db.unfinished_runs()? {
-            // Taken off the queue but not set up yet: it goes back in its place.
-            if self.db.record(&run_id)?.is_some_and(|r| never_started(&r)) {
-                self.requeue(&run_id, "服务重启时这个任务还在准备，重新排队")?;
-                continue;
-            }
-            let goes_on = self.goes_on_after_restart(&run_id)?;
-            let text = match goes_on {
-                AfterRestart::GoesOn => "编排器重启，进行中的 Agent 会话已关闭。服务启动后自动从中断处继续",
-                AfterRestart::Paused => "编排器重启，进行中的 Agent 会话已关闭。重启前已暂停，等你从中断处继续",
-                AfterRestart::NoProgress => {
-                    "编排器重启，进行中的 Agent 会话已关闭。上次重启后自动继续，还没有任何进展又中断了，等你决定是否继续"
-                }
-                AfterRestart::Person => INTERRUPTED_FOR_THE_PERSON,
-            };
-            self.record(&run_id, ev(EventKind::RunInterrupted, "janus", text).data(json!({ "after": goes_on })))?;
-            self.db.set_run_status(&run_id, RecordStatus::Interrupted)?;
-            if goes_on == AfterRestart::GoesOn {
-                self.queue.continue_later(run_id);
-            }
+            crate::base::config::logged(self.recover_run(&run_id), &format!("recovering run {run_id}"));
         }
         // A chat, a Loop's session or a consolidation waits for the person, or its Loop's next wake.
         for id in self.db.unfinished_solos()? {
-            self.record(
-                &id,
-                ev(EventKind::RunInterrupted, "janus", INTERRUPTED_FOR_THE_PERSON)
-                    .data(json!({ "after": AfterRestart::Person })),
-            )?;
-            self.db.set_solo_status(&id, RecordStatus::Interrupted)?;
+            let recovered = self
+                .record(
+                    &id,
+                    ev(EventKind::RunInterrupted, "janus", INTERRUPTED_FOR_THE_PERSON)
+                        .data(json!({ "after": AfterRestart::Person })),
+                )
+                .and_then(|_| self.db.set_solo_status(&id, RecordStatus::Interrupted));
+            crate::base::config::logged(recovered, &format!("recovering {id}"));
         }
         self.withdraw_stale_requests()?;
         // An accepted run kept its worktree while its conversation was open; nothing works there
@@ -306,6 +301,30 @@ impl App {
             if let Err(err) = crate::worktrees::remove(Path::new(repo), &self.worktree_root(id), &kept, id) {
                 crate::base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
             }
+        }
+        Ok(())
+    }
+
+    /// Unfinished goal run `run_id` after a restart: back in the queue when it was not set up yet,
+    /// otherwise interrupted, and set aside to go on by itself when it may (`goes_on_after_restart`).
+    fn recover_run(&self, run_id: &str) -> Result<()> {
+        // Taken off the queue but not set up yet: it goes back in its place.
+        if self.db.record(run_id)?.is_some_and(|r| never_started(&r)) {
+            return self.requeue(run_id, "服务重启时这个任务还在准备，重新排队");
+        }
+        let goes_on = self.goes_on_after_restart(run_id)?;
+        let text = match goes_on {
+            AfterRestart::GoesOn => "编排器重启，进行中的 Agent 会话已关闭。服务启动后自动从中断处继续",
+            AfterRestart::Paused => "编排器重启，进行中的 Agent 会话已关闭。重启前已暂停，等你从中断处继续",
+            AfterRestart::NoProgress => {
+                "编排器重启，进行中的 Agent 会话已关闭。上次重启后自动继续，还没有任何进展又中断了，等你决定是否继续"
+            }
+            AfterRestart::Person => INTERRUPTED_FOR_THE_PERSON,
+        };
+        self.record(run_id, ev(EventKind::RunInterrupted, "janus", text).data(json!({ "after": goes_on })))?;
+        self.db.set_run_status(run_id, RecordStatus::Interrupted)?;
+        if goes_on == AfterRestart::GoesOn {
+            self.queue.continue_later(run_id.to_string());
         }
         Ok(())
     }

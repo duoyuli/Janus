@@ -278,7 +278,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 <a id="recovery"></a>
 ## 中断与恢复
 
-编排器启动时 `recover`：
+编排器启动时 `recover`，逐条处理下面的记录：某一条写不进去（例如磁盘写满）时记进日志、保持原样，下次启动再处理，其余照常恢复，服务照常启动；只有数据库连列出这些记录都失败时服务才起不来。
 
 - 仍在进行的尝试标记为 `interrupted`。
 - 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启时它仍在用户的暂停中（按 Run 的视图回放，规则见 [Run 状态](#run_statuses)）为 `paused`；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理团队记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
