@@ -44,7 +44,7 @@ struct StewardView: View {
         }
         .sheet(isPresented: Binding(get: { store.stewardGoalDraft != nil }, set: { if !$0 { store.stewardGoalDraft = nil } })) {
             if let d = a["teams"]["drafts"].array.first(where: { $0["id"].str == store.stewardGoalDraft }) {
-                StewardDraftSheet(store: store, draft: d) { store.stewardGoalDraft = nil }
+                StewardDraftSheet(store: store, draft: d, teams: a["teams"]) { store.stewardGoalDraft = nil }
             } else {
                 // Sent, let go or lapsed meanwhile.
                 VStack(spacing: 12) {

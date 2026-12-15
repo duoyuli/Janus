@@ -585,6 +585,13 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "add_follow_up",
             "update_follow_up",
             "close_follow_up",
+            "list_teams",
+            "list_projects",
+            "run_status",
+            "dispatch",
+            "tell_run",
+            "answer_run",
+            "stop_run",
             "shell"
         ]
     );
@@ -1095,13 +1102,14 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
 /// The conversation's agent has one set of tools whatever it answers (the person or the ask for
 /// the brief), changing only with what the person allows; each background wake has what its end
 /// needs, in code: a look keeps follow-ups and the wiki and proposes a plan for a folder, the
-/// nightly revisit keeps the wiki and the open follow-ups, and only the conversation reaches teams.
+/// nightly revisit keeps the wiki and the open follow-ups, and only the conversation hands work
+/// off, to a team or a chat, whether or not a team is open to it.
 #[tokio::test]
 async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     use crate::steward::agent::tools::definitions;
     use crate::steward::agent::work::Job;
-    let names = |job, teams, looks, folders| -> Vec<String> {
-        definitions(Lang::Zh, job, teams, looks, folders)
+    let names = |job, looks, folders| -> Vec<String> {
+        definitions(Lang::Zh, job, looks, folders)
             .as_array()
             .unwrap()
             .iter()
@@ -1112,37 +1120,37 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let front: Vec<String> = read
         .iter()
         .chain(&["edit_page", "add_follow_up", "update_follow_up", "close_follow_up"])
+        .chain(&["list_teams", "list_projects", "run_status", "dispatch", "tell_run", "answer_run", "stop_run"])
         .map(|s| s.to_string())
         .collect();
-    assert_eq!(names(Job::Reply, false, false, false), front);
+    assert_eq!(names(Job::Reply, false, false), front);
     // The ask for the brief is answered with the same tools as the person, whatever is allowed.
-    for allowed in [(false, false, false), (true, true, true)] {
-        let (t, lk, f) = allowed;
-        assert_eq!(names(Job::Brief, t, lk, f), names(Job::Reply, t, lk, f));
+    for (lk, f) in [(false, false), (true, true)] {
+        assert_eq!(names(Job::Brief, lk, f), names(Job::Reply, lk, f));
     }
-    let all = names(Job::Reply, true, true, true);
-    assert_eq!(all.len(), front.len() + 6 + 2 + 2, "{all:?}");
+    let all = names(Job::Reply, true, true);
+    assert_eq!(all.len(), front.len() + 2 + 2, "{all:?}");
     assert!(!all.iter().any(|n| n == "skip_page" || n == "resolve_conflicts"));
     assert_eq!(
-        names(Job::Organize, false, false, false),
+        names(Job::Organize, false, false),
         read.iter()
             .chain(&["edit_page", "skip_page", "add_follow_up", "update_follow_up", "close_follow_up"])
             .map(|s| s.to_string())
             .collect::<Vec<_>>()
     );
-    // A look proposes a plan for a folder once one may be tidied, and never reaches a team.
-    let look = names(Job::Organize, true, false, true);
+    // A look proposes a plan for a folder once one may be tidied, and never hands work off.
+    let look = names(Job::Organize, false, true);
     assert!(look.contains(&"propose_tidy".to_string()) && !look.contains(&"dispatch".to_string()), "{look:?}");
     assert_eq!(
-        names(Job::Revisit, true, true, true),
+        names(Job::Revisit, true, true),
         read.iter()
             .chain(&["edit_page", "update_follow_up", "close_follow_up"])
             .map(|s| s.to_string())
             .collect::<Vec<_>>()
     );
-    assert_eq!(names(Job::Merge, true, true, true), [&read[..], &["resolve_conflicts"]].concat());
+    assert_eq!(names(Job::Merge, true, true), [&read[..], &["resolve_conflicts"]].concat());
     // A collection's tools are its own (`connectors::collect`), none of these.
-    assert!(names(Job::Collect, true, true, true).is_empty());
+    assert!(names(Job::Collect, true, true).is_empty());
 
     // A tool outside the job is refused whatever the model was told, and nothing is kept.
     let (app, _d) = ready("purposes");

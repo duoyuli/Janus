@@ -157,3 +157,4 @@
 | 102 | 管家的设置和团队加上 `aboutYou`（会话带上「关于你」），已有的为打开，见[关于你](../domains/20261206-steward_wiki.md#about_you) |
 | 103 | 团队记忆写明从哪来：`memories` 和 `memory_revisions` 加 `basis`（`said`、`checked`、`inferred`），已有的为 `inferred`（`add_memory_basis`），见[团队记忆](../domains/20261123-team_memory.md#memory_model) |
 | 104 | 跟进有了状态：`steward_follow_ups` 加 `state`（`open`、`done`、`dismissed`、`closed`、`deleted`），`done_at` 改名 `closed_at`；已有的没关的为 `open`，有 `closed_why` 的为 `closed`，其余关掉的为 `done`（`follow_ups_have_a_state`）。删除跟进从此只改状态，见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups) |
+| 105 | 管家也能把事转交给对话：`steward_dispatches` 加 `target`（`team` 或 `chat`）、`project`、`employee`、`agent`、`chat_sends`，已有的是 `team`、空和 0；操作记录里起草、派出、转话、回复和停止的行加上 `to: team`；`solos` 加 `origin`（`user` 或 `steward`），已有的为 `user`（`dispatches_go_to_chats`），见[管家：对话](../domains/20261206-steward_teams.md#chats) |

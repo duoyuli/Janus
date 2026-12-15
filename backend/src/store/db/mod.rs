@@ -204,7 +204,7 @@ fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
 /// A query over `solos` that reads whole rows (`solo_row`): `rest` follows `FROM solos`.
 macro_rules! select_solos {
     ($rest:literal) => {
-        concat!("SELECT id, title, workdir, snapshot, status, created_at, kind FROM solos ", $rest)
+        concat!("SELECT id, title, workdir, snapshot, status, created_at, kind, origin FROM solos ", $rest)
     };
 }
 
@@ -218,7 +218,7 @@ fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         status: wire(r, 4, RecordStatus::parse)?,
         created_at: r.get(5)?,
         kind: RecordKind::Solo(wire(r, 6, SoloKind::parse)?),
-        origin: RunOrigin::User,
+        origin: wire(r, 7, RunOrigin::parse)?,
         loop_id: None,
         dispatch_key: None,
         source_url: None,
@@ -234,8 +234,8 @@ fn wire<T>(r: &rusqlite::Row<'_>, i: usize, parse: fn(&str) -> Option<T>) -> rus
     })
 }
 
-/// A row of `runs` (a goal) or of `solos`, as the API sends it. A Solo has no origin, dispatch or
-/// place in the queue: those are the user's, `None`, `None` and `None`.
+/// A row of `runs` (a goal) or of `solos`, as the API sends it. A Solo has no dispatch or place in
+/// the queue (`None` and `None`); its origin is the person's, or the steward's for a chat it started.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordRow {
@@ -356,6 +356,12 @@ impl Db {
                 params![id, kind.as_str(), goal, workdir, snapshot.to_string(), now],
             )?,
         };
+        Ok(())
+    }
+
+    /// Solo `id` was started by the steward, for the person (a chat it handed work off to).
+    pub fn set_solo_origin(&self, id: &str, origin: RunOrigin) -> Result<()> {
+        self.0.lock().unwrap().execute("UPDATE solos SET origin = ?2 WHERE id = ?1", params![id, origin.as_str()])?;
         Ok(())
     }
 
@@ -753,6 +759,37 @@ impl Db {
             params![limit as i64],
             |r| r.get(0),
         )
+    }
+
+    /// The person's latest chat with Agent `agent` itself, not one the steward started.
+    pub fn last_chat_with_agent(&self, agent: &str) -> Result<Option<RecordRow>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                select_solos!(
+                    "WHERE kind = 'chat' AND origin = 'user' AND json_extract(snapshot, '$.chat.with') = 'agent'
+                       AND json_extract(snapshot, '$.members[0].agent') = ?1
+                     ORDER BY created_at DESC, id DESC LIMIT 1"
+                ),
+                params![agent],
+                solo_row,
+            )
+            .optional()?)
+    }
+
+    /// The Agent the person chatted with last, itself or as a digital employee, not in a chat
+    /// the steward started; none before their first chat.
+    pub fn last_chat_agent(&self) -> Result<Option<String>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT json_extract(snapshot, '$.members[0].agent') FROM solos
+                 WHERE kind = 'chat' AND origin = 'user' ORDER BY created_at DESC, id DESC LIMIT 1",
+                [],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten())
     }
 
     /// Goal runs that work in a worktree (`snapshot.worktree`).

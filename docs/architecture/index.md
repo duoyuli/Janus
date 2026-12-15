@@ -20,7 +20,7 @@
 - [macOS 应用的页面](20261206-macos_screens.md)：每个页面上有什么：侧栏、团队、值班、团队记忆、设置的各栏（含本机环境和手机访问）、跨 Run 的收件箱、新手引导、文档查看和数字员工的权限编辑。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
 - [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改任务页的工作台、右栏、交付卡片或用量显示，`backend/src/engine/view/` 给任务页的结果，或审批、表单和提问卡片。
 - [macOS 应用的会话卡片](20261213-macos_session_card.md)：会话卡片的状态和控制项、输入框的建议和撤回、只建一段行和跟随最新内容、一轮怎样显示、实时预览、会话的资源和会话中的消息。阅读时机：修改 `UI/Run/Session*.swift`、`backend/src/engine/view/` 里会话的行、轮次、建议和预览，或会话的滚动和消息显示。
-- [macOS 应用的管家页](20261206-macos_steward_pages.md)：管家的对话、简报、与团队协作、上下文（信息源、连接的账号、Wiki、操作记录）和「设置 › 管家」。阅读时机：修改 `UI/Steward*.swift` 或管家的视图（`backend/src/steward/view/mod.rs`）。
+- [macOS 应用的管家页](20261206-macos_steward_pages.md)：管家的对话、简报、转交、上下文（信息源、连接的账号、Wiki、操作记录）和「设置 › 管家」。阅读时机：修改 `UI/Steward*.swift` 或管家的视图（`backend/src/steward/view/mod.rs`）。
 - [macOS 应用的界面约定](20261206-macos_ui_conventions.md)：界面文案、标题层级、五种弹出层的分工、跳转与返回、动效、控件和快捷键、发送键和 SwiftUI 的实现约束。阅读时机：写或改界面文字，加页面、表单、弹出层、菜单、控件或快捷键，改 SwiftUI 视图结构或性能相关代码。
 
 <a id="principles"></a>

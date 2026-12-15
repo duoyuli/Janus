@@ -10,7 +10,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_teams", own=True, budget=60)
 def steward_teams(ctx, c):
-    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个团队，只有不能派和先问我两档，新建的团队默认先问我，用户改成不能派后管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你审批 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
+    """管家把事交给团队：工具栏的「转交」页按四步写出流程，列出每个团队，只有不能派和先问我两档，新建的团队默认先问我，用户改成不能派后管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你审批 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；转交页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -29,24 +29,24 @@ def run(ctx, c):
     # The teams page of the toolbar: how it goes, then every team, a new one open to drafts at
     # once, then what it dispatched (nothing yet).
     pick = lambda a: {k: a["teams"][k] for k in ("flow", "rows", "choices", "note", "dispatched")}
-    st = app.until(lambda s: s.get("steward") is not None and pick(s["steward"]) == pick(server()), "应用的与团队协作页和服务端一致",
+    st = app.until(lambda s: s.get("steward") is not None and pick(s["steward"]) == pick(server()), "应用的转交页和服务端一致",
                    "open steward", "steward-page teams")
     teams = st["steward"]["teams"]
     row = next(r for r in teams["rows"] if r["id"] == ws)
-    c(st["stewardPage"] == "teams" and st["settings"] is False, "工具栏有「与团队协作」一页，不在设置里")
-    c([x["title"] for x in teams["flow"]] == ["你说一句", "管家选团队、写目标", "你确认了才派出", "团队做，消息回到对话"],
-      "「怎么协作」按四步写出流程")
+    c(st["stewardPage"] == "teams" and st["settings"] is False, "工具栏有「转交」一页，不在设置里")
+    c([x["title"] for x in teams["flow"]] == ["你说一句", "管家选团队或对话、写目标", "你确认了才转交", "做完了，消息回到对话"],
+      "「怎么转交」按四步写出流程")
     c(row["access"] == "ask" and [x["access"] for x in teams["choices"]] == ["off", "ask"],
       "「哪些团队可以协作」每个团队一行，新建的团队默认先问我，两档是不能派、先问我")
-    c("团队 Agent 的模型" in teams["note"] and "新建的团队默认先问我" in teams["note"] and teams["dispatched"] == [],
+    c("团队或对话的 Agent 的模型" in teams["note"] and "新建的团队默认先问我" in teams["note"] and teams["dispatched"] == [],
       f"上方写明打开后什么发给谁、新团队默认先问我（{teams['note'][:40]}）；还没有派出的任务")
     app.do("steward-team " + ws + " off")
-    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "off", "在与团队协作页设成不能派，服务端存下了")
+    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "off", "在转交页设成不能派，服务端存下了")
     said = ask(ctx, call("dispatch", {"team": ws, "goal": "把首页改成深色"}))
     c(runs() == [], f"不能派时管家派不出去（{str(said)[:60]}）")
 
     app.do("steward-team " + ws + " ask")
-    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "ask", "在与团队协作页设成先问我，服务端存下了")
+    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "ask", "在转交页设成先问我，服务端存下了")
     drafts = lambda a: a["teams"]["drafts"]
 
     # A draft first, sent once the person replies 「派N」: a goal run from the steward, the
@@ -68,12 +68,12 @@ def run(ctx, c):
       "目标里先是管家写的目标，再是 Janus 抄入的用户原话，最后是写明是推测的背景")
     c(r.has("run.queued", actor="steward"), "进派发队列时记下是管家派的")
     st = app.until(lambda s: s.get("steward") is not None and pick(s["steward"]) == pick(server()) and s["steward"]["teams"]["dispatched"],
-                   "与团队协作页列出派出的任务", "open steward", "steward-page teams")
+                   "转交页列出派出的任务", "open steward", "steward-page teams")
     listed = st["steward"]["teams"]["dispatched"]
-    c([x["run"] for x in listed] == [r.id] and listed[0]["team"] == "site" and listed[0]["title"] == "首页改成深色" and listed[0]["via"] == "Janus 应用",
-      f"「最近派出的」列出这个任务：标题、团队、从哪里说的和状态（{listed[0]['state']}）")
+    c([x["run"] for x in listed] == [r.id] and listed[0]["to"] == "「site」团队" and listed[0]["title"] == "首页改成深色" and listed[0]["via"] == "Janus 应用",
+      f"「最近转交的」列出这个任务：标题、团队、从哪里说的和状态（{listed[0]['state']}）")
     app.do("open steward", "steward-page teams", "shot steward-teams-page")
-    c(drawn(app.picture("steward-teams-page")), "应用：与团队协作页画出来了（steward-teams-page.png）")
+    c(drawn(app.picture("steward-teams-page")), "应用：转交页画出来了（steward-teams-page.png）")
     hist = lambda s: {x["id"]: x for x in (s.get("histories") or {}).get(ws, [])}
     app.until(lambda s: hist(s).get(r.id, {}).get("origin") == "steward", "团队的任务记录标着来自管家", "reload", f"open home:{ws}")
     app.do(f"open home:{ws}", "shot steward-teams-home")
@@ -87,7 +87,7 @@ def run(ctx, c):
     st = app.until(lambda s: s.get("steward") is not None and notes(s["steward"]) and notes(s["steward"]) == notes(server()),
                    "应用的对话里有团队的提问", "open steward", "steward-page conversation")
     text, parts = notes(st["steward"])[0]
-    c(parts["src"] == "提问 #1" and "site 团队" in parts["head"] and parts["run"] == r.id and "深色用纯黑还是深灰？" in text and "A. 纯黑" in text,
+    c(parts["src"] == "提问 #1" and "「site」团队" in parts["head"] and parts["run"] == r.id and "深色用纯黑还是深灰？" in text and "A. 纯黑" in text,
       f"提问写成「提问 #1」的团队消息：团队、问题和选项，能打开任务（{parts}）")
     app.do("open steward", "steward-page conversation", "shot steward-teams-question")
     c(drawn(app.picture("steward-teams-question")), "应用：团队提问的卡片画出来了（steward-teams-question.png）")

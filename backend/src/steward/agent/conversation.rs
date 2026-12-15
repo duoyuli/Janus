@@ -283,7 +283,7 @@ impl App {
     /// The next message in line that needs the agent: one answered by Janus (words for a draft)
     /// is settled on the way. With the agent at a run (`joining`), words for a draft wait for it to
     /// end: they may answer what it is writing.
-    fn next_asking(&self, joining: bool) -> Option<Asking> {
+    fn next_asking(self: &Arc<Self>, joining: bool) -> Option<Asking> {
         loop {
             let mut a = {
                 let mut w = self.steward.talking.waiting.lock().unwrap();

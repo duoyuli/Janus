@@ -1226,3 +1226,31 @@ pub(crate) fn follow_ups_have_a_state(tx: &Transaction) -> Result<usize> {
     )?;
     Ok(changed)
 }
+
+/// Version 105: the steward hands work off to a chat as well as to a team. A dispatch names who it
+/// goes to (`target`: `team`, or `chat`), and for a chat the project folder (`project`, empty for
+/// a directory of its own) and the digital employee or Agent it is with (`employee`, `agent`), and
+/// how many messages the steward put into it (`chat_sends`); those there went to teams. The
+/// activity rows of a dispatch say who it went to (`to`), all to teams so far. A Solo says who
+/// started it (`origin`: the person, or the steward); those there were the person's.
+pub(crate) fn dispatches_go_to_chats(tx: &Transaction) -> Result<usize> {
+    let mut changed = super::add_columns(
+        tx,
+        "steward_dispatches",
+        &[
+            ("target", "TEXT NOT NULL DEFAULT 'team'"),
+            ("project", "TEXT NOT NULL DEFAULT ''"),
+            ("employee", "TEXT NOT NULL DEFAULT ''"),
+            ("agent", "TEXT NOT NULL DEFAULT ''"),
+            ("chat_sends", "INTEGER NOT NULL DEFAULT 0"),
+        ],
+    )?;
+    changed += tx.execute(
+        "UPDATE steward_activity SET data = json_set(data, '$.to', 'team')
+         WHERE kind IN ('drafted', 'dispatched', 'relayed', 'answered', 'stopped')
+           AND json_valid(data) AND json_type(data, '$.to') IS NULL",
+        [],
+    )?;
+    changed += super::add_columns(tx, "solos", &[("origin", "TEXT NOT NULL DEFAULT 'user'")])?;
+    Ok(changed)
+}

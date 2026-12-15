@@ -18,7 +18,8 @@ use crate::attachments::Checked;
 use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::{prompts, tools};
-use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
+use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, PassedTo, RevisitedLog};
+use crate::steward::store::teams::DispatchTarget;
 use crate::steward::store::{Message, MessageKind, Picture, Via};
 use crate::steward::{Source, SourceKind};
 use anyhow::{Context, Result, bail};
@@ -300,22 +301,22 @@ impl App {
                 me.join(", ")
             ));
         }
-        let teams = if job.may_use(tools::Purpose::Team) { self.teams_prompt(settings, l)? } else { None };
-        if let Some(teams) = &teams {
+        let hands_off = job.may_use(tools::Purpose::Team);
+        if hands_off {
             system.push_str("\n\n");
-            system.push_str(teams);
-            // Where what it dispatched stands, so it knows without a tool.
+            system.push_str(&self.teams_prompt(settings, l)?);
+            // Where what it dispatched and the chats it started stand, so it knows without a tool.
             system.push_str(&self.teams_prompt_tail(settings, l)?);
         }
         // What it may keep true: every wake that may change or close a follow-up sees them all.
         if job.may_use(tools::Purpose::Keep) {
             system.push_str(&self.follow_ups_text(l)?);
         }
-        // The teams a new follow-up may name.
-        if job.may_use(tools::Purpose::FollowUp) && teams.is_none() {
+        // The teams a new follow-up may name, where the teams' prompt does not list them.
+        if job.may_use(tools::Purpose::FollowUp) && !hands_off {
             system.push_str(&self.follow_up_teams(l)?);
         }
-        let mut tools = tools::definitions(l, job, teams.is_some(), self.has_source_tools(), self.tidies_any()?);
+        let mut tools = tools::definitions(l, job, self.has_source_tools(), self.tidies_any()?);
         if let Value::Array(all) = &mut tools {
             // The library's, while the person lets it use the library; the shell, while they let it
             // run commands.
@@ -748,7 +749,8 @@ impl App {
 
     /// Undo logged action `id`: put a page of the wiki back as it was before, take a follow-up
     /// back, put back what the steward changed of one or open one it closed, stop a run dispatched
-    /// to a team before it delivers, put back what a folder's plan changed.
+    /// to a team before it delivers, put back what a folder's plan changed. A chat it started is
+    /// not undone: what its agent did is in the person's folder, and the chat is theirs to close.
     pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
         let e = self.db.activity_entry(id)?.context("没有这条记录")?;
         if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {
@@ -762,7 +764,7 @@ impl App {
             ActivityData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, None)?,
             ActivityData::Dispatched(d) => {
                 let row = self.db.record(&d.run)?.context("这个任务已经删了")?;
-                self.stop_dispatched(&row).await?;
+                self.stop_dispatched(DispatchTarget::Team, &row).await?;
             }
             ActivityData::Tidied(t) => left = self.undo_tidied(t)?,
             _ => bail!("这一步没有可以撤销的"),
@@ -792,9 +794,10 @@ impl App {
                 ActivityData::FollowUp(f) => self.take_back_blocked(&f.follow_up)?,
                 ActivityData::FollowUpChanged(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
                 ActivityData::FollowUpClosed(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
-                ActivityData::Dispatched(d) => match self.db.record(&d.run)? {
-                    None => Some("这个任务已经删了".into()),
-                    Some(row) => self.stop_blocked(&row),
+                ActivityData::Dispatched(d) => match (&d.to, self.db.record(&d.run)?) {
+                    (PassedTo::Chat { .. }, _) => Some("对话不能撤销：要停下这一轮就在对话里停".into()),
+                    (PassedTo::Team { .. }, None) => Some("这个任务已经删了".into()),
+                    (PassedTo::Team { .. }, Some(row)) => self.stop_blocked(DispatchTarget::Team, &row),
                 },
                 ActivityData::Tidied(t) => self.tidied_undo_blocked(t)?,
                 ActivityData::Suggested(_)

@@ -1,18 +1,21 @@
 //! What a team's run the steward dispatched does that the person hears of: a question passed to
-//! them, an approval or a form waiting, a delivery, a failure, a stop. Janus writes each into the
-//! steward's conversation from the run's events, in words of its own, without the model; a run
-//! asked for from WeChat has them sent there too (`wechat::brief`). Each event is noted once, and
+//! them, an approval or a form waiting, a delivery, a failure, a stop; and what a chat it started
+//! said when a turn ended, until the person takes the chat over. Janus writes each into the
+//! steward's conversation from the events, in words of its own, without the model; a run asked
+//! for from WeChat has them sent there too (`wechat::brief`). Each event is noted once, and
 //! numbered, so the person can answer a question, an approval or a form by its number, in their
 //! own words (`answer_run`).
 // @project-doc docs/domains/20261206-steward_teams.md#teams
+// @project-doc docs/domains/20261206-steward_teams.md#chats
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{clip, one_line};
 use crate::base::util::{new_id, now_ms};
 use crate::engine::record::events::EventKind;
+use crate::engine::session::status::StatusNote;
 use crate::engine::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
-use crate::steward::store::teams::{Dispatch, TeamMessage, TeamMessageKind};
+use crate::steward::store::teams::{Dispatch, DispatchTo, TeamMessage, TeamMessageKind};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::store::db::Event;
@@ -21,7 +24,8 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tokio::sync::broadcast::error::RecvError;
 
-/// The events of a run that the person hears of.
+/// The events of a run or a chat that the person hears of; of `member.status`, only a chat's turn
+/// ending.
 const KINDS: &[EventKind] = &[
     EventKind::QuestionEscalated,
     EventKind::ApprovalRequested,
@@ -29,21 +33,29 @@ const KINDS: &[EventKind] = &[
     EventKind::RunDelivered,
     EventKind::RunFailed,
     EventKind::RunCancelled,
+    EventKind::MemberStatus,
 ];
 
 /// How far back the runs are looked over again when events went by unseen.
 const CATCH_UP_DAYS: i64 = 7;
 
-fn message_kind(kind: EventKind) -> Option<TeamMessageKind> {
-    Some(match kind {
+fn message_kind(e: &Event) -> Option<TeamMessageKind> {
+    Some(match e.kind() {
         EventKind::QuestionEscalated => TeamMessageKind::Question,
         EventKind::ApprovalRequested => TeamMessageKind::Approval,
         EventKind::InputRequested => TeamMessageKind::Input,
         EventKind::RunDelivered => TeamMessageKind::Delivered,
         EventKind::RunFailed => TeamMessageKind::Failed,
         EventKind::RunCancelled => TeamMessageKind::Stopped,
+        EventKind::MemberStatus if turn_ended(e) => TeamMessageKind::Replied,
         _ => return None,
     })
+}
+
+/// Whether `member.status` event `e` is a lead's turn ending (a chat's agent being one).
+fn turn_ended(e: &Event) -> bool {
+    e.subtask.is_none()
+        && e.data.as_ref().and_then(|d| d["note"].as_str()).and_then(StatusNote::parse) == Some(StatusNote::TurnOver)
 }
 
 /// The letter a choice goes by, as the person answers with it: A, B, …
@@ -113,6 +125,7 @@ fn kind_words(kind: TeamMessageKind, n: i64, l: Lang) -> String {
         TeamMessageKind::Delivered => tr!(l, "交付", "Delivered"),
         TeamMessageKind::Failed => tr!(l, "失败", "Failed"),
         TeamMessageKind::Stopped => tr!(l, "已停止", "Stopped"),
+        TeamMessageKind::Replied => tr!(l, "回复", "Replied"),
     }
 }
 
@@ -129,7 +142,7 @@ impl App {
                 let Some(app) = app.upgrade() else { return };
                 match got {
                     Ok(e) => {
-                        if KINDS.contains(&e.kind()) {
+                        if message_kind(&e).is_some() {
                             crate::base::config::logged(app.note_team_event(&e), "team message not written");
                         }
                     }
@@ -142,7 +155,7 @@ impl App {
         });
     }
 
-    /// Look over the logs of the runs dispatched this week for events not yet noted.
+    /// Look over the logs of the runs and chats dispatched this week for events not yet noted.
     fn catch_up_team_messages(&self) -> Result<()> {
         let since = now_ms() - CATCH_UP_DAYS * 24 * 3600 * 1000;
         for d in self.db.dispatches(since)? {
@@ -156,11 +169,23 @@ impl App {
 
     /// Write event `e` of a run into the steward's conversation, if the steward passed the run
     /// on, is still set up and may still see its team; an ask only while it waits on the person.
+    /// Of a chat it started, only a turn ending, until the person takes the chat over.
     pub(crate) fn note_team_event(&self, e: &Event) -> Result<()> {
-        let Some(kind) = message_kind(e.kind()) else { return Ok(()) };
+        let Some(kind) = message_kind(e) else { return Ok(()) };
         let Some(d) = self.db.dispatch_of_run(&e.record_id)? else { return Ok(()) };
         let s = self.steward_settings()?;
-        if !self.steward_ready(&s) || s.team(&d.team) == crate::steward::TeamAccess::Off {
+        // A run's team, while the steward may see it, even once it is deleted.
+        let open = match &d.to {
+            DispatchTo::Team(team) => s.team(team) != crate::steward::TeamAccess::Off,
+            DispatchTo::Chat { .. } => true,
+        };
+        if !self.steward_ready(&s) || !open {
+            return Ok(());
+        }
+        let chat = matches!(d.to, DispatchTo::Chat { .. });
+        // A run's lead ends turns too: of a run, only what it asks of the person and how it ends;
+        // of a chat, only what it said, while the steward still holds it.
+        if chat != (kind == TeamMessageKind::Replied) || (chat && self.chat_taken_over(&d, &e.record_id)?) {
             return Ok(());
         }
         let Some(row) = self.db.record(&e.record_id)? else { return Ok(()) };
@@ -231,9 +256,16 @@ impl App {
                 )
             }
             TeamMessageKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),
+            TeamMessageKind::Replied => {
+                let Some(said) = self.chat_last_words(&row.id, e.seq)? else { return Ok(()) };
+                format!(
+                    "{}\n{}",
+                    clip(&said, 1500),
+                    tr!(l, "全文在 Mac 上的对话里。", "The whole reply is in the chat on the Mac.")
+                )
+            }
         };
-        let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
-        let head = tr!(l, "{team} 团队 · {} · {}", "{team} team · {} · {}", kind_words(kind, n, l), row_title(&row, l));
+        let head = format!("{} · {} · {}", self.passed(&d).words(l), kind_words(kind, n, l), row_title(&row, l));
         let wechat = (d.via == Via::Wechat && self.db.wechat_link()?.is_some()).then_some(WechatDelivery::Pending);
         let m = Message {
             id: new_id("n"),
@@ -254,20 +286,27 @@ impl App {
         Ok(())
     }
 
-    /// What a team message shows besides its text: the team, what it is, the run to open.
+    /// What a team message shows besides its text: the team or the chat, what it is, the run or
+    /// the chat to open.
     pub(in crate::steward) fn team_message_parts(&self, m: &Message, l: Lang) -> Result<Value> {
         let Some(t) = self.db.team_message(&m.id)? else { return Ok(Value::Null) };
         let d: Option<Dispatch> = self.db.dispatch_of_run(&t.run)?;
-        let team = d.and_then(|d| self.team(&d.team).ok()).map(|team| team.name).unwrap_or_default();
+        let chat = d.as_ref().is_some_and(|d| d.to.team().is_none());
+        let to = d.map(|d| self.passed(&d).words(l)).unwrap_or_default();
         let title = self.db.record(&t.run)?.map(|r| row_title(&r, l)).unwrap_or_default();
         Ok(json!({
-            "head": tr!(l, "◆ {team} 团队", "◆ {team} team"),
+            "head": format!("◆ {to}"),
             "src": kind_words(t.kind, t.n, l),
             "title": goal_title(&title),
             // Its words: the text without its first line, which names the team and the run.
             "words": m.text.split_once('\n').map_or("", |(_, words)| words),
-            "run": t.run,
-            "open": tr!(l, "打开任务", "Open run"),
+            // The page it opens: a run's, or a chat's.
+            "run": (!chat).then_some(&t.run),
+            "solo": chat.then_some(&t.run),
+            "open": match chat {
+                false => tr!(l, "打开任务", "Open run"),
+                true => tr!(l, "打开对话", "Open chat"),
+            },
             // How it went to WeChat, when it was to go there.
             "delivery": t.wechat.map(|d| crate::steward::view::brief_delivery(d, l)),
         }))

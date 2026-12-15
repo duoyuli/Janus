@@ -17,6 +17,7 @@ use crate::steward::TeamAccess;
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
+    PassedTo,
 };
 use crate::steward::store::wiki::{FollowUp, FollowUpState};
 use crate::team::run::queue::Origin;
@@ -458,7 +459,7 @@ impl App {
         let dispatched = DispatchedLog {
             from: DispatchedFrom::FollowUp(f.id.clone()),
             run: run.clone(),
-            team: team.name.clone(),
+            to: PassedTo::Team { team: team.name.clone() },
             goal: goal_title(goal),
         };
         crate::steward::agent::tools::log_by(self, ActivityData::Dispatched(dispatched), None)?;

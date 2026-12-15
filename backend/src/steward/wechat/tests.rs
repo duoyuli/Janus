@@ -1264,7 +1264,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
             via,
             said_at: 1,
             words: "修白屏".into(),
-            team: "ws".into(),
+            to: crate::steward::store::teams::DispatchTo::Team("ws".into()),
             goal: "修好白屏".into(),
             context: String::new(),
             state: DispatchState::Dispatched,
@@ -1272,6 +1272,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
             run: Some(run.into()),
             created_at: 1,
             decided_at: Some(1),
+            chat_sends: 0,
         };
         app.db.put_dispatch(&d).unwrap();
     };
@@ -1379,7 +1380,7 @@ async fn a_note_waits_out_a_paused_token() {
         via: Via::Wechat,
         said_at: 1,
         words: "修白屏".into(),
-        team: "ws".into(),
+        to: crate::steward::store::teams::DispatchTo::Team("ws".into()),
         goal: "修好白屏".into(),
         context: String::new(),
         state: DispatchState::Dispatched,
@@ -1387,6 +1388,7 @@ async fn a_note_waits_out_a_paused_token() {
         run: Some("r-p".into()),
         created_at: 1,
         decided_at: Some(1),
+        chat_sends: 0,
     };
     app.db.put_dispatch(&d).unwrap();
     let e = Event {

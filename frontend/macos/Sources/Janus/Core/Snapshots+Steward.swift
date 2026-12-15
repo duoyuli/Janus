@@ -110,7 +110,9 @@ extension Snapshots {
         // The teams as their settings tab and the drafts' buttons do: a team's choice
         // (`steward-team <team> off|ask`), a draft opened to edit (`steward-goal-draft
         // <id>`, empty to close), dispatched with the goal as edited or as written (`steward-dispatch-draft
-        // <id> [goal]`), let go (`steward-decline-draft <id>`).
+        // <id> [goal]`), a chat's sent as its sheet sends it, in a folder (empty for a new empty one)
+        // with an employee or an Agent (`steward-dispatch-chat <id> <folder>|<employee:id|agent:id>`),
+        // let go (`steward-decline-draft <id>`).
         case "steward-team":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 { await store.setStewardTeam(p[0], access: p[1]) }
@@ -118,6 +120,12 @@ extension Snapshots {
         case "steward-dispatch-draft":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if let id = p.first { await store.dispatchStewardDraft(id, goal: p.count > 1 ? p[1] : nil) }
+        case "steward-dispatch-chat":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            let place = (p.count > 1 ? p[1] : "").split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+            if let id = p.first, place.count == 2 {
+                await store.dispatchStewardDraft(id, chat: (project: place[0], with: ChatWith(place[1])))
+            }
         case "steward-decline-draft": await store.declineStewardDraft(arg)
         // A folder's tidying as its card and the plan's sheet do: how often (`steward-tidy <source>
         // off|daily|weekly`), look now (`steward-tidy-now <source>`), a plan opened (`steward-plan

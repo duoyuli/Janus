@@ -548,6 +548,7 @@ mod tests {
         use crate::steward::store::activity::FollowUpLog;
         use crate::steward::store::activity::FollowUpWas;
         use crate::steward::store::activity::OrganizedLog;
+        use crate::steward::store::activity::PassedTo;
         use crate::steward::store::activity::RelayedLog;
         use crate::steward::store::activity::RevisitedLog;
         use crate::steward::store::activity::StoppedLog;
@@ -560,6 +561,8 @@ mod tests {
             activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
         };
         let s = |x: &str| x.to_string();
+        let team = || PassedTo::Team { team: s("Site") };
+        let chat = || PassedTo::Chat { with: s("Codex") };
         let wiki = |author| {
             ActivityData::Wiki(WikiLog { page: s("people/ada.md"), commit: s("c"), author, line: s("added her role") })
         };
@@ -609,24 +612,34 @@ mod tests {
                 ActivityData::Dispatched(DispatchedLog {
                     from: DispatchedFrom::FollowUp(s("f")),
                     run: s("r"),
-                    team: s("Site"),
+                    to: team(),
                     goal: s("ship"),
                 }),
                 "Dispatched to the Site team: ship",
             ),
             (
-                ActivityData::Drafted(DraftedLog { dispatch: s("d"), team: s("Site"), goal: s("ship"), code: 3 }),
-                "Drafted a goal for the Site team (draft 3): ship, for your go",
+                ActivityData::Dispatched(DispatchedLog {
+                    from: DispatchedFrom::Dispatch(s("d")),
+                    run: s("r"),
+                    to: chat(),
+                    goal: s("ship"),
+                }),
+                "Dispatched to the chat with Codex: ship",
             ),
             (
-                ActivityData::Relayed(RelayedLog { run: s("r"), team: s("Site"), text: s("hurry") }),
+                ActivityData::Drafted(DraftedLog { dispatch: s("d"), to: team(), goal: s("ship"), code: 3 }),
+                "Drafted draft 3 for the Site team: ship, for your go",
+            ),
+            (
+                ActivityData::Relayed(RelayedLog { run: s("r"), to: team(), text: s("hurry") }),
                 "Passed on to the Site team: hurry",
             ),
             (
-                ActivityData::Answered(AnsweredLog { run: s("r"), team: s("Site"), n: 2, answer: s("yes") }),
-                "Replied to the Site team's #2 for you: yes",
+                ActivityData::Answered(AnsweredLog { run: s("r"), to: team(), n: 2, answer: s("yes") }),
+                "Replied to the Site team #2 for you: yes",
             ),
-            (ActivityData::Stopped(StoppedLog { run: s("r"), team: s("Site") }), "Stopped the Site team's run"),
+            (ActivityData::Stopped(StoppedLog { run: s("r"), to: team() }), "Stopped the run of the Site team"),
+            (ActivityData::Stopped(StoppedLog { run: s("r"), to: chat() }), "Stopped the turn of the chat with Codex"),
             (
                 ActivityData::TidyLooked(TidyLookedLog {
                     source: s("s"),

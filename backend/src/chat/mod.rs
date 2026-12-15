@@ -22,6 +22,7 @@ use crate::engine::action::RecordAction;
 use crate::engine::action::SessionTarget;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
+use crate::engine::record::status::RunOrigin;
 use crate::engine::solo::create::created_data;
 use crate::engine::solo::{Solo, SoloKind};
 use anyhow::Result;
@@ -36,6 +37,16 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
+
+/// What a chat starts with: who it is with, as the person or the steward picked them; the project
+/// it works in (empty for a directory of its own); its first message.
+pub(crate) struct ChatStart {
+    pub with: ChatWith,
+    pub employee: Employee,
+    pub project: String,
+    pub text: String,
+    pub images: Vec<Value>,
+}
 
 /// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`employee`)
 /// or an Agent itself (`agent`, an agent's id), exactly one of the two; the project it works
@@ -70,7 +81,14 @@ impl App {
     // @project-doc docs/domains/20261120-chats.md#chat_model
     pub async fn create_chat(self: &Arc<Self>, req: NewChat) -> Result<String> {
         let (with, employee) = self.chat_with(&req)?;
-        let project = match req.project.trim() {
+        let start = ChatStart { with, employee, project: req.project, text: req.text, images: req.images };
+        self.start_chat(start, RunOrigin::User)
+    }
+
+    /// Start chat `c`, for the person or for the steward (`origin`), as `create_chat` says.
+    pub(crate) fn start_chat(self: &Arc<Self>, c: ChatStart, origin: RunOrigin) -> Result<String> {
+        let ChatStart { with, employee, project, text, images } = c;
+        let project = match project.trim() {
             "" => None,
             typed => Some(self.existing_folder(typed)?),
         };
@@ -83,6 +101,9 @@ impl App {
         let place = ChatPlace { with, dir };
         // Titled by its first message, once there is one (`title_by_first_message`).
         let solo = self.new_solo(SoloKind::Chat, &id, member, workdir, "", json!({ "chat": place }))?;
+        if origin != RunOrigin::User {
+            self.db.set_solo_origin(&id, origin)?;
+        }
         let name = solo.hub.members[0].name.clone();
         let mut data = created_data(&solo, &employee.id);
         data["chat"] = json!(place);
@@ -90,16 +111,36 @@ impl App {
             data["agent"] = json!({ "id": employee.agent, "name": name });
             data.as_object_mut().map(|d| d.remove("employee"));
         }
-        self.emit(&*solo, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(data));
+        let line = match origin {
+            RunOrigin::Steward => format!("管家替你和 {name} 开始对话"),
+            _ => format!("和 {name} 开始对话"),
+        };
+        self.emit(&*solo, ev(EventKind::RunCreated, "user", line).data(data));
         self.open_solo(solo.clone());
-        if !req.text.trim().is_empty() || !req.images.is_empty() {
+        if !text.trim().is_empty() || !images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-            let first = RecordAction::Message { text: req.text, images: req.images, to };
+            let first = RecordAction::Message { text, images, to };
             if let Err(err) = self.solo_action(&solo, &first) {
                 bail!("对话已开始，第一条消息没有发出：{err}");
             }
         }
         Ok(id)
+    }
+
+    /// Who the steward's chat with an Agent itself is with: the Agent, with the model, effort and
+    /// session controls the person last chatted with it in, or its defaults when they never did.
+    pub(crate) fn agent_as_last_chatted(&self, agent: &str) -> Result<Employee> {
+        let mut employee = self.bare_agent(agent)?;
+        if let Some(row) = self.db.last_chat_with_agent(agent)? {
+            let member = &row.snapshot["members"][0];
+            let text = |k: &str| member[k].as_str().unwrap_or_default().to_string();
+            employee.model = text("model");
+            employee.effort = text("effort");
+            if member["session"].is_object() {
+                employee.session = member["session"].clone();
+            }
+        }
+        Ok(employee)
     }
 
     /// Who chat `req` is with: the employee or the Agent itself, with the controls picked for
@@ -139,7 +180,7 @@ impl App {
 
     /// An Agent itself, as a chat is with it: a digital employee named after it with no
     /// instructions, model or controls of its own, so it runs on the Agent's defaults.
-    fn bare_agent(&self, agent: &str) -> Result<Employee> {
+    pub(crate) fn bare_agent(&self, agent: &str) -> Result<Employee> {
         let agent = self.agent(agent)?;
         Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
     }

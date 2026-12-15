@@ -2,7 +2,7 @@
 //! keeps, and a page of rows with whether each can still be undone.
 
 use super::*;
-use crate::steward::store::activity::{RanEnd, RanLog};
+use crate::steward::store::activity::{PassedTo, RanEnd, RanLog};
 
 /// What activity row `e` says it did. Whether it can be undone now is `App::undo_blocked`.
 pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
@@ -37,20 +37,23 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
         },
         // The brief's title needs the clock: `log_page` writes this row.
         ActivityData::Brief(_) => String::new(),
-        ActivityData::Dispatched(d) => tr!(l, "交给「{}」团队：{}", "Dispatched to the {} team: {}", d.team, d.goal),
+        ActivityData::Dispatched(d) => tr!(l, "交给{}：{}", "Dispatched to {}: {}", d.to.words(l), d.goal),
         ActivityData::Drafted(d) => tr!(
             l,
-            "起草了给「{}」团队的目标（草稿 {}）：{}，等你确认",
-            "Drafted a goal for the {} team (draft {}): {}, for your go",
-            d.team,
+            "起草了草稿 {}，交给{}：{}，等你确认",
+            "Drafted draft {} for {}: {}, for your go",
             d.code,
+            d.to.words(l),
             d.goal
         ),
-        ActivityData::Relayed(r) => tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", r.team, r.text),
+        ActivityData::Relayed(r) => tr!(l, "转给{}：{}", "Passed on to {}: {}", r.to.words(l), r.text),
         ActivityData::Answered(a) => {
-            tr!(l, "替你回复了「{}」团队的 #{}：{}", "Replied to the {} team's #{} for you: {}", a.team, a.n, a.answer)
+            tr!(l, "替你回复了{}的 #{}：{}", "Replied to {} #{} for you: {}", a.to.words(l), a.n, a.answer)
         }
-        ActivityData::Stopped(s) => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s.team),
+        ActivityData::Stopped(s) => match &s.to {
+            PassedTo::Team { .. } => tr!(l, "停止了{}的任务", "Stopped the run of {}", s.to.words(l)),
+            PassedTo::Chat { .. } => tr!(l, "停下了{}的这一轮", "Stopped the turn of {}", s.to.words(l)),
+        },
         ActivityData::TidyLooked(t) => match t.plan {
             Some(_) => tr!(
                 l,
@@ -164,7 +167,7 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
         | ActivityKind::Relayed
         | ActivityKind::Answered
         | ActivityKind::Stopped => {
-            tr!(l, "团队", "Teams")
+            tr!(l, "转交", "Handoffs")
         }
         ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
         ActivityKind::Used => tr!(l, "资源库", "Library"),

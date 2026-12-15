@@ -29,7 +29,7 @@ enum StewardPage: String, CaseIterable, Identifiable {
         case .briefs: L.text("简报")
         case .followUps: L.text("跟进")
         case .backstage: L.text("上下文")
-        case .teams: L.text("与团队协作")
+        case .teams: L.text("转交")
         }
     }
 }
@@ -249,9 +249,18 @@ extension AppStore {
         await saveStewardSettings(["teams": [id: JSON(access)]])
     }
 
-    /// Send a goal the steward drafted, with the goal as the person edited it (none: as written).
-    func dispatchStewardDraft(_ id: String, goal: String? = nil) async {
-        let body: JSON = goal.map { ["goal": JSON($0)] } ?? [:]
+    /// Send a goal the steward drafted, with the goal as the person edited it (none: as written),
+    /// and for a chat the folder it works in (empty for a new empty one) and who it is with.
+    func dispatchStewardDraft(_ id: String, goal: String? = nil, chat: (project: String, with: ChatWith)? = nil) async {
+        var body: JSON = goal.map { ["goal": JSON($0)] } ?? [:]
+        if let chat {
+            body["project"] = JSON(chat.project)
+            switch chat.with {
+            case .agent(let id): body["agent"] = JSON(id)
+            case .employee(let id): body["employee"] = JSON(id)
+            case .none: break
+            }
+        }
         if await stewardDo("POST", "/dispatches/\(API.q(id))/send", body, failed: L.text("没派出")) != nil {
             show(L.text("已派出"))
         }

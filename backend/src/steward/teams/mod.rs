@@ -1,15 +1,18 @@
-//! The steward and the person's teams. The person picks, for each team, whether the
-//! steward may see its team and draft work for it (`TeamAccess`). Only the conversation's agent
-//! reaches a team (`Job::may_use`), and what it writes is a draft that goes as a goal run of the
-//! team (`Origin::Steward`, one per message and team) once the person says so: the go
-//! is the app's button or the person's own words (「派3」), which Janus reads before the model
-//! wakes; the model has no tool for it. The goal carries the person's words as they
-//! were, copied by Janus, apart from what the steward wrote. On a run it dispatched, it may pass
-//! the person's words to the lead, answer a question the person answered, or stop it.
+//! The steward hands the person's work off: to one of their teams, or to a chat it starts with one
+//! Agent. The person picks, for each team, whether the steward may see its team and draft work
+//! for it (`TeamAccess`); a chat works in a directory of its own, or in a project the person
+//! chatted in or a team they opened works in. Only the conversation's agent hands work off
+//! (`Job::may_use`), and what it writes is a draft that goes once the person says so, as a goal
+//! run of the team (`Origin::Steward`, one per message and team) or as a chat (one per message):
+//! the go is the app's button or the person's own words (「派3」), which Janus reads before the
+//! model wakes; the model has no tool for it. The goal carries the person's words as they were,
+//! copied by Janus, apart from what the steward wrote. On a run or chat it dispatched, it may pass
+//! the person's words on, answer a request the person answered, or stop it.
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
 pub(in crate::steward) mod messages;
 
+mod chats;
 mod drafts;
 mod runs;
 mod view;
@@ -30,9 +33,9 @@ use crate::engine::view::{goal_title, row_label, row_title};
 use crate::steward::agent::tools::{log, log_by, tool};
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
-    ActivityData, AnsweredLog, DispatchedFrom, DispatchedLog, DraftedLog, RelayedLog, StoppedLog,
+    ActivityData, AnsweredLog, DispatchedFrom, DispatchedLog, DraftedLog, PassedTo, RelayedLog, StoppedLog,
 };
-use crate::steward::store::teams::{Dispatch, DispatchState};
+use crate::steward::store::teams::{ChatWho, Dispatch, DispatchState, DispatchTarget, DispatchTo};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::{Settings, TeamAccess};
@@ -40,7 +43,7 @@ use crate::store::db::{RecordRow, RecordsPage};
 use crate::team::Team;
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, anyhow, bail};
-use drafts::{quoted, via_name};
+use drafts::{DispatchAsk, goal_text, quoted, via_name};
 use runs::{Reply, state_line};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -56,11 +59,15 @@ const GOAL_MAX: usize = 2000;
 const CONTEXT_MAX: usize = 3000;
 /// How far back the runs it dispatched are listed in its prompt and on its page.
 const DISPATCHED_DAYS: i64 = 7;
+/// How long a chat it started is listed in its prompt: a chat has no end to wait for.
+const CHAT_LISTED: i64 = DAY;
 
 /// The tools for the teams, as the model reads them.
 pub(super) fn definitions(l: Lang) -> Vec<Value> {
-    let run =
-        json!({ "type": "string", "description": tr!(l, "任务的 id（r- 开头）", "The run's id (starts with r-)") });
+    let run = json!({
+        "type": "string",
+        "description": tr!(l, "任务或对话的 id（r- 开头）", "The run's or the chat's id (starts with r-)")
+    });
     vec![
         tool(
             "list_teams",
@@ -73,11 +80,21 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &[],
         ),
         tool(
+            "list_projects",
+            tr!(
+                l,
+                "列出交给对话时能用的项目文件夹（用户开过对话的、打开的团队的目录），和能对话的数字员工；不写项目时对话在一个新的空目录里。",
+                "List the project folders a chat may work in (those the person chatted in, the folders of the teams they opened), and the digital employees a chat may be with; with no project a chat works in a new empty directory."
+            ),
+            json!({}),
+            &[],
+        ),
+        tool(
             "run_status",
             tr!(
                 l,
-                "看你派出的一个任务现在怎样：状态、在等用户处理的事、交付的结论。",
-                "See where a run you dispatched stands: its state, what waits on the person, what it delivered."
+                "看你派出的一个任务或开的一个对话现在怎样：状态、在等用户处理的事、交付的结论或对话最后说的话。",
+                "See where a run you dispatched or a chat you started stands: its state, what waits on the person, what it delivered or said last."
             ),
             json!({ "run": run }),
             &["run"],
@@ -86,22 +103,24 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             "dispatch",
             tr!(
                 l,
-                "把用户这条消息要做的事交给一个团队。goal 写要达成什么，第一行是标题；context 只写团队做这件事用得上、而它不知道的背景（可空）。用户的原话由 Janus 附上，不用抄。一条消息给一个团队只派一次；结果会说是已经派出，还是起草了等用户确认。",
-                "Pass what the person asks in this message on to a team. `goal` says what is to be achieved, its first line the title; `context` only what the team needs for it and does not know (may be empty). Janus adds the person's own words; do not copy them. One message goes to a team once; the result says whether it went or is a draft waiting for the person's go."
+                "把用户这条消息要做的事交出去：交给团队就写 team；交给对话就不写 team，可写 project（list_projects 里的路径；不写就在新的空目录里）和 employee（数字员工的名字；不写就用用户上次对话用的 Agent）。goal 写要达成什么，第一行是标题；context 只写对方用得上、而它不知道的背景（可空）。用户的原话由 Janus 附上，不用抄。一条消息给一个团队、给对话都只交一次；结果会说已起草，等用户确认。",
+                "Hand off what the person asks in this message: to a team with `team`; to a chat with no `team`, and maybe `project` (a path from list_projects; none for a new empty directory) and `employee` (a digital employee's name; none for the Agent the person last chatted with). `goal` says what is to be achieved, its first line the title; `context` only what they need for it and do not know (may be empty). Janus adds the person's own words; do not copy them. A message goes to a team once and to a chat once; the result says it is a draft waiting for the person's go."
             ),
             json!({
-                "team": { "type": "string", "description": tr!(l, "团队的名字或 id", "The team's name or id") },
+                "team": { "type": "string", "description": tr!(l, "团队的名字或 id；交给对话时不写", "The team's name or id; none for a chat") },
+                "project": { "type": "string", "description": tr!(l, "交给对话时的项目文件夹", "The project folder of a chat") },
+                "employee": { "type": "string", "description": tr!(l, "交给对话时和哪名数字员工对话", "The digital employee a chat is with") },
                 "goal": { "type": "string" },
                 "context": { "type": "string" },
             }),
-            &["team", "goal"],
+            &["goal"],
         ),
         tool(
             "tell_run",
             tr!(
                 l,
-                "把用户的话转给你派出的任务的负责人：补充要求、改主意、交付后还要改的。Janus 会附上用户的原话。",
-                "Pass the person's words on to the lead of a run you dispatched: more to it, a change of mind, what to change after a delivery. Janus adds the person's own words."
+                "把用户的话转给你派出的任务的负责人，或你开的对话：补充要求、改主意、做完后还要改的。Janus 会附上用户的原话。",
+                "Pass the person's words on to the lead of a run you dispatched, or into a chat you started: more to it, a change of mind, what to change after it is done. Janus adds the person's own words."
             ),
             json!({ "run": run, "text": { "type": "string" } }),
             &["run", "text"],
@@ -110,8 +129,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             "answer_run",
             tr!(
                 l,
-                "用户回复了对话里团队的 #N（提问、等你审批、等你输入）时，按用户的意思处理，不替用户做决定。choice 写用户选的那一项的字母（A、B……，#N 里列着）；批准必须选一项。answer 写选项之外用户要转达的话，没选选项时就是用户的回答；没有就空着。填写时 content 按字段名写要填的值；用户不想填时 decline 为 true。Janus 会附上用户的原话。",
-                "When the person replied to a team's #N in the conversation (a question, an approval, a form), act on what they meant; never decide for them. `choice` is the letter of the option they picked (A, B, …, as #N lists them); an approval needs one. `answer` is what else they want passed on, or their answer when they picked no option; empty when there is nothing. For a form, `content` holds the values by field name; `decline` true when they will not fill it in. Janus adds the person's own words."
+                "用户回复了对话里团队或对话的 #N（提问、等你审批、等你输入）时，按用户的意思处理，不替用户做决定。choice 写用户选的那一项的字母（A、B……，#N 里列着）；批准必须选一项。answer 写选项之外用户要转达的话，没选选项时就是用户的回答；没有就空着。填写时 content 按字段名写要填的值；用户不想填时 decline 为 true。Janus 会附上用户的原话。",
+                "When the person replied to a team's or a chat's #N in the conversation (a question, an approval, a form), act on what they meant; never decide for them. `choice` is the letter of the option they picked (A, B, …, as #N lists them); an approval needs one. `answer` is what else they want passed on, or their answer when they picked no option; empty when there is nothing. For a form, `content` holds the values by field name; `decline` true when they will not fill it in. Janus adds the person's own words."
             ),
             json!({
                 "n": { "type": "integer" },
@@ -126,8 +145,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             "stop_run",
             tr!(
                 l,
-                "用户要停掉你派出、还没交付的任务时用。",
-                "Stop a run you dispatched that has not delivered, when the person asks to."
+                "用户要停掉你派出、还没交付的任务，或停下你开的对话正在做的这一轮时用。",
+                "Stop a run you dispatched that has not delivered, or the turn a chat you started is at, when the person asks to."
             ),
             json!({ "run": run }),
             &["run"],
@@ -227,11 +246,21 @@ impl App {
         let settings = self.steward_settings()?;
         match name {
             "list_teams" => self.list_teams(&settings, l),
+            "list_projects" => self.list_projects(&settings, l),
             "run_status" => {
-                let (_, team, row) = self.dispatched_run(&settings, &s("run"))?;
-                self.run_status(&team, &row, l)
+                let (d, row) = self.dispatched_run(&settings, &s("run"))?;
+                self.run_status(&d, &row, l)
             }
-            "dispatch" => self.dispatch(wake, &settings, &s("team"), &s("goal"), &s("context"), l),
+            "dispatch" => {
+                let ask = DispatchAsk {
+                    team: s("team"),
+                    project: s("project"),
+                    employee: s("employee"),
+                    goal: s("goal"),
+                    context: s("context"),
+                };
+                self.dispatch(wake, &settings, &ask, l)
+            }
             "tell_run" => self.tell_run(wake, &settings, &s("run"), &s("text"), l).await,
             "answer_run" => {
                 let reply = Reply {
@@ -244,10 +273,13 @@ impl App {
                 self.answer_run(wake, &settings, &reply, l).await
             }
             "stop_run" => {
-                let (_, team, row) = self.dispatched_run(&settings, &s("run"))?;
-                self.stop_dispatched(&row).await?;
-                log(self, wake, ActivityData::Stopped(StoppedLog { run: row.id, team: team.name }))?;
-                Ok(tr!(l, "已停止。", "Stopped."))
+                let (d, row) = self.dispatched_run(&settings, &s("run"))?;
+                self.stop_dispatched(d.to.target(), &row).await?;
+                log(self, wake, ActivityData::Stopped(StoppedLog { run: row.id, to: self.passed(&d) }))?;
+                Ok(match d.to.team() {
+                    Some(_) => tr!(l, "已停止。", "Stopped."),
+                    None => tr!(l, "已停下这一轮。", "Stopped its turn."),
+                })
             }
             other => bail!("没有这个工具：{other}"),
         }
@@ -306,63 +338,107 @@ impl App {
         Ok(out.join("\n\n"))
     }
 
-    /// What the system prompt says of the teams, for an answer to the person: the teams it may
-    /// pass work to, by name, and how it does; none when it may see none.
-    pub(super) fn teams_prompt(&self, s: &Settings, l: Lang) -> Result<Option<String>> {
-        let teams = self.steward_teams(s)?;
-        if teams.is_empty() {
-            return Ok(None);
-        }
-        let list: Vec<String> = teams.iter().map(|(team, _)| format!("- {}（{}）", team.name, team.id)).collect();
-        let list = list.join("\n");
-        Ok(Some(tr!(
+    fn list_projects(&self, s: &Settings, l: Lang) -> Result<String> {
+        let projects: Vec<String> =
+            self.steward_projects(s)?.into_iter().map(|(path, name)| format!("- {name} · {path}")).collect();
+        let employees: Vec<String> = self
+            .db
+            .list::<crate::employee::Employee>()?
+            .into_iter()
+            .filter(|e| !e.agent.is_empty())
+            .map(|e| format!("- {}：{}", e.name, crate::base::text::one_line(&e.duty, 120)))
+            .collect();
+        let none = || tr!(l, "  （没有）", "  (none)");
+        let who = self.steward_chat_who("").map(|w| self.chat_who_name(&w));
+        Ok(tr!(
             l,
-            "团队（用户允许你给它起草目标的那些，详情用 list_teams 查）：\n{list}\n\n\
-             把事交给团队：\n\
-             - 用户要你做的事适合交给团队时，用 dispatch 起草目标：goal 写清要达成什么，context 只写团队用得上、它又不知道的背景；用户的原话由 Janus 附上。用户确认了才派出。\n\
-             - 拿不准交给哪个团队就先问用户，不要猜；没有合适的团队就直说。你不能新建或修改团队。\n\
-             - 照 dispatch 的回答告诉用户怎么确认，不要说已经派出。草稿只有 dispatch 起草的才算：不要在回答里自己写一份草稿让用户确认，不要自己给草稿编号，用户回复了也派不出去。\n\
-             - 你不能确认、修改或派出草稿。用户说「确认」「就这样」时，告诉他在应用里点「派出」或回复「派N」，不要说已经确认、会照着执行或「我就发出」。要改草稿就用 dispatch 按用户新说的话另起草一份，旧的让用户点「不用了」或回复「不派N」。\n\
-             - 草稿和派出的任务以系统提示末尾列的为准：对话里早先说的草稿可能已经派出、不派或过期，用户在应用里派出时 Janus 会在对话里写一句。\n\
-             - 团队的提问、等你审批、等你输入、交付、失败由 Janus 写进对话，前三种带编号 #N。用户回复 #N 时用 answer_run：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求用 tell_run；要停用 stop_run。只对你派出的任务这样做。\n\
-             - 验收只能由用户在 Mac 或手机网页上做，你没有这个工具。",
-            "Teams (teams the person lets you draft goals for; details with list_teams):\n{list}\n\n\
-             Passing work to a team:\n\
-             - When what the person asks suits a team, draft a goal with dispatch: `goal` says what is to be achieved, `context` only background the team needs and does not know; Janus adds the person's own words. It goes once the person says so.\n\
-             - When unsure which team, ask the person; never guess. When no team fits, say so. You cannot create teams or change teams.\n\
-             - Tell the person how to send it as dispatch's answer says; never say it went. Only what dispatch drafts is a draft: never write one out in your answer for the person to confirm, and never number drafts yourself; such a draft cannot be sent whatever the person replies.\n\
-             - You cannot confirm, change or send a draft. When the person says \"ok\" or \"go ahead\", tell them to press Send in the app or reply \"send N\"; never say it is confirmed, will be done, or that you will send it. To change a draft, draft another with delegate from what the person now said, and have them drop the old one (No Thanks, or \"skip N\").\n\
-             - The drafts and runs listed at the end of this system prompt are how things stand: a draft talked of earlier may have gone, been dropped or lapsed; when the person sends one from the app, Janus writes a line into the conversation.\n\
-             - Janus writes the teams' questions, approvals, forms, deliveries and failures into the conversation, the first three numbered #N. When the person replies to #N, use answer_run: the option they picked as `choice`, anything else they said in `answer`, a form's values by field in `content`; never decide for them, and ask when unsure which option they mean or what to fill in. More to a goal goes with tell_run; stop with stop_run. Only for runs you dispatched.\n\
-             - Accepting a delivery is for the person, on the Mac or the phone's web page; you have no tool for it."
-        )))
+            "能用的项目文件夹（不写 project 就在新的空目录里）：\n{}\n\n能对话的数字员工（不写 employee 就和 {} 对话）：\n{}",
+            "Project folders a chat may work in (with no project, a new empty directory):\n{}\n\nDigital employees a chat may be with (with no employee, {}):\n{}",
+            if projects.is_empty() { none() } else { projects.join("\n") },
+            who.unwrap_or_else(|e| format!("{e:#}")),
+            if employees.is_empty() { none() } else { employees.join("\n") }
+        ))
     }
 
-    /// The end of the system prompt of an answer: the runs it dispatched that have not ended and the
-    /// drafts waiting, a line each, so it knows where they stand without a tool.
+    /// What the system prompt says of handing work off, for an answer to the person: the teams it
+    /// may pass work to, by name, chats, and how it does.
+    pub(super) fn teams_prompt(&self, s: &Settings, l: Lang) -> Result<String> {
+        let teams = self.steward_teams(s)?;
+        let list: Vec<String> = teams.iter().map(|(team, _)| format!("  - {}（{}）", team.name, team.id)).collect();
+        let list = match list.is_empty() {
+            true => tr!(l, "  （用户还没有让你把事交给任何团队）", "  (the person lets you pass work to no team yet)"),
+            false => list.join("\n"),
+        };
+        Ok(tr!(
+            l,
+            "把事交出去：交给团队，或开一个对话交给一个 Agent。都用 dispatch 起草，用户确认了才派出。\n\
+             - 先想自己能不能做：一轮里查一查、跑一条命令就能做完的，你自己做。要改代码、写长东西、做很久的，交出去。\n\
+             - 团队（用户允许你给它起草目标的那些，详情用 list_teams 查）：\n{list}\n  目录里有团队、目标大、要拆开做和验证交付的，交给团队：dispatch 写 team。\n\
+             - 对话：一个 Agent 单独做，dispatch 不写 team。在某个项目里做的单人的事，写 project（只能是 list_projects 列出的：用户开过对话的项目和打开的团队的目录）；不需要用户文件夹的事（调研、写文档、写脚本处理数据），不写 project，在新的空目录里做。默认和用户上次对话用的 Agent 对话，要和某名数字员工对话就写 employee。\n\
+             - goal 写清要达成什么，context 只写对方用得上、它又不知道的背景；用户的原话由 Janus 附上。\n\
+             - 拿不准交给谁、在哪个项目做就先问用户，不要猜。你不能新建或修改团队，也不能在别的文件夹里开对话，用户可以在草稿上改。\n\
+             - 照 dispatch 的回答告诉用户怎么确认，不要说已经派出。草稿只有 dispatch 起草的才算：不要在回答里自己写一份草稿让用户确认，不要自己给草稿编号，用户回复了也派不出去。\n\
+             - 你不能确认、修改或派出草稿。用户说「确认」「就这样」时，告诉他在应用里点「派出」或回复「派N」，不要说已经确认、会照着执行或「我就发出」。要改草稿就用 dispatch 按用户新说的话另起草一份，旧的让用户点「不用了」或回复「不派N」。\n\
+             - 草稿、派出的任务和开的对话以系统提示末尾列的为准：对话里早先说的草稿可能已经派出、不派或过期，用户在应用里派出时 Janus 会在对话里写一句。\n\
+             - 团队的提问、等你审批、等你输入、交付、失败，和对话每答完一轮最后说的话，都由 Janus 写进对话，提问、审批和输入带编号 #N；对话里等用户审批或输入的，用 run_status 看。用户回复 #N 时用 answer_run：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求、让对话接着做用 tell_run；要停用 stop_run（对话是停下这一轮）。只对你派出的任务和你开的对话这样做。用户在对话里自己说了话，就是他接手了，Janus 不再把那个对话写进来。\n\
+             - 验收团队的交付只能由用户在 Mac 或手机网页上做，你没有这个工具。",
+            "Handing work off: to a team, or to a chat you start with one Agent. Both are drafted with dispatch and go once the person says so.\n\
+             - First see whether you can do it yourself: what a lookup or a command in one round does, do yourself. Changing code, writing something long, work that takes long: hand it off.\n\
+             - Teams (teams the person lets you draft goals for; details with list_teams):\n{list}\n  A big goal in a folder a team works in, to be split up, checked and delivered: a team, with `team`.\n\
+             - Chats: one Agent on its own, dispatch with no `team`. One person's work in a project: `project` (only one list_projects lists: projects the person chatted in, and the folders of the teams they opened); work that needs none of the person's folders (research, a document, a script for some data): no `project`, in a new empty directory. It is with the Agent the person last chatted with; `employee` for a digital employee.\n\
+             - `goal` says what is to be achieved, `context` only background they need and do not know; Janus adds the person's own words.\n\
+             - When unsure who it goes to or in which project, ask the person; never guess. You cannot create or change teams, nor start a chat in another folder: the person may change that on the draft.\n\
+             - Tell the person how to send it as dispatch's answer says; never say it went. Only what dispatch drafts is a draft: never write one out in your answer for the person to confirm, and never number drafts yourself; such a draft cannot be sent whatever the person replies.\n\
+             - You cannot confirm, change or send a draft. When the person says \"ok\" or \"go ahead\", tell them to press Send in the app or reply \"send N\"; never say it is confirmed, will be done, or that you will send it. To change a draft, draft another with dispatch from what the person now said, and have them drop the old one (No Thanks, or \"skip N\").\n\
+             - The drafts, runs and chats listed at the end of this system prompt are how things stand: a draft talked of earlier may have gone, been dropped or lapsed; when the person sends one from the app, Janus writes a line into the conversation.\n\
+             - Janus writes into the conversation the teams' questions, approvals, forms, deliveries and failures, and what a chat said last as each turn ended; questions, approvals and forms numbered #N. What a chat waits on the person for, run_status shows. When the person replies to #N, use answer_run: the option they picked as `choice`, anything else they said in `answer`, a form's values by field in `content`; never decide for them, and ask when unsure which option they mean or what to fill in. More to it, or a chat going on, with tell_run; stop with stop_run (a chat's turn). Only for runs you dispatched and chats you started. Once the person speaks in a chat themselves, they took it over, and Janus writes no more of it here.\n\
+             - Accepting a team's delivery is for the person, on the Mac or the phone's web page; you have no tool for it."
+        ))
+    }
+
+    /// The end of the system prompt of an answer: the runs it dispatched that have not ended, the
+    /// chats it started lately and the drafts waiting, a line each, so it knows where they stand
+    /// without a tool.
     pub(super) fn teams_prompt_tail(&self, s: &Settings, l: Lang) -> Result<String> {
-        if self.steward_teams(s)?.is_empty() {
-            return Ok(String::new());
-        }
         use RecordStatus::*;
         let mut lines: Vec<String> = vec![];
+        let now = now_ms();
         for (d, row) in self.dispatched_lately()? {
-            // A team turned off is not the steward's to see.
-            if matches!(row.status, Accepted | Cancelled | Failed) || s.team(&d.team) == TeamAccess::Off {
-                continue;
-            }
-            let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
             let from =
                 d.code.map(|code| tr!(l, "（草稿 {code} 派出的）", " (sent as draft {code})")).unwrap_or_default();
-            lines.push(format!("- {} · {team} · {} · {}{from}", row.id, row_title(&row, l), state_line(&row, l)));
+            let to = self.passed(&d).words(l);
+            match d.to {
+                // A team turned off is not the steward's to see.
+                DispatchTo::Team(_) => {
+                    if matches!(row.status, Accepted | Cancelled | Failed) || !self.target_open(&d, s) {
+                        continue;
+                    }
+                    lines.push(format!("- {} · {to} · {} · {}{from}", row.id, row_title(&row, l), state_line(&row, l)));
+                }
+                DispatchTo::Chat { .. } => {
+                    if matches!(row.status, Cancelled | Failed) || now - d.created_at > CHAT_LISTED {
+                        continue;
+                    }
+                    let theirs = match self.chat_taken_over(&d, &row.id)? {
+                        true => tr!(l, "（用户已经接手）", " (the person took it over)"),
+                        false => String::new(),
+                    };
+                    lines.push(format!(
+                        "- {} · {to} · {} · {}{theirs}{from}",
+                        row.id,
+                        row_title(&row, l),
+                        state_line(&row, l)
+                    ));
+                }
+            }
         }
         for d in self.open_drafts(s)? {
-            let team = self.team(&d.team).map(|team| team.name).unwrap_or_default();
+            let to = self.passed(&d).words(l);
             let code = d.code.unwrap_or_default();
             lines.push(tr!(
                 l,
-                "- 草稿 {code} · {team} · {} · 等用户确认",
-                "- Draft {code} · {team} · {} · waits for the person's go",
+                "- 草稿 {code} · {to} · {} · 等用户确认",
+                "- Draft {code} · {to} · {} · waits for the person's go",
                 goal_title(&d.goal)
             ));
         }
@@ -370,14 +446,14 @@ impl App {
         if lines.is_empty() {
             return Ok(tr!(
                 l,
-                "\n\n（没有等用户确认的草稿，也没有你派出、还没结束的任务。）",
-                "\n\n(No draft waits for the person's go, and no run you dispatched is under way.)"
+                "\n\n（没有等用户确认的草稿，也没有你派出、还没结束的任务或最近开的对话。）",
+                "\n\n(No draft waits for the person's go, and no run you dispatched is under way, nor a chat you started lately.)"
             ));
         }
         Ok(tr!(
             l,
-            "\n\n（你派出、还没结束的任务，和等用户确认的草稿；这里没有的草稿都不在等：\n{}）",
-            "\n\n(Runs you dispatched that have not ended, and drafts waiting for the person's go; a draft not here waits no more:\n{})",
+            "\n\n（你派出、还没结束的任务，最近一天开的对话，和等用户确认的草稿；这里没有的草稿都不在等：\n{}）",
+            "\n\n(Runs you dispatched that have not ended, chats you started in the last day, and drafts waiting for the person's go; a draft not here waits no more:\n{})",
             lines.join("\n")
         ))
     }
@@ -386,7 +462,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::drafts::{draft_meant, draft_words};
-    use crate::steward::store::teams::{Dispatch, DispatchState};
+    use crate::steward::store::teams::{Dispatch, DispatchState, DispatchTo};
     use crate::steward::store::{Message, MessageKind, Via};
 
     fn draft(code: i64, said: &str, at: i64) -> Dispatch {
@@ -396,7 +472,7 @@ mod tests {
             via: Via::App,
             said_at: at,
             words: String::new(),
-            team: "site".into(),
+            to: DispatchTo::Team("site".into()),
             goal: String::new(),
             context: String::new(),
             state: DispatchState::Draft,
@@ -404,6 +480,7 @@ mod tests {
             run: None,
             created_at: at,
             decided_at: None,
+            chat_sends: 0,
         }
     }
 

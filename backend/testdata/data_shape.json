@@ -1,5 +1,5 @@
 {
-  "dataVersion": 104,
+  "dataVersion": 105,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_team ON memories (team, updated_at)",
@@ -28,11 +28,11 @@
     "CREATE TABLE memory_revisions ( seq INTEGER PRIMARY KEY, memory_id TEXT NOT NULL, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, refs TEXT NOT NULL, external INTEGER NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, written_at INTEGER NOT NULL, change TEXT NOT NULL, changed_at INTEGER NOT NULL, changed_in TEXT, reason TEXT NOT NULL, into_id TEXT , basis TEXT NOT NULL DEFAULT 'inferred')",
     "CREATE TABLE \"outputs\" ( run_id TEXT NOT NULL REFERENCES runs(id), subtask TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
     "CREATE TABLE runs ( id TEXT PRIMARY KEY, goal TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT)",
-    "CREATE TABLE solos ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL )",
+    "CREATE TABLE solos ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , origin TEXT NOT NULL DEFAULT 'user')",
     "CREATE TABLE \"steward_activity\" ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER)",
     "CREATE TABLE \"steward_citations\" ( id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL)",
     "CREATE TABLE \"steward_conversation\" ( id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, summary TEXT, upto_at INTEGER, upto_id TEXT, summarized_at INTEGER)",
-    "CREATE TABLE \"steward_dispatches\" ( id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL, words TEXT NOT NULL, team TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL, state TEXT NOT NULL, code INTEGER, run_id TEXT, created_at INTEGER NOT NULL, decided_at INTEGER)",
+    "CREATE TABLE \"steward_dispatches\" ( id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL, words TEXT NOT NULL, team TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL, state TEXT NOT NULL, code INTEGER, run_id TEXT, created_at INTEGER NOT NULL, decided_at INTEGER, target TEXT NOT NULL DEFAULT 'team', project TEXT NOT NULL DEFAULT '', employee TEXT NOT NULL DEFAULT '', agent TEXT NOT NULL DEFAULT '', chat_sends INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE \"steward_follow_ups\" ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, closed_at INTEGER, created_at INTEGER NOT NULL, team TEXT, page TEXT, run_id TEXT, closed_why TEXT, reminded_due INTEGER, state TEXT NOT NULL DEFAULT 'open')",
     "CREATE TABLE \"steward_items\" ( id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, link TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', UNIQUE (source, key))",
     "CREATE VIRTUAL TABLE steward_items_terms USING fts5( id UNINDEXED, seen UNINDEXED, title, summary, body, tokenize = \"unicode61 remove_diacritics 0 categories 'L* N* Co M*'\" )",

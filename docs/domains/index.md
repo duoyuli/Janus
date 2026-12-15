@@ -25,4 +25,4 @@
 - [管家的信息源](20261206-steward_sources.md)：本机的信息源按写死的规则读（文件夹、Agent 会话里用户说的话、勾选应用的系统通知、日历、提醒事项、备忘录），外部账号（GitHub、Gmail、Notion、用户自己的远程 MCP）由收集的 Agent 按「想收什么」去收，连接和登录、收拾文件夹和「管家认得的你」。阅读时机：修改 `sources.rs`、`notifications.rs`、`notification_items.rs`、`connectors/`、`tidy.rs`，或应用里信息源的卡片和连接表单。
 - [管家的 Wiki](20261206-steward_wiki.md)：对用户的了解写在 Markdown 文件加 Git 的 Wiki 里：页的格式、管家改页的规则、用户写的只提建议、用户在别处的编辑、历史和撤销、私有页。阅读时机：修改 `backend/src/steward/wiki/`、`db/wiki.rs`，或应用的 Wiki 页。
 - [管家接入微信](20261206-steward_wechat.md)：用户的微信 ClawBot 连到管家：iLink 协议、扫码连接、只认扫码的人、收发消息和回复期限、简报和团队消息发到微信、连接失效。阅读时机：修改 `backend/src/steward/wechat/`、`db/wechat.rs`，或应用里微信的设置。
-- [管家的跟进与团队](20261206-steward_teams.md)：管家记下并维护的跟进、到期提醒和派给团队，每个团队的两档、只起草由用户确认、团队消息、管家能对派出的 Run 做什么。阅读时机：修改 `follow_ups.rs`、`teams.rs`、`team_messages.rs`、`db/teams.rs`，或应用的「与团队协作」页和跟进列表。
+- [管家的跟进与团队](20261206-steward_teams.md)：管家记下并维护的跟进、到期提醒，和把事转交给团队或对话：每个团队的两档、只起草由用户确认、团队消息、管家能对派出的 Run 做什么，对话在哪里开、和谁、写回什么、用户怎样接手。阅读时机：修改 `follow_ups.rs`、`steward/teams/`、`steward/store/teams.rs`，或应用的「转交」页和跟进列表。

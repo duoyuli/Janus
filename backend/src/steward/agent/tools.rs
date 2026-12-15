@@ -11,9 +11,9 @@
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
-//! | teams | `list_teams`, `run_status` | read | the teams the person lets it see, a run it dispatched |
-//! | teams | `dispatch` | approved first | draft the person's ask for a team; it goes once they say so (`teams`) |
-//! | teams | `tell_run`, `answer_run`, `stop_run` | done then reported | the person's words to a run it dispatched, their reply to its question, approval or form, or stop it |
+//! | handoffs | `list_teams`, `list_projects`, `run_status` | read | the teams the person lets it see, the folders a chat may work in, a run it dispatched or a chat it started |
+//! | handoffs | `dispatch` | approved first | draft the person's ask for a team or a chat; it goes once they say so (`teams`) |
+//! | handoffs | `tell_run`, `answer_run`, `stop_run` | done then reported | the person's words to a run it dispatched or a chat it started, their reply to a run's question, approval or form, or stop a run or a chat's turn |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //! | collecting | `keep_item`, `skip_item` | logged | a collection keeps what it read in a connected account as an item, or leaves it and says why (`collect`) |
@@ -28,8 +28,8 @@
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
 //! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
-//! the accounts' read-only tools and its own, and only the conversation reaches the teams, the
-//! library and the shell.
+//! the accounts' read-only tools and its own, and only the conversation reaches the teams and
+//! chats, the library and the shell.
 // @project-doc docs/domains/20261202-steward.md#tools
 
 use crate::app::App;
@@ -61,7 +61,7 @@ pub enum Purpose {
     FollowUp,
     /// Keeping the follow-ups already noted true: changing or closing them as what came in says.
     Keep,
-    /// The person's teams: only the conversation reaches them.
+    /// Handing work off to the person's teams and chats: only the conversation does.
     Team,
     /// Looking things up in the person's connected accounts.
     Look,
@@ -86,7 +86,9 @@ pub fn purpose(name: &str) -> Option<Purpose> {
         "skip_page" => Purpose::Skip,
         "add_follow_up" => Purpose::FollowUp,
         "update_follow_up" | "close_follow_up" => Purpose::Keep,
-        "list_teams" | "run_status" | "dispatch" | "tell_run" | "answer_run" | "stop_run" => Purpose::Team,
+        "list_teams" | "list_projects" | "run_status" | "dispatch" | "tell_run" | "answer_run" | "stop_run" => {
+            Purpose::Team
+        }
         "source_tools" | "use_source_tool" => Purpose::Look,
         "list_folder" | "propose_tidy" => Purpose::Folder,
         "resolve_conflicts" => Purpose::Merge,
@@ -100,17 +102,13 @@ pub fn purpose(name: &str) -> Option<Purpose> {
 }
 
 /// The definitions of the tools `job` may use, as the sidecar hands them to the model; the
-/// teams' only when the person lets it see a team (`teams`), the connectors' only when an account
-/// has a tool turned on (`looks`), the folders' only when the person lets it tidy one (`folders`).
-pub fn definitions(l: Lang, job: Job, teams: bool, looks: bool, folders: bool) -> Value {
+/// connectors' only when an account has a tool turned on (`looks`), the folders' only when the
+/// person lets it tidy one (`folders`).
+pub fn definitions(l: Lang, job: Job, looks: bool, folders: bool) -> Value {
     let all = all_definitions(l);
     let mine = all.as_array().into_iter().flatten().filter(|t| {
-        purpose(t["name"].as_str().unwrap_or_default()).is_some_and(|p| {
-            job.may_use(p)
-                && (teams || p != Purpose::Team)
-                && (looks || p != Purpose::Look)
-                && (folders || p != Purpose::Folder)
-        })
+        purpose(t["name"].as_str().unwrap_or_default())
+            .is_some_and(|p| job.may_use(p) && (looks || p != Purpose::Look) && (folders || p != Purpose::Folder))
     });
     Value::Array(mine.cloned().collect())
 }

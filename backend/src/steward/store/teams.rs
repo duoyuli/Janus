@@ -1,6 +1,6 @@
-//! What the steward dispatched to the person's teams: each goal it drafted or dispatched for a
-//! message of the person's (`steward_dispatches`), and what the teams' runs then asked or
-//! delivered, as messages of its conversation (`steward_team_messages`).
+//! What the steward handed off for the person: each goal it drafted or dispatched for a message of
+//! the person's (`steward_dispatches`), to a team or to a chat it starts, and what those runs and
+//! chats then asked, answered or delivered, as messages of its conversation (`steward_team_messages`).
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
 use super::wechat::WechatDelivery;
@@ -22,7 +22,50 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What a team's run did that the person hears of in the steward's conversation.
+    /// Who a dispatch goes to: one of the person's teams, as a goal run, or a chat the steward
+    /// starts with one Agent.
+    pub enum DispatchTarget {
+        Team = "team",
+        Chat = "chat",
+    }
+}
+
+/// Who a chat the steward starts is with: a digital employee, or an Agent itself (with the
+/// settings the person last chatted with it in).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChatWho {
+    Employee(String),
+    Agent(String),
+}
+
+/// Where a dispatch goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DispatchTo {
+    /// A team, by id: its goal runs.
+    Team(String),
+    /// A chat: in the person's project folder (empty for a directory of its own), with whom.
+    Chat { project: String, with: ChatWho },
+}
+
+impl DispatchTo {
+    pub fn target(&self) -> DispatchTarget {
+        match self {
+            DispatchTo::Team(_) => DispatchTarget::Team,
+            DispatchTo::Chat { .. } => DispatchTarget::Chat,
+        }
+    }
+
+    /// The team it goes to; none for a chat.
+    pub fn team(&self) -> Option<&str> {
+        match self {
+            DispatchTo::Team(team) => Some(team),
+            DispatchTo::Chat { .. } => None,
+        }
+    }
+}
+
+wire_enum! {
+    /// What a team's run or a chat did that the person hears of in the steward's conversation.
     pub enum TeamMessageKind {
         /// A question or decision passed on to the person (`question.escalated`).
         Question = "question",
@@ -34,10 +77,12 @@ wire_enum! {
         Failed = "failed",
         /// The run was stopped (`run.cancelled`).
         Stopped = "stopped",
+        /// A chat's turn ended: what its agent said last (`member.status`, `turn_over`).
+        Replied = "replied",
     }
 }
 
-/// A goal the steward wrote for a team, for message `said` of the person's.
+/// A goal the steward wrote for a team or a chat, for message `said` of the person's.
 #[derive(Clone, Debug)]
 pub struct Dispatch {
     pub id: String,
@@ -48,7 +93,7 @@ pub struct Dispatch {
     /// The person's words, copied as they were: they go in the goal, and stay when the
     /// conversation is cleared.
     pub words: String,
-    pub team: String,
+    pub to: DispatchTo,
     /// What the steward wrote: the goal, and the background it added.
     pub goal: String,
     pub context: String,
@@ -56,9 +101,14 @@ pub struct Dispatch {
     /// The draft's number, what the person says to send it (「派3」), kept once it is decided;
     /// none for those decided before the numbers were kept, and those sent without a draft.
     pub code: Option<i64>,
+    /// The run or chat it became.
     pub run: Option<String>,
     pub created_at: i64,
     pub decided_at: Option<i64>,
+    /// How many messages the steward put into the chat it became: the first, and those it passed
+    /// on since. The person's own messages there are the rest; once there is one, they took the
+    /// chat over and its turns are no longer written into the conversation. Zero for a team.
+    pub chat_sends: i64,
 }
 
 /// One thing a team's run did, as a message of the steward's conversation.
@@ -78,18 +128,34 @@ pub struct TeamMessage {
 }
 
 const DISPATCH: &str = "SELECT id, said, via, said_at, words, team, goal, context, state, code, run_id,
-    created_at, decided_at FROM steward_dispatches";
+    created_at, decided_at, target, project, employee, agent, chat_sends FROM steward_dispatches";
 
 fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
     let via: String = r.get(2)?;
     let state: String = r.get(8)?;
+    let target: String = r.get(13)?;
+    let to = match DispatchTarget::parse(&target) {
+        Some(DispatchTarget::Chat) => {
+            let (employee, agent): (String, String) = (r.get(15)?, r.get(16)?);
+            let with = if employee.is_empty() { ChatWho::Agent(agent) } else { ChatWho::Employee(employee) };
+            DispatchTo::Chat { project: r.get(14)?, with }
+        }
+        Some(DispatchTarget::Team) => DispatchTo::Team(r.get(5)?),
+        None => {
+            return Err(rusqlite::Error::FromSqlConversionFailure(
+                13,
+                rusqlite::types::Type::Text,
+                format!("不认识的派活对象 {target}").into(),
+            ));
+        }
+    };
     Ok(Dispatch {
         id: r.get(0)?,
         said: r.get(1)?,
         via: Via::parse(&via).unwrap_or_default(),
         said_at: r.get(3)?,
         words: r.get(4)?,
-        team: r.get(5)?,
+        to,
         goal: r.get(6)?,
         context: r.get(7)?,
         state: DispatchState::parse(&state).unwrap_or(DispatchState::Declined),
@@ -97,6 +163,7 @@ fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
         run: r.get(10)?,
         created_at: r.get(11)?,
         decided_at: r.get(12)?,
+        chat_sends: r.get(17)?,
     })
 }
 
@@ -120,24 +187,34 @@ fn team_message_of(r: &rusqlite::Row) -> rusqlite::Result<TeamMessage> {
 
 impl Db {
     pub fn put_dispatch(&self, d: &Dispatch) -> Result<()> {
+        let (team, project, employee, agent) = match &d.to {
+            DispatchTo::Team(team) => (team.as_str(), "", "", ""),
+            DispatchTo::Chat { project, with: ChatWho::Employee(e) } => ("", project.as_str(), e.as_str(), ""),
+            DispatchTo::Chat { project, with: ChatWho::Agent(a) } => ("", project.as_str(), "", a.as_str()),
+        };
         self.0.lock().unwrap().execute(
             "INSERT INTO steward_dispatches (id, said, via, said_at, words, team, goal, context, state,
-                 code, run_id, created_at, decided_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                 code, run_id, created_at, decided_at, target, project, employee, agent, chat_sends)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![
                 d.id,
                 d.said,
                 d.via.as_str(),
                 d.said_at,
                 d.words,
-                d.team,
+                team,
                 d.goal,
                 d.context,
                 d.state.as_str(),
                 d.code,
                 d.run,
                 d.created_at,
-                d.decided_at
+                d.decided_at,
+                d.to.target().as_str(),
+                project,
+                employee,
+                agent,
+                d.chat_sends
             ],
         )?;
         Ok(())
@@ -154,13 +231,18 @@ impl Db {
         Ok(conn.query_row(&format!("{DISPATCH} WHERE run_id = ?1"), params![run], dispatch_of).optional()?)
     }
 
-    /// What the steward wrote for `team` from message `said`, drafted or sent.
-    pub fn dispatch_for(&self, said: &str, team: &str) -> Result<Option<Dispatch>> {
+    /// What the steward wrote from message `said` for team `team`, or for a chat when `team` is
+    /// none, drafted or sent: a message goes to a team once, and to one chat.
+    pub fn dispatch_for(&self, said: &str, team: Option<&str>) -> Result<Option<Dispatch>> {
         let conn = self.0.lock().unwrap();
+        let (target, team) = match team {
+            Some(team) => (DispatchTarget::Team, team),
+            None => (DispatchTarget::Chat, ""),
+        };
         Ok(conn
             .query_row(
-                &format!("{DISPATCH} WHERE said = ?1 AND team = ?2 AND state != 'declined'"),
-                params![said, team],
+                &format!("{DISPATCH} WHERE said = ?1 AND target = ?2 AND team = ?3 AND state != 'declined'"),
+                params![said, target.as_str(), team],
                 dispatch_of,
             )
             .optional()?)
@@ -181,21 +263,39 @@ impl Db {
     pub fn decline_drafts_of(&self, team: &str, at: i64) -> Result<usize> {
         Ok(self.0.lock().unwrap().execute(
             "UPDATE steward_dispatches SET state = 'declined', decided_at = ?2
-             WHERE team = ?1 AND state = 'draft'",
+             WHERE target = 'team' AND team = ?1 AND state = 'draft'",
             params![team, at],
         )?)
     }
 
-    /// Draft `id` is decided on: sent as run `run` (with the goal as the person last edited it),
-    /// or not wanted; it keeps its number. Whether it was still a draft: a draft is decided once.
-    pub fn decide_draft(&self, id: &str, run: Option<&str>, goal: &str, at: i64) -> Result<bool> {
+    /// Draft `d` is decided on: sent as run or chat `run` (with the goal, and for a chat where and
+    /// with whom, as the person last edited them; its first message the steward's), or not
+    /// wanted; it keeps its number. Whether it was still a draft: a draft is decided once.
+    pub fn decide_draft(&self, d: &Dispatch, run: Option<&str>, at: i64) -> Result<bool> {
         let state = if run.is_some() { DispatchState::Dispatched } else { DispatchState::Declined };
+        let (project, employee, agent) = match &d.to {
+            DispatchTo::Team(_) => ("", "", ""),
+            DispatchTo::Chat { project, with: ChatWho::Employee(e) } => (project.as_str(), e.as_str(), ""),
+            DispatchTo::Chat { project, with: ChatWho::Agent(a) } => (project.as_str(), "", a.as_str()),
+        };
+        let sends = i64::from(run.is_some() && d.to.target() == DispatchTarget::Chat);
         let n = self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = ?2, run_id = ?3, goal = ?4, decided_at = ?5
+            "UPDATE steward_dispatches SET state = ?2, run_id = ?3, goal = ?4, decided_at = ?5,
+                 project = ?6, employee = ?7, agent = ?8, chat_sends = ?9
              WHERE id = ?1 AND state = 'draft'",
-            params![id, state.as_str(), run, goal, at],
+            params![d.id, state.as_str(), run, d.goal, at, project, employee, agent, sends],
         )?;
         Ok(n > 0)
+    }
+
+    /// The steward puts one more message into the chat dispatch `id` became (`-1`: one it meant
+    /// to that did not go).
+    pub fn add_chat_send(&self, id: &str, n: i64) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "UPDATE steward_dispatches SET chat_sends = MAX(chat_sends + ?2, 0) WHERE id = ?1",
+            params![id, n],
+        )?;
+        Ok(())
     }
 
     /// Keep message `m` and the team message `t` of a run it is: once a run's event, so the

@@ -897,3 +897,47 @@ fn the_steward_may_run_commands() {
     assert_eq!((after["shell"].clone(), after["library"].clone()), (json!(true), json!(false)));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 105: what the steward handed off went to a team, and every chat was the person's: the
+/// drafts and their activity rows say so, and read as before; a second run changes nothing.
+#[test]
+fn what_was_handed_off_went_to_teams() {
+    let path = temp_path("handoffs");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 104);
+    conn.execute_batch(
+        "ALTER TABLE steward_dispatches DROP COLUMN target; ALTER TABLE steward_dispatches DROP COLUMN project;
+         ALTER TABLE steward_dispatches DROP COLUMN employee; ALTER TABLE steward_dispatches DROP COLUMN agent;
+         ALTER TABLE steward_dispatches DROP COLUMN chat_sends; ALTER TABLE solos DROP COLUMN origin;",
+    )
+    .unwrap();
+    conn.execute_batch(
+        r#"INSERT INTO steward_dispatches (id, said, via, said_at, words, team, goal, context, state, code, run_id, created_at, decided_at)
+             VALUES ('d1', 'u1', 'app', 1, '修白屏', 'ws', '修好白屏', '', 'dispatched', 1, 'r1', 1, 2);
+           INSERT INTO steward_activity (id, kind, data, at) VALUES
+             ('a1', 'dispatched', '{"dispatch":"d1","run":"r1","team":"ws","goal":"修好白屏"}', 2),
+             ('a2', 'brief', '{"id":"m1"}', 3);"#,
+    )
+    .unwrap();
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    let d = db.dispatch_of_run("r1").unwrap().unwrap();
+    assert_eq!(d.to, crate::steward::store::teams::DispatchTo::Team("ws".into()));
+    assert_eq!(d.chat_sends, 0);
+    drop(db);
+    let mut conn = Connection::open(&path).unwrap();
+    let sent: String = conn.query_row("SELECT data FROM steward_activity WHERE id = 'a1'", [], |r| r.get(0)).unwrap();
+    let log: crate::steward::store::activity::DispatchedLog = serde_json::from_str(&sent).unwrap();
+    assert_eq!(log.to, crate::steward::store::activity::PassedTo::Team { team: "ws".into() });
+    let brief: String = conn.query_row("SELECT data FROM steward_activity WHERE id = 'a2'", [], |r| r.get(0)).unwrap();
+    assert_eq!(brief, r#"{"id":"m1"}"#, "other rows are left as they were");
+    let origin: i64 = conn
+        .query_row("SELECT COUNT(*) FROM pragma_table_info('solos') WHERE name = 'origin'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(origin, 1);
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::dispatches_go_to_chats);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+}

@@ -138,18 +138,39 @@ pub struct SourceCount {
     pub count: usize,
 }
 
-/// A goal went to a team; undoing it stops the run, while it is not delivered.
+/// Who a dispatch went to, by name as it was then: a team, or a chat with an employee or an
+/// Agent (`to`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "to", rename_all = "lowercase")]
+pub enum PassedTo {
+    Team { team: String },
+    Chat { with: String },
+}
+
+impl PassedTo {
+    /// Who it went to, in words: 「「X」团队」, 「和 X 的对话」.
+    pub fn words(&self, l: crate::base::lang::Lang) -> String {
+        use crate::base::lang::tr;
+        match self {
+            PassedTo::Team { team } => tr!(l, "「{team}」团队", "the {team} team"),
+            PassedTo::Chat { with } => tr!(l, "和 {with} 的对话", "the chat with {with}"),
+        }
+    }
+}
+
+/// A goal went to a team, or a chat started with it; undoing it stops the team's run, while it is
+/// not delivered.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DispatchedLog {
     #[serde(flatten)]
     pub from: DispatchedFrom,
     pub run: String,
-    /// The team's name.
-    pub team: String,
+    #[serde(flatten)]
+    pub to: PassedTo,
     pub goal: String,
 }
 
-/// Where a goal that went to a team came from.
+/// Where a goal that went to a team or a chat came from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum DispatchedFrom {
     /// The steward wrote it from the person's message.
@@ -160,39 +181,43 @@ pub enum DispatchedFrom {
     FollowUp(String),
 }
 
-/// The steward wrote a goal for a team, to go once the person says so.
+/// The steward wrote a goal for a team or a chat, to go once the person says so.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DraftedLog {
     pub dispatch: String,
-    pub team: String,
+    #[serde(flatten)]
+    pub to: PassedTo,
     pub goal: String,
     /// The draft's number, the N of 「派N」.
     pub code: i64,
 }
 
-/// The steward passed the person's words on to a team's lead.
+/// The steward passed the person's words on to a team's lead, or into a chat.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RelayedLog {
     pub run: String,
-    pub team: String,
+    #[serde(flatten)]
+    pub to: PassedTo,
     pub text: String,
 }
 
-/// The steward answered a team's question with the person's words.
+/// The steward answered a team's or a chat's question with the person's words.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AnsweredLog {
     pub run: String,
-    pub team: String,
+    #[serde(flatten)]
+    pub to: PassedTo,
     /// The question's number in the conversation.
     pub n: i64,
     pub answer: String,
 }
 
-/// The steward stopped a team's run the person asked it to.
+/// The steward stopped a team's run, or a chat's turn, the person asked it to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoppedLog {
     pub run: String,
-    pub team: String,
+    #[serde(flatten)]
+    pub to: PassedTo,
 }
 
 /// The steward looked at a folder to tidy it: the plan it proposed, or none when nothing needed
@@ -416,10 +441,19 @@ mod tests {
                 ActivityData::Dispatched(DispatchedLog {
                     from: DispatchedFrom::FollowUp("t1".into()),
                     run: "r".into(),
-                    team: "T".into(),
+                    to: PassedTo::Team { team: "T".into() },
                     goal: "g".into(),
                 }),
-                r#"{"by":"m1","followUp":"t1","goal":"g","run":"r","team":"T"}"#,
+                r#"{"by":"m1","followUp":"t1","goal":"g","run":"r","to":"team","team":"T"}"#,
+            ),
+            (
+                ActivityData::Dispatched(DispatchedLog {
+                    from: DispatchedFrom::Dispatch("d1".into()),
+                    run: "r2".into(),
+                    to: PassedTo::Chat { with: "Claude Code".into() },
+                    goal: "g".into(),
+                }),
+                r#"{"by":"m1","dispatch":"d1","goal":"g","run":"r2","to":"chat","with":"Claude Code"}"#,
             ),
             (
                 ActivityData::Brief(BriefLog {
@@ -435,10 +469,14 @@ mod tests {
             assert_eq!(stored, serde_json::from_str::<Value>(json).unwrap());
             assert_eq!(parsed(data.kind(), json).unwrap(), (Some("m1".into()), data));
         }
-        let gone = Activity::new(ActivityData::Stopped(StoppedLog { run: "r".into(), team: "T".into() }), None, 0);
+        let gone = Activity::new(
+            ActivityData::Stopped(StoppedLog { run: "r".into(), to: PassedTo::Team { team: "T".into() } }),
+            None,
+            0,
+        );
         assert_eq!(
             serde_json::from_str::<Value>(&gone.stored().unwrap()).unwrap(),
-            serde_json::json!({ "run": "r", "team": "T" })
+            serde_json::json!({ "run": "r", "to": "team", "team": "T" })
         );
     }
 
@@ -446,7 +484,8 @@ mod tests {
     #[test]
     fn data_that_does_not_fit_its_kind_is_an_error() {
         assert!(parsed(ActivityKind::Organized, r#"{"since":1,"until":2}"#).is_err());
-        assert!(parsed(ActivityKind::Dispatched, r#"{"run":"r","team":"T","goal":"g"}"#).is_err());
+        assert!(parsed(ActivityKind::Dispatched, r#"{"run":"r","to":"team","team":"T","goal":"g"}"#).is_err());
+        assert!(parsed(ActivityKind::Stopped, r#"{"run":"r","team":"T"}"#).is_err());
         assert!(
             parsed(ActivityKind::Wiki, r#"{"page":"p","commit":"c","author":"assistant@janus.local","line":"l"}"#)
                 .is_err()

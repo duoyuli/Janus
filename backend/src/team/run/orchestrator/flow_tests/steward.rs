@@ -13,7 +13,7 @@ use crate::steward::tests::typed;
 
 /// Set up the steward of `h`'s app with the team of its team at `access`, and note what
 /// its runs do.
-fn steward(h: &Harness, access: &str) {
+pub(super) fn steward(h: &Harness, access: &str) {
     crate::base::testkit::stand_in_steward(&h.app);
     crate::base::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": access } }));
     h.app.watch_team_messages();
@@ -21,7 +21,7 @@ fn steward(h: &Harness, access: &str) {
 
 /// The person writes `text` in the app; the steward's answer, once its run has ended. The
 /// answer by its id: a team's note can come after it in the conversation.
-async fn say(app: &Arc<App>, text: &str) -> String {
+pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
     let answer = app.steward_message(typed(json!({ "text": text }))).await.unwrap();
     crate::steward::tests::idle(app).await;
     let id = answer["id"].as_str().unwrap();
@@ -106,7 +106,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
             .await;
     assert!(!err, "{text}");
     let asked = wait_note(&h.app, TeamMessageKind::Question).await;
-    assert!(asked.text.starts_with("ws 团队 · 提问 #1"), "{}", asked.text);
+    assert!(asked.text.starts_with("「ws」团队 · 提问 #1"), "{}", asked.text);
     assert!(asked.text.contains("换正则还是加 polyfill？"), "{}", asked.text);
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == asked.id.as_str()).unwrap();
@@ -126,7 +126,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     // Its next answer knows where the run stands without a tool.
     say(&h.app, "那个修得怎样了").await;
     let prompt = std::fs::read_to_string(h.app.cfg.layout.steward_tmp().join("start.json")).unwrap();
-    assert!(prompt.contains(&format!("- {run} · ws · 修好 Safari 白屏")), "{prompt}");
+    assert!(prompt.contains(&format!("- {run} · 「ws」团队 · 修好 Safari 白屏")), "{prompt}");
 
     // The delivery comes back the same way.
     finish_lead(&h);
@@ -336,9 +336,11 @@ async fn it_reaches_only_the_teams_and_runs_it_may() {
     let answer = say(&h.app, &dispatch("做点什么")).await;
     assert!(answer.contains("没有这个团队"), "{answer}");
     assert!(h.app.db.dispatches(0).unwrap().is_empty());
+    // It may still start a chat, and is told no team is its to hand work to.
     let tools = start()["tools"].to_string();
+    assert!(tools.contains("\"dispatch\""), "{tools}");
     assert!(
-        !tools.contains("dispatch") && !start()["system"].to_string().contains("list_teams"),
+        start()["system"].to_string().contains("用户还没有让你把事交给任何团队"),
         "a steward that may see no team is told of none"
     );
 

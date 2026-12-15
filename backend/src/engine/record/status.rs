@@ -131,9 +131,10 @@ impl RecordFailure {
 }
 
 wire_enum! {
-    /// Who asked for a goal run (`runs.origin`): the person on a team's home, a Loop that
-    /// dispatched it (then `runs.loop_id` names the Loop), or the steward, dispatching
-    /// what the person asked of it (then `steward_dispatches.run_id` names the run).
+    /// Who asked for a goal run (`runs.origin`) or started a Solo (`solos.origin`): the person,
+    /// a Loop that dispatched a goal (then `runs.loop_id` names the Loop), or the steward,
+    /// handing off what the person asked of it to a team or a chat (then
+    /// `steward_dispatches.run_id` names the run or the chat).
     #[derive(Default)]
     pub enum RunOrigin {
         #[default]
