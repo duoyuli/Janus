@@ -266,7 +266,10 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         .unwrap();
     let picks = ["1".to_string(), "2".to_string()];
     assert!(h.app.create_proposed(&id, fifth, &picks, &none, "fake").is_err());
-    assert!(!h.app.employees().unwrap().iter().any(|r| r["name"] == "Counsel" || r["name"] == "Clerk"), "taken back");
+    assert!(
+        !h.app.employees().unwrap().iter().any(|r| r.employee.name == "Counsel" || r.employee.name == "Clerk"),
+        "taken back"
+    );
     assert_eq!(h.app.open_proposal(&id).unwrap().map(|p| p.proposal), Some(fifth), "still open");
     h.app.db.exec_for_test("DROP TRIGGER no_created;").unwrap();
     let made = h.app.create_proposed(&id, fifth, &picks, &none, "fake").unwrap();
