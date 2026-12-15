@@ -1,34 +1,26 @@
 // One goal (or a chat or Loop, a Solo) as far as the phone follows it: how it stands, what waits on
 // the person, what the lead last said, each subtask, and a word to the lead or a stop. Everything
 // drawn is the service's view (`GET /api/runs/{id}/view` or `/api/solos/{id}/view`, only the lead's
-// session); it is read again when the run changes.
+// session); it is read again when the run changes, and when the stream opens again or lags.
 // Acceptance, the run's diffs, conversations and the board stay in the Mac app; an approval shows
 // only the change it asks about.
 
-import { useEffect, useState } from "preact/hooks";
-import { type Json, type Owner, act, get, record } from "../lib/api.ts";
+import { useState } from "preact/hooks";
+import { type Json, type Owner, act, record } from "../lib/api.ts";
 import { useDrawn } from "../lib/drawn.ts";
 import { t } from "../lib/i18n.ts";
-import { loadInbox, touched } from "../lib/live.ts";
-import { Act, Empty, Pill, ago } from "../ui.tsx";
+import { inbox, useResource } from "../lib/live.ts";
+import { Act, NotYet, Pill, Stale, ago } from "../ui.tsx";
 import { Card } from "./cards.tsx";
 
+/** Shown under a key of its own (`main.tsx`): another record's page starts afresh, what was typed
+ * and said here included. */
 export function Run({ id, owner }: { id: string; owner: Owner }) {
   const at = record(owner, id);
-  const [view, setView] = useState<Json>(null);
-  const [error, setError] = useState("");
+  const served = useResource(`${at}/view?session=member:lead`, id);
+  const view = served.value;
   // What the service said of an answer that came second (answered on the Mac meanwhile).
   const [notice, setNotice] = useState("");
-  const load = () =>
-    get(`${at}/view?session=member:lead`).then(
-      (v) => (setView(v), setError("")),
-      (e: Error) => setError(e.message),
-    );
-  useEffect(() => void load(), [at]);
-  const change = touched.value;
-  useEffect(() => {
-    if (change.run === id) void load();
-  }, [change]);
   useDrawn("run", () =>
     view && {
       title: view.title,
@@ -40,16 +32,16 @@ export function Run({ id, owner }: { id: string; owner: Owner }) {
       reply: view.leadReply?.text ?? null,
     },
   );
-  if (error) return <Empty>{error}</Empty>;
-  if (!view) return null;
+  if (!view) return <NotYet remote={served} />;
   const names = new Map<string, string>(view.members.map((m: Json) => [m.id, m.name]));
   const lead = view.members.find((m: Json) => m.lead);
   const done = (note?: string) => {
     setNotice(note ?? "");
-    void Promise.all([load(), loadInbox()]);
+    void Promise.all([served.load(), inbox.load()]);
   };
   return (
     <div class="stack">
+      <Stale remote={served} />
       <header class="card">
         <div class="row">
           <h1 class="grow">{view.title}</h1>

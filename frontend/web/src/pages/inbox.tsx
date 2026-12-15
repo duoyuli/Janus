@@ -6,18 +6,20 @@ import { useState } from "preact/hooks";
 import { type Json, act, record } from "../lib/api.ts";
 import { useDrawn } from "../lib/drawn.ts";
 import { t } from "../lib/i18n.ts";
-import { inbox, loadInbox } from "../lib/live.ts";
+import { inbox } from "../lib/live.ts";
 import { link, recordPage } from "../lib/router.ts";
-import { Act, Empty, ago } from "../ui.tsx";
+import { Act, Empty, NotYet, Stale, ago } from "../ui.tsx";
 
 export function Inbox() {
-  const entries = inbox.value;
+  const entries = inbox.value?.pending;
   // What the service said of an answer that came second (answered on the Mac meanwhile).
   const [notice, setNotice] = useState("");
-  useDrawn("inbox", () => entries.map((e) => ({ key: e.key, title: e.title, buttons: e.actions.length ? e.actions.map((a: Json) => a.label) : [t`去处理`] })));
-  const answer = (e: Json, body: Json) => act(record(e.owner, e.run), body).then((r) => (setNotice(r?.note ?? ""), loadInbox()));
+  useDrawn("inbox", () => entries?.map((e) => ({ key: e.key, title: e.title, buttons: e.actions.length ? e.actions.map((a: Json) => a.label) : [t`去处理`] })) ?? null);
+  if (!entries) return <NotYet remote={inbox} />;
+  const answer = (e: Json, body: Json) => act(record(e.owner, e.run), body).then((r) => (setNotice(r?.note ?? ""), inbox.load()));
   return (
     <>
+      <Stale remote={inbox} />
       {notice && <p class="notice">{notice}</p>}
       {entries.length ? (
         <ul class="list">

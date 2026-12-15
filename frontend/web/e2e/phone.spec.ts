@@ -151,3 +151,33 @@ test("a new goal in one sentence goes to the lead", async ({ page, request }, in
   const run = (await service(request, `/api/runs/${id}`)).run;
   expect([run.goal, run.snapshot.team.id]).toEqual(["网页上提的目标", data.newTeam]);
 });
+
+test("a read that fails says so, and the page shown is read again when the stream comes back", async ({ page, request }) => {
+  // The goals' first read fails, as when the service is gone for a moment: the page says why and
+  // offers a retry, instead of saying there are no goals.
+  const refused = { status: 503, json: { message: "Janus 暂时连不上" } };
+  await page.route("**/api/runs?limit=30*", (r) => r.fulfill(refused));
+  await page.goto("/runs");
+  await expect(page.locator(".empty .error")).toHaveText("Janus 暂时连不上");
+  await expect(page.getByText("还没有任务。")).toHaveCount(0);
+  await page.unroute("**/api/runs?limit=30*");
+  await page.getByRole("button", { name: "重试" }).click();
+  const runs = (await service(request, "/api/runs?limit=30&lang=zh")).runs;
+  await expect.poll(async () => (await drawn(page)).pages.runs?.map((r: any) => r.id)).toEqual(runs.map((r: any) => r.id));
+
+  // Each time the stream opens again the run page shown is read again: what changed while it was
+  // away was never told. Here every stream says it is open and ends, so the page reconnects every
+  // two seconds. A read that fails then keeps the view shown and says why above it.
+  await page.route("**/api/stream*", (r) => r.fulfill({ contentType: "text/event-stream", body: "event: ready\ndata: {}\n\n" }));
+  await page.goto(`/runs/${data.delivered}`);
+  const view = await service(request, `/api/runs/${data.delivered}/view?lang=zh&session=member:lead`);
+  await expect(page.locator(".reply")).toHaveText(view.leadReply.text);
+  await page.route(/\/api\/runs\/[^/]+\/view/, (r) => r.fulfill(refused));
+  await expect(page.locator(".notice")).toContainText("Janus 暂时连不上");
+  await expect(page.locator(".reply")).toHaveText(view.leadReply.text);
+  // The next time the stream opens, the read goes through and the notice goes.
+  await page.unroute(/\/api\/runs\/[^/]+\/view/);
+  await expect(page.locator(".notice")).toHaveCount(0);
+  await expect(page.locator(".reply")).toHaveText(view.leadReply.text);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});

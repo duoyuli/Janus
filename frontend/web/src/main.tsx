@@ -25,7 +25,7 @@ function Page() {
     case "runs":
       return <Runs />;
     case "run":
-      return <Run id={r.id} owner={r.owner} />;
+      return <Run key={`${r.owner}/${r.id}`} id={r.id} owner={r.owner} />;
     case "newRun":
       return <NewRun />;
     default:
@@ -37,7 +37,7 @@ function App() {
   const r = route.value;
   if (r.page === "pair") return <Pair code={r.code} />;
   if (unpaired.value) return <Unpaired />;
-  const count = inbox.value.length;
+  const count = inbox.value?.pending.length ?? 0;
   const tab = r.page === "inbox" || r.page === "runs" ? r.page : "";
   return (
     <>
@@ -67,7 +67,7 @@ function App() {
 }
 
 effect(() => {
-  const n = inbox.value.length;
+  const n = inbox.value?.pending.length ?? 0;
   document.title = n ? `(${n}) Janus` : "Janus";
 });
 

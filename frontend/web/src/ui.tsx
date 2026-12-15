@@ -4,6 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { t } from "./lib/i18n.ts";
 import { zone } from "./lib/live.ts";
+import type { Remote } from "./lib/remote.ts";
 import { ago as agoAt } from "./lib/time.ts";
 
 /** A status capsule as the service words it: `{text, tone}`. */
@@ -44,4 +45,33 @@ export function Act({ work, kind = "plain", disabled, children, title }: { work:
 
 export function Empty({ children }: { children: ComponentChildren }) {
   return <p class="empty">{children}</p>;
+}
+
+/** What a page shows of `remote` before it has read anything: a word while the read is on its way;
+ * once it failed, what went wrong and a retry. */
+export function NotYet({ remote }: { remote: Remote<unknown> }) {
+  const now = remote.current.value;
+  if (now.state !== "failed") return <Empty>{t`正在读取…`}</Empty>;
+  return (
+    <div class="empty stack">
+      <p class="error">{now.error}</p>
+      <div class="buttons">
+        <Act kind="primary" work={() => remote.load()}>
+          {t`重试`}
+        </Act>
+      </div>
+    </div>
+  );
+}
+
+/** What went wrong reading `remote` again, above what was read before, with a retry. */
+export function Stale({ remote }: { remote: Remote<unknown> }) {
+  const now = remote.current.value;
+  if (now.state !== "ready" || !now.error) return null;
+  return (
+    <div class="notice row">
+      <span class="grow">{now.error}</span>
+      <Act work={() => remote.load()}>{t`重试`}</Act>
+    </div>
+  );
 }
