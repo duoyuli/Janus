@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.14.7
+
+- 修复：管家用推理模型（如经本机代理接的 Qwen）时，偶尔把英文的思考过程连同 `</think>` 写进回答和简报的开头，看起来中英混杂。现在回答、简报和对话摘要只留思考之后的正文。
+
+- Fixed: with a reasoning model (such as Qwen behind a local proxy), the steward now and then put its thinking, ending in `</think>`, at the top of a reply or the brief. Replies, briefs and the conversation's summary now keep only what comes after the thinking.
+
 ## 2026.12.14.6
 
 - 改进：团队记忆不再只靠 Agent 想起来写。以前 Agent 在任务里一条都没记下时，整理永远不会开始，记忆一直是空的；现在攒够 5 个交付的任务就整理，第一批记忆由负责人从这些任务里补出来（你说过的话、返工的要求、没通过的核对）。团队记忆里的「现在整理」在还没有记忆、但有交付的任务时也能点。
