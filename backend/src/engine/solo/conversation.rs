@@ -11,6 +11,7 @@ use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::{RecordFailure, RecordStatus};
+use crate::engine::session::SendTo;
 use crate::engine::session::converse::{AboutYou, Conversant, Next};
 use crate::engine::session::delivery::Delivery;
 use crate::engine::session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
@@ -104,7 +105,7 @@ impl App {
             .collect();
         idle.sort_by_key(|(since, _)| *since);
         for (_, solo) in idle.into_iter().take(over) {
-            let _ = self.send_steer(&**solo, "lead", "", Steer::Park(Parked::Chats));
+            let _ = self.send_steer(&**solo, SendTo::LEAD, Steer::Park(Parked::Chats));
         }
     }
 }

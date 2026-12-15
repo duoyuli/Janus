@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::engine::record::RecordKind;
+use crate::engine::session::SendTo;
 use crate::team::run::lead;
 
 impl App {
@@ -27,7 +28,7 @@ impl App {
                 .data(json!({ "stop": hand.key })),
         );
         let m = self.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
-        self.send_steer(run, "lead", "", Steer::Message(m))
+        self.send_steer(run, SendTo::LEAD, Steer::Message(m))
     }
 
     /// What stopped bringing the result back that the lead was handed and no delivery has merged
@@ -165,7 +166,7 @@ impl App {
                     &format!("/goal {}", lead::goal_condition(text)),
                     &[],
                 );
-                self.send_steer(&**run, "lead", "", Steer::Goal(m))
+                self.send_steer(&**run, SendTo::LEAD, Steer::Goal(m))
             }
             RecordAction::Accept => self.accept(&run.hub.id, Some(run)),
             // The rule above refuses both for a live run.
@@ -214,7 +215,7 @@ impl App {
                     &answer_for_lead(run.hub.lang, &question, &data),
                     &[],
                 );
-                self.send_steer(run, "lead", "", Steer::Message(m))?;
+                self.send_steer(run, SendTo::LEAD, Steer::Message(m))?;
             }
             return Ok(());
         }

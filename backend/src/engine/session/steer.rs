@@ -98,6 +98,38 @@ impl Note {
     }
 }
 
+/// Which of a holder's sessions something is sent to (`App::send_steer`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SendTo<'a> {
+    /// The member's newest open session: the lead's or a Solo's main session, or a
+    /// collaborator's outside any subtask. A message for it with none open waits for its next.
+    Member(&'a str),
+    /// The session holding `subtask`. A message for it with none open waits for the next session
+    /// of `member`, the agent it was sent to, when one was named.
+    Subtask { subtask: &'a str, member: Option<&'a str> },
+}
+
+impl SendTo<'_> {
+    /// The main session: a goal's lead's, or a Solo's.
+    pub(crate) const LEAD: SendTo<'static> = SendTo::Member("lead");
+
+    /// The agent a message waiting for its next session is kept for, if any.
+    pub(crate) fn member(&self) -> Option<&str> {
+        match *self {
+            SendTo::Member(member) => Some(member),
+            SendTo::Subtask { member, .. } => member,
+        }
+    }
+
+    /// The subtask it is sent within, if any.
+    pub(crate) fn subtask(&self) -> Option<&str> {
+        match *self {
+            SendTo::Member(_) => None,
+            SendTo::Subtask { subtask, .. } => Some(subtask),
+        }
+    }
+}
+
 /// Who decides what an open session does once a turn ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Hold {

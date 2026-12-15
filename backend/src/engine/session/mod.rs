@@ -43,7 +43,7 @@ pub(crate) use log::{Log, status_ev};
 pub use member::Member;
 pub use snapshot::RecordSnapshot;
 pub(crate) use state::{HubState, OpenSession};
-pub(crate) use steer::{Control, Hold, Note, Parked};
+pub(crate) use steer::{Control, Hold, Note, Parked, SendTo};
 pub use steer::{ControlVia, Msg, Sender, SessionControl, Steer};
 pub use turn::STEER_TIMEOUT;
 pub(crate) use watch::{LOOP_REPEAT, Watch};

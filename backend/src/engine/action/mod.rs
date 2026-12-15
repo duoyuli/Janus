@@ -137,6 +137,16 @@ pub struct SessionTarget {
 }
 
 impl SessionTarget {
+    /// The session it names: a subtask's (with the agent it was sent to, if named), or else an
+    /// agent's.
+    pub(crate) fn send_to(&self) -> crate::engine::session::SendTo<'_> {
+        use crate::engine::session::SendTo;
+        match self.subtask.as_str() {
+            "" => SendTo::Member(&self.member),
+            subtask => SendTo::Subtask { subtask, member: Some(self.member.as_str()).filter(|m| !m.is_empty()) },
+        }
+    }
+
     /// The conversation it names in the record's view: a subtask's, or else an agent's.
     pub fn conversation(&self) -> (Option<&str>, Option<&str>) {
         if self.subtask.is_empty() { (None, Some(self.member.as_str())) } else { (Some(self.subtask.as_str()), None) }
@@ -272,6 +282,17 @@ impl From<ops::Why> for Refused {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A target the app sends names a session by type: an agent's, or a subtask's with the agent
+    /// it was sent to when the app named one.
+    #[test]
+    fn a_target_names_its_session_by_type() {
+        use crate::engine::session::SendTo;
+        let to = |member: &str, subtask: &str| SessionTarget { member: member.into(), subtask: subtask.into() };
+        assert_eq!(to("lead", "").send_to(), SendTo::LEAD);
+        assert_eq!(to("", "T1").send_to(), SendTo::Subtask { subtask: "T1", member: None });
+        assert_eq!(to("m1", "T1").send_to(), SendTo::Subtask { subtask: "T1", member: Some("m1") });
+    }
 
     /// Every action reads from the one `type` field: one on a whole record or a session's, with
     /// `commandId` beside it.

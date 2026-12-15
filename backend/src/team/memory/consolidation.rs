@@ -13,6 +13,7 @@ use crate::engine::record::LogOwner;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::RunOrigin;
 use crate::engine::record::{RecordKind, SoloKind};
+use crate::engine::session::SendTo;
 use crate::engine::session::Sender;
 use crate::engine::session::Steer;
 use crate::engine::session::converse::{AboutYou, Next};
@@ -158,7 +159,7 @@ impl App {
             &consolidation_prompt(&runs, &told, &deleted, run.hub.lang),
             &[],
         );
-        self.send_steer(&run, "lead", "", Steer::Message(m))?;
+        self.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
         self.db.forget_user_deleted_memories(team_id)?;
         let _ = self.changes.send(Change::Memory { team: team_id.to_string() });
         Ok(id)

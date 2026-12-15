@@ -3,7 +3,7 @@
 //! the main session. The holder's state shares the lock, so a goal run changes its subtasks and
 //! its sessions in one step, as before the session layer was split out.
 
-use super::{Note, Pending, SessionKey, Steer};
+use super::{Note, Pending, SendTo, SessionKey, Steer};
 use crate::base::util::now_ms;
 use crate::engine::acp::client::AcpConn;
 use std::collections::HashMap;
@@ -38,17 +38,17 @@ impl<X> HubState<X> {
         }
     }
 
-    /// The control channel of the session a message to `member` (or to `subtask`) goes to now.
-    pub(crate) fn session_for(&self, member: &str, subtask: &str) -> Option<mpsc::UnboundedSender<Steer>> {
-        let key = if subtask.is_empty() {
+    /// The control channel of the session something sent `to` goes to now.
+    pub(crate) fn session_for(&self, to: SendTo<'_>) -> Option<mpsc::UnboundedSender<Steer>> {
+        let key = match to {
             // The member's newest session, when it has more than one (a collaborator's clones).
-            self.sessions
+            SendTo::Member(member) => self
+                .sessions
                 .iter()
                 .filter(|(_, s)| s.member == member)
                 .max_by_key(|(_, s)| s.opened)
-                .map(|(k, _)| k.clone())
-        } else {
-            Some(SessionKey::subtask(subtask))
+                .map(|(k, _)| k.clone()),
+            SendTo::Subtask { subtask, .. } => Some(SessionKey::subtask(subtask)),
         };
         key.and_then(|k| self.sessions.get(&k).map(|s| s.steer.clone()))
     }

@@ -45,6 +45,7 @@ impl DeliveryMerge {
     }
 }
 
+use crate::engine::session::SendTo;
 use crate::team::run::model::status::MergeState;
 use crate::worktrees::own_branch;
 
@@ -98,7 +99,7 @@ impl App {
         if let Some(run) = self.run(run_id) {
             let m =
                 self.post_message(&run, Sender::Janus, "lead", "", &merge_target_note(&w, branch, run.hub.lang), &[]);
-            if let Err(err) = self.send_steer(&run, "lead", "", Steer::Message(m)) {
+            if let Err(err) = self.send_steer(&run, SendTo::LEAD, Steer::Message(m)) {
                 crate::base::config::log(format!(
                     "run {run_id}: could not tell the lead the new merge target: {err:#}"
                 ));

@@ -7,7 +7,7 @@ use crate::app::told::Happened;
 use crate::engine::record::Actor;
 use crate::engine::session::messages::{Taken, retracted_event};
 use crate::engine::session::registry::Registry;
-use crate::engine::session::{Holder, Steer};
+use crate::engine::session::{Holder, SendTo, Steer};
 use crate::engine::view::{MsgView, Retraction};
 use anyhow::{Result, anyhow, bail};
 
@@ -24,8 +24,8 @@ impl App {
             let mut st = h.hub().st.lock().unwrap();
             // A session closing to free its seat (`park`) is between turns: nothing to stop, and
             // it may close before it reads the command.
-            let closing = st.main.parking() && to.subtask.is_empty() && to.member == "lead";
-            match st.session_for(&to.member, &to.subtask).filter(|_| !closing) {
+            let closing = st.main.parking() && to.send_to() == SendTo::LEAD;
+            match st.session_for(to.send_to()).filter(|_| !closing) {
                 Some(tx) => {
                     tx.send(Steer::Retract(id.to_string())).map_err(|_| anyhow!("这个会话已经结束"))?;
                     None

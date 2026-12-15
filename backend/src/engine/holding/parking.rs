@@ -8,6 +8,7 @@
 
 use super::{Holding, on_holding};
 use crate::app::App;
+use crate::engine::session::SendTo;
 use crate::engine::session::converse::Conversant;
 use crate::engine::session::{Parked, Steer};
 
@@ -18,7 +19,7 @@ impl App {
         let solos = self.solos.all().into_iter().filter(|s| s.parkable(self)).map(Holding::Solo);
         let idle_since = |h: &Holding| on_holding!(h, h => h.hub.st.lock().unwrap().main.idle_since());
         if let Some(idlest) = runs.chain(solos).min_by_key(idle_since) {
-            let _ = on_holding!(&idlest, h => self.send_steer(&**h, "lead", "", Steer::Park(Parked::Full)));
+            let _ = on_holding!(&idlest, h => self.send_steer(&**h, SendTo::LEAD, Steer::Park(Parked::Full)));
         }
     }
 }

@@ -21,6 +21,7 @@ use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::{RecordStatus, RunOrigin};
 use crate::engine::record::{LogOwner, RecordKind};
+use crate::engine::session::SendTo;
 use crate::engine::session::Sender;
 use crate::engine::session::SessionKey;
 use crate::engine::session::Steer;
@@ -505,7 +506,7 @@ impl App {
                 w.msg = Some(m.id.clone());
                 w.woke = seq;
             }
-            self.send_steer(&run, "lead", "", Steer::Message(m))
+            self.send_steer(&run, SendTo::LEAD, Steer::Message(m))
         }
         .await;
         if let Err(err) = woke {
@@ -578,7 +579,7 @@ impl App {
             return Ok(());
         }
         if let Some(solo) = self.solo(&def.solo) {
-            let _ = self.send_steer(&*solo, "lead", "", Steer::Finish);
+            let _ = self.send_steer(&*solo, SendTo::LEAD, Steer::Finish);
             for _ in 0..100 {
                 if self.solo(&def.solo).is_none() {
                     break;
@@ -1026,7 +1027,7 @@ Decisions:
                 "(From the team Loop \"{title}\", not the person)\n{news}"
             );
             let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
-            self.send_steer(&run, "lead", "", Steer::Message(m))?;
+            self.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
             return Ok(tr!(
                 lang,
                 "key {key} 的任务 {id} 还在进行，没有再派：goal 已转告给它的负责人。",

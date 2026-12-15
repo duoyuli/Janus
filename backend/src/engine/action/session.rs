@@ -8,40 +8,34 @@ use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::{Ev, ev};
 use crate::engine::session::delivery::Delivery;
-use crate::engine::session::{ControlVia, Decision, Holder, InputAction, Note, Sender, SessionControl, Steer};
+use crate::engine::session::{ControlVia, Decision, Holder, InputAction, Note, SendTo, Sender, SessionControl, Steer};
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
 
 impl App {
-    /// Hand `cmd` to the open session of `agent` (or of `subtask`); a message for an agent without an
-    /// open session waits for its next one.
-    pub(crate) fn send_steer<H: Holder + ?Sized>(
-        &self,
-        run: &H,
-        member: &str,
-        subtask: &str,
-        cmd: Steer,
-    ) -> Result<()> {
+    /// Hand `cmd` to the open session it is sent `to`; a message for an agent without an open
+    /// session waits for its next one.
+    pub(crate) fn send_steer<H: Holder + ?Sized>(&self, run: &H, to: SendTo<'_>, cmd: Steer) -> Result<()> {
         // Choosing the open session and leaving the message for the next one happen under one
         // lock, the one a session registers under: a session that opens meanwhile either is
         // chosen, or finds the message among the notes it takes when it starts.
         let left = {
             let mut st = run.hub().st.lock().unwrap();
-            match (st.session_for(member, subtask), cmd) {
-                (Some(tx), cmd) => {
+            match (st.session_for(to), to.member(), cmd) {
+                (Some(tx), _, cmd) => {
                     tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
                     None
                 }
                 // No open session: keep the message for this agent's next one.
-                (None, Steer::Message(m) | Steer::Goal(m)) if !member.is_empty() => {
+                (None, Some(member), Steer::Message(m) | Steer::Goal(m)) => {
                     let id = m.id.clone();
-                    st.notes.entry(member.to_string()).or_default().push(Note::new(m, subtask));
-                    Some(id)
+                    st.notes.entry(member.to_string()).or_default().push(Note::new(m, to.subtask().unwrap_or("")));
+                    Some((member, id))
                 }
-                (None, _) => bail!("{} 现在没有打开的会话", if member.is_empty() { subtask } else { member }),
+                (None, _, _) => bail!("{} 现在没有打开的会话", to.member().or(to.subtask()).unwrap_or_default()),
             }
         };
-        if let Some(id) = left {
+        if let Some((member, id)) = left {
             self.route_message(run, member, "", 0, &id, Delivery::Next);
         }
         Ok(())
@@ -98,13 +92,13 @@ impl App {
                 }
                 let control =
                     SessionControl { id: id.to_string(), value: value.clone(), via: via.unwrap_or(ControlVia::Config) };
-                self.send_steer(h, &to.member, &to.subtask, Steer::Control(control))
+                self.send_steer(h, to.send_to(), Steer::Control(control))
             }
             SessionAction::Retract { id, to } => self.retract(h, id, to),
-            SessionAction::Interrupt(to) => self.send_steer(h, &to.member, &to.subtask, Steer::Interrupt),
-            SessionAction::TakeOver(to) => self.send_steer(h, &to.member, &to.subtask, Steer::TakeOver),
-            SessionAction::HandBack(to) => self.send_steer(h, &to.member, &to.subtask, Steer::HandBack),
-            SessionAction::Finish(to) => self.send_steer(h, &to.member, &to.subtask, Steer::Finish),
+            SessionAction::Interrupt(to) => self.send_steer(h, to.send_to(), Steer::Interrupt),
+            SessionAction::TakeOver(to) => self.send_steer(h, to.send_to(), Steer::TakeOver),
+            SessionAction::HandBack(to) => self.send_steer(h, to.send_to(), Steer::HandBack),
+            SessionAction::Finish(to) => self.send_steer(h, to.send_to(), Steer::Finish),
         }
     }
 
@@ -138,7 +132,7 @@ impl App {
             Some((id, said)) => self.post_retold(h, recipient, &to.subtask, &text, &images, (id, said)),
             None => self.post_message(h, Sender::User, recipient, &to.subtask, &text, &images),
         };
-        self.send_steer(h, &to.member, &to.subtask, if goal { Steer::Goal(m) } else { Steer::Message(m) })
+        self.send_steer(h, to.send_to(), if goal { Steer::Goal(m) } else { Steer::Message(m) })
     }
 
     /// The person decides an agent's approval or form: recorded as `e`, then handed to the
