@@ -152,17 +152,17 @@ struct StewardSources: View {
     /// connected through its sheet, another account's folder goes on the sessions source there
     /// is, the rest are added as they are.
     private func add(_ item: JSON) {
-        switch item["kind"].str {
-        case "folder": addFolder()
-        case "connector":
+        switch SourceKind.of(item) {
+        case .folder: addFolder()
+        case .connector:
             if let p = view["setup"]["presets"].array.first(where: { $0["preset"].str == item["preset"].str }) {
                 store.openConnect(p)
             }
-        case "sessions" where item["source"].string != nil:
+        case .sessions where item["source"].string != nil:
             if let s = view["sources"].array.first(where: { $0["id"] == item["source"] }), let path = pickSessionFolder(store) {
                 Task { await store.addSessionFolder(s, path) }
             }
-        default: Task { await store.addStewardSource(["kind": item["kind"]]) }
+        case .sessions, .notifications, nil: Task { await store.addStewardSource(["kind": item["kind"]]) }
         }
     }
 }

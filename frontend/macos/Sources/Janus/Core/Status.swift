@@ -96,6 +96,12 @@ enum SourceKind: String, CaseIterable {
     static func of(_ s: JSON) -> SourceKind? { SourceKind(rawValue: s["kind"].str) }
 }
 
+/// Which account or app a steward connector reaches (`backend/src/steward/connectors/mod.rs`,
+/// `Preset`): a service, an Apple app on this Mac, or an MCP server of the person's own.
+enum ConnectorPreset: String, CaseIterable {
+    case github, gmail, notion, calendar, reminders, notes, custom
+}
+
 /// Where an Agent's configuration check is (`agents/agent.rs`, `CheckStatus`).
 enum CheckStatus: String, CaseIterable {
     case unchecked, checking, ok, error

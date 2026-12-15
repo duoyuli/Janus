@@ -9,28 +9,30 @@ import SwiftUI
 enum SourceMark {
     private static var made: [String: NSImage] = [:]
 
-    /// The mark of a source of `kind` (and `preset`, for a connector), `size` points square.
+    /// The mark of a source of `kind` (and `preset`, for a connector), as the server names them,
+    /// `size` points square.
     static func image(kind: String, preset: String, size: CGFloat) -> NSImage {
-        let what = kind == "connector" ? preset : kind
-        let key = "\(what)/\(size)"
+        let kind = SourceKind(rawValue: kind), preset = ConnectorPreset(rawValue: preset)
+        let key = "\(kind?.rawValue ?? "")/\(kind == .connector ? preset?.rawValue ?? "" : "")/\(size)"
         if let image = made[key] { return image }
-        let image = draw(what, size)
+        let image = draw(kind, preset, size)
         made[key] = image
         return image
     }
 
-    private static func draw(_ what: String, _ size: CGFloat) -> NSImage {
-        switch what {
-        case "folder": sized(NSWorkspace.shared.icon(for: .folder), size)
-        case "sessions": app("com.apple.Terminal", size)
-        case "calendar": app("com.apple.iCal", size)
-        case "reminders": app("com.apple.reminders", size)
-        case "notes": app("com.apple.Notes", size)
-        case "notifications": plate(size, .systemRed, symbol("bell.badge.fill"))
-        case "github": plate(size, NSColor(srgbRed: 0.12, green: 0.14, blue: 0.16, alpha: 1), brand("github", "#FFFFFF"))
-        case "gmail": plate(size, .white, brand("gmail", "#EA4335"))
-        case "notion": plate(size, .white, brand("notion", "#000000"))
-        default: plate(size, NSColor(srgbRed: 0.45, green: 0.49, blue: 0.55, alpha: 1), symbol("server.rack"))
+    private static func draw(_ kind: SourceKind?, _ preset: ConnectorPreset?, _ size: CGFloat) -> NSImage {
+        switch (kind, preset) {
+        case (.folder, _): sized(NSWorkspace.shared.icon(for: .folder), size)
+        case (.sessions, _): app("com.apple.Terminal", size)
+        case (.notifications, _): plate(size, .systemRed, symbol("bell.badge.fill"))
+        case (.connector, .calendar): app("com.apple.iCal", size)
+        case (.connector, .reminders): app("com.apple.reminders", size)
+        case (.connector, .notes): app("com.apple.Notes", size)
+        case (.connector, .github): plate(size, NSColor(srgbRed: 0.12, green: 0.14, blue: 0.16, alpha: 1), brand("github", "#FFFFFF"))
+        case (.connector, .gmail): plate(size, .white, brand("gmail", "#EA4335"))
+        case (.connector, .notion): plate(size, .white, brand("notion", "#000000"))
+        case (.connector, .custom), (.connector, nil), (nil, _):
+            plate(size, NSColor(srgbRed: 0.45, green: 0.49, blue: 0.55, alpha: 1), symbol("server.rack"))
         }
     }
 
