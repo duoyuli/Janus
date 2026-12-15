@@ -8,8 +8,9 @@ use crate::employee::file::{EmployeeFile, group_name};
 use crate::employee::{Employee, EmployeeInput};
 use anyhow::Result;
 use anyhow::bail;
-
+use serde::Deserialize;
 use serde_json::json;
+use std::collections::BTreeMap;
 
 impl EmployeeFile {
     /// The file for a saved digital employee; `parse` reads it back the same.
@@ -112,18 +113,84 @@ impl App {
         self.agent(agent)?;
         let mut out = vec![];
         for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == group) {
-            let same = employee.agent == agent;
-            let input = EmployeeInput {
-                agent: agent.into(),
-                model: if same { employee.model.clone() } else { String::new() },
-                effort: if same { employee.effort.clone() } else { String::new() },
-                session: if same { employee.session.clone() } else { json!({}) },
-                ..EmployeeInput::from(&employee)
-            };
-            out.push(self.save_employee(&input)?);
+            out.push(self.save_employee(&on_agent(&employee, agent))?);
         }
         Ok(out)
     }
+
+    /// Bind digital employee `id` as `janus employee bind` asks (`Binding`): its agent, model,
+    /// effort, session controls and whether it may lead, changed here, in one step, from what is
+    /// saved now; what is not given stays.
+    // @project-doc docs/interfaces/20261205-cli.md#commands
+    pub fn bind_employee(&self, id: &str, b: &Binding) -> Result<Employee> {
+        let employee = self.employee(id)?;
+        let mut input = match b.agent.as_deref() {
+            Some(agent) => {
+                self.agent(agent)?;
+                on_agent(&employee, agent)
+            }
+            None => EmployeeInput::from(&employee),
+        };
+        if input.agent.is_empty() {
+            bail!("数字员工「{id}」还没有 Agent：先指定一个");
+        }
+        if let Some(model) = &b.model {
+            input.model = model.clone();
+        }
+        if let Some(effort) = &b.effort {
+            input.effort = effort.clone();
+        }
+        if !input.session.is_object() {
+            input.session = json!({});
+        }
+        if let Some(value) = &b.permission {
+            let agent = self.agent(&input.agent)?;
+            let permissions: Vec<&str> =
+                agent.controls().iter().filter(|c| c["permission"] == true).filter_map(|c| c["id"].as_str()).collect();
+            let [control] = permissions.as_slice() else {
+                bail!(
+                    "Agent「{}」的权限选项不止一个或没有（{}）：分别指定每个控制项",
+                    input.agent,
+                    if permissions.is_empty() { "没有".to_string() } else { permissions.join("、") }
+                );
+            };
+            input.session[*control] = json!(value);
+        }
+        for (control, value) in &b.controls {
+            input.session[control.as_str()] = json!(value);
+        }
+        if let Some(lead) = b.lead {
+            input.lead = lead;
+        }
+        self.save_employee(&input)
+    }
+}
+
+/// What `janus employee bind` changes of one digital employee (`POST /api/employees/{id}/bind`);
+/// what is not given stays.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Binding {
+    pub agent: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// The value of its agent's one permission control.
+    pub permission: Option<String>,
+    /// Other session controls, by id.
+    #[serde(default)]
+    pub controls: BTreeMap<String, String>,
+    pub lead: Option<bool>,
+}
+
+/// `employee` as its editor would save it on `agent`: one already on it keeps its model and
+/// controls; one moving to it leaves them, since another agent offers other models and controls,
+/// and takes the agent's defaults.
+fn on_agent(employee: &Employee, agent: &str) -> EmployeeInput {
+    let input = EmployeeInput::from(employee);
+    if employee.agent == agent {
+        return input;
+    }
+    EmployeeInput { agent: agent.into(), model: String::new(), effort: String::new(), session: json!({}), ..input }
 }
 
 #[cfg(test)]
@@ -177,6 +244,46 @@ mod tests {
         assert_eq!(bound.len(), 2);
         assert!(bound.iter().all(|employee| employee.agent == "cc"));
         assert_eq!(app.employee("c").unwrap().agent, "", "other groups are left alone");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// Binding one employee changes only what is given, on the service: another agent leaves the
+    /// old one's model, effort and controls behind; the same agent keeps them; the one permission
+    /// control is set by `permission`.
+    #[test]
+    fn binding_an_employee_changes_only_what_is_given() {
+        let home = dir("bind");
+        let app = test_app(&home);
+        let permission = json!({ "options": { "controls": [{ "id": "mode", "permission": true, "type": "select",
+            "options": [{ "value": "ask" }, { "value": "auto" }] }] } });
+        app.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", permission), 1).unwrap();
+        app.db.put_config(ConfigKind::Agent, "cx", &crate::agents::test_agent("cx", "codex", json!({})), 1).unwrap();
+        app.save_employee(&crate::base::testkit::input(json!({ "id": "a", "name": "A", "prompt": "做事" }))).unwrap();
+        assert!(app.bind_employee("a", &Binding::default()).unwrap_err().to_string().contains("还没有 Agent"));
+        let b = Binding {
+            agent: Some("cc".into()),
+            model: Some("m-1".into()),
+            permission: Some("auto".into()),
+            ..Default::default()
+        };
+        let bound = app.bind_employee("a", &b).unwrap();
+        assert_eq!(
+            (bound.agent.as_str(), bound.model.as_str(), &bound.session),
+            ("cc", "m-1", &json!({ "mode": "auto" }))
+        );
+        assert_eq!(bound.prompt, "做事", "what is not given stays");
+        let same = app.bind_employee("a", &Binding { agent: Some("cc".into()), ..Default::default() }).unwrap();
+        assert_eq!(
+            (same.model.as_str(), &same.session),
+            ("m-1", &json!({ "mode": "auto" })),
+            "the same agent keeps them"
+        );
+        let moved = app
+            .bind_employee("a", &Binding { agent: Some("cx".into()), lead: Some(true), ..Default::default() })
+            .unwrap();
+        assert_eq!((moved.model.as_str(), &moved.session, moved.lead), ("", &json!({}), true));
+        let refused = app.bind_employee("a", &Binding { permission: Some("auto".into()), ..Default::default() });
+        assert!(refused.unwrap_err().to_string().contains("权限选项"), "Codex here declares no permission control");
         let _ = std::fs::remove_dir_all(&home);
     }
 }

@@ -518,65 +518,26 @@ impl Janus {
         self.save_agent(&input, line).await
     }
 
+    /// Bind a digital employee: the service changes what is given and keeps the rest, in one
+    /// step (`POST /api/employees/{id}/bind`).
     async fn bind_employee(&self, line: &Line) -> Result<(String, i32)> {
         let [id] = line.words.as_slice() else { return Err(usage("janus employee bind 后面写数字员工的 id")) };
         if line.has("--lead") && line.has("--no-lead") {
             return Err(usage("--lead 和 --no-lead 只能用一个"));
         }
-        let setup = self.get("/api/setup").await?;
-        let mut employee = setup["employees"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|employee| employee["id"] == id.as_str())
-            .cloned()
-            .with_context(|| format!("没有数字员工「{id}」，janus status 列出已有的"))?;
-        if let Some(agent) = line.one("--agent")
-            && employee["agent"] != agent
-        {
-            // Another agent offers other models and controls: what was chosen for the old one goes.
-            employee["agent"] = json!(agent);
-            employee["model"] = json!("");
-            employee["effort"] = json!("");
-            employee["session"] = json!({});
-        }
-        let agent_id = employee["agent"].as_str().unwrap_or_default().to_string();
-        if agent_id.is_empty() {
-            return Err(usage(format!("数字员工「{id}」还没有 Agent：用 --agent 指定")));
-        }
-        let agent = self.agent(&agent_id).await?;
-        for (option, field) in [("--model", "model"), ("--effort", "effort")] {
-            if let Some(v) = line.one(option) {
-                employee[field] = json!(v);
-            }
-        }
-        if !employee["session"].is_object() {
-            employee["session"] = json!({});
-        }
-        if let Some(value) = line.one("--permission") {
-            let permissions = agent["permissions"].as_array().cloned().unwrap_or_default();
-            let [control] = permissions.as_slice() else {
-                let ids: Vec<&str> = permissions.iter().filter_map(|p| p["id"].as_str()).collect();
-                bail!(
-                    "Agent「{agent_id}」的权限选项不止一个或没有（{}）：用 --control ID=值 分别指定",
-                    if ids.is_empty() { "没有".to_string() } else { ids.join("、") }
-                );
-            };
-            employee["session"][control["id"].as_str().unwrap_or_default()] = json!(value);
-        }
+        let mut controls = serde_json::Map::new();
         for pair in line.options.get("--control").into_iter().flatten() {
             let Some((k, v)) = pair.split_once('=') else {
                 return Err(usage(format!("--control 要写成 ID=值：{pair}")));
             };
-            employee["session"][k.trim()] = json!(v.trim());
+            controls.insert(k.trim().to_string(), json!(v.trim()));
         }
-        if line.has("--lead") {
-            employee["lead"] = json!(true);
-        }
-        if line.has("--no-lead") {
-            employee["lead"] = json!(false);
-        }
-        self.send("POST", "/api/setup/employees", &employee).await?;
+        let lead = if line.has("--lead") { Some(true) } else { line.has("--no-lead").then_some(false) };
+        let body = json!({
+            "agent": line.one("--agent"), "model": line.one("--model"), "effort": line.one("--effort"),
+            "permission": line.one("--permission"), "controls": controls, "lead": lead,
+        });
+        self.send("POST", &format!("/api/employees/{id}/bind"), &body).await?;
         let status = self.status().await?;
         let shown = status["employees"]
             .as_array()

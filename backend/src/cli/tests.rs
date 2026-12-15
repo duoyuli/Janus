@@ -136,7 +136,9 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
         (Some("cx"), Some("gpt-x"), Some(true))
     );
     let refused = janus(j(), "employee bind recruiter --permission x", "", &no_env).await.unwrap_err();
-    assert!(refused.to_string().contains("--control"), "an agent without one permission control: {refused}");
+    assert!(refused.to_string().contains("权限选项"), "an agent without one permission control: {refused}");
+    let missing = janus(j(), "employee bind nobody --agent cx", "", &no_env).await.unwrap_err();
+    assert!(missing.to_string().contains("没有数字员工「nobody」"), "{missing}");
 
     // The steward's model, its key piped in.
     let (shown, _) =

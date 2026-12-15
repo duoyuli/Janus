@@ -250,6 +250,17 @@ pub(super) struct GroupBinding {
     agent: String,
 }
 
+/// Bind one digital employee as `janus employee bind` asks: its agent, model, effort, controls and
+/// whether it may lead, changed in one step on the service.
+pub(super) async fn bind_employee(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Body(b): Body<crate::employee::employee_files::Binding>,
+) -> ApiResult {
+    app.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」，janus status 列出已有的")))?;
+    reply(app.bind_employee(&id, &b)?)
+}
+
 pub(super) async fn bind_employee_group(State(app): State<Arc<App>>, Body(b): Body<GroupBinding>) -> ApiResult {
     reply(app.bind_employee_group(&b.group, &b.agent)?)
 }

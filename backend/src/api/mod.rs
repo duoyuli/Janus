@@ -471,6 +471,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/employees/{id}/file", get(setup::employee_file))
         .route("/api/employee-groups/rename", post(setup::rename_employee_group))
         .route("/api/employee-groups/bind", post(setup::bind_employee_group))
+        .route("/api/employees/{id}/bind", post(setup::bind_employee))
         .route("/api/agents/{id}/check", post(setup::check_agent))
         .route("/api/agents/{id}/env", get(setup::agent_env))
         .route(

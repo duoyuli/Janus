@@ -52,6 +52,7 @@
 | GET | `/api/employees/{id}/file` | 数字员工的文件（`text/markdown`），导出用，见[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files) |
 | POST | `/api/employees/draft?lang=` | 数字员工编辑器的草稿算出的显示内容（`canLead`、权限模式等），见[设置对象](20261031-http_api.md#setup) |
 | POST | `/api/employee-groups/rename` | 整组改名：`{from, to}`，返回 `{moved}`。见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
+| POST | `/api/employees/{id}/bind` | 改一个数字员工用的 Agent（`janus employee bind`）：`{agent?, model?, effort?, permission?, controls?, lead?}`，只改给出的项；换 Agent 时清空模型、强度和控制项；数字员工不存在返回 404，返回保存后的数字员工 |
 | POST | `/api/employee-groups/bind` | 整组改用一个 Agent：`{group, agent}`（`group` 为空表示未分组的），返回保存后的数字员工 |
 | POST | `/api/employees/{id}/seed` | 默认数字员工改过的职责或指令有新版默认文本时，采用或保留：body 是 `{field: "desc" 或 "prompt", adopt: true 或 false}`，返回保存后的数字员工。见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
 | POST | `/api/agents/{id}/check` | 在后台启动配置检查，立即返回 Agent（检查的进度写在它上面） |
