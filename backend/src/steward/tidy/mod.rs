@@ -17,7 +17,7 @@ use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::work::Wake;
-use crate::steward::store::activity::{ActivityData, TidiedLog, TidyLookedLog};
+use crate::steward::store::activity::{Activity, ActivityData, TidiedLog, TidyDone, TidyLookedLog};
 use crate::steward::store::tidy::{PlanState, TidyOp, TidyPlan};
 use crate::steward::{Source, SourceKind, TidyEvery};
 use anyhow::{Context, Result, bail};
@@ -306,6 +306,20 @@ impl App {
         if !self.db.decide_tidy_plan(id, PlanState::Done, now_ms())? {
             bail!("这个方案已经处理过了");
         }
+        // The row is written before the first change and again after each: what was done is
+        // always on it, to undo, however far the run got.
+        let tidied = |done: &[TidyDone], skipped: &[String]| {
+            ActivityData::Tidied(TidiedLog {
+                plan: p.id.clone(),
+                source: p.source.clone(),
+                path: p.path.clone(),
+                title: p.title.clone(),
+                done: done.to_vec(),
+                skipped: skipped.to_vec(),
+            })
+        };
+        let mut row = Activity::new(tidied(&[], &[]), None, now_ms());
+        self.db.add_activity(&row)?;
         let bin = trash::of(&self.cfg.trash_dir);
         let root = Path::new(&p.path);
         let (mut done, mut skipped) = (vec![], vec![]);
@@ -314,18 +328,13 @@ impl App {
                 Ok(d) => done.push(d),
                 Err(why) => skipped.push(why),
             }
+            row.data = tidied(&done, &skipped);
+            self.db.put_activity(&row)?;
         }
         let n = done.len();
-        if n > 0 {
-            let tidied = TidiedLog {
-                plan: p.id.clone(),
-                source: p.source.clone(),
-                path: p.path.clone(),
-                title: p.title,
-                done,
-                skipped: skipped.clone(),
-            };
-            crate::steward::agent::tools::log_by(self, ActivityData::Tidied(tidied), None)?;
+        // Nothing done is nothing to undo.
+        if n == 0 {
+            self.db.remove_activity(&row.id)?;
         }
         self.steward_changed();
         let line = match skipped.len() {
@@ -345,13 +354,14 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
-    /// Undo a plan that was run, newest change first: what could not be put back, in words.
-    /// Nothing put back is no undo.
-    pub(super) fn undo_tidied(&self, t: &TidiedLog) -> Result<Vec<String>> {
+    /// Undo a plan that was run, newest change first: the changes that could not be put back,
+    /// and why in words. Nothing put back is no undo.
+    pub(super) fn undo_tidied(&self, t: &TidiedLog) -> Result<Vec<(TidyDone, String)>> {
         let _one = self.steward.tidying.lock().unwrap();
         let left = ops::undo(Path::new(&t.path), &t.done, self.language());
         if !t.done.is_empty() && left.len() == t.done.len() {
-            bail!("一项都没能还原：{}", left.join("；"));
+            let why: Vec<&str> = left.iter().map(|(_, w)| w.as_str()).collect();
+            bail!("一项都没能还原：{}", why.join("；"));
         }
         Ok(left)
     }

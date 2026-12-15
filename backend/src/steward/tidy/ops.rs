@@ -269,7 +269,7 @@ pub fn make(root: &Path, c: &TidyChange, bin: &dyn Bin, now: i64, l: Lang) -> Re
 /// Undo changes that were made, newest first: put back what went to the Trash, move each moved
 /// file back and remove each folder made (only while it is empty). What cannot be undone is left
 /// and named in the result, in words.
-pub fn undo(root: &Path, done: &[TidyDone], l: Lang) -> Vec<String> {
+pub fn undo(root: &Path, done: &[TidyDone], l: Lang) -> Vec<(TidyDone, String)> {
     let mut left = vec![];
     for d in done.iter().rev() {
         let r: Result<(), String> = match &d.op {
@@ -316,9 +316,11 @@ pub fn undo(root: &Path, done: &[TidyDone], l: Lang) -> Vec<String> {
             },
         };
         if let Err(e) = r {
-            left.push(e);
+            left.push((d.clone(), e));
         }
     }
+    // In the order they were done, as the row keeps them.
+    left.reverse();
     left
 }
 

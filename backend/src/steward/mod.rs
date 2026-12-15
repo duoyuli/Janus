@@ -49,6 +49,7 @@ mod teams;
 pub use teams::DraftSend;
 mod tidy;
 pub use tidy::RunTidyPlan;
+mod undo;
 mod view;
 pub mod wechat;
 pub mod wiki;

@@ -9,8 +9,6 @@
 //! sources at their own pace, the connected accounts as each is due, and all of them before a
 //! look.
 //!
-//! The person's action: undo a logged action (a page of the wiki put back, a follow-up taken back
-//! or reopened, a run dispatched stopped, a folder's plan put back).
 // @project-doc docs/domains/20261202-steward.md#wakes
 
 use crate::app::App;
@@ -18,8 +16,7 @@ use crate::attachments::Checked;
 use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::{prompts, tools};
-use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, PassedTo, RevisitedLog};
-use crate::steward::store::teams::DispatchTarget;
+use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
 use crate::steward::store::{Message, MessageKind, Picture, Via};
 use crate::steward::{Source, SourceKind};
 use anyhow::{Context, Result, bail};
@@ -43,12 +40,6 @@ const FIRST_LOOK_MS: i64 = 30 * DAY_MS;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How many new items one look reads; the rest wait for the next.
 pub(in crate::steward) const LOOK_MAX: usize = 60;
-
-/// What undoing activity rows needs to know of the wiki (`App::undo_look`).
-pub(in crate::steward) struct UndoLook {
-    latest: std::collections::HashMap<String, String>,
-    pending: Vec<String>,
-}
 
 /// What the agent is at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -753,76 +744,6 @@ impl App {
             self.collect_steward(kinds).await?;
         }
         Ok(())
-    }
-
-    /// Undo logged action `id`: put a page of the wiki back as it was before, take a follow-up
-    /// back, put back what the steward changed of one or open one it closed, stop a run dispatched
-    /// to a team before it delivers, put back what a folder's plan changed. A chat it started is
-    /// not undone: what its agent did is in the person's folder, and the chat is theirs to close.
-    pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
-        let e = self.db.activity_entry(id)?.context("没有这条记录")?;
-        if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {
-            bail!(why);
-        }
-        let mut left = vec![];
-        match &e.data {
-            ActivityData::Wiki(w) => self.restore_wiki(&w.page, &w.commit)?,
-            ActivityData::FollowUp(f) => self.take_back_follow_up(&f.follow_up)?,
-            ActivityData::FollowUpChanged(c) => self.undo_follow_up(&c.follow_up, &e.data)?,
-            ActivityData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, &e.data)?,
-            ActivityData::Dispatched(d) => {
-                let row = self.db.record(&d.run)?.context("这个任务已经删了")?;
-                self.stop_dispatched(DispatchTarget::Team, &row).await?;
-            }
-            ActivityData::Tidied(t) => left = self.undo_tidied(t)?,
-            _ => bail!("这一步没有可以撤销的"),
-        }
-        self.db.set_activity_undone(id, now_ms())?;
-        self.steward_changed();
-        // What of a folder's plan could not be put back, in words; empty for the rest.
-        Ok(json!({ "ok": true, "left": left }))
-    }
-
-    /// What undoing an activity row needs to know of the wiki, read once for a page of rows: each
-    /// page's latest commit, and the pages changed and not committed.
-    pub(in crate::steward) fn undo_look(&self) -> UndoLook {
-        let store = self.wiki();
-        UndoLook { latest: store.latest_commits(), pending: store.pending().into_iter().map(|(n, _)| n).collect() }
-    }
-
-    /// Why activity row `e` cannot be undone now; none when it can. The page offers undo only then,
-    /// and `undo_steward` checks the same.
-    pub(in crate::steward) fn undo_blocked(&self, e: &Activity, look: &UndoLook) -> Option<String> {
-        if e.undone_at.is_some() {
-            return Some("这一步已经撤销过了".into());
-        }
-        let why: Result<Option<String>> = (|| {
-            Ok(match &e.data {
-                ActivityData::Wiki(w) => self.wiki_restore_blocked(&w.page, &w.commit, &look.latest, &look.pending),
-                ActivityData::FollowUp(f) => self.take_back_blocked(&f.follow_up)?,
-                ActivityData::FollowUpChanged(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
-                ActivityData::FollowUpClosed(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
-                ActivityData::Dispatched(d) => match (&d.to, self.db.record(&d.run)?) {
-                    (PassedTo::Chat { .. }, _) => Some("对话不能撤销：要停下这一轮就在对话里停".into()),
-                    (PassedTo::Team { .. }, None) => Some("这个任务已经删了".into()),
-                    (PassedTo::Team { .. }, Some(row)) => self.stop_blocked(DispatchTarget::Team, &row),
-                },
-                ActivityData::Tidied(t) => self.tidied_undo_blocked(t)?,
-                ActivityData::Suggested(_)
-                | ActivityData::Organized(_)
-                | ActivityData::Brief(_)
-                | ActivityData::Revisited(_)
-                | ActivityData::Collected(_)
-                | ActivityData::Drafted(_)
-                | ActivityData::Relayed(_)
-                | ActivityData::Answered(_)
-                | ActivityData::Stopped(_)
-                | ActivityData::TidyLooked(_)
-                | ActivityData::Used(_)
-                | ActivityData::Ran(_) => Some("这一步没有可以撤销的".into()),
-            })
-        })();
-        why.unwrap_or_else(|e| Some(format!("{e:#}")))
     }
 }
 

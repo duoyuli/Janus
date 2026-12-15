@@ -674,8 +674,32 @@ impl Db {
             .optional()?)
     }
 
-    pub fn set_activity_undone(&self, id: &str, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE steward_activity SET undone_at = ?2 WHERE id = ?1", params![id, at])?;
+    /// Claim row `id` to undo it, at `at`: whether it was not undone (or claimed) already.
+    pub fn claim_undo(&self, id: &str, at: i64) -> Result<bool> {
+        let n = self.0.lock().unwrap().execute(
+            "UPDATE steward_activity SET undone_at = ?2 WHERE id = ?1 AND undone_at IS NULL",
+            params![id, at],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Row `e` was not undone, or only in part: it is as `e` says, its undo to be tried again.
+    pub fn release_undo(&self, e: &Activity) -> Result<()> {
+        self.put_activity(&Activity { undone_at: None, ..e.clone() })
+    }
+
+    /// Write row `e` again as it is now: what it holds changed (a plan run, change by change).
+    pub fn put_activity(&self, e: &Activity) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "UPDATE steward_activity SET data = ?2, undone_at = ?3 WHERE id = ?1",
+            params![e.id, e.stored()?, e.undone_at],
+        )?;
+        Ok(())
+    }
+
+    /// Remove row `id`: what it was to record never happened.
+    pub fn remove_activity(&self, id: &str) -> Result<()> {
+        self.0.lock().unwrap().execute("DELETE FROM steward_activity WHERE id = ?1", params![id])?;
         Ok(())
     }
 

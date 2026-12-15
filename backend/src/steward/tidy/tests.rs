@@ -219,6 +219,18 @@ async fn undo_names_what_it_could_not_put_back() {
     let undone = app.undo_steward(&tidied.id).await.unwrap();
     assert_eq!(undone["left"], json!(["「app.dmg」那里已经有了别的，它留在废纸篓里"]));
     assert!(dl.join("shot.png").exists(), "the rest came back");
+    // What is left stays on the row, to be tried again once its place is free.
+    let row = app.db.activity_entry(&tidied.id).unwrap().unwrap();
+    assert!(row.undone_at.is_none(), "not undone while something is left");
+    let ActivityData::Tidied(t) = &row.data else { panic!("a tidied row") };
+    assert_eq!(t.done.len(), 1, "only what is left: {t:?}");
+    std::fs::remove_file(dl.join("app.dmg")).unwrap();
+    assert_eq!(app.undo_steward(&tidied.id).await.unwrap()["left"], json!([]));
+    assert!(dl.join("app.dmg").exists(), "back from the Trash");
+    assert!(app.db.activity_entry(&tidied.id).unwrap().unwrap().undone_at.is_some());
+    assert!(app.undo_steward(&tidied.id).await.is_err(), "undone once");
+    // Two undos of a row at once: one claims it, the other finds it taken.
+    assert!(!app.db.claim_undo(&tidied.id, 1).unwrap());
     // A source moved to another folder cannot be undone at all.
     let (app, d) = ready("tidy-undo-moved");
     let dl = downloads(&d);
