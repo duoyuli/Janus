@@ -11,6 +11,7 @@ use crate::engine::record::events::EventKind;
 use crate::engine::record::ops::{self, OpAnswer, RecordOp};
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{LogOwner, RecordKind, SoloKind};
+use crate::engine::session::RecordSnapshot;
 use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_label, row_title};
 use crate::engine::view::{resources, suggest};
 use crate::store::db::{Event, RecordRow, RecordsPage};
@@ -77,11 +78,9 @@ pub fn team_of(row: &RecordRow, teams: &[crate::team::Team]) -> Option<String> {
     if row.kind == RecordKind::Solo(SoloKind::Chat) {
         return None;
     }
-    let id = crate::engine::view::text(&row.snapshot["team"]["id"]);
-    if id.is_empty() {
-        teams.iter().find(|team| team.path == row.workdir).map(|team| team.id.clone())
-    } else {
-        Some(id)
+    match RecordSnapshot::team_in(&row.snapshot).map(|t| t.id).filter(|id| !id.is_empty()) {
+        Some(id) => Some(id),
+        None => teams.iter().find(|team| team.path == row.workdir).map(|team| team.id.clone()),
     }
 }
 
@@ -105,7 +104,7 @@ impl App {
                 let team = team_of(&row, &teams);
                 let team_name = team.as_ref().map(|id| {
                     let now = teams.iter().find(|team| &team.id == id).map(|team| team.name.clone());
-                    now.unwrap_or_else(|| crate::engine::view::text(&row.snapshot["team"]["name"]))
+                    now.unwrap_or_else(|| RecordSnapshot::team_in(&row.snapshot).map(|t| t.name).unwrap_or_default())
                 });
                 let at_work = row.status.is_active();
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
@@ -147,6 +146,9 @@ impl App {
     pub fn record_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RecordView>> {
         let Some(row) = self.db.record(id)? else { return Ok(None) };
         let mut words = Words::of(lang, &row.snapshot, self.time_zone());
+        let token_reference =
+            crate::base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
+                .and_then(|s| s.token_reference);
         words.title = row_title(&row, lang);
         if row.kind == RecordKind::Solo(SoloKind::Loop) {
             words.loop_title = self.loop_of(id).map(|def| def.title());
@@ -160,7 +162,7 @@ impl App {
             view.state.report_problems_with_logs(id);
             view.docs = f.docs(&work, &self.cfg.host_home);
             view.title = words.title.clone();
-            view.token_note = words.token_note(&row.snapshot);
+            view.token_note = words.token_note(token_reference);
             view.page = f.page(&view, &words, layout.session.as_deref());
             view
         };
@@ -200,8 +202,8 @@ impl App {
         if menu.commands.is_empty()
             && let Some(member) = member
         {
-            let snapshot = row.snapshot["members"].as_array().map(Vec::as_slice).unwrap_or_default();
-            let agent = snapshot.iter().find(|m| m["id"] == member.as_str()).and_then(|m| m["agent"].as_str());
+            let snapshot = RecordSnapshot::of(&row.snapshot)?;
+            let agent = snapshot.members().iter().find(|m| m.id == member).map(|m| m.agent.as_str());
             if let Some(d) = agent.map(|c| self.db.last_commands(c)).transpose()?.flatten() {
                 menu = suggest::Menu { commands: crate::engine::view::commands_in(&d), said: suggest::Said::Elsewhere };
             }

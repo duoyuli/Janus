@@ -200,7 +200,8 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
 /// there is one by who it is with.
 pub fn row_title(row: &RecordRow, lang: Lang) -> String {
     if row.kind == RecordKind::Solo(SoloKind::Chat) && row.goal.trim().is_empty() {
-        let name = super::text(&row.snapshot["members"][0]["name"]);
+        let snapshot = crate::engine::session::RecordSnapshot::of(&row.snapshot).unwrap_or_default();
+        let name = snapshot.members().first().map(|m| m.name.as_str()).unwrap_or_default();
         return tr!(lang, "和 {name} 的新对话", "New chat with {name}");
     }
     goal_title(&row.goal)

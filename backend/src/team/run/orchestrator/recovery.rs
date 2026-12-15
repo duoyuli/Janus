@@ -48,9 +48,8 @@ impl App {
         let conversation = matches!(previous, RecordStatus::Delivered | RecordStatus::Accepted);
         crate::team::run::model::ops::resumes_after(previous)?;
         let events = self.db.events(run_id, 0)?;
-        let config = &row.snapshot;
-        let mut members: Vec<Member> =
-            serde_json::from_value(config["members"].clone()).context("这个子任务的团队记录无法读取")?;
+        let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        let mut members = snapshot.members.clone().context("这个任务还没有准备好团队")?;
         for m in members.iter_mut() {
             // A conversation only needs the lead. A collaborator's runtime may have changed or
             // been removed since the run; its subtask will report that if new work uses it.
@@ -59,11 +58,11 @@ impl App {
             }
             self.spec_for(&m.agent)?;
         }
-        let base_ref = config["baseRef"].as_str().unwrap_or("").to_string();
+        let base_ref = snapshot.base_ref.clone();
         let workdir = PathBuf::from(row.workdir.as_str());
         // An accepted run's worktree was removed; working again brings it back where the last
         // merge-back left the result (or where the run started).
-        let worktree = WorktreeOf::of_snapshot(config);
+        let worktree = WorktreeOf::of_snapshot(&snapshot);
         if let Some(w) = &worktree {
             let merged = self.last_merged(run_id)?;
             let _writing = self.worktree_writes.take();
@@ -80,11 +79,11 @@ impl App {
             workdir,
             worktree,
             members,
-            git: config["git"] == true && !base_ref.is_empty(),
+            git: snapshot.git && !base_ref.is_empty(),
             base_ref,
-            shared_context: config["team"]["sharedContext"].as_str().unwrap_or("").trim().to_string(),
-            goal_images: config["goalImages"].as_array().cloned().unwrap_or_default(),
-            lang: crate::base::lang::Lang::of_snapshot(config),
+            shared_context: snapshot.team.as_ref().map(|t| t.shared_context.trim().to_string()).unwrap_or_default(),
+            goal_images: snapshot.goal_images.clone(),
+            lang: snapshot.language,
             last_seq: self.db.max_seq(run_id)?,
             status: if conversation { previous } else { RecordStatus::Running },
             asker,
@@ -283,9 +282,14 @@ impl App {
         // merges it. Any other worktree git cannot read (Janus home moved and its repair failed
         // then) is repaired.
         for row in self.db.worktree_runs()? {
-            let Some(repo) = row.snapshot["worktree"]["repo"].as_str() else { continue };
             let id = row.id.as_str();
-            let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
+            let Some(snapshot) =
+                crate::base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
+            else {
+                continue;
+            };
+            let Some(repo) = snapshot.worktree.as_ref().map(|w| w.repo.as_path()) else { continue };
+            let base_ref = snapshot.base_ref.as_str();
             if row.status == RecordStatus::Accepted && self.moved_on_since_merge(id, base_ref) {
                 if let Err(err) = self.redeliver_after_restart(id) {
                     crate::base::config::log(format!("could not deliver accepted run {id} again: {err:#}"));
@@ -294,11 +298,11 @@ impl App {
             }
             let _writing = self.worktree_writes.take();
             if row.status != RecordStatus::Accepted {
-                crate::base::git::heal_worktree(Path::new(repo), &self.worktree_root(id));
+                crate::base::git::heal_worktree(repo, &self.worktree_root(id));
                 continue;
             }
             let kept = self.cfg.layout.deleted_runs();
-            if let Err(err) = crate::worktrees::remove(Path::new(repo), &self.worktree_root(id), &kept, id) {
+            if let Err(err) = crate::worktrees::remove(repo, &self.worktree_root(id), &kept, id) {
                 crate::base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
             }
         }

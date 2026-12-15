@@ -18,6 +18,7 @@ use crate::engine::record::log::ev;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::status::RunOrigin;
 use crate::engine::session::Member;
+use crate::engine::session::RecordSnapshot;
 use crate::team::Team;
 use crate::team::run::orchestrator::*;
 use anyhow::Context;
@@ -375,8 +376,8 @@ impl App {
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.db.record(id)?.context("任务不存在")?;
-        let queued = &row.snapshot;
-        let team = self.team(queued["team"]["id"].as_str().unwrap_or(""))?;
+        let queued = RecordSnapshot::of(&row.snapshot)?;
+        let team = self.team(queued.team_id().unwrap_or_default())?;
         let (workdir, members) = self.startable_members(&team)?;
         let checkout = crate::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
@@ -397,7 +398,7 @@ impl App {
                     crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)?;
                 }
                 let included = crate::worktrees::create(&top, &path, &base_ref, id)?;
-                let carried = if queued["carry"] == true {
+                let carried = if queued.carry {
                     crate::worktrees::carry(&top, &path).inspect_err(|_| {
                         if let Err(err) =
                             crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)
@@ -419,7 +420,7 @@ impl App {
         };
         // A run that cannot start leaves no worktree behind.
         let dirs = RecordKind::Goal.dirs(&self.cfg.layout, id);
-        if let Err(err) = self.bundle_members(&dirs, &members, crate::base::lang::Lang::of_snapshot(queued)) {
+        if let Err(err) = self.bundle_members(&dirs, &members, queued.language) {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();
                 let _writing = self.worktree_writes.take();
@@ -429,13 +430,12 @@ impl App {
             }
             return Err(err);
         }
-        let goal_images = queued["goalImages"].as_array().cloned().unwrap_or_default();
-        let lang = crate::base::lang::Lang::of_snapshot(queued);
+        let (goal_images, lang) = (queued.goal_images, queued.language);
         let mut config = json!({
             "members": members, "git": is_git, "baseRef": base_ref, "team": team, "goalImages": goal_images, "language": lang,
         });
-        if let Some(reference) = queued.get("tokenReference") {
-            config["tokenReference"] = reference.clone();
+        if let Some(reference) = queued.token_reference {
+            config["tokenReference"] = json!(reference);
         }
         if let Some(w) = &worktree {
             config["worktree"] = json!({ "repo": w.repo, "branch": w.branch });

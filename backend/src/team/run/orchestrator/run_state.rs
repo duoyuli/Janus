@@ -589,14 +589,9 @@ pub(crate) struct WorktreeOf {
 impl WorktreeOf {
     /// The worktree a run's record (`runs.snapshot`) names; the files `.worktreeinclude` brought
     /// along are only known when it was made.
-    pub(super) fn of_snapshot(snapshot: &Value) -> Option<WorktreeOf> {
-        let w = &snapshot["worktree"];
-        Some(WorktreeOf {
-            repo: w["repo"].as_str()?.into(),
-            branch: w["branch"].as_str().map(str::to_owned),
-            included: vec![],
-            carried: vec![],
-        })
+    pub(super) fn of_snapshot(snapshot: &RecordSnapshot) -> Option<WorktreeOf> {
+        let w = snapshot.worktree.as_ref()?;
+        Some(WorktreeOf { repo: w.repo.clone(), branch: w.branch.clone(), included: vec![], carried: vec![] })
     }
 }
 

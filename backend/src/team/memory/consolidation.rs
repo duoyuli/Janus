@@ -435,7 +435,7 @@ When you finish: send a message whose first line says what you changed (how many
             run,
             ev(EventKind::MemoryUndone, Actor::User, text.clone()).data(json!({ "restored": restored, "left": left })),
         )?;
-        if let Some(team) = row.snapshot["team"]["id"].as_str() {
+        if let Some(team) = crate::engine::session::RecordSnapshot::of(&row.snapshot)?.team_id() {
             let _ = self.changes.send(Change::Memory { team: team.to_string() });
         }
         Ok(json!({ "restored": restored, "left": left, "text": text }))

@@ -521,11 +521,13 @@ impl App {
     /// a patch first. Nothing for a run without one.
     pub(crate) fn remove_worktree_for_delete(&self, row: &RecordRow) -> Result<(), Refused> {
         let run_id = row.id.as_str();
-        if let Some(repo) = row.snapshot["worktree"]["repo"].as_str() {
+        let snapshot = RecordSnapshot::of(&row.snapshot).map_err(Refused::Invalid)?;
+        if let Some(w) = &snapshot.worktree {
+            let repo = &w.repo;
             let kept = self.cfg.layout.deleted_runs();
             let removed = {
                 let _writing = self.worktree_writes.take();
-                crate::worktrees::remove(Path::new(repo), &self.worktree_root(run_id), &kept, run_id)
+                crate::worktrees::remove(repo, &self.worktree_root(run_id), &kept, run_id)
             };
             match removed {
                 Ok(Some(patch)) => crate::base::config::log(format!(

@@ -76,17 +76,15 @@ impl App {
         let row = self.db.record(id)?.context("run not found")?;
         let kind = row.kind.solo().context("这不是对话、值班或整理")?;
         super::ops::resumes_after(kind, row.status)?;
-        let config = &row.snapshot;
-        let members: Vec<Member> =
-            serde_json::from_value(config["members"].clone()).context("这个子任务的团队记录无法读取")?;
-        let member = members.into_iter().find(|m| m.lead).context("no lead")?;
+        let snapshot = crate::engine::session::RecordSnapshot::of(&row.snapshot)?;
+        let member = snapshot.members().iter().find(|m| m.lead).cloned().context("no lead")?;
         self.spec_for(&member.agent)?;
         let solo = Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,
             workdir: PathBuf::from(row.workdir.as_str()),
             member,
-            lang: crate::base::lang::Lang::of_snapshot(config),
+            lang: snapshot.language,
             last_seq: self.db.max_seq(id)?,
             status: row.status,
             asker,

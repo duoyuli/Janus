@@ -213,7 +213,7 @@ impl App {
     /// snapshot; a chat has none.
     pub(crate) fn run_team(&self, run_id: &str) -> Option<String> {
         let row = self.db.record(run_id).ok()??;
-        row.snapshot["team"]["id"].as_str().filter(|s| !s.is_empty()).map(str::to_owned)
+        crate::engine::session::RecordSnapshot::of(&row.snapshot).ok()?.team_id().map(str::to_owned)
     }
 
     /// What Janus knows about a team's memories besides the memories themselves.

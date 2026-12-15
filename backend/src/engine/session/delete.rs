@@ -41,8 +41,8 @@ impl App {
     /// go before the rows: the row is what lets a second request find it, so a file that could not
     /// be removed is removed by trying again. Other clients drop it from their lists.
     pub(crate) fn remove_record(&self, row: &RecordRow) -> Result<()> {
-        let agents: HashSet<&str> =
-            row.snapshot["members"].as_array().into_iter().flatten().filter_map(|m| m["agent"].as_str()).collect();
+        let snapshot = super::RecordSnapshot::of(&row.snapshot)?;
+        let agents: HashSet<&str> = snapshot.members().iter().map(|m| m.agent.as_str()).collect();
         let sessions = self.db.record_sessions(&row.id)?;
         for agent in agents {
             self.forget_sessions(agent, &sessions)?;

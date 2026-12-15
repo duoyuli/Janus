@@ -200,8 +200,8 @@ impl Words {
 
     /// Under the run card: the token usage reference the run was given (its snapshot's
     /// `tokenReference`), shown beside its usage; nothing without one.
-    pub fn token_note(&self, snapshot: &Value) -> Option<String> {
-        let reference = snapshot["tokenReference"].as_i64().filter(|&n| n > 0)?;
+    pub fn token_note(&self, reference: Option<i64>) -> Option<String> {
+        let reference = reference.filter(|&n| n > 0)?;
         let n = crate::base::text::num(reference);
         Some(tr!(self.lang, "Token 用量参考值：{n}", "Token usage reference: {n}"))
     }

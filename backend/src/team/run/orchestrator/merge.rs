@@ -72,7 +72,7 @@ impl App {
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
     pub(super) fn set_merge_target(&self, run_id: &str, branch: &str) -> Result<()> {
         let row = self.db.record(run_id)?.context("run not found")?;
-        let Some(w) = WorktreeOf::of_snapshot(&row.snapshot) else {
+        let Some(w) = WorktreeOf::of_snapshot(&RecordSnapshot::of(&row.snapshot)?) else {
             bail!("这个任务不在 Git 仓库的独立副本里，没有合并目标");
         };
         let own = own_branch(run_id);
@@ -315,8 +315,9 @@ impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub(super) fn redeliver_after_restart(&self, run_id: &str) -> Result<()> {
         let row = self.db.record(run_id)?.context("run not found")?;
-        let w = WorktreeOf::of_snapshot(&row.snapshot).context("the run has no worktree")?;
-        let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
+        let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        let w = WorktreeOf::of_snapshot(&snapshot).context("the run has no worktree")?;
+        let base_ref = snapshot.base_ref.as_str();
         let changed = self.unmerged_files(run_id, &w, base_ref);
         let merge = self.merge_at_delivery(run_id, &w, base_ref, row.goal.as_str());
         if let DeliveryMerge::Merged { text, data, .. } = &merge {

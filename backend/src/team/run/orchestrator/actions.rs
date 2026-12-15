@@ -313,9 +313,10 @@ impl App {
             bail!("只有已交付的任务 可以验收");
         }
         let row = self.db.record(run_id)?.context("run not found")?;
-        let worktree = WorktreeOf::of_snapshot(&row.snapshot);
-        let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
-        let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
+        let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        let worktree = WorktreeOf::of_snapshot(&snapshot);
+        let (text, data) =
+            self.accept_worktree(run_id, worktree.as_ref(), &snapshot.base_ref, row.goal.as_str(), true)?;
         self.record(run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
         self.set_stored_status(run_id, RecordStatus::Accepted)?;
         for (key, _) in crate::engine::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
@@ -357,7 +358,7 @@ impl App {
 /// (members included) in one update once the worktree and the members' bundle are ready
 /// (`Db::start_run`), so a goal run's snapshot without members is one whose setup did not finish.
 pub(crate) fn never_started(row: &RecordRow) -> bool {
-    row.kind == RecordKind::Goal && row.snapshot["members"].is_null()
+    row.kind == RecordKind::Goal && RecordSnapshot::of(&row.snapshot).is_ok_and(|s| !s.set_up())
 }
 
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
