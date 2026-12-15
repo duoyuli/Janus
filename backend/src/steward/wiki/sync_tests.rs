@@ -340,6 +340,30 @@ async fn a_rewritten_history_waits_for_the_person() {
     assert!(remote_view(&app)["ask"].is_null());
 }
 
+/// A rewritten history asked about is asked again after a restart: the sync point stays where it
+/// was until the person answers, so a sync with nothing remembered does not merge it unasked.
+#[tokio::test]
+async fn a_rewritten_history_is_asked_again_after_a_restart() {
+    let (app, _d, url, phone) = synced("wiki-remote-rewritten-restart").await;
+    let before = git(&app.wiki().dir, &["rev-parse", "HEAD"]);
+    std::fs::write(phone.join("人/张三.md"), ZHANG.replace("周二", "周五")).unwrap();
+    git(&phone, &["add", "-A"]);
+    git(&phone, &["commit", "-q", "--amend", "-m", "改写"]);
+    git(&phone, &["push", "-q", "--force", "origin", "main"]);
+    app.wiki_sync(true).await.unwrap();
+    assert!(remote_view(&app)["ask"]["line"].as_str().unwrap().contains("历史被改写"));
+    // What a restart forgets.
+    *app.steward.wiki_sync.state.lock().unwrap() = Default::default();
+    app.wiki_sync(true).await.unwrap();
+    let view = remote_view(&app);
+    assert!(view["ask"]["line"].as_str().unwrap().contains("历史被改写"), "asked again: {view}");
+    assert_eq!(git(&app.wiki().dir, &["rev-parse", "HEAD"]), before, "nothing merged unasked");
+    assert!(!page(&app, "人/张三").contains("周五"));
+    app.answer_wiki_remote(AnswerAsk { choice: super::remote::Choice::Ours }).await.unwrap();
+    assert_eq!(git(Path::new("/"), &["--git-dir", &url, "rev-parse", "main"]), before, "this Mac's stands");
+    assert!(remote_view(&app)["ask"].is_null());
+}
+
 /// A push that fails is said on the wiki, this Mac keeps its changes, and the next sync tries
 /// again.
 #[tokio::test]

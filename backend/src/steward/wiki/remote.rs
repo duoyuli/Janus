@@ -26,15 +26,21 @@ const FETCH_EVERY: i64 = 5 * 60 * 1000;
 /// How long one test of the address may take, and one fetch or push.
 const TEST_LIMIT: Duration = Duration::from_secs(20);
 const TALK_LIMIT: Duration = Duration::from_secs(120);
-/// Where the repository's `main` is kept, as last fetched or pushed.
+/// Where the repository's `main` is kept, as last brought in or pushed: the sync point.
 const SYNCED: &str = "refs/remotes/sync/main";
+/// Where a fetch puts the repository's `main` first. The sync point moves to it only once it is
+/// known to follow from the sync point, or once the person answered that it was rewritten: a
+/// rewritten history asked about is asked again after a restart, never merged unasked.
+const INCOMING: &str = "refs/remotes/sync/incoming";
 
 /// Forget what was last synced: the repository is gone, emptied or holds something else.
 fn forget_synced(store: &Store) {
-    crate::base::config::logged(
-        crate::base::git::write(&store.dir, &["update-ref", "-d", SYNCED]),
-        "wiki sync point not dropped",
-    );
+    for r in [SYNCED, INCOMING] {
+        crate::base::config::logged(
+            crate::base::git::write(&store.dir, &["update-ref", "-d", r]),
+            "wiki sync ref not dropped",
+        );
+    }
 }
 /// The branch a test push names, and never makes.
 const TRY_REF: &str = "HEAD:refs/heads/janus-write-check";
@@ -289,8 +295,10 @@ impl App {
         } else if !main {
             String::new()
         } else {
+            // Connecting is the person's word: what the repository holds becomes the sync point.
             let fetched = self.remote_git(&store, &fetch_args(&url), TALK_LIMIT).await;
-            if let Err(e) = fetched {
+            if let Err(e) = fetched.and_then(|_| crate::base::git::write(&store.dir, &["update-ref", SYNCED, INCOMING]))
+            {
                 checks.push(check(what, "failed", format!("{e:#}")));
                 return failed(checks);
             }
@@ -377,6 +385,7 @@ impl App {
                     }
                     let before = store.names();
                     crate::base::git::write(&store.dir, &["reset", "-q", "--hard", &theirs])?;
+                    crate::base::git::write(&store.dir, &["update-ref", SYNCED, &theirs])?;
                     for p in before {
                         if store.read(&p)?.is_none() {
                             self.wiki_page_gone(&store, &p)?;
@@ -493,8 +502,9 @@ impl App {
         }
     }
 
-    /// Fetch the repository's `main`; what the person must be asked when its history no longer
-    /// holds what was synced. A repository with no `main` (emptied) is pushed to again.
+    /// Fetch the repository's `main` and move the sync point to it; what the person must be asked
+    /// when its history no longer holds what was synced, the sync point staying where it was until
+    /// they answer. A repository with no `main` (emptied) is pushed to again.
     async fn fetch_wiki(&self, store: &Store, url: &str) -> Result<Option<Ask>> {
         let refs = self.remote_git(store, &["ls-remote", url, "refs/heads/main"], TALK_LIMIT).await?;
         let Some(theirs) = refs.split_whitespace().next().map(str::to_string) else {
@@ -507,13 +517,15 @@ impl App {
             return Ok(None);
         }
         self.remote_git(store, &fetch_args(url), TALK_LIMIT).await?;
-        let new =
-            crate::base::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());
-        if let (Some(old), Some(new)) = (old, new)
+        let new = crate::base::git::read(&store.dir, &["rev-parse", "-q", "--verify", INCOMING])
+            .map(|s| s.trim().to_string())
+            .context("fetched main not found")?;
+        if let Some(old) = old
             && crate::base::git::read(&store.dir, &["merge-base", "--is-ancestor", &old, &new]).is_none()
         {
             return Ok(Some(Ask::Rewritten { theirs: new }));
         }
+        crate::base::git::write(&store.dir, &["update-ref", SYNCED, &new])?;
         Ok(None)
     }
 
@@ -714,9 +726,9 @@ impl App {
     }
 }
 
-/// Fetch the repository's `main` into `SYNCED`.
+/// Fetch the repository's `main` into `INCOMING`.
 fn fetch_args(url: &str) -> [&str; 5] {
-    ["fetch", "--no-tags", "-q", url, "+refs/heads/main:refs/remotes/sync/main"]
+    ["fetch", "--no-tags", "-q", url, "+refs/heads/main:refs/remotes/sync/incoming"]
 }
 
 #[cfg(test)]
