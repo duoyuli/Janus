@@ -22,7 +22,7 @@ extension AppStore {
                         case .named("ready", _):
                             self.serviceLostAt = nil
                             // What failed only because the service was gone is past.
-                            self.problems.filter { $0.title == Problem.unreachable("").title }.forEach { self.dismissProblem($0.id) }
+                            self.problems.filter { $0.kind == .unreachable }.forEach { self.dismissProblem($0.id) }
                             await self.sendLanguage()
                             await self.loadTimeZone()
                             // The open run's page waiting to read again goes now.
@@ -84,20 +84,17 @@ extension AppStore {
         _ = try? await api.put("/api/language", ["language": .string(L.serverLanguage)])
     }
 
-    /// The interface language changed: tell the server, and read again what it writes in that
-    /// language (the setup, the lists, the inbox, the Loops and the team memory shown).
     /// A language chosen where it is offered outside Settings (the guide's switch).
     func chooseLanguage(_ language: AppLanguage) async {
         LanguageSettings.shared.selection = language
         await languageChanged()
     }
 
+    /// The interface language changed: tell the server, and read again what it writes in that
+    /// language (`readAll`).
     func languageChanged() async {
         await sendLanguage()
-        await loadSetup()
         await readAll()
-        for team in memories.keys { await loadMemories(team) }
-        for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
     }
 
     /// Read the time zone Janus keeps time in and make it the app's own (`NSTimeZone.default`), so
@@ -128,14 +125,21 @@ extension AppStore {
     private func timeZoneChanged() async {
         await loadTimeZone()
         await readAll()
-        for team in memories.keys { await loadMemories(team) }
     }
 
-    private func readAll() async {
+    /// Read again everything the global stream keeps up to date: what changed while it was away or
+    /// lagged (its notices are gone), or what the server writes in another language or time zone.
+    /// What only shows once its page has, only once it has.
+    func readAll() async {
+        await loadSetup()
         await loadLoops()
         await loadRuns()
         await inbox.refresh(self)
         if steward != nil { await loadSteward() }
+        if library != nil { await loadLibrary() }
+        for team in memories.keys { await loadMemories(team) }
+        for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
+        if phoneAccess != nil { _ = await loadDevices() }
         // A `runtimes` notice sent while the stream was away is gone: what the settings page
         // shows is read again, or a version installed just after a restart stays unseen.
         if runtimes != .null { await loadRuntimes(quiet: true) }

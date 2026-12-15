@@ -10,6 +10,10 @@ struct Problem: Equatable, Identifiable {
     /// Who can make it right: the person, time, Janus itself, or not known.
     enum Owner: String { case user, wait, janus, unknown }
 
+    /// Where it came from: the server's words, the service not reached, a request of the app's
+    /// own to the internet that got no answer, or anything else the app met.
+    enum Kind { case served, unreachable, network, local }
+
     /// Where a button takes the person, or what it does.
     enum Target: Equatable {
         /// A place in the app (`problem::Place`), `item` what to show there.
@@ -47,6 +51,7 @@ struct Problem: Equatable, Identifiable {
     }
 
     var id = UUID()
+    var kind: Kind = .local
     var title: String
     var fix: String = ""
     var actions: [Action] = []
@@ -57,7 +62,8 @@ struct Problem: Equatable, Identifiable {
     /// Whose logs go with it when it is reported, as the server named them; handed back as is.
     var logs: JSON = .null
 
-    init(title: String, fix: String = "", actions: [Action] = [], owner: Owner = .unknown, detail: String = "") {
+    init(title: String, fix: String = "", actions: [Action] = [], owner: Owner = .unknown, detail: String = "", kind: Kind = .local) {
+        self.kind = kind
         self.title = title
         self.fix = fix
         self.actions = actions
@@ -68,6 +74,7 @@ struct Problem: Equatable, Identifiable {
     /// A problem as the server sends it; nil for anything else (`null`, an older string field).
     init?(_ j: JSON) {
         guard let title = j["title"].string else { return nil }
+        kind = .served
         self.title = title
         fix = j["fix"].str
         actions = j["actions"].array.compactMap { a in Target(a["to"]).map { Action(label: a["label"].str, target: $0) } }
@@ -78,7 +85,7 @@ struct Problem: Equatable, Identifiable {
     }
 
     static func == (a: Problem, b: Problem) -> Bool {
-        (a.title, a.fix, a.owner, a.detail) == (b.title, b.fix, b.owner, b.detail)
+        (a.kind, a.title, a.fix, a.owner, a.detail) == (b.kind, b.title, b.fix, b.owner, b.detail)
             && (a.actions, a.context, a.logs) == (b.actions, b.context, b.logs)
     }
 
@@ -120,7 +127,7 @@ struct Problem: Equatable, Identifiable {
     static func unreachable(_ raw: String) -> Problem {
         Problem(title: L.text("连不上 Janus 服务"),
                 fix: L.text("服务可能正在重启，几秒后再试。一直这样的话，退出 Janus 再打开。"),
-                owner: .wait, detail: raw)
+                owner: .wait, detail: raw, kind: .unreachable)
     }
 
     /// A request from the app to the internet (an update, a page) that got no answer.
@@ -137,7 +144,7 @@ struct Problem: Equatable, Identifiable {
         default:
             L.text("检查网络和代理后再试。")
         }
-        return Problem(title: L.text("网络请求没有成功"), fix: fix, owner: .user, detail: e.localizedDescription)
+        return Problem(title: L.text("网络请求没有成功"), fix: fix, owner: .user, detail: e.localizedDescription, kind: .network)
     }
 
     /// What 「反馈这个问题」 writes in the issue, above the version and the logs.
