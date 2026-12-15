@@ -307,17 +307,24 @@ final class AppStore {
     }
 
     func loadRuns() async {
-        // Read again when the global stream says a run changed: an unchanged list leaves the sidebar alone.
-        if let r = try? await api.get("/api/runs"), r["runs"].array != runs { runs = r["runs"].array }
+        // Read again when the global stream says a run changed: an unchanged list leaves the sidebar
+        // alone. Each read that fails says so under one context, so they show as one card.
+        let context = L.text("读取任务列表失败")
+        let again: @MainActor () async -> Void = { [weak self] in await self?.loadRuns() }
+        let runs: (JSON) -> [JSON] = { $0["runs"].array }
+        await refresh(\.runs, "/api/runs", context: context, retry: again, runs)
         await chatList.refresh()
         for pager in histories.values { await pager.refresh() }
-        if let r = try? await api.get("/api/runs?attention=1&limit=500"), r["runs"].array != attention { attention = r["runs"].array }
-        if let r = try? await api.get("/api/solos?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
-        if let r = try? await api.get("/api/solos?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
-        if let r = try? await api.get("/api/runs/teams") {
+        await refresh(\.attention, "/api/runs?attention=1&limit=500", context: context, retry: again, runs)
+        await refresh(\.chatAttention, "/api/solos?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
+        await refresh(\.loopAttention, "/api/solos?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
+        do {
+            let r = try await api.get("/api/runs/teams")
             if r["teams"].array != runTeams { runTeams = r["teams"].array }
             let working = Set(r["working"].strings)
             if working != workingTeams { workingTeams = working }
+        } catch {
+            if !Task.isCancelled { fail(error, context: context, retry: again) }
         }
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.

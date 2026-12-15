@@ -487,12 +487,18 @@ final class RunModel {
         logTask = Task { [weak self] in
             guard let self else { return }
             defer { self.logTask = nil }
-            guard var all = try? await self.api.get("\(self.base)")["events"].array.map(Event.init) else { return }
-            // Events that streamed in while it was read are appended to it from here on; read the
-            // ones before that.
-            let read = all.last?.seq ?? 0
-            if read < self.lastSeq, let more = try? await self.api.get("\(self.base)?after=\(read)")["events"].array {
-                all += more.map(Event.init).filter { $0.seq > read && $0.seq <= self.lastSeq }
+            var all: [Event]
+            do {
+                all = try await self.api.get("\(self.base)")["events"].array.map(Event.init)
+                // Events that streamed in while it was read are appended to it from here on; read
+                // the ones before that.
+                let read = all.last?.seq ?? 0
+                if read < self.lastSeq {
+                    all += try await self.api.get("\(self.base)?after=\(read)")["events"].array.map(Event.init).filter { $0.seq > read && $0.seq <= self.lastSeq }
+                }
+            } catch {
+                if !Task.isCancelled { self.store.fail(error, context: L.text("读取事件失败")) { self.loadLog() } }
+                return
             }
             guard !Task.isCancelled else { return }
             self.log = all
@@ -554,7 +560,9 @@ final class RunModel {
 
     /// Read what reached the session of `target` from the resource library again.
     func loadResources(_ target: SessionTarget) async {
-        if let j = try? await api.get("\(base)/resources?key=\(API.q(target.label))") { sessionResources[target] = j }
+        do { sessionResources[target] = try await api.get("\(base)/resources?key=\(API.q(target.label))") } catch {
+            if !Task.isCancelled { store.fail(error, context: L.text("读取会话的资源失败")) { await self.loadResources(target) } }
+        }
     }
 
     /// What the composer of `target` offers for `draft` right now: the answer already here for

@@ -1,5 +1,10 @@
 import Foundation
 
+/// The HTTP methods the app sends.
+enum HTTPMethod: String {
+    case get = "GET", post = "POST", put = "PUT", delete = "DELETE"
+}
+
 /// The orchestrator's HTTP API. Every screen reads and writes through it.
 final class API: Sendable {
     let base: URL
@@ -61,31 +66,35 @@ final class API: Sendable {
     }
 
     func post(_ path: String, _ body: JSON = [:], timeout: TimeInterval? = nil) async throws -> JSON {
-        try await write("POST", path, body, timeout: timeout)
+        try await send(.post, path, body, timeout: timeout)
     }
 
     func put(_ path: String, _ body: JSON, timeout: TimeInterval? = nil) async throws -> JSON {
-        try await write("PUT", path, body, timeout: timeout)
-    }
-
-    private func write(_ method: String, _ path: String, _ body: JSON, timeout: TimeInterval?) async throws -> JSON {
-        if let replay {
-            replay.wrote(method, path, body)
-            return [:]
-        }
-        var req = URLRequest(url: url(path))
-        req.httpMethod = method
-        if let timeout { req.timeoutInterval = timeout }
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = body.data()
-        return try await send(req)
+        try await send(.put, path, body, timeout: timeout)
     }
 
     func delete(_ path: String) async throws {
-        if let replay { return replay.wrote("DELETE", path, [:]) }
+        _ = try await send(.delete, path)
+    }
+
+    /// A request of any method: a read (`body` unused), or a write with `body` (none for a delete,
+    /// which answers `{}`).
+    func send(_ method: HTTPMethod, _ path: String, _ body: JSON = [:], timeout: TimeInterval? = nil) async throws -> JSON {
+        if method == .get { return try await get(path, timeout: timeout) }
+        if let replay {
+            replay.wrote(method.rawValue, path, method == .delete ? [:] : body)
+            return [:]
+        }
         var req = URLRequest(url: url(path))
-        req.httpMethod = "DELETE"
-        _ = try await send(req)
+        req.httpMethod = method.rawValue
+        if let timeout { req.timeoutInterval = timeout }
+        if method == .delete {
+            _ = try await send(req)
+            return [:]
+        }
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body.data()
+        return try await send(req)
     }
 
     /// Raw text of a response (outputs, exports).

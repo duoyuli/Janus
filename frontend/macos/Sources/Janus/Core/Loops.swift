@@ -27,7 +27,7 @@ extension AppStore {
     /// whenever the global stream names one: a change of what it is doing can move it in that
     /// order, and a Loop gone from the server goes here too.
     func loadLoops() async {
-        if let r = try? await api.get("/api/loops"), r["loops"].array != loops { loops = r["loops"].array }
+        await refresh(\.loops, "/api/loops", context: L.text("读取值班失败")) { $0["loops"].array }
     }
 
     func loops(of team: String) -> [JSON] { loops.filter { $0["team"].str == team } }
@@ -73,12 +73,18 @@ extension AppStore {
         } catch { fail(error) }
     }
 
-    /// A page of the runs a Loop dispatched, newest first, and where the next page starts.
-    func dispatched(by loop: String, before: String? = nil) async -> (runs: [JSON], next: String?) {
+    /// A page of the runs a Loop dispatched, newest first, and where the next page starts; nil
+    /// when it did not come back (said as a problem).
+    func dispatched(by loop: String, before: String? = nil) async -> (runs: [JSON], next: String?)? {
         guard !loop.isEmpty else { return ([], nil) }
         let cursor = before.map { "&cursor=\(API.q($0))" } ?? ""
-        let r = try? await api.get("/api/runs?loop=\(API.q(loop))&limit=100\(cursor)")
-        return (r?["runs"].array ?? [], r?["next"].string)
+        do {
+            let r = try await api.get("/api/runs?loop=\(API.q(loop))&limit=100\(cursor)")
+            return (r["runs"].array, r["next"].string)
+        } catch {
+            if !Task.isCancelled { fail(error, context: L.text("读取派出的任务失败")) }
+            return nil
+        }
     }
 }
 

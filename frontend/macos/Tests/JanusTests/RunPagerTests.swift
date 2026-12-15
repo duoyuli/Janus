@@ -54,3 +54,21 @@ import Testing
     #expect(pager.runs.count == 600 && !pager.more)
     #expect(pager.runs.map { $0["id"].str } == fake.ids)
 }
+
+/// A page that does not come back says why and is read again on 「重试」, instead of the list
+/// spinning at its end for good.
+@MainActor @Test func aFailedPageSaysSoAndIsReadAgain() async {
+    let fake = FakeRuns(120)
+    var down = false
+    let pager = RunPager(list: "/api/solos?kind=chat", pageSize: 50) { path in
+        if down { throw APIError(status: 0, message: "refused") }
+        return try await fake.get(path)
+    }
+    await pager.refresh()
+    down = true
+    await pager.loadMore()
+    #expect(pager.problem != nil && pager.runs.count == 50 && pager.more)
+    down = false
+    await pager.retry()
+    #expect(pager.problem == nil && pager.runs.count == 100)
+}

@@ -416,7 +416,7 @@ struct LoopView: View {
                                 if let next = run.loopMore {
                                     Button(L.text("更早的任务…")) {
                                         Task {
-                                            let page = await run.store.dispatched(by: loop["id"].str, before: next)
+                                            guard let page = await run.store.dispatched(by: loop["id"].str, before: next) else { return }
                                             run.loopDispatched += page.runs
                                             run.loopMore = page.next
                                         }
@@ -438,7 +438,7 @@ struct LoopView: View {
         .frame(maxWidth: .infinity)
         // Its counts change with every dispatch and every change of a dispatched run's status.
         .task(id: [loop["id"], loop["status"]["dispatched"]]) {
-            let page = await run.store.dispatched(by: loop["id"].str)
+            guard let page = await run.store.dispatched(by: loop["id"].str) else { return }
             (run.loopDispatched, run.loopMore) = (page.runs, page.next)
         }
     }

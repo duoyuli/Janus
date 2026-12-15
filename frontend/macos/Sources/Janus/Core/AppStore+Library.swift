@@ -8,9 +8,13 @@ extension AppStore {
     var librarySources: [JSON] { library?["sources"].array ?? [] }
 
     func loadLibrary() async {
-        if let l = try? await api.get("/api/library") { library = l }
-        else if library == nil { library = ["resources": [], "sources": []] }
-        recommended = (try? await api.get("/api/library/recommended")) ?? recommended
+        let context = L.text("读取资源库失败")
+        let again: @MainActor () async -> Void = { [weak self] in await self?.loadLibrary() }
+        if await !refresh(\.library, "/api/library", context: context, retry: again, { $0 }), library == nil {
+            // The pages show an empty library rather than wait for one.
+            library = ["resources": [], "sources": []]
+        }
+        await refresh(\.recommended, "/api/library/recommended", context: context, retry: again) { $0 }
     }
 
     /// One request of the library's, then the library read again; a refusal shows as a toast. The

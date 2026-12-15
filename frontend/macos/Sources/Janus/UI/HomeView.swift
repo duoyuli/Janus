@@ -296,11 +296,14 @@ struct TeamHistory: View {
                 }
                 // Shown at the end while there is more: also reads on when every row of the page
                 // read so far is listed elsewhere.
-                if history.more { ProgressView().controlSize(.small).frame(maxWidth: .infinity).onAppear { Task { await history.loadMore() } } }
+                if history.more, history.problem == nil { ProgressView().controlSize(.small).frame(maxWidth: .infinity).onAppear { Task { await history.loadMore() } } }
             } else {
                 // Something on screen before the first read: an empty container is never shown,
                 // and its `task` would never run, so the records would never be read.
                 Color.clear.frame(height: 0)
+            }
+            if let history = store.histories[team], let problem = history.problem {
+                ProblemNote(problem: problem, store: store) { await history.retry() }
             }
         }
         .task(id: team) { await store.loadHistory(team) }

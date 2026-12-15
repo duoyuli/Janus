@@ -81,6 +81,8 @@ extension AppStore {
     /// service may have restarted or be new) and when the person picks another language.
     // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
     func sendLanguage() async {
+        // Not said when it fails: the stream sends it again as soon as it opens, which is also
+        // when the service is back.
         _ = try? await api.put("/api/language", ["language": .string(L.serverLanguage)])
     }
 
@@ -103,9 +105,8 @@ extension AppStore {
     /// stay on the system's, so the app reads `NSTimeZone.default` instead of them.
     // @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
     func loadTimeZone() async {
-        guard let j = try? await api.get("/api/time-zone") else { return }
-        timeZone = j
-        if let zone = TimeZone(identifier: j["using"].str) { NSTimeZone.default = zone }
+        guard await refresh(\.timeZone, "/api/time-zone", context: L.text("读取时区失败"), { $0 }) else { return }
+        if let zone = TimeZone(identifier: timeZone?["using"].str ?? "") { NSTimeZone.default = zone }
     }
 
     /// Choose the zone (`""` follows the system). Whether the server took it; the stream's

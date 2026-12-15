@@ -7,7 +7,7 @@ import Foundation
 extension AppStore {
     func loadMemories(_ team: String) async {
         guard !team.isEmpty else { return }
-        if let r = try? await api.get("/api/teams/\(API.q(team))/memories"), memories[team] != r { memories[team] = r }
+        await refresh(\.memories[team], "/api/teams/\(API.q(team))/memories", context: L.text("读取团队记忆失败")) { $0 }
     }
 
     func memoryList(of team: String) -> [JSON] { memories[team]?["memories"].array ?? [] }
@@ -71,7 +71,7 @@ extension AppStore {
     /// (`GET /api/memories/consolidations/{solo}`); read when its page shows, and again when the team
     /// memory changes.
     func loadConsolidationChanges(_ run: String) async {
-        if let r = try? await api.get("/api/memories/consolidations/\(API.q(run))"), consolidationChanges[run] != r { consolidationChanges[run] = r }
+        await refresh(\.consolidationChanges[run], "/api/memories/consolidations/\(API.q(run))", context: L.text("读取整理的改动失败")) { $0 }
     }
 
     /// Undo consolidation `run`: the memories it changed that nobody changed since go back.

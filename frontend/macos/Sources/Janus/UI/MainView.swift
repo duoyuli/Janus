@@ -220,7 +220,11 @@ struct Sidebar: View {
             }
             .onAppear { if c == store.chats.last { Task { await store.chatList.loadMore() } } }
         }
-        if store.chatList.more { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 6) }
+        if let problem = store.chatList.problem {
+            ProblemNote(problem: problem, store: store) { await store.chatList.retry() }.padding(.vertical, 6)
+        } else if store.chatList.more {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 6)
+        }
     }
 }
 

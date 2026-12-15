@@ -16,6 +16,9 @@ final class RunPager {
     /// The cursor of the next page; nil once the last page is in.
     private(set) var next: String?
     private(set) var loaded = false
+    /// Why the last read did not come back, until one does: shown where the list goes on, with
+    /// 「重试」 (`retry`), instead of a spinner that never ends.
+    private(set) var problem: Problem?
     @ObservationIgnored private let fetch: (String) async throws -> JSON
     @ObservationIgnored private var loading = false
 
@@ -34,7 +37,7 @@ final class RunPager {
     /// Read the newest runs again, as many as are shown (at least a page). A failed read keeps what
     /// was shown; an unchanged list leaves the views alone.
     func refresh() async {
-        guard let page = try? await fetch(path(limit: max(pageSize, runs.count), cursor: nil)) else { return }
+        guard let page = await read(path(limit: max(pageSize, runs.count), cursor: nil)) else { return }
         let fresh = page["runs"].array
         var merged = fresh, cursor = page["next"].string
         // One request reads at most 500: what was read further down stays, after the refreshed
@@ -54,12 +57,29 @@ final class RunPager {
         guard let cursor = next, !loading else { return }
         loading = true
         defer { loading = false }
-        guard let page = try? await fetch(path(limit: pageSize, cursor: cursor)) else { return }
+        guard let page = await read(path(limit: pageSize, cursor: cursor)) else { return }
         // A refresh in the meantime moved on; this page belongs to the old list.
         guard cursor == next else { return }
         let known = Set(runs.map { $0["id"].str })
         runs += page["runs"].array.filter { !known.contains($0["id"].str) }
         next = page["next"].string
+    }
+
+    /// Read what failed again: the next page once the list is in, else the list.
+    func retry() async {
+        if loaded, more { await loadMore() } else { await refresh() }
+    }
+
+    /// One page; nil when it failed (`problem` says why) or was cancelled.
+    private func read(_ path: String) async -> JSON? {
+        do {
+            let page = try await fetch(path)
+            problem = nil
+            return page
+        } catch {
+            if !Task.isCancelled { problem = Problem.of(error).within(L.text("读取任务记录失败")) }
+            return nil
+        }
     }
 
     private func path(limit: Int, cursor: String?) -> String {
