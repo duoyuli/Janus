@@ -367,43 +367,35 @@ fn records(app: &Arc<App>) -> Router<Arc<App>> {
     let link = |owner| {
         get(artifacts::link).route_layer(owned(owner)).route_layer(from_fn_with_state("Artifact 的地址", app_only))
     };
-    let runs = Router::new()
-        .route("/api/runs/{id}", get(records::get).delete(records::remove))
-        .route("/api/runs/{id}/stream", get(streams::record))
-        .route("/api/runs/{id}/suggest", get(views::suggest))
-        .route("/api/runs/{id}/resources", get(views::resources))
-        .route("/api/runs/{id}/doc", get(files::doc))
-        .route("/api/runs/{id}/doc/asset", get(files::doc_asset))
-        .route("/api/runs/{id}/image", get(files::image))
-        .route("/api/runs/{id}/diff", get(files::diff))
-        .route("/api/runs/{id}/diff/message", post(files::review_message))
-        .route("/api/runs/{id}/actions", post(records::action))
-        .route("/api/runs/{id}/export", get(records::export))
-        .route("/api/runs/{id}/usage", get(records::usage))
-        .route("/api/runs/{id}/view", get(views::view))
-        .route("/api/runs/{id}/drawn", get(views::drawn))
-        .route_layer(owned(LogOwner::Run));
+    let runs = Router::new().nest("/api/runs", record_pages()).route_layer(owned(LogOwner::Run));
     let solos = Router::new()
-        .route("/api/solos/{id}", get(records::get).delete(records::remove))
-        .route("/api/solos/{id}/stream", get(streams::record))
-        .route("/api/solos/{id}/suggest", get(views::suggest))
-        .route("/api/solos/{id}/resources", get(views::resources))
-        .route("/api/solos/{id}/doc", get(files::doc))
-        .route("/api/solos/{id}/doc/asset", get(files::doc_asset))
-        .route("/api/solos/{id}/image", get(files::image))
-        .route("/api/solos/{id}/diff", get(files::diff))
-        .route("/api/solos/{id}/diff/message", post(files::review_message))
-        .route("/api/solos/{id}/actions", post(records::action))
-        .route("/api/solos/{id}/export", get(records::export))
-        .route("/api/solos/{id}/usage", get(records::usage))
-        .route("/api/solos/{id}/view", get(views::view))
-        .route("/api/solos/{id}/drawn", get(views::drawn))
+        .nest("/api/solos", record_pages())
         .route("/api/chats/{id}/proposal", get(records::proposal).post(records::create_proposed))
         .route("/api/chats/{id}/proposal/decline", post(records::decline_proposed))
         .route_layer(owned(LogOwner::Solo));
     runs.merge(solos)
         .route("/api/runs/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Run))
         .route("/api/solos/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Solo))
+}
+
+/// The pages every record has, under its id: written once, nested under the goal runs' prefix
+/// and the Solos' (`records`).
+fn record_pages() -> Router<Arc<App>> {
+    Router::new()
+        .route("/{id}", get(records::get).delete(records::remove))
+        .route("/{id}/stream", get(streams::record))
+        .route("/{id}/suggest", get(views::suggest))
+        .route("/{id}/resources", get(views::resources))
+        .route("/{id}/doc", get(files::doc))
+        .route("/{id}/doc/asset", get(files::doc_asset))
+        .route("/{id}/image", get(files::image))
+        .route("/{id}/diff", get(files::diff))
+        .route("/{id}/diff/message", post(files::review_message))
+        .route("/{id}/actions", post(records::action))
+        .route("/{id}/export", get(records::export))
+        .route("/{id}/usage", get(records::usage))
+        .route("/{id}/view", get(views::view))
+        .route("/{id}/drawn", get(views::drawn))
 }
 
 /// Every route Janus serves on listener `via`, each request through `devices::guard`.

@@ -19,7 +19,7 @@
 
 下面各表之外的路径不是接口：`/api/` 和 `/mcp/` 下没有的返回 404，其余返回 [Web 客户端](../architecture/20261126-web.md#serving) 的文件或页面。
 
-一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261210-solos_and_session_layer.md)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
+一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261210-solos_and_session_layer.md)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现，路由也只写一份（`record_pages`，分别挂在两个前缀下）；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
 
 <a id="routes_meta"></a>
 ### 应用、语言和时区

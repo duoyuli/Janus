@@ -218,13 +218,27 @@ fn routes_name_the_body_fields_they_read() {
 /// every route the service registers, and nothing it does not.
 #[test]
 fn the_route_table_lists_every_route() {
+    // A route is served as written, but one under an id (`/{id}/…`, a record's pages,
+    // `record_pages`): that one is served under each prefix its file nests routes under.
+    let literals = |code: &str, call: &str| -> Vec<String> {
+        code.split(call)
+            .skip(1)
+            .filter_map(|part| {
+                part.trim_start().strip_prefix('"').map(|rest| rest.split('"').next().unwrap().to_string())
+            })
+            .collect()
+    };
     let mut routes = std::collections::BTreeSet::new();
     let files = sources("backend/src/api", &["rs"]);
     for path in files {
         let text = fs::read_to_string(&path).unwrap();
-        for part in production(&path, &text).split(".route(").skip(1) {
-            if let Some(rest) = part.trim_start().strip_prefix('"') {
-                routes.insert(rest.split('"').next().unwrap().to_string());
+        let code = production(&path, &text);
+        let prefixes = literals(&code, ".nest(");
+        for route in literals(&code, ".route(") {
+            if route.starts_with("/{") {
+                routes.extend(prefixes.iter().map(|p| format!("{p}{route}")));
+            } else {
+                routes.insert(route);
             }
         }
     }
