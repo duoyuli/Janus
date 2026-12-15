@@ -29,6 +29,24 @@ final class StewardPanels {
     }
 }
 
+/// What a wiki page is about (`PageKind` in `backend/src/steward/wiki/page.rs`).
+enum WikiPageKind: String, CaseIterable {
+    case me, project, person, org, topic, journal, other
+
+    /// Its icon on the wiki's list.
+    var symbol: String {
+        switch self {
+        case .me: "person.crop.circle"
+        case .project: "folder"
+        case .person: "person"
+        case .org: "building.2"
+        case .topic: "lightbulb"
+        case .journal: "calendar"
+        case .other: "doc.text"
+        }
+    }
+}
+
 /// What a row of the steward's activity offers (`action` of `backend/src/steward/view/activity.rs`):
 /// undoing what it did, or looking at the brief it wrote.
 enum ActivityAction: String, CaseIterable {

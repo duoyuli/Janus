@@ -163,7 +163,7 @@ struct StewardWiki: View {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
                     .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
-                Image(systemName: Self.symbol(k)).frame(width: 16).accessibilityHidden(true)
+                Image(systemName: (WikiPageKind(rawValue: k) ?? .other).symbol).frame(width: 16).accessibilityHidden(true)
                 Text(g["label"].str)
                 Text(verbatim: "\(g["count"].int ?? 0)").monospacedDigit()
                 Spacer(minLength: 0)
@@ -200,19 +200,6 @@ struct StewardWiki: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    /// Each kind's icon.
-    static func symbol(_ kind: String) -> String {
-        switch kind {
-        case "project": "folder"
-        case "person": "person"
-        case "org": "building.2"
-        case "topic": "lightbulb"
-        case "journal": "calendar"
-        case "me": "person.crop.circle"
-        default: "doc.text"
-        }
     }
 }
 

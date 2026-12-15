@@ -87,6 +87,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
 }
 
+/// What a wiki page is about.
+@Test func wikiPageKindsMatchTheBackend() throws {
+    #expect(Set(WikiPageKind.allCases.map(\.rawValue)) == (try backendEnum("PageKind", in: "steward/wiki/page.rs")))
+}
+
 /// What a row of the steward's activity offers: the two actions its view writes.
 @Test func activityActionsMatchTheBackend() throws {
     let activity = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
