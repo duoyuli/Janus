@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
-## 2026.12.15
+## 2026.12.15.2
 
 - 新功能：开机时打开 Janus。在「设置 › 通用」最下面打开「开机时打开」，登录这台 Mac 后 Janus 自己打开，值班和管家照常按时开工，不用等你手动打开。默认关闭；也可以在「系统设置 › 通用 › 登录项」里改，Janus 跟着显示。
 
