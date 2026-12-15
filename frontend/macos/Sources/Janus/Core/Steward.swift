@@ -29,6 +29,12 @@ final class StewardPanels {
     }
 }
 
+/// What a row of the steward's activity offers (`action` of `backend/src/steward/view/activity.rs`):
+/// undoing what it did, or looking at the brief it wrote.
+enum ActivityAction: String, CaseIterable {
+    case undo, brief
+}
+
 /// How often the steward tidies a folder (`TidyEvery` in `backend/src/steward/mod.rs`).
 enum TidyEvery: String, CaseIterable {
     case off, daily, weekly

@@ -273,11 +273,11 @@ struct StewardActivity: View {
         if r["undone"].truthy {
             Text(L.text("已撤销")).font(.caption).foregroundStyle(.secondary)
         } else {
-            switch r["action"].str {
-            case "undo": Button(L.text("撤销")) { Task { await store.undoSteward(target) } }.buttonStyle(.link).font(.callout)
-            case "brief":
+            switch ActivityAction(rawValue: r["action"].str) {
+            case .undo: Button(L.text("撤销")) { Task { await store.undoSteward(target) } }.buttonStyle(.link).font(.callout)
+            case .brief:
                 Button(L.text("看")) { Task { await store.showStewardBrief(target); store.stewardPage = .briefs } }.buttonStyle(.link).font(.callout)
-            default: EmptyView()
+            case nil: EmptyView()
             }
         }
     }

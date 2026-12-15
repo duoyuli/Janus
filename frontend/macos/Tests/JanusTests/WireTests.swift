@@ -87,6 +87,15 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
 }
 
+/// What a row of the steward's activity offers: the two actions its view writes.
+@Test func activityActionsMatchTheBackend() throws {
+    let activity = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src/steward/view/activity.rs").standardizedFileURL, encoding: .utf8)
+    let brief = try #require(activity.firstMatch(of: try Regex(#""action": kept\.then_some\("(\w+)"\)"#)))
+    let undo = try #require(activity.firstMatch(of: try Regex(#"None => \(Some\("(\w+)"\), Some\(e\.id"#)))
+    #expect(Set(ActivityAction.allCases.map(\.rawValue)) == Set([brief.output[1].substring, undo.output[1].substring].compactMap { $0.map(String.init) }))
+}
+
 /// How often the steward tidies a folder, and what each change of its plan does.
 @Test func tidyingMatchesTheBackend() throws {
     #expect(Set(TidyEvery.allCases.map(\.rawValue)) == (try backendEnum("TidyEvery")))
