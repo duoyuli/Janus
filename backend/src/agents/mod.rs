@@ -341,6 +341,11 @@ impl Agent {
     }
 }
 
+/// Saving an agent, one at a time: a new agent's id is chosen and written before the next save
+/// looks for a free one (`App::save_agent`).
+#[derive(Default)]
+pub(crate) struct AgentSaves(std::sync::Mutex<()>);
+
 /// An agent as the editor sends it (`POST /api/setup/agents`): what the person sets,
 /// including the secrets of its sign-in method, which are stored apart. The editor may send the
 /// whole agent it is editing; what is not here is ignored. The `janus` command reads the
@@ -515,27 +520,28 @@ impl App {
         Ok(out)
     }
 
+    /// Save an agent from its editor: one whose `id` names an agent edits it; any other is new, its
+    /// id checked free and written while no other save can take the same one.
     pub fn save_agent(&self, input: &AgentInput) -> Result<Agent> {
+        let _one_at_a_time = self.agent_saves.0.lock().unwrap();
         let kind =
             AgentKind::parse(input.kind.trim()).ok_or_else(|| anyhow!("不支持的 Agent 类型：{}", input.kind.trim()))?;
         let desc = &kind.profile().catalog;
         let auth_desc = desc.auth(input.auth.trim());
         let auth = auth_desc.id;
-        // Editing keeps its id; a new agent gets a readable one that also names its folder.
-        let id = match input.id.trim() {
-            "" => match input.new_id.trim() {
-                "" => self.suggest_agent_id(kind.as_str(), input.name.trim())?,
-                wanted => {
-                    check_id(wanted)?;
-                    if self.agent_id_taken(wanted)? {
-                        bail!("ID「{wanted}」已被占用，换一个");
-                    }
-                    wanted.to_string()
+        // Editing keeps its id. A new agent gets the id asked for (`newId`, or an `id` no agent has)
+        // if no agent or folder goes by it, else a readable one that also names its folder.
+        let editing = !input.id.trim().is_empty() && self.db.get_config(ConfigKind::Agent, input.id.trim())?.is_some();
+        let id = match (editing, input.id.trim(), input.new_id.trim()) {
+            (true, id, _) => id.to_string(),
+            (false, "", "") => self.suggest_agent_id(kind.as_str(), input.name.trim())?,
+            (false, id, new) => {
+                let wanted = if id.is_empty() { new } else { id };
+                check_id(wanted)?;
+                if self.agent_id_taken(wanted)? {
+                    bail!("ID「{wanted}」已被占用，换一个");
                 }
-            },
-            id => {
-                check_id(id)?;
-                id.to_string()
+                wanted.to_string()
             }
         };
         let prev = self.db.get::<Agent>(&id)?;
@@ -630,6 +636,7 @@ impl App {
     }
 
     /// Whether an agent has `id`, or a folder already goes by it.
+    // Taken and written under `agent_saves`: two new agents never get one id.
     fn agent_id_taken(&self, id: &str) -> Result<bool> {
         Ok(self.db.get_config(ConfigKind::Agent, id)?.is_some() || self.agent_dir(id).exists())
     }
@@ -800,6 +807,19 @@ mod tests {
         assert_eq!(suggest("codex", ""), "codex-2");
         std::fs::create_dir_all(app.agent_dir("codex-magpie")).unwrap();
         assert_eq!(suggest("codex", "Magpie"), "codex-2");
+        // An id no agent has, given as if editing, is a new agent's: a folder by it means taken.
+        let save = |body: Value| app.save_agent(&crate::base::testkit::input(body));
+        let new = json!({ "id": "codex-magpie", "kind": "codex", "auth": "apikey", "apiKey": "k" });
+        assert!(save(new).unwrap_err().to_string().contains("已被占用"), "the left-over folder is not taken over");
+        // New agents saved at once each get an id of their own.
+        let ids: Vec<String> = std::thread::scope(|s| {
+            let saving: Vec<_> = (0..4)
+                .map(|_| s.spawn(|| save(json!({ "kind": "claude", "auth": "apikey", "apiKey": "k" })).unwrap().id))
+                .collect();
+            saving.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        let unique: std::collections::HashSet<&String> = ids.iter().collect();
+        assert_eq!(unique.len(), 4, "{ids:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

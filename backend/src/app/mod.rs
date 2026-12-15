@@ -132,6 +132,8 @@ pub struct App {
     pub checks: crate::engine::checks::CheckState,
     /// One mirror of the person's home into a sandbox at a time (`host_env`).
     pub(crate) host_mirror: crate::agents::host_env::HostMirror,
+    /// One agent saved at a time (`save_agent`).
+    pub(crate) agent_saves: crate::agents::AgentSaves,
 
     // Chats, teams and the steward.
     /// One chat proposal acted on at a time (`propose`).
@@ -213,6 +215,7 @@ impl App {
             runtime_state: Default::default(),
             checks: Default::default(),
             host_mirror: Default::default(),
+            agent_saves: Default::default(),
             settling: Default::default(),
             loops: Default::default(),
             consolidation_starts: Default::default(),
