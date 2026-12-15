@@ -306,7 +306,7 @@ impl App {
                 DeliveryMerge::HandBack(h) => self.merge_stop(&run.hub.id).as_deref() == Some(h.key.as_str()),
                 DeliveryMerge::Merged { .. } | DeliveryMerge::Nothing | DeliveryMerge::Failed(_) => false,
             };
-            if let DeliveryMerge::Merged { text, data } = &merge {
+            if let DeliveryMerge::Merged { text, data, .. } = &merge {
                 self.emit(run, ev(EventKind::RunMerged, "janus", text.clone()).data(data.clone()));
             }
             let note = self.delivery_note(&run.hub.id, w, &merge, again);

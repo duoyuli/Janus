@@ -197,12 +197,12 @@ impl Source {
     /// result where they touch the same files when that merges cleanly (`carry_over`); what would
     /// not, and a file there that is not tracked and differs from the result's (git replaces
     /// ignored ones without a word), stop it with nothing changed ([`Stop`]).
-    fn advance(&self, repo: &Path, head: &str) -> Result<()> {
+    fn advance(&self, repo: &Path, head: &str) -> Result<Option<SetAside>> {
         let dir = match &self.at {
             Place::Checkout(dir) => dir,
             Place::Ref => {
                 write(repo, &["update-ref", &format!("refs/heads/{}", self.branch), head, &self.tip])?;
-                return Ok(());
+                return Ok(None);
             }
         };
         let (same, differ) = untracked_in_the_way(dir, &self.tip, head);
@@ -213,28 +213,66 @@ impl Source {
         let overlap: Vec<String> =
             uncommitted(dir).into_iter().filter(|f| touched.lines().any(|t| t == f) && !same.contains(f)).collect();
         let saved = if overlap.is_empty() { None } else { set_aside(dir, head, overlap)? };
-        // The same file as the result's: the fast-forward writes it again.
-        for f in &same {
-            std::fs::remove_file(dir.join(f)).with_context(|| format!("移走 {f} 失败"))?;
-        }
-        let moved = write(dir, &["merge", "--ff-only", "-q", head]);
-        if moved.is_err() {
-            for f in &same {
-                let shown = crate::base::git::read_bytes(dir, &["show", &format!("{head}:{f}")]);
-                let put = shown
-                    .ok_or_else(|| "git show failed".to_string())
-                    .and_then(|bytes| std::fs::write(dir.join(f), bytes).map_err(|e| e.to_string()));
-                if let Err(err) = put {
-                    crate::base::config::log(format!("could not put back {f} in {}: {err}", dir.display()));
-                }
+        let moved = fast_forward(dir, head, &same);
+        // Whatever came of it, what was set aside goes back; what could not stays in the stash
+        // list, and the person hears where.
+        let left = saved.and_then(|saved| put_back(dir, &saved).err());
+        match moved {
+            Ok(()) => Ok(left),
+            Err(err) => {
+                let err = err.context(format!("没有合并到分支 {}，任务的结果在提交 {}", self.branch, short_sha(head)));
+                Err(match left {
+                    Some(left) => err.context(left.to_string()),
+                    None => err,
+                })
             }
         }
-        if let Some(saved) = saved {
-            put_back(dir, &saved);
+    }
+}
+
+/// Fast-forward the checkout `dir` to `head`. `same` are untracked files there with the result's
+/// content: they go first, for the fast-forward to write them again; when it does not come to
+/// that, those that went are written back from `head`.
+fn fast_forward(dir: &Path, head: &str, same: &[String]) -> Result<()> {
+    let mut gone = vec![];
+    let mut moved = || -> Result<()> {
+        for f in same {
+            std::fs::remove_file(dir.join(f)).with_context(|| format!("移走 {f} 失败"))?;
+            gone.push(f);
         }
-        moved
-            .map(|_| ())
-            .with_context(|| format!("没有合并到分支 {}，任务的结果在提交 {}", self.branch, short_sha(head)))
+        write(dir, &["merge", "--ff-only", "-q", head]).map(|_| ())
+    };
+    let moved = moved();
+    if moved.is_err() {
+        for f in gone {
+            let shown = crate::base::git::read_bytes(dir, &["show", &format!("{head}:{f}")]);
+            let put = shown
+                .ok_or_else(|| "git show failed".to_string())
+                .and_then(|bytes| std::fs::write(dir.join(f), bytes).map_err(|e| e.to_string()));
+            if let Err(err) = put {
+                crate::base::config::log(format!("could not put back {f} in {}: {err}", dir.display()));
+            }
+        }
+    }
+    moved
+}
+
+/// The person's uncommitted changes that `set_aside` put away and that could not be put back:
+/// they stay in the stash list of `dir` as `stash`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetAside {
+    pub dir: PathBuf,
+    pub stash: String,
+}
+
+impl std::fmt::Display for SetAside {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let short = short_sha(&self.stash);
+        write!(
+            f,
+            "{} 里你没提交的改动在合并前暂存了起来，但没能放回去，还在 git 的 stash 列表里（{short}）：在那个目录运行 git stash apply {short} 取回。",
+            self.dir.display()
+        )
     }
 }
 
@@ -276,8 +314,8 @@ fn set_aside(dir: &Path, head: &str, files: Vec<String>) -> Result<Option<String
 }
 
 /// The changes `set_aside` put away go back, staged as they were where that still applies; once
-/// back, out of the stash list. Failing that, they stay there and the log says so.
-fn put_back(dir: &Path, saved: &str) {
+/// back, out of the stash list. Failing that, they stay there: the error says where.
+fn put_back(dir: &Path, saved: &str) -> std::result::Result<(), SetAside> {
     let back = write(dir, &["stash", "apply", "-q", "--index", saved])
         .or_else(|_| write(dir, &["stash", "apply", "-q", saved]));
     if let Err(err) = back {
@@ -285,7 +323,7 @@ fn put_back(dir: &Path, saved: &str) {
             "could not put back the changes set aside in {} (stash {saved}): {err:#}",
             dir.display()
         ));
-        return;
+        return Err(SetAside { dir: dir.to_path_buf(), stash: saved.to_string() });
     }
     let list = read(dir, &["stash", "list", "--format=%H"]).unwrap_or_default();
     if let Some(n) = list.lines().position(|h| h.trim() == saved)
@@ -293,6 +331,7 @@ fn put_back(dir: &Path, saved: &str) {
     {
         crate::base::config::log(format!("could not drop the stash {saved} in {}: {err:#}", dir.display()));
     }
+    Ok(())
 }
 
 /// The checkout (the person's directory or another worktree of theirs) that has `branch` checked
@@ -478,6 +517,8 @@ pub struct Accepted {
     /// Whether accepting moved the branch to it (or made the branch); `false` when the branch had
     /// it already.
     pub brought: bool,
+    /// The person's uncommitted changes set aside for the fast-forward that could not go back.
+    pub set_aside: Option<SetAside>,
 }
 
 /// Accept a run: commit everything it changed in its worktree, and bring the result back to
@@ -512,24 +553,24 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
         write(path, &["commit", "-q", "-m", message]).context("提交失败：请确认 git 配置了 user.name 和 user.email")?;
     }
     let mut head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
-    let done = |result: String, brought: bool| {
+    let done = |result: String, brought: bool, set_aside: Option<SetAside>| {
         if remove && let Err(err) = drop_worktree(repo, path) {
             crate::base::config::log(format!("could not remove the accepted worktree {}: {err:#}", path.display()));
         }
-        Accepted { result, brought }
+        Accepted { result, brought, set_aside }
     };
     let Some(source) = Source::of(repo, branch) else {
         if head == since {
             // Nothing to put on a branch of its own.
-            return Ok(done(head, false));
+            return Ok(done(head, false, None));
         }
         write(repo, &["update-ref", &format!("refs/heads/{branch}"), &head, ""])?;
-        return Ok(done(head, true));
+        return Ok(done(head, true, None));
     };
     let tip = source.tip.clone();
     if is_ancestor(path, &head, &tip) {
         // Nothing the branch does not have already.
-        return Ok(done(head, false));
+        return Ok(done(head, false, None));
     }
     let since_in_head = is_ancestor(path, since, &head);
     let tip_in_head = is_ancestor(path, &tip, &head);
@@ -557,11 +598,11 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
         head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
         // A replay finds nothing new when the person already brought the same change over.
         if head == tip {
-            return Ok(done(head, false));
+            return Ok(done(head, false, None));
         }
     }
-    source.advance(repo, &head)?;
-    Ok(done(head, true))
+    let set_aside = source.advance(repo, &head)?;
+    Ok(done(head, true, set_aside))
 }
 
 /// Remove a run's worktree because the run is deleted. Changes not committed yet are kept as a
@@ -828,7 +869,7 @@ mod tests {
 
         // Nothing new: nothing to bring back. More work later is one more commit on the branch.
         let again = accept(&r, &w, &branch, &commit, "Janus 任务 r2", false).unwrap();
-        assert_eq!(again, Accepted { result: commit.clone(), brought: false });
+        assert_eq!(again, Accepted { result: commit.clone(), brought: false, set_aside: None });
         std::fs::write(w.join("second.txt"), "more work\n").unwrap();
         let second = accept(&r, &w, &branch, &commit, "Janus 任务 r2", true).unwrap().result;
         assert_eq!(read(&r, &["rev-parse", "HEAD^"]).unwrap().trim(), commit);
@@ -1044,6 +1085,74 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The fast-forward does not come about after the person's uncommitted changes were set aside
+    /// (an untracked file the same as the result's cannot be moved away): they go back all the
+    /// same, the file too, and nothing moved.
+    #[test]
+    fn uncommitted_changes_go_back_when_the_fast_forward_does_not_happen() {
+        let dir = repo("set-aside-back");
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/s"));
+        std::fs::write(r.join("notes.txt"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+        git(&r, &["add", "notes.txt"]);
+        git(&r, &["commit", "-q", "-m", "notes"]);
+        let base = head(&r);
+        let branch = current_branch(&r).unwrap();
+        create(&r, &w, &base, "s").unwrap();
+        std::fs::write(w.join("notes.txt"), "one\ntwo\nthree\nfour\nFIVE by the run\n").unwrap();
+        std::fs::create_dir_all(w.join("sub")).unwrap();
+        std::fs::write(w.join("sub/same.txt"), "same\n").unwrap();
+        std::fs::write(r.join("notes.txt"), "ONE by the person\ntwo\nthree\nfour\nfive\n").unwrap();
+        std::fs::create_dir_all(r.join("sub")).unwrap();
+        std::fs::write(r.join("sub/same.txt"), "same\n").unwrap();
+        let mode = |m| std::fs::set_permissions(r.join("sub"), std::os::unix::fs::PermissionsExt::from_mode(m));
+        mode(0o555).unwrap();
+
+        let err = accept(&r, &w, &branch, &base, "s", false).unwrap_err();
+        mode(0o755).unwrap();
+        assert!(format!("{err:#}").contains("没有合并到分支"), "{err:#}");
+        assert_eq!(head(&r), base, "nothing moved");
+        assert_eq!(file(&r, "notes.txt").as_deref(), Some("ONE by the person\ntwo\nthree\nfour\nfive\n"), "back");
+        assert_eq!(file(&r, "sub/same.txt").as_deref(), Some("same\n"));
+        assert!(read(&r, &["stash", "list"]).unwrap().trim().is_empty(), "nothing left in the stash list");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The person's uncommitted changes set aside for the fast-forward cannot go back (here a
+    /// filter fails on writing the file the third time): the result is on the branch, and what
+    /// accepting came to says where their changes are, still in the stash list.
+    #[test]
+    fn uncommitted_changes_that_cannot_go_back_are_named_with_the_result() {
+        let dir = repo("set-aside-left");
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/l"));
+        std::fs::write(r.join("notes.txt"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+        git(&r, &["add", "notes.txt"]);
+        git(&r, &["commit", "-q", "-m", "notes"]);
+        let base = head(&r);
+        let branch = current_branch(&r).unwrap();
+        create(&r, &w, &base, "l").unwrap();
+        std::fs::write(w.join("notes.txt"), "one\ntwo\nthree\nfour\nFIVE by the run\n").unwrap();
+        std::fs::write(r.join("notes.txt"), "ONE by the person\ntwo\nthree\nfour\nfive\n").unwrap();
+        // Setting aside writes the file once, the fast-forward once more; putting back fails.
+        let count = dir.join("smudged");
+        let smudge = format!(
+            "sh -c 'n=$(cat \"{0}\" 2>/dev/null || echo 0); n=$((n+1)); echo $n > \"{0}\"; [ $n -le 2 ] && cat'",
+            count.display()
+        );
+        git(&r, &["config", "filter.twice.clean", "cat"]);
+        git(&r, &["config", "filter.twice.smudge", &smudge]);
+        git(&r, &["config", "filter.twice.required", "true"]);
+        std::fs::write(r.join(".git/info/attributes"), "notes.txt filter=twice\n").unwrap();
+
+        let done = accept(&r, &w, &branch, &base, "l", false).unwrap();
+        assert!(done.brought);
+        assert_eq!(head(&r), done.result, "the result is on the branch");
+        let left = done.set_aside.expect("the changes did not go back");
+        assert_eq!(read(&r, &["stash", "list", "--format=%H"]).unwrap().trim(), left.stash, "still in the stash list");
+        let text = left.to_string();
+        assert!(text.contains(&format!("git stash apply {}", short_sha(&left.stash))), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A result for a branch that is not there (the run's own, `janus/<run>`) makes it at the
     /// result, leaving the person's checkout as it is, and later results move it forward; a run
     /// that changed nothing makes none. A worktree that is gone fails instead of passing as
@@ -1217,7 +1326,7 @@ mod tests {
         git(&r, &["merge", "-q", "--ff-only", &result]);
         assert_eq!(
             accept(&r, &w, &branch, &base, "g", true).unwrap(),
-            Accepted { result: result.clone(), brought: false }
+            Accepted { result: result.clone(), brought: false, set_aside: None }
         );
         assert!(ensure(&r, &w, &result, "g").unwrap());
         assert_eq!(file(&w, "g.txt").as_deref(), Some("g\n"));

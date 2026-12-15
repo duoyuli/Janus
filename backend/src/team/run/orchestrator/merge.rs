@@ -19,8 +19,9 @@ struct MergedBack {
 pub(crate) enum DeliveryMerge {
     /// Nothing new since the last merge-back (or since the run started).
     Nothing,
-    /// The result is on the branch now: what `run.merged` records.
-    Merged { text: String, data: Value },
+    /// The result is on the branch now: what `run.merged` records. `set_aside` says where the
+    /// person's uncommitted changes are when they could not go back after it.
+    Merged { text: String, data: Value, set_aside: Option<String> },
     /// Stopped on something that takes judgement (`crate::worktrees::Stop`): the lead deals with it
     /// in the worktree, asking the person where the choice is theirs; nothing changed on the
     /// person's side.
@@ -149,12 +150,13 @@ impl App {
             Ok(m) if m.accepted.result == m.since => DeliveryMerge::Nothing,
             Ok(m) => {
                 let (a, place) = (&m.accepted, on_branch(w, &m.branch));
+                let set_aside = a.set_aside.as_ref().map(ToString::to_string);
                 let text = if a.brought {
-                    format!("交付时把结果合并到 {place}（提交 {}）", short_sha(&a.result))
+                    format!("交付时把结果合并到 {place}（提交 {}）{}", short_sha(&a.result), after(&set_aside))
                 } else {
                     format!("{place} 已经包含这个任务的结果（提交 {}）", short_sha(&a.result))
                 };
-                DeliveryMerge::Merged { text, data: merged_data(w, &m) }
+                DeliveryMerge::Merged { text, data: merged_data(w, &m), set_aside }
             }
             Err(err) => match merge_handback(&err, MergeAt::Delivery, self.run_lang(run_id)) {
                 Some(hand) => DeliveryMerge::HandBack(hand),
@@ -169,8 +171,12 @@ impl App {
         let target = crate::base::config::logged(self.merge_target(run_id, w), "reading where a delivery went");
         let place = on_branch(w, &target.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)));
         match merge {
-            DeliveryMerge::Merged { data, .. } => {
-                format!("结果已合并到 {place}（提交 {}）。", short_sha(data["result"].as_str().unwrap_or_default()))
+            DeliveryMerge::Merged { data, set_aside, .. } => {
+                format!(
+                    "结果已合并到 {place}（提交 {}）。{}",
+                    short_sha(data["result"].as_str().unwrap_or_default()),
+                    set_aside.as_deref().unwrap_or_default()
+                )
             }
             DeliveryMerge::Nothing => {
                 match crate::base::config::logged(
@@ -215,7 +221,11 @@ impl App {
         let m = self.merge_back(run_id, w, base_ref, &commit_message(goal, run_id), remove)?;
         let (a, place) = (&m.accepted, on_branch(w, &m.branch));
         let text = if a.brought {
-            format!("核对证据后验收通过，结果已合并到 {place}（提交 {}）", short_sha(&a.result))
+            format!(
+                "核对证据后验收通过，结果已合并到 {place}（提交 {}）{}",
+                short_sha(&a.result),
+                after(&a.set_aside.as_ref().map(ToString::to_string))
+            )
         } else if a.result == base_ref {
             "核对证据后验收通过，这个任务没有改动，没有提交".into()
         } else {
@@ -305,7 +315,7 @@ impl App {
         let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
         let changed = self.unmerged_files(run_id, &w, base_ref);
         let merge = self.merge_at_delivery(run_id, &w, base_ref, row.goal.as_str());
-        if let DeliveryMerge::Merged { text, data } = &merge {
+        if let DeliveryMerge::Merged { text, data, .. } = &merge {
             self.record(run_id, ev(EventKind::RunMerged, "janus", text.clone()).data(data.clone()))?;
         }
         let (state, note) = match &merge {
@@ -337,6 +347,12 @@ impl App {
         )?;
         self.set_stored_status(run_id, RecordStatus::Delivered)
     }
+}
+
+/// A merge-back's text goes on with what the person hears when their uncommitted changes, set
+/// aside for it, could not go back (`crate::worktrees::SetAside`).
+fn after(set_aside: &Option<String>) -> String {
+    set_aside.as_ref().map(|s| format!("。{s}")).unwrap_or_default()
 }
 
 /// The commit message for what the run left uncommitted: the goal's first line, and the run.
