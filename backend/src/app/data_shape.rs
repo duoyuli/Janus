@@ -258,7 +258,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<crate::library::Source>,
             vec![json!({
                 "id": "s", "url": "u", "cloneUrl": "c", "repo": "o/n", "gitRef": "", "path": "", "commit": "c",
-                "fetchedAt": 1, "latest": "", "checkError": "", "checkedAt": 1,
+                "fetchedAt": 1, "latest": "", "checkError": "", "checkedAt": 1, "updateError": "",
                 "offers": [{ "kind": "skill", "path": "p", "name": "n", "description": "" }], "warnings": ["w"],
             })],
         ),

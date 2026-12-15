@@ -232,11 +232,18 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
     src["name"] = json!(name);
     src["caption"] = json!(caption);
     src["pending"] = json!(pending);
-    // A failed check or update: what went wrong reaching the repository, and what to do.
-    let error = src["checkError"].as_str().unwrap_or_default();
-    if !error.is_empty() {
-        let doing = lang.pick("检查更新失败", "Checking for updates failed");
-        src["problem"] = json!(crate::base::problem::Problem::read(error, Some(doing), lang));
+    // A failed check, else a failed update made on its own: what went wrong reaching the
+    // repository, and what to do.
+    let failed = [
+        (s(&src["checkError"]), lang.pick("检查更新失败", "Checking for updates failed")),
+        (s(&src["updateError"]), lang.pick("自动更新失败", "Auto-update failed")),
+    ];
+    let problem = failed
+        .into_iter()
+        .find(|(e, _)| !e.is_empty())
+        .map(|(error, doing)| crate::base::problem::Problem::read(error, Some(doing), lang));
+    if let Some(p) = problem {
+        src["problem"] = json!(p);
     }
 }
 

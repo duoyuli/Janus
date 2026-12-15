@@ -92,6 +92,10 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
             r.get(0)
         })
         .unwrap();
+    if version < 111 {
+        conn.execute("UPDATE configs SET data = json_remove(data, '$.updateError') WHERE kind = 'library_source'", [])
+            .unwrap();
+    }
     if version < 110 {
         before_inbox_runs(conn);
     }

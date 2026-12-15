@@ -393,12 +393,21 @@ async fn sources_with_news_update_on_their_own() {
     app.update_waiting_sources().await;
     let v = app.library_view().unwrap();
     assert_eq!(v["sources"][0]["updateAvailable"], true);
-    assert!(v["sources"][0]["checkError"].as_str().unwrap().starts_with("自动更新失败"), "{v}");
+    assert!(!v["sources"][0]["updateError"].as_str().unwrap().is_empty(), "{v}");
+    assert_eq!(v["sources"][0]["checkError"], "", "the check went through; the update did not");
 
     // Off, then on again: what waits is updated right away.
+    let mut s = app.sources().unwrap().remove(0);
     s.clone_url = format!("file://{}", upstream.display());
     app.put_source(&s).unwrap();
     app.save_library_settings(&json!({ "autoUpdate": false })).unwrap();
+    // Meanwhile a check that goes through keeps the failed update: it still waits.
+    sh(&upstream, &["commit", "-q", "--allow-empty", "-m", "v3"]);
+    app.check_sources().await.unwrap();
+    let mut dressed = app.library_view().unwrap()["sources"][0].clone();
+    assert!(!dressed["updateError"].as_str().unwrap().is_empty(), "a check does not clear it: {dressed}");
+    crate::library::view::dress_source(&mut dressed, crate::base::lang::Lang::Zh);
+    assert!(dressed["problem"].to_string().contains("自动更新失败"), "{dressed}");
     assert_eq!(app.library_view().unwrap()["autoUpdate"], false);
     assert!(app.save_library_settings(&json!({ "autoUpdate": "yes" })).is_err());
     let mut changes = app.changes.subscribe();
@@ -410,7 +419,15 @@ async fn sources_with_news_update_on_their_own() {
     })
     .await
     .expect("turned on, the waiting update is made");
-    assert_eq!(app.sources().unwrap()[0].check_error, "");
+    assert_eq!(
+        (app.sources().unwrap()[0].check_error.as_str(), app.sources().unwrap()[0].update_error.as_str()),
+        ("", "")
+    );
+    // Checking touches no source's folder: one deleted while it was being asked leaves none.
+    let id = app.sources().unwrap()[0].id.clone();
+    std::fs::remove_dir_all(app.cfg.layout.source(&id)).unwrap();
+    app.check_sources().await.unwrap();
+    assert!(!app.cfg.layout.source(&id).exists(), "the check made no folder");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

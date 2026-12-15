@@ -394,7 +394,8 @@ fn artifacts_of_attempts_become_outputs() {
             (104, 0),
             (105, 1),
             (106, 0),
-            (110, 0)
+            (110, 0),
+            (111, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -644,7 +645,8 @@ fn dreams_become_consolidations() {
             (104, 0),
             (105, 1),
             (106, 0),
-            (110, 0)
+            (110, 0),
+            (111, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1013,7 +1015,20 @@ fn solos_leave_runs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(97, 3), (98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 1), (106, 1), (110, 0)],
+        [
+            (97, 3),
+            (98, 4),
+            (99, 0),
+            (100, 0),
+            (101, 0),
+            (102, 0),
+            (103, 2),
+            (104, 0),
+            (105, 1),
+            (106, 1),
+            (110, 0),
+            (111, 0)
+        ],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();
@@ -1044,7 +1059,20 @@ fn solos_leave_runs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(97, 0), (98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0), (110, 0)]
+        [
+            (97, 0),
+            (98, 0),
+            (99, 0),
+            (100, 0),
+            (101, 0),
+            (102, 0),
+            (103, 0),
+            (104, 0),
+            (105, 0),
+            (106, 0),
+            (110, 0),
+            (111, 0)
+        ]
     );
 }
 
@@ -1070,7 +1098,7 @@ fn records_name_their_record() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 0), (106, 1), (110, 0)]
+        [(98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 0), (106, 1), (110, 0), (111, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1089,7 +1117,7 @@ fn records_name_their_record() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0), (110, 0)]
+        [(98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0), (110, 0), (111, 0)]
     );
 }
 
@@ -1113,7 +1141,7 @@ fn memories_say_what_they_rest_on() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(103, 2), (104, 0), (105, 0), (106, 1), (110, 0)]
+        [(103, 2), (104, 0), (105, 0), (106, 1), (110, 0), (111, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1126,7 +1154,7 @@ fn memories_say_what_they_rest_on() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(103, 0), (104, 0), (105, 0), (106, 0), (110, 0)]
+        [(103, 0), (104, 0), (105, 0), (106, 0), (110, 0), (111, 0)]
     );
 }
 
@@ -1168,4 +1196,36 @@ fn inbox_marks_name_their_run() {
             row("r2/delivered-1", "r2", "ignored", None),
         ]
     );
+}
+
+/// Version 111: a source's failed update is kept apart from its failed check. A check error that
+/// was an update's moves to `updateError`; any other stays, with no update error.
+#[test]
+fn sources_keep_update_errors_apart() {
+    let path = temp_path("source-update-errors");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    for (id, error) in [("s1", "自动更新失败：git clone：无法连接"), ("s2", "git ls-remote：超时"), ("s3", "")]
+    {
+        let data = json!({ "id": id, "url": "u", "cloneUrl": "c", "repo": "o/n", "commit": "c", "fetchedAt": 1,
+            "checkError": error, "offers": [] });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('library_source', ?1, ?2, 0)",
+            params![id, data.to_string()],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 110);
+    drop(conn);
+
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(111, 3)]);
+    let conn = Connection::open(&path).unwrap();
+    let errors = |id: &str| {
+        let v = config(&conn, "library_source", id);
+        (v["checkError"].as_str().unwrap().to_string(), v["updateError"].as_str().unwrap().to_string())
+    };
+    assert_eq!(errors("s1"), ("".into(), "git clone：无法连接".into()));
+    assert_eq!(errors("s2"), ("git ls-remote：超时".into(), "".into()));
+    assert_eq!(errors("s3"), ("".into(), "".into()));
 }

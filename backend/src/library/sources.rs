@@ -43,10 +43,15 @@ pub struct Source {
     /// The commit the last check found the remote at; another one than `commit` is an update.
     #[serde(default)]
     pub latest: String,
+    /// Why the last check could not ask the remote; empty when it could.
     #[serde(default)]
     pub check_error: String,
     #[serde(default)]
     pub checked_at: i64,
+    /// Why the last update made on its own failed; empty once an update goes through. A check
+    /// leaves it alone: the update still waits.
+    #[serde(default)]
+    pub update_error: String,
     pub offers: Vec<Offer>,
     /// Manifest entries that could not be read.
     #[serde(default)]
@@ -279,6 +284,7 @@ impl App {
                 fetched_at: now,
                 check_error: String::new(),
                 checked_at: now,
+                update_error: String::new(),
                 offers,
                 warnings,
             };
@@ -321,8 +327,8 @@ impl App {
         let repo = dir.join("repo");
         (s.offers, s.warnings) = offers::discover(&repo, &repo.join(&s.path));
         let now = now_ms();
-        (s.commit, s.latest, s.fetched_at, s.checked_at, s.check_error) =
-            (commit.clone(), commit, now, now, String::new());
+        (s.commit, s.latest, s.fetched_at, s.checked_at, s.check_error, s.update_error) =
+            (commit.clone(), commit, now, now, String::new(), String::new());
         self.put_source(&s)?;
         let (mut updated, mut missing) = (vec![], vec![]);
         for mut item in self.items()? {
@@ -367,7 +373,7 @@ impl App {
     }
 
     /// Update every source whose remote moved on, one after another; the names of the items that
-    /// changed. A failed update is kept as the source's check error, so the app shows it beside the
+    /// changed. A failed update is kept as the source's update error, so the app shows it beside the
     /// update still waiting and the person can try by hand.
     pub(super) async fn update_waiting_sources(&self) -> Vec<String> {
         let waiting: Vec<Source> = self.sources().unwrap_or_default().into_iter().filter(Source::has_news).collect();
@@ -381,7 +387,7 @@ impl App {
                     crate::base::config::log(format!("来源 {} 没能自动更新：{e:#}", s.url));
                     let _guard = self.library.lock.lock().await;
                     if let Ok(mut s) = self.source(&s.id) {
-                        s.check_error = format!("自动更新失败：{e:#}");
+                        s.update_error = format!("{e:#}");
                         crate::base::config::logged(self.put_source(&s), "storing a source's update error");
                     }
                 }
@@ -392,16 +398,17 @@ impl App {
     }
 
     /// Ask each source's remote for its commit without fetching. The answers are recorded under
-    /// the library lock, on top of whatever an update wrote meanwhile; a failed check clears the
-    /// last known update so the app shows the error instead. With auto-update on, the sources that
-    /// moved on are then updated (`autoUpdated` names the items that changed).
+    /// the library lock, on top of whatever an update wrote meanwhile, and only for the sources
+    /// still there; a failed check clears the last known update so the app shows the error
+    /// instead. Asking touches no source's folder, so a source deleted meanwhile leaves none
+    /// behind. With auto-update on, the sources that moved on are then updated (`autoUpdated`
+    /// names the items that changed).
     pub async fn check_sources(&self) -> Result<Value> {
         let mut answers = vec![];
         for s in self.sources()? {
             let target = if s.git_ref.is_empty() { "HEAD".to_string() } else { s.git_ref.clone() };
-            let dir = self.source_dir(&s.id)?;
-            std::fs::create_dir_all(&dir)?;
-            let out = crate::base::git::fetch(&dir, &["ls-remote", "--", &s.clone_url, &target], CLONE_TIMEOUT).await;
+            let home = self.cfg.layout.home();
+            let out = crate::base::git::fetch(home, &["ls-remote", "--", &s.clone_url, &target], CLONE_TIMEOUT).await;
             answers.push((s.id, target, out.map(|o| remote_head(&o, &s.git_ref))));
         }
         let _guard = self.library.lock.lock().await;

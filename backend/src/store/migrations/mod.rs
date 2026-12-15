@@ -674,6 +674,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "收件箱的标记二选一：推迟（snoozed，带回来的时间）或忽略（ignored），记在 state；每条标记写明属于哪个 Run（run）。已有的按 key 中 / 前面的部分记 run，既推迟又忽略的算忽略，两样都没有的删掉",
         steps: &[Step::Custom(steps::runs::inbox_marks_name_their_run)],
     },
+    Migration {
+        version: 111,
+        name: "资源库的 Git 来源把自动更新失败的原因（updateError）和检查失败的原因（checkError）分开记，检查成功不再抹掉更新失败；已有的以「自动更新失败：」开头的检查错误挪到 updateError，其余的 updateError 为空",
+        steps: &[Step::Custom(steps::library::sources_keep_update_errors)],
+    },
 ];
 
 /// The data version this build reads and writes.
