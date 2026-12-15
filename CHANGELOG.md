@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.15.6
+
+- 新功能：第一次用 Janus，可以先看一遍演示。引导页最上面、「帮助 › 观看演示」，以及还没有团队时的团队页和收件箱，都有「观看演示」。演示在 Janus 自己的页面上走完一圈：管家记下你答应别人的一件事，你一键派给团队；负责人拆解，数字员工干活、互相验证，遇到只有你能定的事来问你；交付进了收件箱，你看过证据再验收。三章，每章有一步由你亲手点，每一步都指着页面上的那个地方说明它是什么。演示放的是录好的数据，不连模型、不花 token，也不碰你自己的任务和设置，随时可以退出；看完点「开始配置」就回到引导。
+
+- New: watch a demo before using Janus for the first time. Watch the Demo is at the top of the guide, under Help › Watch the Demo, and on the team and inbox pages while you have no team yet. The demo goes around Janus once on its own pages: the steward notes something you promised someone, and you hand it to a team in one click; the lead breaks it down, the digital employees work and verify each other, and the one question only you can answer comes to you; the delivery lands in the Inbox, and you accept it after looking at the evidence. There are three chapters, each with one step you click yourself, and every step points at the place on the page it explains. The demo plays recorded data: no model, no tokens, nothing of your own runs or settings touched, and you can leave any time; Set Up at the end takes you back to the guide.
+
 ## 2026.12.15.5
 
 - 改进：你在对话里提到 Wiki 里有的人和事，管家回答时就带着它们。说「张三的事到哪了」，管家先看 Wiki 里张三那一页的摘要、最近的往来和相关的跟进再回答，不用等它想起来去查；回答下面写「参考了」和这几页，点一下就打开。一个名字对上了几个人（比如两个 Alex），管家几页都看，拿不准就问你；你说清楚是哪一个，它会给那一页加上这个叫法，或者写一句怎么区分，下次就不会再混。
