@@ -4,7 +4,58 @@
 // @project-doc docs/interfaces/20261031-board_mcp.md#transport
 
 use crate::base::lang::Lang;
+use crate::base::wire::wire_enum;
 use serde_json::{Value, json};
+
+wire_enum! {
+    /// The `janus` tools whose recorded calls the view reads for what they mean: the lead waiting
+    /// on or coordinating its collaborators, the board read, the artifacts. Each is spelled as its
+    /// own set names it (`LeadTool`, `ArtifactTool`), which their tests hold to.
+    pub(crate) enum JanusTool {
+        Board = "board",
+        Wait = "wait",
+        Reply = "reply",
+        Orchestrate = "orchestrate",
+        PublishArtifact = "publish_artifact",
+        ListArtifacts = "list_artifacts",
+        ReadArtifact = "read_artifact",
+    }
+}
+
+/// Whose tool a recorded call (`tool.started`, `tool.completed`, `tool.call`; their `data.tool`)
+/// went to: one of the `janus` server's, which Janus records as `janus.<name>` (`None` for one
+/// the view does not tell apart), or one of the agent's own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum CalledTool {
+    Janus(Option<JanusTool>),
+    Agent,
+}
+
+impl CalledTool {
+    const JANUS: &str = "janus.";
+
+    /// What a recorded call's `data.tool` names.
+    pub(crate) fn of(tool: &str) -> CalledTool {
+        match tool.strip_prefix(Self::JANUS) {
+            Some(name) => CalledTool::Janus(JanusTool::parse(name)),
+            None => CalledTool::Agent,
+        }
+    }
+
+    /// The name a call of the `janus` server's tool `name` is recorded under.
+    pub(crate) fn janus_name(name: &str) -> String {
+        format!("{}{name}", Self::JANUS)
+    }
+
+    /// The tool's own name, for one of the `janus` server's.
+    pub(crate) fn janus_call(tool: &str) -> Option<&str> {
+        tool.strip_prefix(Self::JANUS)
+    }
+
+    pub(crate) fn is(self, tool: JanusTool) -> bool {
+        self == CalledTool::Janus(Some(tool))
+    }
+}
 
 /// One session's tools on the `janus` server: the set of its own, what it may do with the team's
 /// memories, and whether it publishes artifacts. Its holder gives each session one

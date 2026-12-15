@@ -133,7 +133,7 @@ impl App {
         call_id: &str,
     ) -> Value {
         let who = seat.who();
-        let tool = format!("janus.{}", if name.is_empty() { "工具" } else { name });
+        let tool = crate::engine::tools::CalledTool::janus_name(if name.is_empty() { "工具" } else { name });
         let input = summarize_input(args, name);
         let started = ev(EventKind::ToolStarted, Actor::of(who), format!("调用 {tool}，等待返回")).data(json!({
             "callId": call_id, "tool": tool, "input": input, "args": args, "status": "pending"
@@ -247,5 +247,31 @@ impl Holding {
             Holding::Run(_) => crate::team::run::tools(seat),
             Holding::Solo(solo) => solo.kind.tools(&solo.hub.members[0]),
         }
+    }
+}
+
+#[cfg(test)]
+mod spelling_tests {
+    use super::*;
+    use crate::engine::tools::{CalledTool, JanusTool};
+
+    /// The view reads a `janus` tool's recorded calls by the names its own set gives them: a
+    /// name changed there changes here, or this fails.
+    #[test]
+    fn the_tools_the_view_reads_are_spelled_as_their_sets_spell_them() {
+        let pairs = [
+            (JanusTool::Board, LeadTool::Board.as_str()),
+            (JanusTool::Wait, LeadTool::Wait.as_str()),
+            (JanusTool::Reply, LeadTool::Reply.as_str()),
+            (JanusTool::Orchestrate, LeadTool::Orchestrate.as_str()),
+            (JanusTool::PublishArtifact, ArtifactTool::PublishArtifact.as_str()),
+            (JanusTool::ListArtifacts, ArtifactTool::ListArtifacts.as_str()),
+            (JanusTool::ReadArtifact, ArtifactTool::ReadArtifact.as_str()),
+        ];
+        for (tool, name) in pairs {
+            assert_eq!(CalledTool::of(&CalledTool::janus_name(name)), CalledTool::Janus(Some(tool)), "{name}");
+        }
+        assert_eq!(CalledTool::of("janus.retry"), CalledTool::Janus(None));
+        assert_eq!(CalledTool::of("execute"), CalledTool::Agent);
     }
 }

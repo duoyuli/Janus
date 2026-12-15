@@ -17,6 +17,7 @@ use crate::engine::record::events::EventKind;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::delivery::{Delivery, PromptChannel};
 use crate::engine::session::status::StatusNote;
+use crate::engine::tools::CalledTool;
 use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::Value;
@@ -1071,7 +1072,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         (Some(t), true) => super::sessions::subtask_key(t),
         (None, true) => super::sessions::member_key(&e.actor),
     };
-    if let Some(call) = name.strip_prefix("janus.") {
+    if let Some(call) = CalledTool::janus_call(&name) {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
         let tag = if c.st.run.kind == RecordKind::Solo(SoloKind::Loop) {
             l.pick("值班", "Loop")

@@ -7,6 +7,7 @@ use crate::base::pill::Pill;
 use crate::base::problem::Problem;
 use crate::engine::record::Actor;
 use crate::engine::record::{RecordKind, SoloKind};
+use crate::engine::tools::{CalledTool, JanusTool};
 use crate::team::run::model::status::SubtaskStatus;
 
 wire_enum! {
@@ -772,12 +773,16 @@ impl RunState {
             EventKind::MemberStatus => self.on_member_status(e, d, t.as_deref()),
             EventKind::ToolStarted => {
                 let a = self.member(&e.actor);
-                a.phase =
-                    if d["tool"] == "janus.wait" { MemberStatus::WaitingForMember } else { MemberStatus::RunningTool };
+                a.phase = if CalledTool::of(&text(&d["tool"])).is(JanusTool::Wait) {
+                    MemberStatus::WaitingForMember
+                } else {
+                    MemberStatus::RunningTool
+                };
                 a.say(e.text.clone());
             }
             EventKind::ToolCompleted => {
-                if ["janus.wait", "janus.reply", "janus.orchestrate"].contains(&text(&d["tool"]).as_str()) {
+                let called = CalledTool::of(&text(&d["tool"]));
+                if [JanusTool::Wait, JanusTool::Reply, JanusTool::Orchestrate].into_iter().any(|t| called.is(t)) {
                     let lead = e.actor() == Actor::Lead;
                     let a = self.member(&e.actor);
                     a.phase = if lead { MemberStatus::Coordinating } else { MemberStatus::Thinking };

@@ -13,6 +13,7 @@ use super::{RunState, data, list, text, truthy};
 use crate::base::lang::{Lang, tr};
 use crate::engine::record::events::EventKind;
 use crate::engine::session::delivery::{Delivery, PromptChannel};
+use crate::engine::tools::{CalledTool, JanusTool};
 use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::Value;
@@ -124,7 +125,7 @@ fn tool_hidden(e: &Event, done: &HashSet<String>) -> bool {
     let mcp = |s: &str| s.starts_with("mcp.janus.") || s.starts_with("mcp__janus__");
     let kind = e.kind();
     let echo = matches!(kind, EventKind::ToolCall | EventKind::ToolStarted)
-        && !tool.starts_with("janus.")
+        && CalledTool::of(&tool) == CalledTool::Agent
         && (mcp(&e.text) || mcp(&tool) || text(&d["input"]).starts_with("{\"arguments\""));
     let empty = kind == EventKind::ToolCall
         && d["status"] == "cancelled"
@@ -190,15 +191,18 @@ impl Stats {
             if !calls.insert(id) {
                 continue;
             }
-            match text(&d["tool"]).as_str() {
-                "execute" => s.commands += 1,
-                "read" => s.reads += 1,
-                "search" | "fetch" => s.searches += 1,
-                "edit" | "delete" | "move" => {}
-                "janus.publish_artifact" => s.published += 1,
-                "janus.list_artifacts" | "janus.read_artifact" => s.other += 1,
-                t if t.starts_with("janus.") => s.board += 1,
-                _ => s.other += 1,
+            let tool = text(&d["tool"]);
+            match CalledTool::of(&tool) {
+                CalledTool::Janus(Some(JanusTool::PublishArtifact)) => s.published += 1,
+                CalledTool::Janus(Some(JanusTool::ListArtifacts | JanusTool::ReadArtifact)) => s.other += 1,
+                CalledTool::Janus(_) => s.board += 1,
+                CalledTool::Agent => match tool.as_str() {
+                    "execute" => s.commands += 1,
+                    "read" => s.reads += 1,
+                    "search" | "fetch" => s.searches += 1,
+                    "edit" | "delete" | "move" => {}
+                    _ => s.other += 1,
+                },
             }
             for p in super::texts(&d["paths"]) {
                 paths.insert(rel(&p));
@@ -605,7 +609,8 @@ fn waits_only(t: &Turn<'_>) -> bool {
         let quiet = match role(e) {
             Role::Tool => {
                 waited = true;
-                matches!(text(&data(e)["tool"]).as_str(), "janus.wait" | "janus.board")
+                let called = CalledTool::of(&text(&data(e)["tool"]));
+                called.is(JanusTool::Wait) || called.is(JanusTool::Board)
             }
             Role::Injected => true,
             Role::Opener => e.kind() == EventKind::SessionPrompt,
