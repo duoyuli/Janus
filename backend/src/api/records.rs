@@ -290,11 +290,21 @@ pub(super) async fn action(
     Wording(lang): Wording,
     Body(req): Body<ActionRequest>,
 ) -> ApiResult {
-    match app.request_action(&id, &req).await? {
+    // The action runs to its end on a task of its own. A client that goes away mid-way makes the
+    // server drop this handler, and the action with it, between claiming its `commandId` and
+    // recording how it ended: every retry with that id would then be refused as still running.
+    let command_id = req.command_id.clone();
+    let done = detached(async move { app.request_action(&id, &req).await }).await?;
+    match done? {
         ActionReply::Done => ok(),
-        ActionReply::Duplicate => reply(json!({ "ok": true, "duplicate": true, "commandId": req.command_id })),
+        ActionReply::Duplicate => reply(json!({ "ok": true, "duplicate": true, "commandId": command_id })),
         ActionReply::Settled(how) => reply(json!({ "ok": true, "settled": how, "note": how.text(lang) })),
     }
+}
+
+/// `work`, run to its end on a task of its own even when the request that started it is dropped.
+async fn detached<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Result<T, ApiError> {
+    tokio::spawn(work).await.map_err(|e| ApiError::from(anyhow::Error::from(e)))
 }
 
 pub(super) async fn export(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -307,4 +317,20 @@ pub(super) async fn export(State(app): State<Arc<App>>, UrlPath(id): UrlPath<Str
         lines.join("\n") + "\n",
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    /// Work started for a request finishes even when the request is dropped halfway (the client
+    /// went away), so what it records at its end is recorded.
+    #[tokio::test]
+    async fn detached_work_outlives_its_request() {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let request = super::detached(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            let _ = tx.send("recorded");
+        });
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(10), request).await.is_err(), "dropped halfway");
+        assert_eq!(rx.await.unwrap(), "recorded");
+    }
 }
