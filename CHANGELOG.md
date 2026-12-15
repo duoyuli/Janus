@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.15.5
+
+- 改进：你在对话里提到 Wiki 里有的人和事，管家回答时就带着它们。说「张三的事到哪了」，管家先看 Wiki 里张三那一页的摘要、最近的往来和相关的跟进再回答，不用等它想起来去查；回答下面写「参考了」和这几页，点一下就打开。一个名字对上了几个人（比如两个 Alex），管家几页都看，拿不准就问你；你说清楚是哪一个，它会给那一页加上这个叫法，或者写一句怎么区分，下次就不会再混。
+
+- Improved: when you mention people and things the wiki has pages on, the steward answers with them in view. Ask "where are things with Zhang San" and it reads his page's summary, latest dealings and related follow-ups before answering, without having to think of looking; under the answer, Drew on lists those pages, each opening with a click. When a name fits several people (two Alexes, say), the steward looks at all of them and asks when it cannot tell; once you say which one, it adds that name to the page or notes how to tell them apart, so they are not mixed up again.
+
 ## 2026.12.15.4
 
 - 新功能：管家也能把事转交给对话。一个 Agent 就能做完的事（调研、写一份文档、在某个项目里改一处），管家不再非得交给团队，而是起草一个对话：在新的空目录、你对话过的项目或团队的目录里做，默认用你上次对话的 Agent 和设置，也可以点名一名数字员工。和交给团队一样，你点「派出」或回复「派1」才开始，草稿上还能改文件夹和 Agent。对话每答完一轮，管家的对话里写回它最后说的话，能一键打开；你在对话里自己说了话，就交给你接着聊，不再写回。管家开的对话在侧栏行尾标着管家的名字。
