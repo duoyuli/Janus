@@ -12,7 +12,7 @@ pub(crate) mod wechat;
 pub(crate) mod wiki;
 
 use crate::base::wire::wire_enum;
-use crate::engine::record::RecordKind;
+use crate::engine::record::{Actor, RecordKind};
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, activity_of};
 use crate::store::db::{Db, wire};
 use anyhow::Result;
@@ -271,20 +271,23 @@ impl Db {
             "SELECT r.id, r.goal, COALESCE(json_extract(r.snapshot, '$.team.name'), r.workdir), r.created_at,
                     json_extract(e.data, '$.id'), json_extract(e.data, '$.text'), e.ts
              FROM ({newest}) r
-             LEFT JOIN events e ON e.record_id = r.id AND e.type = ?3 AND e.actor = 'user'
+             LEFT JOIN events e ON e.record_id = r.id AND e.type = ?3 AND e.actor = ?4
              ORDER BY r.created_at DESC, r.id DESC, e.seq"
         ))?;
-        let rows = stmt.query_map(params![kind.as_str(), limit as i64, EventKind::UserMessage.as_str()], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, i64>(3)?,
-                r.get::<_, Option<String>>(4)?,
-                r.get::<_, Option<String>>(5)?,
-                r.get::<_, Option<i64>>(6)?,
-            ))
-        })?;
+        let rows = stmt.query_map(
+            params![kind.as_str(), limit as i64, EventKind::UserMessage.as_str(), Actor::User.as_str()],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                    r.get::<_, Option<i64>>(6)?,
+                ))
+            },
+        )?;
         let mut out: Vec<PersonWords> = vec![];
         for row in rows {
             let (run, goal, place, created_at, id, text, ts) = row?;
