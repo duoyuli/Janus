@@ -487,6 +487,8 @@ struct RuntimeLine: View {
     private var running: Bool { line["running"].truthy }
     private var word: String? { RuntimeText.word(a, seen: store.autoUpdateSeen) }
     private var shown: Bool { !line["menu"].array.isEmpty }
+    /// A failed install, rather than a failed update: its notes and button say install.
+    private var installFailed: Bool { RuntimeText.State.of(a) == .installFailed }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -498,7 +500,7 @@ struct RuntimeLine: View {
                 Button(L.text("查看原因")) { why.toggle() }
                     .buttonStyle(.link).font(.caption)
                     // One element to reach and open the popover from the keyboard or VoiceOver.
-                    .accessibilityLabel(line["state"].str == "installFailed" ? L.text("安装没成功，查看原因") : L.text("更新没成功，查看原因"))
+                    .accessibilityLabel(installFailed ? L.text("安装没成功，查看原因") : L.text("更新没成功，查看原因"))
                     .popover(isPresented: $why, arrowEdge: .bottom) { reason }
             }
             Spacer(minLength: 8)
@@ -559,11 +561,14 @@ struct RuntimeLine: View {
             ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                 Button(item["label"].str) {
                     Task {
-                        if item["action"].str == "use" { await store.runtimeAction(id, .use, version: item["version"].str) }
-                        else { await store.runtimeAction(id, .install) }
+                        switch AppStore.RuntimeAction(rawValue: item["action"].str) {
+                        case .use: await store.runtimeAction(id, .use, version: item["version"].str)
+                        case .install: await store.runtimeAction(id, .install)
+                        case nil: break
+                        }
                     }
                 }
-                if item["action"].str == "install" && i + 1 < items.count { Divider() }
+                if AppStore.RuntimeAction(rawValue: item["action"].str) == .install && i + 1 < items.count { Divider() }
             }
         } label: {
             HStack(spacing: 3) {
@@ -599,7 +604,7 @@ struct RuntimeLine: View {
                 .disclosureGroupStyle(.row)
             }
             HStack(spacing: 14) {
-                Button(line["state"].str == "installFailed" ? L.text("安装") : L.text("重试更新")) {
+                Button(installFailed ? L.text("安装") : L.text("重试更新")) {
                     why = false
                     Task { await store.runtimeAction(id, .install) }
                 }

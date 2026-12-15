@@ -450,7 +450,7 @@ final class AppStore {
     func agent(_ id: String) -> JSON? { agents.first { $0["id"].str == id } }
     func employee(_ id: String) -> Employee? { employees.first { $0.id == id } }
     func team(_ id: String) -> Team? { teams.first { $0.id == id } }
-    var okAgents: [JSON] { agents.filter { $0["phase"].str == "ok" } }
+    var okAgents: [JSON] { agents.filter { AgentPhase.of($0) == .ok } }
     /// The newest goals of team `team`, by the team the server says each is one of.
     func runs(of team: Team) -> [JSON] { runs.filter { $0["team"].str == team.id } }
 

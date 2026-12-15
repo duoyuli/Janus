@@ -49,6 +49,29 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
 }
 
+/// The kinds the app tells apart by name: an agent's phase and sign-in method and a field's type, a
+/// runtime line's state, an inbox entry's kind, a Loop's state and its schedule's shape.
+@Test func comparedKindsMatchTheBackend() throws {
+    #expect(Set(AgentPhase.allCases.map(\.rawValue)) == (try backendEnum("AgentPhase")))
+    #expect(Set(AuthMethod.allCases.map(\.rawValue)) == (try backendEnum("AuthMethod")))
+    #expect(Set(FieldType.allCases.map(\.rawValue)) == (try backendEnum("FieldType")))
+    #expect(Set(RuntimeText.State.allCases.map(\.rawValue)) == (try backendEnum("CardState")))
+    #expect(Set(LoopState.allCases.map(\.rawValue)) == (try backendEnum("LoopState")))
+    #expect(Set(LoopAction.allCases.map(\.rawValue)) == (try backendEnum("LoopAction")))
+    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../backend/src").standardizedFileURL
+    // An entry's own kinds are written in `InboxKind::as_str`, the rest are what an item waits on.
+    let entries = try String(contentsOf: src.appendingPathComponent("inbox/entries.rs"), encoding: .utf8)
+    let own = Set(entries.matches(of: try Regex(#"InboxKind::\w+ => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
+    #expect(Set(InboxKind.allCases.map(\.rawValue)) == (try backendEnum("PendingKind")).union(own))
+    // The shapes are the variants of `Shape`, tagged in camelCase.
+    let words = try String(contentsOf: src.appendingPathComponent("team/loops/words.rs"), encoding: .utf8)
+    let body = words[try #require(words.firstMatch(of: try Regex(#"pub enum Shape \{"#))).range.upperBound...]
+    let variant = try Regex(#"^    ([A-Z]\w*)"#)
+    let shapes = body.split(separator: "\n").prefix { !$0.hasPrefix("}") }
+        .compactMap { $0.firstMatch(of: variant)?.output[1].substring }.map { $0.prefix(1).lowercased() + $0.dropFirst() }
+    #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == Set(shapes))
+}
+
 /// How a message went into a session, which the app also knows as `pending` before the server said.
 @Test func deliveriesMatchTheBackend() throws {
     #expect(Set(MessageDelivery.allCases.map(\.rawValue)) == (try backendEnum("Delivery")).union(["pending"]))

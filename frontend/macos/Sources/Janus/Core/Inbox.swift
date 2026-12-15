@@ -26,8 +26,9 @@ struct InboxEntry: Identifiable, Equatable {
     var tone = Tone.amber
     /// Answers in one click, right in the inbox.
     var actions: [QuickAction] = []
-    /// What it is (an open item's kind, or `delivered` / `interrupted` / `failed` … for a run's own row).
-    var kind = ""
+    /// What it is: an open item's kind, or how a run ended for its own row; nil for a kind this app
+    /// does not know.
+    var kind: InboxKind?
     /// The kind in a word or two.
     var label = ""
     /// Put off until then (ms).
@@ -47,22 +48,49 @@ struct InboxEntry: Identifiable, Equatable {
         canWait = j["canWait"].bool ?? false
         tone = j.tone(.amber)
         actions = j["actions"].array.map(QuickAction.init)
-        kind = j["kind"].str
+        kind = InboxKind(rawValue: j["kind"].str)
         label = j["label"].str
         snoozedUntil = j["snoozedUntil"].double
     }
 
-    /// What it is, as a glyph: a run's own row by how it ended, an open item by its kind.
+    /// What it is, as a glyph.
+    var symbol: String { kind?.symbol ?? "exclamationmark.circle.fill" }
+}
+
+/// What an inbox entry is (`InboxKind` in `backend/src/inbox/entries.rs`): what an open item waits
+/// on (`PendingKind`), or how a run ended for its own row.
+enum InboxKind: String, CaseIterable {
+    case question, approval, input, session
+    case loopTouched = "loop_touched", loopFailed = "loop_failed", leadStall = "lead_stall"
+    case conflict, overstep
+    case splitRequest = "split_request"
+    case trace, stall
+    case leadQuestion = "lead_question"
+    case failed, blocked
+    case delivered
+    case mergeBlocked = "merge_blocked"
+    case held, interrupted, consolidated
+    case consolidationFailed = "consolidation_failed"
+
+    /// Its glyph: a run's own row by how it ended, an open item by what it waits on.
     var symbol: String {
-        switch kind {
-        case "delivered": return "checkmark.seal.fill"
-        case "merge_blocked": return "arrow.triangle.merge"
-        case "held": return "hand.raised.fill"
-        case "interrupted": return "pause.circle.fill"
-        case "failed": return "xmark.octagon.fill"
-        case "consolidated": return "brain.head.profile"
-        case "consolidation_failed": return "exclamationmark.triangle.fill"
-        default: return WaitingRow.pendingSymbols[kind] ?? "exclamationmark.circle.fill"
+        switch self {
+        case .approval, .held: "hand.raised.fill"
+        case .input: "square.and.pencil"
+        case .question: "questionmark.bubble.fill"
+        case .session: "text.bubble.fill"
+        case .leadStall, .stall: "hourglass"
+        case .loopTouched, .trace: "doc.badge.ellipsis"
+        case .loopFailed: "exclamationmark.triangle"
+        case .conflict, .mergeBlocked: "arrow.triangle.merge"
+        case .overstep: "arrow.right.to.line"
+        case .splitRequest: "exclamationmark.circle.fill"
+        case .leadQuestion: "questionmark.circle.fill"
+        case .failed: "xmark.octagon.fill"
+        case .blocked, .interrupted: "pause.circle.fill"
+        case .delivered: "checkmark.seal.fill"
+        case .consolidated: "brain.head.profile"
+        case .consolidationFailed: "exclamationmark.triangle.fill"
         }
     }
 }
@@ -175,17 +203,6 @@ struct WaitingRow: Identifiable, Equatable {
     /// Red when an agent is held up until the person answers; amber when it can wait.
     let tone: Tone
     var entries: [InboxEntry]
-
-    /// What waits, by kind (`PendingFact.kind`): its glyph.
-    static let pendingSymbols: [String: String] = [
-        "approval": "hand.raised.fill", "input": "square.and.pencil",
-        "question": "questionmark.bubble.fill", "session": "text.bubble.fill",
-        "lead_stall": "hourglass", "loop_touched": "doc.badge.ellipsis", "loop_failed": "exclamationmark.triangle",
-        "conflict": "arrow.triangle.merge", "overstep": "arrow.right.to.line",
-        "trace": "doc.badge.ellipsis", "stall": "hourglass",
-        "lead_question": "questionmark.circle.fill",
-        "failed": "xmark.octagon.fill", "blocked": "pause.circle.fill",
-    ]
 
     /// What it waits on, as a glyph: the one thing's kind, or a stack for several. It leads the
     /// row, so a Loop that waits does not look like the Loop itself or a goal it dispatched.

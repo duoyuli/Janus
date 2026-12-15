@@ -104,6 +104,27 @@ enum CheckStatus: String, CaseIterable {
     static func of(_ c: JSON) -> CheckStatus? { CheckStatus(rawValue: c["status"].str) }
 }
 
+/// Where an Agent stands for the person (`agents/mod.rs`, `AgentPhase`): signing in, then the check.
+enum AgentPhase: String, CaseIterable {
+    case loggingIn = "logging_in", loggedOut = "logged_out", unchecked, checking, ok, error
+
+    /// Agent `c`'s phase; nil for one this app does not know.
+    static func of(_ c: JSON) -> AgentPhase? { AgentPhase(rawValue: c["phase"].str) }
+}
+
+/// How an Agent signs in to its model: the catalog's sign-in methods (`agents/mod.rs`, `AuthMethod`).
+enum AuthMethod: String, CaseIterable {
+    case `import`, chatgpt, oauth, apikey
+}
+
+/// What a sign-in method's field takes (`agents/catalog.rs`, `FieldType`).
+enum FieldType: String, CaseIterable {
+    case text, secret, select
+
+    /// Field `f`'s type; a type this app does not know is a plain text field.
+    static func of(_ f: JSON) -> FieldType { FieldType(rawValue: f["type"].str) ?? .text }
+}
+
 /// Where an account login is (`agents/agent.rs`, `LoginState`).
 enum LoginState: String, CaseIterable {
     case running, done, failed, timeout

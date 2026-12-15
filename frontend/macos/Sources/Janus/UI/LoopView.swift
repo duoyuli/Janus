@@ -104,7 +104,7 @@ struct LoopEditor: View {
     @Local private var prompt = ""
     @Local private var scheduled = true
     /// Which shape of schedule: minutes, hours, daily, weekdays, weekly, monthly or cron.
-    @Local private var shape = "daily"
+    @Local private var shape = LoopSchedule.Kind.daily
     @Local private var minutes = 30
     @Local private var hours = 1
     @Local private var hour = 9
@@ -161,19 +161,19 @@ struct LoopEditor: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 8) {
                             Picker(L.text("频率"), selection: $shape) {
-                                Text(L.text("每隔几分钟")).tag("minutes")
-                                Text(L.text("每隔几小时")).tag("hours")
-                                Text(L.text("每天")).tag("daily")
-                                Text(L.text("工作日")).tag("weekdays")
-                                Text(L.text("每周")).tag("weekly")
-                                Text(L.text("每月")).tag("monthly")
+                                Text(L.text("每隔几分钟")).tag(LoopSchedule.Kind.minutes)
+                                Text(L.text("每隔几小时")).tag(LoopSchedule.Kind.hours)
+                                Text(L.text("每天")).tag(LoopSchedule.Kind.daily)
+                                Text(L.text("工作日")).tag(LoopSchedule.Kind.weekdays)
+                                Text(L.text("每周")).tag(LoopSchedule.Kind.weekly)
+                                Text(L.text("每月")).tag(LoopSchedule.Kind.monthly)
                                 Divider()
-                                Text(L.text("写 cron 表达式")).tag("cron")
+                                Text(L.text("写 cron 表达式")).tag(LoopSchedule.Kind.cron)
                             }
                             .labelsHidden().fixedSize()
                             // Writing the expression starts from the one the form said.
                             .onChange(of: shape) { old, new in
-                                if new == "cron", cronText.isEmpty { cronText = schedule(old).cron }
+                                if new == .cron, cronText.isEmpty { cronText = schedule(old).cron }
                             }
                             shapeControls
                         }
@@ -227,32 +227,32 @@ struct LoopEditor: View {
     @ViewBuilder private var shapeControls: some View {
         let timePicker = ClockPicker(hour: $hour, minute: $minute)
         switch shape {
-        case "minutes":
+        case .minutes:
             Picker(L.text("分钟"), selection: $minutes) {
                 ForEach(LoopSchedule.minuteChoices, id: \.self) { m in Text(L.text("每 \(m) 分钟")).tag(m) }
             }
             .labelsHidden().fixedSize()
-        case "hours":
+        case .hours:
             Picker(L.text("小时"), selection: $hours) {
                 ForEach(LoopSchedule.hourChoices, id: \.self) { h in Text(h == 1 ? L.text("每小时") : L.text("每 \(h) 小时")).tag(h) }
             }
             .labelsHidden().fixedSize()
-        case "weekly":
+        case .weekly:
             Picker(L.text("星期"), selection: $weekday) {
                 ForEach([1, 2, 3, 4, 5, 6, 0], id: \.self) { d in Text(LoopSchedule.weekday(d)).tag(d) }
             }
             .labelsHidden().fixedSize()
             timePicker
-        case "monthly":
+        case .monthly:
             Picker(L.text("日"), selection: $monthDay) {
                 ForEach(1...31, id: \.self) { d in Text(L.text("\(d) 日")).tag(d) }
             }
             .labelsHidden().fixedSize()
             timePicker
-        case "cron":
+        case .cron:
             TextField(L.text("分 时 日 月 星期"), text: $cronText)
                 .font(.system(.body, design: .monospaced)).frame(width: 220)
-        default:
+        case .daily, .weekdays:
             timePicker
         }
     }
@@ -261,16 +261,16 @@ struct LoopEditor: View {
     private var schedule: LoopSchedule { schedule(shape) }
 
     /// The schedule the form says in one shape.
-    private func schedule(_ shape: String) -> LoopSchedule {
+    private func schedule(_ shape: LoopSchedule.Kind) -> LoopSchedule {
         let (h, m) = (hour, minute)
         switch shape {
-        case "minutes": return .minutes(minutes)
-        case "hours": return .hours(hours)
-        case "weekdays": return .weekdays(hour: h, minute: m)
-        case "weekly": return .weekly(day: weekday, hour: h, minute: m)
-        case "monthly": return .monthly(day: monthDay, hour: h, minute: m)
-        case "cron": return .cron(cronText.trimmingCharacters(in: .whitespaces))
-        default: return .daily(hour: h, minute: m)
+        case .minutes: return .minutes(minutes)
+        case .hours: return .hours(hours)
+        case .weekdays: return .weekdays(hour: h, minute: m)
+        case .weekly: return .weekly(day: weekday, hour: h, minute: m)
+        case .monthly: return .monthly(day: monthDay, hour: h, minute: m)
+        case .cron: return .cron(cronText.trimmingCharacters(in: .whitespaces))
+        case .daily: return .daily(hour: h, minute: m)
         }
     }
 
@@ -282,13 +282,13 @@ struct LoopEditor: View {
         // The shape the server reads the expression as (`scheduleShape`).
         let s = original["scheduleShape"]
         cronText = cron.split(separator: " ").joined(separator: " ")
-        shape = s["kind"].string ?? "cron"
+        shape = LoopSchedule.Kind(rawValue: s["kind"].str) ?? .cron
         minutes = s["minutes"].int ?? minutes
         hours = s["hours"].int ?? hours
         hour = s["hour"].int ?? hour
         minute = s["minute"].int ?? minute
-        if shape == "weekly" { weekday = s["day"].int ?? weekday }
-        if shape == "monthly" { monthDay = s["day"].int ?? monthDay }
+        if shape == .weekly { weekday = s["day"].int ?? weekday }
+        if shape == .monthly { monthDay = s["day"].int ?? monthDay }
     }
 
     /// Ask the server when the schedule comes round, a moment after the person stops changing it.
@@ -358,13 +358,13 @@ struct LoopView: View {
                     }
                 }
                 Spacer()
-                Button(L.text("现在开工")) { Task { await run.store.loopAction(loop, "wake") } }
+                Button(L.text("现在开工")) { Task { await run.store.loopAction(loop, .wake) } }
                     .disabled(!loop["canWake"].truthy)
                     .help(L.text("不等时间表，叫它现在就干一次活"))
-                if loop["state"].str == "paused" {
-                    Button(L.text("继续")) { Task { await run.store.loopAction(loop, "resume") } }
+                if LoopState.of(loop) == .paused {
+                    Button(L.text("继续")) { Task { await run.store.loopAction(loop, .resume) } }
                 } else {
-                    Button(L.text("暂停")) { Task { await run.store.loopAction(loop, "pause") } }
+                    Button(L.text("暂停")) { Task { await run.store.loopAction(loop, .pause) } }
                         .help(L.text("停下它的时间表；暂停时仍可以叫它开工"))
                 }
                 MoreMenu(label: L.text("值班操作")) {

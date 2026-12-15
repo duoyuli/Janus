@@ -7,7 +7,7 @@ extension AppStore {
     static func blankLoop(_ team: String) -> JSON {
         ["id": "", "team": JSON(team), "name": "", "prompt": "",
          "schedule": ["cron": JSON(LoopSchedule.daily(hour: 9, minute: 0).cron)],
-         "scheduleShape": ["kind": "daily", "hour": 9, "minute": 0]]
+         "scheduleShape": ["kind": JSON(LoopSchedule.Kind.daily.rawValue), "hour": 9, "minute": 0]]
     }
 
     /// When a schedule comes round next, as the server reads it in Janus's time zone and words it
@@ -55,8 +55,8 @@ extension AppStore {
     }
 
     /// Wake, pause or resume a Loop.
-    func loopAction(_ loop: JSON, _ action: String) async {
-        await mutate(.post, "/api/loops/\(API.q(loop["id"].str))/\(action)", then: loadLoops)
+    func loopAction(_ loop: JSON, _ action: LoopAction) async {
+        await mutate(.post, "/api/loops/\(API.q(loop["id"].str))/\(action.rawValue)", then: loadLoops)
     }
 
     /// Delete a Loop with its session; the runs it dispatched stay.
@@ -101,6 +101,12 @@ enum LoopSchedule: Equatable {
     case monthly(day: Int, hour: Int, minute: Int)
     case cron(String)
 
+    /// The form's shapes of a schedule: the `kind` of the server's `scheduleShape` (`Shape` in
+    /// `backend/src/team/loops/words.rs`).
+    enum Kind: String, CaseIterable {
+        case minutes, hours, daily, weekdays, weekly, monthly, cron
+    }
+
     static let minuteChoices = [5, 10, 15, 20, 30]
     static let hourChoices = [1, 2, 3, 4, 6, 8, 12]
 
@@ -122,4 +128,17 @@ enum LoopSchedule: Equatable {
     static func weekday(_ d: Int) -> String {
         [L.text("周日"), L.text("周一"), L.text("周二"), L.text("周三"), L.text("周四"), L.text("周五"), L.text("周六")][d % 7]
     }
+}
+
+/// Whether a Loop keeps its schedule (`LoopState` in `backend/src/team/loops/mod.rs`).
+enum LoopState: String, CaseIterable {
+    case active, paused
+
+    /// Loop `loop`'s state; nil for one this app does not know.
+    static func of(_ loop: JSON) -> LoopState? { LoopState(rawValue: loop["state"].str) }
+}
+
+/// What the person can do to a Loop from its page (`POST /api/loops/{id}/<action>`).
+enum LoopAction: String, CaseIterable {
+    case wake, pause, resume
 }

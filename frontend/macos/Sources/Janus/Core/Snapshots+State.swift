@@ -8,7 +8,7 @@ extension Snapshots {
     /// compares these with the server, docs/operations/20261206-e2e_tests.md#product_e2e).
     static func state(_ name: String, store: AppStore, model: AppModel, dir: String) {
         let entries = { (xs: [InboxEntry]) in
-            JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind), "title": JSON($0.title), "sub": JSON($0.sub),
+            JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
         }
         let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "pill": $0["pill"], "status": $0["status"], "label": JSON(runLabel($0).0), "origin": $0["origin"], "loopId": $0["loopId"]] }) }
@@ -214,10 +214,10 @@ extension Snapshots {
             "runtimes": JSON.array(store.runtimes["runtimes"].array.map { a in
                 ["id": a["id"], "current": a["current"], "versions": JSON.array(a["versions"].array.map { $0["version"] }),
                  "pinned": a["pinned"], "latest": a["latest"], "job": a["job"],
-                 "state": JSON(RuntimeText.state(a, seen: store.autoUpdateSeen)),
+                 "state": JSON(RuntimeText.state(a, seen: store.autoUpdateSeen)?.rawValue ?? a["line"]["state"].str),
                  "menuShown": JSON(!a["line"]["menu"].array.isEmpty),
                  "menu": JSON.array(a["line"]["menu"].array.map { item -> JSON in
-                     item["action"].str == "use" ? JSON("switch:\(item["version"].str)") : JSON("resume:\(a["latest"].str)")
+                     AppStore.RuntimeAction(rawValue: item["action"].str) == .use ? JSON("switch:\(item["version"].str)") : JSON("resume:\(a["latest"].str)")
                  }),
                  "reason": a["job"]["detail"], "recent": a["line"]["notes"]]
             }),

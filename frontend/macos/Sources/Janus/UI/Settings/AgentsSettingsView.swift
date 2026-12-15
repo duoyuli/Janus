@@ -232,7 +232,7 @@ struct AgentEditor: View {
         .onChange(of: draft["envText"].str) { store.agentEditorEnv = draft["envText"].str }
         .onDisappear { store.agentEditorEnv = nil }
         .task(id: "\(draft["kind"].str)|\(draft["source"].str)|\(draft["auth"].str)", debounce: .milliseconds(250)) {
-            guard draft["auth"].str == "import" else { return }
+            guard AuthMethod(rawValue: draft["auth"].str) == .import else { return }
             preview = .loading
             if let read = await Loadable.read(L.text("读不到本机配置"), { try await store.localConfig(kind: draft["kind"].str, source: draft["source"].str) }) { preview = read }
         }
@@ -306,7 +306,7 @@ struct AgentEditor: View {
                     }
                     .pickerStyle(.segmented).labelsHidden()
                 }
-                if auth["id"].str == "import" {
+                if AuthMethod(rawValue: auth["id"].str) == .import {
                     if showSource { ForEach(auth["fields"].array, id: \.self) { f in inputField(f, prev) } }
                     importPreview(k)
                 } else if auth["env"].truthy {
@@ -323,7 +323,7 @@ struct AgentEditor: View {
             }
             if let prev, !prev["checks"].array.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if prev["status"].str != "checking" { Button(L.text("重新检查")) { Task { await store.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(L.text("检查中…")).font(.caption).foregroundStyle(.secondary) } }
+                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if CheckStatus.of(prev) != .checking { Button(L.text("重新检查")) { Task { await store.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(L.text("检查中…")).font(.caption).foregroundStyle(.secondary) } }
                     CheckList(agent: prev)
                 }
                 .padding(12)
@@ -350,16 +350,17 @@ struct AgentEditor: View {
         let key = f["key"].str
         let name = L.catalogText(f["label"].str)
         let label = name + (f["required"].truthy ? "" : L.text("（可选）"))
-        if f["type"].str == "select" {
+        switch FieldType.of(f) {
+        case .select:
             FormField(label, hint: L.catalogText(f["help"].str)) {
                 Picker(name, selection: str(key)) { ForEach(f["options"].array, id: \.self) { o in Text(o[1].str).tag(o[0].str) } }.labelsHidden()
             }
-        } else if f["type"].str == "secret" {
+        case .secret:
             let saved = prev?["secretsSet"].strings.contains(key) == true
             FormField(label, hint: L.catalogText(f["help"].str)) {
                 SecureField(saved ? L.text("已保存，留空表示不修改") : f["placeholder"].str, text: Binding(get: { secrets[key] ?? "" }, set: { secrets[key] = $0 })).textFieldStyle(.roundedBorder)
             }
-        } else {
+        case .text:
             FormField(label, hint: L.catalogText(f["help"].str)) { TextField(L.catalogText(f["placeholder"].str), text: str(key)).textFieldStyle(.roundedBorder) }
         }
     }

@@ -15,7 +15,7 @@ import Testing
         "canWait": true, "snoozedUntil": 2_000_000,
         "actions": [["label": "海外", "help": "负责人建议", "prominent": true, "body": ["type": "answer", "key": "q-lead-1", "subtask": "", "answer": "海外", "note": ""]]],
     ])
-    #expect(e.teamName == "商城" && e.kind == "question" && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
+    #expect(e.teamName == "商城" && e.kind == .question && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
     #expect(e.actions.first?.prominent == true && e.actions.first?.body["key"] == "q-lead-1")
     #expect(e.actions.first?.disabled == false && e.actions.first?.deny == false, "an answer is pickable and no refusal unless the server says")
 }
