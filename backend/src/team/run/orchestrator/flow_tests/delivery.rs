@@ -352,6 +352,8 @@ async fn questions_left_at_delivery_wait_for_the_person() {
         events(&restarted, &run).iter().rev().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
     assert!(matches!(restarted.request_action(&run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
     assert!(settled(&events(&restarted, &run), &third));
+    let live = restarted.run(&run).expect("accepted while live");
+    assert!(!live.hub.st.lock().unwrap().pending.contains_key(&third), "its card is gone");
     stop(&restarted).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

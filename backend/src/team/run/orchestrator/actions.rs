@@ -97,12 +97,16 @@ impl App {
                         return Ok(());
                     }
                     RecordAction::ResumeRun => return Ok(self.resume_run(run_id).await.map(|_| ())?),
-                    // Acceptance needs no live agents, so it also works for runs delivered before a restart.
-                    RecordAction::Accept => match self.accept_archived(run_id).await? {
-                        None => return Ok(()),
-                        // A message brought it back meanwhile: it is accepted as a live run.
-                        Some(run) => run,
-                    },
+                    // Acceptance needs no live agents, so it also works for runs delivered before a
+                    // restart. Under the registry's revival turn, so no message brings it back
+                    // halfway; one that did meanwhile is accepted as a live run.
+                    RecordAction::Accept => {
+                        let _turn = self.runs.revival().await;
+                        match self.run(run_id) {
+                            Some(run) => run,
+                            None => return Ok(self.accept(run_id, None)?),
+                        }
+                    }
                     _ => {
                         facts.gate()?;
                         match action {
@@ -163,7 +167,7 @@ impl App {
                 );
                 self.send_steer(&**run, "lead", "", Steer::Goal(m))
             }
-            RecordAction::Accept => self.accept_live(run),
+            RecordAction::Accept => self.accept(&run.hub.id, Some(run)),
             // The rule above refuses both for a live run.
             RecordAction::Start | RecordAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
             // Answered from the chat's record before a run is chosen (`open_chat`).
@@ -281,55 +285,37 @@ impl App {
         Ok(())
     }
 
-    /// The person accepts a run that is live (its lead's conversation open).
-    /// Accept a live run the rule lets accept (`GoalFacts::allowed`): delivered, its lead resting
-    /// and nothing waiting on the person.
-    fn accept_live(&self, run: &Run) -> Result<()> {
-        // The lead's conversation stays open and works in the worktree, so it stays; the next
-        // start removes it once nothing works there (`recover`).
-        let (text, data) = self.accept_worktree(&run.hub.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
-        self.emit(run, ev(EventKind::RunAccepted, Actor::User, text).data(data));
-        self.set_status(run, RecordStatus::Accepted)?;
-        let keys: Vec<String> = run
-            .hub
-            .st
-            .lock()
-            .unwrap()
-            .pending
-            .iter()
-            .filter(|(_, p)| p.outlives_session())
-            .map(|(k, _)| k.clone())
-            .collect();
-        for key in keys {
-            self.withdraw(run, &key, "", 0, Self::ACCEPTED_LEFT_QUESTION);
-        }
-        Ok(())
-    }
-
-    pub async fn accept_archived(&self, run_id: &str) -> Result<Option<Arc<Run>>> {
-        let _turn = self.runs.revival().await;
-        if let Some(run) = self.run(run_id) {
-            return Ok(Some(run));
-        }
-        let status = self.db.record(run_id)?.map(|r| r.status).context("run not found")?;
-        if status != RecordStatus::Delivered {
+    /// The person accepts delivered run `run_id`, `live` when the service holds it (the rule let
+    /// it: delivered, its lead resting and nothing waiting on the person). Its result is brought
+    /// back if the delivery could not, `run.accepted` recorded, and the lead's questions left with
+    /// the delivery withdrawn. A live run's lead keeps its conversation open in the worktree, so
+    /// the worktree stays; the next start removes it once nothing works there (`recover`).
+    fn accept(&self, run_id: &str, live: Option<&Run>) -> Result<()> {
+        let row = self.db.record(run_id)?.context("run not found")?;
+        if row.status != RecordStatus::Delivered {
             bail!("只有已交付的任务 可以验收");
         }
-        let row = self.db.record(run_id)?.context("run not found")?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
         let worktree = WorktreeOf::of_snapshot(&snapshot);
         let (text, data) =
-            self.accept_worktree(run_id, worktree.as_ref(), &snapshot.base_ref, row.goal.as_str(), true)?;
-        self.record(run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
-        self.set_stored_status(run_id, RecordStatus::Accepted)?;
+            self.accept_worktree(run_id, worktree.as_ref(), &snapshot.base_ref, row.goal.as_str(), live.is_none())?;
+        self.note(&self.runs, run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
+        match live {
+            Some(run) => self.set_status(run, RecordStatus::Accepted)?,
+            None => self.set_stored_status(run_id, RecordStatus::Accepted)?,
+        }
         for (key, _) in crate::engine::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
-            self.record(
+            if let Some(run) = live {
+                run.hub.st.lock().unwrap().pending.remove(&key);
+            }
+            self.note(
+                &self.runs,
                 run_id,
                 ev(EventKind::DecisionWithdrawn, Actor::Janus, Self::ACCEPTED_LEFT_QUESTION)
                     .data(json!({ "key": key })),
             )?;
         }
-        Ok(None)
+        Ok(())
     }
 
     /// Accepting a delivery settles the questions the lead left with it (`Pending::outlives_session`):
