@@ -36,11 +36,12 @@ struct StewardConnect: Equatable {
     var flowId: String? { flow?["flow"].string }
     var signed: Bool { flow?["signed"].str == "done" }
 
-    /// Whether the step has what going on needs.
+    /// Whether the step has what going on needs: what the server said of the connection, or the
+    /// fields the person types filled in (the server checks what they typed, and says why not).
     var ready: Bool {
         switch key {
         case "login", "check", "allow": signed
-        case "password": signed || (address.contains("@") && !password.isEmpty)
+        case "password": signed || (!address.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty)
         case "address": pasting ? !config.isEmpty : !url.isEmpty
         case "preview": preview != nil
         default: true

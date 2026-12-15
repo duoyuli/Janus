@@ -335,6 +335,11 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     let flow = flow_of(&view);
     assert_eq!((view["login"].as_str(), view["signed"].as_str()), (Some("password"), Some("needed")));
     assert!(app.connect_login(&flow).await.is_err(), "nothing to open in the browser");
+    let refused = app
+        .connect_update(&flow, ask(json!({ "address": "me-at-example.com", "password": "wrong-password" })))
+        .await
+        .unwrap_err();
+    assert!(refused.to_string().contains("邮箱地址不对"), "the server says the address is not one: {refused}");
     let view = app
         .connect_update(&flow, ask(json!({ "address": "me@example.com", "password": "wrong-password" })))
         .await

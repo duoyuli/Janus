@@ -111,8 +111,13 @@ def run(ctx, c, base, log):
     st = sheet("到了填应用专用密码的一步", lambda s: s["step"] == "password" and s["flow"] is not None,
                "steward-connect gmail", "steward-connect-next")
     c(st["flow"]["login"] == "password" and not st["ready"], "Gmail 开始连接：等邮箱和应用专用密码，不能往下走")
+    # Whether the address is one is the server's to say: the button goes on once both are typed.
+    st = sheet("邮箱地址不对", lambda s: s["error"] is not None,
+               "steward-connect-set address me-at-example.com", "steward-connect-set password wrong", "steward-connect-next")
+    c("邮箱地址不对" in str(st["error"]) and st["step"] == "password",
+      f"邮箱地址不带 @：服务端说地址不对，停在这一步（{st['error']}）")
     st = sheet("密码不对", lambda s: s["flow"].get("problem"),
-               "steward-connect-set address me@example.com", "steward-connect-set password wrong", "steward-connect-next")
+               "steward-connect-set address me@example.com", "steward-connect-next")
     refused = st["flow"]["problem"]
     c("应用专用密码" in refused["fix"] and refused["actions"][0]["to"]["kind"] == "link" and st["step"] == "password",
       f"密码错：表单说要用应用专用密码、给出生成它的链接，停在这一步（{refused}）")
