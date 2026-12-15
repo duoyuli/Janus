@@ -355,7 +355,7 @@ struct EmployeeEditor: View {
                 if perms.isEmpty { Note(text: L.text("\(agent["name"].str) 没有权限模式：工具直接执行，不经审批，能改工作目录里的文件。")) }
                 ForEach(perms, id: \.self) { x in
                     let v = x["value"]
-                    if x["type"].str == "boolean" {
+                    if ControlType.of(x) == .boolean {
                         Toggle(isOn: Binding(get: { v.bool ?? false }, set: { setCtrl(x, JSON($0)) })) {
                             VStack(alignment: .leading, spacing: 1) { Text(x["name"].str); if x["desc"].truthy { Text(x["desc"].str).font(.caption).foregroundStyle(.secondary) } }
                         }
@@ -391,7 +391,7 @@ struct EmployeeEditor: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 1) { Text(x["name"].str); if x["desc"].truthy { Text(x["desc"].str).font(.caption).foregroundStyle(.secondary) } }
                     Spacer()
-                    if x["type"].str == "boolean" {
+                    if ControlType.of(x) == .boolean {
                         Toggle(x["name"].str, isOn: Binding(get: { v.bool ?? false }, set: { setCtrl(x, JSON($0)) })).labelsHidden().toggleStyle(.switch)
                     } else {
                         Picker(x["name"].str, selection: Binding(get: { v.str }, set: { setCtrl(x, JSON($0)) })) {

@@ -61,12 +61,18 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
 }
 
-/// The kinds the app tells apart by name: an agent's phase and sign-in method and a field's type, a
-/// runtime line's state, an inbox entry's kind, a Loop's state and its schedule's shape.
+/// The kinds the app tells apart by name: an agent's phase and sign-in method, a field's and a
+/// session control's type, a runtime line's state, an inbox entry's kind, a Loop's state and its
+/// schedule's shape.
 @Test func comparedKindsMatchTheBackend() throws {
     #expect(Set(AgentPhase.allCases.map(\.rawValue)) == (try backendEnum("AgentPhase")))
     #expect(Set(AuthMethod.allCases.map(\.rawValue)) == (try backendEnum("AuthMethod")))
     #expect(Set(FieldType.allCases.map(\.rawValue)) == (try backendEnum("FieldType")))
+    // A session control's types are the two `session_options.rs` keeps.
+    let options = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src/agents/session_options.rs").standardizedFileURL, encoding: .utf8)
+    let kept = try #require(options.firstMatch(of: try Regex(#"if kind != "(\w+)" && kind != "(\w+)""#)))
+    #expect(Set(ControlType.allCases.map(\.rawValue)) == Set([kept.output[1].substring, kept.output[2].substring].compactMap { $0.map(String.init) }))
     #expect(Set(RuntimeText.State.allCases.map(\.rawValue)) == (try backendEnum("CardState")))
     #expect(Set(LoopState.allCases.map(\.rawValue)) == (try backendEnum("LoopState")))
     #expect(Set(LoopAction.allCases.map(\.rawValue)) == (try backendEnum("LoopAction")))

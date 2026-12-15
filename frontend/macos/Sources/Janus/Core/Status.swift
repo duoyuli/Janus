@@ -125,6 +125,15 @@ enum FieldType: String, CaseIterable {
     static func of(_ f: JSON) -> FieldType { FieldType(rawValue: f["type"].str) ?? .text }
 }
 
+/// What a session control an Agent declares takes (`type` of its ACP config option, which
+/// `agents/session_options.rs` keeps only for these two): an on/off switch or a choice.
+enum ControlType: String, CaseIterable {
+    case boolean, select
+
+    /// Control `x`'s type; one this app does not know is a choice.
+    static func of(_ x: JSON) -> ControlType { ControlType(rawValue: x["type"].str) ?? .select }
+}
+
 /// Where an account login is (`agents/agent.rs`, `LoginState`).
 enum LoginState: String, CaseIterable {
     case running, done, failed, timeout
