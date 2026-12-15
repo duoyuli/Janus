@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.15.3
+
+- 改进：管家干活不再被次数和时长截断。原来一轮最多调用 40 次工具、查 16 次资料，大约 4 分钟就停下：整理新内容时读不完要并进去的 Wiki 页，夜间回看只能看十几页，用 Shell 和资源库做长一点的事会停在半路。现在不限次数和时长，只在真卡住时停下：同一个操作连续很多次得到一模一样的结果（原地打转），或者 5 分钟没有任何动静。
+
+- Improved: the steward's work is no longer cut short by counts and time. A round used to stop at 40 tool calls, 16 lookups and about 4 minutes, so organizing could not read every wiki page new items go into, the nightly revisit saw only a dozen pages, and longer work with the shell or the library stopped half way. Now there is no limit on either; the steward stops only when it is stuck: the same action giving exactly the same result again and again, or 5 minutes with no sign of work.
+
 ## 2026.12.15.2
 
 - 新功能：开机时打开 Janus。在「设置 › 通用」最下面打开「开机时打开」，登录这台 Mac 后 Janus 自己打开，值班和管家照常按时开工，不用等你手动打开。默认关闭；也可以在「系统设置 › 通用 › 登录项」里改，Janus 跟着显示。
