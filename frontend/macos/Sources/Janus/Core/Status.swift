@@ -146,6 +146,14 @@ enum CheckStepState: String, CaseIterable {
     case ok, failed, running, pending
 }
 
+/// Which network a phone pairing link is on (`Network` in `backend/src/devices/mod.rs`).
+enum PhoneNetwork: String, CaseIterable {
+    case tailscale, lan, local
+
+    /// Of link `l`; nil for one this app does not know.
+    static func of(_ l: JSON) -> PhoneNetwork? { PhoneNetwork(rawValue: l["network"].str) }
+}
+
 /// Where an account login is (`agents/agent.rs`, `LoginState`).
 enum LoginState: String, CaseIterable {
     case running, done, failed, timeout

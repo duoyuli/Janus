@@ -22,7 +22,7 @@ struct PhoneAccessView: View {
     private var listening: Bool { access["listening"].bool ?? false }
     /// The pairing links on the tailnet and the local network, the tailnet's first.
     private var links: [JSON] {
-        listening ? (pairing.value?["links"].array ?? []).filter { $0["network"].str != "local" } : []
+        listening ? (pairing.value?["links"].array ?? []).filter { PhoneNetwork.of($0) != .local } : []
     }
     /// The link the QR code opens.
     private var link: JSON? {
@@ -169,7 +169,7 @@ struct PhoneAccessView: View {
 
     /// A link as the picker names it: its network, then its address.
     static func label(_ link: JSON) -> String {
-        let network = link["network"].str == "tailscale" ? "Tailscale" : L.text("局域网")
+        let network = PhoneNetwork.of(link) == .tailscale ? "Tailscale" : L.text("局域网")
         return "\(network) · \(host(link))"
     }
 }
