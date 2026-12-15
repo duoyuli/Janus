@@ -160,35 +160,37 @@ fn answering(wake: &Wake) -> Result<&Message> {
 }
 
 impl App {
-    /// Set what the steward may do with each team named in `teams` (team id to `off`,
-    /// `ask` or `auto`) in `s`; whether anything changed. `off` drops the entry: a team not listed
-    /// is off.
+    /// Set what the steward may do with each team named in `teams` (team id to `off` or `ask`)
+    /// in `s`, every team checked first. `off` drops the entry: a team not listed is off. The
+    /// teams turned off come back: their drafts go once the settings are saved.
     pub(super) fn set_steward_teams(
         &self,
         s: &mut Settings,
         teams: &std::collections::BTreeMap<String, TeamAccess>,
-    ) -> Result<()> {
+    ) -> Result<Vec<String>> {
         if teams.is_empty() {
-            return Ok(());
+            return Ok(vec![]);
         }
         let known: Vec<String> = self.teams()?.into_iter().map(|team| team.id).collect();
+        if let Some(id) = teams.iter().find(|(id, a)| **a != TeamAccess::Off && !known.contains(id)).map(|(id, _)| id) {
+            bail!("团队 {id} 不存在");
+        }
+        let mut off = vec![];
         for (id, &access) in teams {
-            if access != TeamAccess::Off && !known.contains(id) {
-                bail!("团队 {id} 不存在");
-            }
             if s.team(id) == access {
                 continue;
             }
             match access {
-                // Its drafts do not go, nor come back if the team is turned on again.
                 TeamAccess::Off => {
-                    self.db.decline_drafts_of(id, now_ms())?;
-                    s.teams.remove(id)
+                    s.teams.remove(id);
+                    off.push(id.clone());
                 }
-                _ => s.teams.insert(id.clone(), access),
-            };
+                TeamAccess::Ask => {
+                    s.teams.insert(id.clone(), access);
+                }
+            }
         }
-        Ok(())
+        Ok(off)
     }
 
     /// A team was made: it starts at 先问我 (`Ask`), as the person would turn it on, so the steward
@@ -584,7 +586,32 @@ mod tests {
         // Turned off, it stays off when the team is saved again; a team saved again is not made.
         let mut ask = std::collections::BTreeMap::new();
         ask.insert(hidden.id.clone(), super::TeamAccess::Off);
+        // A save that names a team there is not (after the others) changes nothing, its drafts
+        // going least of all.
+        let draft = crate::steward::store::teams::Dispatch {
+            id: "d1".into(),
+            said: "u1".into(),
+            via: crate::steward::store::Via::App,
+            said_at: 1,
+            words: "发布".into(),
+            to: crate::steward::store::teams::DispatchTo::Team(hidden.id.clone()),
+            goal: "发布".into(),
+            context: String::new(),
+            state: crate::steward::store::teams::DispatchState::Draft,
+            code: Some(1),
+            run: None,
+            created_at: crate::base::util::now_ms(),
+            decided_at: None,
+            chat_sends: 0,
+        };
+        app.db.put_dispatch(&draft).unwrap();
+        let mut wrong = ask.clone();
+        wrong.insert("zz-gone".into(), super::TeamAccess::Ask);
+        assert!(app.save_steward_settings(crate::steward::tests::typed(json!({ "teams": wrong }))).is_err());
+        assert_eq!(app.db.drafts().unwrap().len(), 1, "the draft is still there");
+        assert_eq!(app.steward_settings().unwrap().team(&hidden.id), super::TeamAccess::Ask);
         app.save_steward_settings(crate::steward::tests::typed(json!({ "teams": ask }))).unwrap();
+        assert!(app.db.drafts().unwrap().is_empty(), "turned off, its drafts go");
         let again = json!({ "id": hidden.id, "name": "Secret", "path": folder.to_string_lossy(), "lead": "ada",
             "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": "", "aboutYou": true });
         app.save_team(&crate::base::testkit::input(again)).unwrap();

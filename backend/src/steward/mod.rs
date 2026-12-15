@@ -582,8 +582,10 @@ impl App {
         Ok(file.key)
     }
 
-    /// Save the settings `ask` names; the others stay. Read and written under `acting`, as the
-    /// consent is: a save never writes back a consent withdrawn while it was under way.
+    /// Save the settings `ask` names; the others stay. Everything is checked before anything is
+    /// written, and what a change sets off (servers stopped, commands ended, briefs not sent,
+    /// drafts declined) happens once it is saved. Read and written under `acting`, as the consent
+    /// is: a save never writes back a consent withdrawn while it was under way.
     pub fn save_steward_settings(&self, ask: SettingsAsk) -> Result<Value> {
         let acting = self.steward.acting.lock().unwrap();
         let before = self.steward_settings()?;
@@ -618,24 +620,12 @@ impl App {
             if on && !before.brief_wechat && self.db.wechat_link()?.is_none() {
                 bail!("先在「微信」页签连上微信，再让简报发到微信");
             }
-            if !on {
-                // What waited to go is not sent.
-                self.db.forget_unsent_wechat_briefs()?;
-            }
             s.brief_wechat = on;
         }
         if let Some(on) = ask.library {
-            if !on {
-                // Its servers stop now; turned on again, the next call starts them.
-                self.steward.router.stop_all();
-            }
             s.library = on;
         }
         if let Some(on) = ask.shell {
-            if !on {
-                // The commands under way stop now.
-                self.steward.shell_off.notify_waiters();
-            }
             s.shell = on;
         }
         if let Some(on) = ask.about_you {
@@ -647,30 +637,60 @@ impl App {
                 bail!("归纳间隔只能是 {:?} 分钟之一", Settings::ORGANIZE_CHOICES);
             }
             s.organize_minutes = every;
+        }
+        let teams_off = self.set_steward_teams(&mut s, &ask.teams)?;
+        self.save_steward_key(&mut s, ask.key.as_deref())?;
+        // What the change sets off, now that it is saved.
+        if before.brief_wechat && !s.brief_wechat {
+            // What waited to go is not sent.
+            self.db.forget_unsent_wechat_briefs()?;
+        }
+        if before.library && !s.library {
+            // Its servers stop now; turned on again, the next call starts them.
+            self.steward.router.stop_all();
+        }
+        if before.shell && !s.shell {
+            // The commands under way stop now.
+            self.steward.shell_off.notify_waiters();
+        }
+        if ask.organize_minutes.is_some() {
             // The next look is a whole interval from now; it reads from where the last one
             // stopped all the same.
             *self.steward.organized.lock().unwrap() = Some(now_ms());
         }
-        self.set_steward_teams(&mut s, &ask.teams)?;
-        if let Some(key) = &ask.key {
-            let file = self.cfg.layout.steward_key();
-            // The file first, then the settings naming its version: in between, neither the
-            // settings read before nor those read after use it with the other's endpoint.
-            if key.trim().is_empty() {
-                remove_kept(&file)?;
-                s.key_version = String::new();
-            } else {
-                s.key_version = new_id("k");
-                crate::agents::environment::write_secrets(
-                    &file,
-                    &json!({ "key": key.trim(), "version": s.key_version }),
-                )?;
-            }
+        for id in &teams_off {
+            // Its drafts do not go, nor come back if the team is turned on again.
+            self.db.decline_drafts_of(id, now_ms())?;
         }
-        self.db.put(&s, now_ms())?;
         drop(acting);
         self.steward_changed();
         Ok(json!({ "ok": true }))
+    }
+
+    /// Save settings `s`, with the key `key` when one is given (empty removes it). The key's file
+    /// is written first, then the settings naming its version: in between, neither the settings
+    /// read before nor those read after use it with the other's endpoint. Settings that could not
+    /// be saved leave the key that was there.
+    fn save_steward_key(&self, s: &mut Settings, key: Option<&str>) -> Result<()> {
+        let file = self.cfg.layout.steward_key();
+        let Some(key) = key.map(str::trim) else { return self.db.put(s, now_ms()) };
+        if key.is_empty() {
+            remove_kept(&file)?;
+            s.key_version = String::new();
+            return self.db.put(s, now_ms());
+        }
+        let was = std::fs::read(&file).ok();
+        s.key_version = new_id("k");
+        crate::agents::environment::write_secrets(&file, &json!({ "key": key, "version": s.key_version }))?;
+        let saved = self.db.put(s, now_ms());
+        if saved.is_err() {
+            let back = match was {
+                Some(bytes) => crate::base::util::write_private(&file, &bytes),
+                None => remove_kept(&file),
+            };
+            crate::base::config::logged(back, "steward key not put back");
+        }
+        saved
     }
 
     /// The person accepts (`agree: true`) or withdraws their consent to sending what the sources
